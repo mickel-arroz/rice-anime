@@ -12,12 +12,16 @@ export type ApiClient = ReturnType<typeof createApiClient>;
 
 /** Único lugar del escritorio que habla HTTP con la API. */
 export function createApiClient({ baseUrl, fetch }: ApiClientOptions) {
+  const urlFor = (path: string) => new URL(path, baseUrl).href;
+
   /** Rechaza si la API no responde a tiempo; un estado de error no es un rechazo. */
   const request = (path: string, init?: RequestInit) =>
-    fetch(new URL(path, baseUrl), { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    fetch(urlFor(path), { ...init, signal: AbortSignal.timeout(timeoutMs) });
 
   return {
     request,
+    /** URL completa de una ruta, para abrirla en el navegador. */
+    urlFor,
     async getStatus(): Promise<ApiStatus> {
       try {
         const response = await request(healthPath);

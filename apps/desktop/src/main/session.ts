@@ -2,13 +2,17 @@ import {
   currentDispositivoPath,
   currentSessionPath,
   currentUserPath,
+  type DesktopTokenRequest,
   type DispositivoRegistration,
+  desktopTokenPath,
+  desktopTokenResponse,
   dispositivoIdHeader,
   dispositivo as dispositivoSchema,
   usuario,
 } from "@rice-anime/shared";
-import type { SessionState } from "../shared/ipc.ts";
+import type { LoginError, SessionState } from "../shared/ipc.ts";
 import type { ApiClient } from "./api-client.ts";
+import { createLoginAttempt, type LoginAttempt, parseLoginLink } from "./login-attempt.ts";
 
 /** Dónde sobrevive el token entre aperturas de la app. */
 export interface TokenStorage {
@@ -25,7 +29,9 @@ export interface LocalDispositivo extends DispositivoRegistration {
 
 interface SessionOptions {
   storage: TokenStorage;
-  api: Pick<ApiClient, "request">;
+  api: Pick<ApiClient, "request" | "urlFor">;
+  /** Abre una URL en el navegador del sistema. */
+  openBrowser: (url: string) => Promise<void>;
   dispositivo: LocalDispositivo;
   onChange: (state: SessionState) => void;
 }
@@ -33,9 +39,17 @@ interface SessionOptions {
 export type Session = ReturnType<typeof createSession>;
 
 /** La sesión del Usuario en este Dispositivo. Es la única que conoce el token. */
-export function createSession({ storage, api, dispositivo, onChange }: SessionOptions) {
+export function createSession({
+  storage,
+  api,
+  openBrowser,
+  dispositivo,
+  onChange,
+}: SessionOptions) {
   let state: SessionState | undefined;
   let stored: Promise<string | null> | undefined;
+  /** El login que se espera del navegador. */
+  let attempt: LoginAttempt | undefined;
 
   const currentToken = () => {
     stored ??= storage.load();
@@ -104,29 +118,96 @@ export function createSession({ storage, api, dispositivo, onChange }: SessionOp
     }
   }
 
+  /** Responde sin esperar a la API: si hay un token por comprobar, avisa por `onChange`. */
+  async function getState(): Promise<SessionState> {
+    const token = await currentToken();
+    if (!state) {
+      if (token === null) setState({ status: "signed-out" });
+      else check();
+    }
+    return state ?? { status: "loading" };
+  }
+
+  /** Empieza a usar el token de una sesión recién creada y lo guarda. */
+  async function start(token: string) {
+    await storage.save(token);
+    stored = Promise.resolve(token);
+    await check();
+  }
+
+  const failLogin = (loginError: LoginError) => setState({ status: "signed-out", loginError });
+
+  /** Canjea el código de un solo uso por el token de una sesión nueva, y entra con él. */
+  async function finishLogin(code: string, verifier: string) {
+    const body: DesktopTokenRequest = { code, code_verifier: verifier };
+    let response: Response;
+    try {
+      response = await api.request(desktopTokenPath, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      return failLogin("unreachable");
+    }
+    if (response.status === 400) return failLogin("expired");
+    if (!response.ok) return failLogin("unreachable");
+    try {
+      await start(desktopTokenResponse.parse(await response.json()).token);
+    } catch {
+      // Respuesta inesperada, o no se pudo guardar el token.
+      failLogin("failed");
+    }
+  }
+
   return {
     request,
+    getState,
+    start,
 
-    /** Responde sin esperar a la API: si hay un token por comprobar, avisa por `onChange`. */
-    async getState(): Promise<SessionState> {
-      const token = await currentToken();
-      if (!state) {
-        if (token === null) setState({ status: "signed-out" });
-        else check();
+    /**
+     * Abre el login en el navegador. Si ya se esperaba uno, abre el mismo: así sirve cualquiera de
+     * las pestañas que el Usuario termine.
+     */
+    async signIn() {
+      if ((await currentToken()) !== null) return;
+      attempt ??= createLoginAttempt();
+      const { path } = attempt;
+      setState({ status: "signing-in" });
+      try {
+        await openBrowser(api.urlFor(path));
+      } catch {
+        attempt = undefined;
+        failLogin("no_browser");
       }
-      return state ?? { status: "loading" };
+    },
+
+    async cancelSignIn() {
+      if (!attempt) return;
+      attempt = undefined;
+      setState({ status: "signed-out" });
+    },
+
+    /** Recibe un enlace `rice-anime://`. Solo cuenta si responde al login en curso. */
+    async receiveLink(link: string) {
+      const answer = parseLoginLink(link);
+      if (!answer) return;
+      if (!attempt) {
+        if ((await getState()).status === "signed-out") failLogin("stale");
+        return;
+      }
+      if (answer.state !== attempt.state) return;
+
+      const { verifier } = attempt;
+      attempt = undefined;
+      if ("error" in answer) return failLogin(answer.error);
+      setState({ status: "loading" });
+      await finishLogin(answer.code, verifier);
     },
 
     /** Vuelve a comprobar la sesión guardada, por ejemplo después de un fallo de conexión. */
     async retry() {
       if ((await currentToken()) !== null) await check();
-    },
-
-    /** Empieza a usar el token de una sesión recién creada y lo guarda. */
-    async start(token: string) {
-      await storage.save(token);
-      stored = Promise.resolve(token);
-      await check();
     },
 
     /**

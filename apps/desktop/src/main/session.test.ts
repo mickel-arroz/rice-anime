@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "vitest";
 import type { SessionState } from "../shared/ipc.ts";
 import { createApiClient } from "./api-client.ts";
@@ -27,6 +28,8 @@ function fakeStorage(token: string | null = null) {
   return storage;
 }
 
+const loginCode = "c".repeat(43);
+
 /** API falsa con el contrato real: cada token válido es una sesión de Ana. */
 function fakeApi(...validTokens: string[]) {
   const valid = new Set(validTokens);
@@ -35,6 +38,8 @@ function fakeApi(...validTokens: string[]) {
     /** `offline` rechaza como `fetch` sin red; un número responde siempre ese estado. */
     failure: undefined as "offline" | number | undefined,
     requests: [] as string[],
+    /** Desafío PKCE del login que Google ya aceptó; `loginCode` lo canjea una sola vez. */
+    challenge: undefined as string | undefined,
     /** El Dispositivo que mandó cada petición en la cabecera. */
     dispositivoIds: [] as (string | null)[],
     fetch: async (input: string | URL | Request, init?: RequestInit) => {
@@ -45,6 +50,18 @@ function fakeApi(...validTokens: string[]) {
       api.dispositivoIds.push(request.headers.get("x-dispositivo-id"));
       if (api.failure === "offline") throw new TypeError("fetch failed");
       if (api.failure) return new Response("Error", { status: api.failure });
+      if (request.method === "POST" && pathname === "/desktop/token") {
+        const { code, code_verifier } = (await request.json()) as Record<string, string>;
+        const challenge = createHash("sha256")
+          .update(code_verifier ?? "")
+          .digest("base64url");
+        if (code !== loginCode || challenge !== api.challenge) {
+          return Response.json({ error: "invalid_grant" }, { status: 400 });
+        }
+        api.challenge = undefined;
+        valid.add("t-nuevo");
+        return Response.json({ token: "t-nuevo" });
+      }
       const token = authorization?.replace("Bearer ", "") ?? "";
       if (!valid.has(token)) return new Response("Unauthorized", { status: 401 });
       if (request.method === "DELETE" && pathname === "/session") {
@@ -61,15 +78,37 @@ function fakeApi(...validTokens: string[]) {
   return api;
 }
 
+/** Navegador falso: anota lo que se abre y hace de Usuario que responde en Google. */
+function createFakeBrowser(api: ReturnType<typeof fakeApi>) {
+  const lastQuery = () => new URL(browser.opened.at(-1) ?? "").searchParams;
+  const browser = {
+    opened: [] as string[],
+    fails: false,
+    open: async (url: string) => {
+      if (browser.fails) throw new Error("No hay navegador");
+      browser.opened.push(url);
+    },
+    /** Acepta en Google. Devuelve el enlace con el que la API llama a la app. */
+    accept() {
+      api.challenge = lastQuery().get("code_challenge") ?? undefined;
+      return `rice-anime://login?code=${loginCode}&state=${lastQuery().get("state")}`;
+    },
+    fail: (error: string) => `rice-anime://login?error=${error}&state=${lastQuery().get("state")}`,
+  };
+  return browser;
+}
+
 function openSession(storage: TokenStorage, api: ReturnType<typeof fakeApi>) {
   const states: SessionState[] = [];
+  const browser = createFakeBrowser(api);
   const session = createSession({
     storage,
+    openBrowser: browser.open,
     api: createApiClient({ baseUrl: "https://api.test", fetch: api.fetch }),
     dispositivo: { ...thisPc, id: async () => thisPc.id },
     onChange: (state) => states.push(state),
   });
-  return { session, states, settled: () => expect.poll(() => states.at(-1)) };
+  return { session, states, browser, settled: () => expect.poll(() => states.at(-1)) };
 }
 
 test("con un token guardado, lo envía a la API y entra con el Usuario", async () => {
@@ -190,6 +229,171 @@ test.each(["offline", 500] as const)(
   },
 );
 
+test("iniciar sesión abre el navegador en la API con un state y un desafío PKCE nuevos", async () => {
+  const { session, states, browser } = openSession(fakeStorage(), fakeApi());
+
+  await session.signIn();
+  await session.cancelSignIn();
+  await session.signIn();
+
+  expect(states.at(-1)).toEqual({ status: "signing-in" });
+  const urls = browser.opened.map((url) => new URL(url));
+  for (const url of urls) {
+    expect(url.origin + url.pathname).toBe("https://api.test/desktop/login");
+    expect([...url.searchParams.keys()].sort()).toEqual(["code_challenge", "state"]);
+    expect(url.searchParams.get("state")).toMatch(/^[\w-]{43}$/);
+    expect(url.searchParams.get("code_challenge")).toMatch(/^[\w-]{43}$/);
+  }
+  const values = urls.flatMap((url) => [...url.searchParams.values()]);
+  expect(new Set(values).size).toBe(4);
+});
+
+test("con el enlace de vuelta canjea el código, guarda el token y entra", async () => {
+  const api = fakeApi();
+  const storage = fakeStorage();
+  const { session, states, browser } = openSession(storage, api);
+  await session.signIn();
+
+  await session.receiveLink(browser.accept());
+
+  expect(storage.token).toBe("t-nuevo");
+  expect(states.at(-1)).toEqual(signedIn);
+});
+
+test("abrir el navegador otra vez repite el mismo intento, así que sirve cualquier pestaña", async () => {
+  const { session, states, browser } = openSession(fakeStorage(), fakeApi());
+  await session.signIn();
+  await session.signIn();
+
+  expect(browser.opened[1]).toBe(browser.opened[0]);
+  await session.receiveLink(browser.accept());
+  expect(states.at(-1)).toEqual(signedIn);
+});
+
+test.each([
+  ["otro state", `rice-anime://login?code=${loginCode}&state=${"x".repeat(43)}`],
+  ["un error con otro state", `rice-anime://login?error=cancelled&state=${"x".repeat(43)}`],
+  ["sin state", `rice-anime://login?code=${loginCode}`],
+  ["otra ruta", `rice-anime://otra?code=${loginCode}&state=${"x".repeat(43)}`],
+  ["otro protocolo", `https://login?code=${loginCode}&state=${"x".repeat(43)}`],
+  ["algo que no es un enlace", "rice-anime"],
+])("rechaza %s sin llamar a la API, y sigue esperando el enlace bueno", async (_case, link) => {
+  const api = fakeApi();
+  const { session, states, browser } = openSession(fakeStorage(), api);
+  await session.signIn();
+
+  await session.receiveLink(link);
+
+  expect(api.requests).toEqual([]);
+  expect(await session.getState()).toEqual({ status: "signing-in" });
+  await session.receiveLink(browser.accept());
+  expect(states.at(-1)).toEqual(signedIn);
+});
+
+test.each(["cancelled", "failed", "not_configured"] as const)(
+  "si el navegador vuelve con un error (%s), lo dice y deja reintentar",
+  async (error) => {
+    const { session, states, browser } = openSession(fakeStorage(), fakeApi());
+    await session.signIn();
+
+    await session.receiveLink(browser.fail(error));
+    expect(states.at(-1)).toEqual({ status: "signed-out", loginError: error });
+
+    await session.signIn();
+    await session.receiveLink(browser.accept());
+    expect(states.at(-1)).toEqual(signedIn);
+  },
+);
+
+test("si el código ya no sirve, lo dice y no guarda nada", async () => {
+  const api = fakeApi();
+  const storage = fakeStorage();
+  const { session, states, browser } = openSession(storage, api);
+  await session.signIn();
+  const link = browser.accept();
+  api.challenge = undefined;
+
+  await session.receiveLink(link);
+
+  expect(states.at(-1)).toEqual({ status: "signed-out", loginError: "expired" });
+  expect(storage.token).toBeNull();
+});
+
+test.each(["offline", 500] as const)(
+  "si la API no responde al canjear el código (%s), lo dice",
+  async (failure) => {
+    const api = fakeApi();
+    const { session, states, browser } = openSession(fakeStorage(), api);
+    await session.signIn();
+    api.failure = failure;
+
+    await session.receiveLink(browser.accept());
+
+    expect(states.at(-1)).toEqual({ status: "signed-out", loginError: "unreachable" });
+  },
+);
+
+test("si no se puede guardar el token, lo dice en vez de quedarse cargando", async () => {
+  const storage = fakeStorage();
+  storage.save = async () => {
+    throw new Error("Disco lleno");
+  };
+  const { session, states, browser } = openSession(storage, fakeApi());
+  await session.signIn();
+
+  await session.receiveLink(browser.accept());
+
+  expect(states.at(-1)).toEqual({ status: "signed-out", loginError: "failed" });
+});
+
+test("si no se puede abrir el navegador, lo dice", async () => {
+  const { session, states, browser } = openSession(fakeStorage(), fakeApi());
+  browser.fails = true;
+
+  await session.signIn();
+
+  expect(states.at(-1)).toEqual({ status: "signed-out", loginError: "no_browser" });
+});
+
+test("cancelar vuelve al login, y el enlace que llegue después no inicia sesión", async () => {
+  const api = fakeApi();
+  const { session, states, browser } = openSession(fakeStorage(), api);
+  await session.signIn();
+
+  await session.cancelSignIn();
+  expect(states.at(-1)).toEqual({ status: "signed-out" });
+
+  await session.receiveLink(browser.accept());
+  expect(states.at(-1)).toEqual({ status: "signed-out", loginError: "stale" });
+  expect(api.requests).toEqual([]);
+});
+
+test("si el enlace es el que abre la app, explica que ese login ya no sirve", async () => {
+  const api = fakeApi();
+  const { session } = openSession(fakeStorage(), api);
+
+  await session.receiveLink(`rice-anime://login?code=${loginCode}&state=${"x".repeat(43)}`);
+
+  expect(await session.getState()).toEqual({ status: "signed-out", loginError: "stale" });
+  expect(api.requests).toEqual([]);
+});
+
+test("con sesión, un enlace de login no cambia nada", async () => {
+  const api = fakeApi("t1");
+  const storage = fakeStorage();
+  const { session, browser } = openSession(storage, api);
+  await session.signIn();
+  const link = browser.accept();
+  await session.receiveLink(link);
+
+  await session.receiveLink(link);
+  await session.signIn();
+
+  expect(await session.getState()).toEqual(signedIn);
+  expect(storage.token).toBe("t-nuevo");
+  expect(browser.opened).toHaveLength(1);
+});
+
 test("toda petición con sesión envía el id del Dispositivo, también al cerrarla", async () => {
   const api = fakeApi("t1");
   const { session } = openSession(fakeStorage(), api);
@@ -217,6 +421,7 @@ test("si no se pudo registrar el Dispositivo, conserva la sesión y permite rein
           : api.fetch(input, init),
     }),
     dispositivo: { ...thisPc, id: async () => thisPc.id },
+    openBrowser: async () => {},
     onChange: (state) => states.push(state),
   });
 

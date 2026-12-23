@@ -15,6 +15,10 @@
   background: var(--panel);
 }
 
+.waiting {
+  justify-content: center;
+}
+
 .caption {
   max-width: 34ch;
   color: var(--on-panel);

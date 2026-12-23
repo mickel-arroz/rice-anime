@@ -1,16 +1,30 @@
-import type { Dispositivo, Usuario } from "@rice-anime/shared";
+import type { Dispositivo, LoginLinkError, Usuario } from "@rice-anime/shared";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
 
+/** Por qué no se pudo iniciar sesión. */
+export type LoginError =
+  | LoginLinkError
+  /** Llegó la respuesta de un login que ya no está en curso; por ejemplo, la app se cerró. */
+  | "stale"
+  /** El código de un solo uso expiró o ya se usó. */
+  | "expired"
+  /** La API no respondió al canjear el código. */
+  | "unreachable"
+  /** El sistema no pudo abrir el navegador. */
+  | "no_browser";
+
 export type SessionState =
   /** Hay un token guardado y se está comprobando con la API. */
   | { status: "loading" }
+  /** El navegador está abierto y se espera a que el Usuario termine ahí el login. */
+  | { status: "signing-in" }
   | { status: "signed-in"; usuario: Usuario; dispositivo: Dispositivo }
   /** Hay un token guardado, pero la API no respondió; se puede reintentar. */
   | { status: "unreachable" }
   /** `revocationFailed`: se cerró en este Dispositivo, pero la API no pudo revocarla. */
-  | { status: "signed-out"; revocationFailed?: boolean };
+  | { status: "signed-out"; revocationFailed?: boolean; loginError?: LoginError };
 
 /**
  * Cómo queda el token en el disco: cifrado por el sistema, con un cifrado débil (Linux sin
@@ -27,6 +41,10 @@ export interface DesktopRequests {
   getSession(): Promise<SessionState>;
   /** Vuelve a comprobar con la API la sesión guardada. */
   retrySession(): Promise<void>;
+  /** Abre el login en el navegador del sistema. Repetirlo vuelve a abrir el mismo intento. */
+  signIn(): Promise<void>;
+  /** Deja de esperar al navegador. */
+  cancelSignIn(): Promise<void>;
   signOut(): Promise<void>;
   /** Foto del Usuario con sesión, como URL `data:`; `null` si no tiene o no se pudo bajar. */
   getPhoto(): Promise<string | null>;
@@ -45,6 +63,8 @@ export const ipcChannels = {
   setTheme: "theme:set",
   getSession: "session:get",
   retrySession: "session:retry",
+  signIn: "session:sign-in",
+  cancelSignIn: "session:cancel-sign-in",
   signOut: "session:sign-out",
   getPhoto: "session:get-photo",
   getTokenProtection: "session:get-token-protection",

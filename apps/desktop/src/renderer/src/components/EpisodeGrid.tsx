@@ -28,6 +28,17 @@ export function EpisodeGrid() {
   );
 }
 
+/** La cuadrícula apagada, sin números, mientras se espera algo. */
+export function WaitingEpisodeGrid() {
+  return (
+    <div className={`${styles.grid} ${styles.waitingGrid}`} aria-hidden="true">
+      {cells.map(({ label }) => (
+        <div key={label} className={`${styles.cell} ${styles.waiting}`} />
+      ))}
+    </div>
+  );
+}
+
 const emptyCells = Array.from({ length: 24 }, (_, index) => index);
 
 /** La cuadrícula sin Episodios: solo los bordes, para cuando todavía no hay nada que mostrar. */

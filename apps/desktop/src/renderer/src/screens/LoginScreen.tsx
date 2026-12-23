@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
-import type { ApiStatus } from "../../../shared/ipc.ts";
+import type { ApiStatus, LoginError } from "../../../shared/ipc.ts";
 import { Button } from "../components/Button.tsx";
 import { EntryLayout } from "../components/EntryLayout.tsx";
 import { GoogleIcon } from "../components/GoogleIcon.tsx";
 import { Notice } from "../components/Notice.tsx";
-import { apiUnavailable } from "../messages.ts";
+import { apiUnavailable, loginErrors } from "../messages.ts";
 import styles from "./LoginScreen.module.css";
 
 interface LoginScreenProps {
   /** La última sesión se cerró aquí, pero la API no pudo revocarla. */
   revocationFailed: boolean;
+  /** Por qué falló el último intento de iniciar sesión. */
+  loginError: LoginError | undefined;
 }
 
-export function LoginScreen({ revocationFailed }: LoginScreenProps) {
+export function LoginScreen({ revocationFailed, loginError }: LoginScreenProps) {
   const [apiStatus, setApiStatus] = useState<ApiStatus>();
 
   useEffect(() => {
@@ -31,15 +33,19 @@ export function LoginScreen({ revocationFailed }: LoginScreenProps) {
           cerrará sola en unos días.
         </Notice>
       )}
+      {loginError && <Notice>{loginErrors[loginError]}</Notice>}
       {apiStatus === "unavailable" && <Notice>{apiUnavailable}</Notice>}
       <div className={styles.actions}>
-        {/* #4 lo activa y añade la espera del navegador (diseño 02). */}
-        <Button variant="primary" disabled aria-describedby="login-hint">
+        <Button
+          variant="primary"
+          aria-describedby="login-hint"
+          onClick={() => window.riceAnime.signIn()}
+        >
           <GoogleIcon />
           Iniciar sesión con Google
         </Button>
         <p id="login-hint" className={styles.hint}>
-          El inicio de sesión con Google todavía no está disponible.
+          Se abrirá tu navegador. Cuando aceptes, vuelves aquí con la sesión iniciada.
         </p>
       </div>
     </EntryLayout>

@@ -3,6 +3,7 @@ import type { SessionState } from "../../shared/ipc.ts";
 import { HomeLoadingScreen } from "./screens/HomeLoadingScreen.tsx";
 import { HomeScreen } from "./screens/HomeScreen.tsx";
 import { LoginScreen } from "./screens/LoginScreen.tsx";
+import { SigningInScreen } from "./screens/SigningInScreen.tsx";
 import { UnreachableScreen } from "./screens/UnreachableScreen.tsx";
 
 export function App() {
@@ -23,9 +24,16 @@ export function App() {
       return <HomeLoadingScreen />;
     case "signed-in":
       return <HomeScreen usuario={session.usuario} dispositivo={session.dispositivo} />;
+    case "signing-in":
+      return <SigningInScreen />;
     case "unreachable":
       return <UnreachableScreen />;
     case "signed-out":
-      return <LoginScreen revocationFailed={session.revocationFailed ?? false} />;
+      return (
+        <LoginScreen
+          revocationFailed={session.revocationFailed ?? false}
+          loginError={session.loginError}
+        />
+      );
   }
 }

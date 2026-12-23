@@ -1,0 +1,49 @@
+import { appProtocol } from "@rice-anime/shared";
+import type { App } from "electron";
+
+/** Los eventos de la app de Electron por los que llega un enlace. */
+interface AppLinkEvents {
+  on(event: "second-instance", listener: (event: unknown, argv: string[]) => void): unknown;
+  on(
+    event: "open-url",
+    listener: (event: { preventDefault(): void }, url: string) => void,
+  ): unknown;
+}
+
+interface AppLinksOptions {
+  app: AppLinkEvents;
+  /** Argumentos con los que arrancó esta instancia. */
+  argv: string[];
+  /** El sistema abrió la app con un enlace, o la volvió a abrir sin ninguno. */
+  onOpen: (link: string | undefined) => void;
+}
+
+/**
+ * Recibe los enlaces `rice-anime://`, abran la app o la encuentren abierta. Hay que llamarla antes
+ * de que Electron esté listo, o en macOS se pierde el enlace que abrió la app.
+ */
+export function receiveAppLinks({ app, argv, onOpen }: AppLinksOptions) {
+  // macOS
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    onOpen(url);
+  });
+  // Windows y Linux
+  app.on("second-instance", (_event, secondArgv) => onOpen(findLink(secondArgv)));
+  const link = findLink(argv);
+  if (link) onOpen(link);
+}
+
+const findLink = (argv: string[]) => argv.find((arg) => arg.startsWith(`${appProtocol}://`));
+
+/**
+ * Pide al sistema que abra con esta app los enlaces `rice-anime://`. Sin empaquetar solo se puede
+ * en Windows: macOS y Linux los asocian a una app instalada.
+ */
+export function registerAppProtocol(app: App, platform: NodeJS.Platform) {
+  if (app.isPackaged) app.setAsDefaultProtocolClient(appProtocol);
+  else if (platform === "win32") {
+    // En desarrollo el ejecutable es el de Electron, que necesita la carpeta de la app.
+    app.setAsDefaultProtocolClient(appProtocol, process.execPath, [app.getAppPath()]);
+  }
+}

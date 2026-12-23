@@ -31,6 +31,14 @@
   color: var(--on-episode-pending);
 }
 
+.waitingGrid {
+  opacity: 0.45;
+}
+
+.waiting {
+  background: var(--episode-waiting);
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;
