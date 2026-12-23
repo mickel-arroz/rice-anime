@@ -32,6 +32,10 @@ pnpm db:seed      # siembra un Usuario de prueba con una sesión nueva
 
 `pnpm db:seed` imprime una línea `RICE_ANIME_SESSION_TOKEN=…`. Define esa variable y corre `pnpm dev:desktop` para entrar con esa sesión, sin Google. La app la guarda cifrada, así que después puedes abrirla sin la variable.
 
+### Iconos
+
+El icono de la app y el favicon salen de `apps/desktop/brand/logo.svg`. Los archivos generados (`apps/desktop/build/` y `favicon.svg`) se versionan: si cambias el logo o la paleta, corre `pnpm --filter @rice-anime/desktop icons` y súbelos también.
+
 ## Comprobaciones
 
 ```bash
