@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**", "!docs"] },
+  "files": { "includes": ["**", "!docs", "!apps/api/migrations"] },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
   "overrides": [
     {

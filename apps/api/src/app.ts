@@ -1,13 +1,21 @@
 import { type HealthResponse, healthPath } from "@rice-anime/shared";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { type AuthConfig, createAuth } from "./auth.ts";
+import type { Db } from "./db/db.ts";
+import { type LogError, withoutQueryParams } from "./log.ts";
+import { sessionRoutes } from "./session.ts";
 
 /** Todo lo que la API necesita de afuera. Cada entrada (Worker, local, tests) arma el suyo. */
 export interface AppDependencies {
-  logError: (error: unknown) => void;
+  db: Db;
+  authConfig: AuthConfig;
+  logError: LogError;
 }
 
-export function createApp({ logError }: AppDependencies) {
+export function createApp({ db, authConfig, ...deps }: AppDependencies) {
+  const logError = withoutQueryParams(deps.logError);
+  const auth = createAuth(db, authConfig, logError);
   const app = new Hono();
 
   app.onError((error, c) => {
@@ -17,6 +25,7 @@ export function createApp({ logError }: AppDependencies) {
   });
 
   app.get(healthPath, (c) => c.json<HealthResponse>({ status: "ok" }));
+  app.route("/", sessionRoutes({ db, auth }));
 
   return app;
 }

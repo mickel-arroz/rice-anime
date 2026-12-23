@@ -9,6 +9,9 @@
   "scripts": {
     "dev:api": "pnpm --filter @rice-anime/api dev",
     "dev:desktop": "pnpm --filter @rice-anime/desktop dev",
+    "db:generate": "pnpm --filter @rice-anime/api db:generate",
+    "db:migrate": "pnpm --filter @rice-anime/api db:migrate",
+    "db:seed": "pnpm --filter @rice-anime/api db:seed",
     "build": "pnpm -r run build",
     "typecheck": "pnpm -r run typecheck",
     "lint": "biome ci .",
