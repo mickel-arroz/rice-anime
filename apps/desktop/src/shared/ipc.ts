@@ -1,4 +1,4 @@
-import type { Usuario } from "@rice-anime/shared";
+import type { Dispositivo, Usuario } from "@rice-anime/shared";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
@@ -6,7 +6,7 @@ export type Theme = "light" | "dark";
 export type SessionState =
   /** Hay un token guardado y se está comprobando con la API. */
   | { status: "loading" }
-  | { status: "signed-in"; usuario: Usuario }
+  | { status: "signed-in"; usuario: Usuario; dispositivo: Dispositivo }
   /** Hay un token guardado, pero la API no respondió; se puede reintentar. */
   | { status: "unreachable" }
   /** `revocationFailed`: se cerró en este Dispositivo, pero la API no pudo revocarla. */

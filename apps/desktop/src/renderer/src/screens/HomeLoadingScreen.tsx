@@ -1,4 +1,5 @@
 import { Card } from "../components/Card.tsx";
+import { DispositivoCardSkeleton } from "../components/DispositivoCard.tsx";
 import { HomeLayout } from "../components/HomeLayout.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import styles from "./HomeScreen.module.css";
@@ -21,7 +22,7 @@ export function HomeLoadingScreen() {
             </div>
             <Skeleton height={44} borderRadius={8} />
           </Card>
-          {/* #5: aquí va el Skeleton de "Este Dispositivo". */}
+          <DispositivoCardSkeleton />
         </>
       }
     >

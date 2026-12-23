@@ -1,8 +1,9 @@
-import type { Usuario } from "@rice-anime/shared";
+import type { Dispositivo, Usuario } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import { Button } from "../components/Button.tsx";
 import { Card } from "../components/Card.tsx";
+import { DispositivoCard } from "../components/DispositivoCard.tsx";
 import { EmptyEpisodeGrid } from "../components/EpisodeGrid.tsx";
 import { HomeLayout } from "../components/HomeLayout.tsx";
 import { Notice } from "../components/Notice.tsx";
@@ -14,7 +15,12 @@ const protectionWarnings: Partial<Record<TokenProtection, string>> = {
     "Este sistema no ofrece cifrado, así que tu sesión no se guarda. Tendrás que iniciar sesión cada vez que abras la app.",
 };
 
-export function HomeScreen({ usuario }: { usuario: Usuario }) {
+interface HomeScreenProps {
+  usuario: Usuario;
+  dispositivo: Dispositivo;
+}
+
+export function HomeScreen({ usuario, dispositivo }: HomeScreenProps) {
   const [protection, setProtection] = useState<TokenProtection>("encrypted");
 
   useEffect(() => {
@@ -34,7 +40,7 @@ export function HomeScreen({ usuario }: { usuario: Usuario }) {
       aside={
         <>
           <AccountCard usuario={usuario} />
-          {/* #5: aquí va la tarjeta "Este Dispositivo". */}
+          <DispositivoCard dispositivo={dispositivo} />
         </>
       }
     >

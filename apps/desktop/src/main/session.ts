@@ -1,4 +1,12 @@
-import { currentSessionPath, currentUserPath, usuario } from "@rice-anime/shared";
+import {
+  currentDispositivoPath,
+  currentSessionPath,
+  currentUserPath,
+  type DispositivoRegistration,
+  dispositivoIdHeader,
+  dispositivo as dispositivoSchema,
+  usuario,
+} from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { ApiClient } from "./api-client.ts";
 
@@ -9,16 +17,23 @@ export interface TokenStorage {
   clear(): Promise<void>;
 }
 
+/** Esta instalación de la app. */
+export interface LocalDispositivo extends DispositivoRegistration {
+  /** El mismo id en cada apertura de la app, con cualquier sesión. */
+  id(): Promise<string>;
+}
+
 interface SessionOptions {
   storage: TokenStorage;
   api: Pick<ApiClient, "request">;
+  dispositivo: LocalDispositivo;
   onChange: (state: SessionState) => void;
 }
 
 export type Session = ReturnType<typeof createSession>;
 
 /** La sesión del Usuario en este Dispositivo. Es la única que conoce el token. */
-export function createSession({ storage, api, onChange }: SessionOptions) {
+export function createSession({ storage, api, dispositivo, onChange }: SessionOptions) {
   let state: SessionState | undefined;
   let stored: Promise<string | null> | undefined;
 
@@ -39,13 +54,14 @@ export function createSession({ storage, api, onChange }: SessionOptions) {
     await storage.clear();
   }
 
-  /** Petición a la API con la sesión actual. Un 401 la cierra. */
+  /** Petición a la API con la sesión actual y el id del Dispositivo. Un 401 cierra la sesión. */
   async function request(path: string, init?: RequestInit) {
     const token = await currentToken();
     if (token === null) throw new Error("No hay sesión");
 
     const headers = new Headers(init?.headers);
     headers.set("authorization", `Bearer ${token}`);
+    headers.set(dispositivoIdHeader, await dispositivo.id());
     const response = await api.request(path, { ...init, headers });
     // El token pudo cambiar durante la espera: un 401 atrasado no cierra la sesión nueva.
     if (response.status === 401 && (await currentToken()) === token) {
@@ -54,21 +70,35 @@ export function createSession({ storage, api, onChange }: SessionOptions) {
     return response;
   }
 
-  /** Pregunta a la API de quién es la sesión guardada. */
+  /** Pregunta a la API de quién es la sesión guardada y registra este Dispositivo. */
   async function check() {
     const checked = stored;
     setState({ status: "loading" });
-    const next = await fetchUsuario();
+    const next = await activate();
     // Si la sesión cambió durante la espera, ya se avisó un estado más nuevo.
     if (next && stored === checked) setState(next);
   }
 
-  async function fetchUsuario(): Promise<SessionState | undefined> {
+  /** `undefined` si la API respondió 401: `request` ya cerró la sesión. */
+  async function activate(): Promise<SessionState | undefined> {
     try {
-      const response = await request(currentUserPath);
-      if (response.status === 401) return undefined;
-      if (!response.ok) return { status: "unreachable" };
-      return { status: "signed-in", usuario: usuario.parse(await response.json()) };
+      const { name, os } = dispositivo;
+      const responses = await Promise.all([
+        request(currentUserPath),
+        request(currentDispositivoPath, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name, os } satisfies DispositivoRegistration),
+        }),
+      ]);
+      if (responses.some((response) => response.status === 401)) return undefined;
+      if (responses.some((response) => !response.ok)) return { status: "unreachable" };
+      const [me, registered] = responses;
+      return {
+        status: "signed-in",
+        usuario: usuario.parse(await me.json()),
+        dispositivo: dispositivoSchema.parse(await registered.json()),
+      };
     } catch {
       return { status: "unreachable" };
     }

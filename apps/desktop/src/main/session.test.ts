@@ -4,6 +4,13 @@ import { createApiClient } from "./api-client.ts";
 import { createSession, type TokenStorage } from "./session.ts";
 
 const ana = { id: "u1", name: "Ana", email: "ana@example.com", photoUrl: null };
+const thisPc = {
+  id: "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+  name: "PC-DE-ANA",
+  os: "Windows 11",
+};
+const dates = { linkedAt: "2026-01-01T00:00:00.000Z", lastSeenAt: "2026-01-02T00:00:00.000Z" };
+const signedIn = { status: "signed-in", usuario: ana, dispositivo: { ...thisPc, ...dates } };
 
 /** Almacenamiento seguro falso: conserva el token entre "aperturas" de la app. */
 function fakeStorage(token: string | null = null) {
@@ -28,11 +35,14 @@ function fakeApi(...validTokens: string[]) {
     /** `offline` rechaza como `fetch` sin red; un número responde siempre ese estado. */
     failure: undefined as "offline" | number | undefined,
     requests: [] as string[],
+    /** El Dispositivo que mandó cada petición en la cabecera. */
+    dispositivoIds: [] as (string | null)[],
     fetch: async (input: string | URL | Request, init?: RequestInit) => {
       const request = new Request(input, init);
       const { pathname } = new URL(request.url);
       const authorization = request.headers.get("authorization");
       api.requests.push(`${request.method} ${pathname} ${authorization}`);
+      api.dispositivoIds.push(request.headers.get("x-dispositivo-id"));
       if (api.failure === "offline") throw new TypeError("fetch failed");
       if (api.failure) return new Response("Error", { status: api.failure });
       const token = authorization?.replace("Bearer ", "") ?? "";
@@ -40,6 +50,10 @@ function fakeApi(...validTokens: string[]) {
       if (request.method === "DELETE" && pathname === "/session") {
         valid.delete(token);
         return new Response(null, { status: 204 });
+      }
+      if (request.method === "PUT" && pathname === "/dispositivo") {
+        const id = request.headers.get("x-dispositivo-id");
+        return Response.json({ id, ...(await request.json()), ...dates });
       }
       return pathname === "/me" ? Response.json(ana) : new Response("Not Found", { status: 404 });
     },
@@ -52,6 +66,7 @@ function openSession(storage: TokenStorage, api: ReturnType<typeof fakeApi>) {
   const session = createSession({
     storage,
     api: createApiClient({ baseUrl: "https://api.test", fetch: api.fetch }),
+    dispositivo: { ...thisPc, id: async () => thisPc.id },
     onChange: (state) => states.push(state),
   });
   return { session, states, settled: () => expect.poll(() => states.at(-1)) };
@@ -63,9 +78,9 @@ test("con un token guardado, lo envía a la API y entra con el Usuario", async (
 
   expect(await session.getState()).toEqual({ status: "loading" });
 
-  await settled().toEqual({ status: "signed-in", usuario: ana });
-  expect(await session.getState()).toEqual({ status: "signed-in", usuario: ana });
-  expect(api.requests).toEqual(["GET /me Bearer t1"]);
+  await settled().toEqual(signedIn);
+  expect(await session.getState()).toEqual(signedIn);
+  expect(api.requests.sort()).toEqual(["GET /me Bearer t1", "PUT /dispositivo Bearer t1"]);
 });
 
 test("sin token guardado, queda sin sesión y no llama a la API", async () => {
@@ -82,11 +97,11 @@ test("al iniciar sesión guarda el token, y al reabrir la app entra directo", as
   const first = openSession(storage, api);
 
   await first.session.start("t1");
-  expect(await first.session.getState()).toEqual({ status: "signed-in", usuario: ana });
+  expect(await first.session.getState()).toEqual(signedIn);
 
   const second = openSession(storage, api);
   await second.session.getState();
-  await second.settled().toEqual({ status: "signed-in", usuario: ana });
+  await second.settled().toEqual(signedIn);
 });
 
 test("cerrar sesión la revoca en la API y borra el token guardado", async () => {
@@ -154,7 +169,7 @@ test("un 401 atrasado de una sesión anterior no cierra la nueva", async () => {
 
   expect((await late).status).toBe(401);
   expect(storage.token).toBe("t2");
-  expect(await session.getState()).toEqual({ status: "signed-in", usuario: ana });
+  expect(await session.getState()).toEqual(signedIn);
 });
 
 test.each(["offline", 500] as const)(
@@ -171,6 +186,45 @@ test.each(["offline", 500] as const)(
 
     api.failure = undefined;
     await session.retry();
-    expect(await session.getState()).toEqual({ status: "signed-in", usuario: ana });
+    expect(await session.getState()).toEqual(signedIn);
   },
 );
+
+test("toda petición con sesión envía el id del Dispositivo, también al cerrarla", async () => {
+  const api = fakeApi("t1");
+  const { session } = openSession(fakeStorage(), api);
+
+  await session.start("t1");
+  await session.request("/otra-ruta");
+  await session.signOut();
+
+  expect(api.requests).toHaveLength(4);
+  expect(new Set(api.dispositivoIds)).toEqual(new Set([thisPc.id]));
+});
+
+test("si no se pudo registrar el Dispositivo, conserva la sesión y permite reintentar", async () => {
+  const api = fakeApi("t1");
+  const storage = fakeStorage();
+  let broken = true;
+  const states: SessionState[] = [];
+  const session = createSession({
+    storage,
+    api: createApiClient({
+      baseUrl: "https://api.test",
+      fetch: async (input, init) =>
+        broken && init?.method === "PUT"
+          ? new Response("Error", { status: 500 })
+          : api.fetch(input, init),
+    }),
+    dispositivo: { ...thisPc, id: async () => thisPc.id },
+    onChange: (state) => states.push(state),
+  });
+
+  await session.start("t1");
+  expect(states.at(-1)).toEqual({ status: "unreachable" });
+  expect(storage.token).toBe("t1");
+
+  broken = false;
+  await session.retry();
+  expect(states.at(-1)).toEqual(signedIn);
+});

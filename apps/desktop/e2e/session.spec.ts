@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
+import { hostname } from "node:os";
+import { json } from "node:stream/consumers";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures.ts";
 
@@ -9,12 +11,23 @@ const token = "token-de-prueba";
 function fakeApi() {
   const api = {
     valid: true,
-    listener: ((request, response) => {
+    /** Ids de Dispositivo que llegaron en las peticiones con sesión. */
+    dispositivoIds: new Set<unknown>(),
+    listener: (async (request, response) => {
       response.setHeader("content-type", "application/json");
       if (request.url === "/health") return response.end('{"status":"ok"}');
       if (!api.valid || request.headers.authorization !== `Bearer ${token}`) {
         response.statusCode = 401;
         return response.end("{}");
+      }
+      const id = request.headers["x-dispositivo-id"];
+      api.dispositivoIds.add(id);
+      if (request.method === "PUT" && request.url === "/dispositivo") {
+        const now = new Date().toISOString();
+        const registration = (await json(request)) as object;
+        return response.end(
+          JSON.stringify({ id, ...registration, linkedAt: now, lastSeenAt: now }),
+        );
       }
       if (request.method === "DELETE" && request.url === "/session") {
         api.valid = false;
@@ -64,6 +77,30 @@ test("con una sesión guardada abre en el inicio, y al cerrarla vuelve al login"
   await second.close();
 
   await expect(loginButton(await (await openApp(apiUrl)).firstWindow())).toBeVisible();
+});
+
+test("el inicio muestra este Dispositivo, con el mismo id aunque se cierre sesión y se reabra", async ({
+  openApp,
+  startApi,
+}) => {
+  const api = fakeApi();
+  const apiUrl = await startApi(api.listener);
+  const first = await openApp(apiUrl, token);
+  const firstWindow = await first.firstWindow();
+
+  const card = firstWindow.getByRole("region", { name: "Este Dispositivo" });
+  await expect(card).toContainText(hostname().replace(/\.local$/, ""));
+  await expect(card).toContainText(/Sistema(Windows 1[01]|macOS [\d.]+|Linux)/);
+  await expect(card).toContainText("VinculadoHoy");
+  await expect(card).toContainText("Última vez vistoAhora");
+  await firstWindow.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(loginButton(firstWindow)).toBeVisible();
+  await first.close();
+
+  api.valid = true;
+  await expect(greeting(await (await openApp(apiUrl, token)).firstWindow())).toBeVisible();
+  expect(api.dispositivoIds.size).toBe(1);
+  expect([...api.dispositivoIds][0]).toMatch(/^[0-9a-f-]{36}$/);
 });
 
 test("si la API responde 401, vuelve al login", async ({ openApp, startApi }) => {

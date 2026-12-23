@@ -1,7 +1,9 @@
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { app, BrowserWindow, safeStorage } from "electron";
 import { type SessionState, sessionChangedChannel } from "../shared/ipc.ts";
 import { createApiClient } from "./api-client.ts";
+import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
 import { setDevDockIcon, windowIcon } from "./icon.ts";
 import { registerIpcHandlers } from "./ipc.ts";
 import { downloadPhoto } from "./photo.ts";
@@ -59,6 +61,11 @@ app.whenReady().then(async () => {
   const session = createSession({
     storage: tokenStorage,
     api: apiClient,
+    dispositivo: {
+      id: createDispositivoId(join(app.getPath("userData"), "dispositivo.json")),
+      name: computerName(hostname()),
+      os: osName(process.platform, process.getSystemVersion()),
+    },
     onChange: broadcastSession,
   });
   if (devSessionToken) await session.start(devSessionToken);
