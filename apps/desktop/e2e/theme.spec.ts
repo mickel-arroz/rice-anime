@@ -67,23 +67,3 @@ test("Geist Mono va incluida en la app y es la tipografía principal", async ({ 
   expect(font.family).toMatch(/^"Geist Mono/);
   expect(font.loaded).toBe(true);
 });
-
-test("muestra un Skeleton mientras espera la respuesta de la API", async ({
-  openApp,
-  startApi,
-}) => {
-  const { promise: released, resolve: release } = Promise.withResolvers<void>();
-  const apiUrl = await startApi(async (_request, response) => {
-    await released;
-    response.setHeader("content-type", "application/json").end('{"status":"ok"}');
-  });
-  const window = await (await openApp(apiUrl)).firstWindow();
-
-  const loading = window.locator("[aria-busy=true]");
-  await expect(loading).toBeVisible();
-  await expect(window.getByRole("status")).toHaveText("Consultando la API…");
-  release();
-
-  await expect(window.getByText("API: ok")).toBeVisible();
-  await expect(loading).toHaveCount(0);
-});

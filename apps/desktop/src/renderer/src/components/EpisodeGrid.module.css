@@ -50,3 +50,17 @@
   height: 12px;
   border-radius: 3px;
 }
+
+.emptyGrid {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  width: 180px;
+}
+
+.emptyCell {
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}

@@ -3,8 +3,14 @@ import styles from "./EntryLayout.module.css";
 import { EpisodeGrid, EpisodeLegend } from "./EpisodeGrid.tsx";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 
+interface EntryLayoutProps {
+  children: ReactNode;
+  /** Nota al pie del contenido. */
+  footer?: ReactNode;
+}
+
 /** Marco de las pantallas previas al inicio: la cuadrícula a un lado y el contenido al otro. */
-export function EntryLayout({ children }: { children: ReactNode }) {
+export function EntryLayout({ children, footer }: EntryLayoutProps) {
   return (
     <div className={styles.layout}>
       <section className={styles.panel} aria-label="Tus episodios">
@@ -22,6 +28,7 @@ export function EntryLayout({ children }: { children: ReactNode }) {
           <h1 className={styles.title}>rice-anime</h1>
           {children}
         </div>
+        {footer && <p className={styles.footer}>{footer}</p>}
       </main>
     </div>
   );

@@ -50,3 +50,9 @@
   line-height: 1.05;
   letter-spacing: -0.02em;
 }
+
+.footer {
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}

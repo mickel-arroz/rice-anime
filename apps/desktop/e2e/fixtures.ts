@@ -10,9 +10,10 @@ const appDir = resolve(import.meta.dirname, "..");
 interface Fixtures {
   /**
    * Abre la app compilada apuntando a `apiUrl`. Los datos son propios de cada test y empiezan
-   * vacíos; volver a abrirla en el mismo test los conserva.
+   * vacíos; volver a abrirla en el mismo test los conserva. Con `sessionToken` entra con esa
+   * sesión, como en desarrollo.
    */
-  openApp: (apiUrl: string) => Promise<ElectronApplication>;
+  openApp: (apiUrl: string, sessionToken?: string) => Promise<ElectronApplication>;
   /** Levanta una API falsa en un puerto libre y devuelve su URL. */
   startApi: (listener: RequestListener) => Promise<string>;
 }
@@ -20,10 +21,14 @@ interface Fixtures {
 export const test = base.extend<Fixtures>({
   openApp: async ({}, use, testInfo) => {
     const opened: ElectronApplication[] = [];
-    await use(async (apiUrl) => {
+    await use(async (apiUrl, sessionToken = "") => {
       const app = await _electron.launch({
         args: [appDir, `--user-data-dir=${testInfo.outputPath("user-data")}`],
-        env: { ...(process.env as Record<string, string>), RICE_ANIME_API_URL: apiUrl },
+        env: {
+          ...(process.env as Record<string, string>),
+          RICE_ANIME_API_URL: apiUrl,
+          RICE_ANIME_SESSION_TOKEN: sessionToken,
+        },
         // Playwright simula el tema claro si no se le dice que respete el de la app.
         colorScheme: null,
         // Menor que el límite del test, para que Playwright cierre una app que no arrancó.

@@ -28,6 +28,19 @@ export function EpisodeGrid() {
   );
 }
 
+const emptyCells = Array.from({ length: 24 }, (_, index) => index);
+
+/** La cuadrícula sin Episodios: solo los bordes, para cuando todavía no hay nada que mostrar. */
+export function EmptyEpisodeGrid() {
+  return (
+    <div className={styles.emptyGrid} aria-hidden="true">
+      {emptyCells.map((cell) => (
+        <div key={cell} className={styles.emptyCell} />
+      ))}
+    </div>
+  );
+}
+
 /** Explica qué significa cada tipo de casilla de `EpisodeGrid`. */
 export function EpisodeLegend() {
   return (

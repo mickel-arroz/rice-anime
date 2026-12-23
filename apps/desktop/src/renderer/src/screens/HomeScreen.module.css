@@ -1,0 +1,99 @@
+.connection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+
+.connected {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--connected);
+}
+
+.greeting {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.watching {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 32px;
+  padding: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.empty {
+  border-style: dashed;
+}
+
+.watchingText {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.watchingText h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.watchingText p {
+  max-width: 52ch;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--avatar);
+  color: var(--on-avatar);
+  font-size: 16px;
+  font-weight: 700;
+  object-fit: cover;
+}
+
+.accountText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.email {
+  margin-top: 4px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+
+.accountSkeleton {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
