@@ -103,7 +103,7 @@ async function openApp(): Promise<Session> {
     getTokenProtection: sessionFile.getProtection,
   });
   createWindow();
-  app.on("browser-window-focus", watchSession(session.refresh));
+  app.on("browser-window-focus", watchSession(session));
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

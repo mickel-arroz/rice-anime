@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createApiClient } from "./api-client.ts";
+import { createSession } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
 
 const minute = 60_000;
@@ -14,10 +16,10 @@ function watch() {
     checkedAt: [] as number[],
     refresh: async () => {
       watched.checkedAt.push((Date.now() - start) / minute);
-      return watched.connected;
     },
   };
-  return { watched, onFocus: watchSession(watched.refresh) };
+  const { refresh } = watched;
+  return { watched, onFocus: watchSession({ refresh, needsRetry: () => !watched.connected }) };
 }
 
 test("con conexión comprueba la sesión cada 15 minutos", async () => {
@@ -31,12 +33,12 @@ test("con conexión comprueba la sesión cada 15 minutos", async () => {
 test("sin conexión prueba cada minuto, y al recuperarla vuelve al ritmo lento", async () => {
   const { watched } = watch();
   watched.connected = false;
-  await vi.advanceTimersByTimeAsync(17 * minute);
+  await vi.advanceTimersByTimeAsync(3 * minute);
   watched.connected = true;
 
   await vi.advanceTimersByTimeAsync(20 * minute);
 
-  expect(watched.checkedAt).toEqual([15, 16, 17, 18, 33]);
+  expect(watched.checkedAt).toEqual([1, 2, 3, 18]);
 });
 
 test("al enfocar la ventana comprueba enseguida, como mucho una vez por minuto", async () => {
@@ -56,12 +58,42 @@ test("al enfocar la ventana comprueba enseguida, como mucho una vez por minuto",
 
 test("si una comprobación falla, sigue vigilando", async () => {
   let checks = 0;
-  watchSession(async () => {
+  const refresh = async () => {
     checks++;
     throw new Error("Fallo inesperado");
-  });
+  };
+  watchSession({ refresh, needsRetry: () => false });
 
-  await vi.advanceTimersByTimeAsync(16 * minute);
+  await vi.advanceTimersByTimeAsync(30 * minute);
 
   expect(checks).toBe(2);
+});
+
+test("si la app abre sin conexión, vuelve a probar cada minuto desde el principio", async () => {
+  const start = Date.now();
+  const triedAt: number[] = [];
+  const session = createSession({
+    file: {
+      load: async () => JSON.stringify({ token: "t1", closed: [] }),
+      save: async () => {},
+      clear: async () => {},
+    },
+    api: createApiClient({
+      baseUrl: "https://api.test",
+      fetch: async (_input, init) => {
+        if (init?.method === "PUT") triedAt.push((Date.now() - start) / minute);
+        throw new TypeError("fetch failed");
+      },
+    }),
+    openBrowser: async () => {},
+    canReceiveLinks: true,
+    dispositivo: { id: async () => "d1", name: "PC-DE-ANA", os: "Windows 11" },
+    onChange: () => {},
+  });
+  watchSession(session);
+
+  await session.getState();
+  await vi.advanceTimersByTimeAsync(3 * minute);
+
+  expect(triedAt).toEqual([0, 1, 2, 3]);
 });

@@ -1,3 +1,5 @@
+import type { Session } from "./session.ts";
+
 const minute = 60_000;
 
 /**
@@ -5,28 +7,27 @@ const minute = 60_000;
  * todos los Dispositivos: a este ritmo, uno que nunca se apaga gasta unas 100.
  */
 const connectedMs = 15 * minute;
-/** Sin conexión se prueba más seguido, para recuperarse pronto. */
-const disconnectedMs = minute;
+/** Si la API no respondió, se prueba más seguido, para recuperarse pronto. */
+const retryMs = minute;
 /** Volver a la ventana muchas veces seguidas no repite la comprobación. */
 const focusGapMs = minute;
+/** Cada cuánto se mira si ya toca. No gasta peticiones. */
+const tickMs = 10_000;
 
 /**
- * Comprueba la sesión mientras la app está abierta. `refresh` devuelve si hubo conexión. Devuelve
- * la función a la que hay que avisar cuando el Usuario enfoca la ventana.
+ * Comprueba la sesión mientras la app está abierta. Devuelve la función a la que hay que avisar
+ * cuando el Usuario enfoca la ventana.
  */
-export function watchSession(refresh: () => Promise<boolean>) {
+export function watchSession({ refresh, needsRetry }: Pick<Session, "refresh" | "needsRetry">) {
   let checkedAt = Date.now();
-  let timer = setTimeout(check, connectedMs);
 
-  async function check() {
-    clearTimeout(timer);
+  /** Comprueba si pasó ese tiempo desde la última vez. */
+  const checkAfter = (ms: number) => {
+    if (Date.now() - checkedAt < ms) return;
     checkedAt = Date.now();
-    const connected = await refresh().catch(() => false);
-    clearTimeout(timer);
-    timer = setTimeout(check, connected ? connectedMs : disconnectedMs);
-  }
-
-  return () => {
-    if (Date.now() - checkedAt >= focusGapMs) check();
+    refresh().catch(() => {});
   };
+
+  setInterval(() => checkAfter(needsRetry() ? retryMs : connectedMs), tickMs);
+  return () => checkAfter(focusGapMs);
 }

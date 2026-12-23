@@ -379,7 +379,8 @@ describe("comprobar la sesión con la app abierta", () => {
   test("si sigue abierta, gasta una sola petición y no vuelve a la carga", async () => {
     const { session, states, api } = await openSignedIn();
 
-    expect(await session.refresh()).toBe(true);
+    await session.refresh();
+    expect(session.needsRetry()).toBe(false);
 
     expect(api.requests).toEqual(["PUT /dispositivo Bearer t1"]);
     expect(states).toEqual([signedIn]);
@@ -401,12 +402,14 @@ describe("comprobar la sesión con la app abierta", () => {
       const { session, states, api, storage } = await openSignedIn();
       api.failure = failure;
 
-      expect(await session.refresh()).toBe(false);
+      await session.refresh();
+      expect(session.needsRetry()).toBe(true);
       expect(states).toEqual([{ ...signedIn, offline: true }]);
       expect(storage.token).toBe("t1");
 
       api.failure = undefined;
-      expect(await session.refresh()).toBe(true);
+      await session.refresh();
+      expect(session.needsRetry()).toBe(false);
       expect(states.at(-1)).toEqual(signedIn);
       expect(states.map(({ status }) => status)).not.toContain("loading");
     },
@@ -419,9 +422,11 @@ describe("comprobar la sesión con la app abierta", () => {
     await session.getState();
     await settled().toEqual({ status: "unreachable" });
 
-    expect(await session.refresh()).toBe(false);
+    await session.refresh();
+    expect(session.needsRetry()).toBe(true);
     api.failure = undefined;
-    expect(await session.refresh()).toBe(true);
+    await session.refresh();
+    expect(session.needsRetry()).toBe(false);
 
     expect(states.map(({ status }) => status)).toEqual([
       "loading",
@@ -459,14 +464,17 @@ describe("comprobar la sesión con la app abierta", () => {
     api.revocable = false;
     await session.signOut();
     expect(states.at(-1)).toEqual({ status: "signed-out", revocationFailed: true });
-    expect(await session.refresh()).toBe(false);
+    await session.refresh();
+    expect(session.needsRetry()).toBe(true);
 
     api.revocable = true;
-    expect(await session.refresh()).toBe(true);
+    await session.refresh();
+    expect(session.needsRetry()).toBe(false);
     expect(states.at(-1)).toEqual({ status: "signed-out" });
 
     api.requests.length = 0;
-    expect(await session.refresh()).toBe(true);
+    await session.refresh();
+    expect(session.needsRetry()).toBe(false);
     expect(api.requests).toEqual([]);
   });
 });

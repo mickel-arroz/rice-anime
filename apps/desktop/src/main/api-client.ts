@@ -12,6 +12,19 @@ interface ApiClientOptions {
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
+/** Una petición con cuerpo JSON. */
+export const json = (method: string, body: object): RequestInit => ({
+  method,
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+/** El dato validado de una respuesta. Rechaza si la API respondió un error u otra cosa. */
+export async function readJson<T>(response: Response, schema: { parse(data: unknown): T }) {
+  if (!response.ok) throw new Error(`La API respondió ${response.status}`);
+  return schema.parse(await response.json());
+}
+
 /** Único lugar del escritorio que habla HTTP con la API. */
 export function createApiClient({ baseUrl, fetch }: ApiClientOptions) {
   const urlFor = (path: string) => new URL(path, baseUrl).href;
@@ -29,9 +42,7 @@ export function createApiClient({ baseUrl, fetch }: ApiClientOptions) {
     urlFor,
     async getStatus(): Promise<ApiStatus> {
       try {
-        const response = await request(healthPath);
-        if (!response.ok) return "unavailable";
-        return healthResponse.parse(await response.json()).status;
+        return (await readJson(await request(healthPath), healthResponse)).status;
       } catch {
         return "unavailable";
       }

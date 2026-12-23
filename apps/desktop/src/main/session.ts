@@ -8,10 +8,10 @@ import {
   desktopTokenResponse,
   dispositivoIdHeader,
   dispositivo as dispositivoSchema,
-  usuario,
+  usuario as usuarioSchema,
 } from "@rice-anime/shared";
 import type { LoginError, SessionState } from "../shared/ipc.ts";
-import type { ApiClient } from "./api-client.ts";
+import { type ApiClient, json, readJson } from "./api-client.ts";
 import { createLoginAttempt, type LoginAttempt, parseLoginLink } from "./login-attempt.ts";
 import { createSavedSessions } from "./saved-sessions.ts";
 import type { SecretFile } from "./token-storage.ts";
@@ -82,53 +82,38 @@ export function createSession({
     return response;
   }
 
-  /** Pregunta a la API de quién es la sesión guardada y registra este Dispositivo. */
-  async function check() {
-    const { token } = saved;
-    setState({ status: "loading" });
-    const next = await activate();
-    // Si la sesión cambió durante la espera, ya se avisó un estado más nuevo.
-    if (next && saved.token === token) setState(next);
-  }
-
   /** Registra este Dispositivo, o actualiza sus datos y su última vez visto. */
   async function register() {
     const { name, os } = dispositivo;
-    return request(currentDispositivoPath, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, os } satisfies DispositivoRegistration),
-    });
+    const body: DispositivoRegistration = { name, os };
+    return readJson(await request(currentDispositivoPath, json("PUT", body)), dispositivoSchema);
   }
 
-  /** `undefined` si la API respondió 401: `request` ya cerró la sesión. */
-  async function activate(): Promise<SessionState | undefined> {
+  /**
+   * Comprueba la sesión con la API. Con el inicio a la vista (`shown`), conserva el Usuario y gasta
+   * una sola petición.
+   */
+  async function check(shown?: SignedIn) {
+    const { token } = saved;
+    const before = state;
+    let next: SessionState;
     try {
-      const responses = await Promise.all([request(currentUsuarioPath), register()]);
-      if (responses.some((response) => response.status === 401)) return undefined;
-      if (responses.some((response) => !response.ok)) return { status: "unreachable" };
-      const [me, registered] = responses;
-      return {
-        status: "signed-in",
-        usuario: usuario.parse(await me.json()),
-        dispositivo: dispositivoSchema.parse(await registered.json()),
-      };
+      const [usuario, registered] = await Promise.all([
+        shown?.usuario ?? request(currentUsuarioPath).then((me) => readJson(me, usuarioSchema)),
+        register(),
+      ]);
+      next = { status: "signed-in", usuario, dispositivo: registered };
     } catch {
-      return { status: "unreachable" };
+      next = shown ? { ...shown, offline: true } : { status: "unreachable" };
     }
+    // Si algo cambió durante la espera, también por un 401, ese estado es más nuevo.
+    if (saved.token === token && state === before) setState(next);
   }
 
-  /** Como `activate`, con el Usuario ya conocido: gasta una sola petición. */
-  async function reactivate(current: SignedIn): Promise<SessionState | undefined> {
-    try {
-      const response = await register();
-      if (response.status === 401) return undefined;
-      if (!response.ok) return { ...current, offline: true };
-      const { offline: _, ...rest } = current;
-      return { ...rest, dispositivo: dispositivoSchema.parse(await response.json()) };
-    } catch {
-      return { ...current, offline: true };
-    }
+  /** Como `check`, pero mostrando la carga. */
+  async function load() {
+    setState({ status: "loading" });
+    await check();
   }
 
   /** Responde sin esperar a la API: si hay un token por comprobar, avisa por `onChange`. */
@@ -137,7 +122,7 @@ export function createSession({
     if (!state) {
       revokeClosed();
       if (saved.token === null) setState({ status: "signed-out" });
-      else check();
+      else load();
     }
     return state ?? { status: "loading" };
   }
@@ -154,17 +139,15 @@ export function createSession({
     }
   }
 
-  /** Revoca las sesiones cerradas sin conexión. Devuelve si ya no queda ninguna pendiente. */
+  /** Revoca las sesiones cerradas sin conexión. */
   async function revokeClosed() {
     // Si el disco falló al cerrar sesión, el token cerrado puede seguir en él.
     await saved.sync().catch(() => {});
     await Promise.all(saved.closed.map(revoke));
-    const done = saved.closed.length === 0;
-    if (done && state?.status === "signed-out" && state.revocationFailed) {
+    if (saved.closed.length === 0 && state?.status === "signed-out" && state.revocationFailed) {
       const { revocationFailed: _, ...rest } = state;
       setState(rest);
     }
-    return done;
   }
 
   /** Empieza a usar el token de una sesión recién creada y lo guarda. */
@@ -177,7 +160,7 @@ export function createSession({
       await saved.set({ token: null }).catch(() => {});
       throw error;
     }
-    await check();
+    await load();
     revokeClosed();
   }
 
@@ -188,11 +171,7 @@ export function createSession({
     const body: DesktopTokenRequest = { code, code_verifier: verifier };
     let response: Response;
     try {
-      response = await api.request(desktopTokenPath, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      response = await api.request(desktopTokenPath, json("POST", body));
     } catch {
       return failLogin("unreachable");
     }
@@ -213,22 +192,21 @@ export function createSession({
 
     /**
      * Comprueba en silencio, con la app abierta, que la sesión siga viva, y revoca lo pendiente.
-     * No pasa por la carga. Devuelve si la API respondió a todo.
+     * No pasa por la carga.
      */
     async refresh() {
-      const revoked = await revokeClosed();
-      const current = state;
-      if (current?.status !== "signed-in" && current?.status !== "unreachable") return revoked;
-      // La sesión se está cerrando.
-      if (saved.token === null) return revoked;
-
-      const { token } = saved;
-      const next = await (current.status === "signed-in" ? reactivate(current) : activate());
-      // Si algo cambió durante la espera, ese estado es más nuevo.
-      if (!next || saved.token !== token || state !== current) return revoked;
-      setState(next);
-      return revoked && next.status === "signed-in" && !next.offline;
+      await revokeClosed();
+      // Mientras se cierra la sesión, el inicio sigue a la vista sin token.
+      if (saved.token === null) return;
+      if (state?.status === "signed-in") await check(state);
+      else if (state?.status === "unreachable") await check();
     },
+
+    /** Si la API dejó algo sin responder y conviene volver a probar pronto. */
+    needsRetry: () =>
+      saved.closed.length > 0 ||
+      state?.status === "unreachable" ||
+      (state?.status === "signed-in" && state.offline === true),
 
     /**
      * Abre el login en el navegador. Si ya se esperaba uno, abre el mismo: así sirve cualquiera de
@@ -276,7 +254,7 @@ export function createSession({
     /** Vuelve a comprobar la sesión guardada, por ejemplo después de un fallo de conexión. */
     async retry() {
       await saved.load();
-      if (saved.token !== null) await check();
+      if (saved.token !== null) await load();
     },
 
     /**
