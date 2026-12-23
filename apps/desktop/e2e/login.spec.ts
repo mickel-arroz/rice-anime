@@ -197,3 +197,19 @@ test("si la app estaba cerrada, el enlace la abre y explica que ese login ya no 
     (await app.firstWindow()).getByText("un inicio de sesión que ya no está en curso"),
   ).toBeVisible();
 });
+
+test("en macOS y Linux sin instalar, explica que el navegador no podrá volver", async ({
+  openApp,
+  startRealApi,
+}) => {
+  test.skip(process.platform === "win32", "En Windows el enlace sí vuelve, y registraría la app");
+  const app = await openApp(await startRealApi(), { deliversLinks: false });
+  const lastOpened = await captureBrowser(app);
+  const window = await app.firstWindow();
+
+  await loginButton(window).click();
+
+  await expect(window.getByText("el navegador solo puede volver a la app instalada")).toBeVisible();
+  await expect(loginButton(window)).toBeVisible();
+  expect(await lastOpened()).toBe("");
+});

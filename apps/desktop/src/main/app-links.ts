@@ -37,12 +37,17 @@ export function receiveAppLinks({ app, argv, onOpen }: AppLinksOptions) {
 const findLink = (argv: string[]) => argv.find((arg) => arg.startsWith(`${appProtocol}://`));
 
 /**
- * Pide al sistema que abra con esta app los enlaces `rice-anime://`. Sin empaquetar solo se puede
- * en Windows: macOS y Linux los asocian a una app instalada.
+ * Si el sistema puede abrir esta app con un enlace `rice-anime://`. Sin empaquetar solo se puede en
+ * Windows: macOS y Linux los asocian a una app instalada.
  */
+export const canReceiveAppLinks = (isPackaged: boolean, platform: NodeJS.Platform) =>
+  isPackaged || platform === "win32";
+
+/** Pide al sistema que abra con esta app los enlaces `rice-anime://`. */
 export function registerAppProtocol(app: App, platform: NodeJS.Platform) {
+  if (!canReceiveAppLinks(app.isPackaged, platform)) return;
   if (app.isPackaged) app.setAsDefaultProtocolClient(appProtocol);
-  else if (platform === "win32") {
+  else {
     // En desarrollo el ejecutable es el de Electron, que necesita la carpeta de la app.
     app.setAsDefaultProtocolClient(appProtocol, process.execPath, [app.getAppPath()]);
   }

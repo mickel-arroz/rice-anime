@@ -34,11 +34,12 @@ interface Fixtures {
   /**
    * Abre la app compilada apuntando a `apiUrl`. Los datos son propios de cada test y empiezan
    * vacíos; volver a abrirla en el mismo test los conserva. Con `sessionToken` entra con esa
-   * sesión, como en desarrollo; con `link`, como si el sistema la abriera por ese enlace.
+   * sesión, como en desarrollo; con `link`, como si el sistema la abriera por ese enlace. Con
+   * `deliversLinks: false`, el test no se encarga de los enlaces: en Windows cambiaría el sistema.
    */
   openApp: (
     apiUrl: string,
-    options?: { sessionToken?: string; link?: string },
+    options?: { sessionToken?: string; link?: string; deliversLinks?: boolean },
   ) => Promise<ElectronApplication>;
   /** Hace lo que el sistema con un enlace y la app ya abierta. Espera a que la segunda termine. */
   openAgain: (link: string) => Promise<void>;
@@ -49,11 +50,12 @@ interface Fixtures {
 export const test = base.extend<Fixtures>({
   openApp: async ({}, use, testInfo) => {
     const opened: ElectronApplication[] = [];
-    await use(async (apiUrl, { sessionToken = "", link } = {}) => {
+    await use(async (apiUrl, { sessionToken = "", link, deliversLinks = true } = {}) => {
       const app = await _electron.launch({
         args: [...appArgs(testInfo), ...(link ? [link] : [])],
         env: {
           ...testEnv,
+          RICE_ANIME_SKIP_PROTOCOL: deliversLinks ? "1" : "",
           RICE_ANIME_API_URL: apiUrl,
           RICE_ANIME_SESSION_TOKEN: sessionToken,
         },

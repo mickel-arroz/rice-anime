@@ -13,7 +13,9 @@ export type LoginError =
   /** La API no respondió al canjear el código. */
   | "unreachable"
   /** El sistema no pudo abrir el navegador. */
-  | "no_browser";
+  | "no_browser"
+  /** El sistema solo entrega los enlaces `rice-anime://` a una app instalada, y esta no lo está. */
+  | "links_unsupported";
 
 export type SessionState =
   /** Hay un token guardado y se está comprobando con la API. */

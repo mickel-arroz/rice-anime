@@ -13,4 +13,6 @@ export const loginErrors: Record<LoginError, string> = {
   unreachable:
     "Google aceptó, pero no se pudo conectar con la API para terminar. Inténtalo de nuevo.",
   no_browser: "No se pudo abrir tu navegador. Inténtalo de nuevo.",
+  links_unsupported:
+    "En macOS y Linux, el navegador solo puede volver a la app instalada, y esta es una versión de desarrollo. Por ahora entra con la sesión de prueba que explica el README.",
 };

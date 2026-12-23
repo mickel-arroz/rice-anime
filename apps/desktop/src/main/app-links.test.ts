@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { expect, test } from "vitest";
-import { receiveAppLinks } from "./app-links.ts";
+import { canReceiveAppLinks, receiveAppLinks } from "./app-links.ts";
 
 const link = "rice-anime://login?code=c&state=s";
 
@@ -47,4 +47,11 @@ test("macOS: el enlace llega por open-url, esté o no abierta la app", () => {
 
   expect(received).toEqual([link]);
   expect(prevented).toBe(true);
+});
+
+test("instalada, la app recibe enlaces en todos los sistemas; sin instalar, solo en Windows", () => {
+  const systems = ["win32", "darwin", "linux"] as const;
+
+  expect(systems.map((system) => canReceiveAppLinks(true, system))).toEqual([true, true, true]);
+  expect(systems.map((system) => canReceiveAppLinks(false, system))).toEqual([true, false, false]);
 });

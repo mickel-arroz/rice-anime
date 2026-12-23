@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { app, BrowserWindow, safeStorage, shell } from "electron";
 import { type SessionState, sessionChangedChannel } from "../shared/ipc.ts";
 import { createApiClient } from "./api-client.ts";
-import { receiveAppLinks, registerAppProtocol } from "./app-links.ts";
+import { canReceiveAppLinks, receiveAppLinks, registerAppProtocol } from "./app-links.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
 import { setDevDockIcon, windowIcon } from "./icon.ts";
 import { registerIpcHandlers } from "./ipc.ts";
@@ -17,7 +17,10 @@ const defaultApiUrl = import.meta.env.MAIN_VITE_API_URL ?? "http://localhost:878
 const apiUrl = (!app.isPackaged && process.env.RICE_ANIME_API_URL) || defaultApiUrl;
 /** Sesión sembrada con `pnpm db:seed`, para entrar sin Google. Una app instalada la ignora. */
 const devSessionToken = app.isPackaged ? undefined : process.env.RICE_ANIME_SESSION_TOKEN;
-/** Los tests abren la app sin cambiar qué programa atiende `rice-anime://` en el sistema. */
+/**
+ * Los tests abren la app sin cambiar qué programa atiende `rice-anime://` en el sistema, y le
+ * entregan ellos mismos los enlaces.
+ */
 const skipProtocol = !app.isPackaged && process.env.RICE_ANIME_SKIP_PROTOCOL === "1";
 
 function createWindow() {
@@ -73,6 +76,7 @@ async function openApp(): Promise<Session> {
     storage: tokenStorage,
     api: apiClient,
     openBrowser: (url) => shell.openExternal(url),
+    canReceiveLinks: skipProtocol || canReceiveAppLinks(app.isPackaged, process.platform),
     dispositivo: {
       id: createDispositivoId(join(app.getPath("userData"), "dispositivo.json")),
       name: computerName(hostname()),

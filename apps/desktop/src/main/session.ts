@@ -32,6 +32,8 @@ interface SessionOptions {
   api: Pick<ApiClient, "request" | "urlFor">;
   /** Abre una URL en el navegador del sistema. */
   openBrowser: (url: string) => Promise<void>;
+  /** Si el navegador puede volver a esta app con un enlace `rice-anime://`. */
+  canReceiveLinks: boolean;
   dispositivo: LocalDispositivo;
   onChange: (state: SessionState) => void;
 }
@@ -43,6 +45,7 @@ export function createSession({
   storage,
   api,
   openBrowser,
+  canReceiveLinks,
   dispositivo,
   onChange,
 }: SessionOptions) {
@@ -171,6 +174,8 @@ export function createSession({
      */
     async signIn() {
       if ((await currentToken()) !== null) return;
+      // Sin un enlace de vuelta, la app se quedaría esperando para siempre.
+      if (!canReceiveLinks) return failLogin("links_unsupported");
       attempt ??= createLoginAttempt();
       const { path } = attempt;
       setState({ status: "signing-in" });

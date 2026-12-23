@@ -102,7 +102,11 @@ function createFakeBrowser(api: ReturnType<typeof fakeApi>) {
   return browser;
 }
 
-function openSession(storage: TokenStorage, api: ReturnType<typeof fakeApi>) {
+function openSession(
+  storage: TokenStorage,
+  api: ReturnType<typeof fakeApi>,
+  options: Partial<Parameters<typeof createSession>[0]> = {},
+) {
   const states: SessionState[] = [];
   const browser = createFakeBrowser(api);
   const session = createSession({
@@ -110,7 +114,9 @@ function openSession(storage: TokenStorage, api: ReturnType<typeof fakeApi>) {
     openBrowser: browser.open,
     api: createApiClient({ baseUrl: "https://api.test", fetch: api.fetch }),
     dispositivo: { ...thisDispositivo, id: async () => thisDispositivo.id },
+    canReceiveLinks: true,
     onChange: (state) => states.push(state),
+    ...options,
   });
   return { session, states, browser, settled: () => expect.poll(() => states.at(-1)) };
 }
@@ -359,6 +365,17 @@ test("si no se puede abrir el navegador, lo dice", async () => {
   expect(states.at(-1)).toEqual({ status: "signed-out", loginError: "no_browser" });
 });
 
+test("si el enlace no puede volver a esta app, lo dice sin mandar al Usuario al navegador", async () => {
+  const { session, states, browser } = openSession(fakeStorage(), fakeApi(), {
+    canReceiveLinks: false,
+  });
+
+  await session.signIn();
+
+  expect(browser.opened).toEqual([]);
+  expect(states).toEqual([{ status: "signed-out", loginError: "links_unsupported" }]);
+});
+
 test("cancelar vuelve al login, y el enlace que llegue después no inicia sesión", async () => {
   const api = fakeApi();
   const { session, states, browser } = openSession(fakeStorage(), api);
@@ -414,9 +431,7 @@ test("si no se pudo registrar el Dispositivo, conserva la sesión y permite rein
   const api = fakeApi("t1");
   const storage = fakeStorage();
   let broken = true;
-  const states: SessionState[] = [];
-  const session = createSession({
-    storage,
+  const { session, states } = openSession(storage, api, {
     api: createApiClient({
       baseUrl: "https://api.test",
       fetch: async (input, init) =>
@@ -424,9 +439,6 @@ test("si no se pudo registrar el Dispositivo, conserva la sesión y permite rein
           ? new Response("Error", { status: 500 })
           : api.fetch(input, init),
     }),
-    dispositivo: { ...thisDispositivo, id: async () => thisDispositivo.id },
-    openBrowser: async () => {},
-    onChange: (state) => states.push(state),
   });
 
   await session.start("t1");
