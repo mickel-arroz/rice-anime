@@ -11,11 +11,13 @@ import {
 } from "@rice-anime/shared";
 import { and, eq, gt, lte } from "drizzle-orm";
 import { type Context, Hono } from "hono";
-import { type Auth, desktopErrorPath, type RouteDependencies } from "./auth.ts";
+import type { Auth, RouteDependencies } from "./auth.ts";
 import { desktopLoginCode, session } from "./db/schema.ts";
 import type { LogError } from "./log.ts";
 
 const callbackPath = "/desktop/callback";
+/** A donde Better Auth manda el navegador cuando el login falla. */
+export const desktopErrorPath = "/desktop/error";
 const codeLifetimeMs = 60_000;
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("base64url");

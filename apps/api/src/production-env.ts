@@ -10,6 +10,7 @@ const rule = (isValid: (value: string) => boolean, expected: string) => (value: 
 
 /** Qué tiene de malo cada valor, si algo. Los nombres son los de los secretos del Worker. */
 const rules = {
+  // Con `wss://` la conexión no se puede compartir entre peticiones del Worker.
   TURSO_DATABASE_URL: rule(
     (value) => /^(libsql|https):\/\/[^/]+/.test(value),
     "tiene que empezar por libsql://",
@@ -25,6 +26,7 @@ const rules = {
 };
 
 type Name = keyof typeof rules;
+/** Variables y secretos del Worker. */
 export type ProductionEnv = Record<Name, string>;
 
 /**

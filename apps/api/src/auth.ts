@@ -3,10 +3,8 @@ import { betterAuth } from "better-auth/minimal";
 import { bearer } from "better-auth/plugins/bearer";
 import type { Db } from "./db/db.ts";
 import * as schema from "./db/schema.ts";
+import { desktopErrorPath } from "./desktop-login.ts";
 import type { LogError } from "./log.ts";
-
-/** Página de la API a la que Better Auth manda el navegador cuando el login falla. */
-export const desktopErrorPath = "/desktop/error";
 
 export type Auth = ReturnType<typeof createAuth>;
 
