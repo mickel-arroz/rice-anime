@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { app, BrowserWindow, safeStorage } from "electron";
 import { type SessionState, sessionChangedChannel } from "../shared/ipc.ts";
 import { createApiClient } from "./api-client.ts";
+import { setDevDockIcon, windowIcon } from "./icon.ts";
 import { registerIpcHandlers } from "./ipc.ts";
 import { downloadPhoto } from "./photo.ts";
 import { createSession } from "./session.ts";
@@ -19,6 +20,7 @@ function createWindow() {
     width: 1100,
     height: 720,
     autoHideMenuBar: true,
+    icon: windowIcon,
     backgroundColor: windowBackground(),
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.cjs"),
@@ -47,6 +49,7 @@ function broadcastSession(state: SessionState) {
 const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
 
 app.whenReady().then(async () => {
+  setDevDockIcon();
   const themeSetting = createThemeSetting(join(app.getPath("userData"), "theme.json"));
   const tokenStorage = createTokenStorage({
     file: join(app.getPath("userData"), "session.bin"),
