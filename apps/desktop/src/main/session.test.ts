@@ -5,13 +5,17 @@ import { createApiClient } from "./api-client.ts";
 import { createSession, type TokenStorage } from "./session.ts";
 
 const ana = { id: "u1", name: "Ana", email: "ana@example.com", photoUrl: null };
-const thisPc = {
+const thisDispositivo = {
   id: "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
   name: "PC-DE-ANA",
   os: "Windows 11",
 };
 const dates = { linkedAt: "2026-01-01T00:00:00.000Z", lastSeenAt: "2026-01-02T00:00:00.000Z" };
-const signedIn = { status: "signed-in", usuario: ana, dispositivo: { ...thisPc, ...dates } };
+const signedIn = {
+  status: "signed-in",
+  usuario: ana,
+  dispositivo: { ...thisDispositivo, ...dates },
+};
 
 /** Almacenamiento seguro falso: conserva el token entre "aperturas" de la app. */
 function fakeStorage(token: string | null = null) {
@@ -105,7 +109,7 @@ function openSession(storage: TokenStorage, api: ReturnType<typeof fakeApi>) {
     storage,
     openBrowser: browser.open,
     api: createApiClient({ baseUrl: "https://api.test", fetch: api.fetch }),
-    dispositivo: { ...thisPc, id: async () => thisPc.id },
+    dispositivo: { ...thisDispositivo, id: async () => thisDispositivo.id },
     onChange: (state) => states.push(state),
   });
   return { session, states, browser, settled: () => expect.poll(() => states.at(-1)) };
@@ -403,7 +407,7 @@ test("toda petición con sesión envía el id del Dispositivo, también al cerra
   await session.signOut();
 
   expect(api.requests).toHaveLength(4);
-  expect(new Set(api.dispositivoIds)).toEqual(new Set([thisPc.id]));
+  expect(new Set(api.dispositivoIds)).toEqual(new Set([thisDispositivo.id]));
 });
 
 test("si no se pudo registrar el Dispositivo, conserva la sesión y permite reintentar", async () => {
@@ -420,7 +424,7 @@ test("si no se pudo registrar el Dispositivo, conserva la sesión y permite rein
           ? new Response("Error", { status: 500 })
           : api.fetch(input, init),
     }),
-    dispositivo: { ...thisPc, id: async () => thisPc.id },
+    dispositivo: { ...thisDispositivo, id: async () => thisDispositivo.id },
     openBrowser: async () => {},
     onChange: (state) => states.push(state),
   });

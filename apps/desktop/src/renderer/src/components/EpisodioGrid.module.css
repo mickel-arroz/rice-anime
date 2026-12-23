@@ -16,19 +16,19 @@
 }
 
 .downloaded {
-  background: var(--episode-downloaded);
-  color: var(--on-episode-downloaded);
+  background: var(--episodio-downloaded);
+  color: var(--on-episodio-downloaded);
 }
 
 .new {
-  background: var(--episode-new);
-  color: var(--on-episode-new);
+  background: var(--episodio-new);
+  color: var(--on-episodio-new);
   font-weight: 700;
 }
 
-.pending {
-  border: 1px solid var(--episode-pending);
-  color: var(--on-episode-pending);
+.unreleased {
+  border: 1px solid var(--episodio-unreleased);
+  color: var(--on-episodio-unreleased);
 }
 
 .waitingGrid {
@@ -36,7 +36,7 @@
 }
 
 .waiting {
-  background: var(--episode-waiting);
+  background: var(--episodio-waiting);
 }
 
 .legend {

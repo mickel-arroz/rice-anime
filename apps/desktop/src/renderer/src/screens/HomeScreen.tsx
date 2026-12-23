@@ -4,7 +4,7 @@ import type { TokenProtection } from "../../../shared/ipc.ts";
 import { Button } from "../components/Button.tsx";
 import { Card } from "../components/Card.tsx";
 import { DispositivoCard } from "../components/DispositivoCard.tsx";
-import { EmptyEpisodeGrid } from "../components/EpisodeGrid.tsx";
+import { EmptyEpisodioGrid } from "../components/EpisodioGrid.tsx";
 import { HomeLayout } from "../components/HomeLayout.tsx";
 import { Notice } from "../components/Notice.tsx";
 import styles from "./HomeScreen.module.css";
@@ -47,7 +47,7 @@ export function HomeScreen({ usuario, dispositivo }: HomeScreenProps) {
       <h1 className={styles.greeting}>Hola, {usuario.name}</h1>
       {warning && <Notice>{warning}</Notice>}
       <section className={`${styles.watching} ${styles.empty}`} aria-label="Estoy viendo">
-        <EmptyEpisodeGrid />
+        <EmptyEpisodioGrid />
         <div className={styles.watchingText}>
           <h2>Todavía no sigues ningún Anime</h2>
           <p>

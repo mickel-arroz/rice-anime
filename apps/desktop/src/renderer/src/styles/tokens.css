@@ -20,13 +20,13 @@
 
   --panel: light-dark(#1b2150, #0b0e22);
   --on-panel: #b9c0e6;
-  --episode-downloaded: #3a4690;
-  --on-episode-downloaded: #e8eaf6;
-  --episode-new: #9aa8ff;
-  --on-episode-new: #10132a;
-  --episode-pending: #4a5390;
-  --on-episode-pending: #7e87bf;
-  --episode-waiting: #1f2550;
+  --episodio-downloaded: #3a4690;
+  --on-episodio-downloaded: #e8eaf6;
+  --episodio-new: #9aa8ff;
+  --on-episodio-new: #10132a;
+  --episodio-unreleased: #4a5390;
+  --on-episodio-unreleased: #7e87bf;
+  --episodio-waiting: #1f2550;
 
   --radius-cell: 4px;
   --radius-control: 8px;

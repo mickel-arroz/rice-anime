@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { dispositivoId } from "@rice-anime/shared";
+import { replaceFile } from "./replace-file.ts";
 
 /**
  * Id de esta instalación: se genera la primera vez y se conserva en `file`. No depende de la
@@ -23,10 +24,7 @@ async function loadOrCreate(file: string) {
   if (saved) return saved;
 
   const id = randomUUID();
-  // Se reemplaza de una vez, para no dejar un archivo a medias si la app se cierra.
-  const partial = `${file}.tmp`;
-  await writeFile(partial, JSON.stringify({ id }));
-  await rename(partial, file);
+  replaceFile(file, JSON.stringify({ id }));
   return id;
 }
 

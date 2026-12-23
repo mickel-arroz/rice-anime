@@ -1,0 +1,13 @@
+import type { Theme } from "./ipc.ts";
+
+type ThemeColors = Record<Theme, string>;
+
+/**
+ * Colores que hacen falta fuera de la ventana, donde no llega el CSS: el fondo antes de que cargue
+ * la página y los iconos. Un test comprueba que son los de `tokens.css`.
+ */
+export const palette = {
+  background: { light: "#EEF0F4", dark: "#10132A" },
+  accent: { light: "#3346C8", dark: "#9AA8FF" },
+  onAccent: { light: "#FFFFFF", dark: "#10132A" },
+} as const satisfies Record<string, ThemeColors>;

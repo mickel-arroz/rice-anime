@@ -3,6 +3,7 @@ import type { ApiStatus, LoginError } from "../../../shared/ipc.ts";
 import { Button } from "../components/Button.tsx";
 import { EntryLayout } from "../components/EntryLayout.tsx";
 import { GoogleIcon } from "../components/GoogleIcon.tsx";
+import { Hint } from "../components/Hint.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { apiUnavailable, loginErrors } from "../messages.ts";
 import styles from "./LoginScreen.module.css";
@@ -44,9 +45,9 @@ export function LoginScreen({ revocationFailed, loginError }: LoginScreenProps) 
           <GoogleIcon />
           Iniciar sesión con Google
         </Button>
-        <p id="login-hint" className={styles.hint}>
+        <Hint id="login-hint">
           Se abrirá tu navegador. Cuando aceptes, vuelves aquí con la sesión iniciada.
-        </p>
+        </Hint>
       </div>
     </EntryLayout>
   );

@@ -6,15 +6,15 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
+import { palette } from "../src/shared/palette.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const logo = readFileSync(resolve(root, "brand/logo.svg"), "utf8");
 const paths = logo.match(/<path [^>]*>/g)?.join("");
 if (!paths) throw new Error("brand/logo.svg no tiene trazos");
 
-// Acento y texto encima del acento, en claro y en oscuro (docs/design/f1/README.md).
-const light = { tile: "#3346C8", glyph: "#FFFFFF" };
-const dark = { tile: "#9AA8FF", glyph: "#10132A" };
+const light = { tile: palette.accent.light, glyph: palette.onAccent.light };
+const dark = { tile: palette.accent.dark, glyph: palette.onAccent.dark };
 
 /** Cómo se dibuja el logo, en unidades de su caja de 24x24. */
 interface Drawing {

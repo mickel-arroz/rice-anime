@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
 import { hostname } from "node:os";
 import { json } from "node:stream/consumers";
-import { expect, type Page } from "@playwright/test";
-import { test } from "./fixtures.ts";
+import { expect } from "@playwright/test";
+import { greeting, loginButton, test } from "./fixtures.ts";
 
 const token = "token-de-prueba";
 
@@ -41,10 +41,6 @@ function fakeApi() {
   };
   return api;
 }
-
-const greeting = (window: Page) => window.getByRole("heading", { name: "Hola, Ana Pérez" });
-const loginButton = (window: Page) =>
-  window.getByRole("button", { name: "Iniciar sesión con Google" });
 
 test("con una sesión guardada abre en el inicio, y al cerrarla vuelve al login", async ({
   openApp,

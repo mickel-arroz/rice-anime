@@ -1,6 +1,7 @@
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import type { SafeStorage } from "electron";
 import type { TokenProtection } from "../shared/ipc.ts";
+import { replaceFile } from "./replace-file.ts";
 import type { TokenStorage } from "./session.ts";
 
 /** La parte del `safeStorage` de Electron que se usa. Solo funciona con la app lista. */
@@ -25,10 +26,7 @@ export function createTokenStorage({ file, cipher, platform }: TokenStorageOptio
   async function save(token: string) {
     // Sin cifrado, el token queda solo en memoria y la sesión termina al cerrar la app.
     if (!(await cipher.isAsyncEncryptionAvailable())) return clear();
-    // Se reemplaza de una vez, para no dejar un archivo a medias si la app se cierra.
-    const partial = `${file}.tmp`;
-    await writeFile(partial, await cipher.encryptStringAsync(token), { mode: 0o600 });
-    await rename(partial, file);
+    replaceFile(file, await cipher.encryptStringAsync(token));
   }
 
   return {

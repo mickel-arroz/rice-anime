@@ -4,7 +4,13 @@ import { createServer, type RequestListener } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
-import { _electron, test as base, type ElectronApplication, type TestInfo } from "@playwright/test";
+import {
+  _electron,
+  test as base,
+  type ElectronApplication,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 
 // Sin barra final: en Windows, `\"` escaparía la comilla y Electron mezclaría la ruta con el
 // argumento siguiente.
@@ -81,3 +87,9 @@ export const test = base.extend<Fixtures>({
     }
   },
 });
+
+/** El inicio, con la sesión de Ana. */
+export const greeting = (window: Page) => window.getByRole("heading", { name: "Hola, Ana Pérez" });
+
+export const loginButton = (window: Page) =>
+  window.getByRole("button", { name: "Iniciar sesión con Google" });

@@ -9,9 +9,3 @@
   flex-direction: column;
   gap: 14px;
 }
-
-.hint {
-  color: var(--ink-secondary);
-  font-size: 13px;
-  line-height: 1.6;
-}

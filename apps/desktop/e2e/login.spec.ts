@@ -6,7 +6,8 @@ import { resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import { test as base } from "./fixtures.ts";
+import { createBrowser } from "../../api/src/testing-login.ts";
+import { test as base, greeting, loginButton } from "./fixtures.ts";
 
 const apiEntry = resolve(import.meta.dirname, "../../api/src/local.ts");
 const googleStub = pathToFileURL(resolve(import.meta.dirname, "google-stub.ts")).href;
@@ -55,9 +56,6 @@ const test = base.extend<Fixtures>({
 // Cada test arranca la API y Electron varias veces; en una máquina cargada pasa de 30 s.
 test.setTimeout(90_000);
 
-const greeting = (window: Page) => window.getByRole("heading", { name: "Hola, Ana Pérez" });
-const loginButton = (window: Page) =>
-  window.getByRole("button", { name: "Iniciar sesión con Google" });
 const waiting = (window: Page) => window.getByText("Termina de iniciar sesión en tu navegador.");
 
 /** Anota las URL que la app abre en el navegador del sistema, en vez de abrirlas. */
@@ -78,20 +76,9 @@ async function captureBrowser(app: ElectronApplication) {
  * Devuelve el enlace `rice-anime://` con el que termina.
  */
 async function browse(apiUrl: string, loginUrl: string, answer = "code=codigo-de-google") {
-  const cookies = new Map<string, string>();
-  const open = async (path: string) => {
-    const response = await fetch(new URL(path, apiUrl), {
-      redirect: "manual",
-      headers: { cookie: [...cookies].map((pair) => pair.join("=")).join("; ") },
-    });
-    for (const header of response.headers.getSetCookie()) {
-      const [, name = "", value = ""] = /^([^=]+)=([^;]*)/.exec(header) ?? [];
-      cookies.set(name, value);
-    }
-    return response.headers.get("location") ?? "";
-  };
-  const { pathname, search } = new URL(loginUrl);
-  const next = await open(pathname + search);
+  const browser = createBrowser((path, init) => fetch(new URL(path, apiUrl), init));
+  const open = async (url: string) => (await browser.open(url)).headers.get("location") ?? "";
+  const next = await open(loginUrl);
   if (!next.startsWith("https://accounts.google.com/")) return next;
   const state = new URL(next).searchParams.get("state");
   return open(await open(`/api/auth/callback/google?${answer}&state=${state}`));

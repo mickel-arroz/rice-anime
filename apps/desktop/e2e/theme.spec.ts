@@ -1,11 +1,15 @@
 import { expect, type Page } from "@playwright/test";
+import { palette } from "../src/shared/palette.ts";
 import { test } from "./fixtures.ts";
 
 const offlineApi = "http://127.0.0.1:1";
-const background = { claro: "rgb(238, 240, 244)", oscuro: "rgb(16, 19, 42)" };
+const background = { claro: palette.background.light, oscuro: palette.background.dark };
 
 const pageBackground = (window: Page) =>
-  window.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  window.evaluate(() => {
+    const rgb = getComputedStyle(document.documentElement).backgroundColor.match(/\d+/g) ?? [];
+    return `#${rgb.map((value) => Number(value).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+  });
 
 test("la primera vez, el tema sigue al del sistema operativo", async ({ openApp }) => {
   const app = await openApp(offlineApi);
@@ -47,7 +51,7 @@ test("el interruptor cambia el tema y la elección sobrevive a reiniciar la app"
     const windowBackground = await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]?.getBackgroundColor(),
     );
-    expect(windowBackground).toBe(chosen === "oscuro" ? "#10132A" : "#EEF0F4");
+    expect(windowBackground).toBe(background[chosen]);
   }
 });
 

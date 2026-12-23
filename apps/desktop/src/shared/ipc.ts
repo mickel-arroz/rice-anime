@@ -57,7 +57,10 @@ export interface DesktopApi extends DesktopRequests {
   onSessionChange(listener: (state: SessionState) => void): () => void;
 }
 
-/** Canal de IPC de cada función. Preload y proceso principal se arman a partir de esta tabla. */
+/**
+ * Canal de IPC de cada función. El proceso principal atiende todos los de esta tabla; el preload
+ * escribe a mano cada función que expone, para que se vea en un solo sitio qué alcanza la ventana.
+ */
 export const ipcChannels = {
   getApiStatus: "api:get-status",
   setTheme: "theme:set",

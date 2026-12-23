@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import styles from "./EntryLayout.module.css";
-import { EpisodeGrid, EpisodeLegend, WaitingEpisodeGrid } from "./EpisodeGrid.tsx";
+import { EpisodioGrid, EpisodioLegend, WaitingEpisodioGrid } from "./EpisodioGrid.tsx";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 
 interface EntryLayoutProps {
@@ -20,14 +20,14 @@ export function EntryLayout({ children, footer, waiting = false }: EntryLayoutPr
         aria-label="Tus episodios"
       >
         {waiting ? (
-          <WaitingEpisodeGrid />
+          <WaitingEpisodioGrid />
         ) : (
           <>
             <p className={styles.caption}>
               Cada casilla es un Episodio. Los que se descargaron solos ya están en tu carpeta.
             </p>
-            <EpisodeGrid />
-            <EpisodeLegend />
+            <EpisodioGrid />
+            <EpisodioLegend />
           </>
         )}
       </section>

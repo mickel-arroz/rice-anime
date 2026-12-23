@@ -1,14 +1,14 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { BrowserWindow, nativeTheme } from "electron";
 import type { Theme } from "../shared/ipc.ts";
-
-/** Fondo de cada tema, el mismo de `tokens.css`: es lo que se ve antes de que cargue la página. */
-const backgrounds: Record<Theme, string> = { light: "#EEF0F4", dark: "#10132A" };
+import { palette } from "../shared/palette.ts";
+import { replaceFile } from "./replace-file.ts";
 
 const isTheme = (value: unknown): value is Theme => value === "light" || value === "dark";
 
+/** El fondo del tema: es lo que se ve antes de que cargue la página. */
 export const windowBackground = () =>
-  backgrounds[nativeTheme.shouldUseDarkColors ? "dark" : "light"];
+  palette.background[nativeTheme.shouldUseDarkColors ? "dark" : "light"];
 
 /**
  * El tema de Electron decide el `prefers-color-scheme` de la ventana, así que aplicarlo antes de
@@ -27,7 +27,7 @@ export function createThemeSetting(file: string) {
       // Llega por IPC: el tipo no garantiza el valor.
       if (!isTheme(theme)) throw new TypeError("Tema desconocido");
       nativeTheme.themeSource = theme;
-      writeFileSync(file, JSON.stringify({ theme }));
+      replaceFile(file, JSON.stringify({ theme }));
     },
   };
 }
