@@ -214,8 +214,9 @@ Para apagar todo, pulsa `Ctrl+C` en las dos ventanas.
 | Google dice `Error 403: access_denied`, app en pruebas | Hay un permiso de más en A5. Deja solo los tres. Si sigue, agrega tu correo en [**Audience**](https://console.cloud.google.com/auth/audience?hl=en) → **Test users** → **Add users** |
 | La app dice "No se pudo iniciar sesión con Google" tras aceptar | Suele ser el Client secret. Corrígelo, reinicia la API y mira el error en su ventana |
 | La app dice "Faltan sus credenciales" | `apps/api/.env` no existe, está incompleto o la API arrancó antes de guardarlo. Reiníciala |
-| La app dice "No se pudo conectar con la API" | La ventana de `pnpm dev:api` está cerrada o muestra un error |
+| La app dice "No se pudo conectar con la API" o "Sin conexión" | La ventana de `pnpm dev:api` está cerrada o muestra un error |
 | `EADDRINUSE` al arrancar la API | Ya hay otra API usando el puerto 8787. Ciérrala |
+| La app dice "el navegador solo puede volver a la app instalada" | Estás en macOS o Linux. Ahí el login con Google llega con los instaladores (F5) |
 | Aceptaste pero la app no cambia | El navegador bloqueó el enlace. Vuelve a la app, pulsa **Abrir el navegador otra vez** y acepta abrir Electron |
 
 Haz ahora las [comprobaciones manuales](#comprobaciones-manuales) con la app local. Si todo va bien, pasa a la parte B.
@@ -487,7 +488,7 @@ No hacen falta para esta guía. Se definen en la terminal antes del comando, por
 | `LOCAL_DB_PATH` | Cambia el archivo de la base local (`apps/api/local.db`) |
 | `RICE_ANIME_API_URL` | Hace que la app sin instalar use otra API |
 | `RICE_ANIME_SESSION_TOKEN` | 🔒 Entra con la sesión de prueba de `pnpm db:seed`, sin Google |
-| `RICE_ANIME_SKIP_PROTOCOL` | Con `1`, la app no se registra para abrir enlaces `rice-anime://`. La usan los tests |
+| `RICE_ANIME_SKIP_PROTOCOL` | Con `1`, la app no se registra para abrir enlaces `rice-anime://`, así que el navegador no puede volver a ella. La usan los tests |
 
 `CI` y `ELECTRON_RENDERER_URL` también aparecen en el código, pero las definen GitHub y electron-vite. No las toques.
 
@@ -520,8 +521,16 @@ Los tests usan un Google falso. Esto solo se puede comprobar con cuentas reales.
 - [ ] Si cancelas en la página de Google, la app lo explica y te deja intentarlo otra vez.
 - [ ] Al cerrar sesión vuelves a la pantalla de login, y al reabrir la app sigues fuera.
 - [ ] Al salir y volver a entrar, la tarjeta de esta computadora conserva su fecha de vinculación.
-- [ ] Con la API apagada o sin internet, la app muestra un mensaje entendible.
+- [ ] Con la API apagada o sin internet, la app muestra un mensaje entendible al abrirla.
+- [ ] Con la app abierta en el inicio, apaga la API (o el internet), espera un minuto y vuelve a la ventana: arriba dice "Sin conexión" y sigues en el inicio. Al encenderla, vuelve a "Conectado" sola en un minuto o poco más.
+- [ ] Si cierras sesión sin conexión, la app avisa que lo volverá a intentar. Al reabrirla con conexión, el aviso no vuelve y sigues fuera.
+- [ ] Si cambias tu nombre o tu foto en Google, cierras sesión y vuelves a entrar, la app muestra los nuevos.
 - [ ] Otra cuenta de Google, que no esté en ninguna lista de prueba, puede entrar y solo ve sus datos.
 - [ ] `git status` no muestra ningún archivo `.env` ni `.env.production`.
 
-En macOS y Linux el regreso del navegador a la app solo funciona con la app instalada, así que se comprueba en F5.
+En macOS y Linux el regreso del navegador a la app solo funciona con la app instalada, así que se comprueba en F5. Hasta entonces, en esos sistemas el botón **Iniciar sesión con Google** no abre el navegador: la app explica por qué.
+
+Si tienes una PC con Linux, falta comprobar ahí el aviso de cifrado. Entra con la sesión de prueba (`pnpm db:seed`, explicado en el [README](../../README.md#base-de-datos-local)):
+
+- [ ] Con el llavero del escritorio (GNOME Keyring o KWallet) abierto, el inicio **no** muestra ningún aviso de cifrado, y al reabrir la app sigues dentro.
+- [ ] Sin llavero instalado, o con él desactivado, el inicio avisa que el cifrado es débil.

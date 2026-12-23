@@ -27,13 +27,34 @@ Tipografía: **Geist Mono** (400, 500, 700) en toda la app.
 | Línea | `#C9CDDB` | `#343A66` |
 | Acento | `#3346C8` (texto encima `#FFFFFF`) | `#9AA8FF` (texto encima `#10132A`) |
 | Conectado | `#1F8A57` | `#6FD3A0` |
-| Skeleton | — | `#262B52` |
+| Skeleton | `#D5D9E6` (**propuesta**, ver abajo) | `#262B52` |
+| Avatar sin foto | `#DDE2FA` (iniciales `#26338F`) | `#262D5C` (iniciales `#C9D0FF`) |
 
-Casillas de la cuadrícula: descargado `#3A4690`, nuevo `#9AA8FF`, pendiente con borde `#4A5390`.
+**Pendiente de confirmar:** los diseños aprobados solo muestran el Skeleton en oscuro. El color claro, `#D5D9E6`, es una propuesta de la implementación y espera el visto bueno del dueño del proyecto.
+
+El panel de la cuadrícula es oscuro en los dos temas, así que sus colores no cambian:
+
+| Token | Color | Texto encima |
+|---|---|---|
+| Texto del panel | `#B9C0E6` | — |
+| Casilla descargada | `#3A4690` | `#E8EAF6` |
+| Casilla nueva | `#9AA8FF` | `#10132A` |
+| Casilla que aún no sale (solo borde) | `#4A5390` | `#7E87BF` |
+| Casilla apagada, mientras se espera al navegador | `#1F2550` | — |
+
+En el código, todos están en `apps/desktop/src/renderer/src/styles/tokens.css`.
 
 ## Reglas
 
 - Radios: 4 px en casillas, 8 px en botones y avisos, 12 px en tarjetas, 999 px en el botón de tema.
+  - Excepciones: 3 px en las casillas pequeñas (la leyenda y la cuadrícula vacía de "Estoy viendo") y 6 px en el Skeleton, salvo donde copia la forma de lo que reemplaza.
 - Objetivos táctiles de al menos 44 px; foco visible con contorno de 2 px del acento oscuro.
 - El Skeleton pulsa suavemente y se detiene con "reducir movimiento".
 - Los textos entre corchetes (`[Tu nombre]`, `[Nombre de la PC]`) son datos reales del Usuario y del Dispositivo.
+
+## Estados que no están en los diseños
+
+La implementación los resolvió con las mismas piezas:
+
+- **Avisos** (error de login, cifrado débil, revocación pendiente): la caja de "Termina de iniciar sesión en tu navegador", sin el punto.
+- **Inicio sin conexión**: la cabecera dice "Sin conexión", con el punto hueco en tinta secundaria, y un aviso explica que la app se reconectará sola.

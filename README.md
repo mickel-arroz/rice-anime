@@ -40,9 +40,15 @@ El icono de la app y el favicon salen de `apps/desktop/brand/logo.svg`. Los arch
 
 El login se abre en el navegador del sistema y vuelve a la app por un enlace `rice-anime://`. Para probarlo con Google de verdad, sigue la [parte A de la guía](docs/guias/configurar-f1.md#parte-a-probar-el-inicio-de-sesión-en-tu-pc). Sin esas credenciales la API lo avisa al arrancar, y la app dice que faltan.
 
-En desarrollo, el enlace de vuelta **solo funciona en Windows**: macOS y Linux entregan los enlaces `rice-anime://` a una app instalada, y los instaladores llegan en F5. Mientras tanto, en esos sistemas entra con la sesión de prueba de `pnpm db:seed`.
+En desarrollo, el enlace de vuelta **solo funciona en Windows**: macOS y Linux entregan los enlaces `rice-anime://` a una app instalada, y los instaladores llegan en F5. Mientras tanto, en esos sistemas la app lo explica en vez de abrir el navegador; entra con la sesión de prueba de `pnpm db:seed`.
 
-En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que arranca, así que queda asociada la última copia del repo que corriste. `RICE_ANIME_SKIP_PROTOCOL=1` lo evita; los tests lo usan.
+En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que arranca, así que queda asociada la última copia del repo que corriste. `RICE_ANIME_SKIP_PROTOCOL=1` lo evita, pero entonces el enlace solo llega si se lo entregas tú; los tests lo usan así.
+
+### Cómo se mantiene la sesión
+
+- El token se guarda cifrado en la carpeta de datos de la app (`session.bin`). En Linux, si ningún llavero responde, Electron cifra con una clave fija y pública: la app avisa que el cifrado es débil.
+- Con la app abierta, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Sin conexión se prueba cada minuto. Cada comprobación es una sola petición, para no gastar el plan gratuito de Workers.
+- Si cierras sesión sin conexión, el token pasa a `revocations.bin`, también cifrado. No sirve para entrar: la app solo lo usa para revocar esa sesión en la API en cuanto puede.
 
 ## Producción
 
