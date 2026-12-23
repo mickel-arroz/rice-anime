@@ -227,7 +227,7 @@ test("cerrar sesión sin conexión la deja pendiente, y al reabrir la app se rev
   await window.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(window.getByText("no pudimos avisarle a la API")).toBeVisible();
   await first.close();
-  const pending = testInfo.outputPath("user-data", "revocations.bin");
+  const pending = testInfo.outputPath("user-data", "session.bin");
   expect(readFileSync(pending, "latin1")).not.toContain(token);
   expect(api.valid).toBe(true);
 

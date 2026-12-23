@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import type { SessionState } from "../shared/ipc.ts";
 import { createApiClient } from "./api-client.ts";
-import { createSession, type TokenStorage } from "./session.ts";
+import { createSession } from "./session.ts";
+import type { SecretFile } from "./token-storage.ts";
 
 const ana = { id: "u1", name: "Ana", email: "ana@example.com", photoUrl: null };
 const thisDispositivo = {
@@ -17,16 +18,27 @@ const signedIn = {
   dispositivo: { ...thisDispositivo, ...dates },
 };
 
-/** Almacenamiento seguro falso: conserva el token entre "aperturas" de la app. */
+/** Archivo cifrado falso: conserva las sesiones entre "aperturas" de la app. */
 function fakeStorage(token: string | null = null) {
-  const storage: TokenStorage & { token: string | null } = {
-    token,
-    load: async () => storage.token,
-    save: async (value: string) => {
-      storage.token = value;
+  const read = () => JSON.parse(storage.text ?? '{"token":null,"closed":[]}');
+  const storage = {
+    text: token && JSON.stringify({ token, closed: [] }),
+    /** El disco no deja escribir (`save`), ni tampoco borrar (`all`). */
+    broken: undefined as "save" | "all" | undefined,
+    get token(): string | null {
+      return read().token;
+    },
+    get closed(): string[] {
+      return read().closed;
+    },
+    load: async () => storage.text,
+    save: async (text: string) => {
+      if (storage.broken) throw new Error("Disco lleno");
+      storage.text = text;
     },
     clear: async () => {
-      storage.token = null;
+      if (storage.broken === "all") throw new Error("Disco de solo lectura");
+      storage.text = null;
     },
   };
   return storage;
@@ -43,6 +55,8 @@ function fakeApi(...validTokens: string[]) {
     failure: undefined as "offline" | number | undefined,
     /** `false`: falla solo al cerrar una sesión. */
     revocable: true,
+    /** Las peticiones que lleguen esperan a que se cumpla. */
+    hold: undefined as Promise<void> | undefined,
     requests: [] as string[],
     /** Desafío PKCE del login que Google ya aceptó; `loginCode` lo canjea una sola vez. */
     challenge: undefined as string | undefined,
@@ -54,6 +68,7 @@ function fakeApi(...validTokens: string[]) {
       const authorization = request.headers.get("authorization");
       api.requests.push(`${request.method} ${pathname} ${authorization}`);
       api.dispositivoIds.push(request.headers.get("x-dispositivo-id"));
+      await api.hold;
       if (api.failure === "offline") throw new TypeError("fetch failed");
       if (api.failure) return new Response("Error", { status: api.failure });
       if (request.method === "POST" && pathname === "/desktop/token") {
@@ -106,19 +121,18 @@ function createFakeBrowser(api: ReturnType<typeof fakeApi>) {
 }
 
 function openSession(
-  storage: TokenStorage,
+  file: SecretFile,
   api: ReturnType<typeof fakeApi>,
   options: Partial<Parameters<typeof createSession>[0]> = {},
 ) {
   const states: SessionState[] = [];
   const browser = createFakeBrowser(api);
   const session = createSession({
-    storage,
+    file,
     openBrowser: browser.open,
     api: createApiClient({ baseUrl: "https://api.test", fetch: api.fetch }),
     dispositivo: { ...thisDispositivo, id: async () => thisDispositivo.id },
     canReceiveLinks: true,
-    pendingRevocations: fakeStorage(),
     onChange: (state) => states.push(state),
     ...options,
   });
@@ -190,69 +204,68 @@ describe("con una sesión cerrada sin conexión", () => {
   /** Cierra la sesión de `token` sin conexión y la recupera. Deja la revocación pendiente. */
   async function signOutOffline(api: ReturnType<typeof fakeApi>, token = "t1") {
     const storage = fakeStorage();
-    const pendingRevocations = fakeStorage();
-    const opened = openSession(storage, api, { pendingRevocations });
+    const opened = openSession(storage, api);
     await opened.session.start(token);
     api.failure = "offline";
     await opened.session.signOut();
     api.failure = undefined;
-    return { ...opened, storage, pendingRevocations };
+    return { ...opened, storage };
   }
 
   test("al reabrir la app la revoca, sin entrar con ella", async () => {
     const api = fakeApi("t1");
-    const { storage, pendingRevocations } = await signOutOffline(api);
-    expect(pendingRevocations.token).toContain("t1");
+    const { storage } = await signOutOffline(api);
+    expect(storage.closed).toEqual(["t1"]);
     api.requests.length = 0;
 
-    const { session } = openSession(storage, api, { pendingRevocations });
+    const { session } = openSession(storage, api);
 
     expect(await session.getState()).toEqual({ status: "signed-out" });
     await expect.poll(() => api.valid.size).toBe(0);
-    await expect.poll(() => pendingRevocations.token).toBeNull();
+    await expect.poll(() => storage.text).toBeNull();
     expect(api.requests).toEqual(["DELETE /session Bearer t1"]);
   });
 
   test("sigue pendiente mientras la API no responda, por muchas veces que se reabra", async () => {
     const api = fakeApi("t1");
-    const { storage, pendingRevocations } = await signOutOffline(api);
+    const { storage } = await signOutOffline(api);
     api.failure = 500;
     api.requests.length = 0;
 
     for (const attempts of [1, 2]) {
-      await openSession(storage, api, { pendingRevocations }).session.getState();
+      await openSession(storage, api).session.getState();
       await expect.poll(() => api.requests).toHaveLength(attempts);
     }
 
-    expect(pendingRevocations.token).toContain("t1");
+    expect(storage.closed).toEqual(["t1"]);
   });
 
   test("si en la API ya no existía, deja de intentarlo", async () => {
     const api = fakeApi("t1");
-    const { storage, pendingRevocations } = await signOutOffline(api);
+    const { storage } = await signOutOffline(api);
     api.valid.clear();
 
-    await openSession(storage, api, { pendingRevocations }).session.getState();
+    await openSession(storage, api).session.getState();
 
-    await expect.poll(() => pendingRevocations.token).toBeNull();
+    await expect.poll(() => storage.text).toBeNull();
   });
 
   test("un login nuevo entra con su sesión y revoca solo la anterior", async () => {
     const api = fakeApi("t1");
-    const { session, browser, storage, pendingRevocations, settled } = await signOutOffline(api);
+    const { session, browser, storage, settled } = await signOutOffline(api);
 
     await session.signIn();
     await session.receiveLink(browser.accept());
 
     await expect.poll(() => [...api.valid]).toEqual(["t-nuevo"]);
-    await expect.poll(() => pendingRevocations.token).toBeNull();
+    await expect.poll(() => storage.closed).toEqual([]);
     await settled().toEqual(signedIn);
     expect(storage.token).toBe("t-nuevo");
   });
 
   test("varias sesiones pendientes se revocan todas", async () => {
     const api = fakeApi("t1", "t2");
-    const { session, storage, pendingRevocations } = await signOutOffline(api);
+    const { session, storage } = await signOutOffline(api);
     // La API acepta sesiones nuevas, pero todavía no puede revocar.
     api.revocable = false;
     await session.start("t2");
@@ -260,24 +273,96 @@ describe("con una sesión cerrada sin conexión", () => {
     expect(api.valid.size).toBe(2);
     api.revocable = true;
 
-    await openSession(storage, api, { pendingRevocations }).session.getState();
+    await openSession(storage, api).session.getState();
 
     await expect.poll(() => api.valid.size).toBe(0);
-    await expect.poll(() => pendingRevocations.token).toBeNull();
+    await expect.poll(() => storage.text).toBeNull();
   });
 
-  test("su token no sirve para entrar aunque no se haya podido borrar del disco", async () => {
+  test("su token no sirve para volver a entrar", async () => {
     const api = fakeApi("t1");
-    const { pendingRevocations } = await signOutOffline(api);
-    const leftover = fakeStorage("t1");
-    const { session, states } = openSession(leftover, api, { pendingRevocations });
+    const { storage } = await signOutOffline(api);
+    api.revocable = false;
+    const { session, states } = openSession(storage, api);
 
     expect(await session.getState()).toEqual({ status: "signed-out" });
     await session.start("t1");
 
-    expect(leftover.token).toBeNull();
+    expect(storage.token).toBeNull();
     expect(states.map(({ status }) => status)).not.toContain("signed-in");
   });
+});
+
+describe("si el disco falla al cerrar sesión sin conexión", () => {
+  async function signOutWithBrokenDisk(broken: "save" | "all") {
+    const api = fakeApi("t1");
+    const storage = fakeStorage();
+    const opened = openSession(storage, api);
+    await opened.session.start("t1");
+    storage.broken = broken;
+    api.failure = "offline";
+    await opened.session.signOut();
+    return { ...opened, api, storage };
+  }
+
+  test("borra el archivo, para que al reabrir no se entre con ese token", async () => {
+    const { states, storage, api } = await signOutWithBrokenDisk("save");
+
+    expect(states.at(-1)).toEqual({ status: "signed-out", revocationFailed: true });
+    expect(storage.text).toBeNull();
+    const { session } = openSession(storage, api);
+    expect(await session.getState()).toEqual({ status: "signed-out" });
+  });
+
+  test("si tampoco deja borrar, no entra con él y lo vuelve a intentar", async () => {
+    const { session, states, storage } = await signOutWithBrokenDisk("all");
+    states.length = 0;
+    await session.start("t1");
+    expect(states).toEqual([]);
+
+    storage.broken = undefined;
+    await session.refresh();
+
+    expect(storage.token).toBeNull();
+    expect(storage.closed).toEqual(["t1"]);
+  });
+
+  test("con el token ya fuera del disco, conserva las que faltan por revocar", async () => {
+    const api = fakeApi("t1", "t2");
+    const storage = fakeStorage();
+    storage.text = JSON.stringify({ token: null, closed: ["t1", "t2"] });
+    const { fetch } = api;
+    api.fetch = async (input, init) =>
+      new Headers(init?.headers).get("authorization") === "Bearer t2"
+        ? new Response("Error", { status: 500 })
+        : fetch(input, init);
+    storage.broken = "save";
+    const { session } = openSession(storage, api);
+
+    await session.getState();
+    await session.refresh();
+
+    expect(api.valid).toEqual(new Set(["t2"]));
+    expect(storage.closed).toContain("t2");
+  });
+});
+
+test.each([
+  ["de una versión anterior", "un-token-suelto"],
+  ["vacío", ""],
+  ["con otra forma", '{"token":5,"closed":"t1"}'],
+  ["con null", "null"],
+])("un archivo de sesión %s lleva al login, y se puede volver a entrar", async (_case, text) => {
+  const storage = fakeStorage();
+  storage.text = text;
+  const { session, states, browser } = openSession(storage, fakeApi("un-token-suelto"));
+
+  expect(await session.getState()).toEqual({ status: "signed-out" });
+
+  await session.signIn();
+  await session.receiveLink(browser.accept());
+  expect(states.at(-1)).toEqual(signedIn);
+  expect(storage.token).toBe("t-nuevo");
 });
 
 describe("comprobar la sesión con la app abierta", () => {
@@ -352,6 +437,21 @@ describe("comprobar la sesión con la app abierta", () => {
     await Promise.all([session.refresh(), session.signOut()]);
 
     expect(states.at(-1)).toEqual({ status: "signed-out" });
+  });
+
+  test("mientras se cierra la sesión, comprobarla no dice que falta la conexión", async () => {
+    const { session, states, api } = await openSignedIn();
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    api.hold = held;
+
+    const signingOut = session.signOut();
+    await expect.poll(() => api.requests).toHaveLength(1);
+    api.hold = undefined;
+    await session.refresh();
+    release();
+    await signingOut;
+
+    expect(states).toEqual([{ status: "signed-out" }]);
   });
 
   test("sin sesión no llama a la API, salvo para revocar lo pendiente", async () => {
@@ -534,9 +634,7 @@ test.each(["offline", 500] as const)(
 
 test("si no se puede guardar el token, lo dice en vez de quedarse cargando", async () => {
   const storage = fakeStorage();
-  storage.save = async () => {
-    throw new Error("Disco lleno");
-  };
+  storage.broken = "save";
   const { session, states, browser } = openSession(storage, fakeApi());
   await session.signIn();
 

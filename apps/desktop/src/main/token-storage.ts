@@ -2,7 +2,13 @@ import { readFile, rm } from "node:fs/promises";
 import type { SafeStorage } from "electron";
 import type { TokenProtection } from "../shared/ipc.ts";
 import { replaceFile } from "./replace-file.ts";
-import type { TokenStorage } from "./session.ts";
+
+/** Un texto que sobrevive, cifrado, entre aperturas de la app. */
+export interface SecretFile {
+  load(): Promise<string | null>;
+  save(text: string): Promise<void>;
+  clear(): Promise<void>;
+}
 
 /** La parte del `safeStorage` de Electron que se usa. Solo funciona con la app lista. */
 export type SystemCipher = Pick<SafeStorage, "encryptStringAsync" | "decryptStringAsync">;
@@ -19,7 +25,7 @@ interface TokenStorageOptions {
   platform: NodeJS.Platform;
 }
 
-/** Guarda el token en un archivo cifrado por el sistema: DPAPI, Keychain o libsecret. */
+/** Guarda la sesión en un archivo cifrado por el sistema: DPAPI, Keychain o libsecret. */
 export function createTokenStorage({ file, cipher, platform }: TokenStorageOptions) {
   const clear = () => rm(file, { force: true, maxRetries: 3 });
 
@@ -29,9 +35,9 @@ export function createTokenStorage({ file, cipher, platform }: TokenStorageOptio
    */
   const encrypt = (text: string) => cipher.encryptStringAsync(text).catch(() => null);
 
-  async function save(token: string) {
-    // Sin cifrado, el token queda solo en memoria y la sesión termina al cerrar la app.
-    const encrypted = await encrypt(token);
+  async function save(text: string) {
+    // Sin cifrado, la sesión queda solo en memoria y termina al cerrar la app.
+    const encrypted = await encrypt(text);
     if (!encrypted) return clear();
     replaceFile(file, encrypted);
   }
@@ -61,5 +67,5 @@ export function createTokenStorage({ file, cipher, platform }: TokenStorageOptio
       }
       return "encrypted";
     },
-  } satisfies TokenStorage & { getProtection(): Promise<TokenProtection> };
+  } satisfies SecretFile & { getProtection(): Promise<TokenProtection> };
 }

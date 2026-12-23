@@ -68,16 +68,13 @@ const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
 async function openApp(): Promise<Session> {
   setDevDockIcon();
   const themeSetting = createThemeSetting(join(app.getPath("userData"), "theme.json"));
-  const encryptedStorage = (name: string) =>
-    createTokenStorage({
-      file: join(app.getPath("userData"), name),
-      cipher: safeStorage,
-      platform: process.platform,
-    });
-  const tokenStorage = encryptedStorage("session.bin");
+  const sessionFile = createTokenStorage({
+    file: join(app.getPath("userData"), "session.bin"),
+    cipher: safeStorage,
+    platform: process.platform,
+  });
   const session = createSession({
-    storage: tokenStorage,
-    pendingRevocations: encryptedStorage("revocations.bin"),
+    file: sessionFile,
     api: apiClient,
     openBrowser: (url) => shell.openExternal(url),
     canReceiveLinks: skipProtocol || canReceiveAppLinks(app.isPackaged, process.platform),
@@ -103,7 +100,7 @@ async function openApp(): Promise<Session> {
       const photoUrl = state.status === "signed-in" ? state.usuario.photoUrl : null;
       return photoUrl && downloadPhoto(photoUrl, fetch);
     },
-    getTokenProtection: tokenStorage.getProtection,
+    getTokenProtection: sessionFile.getProtection,
   });
   createWindow();
   app.on("browser-window-focus", watchSession(session.refresh));
