@@ -1,21 +1,28 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
 import {
   type DesktopApi,
-  ipcChannels,
+  type DesktopRequests,
   type SessionState,
   sessionChangedChannel,
 } from "../shared/ipc.ts";
 
+/** Llama a la función del proceso principal con ese nombre. */
+const request =
+  <Name extends keyof DesktopRequests>(name: Name) =>
+  (...args: Parameters<DesktopRequests[Name]>) =>
+    ipcRenderer.invoke(name, ...args) as ReturnType<DesktopRequests[Name]>;
+
+// A mano, para que se vea en un solo sitio qué alcanza la ventana.
 const api: DesktopApi = {
-  getApiStatus: () => ipcRenderer.invoke(ipcChannels.getApiStatus),
-  setTheme: (theme) => ipcRenderer.invoke(ipcChannels.setTheme, theme),
-  getSession: () => ipcRenderer.invoke(ipcChannels.getSession),
-  retrySession: () => ipcRenderer.invoke(ipcChannels.retrySession),
-  signIn: () => ipcRenderer.invoke(ipcChannels.signIn),
-  cancelSignIn: () => ipcRenderer.invoke(ipcChannels.cancelSignIn),
-  signOut: () => ipcRenderer.invoke(ipcChannels.signOut),
-  getPhoto: () => ipcRenderer.invoke(ipcChannels.getPhoto),
-  getTokenProtection: () => ipcRenderer.invoke(ipcChannels.getTokenProtection),
+  getApiStatus: request("getApiStatus"),
+  setTheme: request("setTheme"),
+  getSession: request("getSession"),
+  retrySession: request("retrySession"),
+  signIn: request("signIn"),
+  cancelSignIn: request("cancelSignIn"),
+  signOut: request("signOut"),
+  getPhoto: request("getPhoto"),
+  getTokenProtection: request("getTokenProtection"),
   onSessionChange(listener) {
     const forward = (_event: IpcRendererEvent, state: SessionState) => listener(state);
     ipcRenderer.on(sessionChangedChannel, forward);

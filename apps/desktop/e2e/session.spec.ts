@@ -3,7 +3,7 @@ import type { RequestListener } from "node:http";
 import { hostname } from "node:os";
 import { json } from "node:stream/consumers";
 import { type ElectronApplication, expect } from "@playwright/test";
-import { ipcChannels } from "../src/shared/ipc.ts";
+import type { DesktopRequests } from "../src/shared/ipc.ts";
 import { greeting, loginButton, test } from "./fixtures.ts";
 
 const token = "token-de-prueba";
@@ -160,7 +160,7 @@ for (const [protection, warning] of [
         ipcMain.removeHandler(channel);
         ipcMain.handle(channel, () => protection);
       },
-      { channel: ipcChannels.getTokenProtection, protection },
+      { channel: "getTokenProtection" satisfies keyof DesktopRequests, protection },
     );
     await window.reload();
 

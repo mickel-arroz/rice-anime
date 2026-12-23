@@ -35,7 +35,7 @@ export type SessionState =
  */
 export type TokenProtection = "encrypted" | "weak" | "not-stored";
 
-/** Lo que la ventana puede pedirle al proceso principal. */
+/** Lo que la ventana puede pedirle al proceso principal. Cada función va por un canal con su nombre. */
 export interface DesktopRequests {
   getApiStatus(): Promise<ApiStatus>;
   /** Cambia el tema de la ventana y lo recuerda para la próxima vez que se abra la app. */
@@ -59,21 +59,5 @@ export interface DesktopApi extends DesktopRequests {
   /** Avisa cada cambio de la sesión. Devuelve la función para dejar de escuchar. */
   onSessionChange(listener: (state: SessionState) => void): () => void;
 }
-
-/**
- * Canal de IPC de cada función. El proceso principal atiende todos los de esta tabla; el preload
- * escribe a mano cada función que expone, para que se vea en un solo sitio qué alcanza la ventana.
- */
-export const ipcChannels = {
-  getApiStatus: "api:get-status",
-  setTheme: "theme:set",
-  getSession: "session:get",
-  retrySession: "session:retry",
-  signIn: "session:sign-in",
-  cancelSignIn: "session:cancel-sign-in",
-  signOut: "session:sign-out",
-  getPhoto: "session:get-photo",
-  getTokenProtection: "session:get-token-protection",
-} as const satisfies Record<keyof DesktopRequests, string>;
 
 export const sessionChangedChannel = "session:changed";

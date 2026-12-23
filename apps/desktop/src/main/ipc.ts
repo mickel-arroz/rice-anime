@@ -1,9 +1,9 @@
 import { ipcMain } from "electron";
-import { type DesktopRequests, ipcChannels } from "../shared/ipc.ts";
+import type { DesktopRequests } from "../shared/ipc.ts";
 
+/** Atiende cada función de la ventana en un canal con su mismo nombre. */
 export function registerIpcHandlers(handlers: DesktopRequests) {
-  for (const name of Object.keys(ipcChannels) as (keyof DesktopRequests)[]) {
-    const handler = handlers[name] as (...args: unknown[]) => Promise<unknown>;
-    ipcMain.handle(ipcChannels[name], (_event, ...args) => handler(...args));
+  for (const [name, handler] of Object.entries(handlers)) {
+    ipcMain.handle(name, (_event, ...args) => handler(...args));
   }
 }
