@@ -8,7 +8,10 @@ import { _electron, test as base, type ElectronApplication } from "@playwright/t
 const appDir = resolve(import.meta.dirname, "..");
 
 interface Fixtures {
-  /** Abre la app compilada, con datos propios y vacíos, apuntando a `apiUrl`. */
+  /**
+   * Abre la app compilada apuntando a `apiUrl`. Los datos son propios de cada test y empiezan
+   * vacíos; volver a abrirla en el mismo test los conserva.
+   */
   openApp: (apiUrl: string) => Promise<ElectronApplication>;
   /** Levanta una API falsa en un puerto libre y devuelve su URL. */
   startApi: (listener: RequestListener) => Promise<string>;
@@ -21,6 +24,8 @@ export const test = base.extend<Fixtures>({
       const app = await _electron.launch({
         args: [appDir, `--user-data-dir=${testInfo.outputPath("user-data")}`],
         env: { ...(process.env as Record<string, string>), RICE_ANIME_API_URL: apiUrl },
+        // Playwright simula el tema claro si no se le dice que respete el de la app.
+        colorScheme: null,
         // Menor que el límite del test, para que Playwright cierre una app que no arrancó.
         timeout: 15_000,
       });

@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ApiStatus } from "../../shared/ipc.ts";
+import styles from "./App.module.css";
+import { EntryLayout } from "./components/EntryLayout.tsx";
+import { Skeleton } from "./components/Skeleton.tsx";
 
 const messages: Record<ApiStatus | "checking", string> = {
   checking: "Consultando la API…",
@@ -10,15 +13,24 @@ const messages: Record<ApiStatus | "checking", string> = {
 
 export function App() {
   const [status, setStatus] = useState<ApiStatus | "checking">("checking");
+  const checking = status === "checking";
 
   useEffect(() => {
     window.riceAnime.getApiStatus().then(setStatus);
   }, []);
 
   return (
-    <main>
-      <h1>rice-anime</h1>
-      <p role="status">{messages[status]}</p>
-    </main>
+    <EntryLayout>
+      <p className={styles.intro}>
+        Sigue los Animes que estás viendo en jkanime y deja que cada Episodio nuevo llegue solo a tu
+        computadora.
+      </p>
+      <div className={styles.notice} aria-busy={checking}>
+        {checking && <Skeleton height={15} />}
+        <p role="status" className={checking ? "visually-hidden" : undefined}>
+          {messages[status]}
+        </p>
+      </div>
+    </EntryLayout>
   );
 }

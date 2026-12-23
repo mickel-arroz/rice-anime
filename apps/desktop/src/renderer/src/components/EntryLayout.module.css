@@ -1,0 +1,52 @@
+.layout {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 100vh;
+}
+
+.panel {
+  display: flex;
+  flex: 1 1 460px;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  min-width: 0;
+  padding: 56px 56px 48px;
+  background: var(--panel);
+}
+
+.caption {
+  max-width: 34ch;
+  color: var(--on-panel);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.main {
+  display: flex;
+  flex: 1 1 420px;
+  flex-direction: column;
+  min-width: 0;
+  padding: 40px 56px 56px;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 32px;
+  max-width: 440px;
+}
+
+.title {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
