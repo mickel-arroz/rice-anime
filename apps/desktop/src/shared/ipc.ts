@@ -23,11 +23,14 @@ export type SessionState =
   /** El navegador está abierto y se espera a que el Usuario termine ahí el login. */
   | { status: "signing-in" }
   /** `offline`: la API dejó de responder con la app abierta; se vuelve a intentar sola. */
-  | { status: "signed-in"; usuario: Usuario; dispositivo: Dispositivo; offline?: boolean }
+  | { status: "signed-in"; usuario: Usuario; dispositivo: Dispositivo; offline: boolean }
   /** Hay un token guardado, pero la API no respondió; se puede reintentar. */
   | { status: "unreachable" }
-  /** `revocationFailed`: se cerró en este Dispositivo, pero la API aún no ha podido revocarla. */
-  | { status: "signed-out"; revocationFailed?: boolean; loginError?: LoginError };
+  /**
+   * `revocationFailed`: se cerró en este Dispositivo, pero la API aún no ha podido revocarla.
+   * `loginError`: por qué falló el último intento de iniciar sesión.
+   */
+  | { status: "signed-out"; revocationFailed: boolean; loginError: LoginError | null };
 
 /**
  * Cómo queda el token en el disco: cifrado por el sistema, con un cifrado débil (Linux sin

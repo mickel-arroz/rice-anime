@@ -27,7 +27,7 @@ export function App() {
         <HomeScreen
           usuario={session.usuario}
           dispositivo={session.dispositivo}
-          offline={session.offline ?? false}
+          offline={session.offline}
         />
       );
     case "signing-in":
@@ -36,10 +36,7 @@ export function App() {
       return <UnreachableScreen />;
     case "signed-out":
       return (
-        <LoginScreen
-          revocationFailed={session.revocationFailed ?? false}
-          loginError={session.loginError}
-        />
+        <LoginScreen revocationFailed={session.revocationFailed} loginError={session.loginError} />
       );
   }
 }

@@ -12,7 +12,7 @@ interface LoginScreenProps {
   /** La última sesión se cerró aquí, pero la API aún no ha podido revocarla. */
   revocationFailed: boolean;
   /** Por qué falló el último intento de iniciar sesión. */
-  loginError: LoginError | undefined;
+  loginError: LoginError | null;
 }
 
 export function LoginScreen({ revocationFailed, loginError }: LoginScreenProps) {

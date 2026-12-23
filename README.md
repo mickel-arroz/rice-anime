@@ -47,8 +47,10 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 ### Cómo se mantiene la sesión
 
 - El token se guarda cifrado en la carpeta de datos de la app (`session.bin`). En Linux, si ningún llavero responde, Electron cifra con una clave fija y pública: la app avisa que el cifrado es débil.
-- Con la app abierta, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Sin conexión se prueba cada minuto. Cada comprobación es una sola petición, para no gastar el plan gratuito de Workers.
-- Si cierras sesión sin conexión, el token pasa a `revocations.bin`, también cifrado. No sirve para entrar: la app solo lo usa para revocar esa sesión en la API en cuanto puede.
+- Con la app abierta, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación es una sola petición, para no gastar el plan gratuito de Workers.
+- Si cierras sesión sin conexión, el token pasa, dentro del mismo archivo, a la lista de sesiones cerradas. No sirve para entrar: la app solo lo usa para revocar esa sesión en la API en cuanto puede.
+- Si al cerrar sesión no se puede escribir el archivo, la app lo borra y sigue intentando escribirlo mientras esté abierta. Con el disco fallando y la API sin responder hasta que cierras la app, quedan dos límites: si el archivo se borró, esa sesión ya no se revoca sola; si tampoco se pudo borrar, al reabrir la app sigue iniciada.
+- Un archivo dañado, o de un formato anterior, lleva al login.
 
 ## Producción
 

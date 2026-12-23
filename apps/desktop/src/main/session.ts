@@ -34,9 +34,17 @@ interface SessionOptions {
   onChange: (state: SessionState) => void;
 }
 
+type SignedOut = Extract<SessionState, { status: "signed-out" }>;
 type SignedIn = Extract<SessionState, { status: "signed-in" }>;
 
 export type Session = ReturnType<typeof createSession>;
+
+const signedOut = (reason: Partial<Omit<SignedOut, "status">> = {}): SignedOut => ({
+  status: "signed-out",
+  revocationFailed: false,
+  loginError: null,
+  ...reason,
+});
 
 /** La sesión del Usuario en este Dispositivo. Es la única que conoce el token. */
 export function createSession({
@@ -75,7 +83,7 @@ export function createSession({
     // El token pudo cambiar durante la espera: un 401 atrasado no cierra la sesión nueva.
     if (response.status === 401 && saved.token === token) {
       const written = saved.set({ token: null });
-      setState({ status: "signed-out" });
+      setState(signedOut());
       // Si el disco falla, ese token ya no sirve de todos modos.
       await written.catch(() => {});
     }
@@ -102,7 +110,7 @@ export function createSession({
         shown?.usuario ?? request(currentUsuarioPath).then((me) => readJson(me, usuarioSchema)),
         register(),
       ]);
-      next = { status: "signed-in", usuario, dispositivo: registered };
+      next = { status: "signed-in", usuario, dispositivo: registered, offline: false };
     } catch {
       next = shown ? { ...shown, offline: true } : { status: "unreachable" };
     }
@@ -121,7 +129,7 @@ export function createSession({
     await saved.load();
     if (!state) {
       revokeClosed();
-      if (saved.token === null) setState({ status: "signed-out" });
+      if (saved.token === null) setState(signedOut());
       else load();
     }
     return state ?? { status: "loading" };
@@ -145,8 +153,7 @@ export function createSession({
     await saved.sync().catch(() => {});
     await Promise.all(saved.closed.map(revoke));
     if (saved.closed.length === 0 && state?.status === "signed-out" && state.revocationFailed) {
-      const { revocationFailed: _, ...rest } = state;
-      setState(rest);
+      setState({ ...state, revocationFailed: false });
     }
   }
 
@@ -164,7 +171,7 @@ export function createSession({
     revokeClosed();
   }
 
-  const failLogin = (loginError: LoginError) => setState({ status: "signed-out", loginError });
+  const failLogin = (loginError: LoginError) => setState(signedOut({ loginError }));
 
   /** Canjea el código de un solo uso por el token de una sesión nueva, y entra con él. */
   async function finishLogin(code: string, verifier: string) {
@@ -206,7 +213,7 @@ export function createSession({
     needsRetry: () =>
       saved.closed.length > 0 ||
       state?.status === "unreachable" ||
-      (state?.status === "signed-in" && state.offline === true),
+      (state?.status === "signed-in" && state.offline),
 
     /**
      * Abre el login en el navegador. Si ya se esperaba uno, abre el mismo: así sirve cualquiera de
@@ -231,7 +238,7 @@ export function createSession({
     async cancelSignIn() {
       if (!attempt) return;
       attempt = undefined;
-      setState({ status: "signed-out" });
+      setState(signedOut());
     },
 
     /** Recibe un enlace `rice-anime://`. Solo cuenta si responde al login en curso. */
@@ -268,10 +275,7 @@ export function createSession({
       // Pasa a cerrada antes de avisar a la API, por si la app se cierra a mitad.
       await saved.set({ token: null, closed: [...saved.closed, token] }).catch(() => {});
       await revoke(token);
-      const revoked = !saved.closed.includes(token);
-      setState(
-        revoked ? { status: "signed-out" } : { status: "signed-out", revocationFailed: true },
-      );
+      setState(signedOut({ revocationFailed: saved.closed.includes(token) }));
     },
   };
 }

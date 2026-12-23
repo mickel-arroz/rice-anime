@@ -16,7 +16,9 @@ const signedIn = {
   status: "signed-in",
   usuario: ana,
   dispositivo: { ...thisDispositivo, ...dates },
+  offline: false,
 };
+const signedOut = { status: "signed-out", revocationFailed: false, loginError: null };
 
 /** Archivo cifrado falso: conserva las sesiones entre "aperturas" de la app. */
 function fakeStorage(token: string | null = null) {
@@ -154,7 +156,7 @@ test("sin token guardado, queda sin sesión y no llama a la API", async () => {
   const api = fakeApi();
   const { session } = openSession(fakeStorage(), api);
 
-  expect(await session.getState()).toEqual({ status: "signed-out" });
+  expect(await session.getState()).toEqual(signedOut);
   expect(api.requests).toEqual([]);
 });
 
@@ -181,7 +183,7 @@ test("cerrar sesión la revoca en la API y borra el token guardado", async () =>
 
   expect(api.valid.size).toBe(0);
   expect(storage.token).toBeNull();
-  expect(states.at(-1)).toEqual({ status: "signed-out" });
+  expect(states.at(-1)).toEqual(signedOut);
 });
 
 test.each(["offline", 500] as const)(
@@ -196,7 +198,7 @@ test.each(["offline", 500] as const)(
     await session.signOut();
 
     expect(storage.token).toBeNull();
-    expect(states.at(-1)).toEqual({ status: "signed-out", revocationFailed: true });
+    expect(states.at(-1)).toEqual({ ...signedOut, revocationFailed: true });
   },
 );
 
@@ -220,7 +222,7 @@ describe("con una sesión cerrada sin conexión", () => {
 
     const { session } = openSession(storage, api);
 
-    expect(await session.getState()).toEqual({ status: "signed-out" });
+    expect(await session.getState()).toEqual(signedOut);
     await expect.poll(() => api.valid.size).toBe(0);
     await expect.poll(() => storage.text).toBeNull();
     expect(api.requests).toEqual(["DELETE /session Bearer t1"]);
@@ -285,7 +287,7 @@ describe("con una sesión cerrada sin conexión", () => {
     api.revocable = false;
     const { session, states } = openSession(storage, api);
 
-    expect(await session.getState()).toEqual({ status: "signed-out" });
+    expect(await session.getState()).toEqual(signedOut);
     await session.start("t1");
 
     expect(storage.token).toBeNull();
@@ -308,10 +310,10 @@ describe("si el disco falla al cerrar sesión sin conexión", () => {
   test("borra el archivo, para que al reabrir no se entre con ese token", async () => {
     const { states, storage, api } = await signOutWithBrokenDisk("save");
 
-    expect(states.at(-1)).toEqual({ status: "signed-out", revocationFailed: true });
+    expect(states.at(-1)).toEqual({ ...signedOut, revocationFailed: true });
     expect(storage.text).toBeNull();
     const { session } = openSession(storage, api);
-    expect(await session.getState()).toEqual({ status: "signed-out" });
+    expect(await session.getState()).toEqual(signedOut);
   });
 
   test("si tampoco deja borrar, no entra con él y lo vuelve a intentar", async () => {
@@ -357,7 +359,7 @@ test.each([
   storage.text = text;
   const { session, states, browser } = openSession(storage, fakeApi("un-token-suelto"));
 
-  expect(await session.getState()).toEqual({ status: "signed-out" });
+  expect(await session.getState()).toEqual(signedOut);
 
   await session.signIn();
   await session.receiveLink(browser.accept());
@@ -392,7 +394,7 @@ describe("comprobar la sesión con la app abierta", () => {
 
     await session.refresh();
 
-    expect(states).toEqual([{ status: "signed-out" }]);
+    expect(states).toEqual([signedOut]);
     expect(storage.token).toBeNull();
   });
 
@@ -441,7 +443,7 @@ describe("comprobar la sesión con la app abierta", () => {
 
     await Promise.all([session.refresh(), session.signOut()]);
 
-    expect(states.at(-1)).toEqual({ status: "signed-out" });
+    expect(states.at(-1)).toEqual(signedOut);
   });
 
   test("mientras se cierra la sesión, comprobarla no dice que falta la conexión", async () => {
@@ -456,21 +458,21 @@ describe("comprobar la sesión con la app abierta", () => {
     release();
     await signingOut;
 
-    expect(states).toEqual([{ status: "signed-out" }]);
+    expect(states).toEqual([signedOut]);
   });
 
   test("sin sesión no llama a la API, salvo para revocar lo pendiente", async () => {
     const { session, states, api } = await openSignedIn();
     api.revocable = false;
     await session.signOut();
-    expect(states.at(-1)).toEqual({ status: "signed-out", revocationFailed: true });
+    expect(states.at(-1)).toEqual({ ...signedOut, revocationFailed: true });
     await session.refresh();
     expect(session.needsRetry()).toBe(true);
 
     api.revocable = true;
     await session.refresh();
     expect(session.needsRetry()).toBe(false);
-    expect(states.at(-1)).toEqual({ status: "signed-out" });
+    expect(states.at(-1)).toEqual(signedOut);
 
     api.requests.length = 0;
     await session.refresh();
@@ -485,7 +487,7 @@ test("si la API responde 401 al abrir, borra el token y queda sin sesión", asyn
 
   await session.getState();
 
-  await settled().toEqual({ status: "signed-out" });
+  await settled().toEqual(signedOut);
   expect(storage.token).toBeNull();
 });
 
@@ -500,7 +502,7 @@ test("un 401 en cualquier petición con sesión también la cierra", async () =>
 
   expect(response.status).toBe(401);
   expect(storage.token).toBeNull();
-  expect(states.at(-1)).toEqual({ status: "signed-out" });
+  expect(states.at(-1)).toEqual(signedOut);
 });
 
 test("un 401 atrasado de una sesión anterior no cierra la nueva", async () => {
@@ -604,7 +606,7 @@ test.each(["cancelled", "failed", "not_configured"] as const)(
     await session.signIn();
 
     await session.receiveLink(browser.fail(error));
-    expect(states.at(-1)).toEqual({ status: "signed-out", loginError: error });
+    expect(states.at(-1)).toEqual({ ...signedOut, loginError: error });
 
     await session.signIn();
     await session.receiveLink(browser.accept());
@@ -622,7 +624,7 @@ test("si el código ya no sirve, lo dice y no guarda nada", async () => {
 
   await session.receiveLink(link);
 
-  expect(states.at(-1)).toEqual({ status: "signed-out", loginError: "expired" });
+  expect(states.at(-1)).toEqual({ ...signedOut, loginError: "expired" });
   expect(storage.token).toBeNull();
 });
 
@@ -636,7 +638,7 @@ test.each(["offline", 500] as const)(
 
     await session.receiveLink(browser.accept());
 
-    expect(states.at(-1)).toEqual({ status: "signed-out", loginError: "unreachable" });
+    expect(states.at(-1)).toEqual({ ...signedOut, loginError: "unreachable" });
   },
 );
 
@@ -648,7 +650,7 @@ test("si no se puede guardar el token, lo dice en vez de quedarse cargando", asy
 
   await session.receiveLink(browser.accept());
 
-  expect(states.at(-1)).toEqual({ status: "signed-out", loginError: "failed" });
+  expect(states.at(-1)).toEqual({ ...signedOut, loginError: "failed" });
 });
 
 test("si no se puede abrir el navegador, lo dice", async () => {
@@ -657,7 +659,7 @@ test("si no se puede abrir el navegador, lo dice", async () => {
 
   await session.signIn();
 
-  expect(states.at(-1)).toEqual({ status: "signed-out", loginError: "no_browser" });
+  expect(states.at(-1)).toEqual({ ...signedOut, loginError: "no_browser" });
 });
 
 test("si el enlace no puede volver a esta app, lo dice sin mandar al Usuario al navegador", async () => {
@@ -668,7 +670,7 @@ test("si el enlace no puede volver a esta app, lo dice sin mandar al Usuario al 
   await session.signIn();
 
   expect(browser.opened).toEqual([]);
-  expect(states).toEqual([{ status: "signed-out", loginError: "links_unsupported" }]);
+  expect(states).toEqual([{ ...signedOut, loginError: "links_unsupported" }]);
 });
 
 test("cancelar vuelve al login, y el enlace que llegue después no inicia sesión", async () => {
@@ -677,10 +679,10 @@ test("cancelar vuelve al login, y el enlace que llegue después no inicia sesió
   await session.signIn();
 
   await session.cancelSignIn();
-  expect(states.at(-1)).toEqual({ status: "signed-out" });
+  expect(states.at(-1)).toEqual(signedOut);
 
   await session.receiveLink(browser.accept());
-  expect(states.at(-1)).toEqual({ status: "signed-out", loginError: "stale" });
+  expect(states.at(-1)).toEqual({ ...signedOut, loginError: "stale" });
   expect(api.requests).toEqual([]);
 });
 
@@ -690,7 +692,7 @@ test("si el enlace es el que abre la app, explica que ese login ya no sirve", as
 
   await session.receiveLink(`rice-anime://login?code=${loginCode}&state=${"x".repeat(43)}`);
 
-  expect(await session.getState()).toEqual({ status: "signed-out", loginError: "stale" });
+  expect(await session.getState()).toEqual({ ...signedOut, loginError: "stale" });
   expect(api.requests).toEqual([]);
 });
 

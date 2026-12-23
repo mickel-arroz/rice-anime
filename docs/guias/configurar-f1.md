@@ -521,7 +521,7 @@ Los tests usan un Google falso. Esto solo se puede comprobar con cuentas reales.
 - [ ] Si cancelas en la página de Google, la app lo explica y te deja intentarlo otra vez.
 - [ ] Al cerrar sesión vuelves a la pantalla de login, y al reabrir la app sigues fuera.
 - [ ] Al salir y volver a entrar, la tarjeta de esta computadora conserva su fecha de vinculación.
-- [ ] Con la API apagada o sin internet, la app muestra un mensaje entendible al abrirla.
+- [ ] Con la API apagada o sin internet, la app muestra un mensaje entendible al abrirla. Al volver la conexión, entra sola en un minuto o poco más.
 - [ ] Con la app abierta en el inicio, apaga la API (o el internet), espera un minuto y vuelve a la ventana: arriba dice "Sin conexión" y sigues en el inicio. Al encenderla, vuelve a "Conectado" sola en un minuto o poco más.
 - [ ] Si cierras sesión sin conexión, la app avisa que lo volverá a intentar. Al reabrirla con conexión, el aviso no vuelve y sigues fuera.
 - [ ] Si cambias tu nombre o tu foto en Google, cierras sesión y vuelves a entrar, la app muestra los nuevos.
