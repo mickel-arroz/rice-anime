@@ -1,0 +1,22 @@
+# PR apilados: F1 a F5
+
+Cada spec sale de la rama del anterior y abre su PR contra esa rama. F1 es la base de la pila.
+
+| Spec | Rama | Sale de | Base del PR |
+|---|---|---|---|
+| F1 (#1) | `feat/f1-base-y-cuentas` | `main` | `main` (#34) |
+| F2 (#8) | `feat/f2-catalogo-y-seguimiento` | F1 | `feat/f1-base-y-cuentas` |
+| F3 (#14) | `feat/f3-descargas` | F2 | `feat/f2-catalogo-y-seguimiento` |
+| F4 (#21) | `feat/f4-dispositivos-y-segundo-plano` | F3 | `feat/f3-descargas` |
+| F5 (#27) | `feat/f5-distribucion` | F4 | `feat/f4-dispositivos-y-segundo-plano` |
+
+## Reglas
+
+- **No se fusiona nada hasta que los cinco specs estén implementados.** `main` no tiene el código de F1 mientras tanto: no crees ramas de spec desde `main`.
+- **Bloqueos:** los issues implementados siguen abiertos hasta la fusión. Un ticket bloqueado por otro cuyo código ya está en la rama de la que partes está desbloqueado, aunque GitHub lo muestre abierto.
+- **Una rama por spec.** Los tickets se integran en la rama de su spec; no abren capas propias en la pila.
+- **Revisión:** el diff de cada spec se mide contra la rama de abajo, no contra `main`.
+- **Correcciones:** un fallo de un spec anterior se arregla en su rama y se propaga hacia arriba.
+- **Cierre de issues:** GitHub solo aplica `Closes #n` cuando el PR se fusiona en `main`.
+- **Fusión:** al final, en orden de F1 a F5. Antes de fusionar cada PR, comprueba que su base ya es `main`.
+- Usa la skill `gh-stack` para crear, sincronizar y fusionar la pila.
