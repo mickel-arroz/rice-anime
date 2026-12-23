@@ -1,1 +1,26 @@
 node_modules/
+
+# Compilación y reportes
+dist/
+out/
+*.tsbuildinfo
+.wrangler/
+test-results/
+playwright-report/
+
+# Bases de datos locales
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Variables de entorno y secretos (los .example sí se versionan)
+.env*
+.dev.vars*
+!.env.example
+!.dev.vars.example
+
+# Worktrees de agentes
+.claude/worktrees/

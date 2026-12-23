@@ -1,0 +1,27 @@
+{
+  "name": "rice-anime",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": "^24.18.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @rice-anime/api dev",
+    "dev:desktop": "pnpm --filter @rice-anime/desktop dev",
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "biome ci .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "check": "pnpm run \"/^(lint|typecheck|test)$/\"",
+    "smoke": "pnpm --filter @rice-anime/desktop smoke"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
