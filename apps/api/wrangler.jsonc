@@ -3,5 +3,21 @@
   "name": "rice-anime-api",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
-  "send_metrics": false
+  "send_metrics": false,
+  // La URL pública es https://rice-anime-api.<subdominio>.workers.dev, sin URL aparte por versión.
+  "workers_dev": true,
+  "preview_urls": false,
+  // Los registros incluyen el tiempo de CPU de cada petición; el plan gratuito permite 10 ms.
+  "observability": { "enabled": true },
+  // Se cargan con `pnpm deploy:api`. Sin alguno de ellos, wrangler no despliega.
+  "secrets": {
+    "required": [
+      "TURSO_DATABASE_URL",
+      "TURSO_AUTH_TOKEN",
+      "BETTER_AUTH_URL",
+      "BETTER_AUTH_SECRET",
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET"
+    ]
+  }
 }

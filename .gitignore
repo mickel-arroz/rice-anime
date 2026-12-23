@@ -19,7 +19,7 @@ playwright-report/
 # Variables de entorno y secretos (los .example sí se versionan)
 .env*
 .dev.vars*
-!.env.example
+!.env*.example
 !.dev.vars.example
 
 # Worktrees de agentes
