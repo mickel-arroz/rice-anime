@@ -69,6 +69,9 @@ importers:
 
   apps/desktop:
     devDependencies:
+      '@fontsource-variable/geist-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@playwright/test':
         specifier: ^1.66.1
         version: 1.66.1
@@ -873,6 +876,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource-variable/geist-mono@5.3.1':
+    resolution: {integrity: sha512-v56FPkAweNYp/9XlfU2pTs+8nDAKDuP8VGyXty/95BDJjEuGftAY7sWQ58C7iQF2MXM4rL2zGlpzPDIEGJWebw==}
 
   '@hono/node-server@2.1.13':
     resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
@@ -2811,6 +2817,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource-variable/geist-mono@5.3.1': {}
 
   '@hono/node-server@2.1.13(hono@5.0.5)':
     dependencies:

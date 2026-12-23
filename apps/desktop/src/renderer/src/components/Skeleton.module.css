@@ -1,0 +1,23 @@
+.skeleton {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  border-radius: 6px;
+  background: var(--skeleton);
+  animation: glow 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes glow {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

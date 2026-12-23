@@ -1,0 +1,52 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 520px;
+}
+
+.cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-cell);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.downloaded {
+  background: var(--episode-downloaded);
+  color: var(--on-episode-downloaded);
+}
+
+.new {
+  background: var(--episode-new);
+  color: var(--on-episode-new);
+  font-weight: 700;
+}
+
+.pending {
+  border: 1px solid var(--episode-pending);
+  color: var(--on-episode-pending);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  color: var(--on-panel);
+  font-size: 12px;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}

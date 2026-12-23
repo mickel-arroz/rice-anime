@@ -1,0 +1,35 @@
+/* Tokens de docs/design/f1/README.md. `light-dark()` sigue al tema que fija el proceso principal. */
+:root {
+  color-scheme: light dark;
+
+  --font: "Geist Mono Variable", ui-monospace, monospace;
+
+  --background: light-dark(#eef0f4, #10132a);
+  --surface: light-dark(#ffffff, #181c38);
+  --ink: light-dark(#161a33, #e8eaf6);
+  --ink-secondary: light-dark(#4f5570, #a3a9c7);
+  --line: light-dark(#c9cddb, #343a66);
+  --accent: light-dark(#3346c8, #9aa8ff);
+  --on-accent: light-dark(#ffffff, #10132a);
+  --focus: #9aa8ff;
+  --connected: light-dark(#1f8a57, #6fd3a0);
+  --avatar: light-dark(#dde2fa, #262d5c);
+  --on-avatar: light-dark(#26338f, #c9d0ff);
+  /* El diseño solo define el Skeleton oscuro; el claro es una propuesta. */
+  --skeleton: light-dark(#d5d9e6, #262b52);
+
+  --panel: light-dark(#1b2150, #0b0e22);
+  --on-panel: #b9c0e6;
+  --episode-downloaded: #3a4690;
+  --on-episode-downloaded: #e8eaf6;
+  --episode-new: #9aa8ff;
+  --on-episode-new: #10132a;
+  --episode-pending: #4a5390;
+  --on-episode-pending: #7e87bf;
+  --episode-waiting: #1f2550;
+
+  --radius-cell: 4px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-pill: 999px;
+}

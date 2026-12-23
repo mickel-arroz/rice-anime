@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { app, BrowserWindow } from "electron";
 import { createApiClient } from "./api-client.ts";
 import { registerIpcHandlers } from "./ipc.ts";
+import { createThemeSetting, windowBackground } from "./theme.ts";
 
 const defaultApiUrl = import.meta.env.MAIN_VITE_API_URL ?? "http://localhost:8787";
 // Una app instalada solo habla con la API que se fijó al compilar.
@@ -12,6 +13,7 @@ function createWindow() {
     width: 1100,
     height: 720,
     autoHideMenuBar: true,
+    backgroundColor: windowBackground(),
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.cjs"),
       contextIsolation: true,
@@ -31,9 +33,13 @@ function createWindow() {
 }
 
 const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
-registerIpcHandlers({ getApiStatus: apiClient.getStatus });
 
 app.whenReady().then(() => {
+  const themeSetting = createThemeSetting(join(app.getPath("userData"), "theme.json"));
+  registerIpcHandlers({
+    getApiStatus: apiClient.getStatus,
+    setTheme: themeSetting.setTheme,
+  });
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

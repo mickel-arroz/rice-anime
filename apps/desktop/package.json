@@ -10,6 +10,7 @@
     "smoke": "install-electron && electron-vite build && playwright test"
   },
   "devDependencies": {
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@playwright/test": "^1.66.1",
     "@rice-anime/shared": "workspace:*",
     "@types/node": "catalog:",
