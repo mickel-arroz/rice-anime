@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 /*
  * Tablas que requiere Better Auth. Sus nombres y columnas los fija la librería: `user` es el
@@ -72,4 +72,24 @@ export const verification = sqliteTable(
     ...timestamps,
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
+/**
+ * Dispositivo del glosario: una instalación de la app vinculada a un Usuario. El `id` lo genera la
+ * instalación. Si otro Usuario entra en la misma, tiene su propio Dispositivo con ese mismo `id`:
+ * por eso la clave son los dos, y toda consulta filtra también por Usuario.
+ */
+export const dispositivo = sqliteTable(
+  "dispositivo",
+  {
+    id: text("id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    os: text("os").notNull(),
+    linkedAt: integer("linked_at", { mode: "timestamp_ms" }).notNull(),
+    lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.id] })],
 );

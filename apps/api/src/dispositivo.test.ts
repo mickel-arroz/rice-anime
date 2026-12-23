@@ -1,0 +1,160 @@
+import type { Dispositivo } from "@rice-anime/shared";
+import { expect, test } from "vitest";
+import { dispositivo } from "./db/schema.ts";
+import { createTestApi } from "./testing.ts";
+
+const desktopId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001";
+const laptopId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002";
+const longAgo = new Date("2026-01-01T00:00:00.000Z");
+
+type TestApi = Awaited<ReturnType<typeof createTestApi>>;
+
+const register = (api: TestApi, token: string, id: string, name = "PC-DE-ANA", os = "Windows 11") =>
+  api.requestAs(token, "/dispositivo", {
+    method: "PUT",
+    headers: { "x-dispositivo-id": id, "content-type": "application/json" },
+    body: JSON.stringify({ name, os }),
+  });
+
+const rows = (api: TestApi) => api.db.select().from(dispositivo);
+
+/** Deja todos los Dispositivos como vinculados y vistos hace mucho. */
+const makeOld = (api: TestApi) =>
+  api.db.update(dispositivo).set({ linkedAt: longAgo, lastSeenAt: longAgo });
+
+test("registra el Dispositivo con su nombre, su sistema y sus fechas", async () => {
+  const api = await createTestApi();
+  const { token, userId } = await api.seedSession();
+  const before = Date.now();
+
+  const response = await register(api, token, desktopId);
+
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as Dispositivo;
+  expect(body).toEqual({
+    id: desktopId,
+    name: "PC-DE-ANA",
+    os: "Windows 11",
+    linkedAt: expect.any(String),
+    lastSeenAt: expect.any(String),
+  });
+  expect(Date.parse(body.linkedAt)).toBeGreaterThanOrEqual(before);
+  expect(Date.parse(body.lastSeenAt)).toBeGreaterThanOrEqual(before);
+  expect(await rows(api)).toMatchObject([{ id: desktopId, userId, name: "PC-DE-ANA" }]);
+});
+
+test("registrarlo otra vez, incluso con una sesión nueva, lo actualiza sin duplicarlo", async () => {
+  const api = await createTestApi();
+  const first = await api.seedSession({ email: "ana@example.com" });
+  await register(api, first.token, desktopId);
+  await makeOld(api);
+  const second = await api.seedSession({ email: "ana@example.com" });
+
+  const response = await register(api, second.token, desktopId, "PC-NUEVO-NOMBRE", "Windows 12");
+
+  const body = (await response.json()) as Dispositivo;
+  expect(body).toMatchObject({ name: "PC-NUEVO-NOMBRE", os: "Windows 12" });
+  expect(body.linkedAt).toBe(longAgo.toISOString());
+  expect(Date.parse(body.lastSeenAt)).toBeGreaterThan(longAgo.getTime());
+  expect(await rows(api)).toHaveLength(1);
+});
+
+test("dos registros a la vez del mismo Dispositivo dejan uno solo", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+
+  const responses = await Promise.all([
+    register(api, token, desktopId),
+    register(api, token, desktopId),
+  ]);
+
+  expect(responses.map((response) => response.status)).toEqual([200, 200]);
+  expect(await rows(api)).toHaveLength(1);
+});
+
+test("la misma cuenta en dos instalaciones tiene dos Dispositivos", async () => {
+  const api = await createTestApi();
+  const { token, userId } = await api.seedSession();
+
+  await register(api, token, desktopId);
+  await register(api, token, laptopId, "PORTATIL");
+
+  expect((await rows(api)).map((row) => [row.id, row.userId]).sort()).toEqual([
+    [desktopId, userId],
+    [laptopId, userId],
+  ]);
+});
+
+test.each([
+  ["GET", "/me"],
+  ["DELETE", "/session"],
+])("%s %s actualiza la última vez visto solo del Dispositivo que la hace", async (method, path) => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+  await register(api, token, desktopId);
+  await register(api, token, laptopId);
+  await makeOld(api);
+  const before = Date.now();
+
+  await api.requestAs(token, path, { method, headers: { "x-dispositivo-id": desktopId } });
+
+  const seen = new Map((await rows(api)).map((row) => [row.id, row.lastSeenAt.getTime()]));
+  expect(seen.get(desktopId)).toBeGreaterThanOrEqual(before);
+  expect(seen.get(laptopId)).toBe(longAgo.getTime());
+});
+
+test("una petición sin Dispositivo, o con uno sin registrar, funciona y no crea ninguno", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+
+  for (const headers of [{}, { "x-dispositivo-id": desktopId }, { "x-dispositivo-id": "nada" }]) {
+    expect((await api.requestAs(token, "/me", { headers })).status).toBe(200);
+  }
+
+  expect(await rows(api)).toEqual([]);
+});
+
+test("otro Usuario con el mismo id no ve ni toca el Dispositivo ajeno: obtiene el suyo", async () => {
+  const api = await createTestApi();
+  const ana = await api.seedSession({ email: "ana@example.com" });
+  const beto = await api.seedSession({ email: "beto@example.com" });
+  await register(api, ana.token, desktopId, "PC-DE-ANA");
+  await makeOld(api);
+  const [anaBefore] = await rows(api);
+
+  // Antes de registrar el suyo, el id de Ana no le sirve para nada.
+  await api.requestAs(beto.token, "/me", { headers: { "x-dispositivo-id": desktopId } });
+  expect(await rows(api)).toEqual([anaBefore]);
+
+  const response = await register(api, beto.token, desktopId, "PC-DE-BETO", "Linux");
+  const body = (await response.json()) as Dispositivo;
+  expect(body).toMatchObject({ name: "PC-DE-BETO", os: "Linux" });
+  expect(body.linkedAt).not.toBe(longAgo.toISOString());
+  await api.requestAs(beto.token, "/me", { headers: { "x-dispositivo-id": desktopId } });
+
+  const after = await rows(api);
+  expect(after).toHaveLength(2);
+  expect(after.find((row) => row.userId === ana.userId)).toEqual(anaBefore);
+  expect(after.find((row) => row.userId === beto.userId)?.name).toBe("PC-DE-BETO");
+});
+
+test("registrar sin sesión responde 401 y no guarda nada", async () => {
+  const api = await createTestApi();
+
+  expect((await register(api, "desconocido", desktopId)).status).toBe(401);
+  expect(await rows(api)).toEqual([]);
+});
+
+test("registrar con datos inválidos responde 400", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+
+  expect((await register(api, token, "no-es-un-id")).status).toBe(400);
+  expect((await register(api, token, desktopId, "  ")).status).toBe(400);
+  const notJson = { method: "PUT", headers: { "x-dispositivo-id": desktopId }, body: "{" };
+  expect((await api.requestAs(token, "/dispositivo", notJson)).status).toBe(400);
+  expect((await api.requestAs(token, "/dispositivo", { method: "PUT", body: "{}" })).status).toBe(
+    400,
+  );
+  expect(await rows(api)).toEqual([]);
+});
