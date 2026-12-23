@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>PROTOTIPO jkanime — rice-anime</title>
+<style>
+  :root { --bg:#0f1115; --card:#171a21; --line:#262b36; --txt:#e6e8ee; --mut:#8b93a7; --acc:#7aa2ff; --ok:#4ade80; --bad:#f87171; --warn:#fbbf24; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; background:var(--bg); color:var(--txt); }
+  header { padding:20px 28px; border-bottom:1px solid var(--line); }
+  h1 { margin:0 0 4px; font-size:18px; }
+  header p { margin:0; color:var(--mut); max-width:980px; }
+  main { display:grid; grid-template-columns: 1fr 1fr; gap:16px; padding:20px 28px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; min-width:0; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { margin:0 0 10px; font-size:14px; color:var(--acc); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  input { flex:1; min-width:220px; background:#0b0d11; color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:7px 10px; font:inherit; }
+  button { background:#232a3a; color:var(--txt); border:1px solid #33405a; border-radius:6px; padding:7px 12px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button:disabled { opacity:.5; cursor:wait; }
+  dl { display:grid; grid-template-columns: 170px 1fr; gap:4px 12px; margin:0; }
+  dt { color:var(--mut); } dd { margin:0; overflow-wrap:anywhere; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  ul { margin:6px 0 0; padding-left:18px; max-height:260px; overflow:auto; }
+  li { overflow-wrap:anywhere; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:6px 8px; border-top:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere; }
+  th { color:var(--mut); font-weight:normal; }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--mut); max-height:220px; overflow:auto; margin:6px 0 0; }
+  img.cover { max-height:140px; border-radius:6px; float:right; margin-left:12px; }
+  .muted { color:var(--mut); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Prototipo desechable: ¿se puede leer y descargar de jkanime desde Electron?</h1>
+  <p>Paso 1: abre la verificación y resuélvela a mano. Paso 2: lee Últimos agregados, un Anime y un Episodio usando esa sesión. Paso 3: prueba cada Servidor de video para ver si aparece el Enlace directo y si se puede descargar. No se guarda ningún archivo.</p>
+</header>
+<main>
+  <section>
+    <h2>1. Verificación anti-bots</h2>
+    <div class="row">
+      <button data-a="verificar">Abrir verificación</button>
+      <button data-a="mostrar" id="btnMostrar">Mostrar ventanas ocultas: no</button>
+      <button data-a="limpiar">Borrar sesión</button>
+    </div>
+    <dl id="verif"></dl>
+  </section>
+
+  <section>
+    <h2>2a. Últimos agregados</h2>
+    <div class="row"><button data-a="ultimos">Leer Últimos agregados</button></div>
+    <div id="ultimos" class="muted">Sin leer.</div>
+  </section>
+
+  <section>
+    <h2>2b. Buscar Anime</h2>
+    <div class="row"><input id="q" placeholder="ej. one piece"><button data-a="buscar" data-in="q">Buscar</button></div>
+    <div id="busqueda" class="muted">Sin buscar.</div>
+  </section>
+
+  <section>
+    <h2>2c. Página de un Anime</h2>
+    <div class="row"><input id="slug" placeholder="slug o URL, ej. one-piece"><button data-a="anime" data-in="slug">Leer Anime</button></div>
+    <div id="anime" class="muted">Sin leer.</div>
+  </section>
+
+  <section class="wide">
+    <h2>3. Episodio y Servidores de video</h2>
+    <div class="row"><input id="ep" placeholder="URL del Episodio, ej. https://jkanime.net/one-piece/1100/"><button data-a="episodio" data-in="ep">Leer Episodio</button><button data-a="probarTodos">Probar todos</button></div>
+    <div id="episodio" class="muted">Sin leer.</div>
+  </section>
+
+  <section class="wide">
+    <h2>Registro</h2>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+const cls = (v) => /resuelta|funciona|^ok$/.test(v) ? 'ok' : /necesaria|bloquead|no se|sin enlace|error/.test(v) ? 'bad' : 'warn';
+let busy = false;
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-a]');
+  if (!b || busy) return;
+  busy = true; document.querySelectorAll('button').forEach((x) => x.disabled = true);
+  const arg = b.dataset.in ? $(b.dataset.in).value.trim() : b.dataset.i !== undefined ? Number(b.dataset.i) : undefined;
+  await window.proto.run(b.dataset.a, arg);
+  busy = false; document.querySelectorAll('button').forEach((x) => x.disabled = false);
+});
+
+function list(items, fmt) { return items?.length ? `<ul>${items.map((x) => `<li>${fmt(x)}</li>`).join('')}</ul>` : '<span class="muted">nada</span>'; }
+
+window.proto.onState((s) => {
+  $('btnMostrar').textContent = `Mostrar ventanas ocultas: ${s.mostrarVentanas ? 'sí' : 'no'}`;
+  $('verif').innerHTML = `
+    <dt>Estado</dt><dd class="${cls(s.verificacion)}">${esc(s.verificacion)}</dd>
+    <dt>Cookie cf_clearance</dt><dd>${s.cookie ? `sí, ${esc(s.cookie.dominio)}, expira ${esc(s.cookie.expira)}` : 'no'}</dd>
+    <dt>Lectura rápida (sin ventana)</dt><dd>${s.lecturaRapida ? `<span class="${cls(s.lecturaRapida.resultado)}">${esc(s.lecturaRapida.resultado)}</span> · HTTP ${esc(s.lecturaRapida.http)}` : 'sin probar'}</dd>`;
+
+  const u = s.ultimos;
+  $('ultimos').innerHTML = u ? `HTTP ${u.http} · ${u.total} Episodios${list(u.episodios, (e) => `<b>${esc(e.slug)}</b> #${esc(e.numero)} <span class="muted">${esc(e.texto)}</span>`)}` : 'Sin leer.';
+
+  const q = s.busqueda;
+  $('busqueda').innerHTML = q ? `"${esc(q.q)}" · HTTP ${q.http} · ${q.total} Animes${list(q.animes, (a) => `<b>${esc(a.slug)}</b> <span class="muted">${esc(a.texto)}</span>`)}` : 'Sin buscar.';
+
+  const a = s.anime;
+  $('anime').innerHTML = a ? `
+    ${a.imagen ? `<img class="cover" src="${esc(a.imagen)}">` : ''}
+    <dl><dt>Título</dt><dd>${esc(a.titulo)}</dd><dt>HTTP</dt><dd>${esc(a.http)}</dd>
+    <dt>Descripción</dt><dd>${esc((a.descripcion || '').slice(0, 300))}</dd>
+    <dt>Episodios en el HTML</dt><dd>${a.episodiosEnHtml} ${a.episodios.length ? `(${esc(a.episodios.slice(0, 30).join(', '))}${a.episodios.length > 30 ? '…' : ''})` : ''}</dd></dl>
+    <div class="muted" style="margin-top:8px">XHR que hizo la página:</div>${list(a.xhr, esc)}
+    ${a.pistas.length ? `<div class="muted" style="margin-top:8px">Pistas en scripts:</div><pre>${esc(a.pistas.join('\n\n'))}</pre>` : ''}` : 'Sin leer.';
+
+  const ep = s.episodio;
+  $('episodio').innerHTML = ep ? `HTTP ${ep.http} · ${ep.servidores.length} Servidores de video
+    <table><tr><th>#</th><th>Servidor</th><th>URL del reproductor</th><th>Resultado</th><th></th></tr>
+    ${ep.servidores.map((sv, i) => { const p = s.pruebas[i]; return `<tr>
+      <td>${i}</td><td>${esc(sv.nombre)}<div class="muted">${esc(sv.origen)}</div></td><td>${esc(sv.url)}</td>
+      <td>${p ? `<span class="${cls(p.estado)}">${esc(p.estado)}</span>${p.ms ? ` · ${p.ms} ms` : ''}
+        ${p.enlace ? `<div>${esc(p.tipo)}</div><div class="muted">${esc(p.enlace)}</div>` : ''}
+        ${p.prueba ? `<div>Descarga: ${p.prueba.error ? `<span class="bad">${esc(p.prueba.error)}</span>` : `HTTP ${esc(p.prueba.http)} · ${esc(p.prueba.tipo)} · ${esc(p.prueba.rango || p.prueba.tamano || '')}`}</div>${p.prueba.playlist ? `<pre>${esc(p.prueba.playlist)}</pre>` : ''}` : ''}` : '<span class="muted">sin probar</span>'}</td>
+      <td><button data-a="probar" data-i="${i}">Probar</button></td></tr>`; }).join('')}
+    </table>
+    ${ep.pistas.length ? `<pre>${esc(ep.pistas.join('\n\n'))}</pre>` : ''}` : 'Sin leer.';
+
+  $('log').textContent = s.log.join('\n');
+});
+</script>
+</body>
+</html>

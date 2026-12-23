@@ -1,0 +1,15 @@
+{
+  "name": "rice-anime-prototypes",
+  "private": true,
+  "description": "PROTOTIPO DESECHABLE (rama prototype/jkanime-spike). No es el package.json real del proyecto.",
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "proto:jkanime": "electron prototypes/jkanime-spike/main.js"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0"
+  }
+}
