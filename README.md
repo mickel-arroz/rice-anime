@@ -36,6 +36,19 @@ pnpm db:seed      # siembra un Usuario de prueba con una sesión nueva
 
 El icono de la app y el favicon salen de `apps/desktop/brand/logo.svg`. Los archivos generados (`apps/desktop/build/` y `favicon.svg`) se versionan: si cambias el logo o la paleta, corre `pnpm --filter @rice-anime/desktop icons` y súbelos también.
 
+### Iniciar sesión con Google
+
+El login se abre en el navegador del sistema y vuelve a la app por un enlace `rice-anime://`. Para probarlo con Google de verdad:
+
+1. En [Google Cloud](https://console.cloud.google.com/), crea un cliente OAuth de tipo "Aplicación web". Los únicos permisos que se piden son `openid`, `email` y `profile`.
+2. Agrega como URI de redirección autorizado `http://localhost:8787/api/auth/callback/google`, con el puerto de `PORT` si lo cambiaste.
+3. Copia `apps/api/.env.example` a `apps/api/.env` y completa `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. Ese archivo no se versiona.
+4. Reinicia `pnpm dev:api`. Sin esos valores la API lo avisa al arrancar, y la app dice que faltan las credenciales.
+
+En desarrollo, el enlace de vuelta **solo funciona en Windows**: macOS y Linux entregan los enlaces `rice-anime://` a una app instalada, y los instaladores llegan en F5. Mientras tanto, en esos sistemas entra con la sesión de prueba de `pnpm db:seed`.
+
+En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que arranca, así que queda asociada la última copia del repo que corriste. `RICE_ANIME_SKIP_PROTOCOL=1` lo evita; los tests lo usan.
+
 ## Comprobaciones
 
 ```bash
