@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/local.ts",
+    "dev": "node --watch --env-file-if-exists=.env src/local.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node src/migrate-local.ts",
     "db:seed": "node src/seed-local.ts",

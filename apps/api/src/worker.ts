@@ -1,9 +1,10 @@
 import { createClient } from "@libsql/client";
 import { createApp } from "./app.ts";
+import { type GoogleEnv, googleClientFrom } from "./auth.ts";
 import { createDb } from "./db/db.ts";
 
 /** Variables y secretos del Worker. */
-interface Env {
+interface Env extends GoogleEnv {
   /** `libsql://` o `https://`; con `wss://` la conexión no se puede compartir entre peticiones. */
   TURSO_DATABASE_URL: string;
   TURSO_AUTH_TOKEN: string;
@@ -19,7 +20,11 @@ function appFor(env: Env) {
     const client = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
     const app = createApp({
       db: createDb(client),
-      authConfig: { baseUrl: env.BETTER_AUTH_URL, secret: env.BETTER_AUTH_SECRET },
+      authConfig: {
+        baseUrl: env.BETTER_AUTH_URL,
+        secret: env.BETTER_AUTH_SECRET,
+        google: googleClientFrom(env),
+      },
       logError: console.error,
     });
     current = { env, app };

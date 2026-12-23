@@ -1,3 +1,4 @@
+export * from "./contract/desktop-login.ts";
 export * from "./contract/dispositivo.ts";
 export * from "./contract/health.ts";
 export * from "./contract/session.ts";

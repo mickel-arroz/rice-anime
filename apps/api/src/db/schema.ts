@@ -74,6 +74,17 @@ export const verification = sqliteTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
+/** Código de un solo uso con el que la app termina el login. Se borra al canjearlo. */
+export const desktopLoginCode = sqliteTable("desktop_login_code", {
+  /** Solo se guarda el hash: leer la base no permite canjear un código. */
+  codeHash: text("code_hash").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  codeChallenge: text("code_challenge").notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 /**
  * Dispositivo del glosario: una instalación de la app vinculada a un Usuario. El `id` lo genera la
  * instalación. Si otro Usuario entra en la misma, tiene su propio Dispositivo con ese mismo `id`:

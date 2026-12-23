@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { type AuthConfig, createAuth } from "./auth.ts";
 import type { Db } from "./db/db.ts";
+import { desktopLoginRoutes } from "./desktop-login.ts";
 import { dispositivoRoutes } from "./dispositivo.ts";
 import { type LogError, withoutQueryParams } from "./log.ts";
 import { sessionRoutes } from "./session.ts";
@@ -27,6 +28,7 @@ export function createApp({ db, authConfig, ...deps }: AppDependencies) {
 
   app.get(healthPath, (c) => c.json<HealthResponse>({ status: "ok" }));
   app.route("/", sessionRoutes({ db, auth }));
+  app.route("/", desktopLoginRoutes({ db, auth, logError, canUseGoogle: !!authConfig.google }));
   app.route("/", dispositivoRoutes({ db, auth }));
 
   return app;

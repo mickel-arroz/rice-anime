@@ -15,6 +15,13 @@
       "when": 1798057803130,
       "tag": "0001_dispositivo",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798058063200,
+      "tag": "0002_desktop_login_code",
+      "breakpoints": true
     }
   ]
 }

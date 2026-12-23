@@ -2,17 +2,22 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { inject } from "vitest";
 import { createApp } from "./app.ts";
+import type { GoogleClient } from "./auth.ts";
 import { openFileDb } from "./db/file-db.ts";
 import { seedSession } from "./db/seed.ts";
 
 /** Una API con una base nueva y migrada, solo para el test que la pide. */
-export async function createTestApi() {
+export async function createTestApi({ google }: { google?: GoogleClient } = {}) {
   // De archivo y no `:memory:`, que rechaza consultas simultáneas a una transacción.
   const db = await openFileDb(join(inject("dbDir"), `${randomUUID()}.db`));
   const errors: unknown[] = [];
   const app = createApp({
     db,
-    authConfig: { baseUrl: "http://api.test", secret: randomBytes(32).toString("base64url") },
+    authConfig: {
+      baseUrl: "http://api.test",
+      secret: randomBytes(32).toString("base64url"),
+      google,
+    },
     logError: (...details) => errors.push(...details),
   });
 
