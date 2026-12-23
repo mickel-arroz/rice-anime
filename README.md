@@ -18,7 +18,7 @@ pnpm dev:api      # API local en http://localhost:8787
 pnpm dev:desktop  # en otra terminal: la app, apuntando a la API local
 ```
 
-`PORT` cambia el puerto de la API local, y `RICE_ANIME_API_URL` la API a la que apunta la app sin instalar. La URL que queda fija en una compilación es `MAIN_VITE_API_URL`.
+`PORT` cambia el puerto de la API local, y `RICE_ANIME_API_URL` la API a la que apunta la app sin instalar.
 
 ### Base de datos local
 
@@ -38,23 +38,31 @@ El icono de la app y el favicon salen de `apps/desktop/brand/logo.svg`. Los arch
 
 ### Iniciar sesión con Google
 
-El login se abre en el navegador del sistema y vuelve a la app por un enlace `rice-anime://`. Para probarlo con Google de verdad:
-
-1. En [Google Cloud](https://console.cloud.google.com/), crea un cliente OAuth de tipo "Aplicación web". Los únicos permisos que se piden son `openid`, `email` y `profile`.
-2. Agrega como URI de redirección autorizado `http://localhost:8787/api/auth/callback/google`, con el puerto de `PORT` si lo cambiaste.
-3. Copia `apps/api/.env.example` a `apps/api/.env` y completa `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. Ese archivo no se versiona.
-4. Reinicia `pnpm dev:api`. Sin esos valores la API lo avisa al arrancar, y la app dice que faltan las credenciales.
+El login se abre en el navegador del sistema y vuelve a la app por un enlace `rice-anime://`. Para probarlo con Google de verdad, sigue la [parte A de la guía](docs/guias/configurar-f1.md#parte-a-probar-el-inicio-de-sesión-en-tu-pc). Sin esas credenciales la API lo avisa al arrancar, y la app dice que faltan.
 
 En desarrollo, el enlace de vuelta **solo funciona en Windows**: macOS y Linux entregan los enlaces `rice-anime://` a una app instalada, y los instaladores llegan en F5. Mientras tanto, en esos sistemas entra con la sesión de prueba de `pnpm db:seed`.
 
 En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que arranca, así que queda asociada la última copia del repo que corriste. `RICE_ANIME_SKIP_PROTOCOL=1` lo evita; los tests lo usan.
+
+## Producción
+
+La guía [`docs/guias/configurar-f1.md`](docs/guias/configurar-f1.md) explica paso a paso cómo crear las cuentas de Google, Turso y Cloudflare, y dónde va cada valor. Una vez configurado:
+
+```bash
+pnpm db:migrate:production  # aplica en Turso las migraciones pendientes
+pnpm deploy:api             # despliega el Worker con sus secretos
+pnpm build:desktop          # compila la app contra la API de producción
+pnpm start:desktop          # la compila y la abre
+```
+
+Los dos primeros leen `apps/api/.env.production`. La URL de la API queda fija al compilar: es `MAIN_VITE_API_URL`, en `apps/desktop/.env.production`, y sin ella la compilación falla. Los dos archivos tienen un `.example` y no se versionan.
 
 ## Comprobaciones
 
 ```bash
 pnpm check   # lint, tipos y tests, a la vez
 pnpm smoke   # compila la app y la abre con Playwright
-pnpm build   # compila la app y empaqueta el Worker, sin desplegar
+pnpm build   # compila la app (necesita MAIN_VITE_API_URL) y empaqueta el Worker, sin desplegar
 pnpm format  # aplica el formato y los arreglos de Biome
 ```
 
