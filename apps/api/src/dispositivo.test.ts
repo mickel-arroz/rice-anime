@@ -72,7 +72,7 @@ test("dos registros a la vez del mismo Dispositivo dejan uno solo", async () => 
   expect(await rows(api)).toHaveLength(1);
 });
 
-test("la misma cuenta en dos instalaciones tiene dos Dispositivos", async () => {
+test("el mismo Usuario en dos instalaciones tiene dos Dispositivos", async () => {
   const api = await createTestApi();
   const { token, userId } = await api.seedSession();
 

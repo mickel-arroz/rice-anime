@@ -1,6 +1,6 @@
 import {
   currentSessionPath,
-  currentUserPath,
+  currentUsuarioPath,
   dispositivoIdHeader,
   type Usuario,
 } from "@rice-anime/shared";
@@ -8,8 +8,7 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
-import type { Auth } from "./auth.ts";
-import type { Db } from "./db/db.ts";
+import type { Auth, RouteDependencies } from "./auth.ts";
 import { dispositivo, session } from "./db/schema.ts";
 
 export interface SessionEnv {
@@ -20,7 +19,7 @@ export interface SessionEnv {
  * Exige un token de sesión válido como `Bearer`; deja `user` y `session` en el contexto. También
  * actualiza la última vez visto del Dispositivo que hace la petición, si es de ese Usuario.
  */
-export function requireSession({ db, auth }: { db: Db; auth: Auth }) {
+export function requireSession({ db, auth }: RouteDependencies) {
   return createMiddleware<SessionEnv>(async (c, next) => {
     // Solo esta cabecera: una cookie del login en el navegador no da acceso a la API.
     const headers = new Headers({ authorization: c.req.header("authorization") ?? "" });
@@ -40,12 +39,12 @@ export function requireSession({ db, auth }: { db: Db; auth: Auth }) {
   });
 }
 
-export function sessionRoutes({ db, auth }: { db: Db; auth: Auth }) {
+export function sessionRoutes({ db, auth }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
-  routes.get(currentUserPath, requireSession({ db, auth }), (c) => {
+  routes.get(currentUsuarioPath, requireSession({ db, auth }), (c) => {
     const { id, name, email, image } = c.var.user;
-    return c.json<Usuario>({ id, name, email, photoUrl: image ?? null });
+    return c.json<Usuario>({ id, name, email, photoUrl: image || null });
   });
 
   routes.delete(currentSessionPath, requireSession({ db, auth }), async (c) => {

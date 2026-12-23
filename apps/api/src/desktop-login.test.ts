@@ -1,39 +1,19 @@
 import { createHash, randomBytes } from "node:crypto";
+import type { Usuario } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { account, session } from "./db/schema.ts";
 import { createTestApi } from "./testing.ts";
+import { createBrowser, createFakeGoogle, type GoogleProfile } from "./testing-login.ts";
 
 const google = { clientId: "cliente-de-prueba", clientSecret: "secreto-de-prueba" };
 const random = () => randomBytes(32).toString("base64url");
 
-/** Google falso: solo su ruta de tokens, la única a la que llama la API. */
-async function fakeGoogle(input: string | URL | Request) {
-  const url = new Request(input).url;
-  if (url !== "https://oauth2.googleapis.com/token") throw new Error(`Petición a ${url}`);
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const now = Math.floor(Date.now() / 1000);
-  const claims = {
-    iss: "https://accounts.google.com",
-    aud: google.clientId,
-    sub: "google-ana",
-    email: "ana@example.com",
-    email_verified: true,
-    name: "Ana",
-    picture: "https://lh3.googleusercontent.com/ana",
-    iat: now,
-    exp: now + 3600,
-  };
-  return Response.json({
-    access_token: "token-de-google",
-    id_token: `${encode({ alg: "RS256", kid: "k1" })}.${encode(claims)}.firma`,
-    token_type: "Bearer",
-    expires_in: 3600,
-    scope: "openid email profile",
-  });
-}
+/** Los datos de Ana en Google; cada test puede cambiarlos. */
+let profile: GoogleProfile;
 
 beforeEach(() => {
-  vi.stubGlobal("fetch", fakeGoogle);
+  profile = { name: "Ana", picture: "https://lh3.googleusercontent.com/ana" };
+  vi.stubGlobal("fetch", (input: Request) => createFakeGoogle(google.clientId, profile)(input));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -42,24 +22,7 @@ afterEach(() => {
 
 type TestApi = Awaited<ReturnType<typeof createTestApi>>;
 
-/** Navegador del sistema: conserva las cookies entre las páginas de la API. */
-function createBrowser({ app }: TestApi) {
-  const cookies = new Map<string, string>();
-  return {
-    cookies,
-    async open(url: string) {
-      const { pathname, search } = new URL(url, "http://api.test");
-      const cookie = [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
-      const response = await app.request(pathname + search, { headers: { cookie } });
-      for (const header of response.headers.getSetCookie()) {
-        const [, name = "", value = ""] = /^([^=]+)=([^;]*)/.exec(header) ?? [];
-        if (/max-age=0/i.test(header)) cookies.delete(name);
-        else cookies.set(name, value);
-      }
-      return response;
-    },
-  };
-}
+const browserFor = ({ app }: TestApi) => createBrowser((path, init) => app.request(path, init));
 
 const locationOf = (response: Response) => new URL(response.headers.get("location") ?? "");
 
@@ -74,7 +37,7 @@ function createAttempt() {
 /** Recorre el login y responde en Google con `answer`. Devuelve el enlace que recibe la app. */
 async function logIn(api: TestApi, answer = "code=codigo-de-google") {
   const attempt = createAttempt();
-  const browser = createBrowser(api);
+  const browser = browserFor(api);
   const toGoogle = locationOf(await browser.open(attempt.loginUrl));
   const back = await browser.open(
     `/api/auth/callback/google?${answer}&state=${toGoogle.searchParams.get("state")}`,
@@ -107,6 +70,27 @@ test("entra con Google y canjea el código por una sesión del Usuario", async (
     email: "ana@example.com",
     photoUrl: "https://lh3.googleusercontent.com/ana",
   });
+});
+
+test("cada login trae el nombre y la foto que el Usuario tiene ahora en Google", async () => {
+  const api = await createTestApi({ google });
+  const signIn = async () => {
+    const { code, verifier } = await logIn(api);
+    const { token } = (await (await exchange(api, code, verifier)).json()) as { token: string };
+    return (await (await api.requestAs(token, "/me")).json()) as Usuario;
+  };
+  const first = await signIn();
+
+  profile = { name: "Ana María", picture: "https://lh3.googleusercontent.com/otra" };
+
+  expect(await signIn()).toEqual({
+    ...first,
+    name: "Ana María",
+    photoUrl: "https://lh3.googleusercontent.com/otra",
+  });
+
+  profile = { name: "Ana María" };
+  expect((await signIn()).photoUrl).toBeNull();
 });
 
 test("a Google solo le pide nombre, correo y foto", async () => {
@@ -202,7 +186,7 @@ test("si la base falla durante el login, la app se entera", async () => {
   const { state, loginUrl } = createAttempt();
   api.db.$client.close();
 
-  const link = locationOf(await createBrowser(api).open(loginUrl));
+  const link = locationOf(await browserFor(api).open(loginUrl));
 
   expect(Object.fromEntries(link.searchParams)).toEqual({ state, error: "failed" });
   expect(api.errors).not.toEqual([]);
@@ -212,14 +196,14 @@ test("sin credenciales de Google, la app se entera de que faltan", async () => {
   const api = await createTestApi();
   const { state, loginUrl } = createAttempt();
 
-  const link = locationOf(await createBrowser(api).open(loginUrl));
+  const link = locationOf(await browserFor(api).open(loginUrl));
 
   expect(Object.fromEntries(link.searchParams)).toEqual({ state, error: "not_configured" });
 });
 
 test("sin un state conocido, el navegador lo explica y no abre la app", async () => {
   const api = await createTestApi({ google });
-  const browser = createBrowser(api);
+  const browser = browserFor(api);
 
   const back = await browser.open("/api/auth/callback/google?code=x&state=inventado");
   const pages = [
@@ -240,7 +224,7 @@ test("terminar el login sin haber pasado por Google no da un código", async () 
   const { state, loginUrl } = createAttempt();
 
   const link = locationOf(
-    await createBrowser(api).open(loginUrl.replace("/desktop/login", "/desktop/callback")),
+    await browserFor(api).open(loginUrl.replace("/desktop/login", "/desktop/callback")),
   );
 
   expect(Object.fromEntries(link.searchParams)).toEqual({ state, error: "failed" });

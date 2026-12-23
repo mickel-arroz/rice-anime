@@ -62,6 +62,14 @@ test.each([
   expect(read).not.toThrow(value);
 });
 
+test("dice qué se espera de la URL de la API, con la regla que comparte con el escritorio", async () => {
+  await save({ ...valid, BETTER_AUTH_URL: "http://localhost:8787" });
+
+  expect(() => readProductionEnv(file)).toThrow(
+    "BETTER_AUTH_URL: tiene que empezar por https:// y no llevar nada tras el dominio",
+  );
+});
+
 test("rechaza variables de más, que acabarían como secretos del Worker", async () => {
   await save({ ...valid, OTRA_CLAVE: "algo" });
 

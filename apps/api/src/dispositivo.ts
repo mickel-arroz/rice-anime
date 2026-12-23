@@ -7,12 +7,11 @@ import {
 } from "@rice-anime/shared";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { Auth } from "./auth.ts";
-import type { Db } from "./db/db.ts";
+import type { RouteDependencies } from "./auth.ts";
 import { dispositivo } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
-export function dispositivoRoutes({ db, auth }: { db: Db; auth: Auth }) {
+export function dispositivoRoutes({ db, auth }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
   routes.put(currentDispositivoPath, requireSession({ db, auth }), async (c) => {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** `GET`: el Usuario de la sesión. */
-export const currentUserPath = "/me";
+export const currentUsuarioPath = "/me";
 /** `DELETE`: cierra la sesión con la que se hace la petición. */
 export const currentSessionPath = "/session";
 

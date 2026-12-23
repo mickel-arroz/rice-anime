@@ -3,28 +3,25 @@ import { resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { publicApiUrl } from "@rice-anime/shared";
 
-export const productionEnvFile = resolve(import.meta.dirname, "../.env.production");
+const productionEnvFile = resolve(import.meta.dirname, "../.env.production");
 
-/** Qué se espera de cada valor. Los nombres son los de los secretos del Worker. */
+const rule = (isValid: (value: string) => boolean, expected: string) => (value: string) =>
+  isValid(value) ? undefined : expected;
+
+/** Qué tiene de malo cada valor, si algo. Los nombres son los de los secretos del Worker. */
 const rules = {
-  TURSO_DATABASE_URL: {
-    isValid: (value: string) => /^(libsql|https):\/\/[^/]+/.test(value),
-    expected: "tiene que empezar por libsql://",
-  },
-  TURSO_AUTH_TOKEN: { isValid: Boolean, expected: "" },
-  BETTER_AUTH_URL: {
-    isValid: (value: string) => publicApiUrl.safeParse(value).success,
-    expected: "tiene que empezar por https:// y no llevar nada tras el dominio, ni una barra",
-  },
-  BETTER_AUTH_SECRET: {
-    isValid: (value: string) => value.length >= 32,
-    expected: "tiene que medir 32 caracteres o más",
-  },
-  GOOGLE_CLIENT_ID: {
-    isValid: (value: string) => value.endsWith(".apps.googleusercontent.com"),
-    expected: "tiene que terminar en .apps.googleusercontent.com",
-  },
-  GOOGLE_CLIENT_SECRET: { isValid: Boolean, expected: "" },
+  TURSO_DATABASE_URL: rule(
+    (value) => /^(libsql|https):\/\/[^/]+/.test(value),
+    "tiene que empezar por libsql://",
+  ),
+  TURSO_AUTH_TOKEN: () => undefined,
+  BETTER_AUTH_URL: (value: string) => publicApiUrl.safeParse(value).error?.issues[0]?.message,
+  BETTER_AUTH_SECRET: rule((value) => value.length >= 32, "tiene que medir 32 caracteres o más"),
+  GOOGLE_CLIENT_ID: rule(
+    (value) => value.endsWith(".apps.googleusercontent.com"),
+    "tiene que terminar en .apps.googleusercontent.com",
+  ),
+  GOOGLE_CLIENT_SECRET: () => undefined,
 };
 
 type Name = keyof typeof rules;
@@ -45,7 +42,8 @@ export function readProductionEnv(file = productionEnvFile): ProductionEnv {
     const value = values[name];
     if (!value?.trim()) return `${name}: falta`;
     if (/\s/.test(value)) return `${name}: tiene espacios o saltos de línea`;
-    return rules[name].isValid(value) ? [] : `${name}: ${rules[name].expected}`;
+    const problem = rules[name](value);
+    return problem ? `${name}: ${problem}` : [];
   });
   for (const name of Object.keys(values)) {
     if (!(name in rules)) problems.push(`${name}: sobra, no es un valor de la API`);

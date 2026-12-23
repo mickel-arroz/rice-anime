@@ -11,8 +11,7 @@ import {
 } from "@rice-anime/shared";
 import { and, eq, gt, lte } from "drizzle-orm";
 import { type Context, Hono } from "hono";
-import { type Auth, desktopErrorPath } from "./auth.ts";
-import type { Db } from "./db/db.ts";
+import { type Auth, desktopErrorPath, type RouteDependencies } from "./auth.ts";
 import { desktopLoginCode, session } from "./db/schema.ts";
 import type { LogError } from "./log.ts";
 
@@ -21,9 +20,7 @@ const codeLifetimeMs = 60_000;
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("base64url");
 
-interface DesktopLoginOptions {
-  db: Db;
-  auth: Auth;
+interface DesktopLoginOptions extends RouteDependencies {
   logError: LogError;
   canUseGoogle: boolean;
 }

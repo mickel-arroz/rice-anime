@@ -19,6 +19,12 @@ export interface AuthConfig {
   google?: GoogleClient | undefined;
 }
 
+/** Lo que necesitan las rutas que miran la sesión. */
+export interface RouteDependencies {
+  db: Db;
+  auth: Auth;
+}
+
 export interface GoogleClient {
   clientId: string;
   clientSecret: string;
@@ -35,14 +41,25 @@ export function googleClientFrom(env: GoogleEnv): GoogleClient | undefined {
   return clientId && clientSecret ? { clientId, clientSecret } : undefined;
 }
 
+function googleProvider(client: GoogleClient) {
+  return {
+    ...client,
+    // Los permisos por defecto son los únicos que hacen falta: nombre, correo y foto.
+    includeGrantedScopes: false,
+    // Cada login trae el nombre y la foto de ahora; sin esto quedan los del primero.
+    overrideUserInfoOnSignIn: true,
+    // Better Auth no guarda un `undefined`: con el texto vacío, quien quitó su foto deja de tenerla.
+    mapProfileToUser: ({ picture }: { picture?: string }) => ({ image: picture ?? "" }),
+  };
+}
+
 export function createAuth(db: Db, { baseUrl, secret, google }: AuthConfig, logError: LogError) {
   return betterAuth({
     baseURL: baseUrl,
     secret,
     database: drizzleAdapter(db, { provider: "sqlite", schema }),
     plugins: [bearer()],
-    // Los permisos por defecto son los únicos que hacen falta: nombre, correo y foto.
-    socialProviders: google ? { google: { ...google, includeGrantedScopes: false } } : {},
+    socialProviders: google ? { google: googleProvider(google) } : {},
     account: { encryptOAuthTokens: true },
     // A donde va el navegador si no se sabe de qué intento de login viene.
     onAPIError: { errorURL: `${baseUrl}${desktopErrorPath}` },

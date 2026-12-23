@@ -1,7 +1,7 @@
 import {
   currentDispositivoPath,
   currentSessionPath,
-  currentUserPath,
+  currentUsuarioPath,
   type DesktopTokenRequest,
   type DispositivoRegistration,
   desktopTokenPath,
@@ -98,7 +98,7 @@ export function createSession({
     try {
       const { name, os } = dispositivo;
       const responses = await Promise.all([
-        request(currentUserPath),
+        request(currentUsuarioPath),
         request(currentDispositivoPath, {
           method: "PUT",
           headers: { "content-type": "application/json" },
