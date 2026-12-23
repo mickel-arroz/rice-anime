@@ -1,0 +1,93 @@
+# rice-anime
+
+App de escritorio que sigue los animes que un **Usuario** está viendo en jkanime y descarga sus **Episodios** nuevos en sus **Dispositivos**.
+
+## Catálogo
+
+**Anime**:
+Una serie publicada en jkanime, identificada por su slug en la URL (no por su título).
+_Avoid_: serie, show, título
+
+**Episodio**:
+Una entrega numerada de un **Anime** publicada en jkanime.
+_Avoid_: capítulo, cap
+
+**Episodio especial**:
+Un **Episodio** cuyo número no es entero (por ejemplo 6.5). No cuenta como **Episodio atrasado**.
+_Avoid_: OVA, extra
+
+**Catálogo**:
+Los **Animes** y **Episodios** sacados de jkanime, guardados una sola vez y compartidos por todos los **Usuarios**.
+_Avoid_: base de animes, índice
+
+**Últimos agregados**:
+La lista pública de jkanime con los **Episodios** publicados más recientemente.
+_Avoid_: estrenos, novedades, recientes
+
+**Servidor de video**:
+Un sitio externo que aloja el video de un **Episodio** y que jkanime muestra embebido en un reproductor.
+_Avoid_: reproductor, host, mirror
+
+**Enlace directo**:
+La URL del archivo de video (o de su lista HLS) que se obtiene a partir de un **Servidor de video**.
+_Avoid_: link de descarga, URL del reproductor
+
+## Usuarios y dispositivos
+
+**Usuario**:
+Una persona que inicia sesión en la app con su cuenta de Google.
+_Avoid_: cuenta, perfil
+
+**Dispositivo**:
+Una instalación de la app en una computadora, vinculada a un **Usuario**.
+_Avoid_: PC, máquina, equipo, cliente
+
+**Dispositivo descargador**:
+Un **Dispositivo** que tiene activado el ajuste "Esta PC descarga episodios".
+_Avoid_: PC principal, servidor
+
+**Dispositivo activo**:
+Un **Dispositivo** que habló con la API en las últimas 24 horas.
+_Avoid_: en línea, conectado
+
+**Carpeta raíz**:
+La carpeta que un **Dispositivo** eligió para guardar sus descargas; la app solo escribe dentro de ella.
+_Avoid_: directorio de descargas, ruta destino
+
+## Seguimiento y descargas
+
+**Seguimiento**:
+La marca de que un **Usuario** está viendo un **Anime**, con su **Episodio de inicio**. En la interfaz se muestra como "Estoy viendo".
+_Avoid_: lista, watchlist, favorito, "Estoy viendo" (fuera de la interfaz)
+
+**Episodio de inicio**:
+El primer **Episodio** de un **Seguimiento** que la app descarga sola; el **Usuario** lo elige al seguir el **Anime**.
+_Avoid_: episodio base, punto de partida
+
+**Episodio atrasado**:
+Un **Episodio** no especial de un **Seguimiento**, desde su **Episodio de inicio**, publicado después de que el **Dispositivo descargador** se vinculó, y sin **Descarga exitosa** en ese **Dispositivo**.
+_Avoid_: pendiente, faltante
+
+**Descarga**:
+El intento de guardar un **Episodio** en la **Carpeta raíz** de un **Dispositivo descargador**.
+_Avoid_: job, tarea de descarga
+
+**Descarga exitosa**:
+Una **Descarga** que terminó y quedó registrada; ese **Episodio** no se vuelve a descargar solo en ese **Dispositivo**, aunque el archivo se borre o se mueva.
+_Avoid_: completado, bajado
+
+**Descarga fallida**:
+Una **Descarga** que agotó sus reintentos automáticos; se vuelve a intentar en la siguiente **Revisión** o cuando el **Usuario** pide reintentar.
+_Avoid_: error, rota
+
+**Revisión**:
+Una pasada en la que un **Dispositivo** consulta en jkanime cada **Anime** con algún **Seguimiento** para actualizar el **Catálogo**; hay una sola cada 4 horas para todo el sistema.
+_Avoid_: cron, escaneo, chequeo, scraping
+
+**Sincronización**:
+La consulta de un **Dispositivo** a la API para saber qué **Descargas** le tocan; ocurre al abrir la app, cada 15 minutos y con el botón de actualizar. No consulta jkanime.
+_Avoid_: actualizar, refrescar, sync (fuera de la interfaz)
+
+**Verificación anti-bots**:
+El reto de Cloudflare que jkanime pide antes de dejar ver sus páginas; lo resuelve el **Usuario** a mano.
+_Avoid_: captcha, Turnstile, challenge
