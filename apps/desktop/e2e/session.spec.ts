@@ -52,7 +52,7 @@ test("con una sesiÃ³n guardada abre en el inicio, y al cerrarla vuelve al login"
 }, testInfo) => {
   const api = fakeApi();
   const apiUrl = await startApi(api.listener);
-  const first = await openApp(apiUrl, token);
+  const first = await openApp(apiUrl, { sessionToken: token });
   const firstWindow = await first.firstWindow();
   await expect(greeting(firstWindow)).toBeVisible();
 
@@ -85,7 +85,7 @@ test("el inicio muestra este Dispositivo, con el mismo id aunque se cierre sesiÃ
 }) => {
   const api = fakeApi();
   const apiUrl = await startApi(api.listener);
-  const first = await openApp(apiUrl, token);
+  const first = await openApp(apiUrl, { sessionToken: token });
   const firstWindow = await first.firstWindow();
 
   const card = firstWindow.getByRole("region", { name: "Este Dispositivo" });
@@ -98,7 +98,9 @@ test("el inicio muestra este Dispositivo, con el mismo id aunque se cierre sesiÃ
   await first.close();
 
   api.valid = true;
-  await expect(greeting(await (await openApp(apiUrl, token)).firstWindow())).toBeVisible();
+  await expect(
+    greeting(await (await openApp(apiUrl, { sessionToken: token })).firstWindow()),
+  ).toBeVisible();
   expect(api.dispositivoIds.size).toBe(1);
   expect([...api.dispositivoIds][0]).toMatch(/^[0-9a-f-]{36}$/);
 });
@@ -107,7 +109,9 @@ test("si la API responde 401, vuelve al login", async ({ openApp, startApi }) =>
   const api = fakeApi();
   api.valid = false;
 
-  const window = await (await openApp(await startApi(api.listener), token)).firstWindow();
+  const window = await (
+    await openApp(await startApi(api.listener), { sessionToken: token })
+  ).firstWindow();
 
   await expect(loginButton(window)).toBeVisible();
 });
@@ -125,7 +129,7 @@ test("muestra Skeletons mientras carga el Usuario, y deja reintentar si la API f
     response.statusCode = 500;
     response.end();
   });
-  const window = await (await openApp(apiUrl, token)).firstWindow();
+  const window = await (await openApp(apiUrl, { sessionToken: token })).firstWindow();
   await expect(window.getByText("No se pudo conectar con la API.")).toBeVisible();
 
   const { promise, resolve: release } = Promise.withResolvers<void>();
