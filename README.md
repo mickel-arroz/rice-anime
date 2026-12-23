@@ -20,6 +20,18 @@ pnpm dev:desktop  # en otra terminal: la app, apuntando a la API local
 
 `PORT` cambia el puerto de la API local, y `RICE_ANIME_API_URL` la API a la que apunta la app sin instalar. La URL que queda fija en una compilación es `MAIN_VITE_API_URL`.
 
+### Base de datos local
+
+La API local guarda sus datos en `apps/api/local.db` (`LOCAL_DB_PATH` lo cambia) y aplica las migraciones pendientes al arrancar.
+
+```bash
+pnpm db:migrate   # crea la base local, o la pone al día, sin arrancar la API
+pnpm db:generate  # crea una migración a partir de los cambios en apps/api/src/db/schema.ts
+pnpm db:seed      # siembra un Usuario de prueba con una sesión nueva
+```
+
+`pnpm db:seed` imprime una línea `RICE_ANIME_SESSION_TOKEN=…`. Define esa variable y corre `pnpm dev:desktop` para entrar con esa sesión, sin Google. La app la guarda cifrada, así que después puedes abrirla sin la variable.
+
 ## Comprobaciones
 
 ```bash
