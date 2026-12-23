@@ -3,6 +3,7 @@ import type { RequestListener } from "node:http";
 import { hostname } from "node:os";
 import { json } from "node:stream/consumers";
 import { expect } from "@playwright/test";
+import { ipcChannels } from "../src/shared/ipc.ts";
 import { greeting, loginButton, test } from "./fixtures.ts";
 
 const token = "token-de-prueba";
@@ -57,7 +58,9 @@ test("con una sesión guardada abre en el inicio, y al cerrarla vuelve al login"
       window as unknown as { riceAnime: { getTokenProtection(): Promise<string> } }
     ).riceAnime.getTokenProtection(),
   );
-  test.skip(protection === "not-stored", "Este sistema no ofrece cifrado: la sesión no se guarda");
+  // Si el sistema no cifrara, el resto del test no probaría nada: mejor que falle a que se salte.
+  expect(protection).not.toBe("not-stored");
+  console.log(`Cifrado de la sesión en este sistema: ${protection}`);
   expect(readFileSync(testInfo.outputPath("user-data", "session.bin"), "latin1")).not.toContain(
     token,
   );
@@ -138,3 +141,30 @@ test("muestra Skeletons mientras carga el Usuario, y deja reintentar si la API f
   release();
   await expect(greeting(window)).toBeVisible();
 });
+
+for (const [protection, warning] of [
+  ["weak", "Tu sesión se guarda con un cifrado débil"],
+  ["not-stored", "Este sistema no ofrece cifrado, así que tu sesión no se guarda."],
+] as const) {
+  test(`el inicio avisa cómo queda guardada la sesión (${protection})`, async ({
+    openApp,
+    startApi,
+  }) => {
+    const app = await openApp(await startApi(fakeApi().listener), { sessionToken: token });
+    const window = await app.firstWindow();
+    await expect(greeting(window)).toBeVisible();
+
+    // Lo que responde este sistema de verdad lo cubre el primer test.
+    await app.evaluate(
+      ({ ipcMain }, { channel, protection }) => {
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, () => protection);
+      },
+      { channel: ipcChannels.getTokenProtection, protection },
+    );
+    await window.reload();
+
+    await expect(window.getByText(warning)).toBeVisible();
+    await expect(greeting(window)).toBeVisible();
+  });
+}
