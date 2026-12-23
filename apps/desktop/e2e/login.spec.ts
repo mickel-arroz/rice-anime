@@ -53,9 +53,6 @@ const test = base.extend<Fixtures>({
   },
 });
 
-// Cada test arranca la API y Electron varias veces; en una máquina cargada pasa de 30 s.
-test.setTimeout(90_000);
-
 const waiting = (window: Page) => window.getByText("Termina de iniciar sesión en tu navegador.");
 
 /** Anota las URL que la app abre en el navegador del sistema, en vez de abrirlas. */

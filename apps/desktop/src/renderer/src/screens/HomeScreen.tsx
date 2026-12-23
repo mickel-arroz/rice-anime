@@ -7,6 +7,7 @@ import { DispositivoCard } from "../components/DispositivoCard.tsx";
 import { EmptyEpisodioGrid } from "../components/EpisodioGrid.tsx";
 import { HomeLayout } from "../components/HomeLayout.tsx";
 import { Notice } from "../components/Notice.tsx";
+import { apiLost } from "../messages.ts";
 import styles from "./HomeScreen.module.css";
 
 const protectionWarnings: Partial<Record<TokenProtection, string>> = {
@@ -18,9 +19,11 @@ const protectionWarnings: Partial<Record<TokenProtection, string>> = {
 interface HomeScreenProps {
   usuario: Usuario;
   dispositivo: Dispositivo;
+  /** La API dejó de responder; lo que se ve es de la última vez que respondió. */
+  offline: boolean;
 }
 
-export function HomeScreen({ usuario, dispositivo }: HomeScreenProps) {
+export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [protection, setProtection] = useState<TokenProtection>("encrypted");
 
   useEffect(() => {
@@ -33,8 +36,8 @@ export function HomeScreen({ usuario, dispositivo }: HomeScreenProps) {
     <HomeLayout
       connection={
         <span className={styles.connection}>
-          <span className={styles.connected} aria-hidden="true" />
-          Conectado
+          <span className={offline ? styles.offline : styles.connected} aria-hidden="true" />
+          {offline ? "Sin conexión" : "Conectado"}
         </span>
       }
       aside={
@@ -45,6 +48,7 @@ export function HomeScreen({ usuario, dispositivo }: HomeScreenProps) {
       }
     >
       <h1 className={styles.greeting}>Hola, {usuario.name}</h1>
+      {offline && <Notice>{apiLost}</Notice>}
       {warning && <Notice>{warning}</Notice>}
       <section className={`${styles.watching} ${styles.empty}`} aria-label="Estoy viendo">
         <EmptyEpisodioGrid />

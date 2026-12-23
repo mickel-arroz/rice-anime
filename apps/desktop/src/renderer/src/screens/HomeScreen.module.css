@@ -6,11 +6,19 @@
   font-size: 13px;
 }
 
-.connected {
+.connected,
+.offline {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+}
+
+.connected {
   background: var(--connected);
+}
+
+.offline {
+  border: 2px solid var(--ink-secondary);
 }
 
 .greeting {

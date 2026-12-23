@@ -41,6 +41,8 @@ interface SessionOptions {
   onChange: (state: SessionState) => void;
 }
 
+type SignedIn = Extract<SessionState, { status: "signed-in" }>;
+
 export type Session = ReturnType<typeof createSession>;
 
 /** La sesión del Usuario en este Dispositivo. Es la única que conoce el token. */
@@ -126,18 +128,20 @@ export function createSession({
     if (next && stored === checked) setState(next);
   }
 
+  /** Registra este Dispositivo, o actualiza sus datos y su última vez visto. */
+  async function register() {
+    const { name, os } = dispositivo;
+    return request(currentDispositivoPath, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name, os } satisfies DispositivoRegistration),
+    });
+  }
+
   /** `undefined` si la API respondió 401: `request` ya cerró la sesión. */
   async function activate(): Promise<SessionState | undefined> {
     try {
-      const { name, os } = dispositivo;
-      const responses = await Promise.all([
-        request(currentUsuarioPath),
-        request(currentDispositivoPath, {
-          method: "PUT",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name, os } satisfies DispositivoRegistration),
-        }),
-      ]);
+      const responses = await Promise.all([request(currentUsuarioPath), register()]);
       if (responses.some((response) => response.status === 401)) return undefined;
       if (responses.some((response) => !response.ok)) return { status: "unreachable" };
       const [me, registered] = responses;
@@ -148,6 +152,19 @@ export function createSession({
       };
     } catch {
       return { status: "unreachable" };
+    }
+  }
+
+  /** Como `activate`, con el Usuario ya conocido: gasta una sola petición. */
+  async function reactivate(current: SignedIn): Promise<SessionState | undefined> {
+    try {
+      const response = await register();
+      if (response.status === 401) return undefined;
+      if (!response.ok) return { ...current, offline: true };
+      const { offline: _, ...rest } = current;
+      return { ...rest, dispositivo: dispositivoSchema.parse(await response.json()) };
+    } catch {
+      return { ...current, offline: true };
     }
   }
 
@@ -210,6 +227,23 @@ export function createSession({
     request,
     getState,
     start,
+
+    /**
+     * Comprueba en silencio, con la app abierta, que la sesión siga viva, y revoca lo pendiente.
+     * No pasa por la carga. Devuelve si la API respondió a todo.
+     */
+    async refresh() {
+      const revoked = await retryRevocations();
+      const current = state;
+      if (current?.status !== "signed-in" && current?.status !== "unreachable") return revoked;
+
+      const checked = stored;
+      const next = await (current.status === "signed-in" ? reactivate(current) : activate());
+      // Si algo cambió durante la espera, ese estado es más nuevo.
+      if (!next || stored !== checked || state !== current) return revoked;
+      setState(next);
+      return revoked && next.status === "signed-in" && !next.offline;
+    },
 
     /**
      * Abre el login en el navegador. Si ya se esperaba uno, abre el mismo: así sirve cualquiera de

@@ -9,6 +9,7 @@ import { setDevDockIcon, windowIcon } from "./icon.ts";
 import { registerIpcHandlers } from "./ipc.ts";
 import { downloadPhoto } from "./photo.ts";
 import { createSession, type Session } from "./session.ts";
+import { watchSession } from "./session-watch.ts";
 import { createThemeSetting, windowBackground } from "./theme.ts";
 import { createTokenStorage } from "./token-storage.ts";
 
@@ -105,6 +106,7 @@ async function openApp(): Promise<Session> {
     getTokenProtection: tokenStorage.getProtection,
   });
   createWindow();
+  app.on("browser-window-focus", watchSession(session.refresh));
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

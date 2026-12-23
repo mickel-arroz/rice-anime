@@ -3,6 +3,9 @@ import type { LoginError } from "../../shared/ipc.ts";
 export const apiUnavailable =
   "No se pudo conectar con la API. Revisa tu conexión a internet o inténtalo más tarde.";
 
+export const apiLost =
+  "Se perdió la conexión con la API. Tu sesión sigue abierta y la app se reconectará sola.";
+
 export const loginErrors: Record<LoginError, string> = {
   cancelled: "Cancelaste el inicio de sesión en Google. Puedes intentarlo de nuevo.",
   not_configured:

@@ -280,6 +280,97 @@ describe("con una sesión cerrada sin conexión", () => {
   });
 });
 
+describe("comprobar la sesión con la app abierta", () => {
+  async function openSignedIn() {
+    const api = fakeApi("t1");
+    const storage = fakeStorage();
+    const opened = openSession(storage, api);
+    await opened.session.start("t1");
+    api.requests.length = 0;
+    opened.states.length = 0;
+    return { ...opened, api, storage };
+  }
+
+  test("si sigue abierta, gasta una sola petición y no vuelve a la carga", async () => {
+    const { session, states, api } = await openSignedIn();
+
+    expect(await session.refresh()).toBe(true);
+
+    expect(api.requests).toEqual(["PUT /dispositivo Bearer t1"]);
+    expect(states).toEqual([signedIn]);
+  });
+
+  test("si se revocó, vuelve al login y borra el token", async () => {
+    const { session, states, api, storage } = await openSignedIn();
+    api.valid.clear();
+
+    await session.refresh();
+
+    expect(states).toEqual([{ status: "signed-out" }]);
+    expect(storage.token).toBeNull();
+  });
+
+  test.each(["offline", 500] as const)(
+    "si la API no responde (%s), conserva el inicio y lo dice; al volver, se recupera sola",
+    async (failure) => {
+      const { session, states, api, storage } = await openSignedIn();
+      api.failure = failure;
+
+      expect(await session.refresh()).toBe(false);
+      expect(states).toEqual([{ ...signedIn, offline: true }]);
+      expect(storage.token).toBe("t1");
+
+      api.failure = undefined;
+      expect(await session.refresh()).toBe(true);
+      expect(states.at(-1)).toEqual(signedIn);
+      expect(states.map(({ status }) => status)).not.toContain("loading");
+    },
+  );
+
+  test("si la app abrió sin conexión, entra sola cuando vuelve", async () => {
+    const api = fakeApi("t1");
+    const { session, states, settled } = openSession(fakeStorage("t1"), api);
+    api.failure = "offline";
+    await session.getState();
+    await settled().toEqual({ status: "unreachable" });
+
+    expect(await session.refresh()).toBe(false);
+    api.failure = undefined;
+    expect(await session.refresh()).toBe(true);
+
+    expect(states.map(({ status }) => status)).toEqual([
+      "loading",
+      "unreachable",
+      "unreachable",
+      "signed-in",
+    ]);
+  });
+
+  test("una respuesta que llega después de cerrar sesión no la reabre", async () => {
+    const { session, states } = await openSignedIn();
+
+    await Promise.all([session.refresh(), session.signOut()]);
+
+    expect(states.at(-1)).toEqual({ status: "signed-out" });
+  });
+
+  test("sin sesión no llama a la API, salvo para revocar lo pendiente", async () => {
+    const { session, states, api } = await openSignedIn();
+    api.revocable = false;
+    await session.signOut();
+    expect(states.at(-1)).toEqual({ status: "signed-out", revocationFailed: true });
+    expect(await session.refresh()).toBe(false);
+
+    api.revocable = true;
+    expect(await session.refresh()).toBe(true);
+    expect(states.at(-1)).toEqual({ status: "signed-out" });
+
+    api.requests.length = 0;
+    expect(await session.refresh()).toBe(true);
+    expect(api.requests).toEqual([]);
+  });
+});
+
 test("si la API responde 401 al abrir, borra el token y queda sin sesión", async () => {
   const storage = fakeStorage("revocado");
   const { session, settled } = openSession(storage, fakeApi());

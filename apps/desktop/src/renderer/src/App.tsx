@@ -23,7 +23,13 @@ export function App() {
     case "loading":
       return <HomeLoadingScreen />;
     case "signed-in":
-      return <HomeScreen usuario={session.usuario} dispositivo={session.dispositivo} />;
+      return (
+        <HomeScreen
+          usuario={session.usuario}
+          dispositivo={session.dispositivo}
+          offline={session.offline ?? false}
+        />
+      );
     case "signing-in":
       return <SigningInScreen />;
     case "unreachable":

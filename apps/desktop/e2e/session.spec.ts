@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
 import { hostname } from "node:os";
 import { json } from "node:stream/consumers";
-import { expect } from "@playwright/test";
+import { type ElectronApplication, expect } from "@playwright/test";
 import { ipcChannels } from "../src/shared/ipc.ts";
 import { greeting, loginButton, test } from "./fixtures.ts";
 
@@ -168,3 +168,71 @@ for (const [protection, warning] of [
     await expect(greeting(window)).toBeVisible();
   });
 }
+
+/** Vuelve a la ventana dos minutos después, cuando ya toca comprobar la sesión otra vez. */
+const focusLater = (app: ElectronApplication) =>
+  app.evaluate(({ app }) => {
+    const now = Date.now;
+    Date.now = () => now() + 120_000;
+    app.emit("browser-window-focus");
+  });
+
+test("al volver a la ventana nota si se perdió la conexión, y si se revocó la sesión", async ({
+  openApp,
+  startApi,
+}) => {
+  const api = fakeApi();
+  let broken = false;
+  const apiUrl = await startApi((request, response) => {
+    if (!broken) return api.listener(request, response);
+    response.statusCode = 500;
+    response.end();
+  });
+  const app = await openApp(apiUrl, { sessionToken: token });
+  const window = await app.firstWindow();
+  await expect(greeting(window)).toBeVisible();
+  await expect(window.getByText("Conectado", { exact: true })).toBeVisible();
+
+  broken = true;
+  await focusLater(app);
+  await expect(window.getByText("Sin conexión", { exact: true })).toBeVisible();
+  await expect(window.getByText("la app se reconectará sola")).toBeVisible();
+  await expect(greeting(window)).toBeVisible();
+
+  broken = false;
+  await focusLater(app);
+  await expect(window.getByText("Conectado", { exact: true })).toBeVisible();
+
+  api.valid = false;
+  await focusLater(app);
+  await expect(loginButton(window)).toBeVisible();
+});
+
+test("cerrar sesión sin conexión la deja pendiente, y al reabrir la app se revoca", async ({
+  openApp,
+  startApi,
+}, testInfo) => {
+  const api = fakeApi();
+  let broken = false;
+  const apiUrl = await startApi((request, response) => {
+    if (!broken) return api.listener(request, response);
+    response.statusCode = 500;
+    response.end();
+  });
+  const first = await openApp(apiUrl, { sessionToken: token });
+  const window = await first.firstWindow();
+  await expect(greeting(window)).toBeVisible();
+
+  broken = true;
+  await window.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(window.getByText("no pudimos avisarle a la API")).toBeVisible();
+  await first.close();
+  const pending = testInfo.outputPath("user-data", "revocations.bin");
+  expect(readFileSync(pending, "latin1")).not.toContain(token);
+  expect(api.valid).toBe(true);
+
+  broken = false;
+  await expect(loginButton(await (await openApp(apiUrl)).firstWindow())).toBeVisible();
+  await expect.poll(() => api.valid).toBe(false);
+  await expect.poll(() => existsSync(pending)).toBe(false);
+});
