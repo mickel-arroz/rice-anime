@@ -9,7 +9,7 @@ import { apiUnavailable, loginErrors } from "../messages.ts";
 import styles from "./LoginScreen.module.css";
 
 interface LoginScreenProps {
-  /** La última sesión se cerró aquí, pero la API no pudo revocarla. */
+  /** La última sesión se cerró aquí, pero la API aún no ha podido revocarla. */
   revocationFailed: boolean;
   /** Por qué falló el último intento de iniciar sesión. */
   loginError: LoginError | undefined;
@@ -30,8 +30,8 @@ export function LoginScreen({ revocationFailed, loginError }: LoginScreenProps) 
       </p>
       {revocationFailed && (
         <Notice>
-          Cerraste sesión en esta computadora, pero no pudimos avisarle a la API. Esa sesión se
-          cerrará sola en unos días.
+          Cerraste sesión en esta computadora, pero no pudimos avisarle a la API. La app lo volverá
+          a intentar sola; hasta entonces, esa sesión sigue abierta en el servidor.
         </Notice>
       )}
       {loginError && <Notice>{loginErrors[loginError]}</Notice>}

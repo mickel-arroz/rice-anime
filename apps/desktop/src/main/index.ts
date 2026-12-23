@@ -67,13 +67,16 @@ const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
 async function openApp(): Promise<Session> {
   setDevDockIcon();
   const themeSetting = createThemeSetting(join(app.getPath("userData"), "theme.json"));
-  const tokenStorage = createTokenStorage({
-    file: join(app.getPath("userData"), "session.bin"),
-    cipher: safeStorage,
-    platform: process.platform,
-  });
+  const encryptedStorage = (name: string) =>
+    createTokenStorage({
+      file: join(app.getPath("userData"), name),
+      cipher: safeStorage,
+      platform: process.platform,
+    });
+  const tokenStorage = encryptedStorage("session.bin");
   const session = createSession({
     storage: tokenStorage,
+    pendingRevocations: encryptedStorage("revocations.bin"),
     api: apiClient,
     openBrowser: (url) => shell.openExternal(url),
     canReceiveLinks: skipProtocol || canReceiveAppLinks(app.isPackaged, process.platform),

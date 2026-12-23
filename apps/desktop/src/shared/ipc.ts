@@ -25,7 +25,7 @@ export type SessionState =
   | { status: "signed-in"; usuario: Usuario; dispositivo: Dispositivo }
   /** Hay un token guardado, pero la API no respondió; se puede reintentar. */
   | { status: "unreachable" }
-  /** `revocationFailed`: se cerró en este Dispositivo, pero la API no pudo revocarla. */
+  /** `revocationFailed`: se cerró en este Dispositivo, pero la API aún no ha podido revocarla. */
   | { status: "signed-out"; revocationFailed?: boolean; loginError?: LoginError };
 
 /**

@@ -13,6 +13,7 @@ import {
 import type { LoginError, SessionState } from "../shared/ipc.ts";
 import type { ApiClient } from "./api-client.ts";
 import { createLoginAttempt, type LoginAttempt, parseLoginLink } from "./login-attempt.ts";
+import { createRevocations } from "./revocations.ts";
 
 /** Dónde sobrevive el token entre aperturas de la app. */
 export interface TokenStorage {
@@ -29,6 +30,8 @@ export interface LocalDispositivo extends DispositivoRegistration {
 
 interface SessionOptions {
   storage: TokenStorage;
+  /** Otro almacenamiento cifrado, para las sesiones cerradas que la API aún no ha revocado. */
+  pendingRevocations: TokenStorage;
   api: Pick<ApiClient, "request" | "urlFor">;
   /** Abre una URL en el navegador del sistema. */
   openBrowser: (url: string) => Promise<void>;
@@ -43,6 +46,7 @@ export type Session = ReturnType<typeof createSession>;
 /** La sesión del Usuario en este Dispositivo. Es la única que conoce el token. */
 export function createSession({
   storage,
+  pendingRevocations,
   api,
   openBrowser,
   canReceiveLinks,
@@ -54,10 +58,31 @@ export function createSession({
   /** El login que se espera del navegador. */
   let attempt: LoginAttempt | undefined;
 
+  const revocations = createRevocations({
+    storage: pendingRevocations,
+    revoke: async (token) => {
+      try {
+        const response = await send(token, currentSessionPath, { method: "DELETE" });
+        // Con 401 la sesión ya no existía.
+        return response.ok || response.status === 401;
+      } catch {
+        return false;
+      }
+    },
+  });
+
   const currentToken = () => {
-    stored ??= storage.load();
+    stored ??= loadToken();
     return stored;
   };
+
+  /** El token guardado, salvo que sea de una sesión ya cerrada que no se pudo borrar del disco. */
+  async function loadToken() {
+    const token = await storage.load();
+    if (token === null || !(await revocations.has(token))) return token;
+    await storage.clear().catch(() => {});
+    return null;
+  }
 
   const setState = (next: SessionState) => {
     state = next;
@@ -71,15 +96,20 @@ export function createSession({
     await storage.clear();
   }
 
+  /** Petición a la API con ese token y el id del Dispositivo. */
+  async function send(token: string, path: string, init?: RequestInit) {
+    const headers = new Headers(init?.headers);
+    headers.set("authorization", `Bearer ${token}`);
+    headers.set(dispositivoIdHeader, await dispositivo.id());
+    return api.request(path, { ...init, headers });
+  }
+
   /** Petición a la API con la sesión actual y el id del Dispositivo. Un 401 cierra la sesión. */
   async function request(path: string, init?: RequestInit) {
     const token = await currentToken();
     if (token === null) throw new Error("No hay sesión");
 
-    const headers = new Headers(init?.headers);
-    headers.set("authorization", `Bearer ${token}`);
-    headers.set(dispositivoIdHeader, await dispositivo.id());
-    const response = await api.request(path, { ...init, headers });
+    const response = await send(token, path, init);
     // El token pudo cambiar durante la espera: un 401 atrasado no cierra la sesión nueva.
     if (response.status === 401 && (await currentToken()) === token) {
       await forget({ status: "signed-out" });
@@ -125,17 +155,30 @@ export function createSession({
   async function getState(): Promise<SessionState> {
     const token = await currentToken();
     if (!state) {
+      retryRevocations();
       if (token === null) setState({ status: "signed-out" });
       else check();
     }
     return state ?? { status: "loading" };
   }
 
+  /** Revoca las sesiones cerradas sin conexión. Devuelve si ya no queda ninguna pendiente. */
+  async function retryRevocations() {
+    const done = await revocations.retry();
+    if (done && state?.status === "signed-out" && state.revocationFailed) {
+      const { revocationFailed: _, ...rest } = state;
+      setState(rest);
+    }
+    return done;
+  }
+
   /** Empieza a usar el token de una sesión recién creada y lo guarda. */
   async function start(token: string) {
+    if (await revocations.has(token)) return;
     await storage.save(token);
     stored = Promise.resolve(token);
     await check();
+    retryRevocations();
   }
 
   const failLogin = (loginError: LoginError) => setState({ status: "signed-out", loginError });
@@ -216,16 +259,15 @@ export function createSession({
     },
 
     /**
-     * Revoca la sesión en la API y borra el token de este Dispositivo. El token se borra aunque
-     * la API falle: quien cierra sesión espera dejar la computadora sin acceso.
+     * Revoca la sesión en la API y deja este Dispositivo sin ella, aunque la API falle: quien
+     * cierra sesión espera dejar la computadora sin acceso. En ese caso se revoca más tarde.
      */
     async signOut() {
-      if ((await currentToken()) === null) return;
-      const revoked = await request(currentSessionPath, { method: "DELETE" }).then(
-        // Con 401 la sesión ya no existía.
-        (response) => response.ok || response.status === 401,
-        () => false,
-      );
+      const token = await currentToken();
+      if (token === null) return;
+      const revoked = await revocations.add(token);
+      // Un 401 en otra petición pudo cerrarla durante la espera.
+      if ((await currentToken()) !== token) return;
       await forget(
         revoked ? { status: "signed-out" } : { status: "signed-out", revocationFailed: true },
       );

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { SessionState } from "../shared/ipc.ts";
 import { createApiClient } from "./api-client.ts";
 import { createSession, type TokenStorage } from "./session.ts";
@@ -41,6 +41,8 @@ function fakeApi(...validTokens: string[]) {
     valid,
     /** `offline` rechaza como `fetch` sin red; un número responde siempre ese estado. */
     failure: undefined as "offline" | number | undefined,
+    /** `false`: falla solo al cerrar una sesión. */
+    revocable: true,
     requests: [] as string[],
     /** Desafío PKCE del login que Google ya aceptó; `loginCode` lo canjea una sola vez. */
     challenge: undefined as string | undefined,
@@ -69,6 +71,7 @@ function fakeApi(...validTokens: string[]) {
       const token = authorization?.replace("Bearer ", "") ?? "";
       if (!valid.has(token)) return new Response("Unauthorized", { status: 401 });
       if (request.method === "DELETE" && pathname === "/session") {
+        if (!api.revocable) return new Response("Error", { status: 500 });
         valid.delete(token);
         return new Response(null, { status: 204 });
       }
@@ -115,6 +118,7 @@ function openSession(
     api: createApiClient({ baseUrl: "https://api.test", fetch: api.fetch }),
     dispositivo: { ...thisDispositivo, id: async () => thisDispositivo.id },
     canReceiveLinks: true,
+    pendingRevocations: fakeStorage(),
     onChange: (state) => states.push(state),
     ...options,
   });
@@ -181,6 +185,100 @@ test.each(["offline", 500] as const)(
     expect(states.at(-1)).toEqual({ status: "signed-out", revocationFailed: true });
   },
 );
+
+describe("con una sesión cerrada sin conexión", () => {
+  /** Cierra la sesión de `token` sin conexión y la recupera. Deja la revocación pendiente. */
+  async function signOutOffline(api: ReturnType<typeof fakeApi>, token = "t1") {
+    const storage = fakeStorage();
+    const pendingRevocations = fakeStorage();
+    const opened = openSession(storage, api, { pendingRevocations });
+    await opened.session.start(token);
+    api.failure = "offline";
+    await opened.session.signOut();
+    api.failure = undefined;
+    return { ...opened, storage, pendingRevocations };
+  }
+
+  test("al reabrir la app la revoca, sin entrar con ella", async () => {
+    const api = fakeApi("t1");
+    const { storage, pendingRevocations } = await signOutOffline(api);
+    expect(pendingRevocations.token).toContain("t1");
+    api.requests.length = 0;
+
+    const { session } = openSession(storage, api, { pendingRevocations });
+
+    expect(await session.getState()).toEqual({ status: "signed-out" });
+    await expect.poll(() => api.valid.size).toBe(0);
+    await expect.poll(() => pendingRevocations.token).toBeNull();
+    expect(api.requests).toEqual(["DELETE /session Bearer t1"]);
+  });
+
+  test("sigue pendiente mientras la API no responda, por muchas veces que se reabra", async () => {
+    const api = fakeApi("t1");
+    const { storage, pendingRevocations } = await signOutOffline(api);
+    api.failure = 500;
+    api.requests.length = 0;
+
+    for (const attempts of [1, 2]) {
+      await openSession(storage, api, { pendingRevocations }).session.getState();
+      await expect.poll(() => api.requests).toHaveLength(attempts);
+    }
+
+    expect(pendingRevocations.token).toContain("t1");
+  });
+
+  test("si en la API ya no existía, deja de intentarlo", async () => {
+    const api = fakeApi("t1");
+    const { storage, pendingRevocations } = await signOutOffline(api);
+    api.valid.clear();
+
+    await openSession(storage, api, { pendingRevocations }).session.getState();
+
+    await expect.poll(() => pendingRevocations.token).toBeNull();
+  });
+
+  test("un login nuevo entra con su sesión y revoca solo la anterior", async () => {
+    const api = fakeApi("t1");
+    const { session, browser, storage, pendingRevocations, settled } = await signOutOffline(api);
+
+    await session.signIn();
+    await session.receiveLink(browser.accept());
+
+    await expect.poll(() => [...api.valid]).toEqual(["t-nuevo"]);
+    await expect.poll(() => pendingRevocations.token).toBeNull();
+    await settled().toEqual(signedIn);
+    expect(storage.token).toBe("t-nuevo");
+  });
+
+  test("varias sesiones pendientes se revocan todas", async () => {
+    const api = fakeApi("t1", "t2");
+    const { session, storage, pendingRevocations } = await signOutOffline(api);
+    // La API acepta sesiones nuevas, pero todavía no puede revocar.
+    api.revocable = false;
+    await session.start("t2");
+    await session.signOut();
+    expect(api.valid.size).toBe(2);
+    api.revocable = true;
+
+    await openSession(storage, api, { pendingRevocations }).session.getState();
+
+    await expect.poll(() => api.valid.size).toBe(0);
+    await expect.poll(() => pendingRevocations.token).toBeNull();
+  });
+
+  test("su token no sirve para entrar aunque no se haya podido borrar del disco", async () => {
+    const api = fakeApi("t1");
+    const { pendingRevocations } = await signOutOffline(api);
+    const leftover = fakeStorage("t1");
+    const { session, states } = openSession(leftover, api, { pendingRevocations });
+
+    expect(await session.getState()).toEqual({ status: "signed-out" });
+    await session.start("t1");
+
+    expect(leftover.token).toBeNull();
+    expect(states.map(({ status }) => status)).not.toContain("signed-in");
+  });
+});
 
 test("si la API responde 401 al abrir, borra el token y queda sin sesión", async () => {
   const storage = fakeStorage("revocado");
