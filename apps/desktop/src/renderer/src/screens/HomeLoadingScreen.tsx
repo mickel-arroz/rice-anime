@@ -1,4 +1,4 @@
-import { Card } from "../components/Card.tsx";
+import { AccountCardSkeleton } from "../components/AccountCard.tsx";
 import { DispositivoCardSkeleton } from "../components/DispositivoCard.tsx";
 import { HomeLayout } from "../components/HomeLayout.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
@@ -12,16 +12,7 @@ export function HomeLoadingScreen() {
       connection={<Skeleton width={96} height={14} />}
       aside={
         <>
-          <Card aria-label="Tu cuenta">
-            <div className={styles.account}>
-              <Skeleton width={48} height={48} borderRadius="50%" />
-              <div className={styles.accountSkeleton}>
-                <Skeleton width="60%" height={15} />
-                <Skeleton width="85%" height={13} />
-              </div>
-            </div>
-            <Skeleton height={44} borderRadius={8} />
-          </Card>
+          <AccountCardSkeleton />
           <DispositivoCardSkeleton />
         </>
       }
