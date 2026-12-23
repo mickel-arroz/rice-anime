@@ -8,14 +8,19 @@ interface ApiClientOptions {
   fetch: typeof fetch;
 }
 
+export type ApiClient = ReturnType<typeof createApiClient>;
+
 /** Único lugar del escritorio que habla HTTP con la API. */
 export function createApiClient({ baseUrl, fetch }: ApiClientOptions) {
+  /** Rechaza si la API no responde a tiempo; un estado de error no es un rechazo. */
+  const request = (path: string, init?: RequestInit) =>
+    fetch(new URL(path, baseUrl), { ...init, signal: AbortSignal.timeout(timeoutMs) });
+
   return {
+    request,
     async getStatus(): Promise<ApiStatus> {
       try {
-        const response = await fetch(new URL(healthPath, baseUrl), {
-          signal: AbortSignal.timeout(timeoutMs),
-        });
+        const response = await request(healthPath);
         if (!response.ok) return "unavailable";
         return healthResponse.parse(await response.json()).status;
       } catch {
