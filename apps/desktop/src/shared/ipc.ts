@@ -2,6 +2,7 @@ import type { Dispositivo, LoginLinkError, SolicitudKind, Usuario } from "@rice-
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
 import type { BandejaState } from "./bandeja.ts";
 import type { DescargaEnCurso, DescargasState } from "./descargas.ts";
+import type { DispositivosState } from "./dispositivos.ts";
 import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
@@ -80,8 +81,15 @@ export interface DesktopRequests {
   getUltimosAgregados(): Promise<UltimosAgregadosState>;
   /** Las Descargas de esta PC. Los cambios llegan por `onDescargasChange`. */
   getDescargas(): Promise<DescargasState>;
-  /** Hace una Sincronización. Termina cuando ya se sabe qué le toca a esta PC, o que no se pudo. */
-  syncDescargas(): Promise<void>;
+  /**
+   * Hace una Sincronización. Termina cuando ya se sabe qué le toca a esta PC y cómo están los demás
+   * Dispositivos, o que no se pudo.
+   */
+  sync(): Promise<void>;
+  /** Los Dispositivos del Usuario. Los cambios llegan por `onDispositivosChange`. */
+  getDispositivos(): Promise<DispositivosState>;
+  /** Le cambia el nombre a un Dispositivo del Usuario. Devuelve si se pudo guardar. */
+  renameDispositivo(id: string, name: string): Promise<boolean>;
   /**
    * Comprueba en el disco los archivos de un Anime y, si aquí se perdió algo, lo completa con lo que
    * registró la API. Lo que cambie llega por `onDescargasChange`.
@@ -131,6 +139,7 @@ export interface DesktopEvents {
   onSeguimientosChange: SeguimientosState;
   onUltimosAgregadosChange: UltimosAgregadosState;
   onDescargasChange: DescargasState;
+  onDispositivosChange: DispositivosState;
   /** Cuánto lleva la que está bajando. Va aparte de lo demás porque llega dos veces por segundo. */
   onDescargaProgress: DescargaEnCurso;
   /** Hay un `takeDescargasRequest`. */

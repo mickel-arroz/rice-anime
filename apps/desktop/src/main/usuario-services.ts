@@ -1,6 +1,7 @@
 import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createDescargas, type DescargasOptions } from "./descargas/descargas.ts";
+import { createDispositivos, type DispositivosOptions } from "./dispositivos.ts";
 import { createRevision, type RevisionOptions } from "./revision.ts";
 import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
 import type { Session, SignedInSession } from "./session.ts";
@@ -62,6 +63,7 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
   seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved" | "onSaved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
   descargas: Omit<DescargasOptions, "request">;
+  dispositivos: Omit<DispositivosOptions, "request">;
   revision: Omit<
     RevisionOptions,
     "request" | "onUltimosSaved" | "onCompleted" | "onRevisedElsewhere"
@@ -81,6 +83,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     onSaved: descargas.reload,
   });
   const ultimosAgregados = createUltimosAgregados({ ...options.ultimosAgregados, request });
+  const dispositivos = createDispositivos({ ...options.dispositivos, request });
   /** El Catálogo tiene Episodios nuevos de lo que sigue: salen en su lista, y pueden tocarle. */
   const reloadFollowed = () => {
     seguimientos.reload();
@@ -99,13 +102,19 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     onCompleted: descargas.reload,
     onRevisedElsewhere: reloadFromRevision,
   });
-  const all: Disposable[] = [seguimientos, ultimosAgregados, descargas, revision];
+  const all: Disposable[] = [seguimientos, ultimosAgregados, descargas, dispositivos, revision];
 
   return {
     seguimientos,
     ultimosAgregados,
     descargas,
+    dispositivos,
     revision,
+
+    /** Espera a que termine la Sincronización en curso, si la hay. */
+    async synced() {
+      await Promise.all([descargas.synced(), dispositivos.synced()]);
+    },
 
     /** El Catálogo tiene Episodios nuevos de ese Anime, que el Usuario puede seguir o no. */
     episodiosSaved(slug: string) {

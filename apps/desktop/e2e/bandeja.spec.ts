@@ -131,7 +131,6 @@ test("sin bandeja la ventana se minimiza al cerrarla, y Ajustes lo dice una vez"
   const ajustes = window.getByRole("dialog", { name: "Ajustes" });
   const notice = ajustes.getByText("Tu escritorio no muestra iconos de bandeja");
   await expect(notice).toBeVisible();
-  await test.info().attach("sin-bandeja", { body: await window.screenshot() });
   await ajustes.getByRole("button", { name: "Entendido" }).click();
   await expect(notice).toHaveCount(0);
   await expect(ajustes.getByRole("switch", { name: "Esta PC descarga episodios" })).toBeFocused();

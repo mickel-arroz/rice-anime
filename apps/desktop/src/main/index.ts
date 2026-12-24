@@ -4,6 +4,7 @@ import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { systemName } from "../shared/avisos-descargas.ts";
 import { noDescargas } from "../shared/descargas.ts";
+import { noDispositivos } from "../shared/dispositivos.ts";
 import type { DesktopEvents, DesktopRequests } from "../shared/ipc.ts";
 import { noSeguimientos } from "../shared/seguimientos.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
@@ -231,6 +232,10 @@ async function openApp(): Promise<OpenedApp> {
           },
           onProgress: sendToWindow("onDescargaProgress"),
         },
+        dispositivos: {
+          checkSession: () => void session.refresh().catch(() => {}),
+          onChange: sendToWindow("onDispositivosChange"),
+        },
         ultimosAgregados: { onChange: sendToWindow("onUltimosAgregadosChange") },
         revision: {
           reader: animeReader,
@@ -247,7 +252,7 @@ async function openApp(): Promise<OpenedApp> {
   const sessionWatch = watchSession(session);
   const sync = async () => {
     await session.refresh();
-    await delUsuario.current()?.descargas.synced();
+    await delUsuario.current()?.synced();
   };
   const lifecycle = createLifecycle({
     window: mainWindow,
@@ -306,7 +311,10 @@ async function openApp(): Promise<OpenedApp> {
     getUltimosAgregados: async () =>
       delUsuario.current()?.ultimosAgregados.getState() ?? noUltimosAgregados,
     getDescargas: async () => delUsuario.current()?.descargas.getState() ?? noDescargas,
-    syncDescargas: sync,
+    sync,
+    getDispositivos: async () => delUsuario.current()?.dispositivos.getState() ?? noDispositivos,
+    renameDispositivo: async (id, name) =>
+      (await delUsuario.current()?.dispositivos.rename(id, name)) ?? false,
     checkAnimeDescargas: async (slug, title) =>
       delUsuario.current()?.descargas.checkAnime(slug, title),
     askDescarga: async (slug, number, kind) =>

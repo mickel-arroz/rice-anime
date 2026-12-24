@@ -60,7 +60,7 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 ### Cómo se mantiene la sesión
 
 - El token se guarda cifrado en la carpeta de datos de la app (`session.bin`). En Linux, si ningún llavero responde, Electron cifra con una clave fija y pública: la app avisa que el cifrado es débil.
-- Con la app abierta, también en la bandeja, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son dos peticiones, la de la sesión y la de los Seguimientos, y una más si esa PC descarga: con la app siempre abierta, unas 300 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
+- Con la app abierta, también en la bandeja, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son tres peticiones, la de la sesión, la de los Seguimientos y la de los Dispositivos, y una más si esa PC descarga: con la app siempre abierta, unas 400 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
 - Si cierras sesión sin conexión, el token pasa, dentro del mismo archivo, a la lista de sesiones cerradas. No sirve para entrar: la app solo lo usa para revocar esa sesión en la API en cuanto puede.
 - Si al cerrar sesión no se puede escribir el archivo, la app lo borra y sigue intentando escribirlo mientras esté abierta. Con el disco fallando y la API sin responder hasta que cierras la app, quedan dos límites: si el archivo se borró, esa sesión ya no se revoca sola; si tampoco se pudo borrar, al reabrir la app sigue iniciada.
 - Un archivo dañado, o de un formato anterior, lleva al login.
@@ -97,6 +97,11 @@ La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee 
 - "Solo nuevos" guarda el último Episodio no especial más uno; en un Anime sin Episodios es el 1. La API no acepta un inicio posterior a ese.
 - La app los vuelve a cargar cada vez que comprueba la sesión, así que lo cambiado en otro Dispositivo aparece al volver a la ventana o, como mucho, a los 15 minutos.
 - Mientras no se sepa cuál es el último Episodio en jkanime, la app no sugiere ninguno: hay que pulsar una casilla.
+
+### Dispositivos
+
+- La lista llega con cada Sincronización, y "Actualizar" pide una. Si un Dispositivo está activo lo calcula la API al responder: no se guarda.
+- Cada instalación empieza con el nombre de red de la computadora. Desde ahí manda el que ponga el Usuario: registrarse otra vez, que se hace en cada Sincronización, solo actualiza el sistema operativo. Por eso, cambiar el nombre de la computadora no cambia el del Dispositivo.
 
 ### Descargas
 

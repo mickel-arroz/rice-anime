@@ -39,7 +39,7 @@ Una persona que inicia sesión en la app con su cuenta de Google.
 _Avoid_: cuenta, perfil
 
 **Dispositivo**:
-Una instalación de la app en una computadora, vinculada a un **Usuario**. La interfaz, y el código que la sirve, llaman "esta PC" al Dispositivo en el que se está.
+Una instalación de la app en una computadora, vinculada a un **Usuario**, que puede cambiarle el nombre. La interfaz, y el código que la sirve, llaman "esta PC" al Dispositivo en el que se está.
 _Avoid_: PC (salvo "esta PC"), máquina, equipo, cliente
 
 **Dispositivo descargador**:

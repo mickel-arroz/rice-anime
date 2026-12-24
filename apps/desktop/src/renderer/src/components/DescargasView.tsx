@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { AnimeEncontrado } from "../../../shared/jkanime.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
@@ -14,10 +13,11 @@ import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
 import { DescargaEnCursoCard } from "./DescargaEnCursoCard.tsx";
 import { DescargasBoard } from "./DescargasBoard.tsx";
 import styles from "./DescargasView.module.css";
+import { Empty } from "./Empty.tsx";
 import { FallidasList } from "./FallidasList.tsx";
 import { Notice } from "./Notice.tsx";
-import { PageTitle } from "./PageTitle.tsx";
 import { Skeleton } from "./Skeleton.tsx";
+import { ViewHead } from "./ViewHead.tsx";
 
 interface DescargasViewProps extends Descargas {
   /** Lo que se dice de la que está en curso. */
@@ -41,19 +41,13 @@ export function DescargasView(props: DescargasViewProps) {
   const { isColaPending, isSyncing, sync, isDownloading, offline, onClose } = props;
   return (
     <>
-      <div className={styles.head}>
-        <PageTitle>Descargas</PageTitle>
-        <div>
-          {isDownloading && !isColaPending && (
-            <Button variant="secondary" disabled={offline || isSyncing} onClick={sync}>
-              {isSyncing ? "Actualizando" : "Actualizar"}
-            </Button>
-          )}
-          <Button variant="secondary" onClick={onClose}>
-            Volver a Estoy viendo
+      <ViewHead title="Descargas" onClose={onClose}>
+        {isDownloading && !isColaPending && (
+          <Button variant="secondary" disabled={offline || isSyncing} onClick={sync}>
+            {isSyncing ? "Actualizando" : "Actualizar"}
           </Button>
-        </div>
-      </div>
+        )}
+      </ViewHead>
       {isColaPending ? <DescargasLoading /> : <Content {...props} />}
     </>
   );
@@ -155,22 +149,6 @@ function Summary({ syncedAt, failed, isSyncing, offline, onOpenAjustes }: Descar
         Ajustes
       </button>
     </p>
-  );
-}
-
-interface EmptyProps {
-  title: string;
-  children: ReactNode;
-  action?: ReactNode;
-}
-
-function Empty({ title, children, action }: EmptyProps) {
-  return (
-    <div className={styles.empty}>
-      <h2>{title}</h2>
-      <p>{children}</p>
-      {action}
-    </div>
   );
 }
 

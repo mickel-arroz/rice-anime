@@ -10,7 +10,7 @@ type AppFixtures = Pick<
   "openApp" | "startApi" | "startRealApi" | "seedSession"
 >;
 
-const otherId = "0b7e6a52-3c1d-4f0a-9a55-5d1c3f1f2a10";
+export const otherId = "0b7e6a52-3c1d-4f0a-9a55-5d1c3f1f2a10";
 
 /** La app con sesión en la API de verdad, y un jkanime falso, con una búsqueda ya hecha. */
 async function open(
