@@ -1,57 +1,7 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { resolve } from "node:path";
 import { text } from "node:stream/consumers";
-import { pathToFileURL } from "node:url";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { createBrowser } from "../../api/src/testing-login.ts";
-import { test as base, home, loginButton, openAccountMenu } from "./fixtures.ts";
-
-const apiEntry = resolve(import.meta.dirname, "../../api/src/local.ts");
-const googleStub = pathToFileURL(resolve(import.meta.dirname, "google-stub.ts")).href;
-
-async function freePort() {
-  const server = createServer().listen(0, "localhost");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, "close");
-  return port;
-}
-
-interface Fixtures {
-  /** Levanta la API local de verdad, con una base nueva y un Google falso. */
-  startRealApi: (options?: { google?: boolean }) => Promise<string>;
-}
-
-const test = base.extend<Fixtures>({
-  startRealApi: async ({ openApp: _ }, use, testInfo) => {
-    const started: ReturnType<typeof spawn>[] = [];
-    await use(async ({ google = true } = {}) => {
-      const port = await freePort();
-      const api = spawn(process.execPath, ["--import", googleStub, apiEntry], {
-        env: {
-          ...process.env,
-          PORT: String(port),
-          LOCAL_DB_PATH: testInfo.outputPath("api.db"),
-          GOOGLE_CLIENT_ID: google ? "cliente-de-prueba" : "",
-          GOOGLE_CLIENT_SECRET: google ? "secreto-de-prueba" : "",
-        },
-        stdio: ["ignore", "pipe", "inherit"],
-      });
-      started.push(api);
-      for await (const line of api.stdout) if (String(line).includes("API local en")) break;
-      return `http://localhost:${port}`;
-    });
-    for (const api of started) {
-      if (api.exitCode !== null) continue;
-      api.kill();
-      await once(api, "exit");
-    }
-  },
-});
+import { home, loginButton, openAccountMenu, test } from "./fixtures.ts";
 
 const waiting = (window: Page) => window.getByText("Termina de iniciar sesión en tu navegador.");
 

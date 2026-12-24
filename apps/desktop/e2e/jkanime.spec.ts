@@ -1,12 +1,17 @@
-import { readFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
-import { join } from "node:path";
-import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { fixture } from "../src/main/jkanime/testing.ts";
 import type { DesktopRequests } from "../src/shared/ipc.ts";
+import {
+  answerImages,
+  fakeJkanime,
+  results,
+  search,
+  setFocused,
+  verificationPage,
+  visibleWindows,
+} from "./fake-jkanime.ts";
 import { home, test } from "./fixtures.ts";
-
-const fixture = (name: string) =>
-  readFileSync(join(import.meta.dirname, "../src/main/jkanime/fixtures", name), "utf8");
 
 /** API falsa: cualquier sesión es la de Ana. */
 const api: RequestListener = (request, response) => {
@@ -27,38 +32,6 @@ const api: RequestListener = (request, response) => {
   );
 };
 
-/**
- * jkanime falso, con el HTML real de los fixtures. Con `protected`, pide la verificación a quien no
- * traiga la cookie, como Cloudflare; el botón añadido al reto hace de Usuario que lo resuelve.
- */
-function fakeJkanime() {
-  const site = {
-    protected: false,
-    searches: [] as string[],
-    result: { status: 200, html: fixture("busqueda.html") },
-    listener: ((request, response) => {
-      const url = request.url ?? "/";
-      response.setHeader("content-type", "text/html; charset=utf-8");
-      if (url === "/resuelta") {
-        response.setHeader("set-cookie", "cf_clearance=prueba; Path=/; Max-Age=3600; HttpOnly");
-        response.writeHead(302, { location: "/" }).end();
-        return;
-      }
-      const isSearch = url.startsWith("/buscar/");
-      if (isSearch) site.searches.push(decodeURIComponent(url));
-      if (site.protected && !request.headers.cookie?.includes("cf_clearance=")) {
-        const solve = '<a href="/resuelta">Verifique que es un ser humano</a></body>';
-        response.statusCode = 403;
-        response.end(fixture("verificacion.html").replace("</body>", solve));
-        return;
-      }
-      response.statusCode = isSearch ? site.result.status : 200;
-      response.end(isSearch ? site.result.html : fixture("inicio.html"));
-    }) satisfies RequestListener,
-  };
-  return site;
-}
-
 /** La app con sesión y un jkanime falso. Las imágenes las responde el test. */
 async function openWith(
   { openApp, startApi }: Pick<Parameters<Parameters<typeof test>[2]>[0], "openApp" | "startApi">,
@@ -67,44 +40,13 @@ async function openWith(
   const jkanimeUrl = `${await startApi(site.listener)}/`;
   const app = await openApp(await startApi(api), { sessionToken: "t", jkanimeUrl });
   const window = await app.firstWindow();
-  await window.route("https://cdn.jkdesa.com/**", (route) =>
-    route.fulfill({
-      contentType: "image/gif",
-      body: Buffer.from("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", "base64"),
-    }),
-  );
+  await answerImages(window);
   await expect(home(window)).toBeVisible();
   return { app, window, jkanimeUrl };
 }
 
-const search = async (window: Page, text: string) => {
-  await window.getByRole("searchbox", { name: "Buscar un Anime en jkanime" }).fill(text);
-  await window.getByRole("button", { name: "Buscar", exact: true }).click();
-};
-const results = (window: Page) =>
-  window.getByRole("list", { name: "Resultados" }).getByRole("listitem");
 const problem = (window: Page) => window.getByRole("alert");
 const strip = (window: Page) => window.getByRole("status").first();
-
-/** Quién tiene el foco lo decide el sistema, y varía al correr los tests: aquí se fija. */
-const setFocused = (app: ElectronApplication, focused: boolean) =>
-  app.evaluate(({ BrowserWindow }, focused) => {
-    const [window] = BrowserWindow.getAllWindows();
-    BrowserWindow.getFocusedWindow = () => (focused ? (window ?? null) : null);
-  }, focused);
-
-const visibleWindows = (app: ElectronApplication) =>
-  app.evaluate(
-    ({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).length,
-  );
-
-/** La página de la ventana de verificación, que es la única visible de jkanime. */
-async function verificationPage(app: ElectronApplication, jkanimeUrl: string) {
-  await expect.poll(() => visibleWindows(app)).toBe(2);
-  const isOpen = () => app.windows().find((page) => page.url().startsWith(jkanimeUrl));
-  await expect.poll(isOpen).toBeTruthy();
-  return isOpen() as Page;
-}
 
 test("busca al enviar, no al escribir, y muestra imagen y título de cada Anime", async ({
   openApp,

@@ -58,6 +58,15 @@ La app lee jkanime en ventanas ocultas, con una sesión propia. Cuando el sitio 
 
 Si jkanime cambia su página, lo que hay que arreglar es `apps/desktop/src/main/jkanime/reader.ts`: funciones puras que se prueban con el HTML real de [`fixtures/`](apps/desktop/src/main/jkanime/fixtures/README.md). Ningún test se conecta al sitio: los de la app compilada usan un jkanime falso, con `RICE_ANIME_JKANIME_URL`, que una app instalada ignora.
 
+### Catálogo
+
+Lo leído de jkanime se guarda en la API, una sola vez para todos los Usuarios ([ADR 0007](docs/adr/0007-catalogo-compartido.md)). Como cualquiera puede escribir en él, el contrato (`packages/shared/src/contract/catalogo.ts`) limita los tamaños y solo acepta URLs de jkanime.
+
+- La página de un Anime no trae sus Episodios: jkanime los entrega de 16 en 16. La app los pide desde esa misma página, uno tras otro y con pausas.
+- Con lo que ya hay en el Catálogo se piden solo las páginas que faltan. Si algo no cuadra (menos Episodios que antes, o el último conocido en otro sitio), se lee la lista completa. Una lista que no cuadra con su propio total nunca se guarda.
+- Los Episodios se suben por partes, de menor a mayor. La fecha de primera detección la pone la API y no cambia.
+- Nada se borra del Catálogo: si jkanime quita un Episodio, sigue guardado, y ese Anime se lee completo cada vez.
+
 ## Producción
 
 La guía [`docs/guias/configurar-f1.md`](docs/guias/configurar-f1.md) explica paso a paso cómo crear las cuentas de Google, Turso y Cloudflare, y dónde va cada valor. Una vez configurado:

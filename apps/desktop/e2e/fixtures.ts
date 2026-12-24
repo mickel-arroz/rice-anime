@@ -1,9 +1,11 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer, type RequestListener } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import {
   _electron,
   test as base,
@@ -36,6 +38,20 @@ const appArgs = (testInfo: TestInfo) => [
   "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
 ];
 
+const apiDir = resolve(import.meta.dirname, "../../api/src");
+const googleStub = pathToFileURL(resolve(import.meta.dirname, "google-stub.ts")).href;
+
+async function freePort() {
+  const server = createServer().listen(0, "localhost");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, "close");
+  return port;
+}
+
+const localDb = (testInfo: TestInfo) => ({ LOCAL_DB_PATH: testInfo.outputPath("api.db") });
+
 interface Fixtures {
   /**
    * Abre la app compilada apuntando a `apiUrl`. Los datos son propios de cada test y empiezan
@@ -57,6 +73,10 @@ interface Fixtures {
   openAgain: (link: string) => Promise<void>;
   /** Levanta una API falsa en un puerto libre y devuelve su URL. */
   startApi: (listener: RequestListener) => Promise<string>;
+  /** Levanta la API local de verdad, con una base nueva y un Google falso. */
+  startRealApi: (options?: { google?: boolean }) => Promise<string>;
+  /** Siembra en esa base una sesión y devuelve su token. */
+  seedSession: () => Promise<string>;
 }
 
 export const test = base.extend<Fixtures>({
@@ -101,6 +121,40 @@ export const test = base.extend<Fixtures>({
       server.closeAllConnections();
       server.close();
     }
+  },
+  startRealApi: async ({ openApp: _ }, use, testInfo) => {
+    const started: ReturnType<typeof spawn>[] = [];
+    await use(async ({ google = true } = {}) => {
+      const port = await freePort();
+      const api = spawn(process.execPath, ["--import", googleStub, resolve(apiDir, "local.ts")], {
+        env: {
+          ...process.env,
+          ...localDb(testInfo),
+          PORT: String(port),
+          GOOGLE_CLIENT_ID: google ? "cliente-de-prueba" : "",
+          GOOGLE_CLIENT_SECRET: google ? "secreto-de-prueba" : "",
+        },
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      started.push(api);
+      for await (const line of api.stdout) if (String(line).includes("API local en")) break;
+      return `http://localhost:${port}`;
+    });
+    for (const api of started) {
+      if (api.exitCode !== null) continue;
+      api.kill();
+      await once(api, "exit");
+    }
+  },
+  seedSession: async ({}, use, testInfo) => {
+    await use(async () => {
+      const seed = [resolve(apiDir, "seed-local.ts")];
+      const env = { ...process.env, ...localDb(testInfo) };
+      const { stdout } = await promisify(execFile)(process.execPath, seed, { env });
+      const token = /RICE_ANIME_SESSION_TOKEN=(\S+)/.exec(stdout)?.[1];
+      if (!token) throw new Error("La siembra no dio un token");
+      return token;
+    });
   },
 });
 
