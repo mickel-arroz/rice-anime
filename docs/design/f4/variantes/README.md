@@ -11,3 +11,5 @@ Tres variantes en la misma página, con `#variante=A|B|C`, las flechas del tecla
 "Iniciar con el sistema", la bandeja y sus avisos son iguales en las tres.
 
 `variantes.html` se abre con doble clic. Se genera sobre el prototipo aprobado de F3 (`docs/design/f3/prototipo.html`) con `node build.mjs`.
+
+**Veredicto (2026-12-24):** A, y además el título de la cabecera lleva a "Estoy viendo". El diseño final está en `docs/design/f4/` de la rama `feat/f4-dispositivos-y-segundo-plano`.
