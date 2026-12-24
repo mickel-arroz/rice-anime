@@ -59,6 +59,7 @@ test("guarda un Anime con sus Episodios y devuelve su detalle, en orden y con lo
     title: "Karin",
     imageUrl,
     description: "Una vampira que produce sangre.",
+    listed: null,
     episodios: [
       { number: 6, url: url("6"), special: false, detectedAt },
       { number: 6.5, url: url("6.5"), special: true, detectedAt },
@@ -140,6 +141,22 @@ test("si jkanime cambia la página de un Episodio, se actualiza sin tocar su det
   ]);
 });
 
+test("recuerda hasta dónde llegaba la lista de jkanime, aunque el Catálogo tenga más", async () => {
+  const { upload, detail } = await setUp();
+  await upload(karin({ episodios: episodios(1, 2, 3), listed: { count: 3, last: 3 } }));
+  expect((await detail()).listed).toEqual({ count: 3, last: 3 });
+
+  await upload(karin({ episodios: [], listed: { count: 2, last: 3 } }));
+  // Una parte sin ella no dice nada de la lista.
+  await upload(karin({ episodios: episodios(4) }));
+  expect((await detail()).listed).toEqual({ count: 2, last: 3 });
+
+  await upload(karin({ episodios: [], listed: { count: 0, last: null } }));
+  const { listed, episodios: saved } = await detail();
+  expect(listed).toEqual({ count: 0, last: null });
+  expect(saved).toHaveLength(4);
+});
+
 test("lo que sube un Usuario lo ven los demás", async () => {
   const { api, upload } = await setUp();
   await upload(karin());
@@ -183,6 +200,7 @@ test.each<[string, unknown]>([
   ["una imagen de otro sitio", karin({ imageUrl: "https://otro.example/karin.jpg" })],
   ["una imagen sin https", karin({ imageUrl: imageUrl.replace("https", "http") })],
   ["una imagen que no es una URL", karin({ imageUrl: "javascript:alert(1)" })],
+  ["una lista con un total imposible", karin({ listed: { count: -1, last: 1 } })],
   ["un número negativo", karin({ episodios: episodios(-1) })],
   ["un número enorme", karin({ episodios: episodios(100_000) })],
   ["un número con demasiados decimales", karin({ episodios: episodios(1.23456) })],

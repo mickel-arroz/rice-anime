@@ -7,6 +7,7 @@ import type { Db } from "./db/db.ts";
 import { desktopLoginRoutes } from "./desktop-login.ts";
 import { dispositivoRoutes } from "./dispositivo.ts";
 import { type LogError, withoutQueryParams } from "./log.ts";
+import { revisionRoutes } from "./revision.ts";
 import { seguimientoRoutes } from "./seguimiento.ts";
 import { sessionRoutes } from "./session.ts";
 
@@ -34,6 +35,7 @@ export function createApp({ db, authConfig, ...deps }: AppDependencies) {
   app.route("/", dispositivoRoutes({ db, auth }));
   app.route("/", catalogoRoutes({ db, auth }));
   app.route("/", seguimientoRoutes({ db, auth }));
+  app.route("/", revisionRoutes({ db, auth }));
 
   return app;
 }

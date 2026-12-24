@@ -47,6 +47,17 @@ export const imageUrl = z
   .startsWith(jkanimeImagesUrl)
   .regex(/^[^\s\\]*$/);
 
+/**
+ * La lista de Episodios de jkanime la última vez que se leyó hasta el final. Con ella se piden solo
+ * los que faltan. No se deduce del Catálogo, que conserva los Episodios que jkanime quita.
+ */
+export const listedEpisodios = z.object({
+  count: z.number().int().min(0).max(100_000),
+  /** El número del último de la lista, o `null` si estaba vacía. */
+  last: episodioNumber.nullable(),
+});
+export type ListedEpisodios = z.infer<typeof listedEpisodios>;
+
 /** Lo que se leyó de un Anime en jkanime. Lo que falte (`null`) no borra lo guardado. */
 export const animeUpload = z.object({
   title: z.string().trim().min(1).max(maxTitleLength),
@@ -58,6 +69,8 @@ export const animeUpload = z.object({
     .transform((text) => text || null)
     .nullable(),
   episodios: z.array(episodioUpload).max(maxEpisodiosPerUpload),
+  /** Solo con la última parte: dice que la lista ya está completa en el Catálogo. */
+  listed: listedEpisodios.optional(),
 });
 export type AnimeUpload = z.infer<typeof animeUpload>;
 
@@ -81,6 +94,8 @@ export const anime = z.object({
   imageUrl: z.string().nullable(),
   description: z.string().nullable(),
   updatedAt: z.iso.datetime(),
+  /** `null` si su lista todavía no se ha leído completa. */
+  listed: listedEpisodios.nullable(),
   /** De menor a mayor número. */
   episodios: z.array(episodio),
 });

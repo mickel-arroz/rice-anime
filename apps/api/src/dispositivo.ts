@@ -5,24 +5,31 @@ import {
   dispositivoIdHeader,
   dispositivoRegistration,
 } from "@rice-anime/shared";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
 import { dispositivo } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
+/** El id del Dispositivo que hace la petición. Responde 400 si falta o no es válido. */
+export function readDispositivoId(c: Context) {
+  const id = dispositivoId.safeParse(c.req.header(dispositivoIdHeader));
+  if (!id.success) throw new HTTPException(400);
+  return id.data;
+}
+
 export function dispositivoRoutes({ db, auth }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
   routes.put(currentDispositivoPath, requireSession({ db, auth }), async (c) => {
-    const id = dispositivoId.safeParse(c.req.header(dispositivoIdHeader));
+    const id = readDispositivoId(c);
     const body = dispositivoRegistration.safeParse(await c.req.json().catch(() => undefined));
-    if (!id.success || !body.success) throw new HTTPException(400);
+    if (!body.success) throw new HTTPException(400);
 
     const now = new Date();
     const [row] = await db
       .insert(dispositivo)
-      .values({ id: id.data, userId: c.var.user.id, ...body.data, linkedAt: now, lastSeenAt: now })
+      .values({ id, userId: c.var.user.id, ...body.data, linkedAt: now, lastSeenAt: now })
       .onConflictDoUpdate({
         target: [dispositivo.userId, dispositivo.id],
         set: { ...body.data, lastSeenAt: now },

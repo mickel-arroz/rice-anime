@@ -115,6 +115,12 @@ export const anime = sqliteTable("anime", {
   imageUrl: text("image_url"),
   description: text("description"),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  /** Cuántos Episodios tenía la lista de jkanime al leerla completa; `null` si nunca se leyó así. */
+  listedCount: integer("listed_count"),
+  /** El último de esa lista. */
+  listedLast: real("listed_last"),
+  /** Cuándo lo leyó completo una Revisión. */
+  revisedAt: integer("revised_at", { mode: "timestamp_ms" }),
 });
 
 export const episodio = sqliteTable(
@@ -155,3 +161,15 @@ export const seguimiento = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.userId, table.animeSlug] })],
 );
+
+/**
+ * La Revisión, que es una para todo el sistema: una sola fila, con su última vez y su candado. Lo
+ * tiene un Dispositivo hasta que termina o expira; como siempre, son su Usuario y su id.
+ */
+export const revision = sqliteTable("revision", {
+  id: integer("id").primaryKey(),
+  lastCompletedAt: integer("last_completed_at", { mode: "timestamp_ms" }),
+  lockUserId: text("lock_user_id"),
+  lockDispositivoId: text("lock_dispositivo_id"),
+  lockExpiresAt: integer("lock_expires_at", { mode: "timestamp_ms" }),
+});
