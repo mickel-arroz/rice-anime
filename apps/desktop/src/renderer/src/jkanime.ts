@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import type { AnimeEncontrado, JkanimeReading, JkanimeState } from "../../shared/jkanime.ts";
+import type {
+  AnimeDetail,
+  AnimeEncontrado,
+  JkanimeReading,
+  JkanimeState,
+} from "../../shared/jkanime.ts";
 
 /** Estado de la lectura de jkanime, al día. */
 export function useJkanimeState() {
@@ -39,6 +44,30 @@ export function useAnimeSearch() {
     close() {
       setSearch(null);
       window.riceAnime.cancelSearch();
+    },
+  };
+}
+
+/** El detalle de un Anime mientras se muestra. `null` hasta que hay algo que mostrar. */
+export function useAnimeDetail(slug: string) {
+  const [detail, setDetail] = useState<AnimeDetail | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = window.riceAnime.onAnimeDetailChange((next) => {
+      if (next.slug === slug) setDetail(next);
+    });
+    window.riceAnime.openAnime(slug);
+    return () => {
+      unsubscribe();
+      window.riceAnime.closeAnime();
+    };
+  }, [slug]);
+
+  return {
+    detail,
+    retry() {
+      setDetail(null);
+      window.riceAnime.openAnime(slug);
     },
   };
 }

@@ -28,6 +28,12 @@
   --episodio-unreleased: #4a5390;
   --on-episodio-unreleased: #7e87bf;
   --episodio-waiting: #1f2550;
+  --episodio-off: rgb(255 255 255 / 8%);
+  /* Las opciones de un desplegable no admiten transparencias. */
+  --episodio-options: #1b2150;
+
+  /* Sobre lo que queda detrás de un panel. */
+  --veil: rgb(5 8 30 / 55%);
 
   /* Título sobre la imagen de un Anime. */
   --caption: #10132a;

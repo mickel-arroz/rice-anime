@@ -22,6 +22,11 @@ dd {
   margin: 0;
 }
 
+/* Con un panel encima, lo de detrás no se desplaza. */
+html:has(dialog:modal) {
+  overflow: hidden;
+}
+
 button {
   font: inherit;
   cursor: pointer;

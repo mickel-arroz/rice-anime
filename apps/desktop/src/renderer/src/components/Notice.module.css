@@ -10,6 +10,14 @@
   line-height: 1.5;
 }
 
+.notice p {
+  flex: 1;
+}
+
+.notice button {
+  flex: none;
+}
+
 .dot {
   flex: none;
   width: 10px;

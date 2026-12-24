@@ -1,6 +1,6 @@
 import type { Dispositivo } from "@rice-anime/shared";
-import { useEffect, useState } from "react";
 import { dayText, momentText } from "../dates.ts";
+import { useNow } from "../useNow.ts";
 import { Card } from "./Card.tsx";
 import styles from "./DispositivoCard.module.css";
 
@@ -24,16 +24,4 @@ export function DispositivoCard({ dispositivo }: { dispositivo: Dispositivo }) {
       </dl>
     </Card>
   );
-}
-
-/** La hora actual, al día mientras la ventana sigue abierta. */
-function useNow() {
-  const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-
-  return now;
 }

@@ -47,6 +47,10 @@ export const jkanimeProblems: Record<JkanimeProblem, { title: string; text: stri
   },
 };
 
+/** Lo que se dice sobre los Episodios guardados de un Anime que no se pudo leer en vivo. */
+export const savedAnimeNotice =
+  "Ves los Episodios guardados. No pudimos comprobar si hay más en jkanime.";
+
 export const loginErrors: Record<LoginError, string> = {
   cancelled: "Cancelaste el inicio de sesión en Google. Puedes intentarlo de nuevo.",
   not_configured:

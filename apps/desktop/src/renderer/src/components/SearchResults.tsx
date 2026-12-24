@@ -12,6 +12,7 @@ interface SearchResultsProps {
   search: AnimeSearch;
   needsVerification: boolean;
   onRetry: () => void;
+  onOpen: (anime: AnimeEncontrado) => void;
   onClose: () => void;
 }
 
@@ -30,7 +31,9 @@ export function SearchResults(props: SearchResultsProps) {
   );
 }
 
-function Content({ search: { text, reading }, needsVerification, onRetry }: SearchResultsProps) {
+function Content(props: SearchResultsProps) {
+  const { search, needsVerification, onRetry, onOpen } = props;
+  const { text, reading } = search;
   // Una búsqueda cancelada ya no se muestra: si llega aquí, es que otra ocupa su lugar.
   if (!reading || reading.status === "cancelled") {
     if (needsVerification) return <JkanimeNotice problem="verification" onRetry={onRetry} />;
@@ -41,7 +44,7 @@ function Content({ search: { text, reading }, needsVerification, onRetry }: Sear
   if (reading.value.length === 0) {
     return <Notice>jkanime no tiene ningún Anime con “{text}”. Prueba con menos palabras.</Notice>;
   }
-  return <Results animes={reading.value} />;
+  return <Results animes={reading.value} onOpen={onOpen} />;
 }
 
 const skeletons = Array.from({ length: 8 }, (_, index) => index);
@@ -59,17 +62,22 @@ function LoadingResults() {
   );
 }
 
-function Results({ animes }: { animes: AnimeEncontrado[] }) {
+function Results({
+  animes,
+  onOpen,
+}: Pick<SearchResultsProps, "onOpen"> & { animes: AnimeEncontrado[] }) {
   return (
     <>
       <p role="status" className="visually-hidden">
         {animes.length === 1 ? "1 Anime encontrado" : `${animes.length} Animes encontrados`}
       </p>
       <ul className={styles.results} aria-label="Resultados">
-        {animes.map(({ slug, title, imageUrl }) => (
-          <li key={slug} className={styles.anime}>
-            <AnimeImage url={imageUrl} />
-            <span className={styles.title}>{title}</span>
+        {animes.map((anime) => (
+          <li key={anime.slug}>
+            <button type="button" className={styles.anime} onClick={() => onOpen(anime)}>
+              <AnimeImage url={anime.imageUrl} />
+              <span className={styles.title}>{anime.title}</span>
+            </button>
           </li>
         ))}
       </ul>

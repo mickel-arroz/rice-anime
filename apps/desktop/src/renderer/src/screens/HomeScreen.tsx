@@ -1,8 +1,9 @@
 import type { Dispositivo, Usuario } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { TokenProtection } from "../../../shared/ipc.ts";
-import type { JkanimeState } from "../../../shared/jkanime.ts";
+import type { AnimeEncontrado, JkanimeState } from "../../../shared/jkanime.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
+import { AnimePanel } from "../components/AnimePanel.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
 import { EmptyEpisodioGrid } from "../components/EpisodioGrid.tsx";
 import { Notice } from "../components/Notice.tsx";
@@ -32,6 +33,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [text, setText] = useState("");
   const { search, start, close } = useAnimeSearch();
   const jkanime = useJkanimeState();
+  const [opened, setOpened] = useState<AnimeEncontrado | null>(null);
 
   return (
     <DeskLayout
@@ -50,6 +52,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           search={search}
           needsVerification={jkanime.needsVerification}
           onRetry={() => start(search.text)}
+          onOpen={setOpened}
           onClose={() => {
             setText("");
             close();
@@ -57,6 +60,15 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       ) : (
         <Watching />
+      )}
+      {opened && (
+        <AnimePanel
+          key={opened.slug}
+          slug={opened.slug}
+          title={opened.title}
+          needsVerification={jkanime.needsVerification}
+          onClose={() => setOpened(null)}
+        />
       )}
     </DeskLayout>
   );
