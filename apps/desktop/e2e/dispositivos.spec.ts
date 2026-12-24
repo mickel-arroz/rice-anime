@@ -43,11 +43,8 @@ test("lista mis Dispositivos y renombra cualquiera, y el nombre se ve igual en l
     "Un Dispositivo está activo si se usó en las últimas 24 horas. Actualizado ahora.",
   );
   const [mine, laptop] = [rows(window).nth(0), rows(window).nth(1)];
-  await expect(mine).toContainText(
-    new RegExp(
-      `${RegExp.escape(thisName)}Este DispositivoActivo.+En uso ahoraNo descarga episodios`,
-    ),
-  );
+  await expect(mine).toContainText(`${thisName}Este DispositivoActivo`);
+  await expect(mine).toContainText("En uso ahoraNo descarga episodios");
   await expect(laptop).toContainText("PORTATILActivomacOS 15.1Visto: AhoraNo descarga episodios");
 
   // Escape, o un nombre vacío, no cambian nada.
@@ -143,13 +140,13 @@ test("el título de la cabecera lleva a Estoy viendo desde la búsqueda, Descarg
   opened: { app, window },
 }) => {
   // La búsqueda ya está hecha, y es larga.
-  await window.evaluate(() => window.scrollTo(0, 500));
+  await window.evaluate(() => scrollTo(0, 500));
   await homeButton(window).focus();
   await window.keyboard.press("Enter");
   await expect(home(window)).toBeVisible();
   await expect(results(window)).toHaveCount(0);
   await expect(window.getByRole("searchbox")).toHaveValue("");
-  expect(await window.evaluate(() => window.scrollY)).toBe(0);
+  expect(await window.evaluate(() => scrollY)).toBe(0);
 
   await openDispositivos(window);
   await expect(home(window)).toHaveCount(0);
