@@ -92,8 +92,9 @@ export interface Progreso {
 export interface VideoGuardado {
   path: string;
   sizeBytes: number;
-  /** `null` si ya estaba en el disco. */
+  /** De dónde bajó. `null` si ya estaba en el disco. */
   videoServer: string | null;
+  alreadyOnDisk: boolean;
   /** Las medidas del video, si se bajó y se pudieron saber. */
   resolution: Resolution | null;
 }
@@ -271,7 +272,7 @@ export function createIntento(
       progreso.videoServer = servidor.name;
       try {
         const saved = await save(root, found, own);
-        return { ...saved, videoServer: servidor.name, resolution };
+        return { ...saved, videoServer: servidor.name, alreadyOnDisk: false, resolution };
       } catch (error) {
         if (error instanceof TransientEnlaceError) {
           memoria.best = { servidor, resolution };
@@ -301,7 +302,7 @@ export function createIntento(
       if (folder && episodio.isAgain) await assertReplaceable(root, folder, onDisk);
       else if (existing) {
         const { path, sizeBytes } = existing;
-        return { path, sizeBytes, videoServer: null, resolution: null };
+        return { path, sizeBytes, videoServer: null, alreadyOnDisk: true, resolution: null };
       }
       while (true) {
         const left = folder ? await findLeft(root, folder) : null;

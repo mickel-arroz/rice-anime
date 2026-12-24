@@ -1,6 +1,6 @@
 import type { Dispositivo, LoginLinkError, SolicitudKind, Usuario } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
-import type { DescargasState, Terminadas } from "./descargas.ts";
+import type { DescargasState, Terminada } from "./descargas.ts";
 import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
@@ -85,7 +85,7 @@ export interface DesktopRequests {
    * Todo lo que terminó de un Anime en esta PC, con sus archivos recién comprobados en el disco.
    * Cambia con `DescargasState.version`.
    */
-  getAnimeDescargas(slug: string, title: string): Promise<Terminadas>;
+  getAnimeDescargas(slug: string, title: string): Promise<Terminada[]>;
   /** Pide a la API "Reintentar" o "Volver a descargar" un Episodio. Devuelve si se pudo. */
   askDescarga(slug: string, number: number, kind: SolicitudKind): Promise<boolean>;
   /** Cancela la Descarga en curso, si es la de ese Episodio. No vuelve sola. */

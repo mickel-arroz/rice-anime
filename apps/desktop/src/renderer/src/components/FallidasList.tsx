@@ -1,5 +1,5 @@
-import type { DescargaFallida } from "../../../shared/descargas.ts";
 import { durationText } from "../dates.ts";
+import type { TerminadaFallida } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
 import { useRevision } from "../revision.ts";
 import { useNow } from "../useNow.ts";
@@ -8,7 +8,7 @@ import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
 import styles from "./FallidasList.module.css";
 
 interface FallidasListProps {
-  fallidas: DescargaFallida[];
+  fallidas: TerminadaFallida[];
   context: DescargasContext;
 }
 
@@ -20,8 +20,8 @@ export function FallidasList({ fallidas, context }: FallidasListProps) {
       <p>{useNextTry()}</p>
       <ul>
         {fallidas.map((fallida) => {
-          const { slug, title, number, startEpisodio } = fallida;
-          const info = falloInfo(fallida, context.system);
+          const { slug, title, number, startEpisodio, last } = fallida;
+          const info = falloInfo(last, context.system);
           return (
             <li key={`${slug}/${number}`}>
               <Casilla
@@ -36,7 +36,7 @@ export function FallidasList({ fallidas, context }: FallidasListProps) {
               </p>
               <DescargaButton
                 slug={slug}
-                episodio={{ number, state: "failed", fallida }}
+                episodio={{ number, state: "failed", last }}
                 context={context}
               />
             </li>

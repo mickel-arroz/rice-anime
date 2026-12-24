@@ -60,7 +60,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const allDescargas = useDescargas();
   const descargas = {
     ...allDescargas,
-    fallidas: fallidasAtendidas(allDescargas.fallidas, seguimientos.seguimientos),
+    terminadas: fallidasAtendidas(allDescargas.terminadas, seguimientos.seguimientos),
   };
   const enCurso = useEnCursoInfo(descargas.current, {
     needsVerification: jkanime.needsVerification,

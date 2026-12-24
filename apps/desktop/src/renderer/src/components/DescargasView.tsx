@@ -3,6 +3,7 @@ import type { AnimeEncontrado } from "../../../shared/jkanime.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
 import { type Descargas, useEnCursoInfo } from "../descargas.ts";
+import { isFallida } from "../en-esta-pc.ts";
 import { askFailure, descargasFailure, downloadsOff } from "../messages.ts";
 import { sizeText } from "../sizes.ts";
 import { tableroRows } from "../tablero.ts";
@@ -57,7 +58,7 @@ export function DescargasView(props: DescargasViewProps) {
 }
 
 function Content(props: DescargasViewProps) {
-  const { current, cola, exitosas, fallidas, canceladas, askFailed } = props;
+  const { current, cola, terminadas, askFailed } = props;
   const { isDownloading, offline, system, hasSeguimientos, onOpenAnime, onOpenAjustes } = props;
   const info = useEnCursoInfo(current, props);
   const { rejection, chooseFolder } = useFolderChoice(system);
@@ -75,6 +76,7 @@ function Content(props: DescargasViewProps) {
     );
   }
   const rows = tableroRows(props);
+  const fallidas = terminadas.filter(isFallida);
   const isPending = cola !== null && cola.length > 0;
   const boardText = () => {
     if (!isPending) return "Pulsa un Episodio para ver qué pasó con él.";
@@ -113,7 +115,7 @@ function Content(props: DescargasViewProps) {
       {!current &&
         cola?.length === 0 &&
         fallidas.length === 0 &&
-        (hasSeguimientos || exitosas.length > 0 || canceladas.length > 0 ? (
+        (hasSeguimientos || terminadas.length > 0 ? (
           <Notice title="Al día">Esta PC tiene todos los Episodios que le tocan.</Notice>
         ) : (
           <Empty title="Todavía no hay nada que descargar">

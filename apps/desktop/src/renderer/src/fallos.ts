@@ -1,5 +1,5 @@
 import { falloTitle } from "../../shared/avisos-descargas.ts";
-import type { DescargaFallida } from "../../shared/descargas.ts";
+import type { Fallida } from "../../shared/descargas.ts";
 import { savedPercent } from "./descarga-en-curso.ts";
 
 export interface FalloInfo {
@@ -11,7 +11,7 @@ export interface FalloInfo {
 
 /** Por qué falló una Descarga y qué se puede hacer, con las mismas palabras en todas partes. */
 export function falloInfo(
-  { fallo, attempts }: Pick<DescargaFallida, "fallo" | "attempts">,
+  { fallo, attempts }: Pick<Fallida, "fallo" | "attempts">,
   system: string,
 ): FalloInfo {
   const { reason, servidores, path } = fallo;

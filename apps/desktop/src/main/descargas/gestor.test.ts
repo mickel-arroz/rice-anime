@@ -74,6 +74,7 @@ test("si no se puede contar cómo terminó una, las demás siguen bajando", asyn
           path: "01.mp4",
           sizeBytes: 1,
           videoServer: null,
+          alreadyOnDisk: true,
           resolution: null,
         };
       },

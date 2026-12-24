@@ -26,7 +26,7 @@ interface DescargaButtonProps {
 
 /** Lo que se puede hacer con un Episodio en esta PC, si se puede algo. */
 export function DescargaButton({ slug, episodio, context, onAct }: DescargaButtonProps) {
-  const { number, state, fallida } = episodio;
+  const { number } = episodio;
   const { enCurso, offline, system, isAsking, ask, chooseFolder } = context;
   const askButton = (text: string, onClick: () => void) => (
     <Button
@@ -41,7 +41,7 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
     </Button>
   );
   const retry = () => ask({ slug, number }, "retry");
-  switch (state) {
+  switch (episodio.state) {
     case "queued":
       return null;
     case "downloading":
@@ -58,7 +58,7 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
         )
       );
     case "failed": {
-      const action = fallida && falloInfo(fallida, system).action;
+      const { action } = falloInfo(episodio.last, system);
       if (action === "retry") return askButton("Reintentar", retry);
       if (action !== "change-folder") return null;
       return askButton("Cambiar carpeta", async () => {

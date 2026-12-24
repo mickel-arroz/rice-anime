@@ -82,8 +82,8 @@ export interface DescargaEnCurso extends EpisodioDescarga {
 /** Qué le pasó a un archivo después de bajar bien: ya no está, o no pesa lo mismo. */
 export type ArchivoProblem = "missing" | "changed";
 
-/** Una Descarga exitosa. */
-export interface DescargaExitosa extends EpisodioDescarga {
+/** Una Descarga que bajó bien. */
+export interface Exitosa {
   /** Dónde está o, si falta, dónde quedó. `null` si no se sabe. */
   path: string | null;
   problem: ArchivoProblem | null;
@@ -92,33 +92,30 @@ export interface DescargaExitosa extends EpisodioDescarga {
   finishedAt: string;
 }
 
-/** Una Descarga que falló en todos sus intentos. */
-export interface DescargaFallida extends EpisodioDescarga {
+/** Una que falló en todos sus intentos. */
+export interface Fallida {
+  status: "failed";
   fallo: Fallo;
   attempts: number;
   finishedAt: string;
 }
 
 /** Una que canceló el Usuario. */
-export interface DescargaCancelada extends EpisodioDescarga {
+export interface Cancelada {
+  status: "cancelled";
   finishedAt: string;
 }
 
-/**
- * Cómo terminó la última Descarga de cada Episodio, de la más reciente a la más antigua. Si no salió bien
- * volver a descargar uno, está también su exitosa.
- */
-export interface Terminadas {
-  exitosas: DescargaExitosa[];
-  fallidas: DescargaFallida[];
-  canceladas: DescargaCancelada[];
+/** Cómo terminaron las Descargas de un Episodio. Siempre hay al menos una de las dos. */
+export interface Terminada extends EpisodioDescarga {
+  /** La última que salió bien. */
+  exitosa: Exitosa | null;
+  /** Lo que se intentó después, o lo único que hubo, si no salió bien. */
+  last: Fallida | Cancelada | null;
 }
 
-/**
- * Las Descargas de esta PC. De las terminadas trae solo las que siguen así, porque no volvieron a la
- * cola. De las exitosas, las últimas de cada Anime y las que tienen algún problema.
- */
-export interface DescargasState extends Terminadas {
+/** Las Descargas de esta PC. */
+export interface DescargasState {
   /**
    * Lo que le toca, en orden, sin la que está en curso. `null` si no se sabe todavía, o si esta PC no
    * descarga.
@@ -129,17 +126,20 @@ export interface DescargasState extends Terminadas {
   /** La última Sincronización falló: puede haber Episodios nuevos que aquí no se ven. */
   failed: boolean;
   current: DescargaEnCurso | null;
+  /**
+   * Las que siguen así, porque no volvieron a la cola, de la más reciente a la más antigua. De lo que
+   * está bien, solo lo último de cada Anime.
+   */
+  terminadas: Terminada[];
   /** Cambia con lo terminado, también con lo que aquí no se ve. */
   version: number;
 }
-
-export const noTerminadas: Terminadas = { exitosas: [], fallidas: [], canceladas: [] };
 
 export const noDescargas: DescargasState = {
   cola: null,
   syncedAt: null,
   failed: false,
   current: null,
+  terminadas: [],
   version: 0,
-  ...noTerminadas,
 };

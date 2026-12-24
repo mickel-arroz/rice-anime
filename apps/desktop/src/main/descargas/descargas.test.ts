@@ -52,8 +52,8 @@ describe("una Descarga", () => {
     });
     expect(notified).toEqual(["Re:Zero, Episodio 7"]);
     await vi.waitFor(() => expect(descargas.getState().cola).toEqual([]));
-    expect(descargas.getState().exitosas).toMatchObject([
-      { slug: "re-zero", number: 7, path, alreadyOnDisk: false },
+    expect(descargas.getState().terminadas).toMatchObject([
+      { slug: "re-zero", number: 7, exitosa: { path, alreadyOnDisk: false }, last: null },
     ]);
   });
 
@@ -156,8 +156,13 @@ describe("una Descarga", () => {
     );
     // La que falló no se repite sin parar.
     expect(pages).toEqual(["karin/1", "karin/1", "karin/1", "karin/1", "karin/2"]);
-    expect(descargas.getState().fallidas).toMatchObject([
-      { number: 1, attempts: 4, fallo: { reason: "no-link", servidores: 1 } },
+    expect(descargas.getState().terminadas).toMatchObject([
+      { number: 2, last: null },
+      {
+        number: 1,
+        exitosa: null,
+        last: { attempts: 4, fallo: { reason: "no-link", servidores: 1 } },
+      },
     ]);
   });
 
@@ -187,7 +192,7 @@ describe("una Descarga", () => {
     // Ese Servidor no dice que deje seguir donde se quedó.
     expect(descargas.getState()).toMatchObject({
       cola: [],
-      fallidas: [{ fallo: { saved: null } }],
+      terminadas: [{ last: { status: "failed", fallo: { saved: null } } }],
     });
   });
 });
@@ -260,7 +265,9 @@ describe("la carpeta y el disco", () => {
         sizeBytes: 8,
       },
     ]);
-    expect(descargas.getState().exitosas).toMatchObject([{ number: 7, alreadyOnDisk: true }]);
+    expect(descargas.getState().terminadas).toMatchObject([
+      { number: 7, exitosa: { alreadyOnDisk: true } },
+    ]);
   });
 
   test("no toca lo que la app no creó, aunque ocupe su nombre", async () => {
@@ -277,9 +284,9 @@ describe("la carpeta y el disco", () => {
     // Esperar no lo arregla: no gasta reintentos.
     const failed = { result: "failed", reason: "foreign-file", attempts: 1 };
     await vi.waitFor(() => expect(api.reports).toMatchObject([failed, failed]));
-    expect(descargas.getState().fallidas.map(({ fallo }) => fallo.path)).toEqual([
-      "08.part",
-      "07.mp4",
+    expect(descargas.getState().terminadas).toMatchObject([
+      { last: { fallo: { path: "08.part" } } },
+      { last: { fallo: { path: "07.mp4" } } },
     ]);
   });
 
@@ -346,7 +353,7 @@ describe("la cola", () => {
 
     await vi.waitFor(() => expect(api.reports).toMatchObject([{ slug: "karin", number: 1 }]));
     expect(after.pages).toEqual([]);
-    expect(after.descargas.getState().exitosas).toMatchObject([{ number: 1 }]);
+    expect(after.descargas.getState().terminadas).toMatchObject([{ number: 1, last: null }]);
   });
 
   test("lo que un Usuario dejó sin registrar no sale a nombre de otro", async () => {
@@ -362,7 +369,7 @@ describe("la cola", () => {
     await beto.sync();
 
     await vi.waitFor(() => expect(deBeto.reports).toMatchObject([{ slug: "bleach" }]));
-    expect(beto.descargas.getState().exitosas).toHaveLength(1);
+    expect(beto.descargas.getState().terminadas).toHaveLength(1);
   });
 
   /** Una Descarga que se queda a medias hasta que se la detenga. */
@@ -403,7 +410,7 @@ describe("la cola", () => {
     const { descargas, isStopped, pages, api, states } = await startSlow();
     descargas.dispose();
     const { length } = states;
-    expect(states.at(-1)).toMatchObject({ cola: null, current: null, exitosas: [] });
+    expect(states.at(-1)).toMatchObject({ cola: null, current: null, terminadas: [] });
 
     await isStopped();
     await new Promise((resolve) => setTimeout(resolve, 50));

@@ -60,7 +60,7 @@ describe("los reintentos y la reanudación", () => {
       sinceClose: false,
     });
     expect(notified).toEqual(["Karin, Episodio 1"]);
-    expect(descargas.getState().fallidas).toEqual([]);
+    expect(descargas.getState().terminadas).toMatchObject([{ last: null }]);
   });
 
   test("al reabrir la app sigue desde donde quedó, con el mismo Servidor", async () => {
@@ -186,7 +186,9 @@ describe("los reintentos y la reanudación", () => {
     expect(descargas.getState()).toMatchObject({
       current: null,
       cola: [],
-      fallidas: [{ number: 1, attempts: 4, fallo: { reason: "jkanime-unresponsive", saved } }],
+      terminadas: [
+        { number: 1, last: { attempts: 4, fallo: { reason: "jkanime-unresponsive", saved } } },
+      ],
     });
     expect(notified).toEqual(["Falló Karin, Episodio 1: jkanime-unresponsive"]);
     await vi.waitFor(() =>
@@ -212,14 +214,16 @@ describe("los reintentos y la reanudación", () => {
     const api = fakeApi();
     const after = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
     await after.sync();
-    expect(after.descargas.getState().fallidas).toMatchObject([{ number: 1 }]);
+    expect(after.descargas.getState().terminadas).toMatchObject([
+      { number: 1, last: { status: "failed" } },
+    ]);
 
     // Se completó una Revisión.
     api.cola = [enCola("karin", "Karin", 1)];
     await after.descargas.reload();
-    expect(after.descargas.getState().fallidas).toEqual([]);
+    expect(after.descargas.getState().terminadas).toEqual([]);
     await vi.waitFor(() => expect(api.reports).toMatchObject([{ result: "completed" }]));
-    expect(after.descargas.getState()).toMatchObject({ fallidas: [], exitosas: [{ number: 1 }] });
+    expect(after.descargas.getState()).toMatchObject({ terminadas: [{ number: 1, last: null }] });
   });
 
   test("Reintentar la pide a la API y la baja enseguida; sin conexión no puede", async () => {
@@ -230,7 +234,7 @@ describe("los reintentos y la reanudación", () => {
     await sync();
     // La API todavía no sabe que falló.
     expect(await descargas.ask("karin", 1, "retry")).toBe(false);
-    expect(descargas.getState().fallidas).toHaveLength(1);
+    expect(descargas.getState().terminadas).toMatchObject([{ last: { status: "failed" } }]);
 
     api.failing = false;
     tested.resolve = resolve;
@@ -261,8 +265,7 @@ describe("los reintentos y la reanudación", () => {
     expect(descargas.getState()).toMatchObject({
       current: null,
       cola: [],
-      fallidas: [],
-      canceladas: [{ slug: "karin", number: 1 }],
+      terminadas: [{ slug: "karin", number: 1, exitosa: null, last: { status: "cancelled" } }],
     });
     expect(notified).toEqual([]);
     expect(await files("Karin")).toEqual(["01.part"]);
@@ -273,7 +276,7 @@ describe("los reintentos y la reanudación", () => {
     expect(await descargas.ask("karin", 1, "retry")).toBe(true);
     await vi.waitFor(() => expect(api.reports).toHaveLength(2));
     expect(await finalFile()).toEqual(servidor.bytes);
-    expect(descargas.getState().canceladas).toEqual([]);
+    expect(descargas.getState().terminadas).toMatchObject([{ last: null }]);
   });
 
   test("también se cancela mientras espera un reintento, y sin conexión con la API", async () => {
@@ -289,7 +292,10 @@ describe("los reintentos y la reanudación", () => {
     descargas.cancel("karin", 1);
     await sync();
 
-    expect(descargas.getState()).toMatchObject({ cola: [], canceladas: [{ number: 1 }] });
+    expect(descargas.getState()).toMatchObject({
+      cola: [],
+      terminadas: [{ last: { status: "cancelled" } }],
+    });
     api.failing = false;
     await sync();
     await vi.waitFor(() =>

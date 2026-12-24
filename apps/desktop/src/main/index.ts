@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
 import { app, BrowserWindow, net, safeStorage, shell } from "electron";
 import { systemName } from "../shared/avisos-descargas.ts";
-import { noDescargas, noTerminadas } from "../shared/descargas.ts";
+import { noDescargas } from "../shared/descargas.ts";
 import {
   animeDetailChangedChannel,
   carpetaRaizChangedChannel,
@@ -325,7 +325,7 @@ async function openApp(): Promise<OpenedApp> {
       await delUsuario.current()?.descargas.synced();
     },
     getAnimeDescargas: async (slug, title) =>
-      (await delUsuario.current()?.descargas.getAnime(slug, title)) ?? noTerminadas,
+      (await delUsuario.current()?.descargas.getAnime(slug, title)) ?? [],
     askDescarga: async (slug, number, kind) =>
       (await delUsuario.current()?.descargas.ask(slug, number, kind)) ?? false,
     cancelDescarga: async (slug, number) => delUsuario.current()?.descargas.cancel(slug, number),

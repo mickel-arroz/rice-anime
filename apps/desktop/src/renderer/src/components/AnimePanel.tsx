@@ -79,9 +79,7 @@ export function AnimePanel(props: AnimePanelProps) {
               current,
               cola,
               // Las del estado, que llegan antes.
-              exitosas: [...descargas.exitosas, ...terminadas.exitosas],
-              fallidas: [...descargas.fallidas, ...terminadas.fallidas],
-              canceladas: [...descargas.canceladas, ...terminadas.canceladas],
+              terminadas: [...descargas.terminadas, ...terminadas],
             })
           : null
       }

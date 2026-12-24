@@ -4,7 +4,6 @@ import {
   animeDescargas,
   animeDescargasPath,
   animeSlug,
-  type DescargaReport,
   type SolicitudKind,
   solicitud,
   solicitudesPath,
@@ -14,14 +13,14 @@ import {
   type EpisodioDescarga,
   type FalloReason,
   noDescargas,
-  type Terminadas,
+  type Terminada,
 } from "../../shared/descargas.ts";
 import { json, readJson } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
 import { createCola, withoutEpisodios } from "./cola.ts";
 import type { Comprobar } from "./comprobacion.ts";
 import type { Descargar } from "./descargar.ts";
-import { createGestor, type DescargaFinal, type Esperas, type NoticedCause } from "./gestor.ts";
+import { createGestor, type Esperas, type NoticedCause } from "./gestor.ts";
 import type { EpisodioEnCola } from "./intento.ts";
 import type { AnimeNames } from "./nombres.ts";
 import { createRegistro } from "./registro.ts";
@@ -61,27 +60,15 @@ export function createDescargas(options: DescargasOptions) {
     onChange: () => emit(),
     onWaiting: options.notifyWaiting,
     onFinished: (episodio, final, { startedAt, attempts }) => {
-      const { slug, number, title, startEpisodio } = episodio;
       registro.add({
-        title,
-        startEpisodio,
-        path: final.status === "completed" ? final.path : null,
-        fallo: final.status === "failed" ? final.fallo : null,
-        resolution: final.status === "completed" ? final.resolution : null,
+        ...episodio,
+        ...final,
+        attempts,
+        startedAt: startedAt.toISOString(),
         finishedAt: new Date().toISOString(),
-        report: {
-          slug,
-          number,
-          result: final.status,
-          ...reportOf(final),
-          attempts,
-          startedAt: startedAt.toISOString(),
-        },
       });
       // Una carpeta que ya tenía cien Episodios no puede dar cien avisos.
-      if (final.status === "completed" && final.videoServer !== null) {
-        options.notifyDownloaded(episodio);
-      }
+      if (final.status === "completed" && !final.alreadyOnDisk) options.notifyDownloaded(episodio);
       if (final.status === "failed") options.notifyFailed(episodio, final.fallo.reason);
     },
   });
@@ -109,9 +96,7 @@ export function createDescargas(options: DescargasOptions) {
       cola: state.cola && left,
       current,
       version,
-      exitosas: terminadas.exitosas.filter(isStill),
-      fallidas: terminadas.fallidas.filter(isStill),
-      canceladas: terminadas.canceladas.filter(isStill),
+      terminadas: terminadas.filter(isStill),
     };
   }
 
@@ -131,8 +116,8 @@ export function createDescargas(options: DescargasOptions) {
       const last = exitosas.at(-1);
       if (!last || isDisposed) return;
       const vistos = await comprobar(
-        { slug: last.report.slug, title: last.title },
-        exitosas.map(({ path, report: { number, sizeBytes } }) => ({
+        last,
+        exitosas.map(({ path, number, sizeBytes }) => ({
           number,
           name: path && basename(path),
           sizeBytes,
@@ -177,7 +162,7 @@ export function createDescargas(options: DescargasOptions) {
     cancel: (slug: string, number: number) => gestor.cancel({ slug, number }),
 
     /** Todo lo que terminó de un Anime, recién comprobado en el disco. */
-    async getAnime(slug: string, title: string): Promise<Terminadas> {
+    async getAnime(slug: string, title: string): Promise<Terminada[]> {
       const anime = { slug: animeSlug.parse(slug), title: String(title) };
       restore(anime);
       await check(slug);
@@ -210,21 +195,6 @@ export function createDescargas(options: DescargasOptions) {
       onChange(noDescargas);
     },
   };
-}
-
-function reportOf(
-  final: DescargaFinal,
-): Pick<DescargaReport, "reason" | "videoServer" | "sizeBytes"> {
-  switch (final.status) {
-    case "completed": {
-      const { videoServer, sizeBytes } = final;
-      return { reason: videoServer === null ? "already-on-disk" : null, videoServer, sizeBytes };
-    }
-    case "failed":
-      return { reason: final.fallo.reason, videoServer: final.videoServer, sizeBytes: null };
-    case "cancelled":
-      return { reason: null, videoServer: null, sizeBytes: null };
-  }
 }
 
 const toEpisodios = ({ episodios, again, ...anime }: AnimeEnCola): EpisodioEnCola[] =>

@@ -116,7 +116,9 @@ describe("la mejor calidad, aunque falle", () => {
 
     // Ni siquiera al agotar los intentos: la próxima vez sigue.
     const saved = { receivedBytes: 2 * MB, totalBytes: 3 * MB };
-    expect(descargas.getState().fallidas).toMatchObject([{ fallo: { reason: "network", saved } }]);
+    expect(descargas.getState().terminadas).toMatchObject([
+      { last: { fallo: { reason: "network", saved } } },
+    ]);
     expect(await files("Karin")).toEqual(["01.part"]);
     expect(servidor.ranges).toEqual([undefined, ...Array(3).fill(`bytes=${MB}-`)]);
 
@@ -162,7 +164,7 @@ describe("la verificación de los reproductores de jkanime", () => {
     expect(
       stagesOf(states, "resolving").filter(({ servidor }) => servidor === null).length,
     ).toBeGreaterThan(1);
-    expect(descargas.getState().fallidas).toEqual([]);
+    expect(descargas.getState().terminadas).toMatchObject([{ last: null }]);
   });
 
   test("si la vuelven a pedir sigue sin ellos, y no la pide otra vez", async () => {
@@ -192,8 +194,8 @@ describe("la verificación de los reproductores de jkanime", () => {
     const { sync, tested, descargas } = await openPlayers(100, { VOE: null });
     await sync();
     expect(tested.verified).toEqual([playerUrl]);
-    expect(descargas.getState().fallidas).toMatchObject([
-      { attempts: 4, fallo: { reason: "jkanime-verification" } },
+    expect(descargas.getState().terminadas).toMatchObject([
+      { last: { attempts: 4, fallo: { reason: "jkanime-verification" } } },
     ]);
   });
 });
@@ -218,7 +220,7 @@ describe("sin internet", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(pages).toEqual(["karin/1"]);
     expect(notified).toEqual([]);
-    expect(descargas.getState().fallidas).toEqual([]);
+    expect(descargas.getState().terminadas).toEqual([]);
 
     tested.page = page;
     tested.online = true;

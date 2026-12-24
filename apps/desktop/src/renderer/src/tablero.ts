@@ -19,12 +19,8 @@ export interface TableroRow {
  * actividad más reciente.
  */
 export function tableroRows(fuentes: Fuentes): TableroRow[] {
-  const { current, cola, exitosas, fallidas, canceladas } = fuentes;
+  const { current, cola, terminadas } = fuentes;
   const animes = new Map<string, Pick<EpisodioDescarga, "slug" | "title" | "startEpisodio">>();
-  // Fechas ISO: por texto quedan en orden.
-  const terminadas = [...exitosas, ...fallidas, ...canceladas].toSorted((a, b) =>
-    b.finishedAt.localeCompare(a.finishedAt),
-  );
   for (const { slug, title, startEpisodio } of [
     ...(current ? [current] : []),
     ...(cola ?? []),
@@ -34,7 +30,9 @@ export function tableroRows(fuentes: Fuentes): TableroRow[] {
   }
   return [...animes.values()].map((anime) => {
     const all = [...enEstaPc(anime.slug, fuentes).values()].sort((a, b) => a.number - b.number);
-    const downloaded = all.filter((one) => one.state === "downloaded" && !one.fallida);
+    const downloaded = all.filter(
+      (one) => one.state === "downloaded" && one.last?.status !== "failed",
+    );
     const hidden = new Set(downloaded.slice(0, -downloadedCount));
     return {
       ...anime,

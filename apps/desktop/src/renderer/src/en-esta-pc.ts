@@ -1,34 +1,29 @@
 import { isSpecial, type Seguimiento } from "@rice-anime/shared";
 import type {
-  DescargaExitosa,
-  DescargaFallida,
+  Cancelada,
   DescargasState,
-  EpisodioDescarga,
-  Terminadas,
+  Exitosa,
+  Fallida,
+  Terminada,
 } from "../../shared/descargas.ts";
 import { descargasFailure } from "./messages.ts";
 
 /** Qué hay de un Episodio en esta PC. */
-export type EnEstaPcState =
-  "downloading" | "queued" | "downloaded" | "missing" | "changed" | "failed" | "cancelled";
+export type EnEstaPc = { number: number } & (
+  | { state: "downloading" | "queued" | "missing" | "changed" | "cancelled" }
+  /** Con `last`, su archivo está bien y lo que no se pudo fue volver a descargarlo. */
+  | { state: "downloaded"; exitosa: Exitosa; last: Fallida | Cancelada | null }
+  | { state: "failed"; last: Fallida }
+);
+export type EnEstaPcState = EnEstaPc["state"];
 
-export interface EnEstaPc {
-  number: number;
-  state: EnEstaPcState;
-  /** La exitosa, si ya bajó. */
-  descarga?: DescargaExitosa;
-  /** La fallida, si falló. Con el archivo en su sitio, es que falló volver a descargarlo. */
-  fallida?: DescargaFallida;
-}
-
-export type Fuentes = Pick<DescargasState, "current" | "cola"> & Terminadas;
+export type Fuentes = Pick<DescargasState, "current" | "cola" | "terminadas">;
 
 /**
  * Todo lo que hay de un Anime en esta PC, por número: manda lo que está por bajar; después, el archivo
  * que sigue bien, y si no, lo último que pasó.
  */
-export function enEstaPc(slug: string, fuentes: Fuentes): Map<number, EnEstaPc> {
-  const { current, cola, exitosas, fallidas, canceladas } = fuentes;
+export function enEstaPc(slug: string, { current, cola, terminadas }: Fuentes) {
   const found = new Map<number, EnEstaPc>();
   const add = (one: EnEstaPc) => {
     if (!found.has(one.number)) found.set(one.number, one);
@@ -38,50 +33,47 @@ export function enEstaPc(slug: string, fuentes: Fuentes): Map<number, EnEstaPc> 
     if (anime.slug !== slug) continue;
     for (const number of anime.episodios) add({ number, state: "queued" });
   }
-  const isOf = (one: EpisodioDescarga) => one.slug === slug;
-  // Una puede venir dos veces, y manda la primera.
-  const ofAnime = [...Map.groupBy(exitosas.filter(isOf), ({ number }) => number).values()].flatMap(
-    (same) => same.toSorted(byLatest).slice(0, 1),
-  );
-  const failed = fallidas.filter(isOf).toSorted(byLatest);
-  for (const descarga of ofAnime.filter(({ problem }) => problem === null)) {
-    const { number, finishedAt } = descarga;
-    const fallida = failed.find((one) => one.number === number && one.finishedAt > finishedAt);
-    add({ number, state: "downloaded", descarga, ...(fallida && { fallida }) });
-  }
-  const lasts: (EnEstaPc & { finishedAt: string })[] = [
-    ...ofAnime.map((descarga) => ({
-      ...{ number: descarga.number, finishedAt: descarga.finishedAt, descarga },
-      state: descarga.problem ?? ("downloaded" as const),
-    })),
-    ...failed.map((fallida) => ({
-      ...{ number: fallida.number, finishedAt: fallida.finishedAt, fallida },
-      state: "failed" as const,
-    })),
-    ...canceladas
-      .filter(isOf)
-      .map(({ number, finishedAt }) => ({ number, finishedAt, state: "cancelled" as const })),
-  ];
-  for (const { finishedAt: _, ...one } of lasts.toSorted(byLatest)) add(one);
+  for (const one of terminadas) if (one.slug === slug) add(terminadaEnEstaPc(one));
   return found;
 }
 
-/**
- * Las que se vuelven a intentar solas: las de un Anime que ya no sigue no, salvo las que pidió sin
- * seguirlo. `seguimientos` es `null` si no se saben.
- */
-export function fallidasAtendidas(
-  fallidas: DescargaFallida[],
-  seguimientos: Pick<Seguimiento, "slug">[] | null,
-) {
-  if (!seguimientos) return fallidas;
-  const followed = new Set(seguimientos.map(({ slug }) => slug));
-  return fallidas.filter((one) => one.startEpisodio === null || followed.has(one.slug));
+function terminadaEnEstaPc({ number, exitosa, last }: Terminada): EnEstaPc {
+  if (exitosa?.problem === null) return { number, state: "downloaded", exitosa, last };
+  if (last?.status === "failed") return { number, state: "failed", last };
+  return { number, state: last?.status ?? exitosa?.problem ?? "missing" };
 }
 
-/** De la más reciente a la más antigua. Son fechas ISO: por texto quedan en orden. */
-const byLatest = (a: { finishedAt: string }, b: { finishedAt: string }) =>
-  b.finishedAt.localeCompare(a.finishedAt);
+/**
+ * Sin las fallidas que ya no se vuelven a intentar solas: las de un Anime que ya no sigue, salvo las que
+ * pidió sin seguirlo. `seguimientos` es `null` si no se saben.
+ */
+export function fallidasAtendidas(
+  terminadas: Terminada[],
+  seguimientos: Pick<Seguimiento, "slug">[] | null,
+): Terminada[] {
+  if (!seguimientos) return terminadas;
+  const followed = new Set(seguimientos.map(({ slug }) => slug));
+  return terminadas.flatMap((one) => {
+    if (!isFallida(one) || one.startEpisodio === null || followed.has(one.slug)) return one;
+    // Su archivo, si lo hay, sigue en el disco.
+    return one.exitosa ? { ...one, last: null } : [];
+  });
+}
+
+export type TerminadaFallida = Terminada & { last: Fallida };
+export const isFallida = (one: Terminada): one is TerminadaFallida => one.last?.status === "failed";
+
+/** El último Episodio que bajó y sigue en su sitio. */
+export function lastDownloaded(terminadas: Terminada[]): Terminada | undefined {
+  const at = ({ exitosa }: Terminada) => exitosa?.finishedAt ?? "";
+  // Son fechas ISO: por texto quedan en orden.
+  return terminadas
+    .filter(({ exitosa }) => exitosa?.problem === null)
+    .toSorted((a, b) => at(b).localeCompare(at(a)))[0];
+}
+
+/** Lo que se cuenta y se elige solo mira en qué está cada uno. */
+type InState = Pick<EnEstaPc, "number" | "state">;
 
 /** Cómo se cuentan, en singular y en plural, y en qué orden. */
 const counted: Partial<Record<EnEstaPcState, [one: string, many: string]>> = {
@@ -96,11 +88,11 @@ const counted: Partial<Record<EnEstaPcState, [one: string, many: string]>> = {
 export const countText = (state: EnEstaPcState, count: number) =>
   `${count} ${counted[state]?.[count === 1 ? 0 : 1]}`;
 
-const countOf = (all: EnEstaPc[], wanted: EnEstaPcState) =>
+const countOf = (all: InState[], wanted: EnEstaPcState) =>
   all.filter(({ state }) => state === wanted).length;
 
 /** Lo que no está simplemente descargado: "1 bajando, 2 fallaron". Vacío si no hay nada así. */
-export const attentionText = (all: EnEstaPc[]) =>
+export const attentionText = (all: InState[]) =>
   (Object.keys(counted) as EnEstaPcState[])
     .map((state) => [state, countOf(all, state)] as const)
     .filter(([, count]) => count > 0)
@@ -108,7 +100,7 @@ export const attentionText = (all: EnEstaPc[]) =>
     .join(", ");
 
 /** Lo principal, para el Detalle: "3 descargados, 3 en cola, 1 falló". */
-export function tallyText(all: EnEstaPc[]) {
+export function tallyText(all: InState[]) {
   const downloaded = countOf(all, "downloaded");
   const parts = [
     downloaded > 0 && `${downloaded} ${downloaded === 1 ? "descargado" : "descargados"}`,
@@ -121,7 +113,7 @@ export function tallyText(all: EnEstaPc[]) {
 }
 
 /** El que pide atención, para abrirse en él: el primero del primer estado que haya. */
-export function firstOf(all: EnEstaPc[], states: EnEstaPcState[]) {
+export function firstOf<One extends InState>(all: One[], states: EnEstaPcState[]) {
   for (const wanted of states) {
     const found = all.find(({ state }) => state === wanted);
     if (found) return found;

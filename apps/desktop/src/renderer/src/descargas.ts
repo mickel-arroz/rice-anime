@@ -4,8 +4,7 @@ import {
   type DescargaEnCurso,
   type EpisodioRef,
   noDescargas,
-  noTerminadas,
-  type Terminadas,
+  type Terminada,
 } from "../../shared/descargas.ts";
 import { type EnCursoContext, enCursoInfo } from "./descarga-en-curso.ts";
 import { useMainState } from "./useMainState.ts";
@@ -45,9 +44,9 @@ export type Descargas = ReturnType<typeof useDescargas>;
 
 /** Todo lo que terminó de un Anime en esta PC, o `null` mientras se comprueba. */
 export function useAnimeDescargas(slug: string, title: string, version: number) {
-  const [terminadas, setTerminadas] = useState<Terminadas | null>(null);
+  const [terminadas, setTerminadas] = useState<Terminada[] | null>(null);
   const load = useEffectEvent(() =>
-    window.riceAnime.getAnimeDescargas(slug, title).catch(() => noTerminadas),
+    window.riceAnime.getAnimeDescargas(slug, title).catch(() => []),
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: se vuelve a leer con cada versión.
   useEffect(() => {

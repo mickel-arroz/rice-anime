@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { DescargaExitosa } from "../../../shared/descargas.ts";
+import type { Exitosa } from "../../../shared/descargas.ts";
 import { momentText } from "../dates.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
@@ -46,12 +46,13 @@ interface EnEstaPcInspectionProps {
 /** Lo que hay de un Episodio en esta PC, con las mismas palabras en Descargas y en el Detalle. */
 export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
   const { slug, episodio, context, isReadOnly = false, onAct } = props;
-  const { number, state, descarga, fallida } = episodio;
-  const fallo = fallida && falloInfo(fallida, context.system);
+  const { number, state } = episodio;
+  const { system } = context;
   const enCurso = state === "downloading" ? context.enCurso : null;
-  const warning = enCurso?.warning ?? (state === "failed" ? fallo?.title : undefined);
+  const warning =
+    enCurso?.warning ?? (state === "failed" ? falloInfo(episodio.last, system).title : undefined);
   const text = () => {
-    switch (state) {
+    switch (episodio.state) {
       case "downloading":
         return null;
       case "queued":
@@ -63,14 +64,17 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
       case "changed":
         return "Ya no pesa lo mismo que cuando lo bajamos.";
       case "failed":
-        return fallo?.text;
-      case "downloaded":
+        return falloInfo(episodio.last, system).text;
+      case "downloaded": {
+        const { exitosa, last } = episodio;
         return (
           <>
-            {descarga && <Downloaded descarga={descarga} />}
-            {fallo && ` Volver a descargarlo falló. ${fallo.title}.`}
+            <Downloaded exitosa={exitosa} />
+            {last?.status === "failed" &&
+              ` Volver a descargarlo falló. ${falloInfo(last, system).title}.`}
           </>
         );
+      }
     }
   };
   const isProblem = state === "missing" || state === "changed";
@@ -86,11 +90,11 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
   );
 }
 
-function Downloaded({ descarga }: { descarga: DescargaExitosa }) {
+function Downloaded({ exitosa }: { exitosa: Exitosa }) {
   const now = useNow();
-  const moment = momentText(new Date(descarga.finishedAt), now);
-  const text = descarga.alreadyOnDisk
+  const moment = momentText(new Date(exitosa.finishedAt), now);
+  const text = exitosa.alreadyOnDisk
     ? "Ya estaba en el disco"
     : `Bajó ${moment.charAt(0).toLowerCase()}${moment.slice(1)}`;
-  return `${text}.${descarga.path ? ` ${descarga.path}` : ""}`;
+  return `${text}.${exitosa.path ? ` ${exitosa.path}` : ""}`;
 }
