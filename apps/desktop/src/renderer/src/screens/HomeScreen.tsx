@@ -6,7 +6,8 @@ import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AjustesPanel } from "../components/AjustesPanel.tsx";
 import { AnimePanel } from "../components/AnimePanel.tsx";
 import { Button } from "../components/Button.tsx";
-import { DescargasOffDock } from "../components/DescargasDock.tsx";
+import { DescargasDock, DescargasOffDock } from "../components/DescargasDock.tsx";
+import { DescargasView } from "../components/DescargasView.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
@@ -16,6 +17,7 @@ import { SeguimientoList, SeguimientoListLoading } from "../components/Seguimien
 import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
 import { UltimosAgregados } from "../components/UltimosAgregados.tsx";
 import { momentText } from "../dates.ts";
+import { useDescargas } from "../descargas.ts";
 import { useAnimeSearch, useJkanimeState } from "../jkanime.ts";
 import { closedChangeFailures } from "../messages.ts";
 import { useRevision } from "../revision.ts";
@@ -47,15 +49,71 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const { search, start, close } = useAnimeSearch();
   const jkanime = useJkanimeState();
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
+  const [isDescargasOpen, setDescargasOpen] = useState(false);
   const [isAjustesOpen, setAjustesOpen] = useState(false);
   const openAjustes = () => setAjustesOpen(true);
   const isDownloading = dispositivo.downloadsSince !== null;
+  const descargas = useDescargas();
   const seguimientos = useSeguimientos();
   const ultimosAgregados = useUltimosAgregados();
 
+  const closeSearch = () => {
+    setText("");
+    close();
+  };
+  const openDescargas = () => {
+    closeSearch();
+    setDescargasOpen(true);
+    window.scrollTo(0, 0);
+  };
+  /** Dentro de Descargas no sale: repetiría lo mismo. */
+  const dock = () => {
+    if (isDescargasOpen) return null;
+    if (!isDownloading) return <DescargasOffDock onOpenAjustes={openAjustes} />;
+    return <DescargasDock {...descargas} offline={offline} onOpen={openDescargas} />;
+  };
+  const column = () => {
+    if (search) {
+      return (
+        <SearchResults
+          search={search}
+          needsVerification={jkanime.needsVerification}
+          isFollowed={(slug) => seguimientos.find(slug) !== undefined}
+          onRetry={() => start(search.text)}
+          onOpen={setOpened}
+          onClose={closeSearch}
+        />
+      );
+    }
+    if (isDescargasOpen) {
+      return (
+        <DescargasView
+          {...descargas}
+          isDownloading={isDownloading}
+          offline={offline}
+          hasSeguimientos={seguimientos.seguimientos?.length !== 0}
+          onOpenAnime={setOpened}
+          onOpenAjustes={openAjustes}
+          onClose={() => setDescargasOpen(false)}
+        />
+      );
+    }
+    return <MisSeguimientos seguimientos={seguimientos} offline={offline} onOpen={setOpened} />;
+  };
+
   return (
     <DeskLayout
-      search={<SearchForm text={text} onChange={setText} onSearch={start} />}
+      search={
+        <SearchForm
+          text={text}
+          onChange={setText}
+          onSearch={(text) => {
+            // Al cerrar los resultados se vuelve a "Estoy viendo", como dice su botón.
+            setDescargasOpen(false);
+            start(text);
+          }}
+        />
+      }
       connection={
         <span className={styles.connection}>
           <span className={offline ? styles.offline : styles.connected} aria-hidden="true" />
@@ -67,7 +125,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       }
       strip={<HomeStrip offline={offline} jkanime={jkanime} />}
       aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
-      dock={!isDownloading && <DescargasOffDock onOpenAjustes={openAjustes} />}
+      dock={dock()}
     >
       {seguimientos.failures
         // El del detalle abierto se dice en él.
@@ -85,21 +143,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
             {closedChangeFailures[kind](title)}
           </Notice>
         ))}
-      {search ? (
-        <SearchResults
-          search={search}
-          needsVerification={jkanime.needsVerification}
-          isFollowed={(slug) => seguimientos.find(slug) !== undefined}
-          onRetry={() => start(search.text)}
-          onOpen={setOpened}
-          onClose={() => {
-            setText("");
-            close();
-          }}
-        />
-      ) : (
-        <MisSeguimientos seguimientos={seguimientos} offline={offline} onOpen={setOpened} />
-      )}
+      {column()}
       {opened && (
         <AnimePanel
           key={opened.slug}

@@ -83,6 +83,9 @@ export const closedChangeFailures = {
 /** Lo dicen el pie de Descargas y el Detalle de Anime. */
 export const downloadsOff = "Esta PC no descarga episodios";
 
+/** Por qué no se sabe qué le toca a esta PC. */
+export const descargasFailure = "No pudimos comprobar qué le toca a esta PC.";
+
 /** Lo que se dice cuando no se pudo activar, o desactivar, la descarga. */
 export const downloadsFailures = {
   on: "La API no respondió y esta PC sigue sin descargar. Inténtalo de nuevo.",

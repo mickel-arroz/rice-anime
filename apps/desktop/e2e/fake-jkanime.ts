@@ -27,8 +27,11 @@ export function fakeJkanime() {
     held: Promise.resolve(),
     /** La verificación caduca con la página del Anime ya abierta: la piden todas las demás. */
     expiresOnAnime: false,
+    /** Todo lo que se le pidió. */
+    requests: [] as string[],
     listener: (async (request, response) => {
       const url = request.url ?? "/";
+      site.requests.push(url);
       response.setHeader("content-type", "text/html; charset=utf-8");
       if (url === "/resuelta") {
         response.setHeader("set-cookie", "cf_clearance=prueba; Path=/; Max-Age=3600; HttpOnly");

@@ -29,3 +29,10 @@ export function momentText(date: Date, now: Date) {
   if (now.getTime() - date.getTime() < 60_000) return "Ahora";
   return `${dayText(date, now)}, ${timeFormat.format(date)}`;
 }
+
+/** Cuánto hace de un momento, a mitad de una frase: "ahora", "hace 4 min" o "hace 2 h". */
+export function agoText(date: Date, now: Date) {
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
+  if (minutes < 1) return "ahora";
+  return minutes < 60 ? `hace ${minutes} min` : `hace ${Math.floor(minutes / 60)} h`;
+}

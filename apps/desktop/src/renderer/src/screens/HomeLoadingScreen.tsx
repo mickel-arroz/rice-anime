@@ -1,3 +1,4 @@
+import { DescargasDockLoading } from "../components/DescargasDock.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { SeguimientoListLoading } from "../components/SeguimientoList.tsx";
@@ -13,6 +14,7 @@ export function HomeLoadingScreen() {
       connection={<Skeleton width={90} height={14} />}
       account={<Skeleton width={44} height={44} borderRadius="50%" />}
       aside={<UltimosAgregadosLoading />}
+      dock={<DescargasDockLoading />}
     >
       <p role="status" className="visually-hidden">
         Cargando tu cuenta

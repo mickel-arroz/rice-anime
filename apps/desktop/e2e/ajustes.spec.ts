@@ -1,7 +1,6 @@
-import { mkdirSync } from "node:fs";
 import { join, parse } from "node:path";
-import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import { card, panel, test } from "./anime-fixtures.ts";
+import { expect, type Page } from "@playwright/test";
+import { card, newFolder, panel, pickFolder, test } from "./anime-fixtures.ts";
 import { focusLater, openAccountMenu } from "./fixtures.ts";
 
 const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
@@ -10,22 +9,6 @@ const downloads = (window: Page) =>
 const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
 const button = (window: Page, name: string) =>
   ajustes(window).getByRole("button", { name, exact: true });
-
-/** Lo que el Usuario elige en el selector del sistema. Sin carpeta, lo cancela. */
-const pickFolder = (app: ElectronApplication, folder: string | null) =>
-  app.evaluate(({ dialog }, folder) => {
-    dialog.showOpenDialog = async () => ({
-      canceled: folder === null,
-      filePaths: folder === null ? [] : [folder],
-    });
-  }, folder);
-
-/** Una carpeta nueva y vacía, solo de este test. */
-function newFolder(name: string) {
-  const folder = test.info().outputPath(name);
-  mkdirSync(folder);
-  return folder;
-}
 
 const isWindows = process.platform === "win32";
 const systemName = { win32: "Windows", darwin: "macOS" }[process.platform as string] ?? "Linux";
@@ -56,7 +39,7 @@ test("al activar la descarga pide la carpeta, y todo sigue igual al reabrir la a
   await expect(ajustes(window)).toContainText(/desde que lo activaste, hoy a las \d\d:\d\d\./);
   await expect(ajustes(window)).toContainText(/\d (MB|GB|TB) libres/);
   await button(window, "Cerrar").click();
-  await expect(dock(window)).toHaveCount(0);
+  await expect(dock(window)).toContainText("Al día");
 
   const reopened = await reopen();
   await openAccountMenu(reopened);

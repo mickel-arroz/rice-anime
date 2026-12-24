@@ -23,6 +23,27 @@
   font-size: 14px;
 }
 
+.dock strong,
+.dock .stage {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock .stage {
+  display: block;
+}
+
+.dock > .cell {
+  flex: none;
+  width: 48px;
+  min-height: 48px;
+}
+
+.dock > .count {
+  color: var(--ink-secondary);
+}
+
 /* Una casilla sin nada. */
 .empty {
   flex: none;

@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { answerImages, fakeJkanime, results, search } from "./fake-jkanime.ts";
@@ -98,4 +99,33 @@ export async function skipToNextCheck(app: ElectronApplication) {
   });
   return () =>
     app.evaluate(() => (globalThis as unknown as { restoreClock(): void }).restoreClock());
+}
+
+/** Lo que el Usuario elige en el selector del sistema. Sin carpeta, lo cancela. */
+export const pickFolder = (app: ElectronApplication, folder: string | null) =>
+  app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: folder === null,
+      filePaths: folder === null ? [] : [folder],
+    });
+  }, folder);
+
+/** Una carpeta nueva y vacía, solo de este test. */
+export function newFolder(name: string) {
+  const folder = base.info().outputPath(name);
+  mkdirSync(folder);
+  return folder;
+}
+
+/** Activa "Esta PC descarga episodios" en una carpeta nueva, y devuelve su ruta. */
+export async function activateDownloads(app: ElectronApplication, window: Page) {
+  const folder = newFolder("Anime");
+  await pickFolder(app, folder);
+  await window.getByRole("button", { name: "Activar", exact: true }).click();
+  const ajustes = window.getByRole("dialog", { name: "Ajustes" });
+  const downloads = ajustes.getByRole("switch", { name: "Esta PC descarga episodios" });
+  await downloads.click();
+  await expect(downloads).toBeChecked();
+  await ajustes.getByRole("button", { name: "Cerrar" }).click();
+  return folder;
 }

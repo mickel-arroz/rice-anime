@@ -1,0 +1,58 @@
+.cell {
+  /* La barra del Episodio de inicio. */
+  --bar: var(--ink);
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-cell);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* En cola: solo el borde y el número. */
+.queued {
+  border-color: var(--episodio-queued);
+  color: var(--episodio-queued);
+}
+
+.start {
+  box-shadow: inset 4px 0 0 var(--bar);
+  font-weight: 700;
+}
+
+button.cell:hover {
+  border-color: var(--ink);
+}
+
+button.cell[aria-pressed="true"],
+button.cell:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.legend,
+.legend > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend {
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  font-size: 12px;
+}
+
+.legend .swatch {
+  width: 16px;
+  min-height: 16px;
+  border-radius: 3px;
+}
