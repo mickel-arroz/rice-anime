@@ -11,12 +11,14 @@ export interface AnimeEncontrado {
  * Lo que se pudo leer en vivo de jkanime.
  * - `unresponsive`: no respondió, o respondió con un error; más tarde puede funcionar.
  * - `changed`: la app no entiende la página; hace falta actualizarla.
+ * - `verification`: nadie pasó la Verificación anti-bots a tiempo. Solo si la lectura tenía un límite.
  * - `cancelled`: quien la pidió ya no la necesita.
  */
 export type JkanimeReading<T> =
   | { status: "read"; value: T }
   | { status: "unresponsive" }
   | { status: "changed" }
+  | { status: "verification" }
   | { status: "cancelled" };
 
 /** Lo que le falta a cualquier lectura de jkanime. */
@@ -55,5 +57,5 @@ export interface AnimeDetail {
   /** Lo que se sabe de un Anime sin una lista completa mientras se leen sus Episodios. */
   progress: AnimeProgress | null;
   /** `missing`: jkanime no tiene ese Anime. Los demás fallos son los de `JkanimeReading`. */
-  reading: "pending" | "read" | "missing" | "unresponsive" | "changed";
+  reading: "pending" | "read" | "missing" | "unresponsive" | "changed" | "verification";
 }

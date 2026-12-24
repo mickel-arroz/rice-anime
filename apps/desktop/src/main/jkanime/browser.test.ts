@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 import type { JkanimeState } from "../../shared/jkanime.ts";
-import { createJkanimeBrowser, type OpenPage, type VerificationWindowEvents } from "./browser.ts";
+import {
+  createJkanimeBrowser,
+  type OpenPage,
+  type ReadOptions,
+  type VerificationWindowEvents,
+} from "./browser.ts";
 import { type Page, PageChangedError } from "./reader.ts";
 import { verificationPage } from "./testing.ts";
 
@@ -50,8 +55,8 @@ function setUp({ focused = true } = {}) {
     world.respond = () => ok("Karin");
     world.windows.at(-1)?.events.onPage(page);
   };
-  const read = (signal = new AbortController().signal, onWaiting?: (waiting: boolean) => void) =>
-    browser.read(url, readTitle, { signal, ...(onWaiting && { onWaiting }) });
+  const read = (signal = new AbortController().signal, options?: Omit<ReadOptions, "signal">) =>
+    browser.read(url, readTitle, { signal, ...options });
   return { world, browser, read, solve };
 }
 
@@ -155,20 +160,38 @@ test("si el Usuario cierra la ventana, la lectura sigue pendiente y se puede vol
   expect(await reading).toEqual({ status: "read", value: "Karin" });
 });
 
-test("cada lectura sabe cuándo empieza y cuándo termina su espera de la verificación", async () => {
-  const { world, read, solve } = setUp();
-  const waits: boolean[] = [];
-  expect(await read(undefined, (waiting) => waits.push(waiting))).toMatchObject({ status: "read" });
-  expect(waits).toEqual([]);
+test("una lectura con límite termina si nadie pasa la verificación, que sigue haciendo falta", async () => {
+  const { world, browser, read, solve } = setUp();
   world.respond = () => verificationPage;
 
-  const reading = read(undefined, (waiting) => waits.push(waiting));
-  await settle();
-  expect(waits).toEqual([true]);
-  solve();
-  await reading;
+  expect(await read(undefined, { verificationMs: 20 })).toEqual({ status: "verification" });
+  expect(browser.getState().needsVerification).toBe(true);
+  expect(world.windows).toMatchObject([{ open: true }]);
 
-  expect(waits).toEqual([true, false]);
+  solve();
+  expect(browser.getState().needsVerification).toBe(false);
+});
+
+test("el límite cuenta solo la espera de la verificación, no lo que tarda la página", async () => {
+  const { browser } = setUp();
+  const slow = () => new Promise((resolve) => setTimeout(() => resolve("lenta"), 30));
+
+  expect(
+    await browser.read(url, slow, { signal: new AbortController().signal, verificationMs: 1 }),
+  ).toEqual({ status: "read", value: "lenta" });
+});
+
+test("un sondeo anota que hace falta la verificación, sin esperarla ni pedírsela al Usuario", async () => {
+  for (const focused of [true, false]) {
+    const { world, browser, read } = setUp({ focused });
+    world.respond = () => verificationPage;
+
+    expect(await read(undefined, { verificationMs: 0 })).toEqual({ status: "verification" });
+
+    expect(browser.getState().needsVerification).toBe(true);
+    expect(world.windows).toHaveLength(0);
+    expect(world.notifications).toHaveLength(0);
+  }
 });
 
 test("una lectura que se cansa de esperar no quita la verificación: resolverla después cuenta", async () => {

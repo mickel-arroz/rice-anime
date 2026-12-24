@@ -13,8 +13,11 @@ export interface OpenPage extends Page {
 export interface ReadOptions {
   /** Para dejar de leer, o de esperar la verificación. */
   signal: AbortSignal;
-  /** La lectura empieza, o deja, de esperar a que el Usuario pase la Verificación anti-bots. */
-  onWaiting?: (waiting: boolean) => void;
+  /**
+   * Cuánto espera, como mucho, a que el Usuario pase la Verificación anti-bots; sin él, no hay
+   * límite. Con 0 es un sondeo: anota que hace falta, sin pedírsela al Usuario.
+   */
+  verificationMs?: number;
   /** Con la app en segundo plano, notifica también una verificación que ya hacía falta. */
   notifyAgain?: boolean;
 }
@@ -44,7 +47,7 @@ export function createJkanimeBrowser({
 
   /** Lee la página una vez. */
   const readOnce = <T>(url: string, parse: Parse<T>, signal: AbortSignal) =>
-    withPage(url, signal, async (page): Promise<Attempt<T>> => {
+    withPage(url, signal, async (page): Promise<JkanimeReading<T>> => {
       const blocked = blockOf(page);
       if (blocked) return { status: blocked };
       verification.finish();
@@ -71,25 +74,23 @@ export function createJkanimeBrowser({
   async function readVerified<T>(
     url: string,
     parse: Parse<T>,
-    { signal, onWaiting = () => {}, notifyAgain = false }: ReadOptions,
-  ) {
+    { signal, verificationMs, notifyAgain = false }: ReadOptions,
+  ): Promise<JkanimeReading<T>> {
     for (let attempt = 0; ; attempt++) {
       const reading = await untilAborted(readOnce(url, parse, signal), signal);
       if (reading.status !== "verification") return reading;
-      onWaiting(true);
       // Si la vuelve a pedir recién resuelta, abrir otra ventana sería un bucle.
-      const isFirst = attempt === 0;
-      const solved = verification.wait({ prompt: isFirst, notifyAgain: isFirst && notifyAgain });
-      await untilAborted(solved, signal);
-      onWaiting(false);
+      const prompt = attempt === 0 && verificationMs !== 0;
+      const solved = verification.wait({ prompt, notifyAgain: prompt && notifyAgain });
+      if (!(await isSolvedWithin(solved, verificationMs, signal))) return reading;
     }
   }
 
   return {
     /**
      * Lee una página con una función del lector, que falla si no la entiende y puede pedir más
-     * datos antes de que se cierre. Mientras falte la verificación no termina, y al pasarla empieza
-     * de nuevo.
+     * datos antes de que se cierre. Mientras falte la verificación no termina, salvo que tenga un
+     * límite, y al pasarla empieza de nuevo.
      */
     async read<T>(url: string, parse: Parse<T>, options: ReadOptions): Promise<JkanimeReading<T>> {
       const { signal } = options;
@@ -108,8 +109,6 @@ export function createJkanimeBrowser({
 
 type Parse<T> = (page: OpenPage) => T | Promise<T>;
 type Block = "verification" | "unresponsive";
-/** El resultado de un intento, que puede encontrarse con la verificación. */
-type Attempt<T> = JkanimeReading<T> | { status: "verification" };
 
 /** Por qué jkanime no entregó lo que se le pidió, o `null` si lo entregó. */
 function blockOf(page: Page): Block | null {
@@ -119,6 +118,17 @@ function blockOf(page: Page): Block | null {
 
 /** Errores pasajeros o bloqueos; 419 es una sesión caducada. Un 404 no lo es: lo interpreta el lector. */
 const isServerError = (status: number) => status >= 500 || [403, 408, 419, 429].includes(status);
+
+/** Espera a que se pase la verificación, hasta ese límite si lo hay. */
+async function isSolvedWithin(solved: Promise<void>, ms: number | undefined, signal: AbortSignal) {
+  const tired = Promise.withResolvers<boolean>();
+  const timer = ms === undefined ? undefined : setTimeout(() => tired.resolve(false), ms);
+  try {
+    return await untilAborted(Promise.race([solved.then(() => true), tired.promise]), signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Espera una promesa, pero solo mientras no se cancele. */
 async function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {

@@ -137,7 +137,7 @@ function Header({ title, imageUrl, description }: Omit<AnimeVisto, "episodios" |
 }
 
 /** Lo guardado está a la vista, pero no se pudo comprobar en jkanime. */
-function SavedNotice({ problem }: { problem: AnimeDetail["reading"] | "verification" }) {
+function SavedNotice({ problem }: { problem: AnimeDetail["reading"] }) {
   if (problem === "pending" || problem === "read") return null;
   if (problem === "missing") {
     return <Notice>Ves los Episodios guardados. jkanime ya no tiene este Anime.</Notice>;

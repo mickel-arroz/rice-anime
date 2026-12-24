@@ -195,8 +195,8 @@ export function createRevision(options: RevisionOptions) {
   async function review(animes: RevisionAnime[], status: RevisionStatus, signal: AbortSignal) {
     // El Usuario ya sabe que falta la verificación: solo se prueba si jkanime la sigue pidiendo,
     // sin retener el candado, que otro Dispositivo puede aprovechar.
-    let isProbe = state?.cancelledBy === "verification" && needsVerification();
-    const visit = createVisits(signal, () => isProbe);
+    const isProbe = state?.cancelledBy === "verification" && needsVerification();
+    const visit = createVisits(signal);
     const pending = animes.filter(({ alreadyRevised }) => !alreadyRevised);
     let read = animes.length - pending.length;
     const progress = (): RevisionRunning => ({ by: "here", read, total: animes.length });
@@ -204,8 +204,9 @@ export function createRevision(options: RevisionOptions) {
     if (signal.aborted) throw new RevisionStopped("stopped");
     showOthers(status, progress());
     // Lo primero: si la Revisión se cancela después, la lista ya quedó al día.
-    const ultimos = await visit((options) => ultimosReader.read(options));
-    isProbe = false;
+    const ultimos = await visit((options) =>
+      ultimosReader.read(isProbe ? { ...options, verificationMs: 0 } : options),
+    );
     await api.saveUltimosAgregados(ultimos);
     onUltimosSaved();
     for (const { slug, listed } of pending) {
@@ -283,34 +284,19 @@ export function createRevision(options: RevisionOptions) {
 }
 
 /**
- * Visita jkanime una página tras otra, con pausas. Falla si una no se pudo leer. Al Usuario se le
- * notifica la primera vez que haga falta la verificación; un sondeo ni insiste ni la espera.
+ * Visita jkanime una página tras otra, con pausas. Falla si una no se pudo leer. Si hace falta la
+ * verificación notifica al Usuario, aunque ya hiciera falta, y lo espera hasta el límite.
  */
-function createVisits(signal: AbortSignal, isProbe: () => boolean): Visit {
+function createVisits(signal: AbortSignal): Visit {
   let isFirst = true;
-  let hasWaited = false;
   return async (read) => {
     if (!isFirst) await sleep(pauseMs, signal);
     isFirst = false;
     if (signal.aborted) throw new RevisionStopped("stopped");
 
-    const tired = new AbortController();
-    let timer: NodeJS.Timeout | undefined;
-    const onWaiting = (waiting: boolean) => {
-      clearTimeout(timer);
-      if (!waiting) return;
-      hasWaited = true;
-      timer = setTimeout(() => tired.abort(), isProbe() ? 0 : verificationMs);
-    };
-    const reading = await read({
-      signal: AbortSignal.any([signal, tired.signal]),
-      onWaiting,
-      notifyAgain: !hasWaited && !isProbe(),
-    });
-    clearTimeout(timer);
+    const reading = await read({ signal, verificationMs, notifyAgain: true });
     if (reading.status === "read") return reading.value;
-    if (reading.status !== "cancelled") throw new RevisionStopped(reading.status);
-    throw new RevisionStopped(signal.aborted ? "stopped" : "verification");
+    throw new RevisionStopped(reading.status === "cancelled" ? "stopped" : reading.status);
   };
 }
 
