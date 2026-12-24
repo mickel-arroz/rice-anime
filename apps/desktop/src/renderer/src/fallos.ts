@@ -1,5 +1,7 @@
 import { falloTitle } from "../../shared/avisos-descargas.ts";
 import type { Fallida } from "../../shared/descargas.ts";
+import type { RevisionState } from "../../shared/revision.ts";
+import { durationText } from "./dates.ts";
 import { savedPercent } from "./descarga-en-curso.ts";
 
 export interface FalloInfo {
@@ -55,4 +57,25 @@ export function falloInfo(
     case "unknown":
       return retry("No sabemos por qué.");
   }
+}
+
+/**
+ * Cuándo se intentan otra vez unas fallidas. Lo que estorba un archivo ajeno no se promete: si se pidió
+ * a mano, no vuelve solo.
+ */
+export function nextTryText(
+  fallidas: { last: Fallida }[],
+  revision: Pick<RevisionState, "nextAt"> | null,
+  now: Date,
+) {
+  const isBlocked = ({ last }: { last: Fallida }) => last.fallo.reason === "foreign-file";
+  if (fallidas.every(isBlocked)) {
+    return "Se intentan otra vez cuando muevas el archivo y pulses su botón.";
+  }
+  const left = revision?.nextAt ? Date.parse(revision.nextAt) - now.getTime() : 0;
+  const when = !revision ? "" : left > 0 ? `, en ${durationText(left)}` : ", que ya toca";
+  const except = fallidas.some(isBlocked)
+    ? ", salvo las de un archivo que no creó la app: esas esperan a que lo muevas"
+    : "";
+  return `Se intentan otra vez después de la próxima Revisión${when}${except}.`;
 }

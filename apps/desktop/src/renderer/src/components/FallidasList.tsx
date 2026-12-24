@@ -1,6 +1,5 @@
-import { durationText } from "../dates.ts";
 import type { TerminadaFallida } from "../en-esta-pc.ts";
-import { falloInfo } from "../fallos.ts";
+import { falloInfo, nextTryText } from "../fallos.ts";
 import { useRevision } from "../revision.ts";
 import { useNow } from "../useNow.ts";
 import { Casilla } from "./Casilla.tsx";
@@ -14,10 +13,12 @@ interface FallidasListProps {
 
 /** Las Descargas fallidas, con su motivo a la vista: es lo que puede pedir algo al Usuario. */
 export function FallidasList({ fallidas, context }: FallidasListProps) {
+  const revision = useRevision();
+  const now = useNow();
   return (
     <section className={styles.section} aria-labelledby="fallidas">
       <h2 id="fallidas">Fallidas</h2>
-      <p>{useNextTry()}</p>
+      <p>{nextTryText(fallidas, revision, now)}</p>
       <ul>
         {fallidas.map((fallida) => {
           const { slug, title, number, startEpisodio, last } = fallida;
@@ -45,14 +46,4 @@ export function FallidasList({ fallidas, context }: FallidasListProps) {
       </ul>
     </section>
   );
-}
-
-/** Cuándo se intentan otra vez. */
-function useNextTry() {
-  const revision = useRevision();
-  const now = useNow();
-  const again = "Se intentan otra vez después de la próxima Revisión";
-  if (!revision) return `${again}.`;
-  const left = revision.nextAt ? Date.parse(revision.nextAt) - now.getTime() : 0;
-  return left > 0 ? `${again}, en ${durationText(left)}.` : `${again}, que ya toca.`;
 }

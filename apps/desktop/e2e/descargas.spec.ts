@@ -576,7 +576,9 @@ test("una fallida avisa y dice por qué; al arreglarlo, Reintentar la baja", asy
   ]);
   await button(window, "Ver Descargas").click();
   const fallidas = region(window, "Fallidas");
-  await expect(fallidas).toContainText("Se intentan otra vez después de la próxima Revisión");
+  await expect(fallidas).toContainText(
+    "Se intentan otra vez cuando muevas el archivo y pulses su botón.",
+  );
   await expect(fallidas).toContainText("Episodio 12, Descarga fallida");
   await expect(fallidas).toContainText(
     "Ya hay un archivo que no creó la app. Es 12.part y no lo vamos a sobrescribir.",

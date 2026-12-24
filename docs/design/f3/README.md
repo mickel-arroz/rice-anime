@@ -107,7 +107,10 @@ Cada aviso tiene un solo dueño:
 
 ### Descargas fallidas
 
-Debajo del título se dice una sola vez: "Se intentan otra vez después de la próxima Revisión, en 1 h 50 min". Captura: `18`.
+Debajo del título se dice una sola vez: "Se intentan otra vez después de la próxima Revisión, en 1 h 50 min". Captura: `18`. Un archivo ajeno espera a que el Usuario lo mueva, y no se promete que vuelva solo:
+
+- Si todas son de un archivo ajeno: "Se intentan otra vez cuando muevas el archivo y pulses su botón".
+- Si solo algunas: "Se intentan otra vez después de la próxima Revisión, en 1 h 50 min, salvo las de un archivo que no creó la app: esas esperan a que lo muevas".
 
 | Motivo | Texto | Botón |
 |---|---|---|

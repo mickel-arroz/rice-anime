@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { Fallo } from "../../shared/descargas.ts";
-import { falloInfo } from "./fallos.ts";
+import type { Fallida, Fallo } from "../../shared/descargas.ts";
+import { falloInfo, nextTryText } from "./fallos.ts";
 
 const infoOf = (fallo: Partial<Fallo> & Pick<Fallo, "reason">) =>
   falloInfo(
@@ -46,4 +46,27 @@ test("no ofrece reintentar lo que reintentar no arregla", () => {
     action: "change-folder",
   });
   expect(infoOf({ reason: "jkanime-changed" }).action).toBeNull();
+});
+
+test("no promete reintentar solo lo que espera a que el Usuario mueva un archivo", () => {
+  const now = new Date("2026-12-24T20:00:00.000Z");
+  const revision = { nextAt: "2026-12-24T21:50:00.000Z" };
+  const fallida = (reason: Fallo["reason"]): { last: Fallida } => ({
+    last: {
+      ...{ status: "failed", attempts: 4, finishedAt: "2026-12-24T19:00:00.000Z" },
+      fallo: { reason, servidores: null, path: null, saved: null },
+    },
+  });
+  const [network, foreign] = [fallida("network"), fallida("foreign-file")];
+  const again = "Se intentan otra vez después de la próxima Revisión";
+
+  expect(nextTryText([network], revision, now)).toBe(`${again}, en 1 h 50 min.`);
+  expect(nextTryText([network], { nextAt: null }, now)).toBe(`${again}, que ya toca.`);
+  expect(nextTryText([network], null, now)).toBe(`${again}.`);
+  expect(nextTryText([foreign], revision, now)).toBe(
+    "Se intentan otra vez cuando muevas el archivo y pulses su botón.",
+  );
+  expect(nextTryText([foreign, network], revision, now)).toBe(
+    `${again}, en 1 h 50 min, salvo las de un archivo que no creó la app: esas esperan a que lo muevas.`,
+  );
 });
