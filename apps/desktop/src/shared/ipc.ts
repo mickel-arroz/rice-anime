@@ -1,5 +1,5 @@
 import type { Dispositivo, LoginLinkError, Usuario } from "@rice-anime/shared";
-import type { AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
+import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
@@ -62,6 +62,12 @@ export interface DesktopRequests {
    */
   searchAnimes(text: string): Promise<JkanimeReading<AnimeEncontrado[]>>;
   cancelSearch(): Promise<void>;
+  /**
+   * Abre el detalle de un Anime: lo guardado y, después, lo que se lee en vivo de jkanime. Llega
+   * por `onAnimeDetailChange`. Abrir otro cancela la lectura del anterior.
+   */
+  openAnime(slug: string): Promise<void>;
+  closeAnime(): Promise<void>;
   /** Estado actual de la lectura de jkanime. Los cambios llegan por `onJkanimeStateChange`. */
   getJkanimeState(): Promise<JkanimeState>;
   /** Abre la ventana de la Verificación anti-bots, o la trae al frente. */
@@ -74,7 +80,10 @@ export interface DesktopApi extends DesktopRequests {
   onSessionChange(listener: (state: SessionState) => void): () => void;
   /** Avisa cada cambio de la lectura de jkanime. Devuelve la función para dejar de escuchar. */
   onJkanimeStateChange(listener: (state: JkanimeState) => void): () => void;
+  /** Avisa cada cambio del detalle abierto. Devuelve la función para dejar de escuchar. */
+  onAnimeDetailChange(listener: (detail: AnimeDetail) => void): () => void;
 }
 
 export const sessionChangedChannel = "session:changed";
 export const jkanimeChangedChannel = "jkanime:changed";
+export const animeDetailChangedChannel = "anime-detail:changed";

@@ -2,15 +2,19 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { app, BrowserWindow, safeStorage, shell } from "electron";
 import {
+  animeDetailChangedChannel,
   type DesktopRequests,
   jkanimeChangedChannel,
   sessionChangedChannel,
 } from "../shared/ipc.ts";
+import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
 import { canReceiveAppLinks, receiveAppLinks, registerAppProtocol } from "./app-links.ts";
+import { createCatalogo } from "./catalogo.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
 import { setDevDockIcon, windowIcon } from "./icon.ts";
 import { registerIpcHandlers } from "./ipc.ts";
+import { createAnimeReader } from "./jkanime/anime.ts";
 import { createJkanimeBrowser } from "./jkanime/browser.ts";
 import { notifyVerification } from "./jkanime/notification.ts";
 import { createAnimeSearch } from "./jkanime/search.ts";
@@ -115,6 +119,11 @@ async function openApp(): Promise<Session> {
     onStateChange: sendToWindow(jkanimeChangedChannel),
   });
   const animeSearch = createAnimeSearch({ browser: jkanime, siteUrl: jkanimeUrl });
+  const animeDetail = createAnimeDetail({
+    reader: createAnimeReader({ browser: jkanime, siteUrl: jkanimeUrl }),
+    catalogo: createCatalogo(session),
+    onChange: sendToWindow(animeDetailChangedChannel),
+  });
   if (devSessionToken) await session.start(devSessionToken);
 
   const handlers: DesktopRequests = {
@@ -133,6 +142,8 @@ async function openApp(): Promise<Session> {
     getTokenProtection: sessionFile.getProtection,
     searchAnimes: animeSearch.search,
     cancelSearch: async () => animeSearch.cancel(),
+    openAnime: animeDetail.open,
+    closeAnime: async () => animeDetail.close(),
     getJkanimeState: async () => jkanime.getState(),
     openVerification: async () => jkanime.openVerification(),
   };

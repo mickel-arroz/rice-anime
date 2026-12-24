@@ -1,5 +1,6 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
 import {
+  animeDetailChangedChannel,
   type DesktopApi,
   type DesktopRequests,
   jkanimeChangedChannel,
@@ -34,10 +35,13 @@ const api: DesktopApi = {
   getTokenProtection: request("getTokenProtection"),
   searchAnimes: request("searchAnimes"),
   cancelSearch: request("cancelSearch"),
+  openAnime: request("openAnime"),
+  closeAnime: request("closeAnime"),
   getJkanimeState: request("getJkanimeState"),
   openVerification: request("openVerification"),
   onSessionChange: subscribe(sessionChangedChannel),
   onJkanimeStateChange: subscribe(jkanimeChangedChannel),
+  onAnimeDetailChange: subscribe(animeDetailChangedChannel),
 };
 
 contextBridge.exposeInMainWorld("riceAnime", api);
