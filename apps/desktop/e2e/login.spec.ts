@@ -73,7 +73,9 @@ test("si no se puede registrar el Dispositivo tras el canje, reintentar entra si
       method: request.method ?? "GET",
       headers: headers as Record<string, string>,
       ...(body && { body }),
-    });
+    }).catch(() => null);
+    // Al terminar el test, la API se cierra antes que la app, que ya empezó una Revisión.
+    if (!answer) return response.destroy();
     response.writeHead(answer.status, { "content-type": "application/json" });
     response.end(await answer.text());
   });

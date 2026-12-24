@@ -245,6 +245,8 @@ test("al abrir revisa los Animes uno por uno, con pausas, y sube lo que falta de
     state?.running?.by === "here" ? [`${state.running.read} de ${state.running.total}`] : [],
   );
   expect(progress).toEqual(["0 de 3", "1 de 3", "2 de 3", "3 de 3"]);
+  // Al terminar se ve de una vez cuándo toca la siguiente.
+  expect(states.slice(4)).toEqual([revision.getState()]);
   expect(revision.getState()).toMatchObject({ running: null, missedVerification: false });
   expect(revision.getState()?.lastCompletedAt).not.toBeNull();
 });

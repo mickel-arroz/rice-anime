@@ -114,6 +114,8 @@ export function createRevision(options: RevisionOptions) {
       .catch((error: unknown) => {
         console.error("No se pudo comprobar la Revisión:", error);
         apiFailed = true;
+        // No se sabe cómo quedó en la API, pero aquí ya no se está revisando.
+        if (state?.running?.by === "here") setState({ ...state, running: null });
         return false;
       })
       .then((retry) => {
@@ -147,13 +149,11 @@ export function createRevision(options: RevisionOptions) {
       if (reason === "failed") console.error("La Revisión se interrumpió:", error);
       if (isLockLost(error)) {
         const latest = await api.getStatus();
-        if (usuario === runUsuario) show(latest, false);
+        if (usuario === runUsuario) showOthers(latest);
         return false;
       }
     }
     apiFailed = reason === "failed";
-    // Con la API caída no se sabrá cómo quedó, pero aquí ya no se está revisando.
-    if (state && usuario === runUsuario) setState({ ...state, running: null });
     const ended = await api.end(reason === "completed" ? "completed" : "cancelled");
     const missedVerification = reason === "verification";
     if (usuario === runUsuario) show(ended, missedVerification);
