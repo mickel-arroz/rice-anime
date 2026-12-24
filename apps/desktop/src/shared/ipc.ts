@@ -1,4 +1,5 @@
 import type { Dispositivo, LoginLinkError, Usuario } from "@rice-anime/shared";
+import type { AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
@@ -55,12 +56,25 @@ export interface DesktopRequests {
   /** Foto del Usuario con sesión, como URL `data:`; `null` si no tiene o no se pudo bajar. */
   getPhoto(): Promise<string | null>;
   getTokenProtection(): Promise<TokenProtection>;
+  /**
+   * Busca Animes en jkanime. Si falta la Verificación anti-bots no termina hasta que el Usuario la
+   * pase; mientras tanto lo dice `JkanimeState`. Una búsqueda nueva cancela la anterior.
+   */
+  searchAnimes(text: string): Promise<JkanimeReading<AnimeEncontrado[]>>;
+  cancelSearch(): Promise<void>;
+  /** Estado actual de la lectura de jkanime. Los cambios llegan por `onJkanimeStateChange`. */
+  getJkanimeState(): Promise<JkanimeState>;
+  /** Abre la ventana de la Verificación anti-bots, o la trae al frente. */
+  openVerification(): Promise<void>;
 }
 
 /** Todo lo que la ventana ve del proceso principal, como `window.riceAnime`. */
 export interface DesktopApi extends DesktopRequests {
   /** Avisa cada cambio de la sesión. Devuelve la función para dejar de escuchar. */
   onSessionChange(listener: (state: SessionState) => void): () => void;
+  /** Avisa cada cambio de la lectura de jkanime. Devuelve la función para dejar de escuchar. */
+  onJkanimeStateChange(listener: (state: JkanimeState) => void): () => void;
 }
 
 export const sessionChangedChannel = "session:changed";
+export const jkanimeChangedChannel = "jkanime:changed";

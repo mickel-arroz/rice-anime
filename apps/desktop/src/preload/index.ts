@@ -2,7 +2,7 @@ import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
 import {
   type DesktopApi,
   type DesktopRequests,
-  type SessionState,
+  jkanimeChangedChannel,
   sessionChangedChannel,
 } from "../shared/ipc.ts";
 
@@ -11,6 +11,15 @@ const request =
   <Name extends keyof DesktopRequests>(name: Name) =>
   (...args: Parameters<DesktopRequests[Name]>) =>
     ipcRenderer.invoke(name, ...args) as ReturnType<DesktopRequests[Name]>;
+
+/** Escucha un canal del proceso principal, sin entregarle a la ventana el evento de Electron. */
+const subscribe =
+  <State>(channel: string) =>
+  (listener: (state: State) => void) => {
+    const forward = (_event: IpcRendererEvent, state: State) => listener(state);
+    ipcRenderer.on(channel, forward);
+    return () => ipcRenderer.off(channel, forward);
+  };
 
 // A mano, para que se vea en un solo sitio qué alcanza la ventana.
 const api: DesktopApi = {
@@ -23,11 +32,12 @@ const api: DesktopApi = {
   signOut: request("signOut"),
   getPhoto: request("getPhoto"),
   getTokenProtection: request("getTokenProtection"),
-  onSessionChange(listener) {
-    const forward = (_event: IpcRendererEvent, state: SessionState) => listener(state);
-    ipcRenderer.on(sessionChangedChannel, forward);
-    return () => ipcRenderer.off(sessionChangedChannel, forward);
-  },
+  searchAnimes: request("searchAnimes"),
+  cancelSearch: request("cancelSearch"),
+  getJkanimeState: request("getJkanimeState"),
+  openVerification: request("openVerification"),
+  onSessionChange: subscribe(sessionChangedChannel),
+  onJkanimeStateChange: subscribe(jkanimeChangedChannel),
 };
 
 contextBridge.exposeInMainWorld("riceAnime", api);
