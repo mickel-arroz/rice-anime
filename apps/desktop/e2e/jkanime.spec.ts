@@ -1,5 +1,6 @@
+import { once } from "node:events";
 import type { RequestListener } from "node:http";
-import { expect, type Page } from "@playwright/test";
+import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { fixture } from "../src/main/jkanime/testing.ts";
 import type { DesktopRequests } from "../src/shared/ipc.ts";
 import {
@@ -319,4 +320,57 @@ test("en la PC de quien corre los tests, ninguna ventana sale a la vista ni toma
   expect(seen).toEqual([]);
   // La oculta que encontró el reto, la de verificación y la oculta que volvió a buscar.
   expect(opened).toHaveLength(3);
+});
+
+/** Lo que la app decide según el sistema mientras está abierta: en macOS sigue sin su ventana. */
+const pretendMac = (app: ElectronApplication) =>
+  app.evaluate(() => Object.defineProperty(process, "platform", { value: "darwin" }));
+
+const openWindows = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+
+test("en macOS, cerrar la ventana de la app no corta lo que se está leyendo", async ({
+  openApp,
+  startApi,
+}) => {
+  const site = fakeJkanime();
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  site.heldAnime = held;
+  const { app, window } = await openWith({ openApp, startApi }, site);
+  await pretendMac(app);
+  await window.evaluate(() => {
+    const { riceAnime } = globalThis as unknown as { riceAnime: DesktopRequests };
+    void riceAnime.openAnime("one-piece");
+  });
+  await expect.poll(() => openWindows(app)).toBe(2);
+
+  await window.close();
+  await expect.poll(() => visibleWindows(app)).toBe(0);
+  expect(await openWindows(app)).toBe(1);
+  release();
+
+  await expect.poll(() => site.episodioPages).toEqual([1]);
+  await expect.poll(() => openWindows(app)).toBe(0);
+});
+
+test("al salir de la app no queda nada abierto, aunque una página de jkanime no se deje cerrar", async ({
+  openApp,
+  startApi,
+}) => {
+  const site = fakeJkanime();
+  site.protected = true;
+  const { app, window, jkanimeUrl } = await openWith({ openApp, startApi }, site);
+  await pretendMac(app);
+  await setFocused(app, true);
+  await search(window, "one piece");
+  const verification = await verificationPage(app, jkanimeUrl);
+  await verification.evaluate(() => {
+    globalThis.addEventListener("beforeunload", (event) => event.preventDefault());
+  });
+  // Chromium solo le hace caso si el Usuario ya tocó la página.
+  await verification.locator("body").click({ position: { x: 1, y: 1 } });
+
+  const exited = once(app.process(), "exit");
+  await app.evaluate(({ app }) => app.quit()).catch(() => {});
+  await exited;
 });

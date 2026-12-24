@@ -69,8 +69,9 @@ function createWindow() {
   mainWindow = window;
   window.on("closed", () => {
     mainWindow = null;
-    // Las de jkanime no se quedan solas: ocultas, impedirían que la app terminara.
-    for (const other of BrowserWindow.getAllWindows()) other.destroy();
+    // Las de jkanime, ocultas, impedirían que la app terminara. En macOS sigue abierta sin su
+    // ventana, y lo que se está leyendo continúa.
+    if (process.platform !== "darwin") closeJkanimeWindows();
   });
 
   // La ventana solo muestra la app: no navega a otros sitios ni abre ventanas nuevas.
@@ -81,6 +82,11 @@ function createWindow() {
   const devServerUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
   if (devServerUrl) window.loadURL(devServerUrl);
   else window.loadFile(join(import.meta.dirname, "../renderer/index.html"));
+}
+
+/** Las cierra sin preguntarles: una página de jkanime podría negarse. */
+function closeJkanimeWindows() {
+  for (const window of BrowserWindow.getAllWindows()) if (window !== mainWindow) window.destroy();
 }
 
 /** Trae la app al frente. En macOS puede seguir abierta sin ventanas. */
@@ -219,10 +225,10 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
   return { session, revision };
 }
 
-/** Si la app se cierra a mitad de una Revisión, suelta antes el candado. */
-function releaseOnQuit(revision: Revision) {
+/** Al salir cierra las ventanas de jkanime. A mitad de una Revisión, suelta antes el candado. */
+function cleanUpOnQuit(revision: Revision) {
   app.on("before-quit", (event) => {
-    if (!revision.isRunning() || isQuitting) return;
+    if (!revision.isRunning() || isQuitting) return closeJkanimeWindows();
     event.preventDefault();
     isQuitting = true;
     revision.stop().finally(() => app.quit());
@@ -233,7 +239,7 @@ function releaseOnQuit(revision: Revision) {
 if (app.requestSingleInstanceLock()) {
   if (!skipProtocol) registerAppProtocol(app, process.platform);
   const opened = app.whenReady().then(openApp);
-  opened.then(({ revision }) => releaseOnQuit(revision));
+  opened.then(({ revision }) => cleanUpOnQuit(revision));
   receiveAppLinks({
     app,
     argv: process.argv,
