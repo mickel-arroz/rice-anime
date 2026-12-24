@@ -27,7 +27,12 @@ const downloading = {
   ...signedIn,
   dispositivo: { ...signedIn.dispositivo, downloadsSince: since },
 };
-const signedOut = { status: "signed-out", revocationFailed: false, loginError: null };
+const signedOut = {
+  status: "signed-out",
+  revocationFailed: false,
+  loginError: null,
+  unlinked: false,
+};
 
 /** Archivo cifrado falso: conserva las sesiones entre "aperturas" de la app. */
 function fakeStorage(token: string | null = null) {
@@ -62,6 +67,9 @@ function fakeApi(...validTokens: string[]) {
   const valid = new Set(validTokens);
   const api = {
     valid,
+    /** Los ids de Dispositivo desvinculados, y las sesiones que se revocaron por eso. */
+    unlinked: new Set<string>(),
+    revoked: new Set<string>(),
     /** `offline` rechaza como `fetch` sin red; un número responde siempre ese estado. */
     failure: undefined as "offline" | number | undefined,
     /** `false`: falla solo al cerrar una sesión. */
@@ -100,6 +108,10 @@ function fakeApi(...validTokens: string[]) {
         return Response.json({ token: "t-nuevo" });
       }
       const token = authorization?.replace("Bearer ", "") ?? "";
+      const isIdUnlinked = api.unlinked.has(request.headers.get("x-dispositivo-id") ?? "");
+      if (api.revoked.has(token) || (valid.has(token) && isIdUnlinked)) {
+        return Response.json({ reason: "Dispositivo desvinculado" }, { status: 401 });
+      }
       if (!valid.has(token)) return new Response("Unauthorized", { status: 401 });
       if (request.method === "DELETE" && pathname === "/session") {
         if (!api.revocable) return new Response("Error", { status: 500 });
@@ -153,7 +165,7 @@ function openSession(
     file,
     openBrowser: browser.open,
     api: createApiClient({ baseUrl: "https://api.test", fetch: api.fetch }),
-    dispositivo: { ...thisDispositivo, id: async () => thisDispositivo.id },
+    dispositivo: { ...thisDispositivo, id: async () => thisDispositivo.id, discard: () => {} },
     canReceiveLinks: true,
     onChange: (state) => states.push(state),
     ...options,
@@ -818,5 +830,128 @@ describe("Esta PC descarga episodios", () => {
     expect(await session.setDownloads(true)).toBe(false);
 
     expect(states.at(-1)).toEqual(signedOut);
+  });
+});
+
+describe("al desvincular este Dispositivo desde otro", () => {
+  /** El primero, el segundo... que tiene esta instalación. */
+  const idOf = (count: number) => `0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f100${count}`;
+
+  /** El id de esta instalación, en memoria. */
+  function fakeDispositivo() {
+    let count = 1;
+    const id = () => idOf(count);
+    const discarded: string[] = [];
+    return {
+      ...thisDispositivo,
+      discarded,
+      current: id,
+      id: async () => id(),
+      discard: (unlinked: string) => {
+        if (unlinked !== id()) return;
+        discarded.push(unlinked);
+        count++;
+      },
+    };
+  }
+
+  /** Otro Dispositivo desvincula el que tiene ese id. */
+  function unlink(api: ReturnType<typeof fakeApi>, id: string, token: string) {
+    api.unlinked.add(id);
+    api.valid.delete(token);
+    api.revoked.add(token);
+  }
+
+  async function openUnlinked() {
+    const api = fakeApi("t1");
+    const storage = fakeStorage();
+    const dispositivo = fakeDispositivo();
+    const opened = openSession(storage, api, { dispositivo });
+    await opened.session.start("t1");
+    unlink(api, idOf(1), "t1");
+    return { ...opened, api, storage, dispositivo };
+  }
+
+  test("en la siguiente petición descarta el id, vuelve al login y dice por qué", async () => {
+    const { session, states, storage, dispositivo } = await openUnlinked();
+
+    // Varias a la vez, como en cada Sincronización.
+    await Promise.all([session.refresh(), session.request("/descargas"), session.request("/me")]);
+
+    expect(states.at(-1)).toEqual({ ...signedOut, unlinked: true });
+    expect(states.filter(({ status }) => status === "signed-out")).toHaveLength(1);
+    expect(storage.token).toBeNull();
+    expect(dispositivo.discarded).toEqual([idOf(1)]);
+  });
+
+  test("también al abrir la app", async () => {
+    const { api, storage, dispositivo } = await openUnlinked();
+    const { session, settled } = openSession(storage, api, { dispositivo });
+
+    await session.getState();
+
+    await settled().toEqual({ ...signedOut, unlinked: true });
+    expect(dispositivo.current()).toBe(idOf(2));
+  });
+
+  test("al volver a entrar es un Dispositivo nuevo, y el aviso ya no sale", async () => {
+    const { session, states, browser, api, dispositivo } = await openUnlinked();
+    await session.refresh();
+    api.dispositivoIds.length = 0;
+
+    await session.signIn();
+    await session.cancelSignIn();
+    expect(states.at(-1)).toEqual(signedOut);
+    await session.signIn();
+    await session.receiveLink(browser.accept());
+
+    expect(states.at(-1)).toMatchObject({ status: "signed-in", dispositivo: { id: idOf(2) } });
+    expect(new Set(api.dispositivoIds.filter(Boolean))).toEqual(new Set([idOf(2)]));
+    expect(dispositivo.discarded).toEqual([idOf(1)]);
+  });
+
+  test("si no se enteró hasta volver a entrar, entra a la primera con un id nuevo", async () => {
+    const api = fakeApi("t1");
+    const dispositivo = fakeDispositivo();
+    const { session, states } = openSession(fakeStorage(), api, { dispositivo });
+    // Cerró la sesión antes de que lo desvincularan.
+    api.unlinked.add(idOf(1));
+
+    await session.start("t1");
+
+    expect(states.map(({ status }) => status)).toEqual(["loading", "signed-in"]);
+    expect(states.at(-1)).toMatchObject({ dispositivo: { id: idOf(2) } });
+    expect(dispositivo.discarded).toEqual([idOf(1)]);
+  });
+
+  test("una respuesta de antes, que llega con la sesión nueva abierta, no la cierra", async () => {
+    const { session, states, browser, api, dispositivo } = await openUnlinked();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    api.hold = promise;
+    const late = session.request("/descargas");
+    await expect.poll(() => api.requests.at(-1)).toContain("/descargas");
+    api.hold = undefined;
+    await session.refresh();
+    await session.signIn();
+    await session.receiveLink(browser.accept());
+
+    resolve();
+    expect((await late).status).toBe(401);
+
+    expect(states.at(-1)).toMatchObject({ status: "signed-in" });
+    expect(dispositivo.discarded).toEqual([idOf(1)]);
+  });
+
+  test("una sesión que solo caducó conserva el id", async () => {
+    const api = fakeApi("t1");
+    const dispositivo = fakeDispositivo();
+    const { session, states } = openSession(fakeStorage(), api, { dispositivo });
+    await session.start("t1");
+    api.valid.clear();
+
+    await session.refresh();
+
+    expect(states.at(-1)).toEqual(signedOut);
+    expect(dispositivo.discarded).toEqual([]);
   });
 });

@@ -15,7 +15,8 @@ interface Disposable {
 }
 
 interface PerUsuarioOptions<Services extends Disposable> extends Pick<Session, "request"> {
-  create(request: Session["request"], usuario: string): Services;
+  /** `session` es la del momento de entrar. */
+  create(request: Session["request"], session: SignedInSession): Services;
 }
 
 /**
@@ -28,12 +29,13 @@ export function createPerUsuario<Services extends Disposable>(
 ) {
   let current: { usuario: string; services: Services; dispose(): void } | null = null;
 
-  function open(usuario: string) {
+  function open(session: SignedInSession) {
+    const usuario = session.usuario.id;
     let isDisposed = false;
     const services = options.create(async (path, init) => {
       if (isDisposed) throw new Error("La sesión de ese Usuario ya se cerró");
       return options.request(path, init);
-    }, usuario);
+    }, session);
     const dispose = () => {
       isDisposed = true;
       services.dispose();
@@ -53,7 +55,7 @@ export function createPerUsuario<Services extends Disposable>(
         previous.dispose();
       }
       if (session.status !== "signed-in") return;
-      current ??= open(session.usuario.id);
+      current ??= open(session);
       current.services.sessionChecked(session);
     },
   };

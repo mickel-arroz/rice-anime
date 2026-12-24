@@ -10,6 +10,7 @@ import {
   desktopTokenResponse,
   dispositivoIdHeader,
   dispositivo as dispositivoSchema,
+  dispositivoUnlinked,
   usuario as usuarioSchema,
 } from "@rice-anime/shared";
 import type { LoginError, SessionState } from "../shared/ipc.ts";
@@ -22,6 +23,8 @@ import type { SecretFile } from "./token-storage.ts";
 export interface LocalDispositivo extends DispositivoRegistration {
   /** El mismo id en cada apertura de la app, con cualquier sesión. */
   id(): Promise<string>;
+  /** Ese id se desvinculó: si es el de ahora, lo cambia por uno nuevo. */
+  discard(id: string): void;
 }
 
 interface SessionOptions {
@@ -45,8 +48,19 @@ const signedOut = (reason: Partial<Omit<SignedOut, "status">> = {}): SignedOut =
   status: "signed-out",
   revocationFailed: false,
   loginError: null,
+  unlinked: false,
   ...reason,
 });
+
+/** ¿La API dice que este Dispositivo se desvinculó? */
+async function isUnlinked(response: Response) {
+  if (response.status !== 401) return false;
+  const body = await response
+    .clone()
+    .json()
+    .catch(() => null);
+  return dispositivoUnlinked.safeParse(body).success;
+}
 
 /** La sesión del Usuario en este Dispositivo. Es la única que conoce el token. */
 export function createSession({
@@ -68,24 +82,36 @@ export function createSession({
   };
 
   /** Petición a la API con ese token y el id del Dispositivo. */
-  async function send(token: string, path: string, init?: RequestInit) {
+  async function send(token: string, path: string, init?: RequestInit, dispositivoId?: string) {
     const headers = new Headers(init?.headers);
     headers.set("authorization", `Bearer ${token}`);
-    headers.set(dispositivoIdHeader, await dispositivo.id());
+    headers.set(dispositivoIdHeader, dispositivoId ?? (await dispositivo.id()));
     return api.request(path, { ...init, headers });
   }
 
-  /** Petición a la API con la sesión actual y el id del Dispositivo. Un 401 cierra la sesión. */
+  /**
+   * Petición a la API con la sesión actual y el id del Dispositivo. Un 401 cierra la sesión. Si es
+   * porque se desvinculó, antes descarta el id y prueba con uno nuevo: la API lo acepta solo si se
+   * acaba de iniciar sesión, y entonces es un Dispositivo nuevo.
+   */
   async function request(path: string, init?: RequestInit) {
     await saved.load();
     const { token } = saved;
     if (token === null) throw new Error("No hay sesión");
 
-    const response = await send(token, path, init);
+    const id = await dispositivo.id();
+    let response = await send(token, path, init, id);
+    let unlinked = await isUnlinked(response);
+    // Un 401 atrasado, de antes de volver a entrar, no descarta nada: el id ya es otro.
+    if (unlinked && saved.token === token) {
+      dispositivo.discard(id);
+      response = await send(token, path, init);
+      unlinked = await isUnlinked(response);
+    }
     // El token pudo cambiar durante la espera: un 401 atrasado no cierra la sesión nueva.
     if (response.status === 401 && saved.token === token) {
       const written = saved.set({ token: null });
-      setState(signedOut());
+      setState(signedOut({ unlinked }));
       // Si el disco falla, ese token ya no sirve de todos modos.
       await written.catch(() => {});
     }

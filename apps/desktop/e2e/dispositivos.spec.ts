@@ -2,7 +2,7 @@ import { hostname } from "node:os";
 import { expect, type Page } from "@playwright/test";
 import { activateDownloads, type Opened, otherId, test } from "./anime-fixtures.ts";
 import { results } from "./fake-jkanime.ts";
-import { focusLater, home, openAccountMenu } from "./fixtures.ts";
+import { focusLater, home, loginButton, openAccountMenu } from "./fixtures.ts";
 
 const thisName = hostname().replace(/\.local$/, "");
 
@@ -112,6 +112,74 @@ test("si no se pudo renombrar lo dice y conserva lo escrito, y sin conexión no 
   );
   await expect(button(window, "Renombrar Laptop")).toBeDisabled();
   await expect(button(window, "Actualizar")).toBeDisabled();
+});
+
+const confirmation = (window: Page) =>
+  window.getByRole("alertdialog", { name: "¿Desvincular PORTATIL?" });
+
+test("desvincula otro después de confirmarlo, y este no se puede", async ({ opened }) => {
+  const { api, app, window, otherDispositivo } = opened;
+  await registerLaptop(opened);
+  await openDispositivos(window);
+  await button(window, "Actualizar").click();
+  await expect(rows(window)).toHaveCount(2);
+  await expect(window.getByRole("button", { name: /^Desvincular/ })).toHaveCount(1);
+
+  // Cancelar, o Escape, no cambian nada.
+  await button(window, "Desvincular PORTATIL").click();
+  const cancel = confirmation(window).getByRole("button", { name: "Cancelar" });
+  await expect(cancel).toBeFocused();
+  await expect(confirmation(window)).toContainText(
+    "Se cierra la sesión en esa computadora y deja de recibir Descargas. No se borra ningún archivo, y su historial se conserva.",
+  );
+  await cancel.click();
+  await expect(button(window, "Desvincular PORTATIL")).toBeFocused();
+  await window.keyboard.press("Enter");
+  await window.keyboard.press("Escape");
+  await expect(confirmation(window)).toHaveCount(0);
+  await expect(rows(window)).toHaveCount(2);
+
+  const confirm = confirmation(window).getByRole("button", { name: "Desvincular" });
+  api.failing = `DELETE /dispositivos/${otherId}`;
+  await button(window, "Desvincular PORTATIL").click();
+  await confirm.click();
+  await expect(window.getByRole("alert")).toHaveText(
+    "No pudimos desvincular PORTATIL La API no respondió. Inténtalo de nuevo.",
+  );
+  await expect(button(window, "Desvincular PORTATIL")).toBeFocused();
+
+  api.failing = null;
+  await window.keyboard.press("Enter");
+  await expect(window.getByRole("alert")).toHaveCount(0);
+  await confirm.click();
+  await expect(rows(window)).toHaveCount(1);
+  await expect(confirmation(window)).toHaveCount(0);
+  await expect(window.getByRole("list", { name: "Tus Dispositivos" })).toBeFocused();
+  expect(await otherDispositivo("GET", "/me")).toEqual({ reason: "Dispositivo desvinculado" });
+
+  await focusLater(app);
+  await expect(rows(window)).toHaveCount(1);
+});
+
+test("al desvincular esta PC desde otra vuelve al login, y al entrar es un Dispositivo nuevo", async ({
+  opened,
+  seedSession,
+}) => {
+  const { app, window, reopen, otherDispositivo } = opened;
+  await registerLaptop(opened);
+  const [, before] = await otherDispositivo("GET", "/dispositivos");
+  await otherDispositivo("DELETE", `/dispositivos/${before.id}`);
+
+  await focusLater(app);
+  await expect(loginButton(window)).toBeVisible();
+  await expect(window.getByRole("status")).toHaveText(
+    "Desvinculaste esta computadora Lo hiciste desde otro de tus Dispositivos. Tus archivos siguen aquí. Si vuelves a entrar, contará como un Dispositivo nuevo y no bajará lo anterior.",
+  );
+
+  await expect(home(await reopen(await seedSession()))).toBeVisible();
+  const after = await otherDispositivo("GET", "/dispositivos");
+  expect(after).toMatchObject([{ id: otherId }, { name: thisName, downloadsSince: null }]);
+  expect(after[1].id).not.toBe(before.id);
 });
 
 test.describe("con la lista fallando al abrir", () => {

@@ -5,26 +5,50 @@ import { replaceFile } from "./replace-file.ts";
 
 /**
  * Id de esta instalación: se genera la primera vez y se conserva en `file`. No depende de la
- * sesión, así que cerrarla no lo cambia.
+ * sesión, así que cerrarla no lo cambia. Solo cambia si el Dispositivo se desvinculó.
  */
 export function createDispositivoId(file: string) {
   let loaded: Promise<string> | undefined;
+  let current: string | undefined;
 
-  return () => {
-    loaded ??= loadOrCreate(file).catch((error) => {
-      loaded = undefined;
-      throw error;
-    });
-    return loaded;
+  return {
+    id() {
+      loaded ??= loadOrCreate(file).then(
+        (id) => {
+          current = id;
+          return id;
+        },
+        (error) => {
+          loaded = undefined;
+          throw error;
+        },
+      );
+      return loaded;
+    },
+
+    /** Cambia ese id por uno nuevo, si sigue siendo el de esta instalación. */
+    discard(id: string) {
+      if (id !== current) return;
+      current = randomUUID();
+      loaded = Promise.resolve(current);
+      try {
+        save(file, current);
+      } catch (error) {
+        // Al reabrir la app volvería el anterior: la API lo rechaza, y se descarta otra vez.
+        console.error("No se pudo guardar el id nuevo del Dispositivo:", error);
+      }
+    },
   };
 }
 
+const save = (file: string, id: string) => replaceFile(file, JSON.stringify({ id }));
+
 async function loadOrCreate(file: string) {
-  const saved = await load(file);
-  if (saved) return saved;
+  const known = await load(file);
+  if (known) return known;
 
   const id = randomUUID();
-  replaceFile(file, JSON.stringify({ id }));
+  save(file, id);
   return id;
 }
 

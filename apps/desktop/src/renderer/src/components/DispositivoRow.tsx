@@ -15,11 +15,12 @@ interface DispositivoRowProps {
   onCancel: () => void;
   /** Termina cuando se guardó, o no se pudo. */
   onRename: (name: string) => Promise<void>;
+  onUnlink: () => void;
 }
 
 /** Un Dispositivo de la lista. Al renombrarlo, el campo ocupa su lugar. */
 export function DispositivoRow(props: DispositivoRowProps) {
-  const { dispositivo, seenText, offline, isEditing, onEdit, onCancel, onRename } = props;
+  const { dispositivo, seenText, offline, isEditing, onEdit, onCancel, onRename, onUnlink } = props;
   const { name, os, active, current, downloadsSince } = dispositivo;
   const renameButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
@@ -56,15 +57,27 @@ export function DispositivoRow(props: DispositivoRowProps) {
         </p>
         <p>{downloadsSince ? "Descarga episodios" : "No descarga episodios"}</p>
       </div>
-      <Button
-        ref={renameButton}
-        variant="secondary"
-        aria-label={`Renombrar ${name}`}
-        disabled={offline}
-        onClick={onEdit}
-      >
-        Renombrar
-      </Button>
+      <div className={styles.actions}>
+        <Button
+          ref={renameButton}
+          variant="secondary"
+          aria-label={`Renombrar ${name}`}
+          disabled={offline}
+          onClick={onEdit}
+        >
+          Renombrar
+        </Button>
+        {!current && (
+          <Button
+            variant="quiet"
+            aria-label={`Desvincular ${name}`}
+            disabled={offline}
+            onClick={onUnlink}
+          >
+            Desvincular
+          </Button>
+        )}
+      </div>
     </li>
   );
 }

@@ -40,7 +40,7 @@ import { createUltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
 import { createJkanimeWindows, openJkanimeSession } from "./jkanime/windows.ts";
 import { downloadPhoto } from "./photo.ts";
 import type { Revision } from "./revision.ts";
-import { createSession, type Session } from "./session.ts";
+import { createSession, type Session, type SignedInSession } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
 import { createThemeSetting, windowBackground } from "./theme.ts";
 import { createTokenStorage } from "./token-storage.ts";
@@ -196,7 +196,7 @@ async function openApp(): Promise<OpenedApp> {
     openBrowser: (url) => shell.openExternal(url),
     canReceiveLinks: skipProtocol || canReceiveAppLinks(app.isPackaged, process.platform),
     dispositivo: {
-      id: createDispositivoId(dataFile("dispositivo.json")),
+      ...createDispositivoId(dataFile("dispositivo.json")),
       name: computerName(hostname()),
       os: osName(process.platform, process.getSystemVersion()),
     },
@@ -252,12 +252,12 @@ async function openApp(): Promise<OpenedApp> {
   };
   const system = systemName(osName(process.platform, process.getSystemVersion()));
   const descargasNotifier = createDescargasNotifier(system, openDescargas);
-  /** Un archivo de la app con datos de un solo Usuario. */
-  const fileOf = (name: string, usuario: string) =>
-    dataFile(`${name}-${encodeURIComponent(usuario)}.json`);
+  /** Un archivo con datos de un solo Usuario en un solo Dispositivo: uno nuevo empieza de cero. */
+  const fileOf = (name: string, { usuario, dispositivo }: SignedInSession) =>
+    dataFile(`${name}-${encodeURIComponent(usuario.id)}-${dispositivo.id}.json`);
   const delUsuario = createPerUsuario({
     request: session.request,
-    create: (request, usuario) =>
+    create: (request, signedIn) =>
       createUsuarioServices({
         request,
         catalogo,
@@ -269,8 +269,8 @@ async function openApp(): Promise<OpenedApp> {
         descargas: {
           descargar,
           comprobar,
-          registroFile: fileOf("descargas", usuario),
-          colaFile: fileOf("cola", usuario),
+          registroFile: fileOf("descargas", signedIn),
+          colaFile: fileOf("cola", signedIn),
           ...descargasNotifier,
           onChange: sendToWindow("onDescargasChange"),
           onProgress: sendToWindow("onDescargaProgress"),
@@ -329,6 +329,7 @@ async function openApp(): Promise<OpenedApp> {
     getDispositivos: async () => delUsuario.current()?.dispositivos.getState() ?? noDispositivos,
     renameDispositivo: async (id, name) =>
       (await delUsuario.current()?.dispositivos.rename(id, name)) ?? false,
+    unlinkDispositivo: async (id) => (await delUsuario.current()?.dispositivos.unlink(id)) ?? false,
     checkAnimeDescargas: async (slug, title) =>
       delUsuario.current()?.descargas.checkAnime(slug, title),
     askDescarga: async (slug, number, kind) =>

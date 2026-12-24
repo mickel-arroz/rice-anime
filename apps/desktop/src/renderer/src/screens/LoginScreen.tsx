@@ -13,9 +13,11 @@ interface LoginScreenProps {
   revocationFailed: boolean;
   /** Por qué falló el último intento de iniciar sesión. */
   loginError: LoginError | null;
+  /** Este Dispositivo se desvinculó desde otro. */
+  unlinked: boolean;
 }
 
-export function LoginScreen({ revocationFailed, loginError }: LoginScreenProps) {
+export function LoginScreen({ revocationFailed, loginError, unlinked }: LoginScreenProps) {
   const [apiStatus, setApiStatus] = useState<ApiStatus>();
 
   useEffect(() => {
@@ -28,6 +30,12 @@ export function LoginScreen({ revocationFailed, loginError }: LoginScreenProps) 
         Sigue los Animes que estás viendo en jkanime y deja que cada Episodio nuevo llegue solo a tu
         computadora.
       </p>
+      {unlinked && (
+        <Notice title="Desvinculaste esta computadora">
+          Lo hiciste desde otro de tus Dispositivos. Tus archivos siguen aquí. Si vuelves a entrar,
+          contará como un Dispositivo nuevo y no bajará lo anterior.
+        </Notice>
+      )}
       {revocationFailed && (
         <Notice>
           Cerraste sesión en esta computadora, pero no pudimos avisarle a la API. La app lo volverá
