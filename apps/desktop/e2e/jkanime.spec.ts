@@ -268,3 +268,55 @@ test("las ventanas de jkanime están aisladas y no salen del sitio", async ({
   });
   if (process.platform !== "darwin") await closed;
 });
+
+test("en la PC de quien corre los tests, ninguna ventana sale a la vista ni toma el foco", async ({
+  openApp,
+  startApi,
+}) => {
+  test.skip(Boolean(process.env.CI), "en CI las ventanas se abren como en la app");
+  const site = fakeJkanime();
+  site.protected = true;
+  const { app, window, jkanimeUrl } = await openWith({ openApp, startApi }, site);
+  await app.evaluate(({ app, BrowserWindow, screen }) => {
+    /** Las que alguna vez estuvieron en una pantalla o tuvieron el foco del sistema. */
+    const seen: string[] = [];
+    const opened: boolean[] = [];
+    const check = (window: Electron.BrowserWindow, when: string) => {
+      if (window.isDestroyed()) return;
+      const { x, y, width, height } = window.getBounds();
+      const isOnScreen = screen
+        .getAllDisplays()
+        .some(
+          ({ bounds: b }) =>
+            x < b.x + b.width && x + width > b.x && y < b.y + b.height && y + height > b.y,
+        );
+      if (isOnScreen) seen.push(`${when}: en pantalla, ${x},${y}`);
+      if (window.isFocused()) seen.push(`${when}: con el foco`);
+    };
+    const watch = (window: Electron.BrowserWindow) => {
+      check(window, "al abrir");
+      window.on("show", () => check(window, "al mostrarse"));
+      window.on("move", () => check(window, "al moverse"));
+      window.on("focus", () => seen.push("recibió el foco"));
+      setInterval(() => check(window, "después"), 20);
+    };
+    for (const window of BrowserWindow.getAllWindows()) watch(window);
+    app.on("browser-window-created", (_event, window) => {
+      process.nextTick(() => opened.push(window.isVisible()));
+      watch(window);
+    });
+    Object.assign(globalThis, { seen, opened });
+  });
+
+  await search(window, "one piece");
+  const challenge = await verificationPage(app, jkanimeUrl);
+  await challenge.getByText("Verifique que es un ser humano").click();
+  await expect(results(window)).toHaveCount(22);
+
+  const { seen, opened } = await app.evaluate(
+    () => globalThis as unknown as { seen: string[]; opened: boolean[] },
+  );
+  expect(seen).toEqual([]);
+  // La oculta que encontró el reto, la de verificación y la oculta que volvió a buscar.
+  expect(opened).toHaveLength(3);
+});

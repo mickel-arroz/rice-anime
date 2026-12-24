@@ -21,7 +21,8 @@ const appDir = resolve(import.meta.dirname, "..");
 // En Node, el paquete `electron` exporta la ruta de su ejecutable.
 const electronPath = createRequire(import.meta.url)("electron") as string;
 
-const secondaryDisplay = resolve(import.meta.dirname, "secondary-display.cjs");
+/** En la PC de quien corre los tests, las ventanas no salen a la vista. En CI, nadie las mira. */
+const offscreen = process.env.CI ? [] : ["-r", resolve(import.meta.dirname, "offscreen.cjs")];
 
 /** Puerto 1: reservado, nadie escucha ahí. */
 const nowhere = "http://127.0.0.1:1/";
@@ -87,7 +88,7 @@ export const test = base.extend<Fixtures>({
     await use(async (apiUrl, options = {}) => {
       const { sessionToken = "", link, deliversLinks = true, jkanimeUrl = nowhere } = options;
       const app = await _electron.launch({
-        args: ["-r", secondaryDisplay, ...appArgs(testInfo), ...(link ? [link] : [])],
+        args: [...offscreen, ...appArgs(testInfo), ...(link ? [link] : [])],
         env: {
           ...testEnv,
           RICE_ANIME_SKIP_PROTOCOL: deliversLinks ? "1" : "",
