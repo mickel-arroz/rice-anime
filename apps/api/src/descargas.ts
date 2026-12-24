@@ -42,7 +42,7 @@ import {
   solicitud,
 } from "./db/schema.ts";
 import { readDispositivoId } from "./dispositivo.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import { isLinked, requireSession, type SessionEnv } from "./session.ts";
 
 interface Owner {
   userId: string;
@@ -182,7 +182,7 @@ async function saveDescarga(db: Db, owner: Owner, { slug, startedAt, ...report }
     .select({ id: dispositivo.id })
     .from(dispositivo)
     .innerJoin(episodio, and(eq(episodio.animeSlug, slug), eq(episodio.number, report.number)))
-    .where(and(eq(dispositivo.userId, owner.userId), eq(dispositivo.id, owner.dispositivoId)));
+    .where(isLinked(owner.userId, owner.dispositivoId));
   if (!found) return false;
   await db
     .insert(descarga)
@@ -274,8 +274,7 @@ async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<Anime
     )
     .where(
       and(
-        eq(dispositivo.userId, userId),
-        eq(dispositivo.id, dispositivoId),
+        isLinked(userId, dispositivoId),
         isNotNull(dispositivo.downloadsSince),
         or(isFollowed, isNotNull(solicitud.requestedAt)),
         notExists(isFinished),

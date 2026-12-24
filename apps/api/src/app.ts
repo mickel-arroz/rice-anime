@@ -6,6 +6,7 @@ import { catalogoRoutes } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { descargasRoutes } from "./descargas.ts";
 import { desktopLoginRoutes } from "./desktop-login.ts";
+import { desvincularRoutes } from "./desvincular.ts";
 import { dispositivoRoutes } from "./dispositivo.ts";
 import { type LogError, withoutQueryParams } from "./log.ts";
 import { revisionRoutes } from "./revision.ts";
@@ -35,6 +36,7 @@ export function createApp({ db, authConfig, ...deps }: AppDependencies) {
   app.route("/", sessionRoutes({ db, auth }));
   app.route("/", desktopLoginRoutes({ db, auth, logError, canUseGoogle: !!authConfig.google }));
   app.route("/", dispositivoRoutes({ db, auth }));
+  app.route("/", desvincularRoutes({ db, auth }));
   app.route("/", catalogoRoutes({ db, auth }));
   app.route("/", seguimientoRoutes({ db, auth }));
   app.route("/", descargasRoutes({ db, auth }));
