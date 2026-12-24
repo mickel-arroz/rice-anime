@@ -261,6 +261,85 @@ test("baja sola lo que le toca, avisa, y no lo vuelve a bajar aunque se borre", 
   await expect(button(reopened, "Actualizar")).toBeEnabled();
   expect(servidor.downloads).toBe(2);
   expect(existsSync(join(files, "11.mp4"))).toBe(false);
+
+  // Lo dice, abierto en él, y solo lo baja si se le pide.
+  await expect(board(reopened)).toContainText("1 no está");
+  await expect(board(reopened).getByRole("status")).toHaveText(
+    "Episodio 11. No está en la carpeta Se borró o se movió. No se baja solo otra vez.",
+  );
+  await button(reopened, "Volver a descargar").click();
+  await expect(board(reopened).getByRole("status")).toContainText("Episodio 11. Descargado Bajó");
+  expect(servidor.downloads).toBe(3);
+  expect(readFileSync(join(files, "11.mp4"))).toHaveLength(servidor.size);
+});
+
+test("el Detalle dice qué hay de cada Episodio en esta PC, y ahí se vuelve a descargar", async ({
+  opened,
+  startApi,
+}) => {
+  const { api, app, window } = opened;
+  const { servidor, release, files } = await openHalfway(opened, startApi);
+  release();
+  await follow(window, 11);
+  await expect(dock(window)).toContainText("Al día Lo último: One Piece, Episodio 12");
+  const followed = window.getByRole("button", { name: "One Piece Estoy viendo", exact: true });
+  const status = panel(window).locator("[aria-pressed=true]");
+  const told = panel(window)
+    .getByRole("status")
+    .filter({ hasText: /^Episodio / });
+  const casilla = (name: RegExp) => panel(window).getByRole("button", { name });
+  const again = panel(window).getByRole("button", { name: "Volver a descargar" });
+
+  // Al abrirlo se comprueba el disco, sin esperar a una Sincronización.
+  writeFileSync(join(files, "11.mp4"), "otra cosa");
+  await followed.click();
+  await expect(panel(window)).toContainText("En esta PC: 1 descargado");
+  await expect(status).toHaveText("Episodio 11, El archivo cambió, Episodio de inicio11");
+  await expect(told).toHaveText(
+    "Episodio 11. El archivo cambió Ya no pesa lo mismo que cuando lo bajamos.",
+  );
+  await casilla(/^Episodio 10, No se descarga/).click();
+  await expect(told).toHaveText(
+    "Episodio 10. Sin descargar Es anterior al 11, tu Episodio de inicio.",
+  );
+  await casilla(/^Episodio 11/).click();
+  expect(servidor.downloads).toBe(2);
+  await again.click();
+  await expect(told).toContainText("Episodio 11. Descargado Bajó");
+  await expect(panel(window)).toContainText("En esta PC: 2 descargados");
+  expect(servidor.downloads).toBe(3);
+  expect(readFileSync(join(files, "11.mp4"))).toHaveLength(servidor.size);
+
+  // Uno que no creó la app no se toca, y se explica.
+  rmSync(join(files, "12.mp4"));
+  writeFileSync(join(files, "Episodio 12.mkv"), "del Usuario");
+  await casilla(/^Episodio 12/).click();
+  await again.click();
+  await expect(told).toHaveText(
+    "Episodio 12. Ya hay un archivo que no creó la app Es Episodio 12.mkv y no lo vamos a sobrescribir. Muévelo o cámbiale el nombre, y reintenta.",
+  );
+  await expect(panel(window)).toContainText("En esta PC: 1 descargado, 1 falló");
+  expect(readdirSync(files).toSorted()).toEqual(["11.mp4", "Episodio 12.mkv"]);
+  expect(readFileSync(join(files, "Episodio 12.mkv"), "utf8")).toBe("del Usuario");
+  expect(servidor.downloads).toBe(3);
+
+  // Al dejar de seguirlo y volver a seguirlo, lo que ya bajó no se repite.
+  rmSync(join(files, "Episodio 12.mkv"));
+  await panel(window).getByRole("button", { name: "Dejar de ver" }).click();
+  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+  await follow(window, 11);
+  await followed.click();
+  await expect(casilla(/^Episodio 11, Descargado/)).toBeVisible();
+  expect(servidor.downloads).toBe(3);
+
+  // Sin conexión no se puede pedir.
+  api.offline = true;
+  await skipToNextCheck(app);
+  await expect(panel(window)).toContainText(
+    "Para seguir, dejar de ver o volver a descargar hace falta conexión con la API.",
+  );
+  await casilla(/^Episodio 11/).click();
+  await expect(again).toBeDisabled();
 });
 
 test("pasa al siguiente Servidor de video sin pulsar en el que pide una persona", async ({
