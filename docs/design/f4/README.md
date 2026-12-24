@@ -50,7 +50,7 @@ Capturas: `07` a `12`.
 
 - **La casilla sigue hablando de esta PC**, como en F3. Debajo del número va una marca por cada otro Dispositivo vinculado, en el orden de la pantalla Dispositivos: rellena si allí hay una Descarga exitosa, tenue si no. Al haber más Dispositivos, las marcas se estrechan.
 - **La leyenda** dice qué marca es de cada Dispositivo. Los lectores de pantalla lo oyen en la casilla: "también en Laptop".
-- **Al elegir un Episodio** sale primero qué pasa en esta PC, como en F3, y debajo una línea por cada otro Dispositivo con su estado y cuándo: "Laptop: Descargado, hoy, 18:20", "PC del cuarto: Descarga fallida, 14 dic, 22:01", "No lo tiene".
+- **Al elegir un Episodio** sale primero qué pasa en esta PC, como en F3, y debajo una línea por cada otro Dispositivo con su estado y cuándo: "Laptop: Descargado, hoy, 18:20", "PC del cuarto: Descarga fallida, 14 dic 2026, 22:01", "No lo tiene".
 - **"Descargar también aquí"** sale en "Episodio 11. No está en esta PC".
 - **Los que faltan:** "A esta PC le faltan 2 Episodios" "Del 11 al 12, desde tu Episodio de inicio." Cuenta los no especiales sin Descarga exitosa aquí que no estén ya en cola, también los fallidos y los cancelados. Si no falta ninguno, o no se sigue el Anime, no sale.
 - **Con un solo Dispositivo** no hay marcas ni líneas (`11`).
