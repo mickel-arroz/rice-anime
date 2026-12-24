@@ -23,7 +23,7 @@ import { UltimosAgregados } from "../components/UltimosAgregados.tsx";
 import { momentText } from "../dates.ts";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
-import { type Fuentes, fallidasAtendidas, isFallida } from "../en-esta-pc.ts";
+import { type Fuentes, fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { useAnimeSearch, useJkanimeState } from "../jkanime.ts";
 import { closedChangeFailures } from "../messages.ts";
 import { useRevision } from "../revision.ts";
@@ -77,7 +77,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   /** Todavía no se sabe qué le toca a esta PC, y se está preguntando. */
   const isColaPending = !descargas.current && !descargas.cola && !descargas.failed && !offline;
   /** Descarga sola, o tiene algo que se le pidió a mano. */
-  const isWorking = isDownloading || descargas.current !== null || !!descargas.cola?.length;
+  const isWorking = isDownloading || hasPendientes(descargas);
   const ultimosAgregados = useUltimosAgregados();
   const dispositivos = useDispositivos();
 

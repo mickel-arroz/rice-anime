@@ -3,7 +3,7 @@ import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import { type Fuentes, isFallida } from "../en-esta-pc.ts";
+import { type Fuentes, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
 import { sizeText } from "../sizes.ts";
 import { tableroRows } from "../tablero.ts";
@@ -56,8 +56,7 @@ export function DescargasView(props: DescargasViewProps) {
 }
 
 /** Hay algo que mostrar aunque esta PC no descargue sola. */
-const hasDescargas = ({ current, cola, terminadas }: Fuentes) =>
-  current !== null || (cola?.length ?? 0) > 0 || terminadas.length > 0;
+const hasDescargas = (fuentes: Fuentes) => hasPendientes(fuentes) || fuentes.terminadas.length > 0;
 
 function Content(props: DescargasViewProps) {
   const { current, cola, terminadas, askFailed, enCurso } = props;

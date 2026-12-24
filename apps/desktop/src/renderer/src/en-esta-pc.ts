@@ -19,6 +19,10 @@ export type EnEstaPcState = EnEstaPc["state"];
 
 export type Fuentes = Pick<DescargasState, "current" | "cola" | "terminadas">;
 
+/** Hay algo bajando o en cola. */
+export const hasPendientes = ({ current, cola }: Pick<Fuentes, "current" | "cola">) =>
+  current !== null || (cola?.length ?? 0) > 0;
+
 /**
  * Todo lo que hay de un Anime en esta PC, por número: manda lo que está por bajar; después, el archivo
  * que sigue bien, y si no, lo último que pasó.

@@ -6,6 +6,7 @@ import {
   fallidasAtendidas,
   faltanEnEstaPc,
   firstOf,
+  hasPendientes,
   lastDownloaded,
   sinDescargaInfo,
   tallyText,
@@ -86,6 +87,17 @@ test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni 
   expect(faltanEnEstaPc("karin", numbers, 2, fuentes)).toEqual([2, 7, 8, 9]);
   expect(faltanEnEstaPc("karin", numbers, undefined, fuentes)).toEqual([]);
   expect(faltanEnEstaPc("karin", numbers, 2, { ...fuentes, cola: null })).toEqual([]);
+});
+
+test("hay algo pendiente si algo baja o está en cola", () => {
+  const current = { ...karin, number: 3, stage: { name: "verifying" } } as const;
+  const enCola = { ...karin, episodios: [{ number: 4, isAgain: false, isRequested: false }] };
+
+  expect(hasPendientes({ current, cola: null })).toBe(true);
+  expect(hasPendientes({ current: null, cola: [enCola] })).toBe(true);
+  expect(hasPendientes({ current: null, cola: [] })).toBe(false);
+  // Todavía no se sabe.
+  expect(hasPendientes({ current: null, cola: null })).toBe(false);
 });
 
 test("las fallidas de un Anime que ya no sigue no cuentan, salvo las que pidió sin seguirlo", () => {
