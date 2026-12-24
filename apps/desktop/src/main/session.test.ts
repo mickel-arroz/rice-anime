@@ -22,6 +22,11 @@ const signedIn = {
   dispositivo: { ...thisDispositivo, ...dates },
   offline: false,
 };
+const since = "2026-01-03T00:00:00.000Z";
+const downloading = {
+  ...signedIn,
+  dispositivo: { ...signedIn.dispositivo, downloadsSince: since },
+};
 const signedOut = { status: "signed-out", revocationFailed: false, loginError: null };
 
 /** Archivo cifrado falso: conserva las sesiones entre "aperturas" de la app. */
@@ -68,12 +73,17 @@ function fakeApi(...validTokens: string[]) {
     challenge: undefined as string | undefined,
     /** El Dispositivo que mandó cada petición en la cabecera. */
     dispositivoIds: [] as (string | null)[],
+    /** Desde cuándo descarga el Dispositivo, y lo que llegó en cada petición para cambiarlo. */
+    downloadsSince: null as string | null,
+    downloadsRequests: [] as unknown[],
     fetch: async (input: string | URL | Request, init?: RequestInit) => {
       const request = new Request(input, init);
       const { pathname } = new URL(request.url);
       const authorization = request.headers.get("authorization");
       api.requests.push(`${request.method} ${pathname} ${authorization}`);
       api.dispositivoIds.push(request.headers.get("x-dispositivo-id"));
+      // Lo que la API sabía al llegar la petición, aunque tarde en responder.
+      const { downloadsSince } = api;
       await api.hold;
       if (api.failure === "offline") throw new TypeError("fetch failed");
       if (api.failure) return new Response("Error", { status: api.failure });
@@ -98,7 +108,13 @@ function fakeApi(...validTokens: string[]) {
       }
       if (request.method === "PUT" && pathname === "/dispositivo") {
         const id = request.headers.get("x-dispositivo-id");
-        return Response.json({ id, ...(await request.json()), ...dates });
+        return Response.json({ id, ...(await request.json()), ...dates, downloadsSince });
+      }
+      if (request.method === "PUT" && pathname === "/dispositivo/descarga") {
+        const body = (await request.json()) as { enabled: boolean };
+        api.downloadsRequests.push(body);
+        api.downloadsSince = body.enabled ? since : null;
+        return Response.json({ ...signedIn.dispositivo, downloadsSince: api.downloadsSince });
       }
       return pathname === "/me" ? Response.json(ana) : new Response("Not Found", { status: 404 });
     },
@@ -749,4 +765,58 @@ test("si no se pudo registrar el Dispositivo, conserva la sesión y permite rein
   broken = false;
   await session.retry();
   expect(states.at(-1)).toEqual(signedIn);
+});
+
+describe("Esta PC descarga episodios", () => {
+  test("se activa y se desactiva en la API, y cambia el Dispositivo de la sesión", async () => {
+    const api = fakeApi("t1");
+    const { session, states } = openSession(fakeStorage(), api);
+    await session.start("t1");
+
+    expect(await session.setDownloads(true)).toBe(true);
+    expect(states.at(-1)).toEqual(downloading);
+    expect(await session.setDownloads(false)).toBe(true);
+    expect(states.at(-1)).toEqual(signedIn);
+    // Nada más: la Carpeta raíz no viaja a la API.
+    expect(api.downloadsRequests).toEqual([{ enabled: true }, { enabled: false }]);
+  });
+
+  test("si la API falla lo dice, no cambia nada y nota que no hay conexión", async () => {
+    const api = fakeApi("t1");
+    const { session, settled } = openSession(fakeStorage(), api);
+    await session.start("t1");
+    api.failure = "offline";
+
+    expect(await session.setDownloads(true)).toBe(false);
+
+    await settled().toEqual({ ...signedIn, offline: true });
+  });
+
+  test("una comprobación que empezó antes no deshace el cambio", async () => {
+    const api = fakeApi("t1");
+    const { session, states } = openSession(fakeStorage(), api);
+    await session.start("t1");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    api.hold = promise;
+    const refreshed = session.refresh();
+    await expect.poll(() => api.requests).toHaveLength(3);
+    api.hold = undefined;
+    await session.setDownloads(true);
+    resolve();
+
+    await refreshed;
+
+    expect(states.at(-1)).toEqual(downloading);
+  });
+
+  test("si la sesión se cierra durante la espera, sigue cerrada", async () => {
+    const api = fakeApi("t1");
+    const { session, states } = openSession(fakeStorage(), api);
+    await session.start("t1");
+    api.valid.clear();
+
+    expect(await session.setDownloads(true)).toBe(false);
+
+    expect(states.at(-1)).toEqual(signedOut);
+  });
 });
