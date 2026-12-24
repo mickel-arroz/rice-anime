@@ -67,7 +67,7 @@ export function enCursoInfo(
     case "retrying":
       return retryingInfo(stage, context);
     case "waiting": {
-      // Sin la Carpeta raíz no se sabe cuánto llevaba.
+      // Sin la Carpeta raíz no se puede mirar cuánto llevaba.
       const unknown = stage.cause.name === "no-folder" ? null : 0;
       return { ...waitingInfo(stage.cause), percent: savedPercent(stage.saved) ?? unknown };
     }

@@ -192,6 +192,8 @@ export function setUp({
     freeBytes: null as number | null,
     states: [] as DescargasState[],
     online: true,
+    /** El disco de la Carpeta raíz está conectado. */
+    isPlugged: true,
     /** Las veces que se comprobó la Carpeta raíz, y si hay internet. */
     rootChecks: 0,
     internetChecks: 0,
@@ -204,6 +206,7 @@ export function setUp({
   const { carpetas } = disk;
   const openRoot = async (): Promise<OpenedRoot> => {
     tested.rootChecks++;
+    if (!tested.isPlugged) return { ok: false, path: folder, problem: "missing" };
     const opened = await disk.openRoot();
     const { freeBytes } = tested;
     return opened.ok && freeBytes !== null

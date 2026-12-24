@@ -282,6 +282,32 @@ describe("sin internet", () => {
     expect(api.reports).toMatchObject([completed, completed, completed]);
   });
 
+  test("si se desconecta el disco a la mitad, sigue diciendo cuánto llevaba", async () => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = 2 * MB;
+    const { descargas, tested, attemptsEnded } = setUp({
+      api: karin(),
+      enlaces: { Uno: enlace(servidor.url) },
+    });
+    const { resolve } = tested;
+    tested.resolve = async (one) => {
+      tested.isPlugged = false;
+      return resolve(one);
+    };
+    descargas.sessionChecked(downloading);
+    await attemptsEnded(1);
+    expect(descargas.getState().current?.stage).toMatchObject({
+      name: "waiting",
+      cause: { name: "no-folder" },
+      saved: { receivedBytes: 2 * MB, totalBytes: 3 * MB },
+    });
+
+    servidor.cutAfter = null;
+    tested.isPlugged = true;
+    tested.resolve = resolve;
+    await vi.waitFor(async () => expect(await finalFile()).toEqual(servidor.bytes));
+  });
+
   test("si se va a la mitad, espera con lo que ya bajó y sigue desde ahí", async () => {
     const servidor = await serveResumable();
     servidor.cutAfter = 2 * MB;

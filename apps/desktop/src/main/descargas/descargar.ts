@@ -39,6 +39,8 @@ export type Descargar = (episodio: EpisodioEnCola) => Intentar;
 export type OpenedRoot =
   { ok: true; root: Root } | { ok: false; path: string | null; problem: CarpetaProblem };
 
+type ClosedRoot = Extract<OpenedRoot, { ok: false }>;
+
 export type OpenRoot = () => Promise<OpenedRoot>;
 
 interface DescargarDependencies extends IntentoDependencies {
@@ -59,7 +61,7 @@ const maybeOffline: readonly FalloReason[] = [
 export function createDescargar({ openRoot, ...dependencies }: DescargarDependencies): Descargar {
   const { hasInternet } = dependencies;
 
-  const noFolder = ({ path, problem }: Extract<OpenedRoot, { ok: false }>): WaitCause => ({
+  const noFolder = ({ path, problem }: ClosedRoot): WaitCause => ({
     name: "no-folder",
     path,
     problem,
@@ -80,14 +82,24 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     return { name: "no-space", path, missingBytes: neededBytes === null ? null : missing };
   }
 
+  /** Sin el disco no se puede mirar lo que hay a medias: vale lo último que se vio. */
+  const waitForFolder = (opened: ClosedRoot, seen: SavedVideo | null): Waiting => ({
+    status: "waiting",
+    cause: noFolder(opened),
+    saved: seen,
+    recheck: checkFolder,
+  });
+
   /** Qué significa un fallo para la cola. */
-  async function explain(error: unknown, intento: Intento): Promise<DescargaOutcome> {
+  async function explain(
+    error: unknown,
+    intento: Intento,
+    seen: SavedVideo | null,
+  ): Promise<DescargaOutcome> {
     const { servidores, videoServer, neededBytes, folder } = intento.progreso;
     // Al desconectar un disco, el sistema puede dar cualquier error.
     const opened = await openRoot();
-    if (!opened.ok) {
-      return { status: "waiting", cause: noFolder(opened), saved: null, recheck: checkFolder };
-    }
+    if (!opened.ok) return waitForFolder(opened, seen);
     const { root } = opened;
     const saved = await intento.findSaved(root);
     if (error instanceof DiskError && error.problem === "no-space") {
@@ -109,18 +121,28 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
 
   return (episodio) => {
     const memoria = newMemoria();
-    return async (options) => {
+    /** Cuánto llevaba la última vez que se supo. */
+    let seen: SavedVideo | null = null;
+    return async ({ onStage, ...more }) => {
+      const options: IntentoOptions = {
+        ...more,
+        onStage: (stage) => {
+          if (stage.name === "downloading") {
+            const { receivedBytes, totalBytes } = stage;
+            seen = totalBytes === null ? null : { receivedBytes, totalBytes };
+          }
+          onStage(stage);
+        },
+      };
       const intento = createIntento(dependencies, episodio, memoria, options);
       try {
         const opened = await openRoot();
-        if (!opened.ok) {
-          return { status: "waiting", cause: noFolder(opened), saved: null, recheck: checkFolder };
-        }
+        if (!opened.ok) return waitForFolder(opened, seen);
         return { status: "completed", ...(await intento.run(opened.root)) };
       } catch (error) {
         if (options.signal.aborted) return { status: "cancelled" };
         console.error(`No se descargó ${episodio.slug}/${episodio.number}:`, error);
-        const outcome = await explain(error, intento);
+        const outcome = await explain(error, intento, seen);
         if (outcome.status === "failed" && options.isLast) dependencies.parciales.exhaust(episodio);
         return outcome;
       }
