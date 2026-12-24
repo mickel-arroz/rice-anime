@@ -13,7 +13,7 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
   const { nothing, read, name, onChange } = options;
   let state = nothing;
   /** La carga en curso. Otra posterior, o cancelarla, la deja sin efecto. */
-  let loading: symbol | null = null;
+  let loading: Promise<State> | null = null;
   let isDisposed = false;
 
   const setState = (next: State) => {
@@ -24,35 +24,49 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
     loading = null;
   };
 
+  /** Olvida lo cargado, y deja sin efecto la carga en curso. */
+  function reset() {
+    cancel();
+    if (state !== nothing) setState(nothing);
+  }
+
+  async function readOrFail() {
+    try {
+      return await read();
+    } catch (error) {
+      console.error(`No se pudieron cargar los ${name}:`, error);
+      return { ...state, failed: true };
+    }
+  }
+
   return {
     getState: () => state,
     setState,
     isLoading: () => loading !== null,
     cancel,
+    reset,
 
     /** Carga los datos. Una vez desechado, no hace nada. */
     async load() {
       if (isDisposed) return;
-      const current = Symbol();
-      loading = current;
       if (state.failed) setState({ ...state, failed: false });
-      let next: State;
-      try {
-        next = await read();
-      } catch (error) {
-        console.error(`No se pudieron cargar los ${name}:`, error);
-        next = { ...state, failed: true };
-      }
+      const current = readOrFail();
+      loading = current;
+      const next = await current;
       if (loading !== current) return;
       loading = null;
       setState(next);
     },
 
+    /** Espera a la carga en curso, si la hay, y a las que la reemplacen. */
+    async loaded() {
+      while (loading) await loading;
+    },
+
     /** Olvida todo y no vuelve a cargar; por ejemplo, porque se cerró la sesión. */
     dispose() {
       isDisposed = true;
-      cancel();
-      if (state !== nothing) setState(nothing);
+      reset();
     },
   };
 }

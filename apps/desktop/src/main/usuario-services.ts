@@ -1,5 +1,6 @@
 import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
+import { createDescargas, type DescargasOptions } from "./descargas.ts";
 import { createRevision, type RevisionOptions } from "./revision.ts";
 import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
 import type { Session, SignedInSession } from "./session.ts";
@@ -58,8 +59,9 @@ export function createPerUsuario<Services extends Disposable>(
 }
 
 interface UsuarioServicesOptions extends Pick<Session, "request"> {
-  seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved">;
+  seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved" | "onSaved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
+  descargas: Omit<DescargasOptions, "request">;
   revision: Omit<RevisionOptions, "request" | "onUltimosSaved" | "onRevisedElsewhere">;
   catalogo: Pick<Catalogo, "ensureSaved">;
 }
@@ -68,12 +70,23 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
 export function createUsuarioServices(options: UsuarioServicesOptions) {
   const { request } = options;
   const { ensureSaved } = options.catalogo;
-  const seguimientos = createSeguimientos({ ...options.seguimientos, request, ensureSaved });
+  const descargas = createDescargas({ ...options.descargas, request });
+  const seguimientos = createSeguimientos({
+    ...options.seguimientos,
+    request,
+    ensureSaved,
+    onSaved: descargas.reload,
+  });
   const ultimosAgregados = createUltimosAgregados({ ...options.ultimosAgregados, request });
+  /** El Catálogo tiene Episodios nuevos de lo que sigue: salen en su lista, y pueden tocarle. */
+  const reloadFollowed = () => {
+    seguimientos.reload();
+    descargas.reload();
+  };
   /** La lista es nueva, y trajo Episodios al Catálogo: alguno puede ser de un Anime seguido. */
   const reloadFromRevision = () => {
     ultimosAgregados.reload();
-    seguimientos.reload();
+    reloadFollowed();
   };
   const revision = createRevision({
     ...options.revision,
@@ -81,17 +94,18 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     onUltimosSaved: reloadFromRevision,
     onRevisedElsewhere: reloadFromRevision,
   });
-  const all: Disposable[] = [seguimientos, ultimosAgregados, revision];
+  const all: Disposable[] = [seguimientos, ultimosAgregados, descargas, revision];
 
   return {
     seguimientos,
     ultimosAgregados,
+    descargas,
     revision,
 
-    /** El Catálogo tiene Episodios nuevos de ese Anime: si el Usuario lo sigue, salen en su lista. */
+    /** El Catálogo tiene Episodios nuevos de ese Anime, que el Usuario puede seguir o no. */
     episodiosSaved(slug: string) {
       const isFollowed = ({ slug: followed }: { slug: string }) => followed === slug;
-      if (seguimientos.getState().seguimientos?.some(isFollowed)) seguimientos.reload();
+      if (seguimientos.getState().seguimientos?.some(isFollowed)) reloadFollowed();
     },
 
     sessionChecked(session: SignedInSession) {

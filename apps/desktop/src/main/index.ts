@@ -2,10 +2,12 @@ import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
 import { app, BrowserWindow, safeStorage, shell } from "electron";
+import { noDescargas } from "../shared/descargas.ts";
 import {
   animeDetailChangedChannel,
   carpetaRaizChangedChannel,
   type DesktopRequests,
+  descargasChangedChannel,
   jkanimeChangedChannel,
   revisionChangedChannel,
   seguimientosChangedChannel,
@@ -172,6 +174,7 @@ async function openApp(): Promise<OpenedApp> {
           onFailure: () => void session.refresh().catch(() => {}),
           onChange: sendToWindow(seguimientosChangedChannel),
         },
+        descargas: { onChange: sendToWindow(descargasChangedChannel) },
         ultimosAgregados: { onChange: sendToWindow(ultimosAgregadosChangedChannel) },
         revision: {
           reader: animeReader,
@@ -219,6 +222,11 @@ async function openApp(): Promise<OpenedApp> {
     getSeguimientos: async () => delUsuario.current()?.seguimientos.getState() ?? noSeguimientos,
     getUltimosAgregados: async () =>
       delUsuario.current()?.ultimosAgregados.getState() ?? noUltimosAgregados,
+    getDescargas: async () => delUsuario.current()?.descargas.getState() ?? noDescargas,
+    syncDescargas: async () => {
+      await session.refresh();
+      await delUsuario.current()?.descargas.synced();
+    },
     retryLoading: session.refresh,
     followAnime: async (...args) =>
       (await delUsuario.current()?.seguimientos.follow(...args)) ?? false,

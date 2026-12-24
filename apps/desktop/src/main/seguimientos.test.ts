@@ -24,6 +24,7 @@ function setUp(...followed: Seguimiento[]) {
     fail: null as "offline" | number | null,
     ensureSaved: async (_slug: string) => {},
     states: [] as SeguimientosState[],
+    onSaved: vi.fn(),
     onFailure: vi.fn(),
   };
   const answer = (path: string, init?: RequestInit) => {
@@ -50,6 +51,7 @@ function setUp(...followed: Seguimiento[]) {
       return response;
     },
     ensureSaved: (slug) => world.ensureSaved(slug),
+    onSaved: world.onSaved,
     onFailure: world.onFailure,
     onChange: (state) => world.states.push(state),
   });
@@ -81,6 +83,7 @@ test("seguir y dejar de ver cambian la lista sin volver a pedirla", async () => 
   expect(seguimientos.getState().seguimientos).toEqual([entry("bleach", 12), entry("karin")]);
   expect(await seguimientos.unfollow("karin")).toBe(true);
   expect(slugs()).toEqual(["bleach"]);
+  expect(world.onSaved).toHaveBeenCalledTimes(2);
 
   expect(world.requests).toEqual([
     "GET /seguimientos",
@@ -121,6 +124,7 @@ test("si no se pudo guardar, lo dice, no cambia la lista y pide comprobar la con
   expect(await seguimientos.follow("bleach", 1)).toBe(false);
 
   expect(slugs()).toEqual(["karin"]);
+  expect(world.onSaved).not.toHaveBeenCalled();
   expect(world.onFailure).toHaveBeenCalledTimes(5);
 });
 

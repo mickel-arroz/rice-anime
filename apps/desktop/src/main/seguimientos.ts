@@ -15,6 +15,8 @@ import type { Session, SignedInSession } from "./session.ts";
 export interface SeguimientosOptions extends Pick<Session, "request"> {
   /** Se asegura de que el Anime esté en el Catálogo. Rechaza si no se pudo. */
   ensureSaved(slug: string): Promise<void>;
+  /** Se guardó un cambio en la API. */
+  onSaved(): void;
   /** No se pudo guardar un cambio: puede que ya no haya conexión, o que sí se guardara. */
   onFailure(): void;
   onChange(state: SeguimientosState): void;
@@ -22,7 +24,7 @@ export interface SeguimientosOptions extends Pick<Session, "request"> {
 
 /** Los Seguimientos de un Usuario. La lista y el detalle se pintan con este mismo estado. */
 export function createSeguimientos(options: SeguimientosOptions) {
-  const { request, ensureSaved, onFailure, onChange } = options;
+  const { request, ensureSaved, onSaved, onFailure, onChange } = options;
   const loader = createLoader({
     nothing: noSeguimientos,
     name: "Seguimientos",
@@ -42,6 +44,7 @@ export function createSeguimientos(options: SeguimientosOptions) {
     animeSlug.parse(slug);
     try {
       const apply = await send();
+      onSaved();
       const wasLoading = loader.isLoading();
       loader.cancel();
       const state = loader.getState();

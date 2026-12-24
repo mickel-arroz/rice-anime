@@ -1,5 +1,6 @@
 import type { Dispositivo, LoginLinkError, Usuario } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
+import type { DescargasState } from "./descargas.ts";
 import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
@@ -76,6 +77,10 @@ export interface DesktopRequests {
   getSeguimientos(): Promise<SeguimientosState>;
   /** Los Últimos agregados. Los cambios llegan por `onUltimosAgregadosChange`. */
   getUltimosAgregados(): Promise<UltimosAgregadosState>;
+  /** Las Descargas de esta PC. Los cambios llegan por `onDescargasChange`. */
+  getDescargas(): Promise<DescargasState>;
+  /** Hace una Sincronización. Termina cuando ya se sabe qué le toca a esta PC, o que no se pudo. */
+  syncDescargas(): Promise<void>;
   /** Vuelve a comprobar la conexión y a cargar los Seguimientos y los Últimos agregados. */
   retryLoading(): Promise<void>;
   /** Sigue un Anime que ya se leyó, desde ese Episodio de inicio. Devuelve si se pudo guardar. */
@@ -111,6 +116,8 @@ export interface DesktopApi extends DesktopRequests {
   onSeguimientosChange(listener: (state: SeguimientosState) => void): () => void;
   /** Avisa cada cambio de los Últimos agregados. Devuelve la función para dejar de escuchar. */
   onUltimosAgregadosChange(listener: (state: UltimosAgregadosState) => void): () => void;
+  /** Avisa cada cambio de las Descargas. Devuelve la función para dejar de escuchar. */
+  onDescargasChange(listener: (state: DescargasState) => void): () => void;
   /** Avisa cada cambio de la Revisión. Devuelve la función para dejar de escuchar. */
   onRevisionChange(listener: (state: RevisionState | null) => void): () => void;
   /** Avisa cada cambio de la Carpeta raíz. Devuelve la función para dejar de escuchar. */
@@ -122,5 +129,6 @@ export const jkanimeChangedChannel = "jkanime:changed";
 export const animeDetailChangedChannel = "anime-detail:changed";
 export const seguimientosChangedChannel = "seguimientos:changed";
 export const ultimosAgregadosChangedChannel = "ultimos-agregados:changed";
+export const descargasChangedChannel = "descargas:changed";
 export const revisionChangedChannel = "revision:changed";
 export const carpetaRaizChangedChannel = "carpeta-raiz:changed";

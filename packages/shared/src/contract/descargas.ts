@@ -17,7 +17,7 @@ export const animeEnCola = z.object({
 });
 export type AnimeEnCola = z.infer<typeof animeEnCola>;
 
-/** La cola de un Dispositivo, en orden: se descarga de arriba abajo, y dentro de cada Anime del más antiguo al más nuevo. */
+/** La cola de un Dispositivo, en orden: Anime por Anime, y de cada uno, lo más antiguo primero. */
 export const cola = z.array(animeEnCola);
 
 /** Cómo terminó una Descarga: exitosa, fallida o cancelada. Lo demás es local del Dispositivo. */
