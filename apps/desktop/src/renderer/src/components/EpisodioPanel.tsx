@@ -74,7 +74,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   const marcasOf = (number: number) =>
     otros.map((otro) => ({
       id: otro.id,
-      isFilled: otro.episodios instanceof Map ? isDownloadedIn(otro, number) : null,
+      isFilled: otro.episodios.status === "known" ? isDownloadedIn(otro, number) : null,
     }));
   // De un Anime que no sigue, solo si hay algo que contar.
   const hasInspection =
@@ -149,7 +149,9 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
         states={new Set(shown.map(({ number }) => stateOf(number)))}
         hasStart={start !== undefined}
       />
-      {otros.some(({ episodios }) => episodios instanceof Map) && <MarcasLegend otros={otros} />}
+      {otros.some(({ episodios }) => episodios.status === "known") && (
+        <MarcasLegend otros={otros} />
+      )}
       {hasInspection && inspection()}
       {hasInspection && selected !== null && otros.length > 0 && (
         <OtrosDispositivosList otros={otros} number={selected} />

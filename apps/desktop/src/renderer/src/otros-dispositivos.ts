@@ -5,15 +5,15 @@ import { momentInline } from "./dates.ts";
 
 type EpisodioAlli = AnimeEnDispositivo["episodios"][number];
 
+/** Lo que se le preguntó a la API: todavía no contesta, no se pudo saber, o la respuesta. */
+type Respuesta<T> = { status: "loading" } | { status: "unknown" } | { status: "known"; value: T };
+
 /** Lo que se sabe de un Anime en otro Dispositivo del Usuario. */
 export interface OtroDispositivo {
   id: string;
   name: string;
-  /**
-   * Lo que pasó allí con cada Episodio, por número: `loading` mientras se pregunta, y `null` si no se
-   * pudo saber.
-   */
-  episodios: ReadonlyMap<number, EpisodioAlli> | "loading" | null;
+  /** Lo que pasó allí con cada Episodio, por número. */
+  episodios: Respuesta<ReadonlyMap<number, EpisodioAlli>>;
 }
 
 /** Los demás Dispositivos, en el orden de su pantalla, con lo suyo de ese Anime. */
@@ -21,7 +21,7 @@ export function useOtrosDispositivos(
   slug: string,
   { dispositivos, syncedAt }: DispositivosState,
 ): OtroDispositivo[] {
-  const [answer, setAnswer] = useState<AnimeEnDispositivo[] | "loading" | null>("loading");
+  const [answer, setAnswer] = useState<Respuesta<AnimeEnDispositivo[]>>({ status: "loading" });
   const otros = dispositivos?.filter(({ current }) => !current) ?? [];
   const hasOtros = otros.length > 0;
 
@@ -33,7 +33,9 @@ export function useOtrosDispositivos(
     window.riceAnime
       .getAnimeEnDispositivos(slug)
       .catch(() => null)
-      .then((next) => isCurrent && setAnswer(next));
+      .then((value) => {
+        if (isCurrent) setAnswer(value ? { status: "known", value } : { status: "unknown" });
+      });
     return () => {
       isCurrent = false;
     };
@@ -42,15 +44,18 @@ export function useOtrosDispositivos(
   return otros.map(({ id, name }) => ({ id, name, episodios: episodiosOf(id, answer) }));
 }
 
-function episodiosOf(id: string, answer: AnimeEnDispositivo[] | "loading" | null) {
-  if (answer === "loading" || answer === null) return answer;
-  const found = answer.find(({ dispositivoId }) => dispositivoId === id);
-  return new Map(found?.episodios.map((one) => [one.number, one]));
+function episodiosOf(
+  id: string,
+  answer: Respuesta<AnimeEnDispositivo[]>,
+): OtroDispositivo["episodios"] {
+  if (answer.status !== "known") return answer;
+  const found = answer.value.find(({ dispositivoId }) => dispositivoId === id);
+  return { status: "known", value: new Map(found?.episodios.map((one) => [one.number, one])) };
 }
 
 /** Qué pasó con un Episodio en otro Dispositivo, o `undefined` si nada o no se sabe. */
 const alliOf = ({ episodios }: OtroDispositivo, number: number) =>
-  episodios instanceof Map ? (episodios.get(number) as EpisodioAlli | undefined) : undefined;
+  episodios.status === "known" ? episodios.value.get(number) : undefined;
 
 /** Allí hay una Descarga exitosa de ese Episodio. */
 export const isDownloadedIn = (otro: OtroDispositivo, number: number) =>
@@ -64,7 +69,8 @@ const resultNames: Record<EpisodioAlli["result"], string> = {
 
 /** Qué pasó allí con un Episodio, y cuándo: "Descargado, hoy, 18:20". */
 export function alliText(otro: OtroDispositivo, number: number, now: Date) {
-  if (otro.episodios === null) return { text: "No pudimos comprobarlo", isFailed: false };
+  if (otro.episodios.status === "unknown")
+    return { text: "No pudimos comprobarlo", isFailed: false };
   const alli = alliOf(otro, number);
   if (!alli) return { text: "No lo tiene", isFailed: false };
   return {

@@ -39,7 +39,7 @@ export function OtrosDispositivosList(props: { otros: OtroDispositivo[]; number:
         return (
           <li key={otro.id}>
             <strong>{otro.name}</strong>
-            {otro.episodios === "loading" ? (
+            {otro.episodios.status === "loading" ? (
               <Skeleton width={160} height={14} />
             ) : (
               <span className={isFailed ? styles.failed : undefined}>{text}</span>
