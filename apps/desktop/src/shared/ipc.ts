@@ -6,6 +6,7 @@ import type {
   Usuario,
 } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
+import type { BandejaState } from "./bandeja.ts";
 import type { DescargaEnCurso, DescargasState } from "./descargas.ts";
 import type { DispositivosState } from "./dispositivos.ts";
 import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
@@ -139,6 +140,10 @@ export interface DesktopRequests {
   chooseCarpetaRaiz(): Promise<CarpetaChoice>;
   /** Activa o desactiva "Esta PC descarga episodios". El cambio llega por `onSessionChange`. */
   setDownloads(enabled: boolean): Promise<DownloadsChange>;
+  /** Si el escritorio muestra iconos de bandeja, preguntado ahora. */
+  getBandeja(): Promise<BandejaState>;
+  /** El Usuario ya leyó que no los muestra: no se le dice más. */
+  dismissBandejaNotice(): Promise<void>;
 }
 
 /** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */

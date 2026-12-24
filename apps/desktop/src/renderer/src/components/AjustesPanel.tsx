@@ -2,7 +2,7 @@ import type { Dispositivo } from "@rice-anime/shared";
 import { useEffect, useRef } from "react";
 import type { CarpetaChoice, CarpetaRaiz } from "../../../shared/ajustes.ts";
 import { externalDiskHint, systemName } from "../../../shared/avisos-descargas.ts";
-import { useAjustes } from "../ajustes.ts";
+import { useAjustes, useBandeja } from "../ajustes.ts";
 import { sinceText } from "../dates.ts";
 import { carpetaRejection, choiceRejection, downloadsFailures } from "../messages.ts";
 import { sizeText } from "../sizes.ts";
@@ -29,6 +29,7 @@ export function AjustesPanel({ dispositivo, offline, rejected, onClose }: Ajuste
     dispositivo,
     rejected,
   );
+  const { bandeja, dismissNotice } = useBandeja();
   const now = useNow();
   const switchButton = useRef<HTMLButtonElement>(null);
 
@@ -61,6 +62,26 @@ export function AjustesPanel({ dispositivo, offline, rejected, onClose }: Ajuste
           }
         >
           {downloadsFailures[failure]}
+        </Notice>
+      )}
+      {bandeja?.isNoticePending && (
+        <Notice
+          title="Tu escritorio no muestra iconos de bandeja"
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                dismissNotice();
+                // El botón desaparece y soltaría el foco.
+                switchButton.current?.focus();
+              }}
+            >
+              Entendido
+            </Button>
+          }
+        >
+          Al cerrar la ventana, la app se minimiza y sigue descargando. En GNOME puedes instalar la
+          extensión AppIndicator para tener el icono.
         </Notice>
       )}
       <Card aria-labelledby="esta-pc-descarga">

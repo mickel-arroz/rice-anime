@@ -22,7 +22,7 @@ import {
   test,
 } from "./anime-fixtures.ts";
 import { episodioPage, fakeServidor, search, verificationPage } from "./fake-jkanime.ts";
-import { focusLater, home } from "./fixtures.ts";
+import { closeWindow, focusLater, home, quitFromTray, trayImage, trayText } from "./fixtures.ts";
 
 const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
 const title = (window: Page) => window.getByRole("heading", { name: "Descargas", exact: true });
@@ -594,11 +594,38 @@ test("una fallida avisa y dice por qué; al arreglarlo, Reintentar la baja", asy
   expect(readdirSync(files).toSorted()).toEqual(["12.mp4", "mio.txt"]);
 });
 
-test("al reabrir la app, la Descarga sigue donde se quedó", async ({ opened, startApi }) => {
-  const { window, reopen } = opened;
+test("con la ventana cerrada la Descarga sigue, y el icono de la bandeja lo dice", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window } = opened;
+  const { release, files } = await openHalfway(opened, startApi);
+  const icon = await trayImage(app);
+  await follow(window, 12);
+  await expect(dock(window)).toContainText("Bajando, 50 %");
+
+  await closeWindow(app);
+  expect(await trayText(app)).toBe("Bajando One Piece, Episodio 12");
+  expect(await trayImage(app)).not.toBe(icon);
+  release();
+
+  await expect.poll(() => trayText(app)).toBe("rice-anime");
+  expect(readdirSync(files)).toEqual(["12.mp4"]);
+  expect(await notifications(app)).toContainEqual([
+    "Episodio descargado",
+    "One Piece, Episodio 12",
+  ]);
+});
+
+test("al salir desde la bandeja y reabrir la app, la Descarga sigue donde se quedó", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window, reopen } = opened;
   const { servidor, release, files } = await openHalfway(opened, startApi);
   await follow(window, 12);
   await expect(dock(window)).toContainText("Bajando, 50 %");
+  await quitFromTray(app);
 
   const reopened = await reopen();
   await button(reopened, "Ver Descargas").click();

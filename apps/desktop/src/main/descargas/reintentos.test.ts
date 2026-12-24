@@ -75,7 +75,11 @@ describe("los reintentos y la reanudación", () => {
     await vi.waitFor(() =>
       expect(before.descargas.getState().current?.stage).toMatchObject({ receivedBytes: 2 * MB }),
     );
-    before.descargas.stop();
+    await before.descargas.stop();
+    // Una Sincronización que llega tarde no la vuelve a empezar.
+    await before.descargas.reload();
+    expect(before.descargas.getState().current).toBeNull();
+    expect(before.tried).toEqual(["Uno", "Dos"]);
     before.descargas.dispose();
 
     servidor.cutAfter = null;

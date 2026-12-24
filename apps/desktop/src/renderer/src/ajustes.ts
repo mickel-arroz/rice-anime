@@ -1,12 +1,29 @@
 import type { Dispositivo } from "@rice-anime/shared";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CarpetaChoice } from "../../shared/ajustes.ts";
+import type { BandejaState } from "../../shared/bandeja.ts";
 import { choiceRejection } from "./messages.ts";
 import { useMainState } from "./useMainState.ts";
 
 /** La Carpeta raíz, o `null` si no se ha elegido. `undefined` mientras se comprueba en el disco. */
 export const useCarpetaRaiz = () =>
   useMainState(window.riceAnime.onCarpetaRaizChange, window.riceAnime.getCarpetaRaiz, undefined);
+
+/** La bandeja del sistema, o `null` mientras se pregunta. */
+export function useBandeja() {
+  const [bandeja, setBandeja] = useState<BandejaState | null>(null);
+  useEffect(() => {
+    window.riceAnime.getBandeja().then(setBandeja);
+  }, []);
+  return {
+    bandeja,
+    /** El Usuario ya leyó el aviso. */
+    dismissNotice() {
+      window.riceAnime.dismissBandejaNotice();
+      setBandeja((known) => known && { ...known, isNoticePending: false });
+    },
+  };
+}
 
 /**
  * Los ajustes de esta PC, sus cambios en curso y cómo terminó el último. `lastChoice` es la carpeta que

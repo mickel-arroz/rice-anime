@@ -4,7 +4,7 @@ import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { sampleHls } from "../src/main/descargas/testing.ts";
 import { activateDownloads, card, panel, test } from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
-import { openAccountMenu } from "./fixtures.ts";
+import { closeWindow, openAccountMenu, quitFromTray } from "./fixtures.ts";
 
 type Way = (app: ElectronApplication, window: Page) => Promise<void>;
 const ways: Record<string, Way> = {
@@ -17,10 +17,10 @@ const ways: Record<string, Way> = {
     await openAccountMenu(window);
     await window.getByRole("button", { name: "Cerrar sesión" }).click();
   },
-  "cerrar la ventana": async (app, window) => {
-    const closed = app.waitForEvent("close");
-    await window.close();
-    await closed;
+  "salir de la app": async (app) => {
+    // Con la ventana ya cerrada, la app seguía en la bandeja.
+    await closeWindow(app);
+    await quitFromTray(app);
   },
 };
 
@@ -45,11 +45,6 @@ const countWindows = (app: ElectronApplication) =>
 
 for (const [name, stop] of Object.entries(ways)) {
   test.describe(`al ${name}`, () => {
-    test.skip(
-      name === "cerrar la ventana" && process.platform === "darwin",
-      "En macOS la app sigue abierta y la Descarga continúa",
-    );
-
     test("no queda ffmpeg trabajando, ni la Descarga cuenta como fallida", async ({
       opened: { site, app, window },
       startApi,
@@ -94,8 +89,8 @@ for (const [name, stop] of Object.entries(ways)) {
       expect(await countWindows(app)).toBeGreaterThan(1);
 
       await stop(app, window);
-      // Al cerrar la ventana, que la app termine ya dice que no quedó ninguna.
-      if (name !== "cerrar la ventana") await expect.poll(() => countWindows(app)).toBe(1);
+      // Al salir, que la app termine ya dice que no quedó ninguna.
+      if (name !== "salir de la app") await expect.poll(() => countWindows(app)).toBe(1);
       expect(failed(testInfo.outputPath("user-data"))).toEqual([]);
     });
   });
