@@ -6,10 +6,10 @@ import {
   createIntento,
   DescargaError,
   type EpisodioEnCola,
+  type Intento,
   type IntentoDependencies,
   type IntentoOptions,
   newMemoria,
-  type Progreso,
   type VideoGuardado,
 } from "./intento.ts";
 import { TransientEnlaceError } from "./transporte.ts";
@@ -59,74 +59,50 @@ const maybeOffline: readonly FalloReason[] = [
 export function createDescargar({ openRoot, ...dependencies }: DescargarDependencies): Descargar {
   const { hasInternet } = dependencies;
 
-  /** La cola espera a que haya sitio para lo que falta. */
-  async function waitForSpace(root: Root, { neededBytes, saved }: Progreso): Promise<Waiting> {
-    const check = async (): Promise<WaitCause | null> => {
-      const opened = await openRoot();
-      // Lo que pase con la Carpeta raíz ya lo dirá el siguiente intento.
-      if (!opened.ok) return null;
-      const { freeBytes, path } = opened.root;
-      const missing = (neededBytes ?? usualBytes) - (freeBytes ?? Number.POSITIVE_INFINITY);
-      if (missing <= 0) return null;
-      return { name: "no-space", path, missingBytes: neededBytes === null ? null : missing };
-    };
-    const cause = await check();
-    return {
-      status: "waiting",
-      cause: cause ?? { name: "no-space", path: root.path, missingBytes: null },
-      saved,
-      recheck: check,
-    };
+  const noFolder = ({ path, problem }: Extract<OpenedRoot, { ok: false }>): WaitCause => ({
+    name: "no-folder",
+    path,
+    problem,
+  });
+  async function checkFolder(): Promise<WaitCause | null> {
+    const opened = await openRoot();
+    return opened.ok ? null : noFolder(opened);
   }
-
-  /** La cola espera a la Carpeta raíz. */
-  function waitForFolder(
-    opened: Extract<OpenedRoot, { ok: false }>,
-    saved: SavedVideo | null,
-  ): Waiting {
-    const causeOf = ({ path, problem }: typeof opened): WaitCause => ({
-      name: "no-folder",
-      path,
-      problem,
-    });
-    return {
-      status: "waiting",
-      cause: causeOf(opened),
-      saved,
-      recheck: async () => {
-        const again = await openRoot();
-        return again.ok ? null : causeOf(again);
-      },
-    };
-  }
-
-  /** La cola espera a que vuelva internet. */
-  function waitForInternet(saved: SavedVideo | null): Waiting {
-    const cause: WaitCause = { name: "no-internet" };
-    return {
-      status: "waiting",
-      cause,
-      saved,
-      recheck: async () => ((await hasInternet()) ? null : cause),
-    };
+  const checkInternet = async (): Promise<WaitCause | null> =>
+    (await hasInternet()) ? null : { name: "no-internet" };
+  async function checkSpace(neededBytes: number | null): Promise<WaitCause | null> {
+    const opened = await openRoot();
+    // Lo que pase con la Carpeta raíz ya lo dirá el siguiente intento.
+    if (!opened.ok) return null;
+    const { freeBytes, path } = opened.root;
+    const missing = (neededBytes ?? usualBytes) - (freeBytes ?? Number.POSITIVE_INFINITY);
+    if (missing <= 0) return null;
+    return { name: "no-space", path, missingBytes: neededBytes === null ? null : missing };
   }
 
   /** Qué significa un fallo para la cola. */
-  async function explain(error: unknown, progreso: Progreso): Promise<DescargaOutcome> {
+  async function explain(error: unknown, intento: Intento): Promise<DescargaOutcome> {
+    const { servidores, videoServer, neededBytes, folder } = intento.progreso;
     // Al desconectar un disco, el sistema puede dar cualquier error.
     const opened = await openRoot();
-    if (!opened.ok) return waitForFolder(opened, progreso.saved);
-    if (error instanceof DiskError && error.problem === "no-space") {
-      return waitForSpace(opened.root, progreso);
+    if (!opened.ok) {
+      return { status: "waiting", cause: noFolder(opened), saved: null, recheck: checkFolder };
     }
-    const { servidores, saved, videoServer } = progreso;
+    const { root } = opened;
+    const saved = await intento.findSaved(root);
+    if (error instanceof DiskError && error.problem === "no-space") {
+      const recheck = () => checkSpace(neededBytes);
+      const cause = (await recheck()) ?? { name: "no-space", path: root.path, missingBytes: null };
+      return { status: "waiting", cause, saved, recheck };
+    }
     const reason = reasonOf(error);
-    if (maybeOffline.includes(reason) && !(await hasInternet())) return waitForInternet(saved);
+    const cause = maybeOffline.includes(reason) ? await checkInternet() : null;
+    if (cause) return { status: "waiting", cause, saved, recheck: checkInternet };
     const path =
       reason === "foreign-file" && error instanceof DiskError
         ? basename(error.path)
         : reason === "not-writable"
-          ? (progreso.folder ?? opened.root.path)
+          ? (folder ?? root.path)
           : null;
     return { status: "failed", fallo: { reason, servidores, path, saved }, videoServer };
   }
@@ -134,15 +110,17 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
   return (episodio) => {
     const memoria = newMemoria();
     return async (options) => {
-      const { progreso, run } = createIntento(dependencies, episodio, memoria, options);
+      const intento = createIntento(dependencies, episodio, memoria, options);
       try {
         const opened = await openRoot();
-        if (!opened.ok) return waitForFolder(opened, null);
-        return { status: "completed", ...(await run(opened.root)) };
+        if (!opened.ok) {
+          return { status: "waiting", cause: noFolder(opened), saved: null, recheck: checkFolder };
+        }
+        return { status: "completed", ...(await intento.run(opened.root)) };
       } catch (error) {
         if (options.signal.aborted) return { status: "cancelled" };
         console.error(`No se descargó ${episodio.slug}/${episodio.number}:`, error);
-        return explain(error, progreso);
+        return explain(error, intento);
       }
     };
   };

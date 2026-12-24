@@ -83,8 +83,6 @@ export interface Progreso {
   folder: string | null;
   servidores: number | null;
   videoServer: string | null;
-  /** Lo que hay a medias en el disco, si se podrá seguir. */
-  saved: SavedVideo | null;
   /** Lo que falta por bajar, si se sabe. */
   neededBytes: number | null;
 }
@@ -99,6 +97,8 @@ export interface VideoGuardado {
   resolution: Resolution | null;
 }
 
+export type Intento = ReturnType<typeof createIntento>;
+
 /** Un intento de bajar un Episodio. `run` se llama una vez, y falla si no lo consigue. */
 export function createIntento(
   dependencies: IntentoDependencies,
@@ -111,7 +111,6 @@ export function createIntento(
     folder: null,
     servidores: null,
     videoServer: null,
-    saved: null,
     neededBytes: null,
   };
   const partialName = `${episodioFileName(episodio.number)}.part`;
@@ -123,9 +122,10 @@ export function createIntento(
   }
 
   /** Lo que quedó a medias de ese Episodio, si se sabe de qué video es. */
-  async function findLeft(root: Root, folder: string): Promise<(LeftVideo & Parcial) | null> {
+  async function findLeft(root: Root): Promise<(LeftVideo & Parcial) | null> {
     const parcial = parciales.find(episodio);
-    const file = parcial && (await root.findPartial(folder, partialName));
+    const folder = parcial && (await carpetas.find(root, episodio));
+    const file = folder && (await root.findPartial(folder, partialName));
     if (!file || file.sizeBytes === 0 || file.sizeBytes > parcial.totalBytes) return null;
     return { ...parcial, ...file };
   }
@@ -161,7 +161,6 @@ export function createIntento(
     progreso.folder = root.pathOf(folder);
     // En este orden: si la app se cierra a la mitad, no queda dicho que es de otro video.
     parciales.forget(episodio);
-    progreso.saved = null;
     const file = await root.openPartial(folder, partialName);
     if (identity) {
       const { name, playerUrl } = servidor;
@@ -181,7 +180,6 @@ export function createIntento(
       }
     };
     let resumed: Extract<DescargaStage, { name: "downloading" }>["resumed"] = null;
-    let canResume = false;
 
     const { file, sizeBytes, extension } = await transport(enlace, {
       signal,
@@ -192,19 +190,15 @@ export function createIntento(
           const file = await left.append();
           resumed = { fromBytes: left.sizeBytes, sinceClose: parciales.isFromBefore(episodio) };
           parciales.touch(episodio);
-          canResume = true;
           return file;
         },
       },
       openFile: async (totalBytes, identity) => {
         if (totalBytes !== null) assertSize(totalBytes);
-        const file = await openEmpty(root, servidor, totalBytes, identity);
-        canResume = identity !== undefined;
-        return file;
+        return openEmpty(root, servidor, totalBytes, identity);
       },
       onProgress: (receivedBytes, totalBytes) => {
         progreso.neededBytes = totalBytes && totalBytes - receivedBytes;
-        if (canResume && totalBytes !== null) progreso.saved = { receivedBytes, totalBytes };
         onStage({ name: "downloading", receivedBytes, totalBytes, bytesPerSecond: null, resumed });
       },
     });
@@ -220,10 +214,7 @@ export function createIntento(
     const saved = await file.finish(`${episodioFileName(episodio.number)}.${extension}`, sizeBytes);
     // Terminó, o hay que empezar de cero.
     parciales.forget(episodio);
-    if (saved?.sizeBytes !== sizeBytes) {
-      progreso.saved = null;
-      throw new DescargaError("incomplete");
-    }
+    if (saved?.sizeBytes !== sizeBytes) throw new DescargaError("incomplete");
     return saved;
   }
 
@@ -236,11 +227,6 @@ export function createIntento(
     const isBest = ({ name, playerUrl }: Servidor) =>
       name === best?.servidor.name && playerUrl === best.servidor.playerUrl;
     const resumeWith = leftFrom ?? servidores.find(isBest);
-    /** ¿Se puede seguir sin quien falló quizá solo por ahora? Lo que ya bajó no se tira por eso. */
-    const canSettle = async (errors: TransientEnlaceError[], hasLeft: boolean) =>
-      (errors.every(({ isHostMissing }) => isHostMissing) || (isLast && !hasLeft)) &&
-      (await dependencies.hasInternet());
-
     let isAskedAgain = false;
     /** Ya se pasó: si un reproductor la vuelve a pedir, se sigue sin él, para no pedirla sin fin. */
     const skipIfAsks = async (enlace: Promise<EnlaceDirecto | null>) => {
@@ -258,17 +244,15 @@ export function createIntento(
       canUse: ({ kind }) => transports[kind] !== undefined,
       signal,
       onTry: (position, total) => onStage({ name: "resolving", servidor: { position, total } }),
-      resumeWith,
-      canSettle: (errors, isResuming) => canSettle(errors, isResuming && leftFrom !== undefined),
+      resume: resumeWith ? { servidor: resumeWith, hasLeft: Boolean(leftFrom) } : null,
+      isLast,
+      hasInternet: dependencies.hasInternet,
     });
-    let lastFailure: TransientEnlaceError | null = null;
     for (let found = await search.best(); found; found = await search.best()) {
       signal.throwIfAborted();
       const { servidor } = found;
       const resolution = found.resolution ?? (isBest(servidor) ? (best?.resolution ?? null) : null);
       const own = servidor === leftFrom ? left : null;
-      // Su Servidor ya no lo da: lo que había a medias no va a seguir.
-      if (leftFrom && !own) progreso.saved = null;
       progreso.videoServer = servidor.name;
       try {
         const saved = await save(root, found, own);
@@ -276,23 +260,26 @@ export function createIntento(
       } catch (error) {
         if (error instanceof TransientEnlaceError) {
           memoria.best = { servidor, resolution };
-          if (!(await canSettle([error], progreso.saved !== null))) throw error;
-          lastFailure = error;
-        } else if (error instanceof UnusableEnlaceError) {
-          memoria.best = null;
-          if (own) progreso.saved = null;
-        } else throw error;
+          const kept = await findLeft(root);
+          await search.failed(error, kept !== null && isServidorOf(servidor, kept));
+        } else if (error instanceof UnusableEnlaceError) memoria.best = null;
+        else throw error;
         // Sin el enlace, que puede llevar tokens.
         console.warn(`${servidor.name} no sirve: ${error.message}`);
       }
     }
     signal.throwIfAborted();
-    if (lastFailure) throw lastFailure;
     throw new DescargaError(isAskedAgain ? "jkanime-verification" : "no-link");
   }
 
   return {
     progreso,
+
+    /** Lo que hay a medias en el disco, y se podrá seguir. */
+    async findSaved(root: Root): Promise<SavedVideo | null> {
+      const left = await findLeft(root).catch(() => null);
+      return left && { receivedBytes: left.sizeBytes, totalBytes: left.totalBytes };
+    },
 
     async run(root: Root): Promise<VideoGuardado> {
       const folder = await carpetas.find(root, episodio);
@@ -305,12 +292,8 @@ export function createIntento(
         return { path, sizeBytes, videoServer: null, alreadyOnDisk: true, resolution: null };
       }
       while (true) {
-        const left = folder ? await findLeft(root, folder) : null;
-        if (left) {
-          progreso.saved = { receivedBytes: left.sizeBytes, totalBytes: left.totalBytes };
-        }
         try {
-          return await download(root, left);
+          return await download(root, await findLeft(root));
         } catch (error) {
           if (!(error instanceof VerificationNeededError)) throw error;
           onStage({ name: "resolving", servidor: null });

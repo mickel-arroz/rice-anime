@@ -61,15 +61,13 @@ interface EnlaceSearchOptions {
   /** Va por ese Servidor, desde el 1, de todos los que hay. */
   onTry(position: number, total: number): void;
   /**
-   * El Servidor de una Descarga a medias, o el mejor de un intento anterior: se prueba antes que nada,
-   * sin compararlo con los demás.
+   * El Servidor de una Descarga a medias (`hasLeft`), o el mejor de un intento anterior: se prueba
+   * antes que nada, sin compararlo con los demás.
    */
-  resumeWith?: Servidor | null | undefined;
-  /**
-   * Unos Servidores fallaron, quizá solo por ahora, y cualquiera podía ser el mejor. Si no se puede
-   * seguir sin ellos, la búsqueda falla con ese error. `isResuming`: es el de `resumeWith`.
-   */
-  canSettle(errors: TransientEnlaceError[], isResuming: boolean): Promise<boolean>;
+  resume: { servidor: Servidor; hasLeft: boolean } | null;
+  /** No habrá otro intento. */
+  isLast: boolean;
+  hasInternet(): Promise<boolean>;
 }
 
 /** Lo que dura, como mucho, el anuncio de un reproductor. */
@@ -80,11 +78,22 @@ const isAd = ({ sizeBytes }: Servidor, medidas: Medidas | null) =>
 
 /** Busca el Enlace directo de un Episodio entre sus Servidores de video. */
 export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptions) {
-  const { resolve, measure, canUse, signal, onTry, resumeWith, canSettle } = options;
+  const { resolve, measure, canUse, signal, onTry, resume, isLast, hasInternet } = options;
   const total = servidores.length;
   let tried = 0;
   /** El último que falló quizá solo por ahora: sin ningún otro, es la explicación. */
   let lastFailure: TransientEnlaceError | null = null;
+
+  /**
+   * Unos Servidores fallaron, quizá solo por ahora, y cualquiera podía ser el mejor. Falla con ese
+   * error, salvo que sus sitios ya no existan o no quede otro intento. Lo que ya bajó no se tira por eso.
+   */
+  async function settle(failures: TransientEnlaceError[], hasLeft: boolean) {
+    const [failure] = failures;
+    if (!failure) return;
+    const canGoOn = failures.every(({ isHostMissing }) => isHostMissing) || (isLast && !hasLeft);
+    if (!canGoOn || !(await hasInternet())) throw failure;
+  }
 
   /** Los enlaces de esos Servidores, del de más resolución al de menos. */
   async function compare({ servidores: group, isLastResort }: Group): Promise<FoundEnlace[]> {
@@ -122,9 +131,8 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
       const isSingle = found.filter(Boolean).length === 1;
       const failures = [...unresolved, ...(isSingle ? [] : unmeasured)];
       lastFailure = failures.find(({ isHostMissing }) => !isHostMissing) ?? lastFailure;
-      const [failure] = failures;
-      const isResuming = resumeWith ? group.includes(resumeWith) : false;
-      if (failure && !isLastResort && !(await canSettle(failures, isResuming))) throw failure;
+      const hasLeft = resume?.hasLeft === true && group.includes(resume.servidor);
+      if (!isLastResort) await settle(failures, hasLeft);
       // Sin medidas valen 0. A igual resolución, `toSorted` conserva el orden global.
       return found
         .filter((one) => one !== null)
@@ -135,9 +143,15 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
     }
   }
 
-  const groups = groupServidores(servidores, resumeWith);
+  const groups = groupServidores(servidores, resume?.servidor);
   let ranked: FoundEnlace[] = [];
   return {
+    /** El último que dio falló, quizá solo por ahora. Falla si toca esperarlo en vez de seguir con otro. */
+    async failed(error: TransientEnlaceError, hasLeft: boolean) {
+      await settle([error], hasLeft);
+      lastFailure = error;
+    },
+
     /**
      * El mejor enlace de los Servidores que quedan, o `null` si ninguno da uno que se pueda usar. Falla
      * si alguno podría darlo después.
@@ -163,7 +177,7 @@ interface Group {
 }
 
 /** Los Servidores en el orden global, agrupados. */
-function groupServidores(servidores: Servidor[], resumeWith: Servidor | null | undefined): Group[] {
+function groupServidores(servidores: Servidor[], resumeWith: Servidor | undefined): Group[] {
   const rank = ({ name }: Servidor) => {
     const index = servidorOrder.indexOf(name);
     return index === -1 ? servidorOrder.length : index;

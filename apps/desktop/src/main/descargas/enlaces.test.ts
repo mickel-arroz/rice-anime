@@ -21,6 +21,7 @@ function setUp(page: string, heights: Heights = {}, resumeWith?: string) {
   const positions: string[] = [];
   const signals: AbortSignal[] = [];
   const servidores = readServidores({ status: 200, html: fixture(page) });
+  const left = servidores.find(({ name }) => name === resumeWith);
   const search = searchEnlaces(servidores, {
     resolve: (group, signal) => {
       groups.push(group.map(({ name }) => name).join(", "));
@@ -34,11 +35,12 @@ function setUp(page: string, heights: Heights = {}, resumeWith?: string) {
       const resolution = height ? { width: (height * 16) / 9, height } : null;
       return { resolution, durationSeconds: null };
     },
-    canSettle: async () => true,
+    resume: left ? { servidor: left, hasLeft: true } : null,
+    isLast: true,
+    hasInternet: async () => true,
     canUse: ({ kind }) => kind === "file",
     signal: new AbortController().signal,
     onTry: (position, total) => positions.push(`${position} de ${total}`),
-    resumeWith: servidores.find(({ name }) => name === resumeWith),
   });
   /** Los Servidores que va dando, hasta que no queda ninguno. */
   const all = async () => {
@@ -139,7 +141,7 @@ test("si se pierde la ventana de uno, detiene a los demás", async () => {
       );
     },
     measure: async () => null,
-    canSettle: async () => true,
+    ...{ resume: null, isLast: true, hasInternet: async () => true },
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: () => {},
@@ -161,7 +163,7 @@ test("cuando uno detiene la comparación, los que terminan después ya no cuenta
     ],
     // ffprobe pudo terminar justo antes de que se le detenga.
     measure: () => measured.promise,
-    canSettle: async () => true,
+    ...{ resume: null, isLast: true, hasInternet: async () => true },
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: (position) => positions.push(position),
@@ -179,79 +181,103 @@ function searchIn(
     failing = {},
     measured = {},
     sizeBytes = null,
-    canSettle = false,
+    isLast = false,
+    hasInternet = true,
+    left,
   }: {
     failing?: Record<string, Error>;
     measured?: Record<string, Partial<Medidas> | Error>;
     sizeBytes?: number | null;
-    canSettle?: boolean;
+    isLast?: boolean;
+    hasInternet?: boolean;
+    /** De qué Servidor hay una a medias. */
+    left?: string;
   },
 ) {
-  const asked: string[][] = [];
-  const search = searchEnlaces(
-    names.map((name) => ({ name, playerUrl: `https://${name}.example/`, sizeBytes, tab: null })),
-    {
-      resolve: (group) =>
-        group.map(async ({ name }) => {
-          if (failing[name]) throw failing[name];
-          return enlaceOf(name);
-        }),
-      measure: async ({ url }) => {
-        const found = Object.entries(measured).find(([name]) => enlaceOf(name).url === url)?.[1];
-        if (found instanceof Error) throw found;
-        return { resolution: null, durationSeconds: null, ...found };
-      },
-      canUse: () => true,
-      signal: new AbortController().signal,
-      onTry: () => {},
-      canSettle: async (errors) => {
-        asked.push(errors.map(({ message }) => message));
-        return canSettle;
-      },
+  const servidores = names.map((name) => {
+    return { name, playerUrl: `https://${name}.example/`, sizeBytes, tab: null };
+  });
+  const servidor = servidores.find(({ name }) => name === left);
+  return searchEnlaces(servidores, {
+    resolve: (group) =>
+      group.map(async ({ name }) => {
+        if (failing[name]) throw failing[name];
+        return enlaceOf(name);
+      }),
+    measure: async ({ url }) => {
+      const found = Object.entries(measured).find(([name]) => enlaceOf(name).url === url)?.[1];
+      if (found instanceof Error) throw found;
+      return { resolution: null, durationSeconds: null, ...found };
     },
-  );
-  return { search, asked };
+    canUse: () => true,
+    signal: new AbortController().signal,
+    onTry: () => {},
+    resume: servidor ? { servidor, hasLeft: true } : null,
+    isLast,
+    hasInternet: async () => hasInternet,
+  });
 }
 const full = { resolution: { width: 1920, height: 1080 } };
 const later = new TransientEnlaceError("Ahora no");
 
 test("no se conforma sin saber qué daba uno que falló quizá solo por ahora", async () => {
   const names = ["Mp4upload", "VOE", "Streamwish"];
-  const unresolved = searchIn(names, { failing: { VOE: later }, measured: { Mp4upload: full } });
-  await expect(unresolved.search.best()).rejects.toBe(later);
-  const unmeasured = searchIn(names, { measured: { Mp4upload: full, VOE: later } });
-  await expect(unmeasured.search.best()).rejects.toBe(later);
-  expect(unmeasured.asked).toEqual([["Ahora no"]]);
+  const unresolved = { failing: { VOE: later }, measured: { Mp4upload: full } };
+  await expect(searchIn(names, unresolved).best()).rejects.toBe(later);
+  const unmeasured = { measured: { VOE: full, Mp4upload: later } };
+  await expect(searchIn(names, unmeasured).best()).rejects.toBe(later);
 
-  const settled = searchIn(names, {
-    measured: { VOE: full, Mp4upload: later },
-    canSettle: true,
-  });
-  expect(await settled.search.best()).toMatchObject({ servidor: { name: "VOE" } });
+  // Salvo que ya no quede otro intento, y la culpa no sea de esta PC.
+  const last = { ...unmeasured, isLast: true };
+  expect(await searchIn(names, last).best()).toMatchObject({ servidor: { name: "VOE" } });
+  await expect(searchIn(names, { ...last, hasInternet: false }).best()).rejects.toBe(later);
+});
+
+test("el que da un enlace que falla también se espera, salvo en el último intento", async () => {
+  const names = ["Mp4upload", "VOE"];
+  const waited = searchIn(names, {});
+  await waited.best();
+  await expect(waited.failed(later, false)).rejects.toBe(later);
+
+  const last = searchIn(names, { isLast: true });
+  await last.best();
+  await last.failed(later, false);
+  expect(await last.best()).toMatchObject({ servidor: { name: "VOE" } });
+  await last.failed(later, false);
+  await expect(last.best()).rejects.toBe(later);
+});
+
+test("lo que ya bajó no se tira por un fallo pasajero, ni en el último intento", async () => {
+  const names = ["Mp4upload", "VOE"];
+  const options = { left: "VOE", isLast: true };
+  const unresolved = searchIn(names, { ...options, failing: { VOE: later } });
+  await expect(unresolved.best()).rejects.toBe(later);
+
+  const cut = searchIn(names, options);
+  expect(await cut.best()).toMatchObject({ servidor: { name: "VOE" } });
+  await expect(cut.failed(later, true)).rejects.toBe(later);
 });
 
 test("si solo queda uno, no hace falta medirlo", async () => {
-  const { search, asked } = searchIn(["Mp4upload"], { measured: { Mp4upload: later } });
+  const search = searchIn(["Mp4upload"], { measured: { Mp4upload: later } });
   expect(await search.best()).toMatchObject({ resolution: null });
-  expect(asked).toEqual([]);
 });
 
 test("los que casi nunca dan un enlace no se esperan, pero explican por qué no hubo ninguno", async () => {
   const failing = { Mega: later };
   const some = searchIn(["Mega", "Mixdrop"], { failing });
-  expect(await some.search.best()).toMatchObject({ servidor: { name: "Mixdrop" } });
-  const none = searchIn(["Mega"], { failing });
-  await expect(none.search.best()).rejects.toBe(later);
+  expect(await some.best()).toMatchObject({ servidor: { name: "Mixdrop" } });
+  await expect(searchIn(["Mega"], { failing }).best()).rejects.toBe(later);
 });
 
 test("lo que dura como un anuncio no es el Episodio, si jkanime no dice cuánto pesa", async () => {
   const measured = { Mp4upload: { ...full, durationSeconds: 30 }, VOE: { durationSeconds: 1400 } };
   const names = ["Mp4upload", "VOE"];
-  expect(await searchIn(names, { measured }).search.best()).toMatchObject({
+  expect(await searchIn(names, { measured }).best()).toMatchObject({
     servidor: { name: "VOE" },
   });
   // Si lo dice, se compara con lo que pesa.
-  expect(await searchIn(names, { measured, sizeBytes: 1000 }).search.best()).toMatchObject({
+  expect(await searchIn(names, { measured, sizeBytes: 1000 }).best()).toMatchObject({
     servidor: { name: "Mp4upload" },
   });
 });
