@@ -154,8 +154,8 @@ export function createDescargas(options: DescargasOptions) {
       gestor.resume();
       check();
     },
-    /** Detiene la que está en curso y no empieza más. */
-    stop: () => gestor.setQueue([]),
+    /** Se cierra la app: lo que quede en la cola sigue la próxima vez. */
+    stop: gestor.stop,
     /** El Usuario cancela la que está en curso, si es esa. */
     cancel: (slug: string, number: number) => gestor.cancel({ slug, number }),
 

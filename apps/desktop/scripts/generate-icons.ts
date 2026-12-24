@@ -35,23 +35,59 @@ function drawingFor(size: number) {
   return size <= 32 ? small : regular;
 }
 
-/** Icono en un lienzo de 100x100. `margin` es el aire transparente alrededor del fondo. */
-function iconSvg({ scale, stroke, centerY }: Drawing, { margin = 0, themed = false } = {}) {
-  const side = 100 - margin * 2;
+/** Cómo colocar los trazos en el centro de un lienzo de 100x100, con un fondo de lado `side`. */
+function placeLogo({ scale, centerY }: Drawing, side = 100) {
   const zoom = (side * scale) / 24;
-  const place = `translate(${round(50 - 12 * zoom)} ${round(50 - centerY * zoom)}) scale(${round(zoom)})`;
+  return `translate(${round(50 - 12 * zoom)} ${round(50 - centerY * zoom)}) scale(${round(zoom)})`;
+}
+
+/** Icono en un lienzo de 100x100. `margin` es el aire transparente alrededor del fondo. */
+function iconSvg(drawing: Drawing, { margin = 0, themed = false } = {}) {
+  const side = 100 - margin * 2;
   const style = themed
     ? `<style>@media (prefers-color-scheme:dark){.t{fill:${dark.tile}}.g{stroke:${dark.glyph}}}</style>`
     : "";
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>rice-anime</title>${style}` +
     `<rect class="t" x="${margin}" y="${margin}" width="${side}" height="${side}" rx="${round(side * 0.225)}" fill="${light.tile}"/>` +
-    `<g class="g" transform="${place}" fill="none" stroke="${light.glyph}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>\n`
+    `<g class="g" transform="${placeLogo(drawing, side)}" fill="none" stroke="${light.glyph}" stroke-width="${drawing.stroke}" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>\n`
   );
 }
 
 function round(value: number) {
   return Number(value.toFixed(3));
+}
+
+/** La marca de la esquina: dice el estado con su forma, y no solo con su color. */
+type Badge = "circle" | "square";
+
+/**
+ * El icono de la bandeja. Lleva los colores del tema oscuro, que se ven en una barra clara o en una
+ * oscura. Con `template` es la plantilla de la barra de menús de macOS: solo cuenta lo opaco, y el
+ * sistema pone el color.
+ */
+function trayPng(size: number, badge?: Badge, { template = false } = {}) {
+  const drawing = template ? { ...regular, scale: 1 } : drawingFor(size);
+  /** En píxeles enteros, para que los bordes salgan nítidos. */
+  const units = (part: number) => (Math.max(1, Math.round(size * part)) * 100) / size;
+  const side = units(0.4);
+  const gap = units(0.06);
+  const shape = (grow: number, fill: string) => {
+    const from = 100 - side - grow;
+    const radius = badge === "circle" ? side / 2 + grow : side * 0.12;
+    return badge
+      ? `<rect x="${from}" y="${from}" width="${side + grow * 2}" height="${side + grow * 2}" rx="${radius}" fill="${fill}"/>`
+      : "";
+  };
+  const badgeColor = badge === "circle" ? palette.accent.dark : palette.alert.dark;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` +
+    // Un hueco alrededor de la marca la separa del logo sobre cualquier fondo.
+    `<mask id="hueco"><rect width="100" height="100" fill="#fff"/>${shape(gap, "#000")}</mask><g mask="url(#hueco)">` +
+    (template ? "" : `<rect width="100" height="100" rx="22.5" fill="${dark.tile}"/>`) +
+    `<g transform="${placeLogo(drawing)}" fill="none" stroke="${template ? "#000" : dark.glyph}" stroke-width="${drawing.stroke}" stroke-linecap="round" stroke-linejoin="round">${paths}</g></g>` +
+    `${shape(0, template ? "#000" : badgeColor)}</svg>`;
+  return new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng();
 }
 
 function png(size: number, margin = 0) {
@@ -60,8 +96,8 @@ function png(size: number, margin = 0) {
 }
 
 /** ICO con un PNG por tamaño, que Windows admite desde Vista. */
-function ico(sizes: number[]) {
-  const images = sizes.map((size) => png(size));
+function ico(sizes: number[], draw: (size: number) => Buffer = png) {
+  const images = sizes.map((size) => draw(size));
   const header = Buffer.alloc(6 + sizes.length * 16);
   header.writeUInt16LE(1, 2);
   header.writeUInt16LE(sizes.length, 4);
@@ -120,5 +156,16 @@ write(
 write("build/icon.png", png(512));
 for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
   write(`build/icons/${size}x${size}.png`, png(size));
+}
+// La bandeja: un `.ico` para Windows, un PNG para Linux y la plantilla de macOS, a 1x y a 2x.
+const trayIcons = [["normal"], ["descargando", "circle"], ["verificacion", "square"]] as const;
+for (const [name, badge] of trayIcons) {
+  write(
+    `build/bandeja/${name}.ico`,
+    ico([16, 20, 24, 32, 40, 48], (size) => trayPng(size, badge)),
+  );
+  write(`build/bandeja/${name}.png`, trayPng(32, badge));
+  write(`build/bandeja/${name}-mac.png`, trayPng(18, badge, { template: true }));
+  write(`build/bandeja/${name}-mac@2x.png`, trayPng(36, badge, { template: true }));
 }
 write("src/renderer/public/favicon.svg", iconSvg(small, { themed: true }));

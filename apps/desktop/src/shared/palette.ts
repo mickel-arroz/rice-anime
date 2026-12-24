@@ -10,4 +10,5 @@ export const palette = {
   background: { light: "#EEF0F4", dark: "#10132A" },
   accent: { light: "#3346C8", dark: "#9AA8FF" },
   onAccent: { light: "#FFFFFF", dark: "#10132A" },
+  alert: { light: "#8A5200", dark: "#F2C063" },
 } as const satisfies Record<string, ThemeColors>;

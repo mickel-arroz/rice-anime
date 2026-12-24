@@ -69,6 +69,10 @@ export function createGestor(options: GestorOptions) {
   let queue: EpisodioEnCola[] = [];
   let current: Current | null = null;
   let isWorking = false;
+  /** Se cumple cuando no queda nada en marcha. */
+  let working = Promise.resolve();
+  /** La app se cierra: no empieza ninguna más. */
+  let isStopped = false;
   /** Adelanta la comprobación de lo que tiene parada a la cola. */
   let recheckNow = () => {};
   /** De qué causas ya se avisó. */
@@ -154,17 +158,29 @@ export function createGestor(options: GestorOptions) {
     onChange();
   }
 
-  async function work() {
-    if (isWorking) return;
+  async function runAll() {
     isWorking = true;
     for (let [next] = queue; next; [next] = queue) await run(next);
     isWorking = false;
+  }
+
+  function work() {
+    if (!isWorking) working = runAll();
   }
 
   /** Vuelve a probar lo que esperaba. No adelanta los reintentos. */
   function resume() {
     recheckNow();
     work();
+  }
+
+  /** Lo que hay que bajar, en orden. Detiene la que está en curso si ya no toca. */
+  function setQueue(next: EpisodioEnCola[]) {
+    if (isStopped) return;
+    queue = next;
+    const doing = current;
+    if (doing && !next.some((one) => isSameEpisodio(one, doing.state))) doing.controller.abort();
+    resume();
   }
 
   return {
@@ -174,14 +190,15 @@ export function createGestor(options: GestorOptions) {
       return controller.signal.aborted && !isCancelled ? null : state;
     },
 
-    /** Lo que hay que bajar, en orden. Detiene la que está en curso si ya no toca. */
-    setQueue(next: EpisodioEnCola[]) {
-      queue = next;
-      const doing = current;
-      if (doing && !next.some((one) => isSameEpisodio(one, doing.state))) doing.controller.abort();
-      resume();
-    },
+    setQueue,
     resume,
+
+    /** Detiene la que está en curso y no empieza más. Termina cuando ya soltó su archivo. */
+    async stop() {
+      setQueue([]);
+      isStopped = true;
+      await working;
+    },
 
     /** Cancela la que está en curso, si es esa. */
     cancel(episodio: EpisodioRef) {

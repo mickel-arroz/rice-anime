@@ -1,0 +1,198 @@
+import { z } from "zod";
+import { episodioName } from "../shared/avisos-descargas.ts";
+import { type BandejaState, bandejaName } from "../shared/bandeja.ts";
+import type { DescargaEnCurso } from "../shared/descargas.ts";
+import { createJsonFile } from "./json-file.ts";
+
+/** Lo que se espera, como mucho, a que todo se detenga al salir. */
+const stopMs = 3000;
+
+const noticesSchema = z.object({
+  /** Ya se avisó de que, al cerrar la ventana, la app sigue en la bandeja. */
+  stillOpen: z.boolean(),
+  /** El Usuario ya sabe que su escritorio no tiene bandeja. */
+  noTray: z.boolean(),
+});
+
+export type TrayIcon = "normal" | "downloading" | "verification";
+
+export interface TrayStatus {
+  icon: TrayIcon;
+  /** Lo que hace la app: sale al pasar el ratón y arriba del menú. */
+  text: string;
+}
+
+/** Lo que se puede pedir desde la bandeja. */
+export interface TrayActions {
+  open(): void;
+  sync(): void;
+  quit(): void;
+}
+
+/** Algo que el sistema va a hacer, y que se puede impedir. */
+interface SystemEvent {
+  preventDefault(): void;
+}
+
+interface LifecycleOptions {
+  /** La ventana de la app. */
+  window: {
+    /** La trae al frente, esté como esté. */
+    show(): void;
+    hide(): void;
+    minimize(): void;
+  };
+  tray: {
+    /** Si el escritorio muestra iconos de bandeja. En Linux depende de cuál sea, y puede cambiar. */
+    isSupported(): Promise<boolean>;
+    /** Pone el icono, o lo cambia si ya estaba. */
+    show(status: TrayStatus, actions: TrayActions): void;
+    remove(): void;
+  };
+  /** Donde se recuerda qué avisos ya se dieron. */
+  file: string;
+  /** El nombre corto del sistema: "Windows". */
+  system: string;
+  notify(title: string, body: string, onClick: () => void): void;
+  /** Lo que se está haciendo. Sus cambios van a `activityChanged`. */
+  getActivity(): { needsVerification: boolean; current: DescargaEnCurso | null };
+  /** Hace una Sincronización. */
+  sync(): Promise<unknown>;
+  /** Detiene la Revisión, la Sincronización y las Descargas, para seguir la próxima vez. */
+  stop(): Promise<unknown>;
+  /** Cierra la app. Ya no se impide. */
+  exit(): void;
+}
+
+/**
+ * El ciclo de vida de la app: vive en la bandeja, con su ventana o sin ella, hasta que se pide salir.
+ * No conoce Electron.
+ */
+export function createLifecycle(options: LifecycleOptions) {
+  const { window, tray, system, notify, getActivity } = options;
+  const notices = createJsonFile(options.file, noticesSchema, { stillOpen: false, noTray: false });
+  let phase: "running" | "stopping" | "stopped" = "running";
+  /** Lo que muestra el icono, o `null` si no hay. */
+  let shown: TrayStatus | null = null;
+
+  const actions: TrayActions = {
+    open: showWindow,
+    sync: () => {
+      options.sync().catch((error: unknown) => console.error("No se pudo sincronizar:", error));
+    },
+    quit,
+  };
+
+  function showWindow() {
+    if (phase === "running") window.show();
+  }
+
+  function showStatus() {
+    const next = statusOf(getActivity());
+    if (shown?.icon === next.icon && shown.text === next.text) return;
+    shown = next;
+    tray.show(next, actions);
+  }
+
+  /** Pone o quita el icono, según lo que admita ahora el escritorio. Devuelve si está. */
+  async function checkTray() {
+    const isSupported = await tray.isSupported();
+    if (phase !== "running") return false;
+    if (isSupported) showStatus();
+    else if (shown) {
+      shown = null;
+      tray.remove();
+    }
+    return isSupported;
+  }
+
+  function markNotice(name: keyof z.infer<typeof noticesSchema>) {
+    try {
+      notices.set({ ...notices.get(), [name]: true });
+    } catch (error) {
+      // Como mucho, se repite la próxima vez que se abra la app.
+      console.error("No se pudo recordar un aviso:", error);
+    }
+  }
+
+  async function quit() {
+    if (phase !== "running") return;
+    phase = "stopping";
+    const { promise: tooLate, resolve } = Promise.withResolvers<void>();
+    const timer = setTimeout(resolve, stopMs);
+    try {
+      await Promise.race([options.stop(), tooLate]);
+    } catch (error) {
+      console.error("Algo no se detuvo bien al salir:", error);
+    }
+    clearTimeout(timer);
+    phase = "stopped";
+    if (shown) tray.remove();
+    shown = null;
+    options.exit();
+  }
+
+  return {
+    showWindow,
+
+    /** Abre la app. */
+    async start() {
+      showWindow();
+      await checkTray();
+    },
+
+    /** Cambió lo que se está haciendo. */
+    activityChanged() {
+      if (shown) showStatus();
+    },
+
+    /** Se va a cerrar la ventana. Sigue en la bandeja o, si no hay, minimizada; salvo al salir. */
+    async windowClosing(event: SystemEvent) {
+      if (phase !== "running") return;
+      event.preventDefault();
+      const hasTray = await checkTray();
+      if (phase !== "running") return;
+      if (!hasTray) return window.minimize();
+      window.hide();
+      if (notices.get().stillOpen) return;
+      markNotice("stillOpen");
+      notify(
+        "rice-anime sigue abierta",
+        `Revisa y descarga desde ${bandejaName(system)}. Para cerrarla del todo, usa Salir en su icono.`,
+        showWindow,
+      );
+    },
+
+    /**
+     * La app va a cerrarse, porque lo pidió el Usuario o porque se apaga la computadora: antes se
+     * detiene todo, y después se cierra sola.
+     */
+    quitting(event: SystemEvent) {
+      if (phase === "stopped") return;
+      event.preventDefault();
+      quit();
+    },
+
+    async getBandeja(): Promise<BandejaState> {
+      const isSupported = await checkTray();
+      return { isSupported, isNoticePending: !isSupported && !notices.get().noTray };
+    },
+
+    /** El Usuario ya leyó que su escritorio no tiene bandeja. */
+    async dismissBandejaNotice() {
+      markNotice("noTray");
+    },
+  };
+}
+
+/** Lo que muestra el icono. Con la cola parada no se está bajando nada. */
+function statusOf({
+  needsVerification,
+  current,
+}: ReturnType<LifecycleOptions["getActivity"]>): TrayStatus {
+  if (needsVerification) return { icon: "verification", text: "jkanime pide una verificación" };
+  if (current && current.stage.name !== "waiting") {
+    return { icon: "downloading", text: `Bajando ${episodioName(current)}` };
+  }
+  return { icon: "normal", text: "rice-anime" };
+}

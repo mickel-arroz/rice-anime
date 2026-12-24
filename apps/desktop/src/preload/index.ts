@@ -52,6 +52,8 @@ const api: DesktopApi = {
   getCarpetaRaiz: request("getCarpetaRaiz"),
   chooseCarpetaRaiz: request("chooseCarpetaRaiz"),
   setDownloads: request("setDownloads"),
+  getBandeja: request("getBandeja"),
+  dismissBandejaNotice: request("dismissBandejaNotice"),
   onSessionChange: subscribe("onSessionChange"),
   onJkanimeStateChange: subscribe("onJkanimeStateChange"),
   onAnimeDetailChange: subscribe("onAnimeDetailChange"),

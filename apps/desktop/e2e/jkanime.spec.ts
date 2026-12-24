@@ -12,7 +12,15 @@ import {
   verificationPage,
   visibleWindows,
 } from "./fake-jkanime.ts";
-import { home, mainWindow, test } from "./fixtures.ts";
+import {
+  closeWindow,
+  home,
+  mainWindow,
+  quitFromTray,
+  test,
+  trayImage,
+  trayText,
+} from "./fixtures.ts";
 
 /** API falsa: cualquier sesión es la de Ana. */
 const api: RequestListener = (request, response) => {
@@ -171,6 +179,7 @@ test("con la app minimizada notifica, y al pulsar la notificación se abre la ve
     };
   });
   await (await mainWindow(app)).evaluate((own) => own.minimize());
+  const icon = await trayImage(app);
   const notifications = () =>
     app.evaluate(() =>
       (globalThis as unknown as { shown: Electron.Notification[] }).shown.map(({ title }) => title),
@@ -183,6 +192,8 @@ test("con la app minimizada notifica, y al pulsar la notificación se abre la ve
     void riceAnime.searchAnimes("one piece");
   });
   await expect.poll(notifications).toEqual(["Hay que pasar la verificación de jkanime"]);
+  expect(await trayText(app)).toBe("jkanime pide una verificación");
+  expect(await trayImage(app)).not.toBe(icon);
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
 
   await app.evaluate(() => {
@@ -260,14 +271,8 @@ test("las ventanas de jkanime están aisladas y no salen del sitio", async ({
   expect(verification.url()).toMatch(new RegExp(`^${jkanimeUrl}`));
   expect(await visibleWindows(app)).toBe(2);
 
-  // Cerrar la app cierra también la verificación, y nada queda abierto.
-  const closed = app.waitForEvent("close");
-  await app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()
-      .find((w) => !w.getTitle().startsWith("jkanime"))
-      ?.close();
-  });
-  if (process.platform !== "darwin") await closed;
+  // Salir de la app cierra también la verificación, y nada queda abierto.
+  await quitFromTray(app);
 });
 
 test("en la PC de quien corre los tests, ninguna ventana sale a la vista ni toma el foco", async ({
@@ -322,14 +327,10 @@ test("en la PC de quien corre los tests, ninguna ventana sale a la vista ni toma
   expect(opened).toHaveLength(3);
 });
 
-/** Lo que la app decide según el sistema mientras está abierta: en macOS sigue sin su ventana. */
-const pretendMac = (app: ElectronApplication) =>
-  app.evaluate(() => Object.defineProperty(process, "platform", { value: "darwin" }));
-
 const openWindows = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
 
-test("en macOS, cerrar la ventana de la app no corta lo que se está leyendo", async ({
+test("cerrar la ventana de la app no corta lo que se está leyendo", async ({
   openApp,
   startApi,
 }) => {
@@ -337,20 +338,20 @@ test("en macOS, cerrar la ventana de la app no corta lo que se está leyendo", a
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
   site.heldAnime = held;
   const { app, window } = await openWith({ openApp, startApi }, site);
-  await pretendMac(app);
   await window.evaluate(() => {
     const { riceAnime } = globalThis as unknown as { riceAnime: DesktopRequests };
     void riceAnime.openAnime("one-piece");
   });
   await expect.poll(() => openWindows(app)).toBe(2);
 
-  await window.close();
+  await closeWindow(app);
   await expect.poll(() => visibleWindows(app)).toBe(0);
-  expect(await openWindows(app)).toBe(1);
+  expect(await openWindows(app)).toBe(2);
   release();
 
   await expect.poll(() => site.episodioPages).toEqual([1]);
-  await expect.poll(() => openWindows(app)).toBe(0);
+  // Queda la de la app, oculta.
+  await expect.poll(() => openWindows(app)).toBe(1);
 });
 
 test("al salir de la app no queda nada abierto, aunque una página de jkanime no se deje cerrar", async ({
@@ -360,7 +361,6 @@ test("al salir de la app no queda nada abierto, aunque una página de jkanime no
   const site = fakeJkanime();
   site.protected = true;
   const { app, window, jkanimeUrl } = await openWith({ openApp, startApi }, site);
-  await pretendMac(app);
   await setFocused(app, true);
   await search(window, "one piece");
   const verification = await verificationPage(app, jkanimeUrl);
