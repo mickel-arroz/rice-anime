@@ -17,9 +17,7 @@ const errAborted = -3;
  * Las ventanas de jkanime. Es un sitio ajeno, con anuncios: van sin preload, con sandbox y con una
  * sesión propia, y no pueden pedir permisos, descargar, abrir ventanas, sonar ni salir del sitio.
  */
-export function createJkanimeWindows(siteUrl: string) {
-  const jkanimeSession = openSession();
-
+export function createJkanimeWindows(siteUrl: string, jkanimeSession: Session) {
   function createWindow(options: Electron.BrowserWindowConstructorOptions, onBlocked = () => {}) {
     const window = new BrowserWindow({
       ...options,
@@ -111,7 +109,7 @@ export function createJkanimeWindows(siteUrl: string) {
 }
 
 /** La sesión de jkanime, que guarda en el disco la verificación ya pasada. */
-function openSession(): Session {
+export function openJkanimeSession(): Session {
   const jkanimeSession = session.fromPartition("persist:jkanime");
   jkanimeSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   jkanimeSession.setPermissionCheckHandler(() => false);

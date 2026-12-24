@@ -15,7 +15,12 @@ export interface EnlaceDirecto {
   headers: Record<string, string>;
 }
 
-/** Saca el Enlace directo de un Servidor de video. `null` si no lo da. */
+/** La ventana del reproductor se perdió; por ejemplo, porque la app se cierra. No es culpa del Servidor. */
+export class PlayerLostError extends Error {
+  override name = "PlayerLostError";
+}
+
+/** Saca el Enlace directo de un Servidor de video. `null` si no lo da. Nunca pide una verificación. */
 export type ResolveEnlace = (
   servidor: Servidor,
   signal: AbortSignal,

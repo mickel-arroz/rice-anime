@@ -8,6 +8,7 @@ import {
   carpetaRaizChangedChannel,
   type DesktopRequests,
   descargasChangedChannel,
+  descargasRequestedChannel,
   jkanimeChangedChannel,
   revisionChangedChannel,
   seguimientosChangedChannel,
@@ -21,6 +22,11 @@ import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
 import { canReceiveAppLinks, receiveAppLinks, registerAppProtocol } from "./app-links.ts";
 import { createCatalogo } from "./catalogo.ts";
+import { createCarpetas } from "./descargas/carpetas.ts";
+import { createDescargar } from "./descargas/descargar.ts";
+import { notifyDownloaded } from "./descargas/notification.ts";
+import { createResolvedor } from "./descargas/resolvedor.ts";
+import { createFileTransport } from "./descargas/transporte.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
 import { createFileGuard } from "./file-guard.ts";
 import { pickFolder } from "./folder-picker.ts";
@@ -28,10 +34,11 @@ import { setDevDockIcon, windowIcon } from "./icon.ts";
 import { registerIpcHandlers } from "./ipc.ts";
 import { createAnimeReader } from "./jkanime/anime.ts";
 import { createJkanimeBrowser } from "./jkanime/browser.ts";
+import { createEpisodioReader } from "./jkanime/episodio.ts";
 import { notifyVerification } from "./jkanime/notification.ts";
 import { createAnimeSearch } from "./jkanime/search.ts";
 import { createUltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
-import { createJkanimeWindows } from "./jkanime/windows.ts";
+import { createJkanimeWindows, openJkanimeSession } from "./jkanime/windows.ts";
 import { downloadPhoto } from "./photo.ts";
 import type { Revision } from "./revision.ts";
 import { createSession, type Session } from "./session.ts";
@@ -115,6 +122,7 @@ interface OpenedApp {
   session: Session;
   /** La del Usuario con sesión, si hay. */
   getRevision(): Revision | undefined;
+  stopDescargas(): void;
 }
 
 async function openApp(): Promise<OpenedApp> {
@@ -143,8 +151,9 @@ async function openApp(): Promise<OpenedApp> {
       delUsuario.sessionChanged(state);
     },
   });
+  const jkanimeSession = openJkanimeSession();
   const jkanime = createJkanimeBrowser({
-    ...createJkanimeWindows(jkanimeUrl),
+    ...createJkanimeWindows(jkanimeUrl, jkanimeSession),
     isAppFocused: () => BrowserWindow.getFocusedWindow() !== null,
     notifyVerification,
     onStateChange: (state) => {
@@ -163,9 +172,43 @@ async function openApp(): Promise<OpenedApp> {
     catalogo,
     onChange: sendToWindow(animeDetailChangedChannel),
   });
+  const guard = createFileGuard({
+    platform: process.platform,
+    home: homedir(),
+    env: process.env,
+    createdFile: join(app.getPath("userData"), "archivos-creados.json"),
+  });
+  const ajustes = createAjustes({
+    file: join(app.getPath("userData"), "carpeta-raiz.json"),
+    guard,
+    pickFolder: (current) => pickFolder(mainWindow, current),
+    saveDownloads: session.setDownloads,
+    onChange: (carpeta) => {
+      sendToWindow(carpetaRaizChangedChannel)(carpeta);
+      if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
+    },
+  });
+  const descargar = createDescargar({
+    openRoot: async () => {
+      const carpeta = await ajustes.getCarpetaRaiz();
+      const opened = carpeta && (await guard.openRoot(carpeta.path));
+      return opened?.ok ? opened.root : null;
+    },
+    carpetas: createCarpetas(join(app.getPath("userData"), "carpetas.json")),
+    readServidores: createEpisodioReader({ browser: jkanime, siteUrl: jkanimeUrl }),
+    resolve: createResolvedor(jkanimeUrl, jkanimeSession),
+    transports: { file: createFileTransport({ fetch }) },
+  });
+  /** Se pulsó una notificación, y la ventana todavía no abrió Descargas. */
+  let isDescargasRequested = false;
+  const openDescargas = () => {
+    isDescargasRequested = true;
+    showWindow();
+    sendToWindow(descargasRequestedChannel)(undefined);
+  };
   const delUsuario = createPerUsuario({
     request: session.request,
-    create: (request) =>
+    create: (request, usuario) =>
       createUsuarioServices({
         request,
         catalogo,
@@ -174,7 +217,15 @@ async function openApp(): Promise<OpenedApp> {
           onFailure: () => void session.refresh().catch(() => {}),
           onChange: sendToWindow(seguimientosChangedChannel),
         },
-        descargas: { onChange: sendToWindow(descargasChangedChannel) },
+        descargas: {
+          descargar,
+          registroFile: join(
+            app.getPath("userData"),
+            `descargas-${encodeURIComponent(usuario)}.json`,
+          ),
+          notifyDownloaded: (episodio) => notifyDownloaded(episodio, openDescargas),
+          onChange: sendToWindow(descargasChangedChannel),
+        },
         ultimosAgregados: { onChange: sendToWindow(ultimosAgregadosChangedChannel) },
         revision: {
           reader: animeReader,
@@ -187,13 +238,6 @@ async function openApp(): Promise<OpenedApp> {
           onChange: sendToWindow(revisionChangedChannel),
         },
       }),
-  });
-  const ajustes = createAjustes({
-    file: join(app.getPath("userData"), "carpeta-raiz.json"),
-    guard: createFileGuard({ platform: process.platform, home: homedir(), env: process.env }),
-    pickFolder: (current) => pickFolder(mainWindow, current),
-    saveDownloads: session.setDownloads,
-    onChange: sendToWindow(carpetaRaizChangedChannel),
   });
   if (devSessionToken) await session.start(devSessionToken);
 
@@ -227,6 +271,11 @@ async function openApp(): Promise<OpenedApp> {
       await session.refresh();
       await delUsuario.current()?.descargas.synced();
     },
+    takeDescargasRequest: async () => {
+      const isRequested = isDescargasRequested;
+      isDescargasRequested = false;
+      return isRequested;
+    },
     retryLoading: session.refresh,
     followAnime: async (...args) =>
       (await delUsuario.current()?.seguimientos.follow(...args)) ?? false,
@@ -245,12 +294,17 @@ async function openApp(): Promise<OpenedApp> {
   app.on("activate", () => {
     if (!mainWindow) createWindow();
   });
-  return { session, getRevision: () => delUsuario.current()?.revision };
+  return {
+    session,
+    getRevision: () => delUsuario.current()?.revision,
+    stopDescargas: () => delUsuario.current()?.descargas.stop(),
+  };
 }
 
-/** Al salir cierra las ventanas de jkanime. A mitad de una Revisión, suelta antes el candado. */
-function cleanUpOnQuit(getRevision: OpenedApp["getRevision"]) {
+/** Al salir detiene la Descarga en curso y cierra las ventanas de jkanime. A mitad de una Revisión, suelta antes el candado. */
+function cleanUpOnQuit({ getRevision, stopDescargas }: OpenedApp) {
   app.on("before-quit", (event) => {
+    stopDescargas();
     const revision = getRevision();
     if (!revision?.isRunning() || isQuitting) return closeJkanimeWindows();
     event.preventDefault();
@@ -263,7 +317,7 @@ function cleanUpOnQuit(getRevision: OpenedApp["getRevision"]) {
 if (app.requestSingleInstanceLock()) {
   if (!skipProtocol) registerAppProtocol(app, process.platform);
   const opened = app.whenReady().then(openApp);
-  opened.then(({ getRevision }) => cleanUpOnQuit(getRevision));
+  opened.then(cleanUpOnQuit);
   receiveAppLinks({
     app,
     argv: process.argv,

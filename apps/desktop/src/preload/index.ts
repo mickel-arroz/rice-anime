@@ -5,6 +5,7 @@ import {
   type DesktopApi,
   type DesktopRequests,
   descargasChangedChannel,
+  descargasRequestedChannel,
   jkanimeChangedChannel,
   revisionChangedChannel,
   seguimientosChangedChannel,
@@ -46,6 +47,7 @@ const api: DesktopApi = {
   getUltimosAgregados: request("getUltimosAgregados"),
   getDescargas: request("getDescargas"),
   syncDescargas: request("syncDescargas"),
+  takeDescargasRequest: request("takeDescargasRequest"),
   retryLoading: request("retryLoading"),
   followAnime: request("followAnime"),
   unfollowAnime: request("unfollowAnime"),
@@ -61,6 +63,7 @@ const api: DesktopApi = {
   onSeguimientosChange: subscribe(seguimientosChangedChannel),
   onUltimosAgregadosChange: subscribe(ultimosAgregadosChangedChannel),
   onDescargasChange: subscribe(descargasChangedChannel),
+  onDescargasRequested: subscribe(descargasRequestedChannel),
   onRevisionChange: subscribe(revisionChangedChannel),
   onCarpetaRaizChange: subscribe(carpetaRaizChangedChannel),
 };

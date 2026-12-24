@@ -81,6 +81,8 @@ export interface DesktopRequests {
   getDescargas(): Promise<DescargasState>;
   /** Hace una Sincronización. Termina cuando ya se sabe qué le toca a esta PC, o que no se pudo. */
   syncDescargas(): Promise<void>;
+  /** Si se pidió abrir Descargas, pulsando una notificación. Solo lo dice una vez. */
+  takeDescargasRequest(): Promise<boolean>;
   /** Vuelve a comprobar la conexión y a cargar los Seguimientos y los Últimos agregados. */
   retryLoading(): Promise<void>;
   /** Sigue un Anime que ya se leyó, desde ese Episodio de inicio. Devuelve si se pudo guardar. */
@@ -118,6 +120,8 @@ export interface DesktopApi extends DesktopRequests {
   onUltimosAgregadosChange(listener: (state: UltimosAgregadosState) => void): () => void;
   /** Avisa cada cambio de las Descargas. Devuelve la función para dejar de escuchar. */
   onDescargasChange(listener: (state: DescargasState) => void): () => void;
+  /** Avisa que hay un `takeDescargasRequest`. Devuelve la función para dejar de escuchar. */
+  onDescargasRequested(listener: () => void): () => void;
   /** Avisa cada cambio de la Revisión. Devuelve la función para dejar de escuchar. */
   onRevisionChange(listener: (state: RevisionState | null) => void): () => void;
   /** Avisa cada cambio de la Carpeta raíz. Devuelve la función para dejar de escuchar. */
@@ -130,5 +134,6 @@ export const animeDetailChangedChannel = "anime-detail:changed";
 export const seguimientosChangedChannel = "seguimientos:changed";
 export const ultimosAgregadosChangedChannel = "ultimos-agregados:changed";
 export const descargasChangedChannel = "descargas:changed";
+export const descargasRequestedChannel = "descargas:requested";
 export const revisionChangedChannel = "revision:changed";
 export const carpetaRaizChangedChannel = "carpeta-raiz:changed";

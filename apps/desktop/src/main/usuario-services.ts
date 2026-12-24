@@ -1,6 +1,6 @@
 import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
-import { createDescargas, type DescargasOptions } from "./descargas.ts";
+import { createDescargas, type DescargasOptions } from "./descargas/descargas.ts";
 import { createRevision, type RevisionOptions } from "./revision.ts";
 import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
 import type { Session, SignedInSession } from "./session.ts";
@@ -14,7 +14,7 @@ interface Disposable {
 }
 
 interface PerUsuarioOptions<Services extends Disposable> extends Pick<Session, "request"> {
-  create(request: Session["request"]): Services;
+  create(request: Session["request"], usuario: string): Services;
 }
 
 /**
@@ -32,7 +32,7 @@ export function createPerUsuario<Services extends Disposable>(
     const services = options.create(async (path, init) => {
       if (isDisposed) throw new Error("La sesión de ese Usuario ya se cerró");
       return options.request(path, init);
-    });
+    }, usuario);
     const dispose = () => {
       isDisposed = true;
       services.dispose();
