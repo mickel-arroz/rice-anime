@@ -61,6 +61,8 @@ export interface PartialFile {
    */
   fd: number;
   write(data: Uint8Array): Promise<void>;
+  /** Lo que hay escrito desde ahí: esos bytes, o menos si se acaba. */
+  read(position: number, length: number): Promise<Uint8Array>;
   /** Lo deja a medias. */
   close(): Promise<void>;
   /**
@@ -214,6 +216,13 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
       return {
         fd: handle.fd,
         write: (data) => onDisk(path, () => handle.appendFile(data)),
+        read: (position, length) =>
+          onDisk(path, async () => {
+            const { buffer, bytesRead } = await handle.read({
+              ...{ buffer: Buffer.alloc(length), position },
+            });
+            return buffer.subarray(0, bytesRead);
+          }),
         close,
         finish: (name, sizeBytes) =>
           onDisk(path, async () => {

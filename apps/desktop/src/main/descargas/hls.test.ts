@@ -60,7 +60,8 @@ async function download(
     stallMs = 1000,
     patienceMs = 2000,
     isOnline = () => true,
-  }: { stallMs?: number; patienceMs?: number; isOnline?(): boolean } = {},
+    names = [],
+  }: { stallMs?: number; patienceMs?: number; isOnline?(): boolean; names?: string[] } = {},
 ) {
   const stages: DescargaStage[] = [];
   const pauses: WaitCause[] = [];
@@ -70,7 +71,7 @@ async function download(
     readServidores: async () => ({
       status: "read",
       value: enlaces.map(({ url }, index) => ({
-        name: `Servidor ${index + 1}`,
+        name: names[index] ?? `Servidor ${index + 1}`,
         playerUrl: url,
         // Los videos de prueba duran lo que un anuncio.
         sizeBytes: 1000,
@@ -87,17 +88,22 @@ async function download(
       hls: createHlsTransport({ fetch, ffmpeg, stallMs, retryMs: 10, patienceMs }),
     },
   });
-  const outcome = descargar(episodio)({
-    isLast: true,
-    signal: controller.signal,
-    onStage: (stage) => stages.push(stage),
-    untilFixed: async ({ cause, recheck }, signal) => {
-      pauses.push(cause);
-      while (!signal.aborted && (await recheck()))
-        await new Promise((done) => setTimeout(done, 10));
-    },
-  });
-  return { outcome, stages, controller, pauses };
+  const intentar = descargar(episodio);
+  const attempt = (isLast: boolean) =>
+    intentar({
+      isLast,
+      signal: controller.signal,
+      onStage: (stage) => stages.push(stage),
+      untilFixed: async ({ cause, recheck }, signal) => {
+        pauses.push(cause);
+        while (!signal.aborted && (await recheck()))
+          await new Promise((done) => setTimeout(done, 10));
+      },
+    });
+  const outcome = attempt(names.length === 0);
+  /** Otro intento de la misma Descarga. */
+  const retry = () => attempt(false);
+  return { outcome, retry, stages, controller, pauses };
 }
 const saved = () => join(folder, "Karin", "07.mp4");
 const onDisk = () => readdir(join(folder, "Karin"));
@@ -330,6 +336,156 @@ grande.m3u8
     expect(await onDisk()).toEqual(["07.mp4"]);
   });
 
+  /** El video y el audio en listas aparte, sin TS, como VOE. */
+  const separate = () => ({
+    ...sampleHls(dir, "video", { streams: "video", fmp4: true, seconds: 12 }),
+    ...sampleHls(dir, "audio", { streams: "audio", fmp4: true, seconds: 12 }),
+    "/maestra.m3u8": Buffer.from(`#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Japonés",DEFAULT=YES,URI="audio.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=9,RESOLUTION=320x180,AUDIO="a"
+video.m3u8
+`),
+  });
+
+  /** Un segmento entero, pero sin muestras: ffmpeg no se queja. */
+  const empty = Buffer.from("000000086d646174", "hex");
+  test.each([
+    ["se queda sin audio antes del final", [5, 6, 7, 8, 9, 10, 11, 12]],
+    // El que sigue estira lo que dura la pista: su total parece bueno.
+    ["tiene un hueco en el audio", [4, 5, 6, 7]],
+  ])("si %s no queda completo, aunque el video esté entero", async (_case, missing) => {
+    files = separate();
+    for (const number of missing) files[`/audio-${number}.m4s`] = empty;
+    const { outcome } = await download([enlace("/maestra.m3u8")]);
+    expect(await outcome).toMatchObject({ status: "failed", fallo: { reason: "network" } });
+    expect(await onDisk()).toEqual(["07.part"]);
+  });
+
+  describe("con un Servidor que da el audio a medias", () => {
+    const names = ["Mp4upload", "VOE", "Streamwish"];
+    const master = (audio: string, size: string) =>
+      Buffer.from(`#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Japonés",DEFAULT=YES,URI="${audio}.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=9,RESOLUTION=${size},AUDIO="a"
+video.m3u8
+`);
+    const audioOf = (name: string) =>
+      sampleHls(dir, name, { streams: "audio", fmp4: true, seconds: 12 });
+    beforeEach(() => {
+      files = {
+        ...separate(),
+        ...audioOf("roto"),
+        "/uno.m3u8": master("roto", "1280x720"),
+        "/peor.m3u8": master("audio", "640x360"),
+        "/igual.m3u8": master("audio", "1280x720"),
+      };
+      for (const number of [4, 5, 6, 7]) files[`/roto-${number}.m4s`] = empty;
+    });
+    const enlaces = () => ["/uno.m3u8", "/peor.m3u8", "/igual.m3u8"].map((path) => enlace(path));
+
+    test("si siempre lo da así, a la segunda se pasa al mejor de los demás en el mismo intento", async () => {
+      const { outcome, retry } = await download(enlaces(), { names });
+      expect(await outcome).toMatchObject({ status: "failed", fallo: { reason: "network" } });
+      expect(await retry()).toMatchObject({ status: "completed", videoServer: "Streamwish" });
+      expect(timesAsked("/roto-9.m4s")).toBe(2);
+      expect(timesAsked("/audio-9.m4s")).toBe(1);
+    });
+
+    test("no se vuelve a él aunque los demás fallen por ahora", async () => {
+      const { outcome, retry } = await download(enlaces(), { names });
+      await outcome;
+      let isBusy = true;
+      intercept = ({ url }, response) => {
+        if (!isBusy || url !== "/igual.m3u8") return false;
+        response.writeHead(503).end();
+        return true;
+      };
+      expect(await retry()).toMatchObject({ status: "failed", fallo: { reason: "network" } });
+      isBusy = false;
+      expect(await retry()).toMatchObject({ status: "completed", videoServer: "Streamwish" });
+      expect(timesAsked("/roto-9.m4s")).toBe(2);
+    });
+
+    test("si fue solo una vez, termina con él", async () => {
+      const { outcome, retry } = await download(enlaces(), { names });
+      expect(await outcome).toMatchObject({ status: "failed" });
+      Object.assign(files, audioOf("roto-bien"));
+      for (const number of [4, 5, 6, 7]) {
+        files[`/roto-${number}.m4s`] = files[`/roto-bien-${number}.m4s`] ?? empty;
+      }
+      expect(await retry()).toMatchObject({ status: "completed", videoServer: "Mp4upload" });
+    });
+  });
+
+  test.each([
+    ["fMP4", () => separate(), "/maestra.m3u8", "/audio-9.m4s"],
+    ["TS", () => sampleHls(dir, "v", { seconds: 12 }), "/v.m3u8", "/v-9.ts"],
+  ])(
+    "un segmento %s cortado se vuelve a pedir, aunque el Servidor lo dé por bueno",
+    async (_case, sample, path, segment) => {
+      files = sample();
+      const whole = files[segment] ?? Buffer.of();
+      intercept = ({ url }, response) => {
+        if (url !== segment || timesAsked(segment) > 1) return false;
+        response.end(whole.subarray(0, whole.length / 2 - 1));
+        return true;
+      };
+      const { outcome } = await download([enlace(path)]);
+      expect(await outcome).toMatchObject({ status: "completed" });
+      expect(timesAsked(segment)).toBe(2);
+      expect(inspect(saved())).toMatchObject({ seconds: 12, frames: 288 });
+    },
+  );
+
+  test("una página en lugar de un segmento se vuelve a pedir, y si insiste el enlace no sirve", async () => {
+    files = sampleHls(dir, "v", { seconds: 12 });
+    let pages = 1;
+    intercept = ({ url }, response) => {
+      if (url !== "/v-9.ts" || pages-- <= 0) return false;
+      response.end("<html>Un momento</html>".repeat(20));
+      return true;
+    };
+    expect(await (await download([enlace("/v.m3u8")])).outcome).toMatchObject({
+      status: "completed",
+    });
+    pages = Number.POSITIVE_INFINITY;
+    expect(await (await download([enlace("/v.m3u8")])).outcome).toMatchObject({
+      status: "completed",
+      alreadyOnDisk: true,
+    });
+    await rm(saved());
+    expect(await (await download([enlace("/v.m3u8")])).outcome).toMatchObject({
+      status: "failed",
+      fallo: { reason: "no-link" },
+    });
+  });
+
+  test("un segmento que el Servidor siempre da con algo detrás vale", async () => {
+    files = sampleHls(dir, "v", { seconds: 12 });
+    files["/v-9.ts"] = Buffer.concat([files["/v-9.ts"] ?? Buffer.of(), Buffer.alloc(50)]);
+    const { outcome } = await download([enlace("/v.m3u8")]);
+    expect(await outcome).toMatchObject({ status: "completed" });
+    expect(inspect(saved())).toMatchObject({ frames: 288 });
+  });
+
+  test("un MP4 cortado de un Servidor que no dice cuánto pesa no queda completo", async () => {
+    const mp4 = sampleMp4(dir, "640x360");
+    let isCut = true;
+    intercept = ({ url }, response) => {
+      if (url !== "/v.mp4") return false;
+      response.write(mp4.subarray(0, 1000));
+      response.end(isCut ? undefined : mp4.subarray(1000));
+      return true;
+    };
+    const file = enlace("/v.mp4", { kind: "file" });
+    expect(await (await download([file])).outcome).toMatchObject({
+      status: "failed",
+      fallo: { reason: "network" },
+    });
+    isCut = false;
+    expect(await (await download([file])).outcome).toMatchObject({ status: "completed" });
+  });
+
   test("si dura menos de lo que anuncia la lista, tampoco", async () => {
     files = sampleHls(dir, "v");
     files["/v.m3u8"] = Buffer.from(
@@ -338,7 +494,7 @@ grande.m3u8
     const { outcome } = await download([enlace("/v.m3u8")]);
     expect(await outcome).toMatchObject({
       status: "failed",
-      fallo: { reason: "no-link", saved: null },
+      fallo: { reason: "network", saved: null },
     });
   });
 

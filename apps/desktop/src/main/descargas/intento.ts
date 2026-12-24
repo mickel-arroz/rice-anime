@@ -19,7 +19,7 @@ import {
 } from "./enlaces.ts";
 import { episodioFileName, episodioOfFile } from "./nombres.ts";
 import { isServidorOf, type Parcial, type Parciales } from "./parciales.ts";
-import { TransientEnlaceError, UnusableEnlaceError } from "./servidor-http.ts";
+import { DefectiveVideoError, TransientEnlaceError, UnusableEnlaceError } from "./servidor-http.ts";
 import type { LeftVideo, Transport, VideoIdentity } from "./transporte.ts";
 
 /** Un Episodio que toca bajar. */
@@ -42,14 +42,19 @@ export interface IntentoDependencies {
   hasInternet(): Promise<boolean>;
 }
 
+/** Las veces que un Servidor puede dar un video con un trozo de menos: la primera pudo ser esta PC. */
+const maxDefective = 2;
+
 /** Lo que una Descarga recuerda de un intento a otro. */
 export interface Memoria {
   /** El mejor Servidor, que falló quizá solo por ahora: se vuelve a él antes que a ninguno. */
   best: Servidor | null;
   /** Ya se pasó una verificación para los reproductores de jkanime. */
   hasVerified: boolean;
+  /** Los que dieron un video con un trozo de menos, una vez por cada una. A la segunda se descartan. */
+  defective: Servidor[];
 }
-export const newMemoria = (): Memoria => ({ best: null, hasVerified: false });
+export const newMemoria = (): Memoria => ({ best: null, hasVerified: false, defective: [] });
 
 export interface IntentoOptions {
   signal: AbortSignal;
@@ -225,9 +230,10 @@ export function createIntento(
     const { best } = memoria;
     const leftFrom =
       left && !left.isExhausted && servidores.find((servidor) => isServidorOf(servidor, left));
-    const isBest = ({ name, playerUrl }: Servidor) =>
-      name === best?.name && playerUrl === best.playerUrl;
-    const resumeWith = leftFrom ?? servidores.find(isBest);
+    const isSame = (a: Servidor, b: Servidor) => a.name === b.name && a.playerUrl === b.playerUrl;
+    const isDiscarded = (servidor: Servidor) =>
+      memoria.defective.filter((one) => isSame(one, servidor)).length >= maxDefective;
+    const resumeWith = leftFrom ?? servidores.find((servidor) => best && isSame(servidor, best));
     let isAskedAgain = false;
     /** Ya se pasó: si un reproductor la vuelve a pedir, se sigue sin él, para no pedirla sin fin. */
     const skipIfAsks = async (enlace: Promise<EnlaceDirecto | null>) => {
@@ -239,16 +245,19 @@ export function createIntento(
         return null;
       }
     };
-    const search = searchEnlaces(servidores, {
-      resolve: (group, stopped) => resolve(episodio, group, stopped).map(skipIfAsks),
-      measure,
-      canUse: ({ kind }) => transports[kind] !== undefined,
-      signal,
-      onTry: (position, total) => onStage({ name: "resolving", servidor: { position, total } }),
-      resume: resumeWith ? { servidor: resumeWith, hasLeft: Boolean(leftFrom) } : null,
-      isLast,
-      hasInternet: dependencies.hasInternet,
-    });
+    const search = searchEnlaces(
+      servidores.filter((servidor) => !isDiscarded(servidor)),
+      {
+        resolve: (group, stopped) => resolve(episodio, group, stopped).map(skipIfAsks),
+        measure,
+        canUse: ({ kind }) => transports[kind] !== undefined,
+        signal,
+        onTry: (position, total) => onStage({ name: "resolving", servidor: { position, total } }),
+        resume: resumeWith ? { servidor: resumeWith, hasLeft: Boolean(leftFrom) } : null,
+        isLast,
+        hasInternet: dependencies.hasInternet,
+      },
+    );
     for (let found = await search.best(); found; found = await search.best()) {
       signal.throwIfAborted();
       const { servidor } = found;
@@ -258,13 +267,15 @@ export function createIntento(
         const saved = await save(root, found, own);
         return { ...saved, videoServer: servidor.name, alreadyOnDisk: false };
       } catch (error) {
-        if (error instanceof TransientEnlaceError) {
+        if (error instanceof DefectiveVideoError) memoria.defective.push(servidor);
+        if (error instanceof TransientEnlaceError && !isDiscarded(servidor)) {
           memoria.best = servidor;
           const kept = await findLeft(root);
           const hasLeft = kept !== null && !kept.isExhausted && isServidorOf(servidor, kept);
           await search.failed(error, hasLeft);
-        } else if (error instanceof UnusableEnlaceError) memoria.best = null;
-        else throw error;
+        } else if (error instanceof TransientEnlaceError || error instanceof UnusableEnlaceError) {
+          memoria.best = null;
+        } else throw error;
         // Sin el enlace, que puede llevar tokens.
         console.warn(`${servidor.name} no sirve: ${error.message}`);
       }
