@@ -60,7 +60,7 @@ Si jkanime cambia su página, lo que hay que arreglar es `apps/desktop/src/main/
 
 ### Catálogo
 
-Lo leído de jkanime se guarda en la API, una sola vez para todos los Usuarios ([ADR 0007](docs/adr/0007-catalogo-compartido.md)). Como cualquiera puede escribir en él, el contrato (`packages/shared/src/contract/catalogo.ts`) limita los tamaños y solo acepta URLs de jkanime.
+Lo leído de jkanime se guarda en la API, una sola vez para todos los Usuarios ([ADR 0007](docs/adr/0007-catalogo-compartido.md)). Como cualquiera puede escribir en él, el contrato (`packages/shared/src/contract/catalogo.ts`) limita los tamaños y solo acepta imágenes de jkanime. La URL de un Episodio no se sube: la API la saca de su slug y su número, así que no puede llevar a otro.
 
 - La página de un Anime no trae sus Episodios: jkanime los entrega de 16 en 16. La app los pide desde esa misma página, uno tras otro y con pausas.
 - El Catálogo recuerda cuántos Episodios tenía la lista de jkanime la última vez que se leyó completa, y cuál era el último. Con eso se piden solo las páginas que faltan. Si algo no cuadra (menos Episodios que antes, o el último conocido en otro sitio), se lee la lista completa. Una lista que no cuadra con su propio total nunca se guarda.

@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
 import { app, BrowserWindow, safeStorage, shell } from "electron";
 import {
   animeDetailChangedChannel,
@@ -36,8 +37,7 @@ const defaultApiUrl = import.meta.env.MAIN_VITE_API_URL ?? "http://localhost:878
 // Una app instalada solo habla con la API que se fijó al compilar.
 const apiUrl = (!app.isPackaged && process.env.RICE_ANIME_API_URL) || defaultApiUrl;
 /** Los tests usan un jkanime falso: nunca se conectan al sitio. */
-const jkanimeUrl =
-  (!app.isPackaged && process.env.RICE_ANIME_JKANIME_URL) || "https://jkanime.net/";
+const jkanimeUrl = (!app.isPackaged && process.env.RICE_ANIME_JKANIME_URL) || defaultJkanimeUrl;
 /** Sesión sembrada con `pnpm db:seed`, para entrar sin Google. Una app instalada la ignora. */
 const devSessionToken = app.isPackaged ? undefined : process.env.RICE_ANIME_SESSION_TOKEN;
 /**

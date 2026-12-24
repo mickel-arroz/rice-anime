@@ -2,10 +2,10 @@ import { z } from "zod";
 
 /*
  * El Catálogo lo comparten todos los Usuarios y cualquiera puede escribir en él, así que lo que se
- * sube tiene límites de tamaño y solo puede llevar a los sitios de jkanime.
+ * sube tiene límites de tamaño y no elige a qué páginas lleva.
  */
 
-const jkanimeUrl = "https://jkanime.net/";
+export const jkanimeUrl = "https://jkanime.net/";
 /** De dónde salen las imágenes de jkanime. */
 export const jkanimeImagesUrl = "https://cdn.jkdesa.com/";
 
@@ -30,16 +30,16 @@ export const episodioNumber = z
   .max(99_999)
   .refine((number) => /^\d+(\.\d{1,3})?$/.test(String(number)), "Tiene demasiados decimales");
 
-/** La página de un Episodio, con la forma que le da jkanime. */
+/** Episodio especial: su número no es entero. */
+export const isSpecial = (number: number) => !Number.isInteger(number);
+
+/**
+ * La página de un Episodio, con la forma que le da jkanime. Sale siempre de aquí y nunca de lo que
+ * se sube: así, la de un Episodio no puede llevar a otro.
+ */
 export const episodioUrl = (slug: string, number: number) => `${jkanimeUrl}${slug}/${number}/`;
 
-export const episodioUpload = z.object({
-  number: episodioNumber,
-  url: z
-    .string()
-    .max(500)
-    .regex(/^https:\/\/jkanime\.net\/[\w-]+\/\w[\w.-]*\/$/),
-});
+export const episodioUpload = z.object({ number: episodioNumber });
 export type EpisodioUpload = z.infer<typeof episodioUpload>;
 
 export const imageUrl = z
@@ -75,14 +75,9 @@ export const animeUpload = z.object({
 });
 export type AnimeUpload = z.infer<typeof animeUpload>;
 
-/** ¿Todos los Episodios son de ese Anime? Si no, se podría cambiar a dónde llevan los de otro. */
-export const episodiosBelongTo = (slug: string, episodios: EpisodioUpload[]) =>
-  episodios.every(({ url }) => url.startsWith(`${jkanimeUrl}${slug}/`));
-
 export const episodio = z.object({
   number: z.number(),
   url: z.string(),
-  /** Episodio especial: su número no es entero. */
   special: z.boolean(),
   /** Cuándo se detectó por primera vez. La pone la API y nunca cambia. */
   detectedAt: z.iso.datetime(),

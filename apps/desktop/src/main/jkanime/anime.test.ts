@@ -54,7 +54,7 @@ function setUp({ html = fixture("anime-largo.html"), episodios = episodiosUpTo(1
 const numbers = (reading: Awaited<ReturnType<ReturnType<typeof createAnimeReader>["read"]>>) =>
   reading.status === "read" ? reading.value?.episodios.map(({ number }) => number) : reading;
 
-test("lee un Anime con todos sus Episodios y las páginas de cada uno", async () => {
+test("lee un Anime con todos sus Episodios", async () => {
   const { world, reader } = setUp({ html: fixture("anime-corto.html") });
   world.answer = () => ({ status: 200, html: fixture("episodios-con-especial.derivada.json") });
   const slug = "kikansha-no-mahou-wa-tokubetsu-desu-2nd-season";
@@ -69,10 +69,6 @@ test("lee un Anime con todos sus Episodios y las páginas de cada uno", async ()
     },
   });
   expect(numbers(reading)).toEqual([1, 2, 3, 4, 5, 6, 6.5, 8, 9, 10, 11, 12]);
-  expect(reading).toHaveProperty("value.episodios.6", {
-    number: 6.5,
-    url: `https://jkanime.net/${slug}/6.5/`,
-  });
   expect(world.requests).toEqual([
     `https://jkanime.net/${slug}/`,
     "/ajax/episodes/4956/1 token-de-prueba",

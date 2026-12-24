@@ -21,10 +21,7 @@ async function signIn(api: TestApi, email = "ana@example.com") {
         title,
         imageUrl,
         description: null,
-        episodios: numbers.map((number) => ({
-          number,
-          url: `https://jkanime.net/${slug}/${number}/`,
-        })),
+        episodios: numbers.map((number) => ({ number })),
       }),
     follow: (slug: string, startEpisodio: unknown) =>
       send("PUT", `/seguimientos/${slug}`, { startEpisodio }),

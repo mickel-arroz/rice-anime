@@ -7,8 +7,7 @@ import type { AnimeReader } from "./jkanime/anime.ts";
 const longAgo = "2026-01-01T00:00:00.000Z";
 const now = "2026-12-23T10:00:00.000Z";
 const metadata = { title: "Karin", imageUrl: null, description: "Una vampira." };
-const episodios = (...numbers: number[]) =>
-  numbers.map((number) => ({ number, url: `https://jkanime.net/karin/${number}/` }));
+const episodios = (...numbers: number[]) => numbers.map((number) => ({ number }));
 
 type ReadOptions = Parameters<AnimeReader["read"]>[1];
 
@@ -46,6 +45,7 @@ function setUp({ saved }: { saved?: number[] } = {}) {
           listed: world.listed,
           episodios: list.map((episodio) => ({
             ...episodio,
+            url: `https://jkanime.net/karin/${episodio.number}/`,
             special: !Number.isInteger(episodio.number),
             detectedAt: world.saved.get(episodio.number) ?? now,
           })),
@@ -85,6 +85,7 @@ test("un Anime sin guardar se lee completo, se muestra y se sube", async () => {
   expect(world.uploads).toEqual([{ ...metadata, episodios: episodios(1, 2, 6.5) }]);
   // Se ve en cuanto se lee; las fechas llegan después, porque las pone la API.
   expect(world.details.map(({ reading }) => reading)).toEqual(["read", "read"]);
+  expect(world.details[0]?.anime?.episodios[2]?.url).toBe("https://jkanime.net/karin/6.5/");
   expect(world.details.map(listOf)).toEqual([
     [
       [1, false, null],

@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type AnimeUpload, episodioUrl, type ListedEpisodios } from "@rice-anime/shared";
+import type { AnimeUpload, ListedEpisodios } from "@rice-anime/shared";
 import type { AnimeProgress, JkanimeReading } from "../../shared/jkanime.ts";
 import type { JkanimeBrowser, OpenPage } from "./browser.ts";
 import {
@@ -14,9 +14,6 @@ import {
 const pauseMs = 300;
 /** Cuántos trae cada página. Si jkanime lo cambia, se nota y se lee la lista completa. */
 const pageSize = 16;
-
-/** Lo leído de un Anime. Si se dijo qué se conocía, puede traer solo los Episodios que faltaban. */
-export type AnimeLeido = AnimeUpload;
 
 interface ReadOptions {
   /** La lista que ya está en el Catálogo, para pedir solo los Episodios que faltan. */
@@ -42,12 +39,15 @@ export function createAnimeReader({
   pause = () => sleep(pauseMs),
 }: AnimeReaderOptions) {
   return {
-    /** Lee un Anime. `null` es que jkanime no lo tiene. */
+    /**
+     * Lee un Anime. Si se dijo qué se conocía, puede traer solo los Episodios que faltaban. `null`
+     * es que jkanime no lo tiene.
+     */
     read(
       slug: string,
       { known, signal, onWaiting, onProgress = () => {} }: ReadOptions,
-    ): Promise<JkanimeReading<AnimeLeido | null>> {
-      const parse = async (page: OpenPage): Promise<AnimeLeido | null> => {
+    ): Promise<JkanimeReading<AnimeUpload | null>> {
+      const parse = async (page: OpenPage): Promise<AnimeUpload | null> => {
         const found = readAnime(page);
         if (!found) return null;
         const { list, ...metadata } = found;
@@ -57,7 +57,7 @@ export function createAnimeReader({
           known,
           (read, total) => onProgress({ ...metadata, read, total }),
         );
-        const episodios = numbers.map((number) => ({ number, url: episodioUrl(slug, number) }));
+        const episodios = numbers.map((number) => ({ number }));
         return { ...metadata, episodios, listed };
       };
       return browser.read(new URL(`/${slug}/`, siteUrl).href, parse, signal, onWaiting);

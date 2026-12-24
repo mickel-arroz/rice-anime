@@ -3,6 +3,7 @@ import {
   imageUrl as imageUrlSchema,
   maxDescriptionLength,
   maxTitleLength,
+  jkanimeUrl as siteUrl,
   type UltimoAgregado,
   ultimoAgregado,
 } from "@rice-anime/shared";
@@ -22,8 +23,6 @@ export interface Page {
 export class PageChangedError extends Error {
   override name = "PageChangedError";
 }
-
-const siteUrl = "https://jkanime.net/";
 
 /**
  * ¿Es el reto de Cloudflare? No basta con ver scripts de Cloudflare, que también cargan las páginas

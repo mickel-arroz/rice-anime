@@ -3,11 +3,7 @@ import { expect, test } from "vitest";
 import { createCatalogo } from "./catalogo.ts";
 
 const metadata = { title: "One Piece", imageUrl: null, description: null };
-const upTo = (last: number) =>
-  Array.from({ length: last }, (_, index) => ({
-    number: index + 1,
-    url: `https://jkanime.net/one-piece/${index + 1}/`,
-  }));
+const upTo = (last: number) => Array.from({ length: last }, (_, index) => ({ number: index + 1 }));
 
 /** API falsa, que valida lo que recibe con el contrato real. */
 function setUp(respond: (upload: number) => Response = () => new Response(null, { status: 204 })) {

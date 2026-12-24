@@ -5,7 +5,7 @@ import {
   animeSlug,
   animeUpload,
   type EpisodioUpload,
-  episodiosBelongTo,
+  episodioUrl,
   type ListedEpisodios,
 } from "@rice-anime/shared";
 import { eq, sql } from "drizzle-orm";
@@ -17,7 +17,7 @@ import type { Db } from "./db/db.ts";
 import { anime, episodio } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
-/** De sobra para una parte llena de Episodios con URLs largas, o para los Últimos agregados. */
+/** De sobra para una parte llena de Episodios, o para los Últimos agregados. */
 export const uploadLimit = bodyLimit({ maxSize: 256 * 1024 });
 
 export function catalogoRoutes({ db, auth }: RouteDependencies) {
@@ -50,7 +50,7 @@ export function readSlug(param: string | undefined) {
 export async function readAnimeUpload(c: Context) {
   const slug = readSlug(c.req.param("slug"));
   const body = animeUpload.safeParse(await c.req.json().catch(() => undefined));
-  if (!body.success || !episodiosBelongTo(slug, body.data.episodios)) throw new HTTPException(400);
+  if (!body.success) throw new HTTPException(400);
   return { slug, upload: body.data };
 }
 
@@ -84,7 +84,7 @@ export async function saveAnime(
           updatedAt: now,
         },
       }),
-    upsertEpisodios(db, slug, episodios, now),
+    insertEpisodios(db, slug, episodios, now),
   ]);
 }
 
@@ -97,21 +97,19 @@ export const listedFrom = (
 /**
  * Los Episodios van y vienen de la base como un solo JSON, no como un parámetro o una fila por
  * dato: SQLite limita los parámetros, y el plan gratuito de Workers da 10 ms de CPU por petición.
+ * El Episodio que ya estaba no se toca: conserva su primera detección.
  */
-const upsertEpisodios = (db: Db, animeSlug: string, episodios: EpisodioUpload[], now: Date) =>
-  db
+const insertEpisodios = (db: Db, slug: string, episodios: EpisodioUpload[], now: Date) => {
+  const rows = episodios.map(({ number }) => ({ number, url: episodioUrl(slug, number) }));
+  return db
     .insert(episodio)
     .select(
       // Las columnas, en el orden de la tabla. `where true` separa el `on` de `on conflict`.
-      sql`select ${animeSlug}, value ->> 'number', value ->> 'url', ${now.getTime()}
-        from json_each(${JSON.stringify(episodios)}) where true`,
+      sql`select ${slug}, value ->> 'number', value ->> 'url', ${now.getTime()}
+        from json_each(${JSON.stringify(rows)}) where true`,
     )
-    .onConflictDoUpdate({
-      target: [episodio.animeSlug, episodio.number],
-      // `detectedAt` no se toca: es la primera detección.
-      set: { url: sql`excluded.url` },
-      setWhere: sql`excluded.url <> ${episodio.url}`,
-    });
+    .onConflictDoNothing();
+};
 
 async function findAnime(db: Db, slug: string): Promise<Anime | null> {
   const [found] = await db

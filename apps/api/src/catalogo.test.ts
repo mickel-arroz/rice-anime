@@ -8,8 +8,7 @@ const imageUrl = "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg";
 
 type TestApi = Awaited<ReturnType<typeof createTestApi>>;
 
-const episodios = (...numbers: number[]) =>
-  numbers.map((number) => ({ number, url: `https://jkanime.net/karin/${number}/` }));
+const episodios = (...numbers: number[]) => numbers.map((number) => ({ number }));
 
 const karin = (changes: Partial<AnimeUpload> = {}): AnimeUpload => ({
   title: "Karin",
@@ -128,16 +127,16 @@ test.each([
   expect(saved).toHaveLength(2);
 });
 
-test("si jkanime cambia la página de un Episodio, se actualiza sin tocar su detección", async () => {
-  const { api, upload, detail } = await setUp();
+test("la URL de un Episodio sale de su número, aunque el cliente mande otra", async () => {
+  const { upload, detail } = await setUp();
   await upload(karin({ episodios: episodios(1) }));
-  await makeOld(api);
-  const url = "https://jkanime.net/karin/1-final/";
+  const url = "https://jkanime.net/karin/2/";
 
-  await upload(karin({ episodios: [{ number: 1, url }] }));
+  await upload(karin({ episodios: [1, 6.5].map((number) => ({ number, url })) }));
 
   expect((await detail()).episodios).toMatchObject([
-    { number: 1, url, detectedAt: longAgo.toISOString() },
+    { number: 1, url: "https://jkanime.net/karin/1/" },
+    { number: 6.5, url: "https://jkanime.net/karin/6.5/" },
   ]);
 });
 
@@ -209,15 +208,6 @@ test.each<[string, unknown]>([
     "más Episodios de los que caben en una parte",
     karin({ episodios: episodios(...Array(201).keys()) }),
   ],
-  ...[
-    "https://otro.example/karin/1/",
-    "http://jkanime.net/karin/1/",
-    "https://jkanime.net:8443/karin/1/",
-    "https://ana@jkanime.net/karin/1/",
-    "https://jkanime.net.otro.example/karin/1/",
-    "https://jkanime.net/one-piece/1/",
-    "https://jkanime.net/karin/../one-piece/1/",
-  ].map((url): [string, unknown] => [`la URL ${url}`, karin({ episodios: [{ number: 1, url }] })]),
 ])("rechaza %s, y no guarda nada", async (_case, body) => {
   const { upload, get } = await setUp();
 

@@ -43,7 +43,7 @@ async function open(
     title: slug,
     imageUrl: null,
     description: null,
-    episodios: numbers.map((number) => ({ number, url: `https://jkanime.net/${slug}/${number}/` })),
+    episodios: numbers.map((number) => ({ number })),
     listed,
   });
   return {
@@ -315,7 +315,7 @@ test("los Últimos agregados no estropean un Anime que ya se había leído", asy
     title: "Karin",
     imageUrl,
     description: "Una vampira.",
-    episodios: [{ number: 10, url: "https://jkanime.net/karin/10/" }],
+    episodios: [{ number: 10 }],
     listed,
   });
   await ana.send("PUT", "/seguimientos/karin", { startEpisodio: 10 });
