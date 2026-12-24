@@ -2,8 +2,8 @@ import { z } from "zod";
 import { animeSlug, episodioNumber } from "./catalogo.ts";
 
 /**
- * `GET`: los Episodios atrasados del Dispositivo que hace la petición, que son las Descargas que le
- * tocan. Vacía si no descarga. `POST`: registra cómo terminó una; repetirlo no la registra dos veces.
+ * `GET`: las Descargas que le tocan al Dispositivo que hace la petición, que son sus Episodios
+ * atrasados y lo que se pidió a mano. Vacía si no descarga. `POST`: registra cómo terminó una; repetirlo no la registra dos veces.
  */
 export const descargasPath = "/descargas";
 
@@ -11,7 +11,8 @@ export const descargasPath = "/descargas";
 export const animeEnCola = z.object({
   slug: animeSlug,
   title: z.string(),
-  startEpisodio: z.number(),
+  /** `null` si ya no lo sigue, y solo toca lo que se pidió a mano. */
+  startEpisodio: z.number().nullable(),
   /** De menor a mayor, y nunca vacía. */
   episodios: z.array(episodioNumber).min(1),
 });
@@ -41,6 +42,20 @@ export const descargaReason = z.enum([
   "unknown",
 ]);
 export type DescargaReason = z.infer<typeof descargaReason>;
+
+/** `POST`: pide a mano una Descarga en el Dispositivo que hace la petición. */
+export const solicitudesPath = `${descargasPath}/solicitudes`;
+
+/** Qué se pide: `retry` es "Reintentar" una fallida o una cancelada. */
+export const solicitudKind = z.enum(["retry"]);
+export type SolicitudKind = z.infer<typeof solicitudKind>;
+
+export const solicitud = z.object({
+  slug: animeSlug,
+  number: episodioNumber,
+  kind: solicitudKind,
+});
+export type Solicitud = z.infer<typeof solicitud>;
 
 /** Una Descarga que terminó, como la cuenta su Dispositivo. */
 export const descargaReport = z.object({

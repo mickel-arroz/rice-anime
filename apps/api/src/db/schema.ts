@@ -1,4 +1,4 @@
-import type { DescargaReason, DescargaResult } from "@rice-anime/shared";
+import type { DescargaReason, DescargaResult, SolicitudKind } from "@rice-anime/shared";
 import { sql } from "drizzle-orm";
 import {
   foreignKey,
@@ -233,6 +233,33 @@ export const descarga = sqliteTable(
       table.number,
       table.startedAt,
     ),
+  ],
+);
+
+/**
+ * Lo último que el Usuario pidió a mano de un Episodio en un Dispositivo. Sigue pendiente mientras no
+ * termine una Descarga posterior.
+ */
+export const solicitud = sqliteTable(
+  "solicitud",
+  {
+    userId: text("user_id").notNull(),
+    dispositivoId: text("dispositivo_id").notNull(),
+    animeSlug: text("anime_slug").notNull(),
+    number: real("number").notNull(),
+    kind: text("kind").$type<SolicitudKind>().notNull(),
+    requestedAt: integer("requested_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.dispositivoId, table.animeSlug, table.number] }),
+    foreignKey({
+      columns: [table.userId, table.dispositivoId],
+      foreignColumns: [dispositivo.userId, dispositivo.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.animeSlug, table.number],
+      foreignColumns: [episodio.animeSlug, episodio.number],
+    }).onDelete("cascade"),
   ],
 );
 
