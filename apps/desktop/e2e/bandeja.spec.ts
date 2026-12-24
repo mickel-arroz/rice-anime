@@ -1,5 +1,5 @@
-import type { RequestListener } from "node:http";
 import { type ElectronApplication, expect } from "@playwright/test";
+import { fakeApi } from "./fake-api.ts";
 import { visibleWindows } from "./fake-jkanime.ts";
 import {
   chooseInTray,
@@ -13,30 +13,6 @@ import {
   trayMenu,
   trayText,
 } from "./fixtures.ts";
-
-/** API falsa en la que esta PC descarga y no le toca nada. Cuenta las veces que se le pregunta. */
-function fakeApi() {
-  const api = { syncs: 0 };
-  const listener: RequestListener = (request, response) => {
-    const now = new Date().toISOString();
-    const answers: Record<string, unknown> = {
-      "/dispositivo": {
-        id: "0b7e6a52-3c1d-4f0a-9a55-5d1c3f1f2a10",
-        name: "PC-DE-ANA",
-        os: "Linux",
-        linkedAt: now,
-        lastSeenAt: now,
-        downloadsSince: now,
-      },
-      "/descargas": [],
-    };
-    if (request.url === "/descargas") api.syncs++;
-    const usuario = { id: "u1", name: "Ana Pérez", email: "ana@example.com", photoUrl: null };
-    response.setHeader("content-type", "application/json");
-    response.end(JSON.stringify(answers[request.url ?? ""] ?? usuario));
-  };
-  return { api, listener };
-}
 
 /** Guarda las notificaciones que habrían salido en la pantalla. */
 const catchNotifications = (app: ElectronApplication) =>

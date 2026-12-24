@@ -1,36 +1,12 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import type { RequestListener } from "node:http";
 import { join } from "node:path";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { test as animeTest } from "./anime-fixtures.ts";
+import { fakeApi } from "./fake-api.ts";
 import { verificationPage, visibleWindows } from "./fake-jkanime.ts";
 import { closeWindow, home, mainWindow, openAccountMenu, test, trayText } from "./fixtures.ts";
 
 const isLinux = process.platform === "linux";
-
-/** API falsa con una sesión y nada que descargar. Cuenta las Sincronizaciones. */
-function fakeApi() {
-  const api = { syncs: 0 };
-  const listener: RequestListener = (request, response) => {
-    const now = new Date().toISOString();
-    const answers: Record<string, unknown> = {
-      "/dispositivo": {
-        id: "0b7e6a52-3c1d-4f0a-9a55-5d1c3f1f2a10",
-        name: "PC-DE-ANA",
-        os: isLinux ? "Linux" : "Windows 11",
-        linkedAt: now,
-        lastSeenAt: now,
-        downloadsSince: now,
-      },
-      "/descargas": [],
-    };
-    if (request.url === "/descargas") api.syncs++;
-    const usuario = { id: "u1", name: "Ana Pérez", email: "ana@example.com", photoUrl: null };
-    response.setHeader("content-type", "application/json");
-    response.end(JSON.stringify(answers[request.url ?? ""] ?? usuario));
-  };
-  return { api, listener };
-}
 
 test("arrancada por el sistema trabaja sin ventana a la vista, y al abrirla se ve", async ({
   openApp,
