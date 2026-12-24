@@ -2,6 +2,7 @@ import { ultimosAgregadosPath, ultimosAgregados as ultimosSchema } from "@rice-a
 import type { SessionState } from "../shared/ipc.ts";
 import type { UltimosAgregadosState } from "../shared/ultimos-agregados.ts";
 import { readJson } from "./api-client.ts";
+import { createLoader } from "./loader.ts";
 import type { Session } from "./session.ts";
 
 interface UltimosAgregadosOptions extends Pick<Session, "request"> {
@@ -12,37 +13,24 @@ const nothing: UltimosAgregadosState = { ultimos: null, failed: false };
 
 /** Los Últimos agregados que guarda la API. Nunca visita jkanime: eso lo hace la Revisión. */
 export function createUltimosAgregados({ request, onChange }: UltimosAgregadosOptions) {
-  let state = nothing;
   let isSignedIn = false;
-  /** La carga en curso. Otra posterior, o cerrar sesión, la dejan sin efecto. */
-  let loading: symbol | null = null;
-
-  const setState = (next: UltimosAgregadosState) => {
-    state = next;
-    onChange(next);
-  };
+  const loader = createLoader({
+    nothing,
+    name: "Últimos agregados",
+    read: async () => ({
+      ultimos: await readJson(await request(ultimosAgregadosPath), ultimosSchema),
+      failed: false,
+    }),
+    onChange,
+  });
 
   /** Vuelve a pedir la lista; por ejemplo, porque la leyó una Revisión. */
-  async function reload() {
-    if (!isSignedIn) return;
-    const current = Symbol();
-    loading = current;
-    if (state.failed && !state.ultimos) setState(nothing);
-    let next: UltimosAgregadosState;
-    try {
-      const ultimos = await readJson(await request(ultimosAgregadosPath), ultimosSchema);
-      next = { ultimos, failed: false };
-    } catch (error) {
-      console.error("No se pudieron cargar los Últimos agregados:", error);
-      next = { ...state, failed: true };
-    }
-    if (loading !== current) return;
-    loading = null;
-    setState(next);
-  }
+  const reload = async () => {
+    if (isSignedIn) await loader.load();
+  };
 
   return {
-    getState: () => state,
+    getState: loader.getState,
     reload,
 
     /**
@@ -51,13 +39,10 @@ export function createUltimosAgregados({ request, onChange }: UltimosAgregadosOp
      */
     sessionChanged(session: SessionState) {
       isSignedIn = session.status === "signed-in";
-      if (session.status === "signed-in") {
-        const isPending = state.failed || (!state.ultimos && !loading);
-        if (isPending && !session.offline) reload();
-        return;
-      }
-      loading = null;
-      if (state !== nothing) setState(nothing);
+      if (session.status !== "signed-in") return loader.reset();
+      const { ultimos, failed } = loader.getState();
+      const isPending = failed || (!ultimos && !loader.isLoading());
+      if (isPending && !session.offline) reload();
     },
   };
 }

@@ -5,20 +5,17 @@ import type {
   JkanimeReading,
   JkanimeState,
 } from "../../shared/jkanime.ts";
+import { useMainState } from "./useMainState.ts";
+
+const nothingNeeded: JkanimeState = { needsVerification: false };
 
 /** Estado de la lectura de jkanime, al día. */
-export function useJkanimeState() {
-  const [state, setState] = useState<JkanimeState>({ needsVerification: false });
-
-  useEffect(() => {
-    // Primero se escucha y después se pregunta, para no perder ningún cambio.
-    const unsubscribe = window.riceAnime.onJkanimeStateChange(setState);
-    window.riceAnime.getJkanimeState().then(setState);
-    return unsubscribe;
-  }, []);
-
-  return state;
-}
+export const useJkanimeState = () =>
+  useMainState(
+    window.riceAnime.onJkanimeStateChange,
+    window.riceAnime.getJkanimeState,
+    nothingNeeded,
+  );
 
 export interface AnimeSearch {
   text: string;

@@ -10,6 +10,7 @@ import {
 import type { SessionState } from "../shared/ipc.ts";
 import type { SeguimientosState } from "../shared/seguimientos.ts";
 import { ApiError, json, readJson } from "./api-client.ts";
+import { createLoader } from "./loader.ts";
 import type { Session } from "./session.ts";
 
 interface SeguimientosOptions extends Pick<Session, "request"> {
@@ -25,33 +26,17 @@ const nothing: SeguimientosState = { seguimientos: null, failed: false };
 /** Los Seguimientos del Usuario con sesión. La lista y el detalle se pintan con este mismo estado. */
 export function createSeguimientos(options: SeguimientosOptions) {
   const { request, ensureSaved, onFailure, onChange } = options;
-  let state = nothing;
-  /** El Usuario al que pertenece el estado. */
+  /** El Usuario al que pertenece la lista. */
   let owner: string | null = null;
-  /** La carga en curso. Otra posterior, un cambio guardado o cerrar sesión la dejan sin efecto. */
-  let loading: symbol | null = null;
-
-  const setState = (next: SeguimientosState) => {
-    state = next;
-    onChange(next);
-  };
-
-  async function load() {
-    const current = Symbol();
-    loading = current;
-    if (state.failed && !state.seguimientos) setState(nothing);
-    let next: SeguimientosState;
-    try {
-      const seguimientos = await readJson(await request(seguimientosPath), seguimientosSchema);
-      next = { seguimientos, failed: false };
-    } catch (error) {
-      console.error("No se pudieron cargar los Seguimientos:", error);
-      next = { ...state, failed: true };
-    }
-    if (loading !== current) return;
-    loading = null;
-    setState(next);
-  }
+  const loader = createLoader({
+    nothing,
+    name: "Seguimientos",
+    read: async () => ({
+      seguimientos: await readJson(await request(seguimientosPath), seguimientosSchema),
+      failed: false,
+    }),
+    onChange,
+  });
 
   /** Guarda un cambio en la API y lo aplica a la lista. Devuelve si se pudo. */
   async function change(
@@ -64,12 +49,13 @@ export function createSeguimientos(options: SeguimientosOptions) {
     try {
       const apply = await send();
       if (owner !== usuario) return true;
-      const wasLoading = loading !== null;
-      loading = null;
+      const wasLoading = loader.isLoading();
+      loader.cancel();
+      const state = loader.getState();
       const others = state.seguimientos?.filter((one) => one.slug !== slug);
-      if (others) setState({ ...state, seguimientos: apply(others) });
+      if (others) loader.setState({ ...state, seguimientos: apply(others) });
       // Lo que se estaba cargando puede ser de antes del cambio.
-      if (wasLoading || !others) load();
+      if (wasLoading || !others) loader.load();
       return true;
     } catch (error) {
       console.error(`No se pudo cambiar el Seguimiento de ${slug}:`, error);
@@ -79,11 +65,11 @@ export function createSeguimientos(options: SeguimientosOptions) {
   }
 
   return {
-    getState: () => state,
+    getState: loader.getState,
 
     /** Vuelve a pedir la lista; por ejemplo, porque cambió el Catálogo. */
     reload: async () => {
-      if (owner !== null) await load();
+      if (owner !== null) await loader.load();
     },
 
     follow: (slug: string, startEpisodio: number) =>
@@ -110,10 +96,9 @@ export function createSeguimientos(options: SeguimientosOptions) {
       const usuario = session.status === "signed-in" ? session.usuario.id : null;
       if (usuario !== owner) {
         owner = usuario;
-        loading = null;
-        if (state !== nothing) setState(nothing);
+        loader.reset();
       }
-      if (session.status === "signed-in" && !session.offline) load();
+      if (session.status === "signed-in" && !session.offline) loader.load();
     },
   };
 }

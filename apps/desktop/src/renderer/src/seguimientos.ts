@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { SeguimientosState } from "../../shared/seguimientos.ts";
+import { useMainState } from "./useMainState.ts";
+
+const nothing: SeguimientosState = { seguimientos: null, failed: false };
 
 /** Un cambio que se está guardando, o que no se pudo guardar. */
 export interface SeguimientoChange {
@@ -15,18 +18,12 @@ export type Seguimientos = ReturnType<typeof useSeguimientos>;
  * cambio falla con el panel ya cerrado, todavía hay dónde decirlo.
  */
 export function useSeguimientos() {
-  const [{ seguimientos, failed }, setState] = useState<SeguimientosState>({
-    seguimientos: null,
-    failed: false,
-  });
+  const { seguimientos, failed } = useMainState(
+    window.riceAnime.onSeguimientosChange,
+    window.riceAnime.getSeguimientos,
+    nothing,
+  );
   const [changes, setChanges] = useState<ReadonlyMap<string, SeguimientoChange>>(new Map());
-
-  useEffect(() => {
-    // Primero se escucha y después se pregunta, para no perder ningún cambio.
-    const unsubscribe = window.riceAnime.onSeguimientosChange(setState);
-    window.riceAnime.getSeguimientos().then(setState);
-    return unsubscribe;
-  }, []);
 
   const find = (slug: string) => seguimientos?.find((one) => one.slug === slug);
 
