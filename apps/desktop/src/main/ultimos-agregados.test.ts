@@ -87,6 +87,23 @@ test.each([
   expect(ultimos.getState()).toMatchObject({ ultimos: [{}, {}], failed: true });
 });
 
+test("comprobar la sesión no la pide otra vez, salvo que no se hubiera podido cargar", async () => {
+  const { api, ultimos } = setUp();
+  const works = api.respond;
+  api.respond = async () => new Response(null, { status: 500 });
+  ultimos.sessionChanged(signedIn());
+  await vi.waitFor(() => expect(ultimos.getState().failed).toBe(true));
+
+  api.respond = works;
+  ultimos.sessionChanged(signedIn());
+  await vi.waitFor(() => expect(ultimos.getState().ultimos).toHaveLength(2));
+  expect(api.requests).toHaveLength(2);
+
+  ultimos.sessionChanged(signedIn());
+  ultimos.sessionChanged(signedIn());
+  expect(api.requests).toHaveLength(2);
+});
+
 test("sin conexión no pregunta, y sin sesión no conserva ni carga nada", async () => {
   const { api, ultimos } = setUp();
   ultimos.sessionChanged(signedIn());

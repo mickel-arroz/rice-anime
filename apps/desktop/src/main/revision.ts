@@ -11,7 +11,7 @@ import type { Session } from "./session.ts";
 const second = 1000;
 const minute = 60 * second;
 
-/** Cada cuánto se comprueba si toca una Revisión. */
+/** Cuando ya toca una Revisión, cada cuánto se intenta. */
 const checkMs = 15 * minute;
 /** Con otro Dispositivo revisando, cada cuánto se mira si ya terminó. */
 const followMs = minute;
@@ -33,7 +33,7 @@ interface RevisionOptions extends Pick<Session, "request"> {
   onEpisodiosSaved(slug: string): void;
   /** Hay una lista nueva de Últimos agregados, y sus Episodios están en el Catálogo. */
   onUltimosSaved(): void;
-  /** Otro Dispositivo completó una Revisión: el Catálogo puede haber cambiado. */
+  /** Otro Dispositivo completó una Revisión, o subió los Últimos agregados de una. */
   onRevisedElsewhere(): void;
   /** `null` mientras no se sepa. */
   onChange(state: RevisionState | null): void;
@@ -69,8 +69,8 @@ export function createRevision(options: RevisionOptions) {
   const api = createRevisionApi(options.request);
 
   let state: RevisionState | null = null;
-  /** La última Revisión que se conoce, con la hora de la API. `undefined` si aún no se sabe. */
-  let lastCompletedAt: string | null | undefined;
+  /** Lo último que se conoce, con las horas de la API. `null` si aún no se sabe nada. */
+  let known: Pick<RevisionStatus, "lastCompletedAt" | "ultimosAt"> | null = null;
   /** El Usuario con sesión. */
   let usuario: string | null = null;
   let offline = false;
@@ -93,7 +93,7 @@ export function createRevision(options: RevisionOptions) {
     const drift = Date.now() - Date.parse(status.now);
     const toLocal = (time: string | null) =>
       time && new Date(Date.parse(time) + drift).toISOString();
-    lastCompletedAt = status.lastCompletedAt;
+    known = status;
     setState({
       lastCompletedAt: toLocal(status.lastCompletedAt),
       nextAt: toLocal(status.nextAt),
@@ -114,12 +114,16 @@ export function createRevision(options: RevisionOptions) {
     return reason === "stopped" || reason === "failed" ? cancelledBy() : reason;
   }
 
-  /** Muestra lo que dijo la API sin que este Dispositivo haya revisado. */
-  function showOthers(status: RevisionStatus) {
-    const isNew = lastCompletedAt !== undefined && lastCompletedAt !== status.lastCompletedAt;
-    show(status, isNew ? null : cancelledBy());
-    if (isNew) onRevisedElsewhere();
+  /** Muestra lo que dijo la API, que puede traer lo que hicieron otros Dispositivos. */
+  function showOthers(status: RevisionStatus, here?: RevisionRunning) {
+    const isRevised = known !== null && known.lastCompletedAt !== status.lastCompletedAt;
+    const hasUltimos = known !== null && known.ultimosAt !== status.ultimosAt;
+    show(status, isRevised ? null : cancelledBy(), here);
+    if (isRevised || hasUltimos) onRevisedElsewhere();
   }
+
+  /** ¿Puede haber una Revisión? Antes nadie puede empezarla, así que no hay nada que preguntar. */
+  const isDue = () => !state?.nextAt || Date.parse(state.nextAt) <= Date.now();
 
   /** Comprueba si toca y, si toca, revisa. Si ya hay una ejecución no empieza otra. */
   function check() {
@@ -198,7 +202,7 @@ export function createRevision(options: RevisionOptions) {
     const progress = (): RevisionRunning => ({ by: "here", read, total: animes.length });
 
     if (signal.aborted) throw new RevisionStopped("stopped");
-    show(status, cancelledBy(), progress());
+    showOthers(status, progress());
     // Lo primero: si la Revisión se cancela después, la lista ya quedó al día.
     const ultimos = await visit((options) => ultimosReader.read(options));
     isProbe = false;
@@ -228,7 +232,7 @@ export function createRevision(options: RevisionOptions) {
 
   setInterval(() => {
     if (usuario === null || stopped || current) return;
-    if (Date.now() - checkedAt >= checkMs) check();
+    if (isDue() && Date.now() - checkedAt >= checkMs) check();
     else if (state?.running && Date.now() - followedAt >= followMs) follow();
   }, tickMs);
 
@@ -242,7 +246,7 @@ export function createRevision(options: RevisionOptions) {
         usuario = null;
         offline = false;
         stopped = false;
-        lastCompletedAt = undefined;
+        known = null;
         current?.controller.abort();
         if (state) setState(null);
         return;

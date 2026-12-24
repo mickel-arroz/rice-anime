@@ -45,11 +45,15 @@ export function createUltimosAgregados({ request, onChange }: UltimosAgregadosOp
     getState: () => state,
     reload,
 
-    /** Sigue a la sesión: se pone al día cada vez que se comprueba con la API. */
+    /**
+     * Sigue a la sesión: carga la lista al entrar, y vuelve a probar si no se pudo. Mientras tanto
+     * solo la cambia una Revisión, que avisa con `reload`: comprobar la sesión no la pide otra vez.
+     */
     sessionChanged(session: SessionState) {
       isSignedIn = session.status === "signed-in";
       if (session.status === "signed-in") {
-        if (!session.offline) reload();
+        const isPending = state.failed || (!state.ultimos && !loading);
+        if (isPending && !session.offline) reload();
         return;
       }
       loading = null;

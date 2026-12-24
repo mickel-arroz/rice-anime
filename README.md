@@ -47,7 +47,7 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 ### Cómo se mantiene la sesión
 
 - El token se guarda cifrado en la carpeta de datos de la app (`session.bin`). En Linux, si ningún llavero responde, Electron cifra con una clave fija y pública: la app avisa que el cifrado es débil.
-- Con la app abierta, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación es una sola petición, para no gastar el plan gratuito de Workers.
+- Con la app abierta, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son dos peticiones, la de la sesión y la de los Seguimientos: con la app siempre abierta, unas 200 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión.
 - Si cierras sesión sin conexión, el token pasa, dentro del mismo archivo, a la lista de sesiones cerradas. No sirve para entrar: la app solo lo usa para revocar esa sesión en la API en cuanto puede.
 - Si al cerrar sesión no se puede escribir el archivo, la app lo borra y sigue intentando escribirlo mientras esté abierta. Con el disco fallando y la API sin responder hasta que cierras la app, quedan dos límites: si el archivo se borró, esa sesión ya no se revoca sola; si tampoco se pudo borrar, al reabrir la app sigue iniciada.
 - Un archivo dañado, o de un formato anterior, lleva al login.
@@ -71,6 +71,7 @@ Lo leído de jkanime se guarda en la API, una sola vez para todos los Usuarios (
 
 La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee cada Revisión en la página de inicio, antes que los Animes seguidos, y reemplaza entera a la anterior.
 
+- La app la pide al entrar y cuando una Revisión la cambia. El estado de la Revisión dice cuándo se guardó la última, así que también se entera de la que dejó otro Dispositivo antes de cancelar.
 - Van en el orden de la página, pestaña por pestaña (Animes, Donghuas y Ovas), sin los Episodios que se repiten ni los de otros sitios.
 - jkanime siempre tiene alguno: si no se encuentra ninguno es que cambió su página, y la Revisión se cancela sin tocar la lista guardada.
 - Lo que el Catálogo no tenía se añade, pero lo que ya tenía no se toca. Del inicio solo se conoce un Episodio de cada Anime: ni su portada (la imagen es la del Episodio), ni su descripción, ni hasta dónde llega su lista.
@@ -87,7 +88,7 @@ La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee 
 
 Una sola cada 4 horas para todo el sistema. La API guarda la última y un candado de 30 minutos (`apps/api/src/revision.ts`), y la hace el primer Dispositivo que lo tome (`apps/desktop/src/main/revision.ts`).
 
-- La app pregunta al abrir y cada 15 minutos. Con el candado, lee los Últimos agregados y después los Animes seguidos, uno por uno, con 4 segundos de pausa. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
+- La app pregunta al abrir y, cuando ya toca una, cada 15 minutos hasta que alguien la completa. Antes no pregunta: nadie puede empezarla. Con el candado, lee los Últimos agregados y después los Animes seguidos, uno por uno, con 4 segundos de pausa. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
 - Cada parte que se sube renueva el candado: una Revisión larga no lo pierde, y si la computadora se apaga queda libre 30 minutos después de lo último que subió. Subir o terminar sin tenerlo responde 409, y la app se detiene.
 - Solo una Revisión completada mueve la fecha, y la API no la acepta como completada si no subió los Últimos agregados. Si jkanime falla, si nadie pasa la verificación en 10 minutos, o al cerrar la sesión o la app, se cancela y suelta el candado.
 - Lo que alcanzó a leer una Revisión cancelada no se vuelve a leer durante una hora, la retome quien la retome. Los Animes llegan en orden al azar, para que uno que falle siempre no deje sin leer a los demás.

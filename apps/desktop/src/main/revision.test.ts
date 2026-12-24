@@ -312,7 +312,7 @@ test.each([
   expect(api.ends).toEqual(["cancelled"]);
 });
 
-test("si el candado se niega no visita jkanime, y vuelve a preguntar cada 15 minutos", async () => {
+test("si todavía no toca no visita jkanime, ni vuelve a preguntar hasta que toque", async () => {
   const { api, site, revision } = await open({}, ({ api }) => {
     api.last = start - hour;
   });
@@ -323,13 +323,12 @@ test("si el candado se niega no visita jkanime, y vuelve a preguntar cada 15 min
     running: null,
     cancelledBy: null,
   });
-  await advance(45 * minute);
-  expect(api.requests.map(([time]) => time / 60)).toEqual([0, 15, 30, 45]);
-  expect(new Set(api.names())).toEqual(new Set(["POST /revision/lock"]));
+  // Nadie puede completar otra antes: preguntar no serviría de nada.
+  await advance(3 * hour - minute);
+  expect(api.names()).toEqual(["POST /revision/lock"]);
   expect(site.visits).toEqual([]);
 
-  // Al cumplirse las 4 horas, en la siguiente comprobación.
-  await advance(2 * hour + 15 * minute);
+  await advance(minute);
   expect(site.visits[0]?.[0]).toBe((3 * hour) / second);
 });
 
@@ -657,6 +656,43 @@ test("mientras otro revisa lo dice, lo sigue de cerca y avisa cuando termina", a
   const asked = api.requests.length;
   await advance(5 * minute);
   expect(api.requests).toHaveLength(asked);
+});
+
+test("avisa de los Últimos agregados que subió otro, aunque al final cancelara", async () => {
+  const { api, onRevisedElsewhere } = await open({}, ({ api }) => {
+    api.lock = { by: "elsewhere", expiresAt: start + 30 * minute };
+  });
+  api.ultimosAt = Date.now();
+  await advance(minute + 10 * second);
+  expect(onRevisedElsewhere).toHaveBeenCalledTimes(1);
+
+  api.lock = null;
+  await advance(5 * minute);
+  expect(onRevisedElsewhere).toHaveBeenCalledTimes(1);
+});
+
+test("también si se entera al tomar el candado, y jkanime no le deja leer la lista", async () => {
+  const { api, site, onUltimosSaved, onRevisedElsewhere } = await open({}, ({ api }) => {
+    api.last = start - hour;
+  });
+  // Con la computadora suspendida, otro completó una Revisión y ya toca la siguiente.
+  api.last = start + 3 * hour;
+  api.ultimosAt = start + 3 * hour;
+  vi.setSystemTime(start + 8 * hour);
+  site.respond = () => ({ status: 503, html: "" });
+  await advance(minute);
+
+  expect(api.ends).toEqual(["cancelled"]);
+  expect(onUltimosSaved).not.toHaveBeenCalled();
+  expect(onRevisedElsewhere).toHaveBeenCalledTimes(1);
+});
+
+test("de su propia Revisión no avisa como si fuera de otro", async () => {
+  const { api, onRevisedElsewhere } = await open();
+  await advance(5 * hour);
+
+  expect(api.ends).toEqual(["completed", "completed"]);
+  expect(onRevisedElsewhere).not.toHaveBeenCalled();
 });
 
 test("si pierde el candado se detiene, y no termina una Revisión que ya no es suya", async () => {
