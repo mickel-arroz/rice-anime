@@ -1,5 +1,7 @@
+import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { Servidor } from "../jkanime/reader.ts";
-import type { EnlaceDirecto, EpisodioPage, ResolveEnlaces } from "./enlaces.ts";
+import type { EnlaceDirecto, ResolveEnlaces } from "./enlaces.ts";
+import { TransientEnlaceError } from "./transporte.ts";
 import type { AskYtDlp } from "./yt-dlp.ts";
 
 /** Ventanas ocultas abiertas a la vez: cada una es un reproductor con sus anuncios. */
@@ -15,16 +17,20 @@ export interface Watched {
   isClear: boolean;
 }
 
-/** Los reproductores, en ventanas ocultas. Sus promesas fallan si se cancela o se pierde la ventana. */
+/**
+ * Los reproductores, en ventanas ocultas. Sus promesas fallan si se cancela, si se pierde la ventana o,
+ * con `TransientEnlaceError`, si no contestan por ahora.
+ */
 export interface Players {
   /** El de otro sitio, en una ventana suya. */
   watch(playerUrl: string, signal: AbortSignal): Promise<Watched>;
   /**
    * Abre la página de un Episodio, donde están los reproductores de jkanime, y la cierra cuando `use`
-   * termina. Si pide la Verificación anti-bots o no carga, no llama a `use`.
+   * termina. Falla con `VerificationNeededError` si jkanime pide la Verificación anti-bots, y con
+   * `TransientEnlaceError` si no responde.
    */
   withEpisodio(
-    episodio: EpisodioPage,
+    episodio: EpisodioRef,
     signal: AbortSignal,
     use: (watchTab: (tab: string) => Promise<EnlaceDirecto | null>) => Promise<void>,
   ): Promise<void>;
@@ -63,13 +69,18 @@ export function createResolvedor({ players, askYtDlp }: ResolvedorOptions): Reso
       inWindow(() => {
         signal.throwIfAborted();
         return players.withEpisodio(episodio, signal, async (watchTab) => {
-          for (const { tab, result } of own) result.resolve(await watchTab(tab));
+          for (const { tab, result } of own) {
+            try {
+              result.resolve(await watchTab(tab));
+            } catch (error) {
+              if (!(error instanceof TransientEnlaceError)) throw error;
+              result.reject(error);
+            }
+          }
         });
       }).then(
+        () => {},
         // Los que no llegaron a probarse. A los demás ya no les cambia nada.
-        () => {
-          for (const { result } of own) result.resolve(null);
-        },
         (error) => {
           for (const { result } of own) result.reject(error);
         },

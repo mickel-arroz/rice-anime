@@ -26,7 +26,12 @@ function setUp({ focused = true } = {}) {
     loads: [] as string[],
     focused,
     /** Ventanas de verificación que se han abierto; `open` dice si siguen en pantalla. */
-    windows: [] as { open: boolean; focusCount: number; events: VerificationWindowEvents }[],
+    windows: [] as {
+      open: boolean;
+      url: string | null;
+      focusCount: number;
+      events: VerificationWindowEvents;
+    }[],
     notifications: [] as (() => void)[],
     states: [] as JkanimeState[],
   };
@@ -35,8 +40,8 @@ function setUp({ focused = true } = {}) {
       world.loads.push(url);
       return use({ ...world.respond(), post: async () => world.answerPost() });
     },
-    openVerificationWindow: (events) => {
-      const window = { open: true, focusCount: 0, events };
+    openVerificationWindow: (events, url) => {
+      const window = { open: true, url, focusCount: 0, events };
       world.windows.push(window);
       return {
         focus: () => void window.focusCount++,
@@ -365,4 +370,54 @@ test.each<[string, () => Page]>([
   expect(await browser.read(url, readMore, { signal: new AbortController().signal })).toEqual({
     status: "unresponsive",
   });
+});
+
+const playerUrl = "https://jkanime.net/jkplayer/um?e=1";
+
+test("la verificación de un reproductor se pasa en su página, aunque las demás se lean bien", async () => {
+  const { world, browser, read, solve } = setUp();
+  const waiting = browser.waitVerification(playerUrl, new AbortController().signal);
+  await settle();
+  expect(world.windows).toMatchObject([{ open: true, url: playerUrl }]);
+
+  // Que una Revisión lea otra página no quiere decir que ya se pasó.
+  await read();
+  expect(world.windows).toMatchObject([{ open: true }]);
+  expect(browser.getState().needsVerification).toBe(true);
+
+  solve();
+  await waiting;
+  expect(world.windows).toMatchObject([{ open: false }]);
+  expect(browser.getState().needsVerification).toBe(false);
+});
+
+test("si se cancela la Descarga que la esperaba, ya no hace falta", async () => {
+  const { world, browser } = setUp({ focused: false });
+  const controller = new AbortController();
+  const waiting = browser.waitVerification(playerUrl, controller.signal);
+  await settle();
+  expect(world.notifications).toHaveLength(1);
+  world.notifications[0]?.();
+  controller.abort(new Error("cancelada"));
+
+  await expect(waiting).rejects.toThrow("cancelada");
+  expect(world.windows).toMatchObject([{ open: false }]);
+  expect(browser.getState().needsVerification).toBe(false);
+});
+
+test("si también la pide una página, se pasa una sola vez para las dos", async () => {
+  const { world, browser, read, solve } = setUp();
+  const controller = new AbortController();
+  const waiting = browser.waitVerification(playerUrl, controller.signal);
+  world.respond = () => verificationPage;
+  const reading = read();
+  await settle();
+  expect(world.windows).toHaveLength(1);
+  // Quien lee la página la sigue necesitando.
+  controller.abort(new Error("cancelada"));
+  await expect(waiting).rejects.toThrow("cancelada");
+  expect(browser.getState().needsVerification).toBe(true);
+
+  solve();
+  expect(await reading).toEqual({ status: "read", value: "Karin" });
 });

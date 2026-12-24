@@ -1,12 +1,13 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { BrowserWindow, type Session, type WebFrameMain } from "electron";
-import { isVerificationPage, type Page } from "../jkanime/reader.ts";
-import { type EnlaceDirecto, PlayerLostError } from "./enlaces.ts";
-import { enlaceKind, type FrameContent, headersOf, personCheck } from "./reproductor.ts";
+import type { BrowserWindow, Session, WebFrameMain } from "electron";
+import { enlaceTimeoutMs } from "../../shared/descargas.ts";
+import { isVerificationPage, type Page, playersPath, playerTab } from "../jkanime/reader.ts";
+import { createForeignWindow, onLoadFailed, runIsolated, watchPages } from "../jkanime/windows.ts";
+import { type EnlaceDirecto, PlayerLostError, VerificationNeededError } from "./enlaces.ts";
+import { enlaceKind, type FrameContent, headersOf, loadError, personCheck } from "./reproductor.ts";
 import type { Players, Watched } from "./resolvedor.ts";
+import { isTransientStatus, statusError, TransientEnlaceError } from "./transporte.ts";
 
-/** Lo que se espera a un Servidor de video que podría dar el enlace. */
-const timeoutMs = 25_000;
 /** Lo que se espera a uno en el que no se puede pulsar: pocos empiezan solos, y lo hacen pronto. */
 const doubtfulTimeoutMs = 10_000;
 const checkMs = 2000;
@@ -14,9 +15,6 @@ const checkMs = 2000;
 const frameTimeoutMs = 1500;
 /** Antes, el reproductor puede no estar listo. */
 const clickAfterMs = 8000;
-/** Chromium la da cuando una navegación reemplaza a otra; no es un fallo del sitio. */
-const errAborted = -3;
-const isolatedWorldId = 1000;
 
 /** Entre un intento y otro con un reproductor de jkanime, y lo que se le espera: tardan 1 o 2 s. */
 const tabCheckMs = 2000;
@@ -94,17 +92,23 @@ export function createPlayers(siteUrl: string, session: Session): Players {
         const { webContents } = window;
         const result = Promise.withResolvers<Watched>();
         // Lo que no se puede usar se descarta enseguida.
-        const giveUp = () => result.resolve({ enlace: null, isClear: false });
+        const giveUp = (error: Error | null) =>
+          error ? result.reject(error) : result.resolve({ enlace: null, isClear: false });
+        let hasAnswered = false;
         listeners.set(webContents.id, {
           onEnlace: (enlace) => result.resolve({ enlace, isClear: true }),
         });
         webContents.on("did-navigate", (_event, _url, status) => {
-          if (status >= 400) giveUp();
+          hasAnswered = true;
+          if (status >= 400) giveUp(isTransientStatus(status) ? statusError(status) : null);
         });
-        onLoadFailed(webContents, giveUp);
+        onLoadFailed(window, (code) => giveUp(loadError(code)));
         window.loadURL(playerUrl, { httpReferrer: new URL("/", siteUrl).href }).catch(() => {});
         startPlayer(window, stopped).then(
-          (isClear) => result.resolve({ enlace: null, isClear }),
+          (isClear) => {
+            if (hasAnswered) result.resolve({ enlace: null, isClear });
+            else giveUp(new TransientEnlaceError("El reproductor tarda demasiado"));
+          },
           (error) => {
             if (!stopped.aborted) result.reject(error);
           },
@@ -115,8 +119,12 @@ export function createPlayers(siteUrl: string, session: Session): Players {
     withEpisodio: ({ slug, number }, signal, use) =>
       withWindow(signal, async (window, stopped) => {
         const { webContents } = window;
-        const page = await loadEpisodio(window, new URL(`/${slug}/${number}/`, siteUrl));
-        if (!page || isVerificationPage(page)) return;
+        const url = new URL(`/${slug}/${number}/`, siteUrl).href;
+        const page = await loadEpisodio(window, url);
+        if (page && isVerificationPage(page)) throw new VerificationNeededError(url);
+        if (!page || isTransientStatus(page.status)) {
+          throw new TransientEnlaceError("jkanime no responde");
+        }
         // Desde aquí, si la página quiere ir a otro sitio es por un anuncio.
         webContents.on("will-navigate", (event) => event.preventDefault());
         await use((tab) => watchTab(window, tab, stopped));
@@ -125,7 +133,7 @@ export function createPlayers(siteUrl: string, session: Session): Players {
 
   /** Abre uno de los reproductores de la página del Episodio, y espera su enlace. */
   async function watchTab({ webContents }: BrowserWindow, tab: string, stopped: AbortSignal) {
-    const playerBase = new URL("/jkplayer/", siteUrl).href;
+    const playerBase = new URL(playersPath, siteUrl).href;
     const isPlayer = (frame: WebFrameMain | null | undefined): boolean =>
       Boolean(frame && (frame.url.startsWith(playerBase) || isPlayer(frame.parent)));
     const result = Promise.withResolvers<EnlaceDirecto | null>();
@@ -139,9 +147,11 @@ export function createPlayers(siteUrl: string, session: Session): Players {
         if (!requested.has(id) || resourceType !== "subFrame" || !url.startsWith(playerBase))
           return;
         isOpen = true;
-        const isChallenge = responseHeader(details, "cf-mitigated") !== "";
-        // jkanime pide el reto, o ya no lo tiene: no se insiste.
-        if (isChallenge || statusCode >= 400) result.resolve(null);
+        const isVerification = responseHeader(details, "cf-mitigated") !== "";
+        if (isVerification) result.reject(new VerificationNeededError(url));
+        else if (isTransientStatus(statusCode)) result.reject(statusError(statusCode));
+        // Ya no lo tiene.
+        else if (statusCode >= 400) result.resolve(null);
       },
       onEnlace: (enlace, { id, frame }) => {
         // En la página también hay anuncios con video.
@@ -162,7 +172,10 @@ export function createPlayers(siteUrl: string, session: Session): Players {
       }
     };
     start().then(
-      () => result.resolve(null),
+      () => {
+        if (isOpen) result.resolve(null);
+        else result.reject(new TransientEnlaceError("El reproductor no se abrió"));
+      },
       (error) => {
         if (!stopped.aborted) result.reject(error);
       },
@@ -172,23 +185,12 @@ export function createPlayers(siteUrl: string, session: Session): Players {
 }
 
 /** Carga la página de un Episodio, sin esperar a sus anuncios. `null` si no responde. */
-async function loadEpisodio(window: BrowserWindow, url: URL): Promise<Page | null> {
-  const { webContents } = window;
+async function loadEpisodio(window: BrowserWindow, url: string): Promise<Page | null> {
   const loaded = Promise.withResolvers<Page | null>();
   const giveUp = () => loaded.resolve(null);
   const timer = setTimeout(giveUp, pageTimeoutMs);
-  let status = 0;
-  webContents.on("did-navigate", (_event, _url, httpStatus) => {
-    status = httpStatus;
-  });
-  webContents.once("dom-ready", async () => {
-    const html = await runIsolated(webContents, "document.documentElement.outerHTML").catch(
-      () => null,
-    );
-    loaded.resolve(typeof html === "string" ? { status, html } : null);
-  });
-  onLoadFailed(webContents, giveUp);
-  window.loadURL(url.href).catch(() => {});
+  watchPages(window, { onPage: loaded.resolve, onFailed: giveUp });
+  window.loadURL(url).catch(() => {});
   try {
     return await loaded.promise;
   } finally {
@@ -199,37 +201,16 @@ async function loadEpisodio(window: BrowserWindow, url: URL): Promise<Page | nul
 const clickTab = (webContents: Electron.WebContents, tab: string) =>
   runIsolated(
     webContents,
-    `document.querySelector(${JSON.stringify(`a.servers[data-id="${tab}"]`)})?.click()`,
+    `document.querySelector(${JSON.stringify(playerTab(tab))})?.click()`,
   ).catch(() => {});
 
-/** En un mundo aparte: la página no puede cambiar lo que hace. */
-const runIsolated = (webContents: Electron.WebContents, code: string): Promise<unknown> =>
-  webContents.executeJavaScriptInIsolatedWorld(isolatedWorldId, [{ code }]);
-
-function onLoadFailed(webContents: Electron.WebContents, onFailed: () => void) {
-  webContents.on("did-fail-load", (_event, code, _description, _url, isMainFrame) => {
-    if (isMainFrame && code !== errAborted) onFailed();
-  });
-  webContents.on("render-process-gone", onFailed);
-}
-
 function createPlayerWindow(session: Session) {
-  const window = new BrowserWindow({
+  const window = createForeignWindow(session, {
     show: false,
     width: 1280,
     height: 720,
-    webPreferences: {
-      session,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      disableDialogs: true,
-      backgroundThrottling: false,
-      autoplayPolicy: "no-user-gesture-required",
-    },
+    webPreferences: { backgroundThrottling: false, autoplayPolicy: "no-user-gesture-required" },
   });
-  window.webContents.setAudioMuted(true);
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => {
     if (!/^https?:/.test(event.url)) event.preventDefault();
   });
@@ -250,7 +231,7 @@ async function startPlayer(window: BrowserWindow, signal: AbortSignal) {
     const check = personCheck(await Promise.all(frames.map(readFrame)));
     signal.throwIfAborted();
     const elapsed = Date.now() - startedAt;
-    if (check === "asks" || elapsed > (check === "clear" ? timeoutMs : doubtfulTimeoutMs)) {
+    if (check === "asks" || elapsed > (check === "clear" ? enlaceTimeoutMs : doubtfulTimeoutMs)) {
       return check === "clear";
     }
     // Mientras carga, sus marcos cambian: lo que se leyó ya no dice qué hay en la ventana.

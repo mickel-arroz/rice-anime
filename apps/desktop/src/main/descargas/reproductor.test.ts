@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { enlaceKind, headersOf, personCheck } from "./reproductor.ts";
+import { enlaceKind, headersOf, loadError, personCheck } from "./reproductor.ts";
 
 const response = { resourceType: "media", status: 206, contentType: "video/mp4" };
 const url = "https://cdn.example/v/abc";
@@ -86,4 +86,14 @@ test("repite las cabeceras del reproductor, y no las que delatan otra cosa", () 
   expect(headersOf({ ...sent, resourceType: "media", referrer: "" }, [])).toEqual({
     "user-agent": "Chromium",
   });
+});
+
+test("que un reproductor no cargue es pasajero si es de la red, y no si es de la página", () => {
+  // Sin internet, y una conexión rechazada, cortada o que tarda.
+  for (const code of [-106, -102, -324, -118, -7, -21]) {
+    expect(loadError(code)).toMatchObject({ name: "TransientEnlaceError", isHostMissing: false });
+  }
+  expect(loadError(-105)).toMatchObject({ isHostMissing: true });
+  // Un certificado que no vale, y la ventana que se perdió.
+  for (const code of [-202, 0]) expect(loadError(code)).toBeNull();
 });

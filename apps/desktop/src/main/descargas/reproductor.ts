@@ -1,4 +1,5 @@
 import type { EnlaceDirecto } from "./enlaces.ts";
+import { TransientEnlaceError } from "./transporte.ts";
 
 /** Una respuesta que recibió la página del reproductor. */
 export interface PlayerResponse {
@@ -26,6 +27,23 @@ export function enlaceKind({
   if (/mp2t/i.test(contentType) || ["ts", "m4s"].includes(extension)) return null;
   const isVideo = /^video\//i.test(contentType) || ["mp4", "mkv", "webm"].includes(extension);
   return isVideo ? "file" : null;
+}
+
+/** Los códigos de Chromium cuando la red no deja cargar una página. */
+const errNameNotResolved = -105;
+const errTimedOut = -7;
+const errNetworkChanged = -21;
+const errEmptyResponse = -324;
+
+/** Lo que significa que la página de un reproductor no cargara, o `null` si esperar no lo arregla. */
+export function loadError(code: number) {
+  const isHostMissing = code === errNameNotResolved;
+  // Del -100 al -199 son los de la conexión; después van los del certificado.
+  const isNetwork =
+    (code <= -100 && code > -200) ||
+    [errTimedOut, errNetworkChanged, errEmptyResponse].includes(code);
+  if (!isNetwork) return null;
+  return new TransientEnlaceError(`No cargó: ${code}`, { isHostMissing });
 }
 
 /** Lo que se ve en un marco de la página, o `null` si no se pudo leer. */

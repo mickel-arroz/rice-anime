@@ -50,7 +50,7 @@ export function createJkanimeBrowser({
     withPage(url, signal, async (page): Promise<JkanimeReading<T>> => {
       const blocked = blockOf(page);
       if (blocked) return { status: blocked };
-      verification.finish();
+      verification.pageRead();
 
       /** Por qué se cortó, si fue al pedir más datos: no es que la página haya cambiado. */
       let stopped: Block | null = null;
@@ -102,6 +102,20 @@ export function createJkanimeBrowser({
       }
     },
     getState,
+
+    /**
+     * Espera a que el Usuario pase la verificación que pide una página abierta en otra ventana, como la
+     * de un reproductor.
+     */
+    async waitVerification(url: string, signal: AbortSignal): Promise<void> {
+      const solved = verification.wait({ prompt: true, notifyAgain: false, url });
+      try {
+        await untilAborted(solved, signal);
+      } catch (error) {
+        verification.drop(url);
+        throw error;
+      }
+    },
     /** Abre la ventana de verificación, o la trae al frente. No hace nada si no hace falta. */
     openVerification: verification.open,
   };

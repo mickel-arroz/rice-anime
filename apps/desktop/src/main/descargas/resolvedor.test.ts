@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { Servidor } from "../jkanime/reader.ts";
-import type { EnlaceDirecto } from "./enlaces.ts";
+import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
 import { createResolvedor, type Players, type Watched } from "./resolvedor.ts";
+import { TransientEnlaceError } from "./transporte.ts";
 
 const enlace = (url: string): EnlaceDirecto => ({ url, kind: "file", headers: {} });
 const external = (name: string): Servidor => ({
@@ -37,11 +38,12 @@ function setUp({ blocked = false, ...watched }: Record<string, Partial<Watched> 
     withEpisodio: (_episodio, _signal, use) =>
       inWindow(async () => {
         log.pages++;
-        if (blocked) return;
+        if (blocked) throw new VerificationNeededError("https://jkanime.net/karin/7/");
         await use(async (tab) => {
           log.tabs.push(`abre ${tab}`);
           await pause();
           log.tabs.push(`cierra ${tab}`);
+          if (tab === "9") throw new TransientEnlaceError("Respondió 503");
           return tab === "1" ? null : enlace(`https://jkanime.net/${tab}`);
         });
       }),
@@ -78,9 +80,25 @@ test("abre tres ventanas como mucho, y los propios de uno en uno en una sola pá
   expect(log.tabs).toEqual(["abre 0", "cierra 0", "abre 1", "cierra 1", "abre 2", "cierra 2"]);
 });
 
-test("si la página del Episodio pide la verificación, omite los propios y sigue con los demás", async () => {
-  const { run } = setUp({ blocked: true });
-  expect(await run(own("0"), external("a"), own("2"))).toEqual([null, "https://a.example/", null]);
+test("si jkanime pide la verificación lo dice, en vez de que sus reproductores no dan enlace", async () => {
+  const { resolve } = setUp({ blocked: true });
+  const servidores = [own("0"), external("a"), own("2")];
+  const [first, second, third] = await Promise.allSettled(
+    resolve(episodio, servidores, new AbortController().signal),
+  );
+  const needed = { status: "rejected", reason: expect.any(VerificationNeededError) };
+  expect(first).toEqual(needed);
+  expect(second).toMatchObject({ status: "fulfilled" });
+  expect(third).toEqual(needed);
+});
+
+test("si un reproductor de jkanime falla por ahora, los demás se prueban igual", async () => {
+  const { resolve } = setUp();
+  const [first, second] = await Promise.allSettled(
+    resolve(episodio, [own("9"), own("2")], new AbortController().signal),
+  );
+  expect(first).toMatchObject({ reason: expect.any(TransientEnlaceError) });
+  expect(second).toMatchObject({ value: { url: "https://jkanime.net/2" } });
 });
 
 test("pregunta a yt-dlp solo si la red no da el enlace, y nunca si la página pide una persona", async () => {
