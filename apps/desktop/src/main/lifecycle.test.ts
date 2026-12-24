@@ -33,6 +33,8 @@ async function openApp({ system = "Windows", hasTray = true, isHiddenStart = fal
     notifications: [] as { title: string; body: string; onClick(): void }[],
     needsVerification: false,
     current: null as DescargaEnCurso | null,
+    /** Las veces que se mostró. */
+    shows: 0,
     /** Lo que pasó, en orden. */
     log: [] as string[],
     /** Lo que tarda en detenerse todo. */
@@ -42,8 +44,10 @@ async function openApp({ system = "Windows", hasTray = true, isHiddenStart = fal
     system,
     file: join(dir, "bandeja.json"),
     window: {
+      isVisible: () => opened.window === "visible",
       show: () => {
         opened.window = "visible";
+        opened.shows++;
       },
       hide: () => {
         opened.window = "hidden";
@@ -70,7 +74,7 @@ async function openApp({ system = "Windows", hasTray = true, isHiddenStart = fal
       await opened.stopping;
       opened.log.push("detenido");
     },
-    exit: () => opened.log.push("sale"),
+    exit: ({ reopen }) => opened.log.push(reopen ? "sale y se vuelve a abrir" : "sale"),
   });
   await lifecycle.start({ isHidden: isHiddenStart });
   /** Un evento del sistema, que se puede impedir. Devuelve si se impidió. */
@@ -245,6 +249,36 @@ test("mientras se detiene, la ventana puede cerrarse y el icono no vuelve", asyn
 
   expect(await closeWindow()).toBe(false);
   expect(opened.tray).toBeNull();
+});
+
+test("si se abre la app mientras se detiene, termina de salir y se vuelve a abrir", async () => {
+  const { opened, quit, showWindow, closeWindow } = await openApp();
+  await closeWindow();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  opened.stopping = promise;
+  await quit();
+
+  showWindow();
+  // Con todo a medio detener, no sirve de nada enseñar la ventana.
+  expect(opened.window).toBe("hidden");
+  resolve();
+
+  await vi.waitFor(() => expect(opened.log.at(-1)).toBe("sale y se vuelve a abrir"));
+});
+
+test("pulsar el Dock abre la ventana si no se ve, aunque se vea otra, y si se ve no la toca", async () => {
+  const { opened, closeWindow, activated } = await openApp({ system: "macOS" });
+  await closeWindow();
+
+  // La de la verificación no cuenta: es de jkanime.
+  opened.needsVerification = true;
+  activated();
+  expect(opened.window).toBe("visible");
+
+  opened.log = [];
+  activated();
+  expect(opened.window).toBe("visible");
+  expect(opened.shows).toBe(2);
 });
 
 test("al salir sin que nada se detenga, o si falla, la app se cierra igual", async () => {

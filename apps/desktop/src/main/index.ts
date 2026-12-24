@@ -11,8 +11,13 @@ import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
 import { type Ajustes, createAjustes } from "./ajustes.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
-import { canReceiveAppLinks, receiveAppLinks, registerAppProtocol } from "./app-links.ts";
-import { createAutostart } from "./autostart.ts";
+import {
+  canReceiveAppLinks,
+  receiveAppLinks,
+  registerAppProtocol,
+  reopenArgs,
+} from "./app-links.ts";
+import { createAutostart, linuxProgram } from "./autostart.ts";
 import { createCatalogo } from "./catalogo.ts";
 import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
@@ -276,11 +281,15 @@ async function openApp(): Promise<OpenedApp> {
       await delUsuario.current()?.stop();
     },
     // Aparte: `app.quit()` no funciona dentro del mismo evento que lo acaba de impedir.
-    exit: () =>
+    exit: ({ reopen }) =>
       setImmediate(() => {
         // Sin preguntarles: una página de jkanime podría negarse.
         for (const window of BrowserWindow.getAllWindows())
           if (window !== mainWindow.get()) window.destroy();
+        if (reopen) {
+          const { execPath, env, argv } = process;
+          app.relaunch({ execPath: linuxProgram({ execPath, env }), args: reopenArgs(argv) });
+        }
         app.quit();
       }),
   });
@@ -366,10 +375,7 @@ async function openApp(): Promise<OpenedApp> {
   // y Linux hasta que la app salga.
   powerMonitor.on("shutdown", lifecycle.quitting as () => void);
   app.on("browser-window-focus", sessionWatch.windowFocused);
-  // Se pulsó el icono del Dock.
-  app.on("activate", (_event, hasVisibleWindows) => {
-    if (!hasVisibleWindows) lifecycle.showWindow();
-  });
+  app.on("activate", lifecycle.activated);
   await lifecycle.start({ isHidden: autostart.isHiddenStart() });
   return { session, showWindow: lifecycle.showWindow };
 }

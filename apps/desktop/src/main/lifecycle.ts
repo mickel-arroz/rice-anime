@@ -41,6 +41,7 @@ interface SystemEvent {
 interface LifecycleOptions {
   /** La ventana de la app. */
   window: {
+    isVisible(): boolean;
     /** La trae al frente, esté como esté. */
     show(): void;
     /** La deja sin verse. Si no estaba abierta, la abre así. */
@@ -66,8 +67,8 @@ interface LifecycleOptions {
   sync(): Promise<unknown>;
   /** Detiene la Revisión, la Sincronización y las Descargas, para seguir la próxima vez. */
   stop(): Promise<unknown>;
-  /** Cierra la app. Ya no se impide. */
-  exit(): void;
+  /** Cierra la app, y con `reopen` la vuelve a abrir. Ya no se impide. */
+  exit(more: { reopen: boolean }): void;
 }
 
 /**
@@ -82,6 +83,8 @@ export function createLifecycle(options: LifecycleOptions) {
   let shown: TrayStatus | null = null;
   /** La arrancó el sistema, y todavía nadie la ha abierto. */
   let isUntouched = false;
+  /** Se pidió abrir la app cuando ya se estaba deteniendo. */
+  let isReopening = false;
 
   const actions: TrayActions = {
     open: showWindow,
@@ -92,6 +95,8 @@ export function createLifecycle(options: LifecycleOptions) {
   };
 
   function showWindow() {
+    // Lo que se detuvo no vuelve a empezar: hace falta otra instancia.
+    if (phase === "stopping") isReopening = true;
     if (phase !== "running") return;
     isUntouched = false;
     window.show();
@@ -152,11 +157,16 @@ export function createLifecycle(options: LifecycleOptions) {
     phase = "stopped";
     if (shown) tray.remove();
     shown = null;
-    options.exit();
+    options.exit({ reopen: isReopening });
   }
 
   return {
     showWindow,
+
+    /** Se pulsó el icono del Dock. Que se vea otra ventana, como la de la verificación, no basta. */
+    activated() {
+      if (!window.isVisible()) showWindow();
+    },
 
     /**
      * Abre la app. Con `isHidden`, porque la arrancó el sistema, la ventana no se ve; la bandeja se

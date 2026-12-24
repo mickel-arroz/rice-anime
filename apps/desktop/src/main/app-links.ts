@@ -1,6 +1,6 @@
 import { appProtocol } from "@rice-anime/shared";
 import type { App } from "electron";
-import { hasHiddenArg } from "./autostart.ts";
+import { hasHiddenArg, hiddenArg } from "./autostart.ts";
 
 /** Los eventos de la app de Electron por los que llega un enlace. */
 interface AppLinkEvents {
@@ -39,7 +39,12 @@ export function receiveAppLinks({ app, argv, onOpen }: AppLinksOptions) {
   if (link) onOpen(link);
 }
 
-const findLink = (argv: string[]) => argv.find((arg) => arg.startsWith(`${appProtocol}://`));
+const isLink = (arg: string) => arg.startsWith(`${appProtocol}://`);
+const findLink = (argv: string[]) => argv.find(isLink);
+
+/** Los argumentos para volver a abrirla a la vista, sin repetir el enlace con el que se abrió. */
+export const reopenArgs = ([, ...args]: string[]) =>
+  args.filter((arg) => arg !== hiddenArg && !isLink(arg));
 
 /**
  * Si el sistema puede abrir esta app con un enlace `rice-anime://`. Sin empaquetar solo se puede en

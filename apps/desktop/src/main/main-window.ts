@@ -53,6 +53,8 @@ export function createMainWindow({ onClose, onSessionEnd }: MainWindowOptions) {
     /** La de Electron, si está abierta; oculta o no. */
     get: () => current,
 
+    isVisible: () => current?.isVisible() ?? false,
+
     /** La trae al frente, o la abre si no estaba. */
     show() {
       if (!current) {

@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { expect, test } from "vitest";
-import { canReceiveAppLinks, receiveAppLinks } from "./app-links.ts";
+import { canReceiveAppLinks, receiveAppLinks, reopenArgs } from "./app-links.ts";
 
 const link = "rice-anime://login?code=c&state=s";
 
@@ -16,6 +16,12 @@ test("Windows y Linux: el enlace que abre la app llega en sus argumentos", () =>
   const { received } = openApp(["rice-anime.exe", "--flag", link]);
 
   expect(received).toEqual([link]);
+});
+
+test("al volver a abrirse no repite el enlace ni sigue oculta", () => {
+  const argv = ["electron.exe", "C:\\app", "--hidden", "--flag", link];
+
+  expect(reopenArgs(argv)).toEqual(["C:\\app", "--flag"]);
 });
 
 test("abrir la app sin enlace no avisa nada", () => {
