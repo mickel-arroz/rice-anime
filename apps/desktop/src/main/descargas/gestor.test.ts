@@ -12,21 +12,21 @@ afterEach(() => {
 /** Una Descarga que no termina, y de la que el test cuenta cómo va. */
 function startDescarga() {
   let onStage: (stage: DescargaStage) => void = () => {};
-  const onChange = vi.fn();
+  const onProgress = vi.fn();
   const gestor = createGestor({
     descargar: () => (options) => {
       onStage = options.onStage;
       return new Promise(() => {});
     },
-    onChange,
+    onChange: () => {},
+    onProgress,
     onFinished: () => {},
     onWaiting: () => {},
   });
   gestor.setQueue([{ slug: "karin", title: "Karin", startEpisodio: 1, number: 1, isAgain: false }]);
-  onChange.mockClear();
   return {
     gestor,
-    onChange,
+    onProgress,
     receive: (receivedBytes: number) =>
       onStage({
         name: "downloading",
@@ -39,7 +39,7 @@ function startDescarga() {
 }
 
 test("si el video se detiene a la mitad, se dice todo lo que llegó", () => {
-  const { gestor, onChange, receive } = startDescarga();
+  const { gestor, onProgress, receive } = startDescarga();
   receive(1000);
   vi.advanceTimersByTime(50);
   receive(1500);
@@ -48,7 +48,7 @@ test("si el video se detiene a la mitad, se dice todo lo que llegó", () => {
 
   vi.advanceTimersByTime(450);
   expect(gestor.getCurrent()?.stage).toMatchObject({ receivedBytes: 2000, bytesPerSecond: 2000 });
-  expect(onChange).toHaveBeenCalledTimes(2);
+  expect(onProgress).toHaveBeenCalledTimes(2);
 });
 
 test("el avance se sigue contando aunque se atrase el reloj de la computadora", () => {
@@ -78,6 +78,7 @@ test("si no se puede contar cómo terminó una, las demás siguen bajando", asyn
         };
       },
     onChange: () => {},
+    onProgress: () => {},
     onFinished: () => {
       throw new Error("El sistema no deja notificar");
     },

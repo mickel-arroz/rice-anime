@@ -9,11 +9,11 @@ import {
   solicitudesPath,
 } from "@rice-anime/shared";
 import {
+  type DescargaEnCurso,
   type DescargasState,
   type EpisodioDescarga,
   type FalloReason,
   noDescargas,
-  type Terminada,
 } from "../../shared/descargas.ts";
 import { json, readJson } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
@@ -40,6 +40,8 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   /** La cola quedó parada. */
   notifyWaiting(cause: NoticedCause): void;
   onChange(state: DescargasState): void;
+  /** Cuánto lleva la que está bajando. */
+  onProgress(current: DescargaEnCurso): void;
 }
 
 /** Las Descargas de un Usuario en esta PC: baja sola lo que le toca, y lo registra en la API. */
@@ -58,6 +60,7 @@ export function createDescargas(options: DescargasOptions) {
     descargar,
     esperas,
     onChange: () => emit(),
+    onProgress: options.onProgress,
     onWaiting: options.notifyWaiting,
     onFinished: (episodio, final, { startedAt, attempts }) => {
       registro.add({
@@ -72,8 +75,8 @@ export function createDescargas(options: DescargasOptions) {
       if (final.status === "failed") options.notifyFailed(episodio, final.fallo.reason);
     },
   });
-  let terminadas = registro.getShown();
-  let version = registro.getVersion();
+  /** Las del último aviso. */
+  let emitted = registro.getTerminadas();
   /** Los Animes de los que ya se vio lo que registró la API. */
   const restored = new Set<string>();
   let isDisposed = false;
@@ -95,18 +98,13 @@ export function createDescargas(options: DescargasOptions) {
       ...state,
       cola: state.cola && left,
       current,
-      version,
-      terminadas: terminadas.filter(isStill),
+      terminadas: registro.getTerminadas().filter(isStill),
     };
   }
 
   function emit() {
     if (isDisposed) return;
-    // El avance llega varias veces por segundo, y no cambia lo que ya terminó.
-    if (registro.getVersion() !== version) {
-      version = registro.getVersion();
-      terminadas = registro.getShown();
-    }
+    emitted = registro.getTerminadas();
     onChange(getState());
   }
 
@@ -127,7 +125,7 @@ export function createDescargas(options: DescargasOptions) {
       if (!vistos) break;
       registro.setVistos(exitosas, vistos);
     }
-    if (registro.getVersion() !== version) emit();
+    if (registro.getTerminadas() !== emitted) emit();
   }
 
   /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. */
@@ -161,12 +159,10 @@ export function createDescargas(options: DescargasOptions) {
     /** El Usuario cancela la que está en curso, si es esa. */
     cancel: (slug: string, number: number) => gestor.cancel({ slug, number }),
 
-    /** Todo lo que terminó de un Anime, recién comprobado en el disco. */
-    async getAnime(slug: string, title: string): Promise<Terminada[]> {
+    /** Comprueba en el disco los archivos de un Anime, y completa lo que aquí se perdiera. */
+    async checkAnime(slug: string, title: string) {
       const anime = { slug: animeSlug.parse(slug), title: String(title) };
-      restore(anime);
-      await check(slug);
-      return registro.getAnime(slug);
+      await Promise.all([restore(anime), check(slug)]);
     },
 
     /** "Reintentar" o "Volver a descargar" un Episodio. Devuelve si se pudo pedir a la API. */

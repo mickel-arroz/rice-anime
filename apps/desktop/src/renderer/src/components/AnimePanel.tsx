@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { AnimeDetail, AnimeVisto } from "../../../shared/jkanime.ts";
 import { useFolderChoice } from "../ajustes.ts";
-import { type Descargas, useAnimeDescargas, useEnCursoInfo } from "../descargas.ts";
+import { type Descargas, useEnCursoInfo } from "../descargas.ts";
 import { enEstaPc } from "../en-esta-pc.ts";
 import { planStart, type StartChoice } from "../episodio-inicio.ts";
 import { useAnimeDetail } from "../jkanime.ts";
@@ -43,8 +43,11 @@ export function AnimePanel(props: AnimePanelProps) {
   // Lo pendiente espera a la verificación: hasta entonces no va a llegar nada nuevo.
   const problem = reading === "pending" && needsVerification ? "verification" : reading;
 
-  const { current, cola, failed, version, askFailed } = descargas;
-  const terminadas = useAnimeDescargas(slug, title, version);
+  const { current, cola, failed, askFailed } = descargas;
+  useEffect(() => {
+    // Si falla, se ve lo que ya se sabía.
+    window.riceAnime.checkAnimeDescargas(slug, title).catch(() => {});
+  }, [slug, title]);
   const enCurso = useEnCursoInfo(current, props);
   const { rejection, chooseFolder } = useFolderChoice(system);
   const isColaPending = isDownloading && !cola && !failed && !offline;
@@ -73,16 +76,7 @@ export function AnimePanel(props: AnimePanelProps) {
       slug={slug}
       episodios={episodios}
       start={seguimiento?.startEpisodio}
-      enPc={
-        terminadas && !isColaPending
-          ? enEstaPc(slug, {
-              current,
-              cola,
-              // Las del estado, que llegan antes.
-              terminadas: [...descargas.terminadas, ...terminadas],
-            })
-          : null
-      }
+      enPc={isColaPending ? null : enEstaPc(slug, descargas)}
       isDownloading={isDownloading}
       isColaKnown={cola !== null}
       context={{ ...descargas, enCurso, offline, system, chooseFolder }}

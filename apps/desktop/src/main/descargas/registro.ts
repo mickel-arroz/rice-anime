@@ -4,7 +4,6 @@ import {
   descargaReason,
   descargaReport,
   descargasPath,
-  recentEpisodiosCount,
 } from "@rice-anime/shared";
 import { z } from "zod";
 import {
@@ -19,9 +18,6 @@ import { createJsonFile } from "../json-file.ts";
 import type { Session } from "../session.ts";
 import type { ArchivoVisto } from "./comprobacion.ts";
 import type { AnimeNames } from "./nombres.ts";
-
-/** Cuántas exitosas de cada Anime se muestran, además de las de sus últimos Episodios. */
-const recentPerAnime = 8;
 
 const falloSchema = z.object({
   reason: descargaReason.exclude(["already-on-disk"]),
@@ -76,12 +72,13 @@ export function createRegistro({ file, request, onSent }: RegistroOptions) {
   const saved = createJsonFile<Registrada[]>(file, registroSchema, []);
   /** Lo último que se vio en el disco de cada exitosa. */
   const vistos = new Map<string, ArchivoVisto>();
-  let version = 0;
+  /** Lo que se cuenta de lo guardado y lo visto, hasta que cambie algo. */
+  let terminadas: Terminada[] | null = null;
   let sending: Promise<void> | null = null;
   let isDisposed = false;
 
   const save = (next: Registrada[]) => {
-    version++;
+    terminadas = null;
     try {
       saved.set(next);
     } catch (error) {
@@ -140,18 +137,11 @@ export function createRegistro({ file, request, onSent }: RegistroOptions) {
     isUnsent: (slug: string, number: number) =>
       saved.get().some((one) => !one.sent && isOf({ slug, number })(one)),
 
-    /** Cambia con cada cosa que cambie aquí. */
-    getVersion: () => version,
-
-    /** Las que se muestran. */
-    getShown: () => shownOf(toTerminadas(saved.get(), vistos)),
-
-    /** Todas las de un Anime. */
-    getAnime: (slug: string) =>
-      toTerminadas(
-        saved.get().filter((one) => one.slug === slug),
-        vistos,
-      ),
+    /** Una por Episodio, de la más reciente a la más antigua. La misma lista mientras no cambie nada. */
+    getTerminadas() {
+      terminadas ??= toTerminadas(saved.get(), vistos);
+      return terminadas;
+    },
 
     /** Las exitosas de cada Anime, o solo las de uno, para comprobar sus archivos. */
     getExitosas(slug?: string) {
@@ -167,7 +157,7 @@ export function createRegistro({ file, request, onSent }: RegistroOptions) {
         const known = vistos.get(vistoKey(exitosa));
         if (!visto || (known?.path === visto.path && known.problem === visto.problem)) continue;
         vistos.set(vistoKey(exitosa), visto);
-        version++;
+        terminadas = null;
       }
     },
 
@@ -265,17 +255,4 @@ function lastOf(one: Exclude<Registrada, ExitosaRegistrada>): Terminada["last"] 
   const { status, finishedAt } = one;
   if (status === "cancelled") return { status, finishedAt };
   return { status, finishedAt, fallo: one.fallo, attempts: one.attempts };
-}
-
-/**
- * Las que tienen algo que contar y, de cada Anime, las más recientes y las de sus últimos Episodios.
- */
-function shownOf(terminadas: Terminada[]) {
-  const shown = new Set(terminadas.filter(({ exitosa, last }) => last || exitosa?.problem));
-  for (const ofAnime of Map.groupBy(terminadas, ({ slug }) => slug).values()) {
-    const byNumber = ofAnime.toSorted((a, b) => b.number - a.number);
-    const lasts = [...ofAnime.slice(0, recentPerAnime), ...byNumber.slice(0, recentEpisodiosCount)];
-    for (const one of lasts) shown.add(one);
-  }
-  return terminadas.filter((one) => shown.has(one));
 }

@@ -204,7 +204,7 @@ export function setUp({
       ? { ok: true, root: { ...opened.root, freeBytes } }
       : opened;
   };
-  const descargas = createDescargas({
+  const descargas: ReturnType<typeof createDescargas> = createDescargas({
     request: api.request,
     comprobar: createComprobar({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
@@ -242,6 +242,8 @@ export function setUp({
       tested.notified.push(`Falló ${title}, Episodio ${number}: ${reason}`),
     notifyWaiting: ({ name }) => tested.notified.push(`Espera: ${name}`),
     onChange: (state) => tested.states.push(state),
+    // El avance va aparte: para los tests es un estado más.
+    onProgress: () => tested.states.push(descargas.getState()),
   });
   /** Hace una Sincronización y espera a que no quede nada por hacer. */
   const sync = async () => {

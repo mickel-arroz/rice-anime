@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 
 /** Un estado del proceso principal, al día. `initial` es lo que se muestra hasta conocerlo. */
 export function useMainState<State, Initial>(
-  subscribe: (listener: (state: State) => void) => () => void,
+  subscribe: (listener: Dispatch<SetStateAction<State | Initial>>) => () => void,
   request: () => Promise<State>,
   initial: Initial,
 ) {

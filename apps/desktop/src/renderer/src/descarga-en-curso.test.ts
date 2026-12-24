@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
-import type { DescargaStage, WaitCause } from "../../shared/descargas.ts";
-import { enCursoInfo } from "./descarga-en-curso.ts";
+import {
+  type DescargaStage,
+  type DescargasState,
+  noDescargas,
+  type WaitCause,
+} from "../../shared/descargas.ts";
+import { enCursoInfo, withProgress } from "./descarga-en-curso.ts";
 
 const MB = 1024 ** 2;
 const now = new Date("2026-12-24T20:00:00.000Z");
@@ -127,4 +132,20 @@ test("parada, dice qué hace falta para que siga", () => {
     isColaStopped: true,
     percent: 0,
   });
+});
+
+test("el avance es de la que está en curso: el de otra que ya terminó no cuenta", () => {
+  const episodio = { slug: "karin", title: "Karin", startEpisodio: 1 };
+  const downloading: DescargaStage = {
+    ...{ name: "downloading", receivedBytes: 1, totalBytes: 2 },
+    ...{ bytesPerSecond: null, resumed: null },
+  };
+  const state: DescargasState = {
+    ...noDescargas,
+    current: { ...episodio, number: 2, stage: { name: "resolving", servidor: null } },
+  };
+  const progress = { ...episodio, number: 2, stage: downloading };
+  expect(withProgress(state, progress)).toEqual({ ...state, current: progress });
+  expect(withProgress(state, { ...progress, number: 1 })).toBe(state);
+  expect(withProgress(noDescargas, progress)).toBe(noDescargas);
 });

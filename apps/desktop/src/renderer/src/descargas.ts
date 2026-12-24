@@ -1,22 +1,30 @@
 import type { SolicitudKind } from "@rice-anime/shared";
-import { useEffect, useEffectEvent, useState } from "react";
+import { type Dispatch, type SetStateAction, useState } from "react";
 import {
   type DescargaEnCurso,
+  type DescargasState,
   type EpisodioRef,
   noDescargas,
-  type Terminada,
 } from "../../shared/descargas.ts";
-import { type EnCursoContext, enCursoInfo } from "./descarga-en-curso.ts";
+import { type EnCursoContext, enCursoInfo, withProgress } from "./descarga-en-curso.ts";
 import { useMainState } from "./useMainState.ts";
 import { useNow } from "./useNow.ts";
 
+/** Los cambios de las Descargas y, aparte, el avance de la que está en curso. */
+function subscribeDescargas(setState: Dispatch<SetStateAction<DescargasState>>) {
+  const { onDescargasChange, onDescargaProgress } = window.riceAnime;
+  const stops = [
+    onDescargasChange(setState),
+    onDescargaProgress((progress) => setState((state) => withProgress(state, progress))),
+  ];
+  return () => {
+    for (const stop of stops) stop();
+  };
+}
+
 /** Las Descargas de esta PC, al día, y lo que se les puede pedir. */
 export function useDescargas() {
-  const state = useMainState(
-    window.riceAnime.onDescargasChange,
-    window.riceAnime.getDescargas,
-    noDescargas,
-  );
+  const state = useMainState(subscribeDescargas, window.riceAnime.getDescargas, noDescargas);
   const [isSyncing, setSyncing] = useState(false);
   const [isAsking, setAsking] = useState(false);
   /** El Anime de lo último que se pidió, si no se pudo. */
@@ -41,25 +49,6 @@ export function useDescargas() {
 }
 
 export type Descargas = ReturnType<typeof useDescargas>;
-
-/** Todo lo que terminó de un Anime en esta PC, o `null` mientras se comprueba. */
-export function useAnimeDescargas(slug: string, title: string, version: number) {
-  const [terminadas, setTerminadas] = useState<Terminada[] | null>(null);
-  const load = useEffectEvent(() =>
-    window.riceAnime.getAnimeDescargas(slug, title).catch(() => []),
-  );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: se vuelve a leer con cada versión.
-  useEffect(() => {
-    let isStale = false;
-    load().then((next) => {
-      if (!isStale) setTerminadas(next);
-    });
-    return () => {
-      isStale = true;
-    };
-  }, [version]);
-  return terminadas;
-}
 
 /** Lo que se dice de la Descarga en curso, si la hay. */
 export function useEnCursoInfo(

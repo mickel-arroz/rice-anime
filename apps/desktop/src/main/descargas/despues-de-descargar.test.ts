@@ -13,7 +13,6 @@ import {
   folder,
   prepareDescargas,
   serve,
-  serveVideo,
   setUp,
   video,
 } from "./testing-descargas.ts";
@@ -35,8 +34,11 @@ describe("después de descargar", () => {
     const { descargas } = setup;
     /** Hace una Sincronización y dice qué se sabe de cada archivo. */
     const problems = async () => {
-      const all = await descargas.getAnime("karin", "Karin");
-      return all.toSorted((a, b) => a.number - b.number).map(({ exitosa }) => exitosa?.problem);
+      await descargas.checkAnime("karin", "Karin");
+      const { terminadas } = descargas.getState();
+      return terminadas
+        .toSorted((a, b) => a.number - b.number)
+        .map(({ exitosa }) => exitosa?.problem);
     };
     /** Pide volver a descargar el 1, y espera a que termine. */
     const redownload = async () => {
@@ -153,7 +155,8 @@ describe("después de descargar", () => {
     await redownload();
 
     await rm(karinFile("01.mp4"));
-    expect(await descargas.getAnime("karin", "Karin")).toMatchObject([
+    await descargas.checkAnime("karin", "Karin");
+    expect(descargas.getState().terminadas).toMatchObject([
       { number: 1, exitosa: { problem: "missing" }, last: { status: "failed" } },
       { number: 2, exitosa: { problem: null }, last: null },
     ]);
@@ -161,7 +164,8 @@ describe("después de descargar", () => {
     // Si después sale bien, manda la nueva y la fallida ya no cuenta.
     tested.resolve = resolve;
     await redownload();
-    expect(await descargas.getAnime("karin", "Karin")).toMatchObject([
+    await descargas.checkAnime("karin", "Karin");
+    expect(descargas.getState().terminadas).toMatchObject([
       { number: 1, exitosa: { problem: null }, last: null },
       { number: 2 },
     ]);
@@ -202,32 +206,17 @@ describe("después de descargar", () => {
       },
     ];
     const { descargas } = setUp({ api });
-    await descargas.getAnime("karin", "Karin");
+    await descargas.checkAnime("karin", "Karin");
 
-    await vi.waitFor(async () =>
-      expect(await descargas.getAnime("karin", "Karin")).toMatchObject([
-        {
-          number: 1,
-          exitosa: { path: karinFile("01.mp4"), problem: null },
-          last: { fallo: { reason: "network" } },
-        },
-        { number: 3, exitosa: null, last: { fallo: { reason: "network" } } },
-        { number: 2, exitosa: { path: null, problem: "missing" }, last: null },
-      ]),
-    );
+    expect(descargas.getState().terminadas).toMatchObject([
+      {
+        number: 1,
+        exitosa: { path: karinFile("01.mp4"), problem: null },
+        last: { fallo: { reason: "network" } },
+      },
+      { number: 3, exitosa: null, last: { fallo: { reason: "network" } } },
+      { number: 2, exitosa: { path: null, problem: "missing" }, last: null },
+    ]);
     expect(api.reports).toEqual([]);
-  });
-
-  test("a la vista van los últimos de cada Anime y todo lo que falta; el resto, en su Detalle", async () => {
-    const numbers = Array.from({ length: 30 }, (_, index) => index + 1);
-    const api = fakeApi(enCola("karin", "Karin", ...numbers));
-    const { sync, descargas } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
-    await sync();
-    await rm(karinFile("03.mp4"));
-
-    expect(await descargas.getAnime("karin", "Karin")).toHaveLength(30);
-    const shown = descargas.getState().terminadas;
-    expect(shown.length).toBeLessThan(20);
-    expect(shown.map(({ number }) => number)).toEqual(expect.arrayContaining([3, 30]));
   });
 });

@@ -1,5 +1,5 @@
 import type { EpisodioDescarga } from "../../shared/descargas.ts";
-import { attentionText, type EnEstaPc, enEstaPc, type Fuentes } from "./en-esta-pc.ts";
+import { attentionText, type EnEstaPc, enEstaPcByAnime, type Fuentes } from "./en-esta-pc.ts";
 
 /** Cuántos ya descargados se ven de cada Anime. El resto está en su Detalle. */
 const downloadedCount = 8;
@@ -20,6 +20,7 @@ export interface TableroRow {
  */
 export function tableroRows(fuentes: Fuentes): TableroRow[] {
   const { current, cola, terminadas } = fuentes;
+  const ofAnime = enEstaPcByAnime(fuentes);
   const animes = new Map<string, Pick<EpisodioDescarga, "slug" | "title" | "startEpisodio">>();
   for (const { slug, title, startEpisodio } of [
     ...(current ? [current] : []),
@@ -29,7 +30,7 @@ export function tableroRows(fuentes: Fuentes): TableroRow[] {
     if (!animes.has(slug)) animes.set(slug, { slug, title, startEpisodio });
   }
   return [...animes.values()].map((anime) => {
-    const all = [...enEstaPc(anime.slug, fuentes).values()].sort((a, b) => a.number - b.number);
+    const all = [...ofAnime(anime.slug).values()].sort((a, b) => a.number - b.number);
     const downloaded = all.filter(
       (one) => one.state === "downloaded" && one.last?.status !== "failed",
     );

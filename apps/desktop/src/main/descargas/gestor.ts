@@ -11,7 +11,7 @@ import { isSameEpisodio } from "../../shared/descargas.ts";
 import type { DescargaOutcome, Descargar, Waiting } from "./descargar.ts";
 import type { EpisodioEnCola } from "./intento.ts";
 
-/** Cada cuánto se cuenta el avance: cada aviso viaja entero hasta la ventana. */
+/** Cada cuánto se cuenta el avance. */
 const progressMs = 500;
 /** La velocidad es la de este último rato. */
 const speedWindowMs = 5000;
@@ -40,6 +40,8 @@ interface GestorOptions {
   descargar: Descargar;
   esperas?: Esperas | undefined;
   onChange(): void;
+  /** Cuánto lleva la que está bajando. */
+  onProgress(current: DescargaEnCurso): void;
   /** Terminó. Se avisa antes de empezar la siguiente. */
   onFinished(
     episodio: EpisodioDescarga,
@@ -62,7 +64,7 @@ interface Current {
 
 /** La cola de Descargas de un Usuario: hace una a la vez, en orden, y dice cómo va. */
 export function createGestor(options: GestorOptions) {
-  const { descargar, onChange, onFinished, onWaiting } = options;
+  const { descargar, onChange, onProgress, onFinished, onWaiting } = options;
   const { retryMs, recheckMs } = options.esperas ?? usualEsperas;
   let queue: EpisodioEnCola[] = [];
   let current: Current | null = null;
@@ -132,7 +134,8 @@ export function createGestor(options: GestorOptions) {
     const reporter = createStageReporter((stage) => {
       if (signal.aborted) return;
       doing.state = { ...episodio, stage };
-      onChange();
+      if (stage.name === "downloading") onProgress(doing.state);
+      else onChange();
     });
     const { outcome, attempts } = await tryAll({ ...episodio, isAgain }, signal, reporter.report);
     reporter.stop();

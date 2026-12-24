@@ -8,7 +8,9 @@ import {
 import {
   type DescargaEnCurso,
   type DescargaStage,
+  type DescargasState,
   enlaceTimeoutMs,
+  isSameEpisodio,
   type SavedVideo,
   type WaitCause,
 } from "../../shared/descargas.ts";
@@ -42,6 +44,12 @@ export interface EnCursoContext {
   now: Date;
   /** El nombre del sistema: "Windows". */
   system: string;
+}
+
+/** Las Descargas con ese avance, si es de la que está en curso. */
+export function withProgress(state: DescargasState, progress: DescargaEnCurso): DescargasState {
+  const isCurrent = state.current !== null && isSameEpisodio(state.current, progress);
+  return isCurrent ? { ...state, current: progress } : state;
 }
 
 const common = { warning: null, tone: null, action: "cancel", isColaStopped: false } as const;

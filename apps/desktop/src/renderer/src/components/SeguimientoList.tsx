@@ -1,6 +1,6 @@
 import { isSpecial, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
 import { momentText } from "../dates.ts";
-import { type EnEstaPc, enEstaPc, type Fuentes } from "../en-esta-pc.ts";
+import { type EnEstaPc, enEstaPcByAnime, type Fuentes } from "../en-esta-pc.ts";
 import { useNow } from "../useNow.ts";
 import { AnimeImage } from "./AnimeImage.tsx";
 import { Casilla } from "./Casilla.tsx";
@@ -21,6 +21,7 @@ export function SeguimientoList(props: SeguimientoListProps) {
   const { seguimientos, descargas, percent, onOpen } = props;
   const now = useNow();
   if (seguimientos.length === 0) return <NoSeguimientos />;
+  const ofAnime = enEstaPcByAnime(descargas);
   return (
     <ul className={styles.list}>
       {seguimientos.map((seguimiento) => (
@@ -36,7 +37,7 @@ export function SeguimientoList(props: SeguimientoListProps) {
               </small>
               <RecentEpisodios
                 seguimiento={seguimiento}
-                enPc={enEstaPc(seguimiento.slug, descargas)}
+                enPc={ofAnime(seguimiento.slug)}
                 percent={percent}
               />
             </span>

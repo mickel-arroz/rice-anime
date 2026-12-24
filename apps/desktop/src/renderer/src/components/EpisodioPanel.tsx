@@ -24,7 +24,7 @@ interface EpisodioPanelProps extends EpisodiosProps {
   slug: string;
   /** El Episodio de inicio, si el Usuario sigue el Anime. */
   start: number | undefined;
-  /** Lo que hay en esta PC, por número; `null` mientras se comprueba. */
+  /** Lo que hay en esta PC, por número; `null` mientras no se sabe qué le toca. */
   enPc: ReadonlyMap<number, EnEstaPc> | null;
   isDownloading: boolean;
   /** Se sabe qué le toca a esta PC. */

@@ -126,13 +126,8 @@ export interface DescargasState {
   /** La última Sincronización falló: puede haber Episodios nuevos que aquí no se ven. */
   failed: boolean;
   current: DescargaEnCurso | null;
-  /**
-   * Las que siguen así, porque no volvieron a la cola, de la más reciente a la más antigua. De lo que
-   * está bien, solo lo último de cada Anime.
-   */
+  /** Las que siguen así, porque no volvieron a la cola, de la más reciente a la más antigua. */
   terminadas: Terminada[];
-  /** Cambia con lo terminado, también con lo que aquí no se ve. */
-  version: number;
 }
 
 export const noDescargas: DescargasState = {
@@ -141,5 +136,4 @@ export const noDescargas: DescargasState = {
   failed: false,
   current: null,
   terminadas: [],
-  version: 0,
 };

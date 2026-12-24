@@ -37,6 +37,12 @@ export function enEstaPc(slug: string, { current, cola, terminadas }: Fuentes) {
   return found;
 }
 
+/** Lo mismo para muchos Animes: cada uno mira solo lo suyo, porque en total pueden ser miles. */
+export function enEstaPcByAnime({ terminadas, ...pendientes }: Fuentes) {
+  const bySlug = Map.groupBy(terminadas, ({ slug }) => slug);
+  return (slug: string) => enEstaPc(slug, { ...pendientes, terminadas: bySlug.get(slug) ?? [] });
+}
+
 function terminadaEnEstaPc({ number, exitosa, last }: Terminada): EnEstaPc {
   if (exitosa?.problem === null) return { number, state: "downloaded", exitosa, last };
   if (last?.status === "failed") return { number, state: "failed", last };

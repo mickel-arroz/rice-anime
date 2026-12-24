@@ -1,6 +1,6 @@
 import type { Dispositivo, LoginLinkError, SolicitudKind, Usuario } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
-import type { DescargasState, Terminada } from "./descargas.ts";
+import type { DescargaEnCurso, DescargasState } from "./descargas.ts";
 import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
@@ -82,10 +82,10 @@ export interface DesktopRequests {
   /** Hace una Sincronización. Termina cuando ya se sabe qué le toca a esta PC, o que no se pudo. */
   syncDescargas(): Promise<void>;
   /**
-   * Todo lo que terminó de un Anime en esta PC, con sus archivos recién comprobados en el disco.
-   * Cambia con `DescargasState.version`.
+   * Comprueba en el disco los archivos de un Anime y, si aquí se perdió algo, lo completa con lo que
+   * registró la API. Lo que cambie llega por `onDescargasChange`.
    */
-  getAnimeDescargas(slug: string, title: string): Promise<Terminada[]>;
+  checkAnimeDescargas(slug: string, title: string): Promise<void>;
   /** Pide a la API "Reintentar" o "Volver a descargar" un Episodio. Devuelve si se pudo. */
   askDescarga(slug: string, number: number, kind: SolicitudKind): Promise<boolean>;
   /** Cancela la Descarga en curso, si es la de ese Episodio. No vuelve sola. */
@@ -126,6 +126,8 @@ export interface DesktopEvents {
   onSeguimientosChange: SeguimientosState;
   onUltimosAgregadosChange: UltimosAgregadosState;
   onDescargasChange: DescargasState;
+  /** Cuánto lleva la que está bajando. Va aparte de lo demás porque llega dos veces por segundo. */
+  onDescargaProgress: DescargaEnCurso;
   /** Hay un `takeDescargasRequest`. */
   onDescargasRequested: undefined;
   onRevisionChange: RevisionState | null;

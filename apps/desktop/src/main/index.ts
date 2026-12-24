@@ -272,6 +272,7 @@ async function openApp(): Promise<OpenedApp> {
           colaFile: fileOf("cola", usuario),
           ...descargasNotifier,
           onChange: sendToWindow("onDescargasChange"),
+          onProgress: sendToWindow("onDescargaProgress"),
         },
         ultimosAgregados: { onChange: sendToWindow("onUltimosAgregadosChange") },
         revision: {
@@ -320,8 +321,8 @@ async function openApp(): Promise<OpenedApp> {
       await session.refresh();
       await delUsuario.current()?.descargas.synced();
     },
-    getAnimeDescargas: async (slug, title) =>
-      (await delUsuario.current()?.descargas.getAnime(slug, title)) ?? [],
+    checkAnimeDescargas: async (slug, title) =>
+      delUsuario.current()?.descargas.checkAnime(slug, title),
     askDescarga: async (slug, number, kind) =>
       (await delUsuario.current()?.descargas.ask(slug, number, kind)) ?? false,
     cancelDescarga: async (slug, number) => delUsuario.current()?.descargas.cancel(slug, number),
