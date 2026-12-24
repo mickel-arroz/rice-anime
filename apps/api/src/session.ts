@@ -5,7 +5,7 @@ import {
   dispositivoIdHeader,
   type Usuario,
 } from "@rice-anime/shared";
-import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
@@ -51,12 +51,14 @@ export const revokeUnlinked = (
   ] as const;
 
 /**
- * Responde 401 si ese Dispositivo se desvinculó. Revoca además la sesión, que pudo quedar sin asociar
- * a él. La de un login posterior sigue: con ella, la computadora puede entrar con un id nuevo.
+ * Responde 401 si ese Dispositivo se desvinculó. Revoca además la sesión si era suya, o si es de antes
+ * y nunca se asoció a ninguno. Las demás siguen: la de un login posterior, con la que la computadora
+ * puede entrar con un id nuevo, y la que ya es de otro Dispositivo, a la que le llega una petición
+ * atrasada con el id anterior.
  */
 export async function rejectUnlinked(
   db: Db,
-  { userId, ...current }: SessionEnv["Variables"]["session"],
+  { id: sessionId, userId }: SessionEnv["Variables"]["session"],
   dispositivoId: string,
 ) {
   const [found] = await db
@@ -64,10 +66,14 @@ export async function rejectUnlinked(
     .from(dispositivo)
     .where(and(eq(dispositivo.userId, userId), eq(dispositivo.id, dispositivoId)));
   if (!found?.unlinkedAt) return;
-  const isNewLogin = !current.dispositivoId && current.createdAt >= found.unlinkedAt;
-  if (!isNewLogin) {
-    await db.batch(revokeUnlinked(db, { userId, dispositivoId }, eq(session.id, current.id)));
-  }
+  // Se mira en la base: la sesión pudo asociarse a otro mientras se atendía esta petición.
+  const isItsSession = or(
+    eq(session.dispositivoId, dispositivoId),
+    and(isNull(session.dispositivoId), lt(session.createdAt, found.unlinkedAt)),
+  );
+  await db.batch(
+    revokeUnlinked(db, { userId, dispositivoId }, and(eq(session.id, sessionId), isItsSession)),
+  );
   throw unlinkedError();
 }
 

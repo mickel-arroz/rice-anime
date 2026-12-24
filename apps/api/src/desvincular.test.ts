@@ -199,6 +199,23 @@ test("el id de uno desvinculado no se puede volver a usar, y esa misma sesión s
   expect(((await response.json()) as Dispositivo).id).toBe(newId);
   // Y ya no puede volver al anterior.
   await expectUnlinked(await again.register());
+  expect(await pc.list()).toEqual([pcId, newId]);
+});
+
+test("una petición atrasada con el id anterior no cierra la sesión, que ya es de otro Dispositivo", async () => {
+  const api = await createTestApi();
+  const pc = await open(api, pcId);
+  await open(api, laptopId);
+  await pc.unlink(laptopId);
+  const again = await logIn(api, laptopId);
+  await again.register(newId);
+
+  // Salió antes de saber que se desvinculó, y llega después de registrarse con el nuevo.
+  await expectUnlinked(await again.send("GET", "/me"));
+
+  expect((await again.send("GET", "/me", undefined, newId)).status).toBe(200);
+  // Si después desvinculan el nuevo, sí se cierra.
+  expect((await pc.unlink(newId)).status).toBe(204);
   await expectUnlinked(await again.send("GET", "/me", undefined, newId));
 });
 
