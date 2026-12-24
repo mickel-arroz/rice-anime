@@ -18,6 +18,11 @@ pnpm dev:api      # API local en http://localhost:8787
 pnpm dev:desktop  # en otra terminal: la app, apuntando a la API local
 ```
 
+`pnpm dev:desktop` baja antes ffmpeg y yt-dlp (`pnpm tools`, unos 200 MB en Windows, solo la primera vez) a `apps/desktop/tools/`, fuera de git. `pnpm check` no los baja: sin ellos omite los tests que los usan y lo dice; en CI, fallan. Las versiones y sus SHA-256 están en `apps/desktop/scripts/herramientas.json`, y si uno no coincide el script falla.
+
+- ffmpeg no publica ejecutables. Se usan los que enlaza ffmpeg.org para Windows y Linux ([BtbN](https://github.com/BtbN/FFmpeg-Builds), LGPL); para macOS, donde no enlaza ninguno para Apple Silicon, los de [martin-riedl.de](https://ffmpeg.martin-riedl.de).
+- BtbN borra sus versiones a los dos años: hay que fijar otra antes de finales de 2028. Que sea la última de un mes, porque las diarias duran dos semanas.
+
 `PORT` cambia el puerto de la API local, y `RICE_ANIME_API_URL` la API a la que apunta la app sin instalar.
 
 ### Base de datos local
@@ -91,7 +96,11 @@ La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee 
 - Bajar el Episodio de inicio de un Anime que ya seguías no añade los Episodios detectados antes de activar la descarga: el Seguimiento sigue siendo anterior. Para pedirlos, deja de seguirlo y síguelo otra vez.
 - La Sincronización va con la comprobación de la sesión: al abrir, cada 15 minutos, al volver a la ventana y con "Actualizar". También se repite al seguir o dejar de ver un Anime y cuando una lectura de jkanime trae Episodios nuevos. Nunca consulta jkanime.
 - El registro de Descargas es de cada Usuario y Dispositivo, y no depende del Seguimiento: dejar de seguir un Anime no lo borra ([ADR 0004](docs/adr/0004-registro-de-descargas-por-dispositivo.md)).
-- Cada PC baja lo suyo de uno en uno (`apps/desktop/src/main/descargas/`). `gestor.ts` lleva la cola y los estados, `resolvedor.ts` saca el Enlace directo escuchando la red del reproductor en una ventana oculta, y `transporte.ts` lo baja. El orden en que se prueban los Servidores de video está en `enlaces.ts`.
+- Cada PC baja lo suyo de uno en uno (`apps/desktop/src/main/descargas/`). `gestor.ts` lleva la cola y los estados, `resolvedor.ts` saca el Enlace directo escuchando la red del reproductor en una ventana oculta, y `transporte.ts` lo baja.
+- Siempre se baja la mayor calidad disponible. `enlaces.ts` pide a la vez el enlace de los Servidores que suelen darlo (Mp4upload, VOE, Streamwish y los propios de jkanime), `calidad.ts` mide su resolución real y gana la mayor; el orden global, que también está ahí, desempata. Uno que no se puede medir va detrás de los medidos. Los demás se prueban uno a uno, si ninguno de aquellos sirve.
+- Los reproductores propios de jkanime se abren de uno en uno dentro de la página del Episodio: fuera de ella piden la Verificación anti-bots. Si uno la pide igual, se omite.
+- Si el reproductor no da el enlace, se le pregunta a yt-dlp, que solo lo busca: no baja nada. Nunca, si la página pide una persona o no se pudo descartar.
+- Una lista HLS se une en un MP4 con ffmpeg (`transporte-hls.ts`). ffmpeg solo habla con un relevo en esta PC (`relevo.ts`, `hls.ts`), que baja cada segmento, le quita la imagen con la que algunos Servidores lo disfrazan y detiene la Descarga si falta uno: ffmpeg se lo saltaría sin avisar. Escribe en un archivo que ya abrió FileGuard, sin saber su ruta. No se reanuda.
 - En los reproductores la app puede pulsar para que empiece el video, pero nunca en una página que pida demostrar que hay una persona, ni en la duda: ese Servidor se descarta.
 - Solo `file-guard.ts` escribe en la Carpeta raíz. No borra nada, y solo sobrescribe archivos que creó la app.
 

@@ -14,6 +14,9 @@ if (!herramientas) {
   console.warn(`${problem}. Se omiten los tests que los usan.`);
 }
 
+/** Para los tests que arrancan programas de verdad: con la PC ocupada tardan más de lo normal. */
+export const withPrograms = { skip: !herramientas, timeout: 30_000 };
+
 interface SampleOptions {
   size?: string;
   seconds?: number;

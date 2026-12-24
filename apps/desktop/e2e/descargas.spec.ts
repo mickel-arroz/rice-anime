@@ -267,8 +267,8 @@ test("pasa al siguiente Servidor de video sin pulsar en el que pide una persona"
   const folder = await activateDownloads(app, window);
   await follow(window, 12);
 
-  await expect(dock(window)).toContainText("Servidor de video 2 de 11");
-  await expect(dock(window)).toContainText("Servidor de video 3 de 11", { timeout: 10_000 });
+  // Los que se comparan van a la vez, así que los números pueden pasar de largo.
+  await expect(dock(window)).toContainText(/Servidor de video [2-5] de 11/);
   await expect(dock(window)).toContainText("Lo último: One Piece, Episodio 12", {
     timeout: 20_000,
   });
@@ -325,6 +325,11 @@ test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un r
   await expect(board(window)).toContainText("Al día", { timeout: 20_000 });
   const saved = join(folder, "One Piece", "12.mp4");
   expect(inspect(saved)).toMatchObject({ height: 720, seconds: 4, frames: 96 });
+  const userData = testInfo.outputPath("user-data");
+  const registro = readdirSync(userData).find((name) => name.startsWith("descargas-")) ?? "";
+  expect(JSON.parse(readFileSync(join(userData, registro), "utf8"))).toMatchObject([
+    { resolution: { width: 1280, height: 720 }, report: { videoServer: "Desu" } },
+  ]);
   await expect(button(window, "Pasar verificación")).toHaveCount(0);
   // Una para leer los Servidores, y otra con los reproductores.
   expect(site.requests.filter((url) => url === "/one-piece/12/")).toHaveLength(2);

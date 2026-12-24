@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { herramientas } from "./testing.ts";
+import { herramientas, withPrograms } from "./testing.ts";
 import { createYtDlp } from "./yt-dlp.ts";
 
 let server: Server;
@@ -36,7 +36,7 @@ afterEach(() => {
   server.close();
 });
 
-describe.skipIf(!herramientas)("yt-dlp", () => {
+describe("yt-dlp", withPrograms, () => {
   const ask = (path: string, signal = new AbortController().signal) =>
     createYtDlp({ ytDlp: herramientas?.ytDlp ?? "", referer: "https://jkanime.net/" })(
       origin + path,

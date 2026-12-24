@@ -11,7 +11,7 @@ import { createMeasure } from "./calidad.ts";
 import { createCarpetas } from "./carpetas.ts";
 import { createDescargar } from "./descargar.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
-import { bmp, herramientas, inspect, sampleHls, sampleMp4 } from "./testing.ts";
+import { bmp, herramientas, inspect, sampleHls, sampleMp4, withPrograms } from "./testing.ts";
 import { createHlsTransport } from "./transporte-hls.ts";
 
 const { ffmpeg = "", ffprobe = "" } = herramientas ?? {};
@@ -106,7 +106,7 @@ async function download(enlaces: EnlaceDirecto[], { stallMs = 1000 } = {}) {
 const saved = () => join(folder, "Karin", "07.mp4");
 const onDisk = () => readdir(join(folder, "Karin"));
 
-describe.skipIf(!herramientas)("una Descarga HLS", () => {
+describe("una Descarga HLS", withPrograms, () => {
   test("termina como un MP4 normal con el nombre acordado", async () => {
     files = sampleHls(dir, "v");
     const { outcome, stages } = await download([enlace("/v.m3u8", { headers: { referer: "r" } })]);
@@ -290,7 +290,7 @@ grande.m3u8
   });
 });
 
-describe.skipIf(!herramientas)("las medidas de un video", () => {
+describe("las medidas de un video", withPrograms, () => {
   const measure = (one: EnlaceDirecto, timeoutMs = 5000) =>
     createMeasure({ fetch, ffprobe, retryMs: 10, timeoutMs })(one, new AbortController().signal);
 
