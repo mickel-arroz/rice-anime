@@ -146,6 +146,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           offline={offline}
           system={system}
           hasSeguimientos={seguimientos.seguimientos?.length !== 0}
+          isFollowed={(slug) => !seguimientos.seguimientos || seguimientos.find(slug) !== undefined}
           onOpenAnime={setOpened}
           onOpenAjustes={openAjustes}
           onClose={() => setView("viendo")}

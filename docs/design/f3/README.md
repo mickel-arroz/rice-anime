@@ -112,6 +112,11 @@ Debajo del título se dice una sola vez: "Se intentan otra vez después de la pr
 - Si todas son de un archivo ajeno: "Se intentan otra vez cuando muevas el archivo y pulses su botón".
 - Si solo algunas: "Se intentan otra vez después de la próxima Revisión, en 1 h 50 min, salvo las de un archivo que no creó la app: esas esperan a que lo muevas".
 
+Desde F4, lo que se pidió a mano de un Anime que no sigues tampoco vuelve solo:
+
+- Si ninguna vuelve sola: "Se intentan otra vez cuando pulses su botón".
+- Si solo algunas: "…, salvo las de Animes que no sigues: esas esperan a que pulses su botón". Con las dos cosas, "…, salvo las de un archivo que no creó la app o de Animes que no sigues: esas esperan a que pulses su botón".
+
 | Motivo | Texto | Botón |
 |---|---|---|
 | Sin enlace | "Ningún Servidor de video dio un enlace. Probamos los 5 que tiene jkanime para este Episodio" | Reintentar |

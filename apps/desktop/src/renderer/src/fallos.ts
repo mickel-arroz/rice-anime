@@ -60,22 +60,34 @@ export function falloInfo(
 }
 
 /**
- * Cuándo se intentan otra vez unas fallidas. Lo que estorba un archivo ajeno no se promete: si se pidió
- * a mano, no vuelve solo.
+ * Cuándo se intentan otra vez unas fallidas. No se promete lo que solo vuelve si el Usuario lo pide: lo
+ * que estorba un archivo ajeno, y lo que pidió de un Anime que no sigue.
  */
 export function nextTryText(
-  fallidas: { last: Fallida }[],
+  fallidas: { slug: string; last: Fallida }[],
+  isFollowed: (slug: string) => boolean,
   revision: Pick<RevisionState, "nextAt"> | null,
   now: Date,
 ) {
   const isBlocked = ({ last }: { last: Fallida }) => last.fallo.reason === "foreign-file";
-  if (fallidas.every(isBlocked)) {
+  const blocked = fallidas.filter(isBlocked);
+  const notFollowed = fallidas.filter((one) => !isBlocked(one) && !isFollowed(one.slug));
+  if (blocked.length === fallidas.length) {
     return "Se intentan otra vez cuando muevas el archivo y pulses su botón.";
+  }
+  if (blocked.length + notFollowed.length === fallidas.length) {
+    return "Se intentan otra vez cuando pulses su botón.";
   }
   const left = revision?.nextAt ? Date.parse(revision.nextAt) - now.getTime() : 0;
   const when = !revision ? "" : left > 0 ? `, en ${durationText(left)}` : ", que ya toca";
-  const except = fallidas.some(isBlocked)
-    ? ", salvo las de un archivo que no creó la app: esas esperan a que lo muevas"
-    : "";
-  return `Se intentan otra vez después de la próxima Revisión${when}${except}.`;
+  const except = () => {
+    if (notFollowed.length === 0) {
+      return blocked.length > 0
+        ? ", salvo las de un archivo que no creó la app: esas esperan a que lo muevas"
+        : "";
+    }
+    const which = blocked.length > 0 ? "un archivo que no creó la app o de " : "";
+    return `, salvo las de ${which}Animes que no sigues: esas esperan a que pulses su botón`;
+  };
+  return `Se intentan otra vez después de la próxima Revisión${when}${except()}.`;
 }

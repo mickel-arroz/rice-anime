@@ -81,7 +81,7 @@ Una **Descarga** que terminó y quedó registrada; ese **Episodio** no se vuelve
 _Avoid_: completado, bajado
 
 **Descarga fallida**:
-Una **Descarga** que agotó sus reintentos automáticos, o que falló por algo que esperar no arregla, como un archivo ajeno. Se vuelve a intentar en la siguiente **Revisión** o cuando el **Usuario** pide reintentar; si era volver a descargar y estorba un archivo ajeno, solo cuando lo pide.
+Una **Descarga** que agotó sus reintentos automáticos, o que falló por algo que esperar no arregla, como un archivo ajeno. Se vuelve a intentar en la siguiente **Revisión** o cuando el **Usuario** pide reintentar. Solo cuando lo pide si el **Anime** no tiene **Seguimiento**, o si venía de una **Solicitud** y estorba un archivo ajeno.
 _Avoid_: error, rota
 
 **Descarga cancelada**:

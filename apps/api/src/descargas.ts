@@ -334,9 +334,11 @@ function colaConditions(db: Db) {
       and(
         ofEpisodio,
         or(isNull(solicitud.requestedAt), gte(descarga.finishedAt, solicitud.requestedAt)),
-        // Una fallida solo cuenta hasta que se complete una Revisión.
+        // Una fallida solo cuenta hasta que se complete una Revisión, si el Usuario sigue el Anime.
         or(
           inArray(descarga.result, ["completed", "cancelled"]),
+          // Si no, se pidió a mano: volvería, y avisaría, tras cada Revisión y sin fin.
+          isNull(seguimiento.animeSlug),
           // Pedida a mano: hasta que el Usuario mueva el archivo ajeno, volvería a fallar siempre.
           and(isNotNull(solicitud.requestedAt), eq(descarga.reason, "foreign-file")),
           sql`${descarga.finishedAt} >= coalesce((${revisedAt}), 0)`,

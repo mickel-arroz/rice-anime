@@ -31,6 +31,8 @@ interface DescargasViewProps extends Descargas {
   system: string;
   /** El Usuario sigue algún Anime, o todavía no se sabe. */
   hasSeguimientos: boolean;
+  /** Sigue ese Anime, o todavía no se sabe. */
+  isFollowed: (slug: string) => boolean;
   onOpenAnime: (anime: Pick<AnimeEncontrado, "slug" | "title">) => void;
   onOpenAjustes: () => void;
   onClose: () => void;
@@ -129,7 +131,9 @@ function Content(props: DescargasViewProps) {
             aquí.
           </Empty>
         ))}
-      {fallidas.length > 0 && <FallidasList fallidas={fallidas} context={context} />}
+      {fallidas.length > 0 && (
+        <FallidasList fallidas={fallidas} isFollowed={props.isFollowed} context={context} />
+      )}
       {rows.length > 0 && (
         <section className={styles.section} aria-labelledby="por-anime">
           <h2 id="por-anime">Por Anime</h2>

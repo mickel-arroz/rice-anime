@@ -402,6 +402,32 @@ test("una pedida a mano que falla por un archivo ajeno no vuelve sola tras una R
   expect(await pc.cola()).toMatchObject([{ episodios: [1], again: [1] }]);
 });
 
+test("sin Seguimiento, una pedida a mano que falla se queda así hasta que se reintente", async () => {
+  const pc = await open(await createTestApi());
+  await pc.publish("karin", 1);
+  await pc.downloadHere("karin", 1);
+  expect(await pc.colaText()).toEqual(["karin 1"]);
+  wait();
+  await pc.finish("karin", 1, "failed", { reason: "no-link" });
+  for (let turn = 0; turn < 2; turn++) {
+    wait(4 * hour);
+    await pc.revise();
+    expect(await pc.cola()).toEqual([]);
+  }
+
+  await pc.retry("karin", 1);
+  expect(await pc.colaText()).toEqual(["karin 1"]);
+  wait();
+  await pc.finish("karin", 1, "failed", { reason: "network" });
+  expect(await pc.cola()).toEqual([]);
+
+  // Al seguirlo vuelve con la siguiente, como cualquier otra.
+  await pc.follow("karin", 1);
+  wait(4 * hour);
+  await pc.revise();
+  expect(await pc.colaText()).toEqual(["karin 1"]);
+});
+
 test("la que se volvió a pedir y no terminó se puede volver a descargar otra vez", async () => {
   const pc = await openDownloader(await createTestApi());
   await pc.publish("karin", 1);
