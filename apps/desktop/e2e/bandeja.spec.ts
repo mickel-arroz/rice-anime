@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { type ElectronApplication, expect } from "@playwright/test";
 import { fakeApi } from "./fake-api.ts";
 import { visibleWindows } from "./fake-jkanime.ts";
@@ -72,6 +73,37 @@ test("al cerrar la ventana sigue en la bandeja, y desde ahí se abre, se actuali
   expect(await notifications(app)).toHaveLength(1);
 
   await quitFromTray(app);
+});
+
+test("si se abre mientras se cierra, se cierra y se vuelve a abrir a la vista", async ({
+  openApp,
+  startApi,
+}, testInfo) => {
+  const app = await openApp(await startApi(fakeApi().listener), {
+    sessionToken: "t",
+    isHiddenStart: true,
+  });
+  await expect.poll(() => trayText(app)).toBe("rice-anime");
+  const file = testInfo.outputPath("relaunch.json");
+  const closed = app.waitForEvent("close");
+
+  await app
+    .evaluate(({ app }, file) => {
+      // De verdad, saldría en las pantallas de quien corre los tests.
+      app.relaunch = (options) => {
+        process.getBuiltinModule("node:fs").writeFileSync(file, JSON.stringify(options));
+      };
+      const { trays } = globalThis as unknown as { trays: { menu: Electron.Menu }[] };
+      trays[0]?.menu.items.find(({ label }) => label === "Salir")?.click();
+      app.emit("second-instance", {}, [process.execPath]);
+    }, file)
+    .catch(() => {});
+  await closed;
+
+  const { execPath, args } = JSON.parse(readFileSync(file, "utf8"));
+  expect(execPath).toMatch(/electron/i);
+  expect(args.length).toBeGreaterThan(0);
+  expect(args).not.toContain("--hidden");
 });
 
 test("al apagar la computadora, la app se detiene y termina sola", async ({
