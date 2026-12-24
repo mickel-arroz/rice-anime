@@ -165,13 +165,13 @@ async function saveSolicitud(db: Db, owner: Owner, { slug, ...wanted }: Solicitu
     .orderBy(desc(descarga.id))
     .limit(1);
   if (!last || !canAsk[wanted.kind](last)) return false;
-  const asked = { kind: wanted.kind, requestedAt: new Date() };
+  const requestedAt = new Date();
   await db
     .insert(solicitud)
-    .values({ ...owner, animeSlug: slug, number: wanted.number, ...asked })
+    .values({ ...owner, animeSlug: slug, number: wanted.number, requestedAt })
     .onConflictDoUpdate({
       target: [solicitud.userId, solicitud.dispositivoId, solicitud.animeSlug, solicitud.number],
-      set: asked,
+      set: { requestedAt },
     });
   return true;
 }

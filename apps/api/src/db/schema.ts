@@ -1,4 +1,4 @@
-import type { DescargaReason, DescargaResult, SolicitudKind } from "@rice-anime/shared";
+import type { DescargaReason, DescargaResult } from "@rice-anime/shared";
 import { sql } from "drizzle-orm";
 import {
   foreignKey,
@@ -247,7 +247,6 @@ export const solicitud = sqliteTable(
     dispositivoId: text("dispositivo_id").notNull(),
     animeSlug: text("anime_slug").notNull(),
     number: real("number").notNull(),
-    kind: text("kind").$type<SolicitudKind>().notNull(),
     requestedAt: integer("requested_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [

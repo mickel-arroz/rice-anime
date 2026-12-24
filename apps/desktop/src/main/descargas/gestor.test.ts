@@ -75,7 +75,6 @@ test("si no se puede contar cómo terminó una, las demás siguen bajando", asyn
           sizeBytes: 1,
           videoServer: null,
           alreadyOnDisk: true,
-          resolution: null,
         };
       },
     onChange: () => {},

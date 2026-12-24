@@ -3,7 +3,6 @@ import type {
   EpisodioDescarga,
   EpisodioRef,
   FalloReason,
-  Resolution,
   SavedVideo,
 } from "../../shared/descargas.ts";
 import type { JkanimeReading } from "../../shared/jkanime.ts";
@@ -46,7 +45,7 @@ export interface IntentoDependencies {
 /** Lo que una Descarga recuerda de un intento a otro. */
 export interface Memoria {
   /** El mejor Servidor, que falló quizá solo por ahora: se vuelve a él antes que a ninguno. */
-  best: Pick<FoundEnlace, "servidor" | "resolution"> | null;
+  best: Servidor | null;
   /** Ya se pasó una verificación para los reproductores de jkanime. */
   hasVerified: boolean;
 }
@@ -88,8 +87,6 @@ export interface VideoGuardado {
   /** De dónde bajó. `null` si ya estaba en el disco. */
   videoServer: string | null;
   alreadyOnDisk: boolean;
-  /** Las medidas del video, si se bajó y se pudieron saber. */
-  resolution: Resolution | null;
 }
 
 export type Intento = ReturnType<typeof createIntento>;
@@ -226,7 +223,7 @@ export function createIntento(
     const leftFrom =
       left && !left.isExhausted && servidores.find((servidor) => isServidorOf(servidor, left));
     const isBest = ({ name, playerUrl }: Servidor) =>
-      name === best?.servidor.name && playerUrl === best.servidor.playerUrl;
+      name === best?.name && playerUrl === best.playerUrl;
     const resumeWith = leftFrom ?? servidores.find(isBest);
     let isAskedAgain = false;
     /** Ya se pasó: si un reproductor la vuelve a pedir, se sigue sin él, para no pedirla sin fin. */
@@ -252,15 +249,14 @@ export function createIntento(
     for (let found = await search.best(); found; found = await search.best()) {
       signal.throwIfAborted();
       const { servidor } = found;
-      const resolution = found.resolution ?? (isBest(servidor) ? (best?.resolution ?? null) : null);
       const own = left && isServidorOf(servidor, left) ? left : null;
       progreso.videoServer = servidor.name;
       try {
         const saved = await save(root, found, own);
-        return { ...saved, videoServer: servidor.name, alreadyOnDisk: false, resolution };
+        return { ...saved, videoServer: servidor.name, alreadyOnDisk: false };
       } catch (error) {
         if (error instanceof TransientEnlaceError) {
-          memoria.best = { servidor, resolution };
+          memoria.best = servidor;
           const kept = await findLeft(root);
           const hasLeft = kept !== null && !kept.isExhausted && isServidorOf(servidor, kept);
           await search.failed(error, hasLeft);
@@ -291,7 +287,7 @@ export function createIntento(
       if (folder && episodio.isAgain) await assertReplaceable(root, folder, onDisk);
       else if (existing) {
         const { path, sizeBytes } = existing;
-        return { path, sizeBytes, videoServer: null, alreadyOnDisk: true, resolution: null };
+        return { path, sizeBytes, videoServer: null, alreadyOnDisk: true };
       }
       while (true) {
         try {

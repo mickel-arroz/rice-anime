@@ -16,7 +16,7 @@ export const animeEnCola = z.object({
   /** De menor a mayor, y nunca vacía. */
   episodios: z.array(episodioNumber).min(1),
   /** De ellos, los que ya habían bajado bien: se pidió volver a descargarlos. */
-  again: z.array(episodioNumber).default([]),
+  again: z.array(episodioNumber),
 });
 export type AnimeEnCola = z.infer<typeof animeEnCola>;
 

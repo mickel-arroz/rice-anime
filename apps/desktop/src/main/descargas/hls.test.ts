@@ -98,7 +98,6 @@ describe("una Descarga HLS", withPrograms, () => {
       status: "completed",
       path: saved(),
       videoServer: "Servidor 1",
-      resolution: { width: 320, height: 180 },
     });
     expect(await onDisk()).toEqual(["07.mp4"]);
     expect(inspect(saved())).toEqual({
@@ -131,7 +130,7 @@ grande.m3u8
     };
     const { outcome } = await download([enlace("/maestra.m3u8")]);
 
-    expect(await outcome).toMatchObject({ resolution: { width: 640, height: 360 } });
+    expect(await outcome).toMatchObject({ status: "completed" });
     expect(inspect(saved())).toEqual({
       streams: ["h264", "aac"],
       height: 360,
@@ -151,9 +150,8 @@ grande.m3u8
     );
     expect(await (await download([enlace("/v.m3u8")])).outcome).toMatchObject({
       status: "completed",
-      resolution: { height: 180 },
     });
-    expect(inspect(saved())).toMatchObject({ seconds: 4, frames: 96 });
+    expect(inspect(saved())).toMatchObject({ height: 180, seconds: 4, frames: 96 });
     await rm(saved());
 
     const key = Buffer.alloc(16, 7);
