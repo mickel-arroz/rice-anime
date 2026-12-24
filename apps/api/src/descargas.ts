@@ -3,7 +3,6 @@ import {
   animeDescargasPath,
   type DescargaRegistrada,
   type DescargaReport,
-  type DescargaResult,
   descargaReport,
   descargasPath,
   type Solicitud,
@@ -24,9 +23,10 @@ import {
   isNull,
   notExists,
   or,
+  type SQLWrapper,
   sql,
 } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
@@ -49,33 +49,49 @@ interface Owner {
   dispositivoId: string;
 }
 
+/** El Dispositivo que hace la petición, con el Usuario de la sesión. */
+const ownerOf = (c: Context<SessionEnv>): Owner => ({
+  userId: c.var.user.id,
+  dispositivoId: readDispositivoId(c),
+});
+
+/** Las Descargas de un Dispositivo, de un Anime. Los valores pueden ser columnas de otra tabla. */
+const descargaOf = (
+  owner: Record<keyof Owner, string | SQLWrapper>,
+  animeSlug: string | SQLWrapper,
+) =>
+  and(
+    eq(descarga.userId, owner.userId),
+    eq(descarga.dispositivoId, owner.dispositivoId),
+    eq(descarga.animeSlug, animeSlug),
+  );
+
 /** Las Descargas de un Dispositivo del Usuario de la sesión. */
 export function descargasRoutes({ db, auth }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
   routes.get(descargasPath, requireSession({ db, auth }), async (c) =>
-    c.json<AnimeEnCola[]>(await findCola(db, c.var.user.id, readDispositivoId(c))),
+    c.json<AnimeEnCola[]>(await findCola(db, ownerOf(c))),
   );
 
-  routes.get(animeDescargasPath(":slug"), requireSession({ db, auth }), async (c) => {
-    const owner = { userId: c.var.user.id, dispositivoId: readDispositivoId(c) };
-    return c.json<DescargaRegistrada[]>(
-      await findAnimeDescargas(db, owner, readSlug(c.req.param("slug"))),
-    );
-  });
+  routes.get(animeDescargasPath(":slug"), requireSession({ db, auth }), async (c) =>
+    c.json<DescargaRegistrada[]>(
+      await findAnimeDescargas(db, ownerOf(c), readSlug(c.req.param("slug"))),
+    ),
+  );
 
   routes.post(descargasPath, requireSession({ db, auth }), async (c) => {
-    const dispositivoId = readDispositivoId(c);
+    const owner = ownerOf(c);
     const report = await readBody(c, descargaReport);
-    const isSaved = await saveDescarga(db, { userId: c.var.user.id, dispositivoId }, report);
+    const isSaved = await saveDescarga(db, owner, report);
     if (!isSaved) throw new HTTPException(404);
     return c.body(null, 204);
   });
 
   routes.post(solicitudesPath, requireSession({ db, auth }), async (c) => {
-    const dispositivoId = readDispositivoId(c);
+    const owner = ownerOf(c);
     const wanted = await readBody(c, solicitudBody);
-    const isSaved = await saveSolicitud(db, { userId: c.var.user.id, dispositivoId }, wanted);
+    const isSaved = await saveSolicitud(db, owner, wanted);
     if (!isSaved) throw new HTTPException(409);
     return c.body(null, 204);
   });
@@ -83,12 +99,16 @@ export function descargasRoutes({ db, auth }: RouteDependencies) {
   return routes;
 }
 
-/** Cómo terminó la última Descarga de cada Episodio de un Anime. */
+/**
+ * Cómo terminó la última Descarga de cada Episodio de un Anime y, si no fue exitosa, también la última
+ * exitosa que tuviera.
+ */
 async function findAnimeDescargas(
   db: Db,
   owner: Owner,
   slug: string,
 ): Promise<DescargaRegistrada[]> {
+  const isCompleted = eq(descarga.result, "completed");
   // En un solo JSON, como los Episodios del Catálogo. Con `max`, SQLite toma lo demás de esa fila.
   const lasts = db
     .select({
@@ -101,52 +121,50 @@ async function findAnimeDescargas(
       last: sql`max(${descarga.id})`.as("last"),
     })
     .from(descarga)
-    .where(
-      and(
-        eq(descarga.userId, owner.userId),
-        eq(descarga.dispositivoId, owner.dispositivoId),
-        eq(descarga.animeSlug, slug),
-      ),
-    )
-    .groupBy(descarga.number)
+    .where(descargaOf(owner, slug))
+    .groupBy(descarga.number, isCompleted)
     .as("lasts");
   const [found] = await db
     .select({
       descargas: sql<string>`json_group_array(json_object(
         'number', ${lasts.number}, 'result', ${lasts.result}, 'reason', ${lasts.reason},
         'attempts', ${lasts.attempts}, 'sizeBytes', ${lasts.sizeBytes},
-        'finishedAt', ${lasts.finishedAt}
+        'finishedAt', ${lasts.finishedAt}, 'id', ${lasts.last}
       ))`,
     })
     .from(lasts);
-  type Row = Omit<DescargaRegistrada, "finishedAt"> & { finishedAt: number };
-  return (JSON.parse(found?.descargas ?? "[]") as Row[])
-    .sort((a, b) => a.number - b.number)
-    .map((row) => ({ ...row, finishedAt: new Date(row.finishedAt).toISOString() }));
+  type Row = Omit<DescargaRegistrada, "finishedAt"> & { finishedAt: number; id: number };
+  const rows = JSON.parse(found?.descargas ?? "[]") as Row[];
+  const completedIds = new Map(
+    rows.flatMap(({ number, result, id }) => (result === "completed" ? [[number, id]] : [])),
+  );
+  return rows
+    .filter(({ number, id }) => id >= (completedIds.get(number) ?? 0))
+    .sort((a, b) => a.number - b.number || a.id - b.id)
+    .map(({ id: _, ...row }) => ({ ...row, finishedAt: new Date(row.finishedAt).toISOString() }));
 }
 
-/** De qué puede venir cada una: solo se reintenta lo que no salió bien. */
-const askable: Record<SolicitudKind, DescargaResult[]> = {
-  retry: ["failed", "cancelled"],
-  redownload: ["completed"],
+/**
+ * De qué puede venir cada una: solo se reintenta lo que no salió bien, y solo se vuelve a descargar lo
+ * que ya bajó, aunque después se cancelara o fallara otra.
+ */
+const canAsk: Record<SolicitudKind, (last: { result: string; hadCompleted: number }) => boolean> = {
+  retry: ({ result }) => result !== "completed",
+  redownload: ({ hadCompleted }) => hadCompleted === 1,
 };
 
-/** Guarda lo que se pide a mano. Devuelve `false` si no se puede pedir después de la última Descarga. */
+/** Guarda lo que se pide a mano. Devuelve `false` si no se puede pedir después de lo que pasó antes. */
 async function saveSolicitud(db: Db, owner: Owner, { slug, ...wanted }: Solicitud) {
   const [last] = await db
-    .select({ result: descarga.result })
+    .select({
+      result: descarga.result,
+      hadCompleted: sql<number>`max(${descarga.result} = 'completed') over ()`,
+    })
     .from(descarga)
-    .where(
-      and(
-        eq(descarga.userId, owner.userId),
-        eq(descarga.dispositivoId, owner.dispositivoId),
-        eq(descarga.animeSlug, slug),
-        eq(descarga.number, wanted.number),
-      ),
-    )
+    .where(and(descargaOf(owner, slug), eq(descarga.number, wanted.number)))
     .orderBy(desc(descarga.id))
     .limit(1);
-  if (!last || !askable[wanted.kind].includes(last.result)) return false;
+  if (!last || !canAsk[wanted.kind](last)) return false;
   const asked = { kind: wanted.kind, requestedAt: new Date() };
   await db
     .insert(solicitud)
@@ -183,22 +201,25 @@ async function saveDescarga(db: Db, owner: Owner, { slug, startedAt, ...report }
  * Las Descargas que le tocan a un Dispositivo: sus Episodios atrasados y lo que se pidió a mano. Si no
  * descarga, no sale nada. Hay una fila por Anime: uno muy largo son más de mil Episodios.
  */
-async function findCola(db: Db, userId: string, dispositivoId: string): Promise<AnimeEnCola[]> {
+async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<AnimeEnCola[]> {
   const revisedAt = db.select({ at: revision.lastCompletedAt }).from(revision);
+  const ofEpisodio = and(
+    descargaOf({ userId: dispositivo.userId, dispositivoId: dispositivo.id }, episodio.animeSlug),
+    eq(descarga.number, episodio.number),
+  );
   /** Una que ya terminó, y por la que ese Episodio no toca. Una solicitud posterior la deja atrás. */
   const isFinished = db
     .select({ id: descarga.id })
     .from(descarga)
     .where(
       and(
-        eq(descarga.userId, dispositivo.userId),
-        eq(descarga.dispositivoId, dispositivo.id),
-        eq(descarga.animeSlug, episodio.animeSlug),
-        eq(descarga.number, episodio.number),
+        ofEpisodio,
         or(isNull(solicitud.requestedAt), gte(descarga.finishedAt, solicitud.requestedAt)),
         // Una fallida solo cuenta hasta que se complete una Revisión.
         or(
           inArray(descarga.result, ["completed", "cancelled"]),
+          // Pedida a mano: hasta que el Usuario mueva el archivo ajeno, volvería a fallar siempre.
+          and(isNotNull(solicitud.requestedAt), eq(descarga.reason, "foreign-file")),
           sql`${descarga.finishedAt} >= coalesce((${revisedAt}), 0)`,
         ),
       ),
@@ -208,15 +229,7 @@ async function findCola(db: Db, userId: string, dispositivoId: string): Promise<
     db
       .select({ id: descarga.id })
       .from(descarga)
-      .where(
-        and(
-          eq(descarga.userId, dispositivo.userId),
-          eq(descarga.dispositivoId, dispositivo.id),
-          eq(descarga.animeSlug, episodio.animeSlug),
-          eq(descarga.number, episodio.number),
-          eq(descarga.result, "completed"),
-        ),
-      ),
+      .where(and(ofEpisodio, eq(descarga.result, "completed"))),
   );
   const isFollowed = and(
     gte(episodio.number, seguimiento.startEpisodio),

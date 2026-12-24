@@ -78,7 +78,10 @@ export const descargaReport = z.object({
 });
 export type DescargaReport = z.infer<typeof descargaReport>;
 
-/** `GET`: cómo terminó la última Descarga de cada Episodio de un Anime en ese Dispositivo. */
+/**
+ * `GET`: cómo terminó la última Descarga de cada Episodio de un Anime en ese Dispositivo. Si no fue
+ * exitosa pero antes hubo una, van las dos.
+ */
 export const animeDescargasPath = (slug: string) => `${descargasPath}/${slug}`;
 
 export const descargaRegistrada = descargaReport
@@ -89,5 +92,5 @@ export const descargaRegistrada = descargaReport
   });
 export type DescargaRegistrada = z.infer<typeof descargaRegistrada>;
 
-/** De menor a mayor. Los Episodios sin ninguna Descarga terminada no están. */
+/** De menor a mayor y, de un Episodio, de la más antigua a la más reciente. Los Episodios sin ninguna Descarga terminada no están. */
 export const animeDescargas = z.array(descargaRegistrada);

@@ -13,7 +13,7 @@ import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { readSlug } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
-import { anime, seguimiento } from "./db/schema.ts";
+import { anime, seguimiento, solicitud } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
 /** Los Seguimientos del Usuario de la sesión. Nada de la petición dice de quién son. */
@@ -53,9 +53,14 @@ export function seguimientoRoutes({ db, auth }: RouteDependencies) {
 
   routes.delete(path, requireSession({ db, auth }), async (c) => {
     const slug = readSlug(c.req.param("slug"));
-    await db
-      .delete(seguimiento)
-      .where(and(eq(seguimiento.userId, c.var.user.id), eq(seguimiento.animeSlug, slug)));
+    const userId = c.var.user.id;
+    await db.batch([
+      db
+        .delete(seguimiento)
+        .where(and(eq(seguimiento.userId, userId), eq(seguimiento.animeSlug, slug))),
+      // Si no, un "Reintentar" que vuelve a fallar volvería a la cola con cada Revisión.
+      db.delete(solicitud).where(and(eq(solicitud.userId, userId), eq(solicitud.animeSlug, slug))),
+    ]);
     return c.body(null, 204);
   });
 
