@@ -3,6 +3,8 @@ import {
   imageUrl as imageUrlSchema,
   maxDescriptionLength,
   maxTitleLength,
+  type UltimoAgregado,
+  ultimoAgregado,
 } from "@rice-anime/shared";
 import { type CheerioAPI, load } from "cheerio/slim";
 import { z } from "zod";
@@ -56,6 +58,48 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   if (!slug || !title) return null;
   return { slug, title, imageUrl: imageUrl($(item).find("[data-setbg]").attr("data-setbg")) };
 }
+
+/**
+ * Los Últimos agregados de la página de inicio, en su orden. Nunca es una lista vacía: jkanime
+ * siempre tiene alguno, así que no encontrar ninguno es que cambió su página.
+ */
+export function readUltimosAgregados(html: string): UltimoAgregado[] {
+  const $ = load(html);
+  const found = $(".trending__anime .tab-content .card > a")
+    .toArray()
+    .flatMap((link) => readUltimoAgregado($, link) ?? []);
+  if (found.length === 0) {
+    throw new PageChangedError("El inicio no trae los Últimos agregados");
+  }
+  // Un mismo Episodio puede estar en dos pestañas: cuenta la primera.
+  const byEpisodio = new Map<string, UltimoAgregado>();
+  for (const one of found) {
+    const key = `${one.slug}/${one.number}`;
+    if (!byEpisodio.has(key)) byEpisodio.set(key, one);
+  }
+  return [...byEpisodio.values()];
+}
+
+/** `null` si no es un Episodio de jkanime: el inicio también enlaza los de otro sitio. */
+function readUltimoAgregado(
+  $: CheerioAPI,
+  link: Parameters<CheerioAPI>[0],
+): UltimoAgregado | null {
+  const url = jkanimeUrl($(link).attr("href"));
+  const [, slug, number] = /^\/([\w-]+)\/(\d+(?:\.\d+)?)\/?$/.exec(url?.pathname ?? "") ?? [];
+  const title = $(link).find(".card-title").text().trim();
+  const parsed = ultimoAgregado.safeParse({
+    slug,
+    number: Number(number),
+    // Algunas pestañas le añaden el número del Episodio.
+    title: withoutSuffix(title, ` - ${number}`).slice(0, maxTitleLength),
+    imageUrl: imageUrl($(link).find("img").attr("src")),
+  });
+  return parsed.data ?? null;
+}
+
+const withoutSuffix = (text: string, suffix: string) =>
+  text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
 
 /** Lo que trae la página de un Anime. Sus Episodios no vienen en ella: se piden aparte. */
 export interface AnimePage {
@@ -127,9 +171,13 @@ export function readEpisodioPage(json: string): EpisodioPage {
 
 /** El slug de un enlace a la página de un Anime, o `null` si lleva a otra cosa. */
 function animeSlug(href: string | undefined) {
+  return /^\/([\w-]+)\/?$/.exec(jkanimeUrl(href)?.pathname ?? "")?.[1] ?? null;
+}
+
+/** Un enlace, solo si lleva a jkanime. */
+function jkanimeUrl(href: string | undefined) {
   const url = parseUrl(href);
-  if (url?.origin !== new URL(siteUrl).origin) return null;
-  return /^\/([\w-]+)\/?$/.exec(url.pathname)?.[1] ?? null;
+  return url?.origin === new URL(siteUrl).origin ? url : null;
 }
 
 /** La URL de una imagen, solo si es de los sitios que la ventana puede cargar. */

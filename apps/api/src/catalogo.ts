@@ -17,8 +17,8 @@ import type { Db } from "./db/db.ts";
 import { anime, episodio } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
-/** De sobra para una parte llena de Episodios con URLs largas. */
-export const animeUploadLimit = bodyLimit({ maxSize: 256 * 1024 });
+/** De sobra para una parte llena de Episodios con URLs largas, o para los Últimos agregados. */
+export const uploadLimit = bodyLimit({ maxSize: 256 * 1024 });
 
 export function catalogoRoutes({ db, auth }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
@@ -30,7 +30,7 @@ export function catalogoRoutes({ db, auth }: RouteDependencies) {
     return c.json<Anime>(found);
   });
 
-  routes.put(path, requireSession({ db, auth }), animeUploadLimit, async (c) => {
+  routes.put(path, requireSession({ db, auth }), uploadLimit, async (c) => {
     const { slug, upload } = await readAnimeUpload(c);
     await saveAnime(db, slug, upload);
     return c.body(null, 204);

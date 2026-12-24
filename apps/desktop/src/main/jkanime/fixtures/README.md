@@ -5,6 +5,7 @@ HTML y respuestas reales de jkanime, para probar el lector sin conectarse al sit
 | Archivo                                                           | Origen                                                                                                                  |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `inicio.html`                                                     | `/`, con los Últimos agregados                                                                                          |
+| `inicio-con-especial.derivada.html`                               | **Derivada** de la anterior: el Episodio 12 de Juuou Mujin Dandivine, el segundo de la lista, pasa a ser el 6.5 en su enlace, su etiqueta y el texto de su imagen. La muestra no tenía ningún Episodio especial, así que es un supuesto que jkanime lo enlace así |
 | `busqueda.html`                                                   | `/buscar/one%20piece/`, 22 resultados                                                                                   |
 | `busqueda-aproximada.html`                                        | `/buscar/zzqxwv/`: nada se llama así, y jkanime sugiere 2 Animes parecidos                                              |
 | `busqueda-sin-resultados.derivada.html`                           | **Derivada** de la anterior, sin las 2 sugerencias                                                                      |
@@ -18,7 +19,7 @@ HTML y respuestas reales de jkanime, para probar el lector sin conectarse al sit
 
 No se capturó ninguna búsqueda sin resultados de verdad: con un texto inventado, jkanime sugirió otros Animes. Si algún día aparece una página así, debe reemplazar a la derivada.
 
-`inicio.html` también enlaza Episodios de otro sitio, `hentaijk.com`, mezclados con los de jkanime (clase `mayor-edad`). Se conservan para que el lector demuestre que no los toma.
+`inicio.html` reparte los Últimos agregados en pestañas (Animes, Donghuas, Hentai y Ovas), todas en el mismo HTML. La de Ovas repite Episodios de la primera, y añade el número al título. También enlaza Episodios de otro sitio, `hentaijk.com`, mezclados con los de jkanime (clase `mayor-edad`). Se conservan para que el lector demuestre que no los toma.
 
 ## Saneado
 

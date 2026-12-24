@@ -7,17 +7,20 @@ import {
   revisionEndPath,
   revisionLockPath,
   revisionPath,
+  revisionUltimosAgregadosPath,
+  ultimosAgregadosUpload,
 } from "@rice-anime/shared";
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
-import { animeUploadLimit, listedFrom, readAnimeUpload, saveAnime } from "./catalogo.ts";
+import { uploadLimit, listedFrom, readAnimeUpload, saveAnime } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { anime, revision, seguimiento } from "./db/schema.ts";
 import { readDispositivoId } from "./dispositivo.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
+import { saveUltimosAgregados } from "./ultimos-agregados.ts";
 
 const minute = 60_000;
 /** Lo que tiene que pasar desde la última Revisión completada. */
@@ -78,9 +81,16 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     });
   });
 
-  routes.put(revisionAnimePath(":slug"), requireLock, animeUploadLimit, async (c) => {
+  routes.put(revisionAnimePath(":slug"), requireLock, uploadLimit, async (c) => {
     const { slug, upload } = await readAnimeUpload(c);
     await saveAnime(db, slug, upload, { isRevision: true });
+    return c.body(null, 204);
+  });
+
+  routes.put(revisionUltimosAgregadosPath, requireLock, uploadLimit, async (c) => {
+    const body = ultimosAgregadosUpload.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) throw new HTTPException(400);
+    await saveUltimosAgregados(db, body.data);
     return c.body(null, 204);
   });
 

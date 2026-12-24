@@ -17,9 +17,10 @@ export const maxEpisodiosPerUpload = 200;
 /** `GET`: el Anime con sus Episodios. `PUT`: sube lo que se leyó de él en jkanime. */
 export const animePath = (slug: string) => `/animes/${slug}`;
 
+/** jkanime los hace con el título completo: hay alguno de más de 200 caracteres. */
 export const animeSlug = z
   .string()
-  .max(200)
+  .max(300)
   .regex(/^[\w-]+$/);
 
 /** El número de un Episodio, tal como lo publica jkanime. Puede tener decimales. */

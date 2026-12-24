@@ -5,6 +5,7 @@ import {
   readAnime,
   readEpisodioPage,
   readSearch,
+  readUltimosAgregados,
 } from "./reader.ts";
 import { fixture } from "./testing.ts";
 
@@ -46,6 +47,75 @@ test("descarta los resultados de otros sitios y las imágenes que no son de jkan
   expect(readSearch(html)).toEqual([
     { slug: "kamichama-karin", title: "Kamichama Karin", imageUrl: null },
   ]);
+});
+
+test("lee los Últimos agregados en el orden de la página, con la imagen de cada Episodio", () => {
+  const ultimos = readUltimosAgregados(fixture("inicio.html"));
+
+  const video = "https://cdn.jkdesa.com/assets/images/animes/video/image";
+  expect(ultimos.slice(0, 2)).toEqual([
+    {
+      slug: "kikansha-no-mahou-wa-tokubetsu-desu-2nd-season",
+      title: "Kikansha no Mahou wa Tokubetsu desu 2nd Season",
+      number: 12,
+      imageUrl: `${video}/jkvideo_f4cf5aea12df557d8b8556d63edfc6e1.jpg`,
+    },
+    {
+      slug: "juuou-mujin-dandivine",
+      title: "Juuou Mujin Dandivine",
+      number: 12,
+      imageUrl: `${video}/jkvideo_f111d6b10f9be9345f8cab518face58c.jpg`,
+    },
+  ]);
+  // De las pestañas Animes, Donghuas y Ovas, en ese orden. La de Ovas repite dos de la primera.
+  expect(ultimos).toHaveLength(70);
+  const position = (slug: string) => ultimos.findIndex((one) => one.slug === slug);
+  expect(position("mushen-ji")).toBe(32);
+  expect(position("demons-crest")).toBe(64);
+  expect(ultimos.filter(({ slug }) => slug === "umayuru-full-gate")).toMatchObject([
+    { number: 12 },
+    { number: 11 },
+  ]);
+  // El slug más largo de la página tiene 220 caracteres.
+  expect(ultimos[12]?.slug).toMatch(/^tsuihou-sareta-cheat-fuyo-majutsushi.{184}$/);
+});
+
+test("quita el número que la pestaña de Ovas añade al título", () => {
+  const titles = readUltimosAgregados(fixture("inicio.html")).map(({ title }) => title);
+
+  expect(titles.at(-1)).toBe("Demons' Crest");
+  expect(titles.filter((title) => / - \d+$/.test(title))).toEqual([]);
+});
+
+test("descarta los Últimos agregados de otros sitios, y las imágenes que no son de jkanime", () => {
+  const html = fixture("inicio.html");
+  const slugs = readUltimosAgregados(html).map(({ slug }) => slug);
+  expect(slugs).not.toContain("muma-no-machi-cornelica");
+  expect(slugs).not.toContain("ntr-kishi");
+
+  const moved = html
+    .replaceAll("https://jkanime.net/juuou-mujin-dandivine/", "https://otro.example/juuou/")
+    .replaceAll("https://cdn.jkdesa.com/", "https://otro.example/");
+  const ultimos = readUltimosAgregados(moved);
+  expect(ultimos).toHaveLength(69);
+  expect(new Set(ultimos.map(({ imageUrl }) => imageUrl))).toEqual(new Set([null]));
+});
+
+test("lee un Episodio especial entre los Últimos agregados", () => {
+  const ultimos = readUltimosAgregados(fixture("inicio-con-especial.derivada.html"));
+
+  expect(ultimos).toHaveLength(70);
+  expect(ultimos[1]).toMatchObject({ slug: "juuou-mujin-dandivine", number: 6.5 });
+});
+
+test.each([
+  ["otra página", fixture("no-encontrada.html")],
+  ["una página vacía", ""],
+  ["la lista vacía", fixture("inicio.html").replace(/<div class="card ml-2.*?<\/a>/gs, "")],
+  ["los títulos en otro sitio", fixture("inicio.html").replaceAll("card-title", "otro")],
+  ["solo Episodios de otro sitio", fixture("inicio.html").replaceAll("//jkanime.net", "//x.example")],
+])("no confunde con unos Últimos agregados vacíos %s", (_case, html) => {
+  expect(() => readUltimosAgregados(html)).toThrow(PageChangedError);
 });
 
 test("reconoce la página de la Verificación anti-bots", () => {

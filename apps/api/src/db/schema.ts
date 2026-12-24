@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { foreignKey, index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 /*
  * Tablas que requiere Better Auth. Sus nombres y columnas los fija la librería: `user` es el
@@ -140,6 +140,25 @@ export const episodio = sqliteTable(
       .generatedAlwaysAs(sql`"number" <> cast("number" as integer)`, { mode: "virtual" }),
   },
   (table) => [primaryKey({ columns: [table.animeSlug, table.number] })],
+);
+
+/** Los Últimos agregados que leyó la última Revisión. Cada lista reemplaza entera a la anterior. */
+export const ultimoAgregado = sqliteTable(
+  "ultimo_agregado",
+  {
+    /** Su lugar en la lista de jkanime, desde el 0. */
+    position: integer("position").primaryKey(),
+    animeSlug: text("anime_slug").notNull(),
+    number: real("number").notNull(),
+    /** La del Episodio en la página de inicio. No es la portada del Anime. */
+    imageUrl: text("image_url"),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.animeSlug, table.number],
+      foreignColumns: [episodio.animeSlug, episodio.number],
+    }).onDelete("cascade"),
+  ],
 );
 
 /**

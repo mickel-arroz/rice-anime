@@ -10,6 +10,7 @@ import { type LogError, withoutQueryParams } from "./log.ts";
 import { revisionRoutes } from "./revision.ts";
 import { seguimientoRoutes } from "./seguimiento.ts";
 import { sessionRoutes } from "./session.ts";
+import { ultimosAgregadosRoutes } from "./ultimos-agregados.ts";
 
 /** Todo lo que la API necesita de afuera. Cada entrada (Worker, local, tests) arma el suyo. */
 export interface AppDependencies {
@@ -36,6 +37,7 @@ export function createApp({ db, authConfig, ...deps }: AppDependencies) {
   app.route("/", catalogoRoutes({ db, auth }));
   app.route("/", seguimientoRoutes({ db, auth }));
   app.route("/", revisionRoutes({ db, auth }));
+  app.route("/", ultimosAgregadosRoutes({ db, auth }));
 
   return app;
 }

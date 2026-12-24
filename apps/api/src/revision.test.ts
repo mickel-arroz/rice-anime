@@ -5,6 +5,8 @@ import type {
   RevisionEnd,
   RevisionLock,
   RevisionStatus,
+  Seguimiento,
+  UltimoAgregado,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createTestApi } from "./testing.ts";
@@ -58,6 +60,10 @@ async function open(
     take: async () => read<RevisionLock>(await send("POST", "/revision/lock")),
     upload: async (slug: string, numbers: number[], listed?: ListedEpisodios) =>
       (await send("PUT", `/revision/animes/${slug}`, anime(slug, numbers, listed))).status,
+    uploadUltimos: async (ultimos: unknown) =>
+      (await send("PUT", "/revision/ultimos-agregados", ultimos)).status,
+    ultimos: async () => read<UltimoAgregado[]>(await send("GET", "/ultimos-agregados")),
+    seguimientos: async () => read<Seguimiento[]>(await send("GET", "/seguimientos")),
     end: (result: RevisionEnd["result"]) => send("POST", "/revision/end", { result }),
   };
 }
@@ -244,6 +250,139 @@ test("lo que se sube llega al Catálogo de todos, y la siguiente Revisión sabe 
   ]);
 });
 
+const ultimo = (slug: string, number: number, changes: Partial<UltimoAgregado> = {}) => ({
+  slug,
+  number,
+  title: slug.toUpperCase(),
+  imageUrl: `https://cdn.jkdesa.com/assets/images/animes/video/image/${slug}-${number}.jpg`,
+  ...changes,
+});
+
+test("los Últimos agregados se guardan en su orden, y los ve cualquier Usuario", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  expect(await beto.ultimos()).toEqual([]);
+  await ana.take();
+  const ultimos = [
+    ultimo("toriko", 9),
+    ultimo("bleach", 6.5),
+    ultimo("karin", 12, { imageUrl: null }),
+    ultimo("bleach", 6),
+  ];
+
+  expect(await ana.uploadUltimos(ultimos)).toBe(204);
+
+  // Ya se ven, aunque la Revisión no haya terminado.
+  expect(await beto.ultimos()).toEqual(ultimos);
+});
+
+test("cada lista de Últimos agregados reemplaza a la anterior, y el Catálogo conserva todo", async () => {
+  const api = await createTestApi();
+  const ana = await open(api);
+  await ana.take();
+  await ana.uploadUltimos([ultimo("toriko", 9), ultimo("bleach", 6), ultimo("karin", 12)]);
+
+  await ana.uploadUltimos([ultimo("bleach", 7), ultimo("toriko", 9)]);
+
+  expect((await ana.ultimos()).map(({ slug, number }) => [slug, number])).toEqual([
+    ["bleach", 7],
+    ["toriko", 9],
+  ]);
+  const { episodios, ...bleach } = await ana.detail("bleach");
+  expect(bleach).toEqual({
+    slug: "bleach",
+    title: "BLEACH",
+    // La imagen de la lista es la de un Episodio: no es su portada.
+    imageUrl: null,
+    description: null,
+    updatedAt: at(0),
+    // Conocer un par de Episodios no es haber leído su lista.
+    listed: null,
+  });
+  expect(episodios).toEqual([
+    { number: 6, url: "https://jkanime.net/bleach/6/", special: false, detectedAt: at(0) },
+    { number: 7, url: "https://jkanime.net/bleach/7/", special: false, detectedAt: at(0) },
+  ]);
+  expect((await ana.detail("karin")).episodios).toHaveLength(1);
+});
+
+test("los Últimos agregados no estropean un Anime que ya se había leído", async () => {
+  const api = await createTestApi();
+  const ana = await open(api);
+  const imageUrl = "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg";
+  const listed = { count: 10, last: 10 };
+  await ana.send("PUT", "/animes/karin", {
+    title: "Karin",
+    imageUrl,
+    description: "Una vampira.",
+    episodios: [{ number: 10, url: "https://jkanime.net/karin/10/" }],
+    listed,
+  });
+  await ana.send("PUT", "/seguimientos/karin", { startEpisodio: 10 });
+  wait(minute);
+  await ana.take();
+
+  await ana.uploadUltimos([ultimo("karin", 13), ultimo("karin", 10)]);
+
+  const { episodios, ...karin } = await ana.detail("karin");
+  expect(karin).toMatchObject({ title: "Karin", imageUrl, description: "Una vampira.", listed });
+  expect(episodios.map(({ number, detectedAt }) => [number, detectedAt])).toEqual([
+    [10, at(0)],
+    [13, at(minute)],
+  ]);
+  // Quien lo sigue ya sabe del 13, aunque falten el 11 y el 12.
+  expect(await ana.seguimientos()).toMatchObject([
+    { lastEpisodio: { number: 13 }, recentEpisodios: [10, 13] },
+  ]);
+  // La Revisión sigue leyendo desde donde iba la lista, y no lo da por revisado.
+  await ana.end("cancelled");
+  expect((await ana.take()).animes).toEqual([{ slug: "karin", listed, alreadyRevised: false }]);
+});
+
+test("los Últimos agregados solo los sube quien tiene el candado, y con eso lo renueva", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  await ana.take();
+  await ana.uploadUltimos([ultimo("karin", 12)]);
+
+  expect(await beto.uploadUltimos([ultimo("bleach", 1)])).toBe(409);
+  expect(await ana.ultimos()).toEqual([ultimo("karin", 12)]);
+  wait(25 * minute);
+  expect(await ana.uploadUltimos([ultimo("karin", 13)])).toBe(204);
+  wait(25 * minute);
+  expect((await beto.take()).animes).toBeNull();
+
+  wait(5 * minute);
+  expect(await ana.uploadUltimos([ultimo("karin", 14)])).toBe(409);
+  expect(await ana.ultimos()).toEqual([ultimo("karin", 13)]);
+});
+
+test.each([
+  ["vacía", []],
+  ["sin forma de lista", { ultimos: [] }],
+  ["con un slug inválido", [ultimo("karin", 1), ultimo("../karin", 1)]],
+  ["con una imagen de otro sitio", [ultimo("karin", 1, { imageUrl: "https://x.example/a.jpg" })]],
+  ["con un número inválido", [ultimo("karin", -1)]],
+  ["con un Episodio repetido", [ultimo("karin", 1), ultimo("karin", 1)]],
+])("una lista de Últimos agregados %s se rechaza, y sigue la que había", async (_case, ultimos) => {
+  const ana = await open(await createTestApi());
+  await ana.take();
+  await ana.uploadUltimos([ultimo("bleach", 6)]);
+
+  expect(await ana.uploadUltimos(ultimos)).toBe(400);
+
+  expect(await ana.ultimos()).toEqual([ultimo("bleach", 6)]);
+  expect((await ana.send("GET", "/animes/karin")).status).toBe(404);
+});
+
+test("los Últimos agregados se ven con sesión, sin que haga falta un Dispositivo", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+
+  expect((await api.app.request("/ultimos-agregados")).status).toBe(401);
+  expect((await api.requestAs(token, "/ultimos-agregados")).status).toBe(200);
+});
+
 test("quien retoma una Revisión cancelada no repite los Animes que ya se leyeron completos", async () => {
   const api = await createTestApi();
   const [ana, beto] = [await open(api), await open(api)];
@@ -292,6 +431,7 @@ const routes = [
   ["GET", "/revision"],
   ["POST", "/revision/lock"],
   ["PUT", "/revision/animes/karin"],
+  ["PUT", "/revision/ultimos-agregados"],
   ["POST", "/revision/end"],
 ] as const;
 

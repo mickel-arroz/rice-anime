@@ -225,7 +225,7 @@ test.each<[string, unknown]>([
   expect((await get("karin")).status).toBe(404);
 });
 
-test.each(["a.b", "a%20b", "a%2Fb", "a".repeat(201)])("rechaza el slug %s", async (slug) => {
+test.each(["a.b", "a%20b", "a%2Fb", "a".repeat(301)])("rechaza el slug %s", async (slug) => {
   const { upload, get } = await setUp();
 
   expect((await upload(karin({ episodios: [] }), slug)).status).toBe(400);
