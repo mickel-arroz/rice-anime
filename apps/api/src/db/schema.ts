@@ -1,4 +1,4 @@
-import type { DescargaResult } from "@rice-anime/shared";
+import type { DescargaReason, DescargaResult } from "@rice-anime/shared";
 import { sql } from "drizzle-orm";
 import {
   foreignKey,
@@ -8,6 +8,7 @@ import {
   real,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
 /*
@@ -206,7 +207,7 @@ export const descarga = sqliteTable(
     number: real("number").notNull(),
     result: text("result").$type<DescargaResult>().notNull(),
     /** Por qué terminó así, si hay algo que decir. */
-    reason: text("reason"),
+    reason: text("reason").$type<DescargaReason>(),
     /** El Servidor de video que se usó, si se llegó a usar alguno. */
     videoServer: text("video_server"),
     attempts: integer("attempts").notNull(),
@@ -224,11 +225,13 @@ export const descarga = sqliteTable(
       columns: [table.animeSlug, table.number],
       foreignColumns: [episodio.animeSlug, episodio.number],
     }).onDelete("cascade"),
-    index("descarga_episodio_idx").on(
+    // Con su comienzo, para que el Dispositivo pueda repetir un registro sin duplicarlo.
+    uniqueIndex("descarga_episodio_idx").on(
       table.userId,
       table.dispositivoId,
       table.animeSlug,
       table.number,
+      table.startedAt,
     ),
   ],
 );

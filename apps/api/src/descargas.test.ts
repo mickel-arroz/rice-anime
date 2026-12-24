@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AnimeEnCola, DescargaResult } from "@rice-anime/shared";
+import type { AnimeEnCola, DescargaReport, DescargaResult } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { descarga } from "./db/schema.ts";
 import { createTestApi } from "./testing.ts";
@@ -14,9 +14,20 @@ const wait = (ms = hour) => vi.setSystemTime(Date.now() + ms);
 
 type TestApi = Awaited<ReturnType<typeof createTestApi>>;
 
+const report = (slug: string, number: number, result: DescargaResult): DescargaReport => ({
+  slug,
+  number,
+  result,
+  reason: null,
+  videoServer: "Mp4upload",
+  attempts: 1,
+  sizeBytes: 1000,
+  startedAt: new Date().toISOString(),
+});
+
 /** Un Dispositivo registrado, que todavía no descarga. Por defecto, cada uno es de otro Usuario. */
 async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
-  const { token, userId } = await api.seedSession({ email });
+  const { token } = await api.seedSession({ email });
   const id = randomUUID();
   const send = async (method: string, path: string, body?: unknown) => {
     const init = { method, headers: { "x-dispositivo-id": id }, body: JSON.stringify(body) };
@@ -44,18 +55,19 @@ async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
     /** Lo mismo, en corto: "karin 1, 2". */
     colaText: async () =>
       (await cola()).map(({ slug, episodios }) => `${slug} ${episodios.join(", ")}`),
-    /** Una Descarga que ya terminó. Todavía no hay ruta que la registre. */
-    finish: (animeSlug: string, number: number, result: DescargaResult) =>
-      api.db.insert(descarga).values({
-        userId,
-        dispositivoId: id,
-        animeSlug,
-        number,
-        result,
-        attempts: 1,
-        startedAt: new Date(),
-        finishedAt: new Date(),
-      }),
+    /** Una Descarga que ya terminó. */
+    finish: (
+      slug: string,
+      number: number,
+      result: DescargaResult,
+      more?: Partial<DescargaReport>,
+    ) => send("POST", "/descargas", { ...report(slug, number, result), ...more }),
+    /** Lo mismo, sin exigir que salga bien: devuelve el estado de la respuesta. */
+    tryFinish: async (body: object) => {
+      const headers = { "x-dispositivo-id": id };
+      const init = { method: "POST", headers, body: JSON.stringify(body) };
+      return (await api.requestAs(token, "/descargas", init)).status;
+    },
   };
 }
 
@@ -155,6 +167,46 @@ test("una Descarga exitosa o cancelada no vuelve a tocarle a ese Dispositivo", a
   expect(await pc.colaText()).toEqual(["karin 3"]);
 });
 
+test("registra cada Descarga con sus datos y la hora de la API, una sola vez aunque llegue dos", async () => {
+  const api = await createTestApi();
+  const pc = await openDownloader(api);
+  await pc.publish("karin", 1);
+  const startedAt = "2026-12-23T08:00:00.000Z";
+  const more = { reason: "already-on-disk", videoServer: null, startedAt } as const;
+
+  await pc.finish("karin", 1, "completed", more);
+  const finishedAt = new Date();
+  wait();
+  await pc.finish("karin", 1, "completed", more);
+
+  expect(await api.db.select().from(descarga)).toEqual([
+    expect.objectContaining({
+      animeSlug: "karin",
+      number: 1,
+      result: "completed",
+      reason: "already-on-disk",
+      videoServer: null,
+      attempts: 1,
+      sizeBytes: 1000,
+      startedAt: new Date(startedAt),
+      finishedAt,
+    }),
+  ]);
+});
+
+test("no registra la de un Episodio que no está en el Catálogo, ni datos sin sentido", async () => {
+  const api = await createTestApi();
+  const pc = await openDownloader(api);
+  await pc.publish("karin", 1);
+  const valid = report("karin", 1, "completed");
+
+  expect(await pc.tryFinish({ ...valid, number: 2 })).toBe(404);
+  expect(await pc.tryFinish({ ...valid, slug: "bleach" })).toBe(404);
+  expect(await pc.tryFinish({ ...valid, reason: "porque sí" })).toBe(400);
+  expect(await pc.tryFinish({ ...valid, sizeBytes: -1 })).toBe(400);
+  expect(await api.db.select().from(descarga)).toEqual([]);
+});
+
 test("dejar de seguir y volver a seguir no repite lo que ya bajó", async () => {
   const pc = await openDownloader(await createTestApi());
   await pc.publish("karin", 1, 2);
@@ -241,4 +293,7 @@ test("sin sesión responde 401, y sin el id del Dispositivo, 400", async () => {
 
   expect((await api.app.request("/descargas")).status).toBe(401);
   expect((await api.requestAs(token, "/descargas")).status).toBe(400);
+  const init = { method: "POST", body: "{}" };
+  expect((await api.app.request("/descargas", init)).status).toBe(401);
+  expect((await api.requestAs(token, "/descargas", init)).status).toBe(400);
 });

@@ -1,7 +1,14 @@
-import { type AnimeEnCola, descargasPath } from "@rice-anime/shared";
+import {
+  type AnimeEnCola,
+  type DescargaReport,
+  descargaReport,
+  descargasPath,
+} from "@rice-anime/shared";
 import { and, asc, eq, gt, gte, inArray, notExists, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
+import { readBody } from "./body.ts";
 import type { Db } from "./db/db.ts";
 import { anime, descarga, dispositivo, episodio, seguimiento } from "./db/schema.ts";
 import { readDispositivoId } from "./dispositivo.ts";
@@ -15,7 +22,40 @@ export function descargasRoutes({ db, auth }: RouteDependencies) {
     c.json<AnimeEnCola[]>(await findCola(db, c.var.user.id, readDispositivoId(c))),
   );
 
+  routes.post(descargasPath, requireSession({ db, auth }), async (c) => {
+    const dispositivoId = readDispositivoId(c);
+    const report = await readBody(c, descargaReport);
+    const isSaved = await saveDescarga(db, { userId: c.var.user.id, dispositivoId }, report);
+    if (!isSaved) throw new HTTPException(404);
+    return c.body(null, 204);
+  });
+
   return routes;
+}
+
+/** Registra una Descarga que terminó. Devuelve `false` si no existe el Dispositivo o el Episodio. */
+async function saveDescarga(
+  db: Db,
+  owner: { userId: string; dispositivoId: string },
+  { slug, startedAt, ...report }: DescargaReport,
+) {
+  const [found] = await db
+    .select({ id: dispositivo.id })
+    .from(dispositivo)
+    .innerJoin(episodio, and(eq(episodio.animeSlug, slug), eq(episodio.number, report.number)))
+    .where(and(eq(dispositivo.userId, owner.userId), eq(dispositivo.id, owner.dispositivoId)));
+  if (!found) return false;
+  await db
+    .insert(descarga)
+    .values({
+      ...owner,
+      ...report,
+      animeSlug: slug,
+      startedAt: new Date(startedAt),
+      finishedAt: new Date(),
+    })
+    .onConflictDoNothing();
+  return true;
 }
 
 /**
