@@ -58,8 +58,11 @@ export function enCursoInfo(
       return downloadingInfo(stage);
     case "retrying":
       return retryingInfo(stage, context);
-    case "waiting":
-      return { ...waitingInfo(stage.cause), percent: savedPercent(stage.saved) ?? 0 };
+    case "waiting": {
+      // Sin la Carpeta raíz no se sabe cuánto llevaba.
+      const unknown = stage.cause.name === "no-folder" ? null : 0;
+      return { ...waitingInfo(stage.cause), percent: savedPercent(stage.saved) ?? unknown };
+    }
     case "verifying": {
       const checking = "Comprobando el archivo";
       return {

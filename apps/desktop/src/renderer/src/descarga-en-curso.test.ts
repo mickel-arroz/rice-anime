@@ -116,6 +116,8 @@ test("parada, dice qué hace falta para que siga", () => {
     stage: "D:\\Anime no está",
     text: "Si es un disco externo, conéctalo y la cola sigue sola.",
     action: "change-folder",
+    // Sin el disco no se sabe cuánto llevaba: un 0 % diría que se perdió.
+    percent: null,
   });
   expect(waiting({ name: "no-internet" })).toMatchObject({
     warning: "No hay conexión a internet",
@@ -123,5 +125,6 @@ test("parada, dice qué hace falta para que siga", () => {
     text: "No tienes que hacer nada.",
     action: "recheck",
     isColaStopped: true,
+    percent: 0,
   });
 });
