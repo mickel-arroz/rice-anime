@@ -1,5 +1,5 @@
-import { Button } from "./Button.tsx";
 import styles from "./LosQueFaltan.module.css";
+import { SteadyButton } from "./SteadyButton.tsx";
 
 interface LosQueFaltanProps {
   /** De menor a mayor. */
@@ -23,9 +23,9 @@ export function LosQueFaltan({ numbers, disabled, onAsk }: LosQueFaltanProps) {
         </strong>{" "}
         {isOne ? `El ${first}` : `Del ${first} al ${last}`}, desde tu Episodio de inicio.
       </p>
-      <Button variant="secondary" disabled={disabled} onClick={onAsk}>
+      <SteadyButton variant="secondary" disabled={disabled} onClick={onAsk}>
         Descargar los que faltan aquí
-      </Button>
+      </SteadyButton>
     </div>
   );
 }

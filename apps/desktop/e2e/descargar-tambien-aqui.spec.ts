@@ -47,6 +47,21 @@ async function openFollowed(opened: Opened) {
   await expect(casilla(window, 11)).toContainText("también en Laptop");
 }
 
+/** El selector de carpetas del sistema se queda abierto hasta que se cancele. */
+async function holdPicker(app: Opened["app"]) {
+  await app.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = () =>
+      new Promise((resolve) => {
+        const cancel = () => resolve({ canceled: true, filePaths: [] });
+        Object.assign(globalThis, { cancelPicker: cancel });
+      });
+  });
+  return {
+    cancel: () =>
+      app.evaluate(() => (globalThis as unknown as { cancelPicker(): void }).cancelPicker()),
+  };
+}
+
 /** Los Episodios se bajan de verdad, de un Servidor de video falso. */
 async function serveVideos(
   { site }: Opened,
@@ -177,6 +192,51 @@ test("si no se pudo pedir lo dice; si no se sabe lo de los demás, también; y s
   await inPanel(window, "Cerrar").click();
   await window.getByRole("button", { name: "One Piece Estoy viendo", exact: true }).click();
   await expect(casilla(window, 11)).toContainText("también en Laptop");
+});
+
+test("al pedir una Descarga con el teclado, el foco no se pierde", async ({ opened, startApi }) => {
+  const { app, api, window } = opened;
+  await serveVideos(opened, startApi);
+  await openFollowed(opened);
+  await casilla(window, 9).click();
+  const one = inPanel(window, "Descargar también aquí");
+  const faltan = inPanel(window, "Descargar los que faltan aquí");
+
+  for (const button of [one, faltan]) {
+    // Mientras el selector de carpetas está abierto, y al cancelarlo.
+    const picker = await holdPicker(app);
+    await button.press("Enter");
+    await expect(button).toBeDisabled();
+    await expect(button).toBeFocused();
+    await picker.cancel();
+    await expect(button).toBeEnabled();
+    await expect(button).toBeFocused();
+
+    // Con una carpeta que no sirve, al cerrar Ajustes.
+    await pickFolder(app, parse(process.cwd()).root);
+    await button.press("Enter");
+    await ajustes(window).getByRole("button", { name: "Cerrar" }).click();
+    await expect(button).toBeEnabled();
+    await expect(button).toBeFocused();
+  }
+
+  await pickFolder(app, newFolder("Anime"));
+  api.failing = "POST /descargas/solicitudes";
+  for (const button of [one, faltan]) {
+    await button.press("Enter");
+    await expect(panel(window).getByRole("alert")).toBeVisible();
+    await expect(button).toBeEnabled();
+    await expect(button).toBeFocused();
+  }
+  api.failing = null;
+
+  // Si sale bien, el botón desaparece: el foco queda en lo que se dice de ese Episodio, o en todos.
+  await one.press("Enter");
+  await expect(one).toHaveCount(0);
+  await expect(window.locator(":focus")).toHaveText(/^Episodio 9\. /);
+  await faltan.press("Enter");
+  await expect(faltan).toHaveCount(0);
+  await expect(panel(window).getByRole("region", { name: "Episodios" })).toBeFocused();
 });
 
 test.describe("sin poder saber qué tienen los demás", () => {

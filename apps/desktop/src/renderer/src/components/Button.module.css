@@ -6,7 +6,7 @@
   border-radius: var(--radius-control);
 }
 
-.button:disabled {
+.button:is(:disabled, [aria-disabled="true"]) {
   cursor: not-allowed;
   opacity: 0.6;
 }

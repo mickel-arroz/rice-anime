@@ -307,6 +307,7 @@ test("el Detalle dice qué hay de cada Episodio en esta PC, y ahí se vuelve a d
   expect(servidor.downloads).toBe(2);
   await again.click();
   await expect(told).toContainText("Episodio 11. Descargado Bajó");
+  await expect(window.locator(":focus")).toHaveText(/^Episodio 11\. /);
   await expect(panel(window)).toContainText("En esta PC: 2 descargados");
   expect(servidor.downloads).toBe(3);
   expect(readFileSync(join(files, "11.mp4"))).toHaveLength(servidor.size);
@@ -591,6 +592,7 @@ test("una fallida avisa y dice por qué; al arreglarlo, Reintentar la baja", asy
   await fallidas.getByRole("button", { name: "Reintentar" }).click();
   await expect(casillas(window)).toHaveText([/^Episodio 12, Descargado/]);
   await expect(fallidas).toHaveCount(0);
+  await expect(window.getByRole("main")).toBeFocused();
   expect(readdirSync(files).toSorted()).toEqual(["12.mp4", "mio.txt"]);
 });
 

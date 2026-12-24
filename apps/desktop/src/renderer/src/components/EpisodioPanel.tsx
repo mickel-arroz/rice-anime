@@ -7,7 +7,6 @@ import { episodioRanges, lastDetection } from "../episodios.ts";
 import { downloadsManual } from "../messages.ts";
 import { isDownloadedIn, type OtroDispositivo } from "../otros-dispositivos.ts";
 import { useNow } from "../useNow.ts";
-import { Button } from "./Button.tsx";
 import { CasillaButton, CasillaLegend, CasillaOption, type CasillaState } from "./Casilla.tsx";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./EpisodioPanel.module.css";
@@ -15,6 +14,7 @@ import { EnEstaPcInspection, Inspection } from "./Inspection.tsx";
 import { LosQueFaltan } from "./LosQueFaltan.tsx";
 import { MarcasLegend, OtrosDispositivosList, otrosNames } from "./OtrosDispositivos.tsx";
 import { Skeleton } from "./Skeleton.tsx";
+import { SteadyButton } from "./SteadyButton.tsx";
 
 interface EpisodiosProps {
   /** De menor a mayor número. */
@@ -103,7 +103,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
         <Inspection
           title={`Episodio ${selected}. No está en esta PC`}
           action={
-            <Button
+            <SteadyButton
               variant="secondary"
               disabled={cannotAsk}
               onClick={() => {
@@ -112,7 +112,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
               }}
             >
               Descargar también aquí
-            </Button>
+            </SteadyButton>
           }
         >
           Se descargó en otro Dispositivo.
@@ -152,7 +152,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       {otros.some(({ episodios }) => episodios.status === "known") && (
         <MarcasLegend otros={otros} />
       )}
-      {hasInspection && inspection()}
+      {hasInspection && <div tabIndex={-1}>{inspection()}</div>}
       {hasInspection && selected !== null && otros.length > 0 && (
         <OtrosDispositivosList otros={otros} number={selected} />
       )}
@@ -261,7 +261,7 @@ function Panel(props: PanelProps) {
   const now = useNow();
   const detected = lastDetection(episodios);
   return (
-    <section className={styles.panel} aria-label="Episodios" aria-busy={isBusy}>
+    <section tabIndex={-1} className={styles.panel} aria-label="Episodios" aria-busy={isBusy}>
       <div className={styles.head}>
         <p>
           {isPartial && "Solo conocemos "}

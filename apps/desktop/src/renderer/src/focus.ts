@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 type Target = RefObject<HTMLElement | null>;
 
@@ -14,4 +14,20 @@ export function useFocusAfter(isDoing: boolean, target: Target) {
     if (wasDoing.current && !isDoing) focusIfLost(target);
     wasDoing.current = isDoing;
   }, [isDoing, target]);
+}
+
+/**
+ * Si se quita con el foco, lo recibe lo más cercano que lo rodea y lo admite: lo que lleva
+ * `tabIndex={-1}`.
+ */
+export function useFocusOnRemoval(target: Target) {
+  useLayoutEffect(() => {
+    const element = target.current;
+    // React limpia esto antes de quitarlo de la página: todavía tiene el foco.
+    return () => {
+      if (!element || document.activeElement !== element) return;
+      const around = element.parentElement?.closest<HTMLElement>("[tabindex]");
+      around?.focus({ preventScroll: true });
+    };
+  }, [target]);
 }

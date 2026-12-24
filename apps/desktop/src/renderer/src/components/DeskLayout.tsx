@@ -44,7 +44,9 @@ export function DeskLayout(props: DeskLayoutProps) {
       </header>
       {strip}
       <div className={styles.columns}>
-        <main className={styles.main}>{children}</main>
+        <main tabIndex={-1} className={styles.main}>
+          {children}
+        </main>
         <aside className={styles.aside}>{aside}</aside>
       </div>
       {dock}
