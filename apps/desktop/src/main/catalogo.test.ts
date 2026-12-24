@@ -25,8 +25,11 @@ function setUp(respond: (upload: number) => Response = () => new Response(null, 
 test("sube un Anime largo por partes, de menor a mayor y con sus datos en cada una", async () => {
   const { uploads, catalogo } = setUp();
 
-  await catalogo.saveAnime("one-piece", { ...metadata, episodios: upTo(450) });
+  const listed = { count: 450, last: 450 };
+  await catalogo.saveAnime("one-piece", { ...metadata, episodios: upTo(450), listed });
 
+  // Hasta la última parte, la lista del Catálogo no está completa.
+  expect(uploads.map((upload) => upload.listed)).toEqual([undefined, undefined, listed]);
   expect(uploads.map(({ episodios }) => [episodios[0]?.number, episodios.at(-1)?.number])).toEqual([
     [1, 200],
     [201, 400],
@@ -59,6 +62,7 @@ test("distingue un Anime sin guardar de un fallo de la API", async () => {
     slug: "one-piece",
     ...metadata,
     updatedAt: "2026-12-23T10:00:00.000Z",
+    listed: null,
     episodios: [],
   };
   let response = Response.json(saved);

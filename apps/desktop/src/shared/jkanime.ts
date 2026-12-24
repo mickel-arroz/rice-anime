@@ -27,7 +27,7 @@ export interface JkanimeState {
   problem: "unresponsive" | "changed" | null;
 }
 
-type AnimeMetadata = Omit<AnimeUpload, "episodios">;
+type AnimeMetadata = Omit<AnimeUpload, "episodios" | "listed">;
 
 /** Cómo va la lectura de un Anime: sus datos llegan antes que sus Episodios. */
 export interface AnimeProgress extends AnimeMetadata {

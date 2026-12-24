@@ -50,7 +50,8 @@ function setUp({ focused = true } = {}) {
     world.respond = () => ok("Karin");
     world.windows.at(-1)?.events.onPage(page);
   };
-  const read = (signal = new AbortController().signal) => browser.read(url, readTitle, signal);
+  const read = (signal = new AbortController().signal, onWaiting?: (waiting: boolean) => void) =>
+    browser.read(url, readTitle, signal, onWaiting);
   return { world, browser, read, solve };
 }
 
@@ -158,6 +159,56 @@ test("si el Usuario cierra la ventana, la lectura sigue pendiente y se puede vol
   expect(world.windows).toMatchObject([{}, { open: true, focusCount: 1 }]);
   solve();
   expect(await reading).toEqual({ status: "read", value: "Karin" });
+});
+
+test("cada lectura sabe cuándo empieza y cuándo termina su espera de la verificación", async () => {
+  const { world, read, solve } = setUp();
+  const waits: boolean[] = [];
+  expect(await read(undefined, (waiting) => waits.push(waiting))).toMatchObject({ status: "read" });
+  expect(waits).toEqual([]);
+  world.respond = () => challenge;
+
+  const reading = read(undefined, (waiting) => waits.push(waiting));
+  await settle();
+  expect(waits).toEqual([true]);
+  solve();
+  await reading;
+
+  expect(waits).toEqual([true, false]);
+});
+
+test("una lectura que se cansa de esperar no quita la verificación: resolverla después cuenta", async () => {
+  const { world, browser, read, solve } = setUp();
+  world.respond = () => challenge;
+  const controller = new AbortController();
+  const reading = read(controller.signal);
+  await settle();
+  controller.abort();
+  await reading;
+  expect(browser.getState().needsVerification).toBe(true);
+
+  // Otra lectura la vuelve a encontrar, sin insistir con otra ventana ni otra notificación.
+  read();
+  await settle();
+  expect(world.windows).toHaveLength(1);
+  solve();
+
+  expect(browser.getState().needsVerification).toBe(false);
+});
+
+test("una lectura que espera la verificación no retiene a las demás", async () => {
+  const { world, browser, read } = setUp();
+  world.respond = () => challenge;
+  read();
+  await settle();
+  const { promise: held, resolve: release } = Promise.withResolvers<string>();
+  world.respond = () => ok("Karin");
+  const slow = browser.read(url, () => held, new AbortController().signal);
+  await settle();
+
+  expect(await read()).toEqual({ status: "read", value: "Karin" });
+  release("lenta");
+  expect(await slow).toEqual({ status: "read", value: "lenta" });
 });
 
 test("varias lecturas comparten una sola ventana y siguen todas al resolverla", async () => {

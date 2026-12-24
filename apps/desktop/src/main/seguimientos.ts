@@ -9,7 +9,7 @@ import {
 } from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { SeguimientosState } from "../shared/seguimientos.ts";
-import { json, readJson } from "./api-client.ts";
+import { ApiError, json, readJson } from "./api-client.ts";
 import type { Session } from "./session.ts";
 
 interface SeguimientosOptions extends Pick<Session, "request"> {
@@ -98,7 +98,7 @@ export function createSeguimientos(options: SeguimientosOptions) {
     unfollow: (slug: string) =>
       change(slug, async () => {
         const response = await request(seguimientoPath(slug), { method: "DELETE" });
-        if (!response.ok) throw new Error(`La API respondió ${response.status}`);
+        if (!response.ok) throw new ApiError(response.status);
         return (others) => others;
       }),
 

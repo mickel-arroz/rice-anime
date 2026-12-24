@@ -148,6 +148,36 @@ test.each([
   expect(pages()).toEqual([2, 1, 2]);
 });
 
+test("dice hasta dónde llega la lista de jkanime, se haya leído entera o solo el final", async () => {
+  const { world, reader } = setUp({ episodios: [...episodiosUpTo(12), { id: 9000, number: 6.5 }] });
+  const listed = async (known: { count: number; last: number } | null) => {
+    const reading = await reader.read("one-piece", { known, signal });
+    return reading.status === "read" && reading.value?.listed;
+  };
+
+  // El último de la lista, que no siempre es el número más alto.
+  expect(await listed(null)).toEqual({ count: 13, last: 6.5 });
+  expect(await listed({ count: 13, last: 6.5 })).toEqual({ count: 13, last: 6.5 });
+  world.episodios = episodiosUpTo(20);
+  expect(await listed({ count: 12, last: 12 })).toEqual({ count: 20, last: 20 });
+  world.episodios = [];
+  expect(await listed(null)).toEqual({ count: 0, last: null });
+});
+
+test("si jkanime quitó un Episodio, lee la lista completa esa vez y las siguientes solo el final", async () => {
+  const { world, reader, pages } = setUp({ episodios: episodiosUpTo(1180) });
+  world.episodios = world.episodios.filter(({ number }) => number !== 700);
+
+  const first = await reader.read("one-piece", { known: { count: 1180, last: 1180 }, signal });
+  expect(pages()).toHaveLength(75);
+  const known = (first.status === "read" && first.value?.listed) || null;
+  world.requests.length = 0;
+  const second = await reader.read("one-piece", { known, signal });
+
+  expect(numbers(second)).toEqual([]);
+  expect(pages()).toEqual([74]);
+});
+
 test("si sale un Episodio a mitad de la lectura, empieza de nuevo y no se lo salta", async () => {
   const { world, reader, pages } = setUp({ episodios: episodiosUpTo(32) });
   const { answer } = world;

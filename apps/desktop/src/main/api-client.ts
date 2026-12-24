@@ -19,9 +19,20 @@ export const json = (method: string, body: object): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+/** La API respondió, pero con un error. */
+export class ApiError extends Error {
+  override name = "ApiError";
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`La API respondió ${status}`);
+    this.status = status;
+  }
+}
+
 /** El dato validado de una respuesta. Rechaza si la API respondió un error u otra cosa. */
 export async function readJson<T>(response: Response, schema: { parse(data: unknown): T }) {
-  if (!response.ok) throw new Error(`La API respondió ${response.status}`);
+  if (!response.ok) throw new ApiError(response.status);
   return schema.parse(await response.json());
 }
 

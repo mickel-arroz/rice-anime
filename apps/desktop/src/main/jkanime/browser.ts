@@ -67,12 +67,19 @@ export function createJkanimeBrowser({
     });
 
   /** Repite la lectura hasta que jkanime no pida la verificación. */
-  async function readVerified<T>(url: string, parse: Parse<T>, signal: AbortSignal) {
+  async function readVerified<T>(
+    url: string,
+    parse: Parse<T>,
+    signal: AbortSignal,
+    onWaiting: (waiting: boolean) => void,
+  ) {
     for (let attempt = 0; ; attempt++) {
       const reading = await untilAborted(readOnce(url, parse, signal), signal);
       if (reading.status !== "verification") return reading;
+      onWaiting(true);
       // Si la vuelve a pedir recién resuelta, abrir otra ventana sería un bucle.
       await untilAborted(verification.wait({ prompt: attempt === 0 }), signal);
+      onWaiting(false);
     }
   }
 
@@ -80,13 +87,18 @@ export function createJkanimeBrowser({
     /**
      * Lee una página con una función del lector, que falla si no la entiende y puede pedir más
      * datos antes de que se cierre. Mientras falte la verificación no termina, y al pasarla empieza
-     * de nuevo; `signal` sirve para dejar de esperar.
+     * de nuevo; `signal` sirve para dejar de esperar, y `onWaiting` dice cuándo está esperando.
      */
-    async read<T>(url: string, parse: Parse<T>, signal: AbortSignal): Promise<JkanimeReading<T>> {
+    async read<T>(
+      url: string,
+      parse: Parse<T>,
+      signal: AbortSignal,
+      onWaiting: (waiting: boolean) => void = () => {},
+    ): Promise<JkanimeReading<T>> {
       if (signal.aborted) return { status: "cancelled" };
       let reading: JkanimeReading<T>;
       try {
-        reading = await readVerified(url, parse, signal);
+        reading = await readVerified(url, parse, signal, onWaiting);
       } catch {
         if (signal.aborted) return { status: "cancelled" };
         reading = { status: "unresponsive" };

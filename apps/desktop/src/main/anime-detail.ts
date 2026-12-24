@@ -1,7 +1,7 @@
 import { type Anime, type AnimeUpload, animeSlug } from "@rice-anime/shared";
 import type { AnimeDetail, AnimeVisto } from "../shared/jkanime.ts";
 import type { Catalogo } from "./catalogo.ts";
-import type { AnimeReader, KnownEpisodios } from "./jkanime/anime.ts";
+import type { AnimeReader } from "./jkanime/anime.ts";
 
 interface AnimeDetailOptions {
   reader: AnimeReader;
@@ -18,12 +18,17 @@ interface AnimeDetailOptions {
 export function createAnimeDetail(options: AnimeDetailOptions) {
   const { reader, catalogo, onChange, onEpisodiosSaved } = options;
   let current = new AbortController();
+  /** El detalle a la vista. */
+  let view: DetailView | null = null;
   /** Las subidas en curso, por slug. */
   const uploads = new Map<string, Promise<void>>();
   /** Lo leído que no se pudo subir, por slug. */
   const unsaved = new Map<string, AnimeUpload>();
 
-  const close = () => current.abort();
+  const close = () => {
+    current.abort();
+    view = null;
+  };
 
   /** Lo guardado. Sin conexión con la API se sigue igual, como si no hubiera nada. */
   async function getSaved(slug: string): Promise<Anime | null> {
@@ -56,19 +61,24 @@ export function createAnimeDetail(options: AnimeDetailOptions) {
       close();
       current = new AbortController();
       const { signal } = current;
-      const show = (detail: Pick<AnimeDetail, "reading"> & Partial<AnimeDetail>) => {
-        if (!signal.aborted) onChange({ slug, anime: null, progress: null, ...detail });
+      const show: DetailView["show"] = (detail) => {
+        if (signal.aborted) return;
+        opened.reading = detail.reading;
+        onChange({ slug, anime: null, progress: null, ...detail });
       };
+      const opened: DetailView = { slug, saved: null, reading: "pending", show };
+      view = opened;
 
-      const saved = await getSaved(slug);
+      opened.saved = await getSaved(slug);
       if (signal.aborted) return;
-      if (saved) show({ anime: saved, reading: "pending" });
+      if (opened.saved) show({ anime: opened.saved, reading: "pending" });
       const reading = await reader.read(slug, {
-        known: saved && knownFrom(saved),
+        known: opened.saved?.listed ?? null,
         signal,
         // Con algo guardado a la vista, por dónde va la lectura no le dice nada al Usuario.
-        onProgress: (progress) => saved || show({ progress, reading: "pending" }),
+        onProgress: (progress) => opened.saved || show({ progress, reading: "pending" }),
       });
+      const { saved } = opened;
       if (reading.status === "cancelled") return;
       if (reading.status !== "read") return show({ anime: saved, reading: reading.status });
       const leido = reading.value;
@@ -83,6 +93,15 @@ export function createAnimeDetail(options: AnimeDetailOptions) {
       // La fecha de detección la pone la API.
       const updated = await getSaved(slug);
       if (updated) show({ anime: updated, reading: "read" });
+    },
+    /** El Catálogo tiene Episodios nuevos de ese Anime, leídos aparte: si está a la vista, salen. */
+    async refresh(slug: string) {
+      const opened = view;
+      if (opened?.slug !== slug) return;
+      const updated = await getSaved(slug);
+      if (!updated) return;
+      opened.saved = updated;
+      opened.show({ anime: updated, reading: opened.reading });
     },
     /** Deja de leer. Lo que ya se leyó se termina de subir. */
     close,
@@ -99,9 +118,13 @@ export function createAnimeDetail(options: AnimeDetailOptions) {
   };
 }
 
-function knownFrom({ episodios }: Anime): KnownEpisodios | null {
-  const last = episodios.at(-1);
-  return last ? { count: episodios.length, last: last.number } : null;
+interface DetailView {
+  slug: string;
+  /** Lo que tiene de él el Catálogo. */
+  saved: Anime | null;
+  reading: AnimeDetail["reading"];
+  /** Lo muestra, si no se ha cerrado. */
+  show(detail: Pick<AnimeDetail, "reading"> & Partial<AnimeDetail>): void;
 }
 
 /** Lo guardado con lo recién leído, que son solo los Episodios que faltaban. */

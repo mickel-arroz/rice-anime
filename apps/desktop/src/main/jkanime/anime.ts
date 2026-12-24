@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type AnimeUpload, episodioUrl } from "@rice-anime/shared";
+import { type AnimeUpload, episodioUrl, type ListedEpisodios } from "@rice-anime/shared";
 import type { AnimeProgress, JkanimeReading } from "../../shared/jkanime.ts";
 import type { JkanimeBrowser, OpenPage } from "./browser.ts";
 import {
@@ -15,19 +15,15 @@ const pauseMs = 300;
 /** Cuántos trae cada página. Si jkanime lo cambia, se nota y se lee la lista completa. */
 const pageSize = 16;
 
-/** Los Episodios que ya tiene el Catálogo, para pedir solo los que faltan. */
-export interface KnownEpisodios {
-  count: number;
-  /** El número más alto. */
-  last: number;
-}
-
 /** Lo leído de un Anime. Si se dijo qué se conocía, puede traer solo los Episodios que faltaban. */
 export type AnimeLeido = AnimeUpload;
 
 interface ReadOptions {
-  known: KnownEpisodios | null;
+  /** La lista que ya está en el Catálogo, para pedir solo los Episodios que faltan. */
+  known: ListedEpisodios | null;
   signal: AbortSignal;
+  /** La lectura empieza, o deja, de esperar a que el Usuario pase la Verificación anti-bots. */
+  onWaiting?: (waiting: boolean) => void;
   onProgress?: (progress: AnimeProgress) => void;
 }
 
@@ -49,20 +45,22 @@ export function createAnimeReader({
     /** Lee un Anime. `null` es que jkanime no lo tiene. */
     read(
       slug: string,
-      { known, signal, onProgress = () => {} }: ReadOptions,
+      { known, signal, onWaiting, onProgress = () => {} }: ReadOptions,
     ): Promise<JkanimeReading<AnimeLeido | null>> {
       const parse = async (page: OpenPage): Promise<AnimeLeido | null> => {
         const found = readAnime(page);
         if (!found) return null;
         const { list, ...metadata } = found;
         onProgress({ ...metadata, read: 0, total: null });
-        const numbers = await readNumbers(openList(page, list, pause), known, (read, total) =>
-          onProgress({ ...metadata, read, total }),
+        const { numbers, listed } = await readNumbers(
+          openList(page, list, pause),
+          known,
+          (read, total) => onProgress({ ...metadata, read, total }),
         );
         const episodios = numbers.map((number) => ({ number, url: episodioUrl(slug, number) }));
-        return { ...metadata, episodios };
+        return { ...metadata, episodios, listed };
       };
-      return browser.read(new URL(`/${slug}/`, siteUrl).href, parse, signal);
+      return browser.read(new URL(`/${slug}/`, siteUrl).href, parse, signal, onWaiting);
     },
   };
 }
@@ -82,24 +80,39 @@ function openList(page: OpenPage, { id, token }: AnimePage["list"], pause: () =>
   return loadPage;
 }
 
+/** Episodios seguidos de la lista de jkanime, hasta el último, y cuántos tiene en total. */
+interface ListEnd {
+  numbers: number[];
+  total: number;
+}
+
 /** Los números de los Episodios que faltan, o de todos, de menor a mayor. */
-async function readNumbers(loadPage: LoadPage, known: KnownEpisodios | null, onRead: OnRead) {
+async function readNumbers(loadPage: LoadPage, known: ListedEpisodios | null, onRead: OnRead) {
   const missing = known && known.count > 0 ? await readMissing(loadPage, known, onRead) : null;
   // La lista pudo cambiar a mitad de la lectura; dos veces seguidas ya no es casualidad.
-  const numbers =
+  const found =
     missing ?? (await readFrom(loadPage, 1, onRead)) ?? (await readFrom(loadPage, 1, onRead));
-  if (!numbers) throw new PageChangedError("La lista de Episodios no cuadra con su total");
-  return [...new Set(numbers)].sort((a, b) => a - b);
+  if (!found) throw new PageChangedError("La lista de Episodios no cuadra con su total");
+  const { numbers, total } = found;
+  const listed: ListedEpisodios = {
+    count: total,
+    last: numbers.at(-1) ?? (missing && known ? known.last : null),
+  };
+  return { numbers: [...new Set(numbers)].sort((a, b) => a - b), listed };
 }
 
 /**
  * Los Episodios que van después de los conocidos, empezando por la página donde está el último de
  * ellos. `null` si algo no cuadra con lo conocido: entonces hay que leer la lista completa.
  */
-async function readMissing(loadPage: LoadPage, { count, last }: KnownEpisodios, onRead: OnRead) {
+async function readMissing(
+  loadPage: LoadPage,
+  { count, last }: ListedEpisodios,
+  onRead: OnRead,
+): Promise<ListEnd | null> {
   const firstPage = Math.ceil(count / pageSize);
   const lastIndex = count - 1 - (firstPage - 1) * pageSize;
-  const numbers = await readFrom(loadPage, firstPage, onRead, (page) => {
+  const found = await readFrom(loadPage, firstPage, onRead, (page) => {
     // Si se añadió o quitó alguno antes, el último conocido ya no está en su sitio.
     return page.perPage === pageSize && page.episodios[lastIndex]?.number === last;
   }).catch((error: unknown) => {
@@ -107,9 +120,10 @@ async function readMissing(loadPage: LoadPage, { count, last }: KnownEpisodios, 
     if (error instanceof PageChangedError) return null;
     throw error;
   });
-  const missing = numbers?.slice(lastIndex + 1);
-  const inOrder = missing?.every((number, index) => number > (missing[index - 1] ?? last));
-  return missing && inOrder ? missing : null;
+  if (!found) return null;
+  const numbers = found.numbers.slice(lastIndex + 1);
+  const inOrder = numbers.every((number, index) => number > (numbers[index - 1] ?? last ?? 0));
+  return inOrder ? { ...found, numbers } : null;
 }
 
 /** Los Episodios desde una página hasta la última. `null` si no son los que jkanime dice tener. */
@@ -118,7 +132,7 @@ async function readFrom(
   firstPage: number,
   onRead: OnRead,
   isExpected: (first: EpisodioPage) => boolean = () => true,
-): Promise<number[] | null> {
+): Promise<ListEnd | null> {
   const first = await loadPage(firstPage);
   if (first.page !== firstPage || !isExpected(first)) return null;
   const skipped = (firstPage - 1) * first.perPage;
@@ -133,5 +147,6 @@ async function readFrom(
   }
   const ids = new Set(episodios.map(({ id }) => id));
   const isComplete = skipped + ids.size === first.total && ids.size === episodios.length;
-  return isComplete ? episodios.map(({ number }) => number) : null;
+  if (!isComplete) return null;
+  return { numbers: episodios.map(({ number }) => number), total: first.total };
 }
