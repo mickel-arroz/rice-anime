@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { AnimeDetail, AnimeVisto } from "../../../shared/jkanime.ts";
 import { useFolderChoice } from "../ajustes.ts";
-import { type Descargas, useEnCursoInfo } from "../descargas.ts";
+import type { EnCursoInfo } from "../descarga-en-curso.ts";
+import type { Descargas } from "../descargas.ts";
 import { enEstaPc } from "../en-esta-pc.ts";
 import { planStart, type StartChoice } from "../episodio-inicio.ts";
 import { useAnimeDetail } from "../jkanime.ts";
@@ -28,6 +29,10 @@ interface AnimePanelProps {
   /** Esta PC es un Dispositivo descargador. */
   isDownloading: boolean;
   descargas: Descargas;
+  /** Lo que se dice de la que está en curso. */
+  enCurso: EnCursoInfo | null;
+  /** Todavía se pregunta qué le toca a esta PC. */
+  isColaPending: boolean;
   /** El nombre del sistema: "Windows". */
   system: string;
   onOpenAjustes: () => void;
@@ -37,20 +42,18 @@ interface AnimePanelProps {
 /** El Detalle de Anime, en un panel sobre lo demás. */
 export function AnimePanel(props: AnimePanelProps) {
   const { slug, title, needsVerification, seguimientos, offline, onClose } = props;
-  const { descargas, isDownloading, system } = props;
+  const { descargas, enCurso, isColaPending, isDownloading, system } = props;
   const { detail, retry } = useAnimeDetail(slug);
   const { anime = null, progress = null, reading = "pending" } = detail ?? {};
   // Lo pendiente espera a la verificación: hasta entonces no va a llegar nada nuevo.
   const problem = reading === "pending" && needsVerification ? "verification" : reading;
 
-  const { current, cola, failed, askFailed } = descargas;
+  const { cola, askFailed } = descargas;
   useEffect(() => {
     // Si falla, se ve lo que ya se sabía.
     window.riceAnime.checkAnimeDescargas(slug, title).catch(() => {});
   }, [slug, title]);
-  const enCurso = useEnCursoInfo(current, props);
   const { rejection, chooseFolder } = useFolderChoice(system);
-  const isColaPending = isDownloading && !cola && !failed && !offline;
   const seguimiento = seguimientos.find(slug);
   /** Lo elegido mientras se pregunta el Episodio de inicio; `null` si no se está preguntando. */
   const [choice, setChoice] = useState<StartChoice | null>(null);

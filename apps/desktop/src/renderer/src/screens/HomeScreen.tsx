@@ -66,6 +66,9 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     needsVerification: jkanime.needsVerification,
     system,
   });
+  /** Todavía no se sabe qué le toca a esta PC, y se está preguntando. */
+  const isColaPending =
+    isDownloading && !descargas.current && !descargas.cola && !descargas.failed && !offline;
   const ultimosAgregados = useUltimosAgregados();
 
   const closeSearch = () => {
@@ -95,9 +98,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     return (
       <DescargasDock
         {...descargas}
-        offline={offline}
-        needsVerification={jkanime.needsVerification}
-        system={system}
+        enCurso={enCurso}
+        isColaPending={isColaPending}
         onOpen={openDescargas}
       />
     );
@@ -119,9 +121,10 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       return (
         <DescargasView
           {...descargas}
+          enCurso={enCurso}
+          isColaPending={isColaPending}
           isDownloading={isDownloading}
           offline={offline}
-          needsVerification={jkanime.needsVerification}
           system={system}
           hasSeguimientos={seguimientos.seguimientos?.length !== 0}
           onOpenAnime={setOpened}
@@ -194,6 +197,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           offline={offline}
           isDownloading={isDownloading}
           descargas={allDescargas}
+          enCurso={enCurso}
+          isColaPending={isColaPending}
           system={system}
           onOpenAjustes={openAjustes}
           onClose={() => {

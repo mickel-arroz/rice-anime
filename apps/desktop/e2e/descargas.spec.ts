@@ -15,6 +15,7 @@ import {
   activateDownloads,
   card,
   newFolder,
+  type Opened,
   panel,
   pickFolder,
   skipToNextCheck,
@@ -523,7 +524,6 @@ async function openHalfway(
   const folder = await activateDownloads(app, window);
   return { servidor, release: video.resolve, folder, files: join(folder, "One Piece") };
 }
-type Opened = Parameters<Parameters<typeof test>[2]>[0]["opened"];
 
 const region = (window: Page, name: string) => window.getByRole("region", { name });
 

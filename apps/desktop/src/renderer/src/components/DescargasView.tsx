@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import type { AnimeEncontrado } from "../../../shared/jkanime.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
-import { type Descargas, useEnCursoInfo } from "../descargas.ts";
+import type { EnCursoInfo } from "../descarga-en-curso.ts";
+import type { Descargas } from "../descargas.ts";
 import { isFallida } from "../en-esta-pc.ts";
 import { askFailure, descargasFailure, downloadsOff } from "../messages.ts";
 import { sizeText } from "../sizes.ts";
@@ -19,11 +20,13 @@ import { PageTitle } from "./PageTitle.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 
 interface DescargasViewProps extends Descargas {
+  /** Lo que se dice de la que está en curso. */
+  enCurso: EnCursoInfo | null;
+  /** Todavía se pregunta qué le toca a esta PC. */
+  isColaPending: boolean;
   /** Esta PC descarga. */
   isDownloading: boolean;
   offline: boolean;
-  /** jkanime pide la Verificación anti-bots. */
-  needsVerification: boolean;
   /** El nombre del sistema: "Windows". */
   system: string;
   /** El Usuario sigue algún Anime, o todavía no se sabe. */
@@ -35,14 +38,13 @@ interface DescargasViewProps extends Descargas {
 
 /** Descargas, en el lugar de "Estoy viendo". */
 export function DescargasView(props: DescargasViewProps) {
-  const { current, cola, failed, isSyncing, sync, isDownloading, offline, onClose } = props;
-  const isLoading = isDownloading && !current && !cola && !failed && !offline;
+  const { isColaPending, isSyncing, sync, isDownloading, offline, onClose } = props;
   return (
     <>
       <div className={styles.head}>
         <PageTitle>Descargas</PageTitle>
         <div>
-          {isDownloading && !isLoading && (
+          {isDownloading && !isColaPending && (
             <Button variant="secondary" disabled={offline || isSyncing} onClick={sync}>
               {isSyncing ? "Actualizando" : "Actualizar"}
             </Button>
@@ -52,15 +54,14 @@ export function DescargasView(props: DescargasViewProps) {
           </Button>
         </div>
       </div>
-      {isLoading ? <DescargasLoading /> : <Content {...props} />}
+      {isColaPending ? <DescargasLoading /> : <Content {...props} />}
     </>
   );
 }
 
 function Content(props: DescargasViewProps) {
-  const { current, cola, terminadas, askFailed } = props;
+  const { current, cola, terminadas, askFailed, enCurso } = props;
   const { isDownloading, offline, system, hasSeguimientos, onOpenAnime, onOpenAjustes } = props;
-  const info = useEnCursoInfo(current, props);
   const { rejection, chooseFolder } = useFolderChoice(system);
   if (!isDownloading) {
     const action = (
@@ -80,12 +81,12 @@ function Content(props: DescargasViewProps) {
   const isPending = cola !== null && cola.length > 0;
   const boardText = () => {
     if (!isPending) return "Pulsa un Episodio para ver qué pasó con él.";
-    return info?.isColaStopped
+    return enCurso?.isColaStopped
       ? "La cola espera a la Descarga en curso."
       : "La cola baja de uno en uno, del más antiguo al más nuevo.";
   };
 
-  const context: DescargasContext = { ...props, enCurso: info, chooseFolder };
+  const context: DescargasContext = { ...props, chooseFolder };
 
   return (
     <>
@@ -99,10 +100,10 @@ function Content(props: DescargasViewProps) {
       {!cola && !offline && <Notice failure>{descargasFailure}</Notice>}
       {askFailed && !offline && <Notice failure>{askFailure}</Notice>}
       {rejection && <Notice failure>{rejection}</Notice>}
-      {current && info && (
+      {current && enCurso && (
         <DescargaEnCursoCard
           current={current}
-          info={info}
+          info={enCurso}
           action={
             <DescargaButton
               slug={current.slug}

@@ -1,5 +1,5 @@
 import type { DescargasState } from "../../../shared/descargas.ts";
-import { useEnCursoInfo } from "../descargas.ts";
+import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import { countText, isFallida, lastDownloaded } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
 import { Button } from "./Button.tsx";
@@ -8,19 +8,17 @@ import styles from "./DescargasDock.module.css";
 import { Skeleton } from "./Skeleton.tsx";
 
 interface DescargasDockProps extends DescargasState {
-  offline: boolean;
-  /** jkanime pide la Verificación anti-bots. */
-  needsVerification: boolean;
-  /** El nombre del sistema: "Windows". */
-  system: string;
+  /** Lo que se dice de la que está en curso. */
+  enCurso: EnCursoInfo | null;
+  /** Todavía se pregunta qué le toca a esta PC. */
+  isColaPending: boolean;
   onOpen: () => void;
 }
 
 /** El pie de Descargas, siempre a la vista: qué baja o qué sigue, y cuánto hay en cola. */
 export function DescargasDock(props: DescargasDockProps) {
-  const { current, cola, terminadas, failed, offline, onOpen } = props;
-  const info = useEnCursoInfo(current, props);
-  if (!current && !cola && !failed && !offline) return <DescargasDockLoading />;
+  const { current, cola, terminadas, enCurso: info, isColaPending, onOpen } = props;
+  if (isColaPending) return <DescargasDockLoading />;
   const next = cola?.[0];
   const last = lastDownloaded(terminadas);
   const failedCount = terminadas.filter(isFallida).length;

@@ -81,8 +81,10 @@ async function open(
   return { site, internet, api, app, window, jkanimeUrl, reopen, otherDispositivo };
 }
 
+export type Opened = Awaited<ReturnType<typeof open>>;
+
 export const test = base.extend<{
-  opened: Awaited<ReturnType<typeof open>>;
+  opened: Opened;
   /** `api.failing` desde que se abre la app. */
   failingAtOpen: string | null;
 }>({

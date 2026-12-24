@@ -3,7 +3,6 @@ import type { Descargas } from "../descargas.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
 import { Button } from "./Button.tsx";
-import { EnCursoButton } from "./EnCursoButton.tsx";
 
 /** Con qué se dice qué es de cada Episodio, y qué se puede hacer con él. */
 export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask"> {
@@ -41,22 +40,47 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
     </Button>
   );
   const retry = () => ask({ slug, number }, "retry");
+  /** Según en qué va. */
+  const enCursoButton = () => {
+    switch (enCurso?.action) {
+      case "verify":
+        return (
+          <Button variant="primary" onClick={() => window.riceAnime.openVerification()}>
+            Pasar verificación
+          </Button>
+        );
+      case "recheck":
+        return (
+          <Button variant="secondary" onClick={() => window.riceAnime.resumeDescargas()}>
+            Comprobar de nuevo
+          </Button>
+        );
+      case "change-folder":
+        return (
+          <Button variant="secondary" onClick={chooseFolder}>
+            Cambiar carpeta
+          </Button>
+        );
+      case "cancel": {
+        const cancel = () => {
+          onAct?.();
+          window.riceAnime.cancelDescarga(slug, number);
+        };
+        return (
+          <Button variant="secondary" onClick={cancel}>
+            Cancelar
+          </Button>
+        );
+      }
+      default:
+        return null;
+    }
+  };
   switch (episodio.state) {
     case "queued":
       return null;
     case "downloading":
-      return (
-        enCurso && (
-          <EnCursoButton
-            action={enCurso.action}
-            onCancel={() => {
-              onAct?.();
-              window.riceAnime.cancelDescarga(slug, number);
-            }}
-            onChangeFolder={chooseFolder}
-          />
-        )
-      );
+      return enCursoButton();
     case "failed": {
       const { action } = falloInfo(episodio.last, system);
       if (action === "retry") return askButton("Reintentar", retry);
