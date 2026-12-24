@@ -1,6 +1,6 @@
-import { isSpecial, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
+import { nextEpisodio, type Seguimiento } from "@rice-anime/shared";
 import { momentText } from "../dates.ts";
-import { episodioLabel } from "../episodios.ts";
+import { episodioCell, episodioLabel } from "../episodios.ts";
 import { useNow } from "../useNow.ts";
 import { AnimeImage } from "./AnimeImage.tsx";
 import { EmptyEpisodioGrid } from "./EpisodioGrid.tsx";
@@ -50,11 +50,8 @@ function RecentEpisodios({ startEpisodio, lastEpisodio, recentEpisodios }: Segui
   return (
     <span className={styles.cells} aria-hidden="true">
       {recentEpisodios.map((number) => {
-        const classes = [
-          isSpecial(number) && styles.special,
-          number >= startEpisodio && styles.included,
-          number === startEpisodio && styles.start,
-        ];
+        const { state, special } = episodioCell(number, startEpisodio);
+        const classes = [styles[state], special && styles.special];
         return (
           <span key={number} className={classes.filter(Boolean).join(" ")}>
             {episodioLabel(number)}

@@ -1,3 +1,4 @@
+import { isSpecial } from "@rice-anime/shared";
 import type { EpisodioVisto } from "../../shared/jkanime.ts";
 
 /** Cuántos Episodios muestra la cuadrícula a la vez. */
@@ -23,6 +24,19 @@ export function episodioRanges(episodios: EpisodioVisto[]): EpisodioRange[] {
     const [first, last] = [group.at(0), group.at(-1)].map((e) => Math.floor(e?.number ?? 0));
     return { label: `${first} a ${last}`, episodios: group };
   });
+}
+
+export interface EpisodioCell {
+  /** Apagada: anterior al Episodio de inicio, o de un Anime que no lo tiene. */
+  state: "off" | "start" | "included";
+  special: boolean;
+}
+
+/** Cómo es la casilla de un Episodio, según el Episodio de inicio. */
+export function episodioCell(number: number, start: number | null | undefined): EpisodioCell {
+  const special = isSpecial(number);
+  if (typeof start !== "number" || number < start) return { state: "off", special };
+  return { state: number === start ? "start" : "included", special };
 }
 
 /** El número como se ve en su casilla: "01", "6.5", "1124". */

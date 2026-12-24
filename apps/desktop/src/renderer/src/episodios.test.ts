@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { episodioLabel, episodioRanges, lastDetection } from "./episodios.ts";
+import { episodioCell, episodioLabel, episodioRanges, lastDetection } from "./episodios.ts";
 
 const list = (...numbers: number[]) => numbers.map((number) => ({ number, detectedAt: null }));
 const upTo = (last: number) => Array.from({ length: last }, (_, index) => index + 1);
@@ -43,4 +43,19 @@ test("la última detección es la más reciente, y no se dice si falta alguna", 
   expect(detected(two, one)).toBe(two);
   expect(detected(two, null)).toBeUndefined();
   expect(detected()).toBeUndefined();
+});
+
+test("cada casilla dice si va antes del Episodio de inicio, es ese o va después, y si es especial", () => {
+  expect([5, 5.5, 6, 6.5, 7].map((number) => episodioCell(number, 6))).toEqual([
+    { state: "off", special: false },
+    { state: "off", special: true },
+    { state: "start", special: false },
+    { state: "included", special: true },
+    { state: "included", special: false },
+  ]);
+});
+
+test.each([null, undefined])("sin Episodio de inicio (%s) todas están apagadas", (start) => {
+  expect(episodioCell(0, start)).toEqual({ state: "off", special: false });
+  expect(episodioCell(7.5, start)).toEqual({ state: "off", special: true });
 });

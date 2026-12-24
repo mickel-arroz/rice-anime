@@ -2,7 +2,7 @@ import { isSpecial } from "@rice-anime/shared";
 import { useEffect, useRef, useState } from "react";
 import type { EpisodioVisto } from "../../../shared/jkanime.ts";
 import { momentText } from "../dates.ts";
-import { episodioLabel, episodioRanges, lastDetection } from "../episodios.ts";
+import { episodioCell, episodioLabel, episodioRanges, lastDetection } from "../episodios.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./EpisodioPanel.module.css";
 import { Skeleton } from "./Skeleton.tsx";
@@ -30,15 +30,10 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   const index = Math.min(chosen ?? Number.POSITIVE_INFINITY, ranges.length - 1);
   const shown = ranges[index]?.episodios ?? [];
   const detected = lastDetection(episodios);
-  const cellClass = (number: number) =>
-    [
-      styles.cell,
-      isSpecial(number) && styles.special,
-      typeof start === "number" && number >= start && styles.included,
-      number === start && styles.start,
-    ]
-      .filter(Boolean)
-      .join(" ");
+  const cellClass = (number: number) => {
+    const { state, special } = episodioCell(number, start);
+    return [styles.cell, styles[state], special && styles.special].filter(Boolean).join(" ");
+  };
 
   return (
     <section className={styles.panel} aria-label="Episodios">
