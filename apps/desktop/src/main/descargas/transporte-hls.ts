@@ -1,12 +1,16 @@
 import { DiskError, type PartialFile } from "../file-guard.ts";
 import { FfmpegError, joinHls } from "./ffmpeg.ts";
 import { createHlsClient, type HlsOptions, serveList } from "./hls.ts";
+import { readMp4 } from "./mp4.ts";
 import { openRelevo } from "./relevo.ts";
-import { UnusableEnlaceError } from "./servidor-http.ts";
+import { TransientEnlaceError, UnusableEnlaceError } from "./servidor-http.ts";
 import type { Transport } from "./transporte.ts";
 
-/** Lo que puede durar de menos el archivo respecto a lo que anuncia su lista, que redondea. */
+/** Lo que puede durar de menos una pista respecto a lo que anuncia su lista, que redondea. */
 const durationTolerance = { ratio: 0.01, seconds: 2 };
+
+/** El hueco más largo que puede tener una pista. Un segmento dura más. */
+const maxGapSeconds = 3;
 
 /**
  * Lo que se insiste con un segmento habiendo internet. Rendirse es empezar de cero, y un Episodio puede
@@ -54,7 +58,7 @@ export const createHlsTransport =
       await Promise.all(served.map((list) => list.check()));
 
       file = await openFile(null);
-      const { sizeBytes, durationSeconds } = await joinHls(ffmpeg, {
+      const { sizeBytes } = await joinHls(ffmpeg, {
         inputs: served.map(({ url }) => url),
         fd: file.fd,
         signal: stopped,
@@ -64,13 +68,21 @@ export const createHlsTransport =
           if (!pause) onProgress(writtenBytes, null);
         },
       });
-      const announced = Math.max(...lists.map((list) => list.durationSeconds));
-      const missing = announced - durationSeconds;
-      if (
-        !served.every((list) => list.isComplete()) ||
-        !(missing <= announced * durationTolerance.ratio + durationTolerance.seconds)
-      ) {
-        throw new UnusableEnlaceError(`Dura ${durationSeconds} s de los ${announced} que anuncia`);
+      const { isWhole, tracks } = await readMp4(file.read, sizeBytes);
+      if (!isWhole || !served.every((list) => list.isComplete())) {
+        throw new TransientEnlaceError("El video unido no está entero");
+      }
+      // Cada pista con su lista: ffmpeg termina bien aunque a una le falte la mitad.
+      const [video, audio = video] = lists;
+      for (const { kind, seconds, longestSeconds } of tracks) {
+        const announced = (kind === "video" ? video : audio)?.durationSeconds ?? 0;
+        const tolerated = announced * durationTolerance.ratio + durationTolerance.seconds;
+        if (longestSeconds > maxGapSeconds) {
+          throw new TransientEnlaceError(`A la pista ${kind} le faltan ${longestSeconds} s`);
+        }
+        if (!(announced - seconds <= tolerated)) {
+          throw new TransientEnlaceError(`La pista ${kind} dura ${seconds} s de ${announced}`);
+        }
       }
       return { file, sizeBytes, extension: "mp4" };
     } catch (error) {

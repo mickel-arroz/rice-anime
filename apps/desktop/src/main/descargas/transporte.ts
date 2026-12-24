@@ -1,7 +1,9 @@
 import type { LeftPartial, PartialFile } from "../file-guard.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
+import { readMp4 } from "./mp4.ts";
 import type { Parcial } from "./parciales.ts";
 import {
+  announcedSize,
   type Connection,
   isTransientStatus,
   openConnection,
@@ -84,6 +86,11 @@ export const createFileTransport =
       }
       if (totalBytes !== null && sizeBytes < totalBytes) {
         throw new TransientEnlaceError(`Llegaron ${sizeBytes} de ${totalBytes} bytes`);
+      }
+      // Sin saber cuánto pesa, un corte parece el final.
+      if (totalBytes === null && extension === "mp4") {
+        const { isWhole } = await readMp4(file.read, sizeBytes);
+        if (!isWhole) throw new TransientEnlaceError("El video llegó cortado");
       }
       return { file, sizeBytes, extension };
     } catch (error) {
@@ -170,11 +177,6 @@ const validatorsOf = (headers: Headers) => ({
   etag: headers.get("etag"),
   lastModified: headers.get("last-modified"),
 });
-
-function announcedSize(headers: Headers) {
-  const length = headers.get("content-length");
-  return length && !headers.get("content-encoding") ? Number(length) : null;
-}
 
 /**
  * La extensión de un video, por sus primeros bytes, o `null` si no lo es. El tipo y el nombre que dice

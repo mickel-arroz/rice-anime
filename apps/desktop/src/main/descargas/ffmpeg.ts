@@ -73,10 +73,7 @@ export async function joinHls(ffmpeg: string, { inputs, fd, signal, onProgress }
   } finally {
     signal.removeEventListener("abort", kill);
   }
-  return {
-    sizeBytes: Number(progress.get("total_size")),
-    durationSeconds: Number(progress.get("out_time_us")) / 1e6,
-  };
+  return { sizeBytes: Number(progress.get("total_size")) };
 }
 
 /** Lo que mide el video. Falla si no se le entiende ninguno. */

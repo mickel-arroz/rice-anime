@@ -2,8 +2,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Resolution } from "../../shared/descargas.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { type MediaList, type Part, readMaster, readMedia } from "./lista-hls.ts";
+import { inspectBoxes } from "./mp4.ts";
 import type { Relevo } from "./relevo.ts";
 import {
+  announcedSize,
   openConnection,
   statusError,
   TransientEnlaceError,
@@ -20,6 +22,8 @@ export interface HlsOptions {
 
 /** Las veces que se vuelve a pedir un segmento. */
 const maxRetries = 3;
+/** Las veces que un segmento puede llegar dañado antes de creer que el Servidor lo tiene así. */
+const maxDamaged = 3;
 /** Lo que se espera, como mucho, entre una vez y otra. */
 const maxRetryMs = 30_000;
 /** Lo que se guarda en memoria de una respuesta: un segmento de 10 s no llega a 20 MB. */
@@ -80,18 +84,37 @@ export function createHlsClient(
         if (received > maxBytes) throw new UnusableEnlaceError("Un trozo es enorme");
         chunks.push(wanted);
       }
-      if (range && missing > 0) throw new TransientEnlaceError("Llegó un trozo incompleto");
+      const isCut = range ? missing > 0 : received < (announcedSize(response.headers) ?? 0);
+      if (isCut) throw new TransientEnlaceError("Llegó un trozo incompleto");
       return { bytes: Buffer.concat(chunks), url: response.url || url };
     } finally {
       connection.close();
     }
   }
 
+  /** Cómo pedir una parte. Si un segmento llega dañado falla, para que se pida otra vez. */
+  function requesterOf(part: Part) {
+    let damaged: Buffer | null = null;
+    let count = 0;
+    return async () => {
+      const { bytes } = await requestOnce(part, maxPartBytes);
+      if (part.kind !== "segment") return bytes;
+      const segment = inspectSegment(bytes);
+      if (segment.state === "whole") return segment.bytes;
+      // Si vuelve a llegar igual, es como lo tiene el Servidor.
+      const isFinal = damaged?.equals(bytes) || ++count === maxDamaged;
+      damaged = bytes;
+      if (!isFinal) throw new TransientEnlaceError("Un segmento llegó dañado");
+      if (segment.state === "odd") return segment.bytes;
+      throw new UnusableEnlaceError("Un segmento no es un video entero");
+    };
+  }
+
   /** Lo pide, y si falla insiste. Lo que el Servidor no tiene no va a aparecer. */
-  async function request(part: Pick<Part, "url" | "range">, maxBytes: number) {
+  async function request<T>(requestIt: () => Promise<T>) {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await requestOnce(part, maxBytes);
+        return await requestIt();
       } catch (error) {
         signal.throwIfAborted();
         if (error instanceof UnusableEnlaceError || attempt === maxRetries) throw error;
@@ -101,12 +124,15 @@ export function createHlsClient(
   }
 
   /** Lo mismo, con paciencia: el tiempo sin internet no es culpa del Servidor, y no cuenta. */
-  async function requestPatiently(part: Part, { limitMs, waitForInternet }: Patience) {
+  async function requestPatiently<T>(
+    requestIt: () => Promise<T>,
+    { limitMs, waitForInternet }: Patience,
+  ) {
     let onlineMs = 0;
     for (let attempt = 0, isFirst = true; ; attempt++, isFirst = false) {
       const startedAt = performance.now();
       try {
-        return await requestOnce(part, maxPartBytes);
+        return await requestIt();
       } catch (error) {
         signal.throwIfAborted();
         if (error instanceof UnusableEnlaceError) {
@@ -125,7 +151,9 @@ export function createHlsClient(
   }
 
   async function readList(url: string) {
-    const { bytes, url: finalUrl } = await request({ url, range: null }, maxListBytes);
+    const { bytes, url: finalUrl } = await request(() =>
+      requestOnce({ url, range: null }, maxListBytes),
+    );
     return { text: bytes.toString("utf8"), url: finalUrl };
   }
 
@@ -144,11 +172,9 @@ export function createHlsClient(
     },
 
     /** Una parte de una lista, ya comprobada. */
-    async readPart(part: Part, patience?: Patience) {
-      const { bytes } = await (patience
-        ? requestPatiently(part, patience)
-        : request(part, maxPartBytes));
-      return part.kind === "segment" ? undisguise(bytes) : bytes;
+    readPart(part: Part, patience?: Patience) {
+      const requestIt = requesterOf(part);
+      return patience ? requestPatiently(requestIt, patience) : request(requestIt);
     },
   };
 }
@@ -207,19 +233,35 @@ const tsSync = 0x47;
 const maxDisguise = 64 * 1024;
 
 /**
- * El segmento sin lo que lo disfraza: algunos Servidores lo entregan detrás de una imagen diminuta, y
- * ffmpeg no lo reconoce. Falla si no hay un video; por ejemplo, porque es una página de error.
+ * El segmento sin lo que lo disfraza, y si está bien: algunos Servidores lo entregan detrás de una imagen
+ * diminuta, y ffmpeg no lo reconoce. `odd` es uno raro que se puede unir, y `bad`, uno que no: está
+ * cortado, o no es un video; por ejemplo, porque es una página de error.
  */
-function undisguise(bytes: Buffer) {
-  if (bytes.length < tsPacket) throw new UnusableEnlaceError("Un segmento está vacío");
+function inspectSegment(bytes: Buffer): { state: "whole" | "odd" | "bad"; bytes: Buffer } {
+  if (bytes.length < 8) return { state: "bad", bytes };
+  if (/^(ftyp|styp|sidx|moof|moov|emsg|prft|mdat)$/.test(bytes.toString("latin1", 4, 8))) {
+    const boxes = inspectBoxes(bytes);
+    // Con uno cortado, ffmpeg pierde el resto de la pista.
+    return { state: boxes === "whole" ? "whole" : boxes === "extra" ? "odd" : "bad", bytes };
+  }
+  const isAudio =
+    bytes.toString("latin1", 0, 3) === "ID3" || (bytes.readUInt16BE(0) & 0xffe0) === 0xffe0;
+  if (isAudio) return { state: "whole", bytes };
   const isSync = (at: number) => at >= bytes.length || bytes[at] === tsSync;
   const isStart = (at: number) =>
     bytes[at] === tsSync && isSync(at + tsPacket) && isSync(at + 2 * tsPacket);
-  const isMp4 = /^(ftyp|styp|sidx|moof|moov|emsg|prft|mdat)$/.test(bytes.toString("latin1", 4, 8));
-  const isAudio =
-    bytes.toString("latin1", 0, 3) === "ID3" || (bytes.readUInt16BE(0) & 0xffe0) === 0xffe0;
-  if (isMp4 || isAudio) return bytes;
   const last = Math.min(maxDisguise, bytes.length - tsPacket);
-  for (let at = 0; at <= last; at++) if (isStart(at)) return bytes.subarray(at);
-  throw new UnusableEnlaceError("Un segmento no es un video");
+  for (let at = 0; at <= last; at++) {
+    if (isStart(at)) {
+      const packets = bytes.subarray(at);
+      return { state: hasWholePackets(packets) ? "whole" : "odd", bytes: packets };
+    }
+  }
+  return { state: "bad", bytes };
+}
+
+function hasWholePackets(bytes: Buffer) {
+  if (bytes.length % tsPacket !== 0) return false;
+  for (let at = 0; at < bytes.length; at += tsPacket) if (bytes[at] !== tsSync) return false;
+  return true;
 }

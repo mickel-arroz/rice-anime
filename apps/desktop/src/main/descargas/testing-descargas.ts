@@ -30,6 +30,10 @@ export const downloading = signedIn({ downloadsSince: "2026-12-24T20:00:00.000Z"
 export const video = (size = 5000) => {
   const bytes = Buffer.alloc(size, 1);
   bytes.write("\0\0\0\x18ftypisom", 0, "latin1");
+  // Un índice vacío, y el resto de datos.
+  bytes.write("\0\0\0\x08moov", 24, "latin1");
+  bytes.writeUInt32BE(size - 32, 32);
+  bytes.write("mdat", 36, "latin1");
   return bytes;
 };
 
