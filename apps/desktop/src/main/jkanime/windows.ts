@@ -38,6 +38,49 @@ export function createForeignWindow(
   return window;
 }
 
+interface ForeignWindowOptions {
+  open(): BrowserWindow;
+  signal: AbortSignal;
+  /** Con lo que falla si la ventana se pierde. */
+  lostError: Error;
+}
+
+/** Abre una ventana ajena mientras dura `use`, y la cierra cuando termina o se cancela. */
+export async function withForeignWindow<T>(
+  { open, signal, lostError }: ForeignWindowOptions,
+  use: (window: BrowserWindow, stopped: AbortSignal) => Promise<T>,
+): Promise<T> {
+  signal.throwIfAborted();
+  const window = open();
+  const lost = Promise.withResolvers<never>();
+  const onAbort = () => lost.reject(signal.reason);
+  const stop = new AbortController();
+  signal.addEventListener("abort", onAbort, { once: true });
+  window.on("closed", () => lost.reject(lostError));
+  try {
+    return await Promise.race([lost.promise, use(window, stop.signal)]);
+  } finally {
+    stop.abort();
+    signal.removeEventListener("abort", onAbort);
+    window.destroy();
+  }
+}
+
+/** Carga una página y la entrega sin esperar a sus anuncios. Falla si no carga o si tarda demasiado. */
+export async function loadPage(window: BrowserWindow, url: string): Promise<Page> {
+  const loaded = Promise.withResolvers<Page>();
+  const fail = (reason: string) => loaded.reject(new Error(`${url}: ${reason}`));
+  const timer = setTimeout(() => fail("no respondió a tiempo"), timeoutMs);
+  watchPages(window, { onPage: loaded.resolve, onFailed: () => fail("no cargó") });
+  // Los fallos ya llegan por `watchPages`.
+  window.loadURL(url).catch(() => {});
+  try {
+    return await loaded.promise;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Las ventanas de jkanime, que además no salen del sitio. */
 export function createJkanimeWindows(siteUrl: string, jkanimeSession: Session) {
   function createWindow(options: Electron.BrowserWindowConstructorOptions, onBlocked = () => {}) {
@@ -66,33 +109,17 @@ export function createJkanimeWindows(siteUrl: string, jkanimeSession: Session) {
       signal: AbortSignal,
       use: (page: OpenPage) => Promise<T>,
     ): Promise<T> {
-      const loaded = Promise.withResolvers<Page>();
-      const lost = Promise.withResolvers<never>();
-      const fail = (reason: string) => lost.reject(new Error(`${url}: ${reason}`));
-      const onAbort = () => fail("cancelada");
-      let isLoaded = false;
-      const window = createWindow({ show: false }, () => {
-        // Una vez cargada, es un anuncio que intenta llevarse la ventana: ya se impidió.
-        if (!isLoaded) fail("lleva a otro sitio");
-      });
-      const timeout = setTimeout(() => fail("no respondió a tiempo"), timeoutMs);
-      signal.addEventListener("abort", onAbort, { once: true });
-      window.on("closed", () => fail("se cerró la ventana"));
-      watchPages(window, { onPage: loaded.resolve, onFailed: () => fail("no cargó") });
-      // Los fallos ya llegan por `watchPages`.
-      window.loadURL(url).catch(() => {});
-      try {
-        const page = await Promise.race([lost.promise, loaded.promise]);
-        isLoaded = true;
-        clearTimeout(timeout);
+      // Una vez cargada ya no cuenta: es un anuncio que intenta llevarse la ventana, y se impidió.
+      const blocked = Promise.withResolvers<never>();
+      const onBlocked = () => blocked.reject(new Error(`${url}: lleva a otro sitio`));
+      const open = () => createWindow({ show: false }, onBlocked);
+      const lostError = new Error(`${url}: se cerró la ventana`);
+      return withForeignWindow({ open, signal, lostError }, async (window) => {
+        const page = await Promise.race([blocked.promise, loadPage(window, url)]);
         const post: OpenPage["post"] = (path, fields) =>
           postForm(window.webContents, new URL(path, siteUrl).href, fields);
-        return await Promise.race([lost.promise, use({ ...page, post })]);
-      } finally {
-        clearTimeout(timeout);
-        signal.removeEventListener("abort", onAbort);
-        window.destroy();
-      }
+        return use({ ...page, post });
+      });
     },
 
     openVerificationWindow(
@@ -140,7 +167,7 @@ export function onLoadFailed({ webContents }: BrowserWindow, onFailed: (code: nu
 }
 
 /** Avisa cada página que carga la ventana, en cuanto está su HTML. */
-export function watchPages(
+function watchPages(
   window: BrowserWindow,
   { onPage, onFailed }: { onPage(page: Page): void; onFailed(code: number): void },
 ) {

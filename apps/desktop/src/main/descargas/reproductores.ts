@@ -1,8 +1,14 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { BrowserWindow, Session, WebFrameMain } from "electron";
 import { enlaceTimeoutMs } from "../../shared/descargas.ts";
-import { isVerificationPage, type Page, playersPath, playerTab } from "../jkanime/reader.ts";
-import { createForeignWindow, onLoadFailed, runIsolated, watchPages } from "../jkanime/windows.ts";
+import { isVerificationPage, playersPath, playerTab } from "../jkanime/reader.ts";
+import {
+  createForeignWindow,
+  loadPage,
+  onLoadFailed,
+  runIsolated,
+  withForeignWindow,
+} from "../jkanime/windows.ts";
 import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
 import { enlaceKind, type FrameContent, headersOf, loadError, personCheck } from "./reproductor.ts";
 import type { Players, Watched } from "./resolvedor.ts";
@@ -19,8 +25,6 @@ const clickAfterMs = 8000;
 /** Entre un intento y otro con un reproductor de jkanime, y lo que se le espera: tardan 1 o 2 s. */
 const tabCheckMs = 2000;
 const tabTimeoutMs = 12_000;
-/** Lo que se espera a la página de un Episodio. */
-const pageTimeoutMs = 30_000;
 
 /** Lo que hay que saber de la red de una ventana. */
 interface NetworkListener {
@@ -63,28 +67,20 @@ export function createPlayers(siteUrl: string, session: Session): Players {
     listener.onEnlace({ url, kind, headers: request }, details);
   });
 
-  /** Abre una ventana mientras dura `use`. Falla si se cancela y, con `TransientEnlaceError`, si la ventana se pierde. */
-  async function withWindow<T>(
+  /** Abre una ventana mientras dura `use`. Perderla es un fallo pasajero. */
+  const withWindow = <T>(
     signal: AbortSignal,
     use: (window: BrowserWindow, stopped: AbortSignal) => Promise<T>,
-  ): Promise<T> {
-    signal.throwIfAborted();
-    const window = createPlayerWindow(session);
-    const { id } = window.webContents;
-    const lost = Promise.withResolvers<never>();
-    const onAbort = () => lost.reject(signal.reason);
-    const stop = new AbortController();
-    signal.addEventListener("abort", onAbort, { once: true });
-    window.on("closed", () => lost.reject(new TransientEnlaceError("Se cerró el reproductor")));
-    try {
-      return await Promise.race([lost.promise, use(window, stop.signal)]);
-    } finally {
-      stop.abort();
-      signal.removeEventListener("abort", onAbort);
-      listeners.delete(id);
-      window.destroy();
-    }
-  }
+  ) => {
+    const open = () => {
+      const window = createPlayerWindow(session);
+      const { id } = window.webContents;
+      window.on("closed", () => listeners.delete(id));
+      return window;
+    };
+    const lostError = new TransientEnlaceError("Se cerró el reproductor");
+    return withForeignWindow({ open, signal, lostError }, use);
+  };
 
   return {
     watch: (playerUrl, signal) =>
@@ -120,7 +116,7 @@ export function createPlayers(siteUrl: string, session: Session): Players {
       withWindow(signal, async (window, stopped) => {
         const { webContents } = window;
         const url = new URL(`/${slug}/${number}/`, siteUrl).href;
-        const page = await loadEpisodio(window, url);
+        const page = await loadPage(window, url).catch(() => null);
         if (page && isVerificationPage(page)) throw new VerificationNeededError(url);
         if (!page || isTransientStatus(page.status)) {
           throw new TransientEnlaceError("jkanime no responde");
@@ -181,20 +177,6 @@ export function createPlayers(siteUrl: string, session: Session): Players {
       },
     );
     return result.promise;
-  }
-}
-
-/** Carga la página de un Episodio, sin esperar a sus anuncios. `null` si no responde. */
-async function loadEpisodio(window: BrowserWindow, url: string): Promise<Page | null> {
-  const loaded = Promise.withResolvers<Page | null>();
-  const giveUp = () => loaded.resolve(null);
-  const timer = setTimeout(giveUp, pageTimeoutMs);
-  watchPages(window, { onPage: loaded.resolve, onFailed: giveUp });
-  window.loadURL(url).catch(() => {});
-  try {
-    return await loaded.promise;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
