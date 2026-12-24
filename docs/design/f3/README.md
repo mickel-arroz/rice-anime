@@ -4,7 +4,7 @@ Diseño aprobado por el dueño del proyecto el 2026-12-24, avisos incluidos, par
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic, sin instalar nada ni conexión. La barra amarilla cambia de escenario y no es parte del diseño. La Descarga avanza sola y los botones funcionan, con datos inventados.
 - **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-completa` muestran la pantalla entera, sin recortar.
-- **`implementado/`**: los mismos estados en la app, con el mismo número y datos de prueba; las que terminan en `-claro` son el tema claro. `00-entrada` es la pantalla de entrada de F1 con las casillas nuevas. Faltan la 38 (notificaciones del sistema) y la 39 (lámina), que no son pantallas de la app.
+- **`implementado/`**: los mismos estados en la app, con el mismo número y datos de prueba; las que terminan en `-claro` son el tema claro. `00-entrada` es la pantalla de entrada de F1 con las casillas nuevas. Faltan la 38 (notificaciones del sistema) y la 39 (lámina), que no son pantallas de la app. La 42 (sin internet) solo está aquí: se añadió al revisar F3.
 
 Es referencia visual: la app lo implementa en React con los componentes de F1 y F2, no se copia tal cual. Los tokens, los radios, el foco y las reglas de [`f1`](../f1/README.md) y [`f2`](../f2/README.md) siguen vigentes, salvo los colores de las casillas, que se redefinen aquí.
 
@@ -102,7 +102,7 @@ Cada aviso tiene un solo dueño:
 | Verificación pendiente | "jkanime pide una verificación. La Descarga espera a que la pases" | Pasar verificación | `13`, `41` |
 | Sin espacio | "No queda espacio en D:. Faltan 26 MB para este Episodio" | Comprobar de nuevo | `14`, `40` |
 | La Carpeta raíz no está | "No encontramos la Carpeta raíz. Si es un disco externo, conéctalo" | Cambiar carpeta | `15` |
-| Sin internet | "No hay conexión a internet. La cola sigue sola cuando vuelva" | Comprobar de nuevo | |
+| Sin internet | "No hay conexión a internet. La cola sigue sola cuando vuelva" | Comprobar de nuevo | `42` |
 | Sin conexión con la API | "Lo que ya está en cola sigue bajando. “Reintentar” y “Volver a descargar” vuelven cuando haya conexión con la API" | Desactivados | `16`, `35` |
 
 ### Descargas fallidas
