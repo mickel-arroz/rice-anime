@@ -15,7 +15,7 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
-import { uploadLimit, listedFrom, readAnimeUpload, saveAnime } from "./catalogo.ts";
+import { listedFrom, readAnimeUpload, saveAnime, uploadLimit } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { anime, revision, seguimiento } from "./db/schema.ts";
 import { readDispositivoId } from "./dispositivo.ts";

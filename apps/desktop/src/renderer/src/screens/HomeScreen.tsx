@@ -11,6 +11,7 @@ import { PageTitle } from "../components/PageTitle.tsx";
 import { SearchForm } from "../components/SearchForm.tsx";
 import { SearchResults } from "../components/SearchResults.tsx";
 import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
+import { UltimosAgregados } from "../components/UltimosAgregados.tsx";
 import { WatchingList, WatchingListLoading } from "../components/WatchingList.tsx";
 import { momentText } from "../dates.ts";
 import { useAnimeSearch, useJkanimeState } from "../jkanime.ts";
@@ -18,6 +19,7 @@ import { closedChangeFailures } from "../messages.ts";
 import { useRevision } from "../revision.ts";
 import { type Seguimientos, useSeguimientos } from "../seguimientos.ts";
 import { stripFor } from "../strip.ts";
+import { useUltimosAgregados } from "../ultimos-agregados.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./HomeScreen.module.css";
 
@@ -34,13 +36,17 @@ interface HomeScreenProps {
   offline: boolean;
 }
 
+/** Lo que hace falta de un Anime para abrir su detalle. */
+type AnimeAbierto = Pick<AnimeEncontrado, "slug" | "title">;
+
 /** La "Mesa única": todo lo de la app a la vista, en una sola pantalla. */
 export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [text, setText] = useState("");
   const { search, start, close } = useAnimeSearch();
   const jkanime = useJkanimeState();
-  const [opened, setOpened] = useState<AnimeEncontrado | null>(null);
+  const [opened, setOpened] = useState<AnimeAbierto | null>(null);
   const seguimientos = useSeguimientos();
+  const ultimosAgregados = useUltimosAgregados();
 
   return (
     <DeskLayout
@@ -53,6 +59,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       }
       account={<AccountMenu usuario={usuario} dispositivo={dispositivo} />}
       strip={<HomeStrip offline={offline} jkanime={jkanime} />}
+      aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
     >
       {seguimientos.failures
         // El del detalle abierto se dice en él.
@@ -109,7 +116,12 @@ function HomeStrip({ offline, jkanime }: { offline: boolean; jkanime: JkanimeSta
   // La de ahora mismo: con la del último aviso, a una Revisión recién hecha le faltaría de más.
   const now = new Date();
   const { notice, canVerify } = stripFor({ offline, jkanime, revision, now });
-  const last = revision?.lastCompletedAt;
+  const lastText = () => {
+    if (!revision) return null;
+    const { lastCompletedAt } = revision;
+    if (!lastCompletedAt) return "Sin Revisiones todavía";
+    return `Última Revisión: ${momentText(new Date(lastCompletedAt), now)}`;
+  };
   return (
     <StatusStrip
       notice={notice}
@@ -120,7 +132,7 @@ function HomeStrip({ offline, jkanime }: { offline: boolean; jkanime: JkanimeSta
           </StripButton>
         )
       }
-      aside={last && `Última Revisión: ${momentText(new Date(last), now)}`}
+      aside={lastText()}
     />
   );
 }
@@ -128,7 +140,7 @@ function HomeStrip({ offline, jkanime }: { offline: boolean; jkanime: JkanimeSta
 interface WatchingProps {
   seguimientos: Seguimientos;
   offline: boolean;
-  onOpen: (anime: AnimeEncontrado) => void;
+  onOpen: (anime: AnimeAbierto) => void;
 }
 
 function Watching({

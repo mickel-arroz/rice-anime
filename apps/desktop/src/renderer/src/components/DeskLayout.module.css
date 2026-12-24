@@ -23,14 +23,11 @@
 
 .columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  /* 320px con la ventana en su tamaño inicial. */
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 30vw, 320px);
   gap: 40px;
   padding: 32px 32px 96px;
   border-top: 1px solid var(--line);
-}
-
-.withAside {
-  grid-template-columns: minmax(0, 1fr) 320px;
 }
 
 .main {
@@ -38,4 +35,15 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+
+.aside {
+  min-width: 0;
+}
+
+/* Dos columnas dejarían a "Estoy viendo" sin sitio para sus casillas. */
+@media (max-width: 700px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

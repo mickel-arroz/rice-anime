@@ -10,7 +10,9 @@ interface EpisodioPanelProps {
   /** De menor a mayor número. */
   episodios: EpisodioVisto[];
   /** Todavía se comprueba si jkanime tiene más. */
-  isUpdating: boolean;
+  isUpdating?: boolean;
+  /** Son solo los que se conocen: la lista de jkanime nunca se ha leído completa. */
+  isPartial?: boolean;
   /** El Episodio de inicio; `null` si se está eligiendo y todavía no hay ninguno. */
   start?: number | null | undefined;
   /** Si está, se elige el Episodio de inicio pulsando su casilla. */
@@ -18,7 +20,8 @@ interface EpisodioPanelProps {
 }
 
 /** Los Episodios de un Anime: una casilla por cada uno, por tramos si son muchos. */
-export function EpisodioPanel({ episodios, isUpdating, start, onPick }: EpisodioPanelProps) {
+export function EpisodioPanel(props: EpisodioPanelProps) {
+  const { episodios, isUpdating = false, isPartial = false, start, onPick } = props;
   const now = useNow();
   /** `null`: el último tramo, aunque la lista crezca. */
   const [chosen, setChosen] = useState<number | null>(null);
@@ -40,8 +43,11 @@ export function EpisodioPanel({ episodios, isUpdating, start, onPick }: Episodio
     <section className={styles.panel} aria-label="Episodios">
       <div className={styles.head}>
         <p>
+          {isPartial && "Solo conocemos "}
           {countText(episodios.length)}
-          {detected && `, el último detectado ${momentText(detected, now).toLowerCase()}`}
+          {detected &&
+            !isPartial &&
+            `, el último detectado ${momentText(detected, now).toLowerCase()}`}
           {isUpdating && (
             <span role="status" className={styles.updating}>
               Buscando más en jkanime

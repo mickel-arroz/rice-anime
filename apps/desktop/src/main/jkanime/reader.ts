@@ -81,10 +81,7 @@ export function readUltimosAgregados(html: string): UltimoAgregado[] {
 }
 
 /** `null` si no es un Episodio de jkanime: el inicio también enlaza los de otro sitio. */
-function readUltimoAgregado(
-  $: CheerioAPI,
-  link: Parameters<CheerioAPI>[0],
-): UltimoAgregado | null {
+function readUltimoAgregado($: CheerioAPI, link: Parameters<CheerioAPI>[0]): UltimoAgregado | null {
   const url = jkanimeUrl($(link).attr("href"));
   const [, slug, number] = /^\/([\w-]+)\/(\d+(?:\.\d+)?)\/?$/.exec(url?.pathname ?? "") ?? [];
   const title = $(link).find(".card-title").text().trim();

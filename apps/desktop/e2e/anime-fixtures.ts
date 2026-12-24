@@ -1,5 +1,5 @@
 import { text } from "node:stream/consumers";
-import { expect, type Page } from "@playwright/test";
+import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { answerImages, fakeJkanime, results, search } from "./fake-jkanime.ts";
 import { test as base, home } from "./fixtures.ts";
 
@@ -63,9 +63,11 @@ async function open(
     return reopened;
   };
   /** Lo que ve de la Revisión, o hace con ella, otro Dispositivo del mismo Usuario. */
-  const otherDispositivo = async (method: string, path: string) => {
+  const otherDispositivo = async (method: string, path: string, data?: unknown) => {
     const headers = { authorization: `Bearer ${sessionToken}`, "x-dispositivo-id": otherId };
-    return (await fetch(new URL(path, realUrl), { method, headers })).json();
+    const init = { method, headers, ...(data !== undefined && { body: JSON.stringify(data) }) };
+    const answer = await (await fetch(new URL(path, realUrl), init)).text();
+    return answer && JSON.parse(answer);
   };
   return { site, api, app, window, jkanimeUrl, reopen, otherDispositivo };
 }
@@ -86,3 +88,14 @@ export const card = (window: Page) =>
   window.getByRole("button", { name: "One Piece", exact: true });
 export const panel = (window: Page) => window.getByRole("dialog", { name: "One Piece" });
 export const episodios = (window: Page) => panel(window).getByRole("listitem");
+
+/** Adelanta el reloj de la app hasta la siguiente comprobación. Devuelve cómo dejarlo en hora. */
+export async function skipToNextCheck(app: ElectronApplication) {
+  await app.evaluate(() => {
+    const now = Date.now;
+    Object.assign(globalThis, { restoreClock: () => Object.assign(Date, { now }) });
+    Date.now = () => now() + 16 * 60_000;
+  });
+  return () =>
+    app.evaluate(() => (globalThis as unknown as { restoreClock(): void }).restoreClock());
+}

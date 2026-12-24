@@ -71,18 +71,20 @@ export function createAnimeDetail(options: AnimeDetailOptions) {
 
       opened.saved = await getSaved(slug);
       if (signal.aborted) return;
-      if (opened.saved) show({ anime: opened.saved, reading: "pending" });
+      if (opened.saved) show({ anime: visto(opened.saved), reading: "pending" });
       const reading = await reader.read(slug, {
         known: opened.saved?.listed ?? null,
         signal,
-        // Con algo guardado a la vista, por dónde va la lectura no le dice nada al Usuario.
-        onProgress: (progress) => opened.saved || show({ progress, reading: "pending" }),
+        // Con una lista guardada a la vista, por dónde va la lectura no le dice nada al Usuario.
+        onProgress: (progress) =>
+          opened.saved?.listed ||
+          show({ anime: visto(opened.saved), progress, reading: "pending" }),
       });
       const { saved } = opened;
       if (reading.status === "cancelled") return;
-      if (reading.status !== "read") return show({ anime: saved, reading: reading.status });
+      if (reading.status !== "read") return show({ anime: visto(saved), reading: reading.status });
       const leido = reading.value;
-      if (!leido) return show({ anime: saved, reading: "missing" });
+      if (!leido) return show({ anime: visto(saved), reading: "missing" });
 
       const savedNumbers = new Set(saved?.episodios.map(({ number }) => number));
       const episodios = leido.episodios.filter(({ number }) => !savedNumbers.has(number));
@@ -92,16 +94,17 @@ export function createAnimeDetail(options: AnimeDetailOptions) {
       if (episodios.length === 0 || signal.aborted) return;
       // La fecha de detección la pone la API.
       const updated = await getSaved(slug);
-      if (updated) show({ anime: updated, reading: "read" });
+      if (updated) show({ anime: visto(updated), reading: "read" });
     },
     /** El Catálogo tiene Episodios nuevos de ese Anime, leídos aparte: si está a la vista, salen. */
     async refresh(slug: string) {
       const opened = view;
       if (opened?.slug !== slug) return;
       const updated = await getSaved(slug);
-      if (!updated) return;
+      // Si lo recién leído no se pudo guardar, el Catálogo sabe menos que lo que está a la vista.
+      if (!updated || (opened.reading === "read" && !updated.listed)) return;
       opened.saved = updated;
-      opened.show({ anime: updated, reading: opened.reading });
+      opened.show({ anime: visto(updated), reading: opened.reading });
     },
     /** Deja de leer. Lo que ya se leyó se termina de subir. */
     close,
@@ -127,6 +130,9 @@ interface DetailView {
   show(detail: Pick<AnimeDetail, "reading"> & Partial<AnimeDetail>): void;
 }
 
+const visto = (saved: Anime | null): AnimeVisto | null =>
+  saved && { ...saved, complete: saved.listed !== null };
+
 /** Lo guardado con lo recién leído, que son solo los Episodios que faltaban. */
 function merge(saved: Anime | null, { episodios, ...metadata }: AnimeUpload): AnimeVisto {
   const added = episodios.map((episodio) => ({
@@ -138,6 +144,7 @@ function merge(saved: Anime | null, { episodios, ...metadata }: AnimeUpload): An
     title: metadata.title,
     imageUrl: metadata.imageUrl ?? saved?.imageUrl ?? null,
     description: metadata.description ?? saved?.description ?? null,
+    complete: true,
     episodios: [...(saved?.episodios ?? []), ...added].sort((a, b) => a.number - b.number),
   };
 }

@@ -36,9 +36,14 @@ export interface AnimeProgress extends AnimeMetadata {
   total: number | null;
 }
 
-/** Un Anime con su lista de Episodios, guardada o recién leída. */
+/** Un Anime con sus Episodios, guardados o recién leídos. */
 export interface AnimeVisto extends AnimeMetadata {
   episodios: EpisodioVisto[];
+  /**
+   * Su lista se leyó en jkanime hasta el final, ahora o antes. Si no, solo se conocen Episodios
+   * sueltos, como los que trajeron los Últimos agregados: faltan otros, y no se sabe cuáles.
+   */
+  complete: boolean;
 }
 
 /** `detectedAt` es `null` hasta que la API lo guarda, que es quien pone la fecha. */
@@ -47,9 +52,9 @@ export type EpisodioVisto = Omit<Episodio, "detectedAt"> & { detectedAt: string 
 /** El detalle de un Anime, que se va completando. */
 export interface AnimeDetail {
   slug: string;
-  /** Primero lo guardado en el Catálogo y después lo leído. `null` si aún no hay una lista. */
+  /** Primero lo guardado en el Catálogo y después lo leído. `null` si aún no hay nada. */
   anime: AnimeVisto | null;
-  /** Lo que se sabe de un Anime sin guardar mientras se leen sus Episodios. */
+  /** Lo que se sabe de un Anime sin una lista completa mientras se leen sus Episodios. */
   progress: AnimeProgress | null;
   /** `missing`: jkanime no tiene ese Anime. Los demás fallos son los de `JkanimeReading`. */
   reading: "pending" | "read" | "missing" | "unresponsive" | "changed";

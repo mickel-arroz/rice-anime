@@ -10,8 +10,8 @@ interface DeskLayoutProps {
   /** Franja de estado, bajo la cabecera. */
   strip?: ReactNode;
   children: ReactNode;
-  /** Columna derecha. Sin ella, la principal ocupa todo el ancho. */
-  aside?: ReactNode;
+  /** Columna derecha. En una ventana muy estrecha, va debajo de la principal. */
+  aside: ReactNode;
   busy?: boolean;
 }
 
@@ -28,9 +28,9 @@ export function DeskLayout(props: DeskLayoutProps) {
         {account}
       </header>
       {strip}
-      <div className={`${styles.columns} ${aside ? styles.withAside : ""}`}>
+      <div className={styles.columns}>
         <main className={styles.main}>{children}</main>
-        {aside && <aside>{aside}</aside>}
+        <aside className={styles.aside}>{aside}</aside>
       </div>
     </div>
   );

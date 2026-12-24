@@ -67,6 +67,15 @@ Lo leído de jkanime se guarda en la API, una sola vez para todos los Usuarios (
 - Los Episodios se suben por partes, de menor a mayor. La fecha de primera detección la pone la API y no cambia.
 - Nada se borra del Catálogo: si jkanime quita un Episodio, sigue guardado. Ese Anime se lee completo una vez, y después otra vez solo lo que falta.
 
+### Últimos agregados
+
+La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee cada Revisión en la página de inicio, antes que los Animes seguidos, y reemplaza entera a la anterior.
+
+- Van en el orden de la página, pestaña por pestaña (Animes, Donghuas y Ovas), sin los Episodios que se repiten ni los de otros sitios.
+- jkanime siempre tiene alguno: si no se encuentra ninguno es que cambió su página, y la Revisión se cancela sin tocar la lista guardada.
+- Lo que el Catálogo no tenía se añade, pero lo que ya tenía no se toca. Del inicio solo se conoce un Episodio de cada Anime: ni su portada (la imagen es la del Episodio), ni su descripción, ni hasta dónde llega su lista.
+- De un Anime que solo se conoce así, el detalle dice "Solo conocemos 1 Episodio" si jkanime falla, y no deja seguirlo hasta leer su lista.
+
 ### Seguimientos
 
 - Son de cada Usuario, y la clave de la tabla permite uno solo por Usuario y Anime. Seguir otra vez un Anime ya seguido cambia su Episodio de inicio.
@@ -78,7 +87,7 @@ Lo leído de jkanime se guarda en la API, una sola vez para todos los Usuarios (
 
 Una sola cada 4 horas para todo el sistema. La API guarda la última y un candado de 30 minutos (`apps/api/src/revision.ts`), y la hace el primer Dispositivo que lo tome (`apps/desktop/src/main/revision.ts`).
 
-- La app pregunta al abrir y cada 15 minutos. Con el candado, lee los Animes seguidos uno por uno, con 4 segundos de pausa. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
+- La app pregunta al abrir y cada 15 minutos. Con el candado, lee los Últimos agregados y después los Animes seguidos, uno por uno, con 4 segundos de pausa. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
 - Cada parte que se sube renueva el candado: una Revisión larga no lo pierde, y si la computadora se apaga queda libre 30 minutos después de lo último que subió. Subir o terminar sin tenerlo responde 409, y la app se detiene.
 - Solo una Revisión completada mueve la fecha. Si jkanime falla, si nadie pasa la verificación en 10 minutos, o al cerrar la sesión o la app, se cancela y suelta el candado.
 - Lo que alcanzó a leer una Revisión cancelada no se vuelve a leer en las siguientes 4 horas, la retome quien la retome. Los Animes llegan en orden al azar, para que uno que falle siempre no deje sin leer a los demás.

@@ -16,7 +16,7 @@ type ReadOptions = Parameters<AnimeReader["read"]>[1];
 function setUp({ saved }: { saved?: number[] } = {}) {
   const world = {
     saved: new Map<number, string>(saved?.map((number) => [number, longAgo])),
-    metadata: saved ? metadata : null,
+    metadata: (saved ? metadata : null) as Omit<AnimeUpload, "episodios"> | null,
     listed: saved ? { count: saved.length, last: saved.at(-1) ?? null } : null,
     offline: false,
     uploads: [] as AnimeUpload[],
@@ -322,5 +322,65 @@ test("si los guarda mientras el detalle se está leyendo, no se pierden aunque l
   await opened;
 
   expect(world.details.at(-1)?.reading).toBe("unresponsive");
+  expect(listOf(world.details.at(-1) as AnimeDetail)).toHaveLength(3);
+});
+
+/** Un Anime que solo se conoce por los Últimos agregados: un Episodio, y nadie leyó su lista. */
+function setUpFromUltimos() {
+  const test = setUp({ saved: [12] });
+  test.world.listed = null;
+  test.world.metadata = { title: "Karin", imageUrl: null, description: null };
+  return test;
+}
+
+test("de un Anime conocido por los Últimos agregados dice que su lista no está completa", async () => {
+  const { world, detail } = setUpFromUltimos();
+  const progress = { ...metadata, read: 16, total: 40 };
+  world.read = async ({ onProgress }) => {
+    onProgress?.(progress);
+    return { status: "unresponsive" };
+  };
+
+  await detail.open("karin");
+
+  // Se lee desde el principio, y se cuenta por dónde va como si no hubiera nada.
+  expect(world.reads).toMatchObject([{ known: null }]);
+  expect(world.details).toMatchObject([
+    { reading: "pending", progress: null, anime: { complete: false } },
+    { reading: "pending", progress, anime: { complete: false } },
+    { reading: "unresponsive", progress: null, anime: { complete: false } },
+  ]);
+  expect(listOf(world.details.at(-1) as AnimeDetail)).toEqual([[12, false, longAgo]]);
+});
+
+test("al leer su lista ya está completa, y el Episodio que se conocía conserva su fecha", async () => {
+  const { world, detail } = setUpFromUltimos();
+  world.read = async () => ({
+    status: "read",
+    value: { ...metadata, episodios: episodios(11, 12), listed: { count: 2, last: 12 } },
+  });
+
+  await detail.open("karin");
+
+  expect(world.uploads.map((upload) => upload.episodios)).toEqual([episodios(11)]);
+  expect(world.details.at(-1)).toMatchObject({ reading: "read", anime: { complete: true } });
+  expect(listOf(world.details.at(-1) as AnimeDetail)).toEqual([
+    [11, false, now],
+    [12, false, longAgo],
+  ]);
+});
+
+test("lo guardado en otra parte no reemplaza una lista ya leída por otra incompleta", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { world, detail } = setUp();
+  world.offline = true;
+  await detail.open("karin");
+  world.offline = false;
+  world.metadata = metadata;
+  saveElsewhere(world, 12);
+
+  await detail.refresh("karin");
+
+  expect(world.details.at(-1)).toMatchObject({ reading: "read", anime: { complete: true } });
   expect(listOf(world.details.at(-1) as AnimeDetail)).toHaveLength(3);
 });

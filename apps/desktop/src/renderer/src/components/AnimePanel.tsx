@@ -35,21 +35,23 @@ export function AnimePanel(props: AnimePanelProps) {
   const seguimiento = seguimientos.find(slug);
   /** Lo elegido mientras se pregunta el Episodio de inicio; `null` si no se está preguntando. */
   const [choice, setChoice] = useState<StartChoice | null>(null);
-  const isComplete = reading === "read" || reading === "missing";
+  /** De una lista incompleta no se sabe ni el último Episodio ni los demás: aún no se elige. */
+  const canFollow = anime?.complete === true;
+  const isUpToDate = reading === "read" || reading === "missing";
   const plan =
-    anime && !seguimiento && choice !== null
-      ? planStart(anime.episodios, isComplete, choice)
+    canFollow && !seguimiento && choice !== null
+      ? planStart(anime.episodios, isUpToDate, choice)
       : null;
 
   const followMode = (): FollowMode => {
     if (!seguimientos.seguimientos) return { status: "unknown", failed: seguimientos.failed };
     if (seguimiento) return { status: "following" };
     if (plan) return { status: "choosing", plan };
-    return { status: "not-following", canFollow: anime !== null };
+    return { status: "not-following", canFollow };
   };
 
   const content = () => {
-    if (anime) {
+    if (anime?.complete) {
       return (
         <>
           <Header {...anime} />
@@ -68,9 +70,18 @@ export function AnimePanel(props: AnimePanelProps) {
         </>
       );
     }
-    if (problem === "missing") return <Notice>jkanime ya no tiene este Anime.</Notice>;
     if (problem !== "pending" && problem !== "read") {
-      return <JkanimeNotice problem={problem} onRetry={retry} />;
+      return (
+        <>
+          {anime && <Header {...anime} />}
+          {problem === "missing" ? (
+            <Notice>jkanime ya no tiene este Anime.</Notice>
+          ) : (
+            <JkanimeNotice problem={problem} onRetry={retry} />
+          )}
+          {anime && <EpisodioPanel episodios={anime.episodios} isPartial />}
+        </>
+      );
     }
     if (!progress) return <LoadingAnime />;
     return (
@@ -111,7 +122,7 @@ export function AnimePanel(props: AnimePanelProps) {
   );
 }
 
-function Header({ title, imageUrl, description }: Omit<AnimeVisto, "episodios">) {
+function Header({ title, imageUrl, description }: Omit<AnimeVisto, "episodios" | "complete">) {
   return (
     <div className={styles.head}>
       <span className={styles.cover}>

@@ -113,7 +113,10 @@ test.each([
   ["una página vacía", ""],
   ["la lista vacía", fixture("inicio.html").replace(/<div class="card ml-2.*?<\/a>/gs, "")],
   ["los títulos en otro sitio", fixture("inicio.html").replaceAll("card-title", "otro")],
-  ["solo Episodios de otro sitio", fixture("inicio.html").replaceAll("//jkanime.net", "//x.example")],
+  [
+    "solo Episodios de otro sitio",
+    fixture("inicio.html").replaceAll("//jkanime.net", "//x.example"),
+  ],
 ])("no confunde con unos Últimos agregados vacíos %s", (_case, html) => {
   expect(() => readUltimosAgregados(html)).toThrow(PageChangedError);
 });

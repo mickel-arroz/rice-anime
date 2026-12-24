@@ -15,6 +15,9 @@ export function fakeJkanime() {
     searches: [] as string[],
     result: { status: 200, html: fixture("busqueda.html") },
     anime: { status: 200, html: fixture("anime-largo.html") },
+    /** Las veces que se pidió la página de inicio, con los Últimos agregados. */
+    homeVisits: 0,
+    home: { status: 200, html: fixture("inicio.html") },
     /** Retiene la página del Anime hasta que se cumpla. */
     heldAnime: Promise.resolve(),
     episodios: episodiosUpTo(12),
@@ -54,9 +57,9 @@ export function fakeJkanime() {
         response.end(episodioPageJson(site.episodios, Number(episodioPage)));
         return;
       }
-      const home = { status: 200, html: fixture("inicio.html") };
+      if (url === "/") site.homeVisits++;
       if (isAnime) await site.heldAnime;
-      const page = isSearch ? site.result : isAnime ? site.anime : home;
+      const page = isSearch ? site.result : isAnime ? site.anime : site.home;
       response.statusCode = page.status;
       response.end(page.html);
     }) satisfies RequestListener,
