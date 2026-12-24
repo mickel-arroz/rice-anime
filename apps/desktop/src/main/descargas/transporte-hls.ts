@@ -3,7 +3,7 @@ import { FfmpegError, joinHls } from "./ffmpeg.ts";
 import { createHlsClient, type HlsOptions, serveList } from "./hls.ts";
 import { readMp4 } from "./mp4.ts";
 import { openRelevo } from "./relevo.ts";
-import { TransientEnlaceError, UnusableEnlaceError } from "./servidor-http.ts";
+import { DefectiveVideoError, TransientEnlaceError, UnusableEnlaceError } from "./servidor-http.ts";
 import type { Transport } from "./transporte.ts";
 
 /** Lo que puede durar de menos una pista respecto a lo que anuncia su lista, que redondea. */
@@ -78,10 +78,10 @@ export const createHlsTransport =
         const announced = (kind === "video" ? video : audio)?.durationSeconds ?? 0;
         const tolerated = announced * durationTolerance.ratio + durationTolerance.seconds;
         if (longestSeconds > maxGapSeconds) {
-          throw new TransientEnlaceError(`A la pista ${kind} le faltan ${longestSeconds} s`);
+          throw new DefectiveVideoError(`A la pista ${kind} le faltan ${longestSeconds} s`);
         }
         if (!(announced - seconds <= tolerated)) {
-          throw new TransientEnlaceError(`La pista ${kind} dura ${seconds} s de ${announced}`);
+          throw new DefectiveVideoError(`La pista ${kind} dura ${seconds} s de ${announced}`);
         }
       }
       return { file, sizeBytes, extension: "mp4" };

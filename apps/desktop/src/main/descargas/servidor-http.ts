@@ -31,6 +31,11 @@ export class TransientEnlaceError extends Error {
   }
 }
 
+/** Se bajó entero y a una pista le falta un trozo. Pudo ser esta PC, o que el Servidor lo tenga así. */
+export class DefectiveVideoError extends TransientEnlaceError {
+  override name = "DefectiveVideoError";
+}
+
 /** Lo que pesa lo que llega, o `null` si no se sabe. */
 export function announcedSize(headers: Headers) {
   const length = headers.get("content-length");
