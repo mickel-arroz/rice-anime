@@ -17,7 +17,16 @@ interface UltimosAgregadosProps extends UltimosAgregadosState {
 export function UltimosAgregados(props: UltimosAgregadosProps) {
   const { ultimos, failed, offline, onRetry, onOpen } = props;
   if (!ultimos) {
-    if (!failed && !offline) return <UltimosAgregadosLoading />;
+    if (!failed && !offline) {
+      return (
+        <div aria-busy="true">
+          <p role="status" className="visually-hidden">
+            Cargando los Últimos agregados
+          </p>
+          <UltimosAgregadosLoading />
+        </div>
+      );
+    }
     return (
       <div className={styles.column}>
         <Heading />
@@ -59,14 +68,11 @@ const Heading = () => <h2>Últimos agregados</h2>;
 
 const skeletons = Array.from({ length: 5 }, (_, index) => index);
 
-/** El hueco de la lista mientras carga. */
+/** El hueco de la lista mientras carga. Quien lo pinta anuncia la carga. */
 export function UltimosAgregadosLoading() {
   return (
-    <div className={styles.column} aria-busy="true">
+    <div className={styles.column}>
       <Heading />
-      <p role="status" className="visually-hidden">
-        Cargando los Últimos agregados
-      </p>
       <ol aria-hidden="true">
         {skeletons.map((index) => (
           <li key={index} className={styles.item}>
