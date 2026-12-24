@@ -1,11 +1,12 @@
 .lead {
+  margin-bottom: 12px;
   color: var(--ink-secondary);
   font-size: 13px;
   line-height: 1.6;
 }
 
 .list {
-  margin: 12px 0 0;
+  margin: 0;
   padding: 0;
   border-bottom: 1px solid var(--line);
   list-style: none;
