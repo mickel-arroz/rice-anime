@@ -42,7 +42,14 @@ afterEach(() => {
 const signedIn = ({ id = "ana", offline = false } = {}): SessionState => ({
   status: "signed-in",
   usuario: { id, name: id, email: `${id}@example.com`, photoUrl: null },
-  dispositivo: { id: "d", name: "PC", os: "Linux", linkedAt: at(0), lastSeenAt: at(0) },
+  dispositivo: {
+    id: "d",
+    name: "PC",
+    os: "Linux",
+    linkedAt: at(0),
+    lastSeenAt: at(0),
+    downloadsSince: null,
+  },
   offline,
 });
 const signedOut: SessionState = {

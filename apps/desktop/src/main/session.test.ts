@@ -11,7 +11,11 @@ const thisDispositivo = {
   name: "PC-DE-ANA",
   os: "Windows 11",
 };
-const dates = { linkedAt: "2026-01-01T00:00:00.000Z", lastSeenAt: "2026-01-02T00:00:00.000Z" };
+const dates = {
+  linkedAt: "2026-01-01T00:00:00.000Z",
+  lastSeenAt: "2026-01-02T00:00:00.000Z",
+  downloadsSince: null,
+};
 const signedIn = {
   status: "signed-in",
   usuario: ana,

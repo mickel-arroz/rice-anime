@@ -17,7 +17,14 @@ const entry = (slug: string, startEpisodio = 1): Seguimiento => ({
 const signedIn = (id = "ana", offline = false): SessionState => ({
   status: "signed-in",
   usuario: { id, name: id, email: `${id}@example.com`, photoUrl: null } satisfies Usuario,
-  dispositivo: { id: "d", name: "PC", os: "Linux", linkedAt: now, lastSeenAt: now },
+  dispositivo: {
+    id: "d",
+    name: "PC",
+    os: "Linux",
+    linkedAt: now,
+    lastSeenAt: now,
+    downloadsSince: null,
+  },
   offline,
 });
 

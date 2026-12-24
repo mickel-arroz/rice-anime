@@ -109,6 +109,8 @@ export const dispositivo = sqliteTable(
     os: text("os").notNull(),
     linkedAt: integer("linked_at", { mode: "timestamp_ms" }).notNull(),
     lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull(),
+    /** Cuándo se activó "Esta PC descarga episodios"; `null` si no descarga. */
+    downloadsSince: integer("downloads_since", { mode: "timestamp_ms" }),
   },
   (table) => [primaryKey({ columns: [table.userId, table.id] })],
 );

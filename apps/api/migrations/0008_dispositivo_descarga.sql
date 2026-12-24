@@ -1,0 +1,1 @@
+ALTER TABLE `dispositivo` ADD `downloads_since` integer;

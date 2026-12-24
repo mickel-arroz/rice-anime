@@ -27,6 +27,7 @@ const api: RequestListener = (request, response) => {
             os: "Windows 11",
             linkedAt: now,
             lastSeenAt: now,
+            downloadsSince: null,
           }
         : { id: "u1", name: "Ana Pérez", email: "ana@example.com", photoUrl: null },
     ),

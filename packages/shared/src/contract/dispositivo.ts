@@ -2,6 +2,8 @@ import { z } from "zod";
 
 /** `PUT`: registra el Dispositivo que hace la petición, o actualiza sus datos si ya existe. */
 export const currentDispositivoPath = "/dispositivo";
+/** `PUT`: activa o desactiva "Esta PC descarga episodios" en el Dispositivo que hace la petición. */
+export const currentDownloadsPath = `${currentDispositivoPath}/descarga`;
 
 /**
  * Cabecera con el id de la instalación. Va en toda petición autenticada: la API actualiza con ella
@@ -19,11 +21,16 @@ export const dispositivoRegistration = z.object({
 });
 export type DispositivoRegistration = z.infer<typeof dispositivoRegistration>;
 
+export const downloadsRequest = z.object({ enabled: z.boolean() });
+export type DownloadsRequest = z.infer<typeof downloadsRequest>;
+
 export const dispositivo = z.object({
   id: dispositivoId,
   name: z.string(),
   os: z.string(),
   linkedAt: z.iso.datetime(),
   lastSeenAt: z.iso.datetime(),
+  /** Desde cuándo es un Dispositivo descargador, o `null` si no descarga. */
+  downloadsSince: z.iso.datetime().nullable(),
 });
 export type Dispositivo = z.infer<typeof dispositivo>;

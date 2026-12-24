@@ -10,7 +10,14 @@ const now = "2026-12-23T10:00:00.000Z";
 const signedIn = ({ id = "ana", offline = false } = {}): SessionState => ({
   status: "signed-in",
   usuario: { id, name: id, email: `${id}@example.com`, photoUrl: null },
-  dispositivo: { id: "d", name: "PC", os: "Linux", linkedAt: now, lastSeenAt: now },
+  dispositivo: {
+    id: "d",
+    name: "PC",
+    os: "Linux",
+    linkedAt: now,
+    lastSeenAt: now,
+    downloadsSince: null,
+  },
   offline,
 });
 const signedOut: SessionState = {
