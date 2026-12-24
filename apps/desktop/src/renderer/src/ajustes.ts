@@ -1,6 +1,7 @@
 import type { Dispositivo } from "@rice-anime/shared";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CarpetaChoice } from "../../shared/ajustes.ts";
+import type { AutostartChange } from "../../shared/autostart.ts";
 import type { BandejaState } from "../../shared/bandeja.ts";
 import { choiceRejection } from "./messages.ts";
 import { useMainState } from "./useMainState.ts";
@@ -23,6 +24,42 @@ export function useBandeja() {
       setBandeja((known) => known && { ...known, isNoticePending: false });
     },
   };
+}
+
+/** "Iniciar con el sistema", como está en el sistema: el Usuario también puede cambiarlo ahí. */
+export function useAutostart() {
+  /** `null` mientras se pregunta. */
+  const [isEnabled, setEnabled] = useState<boolean | null>(null);
+  const [isSaving, setSaving] = useState(false);
+  /** El último cambio que no se hizo, y por qué. */
+  const [failed, setFailed] = useState<{
+    enabled: boolean;
+    problem: Exclude<AutostartChange, "saved">;
+  } | null>(null);
+
+  const read = useCallback(async () => setEnabled(await window.riceAnime.getAutostart()), []);
+
+  useEffect(() => {
+    read();
+    // Puede volver de los ajustes del sistema.
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, [read]);
+
+  return {
+    isEnabled,
+    isSaving,
+    /** Deja de contar si al final el sistema quedó como se pidió. */
+    problem: failed && failed.enabled !== isEnabled ? failed.problem : null,
+    async toggle() {
+      const enabled = !isEnabled;
+      setSaving(true);
+      const change = await window.riceAnime.setAutostart(enabled).catch(() => "failed" as const);
+      await read();
+      setFailed(change === "saved" ? null : { enabled, problem: change });
+      setSaving(false);
+    },
+  } as const;
 }
 
 /** Los ajustes de esta PC, sus cambios en curso y cómo terminó el último. */

@@ -65,9 +65,12 @@ async function open(
   await search(window, "one piece");
   await expect(results(window)).toHaveCount(22);
   /** Cierra la app y la vuelve a abrir, con la sesión que ya tenía. */
-  const reopen = async () => {
+  const reopenApp = async ({ isHiddenStart = false } = {}) => {
     await app.close();
-    const reopened = await (await openApp(apiUrl, { jkanimeUrl, onlineUrl })).firstWindow();
+    return openApp(apiUrl, { jkanimeUrl, onlineUrl, isHiddenStart });
+  };
+  const reopen = async () => {
+    const reopened = await (await reopenApp()).firstWindow();
     await answerImages(reopened);
     return reopened;
   };
@@ -78,7 +81,10 @@ async function open(
     const answer = await (await fetch(new URL(path, realUrl), init)).text();
     return answer && JSON.parse(answer);
   };
-  return { site, internet, api, app, window, jkanimeUrl, reopen, otherDispositivo };
+  return {
+    ...{ site, internet, api, app, window, jkanimeUrl },
+    ...{ reopen, reopenApp, otherDispositivo },
+  };
 }
 
 export type Opened = Awaited<ReturnType<typeof open>>;

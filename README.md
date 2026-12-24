@@ -49,6 +49,18 @@ La app vive en la bandeja del sistema: cerrar la ventana la oculta, y la Revisi�
 - En Linux no todos los escritorios muestran iconos de bandeja. La app se lo pregunta por D-Bus (`tray-support.ts`), con `gdbus` o `dbus-send`, al abrir y cada vez que se cierra la ventana. Si no los hay, o no se puede saber, la ventana se minimiza y Ajustes lo explica.
 - En los tests el icono nunca sale en la bandeja real (`e2e/tray.cjs`), y `RICE_ANIME_TRAY` decide si la hay. Una app instalada la ignora.
 
+### Iniciar con el sistema
+
+El interruptor de Ajustes hace que la app arranque al iniciar sesión en la computadora, sin mostrar la ventana. Viene apagado, y la app no guarda el valor: se lo pregunta al sistema (`apps/desktop/src/main/autostart.ts`) al abrir Ajustes y al volver a la ventana, porque también se puede desactivar desde el Administrador de tareas o los ajustes del escritorio.
+
+- **Windows:** `app.setLoginItemSettings`, que escribe en `HKCU\...\Run`, con el argumento `--hidden`.
+- **macOS:** el mismo ajuste, que ahí no admite argumentos; la app sabe que la arrancó el sistema por `wasOpenedAtLogin`. Si macOS pide permiso, Ajustes lo dice. Solo funciona instalada, y Electron pide que esté firmada y notarizada: sin instalar, macOS arrancaría Electron sin la app, así que no se registra.
+- **Linux:** crea `rice-anime.desktop` en `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart`), y al apagarlo lo borra. **Es la única excepción a que la app solo escribe en la Carpeta raíz y en su propia carpeta de datos.** La hace este módulo, y no FileGuard, que solo gobierna las Descargas. No toca ningún otro archivo de esa carpeta.
+
+Arrancada así, solo sale el icono de la bandeja. En Linux el escritorio puede tardar en tenerla lista: se le pregunta cada segundo, unas 30 veces, y si no aparece la ventana queda minimizada. Volver a abrir la app a mano siempre muestra la ventana.
+
+Sin instalar, se anota aparte (`rice-anime-dev`) y arranca lo último que se compiló con `pnpm build:desktop`, sin las variables de tu terminal. Los tests nunca tocan el inicio real: usan un doble (`e2e/login-items.cjs`) y, en Linux, una carpeta temporal.
+
 ### Iniciar sesión con Google
 
 El login se abre en el navegador del sistema y vuelve a la app por un enlace `rice-anime://`. Para probarlo con Google de verdad, sigue la [parte A de la guía](docs/guias/configurar-f1.md#parte-a-probar-el-inicio-de-sesión-en-tu-pc). Sin esas credenciales la API lo avisa al arrancar, y la app dice que faltan.

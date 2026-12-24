@@ -1,5 +1,6 @@
 import type { Dispositivo, LoginLinkError, SolicitudKind, Usuario } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
+import type { AutostartChange } from "./autostart.ts";
 import type { BandejaState } from "./bandeja.ts";
 import type { DescargaEnCurso, DescargasState } from "./descargas.ts";
 import type { DispositivosState } from "./dispositivos.ts";
@@ -128,6 +129,10 @@ export interface DesktopRequests {
   getBandeja(): Promise<BandejaState>;
   /** El Usuario ya leyó que no los muestra: no se le dice más. */
   dismissBandejaNotice(): Promise<void>;
+  /** Si la app arranca al iniciar sesión en la computadora, preguntado ahora al sistema. */
+  getAutostart(): Promise<boolean>;
+  /** Activa o desactiva "Iniciar con el sistema". */
+  setAutostart(enabled: boolean): Promise<AutostartChange>;
 }
 
 /** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */

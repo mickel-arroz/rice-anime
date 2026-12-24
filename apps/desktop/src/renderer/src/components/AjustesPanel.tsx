@@ -1,10 +1,16 @@
 import type { Dispositivo } from "@rice-anime/shared";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { CarpetaChoice, CarpetaRaiz } from "../../../shared/ajustes.ts";
 import { externalDiskHint, systemName } from "../../../shared/avisos-descargas.ts";
-import { useAjustes, useBandeja } from "../ajustes.ts";
+import { bandejaName } from "../../../shared/bandeja.ts";
+import { useAjustes, useAutostart, useBandeja } from "../ajustes.ts";
 import { sinceText } from "../dates.ts";
-import { carpetaRejection, choiceRejection, downloadsFailures } from "../messages.ts";
+import {
+  autostartFailure,
+  carpetaRejection,
+  choiceRejection,
+  downloadsFailures,
+} from "../messages.ts";
 import { sizeText } from "../sizes.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./AjustesPanel.module.css";
@@ -13,6 +19,7 @@ import { Card } from "./Card.tsx";
 import { Notice } from "./Notice.tsx";
 import { SidePanel } from "./SidePanel.tsx";
 import { Skeleton } from "./Skeleton.tsx";
+import { Switch } from "./Switch.tsx";
 
 interface AjustesPanelProps {
   dispositivo: Dispositivo;
@@ -21,18 +28,15 @@ interface AjustesPanelProps {
   onClose: () => void;
 }
 
-/** Ajustes: si esta PC descarga, y en qué carpeta. */
+/** Ajustes: si esta PC descarga, si la app arranca sola y en qué carpeta descarga. */
 export function AjustesPanel({ dispositivo, offline, onClose }: AjustesPanelProps) {
   const { carpeta, failure, choice, isSaving, choose, toggle, isDownloading } =
     useAjustes(dispositivo);
   const { bandeja, dismissNotice } = useBandeja();
+  const autostart = useAutostart();
+  const system = systemName(dispositivo.os);
   const now = useNow();
   const switchButton = useRef<HTMLButtonElement>(null);
-
-  // Mientras se guarda, el interruptor se desactiva y suelta el foco.
-  useEffect(() => {
-    if (!isSaving && document.activeElement === document.body) switchButton.current?.focus();
-  }, [isSaving]);
 
   const downloadsText = () => {
     if (offline) return "Sin conexión con la API no se puede cambiar.";
@@ -60,6 +64,11 @@ export function AjustesPanel({ dispositivo, offline, onClose }: AjustesPanelProp
           {downloadsFailures[failure]}
         </Notice>
       )}
+      {autostart.problem && (
+        <Notice failure title="No pudimos cambiar el inicio con el sistema">
+          {autostartFailure(autostart.problem, system)}
+        </Notice>
+      )}
       {bandeja?.isNoticePending && (
         <Notice
           title="Tu escritorio no muestra iconos de bandeja"
@@ -83,33 +92,52 @@ export function AjustesPanel({ dispositivo, offline, onClose }: AjustesPanelProp
       <Card aria-labelledby="esta-pc-descarga">
         <div className={styles.row}>
           <h3 id="esta-pc-descarga">Esta PC descarga episodios</h3>
-          <button
+          <Switch
             ref={switchButton}
-            type="button"
-            role="switch"
-            className={styles.switch}
-            aria-checked={isDownloading}
-            aria-labelledby="esta-pc-descarga"
-            disabled={offline || isSaving}
-            onClick={toggle}
-          >
-            {isSaving ? "Guardando" : isDownloading ? "Activado" : "Desactivado"}
-            <span className={styles.cells} aria-hidden="true" />
-          </button>
+            labelledBy="esta-pc-descarga"
+            isOn={isDownloading}
+            isSaving={isSaving}
+            disabled={offline}
+            onToggle={toggle}
+          />
         </div>
         <p className={styles.text}>{downloadsText()}</p>
+      </Card>
+      <Card aria-labelledby="iniciar-con-el-sistema">
+        <div className={styles.row}>
+          <h3 id="iniciar-con-el-sistema">Iniciar con el sistema</h3>
+          {autostart.isEnabled === null ? (
+            <Skeleton width={150} height={30} />
+          ) : (
+            <Switch
+              labelledBy="iniciar-con-el-sistema"
+              isOn={autostart.isEnabled}
+              isSaving={autostart.isSaving}
+              onToggle={autostart.toggle}
+            />
+          )}
+        </div>
+        {bandeja === null ? (
+          <Skeleton height={18} />
+        ) : (
+          <p className={styles.text}>
+            {bandeja.isSupported
+              ? `rice-anime arranca sola al encender la computadora, sin abrir la ventana. La encuentras en ${bandejaName(system)}.`
+              : "rice-anime arranca con la ventana minimizada al encender la computadora."}
+          </p>
+        )}
       </Card>
       <Card aria-labelledby="carpeta-raiz">
         <div className={styles.row}>
           <div>
             <h3 id="carpeta-raiz">Carpeta raíz</h3>
-            <CarpetaText carpeta={carpeta} system={systemName(dispositivo.os)} />
+            <CarpetaText carpeta={carpeta} system={system} />
           </div>
           <Button variant="secondary" onClick={choose}>
             {carpeta ? "Cambiar carpeta" : "Elegir carpeta"}
           </Button>
         </div>
-        <ChoiceNotice choice={choice} current={carpeta} system={systemName(dispositivo.os)} />
+        <ChoiceNotice choice={choice} current={carpeta} system={system} />
         <p className={styles.text}>
           La app crea una carpeta por Anime y nombra cada archivo con su número. Solo escribe aquí
           dentro y nunca borra nada.

@@ -1,4 +1,5 @@
 import type { CarpetaChoice, CarpetaProblem } from "../../shared/ajustes.ts";
+import type { AutostartChange } from "../../shared/autostart.ts";
 import type { LoginError } from "../../shared/ipc.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
 
@@ -94,6 +95,12 @@ export const downloadsFailures = {
   on: "La API no respondió y esta PC sigue sin descargar. Inténtalo de nuevo.",
   off: "La API no respondió y esta PC sigue descargando. Inténtalo de nuevo.",
 };
+
+/** Por qué no cambió "Iniciar con el sistema". */
+export const autostartFailure = (problem: Exclude<AutostartChange, "saved">, system: string) =>
+  problem === "needs-approval"
+    ? `${system} espera tu permiso. Actívalo en los ajustes del sistema, en General, Ítems de inicio.`
+    : `${system} no aceptó el cambio. Inténtalo de nuevo.`;
 
 /** Lo que se dice de una carpeta que se eligió y no sirve. `system` es el nombre del sistema: "Windows". */
 export const choiceRejection = (

@@ -53,6 +53,8 @@ const api: DesktopApi = {
   setDownloads: request("setDownloads"),
   getBandeja: request("getBandeja"),
   dismissBandejaNotice: request("dismissBandejaNotice"),
+  getAutostart: request("getAutostart"),
+  setAutostart: request("setAutostart"),
   onSessionChange: subscribe("onSessionChange"),
   onJkanimeStateChange: subscribe("onJkanimeStateChange"),
   onAnimeDetailChange: subscribe("onAnimeDetailChange"),
