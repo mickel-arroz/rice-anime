@@ -16,10 +16,7 @@ const focusGapMs = minute;
 /** Cada cuánto se mira si ya toca. No gasta peticiones. */
 const tickMs = 10_000;
 
-/**
- * Comprueba la sesión mientras la app está abierta. Devuelve la función a la que hay que avisar
- * cuando el Usuario enfoca la ventana.
- */
+/** Comprueba la sesión mientras la app está abierta, también sin su ventana. */
 export function watchSession({ refresh, needsRetry }: Pick<Session, "refresh" | "needsRetry">) {
   let checkedAt = Date.now();
 
@@ -30,6 +27,11 @@ export function watchSession({ refresh, needsRetry }: Pick<Session, "refresh" | 
     refresh().catch(() => {});
   };
 
-  setInterval(() => checkAfter(needsRetry() ? retryMs : connectedMs), tickMs);
-  return () => checkAfter(focusGapMs);
+  const timer = setInterval(() => checkAfter(needsRetry() ? retryMs : connectedMs), tickMs);
+
+  return {
+    /** El Usuario volvió a la ventana. */
+    windowFocused: () => checkAfter(focusGapMs),
+    stop: () => clearInterval(timer),
+  };
 }

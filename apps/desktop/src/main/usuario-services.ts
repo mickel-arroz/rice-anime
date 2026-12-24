@@ -117,6 +117,9 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
       for (const service of all) service.sessionChecked(session);
     },
 
+    /** Se cierra la app: detiene lo que está en curso, para seguir la próxima vez. */
+    stop: () => Promise.all([descargas.stop(), revision.stop()]),
+
     dispose() {
       for (const service of all) service.dispose();
     },
