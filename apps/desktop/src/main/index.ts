@@ -4,18 +4,7 @@ import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
 import { app, BrowserWindow, net, safeStorage, shell } from "electron";
 import { systemName } from "../shared/avisos-descargas.ts";
 import { noDescargas } from "../shared/descargas.ts";
-import {
-  animeDetailChangedChannel,
-  carpetaRaizChangedChannel,
-  type DesktopRequests,
-  descargasChangedChannel,
-  descargasRequestedChannel,
-  jkanimeChangedChannel,
-  revisionChangedChannel,
-  seguimientosChangedChannel,
-  sessionChangedChannel,
-  ultimosAgregadosChangedChannel,
-} from "../shared/ipc.ts";
+import type { DesktopEvents, DesktopRequests } from "../shared/ipc.ts";
 import { noSeguimientos } from "../shared/seguimientos.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
 import { type Ajustes, createAjustes } from "./ajustes.ts";
@@ -128,11 +117,11 @@ function showWindow(openWindow: () => void) {
   mainWindow.focus();
 }
 
-/** Le cuenta un cambio a la ventana, si está abierta. */
+/** Le avisa de algo a la ventana, si está abierta. */
 const sendToWindow =
-  (channel: string) =>
-  (state: unknown): void =>
-    mainWindow?.webContents.send(channel, state);
+  <Name extends keyof DesktopEvents>(name: Name) =>
+  (state: DesktopEvents[Name]): void =>
+    mainWindow?.webContents.send(name, state);
 
 const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
 
@@ -211,7 +200,7 @@ async function openApp(): Promise<OpenedApp> {
       os: osName(process.platform, process.getSystemVersion()),
     },
     onChange: (state) => {
-      sendToWindow(sessionChangedChannel)(state);
+      sendToWindow("onSessionChange")(state);
       delUsuario.sessionChanged(state);
     },
   });
@@ -221,7 +210,7 @@ async function openApp(): Promise<OpenedApp> {
     isAppFocused: () => BrowserWindow.getFocusedWindow() !== null,
     notifyVerification,
     onStateChange: (state) => {
-      sendToWindow(jkanimeChangedChannel)(state);
+      sendToWindow("onJkanimeStateChange")(state);
       delUsuario.current()?.revision.verificationChanged();
     },
   });
@@ -234,7 +223,7 @@ async function openApp(): Promise<OpenedApp> {
   const animeDetail = createAnimeDetail({
     reader: animeReader,
     catalogo,
-    onChange: sendToWindow(animeDetailChangedChannel),
+    onChange: sendToWindow("onAnimeDetailChange"),
   });
   const guard = createFileGuard({
     platform: process.platform,
@@ -248,7 +237,7 @@ async function openApp(): Promise<OpenedApp> {
     pickFolder: (current) => pickFolder(mainWindow, current),
     saveDownloads: session.setDownloads,
     onChange: (carpeta) => {
-      sendToWindow(carpetaRaizChangedChannel)(carpeta);
+      sendToWindow("onCarpetaRaizChange")(carpeta);
       if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
     },
   });
@@ -258,7 +247,7 @@ async function openApp(): Promise<OpenedApp> {
   const openDescargas = () => {
     isDescargasRequested = true;
     showWindow(openWindow);
-    sendToWindow(descargasRequestedChannel)(undefined);
+    sendToWindow("onDescargasRequested")(undefined);
   };
   const system = systemName(osName(process.platform, process.getSystemVersion()));
   const descargasNotifier = createDescargasNotifier(system, openDescargas);
@@ -274,7 +263,7 @@ async function openApp(): Promise<OpenedApp> {
         seguimientos: {
           // Si no hay conexión, la app lo dice; si la hay, la lista se pone al día.
           onFailure: () => void session.refresh().catch(() => {}),
-          onChange: sendToWindow(seguimientosChangedChannel),
+          onChange: sendToWindow("onSeguimientosChange"),
         },
         descargas: {
           descargar,
@@ -282,9 +271,9 @@ async function openApp(): Promise<OpenedApp> {
           registroFile: fileOf("descargas", usuario),
           colaFile: fileOf("cola", usuario),
           ...descargasNotifier,
-          onChange: sendToWindow(descargasChangedChannel),
+          onChange: sendToWindow("onDescargasChange"),
         },
-        ultimosAgregados: { onChange: sendToWindow(ultimosAgregadosChangedChannel) },
+        ultimosAgregados: { onChange: sendToWindow("onUltimosAgregadosChange") },
         revision: {
           reader: animeReader,
           ultimosReader: createUltimosAgregadosReader({ browser: jkanime, siteUrl: jkanimeUrl }),
@@ -293,7 +282,7 @@ async function openApp(): Promise<OpenedApp> {
             delUsuario.current()?.episodiosSaved(slug);
             animeDetail.refresh(slug);
           },
-          onChange: sendToWindow(revisionChangedChannel),
+          onChange: sendToWindow("onRevisionChange"),
         },
       }),
   });

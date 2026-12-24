@@ -117,34 +117,25 @@ export interface DesktopRequests {
   setDownloads(enabled: boolean): Promise<DownloadsChange>;
 }
 
-/** Todo lo que la ventana ve del proceso principal, como `window.riceAnime`. */
-export interface DesktopApi extends DesktopRequests {
-  /** Avisa cada cambio de la sesión. Devuelve la función para dejar de escuchar. */
-  onSessionChange(listener: (state: SessionState) => void): () => void;
-  /** Avisa cada cambio de la lectura de jkanime. Devuelve la función para dejar de escuchar. */
-  onJkanimeStateChange(listener: (state: JkanimeState) => void): () => void;
-  /** Avisa cada cambio del detalle abierto. Devuelve la función para dejar de escuchar. */
-  onAnimeDetailChange(listener: (detail: AnimeDetail) => void): () => void;
-  /** Avisa cada cambio de los Seguimientos. Devuelve la función para dejar de escuchar. */
-  onSeguimientosChange(listener: (state: SeguimientosState) => void): () => void;
-  /** Avisa cada cambio de los Últimos agregados. Devuelve la función para dejar de escuchar. */
-  onUltimosAgregadosChange(listener: (state: UltimosAgregadosState) => void): () => void;
-  /** Avisa cada cambio de las Descargas. Devuelve la función para dejar de escuchar. */
-  onDescargasChange(listener: (state: DescargasState) => void): () => void;
-  /** Avisa que hay un `takeDescargasRequest`. Devuelve la función para dejar de escuchar. */
-  onDescargasRequested(listener: () => void): () => void;
-  /** Avisa cada cambio de la Revisión. Devuelve la función para dejar de escuchar. */
-  onRevisionChange(listener: (state: RevisionState | null) => void): () => void;
-  /** Avisa cada cambio de la Carpeta raíz. Devuelve la función para dejar de escuchar. */
-  onCarpetaRaizChange(listener: (carpeta: CarpetaRaiz | null) => void): () => void;
+/** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */
+export interface DesktopEvents {
+  onSessionChange: SessionState;
+  onJkanimeStateChange: JkanimeState;
+  /** El detalle abierto. */
+  onAnimeDetailChange: AnimeDetail;
+  onSeguimientosChange: SeguimientosState;
+  onUltimosAgregadosChange: UltimosAgregadosState;
+  onDescargasChange: DescargasState;
+  /** Hay un `takeDescargasRequest`. */
+  onDescargasRequested: undefined;
+  onRevisionChange: RevisionState | null;
+  onCarpetaRaizChange: CarpetaRaiz | null;
 }
 
-export const sessionChangedChannel = "session:changed";
-export const jkanimeChangedChannel = "jkanime:changed";
-export const animeDetailChangedChannel = "anime-detail:changed";
-export const seguimientosChangedChannel = "seguimientos:changed";
-export const ultimosAgregadosChangedChannel = "ultimos-agregados:changed";
-export const descargasChangedChannel = "descargas:changed";
-export const descargasRequestedChannel = "descargas:requested";
-export const revisionChangedChannel = "revision:changed";
-export const carpetaRaizChangedChannel = "carpeta-raiz:changed";
+/** Escucha un aviso. Devuelve la función para dejar de escuchar. */
+export type Subscribe<State> = (listener: (state: State) => void) => () => void;
+
+/** Todo lo que la ventana ve del proceso principal, como `window.riceAnime`. */
+export type DesktopApi = DesktopRequests & {
+  [Name in keyof DesktopEvents]: Subscribe<DesktopEvents[Name]>;
+};
