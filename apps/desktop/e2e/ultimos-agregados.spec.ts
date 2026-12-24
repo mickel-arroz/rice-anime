@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { panel, skipToNextCheck, test } from "./anime-fixtures.ts";
+import { mainWindow } from "./fixtures.ts";
 
 // Sin esto, la primera Revisión terminaría nada más abrir la app.
 test.use({ failingAtOpen: "POST /revision/lock" });
@@ -129,10 +130,9 @@ test("muestra Skeletons mientras carga, y si la API falla se puede reintentar", 
 test("en una ventana estrecha se encoge y, si no cabe, va debajo", async ({
   opened: { app, window },
 }) => {
+  const own = await mainWindow(app);
   const resize = (width: number) =>
-    app.evaluate(({ BrowserWindow }, width) => {
-      BrowserWindow.getAllWindows()[0]?.setContentSize(width, 700);
-    }, width);
+    own.evaluate((own, width) => own.setContentSize(width, 700), width);
   const boxes = async () => {
     const [main, aside] = await Promise.all([
       window.getByRole("main").boundingBox(),

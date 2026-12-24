@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { palette } from "../src/shared/palette.ts";
-import { test } from "./fixtures.ts";
+import { mainWindow, test } from "./fixtures.ts";
 
 const offlineApi = "http://127.0.0.1:1";
 const background = { claro: palette.background.light, oscuro: palette.background.dark };
@@ -48,8 +48,8 @@ test("el interruptor cambia el tema y la elección sobrevive a reiniciar la app"
     await expect(toggle()).toHaveText(`Tema ${chosen}`);
     expect(await pageBackground(window)).toBe(background[chosen]);
     // El fondo de la ventana es lo que se ve antes de que cargue la página.
-    const windowBackground = await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]?.getBackgroundColor(),
+    const windowBackground = await (await mainWindow(app)).evaluate((own) =>
+      own.getBackgroundColor(),
     );
     expect(windowBackground).toBe(background[chosen]);
   }

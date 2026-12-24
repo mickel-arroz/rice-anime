@@ -75,6 +75,10 @@ async function ownWindow(app: ElectronApplication) {
   return own as Page;
 }
 
+/** Esa ventana en Electron. `getAllWindows()` no las da en orden, y puede haber ocultas de jkanime. */
+export const mainWindow = async (app: ElectronApplication) =>
+  app.browserWindow(await app.firstWindow());
+
 interface Fixtures {
   /**
    * Abre la app compilada apuntando a `apiUrl`. Los datos son propios de cada test y empiezan

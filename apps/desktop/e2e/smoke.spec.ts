@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test } from "./fixtures.ts";
+import { mainWindow, test } from "./fixtures.ts";
 
 const unavailable =
   "No se pudo conectar con la API. Revisa tu conexión a internet o inténtalo más tarde.";
@@ -48,9 +48,9 @@ test("la ventana está aislada de Node y con CSP estricta", async ({ openApp, st
   const window = await app.firstWindow();
   await expect(window.getByRole("main")).toBeVisible();
 
-  const preferences = await app.evaluate(({ BrowserWindow }) => {
+  const preferences = await (await mainWindow(app)).evaluate((own) => {
     // Existe en Electron, pero no está en sus tipos públicos.
-    const contents = BrowserWindow.getAllWindows()[0]?.webContents as unknown as {
+    const contents = own.webContents as unknown as {
       getLastWebPreferences(): Electron.WebPreferences;
     };
     const { contextIsolation, sandbox, nodeIntegration } = contents.getLastWebPreferences();

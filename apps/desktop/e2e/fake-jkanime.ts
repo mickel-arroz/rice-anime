@@ -2,6 +2,7 @@ import type { RequestListener } from "node:http";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { episodioPageJson, episodiosUpTo, fixture } from "../src/main/jkanime/testing.ts";
+import { mainWindow } from "./fixtures.ts";
 
 /**
  * jkanime falso, con el HTML real de los fixtures. Con `protected`, pide la verificación a quien no
@@ -210,11 +211,13 @@ export const results = (window: Page) =>
   window.getByRole("list", { name: "Resultados" }).getByRole("listitem");
 
 /** Quién tiene el foco lo decide el sistema, y varía al correr los tests: aquí se fija. */
-export const setFocused = (app: ElectronApplication, focused: boolean) =>
-  app.evaluate(({ BrowserWindow }, focused) => {
-    const [window] = BrowserWindow.getAllWindows();
-    BrowserWindow.getFocusedWindow = () => (focused ? (window ?? null) : null);
-  }, focused);
+export const setFocused = async (app: ElectronApplication, focused: boolean) =>
+  app.evaluate(
+    ({ BrowserWindow }, window) => {
+      BrowserWindow.getFocusedWindow = () => window;
+    },
+    focused ? await mainWindow(app) : null,
+  );
 
 export const visibleWindows = (app: ElectronApplication) =>
   app.evaluate(
