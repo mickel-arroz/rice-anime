@@ -7,6 +7,7 @@ import {
   revisionChangedChannel,
   seguimientosChangedChannel,
   sessionChangedChannel,
+  ultimosAgregadosChangedChannel,
 } from "../shared/ipc.ts";
 
 /** Llama a la función del proceso principal con ese nombre. */
@@ -40,7 +41,8 @@ const api: DesktopApi = {
   openAnime: request("openAnime"),
   closeAnime: request("closeAnime"),
   getSeguimientos: request("getSeguimientos"),
-  retrySeguimientos: request("retrySeguimientos"),
+  getUltimosAgregados: request("getUltimosAgregados"),
+  retryLoading: request("retryLoading"),
   followAnime: request("followAnime"),
   unfollowAnime: request("unfollowAnime"),
   getJkanimeState: request("getJkanimeState"),
@@ -50,6 +52,7 @@ const api: DesktopApi = {
   onJkanimeStateChange: subscribe(jkanimeChangedChannel),
   onAnimeDetailChange: subscribe(animeDetailChangedChannel),
   onSeguimientosChange: subscribe(seguimientosChangedChannel),
+  onUltimosAgregadosChange: subscribe(ultimosAgregadosChangedChannel),
   onRevisionChange: subscribe(revisionChangedChannel),
 };
 

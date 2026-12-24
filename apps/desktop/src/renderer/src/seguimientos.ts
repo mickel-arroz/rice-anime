@@ -66,7 +66,7 @@ export function useSeguimientos() {
       const change = changeOf(slug);
       return change?.status === "failed" ? [{ slug, ...change }] : [];
     }),
-    retry: () => window.riceAnime.retrySeguimientos(),
+    retry: () => window.riceAnime.retryLoading(),
     follow: (slug: string, title: string, startEpisodio: number) =>
       save(slug, { title, kind: "follow" }, () =>
         window.riceAnime.followAnime(slug, startEpisodio),

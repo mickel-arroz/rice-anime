@@ -8,6 +8,7 @@ import {
   revisionChangedChannel,
   seguimientosChangedChannel,
   sessionChangedChannel,
+  ultimosAgregadosChangedChannel,
 } from "../shared/ipc.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
@@ -20,6 +21,7 @@ import { createAnimeReader } from "./jkanime/anime.ts";
 import { createJkanimeBrowser } from "./jkanime/browser.ts";
 import { notifyVerification } from "./jkanime/notification.ts";
 import { createAnimeSearch } from "./jkanime/search.ts";
+import { createUltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
 import { createJkanimeWindows } from "./jkanime/windows.ts";
 import { downloadPhoto } from "./photo.ts";
 import { createRevision, type Revision } from "./revision.ts";
@@ -28,6 +30,7 @@ import { createSession, type Session } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
 import { createThemeSetting, windowBackground } from "./theme.ts";
 import { createTokenStorage } from "./token-storage.ts";
+import { createUltimosAgregados } from "./ultimos-agregados.ts";
 
 const defaultApiUrl = import.meta.env.MAIN_VITE_API_URL ?? "http://localhost:8787";
 // Una app instalada solo habla con la API que se fijó al compilar.
@@ -119,6 +122,7 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
     onChange: (state) => {
       sendToWindow(sessionChangedChannel)(state);
       seguimientos.sessionChanged(state);
+      ultimosAgregados.sessionChanged(state);
       revision.sessionChanged(state);
     },
   });
@@ -151,15 +155,26 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
     onFailure: () => void session.refresh().catch(() => {}),
     onChange: sendToWindow(seguimientosChangedChannel),
   });
+  const ultimosAgregados = createUltimosAgregados({
+    request: session.request,
+    onChange: sendToWindow(ultimosAgregadosChangedChannel),
+  });
+  /** La lista es nueva, y trajo Episodios al Catálogo: alguno puede ser de un Anime seguido. */
+  const reloadFromRevision = () => {
+    ultimosAgregados.reload();
+    seguimientos.reload();
+  };
   const revision = createRevision({
     request: session.request,
     reader: animeReader,
+    ultimosReader: createUltimosAgregadosReader({ browser: jkanime, siteUrl: jkanimeUrl }),
     needsVerification: () => jkanime.getState().needsVerification,
     onEpisodiosSaved: (slug) => {
       reloadIfFollowed(slug);
       animeDetail.refresh(slug);
     },
-    onRevisedElsewhere: seguimientos.reload,
+    onUltimosSaved: reloadFromRevision,
+    onRevisedElsewhere: reloadFromRevision,
     onChange: sendToWindow(revisionChangedChannel),
   });
   if (devSessionToken) await session.start(devSessionToken);
@@ -187,7 +202,8 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
     openAnime: animeDetail.open,
     closeAnime: async () => animeDetail.close(),
     getSeguimientos: async () => seguimientos.getState(),
-    retrySeguimientos: session.refresh,
+    getUltimosAgregados: async () => ultimosAgregados.getState(),
+    retryLoading: session.refresh,
     followAnime: seguimientos.follow,
     unfollowAnime: seguimientos.unfollow,
     getJkanimeState: async () => jkanime.getState(),
