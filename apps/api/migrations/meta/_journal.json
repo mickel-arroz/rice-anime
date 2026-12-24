@@ -22,6 +22,13 @@
       "when": 1798058063200,
       "tag": "0002_desktop_login_code",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798075593324,
+      "tag": "0003_catalogo",
+      "breakpoints": true
     }
   ]
 }

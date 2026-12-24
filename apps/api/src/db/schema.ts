@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 /*
  * Tablas que requiere Better Auth. Sus nombres y columnas los fija la librería: `user` es el
@@ -103,4 +103,35 @@ export const dispositivo = sqliteTable(
     lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.id] })],
+);
+
+/*
+ * El Catálogo: lo que se leyó de jkanime, guardado una sola vez para todos los Usuarios (ADR 0007).
+ */
+
+export const anime = sqliteTable("anime", {
+  slug: text("slug").primaryKey(),
+  title: text("title").notNull(),
+  imageUrl: text("image_url"),
+  description: text("description"),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const episodio = sqliteTable(
+  "episodio",
+  {
+    animeSlug: text("anime_slug")
+      .notNull()
+      .references(() => anime.slug, { onDelete: "cascade" }),
+    /** Tal como lo publica jkanime; puede tener decimales. */
+    number: real("number").notNull(),
+    url: text("url").notNull(),
+    /** Cuándo se detectó por primera vez: hace de fecha de publicación, que jkanime no da. */
+    detectedAt: integer("detected_at", { mode: "timestamp_ms" }).notNull(),
+    /** Episodio especial: su número no es entero. */
+    special: integer("special", { mode: "boolean" })
+      .notNull()
+      .generatedAlwaysAs(sql`"number" <> cast("number" as integer)`, { mode: "virtual" }),
+  },
+  (table) => [primaryKey({ columns: [table.animeSlug, table.number] })],
 );
