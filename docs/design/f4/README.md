@@ -4,7 +4,7 @@ Diseño aprobado por el dueño del proyecto el 2026-12-24, para el spec F4 (#21)
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic. La barra amarilla cambia de escenario y no es parte del diseño. Los datos son inventados.
 - **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-completa` muestran la pantalla entera.
-- **`implementado/`**: los mismos estados en la app.
+- **`implementado/`**: los mismos estados en la app, con el mismo número y datos de prueba; las que terminan en `-claro` son el tema claro. Faltan la 15 (notificación del primer cierre) y la 16 (icono y menú de la bandeja), que son del sistema y no pantallas de la app. Por lo mismo, la 09 muestra la app mientras el selector de carpetas está abierto, sin él. La 14 se hizo en Windows con datos de Linux.
 
 Es referencia visual: la app lo implementa en React con los componentes que ya tiene. Los tokens, las casillas y las reglas de [`f1`](../f1/README.md), [`f2`](../f2/README.md) y [`f3`](../f3/README.md) siguen vigentes.
 
