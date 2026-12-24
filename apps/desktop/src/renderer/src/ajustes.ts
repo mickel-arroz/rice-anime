@@ -1,7 +1,7 @@
 import type { Dispositivo } from "@rice-anime/shared";
 import { useState } from "react";
 import type { CarpetaChoice } from "../../shared/ajustes.ts";
-import { carpetaRejection } from "./messages.ts";
+import { choiceRejection } from "./messages.ts";
 import { useMainState } from "./useMainState.ts";
 
 /** La Carpeta raíz, o `null` si no se ha elegido. `undefined` mientras se comprueba en el disco. */
@@ -52,10 +52,9 @@ export function useAjustes(dispositivo: Dispositivo) {
 /** "Cambiar carpeta" desde una Descarga, y por qué no sirve la que se eligió. */
 export function useFolderChoice(system: string) {
   const [choice, setChoice] = useState<CarpetaChoice | null>(null);
+  const rejection = choice?.status === "rejected" ? choiceRejection(choice, system) : null;
   return {
-    rejection:
-      choice?.status === "rejected" &&
-      `No se puede usar ${choice.path}. ${carpetaRejection(choice.problem, choice.path, system)}`,
+    rejection: rejection && `${rejection.title}. ${rejection.text}`,
     /** Devuelve si quedó elegida otra. */
     async chooseFolder() {
       const next = await window.riceAnime.chooseCarpetaRaiz();

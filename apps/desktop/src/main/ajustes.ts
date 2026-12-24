@@ -1,7 +1,11 @@
-import { readFileSync } from "node:fs";
+import { z } from "zod";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "../shared/ajustes.ts";
 import type { FileGuard } from "./file-guard.ts";
-import { replaceFile } from "./replace-file.ts";
+import { createJsonFile } from "./json-file.ts";
+
+const ajustesSchema = z.object({ path: z.string().nullable() });
+
+export type Ajustes = ReturnType<typeof createAjustes>;
 
 interface AjustesOptions {
   /** Donde se recuerda la Carpeta raíz. */
@@ -17,7 +21,8 @@ interface AjustesOptions {
 /** Los ajustes de esta computadora: su Carpeta raíz, y si descarga. */
 export function createAjustes(options: AjustesOptions) {
   const { file, guard, pickFolder, saveDownloads, onChange } = options;
-  let path = readPath(file);
+  const saved = createJsonFile(file, ajustesSchema, { path: null });
+  let { path } = saved.get();
   let shown: CarpetaRaiz | null = null;
 
   const show = (next: CarpetaRaiz | null) => {
@@ -51,7 +56,7 @@ export function createAjustes(options: AjustesOptions) {
       if (!check.ok) return { status: "rejected", path: picked, problem: check.problem };
 
       const previous = path === check.path ? null : path;
-      replaceFile(file, JSON.stringify({ path: check.path }));
+      saved.set({ path: check.path });
       path = check.path;
       show({ path, problem: null, freeBytes: check.freeBytes });
       return { status: "chosen", previous };
@@ -65,14 +70,4 @@ export function createAjustes(options: AjustesOptions) {
       return (await saveDownloads(enabled)) ? "saved" : "failed";
     },
   };
-}
-
-function readPath(file: string): string | null {
-  try {
-    const { path } = JSON.parse(readFileSync(file, "utf8"));
-    return typeof path === "string" ? path : null;
-  } catch {
-    // Primera vez, o archivo dañado: toca elegirla.
-    return null;
-  }
 }

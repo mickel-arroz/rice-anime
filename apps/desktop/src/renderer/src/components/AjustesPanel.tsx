@@ -1,10 +1,10 @@
 import type { Dispositivo } from "@rice-anime/shared";
 import { useEffect, useRef } from "react";
 import type { CarpetaChoice, CarpetaRaiz } from "../../../shared/ajustes.ts";
-import { systemName } from "../../../shared/avisos-descargas.ts";
+import { externalDiskHint, systemName } from "../../../shared/avisos-descargas.ts";
 import { useAjustes } from "../ajustes.ts";
 import { sinceText } from "../dates.ts";
-import { carpetaRejection, downloadsFailures } from "../messages.ts";
+import { carpetaRejection, choiceRejection, downloadsFailures } from "../messages.ts";
 import { sizeText } from "../sizes.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./AjustesPanel.module.css";
@@ -122,7 +122,7 @@ function CarpetaText({ carpeta, system }: CarpetaTextProps) {
       {problem && (
         <p role="alert" className={styles.problem}>
           {problem === "missing"
-            ? "No está. Si es un disco externo, conéctalo."
+            ? `No está. ${externalDiskHint}.`
             : carpetaRejection(problem, path, system)}
         </p>
       )}
@@ -140,9 +140,10 @@ interface ChoiceNoticeProps {
 /** Cómo terminó el último cambio de carpeta, si hay algo que decir. */
 function ChoiceNotice({ choice, current, system }: ChoiceNoticeProps) {
   if (choice?.status === "rejected") {
+    const { title, text } = choiceRejection(choice, system);
     return (
-      <Notice failure title={`No se puede usar ${choice.path}`}>
-        {carpetaRejection(choice.problem, choice.path, system)}
+      <Notice failure title={title}>
+        {text}
         {current && ` Seguimos en ${current.path}.`}
       </Notice>
     );

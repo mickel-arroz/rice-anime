@@ -24,7 +24,7 @@
 
 /* El borde es del panel, que no hereda los colores oscuros de su contenido. */
 .problem {
-  border-color: #f2c063;
+  border-color: var(--panel-alert);
 }
 
 .card > .cell {

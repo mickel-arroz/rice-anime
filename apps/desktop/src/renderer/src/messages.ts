@@ -1,4 +1,4 @@
-import type { CarpetaProblem } from "../../shared/ajustes.ts";
+import type { CarpetaChoice, CarpetaProblem } from "../../shared/ajustes.ts";
 import type { LoginError } from "../../shared/ipc.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
 
@@ -95,7 +95,13 @@ export const downloadsFailures = {
   off: "La API no respondió y esta PC sigue descargando. Inténtalo de nuevo.",
 };
 
-/** Por qué no sirve la carpeta que se eligió. `system` es el nombre del sistema: "Windows". */
+/** Lo que se dice de una carpeta que se eligió y no sirve. `system` es el nombre del sistema: "Windows". */
+export const choiceRejection = (
+  { path, problem }: Extract<CarpetaChoice, { status: "rejected" }>,
+  system: string,
+) => ({ title: `No se puede usar ${path}`, text: carpetaRejection(problem, path, system) });
+
+/** Por qué no sirve una carpeta. */
 export function carpetaRejection(problem: CarpetaProblem, path: string, system: string) {
   switch (problem) {
     case "system":
