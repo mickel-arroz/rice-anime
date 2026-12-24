@@ -4,6 +4,7 @@ Diseño aprobado por el dueño del proyecto el 2026-12-23, avisos incluidos, par
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic, sin instalar nada. La barra amarilla cambia de escenario y no es parte del diseño.
 - **`capturas/`**: cada estado como imagen, a 1100 × 720 (el tamaño inicial de la ventana).
+- **`implementado/`**: los mismos estados en la app, con el mismo número. Falta el `14`, que es una notificación del sistema.
 
 Es referencia visual: la app lo implementa en React con los componentes de F1, no se copia tal cual. Los Animes y las imágenes son inventados. El código del prototipo y las variantes descartadas están en la rama `prototype/f2-pantallas`.
 
