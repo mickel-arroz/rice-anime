@@ -99,8 +99,12 @@ test("se pone al día cuando otro Dispositivo completa una Revisión", async ({
 });
 
 test("muestra Skeletons mientras carga, y si la API falla se puede reintentar", async ({
-  opened: { api, reopen },
+  opened: { api, reopen, otherDispositivo },
 }) => {
+  // El otro Dispositivo sigue revisando: si revisara la app, la lista cargaría sin "Reintentar".
+  await otherDispositivo("POST", "/revision/lock");
+  const ultimo = { slug: "karin", title: "Karin", number: 6.5, imageUrl: null };
+  await otherDispositivo("PUT", "/revision/ultimos-agregados", [ultimo]);
   const { promise, resolve } = Promise.withResolvers<void>();
   api.failing = "GET /ultimos-agregados";
   api.held = promise;
@@ -114,12 +118,12 @@ test("muestra Skeletons mientras carga, y si la API falla se puede reintentar", 
   );
   api.failing = null;
   await column(window).getByRole("button", { name: "Reintentar" }).click();
-  await expect(items(window)).toHaveCount(70);
+  await expect(items(window)).toHaveCount(1);
 
   // Sin conexión sigue a la vista lo que ya cargó.
   api.offline = true;
   await window.waitForTimeout(500);
-  await expect(items(window)).toHaveCount(70);
+  await expect(items(window)).toHaveCount(1);
 });
 
 test("en una ventana estrecha se encoge y, si no cabe, va debajo", async ({
