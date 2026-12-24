@@ -1,5 +1,5 @@
 import type { Anime, AnimeUpload } from "@rice-anime/shared";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { AnimeDetail, JkanimeReading } from "../shared/jkanime.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import type { AnimeReader } from "./jkanime/anime.ts";
@@ -26,6 +26,8 @@ function setUp({ saved }: { saved?: number[] } = {}) {
       value: { ...metadata, episodios: episodios(1, 2, 6.5) },
     }),
     details: [] as AnimeDetail[],
+    /** Los Animes con Episodios nuevos ya guardados. */
+    grown: [] as string[],
   };
   const checkOnline = () => {
     if (world.offline) throw new Error("Sin conexión");
@@ -63,6 +65,7 @@ function setUp({ saved }: { saved?: number[] } = {}) {
       },
     },
     onChange: (state) => world.details.push(state),
+    onEpisodiosSaved: (slug) => world.grown.push(slug),
   });
   return { world, detail };
 }
@@ -229,4 +232,41 @@ test.each(["../me", "", null])("no acepta el slug %j", async (slug) => {
 
   await expect(detail.open(slug as string)).rejects.toThrow();
   expect(world.reads).toEqual([]);
+});
+
+test("avisa cuando se guardan Episodios nuevos, y solo entonces", async () => {
+  const { world, detail } = setUp({ saved: [1, 2] });
+
+  await detail.open("karin");
+  expect(world.grown).toEqual(["karin"]);
+  // La segunda vez no hay nada nuevo.
+  await detail.open("karin");
+
+  expect(world.grown).toEqual(["karin"]);
+});
+
+test("asegurarse de que está guardado espera a la subida en curso", async () => {
+  const { world, detail } = setUp();
+  const opened = detail.open("karin");
+  await expect.poll(() => world.details.length).toBeGreaterThan(0);
+
+  await detail.ensureSaved("karin");
+
+  expect(world.uploads).toHaveLength(1);
+  await opened;
+});
+
+test("si la subida había fallado, la repite; y si vuelve a fallar, lo dice", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { world, detail } = setUp();
+  world.offline = true;
+  await detail.open("karin");
+  expect(world.grown).toEqual([]);
+
+  await expect(detail.ensureSaved("karin")).rejects.toThrow();
+  world.offline = false;
+  await detail.ensureSaved("karin");
+  await detail.ensureSaved("karin");
+
+  expect(world.uploads.map((upload) => upload.episodios)).toEqual([episodios(1, 2, 6.5)]);
 });

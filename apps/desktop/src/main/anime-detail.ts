@@ -7,16 +7,21 @@ interface AnimeDetailOptions {
   reader: AnimeReader;
   catalogo: Catalogo;
   onChange(detail: AnimeDetail): void;
+  /** El Catálogo ya tiene Episodios de ese Anime que antes no tenía. */
+  onEpisodiosSaved(slug: string): void;
 }
 
 /**
  * El Detalle de Anime. Muestra enseguida lo guardado en el Catálogo, lee en jkanime lo que falta y
  * lo sube. Hay uno solo a la vez: abrir otro cancela la lectura del anterior.
  */
-export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOptions) {
+export function createAnimeDetail(options: AnimeDetailOptions) {
+  const { reader, catalogo, onChange, onEpisodiosSaved } = options;
   let current = new AbortController();
   /** Las subidas en curso, por slug. */
   const uploads = new Map<string, Promise<void>>();
+  /** Lo leído que no se pudo subir, por slug. */
+  const unsaved = new Map<string, AnimeUpload>();
 
   const close = () => current.abort();
 
@@ -27,11 +32,18 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
     return catalogo.getAnime(slug).catch(() => null);
   }
 
-  /** Sube lo leído. Si falla, se volverá a leer y a subir la próxima vez. */
+  /** Sube lo leído. Si falla queda pendiente, por si el Usuario sigue el Anime. */
   async function save(slug: string, leido: AnimeUpload) {
-    const upload = catalogo.saveAnime(slug, leido).catch((error: unknown) => {
-      console.error(`No se pudo guardar ${slug} en el Catálogo:`, error);
-    });
+    const upload = catalogo.saveAnime(slug, leido).then(
+      () => {
+        unsaved.delete(slug);
+        if (leido.episodios.length > 0) onEpisodiosSaved(slug);
+      },
+      (error: unknown) => {
+        unsaved.set(slug, leido);
+        console.error(`No se pudo guardar ${slug} en el Catálogo:`, error);
+      },
+    );
     uploads.set(slug, upload);
     await upload;
     if (uploads.get(slug) === upload) uploads.delete(slug);
@@ -74,6 +86,16 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
     },
     /** Deja de leer. Lo que ya se leyó se termina de subir. */
     close,
+    /**
+     * Espera a que lo leído de ese Anime esté en el Catálogo, y vuelve a subirlo si había fallado.
+     * Rechaza si no se pudo.
+     */
+    async ensureSaved(slug: string) {
+      await uploads.get(slug);
+      const pending = unsaved.get(slug);
+      if (pending) await save(slug, pending);
+      if (unsaved.has(slug)) throw new Error(`${slug} no está en el Catálogo`);
+    },
   };
 }
 

@@ -4,6 +4,7 @@ import {
   type DesktopApi,
   type DesktopRequests,
   jkanimeChangedChannel,
+  seguimientosChangedChannel,
   sessionChangedChannel,
 } from "../shared/ipc.ts";
 
@@ -37,11 +38,16 @@ const api: DesktopApi = {
   cancelSearch: request("cancelSearch"),
   openAnime: request("openAnime"),
   closeAnime: request("closeAnime"),
+  getSeguimientos: request("getSeguimientos"),
+  retrySeguimientos: request("retrySeguimientos"),
+  followAnime: request("followAnime"),
+  unfollowAnime: request("unfollowAnime"),
   getJkanimeState: request("getJkanimeState"),
   openVerification: request("openVerification"),
   onSessionChange: subscribe(sessionChangedChannel),
   onJkanimeStateChange: subscribe(jkanimeChangedChannel),
   onAnimeDetailChange: subscribe(animeDetailChangedChannel),
+  onSeguimientosChange: subscribe(seguimientosChangedChannel),
 };
 
 contextBridge.exposeInMainWorld("riceAnime", api);

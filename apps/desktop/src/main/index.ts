@@ -5,6 +5,7 @@ import {
   animeDetailChangedChannel,
   type DesktopRequests,
   jkanimeChangedChannel,
+  seguimientosChangedChannel,
   sessionChangedChannel,
 } from "../shared/ipc.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
@@ -20,6 +21,7 @@ import { notifyVerification } from "./jkanime/notification.ts";
 import { createAnimeSearch } from "./jkanime/search.ts";
 import { createJkanimeWindows } from "./jkanime/windows.ts";
 import { downloadPhoto } from "./photo.ts";
+import { createSeguimientos } from "./seguimientos.ts";
 import { createSession, type Session } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
 import { createThemeSetting, windowBackground } from "./theme.ts";
@@ -110,7 +112,10 @@ async function openApp(): Promise<Session> {
       name: computerName(hostname()),
       os: osName(process.platform, process.getSystemVersion()),
     },
-    onChange: sendToWindow(sessionChangedChannel),
+    onChange: (state) => {
+      sendToWindow(sessionChangedChannel)(state);
+      seguimientos.sessionChanged(state);
+    },
   });
   const jkanime = createJkanimeBrowser({
     ...createJkanimeWindows(jkanimeUrl),
@@ -123,6 +128,17 @@ async function openApp(): Promise<Session> {
     reader: createAnimeReader({ browser: jkanime, siteUrl: jkanimeUrl }),
     catalogo: createCatalogo(session),
     onChange: sendToWindow(animeDetailChangedChannel),
+    onEpisodiosSaved: (slug) => {
+      const isFollowed = ({ slug: followed }: { slug: string }) => followed === slug;
+      if (seguimientos.getState().seguimientos?.some(isFollowed)) seguimientos.reload();
+    },
+  });
+  const seguimientos = createSeguimientos({
+    request: session.request,
+    ensureSaved: animeDetail.ensureSaved,
+    // Si no hay conexión, la app lo dice; si la hay, la lista se pone al día.
+    onFailure: () => void session.refresh().catch(() => {}),
+    onChange: sendToWindow(seguimientosChangedChannel),
   });
   if (devSessionToken) await session.start(devSessionToken);
 
@@ -144,6 +160,10 @@ async function openApp(): Promise<Session> {
     cancelSearch: async () => animeSearch.cancel(),
     openAnime: animeDetail.open,
     closeAnime: async () => animeDetail.close(),
+    getSeguimientos: async () => seguimientos.getState(),
+    retrySeguimientos: session.refresh,
+    followAnime: seguimientos.follow,
+    unfollowAnime: seguimientos.unfollow,
     getJkanimeState: async () => jkanime.getState(),
     openVerification: async () => jkanime.openVerification(),
   };

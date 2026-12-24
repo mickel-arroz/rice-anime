@@ -1,5 +1,6 @@
 import type { Dispositivo, LoginLinkError, Usuario } from "@rice-anime/shared";
 import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
+import type { SeguimientosState } from "./seguimientos.ts";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
@@ -68,6 +69,14 @@ export interface DesktopRequests {
    */
   openAnime(slug: string): Promise<void>;
   closeAnime(): Promise<void>;
+  /** Los Seguimientos del Usuario. Los cambios llegan por `onSeguimientosChange`. */
+  getSeguimientos(): Promise<SeguimientosState>;
+  /** Vuelve a comprobar la conexión y a cargar los Seguimientos. */
+  retrySeguimientos(): Promise<void>;
+  /** Sigue un Anime que ya se leyó, desde ese Episodio de inicio. Devuelve si se pudo guardar. */
+  followAnime(slug: string, startEpisodio: number): Promise<boolean>;
+  /** Deja de seguir un Anime. Devuelve si se pudo guardar. */
+  unfollowAnime(slug: string): Promise<boolean>;
   /** Estado actual de la lectura de jkanime. Los cambios llegan por `onJkanimeStateChange`. */
   getJkanimeState(): Promise<JkanimeState>;
   /** Abre la ventana de la Verificación anti-bots, o la trae al frente. */
@@ -82,8 +91,11 @@ export interface DesktopApi extends DesktopRequests {
   onJkanimeStateChange(listener: (state: JkanimeState) => void): () => void;
   /** Avisa cada cambio del detalle abierto. Devuelve la función para dejar de escuchar. */
   onAnimeDetailChange(listener: (detail: AnimeDetail) => void): () => void;
+  /** Avisa cada cambio de los Seguimientos. Devuelve la función para dejar de escuchar. */
+  onSeguimientosChange(listener: (state: SeguimientosState) => void): () => void;
 }
 
 export const sessionChangedChannel = "session:changed";
 export const jkanimeChangedChannel = "jkanime:changed";
 export const animeDetailChangedChannel = "anime-detail:changed";
+export const seguimientosChangedChannel = "seguimientos:changed";
