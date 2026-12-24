@@ -1,4 +1,4 @@
-import { constants, createReadStream } from "node:fs";
+import { type BigIntStats, constants } from "node:fs";
 import {
   access,
   type FileHandle,
@@ -143,23 +143,29 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
   };
 
   /** Lo que distingue a un archivo de otro que ocupe después su misma ruta. */
-  const fingerprint = async (path: string) => {
-    const { ino, birthtimeNs } = await lstat(path, { bigint: true });
-    return { ino: String(ino), born: String(birthtimeNs) };
-  };
+  const fingerprintOf = ({ ino, birthtimeNs }: BigIntStats) => ({
+    ino: String(ino),
+    born: String(birthtimeNs),
+  });
   const remember = async (path: string) =>
-    created.set({ ...created.get(), [path]: await fingerprint(path) });
+    created.set({ ...created.get(), [path]: fingerprintOf(await lstat(path, { bigint: true })) });
   const forget = (path: string) => {
     const { [path]: _, ...rest } = created.get();
     created.set(rest);
   };
-  const isOurs = async (path: string) => {
+  /** Si lo que hay en esa ruta, o lo que se abrió en ella, es el archivo que creó la app. */
+  const isOurs = async (path: string, handle?: FileHandle) => {
     const known = created.get()[path];
     if (!known) return false;
-    const { ino, born } = await fingerprint(path);
+    const { ino, born } = fingerprintOf(
+      await (handle ? handle.stat({ bigint: true }) : lstat(path, { bigint: true })),
+    );
     // Linux no conserva el número de un archivo en un disco FAT o exFAT al volver a conectarlo.
     const isStable = platform === "win32" || known.born === "0";
     return born === known.born && (!isStable || ino === known.ino);
+  };
+  const assertOurs = async (path: string, handle?: FileHandle) => {
+    if (!(await isOurs(path, handle))) throw new DiskError("foreign-file", path);
   };
 
   /** Crea ahí un archivo vacío, y lo devuelve; `null` si ya hay uno de la app. Falla si es de otro. */
@@ -171,35 +177,8 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     }
-    if (!(await isOurs(path))) throw new DiskError("foreign-file", path);
+    await assertOurs(path);
     return null;
-  }
-
-  /** Abre para escribir un archivo de la app, desde cero. */
-  const openOwn = async (path: string) => (await createOwn(path)) ?? open(path, "w");
-
-  /** Un archivo parcial ya abierto, en esa carpeta. */
-  function toPartial(parent: string, path: string, handle: FileHandle): PartialFile {
-    // Cerrarlo dos veces no falla.
-    const close = () => onDisk(path, () => handle.close());
-    return {
-      fd: handle.fd,
-      write: (data) => onDisk(path, () => handle.appendFile(data)),
-      close,
-      finish: (name, sizeBytes) =>
-        onDisk(path, async () => {
-          await close();
-          const target = childOf(parent, name, maxWindowsPath.file);
-          if ((await stat(path)).size !== sizeBytes) return null;
-          // Renombrar reemplaza sin avisar lo que haya: antes se ocupa el nombre con un archivo
-          // propio, y eso sí falla si hay uno ajeno. Si ya hay uno propio, sigue entero hasta entonces.
-          await (await createOwn(target))?.close();
-          await rename(path, target);
-          forget(path);
-          await remember(target);
-          return { path: target, sizeBytes: (await stat(target)).size };
-        }),
-    };
   }
 
   function openRootAt(root: string, freeBytes: number | null): Root {
@@ -210,6 +189,52 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
       if (real === root || !isInside(root, real)) throw new DiskError("foreign-file", path);
       return path;
     };
+    /**
+     * Abre un archivo de la app y comprueba lo que se abrió: su carpeta pudo cambiar desde que se
+     * encontró, y Node no sabe abrir dentro de una carpeta ya abierta.
+     */
+    async function openChecked(folder: string, path: string, flags: string | number) {
+      await findFolder(folder);
+      await assertOurs(path);
+      const handle = await open(path, flags);
+      try {
+        await assertOurs(path, handle);
+        await findFolder(folder);
+        return handle;
+      } catch (error) {
+        await handle.close();
+        throw error;
+      }
+    }
+
+    /** Un archivo parcial ya abierto, en esa carpeta. */
+    function toPartial(folder: string, path: string, handle: FileHandle): PartialFile {
+      // Cerrarlo dos veces no falla.
+      const close = () => onDisk(path, () => handle.close());
+      return {
+        fd: handle.fd,
+        write: (data) => onDisk(path, () => handle.appendFile(data)),
+        close,
+        finish: (name, sizeBytes) =>
+          onDisk(path, async () => {
+            await close();
+            const target = childOf(await findFolder(folder), name, maxWindowsPath.file);
+            await assertOurs(path);
+            if ((await stat(path)).size !== sizeBytes) return null;
+            // Renombrar reemplaza sin avisar lo que haya: antes se ocupa el nombre con un archivo
+            // propio, y eso sí falla si hay uno ajeno. Si ya hay uno propio, sigue entero hasta entonces.
+            await (await createOwn(target))?.close();
+            // Queda un instante sin cubrir: si la carpeta cambia entre esto y renombrar, no se nota.
+            await findFolder(folder);
+            await assertOurs(path);
+            await rename(path, target);
+            forget(path);
+            await remember(target);
+            return { path: target, sizeBytes: (await stat(target)).size };
+          }),
+      };
+    }
+
     const isUsable = async (name: string) => {
       const path = await findFolder(name).catch(() => null);
       return path !== null && (await stat(path)).isDirectory();
@@ -266,27 +291,33 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
 
       openPartial: (folder, name) =>
         onDisk(folder, async () => {
-          const parent = await findFolder(folder);
-          const path = childOf(parent, name, maxWindowsPath.file);
-          return toPartial(parent, path, await openOwn(path));
+          const path = childOf(await findFolder(folder), name, maxWindowsPath.file);
+          await (await createOwn(path))?.close();
+          const handle = await openChecked(folder, path, "r+");
+          // Se vacía después de comprobar que es el de la app, y no al abrirlo.
+          await handle.truncate();
+          return toPartial(folder, path, handle);
         }),
 
       findPartial: (folder, name) =>
         onDisk(folder, async () => {
-          const parent = await findFolder(folder);
-          const path = childOf(parent, name, maxWindowsPath.file);
+          const path = childOf(await findFolder(folder), name, maxWindowsPath.file);
           const file = await stat(path).catch(() => null);
           if (!file?.isFile() || !(await isOurs(path))) return null;
           const sizeBytes = file.size;
           return {
             sizeBytes,
             readTail: (length) =>
-              onDisk(path, () => readFrom(path, Math.max(0, sizeBytes - length))),
+              onDisk(path, async () => {
+                const handle = await openChecked(folder, path, "r");
+                const start = Math.max(0, sizeBytes - length);
+                return readFrom(handle, start).finally(() => handle.close());
+              }),
             append: () =>
               onDisk(path, async () => {
                 // Solo escribe al final, y no lo crea si ya no está.
-                const handle = await open(path, constants.O_WRONLY | constants.O_APPEND);
-                return toPartial(parent, path, handle);
+                const flags = constants.O_WRONLY | constants.O_APPEND;
+                return toPartial(folder, path, await openChecked(folder, path, flags));
               }),
           };
         }),
@@ -330,9 +361,10 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
 }
 
 /** Lo que hay en un archivo desde ese byte. */
-async function readFrom(path: string, start: number): Promise<Uint8Array> {
+async function readFrom(handle: FileHandle, start: number): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
-  for await (const chunk of createReadStream(path, { start })) chunks.push(chunk);
+  for await (const chunk of handle.createReadStream({ start, autoClose: false }))
+    chunks.push(chunk);
   return new Uint8Array(Buffer.concat(chunks));
 }
 

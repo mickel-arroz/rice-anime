@@ -348,6 +348,66 @@ describe("con carpetas de verdad", () => {
       expect(await root.findPartial("Karin", "07.part")).toBeNull();
     });
 
+    describe("si algo cambia en el disco a mitad de una Descarga", () => {
+      const outside = () => join(dir, "Fuera");
+      /** Un parcial a medias, y su carpeta lista para que algo cambie. */
+      async function leaveHalf() {
+        const root = await openAgain();
+        await root.createFolder("Karin");
+        const partial = await root.openPartial("Karin", "07.part");
+        await partial.write(bytes("a medias"));
+        await partial.close();
+        const left = await root.findPartial("Karin", "07.part");
+        if (!left) throw new Error("No quedó a medias");
+        return { root, partial, left };
+      }
+      /** La carpeta del Anime pasa a otro sitio, y en el suyo queda un enlace. */
+      async function moveOutside() {
+        await rename(join(folder, "Karin"), outside());
+        await link(outside(), join(folder, "Karin"));
+      }
+      /** En el lugar del parcial aparece un archivo ajeno que pesa lo mismo. */
+      async function swapPartial() {
+        const path = join(folder, "Karin", "07.part");
+        await rename(path, join(dir, "movido.part"));
+        await writeFile(join(dir, "otro.part"), "de otro.");
+        await rename(join(dir, "otro.part"), path);
+        return path;
+      }
+
+      test("no lee ni sigue un parcial cuya carpeta ya lleva fuera", async () => {
+        const { left } = await leaveHalf();
+        await moveOutside();
+
+        await expect(left.readTail(6)).rejects.toMatchObject({ problem: "foreign-file" });
+        await expect(left.append()).rejects.toMatchObject({ problem: "foreign-file" });
+        expect(await readFile(join(outside(), "07.part"), "utf8")).toBe("a medias");
+      });
+
+      test("no le da su nombre a un archivo que quedó fuera", async () => {
+        const { partial } = await leaveHalf();
+        await moveOutside();
+
+        await expect(partial.finish("07.mp4", 8)).rejects.toMatchObject({
+          problem: "foreign-file",
+        });
+        expect(await readdir(outside())).toEqual(["07.part"]);
+      });
+
+      test("no toca el archivo ajeno que ocupó el lugar del parcial", async () => {
+        const { root, partial, left } = await leaveHalf();
+        const path = await swapPartial();
+
+        const foreign = { problem: "foreign-file" };
+        await expect(left.readTail(6)).rejects.toMatchObject(foreign);
+        await expect(left.append()).rejects.toMatchObject(foreign);
+        await expect(root.openPartial("Karin", "07.part")).rejects.toMatchObject(foreign);
+        await expect(partial.finish("07.mp4", 8)).rejects.toMatchObject(foreign);
+        expect(await readFile(path, "utf8")).toBe("de otro.");
+        expect(await readdir(join(folder, "Karin"))).toEqual(["07.part"]);
+      });
+    });
+
     test("si no pesa lo que debe, no le da su nombre", async () => {
       const root = await openAgain();
       await root.createFolder("Karin");
