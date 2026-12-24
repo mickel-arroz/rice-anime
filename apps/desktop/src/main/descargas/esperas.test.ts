@@ -305,7 +305,8 @@ describe("sin internet", () => {
     servidor.cutAfter = null;
     tested.isPlugged = true;
     tested.resolve = resolve;
-    await vi.waitFor(async () => expect(await finalFile()).toEqual(servidor.bytes));
+    // Antes de tener el video, el archivo existe vacío, y con `toEqual` compararlos agotaría la espera.
+    await vi.waitFor(async () => expect((await finalFile()).equals(servidor.bytes)).toBe(true));
   });
 
   test("si se va a la mitad, espera con lo que ya bajó y sigue desde ahí", async () => {
