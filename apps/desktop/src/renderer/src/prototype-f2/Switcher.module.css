@@ -1,0 +1,45 @@
+.bar {
+  position: fixed;
+  z-index: 100;
+  bottom: 14px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #ffe14d;
+  color: #1a1a00;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 45%);
+  font:
+    13px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.bar strong {
+  min-width: 132px;
+  text-align: center;
+}
+.bar button {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+}
+.bar select {
+  height: 32px;
+  border: 1px solid #1a1a00;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.bar button:focus-visible,
+.bar select:focus-visible {
+  outline-color: #1a1a00;
+  outline-offset: 1px;
+}

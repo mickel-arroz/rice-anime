@@ -22,7 +22,8 @@
     "format": "biome check --write .",
     "test": "vitest run",
     "check": "pnpm run \"/^(lint|typecheck|test)$/\"",
-    "smoke": "pnpm --filter @rice-anime/desktop smoke"
+    "smoke": "pnpm --filter @rice-anime/desktop smoke",
+    "prototype:f2": "pnpm --filter @rice-anime/desktop prototype:f2"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
