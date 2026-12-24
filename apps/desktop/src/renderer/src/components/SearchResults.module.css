@@ -42,3 +42,10 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+
+.title small {
+  display: block;
+  margin-top: 4px;
+  color: var(--episodio-new);
+  font-size: 12px;
+}

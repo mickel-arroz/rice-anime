@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
 import { hostname } from "node:os";
 import { json } from "node:stream/consumers";
-import { type ElectronApplication, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { DesktopRequests } from "../src/shared/ipc.ts";
-import { home, loginButton, openAccountMenu, test } from "./fixtures.ts";
+import { focusLater, home, loginButton, openAccountMenu, test } from "./fixtures.ts";
 
 const token = "token-de-prueba";
 
@@ -171,14 +171,6 @@ for (const [protection, warning] of [
     await expect(home(window)).toBeVisible();
   });
 }
-
-/** Vuelve a la ventana dos minutos después, cuando ya toca comprobar la sesión otra vez. */
-const focusLater = (app: ElectronApplication) =>
-  app.evaluate(({ app }) => {
-    const now = Date.now;
-    Date.now = () => now() + 120_000;
-    app.emit("browser-window-focus");
-  });
 
 test("al volver a la ventana nota si se perdió la conexión, y si se revocó la sesión", async ({
   openApp,

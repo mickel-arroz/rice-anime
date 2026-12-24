@@ -1,66 +1,12 @@
-import { text } from "node:stream/consumers";
-import { expect, type Page } from "@playwright/test";
+import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { episodiosUpTo, fixture } from "../src/main/jkanime/testing.ts";
-import {
-  answerImages,
-  fakeJkanime,
-  results,
-  search,
-  setFocused,
-  verificationPage,
-} from "./fake-jkanime.ts";
-import { test as base, home } from "./fixtures.ts";
+import { card, episodios, panel, test } from "./anime-fixtures.ts";
+import { setFocused, verificationPage } from "./fake-jkanime.ts";
 
-type AppFixtures = Pick<
-  Parameters<Parameters<typeof base>[2]>[0],
-  "openApp" | "startApi" | "startRealApi" | "seedSession"
->;
-
-/** La app con sesión en la API de verdad, y un jkanime falso, con una búsqueda ya hecha. */
-async function open({ openApp, startApi, startRealApi, seedSession }: AppFixtures) {
-  const site = fakeJkanime();
-  const jkanimeUrl = `${await startApi(site.listener)}/`;
-  const sessionToken = await seedSession();
-  // Un intermediario, para poder cortar la conexión con la API.
-  const realUrl = await startRealApi();
-  const api = { offline: false };
-  const apiUrl = await startApi(async (request, response) => {
-    if (api.offline) return response.destroy();
-    const { host: _, connection: __, "content-length": ___, ...headers } = request.headers;
-    const { method = "GET", url = "/" } = request;
-    const body = method === "GET" ? null : await text(request);
-    try {
-      const init = { method, headers: headers as Record<string, string>, body };
-      const answer = await fetch(new URL(url, realUrl), init);
-      response.writeHead(answer.status, { "content-type": "application/json" });
-      response.end(await answer.text());
-    } catch {
-      // Al terminar el test, la API se cierra antes que la app.
-      response.destroy();
-    }
-  });
-  const app = await openApp(apiUrl, { sessionToken, jkanimeUrl });
-  const window = await app.firstWindow();
-  await answerImages(window);
-  await expect(home(window)).toBeVisible();
-  await search(window, "one piece");
-  await expect(results(window)).toHaveCount(22);
-  return { site, api, app, window, jkanimeUrl };
-}
-
-const test = base.extend<{ opened: Awaited<ReturnType<typeof open>> }>({
-  opened: async ({ openApp, startApi, startRealApi, seedSession }, use) => {
-    await use(await open({ openApp, startApi, startRealApi, seedSession }));
-  },
-});
-
-const card = (window: Page) => window.getByRole("button", { name: "One Piece", exact: true });
-const panel = (window: Page) => window.getByRole("dialog", { name: "One Piece" });
-const episodios = (window: Page) => panel(window).getByRole("listitem");
 /** Qué botón tiene el foco. `toBeFocused` exigiría además que la ventana estuviera al frente. */
 const focusedButton = (window: Page) =>
   window.evaluate(() => document.activeElement?.closest("button")?.textContent);
-const windowCount = (app: Awaited<ReturnType<typeof open>>["app"]) =>
+const windowCount = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
 
 test("muestra un Anime con todos sus Episodios, y lo guarda para la próxima vez", async ({

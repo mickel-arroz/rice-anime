@@ -1,13 +1,16 @@
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { AnimeVisto } from "../../../shared/jkanime.ts";
+import { planStart, type StartChoice } from "../episodio-inicio.ts";
 import { useAnimeDetail } from "../jkanime.ts";
 import { savedAnimeNotice } from "../messages.ts";
+import type { Seguimientos } from "../seguimientos.ts";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./AnimePanel.module.css";
 import { Button } from "./Button.tsx";
 import { EpisodioPanel, EpisodioPanelLoading } from "./EpisodioPanel.tsx";
 import { JkanimeNotice } from "./JkanimeNotice.tsx";
 import { Notice } from "./Notice.tsx";
+import { type FollowMode, SeguimientoActions } from "./SeguimientoActions.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 
 interface AnimePanelProps {
@@ -15,15 +18,35 @@ interface AnimePanelProps {
   /** El que ya se conocía, para nombrar el panel mientras carga. */
   title: string;
   needsVerification: boolean;
+  seguimientos: Seguimientos;
+  /** Sin conexión con la API no se puede seguir ni dejar de ver. */
+  offline: boolean;
   onClose: () => void;
 }
 
 /** El Detalle de Anime, en un panel sobre lo demás. */
-export function AnimePanel({ slug, title, needsVerification, onClose }: AnimePanelProps) {
+export function AnimePanel(props: AnimePanelProps) {
+  const { slug, title, needsVerification, seguimientos, offline, onClose } = props;
   const { detail, retry } = useAnimeDetail(slug);
   const { anime = null, progress = null, reading = "pending" } = detail ?? {};
   // Lo pendiente espera a la verificación: hasta entonces no va a llegar nada nuevo.
   const problem = reading === "pending" && needsVerification ? "verification" : reading;
+
+  const seguimiento = seguimientos.find(slug);
+  /** Lo elegido mientras se pregunta el Episodio de inicio; `null` si no se está preguntando. */
+  const [choice, setChoice] = useState<StartChoice | null>(null);
+  const isComplete = reading === "read" || reading === "missing";
+  const plan =
+    anime && !seguimiento && choice !== null
+      ? planStart(anime.episodios, isComplete, choice)
+      : null;
+
+  const followMode = (): FollowMode => {
+    if (!seguimientos.seguimientos) return { status: "unknown", failed: seguimientos.failed };
+    if (seguimiento) return { status: "following" };
+    if (plan) return { status: "choosing", plan };
+    return { status: "not-following", canFollow: anime !== null };
+  };
 
   const content = () => {
     if (anime) {
@@ -31,7 +54,17 @@ export function AnimePanel({ slug, title, needsVerification, onClose }: AnimePan
         <>
           <Header {...anime} />
           <SavedNotice problem={problem} />
-          <EpisodioPanel episodios={anime.episodios} isUpdating={problem === "pending"} />
+          {plan && plan.last !== null && (
+            <p className={styles.question}>¿Desde qué Episodio lo descargamos? Pulsa su casilla.</p>
+          )}
+          <EpisodioPanel
+            // Al empezar a elegir vuelve al último tramo, donde está el sugerido.
+            key={plan ? "choosing" : "viewing"}
+            episodios={anime.episodios}
+            isUpdating={problem === "pending"}
+            start={plan ? plan.start : seguimiento?.startEpisodio}
+            onPick={plan ? setChoice : undefined}
+          />
         </>
       );
     }
@@ -49,7 +82,30 @@ export function AnimePanel({ slug, title, needsVerification, onClose }: AnimePan
   };
 
   return (
-    <SidePanel label={anime?.title ?? title} onClose={onClose}>
+    <SidePanel
+      label={anime?.title ?? title}
+      onClose={onClose}
+      footer={(closeButton) => (
+        <SeguimientoActions
+          mode={followMode()}
+          change={seguimientos.changeOf(slug)}
+          offline={offline}
+          closeButton={closeButton}
+          onChoose={setChoice}
+          onCancel={() => setChoice(null)}
+          onFollow={async (start) => {
+            // Si falla, sigue a la vista lo que había elegido.
+            if (await seguimientos.follow(slug, anime?.title ?? title, start)) setChoice(null);
+          }}
+          onUnfollow={() => {
+            // Si lo vuelve a seguir, se pregunta desde cero.
+            setChoice(null);
+            seguimientos.unfollow(slug, anime?.title ?? title);
+          }}
+          onRetry={seguimientos.retry}
+        />
+      )}
+    >
       {content()}
     </SidePanel>
   );
@@ -101,6 +157,8 @@ function LoadingAnime() {
 interface SidePanelProps {
   label: string;
   onClose: () => void;
+  /** El pie, que coloca el botón "Cerrar". */
+  footer: (closeButton: ReactNode) => ReactNode;
   children: ReactNode;
 }
 
@@ -108,7 +166,7 @@ interface SidePanelProps {
  * Panel a la derecha, con lo demás detrás de un velo. Se cierra con "Cerrar", con Escape o pulsando
  * fuera. El `<dialog>` modal retiene el foco y, al cerrarse, lo devuelve a donde estaba.
  */
-function SidePanel({ label, onClose, children }: SidePanelProps) {
+function SidePanel({ label, onClose, footer, children }: SidePanelProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
 
@@ -138,11 +196,11 @@ function SidePanel({ label, onClose, children }: SidePanelProps) {
     >
       <div className={styles.content}>
         <div className={styles.body}>{children}</div>
-        <footer className={styles.foot}>
+        {footer(
           <Button ref={closeButton} variant="quiet" onClick={() => dialog.current?.close()}>
             Cerrar
-          </Button>
-        </footer>
+          </Button>,
+        )}
       </div>
     </dialog>
   );

@@ -169,3 +169,11 @@ export const openAccountMenu = (window: Page) =>
 
 export const loginButton = (window: Page) =>
   window.getByRole("button", { name: "Iniciar sesión con Google" });
+
+/** Vuelve a la ventana dos minutos después, cuando ya toca comprobar la sesión otra vez. */
+export const focusLater = (app: ElectronApplication) =>
+  app.evaluate(({ app }) => {
+    const now = Date.now;
+    Date.now = () => now() + 120_000;
+    app.emit("browser-window-focus");
+  });

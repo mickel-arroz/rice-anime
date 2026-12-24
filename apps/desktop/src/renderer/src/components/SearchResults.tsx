@@ -11,6 +11,7 @@ import { Skeleton } from "./Skeleton.tsx";
 interface SearchResultsProps {
   search: AnimeSearch;
   needsVerification: boolean;
+  isFollowed: (slug: string) => boolean;
   onRetry: () => void;
   onOpen: (anime: AnimeEncontrado) => void;
   onClose: () => void;
@@ -32,7 +33,7 @@ export function SearchResults(props: SearchResultsProps) {
 }
 
 function Content(props: SearchResultsProps) {
-  const { search, needsVerification, onRetry, onOpen } = props;
+  const { search, needsVerification, isFollowed, onRetry, onOpen } = props;
   const { text, reading } = search;
   // Una búsqueda cancelada ya no se muestra: si llega aquí, es que otra ocupa su lugar.
   if (!reading || reading.status === "cancelled") {
@@ -44,7 +45,7 @@ function Content(props: SearchResultsProps) {
   if (reading.value.length === 0) {
     return <Notice>jkanime no tiene ningún Anime con “{text}”. Prueba con menos palabras.</Notice>;
   }
-  return <Results animes={reading.value} onOpen={onOpen} />;
+  return <Results animes={reading.value} isFollowed={isFollowed} onOpen={onOpen} />;
 }
 
 const skeletons = Array.from({ length: 8 }, (_, index) => index);
@@ -62,10 +63,11 @@ function LoadingResults() {
   );
 }
 
-function Results({
-  animes,
-  onOpen,
-}: Pick<SearchResultsProps, "onOpen"> & { animes: AnimeEncontrado[] }) {
+interface ResultsProps extends Pick<SearchResultsProps, "isFollowed" | "onOpen"> {
+  animes: AnimeEncontrado[];
+}
+
+function Results({ animes, isFollowed, onOpen }: ResultsProps) {
   return (
     <>
       <p role="status" className="visually-hidden">
@@ -76,7 +78,10 @@ function Results({
           <li key={anime.slug}>
             <button type="button" className={styles.anime} onClick={() => onOpen(anime)}>
               <AnimeImage url={anime.imageUrl} />
-              <span className={styles.title}>{anime.title}</span>
+              <span className={styles.title}>
+                {anime.title}
+                {isFollowed(anime.slug) && <small> Estoy viendo</small>}
+              </span>
             </button>
           </li>
         ))}

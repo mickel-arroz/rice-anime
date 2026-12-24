@@ -51,6 +51,24 @@ export const jkanimeProblems: Record<JkanimeProblem, { title: string; text: stri
 export const savedAnimeNotice =
   "Ves los Episodios guardados. No pudimos comprobar si hay más en jkanime.";
 
+/** Por qué no se puede seguir ni dejar de ver. */
+export const offlineSeguimiento =
+  "Para seguir o dejar de ver un Anime hace falta conexión con la API.";
+
+/** Lo que se dice en el detalle cuando un cambio no se pudo guardar. */
+export const changeFailures = {
+  follow: "No pudimos marcarlo como “Estoy viendo”. Inténtalo de nuevo.",
+  unfollow: "No pudimos dejar de seguirlo. Inténtalo de nuevo.",
+};
+
+/** Lo mismo, con el detalle de ese Anime ya cerrado. */
+export const closedChangeFailures = {
+  follow: (title: string) =>
+    `No pudimos marcar “${title}” como “Estoy viendo”. Ábrelo e inténtalo de nuevo.`,
+  unfollow: (title: string) =>
+    `No pudimos dejar de seguir “${title}”. Ábrelo e inténtalo de nuevo.`,
+};
+
 export const loginErrors: Record<LoginError, string> = {
   cancelled: "Cancelaste el inicio de sesión en Google. Puedes intentarlo de nuevo.",
   not_configured:

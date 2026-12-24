@@ -4,15 +4,17 @@ import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeEncontrado, JkanimeState } from "../../../shared/jkanime.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AnimePanel } from "../components/AnimePanel.tsx";
+import { Button } from "../components/Button.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
-import { EmptyEpisodioGrid } from "../components/EpisodioGrid.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { SearchForm } from "../components/SearchForm.tsx";
 import { SearchResults } from "../components/SearchResults.tsx";
 import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
+import { WatchingList, WatchingListLoading } from "../components/WatchingList.tsx";
 import { useAnimeSearch, useJkanimeState } from "../jkanime.ts";
-import { stripNotices } from "../messages.ts";
+import { closedChangeFailures, stripNotices } from "../messages.ts";
+import { type Seguimientos, useSeguimientos } from "../seguimientos.ts";
 import styles from "./HomeScreen.module.css";
 
 const protectionWarnings: Partial<Record<TokenProtection, string>> = {
@@ -34,6 +36,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const { search, start, close } = useAnimeSearch();
   const jkanime = useJkanimeState();
   const [opened, setOpened] = useState<AnimeEncontrado | null>(null);
+  const seguimientos = useSeguimientos();
 
   return (
     <DeskLayout
@@ -47,10 +50,26 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       account={<AccountMenu usuario={usuario} dispositivo={dispositivo} />}
       strip={<HomeStrip offline={offline} jkanime={jkanime} />}
     >
+      {seguimientos.failures
+        // El del detalle abierto se dice en él.
+        .filter(({ slug }) => slug !== opened?.slug)
+        .map(({ slug, title, kind }) => (
+          <Notice
+            key={slug}
+            action={
+              <Button variant="secondary" onClick={() => seguimientos.dismissFailure(slug)}>
+                Entendido
+              </Button>
+            }
+          >
+            {closedChangeFailures[kind](title)}
+          </Notice>
+        ))}
       {search ? (
         <SearchResults
           search={search}
           needsVerification={jkanime.needsVerification}
+          isFollowed={(slug) => seguimientos.find(slug) !== undefined}
           onRetry={() => start(search.text)}
           onOpen={setOpened}
           onClose={() => {
@@ -59,7 +78,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           }}
         />
       ) : (
-        <Watching />
+        <Watching seguimientos={seguimientos} offline={offline} onOpen={setOpened} />
       )}
       {opened && (
         <AnimePanel
@@ -67,7 +86,12 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           slug={opened.slug}
           title={opened.title}
           needsVerification={jkanime.needsVerification}
-          onClose={() => setOpened(null)}
+          seguimientos={seguimientos}
+          offline={offline}
+          onClose={() => {
+            seguimientos.dismissFailure(opened.slug);
+            setOpened(null);
+          }}
         />
       )}
     </DeskLayout>
@@ -92,7 +116,17 @@ function HomeStrip({ offline, jkanime }: { offline: boolean; jkanime: JkanimeSta
   return <StatusStrip notice={jkanime.problem && stripNotices[jkanime.problem]} />;
 }
 
-function Watching() {
+interface WatchingProps {
+  seguimientos: Seguimientos;
+  offline: boolean;
+  onOpen: (anime: AnimeEncontrado) => void;
+}
+
+function Watching({
+  seguimientos: { seguimientos, failed, retry },
+  offline,
+  onOpen,
+}: WatchingProps) {
   const [protection, setProtection] = useState<TokenProtection>("encrypted");
 
   useEffect(() => {
@@ -101,14 +135,32 @@ function Watching() {
 
   const warning = protectionWarnings[protection];
 
+  const content = () => {
+    if (seguimientos) return <WatchingList seguimientos={seguimientos} onOpen={onOpen} />;
+    if (failed || offline) {
+      const action = (
+        <Button variant="outline" onClick={retry}>
+          Reintentar
+        </Button>
+      );
+      return <Notice action={action}>No pudimos cargar los Animes que sigues.</Notice>;
+    }
+    return (
+      <>
+        <p role="status" className="visually-hidden">
+          Cargando los Animes que sigues
+        </p>
+        <WatchingListLoading />
+      </>
+    );
+  };
+
   return (
     <>
       {warning && <Notice>{warning}</Notice>}
       <PageTitle>Estoy viendo</PageTitle>
-      <section className={styles.empty} aria-label="Estoy viendo">
-        <EmptyEpisodioGrid />
-        <h2>Todavía no sigues ningún Anime</h2>
-        <p>Escribe un nombre en el buscador de arriba para encontrar Animes en jkanime.</p>
+      <section aria-label="Estoy viendo" aria-busy={!seguimientos && !failed && !offline}>
+        {content()}
       </section>
     </>
   );

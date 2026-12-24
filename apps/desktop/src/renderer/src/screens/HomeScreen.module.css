@@ -20,24 +20,3 @@
 .offline {
   border: 2px solid var(--ink-secondary);
 }
-
-.empty {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 48px 40px;
-  border: 1px dashed var(--line);
-  border-radius: var(--radius-card);
-}
-
-.empty h2 {
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.empty p {
-  max-width: 52ch;
-  color: var(--ink-secondary);
-  font-size: 14px;
-  line-height: 1.6;
-}
