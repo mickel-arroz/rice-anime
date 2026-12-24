@@ -15,7 +15,7 @@ export const stripNotices = {
   verification: {
     tone: "action",
     title: "jkanime pide una verificación",
-    detail: "Sin ella no podemos buscar ni revisar Episodios nuevos.",
+    detail: "Sin ella no podemos buscar, revisar ni descargar.",
   },
   /** Se canceló por ella, y nadie la ha pasado todavía. */
   missedVerification: {

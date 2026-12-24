@@ -11,6 +11,7 @@ import {
   _electron,
   test as base,
   type ElectronApplication,
+  expect,
   type Page,
   type TestInfo,
 } from "@playwright/test";
@@ -60,6 +61,18 @@ async function freePort() {
 
 const localDb = (testInfo: TestInfo) => ({ LOCAL_DB_PATH: testInfo.outputPath("api.db") });
 
+/** La ventana de la app, y no una de jkanime. */
+async function ownWindow(app: ElectronApplication) {
+  let own: Page | undefined;
+  await expect
+    .poll(() => {
+      own = app.windows().find((page) => page.url().startsWith("file:"));
+      return own !== undefined;
+    })
+    .toBe(true);
+  return own as Page;
+}
+
 interface Fixtures {
   /**
    * Abre la app compilada apuntando a `apiUrl`. Los datos son propios de cada test y empiezan
@@ -107,6 +120,8 @@ export const test = base.extend<Fixtures>({
         timeout: 15_000,
       });
       opened.push(app);
+      // La primera puede ser una oculta de jkanime, si la Revisión empieza al abrir.
+      app.firstWindow = () => ownWindow(app);
       return app;
     });
     await Promise.all(opened.map((app) => app.close()));

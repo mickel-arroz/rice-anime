@@ -6,7 +6,7 @@ const minute = 60_000;
  * Cada cuánto se comprueba la sesión. El plan gratuito de Workers da 100.000 peticiones al día para
  * todos los Dispositivos. Cada comprobación es además una Sincronización, y son tres: la sesión, los
  * Seguimientos y, si la PC descarga, lo que le toca. A este ritmo, un Dispositivo que nunca se apaga
- * gasta unas 300, y unas pocas más por la Revisión.
+ * gasta unas 300, y unas pocas más por la Revisión y por cada Descarga.
  */
 const connectedMs = 15 * minute;
 /** Si la API no respondió, se prueba más seguido, para recuperarse pronto. */

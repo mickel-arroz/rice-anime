@@ -23,6 +23,49 @@
   color: var(--episodio-queued);
 }
 
+/* Bajando: el borde de "en cola", que se llena de izquierda a derecha. */
+.downloading {
+  border-color: var(--episodio-queued);
+  color: var(--episodio-queued);
+  font-weight: 700;
+}
+
+.downloading::after {
+  position: absolute;
+  inset: -1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: inherit;
+  background: var(--episodio-downloading);
+  color: var(--on-episodio-downloading);
+  clip-path: inset(0 calc(100% - var(--percent, 50%)) 0 0);
+  content: attr(data-label) / "";
+  transition: clip-path 0.3s linear;
+}
+
+.working {
+  animation: working 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes working {
+  from {
+    opacity: 0.5;
+  }
+}
+
+/* En esta PC: rellena. */
+.downloaded {
+  --bar: var(--on-episodio-downloaded);
+
+  background: var(--episodio-downloaded);
+  color: var(--on-episodio-downloaded);
+}
+
+.start.downloading::after {
+  box-shadow: inset 4px 0 0 var(--bar);
+}
+
 .start {
   box-shadow: inset 4px 0 0 var(--bar);
   font-weight: 700;
@@ -36,6 +79,16 @@ button.cell[aria-pressed="true"],
 button.cell:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .working {
+    animation: none;
+  }
+
+  .downloading::after {
+    transition: none;
+  }
 }
 
 .legend,

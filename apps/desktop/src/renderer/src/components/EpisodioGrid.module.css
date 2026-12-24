@@ -21,8 +21,8 @@
 }
 
 .new {
-  background: var(--episodio-new);
-  color: var(--on-episodio-new);
+  background: var(--episodio-downloading);
+  color: var(--on-episodio-downloading);
   font-weight: 700;
 }
 

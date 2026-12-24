@@ -20,6 +20,10 @@ export function fakeJkanime() {
     home: { status: 200, html: fixture("inicio.html") },
     /** Retiene la página del Anime hasta que se cumpla. */
     heldAnime: Promise.resolve(),
+    /** La página de cualquier Episodio. Sin más, jkanime no la tiene. */
+    episodio: { status: 404, html: fixture("no-encontrada.html") },
+    /** Retiene la página de un Episodio hasta que se cumpla. */
+    heldEpisodio: Promise.resolve(),
     episodios: episodiosUpTo(12),
     /** Las páginas de Episodios que se pidieron. */
     episodioPages: [] as number[],
@@ -40,6 +44,7 @@ export function fakeJkanime() {
       }
       const episodioPage = /^\/ajax\/episodes\/201\/(\d+)$/.exec(url)?.[1];
       const isAnime = /^\/[\w-]+\/$/.test(url);
+      const isEpisodio = /^\/[\w-]+\/[\d.]+\/$/.test(url);
       const isSearch = url.startsWith("/buscar/");
       if (isSearch) site.searches.push(decodeURIComponent(url));
       const isProtected = site.protected || (site.expiresOnAnime && !isAnime);
@@ -62,12 +67,85 @@ export function fakeJkanime() {
       }
       if (url === "/") site.homeVisits++;
       if (isAnime) await site.heldAnime;
-      const page = isSearch ? site.result : isAnime ? site.anime : site.home;
+      if (isEpisodio) await site.heldEpisodio;
+      const page = isSearch
+        ? site.result
+        : isAnime
+          ? site.anime
+          : isEpisodio
+            ? site.episodio
+            : site.home;
       response.statusCode = page.status;
       response.end(page.html);
     }) satisfies RequestListener,
   };
   return site;
+}
+
+/**
+ * La página real de un Episodio, con esos Servidores de video en reproductores del test. Los demás
+ * no responden: son de sitios a los que la app de los tests no llega.
+ */
+export function episodioPage(players: Record<string, string>) {
+  const html = fixture("episodio-reciente.html").replace(
+    /(\bvar servers\s*=\s*)(\[.*?\]);/s,
+    (_all, start: string, json: string) => {
+      const servers = (JSON.parse(json) as { server: string; remote: string }[]).map(
+        ({ server, remote }) => {
+          const url = players[server];
+          return { server, remote: url ? Buffer.from(url).toString("base64") : remote };
+        },
+      );
+      return `${start}${JSON.stringify(servers)};`;
+    },
+  );
+  return { status: 200, html };
+}
+
+/** Un Servidor de video falso, con varios reproductores. */
+export function fakeServidor() {
+  const size = 3 * 1024 ** 2;
+  const video = Buffer.alloc(size, 1);
+  video.write("\0\0\0\x18ftypisom", 0, "latin1");
+  const servidor = {
+    size,
+    /** Las descargas del video, sin las del reproductor. */
+    downloads: 0,
+    /** Entrega la primera mitad, y retiene la otra hasta que se cumpla. */
+    held: Promise.resolve(),
+    /** Clics en la página que pide demostrar que hay una persona. */
+    personClicks: 0,
+    listener: (async (request, response) => {
+      const { url } = request;
+      const html = (body: string) =>
+        response.setHeader("content-type", "text/html; charset=utf-8").end(body);
+      if (url === "/directo") return html('<video src="/video.mp4" autoplay muted></video>');
+      // Solo hace caso a un clic de verdad, como VOE.
+      if (url === "/con-clic") {
+        return html(`<body style="margin:0;height:100vh"><script>
+          document.addEventListener("click", ({ isTrusted }) => {
+            if (isTrusted) document.body.innerHTML = '<video src="/video.mp4" autoplay muted></video>';
+          });
+        </script>`);
+      }
+      if (url === "/persona") {
+        return html(`<body style="margin:0;height:100vh" onclick="fetch('/pulsado')">
+          Haz clic en el botón de reproducción para verificar que eres humano`);
+      }
+      if (url === "/pulsado") servidor.personClicks++;
+      if (url !== "/video.mp4") return response.writeHead(404).end();
+      response.setHeader("content-type", "video/mp4").setHeader("content-length", size);
+      // El reproductor lo pide por rangos; la app, entero.
+      if (request.headers.range) return response.end(video);
+      servidor.downloads++;
+      // Como los que solo atienden a su propio reproductor.
+      if (!request.headers.referer?.startsWith("http://127.0.0.1:")) return response.destroy();
+      response.write(video.subarray(0, size / 2));
+      await servidor.held;
+      response.end(video.subarray(size / 2));
+    }) satisfies RequestListener,
+  };
+  return servidor;
 }
 
 /** Responde las imágenes de jkanime sin salir a internet. */

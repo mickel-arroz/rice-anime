@@ -80,7 +80,7 @@ test("de varios avisos sale solo el más urgente", () => {
     "Se perdió la conexión con la API | Ves lo último que cargó. La app se reconectará sola.",
   );
   expect(text({ ...everything, offline: false })).toBe(
-    "jkanime pide una verificación | Sin ella no podemos buscar ni revisar Episodios nuevos.",
+    "jkanime pide una verificación | Sin ella no podemos buscar, revisar ni descargar.",
   );
   expect(text({ revision: { running, cancelledBy: "unresponsive" } })).toBe(
     "jkanime no responde | Lo intentaremos otra vez en unos 15 min. Lo que sigues está guardado.",
@@ -94,7 +94,7 @@ test("si otro Dispositivo está revisando, la verificación que falta aquí no c
   const revision = { cancelledBy: "verification", running: { by: "elsewhere" } } as const;
 
   expect(text({ jkanime: { needsVerification: true }, revision })).toBe(
-    "jkanime pide una verificación | Sin ella no podemos buscar ni revisar Episodios nuevos.",
+    "jkanime pide una verificación | Sin ella no podemos buscar, revisar ni descargar.",
   );
   expect(text({ revision })).toBe("Otro Dispositivo está revisando jkanime");
 });

@@ -31,13 +31,14 @@ export function createGestor({ descargar, onChange, onCompleted }: GestorOptions
     const startedAt = new Date();
     const controller = new AbortController();
     const { signal } = controller;
-    const setStage = createStageReporter((stage) => {
+    const reporter = createStageReporter((stage) => {
       if (signal.aborted) return;
       current = { state: { ...episodio, stage }, controller };
       onChange();
     });
-    setStage({ name: "resolving", servidor: null });
-    const outcome = await descargar(episodio, { signal, onStage: setStage });
+    reporter.report({ name: "resolving", servidor: null });
+    const outcome = await descargar(episodio, { signal, onStage: reporter.report });
+    reporter.stop();
     // Quien la detuvo ya no la quiere, aunque terminara justo a la vez.
     if (!signal.aborted) {
       queue = queue.filter((one) => keyOf(one) !== keyOf(episodio));
@@ -79,17 +80,14 @@ export function createGestor({ descargar, onChange, onCompleted }: GestorOptions
 }
 
 /** Cuenta cada etapa, y el avance solo cada cierto tiempo y con su velocidad. */
-function createStageReporter(report: (stage: DescargaStage) => void) {
+function createStageReporter(onStage: (stage: DescargaStage) => void) {
   let samples: { at: number; bytes: number }[] = [];
   let reportedAt = Number.NEGATIVE_INFINITY;
-  return (stage: DescargaStage) => {
-    if (stage.name !== "downloading") {
-      samples = [];
-      reportedAt = Number.NEGATIVE_INFINITY;
-      return report(stage);
-    }
+  /** Lo que aún no se cuenta. Si el video deja de llegar, se cuenta igual. */
+  let pending: NodeJS.Timeout | undefined;
+
+  function reportProgress(stage: Extract<DescargaStage, { name: "downloading" }>) {
     const at = Date.now();
-    if (at - reportedAt < progressMs) return;
     reportedAt = at;
     samples = samples.filter((sample) => at - sample.at <= speedWindowMs);
     samples.push({ at, bytes: stage.receivedBytes });
@@ -98,6 +96,22 @@ function createStageReporter(report: (stage: DescargaStage) => void) {
       first && at > first.at
         ? ((stage.receivedBytes - first.bytes) * 1000) / (at - first.at)
         : null;
-    report({ ...stage, bytesPerSecond });
+    onStage({ ...stage, bytesPerSecond });
+  }
+
+  return {
+    report(stage: DescargaStage) {
+      clearTimeout(pending);
+      if (stage.name === "downloading") {
+        const wait = reportedAt + progressMs - Date.now();
+        if (wait <= 0) reportProgress(stage);
+        else pending = setTimeout(reportProgress, wait, stage);
+        return;
+      }
+      samples = [];
+      reportedAt = Number.NEGATIVE_INFINITY;
+      onStage(stage);
+    },
+    stop: () => clearTimeout(pending),
   };
 }

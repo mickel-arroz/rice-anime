@@ -110,9 +110,10 @@ interface SetUp {
   enlaces?: Record<string, EnlaceDirecto | null>;
   servidores?: Partial<Servidor>[];
   usuario?: string;
+  stallMs?: number;
 }
 
-function setUp({ api, enlaces = {}, usuario = "ana", ...more }: SetUp) {
+function setUp({ api, enlaces = {}, usuario = "ana", stallMs = 300, ...more }: SetUp) {
   const names: Partial<Servidor>[] =
     more.servidores ?? Object.keys(enlaces).map((name) => ({ name }));
   const servidores = names.map(({ name = "Uno", sizeBytes = null }) => ({
@@ -153,7 +154,7 @@ function setUp({ api, enlaces = {}, usuario = "ana", ...more }: SetUp) {
         tested.tried.push(servidor.name);
         return tested.resolve(servidor, signal);
       },
-      transports: { file: createFileTransport({ fetch, stallMs: 300 }) },
+      transports: { file: createFileTransport({ fetch, stallMs }) },
     }),
     notifyDownloaded: ({ title, number }) => tested.notified.push(`${title}, Episodio ${number}`),
     onChange: (state) => tested.states.push(state),
@@ -511,6 +512,21 @@ describe("la cola", () => {
     expect(api.reports).toEqual([]);
     expect(states.at(-1)).toMatchObject({ cola: null, current: null });
     expect(await files("Karin")).toEqual(["01.part"]);
+  });
+
+  test("si el video se detiene a la mitad, se dice todo lo que llegó", async () => {
+    const url = await serve((_request, response) => {
+      response.setHeader("content-length", 5000).write(video(1000));
+      setTimeout(() => response.write(video(1000)), 50);
+    });
+    const api = fakeApi(enCola("karin", "Karin", 1));
+    const { descargas } = setUp({ api, enlaces: { Uno: enlace(url) }, stallMs: 5000 });
+    descargas.sessionChecked(downloading);
+
+    await vi.waitFor(() =>
+      expect(descargas.getState().current?.stage).toMatchObject({ receivedBytes: 2000 }),
+    );
+    descargas.stop();
   });
 
   test("al salir el Usuario se detiene, y no cuenta nada más", async () => {

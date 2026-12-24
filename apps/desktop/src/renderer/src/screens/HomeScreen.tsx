@@ -1,5 +1,5 @@
 import type { Dispositivo, Usuario } from "@rice-anime/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeEncontrado, JkanimeState } from "../../../shared/jkanime.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
@@ -66,11 +66,29 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     setDescargasOpen(true);
     window.scrollTo(0, 0);
   };
+  /** Pulsaron una notificación, quizá con la ventana todavía cerrada. */
+  const openIfRequested = useEffectEvent(async () => {
+    if (!(await window.riceAnime.takeDescargasRequest())) return;
+    setOpened(null);
+    setAjustesOpen(false);
+    openDescargas();
+  });
+  useEffect(() => {
+    openIfRequested();
+    return window.riceAnime.onDescargasRequested(() => openIfRequested());
+  }, []);
   /** Dentro de Descargas no sale: repetiría lo mismo. */
   const dock = () => {
     if (isDescargasOpen) return null;
     if (!isDownloading) return <DescargasOffDock onOpenAjustes={openAjustes} />;
-    return <DescargasDock {...descargas} offline={offline} onOpen={openDescargas} />;
+    return (
+      <DescargasDock
+        {...descargas}
+        offline={offline}
+        needsVerification={jkanime.needsVerification}
+        onOpen={openDescargas}
+      />
+    );
   };
   const column = () => {
     if (search) {
@@ -91,6 +109,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           {...descargas}
           isDownloading={isDownloading}
           offline={offline}
+          needsVerification={jkanime.needsVerification}
           hasSeguimientos={seguimientos.seguimientos?.length !== 0}
           onOpenAnime={setOpened}
           onOpenAjustes={openAjustes}

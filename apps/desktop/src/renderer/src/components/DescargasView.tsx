@@ -2,11 +2,14 @@ import type { ReactNode } from "react";
 import type { AnimeEncontrado } from "../../../shared/jkanime.ts";
 import { useCarpetaRaiz } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
+import { isWaitingVerification } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
 import { sizeText } from "../sizes.ts";
+import { tableroRows } from "../tablero.ts";
 import { useNow } from "../useNow.ts";
 import { Button } from "./Button.tsx";
+import { DescargaEnCursoCard } from "./DescargaEnCursoCard.tsx";
 import { DescargasBoard } from "./DescargasBoard.tsx";
 import styles from "./DescargasView.module.css";
 import { Notice } from "./Notice.tsx";
@@ -17,6 +20,8 @@ interface DescargasViewProps extends Descargas {
   /** Esta PC descarga. */
   isDownloading: boolean;
   offline: boolean;
+  /** jkanime pide la Verificación anti-bots. */
+  needsVerification: boolean;
   /** El Usuario sigue algún Anime, o todavía no se sabe. */
   hasSeguimientos: boolean;
   onOpenAnime: (anime: Pick<AnimeEncontrado, "slug" | "title">) => void;
@@ -26,8 +31,8 @@ interface DescargasViewProps extends Descargas {
 
 /** Descargas, en el lugar de "Estoy viendo". */
 export function DescargasView(props: DescargasViewProps) {
-  const { cola, failed, isSyncing, sync, isDownloading, offline, onClose } = props;
-  const isLoading = isDownloading && !cola && !failed && !offline;
+  const { current, cola, failed, isSyncing, sync, isDownloading, offline, onClose } = props;
+  const isLoading = isDownloading && !current && !cola && !failed && !offline;
   return (
     <>
       <div className={styles.head}>
@@ -49,7 +54,8 @@ export function DescargasView(props: DescargasViewProps) {
 }
 
 function Content(props: DescargasViewProps) {
-  const { cola, isDownloading, offline, hasSeguimientos, onOpenAnime, onOpenAjustes } = props;
+  const { current, cola, recent, isDownloading, offline, hasSeguimientos } = props;
+  const { needsVerification, onOpenAnime, onOpenAjustes } = props;
   if (!isDownloading) {
     const action = (
       <Button variant="primary" onClick={onOpenAjustes}>
@@ -63,18 +69,28 @@ function Content(props: DescargasViewProps) {
       </Empty>
     );
   }
+  const rows = tableroRows(props);
+  const isPending = cola !== null && cola.length > 0;
+  const boardText = () => {
+    if (!isPending) return "Pulsa un Episodio para ver qué pasó con él.";
+    return current && isWaitingVerification(current, needsVerification)
+      ? "La cola espera a la Descarga en curso."
+      : "La cola baja de uno en uno, del más antiguo al más nuevo.";
+  };
   return (
     <>
       <Summary {...props} />
       {offline && (
         <Notice>
-          {cola && cola.length > 0 && "Lo que ya está en cola sigue bajando. "}
+          {(current || isPending) && "Lo que ya está en cola sigue bajando. "}
           “Reintentar” y “Volver a descargar” vuelven cuando haya conexión con la API.
         </Notice>
       )}
       {!cola && !offline && <Notice failure>{descargasFailure}</Notice>}
-      {cola?.length === 0 &&
-        (hasSeguimientos ? (
+      {current && <DescargaEnCursoCard current={current} needsVerification={needsVerification} />}
+      {!current &&
+        cola?.length === 0 &&
+        (hasSeguimientos || recent.length > 0 ? (
           <Notice title="Al día">Esta PC tiene todos los Episodios que le tocan.</Notice>
         ) : (
           <Empty title="Todavía no hay nada que descargar">
@@ -82,11 +98,16 @@ function Content(props: DescargasViewProps) {
             aquí.
           </Empty>
         ))}
-      {cola && cola.length > 0 && (
+      {rows.length > 0 && (
         <section className={styles.section} aria-labelledby="por-anime">
           <h2 id="por-anime">Por Anime</h2>
-          <p>La cola baja de uno en uno, del más antiguo al más nuevo.</p>
-          <DescargasBoard cola={cola} onOpenAnime={onOpenAnime} />
+          <p>{boardText()}</p>
+          <DescargasBoard
+            rows={rows}
+            current={current}
+            needsVerification={needsVerification}
+            onOpenAnime={onOpenAnime}
+          />
         </section>
       )}
     </>

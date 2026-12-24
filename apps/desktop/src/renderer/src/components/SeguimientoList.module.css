@@ -91,9 +91,9 @@ button.row:hover {
 }
 
 .cells > .start {
-  border-color: var(--episodio-new);
-  background: var(--episodio-new);
-  color: var(--on-episodio-new);
+  border-color: var(--episodio-downloading);
+  background: var(--episodio-downloading);
+  color: var(--on-episodio-downloading);
   font-weight: 700;
 }
 

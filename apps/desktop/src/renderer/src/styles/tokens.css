@@ -24,8 +24,8 @@
   --episodio-downloaded: #3a4690;
   --on-episodio-downloaded: #e8eaf6;
   --episodio-queued: light-dark(#3346c8, #9aa8ff);
-  --episodio-new: #9aa8ff;
-  --on-episodio-new: #10132a;
+  --episodio-downloading: #9aa8ff;
+  --on-episodio-downloading: #10132a;
   --episodio-unreleased: #4a5390;
   --on-episodio-unreleased: #7e87bf;
   --episodio-waiting: #1f2550;

@@ -78,13 +78,13 @@
 }
 
 .special.included {
-  border-color: var(--episodio-new);
+  border-color: var(--episodio-downloading);
   background: transparent;
 }
 
 .start {
-  background: var(--episodio-new);
-  color: var(--on-episodio-new);
+  background: var(--episodio-downloading);
+  color: var(--on-episodio-downloading);
 }
 
 .cell.start {
