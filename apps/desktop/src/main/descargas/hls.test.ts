@@ -1,26 +1,21 @@
 import { createCipheriv } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
-import { createServer, type RequestListener, type Server } from "node:http";
+import { readdir, readFile, rm } from "node:fs/promises";
+import type { RequestListener, Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import type { DescargaStage } from "../../shared/descargas.ts";
-import { createFileGuard } from "../file-guard.ts";
 import { createMeasure } from "./calidad.ts";
-import { createCarpetas } from "./carpetas.ts";
 import { createDescargar } from "./descargar.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
-import { createParciales } from "./parciales.ts";
 import { bmp, herramientas, inspect, sampleHls, sampleMp4, withPrograms } from "./testing.ts";
+import { dir, folder, openDisk, openServer, prepareDescargas } from "./testing-descargas.ts";
 import { createFileTransport, TransientEnlaceError } from "./transporte.ts";
 import { createHlsTransport } from "./transporte-hls.ts";
 
 const { ffmpeg = "", ffprobe = "" } = herramientas ?? {};
 const episodio = { slug: "karin", title: "Karin", number: 7, startEpisodio: 1, isAgain: false };
 
-let dir: string;
-let folder: string;
 let server: Server;
 let origin: string;
 /** Lo que sirve el Servidor de video, por su ruta. */
@@ -29,14 +24,12 @@ let files: Record<string, Buffer>;
 let intercept: (...args: Parameters<RequestListener>) => boolean;
 let requests: { url: string; headers: Record<string, unknown> }[];
 
+prepareDescargas();
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(join(tmpdir(), "rice-anime-hls-")));
-  folder = join(dir, "Anime");
-  await mkdir(folder);
   files = {};
   requests = [];
   intercept = () => false;
-  server = createServer((request, response) => {
+  server = await openServer((request, response) => {
     const { url = "", headers } = request;
     requests.push({ url, headers });
     if (intercept(request, response)) return;
@@ -47,18 +40,8 @@ beforeEach(async () => {
     const last = Math.min(end ? Number(end) : file.length, file.length - 1);
     response.setHeader("content-range", `bytes ${start}-${last}/${file.length}`);
     response.writeHead(206).end(file.subarray(Number(start), last + 1));
-  }).listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
+  });
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  for (const level of ["error", "warn"] as const) {
-    vi.spyOn(console, level).mockImplementation(() => {});
-  }
-});
-afterEach(async () => {
-  server.closeAllConnections();
-  server.close();
-  vi.restoreAllMocks();
-  await rm(dir, { recursive: true, force: true });
 });
 
 const enlace = (path: string, more: Partial<EnlaceDirecto> = {}): EnlaceDirecto => ({
@@ -71,21 +54,10 @@ const isSegment = (url = "") => /-\d+\.(ts|m4s)$/.test(url);
 
 /** Hace la Descarga del Episodio con esos enlaces, uno por Servidor. */
 async function download(enlaces: EnlaceDirecto[], { stallMs = 1000 } = {}) {
-  const guard = createFileGuard({
-    platform: process.platform,
-    home: join(dir, "Ana"),
-    env: {},
-    createdFile: join(dir, "creados.json"),
-  });
   const stages: DescargaStage[] = [];
   const controller = new AbortController();
   const descargar = createDescargar({
-    openRoot: async () => {
-      const opened = await guard.openRoot(folder);
-      return opened.ok ? opened : { ...opened, path: folder };
-    },
-    parciales: createParciales(join(dir, "a-medias.json")),
-    carpetas: createCarpetas(join(dir, "carpetas.json")),
+    ...openDisk(),
     readServidores: async () => ({
       status: "read",
       value: enlaces.map(({ url }, index) => ({
