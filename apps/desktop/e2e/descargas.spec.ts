@@ -1,4 +1,13 @@
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import type { RequestListener } from "node:http";
 import { join } from "node:path";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import {
@@ -57,15 +66,17 @@ const upload = (...numbers: number[]) => ({
 });
 
 test("al seguir un Anime sus Episodios entran en la cola, del más antiguo al más nuevo", async ({
-  opened: { app, window, reopen },
+  opened: { site, app, window, reopen },
 }) => {
+  // La primera se queda leyendo la página de su Episodio.
+  site.heldEpisodio = new Promise(() => {});
   const folder = await activateDownloads(app, window);
   await expect(dock(window)).toContainText("Al día");
   await follow(window, 9);
 
   await expect(dock(window)).toContainText("One Piece");
-  await expect(dock(window)).toContainText("4 en cola");
-  await expect(dock(window)).toContainText("Episodio 9, En cola, Episodio de inicio");
+  await expect(dock(window)).toContainText("3 en cola");
+  await expect(dock(window)).toContainText("Episodio 9, Bajando, Episodio de inicio");
   // Con unos resultados a la vista, los reemplaza.
   await button(window, "Ver Descargas").click();
   await expect(title(window)).toBeVisible();
@@ -74,7 +85,7 @@ test("al seguir un Anime sus Episodios entran en la cola, del más antiguo al m�
   await expect(main).toContainText(`En ${folder}, `);
   await expect(main).toContainText("libres. Actualizado ahora. Ajustes");
   await expect(casillas(window)).toHaveText([
-    /^Episodio 9, En cola, Episodio de inicio/,
+    /^Episodio 9, Bajando, Episodio de inicio/,
     /^Episodio 10, En cola/,
     /^Episodio 11, En cola/,
     /^Episodio 12, En cola/,
@@ -96,7 +107,7 @@ test("al seguir un Anime sus Episodios entran en la cola, del más antiguo al m�
   await search(window, "one piece");
   await follow(window, 12);
   const reopened = await reopen();
-  await expect(dock(reopened)).toContainText("1 en cola");
+  await expect(dock(reopened)).toContainText("Episodio 12, Bajando");
 });
 
 test("Actualizar y la Sincronización periódica refrescan la cola sin abrir jkanime", async ({
@@ -321,4 +332,138 @@ test("al desactivar la descarga se detiene la que está en curso", async ({
   await expect(enCurso(window)).toHaveCount(0);
   expect(readdirSync(join(folder, "One Piece"))).toEqual(["11.part"]);
   expect(servidor.downloads).toBe(1);
+});
+
+/** Un Servidor de video que entrega la mitad y espera, con la app ya descargando en `folder`. */
+async function openHalfway(
+  { site, app, window }: Pick<Opened, "site" | "app" | "window">,
+  startApi: (listener: RequestListener) => Promise<string>,
+) {
+  const servidor = fakeServidor();
+  const video = Promise.withResolvers<void>();
+  servidor.held = video.promise;
+  site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
+  await catchNotifications(app);
+  const folder = await activateDownloads(app, window);
+  return { servidor, release: video.resolve, folder, files: join(folder, "One Piece") };
+}
+type Opened = Parameters<Parameters<typeof test>[2]>[0]["opened"];
+
+const region = (window: Page, name: string) => window.getByRole("region", { name });
+
+test("Cancelar detiene la Descarga, que no vuelve sola; Reintentar la sigue donde quedó", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window, api } = opened;
+  const { servidor, release, files } = await openHalfway(opened, startApi);
+  await follow(window, 12);
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText("50 %");
+  await enCurso(window).getByRole("button", { name: "Cancelar" }).click();
+
+  await expect(enCurso(window)).toHaveCount(0);
+  await expect(board(window)).toContainText("1 cancelada");
+  await casillas(window).first().click();
+  await expect(board(window).getByRole("status")).toHaveText(
+    "Episodio 12. Descarga cancelada La cancelaste. No se baja sola otra vez.",
+  );
+  expect(readdirSync(files)).toEqual(["12.part"]);
+  await expect.poll(() => api.requests).toContain("POST /descargas");
+  await button(window, "Actualizar").click();
+  await expect(button(window, "Actualizar")).toBeEnabled();
+  await expect(board(window)).toContainText("1 cancelada");
+  expect(servidor.downloads).toBe(1);
+
+  release();
+  await button(window, "Reintentar").click();
+  await expect(casillas(window)).toHaveText([/^Episodio 12, Descargado/]);
+  expect(servidor.starts).toEqual([0, servidor.size / 2 - 1024 ** 2]);
+  expect(readFileSync(join(files, "12.mp4"))).toHaveLength(servidor.size);
+  expect(await notifications(app)).toEqual([["Episodio descargado", "One Piece, Episodio 12"]]);
+});
+
+test("una fallida avisa y dice por qué; al arreglarlo, Reintentar la baja", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window } = opened;
+  const { release, files } = await openHalfway(opened, startApi);
+  release();
+  mkdirSync(files);
+  writeFileSync(join(files, "12.part"), "del Usuario");
+  await follow(window, 12);
+
+  await expect(dock(window)).toContainText("1 falló");
+  expect(await notifications(app)).toEqual([
+    ["Descarga fallida", "One Piece, Episodio 12. Ya hay un archivo que no creó la app."],
+  ]);
+  await button(window, "Ver Descargas").click();
+  const fallidas = region(window, "Fallidas");
+  await expect(fallidas).toContainText("Se intentan otra vez después de la próxima Revisión");
+  await expect(fallidas).toContainText("Episodio 12, Descarga fallida");
+  await expect(fallidas).toContainText(
+    "Ya hay un archivo que no creó la app. Es 12.part y no lo vamos a sobrescribir.",
+  );
+  await expect(board(window)).toContainText("1 falló");
+  await expect(window.getByRole("main")).not.toContainText("Al día");
+  expect(readFileSync(join(files, "12.part"), "utf8")).toBe("del Usuario");
+
+  renameSync(join(files, "12.part"), join(files, "mio.txt"));
+  await fallidas.getByRole("button", { name: "Reintentar" }).click();
+  await expect(casillas(window)).toHaveText([/^Episodio 12, Descargado/]);
+  await expect(fallidas).toHaveCount(0);
+  expect(readdirSync(files).toSorted()).toEqual(["12.mp4", "mio.txt"]);
+});
+
+test("al reabrir la app, la Descarga sigue donde se quedó", async ({ opened, startApi }) => {
+  const { window, reopen } = opened;
+  const { servidor, release, files } = await openHalfway(opened, startApi);
+  await follow(window, 12);
+  await expect(dock(window)).toContainText("Bajando, 50 %");
+
+  const reopened = await reopen();
+  await button(reopened, "Ver Descargas").click();
+  await expect(enCurso(reopened)).toContainText(
+    "Siguió desde el 50 %, donde se quedó al cerrar la app.",
+  );
+  release();
+  await expect(casillas(reopened)).toHaveText([/^Episodio 12, Descargado/]);
+  expect(servidor.starts).toEqual([0, servidor.size / 2 - 1024 ** 2]);
+  expect(readdirSync(files)).toEqual(["12.mp4"]);
+  expect(readFileSync(join(files, "12.mp4"))).toHaveLength(servidor.size);
+});
+
+test("sin la Carpeta raíz la cola espera, avisa una vez y sigue sola cuando vuelve", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window } = opened;
+  const { release, folder, files } = await openHalfway(opened, startApi);
+  release();
+  renameSync(folder, `${folder} desconectada`);
+  await follow(window, 11);
+
+  await expect(dock(window)).toContainText(`No encontramos la Carpeta raíz ${folder} no está`);
+  await expect(dock(window)).toContainText("1 en cola");
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText(
+    "Si es un disco externo, conéctalo y la cola sigue sola.",
+  );
+  await expect(enCurso(window).getByRole("button", { name: "Cambiar carpeta" })).toBeVisible();
+  await expect(board(window)).toContainText("La cola espera a la Descarga en curso.");
+  await button(window, "Actualizar").click();
+  await expect(button(window, "Actualizar")).toBeEnabled();
+  expect(await notifications(app)).toEqual([
+    ["No encontramos la Carpeta raíz", `${folder} no está. Si es un disco externo, conéctalo.`],
+  ]);
+
+  renameSync(`${folder} desconectada`, folder);
+  await button(window, "Actualizar").click();
+  await expect(casillas(window)).toHaveText([
+    /^Episodio 11, Descargado/,
+    /^Episodio 12, Descargado/,
+  ]);
+  expect(readdirSync(files)).toEqual(["11.mp4", "12.mp4"]);
+  expect(await notifications(app)).toHaveLength(3);
 });

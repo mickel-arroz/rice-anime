@@ -1,5 +1,6 @@
 import type { Dispositivo, Usuario } from "@rice-anime/shared";
 import { useEffect, useEffectEvent, useState } from "react";
+import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeEncontrado, JkanimeState } from "../../../shared/jkanime.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
@@ -53,8 +54,16 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [isAjustesOpen, setAjustesOpen] = useState(false);
   const openAjustes = () => setAjustesOpen(true);
   const isDownloading = dispositivo.downloadsSince !== null;
-  const descargas = useDescargas();
+  const system = systemName(dispositivo.os);
   const seguimientos = useSeguimientos();
+  const { fallidas, ...others } = useDescargas();
+  const descargas = {
+    ...others,
+    // Las de un Anime que ya no sigue no se vuelven a intentar.
+    fallidas: fallidas.filter(
+      ({ slug }) => !seguimientos.seguimientos || seguimientos.find(slug) !== undefined,
+    ),
+  };
   const ultimosAgregados = useUltimosAgregados();
 
   const closeSearch = () => {
@@ -86,6 +95,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         {...descargas}
         offline={offline}
         needsVerification={jkanime.needsVerification}
+        system={system}
         onOpen={openDescargas}
       />
     );
@@ -110,6 +120,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           isDownloading={isDownloading}
           offline={offline}
           needsVerification={jkanime.needsVerification}
+          system={system}
           hasSeguimientos={seguimientos.seguimientos?.length !== 0}
           onOpenAnime={setOpened}
           onOpenAjustes={openAjustes}

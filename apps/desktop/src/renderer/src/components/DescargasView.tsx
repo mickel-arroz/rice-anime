@@ -1,17 +1,21 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import type { CarpetaChoice } from "../../../shared/ajustes.ts";
+import type { EpisodioDescarga } from "../../../shared/descargas.ts";
 import type { AnimeEncontrado } from "../../../shared/jkanime.ts";
 import { useCarpetaRaiz } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
-import { isWaitingVerification } from "../descarga-en-curso.ts";
-import type { Descargas } from "../descargas.ts";
-import { descargasFailure, downloadsOff } from "../messages.ts";
+import { type Descargas, useEnCursoInfo } from "../descargas.ts";
+import { falloInfo } from "../fallos.ts";
+import { carpetaRejection, descargasFailure, downloadsOff, retryFailure } from "../messages.ts";
 import { sizeText } from "../sizes.ts";
-import { tableroRows } from "../tablero.ts";
+import { type TableroCell, type TableroRow, tableroRows } from "../tablero.ts";
 import { useNow } from "../useNow.ts";
 import { Button } from "./Button.tsx";
 import { DescargaEnCursoCard } from "./DescargaEnCursoCard.tsx";
 import { DescargasBoard } from "./DescargasBoard.tsx";
 import styles from "./DescargasView.module.css";
+import { EnCursoButton } from "./EnCursoButton.tsx";
+import { FallidasList } from "./FallidasList.tsx";
 import { Notice } from "./Notice.tsx";
 import { PageTitle } from "./PageTitle.tsx";
 import { Skeleton } from "./Skeleton.tsx";
@@ -22,6 +26,8 @@ interface DescargasViewProps extends Descargas {
   offline: boolean;
   /** jkanime pide la Verificación anti-bots. */
   needsVerification: boolean;
+  /** El nombre del sistema: "Windows". */
+  system: string;
   /** El Usuario sigue algún Anime, o todavía no se sabe. */
   hasSeguimientos: boolean;
   onOpenAnime: (anime: Pick<AnimeEncontrado, "slug" | "title">) => void;
@@ -54,8 +60,10 @@ export function DescargasView(props: DescargasViewProps) {
 }
 
 function Content(props: DescargasViewProps) {
-  const { current, cola, recent, isDownloading, offline, hasSeguimientos } = props;
-  const { needsVerification, onOpenAnime, onOpenAjustes } = props;
+  const { current, cola, recent, fallidas, canceladas, retry, isRetrying, retryFailed } = props;
+  const { isDownloading, offline, system, hasSeguimientos, onOpenAnime, onOpenAjustes } = props;
+  const info = useEnCursoInfo(current, props);
+  const { rejection, chooseFolder } = useFolderChoice(system);
   if (!isDownloading) {
     const action = (
       <Button variant="primary" onClick={onOpenAjustes}>
@@ -73,10 +81,41 @@ function Content(props: DescargasViewProps) {
   const isPending = cola !== null && cola.length > 0;
   const boardText = () => {
     if (!isPending) return "Pulsa un Episodio para ver qué pasó con él.";
-    return current && isWaitingVerification(current, needsVerification)
+    return info?.isColaStopped
       ? "La cola espera a la Descarga en curso."
       : "La cola baja de uno en uno, del más antiguo al más nuevo.";
   };
+
+  const enCursoButton = current && info && (
+    <EnCursoButton
+      action={info.action}
+      onCancel={() => window.riceAnime.cancelDescarga(current.slug, current.number)}
+      onChangeFolder={chooseFolder}
+    />
+  );
+  const retryButton = (episodio: Pick<EpisodioDescarga, "slug" | "number">) => (
+    <Button variant="secondary" disabled={offline || isRetrying} onClick={() => retry(episodio)}>
+      Reintentar
+    </Button>
+  );
+  const fallidaButton = (fallida: (typeof fallidas)[number]) => {
+    const { action } = falloInfo(fallida, system);
+    if (action !== "change-folder") return action && retryButton(fallida);
+    const change = async () => {
+      if (await chooseFolder()) await retry(fallida);
+    };
+    return (
+      <Button variant="secondary" disabled={offline || isRetrying} onClick={change}>
+        Cambiar carpeta
+      </Button>
+    );
+  };
+  const cellButton = ({ slug }: TableroRow, { number, state, fallida }: TableroCell) => {
+    if (state === "downloading") return enCursoButton;
+    if (fallida) return fallidaButton(fallida);
+    return state === "cancelled" && retryButton({ slug, number });
+  };
+
   return (
     <>
       <Summary {...props} />
@@ -87,10 +126,15 @@ function Content(props: DescargasViewProps) {
         </Notice>
       )}
       {!cola && !offline && <Notice failure>{descargasFailure}</Notice>}
-      {current && <DescargaEnCursoCard current={current} needsVerification={needsVerification} />}
+      {retryFailed && !offline && <Notice failure>{retryFailure}</Notice>}
+      {rejection && <Notice failure>{rejection}</Notice>}
+      {current && info && (
+        <DescargaEnCursoCard current={current} info={info} action={enCursoButton} />
+      )}
       {!current &&
         cola?.length === 0 &&
-        (hasSeguimientos || recent.length > 0 ? (
+        fallidas.length === 0 &&
+        (hasSeguimientos || recent.length > 0 || canceladas.length > 0 ? (
           <Notice title="Al día">Esta PC tiene todos los Episodios que le tocan.</Notice>
         ) : (
           <Empty title="Todavía no hay nada que descargar">
@@ -98,20 +142,40 @@ function Content(props: DescargasViewProps) {
             aquí.
           </Empty>
         ))}
+      {fallidas.length > 0 && (
+        <FallidasList fallidas={fallidas} system={system} actionOf={fallidaButton} />
+      )}
       {rows.length > 0 && (
         <section className={styles.section} aria-labelledby="por-anime">
           <h2 id="por-anime">Por Anime</h2>
           <p>{boardText()}</p>
           <DescargasBoard
             rows={rows}
-            current={current}
-            needsVerification={needsVerification}
+            enCurso={info}
+            system={system}
+            actionOf={cellButton}
             onOpenAnime={onOpenAnime}
           />
         </section>
       )}
     </>
   );
+}
+
+/** "Cambiar carpeta", y por qué no sirve la que se eligió. */
+function useFolderChoice(system: string) {
+  const [choice, setChoice] = useState<CarpetaChoice | null>(null);
+  return {
+    rejection:
+      choice?.status === "rejected" &&
+      `No se puede usar ${choice.path}. ${carpetaRejection(choice.problem, choice.path, system)}`,
+    /** Devuelve si quedó elegida otra. */
+    async chooseFolder() {
+      const next = await window.riceAnime.chooseCarpetaRaiz();
+      setChoice(next);
+      return next.status === "chosen";
+    },
+  };
 }
 
 /** Dónde se guarda, y cuándo fue la última Sincronización. */

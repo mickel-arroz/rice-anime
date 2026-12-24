@@ -1,6 +1,7 @@
 import type { Dispositivo } from "@rice-anime/shared";
 import { useEffect, useRef } from "react";
 import type { CarpetaChoice, CarpetaRaiz } from "../../../shared/ajustes.ts";
+import { systemName } from "../../../shared/avisos-descargas.ts";
 import { useAjustes } from "../ajustes.ts";
 import { sinceText } from "../dates.ts";
 import { carpetaRejection, downloadsFailures } from "../messages.ts";
@@ -81,13 +82,13 @@ export function AjustesPanel({ dispositivo, offline, onClose }: AjustesPanelProp
         <div className={styles.row}>
           <div>
             <h3 id="carpeta-raiz">Carpeta raíz</h3>
-            <CarpetaText carpeta={carpeta} system={systemName(dispositivo)} />
+            <CarpetaText carpeta={carpeta} system={systemName(dispositivo.os)} />
           </div>
           <Button variant="secondary" onClick={choose}>
             {carpeta ? "Cambiar carpeta" : "Elegir carpeta"}
           </Button>
         </div>
-        <ChoiceNotice choice={choice} current={carpeta} system={systemName(dispositivo)} />
+        <ChoiceNotice choice={choice} current={carpeta} system={systemName(dispositivo.os)} />
         <p className={styles.text}>
           La app crea una carpeta por Anime y nombra cada archivo con su número. Solo escribe aquí
           dentro y nunca borra nada.
@@ -97,9 +98,6 @@ export function AjustesPanel({ dispositivo, offline, onClose }: AjustesPanelProp
     </SidePanel>
   );
 }
-
-/** "Windows 11" es "Windows". */
-const systemName = ({ os }: Dispositivo) => os.split(" ")[0] ?? os;
 
 const treeText = (root: string) => `${root}
   Faro de Sal

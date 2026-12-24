@@ -18,8 +18,13 @@
   color-scheme: dark;
 }
 
-.needs {
+.action {
   border-color: var(--episodio-downloading);
+}
+
+/* El borde es del panel, que no hereda los colores oscuros de su contenido. */
+.problem {
+  border-color: #f2c063;
 }
 
 .card > .cell {
@@ -58,6 +63,10 @@
 }
 
 .text .warning {
-  color: var(--episodio-downloading);
+  color: var(--alert);
   font-weight: 700;
+}
+
+.action .warning {
+  color: var(--episodio-downloading);
 }

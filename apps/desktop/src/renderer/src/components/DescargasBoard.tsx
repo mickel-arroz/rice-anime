@@ -1,7 +1,8 @@
-import { useState } from "react";
-import type { DescargaEnCurso, DescargaExitosa } from "../../../shared/descargas.ts";
+import { type ReactNode, useState } from "react";
+import type { DescargaExitosa } from "../../../shared/descargas.ts";
 import { momentText } from "../dates.ts";
-import { enCursoInfo } from "../descarga-en-curso.ts";
+import type { EnCursoInfo } from "../descarga-en-curso.ts";
+import { falloInfo } from "../fallos.ts";
 import type { TableroCell, TableroRow } from "../tablero.ts";
 import { useNow } from "../useNow.ts";
 import { CasillaButton, CasillaLegend, casillaNames } from "./Casilla.tsx";
@@ -9,20 +10,19 @@ import styles from "./DescargasBoard.module.css";
 
 interface DescargasBoardProps {
   rows: TableroRow[];
-  current: DescargaEnCurso | null;
-  needsVerification: boolean;
+  /** Lo que se dice de la que está en curso. */
+  enCurso: EnCursoInfo | null;
+  system: string;
+  /** El botón de un Episodio, si hay algo que hacer. */
+  actionOf: (row: TableroRow, cell: TableroCell) => ReactNode;
   onOpenAnime: (anime: TableroRow) => void;
 }
 
 /** El tablero: una fila por Anime. Pulsar una casilla dice, bajo su fila, qué es de ese Episodio. */
 export function DescargasBoard(props: DescargasBoardProps) {
-  const { rows, current, needsVerification, onOpenAnime } = props;
+  const { rows, enCurso, system, actionOf, onOpenAnime } = props;
   const [selected, setSelected] = useState<{ slug: string; number: number } | null>(null);
-  const info = current && enCursoInfo(current, needsVerification);
   const states = new Set(rows.flatMap(({ cells }) => cells.map(({ state }) => state)));
-  const legend = (["downloaded", "downloading", "queued"] as const).filter((state) =>
-    states.has(state),
-  );
   return (
     <div className={styles.board}>
       <ul>
@@ -47,37 +47,60 @@ export function DescargasBoard(props: DescargasBoardProps) {
                     key={number}
                     number={number}
                     state={state}
-                    percent={state === "downloading" && info ? info.percent : null}
+                    percent={state === "downloading" && enCurso ? enCurso.percent : null}
                     isStart={number === startEpisodio}
                     isSelected={inspected ? number === inspected.number : false}
                     onSelect={() => setSelected({ slug, number })}
                   />
                 ))}
               </div>
-              {inspected && <Inspection cell={inspected} progress={info?.stage} />}
+              {inspected && (
+                <Inspection
+                  cell={inspected}
+                  enCurso={enCurso}
+                  system={system}
+                  action={actionOf(row, inspected)}
+                />
+              )}
             </li>
           );
         })}
       </ul>
-      <CasillaLegend states={legend} />
+      <CasillaLegend states={states} />
     </div>
   );
 }
 
-/** Qué es de un Episodio. `progress` es cómo va la Descarga en curso. */
-function Inspection({ cell, progress }: { cell: TableroCell; progress: string | undefined }) {
-  const { number, state, descarga } = cell;
+interface InspectionProps {
+  cell: TableroCell;
+  /** Cómo va la Descarga en curso. */
+  enCurso: EnCursoInfo | null;
+  system: string;
+  action: ReactNode;
+}
+
+/** Qué es de un Episodio. */
+function Inspection({ cell, enCurso, system, action }: InspectionProps) {
+  const { number, state, descarga, fallida } = cell;
+  const fallo = fallida && falloInfo(fallida, system);
+  const progress = state === "downloading" ? enCurso : null;
+  const warning = progress?.warning ?? fallo?.title;
   return (
     <div className={styles.inspect}>
-      <p role="status">
-        <strong>
-          Episodio {number}. {casillaNames[state]}
-        </strong>{" "}
-        {state === "queued" && "Baja en cuanto terminen los anteriores."}
-        {descarga && <Downloaded descarga={descarga} />}
-      </p>
-      {/* Fuera del aviso: los lectores de pantalla dirían cada porcentaje. */}
-      {state === "downloading" && <p>{progress}</p>}
+      <div>
+        <p role="status">
+          <strong className={warning && progress?.tone !== "action" ? styles.warning : undefined}>
+            Episodio {number}. {warning ?? casillaNames[state]}
+          </strong>{" "}
+          {state === "queued" && "Baja en cuanto terminen los anteriores."}
+          {state === "cancelled" && "La cancelaste. No se baja sola otra vez."}
+          {fallo?.text}
+          {descarga && <Downloaded descarga={descarga} />}
+        </p>
+        {/* Fuera del aviso: los lectores de pantalla dirían cada porcentaje. */}
+        {progress && <p>{progress.stage}</p>}
+      </div>
+      {action}
     </div>
   );
 }

@@ -3,13 +3,22 @@ import { episodioLabel } from "../episodios.ts";
 import styles from "./Casilla.module.css";
 
 /** Qué es de un Episodio en esta PC. Cada aspecto tiene un solo significado. */
-export type CasillaState = "queued" | "downloading" | "downloaded";
+export type CasillaState = "queued" | "downloading" | "downloaded" | "failed" | "cancelled";
 
-/** El estado, como lo dicen la leyenda y los lectores de pantalla. */
+/** El estado, como lo dicen los lectores de pantalla y el texto de un Episodio elegido. */
 export const casillaNames: Record<CasillaState, string> = {
   downloaded: "Descargado",
   downloading: "Bajando",
   queued: "En cola",
+  failed: "Descarga fallida",
+  cancelled: "Descarga cancelada",
+};
+
+/** Los de la leyenda, en su orden. */
+const legendNames: Record<CasillaState, string> = {
+  ...casillaNames,
+  failed: "Falló",
+  cancelled: "Cancelada",
 };
 
 interface CasillaProps {
@@ -79,13 +88,14 @@ function CasillaText({ number, state, isStart }: CasillaProps) {
 }
 
 /** Qué significa cada aspecto. Solo los estados que hay a la vista. */
-export function CasillaLegend({ states }: { states: Iterable<CasillaState> }) {
+export function CasillaLegend({ states }: { states: ReadonlySet<CasillaState> }) {
+  const shown = (Object.keys(legendNames) as CasillaState[]).filter((state) => states.has(state));
   return (
     <p className={styles.legend} aria-hidden="true">
-      {[...states].map((state) => (
+      {shown.map((state) => (
         <span key={state}>
           <span className={`${styles.cell} ${styles[state]} ${styles.swatch}`} />
-          {casillaNames[state]}
+          {legendNames[state]}
         </span>
       ))}
     </p>

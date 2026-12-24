@@ -111,7 +111,9 @@ export function fakeServidor() {
     size,
     /** Las descargas del video, sin las del reproductor. */
     downloads: 0,
-    /** Entrega la primera mitad, y retiene la otra hasta que se cumpla. */
+    /** Desde qué byte pidió la app cada una. */
+    starts: [] as number[],
+    /** Entrega la primera mitad de lo que se le pide, y retiene la otra hasta que se cumpla. */
     held: Promise.resolve(),
     /** Clics en la página que pide demostrar que hay una persona. */
     personClicks: 0,
@@ -134,15 +136,25 @@ export function fakeServidor() {
       }
       if (url === "/pulsado") servidor.personClicks++;
       if (url !== "/video.mp4") return response.writeHead(404).end();
-      response.setHeader("content-type", "video/mp4").setHeader("content-length", size);
-      // El reproductor lo pide por rangos; la app, entero.
-      if (request.headers.range) return response.end(video);
+      const { range, "sec-fetch-dest": destination } = request.headers;
+      response.setHeader("content-type", "video/mp4").setHeader("accept-ranges", "bytes");
+      if (destination === "video") {
+        return response.setHeader("content-length", size).end(video);
+      }
       servidor.downloads++;
+      const from = Number(/^bytes=(\d+)-$/.exec(range ?? "")?.[1] ?? 0);
+      servidor.starts.push(from);
+      if (range) {
+        response.statusCode = 206;
+        response.setHeader("content-range", `bytes ${from}-${size - 1}/${size}`);
+      }
+      const rest = video.subarray(from);
+      response.setHeader("content-length", rest.length);
       // Como los que solo atienden a su propio reproductor.
       if (!request.headers.referer?.startsWith("http://127.0.0.1:")) return response.destroy();
-      response.write(video.subarray(0, size / 2));
+      response.write(rest.subarray(0, rest.length / 2));
       await servidor.held;
-      response.end(video.subarray(size / 2));
+      response.end(rest.subarray(rest.length / 2));
     }) satisfies RequestListener,
   };
   return servidor;

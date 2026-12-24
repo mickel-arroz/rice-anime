@@ -1,20 +1,20 @@
+import type { ReactNode } from "react";
 import type { DescargaEnCurso } from "../../../shared/descargas.ts";
-import { enCursoInfo } from "../descarga-en-curso.ts";
-import { Button } from "./Button.tsx";
+import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import { Casilla } from "./Casilla.tsx";
 import styles from "./DescargaEnCursoCard.module.css";
 
 interface DescargaEnCursoCardProps {
   current: DescargaEnCurso;
-  needsVerification: boolean;
+  info: EnCursoInfo;
+  action: ReactNode;
 }
 
 /** La Descarga en curso, en grande. */
-export function DescargaEnCursoCard({ current, needsVerification }: DescargaEnCursoCardProps) {
-  const info = enCursoInfo(current, needsVerification);
+export function DescargaEnCursoCard({ current, info, action }: DescargaEnCursoCardProps) {
   return (
     <section
-      className={`${styles.card} ${info.warning ? styles.needs : ""}`}
+      className={`${styles.card} ${info.tone ? styles[info.tone] : ""}`}
       aria-label="Descarga en curso"
     >
       <Casilla
@@ -33,11 +33,7 @@ export function DescargaEnCursoCard({ current, needsVerification }: DescargaEnCu
       <span role="status" className="visually-hidden">
         {info.announcement}
       </span>
-      {info.warning && (
-        <Button variant="primary" onClick={() => window.riceAnime.openVerification()}>
-          Pasar verificación
-        </Button>
-      )}
+      {action}
     </section>
   );
 }

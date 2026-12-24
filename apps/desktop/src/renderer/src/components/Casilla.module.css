@@ -62,6 +62,30 @@
   color: var(--on-episodio-downloaded);
 }
 
+/* Falló: borde de aviso, con la esquina doblada. */
+.failed {
+  border-color: var(--episodio-problem);
+  color: var(--episodio-problem);
+}
+
+.failed::before {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 13px;
+  height: 13px;
+  border-top-right-radius: inherit;
+  background: var(--episodio-problem);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  content: "";
+}
+
+.cancelled {
+  border-color: var(--line);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
 .start.downloading::after {
   box-shadow: inset 4px 0 0 var(--bar);
 }
@@ -108,4 +132,9 @@ button.cell:focus-visible {
   width: 16px;
   min-height: 16px;
   border-radius: 3px;
+}
+
+.legend .swatch::before {
+  width: 8px;
+  height: 8px;
 }

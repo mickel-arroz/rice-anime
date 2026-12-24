@@ -1,6 +1,7 @@
 import type { DescargasState } from "../../../shared/descargas.ts";
-import { enCursoInfo } from "../descarga-en-curso.ts";
+import { useEnCursoInfo } from "../descargas.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
+import { countText } from "../tablero.ts";
 import { Button } from "./Button.tsx";
 import { Casilla } from "./Casilla.tsx";
 import styles from "./DescargasDock.module.css";
@@ -10,20 +11,25 @@ interface DescargasDockProps extends DescargasState {
   offline: boolean;
   /** jkanime pide la Verificación anti-bots. */
   needsVerification: boolean;
+  /** El nombre del sistema: "Windows". */
+  system: string;
   onOpen: () => void;
 }
 
 /** El pie de Descargas, siempre a la vista: qué baja o qué sigue, y cuánto hay en cola. */
 export function DescargasDock(props: DescargasDockProps) {
-  const { current, cola, recent, failed, offline, needsVerification, onOpen } = props;
+  const { current, cola, recent, fallidas, failed, offline, onOpen } = props;
+  const info = useEnCursoInfo(current, props);
   if (!current && !cola && !failed && !offline) return <DescargasDockLoading />;
-  const info = current && enCursoInfo(current, needsVerification);
   const next = cola?.[0];
   const [last] = recent;
   const count = cola?.reduce((sum, { episodios }) => sum + episodios.length, 0) ?? 0;
   const [number] = next?.episodios ?? [];
   return (
-    <section className={styles.dock} aria-label="Descargas">
+    <section
+      className={`${styles.dock} ${info?.tone === "problem" ? styles.problem : ""}`}
+      aria-label="Descargas"
+    >
       {current && info ? (
         <>
           <Casilla
@@ -34,13 +40,20 @@ export function DescargasDock(props: DescargasDockProps) {
             className={styles.cell}
           />
           <p>
-            <strong>{current.title}</strong>
-            <span className={styles.stage}>{info.short}</span>
+            {info.tone === "problem" && info.isColaStopped ? (
+              <>
+                <strong>{info.warning}</strong> {info.stage}
+              </>
+            ) : (
+              <>
+                <strong>{current.title}</strong>
+                <span className={styles.stage}>{info.short}</span>
+              </>
+            )}
           </p>
           <span role="status" className="visually-hidden">
             {info.announcement}
           </span>
-          {count > 0 && <span className={styles.count}>{count} en cola</span>}
         </>
       ) : next && number !== undefined ? (
         <>
@@ -54,7 +67,6 @@ export function DescargasDock(props: DescargasDockProps) {
             <strong>{next.title}</strong>
             <span className={styles.stage}>En cola</span>
           </p>
-          <span className={styles.count}>{count} en cola</span>
         </>
       ) : (
         <>
@@ -74,6 +86,10 @@ export function DescargasDock(props: DescargasDockProps) {
             <p>{descargasFailure}</p>
           )}
         </>
+      )}
+      {count > 0 && <span className={styles.count}>{countText("queued", count)}</span>}
+      {fallidas.length > 0 && (
+        <span className={styles.failed}>{countText("failed", fallidas.length)}</span>
       )}
       <Button variant="secondary" onClick={onOpen}>
         Ver Descargas

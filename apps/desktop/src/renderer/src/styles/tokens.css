@@ -26,6 +26,7 @@
   --episodio-queued: light-dark(#3346c8, #9aa8ff);
   --episodio-downloading: #9aa8ff;
   --on-episodio-downloading: #10132a;
+  --episodio-problem: var(--alert);
   --episodio-unreleased: #4a5390;
   --on-episodio-unreleased: #7e87bf;
   --episodio-waiting: #1f2550;

@@ -1,4 +1,4 @@
-import type { DescargaExitosa, DescargasState } from "../../shared/descargas.ts";
+import type { DescargaExitosa, DescargaFallida, DescargasState } from "../../shared/descargas.ts";
 import type { CasillaState } from "./components/Casilla.tsx";
 
 export interface TableroCell {
@@ -6,15 +6,17 @@ export interface TableroCell {
   state: CasillaState;
   /** La exitosa, si ya bajó. */
   descarga?: DescargaExitosa;
+  /** La fallida, si falló. */
+  fallida?: DescargaFallida;
 }
 
 export interface TableroRow {
   slug: string;
   title: string;
-  startEpisodio: number;
+  startEpisodio: number | null;
   /** De menor a mayor. */
   cells: TableroCell[];
-  /** "1 bajando, 1 en cola", o "Al día". */
+  /** "1 bajando, 2 fallaron", o "Al día". */
   summary: string;
 }
 
@@ -26,7 +28,9 @@ export function tableroRows({
   current,
   cola,
   recent,
-}: Pick<DescargasState, "current" | "cola" | "recent">): TableroRow[] {
+  fallidas,
+  canceladas,
+}: Pick<DescargasState, "current" | "cola" | "recent" | "fallidas" | "canceladas">): TableroRow[] {
   const rows = new Map<string, Omit<TableroRow, "summary">>();
   const add = (
     { slug, title, startEpisodio }: Pick<TableroRow, "slug" | "title" | "startEpisodio">,
@@ -40,8 +44,19 @@ export function tableroRows({
   for (const anime of cola ?? []) {
     for (const number of anime.episodios) add(anime, { number, state: "queued" });
   }
-  for (const descarga of recent) {
-    add(descarga, { number: descarga.number, state: "downloaded", descarga });
+  const finished = [
+    ...recent.map((descarga) => ({
+      ...descarga,
+      cell: { state: "downloaded", descarga } as const,
+    })),
+    ...fallidas.map((fallida) => ({ ...fallida, cell: { state: "failed", fallida } as const })),
+    ...canceladas.map((cancelada) => ({ ...cancelada, cell: { state: "cancelled" } as const })),
+  ];
+  // Fechas ISO: por texto quedan en orden.
+  for (const { cell, ...episodio } of finished.toSorted((a, b) =>
+    b.finishedAt.localeCompare(a.finishedAt),
+  )) {
+    add(episodio, { number: episodio.number, ...cell });
   }
   return [...rows.values()].map(({ cells, ...anime }) => ({
     ...anime,
@@ -50,9 +65,21 @@ export function tableroRows({
   }));
 }
 
+/** Cómo se cuentan, en singular y en plural. */
+const counted: Partial<Record<CasillaState, [one: string, many: string]>> = {
+  downloading: ["bajando", "bajando"],
+  queued: ["en cola", "en cola"],
+  failed: ["falló", "fallaron"],
+  cancelled: ["cancelada", "canceladas"],
+};
+
+export const countText = (state: CasillaState, count: number) =>
+  `${count} ${counted[state]?.[count === 1 ? 0 : 1]}`;
+
 function summaryOf(cells: TableroCell[]) {
-  const count = (state: CasillaState) => cells.filter((cell) => cell.state === state).length;
-  const [downloading, queued] = [count("downloading"), count("queued")];
-  const parts = [downloading && `${downloading} bajando`, queued && `${queued} en cola`];
-  return parts.filter(Boolean).join(", ") || "Al día";
+  const parts = (Object.keys(counted) as CasillaState[]).flatMap((state) => {
+    const count = cells.filter((cell) => cell.state === state).length;
+    return count > 0 ? [countText(state, count)] : [];
+  });
+  return parts.join(", ") || "Al día";
 }
