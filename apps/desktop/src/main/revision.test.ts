@@ -512,6 +512,19 @@ test("si se resuelve con la Revisión ya cancelada, la reintenta en ese momento"
   expect(revision.getState()).toMatchObject({ cancelledBy: null });
 });
 
+test("al resolverse deja de decir en ese momento que faltó la verificación", async () => {
+  const { site, revision, states } = await open({}, ({ site }) => {
+    site.respond = () => verificationPage;
+  });
+  await advance(12 * minute);
+  expect(revision.getState()).toMatchObject({ cancelledBy: "verification" });
+
+  site.solve();
+
+  expect(revision.getState()).toMatchObject({ cancelledBy: null });
+  expect(states.at(-1)).toMatchObject({ cancelledBy: null });
+});
+
 test("también si se resuelve justo mientras se está cancelando", async () => {
   const { api, site } = await open({}, ({ site }) => {
     site.respond = () => verificationPage;

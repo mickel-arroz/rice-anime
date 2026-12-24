@@ -102,15 +102,14 @@ export function createRevision(options: RevisionOptions) {
     });
   }
 
-  /** Lo que canceló la última. La verificación deja de contar en cuanto alguien la pasa. */
-  function cancelledBy(): CancelledBy {
-    const last = state?.cancelledBy ?? null;
-    return last === "verification" && !needsVerification() ? null : last;
-  }
+  /** Lo que canceló la última. */
+  const cancelledBy = (): CancelledBy => state?.cancelledBy ?? null;
 
   /** Lo que queda dicho al terminar una ejecución. Un corte ajeno a jkanime no cambia lo que se sabía. */
   function cancelledByAfter(reason: StopReason | "completed" | "failed"): CancelledBy {
     if (reason === "completed") return null;
+    // Pudo resolverse mientras se cancelaba.
+    if (reason === "verification" && !needsVerification()) return null;
     return reason === "stopped" || reason === "failed" ? cancelledBy() : reason;
   }
 
@@ -195,7 +194,7 @@ export function createRevision(options: RevisionOptions) {
   async function review(animes: RevisionAnime[], status: RevisionStatus, signal: AbortSignal) {
     // El Usuario ya sabe que falta la verificación: solo se prueba si jkanime la sigue pidiendo,
     // sin retener el candado, que otro Dispositivo puede aprovechar.
-    const isProbe = state?.cancelledBy === "verification" && needsVerification();
+    const isProbe = cancelledBy() === "verification";
     const visit = createVisits(signal);
     const pending = animes.filter(({ alreadyRevised }) => !alreadyRevised);
     let read = animes.length - pending.length;
@@ -218,7 +217,7 @@ export function createRevision(options: RevisionOptions) {
       }
       read++;
       if (state && !signal.aborted) {
-        setState({ ...state, running: progress(), cancelledBy: cancelledBy() });
+        setState({ ...state, running: progress() });
       }
     }
   }
@@ -262,10 +261,12 @@ export function createRevision(options: RevisionOptions) {
 
     /**
      * La verificación hace falta, o dejó de hacer falta. Si se resolvió cuando la Revisión ya se
-     * había cancelado por ella, se reintenta en ese momento.
+     * había cancelado por ella, deja de contar y se reintenta en ese momento.
      */
     verificationChanged() {
-      if (state?.cancelledBy === "verification" && !needsVerification()) check();
+      if (state?.cancelledBy !== "verification" || needsVerification()) return;
+      setState({ ...state, cancelledBy: null });
+      check();
     },
 
     isRunning: () => current !== null,
