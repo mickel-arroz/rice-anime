@@ -146,6 +146,8 @@ test("sin bandeja la ventana se minimiza al cerrarla, y Ajustes lo dice una vez"
   const newWindow = await reopened.firstWindow();
   await openAccountMenu(newWindow);
   await newWindow.getByRole("button", { name: "Ajustes" }).click();
-  await expect(newWindow.getByRole("switch")).toBeVisible();
+  await expect(
+    newWindow.getByText("rice-anime arranca con la ventana minimizada al encender la computadora."),
+  ).toBeVisible();
   await expect(newWindow.getByText("Tu escritorio no muestra iconos de bandeja")).toHaveCount(0);
 });

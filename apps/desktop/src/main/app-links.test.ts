@@ -39,6 +39,15 @@ test("abrir la app otra vez sin enlace también avisa, para mostrar la ventana",
   expect(received).toEqual([undefined]);
 });
 
+test("si el sistema la arranca otra vez al iniciar la sesión, no avisa; con un enlace, sí", () => {
+  const { app, received } = openApp(["rice-anime.exe"]);
+
+  app.emit("second-instance", {}, ["rice-anime.exe", "--hidden"], "C:/");
+  expect(received).toEqual([]);
+  app.emit("second-instance", {}, ["rice-anime.exe", "--hidden", link], "C:/");
+  expect(received).toEqual([link]);
+});
+
 test("macOS: el enlace llega por open-url, esté o no abierta la app", () => {
   const { app, received } = openApp(["rice-anime"]);
   let prevented = false;

@@ -65,7 +65,11 @@ jobs:
       # permiten en el runner para probar la app con el sandbox activo, sin --no-sandbox.
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Sin un gestor de ventanas, en Xvfb ninguna ventana llega a minimizarse.
       - if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum pnpm smoke
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends openbox
+          xvfb-run --auto-servernum sh -c 'openbox & pnpm smoke'
       - if: runner.os == 'Windows'
         run: pnpm smoke

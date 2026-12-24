@@ -37,7 +37,7 @@ function blur(window) {
   if (focused === window) focused = null;
 }
 
-const { restore } = BrowserWindow.prototype;
+const { restore, minimize } = BrowserWindow.prototype;
 Object.assign(BrowserWindow.prototype, {
   show() {
     this.showInactive();
@@ -47,6 +47,11 @@ Object.assign(BrowserWindow.prototype, {
     if (this.isVisible()) focus(this);
   },
   moveTop() {},
+  minimize() {
+    // Minimizar una ventana oculta también le daría el foco.
+    if (!this.isVisible()) this.showInactive();
+    minimize.call(this);
+  },
   restore() {
     // Restaurar una ventana normal en Windows le da el foco; una que no lo admite, no.
     restore.call(this);

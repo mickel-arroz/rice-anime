@@ -25,7 +25,7 @@ const bajando = (stage: DescargaStage = { name: "verifying" }): DescargaEnCurso 
 });
 
 /** Abre la app con un Electron falso. En el mismo test, vuelve a abrirla con lo que recordaba. */
-async function openApp({ system = "Windows", hasTray = true } = {}) {
+async function openApp({ system = "Windows", hasTray = true, isHiddenStart = false } = {}) {
   const opened = {
     hasTray,
     window: "closed" as "closed" | "visible" | "hidden" | "minimized",
@@ -72,7 +72,7 @@ async function openApp({ system = "Windows", hasTray = true } = {}) {
     },
     exit: () => opened.log.push("sale"),
   });
-  await lifecycle.start();
+  await lifecycle.start({ isHidden: isHiddenStart });
   /** Un evento del sistema, que se puede impedir. Devuelve si se impidió. */
   const send = async (handler: (event: { preventDefault(): void }) => unknown) => {
     const preventDefault = vi.fn();
@@ -92,6 +92,71 @@ test("al abrir se ven la ventana y el icono de la bandeja", async () => {
 
   expect(opened.window).toBe("visible");
   expect(opened.tray?.status).toEqual({ icon: "normal", text: "rice-anime" });
+});
+
+test("si la arranca el sistema solo sale el icono, y al abrirla se ve la ventana", async () => {
+  const { opened, showWindow } = await openApp({ isHiddenStart: true });
+
+  expect(opened.window).toBe("hidden");
+  expect(opened.tray?.status).toEqual({ icon: "normal", text: "rice-anime" });
+  expect(opened.notifications).toEqual([]);
+
+  showWindow();
+  expect(opened.window).toBe("visible");
+});
+
+test("en Linux, si la arranca el sistema, espera a que la bandeja esté lista", async () => {
+  vi.useFakeTimers();
+  const { opened } = await openApp({ system: "Linux", hasTray: false, isHiddenStart: true });
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(opened.window).toBe("hidden");
+  expect(opened.tray).toBeNull();
+
+  opened.hasTray = true;
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(opened.tray?.status).toMatchObject({ icon: "normal" });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(opened.window).toBe("hidden");
+  expect(opened.log).toEqual(["icono normal"]);
+});
+
+test("en Linux, si la arranca el sistema y no hay bandeja, queda minimizada", async () => {
+  vi.useFakeTimers();
+  const { opened } = await openApp({ system: "Linux", hasTray: false, isHiddenStart: true });
+
+  await vi.advanceTimersByTimeAsync(40_000);
+
+  expect(opened.window).toBe("minimized");
+});
+
+test("si se abre la ventana mientras se espera la bandeja, ya no se minimiza", async () => {
+  vi.useFakeTimers();
+  const { opened, showWindow } = await openApp({
+    system: "Linux",
+    hasTray: false,
+    isHiddenStart: true,
+  });
+  await vi.advanceTimersByTimeAsync(3000);
+  showWindow();
+  expect(opened.window).toBe("visible");
+
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(opened.window).toBe("visible");
+});
+
+test("si se sale mientras se espera la bandeja, no vuelve nada", async () => {
+  vi.useFakeTimers();
+  const { opened, quit } = await openApp({ system: "Linux", hasTray: false, isHiddenStart: true });
+  await quit();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(opened.log.at(-1)).toBe("sale");
+
+  opened.hasTray = true;
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(opened.window).toBe("hidden");
+  expect(opened.tray).toBeNull();
 });
 
 test("cerrar la ventana la oculta en la bandeja, y solo avisa la primera vez", async () => {

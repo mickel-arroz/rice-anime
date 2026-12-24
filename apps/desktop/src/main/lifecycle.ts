@@ -7,6 +7,10 @@ import { createJsonFile } from "./json-file.ts";
 /** Lo que se espera, como mucho, a que todo se detenga al salir. */
 const stopMs = 3000;
 
+/** Al iniciar la sesión en Linux, el escritorio puede tardar en tener lista la bandeja. */
+const trayTries = 30;
+const trayRetryMs = 1000;
+
 const noticesSchema = z.object({
   /** Ya se avisó de que, al cerrar la ventana, la app sigue en la bandeja. */
   stillOpen: z.boolean(),
@@ -39,7 +43,9 @@ interface LifecycleOptions {
   window: {
     /** La trae al frente, esté como esté. */
     show(): void;
+    /** La deja sin verse. Si no estaba abierta, la abre así. */
     hide(): void;
+    /** La deja en la barra de tareas. Si no estaba abierta, la abre así. */
     minimize(): void;
   };
   tray: {
@@ -74,6 +80,8 @@ export function createLifecycle(options: LifecycleOptions) {
   let phase: "running" | "stopping" | "stopped" = "running";
   /** Lo que muestra el icono, o `null` si no hay. */
   let shown: TrayStatus | null = null;
+  /** La arrancó el sistema, y todavía nadie la ha abierto. */
+  let isUntouched = false;
 
   const actions: TrayActions = {
     open: showWindow,
@@ -84,7 +92,9 @@ export function createLifecycle(options: LifecycleOptions) {
   };
 
   function showWindow() {
-    if (phase === "running") window.show();
+    if (phase !== "running") return;
+    isUntouched = false;
+    window.show();
   }
 
   function showStatus() {
@@ -104,6 +114,19 @@ export function createLifecycle(options: LifecycleOptions) {
       tray.remove();
     }
     return isSupported;
+  }
+
+  /** Espera a que aparezca la bandeja. Si no aparece, deja la ventana a mano. */
+  async function waitForTray() {
+    try {
+      for (let tries = 0; tries < trayTries; tries++) {
+        if ((await checkTray()) || phase !== "running") return;
+        await new Promise((resolve) => setTimeout(resolve, trayRetryMs));
+      }
+    } catch (error) {
+      console.error("No se pudo poner el icono de la bandeja:", error);
+    }
+    if (phase === "running" && isUntouched) window.minimize();
   }
 
   function markNotice(name: keyof z.infer<typeof noticesSchema>) {
@@ -135,10 +158,20 @@ export function createLifecycle(options: LifecycleOptions) {
   return {
     showWindow,
 
-    /** Abre la app. */
-    async start() {
-      showWindow();
-      await checkTray();
+    /**
+     * Abre la app. Con `isHidden`, porque la arrancó el sistema, la ventana no se ve; la bandeja se
+     * espera aparte, para que mientras tanto la app ya se pueda abrir.
+     */
+    async start({ isHidden }: { isHidden: boolean }) {
+      if (!isHidden) {
+        showWindow();
+        await checkTray();
+        return;
+      }
+      isUntouched = true;
+      // Se crea, aunque no se vea: Windows solo avisa a las ventanas de que se apaga la computadora.
+      window.hide();
+      void waitForTray();
     },
 
     /** Cambió lo que se está haciendo. */

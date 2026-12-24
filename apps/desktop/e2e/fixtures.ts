@@ -27,7 +27,10 @@ const electronPath = createRequire(import.meta.url)("electron") as string;
 const offscreen = process.env.CI ? [] : ["-r", resolve(import.meta.dirname, "offscreen.cjs")];
 
 const preloaded = [
-  ...["uncaught.cjs", "tray.cjs"].flatMap((file) => ["-r", resolve(import.meta.dirname, file)]),
+  ...["uncaught.cjs", "tray.cjs", "login-items.cjs"].flatMap((file) => [
+    "-r",
+    resolve(import.meta.dirname, file),
+  ]),
   ...offscreen,
 ];
 const uncaughtFile = (testInfo: TestInfo) => testInfo.outputPath("excepciones.txt");
@@ -45,6 +48,8 @@ const testEnv = (testInfo: TestInfo) => ({
   RICE_ANIME_SKIP_PROTOCOL: "1",
   // El Linux de la CI no tiene bandeja.
   RICE_ANIME_TRAY: "supported",
+  // En Linux, ahí se anota que la app arranca con el sistema.
+  XDG_CONFIG_HOME: testInfo.outputPath("config"),
 });
 
 const appArgs = (testInfo: TestInfo) => [
@@ -147,13 +152,15 @@ interface Fixtures {
       onlineUrl?: string | undefined;
       /** Como en un Linux que no muestra iconos de bandeja. */
       hasTray?: boolean;
+      /** Como la arranca el sistema al iniciar la sesión. */
+      isHiddenStart?: boolean;
     },
   ) => Promise<ElectronApplication>;
   /**
-   * Hace lo que el sistema al abrir la app otra vez, con un enlace o sin él. Espera a que la segunda
-   * termine.
+   * Hace lo que el sistema al abrir la app otra vez: con un enlace, con `--hidden` o sin nada. Espera
+   * a que la segunda termine.
    */
-  openAgain: (link?: string) => Promise<void>;
+  openAgain: (arg?: string) => Promise<void>;
   /** Levanta una API falsa en un puerto libre y devuelve su URL. */
   startApi: (listener: RequestListener) => Promise<string>;
   /** Levanta la API local de verdad, con una base nueva y un Google falso. */
@@ -173,9 +180,15 @@ export const test = base.extend<Fixtures>({
         jkanimeUrl = nowhere,
         onlineUrl,
         hasTray = true,
+        isHiddenStart = false,
       } = options;
       const app = await _electron.launch({
-        args: [...preloaded, ...appArgs(testInfo), ...(link ? [link] : [])],
+        args: [
+          ...preloaded,
+          ...appArgs(testInfo),
+          ...(isHiddenStart ? ["--hidden"] : []),
+          ...(link ? [link] : []),
+        ],
         env: {
           ...testEnv(testInfo),
           RICE_ANIME_SKIP_PROTOCOL: deliversLinks ? "1" : "",
@@ -203,10 +216,10 @@ export const test = base.extend<Fixtures>({
     );
   },
   openAgain: async ({}, use, testInfo) => {
-    await use(async (link) => {
+    await use(async (arg) => {
       const second = spawn(
         electronPath,
-        [...preloaded, ...appArgs(testInfo), ...(link ? [link] : [])],
+        [...preloaded, ...appArgs(testInfo), ...(arg ? [arg] : [])],
         {
           env: testEnv(testInfo),
         },

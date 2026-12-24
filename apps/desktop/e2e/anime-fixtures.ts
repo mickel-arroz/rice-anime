@@ -65,10 +65,13 @@ async function open(
   await search(window, "one piece");
   await expect(results(window)).toHaveCount(22);
   /** Cierra la app y la vuelve a abrir, con la sesión que ya tenía o con la de ese token. */
-  const reopen = async (sessionToken = "") => {
+  const reopenApp = async ({ sessionToken = "", isHiddenStart = false } = {}) => {
     await app.close();
-    const options = { jkanimeUrl, onlineUrl, sessionToken };
-    const reopened = await (await openApp(apiUrl, options)).firstWindow();
+    return openApp(apiUrl, { jkanimeUrl, onlineUrl, sessionToken, isHiddenStart });
+  };
+  /** Igual, y devuelve su ventana. */
+  const reopen = async (sessionToken = "") => {
+    const reopened = await (await reopenApp({ sessionToken })).firstWindow();
     await answerImages(reopened);
     return reopened;
   };
@@ -82,7 +85,10 @@ async function open(
     const answer = await (await fetch(new URL(path, realUrl), init)).text();
     return answer && JSON.parse(answer);
   };
-  return { site, internet, api, app, window, jkanimeUrl, reopen, otherDispositivo };
+  return {
+    ...{ site, internet, api, app, window, jkanimeUrl },
+    ...{ reopen, reopenApp, otherDispositivo },
+  };
 }
 
 export type Opened = Awaited<ReturnType<typeof open>>;
