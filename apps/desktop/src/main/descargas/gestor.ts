@@ -1,50 +1,141 @@
-import type { DescargaEnCurso, DescargaStage, EpisodioDescarga } from "../../shared/descargas.ts";
-import type { DescargaOutcome, Descargar } from "./descargar.ts";
+import type {
+  DescargaEnCurso,
+  DescargaStage,
+  EpisodioDescarga,
+  Fallo,
+  FalloReason,
+  WaitCause,
+} from "../../shared/descargas.ts";
+import type { DescargaOutcome, Descargar, Waiting } from "./descargar.ts";
 
 /** Cada cuánto se cuenta el avance: cada aviso viaja entero hasta la ventana. */
 const progressMs = 500;
 /** La velocidad es la de este último rato. */
 const speedWindowMs = 5000;
 
-export type DescargaCompletada = Extract<DescargaOutcome, { status: "completed" }>;
+export interface Esperas {
+  /** Lo que se espera antes de cada reintento automático. Son tantos como esperas. */
+  retryMs: readonly number[];
+  /** Con la cola parada, cada cuánto se mira si ya se arregló. */
+  recheckMs: number;
+}
+const usualEsperas: Esperas = { retryMs: [10_000, 40_000, 120_000], recheckMs: 30_000 };
+
+/** Los que no cambian por esperar unos segundos: hace falta que el Usuario haga algo. */
+const lasting: readonly FalloReason[] = ["foreign-file", "path-too-long"];
+
+/** Cómo terminó una Descarga, ya sin más intentos. */
+export type DescargaFinal = Extract<
+  DescargaOutcome,
+  { status: "completed" | "failed" | "cancelled" }
+>;
 
 interface GestorOptions {
   descargar: Descargar;
+  esperas?: Esperas | undefined;
   onChange(): void;
-  /** Terminó bien. Se avisa antes de empezar la siguiente. */
-  onCompleted(episodio: EpisodioDescarga, completada: DescargaCompletada, startedAt: Date): void;
+  /** Terminó. Se avisa antes de empezar la siguiente. */
+  onFinished(
+    episodio: EpisodioDescarga,
+    final: DescargaFinal,
+    more: { startedAt: Date; attempts: number },
+  ): void;
+  /** La cola quedó parada. Se avisa una vez por cada causa, hasta que termine alguna Descarga. */
+  onWaiting(cause: WaitCause): void;
 }
 
-const keyOf = ({ slug, number }: EpisodioDescarga) => `${slug}/${number}`;
+interface Current {
+  state: DescargaEnCurso;
+  controller: AbortController;
+  /** La canceló el Usuario. Si no, se detuvo porque ya no toca. */
+  isCancelled: boolean;
+}
+
+const isSame = (a: Pick<EpisodioDescarga, "slug" | "number">, b: typeof a) =>
+  a.slug === b.slug && a.number === b.number;
 
 /** La cola de Descargas de un Usuario: hace una a la vez, en orden, y dice cómo va. */
-export function createGestor({ descargar, onChange, onCompleted }: GestorOptions) {
+export function createGestor(options: GestorOptions) {
+  const { descargar, onChange, onFinished, onWaiting } = options;
+  const { retryMs, recheckMs } = options.esperas ?? usualEsperas;
   let queue: EpisodioDescarga[] = [];
-  let current: { state: DescargaEnCurso; controller: AbortController } | null = null;
+  let current: Current | null = null;
   let isWorking = false;
-  /** Algo impide seguir con cualquiera: se vuelve a probar con `resume`. */
-  let isWaiting = false;
-  /** Las que fallaron. No se repiten mientras la app siga abierta. */
-  const failed = new Set<string>();
+  /** Se perdió el reproductor: se vuelve a probar con `resume`. */
+  let isPaused = false;
+  /** Adelanta la comprobación de lo que tiene parada a la cola. */
+  let recheckNow = () => {};
+  /** De qué causas ya se avisó. */
+  const warned = new Set<WaitCause["name"]>();
+
+  /** Espera a que se arregle lo que tiene parada a la cola. */
+  async function untilFixed(waiting: Waiting, signal: AbortSignal, report: ReportStage) {
+    const { saved, recheck } = waiting;
+    let cause: WaitCause | null = waiting.cause;
+    while (cause && !signal.aborted) {
+      report({ name: "waiting", cause, saved });
+      if (!warned.has(cause.name)) {
+        warned.add(cause.name);
+        onWaiting(cause);
+      }
+      const asked = Promise.withResolvers<void>();
+      recheckNow = asked.resolve;
+      await Promise.race([asked.promise, sleep(recheckMs, signal)]);
+      if (!signal.aborted) cause = await recheck();
+    }
+  }
+
+  /** Todos los intentos de una Descarga. Esperar a que se arregle la cola no gasta ninguno. */
+  async function tryAll(episodio: EpisodioDescarga, signal: AbortSignal, report: ReportStage) {
+    for (let attempts = 1; ; ) {
+      report({ name: "resolving", servidor: null });
+      const outcome = await descargar(episodio, { signal, onStage: report });
+      if (signal.aborted) return { outcome, attempts };
+      if (outcome.status === "waiting") {
+        await untilFixed(outcome, signal, report);
+        continue;
+      }
+      const wait = retryMs[attempts - 1];
+      if (outcome.status !== "failed" || wait === undefined || isLasting(outcome.fallo)) {
+        return { outcome, attempts };
+      }
+      report({
+        name: "retrying",
+        fallo: outcome.fallo,
+        retry: attempts,
+        retries: retryMs.length,
+        at: new Date(Date.now() + wait).toISOString(),
+      });
+      await sleep(wait, signal);
+      if (signal.aborted) return { outcome, attempts };
+      attempts++;
+    }
+  }
 
   async function run(episodio: EpisodioDescarga) {
     const startedAt = new Date();
     const controller = new AbortController();
     const { signal } = controller;
+    const doing: Current = {
+      state: { ...episodio, stage: { name: "resolving", servidor: null } },
+      controller,
+      isCancelled: false,
+    };
+    current = doing;
     const reporter = createStageReporter((stage) => {
       if (signal.aborted) return;
-      current = { state: { ...episodio, stage }, controller };
+      doing.state = { ...episodio, stage };
       onChange();
     });
-    reporter.report({ name: "resolving", servidor: null });
-    const outcome = await descargar(episodio, { signal, onStage: reporter.report });
+    const { outcome, attempts } = await tryAll(episodio, signal, reporter.report);
     reporter.stop();
-    // Quien la detuvo ya no la quiere, aunque terminara justo a la vez.
-    if (!signal.aborted) {
-      queue = queue.filter((one) => keyOf(one) !== keyOf(episodio));
-      if (outcome.status === "completed") onCompleted(episodio, outcome, startedAt);
-      else if (outcome.status === "failed") failed.add(keyOf(episodio));
-      else isWaiting = true;
+    const final = finalOf(outcome, doing);
+    if (final) {
+      queue = queue.filter((one) => !isSame(one, episodio));
+      warned.clear();
+      onFinished(episodio, final, { startedAt, attempts });
+    } else if (!signal.aborted) {
+      isPaused = true;
     }
     current = null;
     onChange();
@@ -53,33 +144,75 @@ export function createGestor({ descargar, onChange, onCompleted }: GestorOptions
   async function work() {
     if (isWorking) return;
     isWorking = true;
-    const next = () =>
-      isWaiting ? undefined : queue.find((episodio) => !failed.has(keyOf(episodio)));
+    const next = () => (isPaused ? undefined : queue[0]);
     for (let episodio = next(); episodio; episodio = next()) await run(episodio);
     isWorking = false;
   }
 
-  /** Vuelve a probar lo que esperaba. */
+  /** Vuelve a probar lo que esperaba. No adelanta los reintentos. */
   function resume() {
-    isWaiting = false;
+    isPaused = false;
+    recheckNow();
     work();
   }
 
   return {
-    getCurrent: () => (current?.controller.signal.aborted ? null : (current?.state ?? null)),
+    getCurrent(): DescargaEnCurso | null {
+      if (!current) return null;
+      const { state, controller, isCancelled } = current;
+      return controller.signal.aborted && !isCancelled ? null : state;
+    },
 
     /** Lo que hay que bajar, en orden. Detiene la que está en curso si ya no toca. */
     setQueue(next: EpisodioDescarga[]) {
       queue = next;
-      const doing = current && keyOf(current.state);
-      if (doing && !next.some((episodio) => keyOf(episodio) === doing)) current?.controller.abort();
+      const doing = current;
+      if (doing && !next.some((one) => isSame(one, doing.state))) doing.controller.abort();
       resume();
     },
     resume,
+
+    /** Cancela la que está en curso, si es esa. */
+    cancel(episodio: Pick<EpisodioDescarga, "slug" | "number">) {
+      if (!current || current.controller.signal.aborted || !isSame(current.state, episodio)) return;
+      current.isCancelled = true;
+      current.controller.abort();
+    },
   };
 }
 
-/** Cuenta cada etapa, y el avance solo cada cierto tiempo y con su velocidad. */
+type ReportStage = (stage: DescargaStage) => void;
+
+const isLasting = ({ reason }: Fallo) => lasting.includes(reason);
+
+/** Cómo queda registrada, o `null` si no terminó: quien la detuvo ya no la quiere. */
+function finalOf(outcome: DescargaOutcome, { controller, isCancelled }: Current) {
+  if (!controller.signal.aborted) {
+    return outcome.status === "completed" || outcome.status === "failed" ? outcome : null;
+  }
+  if (!isCancelled) return null;
+  // Pudo terminar justo a la vez: el archivo ya está en su sitio.
+  return outcome.status === "completed" ? outcome : ({ status: "cancelled" } as const);
+}
+
+/** Espera ese tiempo, o hasta que se detenga. */
+function sleep(ms: number, signal: AbortSignal) {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const done = () => {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", done);
+    resolve();
+  };
+  const timer = setTimeout(done, ms);
+  signal.addEventListener("abort", done, { once: true });
+  if (signal.aborted) done();
+  return promise;
+}
+
+/**
+ * Cuenta cada etapa, y el avance solo cada cierto tiempo y con su velocidad. No usa la hora, que puede
+ * atrasarse y dejar el avance sin contar.
+ */
 function createStageReporter(onStage: (stage: DescargaStage) => void) {
   let samples: { at: number; bytes: number }[] = [];
   let reportedAt = Number.NEGATIVE_INFINITY;
@@ -87,7 +220,7 @@ function createStageReporter(onStage: (stage: DescargaStage) => void) {
   let pending: NodeJS.Timeout | undefined;
 
   function reportProgress(stage: Extract<DescargaStage, { name: "downloading" }>) {
-    const at = Date.now();
+    const at = performance.now();
     reportedAt = at;
     samples = samples.filter((sample) => at - sample.at <= speedWindowMs);
     samples.push({ at, bytes: stage.receivedBytes });
@@ -103,7 +236,7 @@ function createStageReporter(onStage: (stage: DescargaStage) => void) {
     report(stage: DescargaStage) {
       clearTimeout(pending);
       if (stage.name === "downloading") {
-        const wait = reportedAt + progressMs - Date.now();
+        const wait = reportedAt + progressMs - performance.now();
         if (wait <= 0) reportProgress(stage);
         else pending = setTimeout(reportProgress, wait, stage);
         return;

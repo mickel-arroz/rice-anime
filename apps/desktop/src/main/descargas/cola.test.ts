@@ -1,16 +1,22 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AnimeEnCola } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { signedIn } from "../testing.ts";
 import { type ColaState, createCola } from "./cola.ts";
 
 const now = "2026-12-24T20:00:00.000Z";
+let dir: string;
 beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "rice-anime-cola-"));
   vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(now) });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
 });
 
 const nothing: ColaState = { cola: null, syncedAt: null, failed: false };
@@ -30,6 +36,7 @@ function setUp() {
   };
   const states: ColaState[] = [];
   const cola = createCola({
+    file: join(dir, "cola.json"),
     request: async (path, init) => {
       api.requests.push(`${init?.method ?? "GET"} ${path}`);
       return api.respond();
@@ -105,6 +112,38 @@ test("sin conexión no pregunta y conserva la cola; si falla lo dice, sin perder
   cola.sessionChecked(downloading);
   await cola.synced();
   expect(cola.getState()).toEqual({ ...known, failed: true });
+});
+
+test("si la API falla al reabrir la app, sigue con la que se guardó, sin decir que está al día", async () => {
+  const before = setUp();
+  before.cola.sessionChecked(downloading);
+  await before.cola.synced();
+  before.cola.remove("karin", 1);
+  before.cola.dispose();
+
+  const { api, cola } = setUp();
+  api.respond = async () => new Response(null, { status: 500 });
+  cola.sessionChecked(downloading);
+  expect(cola.getState()).toEqual(nothing);
+  await cola.synced();
+  expect(cola.getState()).toEqual({ cola: [enCola("karin", 2)], syncedAt: null, failed: true });
+
+  api.respond = async () => Response.json(api.cola);
+  await cola.reload();
+  expect(cola.getState()).toEqual({ cola: api.cola, syncedAt: now, failed: false });
+});
+
+test("al desactivar la descarga también olvida la que guardó", async () => {
+  const before = setUp();
+  before.cola.sessionChecked(downloading);
+  await before.cola.synced();
+  before.cola.sessionChecked(signedIn());
+
+  const { api, cola } = setUp();
+  api.respond = async () => new Response(null, { status: 500 });
+  cola.sessionChecked(downloading);
+  await cola.synced();
+  expect(cola.getState()).toEqual({ ...nothing, failed: true });
 });
 
 test("al desecharla no queda nada ni vuelve a preguntar", async () => {

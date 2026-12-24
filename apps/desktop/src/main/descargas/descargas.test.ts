@@ -1,4 +1,6 @@
+import { randomBytes } from "node:crypto";
 import {
+  appendFile,
   mkdir,
   mkdtemp,
   readdir,
@@ -14,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AnimeEnCola, DescargaReport } from "@rice-anime/shared";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { DescargasState } from "../../shared/descargas.ts";
+import type { DescargaStage, DescargasState } from "../../shared/descargas.ts";
 import type { JkanimeReading } from "../../shared/jkanime.ts";
 import { createFileGuard } from "../file-guard.ts";
 import type { Servidor } from "../jkanime/reader.ts";
@@ -23,6 +25,7 @@ import { createCarpetas } from "./carpetas.ts";
 import { createDescargar } from "./descargar.ts";
 import { createDescargas } from "./descargas.ts";
 import { type EnlaceDirecto, PlayerLostError, type ResolveEnlace } from "./enlaces.ts";
+import { createParciales } from "./parciales.ts";
 import { createFileTransport } from "./transporte.ts";
 
 const downloading = signedIn({ downloadsSince: "2026-12-24T20:00:00.000Z" });
@@ -78,13 +81,21 @@ const enlace = (url: string, more: Partial<EnlaceDirecto> = {}): EnlaceDirecto =
   ...more,
 });
 
-/** Una API falsa, que solo quita de la cola lo que se le registra. */
+/** Una API falsa, que solo quita de la cola lo que se le registra, y pone lo que se le pide. */
 function fakeApi(...cola: AnimeEnCola[]) {
   const api = {
     cola,
     failing: false,
     reports: [] as DescargaReport[],
+    /** Lo que se pidió con "Reintentar". */
+    solicitudes: [] as { slug: string; number: number }[],
     request: async (path: string, init?: RequestInit) => {
+      if (path === "/descargas/solicitudes" && !api.failing) {
+        const wanted = JSON.parse(String(init?.body));
+        api.solicitudes.push(wanted);
+        api.cola = [...api.cola, enCola(wanted.slug, "Karin", wanted.number)];
+        return new Response(null, { status: 204 });
+      }
       if (path !== "/descargas") throw new Error(path);
       if (init?.method !== "POST") return Response.json(api.cola);
       if (api.failing) throw new Error("Sin conexión");
@@ -111,9 +122,18 @@ interface SetUp {
   servidores?: Partial<Servidor>[];
   usuario?: string;
   stallMs?: number;
+  /** Por defecto, casi no espera entre un intento y otro. */
+  retryMs?: number[];
 }
 
-function setUp({ api, enlaces = {}, usuario = "ana", stallMs = 300, ...more }: SetUp) {
+function setUp({
+  api,
+  enlaces = {},
+  usuario = "ana",
+  stallMs = 300,
+  retryMs = [1, 1, 1],
+  ...more
+}: SetUp) {
   const names: Partial<Servidor>[] =
     more.servidores ?? Object.keys(enlaces).map((name) => ({ name }));
   const servidores = names.map(({ name = "Uno", sizeBytes = null }) => ({
@@ -134,17 +154,25 @@ function setUp({ api, enlaces = {}, usuario = "ana", stallMs = 300, ...more }: S
     page: async (): Promise<JkanimeReading<Servidor[]>> => ({ status: "read", value: servidores }),
     resolve: (async ({ name }) => enlaces[name] ?? null) as ResolveEnlace,
     tried: [] as string[],
+    /** Las notificaciones del sistema. */
     notified: [] as string[],
+    /** El espacio libre, si no es el de verdad. */
+    freeBytes: null as number | null,
     states: [] as DescargasState[],
   };
   const descargas = createDescargas({
     request: api.request,
     registroFile: join(dir, `descargas-${usuario}.json`),
+    colaFile: join(dir, `cola-${usuario}.json`),
+    esperas: { retryMs, recheckMs: 20 },
     descargar: createDescargar({
       openRoot: async () => {
         const opened = await guard.openRoot(folder);
-        return opened.ok ? opened.root : null;
+        if (!opened.ok) return { ...opened, path: folder };
+        const { freeBytes } = tested;
+        return { ok: true, root: freeBytes === null ? opened.root : { ...opened.root, freeBytes } };
       },
+      parciales: createParciales(join(dir, "a-medias.json")),
       carpetas: createCarpetas(join(dir, "carpetas.json")),
       readServidores: async ({ slug, number }) => {
         tested.pages.push(`${slug}/${number}`);
@@ -157,13 +185,16 @@ function setUp({ api, enlaces = {}, usuario = "ana", stallMs = 300, ...more }: S
       transports: { file: createFileTransport({ fetch, stallMs }) },
     }),
     notifyDownloaded: ({ title, number }) => tested.notified.push(`${title}, Episodio ${number}`),
+    notifyFailed: ({ title, number }, reason) =>
+      tested.notified.push(`Falló ${title}, Episodio ${number}: ${reason}`),
+    notifyWaiting: ({ name }) => tested.notified.push(`Espera: ${name}`),
     onChange: (state) => tested.states.push(state),
   });
   /** Hace una Sincronización y espera a que no quede nada por hacer. */
   const sync = async () => {
     descargas.sessionChecked(downloading);
     await descargas.synced();
-    await vi.waitFor(() => expect(descargas.getState().current).toBeNull());
+    await vi.waitFor(() => expect(descargas.getState().current).toBeNull(), 5000);
   };
   return { ...tested, tested, descargas, sync };
 }
@@ -296,18 +327,26 @@ describe("una Descarga", () => {
     await vi.waitFor(() => expect(api.reports).toMatchObject([{ videoServer: "Bueno" }]));
   });
 
-  test("si ninguno sirve no deja nada en el disco ni en el registro, y sigue con el siguiente", async () => {
+  test("si ninguno sirve falla sin dejar nada en el disco, y sigue con el siguiente", async () => {
     const api = fakeApi(enCola("karin", "Karin", 1, 2));
-    const { sync, tested, pages } = setUp({ api, servidores: [{ name: "Uno" }] });
+    const { sync, tested, pages, descargas } = setUp({ api, servidores: [{ name: "Uno" }] });
     const url = await serveVideo();
     tested.resolve = async () => (pages.at(-1) === "karin/2" ? enlace(url) : null);
     await sync();
     await sync();
 
     expect(await files("Karin")).toEqual(["02.mp4"]);
-    await vi.waitFor(() => expect(api.reports).toMatchObject([{ number: 2 }]));
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([
+        { number: 1, result: "failed", reason: "no-link", videoServer: null, attempts: 4 },
+        { number: 2, result: "completed" },
+      ]),
+    );
     // La que falló no se repite sin parar.
-    expect(pages).toEqual(["karin/1", "karin/2"]);
+    expect(pages).toEqual(["karin/1", "karin/1", "karin/1", "karin/1", "karin/2"]);
+    expect(descargas.getState().fallidas).toMatchObject([
+      { number: 1, attempts: 4, fallo: { reason: "no-link", servidores: 1 } },
+    ]);
   });
 
   test.each([
@@ -323,9 +362,17 @@ describe("una Descarga", () => {
     await sync();
 
     expect(await files("Karin")).toEqual(["01.part"]);
-    expect(api.reports).toEqual([]);
-    expect(notified).toEqual([]);
-    expect(descargas.getState().cola).toMatchObject([{ episodios: [1] }]);
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([
+        { result: "failed", reason: "network", videoServer: "Uno", attempts: 4, sizeBytes: null },
+      ]),
+    );
+    expect(notified).toEqual(["Falló Karin, Episodio 1: network"]);
+    // Ese Servidor no dice que deje seguir donde se quedó.
+    expect(descargas.getState()).toMatchObject({
+      cola: [],
+      fallidas: [{ fallo: { saved: null } }],
+    });
   });
 });
 
@@ -406,26 +453,48 @@ describe("la carpeta y el disco", () => {
     await writeFile(join(folder, "Karin", "07.mp4"), "");
     await writeFile(join(folder, "Karin", "08.part"), "del Usuario");
     const api = fakeApi(enCola("karin", "Karin", 7, 8));
-    const { sync } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
+    const { sync, descargas } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
     await sync();
 
     expect(await readFile(join(folder, "Karin", "07.mp4"), "utf8")).toBe("");
     expect(await readFile(join(folder, "Karin", "08.part"), "utf8")).toBe("del Usuario");
-    expect(api.reports).toEqual([]);
+    // Esperar no lo arregla: no gasta reintentos.
+    const failed = { result: "failed", reason: "foreign-file", attempts: 1 };
+    await vi.waitFor(() => expect(api.reports).toMatchObject([failed, failed]));
+    expect(descargas.getState().fallidas.map(({ fallo }) => fallo.path)).toEqual([
+      "08.part",
+      "07.mp4",
+    ]);
   });
 
-  test("sin la Carpeta raíz la cola espera sin gastar nada, y sigue sola cuando vuelve", async () => {
+  test("sin la Carpeta raíz la cola espera sin gastar nada, avisa una vez y sigue sola cuando vuelve", async () => {
     await rename(folder, join(dir, "desconectada"));
     const api = fakeApi(enCola("karin", "Karin", 1, 2));
-    const { sync, descargas, pages } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
-    await sync();
+    const { descargas, pages, notified } = setUp({
+      api,
+      enlaces: { Uno: enlace(await serveVideo()) },
+    });
+    descargas.sessionChecked(downloading);
+    await vi.waitFor(() =>
+      expect(descargas.getState().current).toMatchObject({
+        number: 1,
+        stage: { name: "waiting", cause: { name: "no-folder", path: folder, problem: "missing" } },
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    descargas.resume();
     expect(pages).toEqual([]);
-    expect(descargas.getState().cola).toMatchObject([{ episodios: [1, 2] }]);
+    expect(notified).toEqual(["Espera: no-folder"]);
+    expect(descargas.getState().cola).toMatchObject([{ episodios: [2] }]);
 
     await rename(join(dir, "desconectada"), folder);
-    descargas.resume();
 
     await vi.waitFor(() => expect(api.reports).toHaveLength(2));
+    expect(api.reports).toMatchObject([
+      { result: "completed", attempts: 1 },
+      { result: "completed", attempts: 1 },
+    ]);
+    expect(notified).toHaveLength(3);
     expect(await files("Karin")).toEqual(["01.mp4", "02.mp4"]);
   });
 });
@@ -514,21 +583,6 @@ describe("la cola", () => {
     expect(await files("Karin")).toEqual(["01.part"]);
   });
 
-  test("si el video se detiene a la mitad, se dice todo lo que llegó", async () => {
-    const url = await serve((_request, response) => {
-      response.setHeader("content-length", 5000).write(video(1000));
-      setTimeout(() => response.write(video(1000)), 50);
-    });
-    const api = fakeApi(enCola("karin", "Karin", 1));
-    const { descargas } = setUp({ api, enlaces: { Uno: enlace(url) }, stallMs: 5000 });
-    descargas.sessionChecked(downloading);
-
-    await vi.waitFor(() =>
-      expect(descargas.getState().current?.stage).toMatchObject({ receivedBytes: 2000 }),
-    );
-    descargas.stop();
-  });
-
   test("al salir el Usuario se detiene, y no cuenta nada más", async () => {
     const { descargas, isStopped, pages, api, states } = await startSlow();
     descargas.dispose();
@@ -554,28 +608,23 @@ describe("la cola", () => {
     descargas.stop();
   });
 
-  test.each([
-    ["jkanime no responde", { page: async () => ({ status: "unresponsive" }) as const }],
-    [
-      "la app cierra la ventana del reproductor",
-      { resolve: () => Promise.reject(new PlayerLostError()) },
-    ],
-  ])(
-    "si %s la cola espera, y prueba otra vez en la siguiente Sincronización",
-    async (_case, broken) => {
-      const api = fakeApi(enCola("karin", "Karin", 1, 2));
-      const { sync, tested, pages } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
-      const { page, resolve } = tested;
-      Object.assign(tested, broken);
-      await sync();
-      expect(pages).toEqual(["karin/1"]);
+  test("si la app cierra la ventana del reproductor no falla, y prueba otra vez en la siguiente Sincronización", async () => {
+    const api = fakeApi(enCola("karin", "Karin", 1, 2));
+    const { sync, tested, pages, notified } = setUp({
+      api,
+      enlaces: { Uno: enlace(await serveVideo()) },
+    });
+    const { resolve } = tested;
+    tested.resolve = () => Promise.reject(new PlayerLostError());
+    await sync();
+    expect(pages).toEqual(["karin/1"]);
+    expect(notified).toEqual([]);
 
-      Object.assign(tested, { page, resolve });
-      await sync();
-      expect(pages).toEqual(["karin/1", "karin/1", "karin/2"]);
-      expect(await files("Karin")).toEqual(["01.mp4", "02.mp4"]);
-    },
-  );
+    tested.resolve = resolve;
+    await sync();
+    expect(pages).toEqual(["karin/1", "karin/1", "karin/2"]);
+    expect(await files("Karin")).toEqual(["01.mp4", "02.mp4"]);
+  });
 
   test("mientras jkanime pide la verificación, espera en la página del Episodio", async () => {
     const api = fakeApi(enCola("karin", "Karin", 1));
@@ -588,5 +637,370 @@ describe("la cola", () => {
       expect(descargas.getState().current?.stage).toEqual({ name: "resolving", servidor: null }),
     );
     descargas.stop();
+  });
+});
+
+/** Un Servidor de video que deja seguir una descarga, y se puede cortar a la mitad. */
+async function serveResumable({ bytes = randomVideo(), etag = '"uno"' as string | null } = {}) {
+  const servidor = {
+    bytes,
+    etag,
+    /** Corta tras enviar estos bytes de una respuesta, si no termina antes. */
+    cutAfter: null as number | null,
+    /** En lugar de cortar, se queda sin enviar más. */
+    stalls: false,
+    ignoresRange: false,
+    ranges: [] as (string | undefined)[],
+    url: "",
+  };
+  servidor.url = await serve((request, response) => {
+    const { range } = request.headers;
+    servidor.ranges.push(range);
+    const { length } = servidor.bytes;
+    const from = servidor.ignoresRange ? 0 : Number(/^bytes=(\d+)-$/.exec(range ?? "")?.[1] ?? 0);
+    response.setHeader("accept-ranges", "bytes").setHeader("content-length", length - from);
+    if (servidor.etag) response.setHeader("etag", servidor.etag);
+    if (range && !servidor.ignoresRange) {
+      response.setHeader("content-range", `bytes ${from}-${length - 1}/${length}`);
+      response.statusCode = 206;
+    }
+    const rest = servidor.bytes.subarray(from);
+    if (servidor.cutAfter === null || rest.length <= servidor.cutAfter) return response.end(rest);
+    response.write(rest.subarray(0, servidor.cutAfter));
+    if (!servidor.stalls) setTimeout(() => request.socket.destroy(), 30);
+  });
+  return servidor;
+}
+
+const MB = 1024 ** 2;
+/** Un video en el que cada parte es distinta. */
+function randomVideo(size = 3 * MB) {
+  const bytes = randomBytes(size);
+  video(64).copy(bytes, 0, 0, 24);
+  return bytes;
+}
+
+const karin = () => fakeApi(enCola("karin", "Karin", 1));
+const finalFile = () => readFile(join(folder, "Karin", "01.mp4"));
+const stagesOf = <Name extends DescargaStage["name"]>(states: DescargasState[], name: Name) =>
+  states.flatMap(({ current }) =>
+    current?.stage.name === name ? [current.stage as Extract<DescargaStage, { name: Name }>] : [],
+  );
+
+describe("los reintentos y la reanudación", () => {
+  test("si se corta, dice por qué y cuándo reintenta, y sigue desde donde se quedó", async () => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = 2 * MB;
+    const { sync, states, notified, descargas } = setUp({
+      api: karin(),
+      enlaces: { Uno: enlace(servidor.url) },
+      retryMs: [50, 50, 50],
+    });
+    await sync();
+
+    expect(await finalFile()).toEqual(servidor.bytes);
+    // Vuelve a pedir el último mega, para comprobar que es el mismo video.
+    expect(servidor.ranges).toEqual([undefined, `bytes=${MB}-`]);
+    expect(stagesOf(states, "retrying")).toEqual([
+      {
+        name: "retrying",
+        fallo: {
+          reason: "network",
+          servidores: 1,
+          path: null,
+          saved: { receivedBytes: 2 * MB, totalBytes: 3 * MB },
+        },
+        retry: 1,
+        retries: 3,
+        at: expect.stringMatching(/^20.*Z$/),
+      },
+    ]);
+    expect(stagesOf(states, "downloading").at(-1)?.resumed).toEqual({
+      fromBytes: 2 * MB,
+      sinceClose: false,
+    });
+    expect(notified).toEqual(["Karin, Episodio 1"]);
+    expect(descargas.getState().fallidas).toEqual([]);
+  });
+
+  test("al reabrir la app sigue desde donde quedó, con el mismo Servidor", async () => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = 2 * MB;
+    servidor.stalls = true;
+    const enlaces = { Uno: enlace(await serveVideo()), Dos: enlace(servidor.url) };
+    const before = setUp({ api: karin(), enlaces, stallMs: 5000 });
+    before.tested.resolve = async ({ name }) => (name === "Dos" ? enlaces.Dos : null);
+    before.descargas.sessionChecked(downloading);
+    await vi.waitFor(() =>
+      expect(before.descargas.getState().current?.stage).toMatchObject({ receivedBytes: 2 * MB }),
+    );
+    before.descargas.stop();
+    before.descargas.dispose();
+
+    servidor.cutAfter = null;
+    const api = karin();
+    const after = setUp({ api, enlaces });
+    await after.sync();
+
+    expect(after.tried).toEqual(["Dos"]);
+    expect(servidor.ranges.at(-1)).toBe(`bytes=${MB}-`);
+    expect(await finalFile()).toEqual(servidor.bytes);
+    expect(await files("Karin")).toEqual(["01.mp4"]);
+    expect(stagesOf(after.states, "resolving").at(-1)?.servidor).toEqual({ position: 1, total: 2 });
+    expect(stagesOf(after.states, "downloading")[0]).toMatchObject({
+      totalBytes: 3 * MB,
+      resumed: { fromBytes: 2 * MB, sinceClose: true },
+    });
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([{ result: "completed", sizeBytes: 3 * MB }]),
+    );
+  });
+
+  test.each<[string, (servidor: Awaited<ReturnType<typeof serveResumable>>) => void]>([
+    ["pesa distinto", (servidor) => Object.assign(servidor, { bytes: randomVideo(4 * MB) })],
+    ["tiene otro ETag", (servidor) => Object.assign(servidor, { etag: '"dos"' })],
+    [
+      "pesa igual y no trae ETag, pero no es el mismo",
+      (servidor) => Object.assign(servidor, { bytes: randomVideo(), etag: null }),
+    ],
+    [
+      "llega entero, porque el Servidor ya no deja seguir",
+      (servidor) => {
+        servidor.ignoresRange = true;
+      },
+    ],
+  ])("si el video %s, empieza de nuevo sin mezclarlos", async (_case, change) => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = 2 * MB;
+    const { sync, tested, states } = setUp({
+      api: karin(),
+      enlaces: { Uno: enlace(servidor.url) },
+    });
+    const { resolve } = tested;
+    tested.resolve = async (...args) => {
+      if (servidor.ranges.length > 0) {
+        change(servidor);
+        servidor.cutAfter = null;
+      }
+      return resolve(...args);
+    };
+    await sync();
+
+    expect(await finalFile()).toEqual(servidor.bytes);
+    expect(stagesOf(states, "downloading").at(-1)?.resumed).toBeNull();
+  });
+
+  test("no sigue un parcial que cambió fuera de la app, o que se estropeó al apagarse la PC", async () => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = MB;
+    const { sync, tested } = setUp({ api: karin(), enlaces: { Uno: enlace(servidor.url) } });
+    const { resolve } = tested;
+    tested.resolve = async (...args) => {
+      if (servidor.ranges.length > 0) {
+        await appendFile(join(folder, "Karin", "01.part"), Buffer.alloc(1000));
+        servidor.cutAfter = null;
+      }
+      return resolve(...args);
+    };
+    await sync();
+
+    expect(await finalFile()).toEqual(servidor.bytes);
+  });
+
+  test("si su Servidor ya no da enlace, prueba los demás desde cero", async () => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = 2 * MB;
+    const other = randomVideo(2 * MB);
+    const enlaces = {
+      Uno: enlace(servidor.url),
+      Dos: enlace(await serve((_request, response) => response.end(other))),
+    };
+    const { sync, tested, tried } = setUp({ api: karin(), enlaces });
+    tested.resolve = async ({ name }) => {
+      if (name === "Uno") return servidor.ranges.length === 0 ? enlaces.Uno : null;
+      return enlaces.Dos;
+    };
+    await sync();
+
+    expect(tried).toEqual(["Uno", "Uno", "Dos"]);
+    expect(await finalFile()).toEqual(other);
+  });
+
+  test("tras 4 intentos queda fallida, se registra, avisa y dice desde dónde seguirá", async () => {
+    const servidor = await serveResumable();
+    const { sync, states, notified, descargas, api, tested } = open(servidor.url);
+    // La primera vez baja un mega; las demás, jkanime no contesta.
+    servidor.cutAfter = MB;
+    const { page } = tested;
+    tested.page = async () =>
+      servidor.ranges.length === 0 ? page() : ({ status: "unresponsive" } as const);
+    await sync();
+
+    const saved = { receivedBytes: MB, totalBytes: 3 * MB };
+    expect(stagesOf(states, "retrying").map(({ retry, fallo }) => [retry, fallo.reason])).toEqual([
+      [1, "network"],
+      [2, "jkanime-unresponsive"],
+      [3, "jkanime-unresponsive"],
+    ]);
+    expect(descargas.getState()).toMatchObject({
+      current: null,
+      cola: [],
+      fallidas: [{ number: 1, attempts: 4, fallo: { reason: "jkanime-unresponsive", saved } }],
+    });
+    expect(notified).toEqual(["Falló Karin, Episodio 1: jkanime-unresponsive"]);
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([
+        { result: "failed", reason: "jkanime-unresponsive", attempts: 4 },
+      ]),
+    );
+  });
+
+  /** La Descarga de un Episodio, con un solo Servidor. */
+  function open(url: string, more: Partial<SetUp> = {}) {
+    const api = karin();
+    return { ...setUp({ api, enlaces: { Uno: enlace(url) }, ...more }), api };
+  }
+
+  test("una fallida sigue a la vista al reabrir la app, y vuelve cuando la API dice que toca", async () => {
+    const { descargas, sync, tested } = open(await serveVideo());
+    tested.resolve = async () => null;
+    await sync();
+    await vi.waitFor(() => expect(descargas.getState().cola).toEqual([]));
+    descargas.dispose();
+
+    const api = fakeApi();
+    const after = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
+    await after.sync();
+    expect(after.descargas.getState().fallidas).toMatchObject([{ number: 1 }]);
+
+    // Se completó una Revisión.
+    api.cola = [enCola("karin", "Karin", 1)];
+    await after.descargas.reload();
+    expect(after.descargas.getState().fallidas).toEqual([]);
+    await vi.waitFor(() => expect(api.reports).toMatchObject([{ result: "completed" }]));
+    expect(after.descargas.getState()).toMatchObject({ fallidas: [], recent: [{ number: 1 }] });
+  });
+
+  test("Reintentar la pide a la API y la baja enseguida; sin conexión no puede", async () => {
+    const { descargas, sync, tested, api } = open(await serveVideo());
+    const { resolve } = tested;
+    tested.resolve = async () => null;
+    api.failing = true;
+    await sync();
+    // La API todavía no sabe que falló.
+    expect(await descargas.retry("karin", 1)).toBe(false);
+    expect(descargas.getState().fallidas).toHaveLength(1);
+
+    api.failing = false;
+    tested.resolve = resolve;
+    expect(await descargas.retry("karin", 1)).toBe(true);
+    expect(api.solicitudes).toEqual([{ slug: "karin", number: 1, kind: "retry" }]);
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([{ result: "failed" }, { result: "completed" }]),
+    );
+    expect(await files("Karin")).toEqual(["01.mp4"]);
+    await expect(descargas.retry("../karin", 1)).rejects.toThrow();
+  });
+
+  test("Cancelar detiene la que está en curso, conserva lo que bajó y no vuelve sola", async () => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = 2 * MB;
+    servidor.stalls = true;
+    const { descargas, sync, notified, pages, api } = open(servidor.url, { stallMs: 5000 });
+    descargas.sessionChecked(downloading);
+    await vi.waitFor(() =>
+      expect(descargas.getState().current?.stage).toMatchObject({ receivedBytes: 2 * MB }),
+    );
+    // La de otro Episodio no se toca.
+    descargas.cancel("karin", 2);
+    expect(descargas.getState().current).not.toBeNull();
+    descargas.cancel("karin", 1);
+    await vi.waitFor(() => expect(api.reports).toMatchObject([{ result: "cancelled" }]));
+
+    expect(descargas.getState()).toMatchObject({
+      current: null,
+      cola: [],
+      fallidas: [],
+      canceladas: [{ slug: "karin", number: 1 }],
+    });
+    expect(notified).toEqual([]);
+    expect(await files("Karin")).toEqual(["01.part"]);
+    await sync();
+    expect(pages).toEqual(["karin/1"]);
+
+    servidor.cutAfter = null;
+    expect(await descargas.retry("karin", 1)).toBe(true);
+    await vi.waitFor(() => expect(api.reports).toHaveLength(2));
+    expect(await finalFile()).toEqual(servidor.bytes);
+    expect(descargas.getState().canceladas).toEqual([]);
+  });
+
+  test("también se cancela mientras espera un reintento, y sin conexión con la API", async () => {
+    const { descargas, sync, tested, pages, api } = open("", { retryMs: [60_000] });
+    tested.resolve = async () => null;
+    api.failing = true;
+    descargas.sessionChecked(downloading);
+    await vi.waitFor(() => expect(descargas.getState().current?.stage.name).toBe("retrying"));
+    // Una Sincronización no adelanta el reintento.
+    descargas.sessionChecked(downloading);
+    await descargas.synced();
+    expect(pages).toHaveLength(1);
+    descargas.cancel("karin", 1);
+    await sync();
+
+    expect(descargas.getState()).toMatchObject({ cola: [], canceladas: [{ number: 1 }] });
+    api.failing = false;
+    await sync();
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([{ result: "cancelled", reason: null, attempts: 1 }]),
+    );
+    expect(pages).toHaveLength(1);
+  });
+
+  test("sin espacio la cola espera, avisa una vez y dice cuánto falta; sigue sola al liberarlo", async () => {
+    const servidor = await serveResumable();
+    const { descargas, tested, notified, api } = open(servidor.url);
+    tested.freeBytes = MB;
+    descargas.sessionChecked(downloading);
+    const waiting = (missingBytes: number) =>
+      vi.waitFor(() =>
+        expect(descargas.getState().current?.stage).toMatchObject({
+          name: "waiting",
+          cause: { name: "no-space", path: folder, missingBytes },
+        }),
+      );
+    await waiting(2 * MB);
+    // Libera algo, pero no alcanza.
+    tested.freeBytes = 2 * MB;
+    descargas.resume();
+    await waiting(MB);
+    expect(notified).toEqual(["Espera: no-space"]);
+    expect(api.reports).toEqual([]);
+    expect(await files()).toEqual([]);
+
+    tested.freeBytes = 3 * MB;
+    await vi.waitFor(() => expect(api.reports).toMatchObject([{ attempts: 1 }]));
+    expect(await finalFile()).toEqual(servidor.bytes);
+  });
+
+  test("para seguir una a medias solo hace falta el espacio que le falta", async () => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = 2 * MB;
+    const { sync, tested, notified } = open(servidor.url);
+    const { page } = tested;
+    tested.page = async () => {
+      if (servidor.ranges.length > 0) tested.freeBytes = MB;
+      return page();
+    };
+    // Lo libre se mira al empezar cada intento.
+    tested.freeBytes = 3 * MB;
+    tested.resolve = async () => {
+      if (servidor.ranges.length > 0) servidor.cutAfter = null;
+      return enlace(servidor.url);
+    };
+    await sync();
+
+    expect(notified).toEqual(["Karin, Episodio 1"]);
+    expect(await finalFile()).toEqual(servidor.bytes);
   });
 });

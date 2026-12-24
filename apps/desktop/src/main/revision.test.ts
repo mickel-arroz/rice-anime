@@ -210,6 +210,7 @@ function setUp({ slugs = ["bleach", "karin", "toriko"] } = {}) {
   const saved: string[] = [];
   const onUltimosSaved = vi.fn();
   const onRevisedElsewhere = vi.fn();
+  const onCompleted = vi.fn<() => void>();
   let revision: Revision | undefined;
   const browser: JkanimeBrowser = connect(() => revision?.verificationChanged());
   revision = createRevision({
@@ -219,10 +220,21 @@ function setUp({ slugs = ["bleach", "karin", "toriko"] } = {}) {
     needsVerification: () => browser.getState().needsVerification,
     onEpisodiosSaved: (slug) => saved.push(slug),
     onUltimosSaved,
+    onCompleted,
     onRevisedElsewhere,
     onChange: (state) => states.push(state),
   });
-  return { api, site, browser, revision, states, saved, onUltimosSaved, onRevisedElsewhere };
+  return {
+    api,
+    site,
+    browser,
+    revision,
+    states,
+    saved,
+    onUltimosSaved,
+    onCompleted,
+    onRevisedElsewhere,
+  };
 }
 
 /** Lo mismo, con la sesión ya iniciada. */
@@ -423,6 +435,14 @@ test("ante la verificación notifica y espera, y al resolverla sigue sola", asyn
 
   expect(site.slugs()).toEqual([home, home, "bleach", "karin", "toriko"]);
   expect(api.ends).toEqual(["completed"]);
+});
+
+test("una Revisión cancelada no avisa de que se completó", async () => {
+  const { api, revision, onCompleted } = await open();
+  await revision.stop();
+
+  expect(api.ends).toEqual(["cancelled"]);
+  expect(onCompleted).not.toHaveBeenCalled();
 });
 
 test("si nadie la resuelve, cancela antes de que expire el candado y sin mover la fecha", async () => {
@@ -687,8 +707,9 @@ test("también si se entera al tomar el candado, y jkanime no le deja leer la li
   expect(onRevisedElsewhere).toHaveBeenCalledTimes(1);
 });
 
-test("de su propia Revisión no avisa como si fuera de otro", async () => {
-  const { api, onRevisedElsewhere } = await open();
+test("de su propia Revisión avisa al completarla, y no como si fuera de otro", async () => {
+  const { api, onCompleted, onRevisedElsewhere } = await open();
+  expect(onCompleted).not.toHaveBeenCalled();
   await advance(5 * hour);
 
   expect(api.ends).toEqual(["completed", "completed"]);

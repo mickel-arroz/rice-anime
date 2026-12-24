@@ -9,7 +9,8 @@ interface EpisodioReaderOptions {
 
 /**
  * Lee los Servidores de video de un Episodio. Si jkanime pide la Verificación anti-bots, espera lo que
- * haga falta a que el Usuario la pase.
+ * haga falta a que el Usuario la pase. Solo se le notifica cuando empieza a hacer falta, y no por cada
+ * Episodio que la encuentra pendiente.
  */
 export const createEpisodioReader =
   ({ browser, siteUrl }: EpisodioReaderOptions) =>
@@ -17,7 +18,4 @@ export const createEpisodioReader =
     { slug, number }: { slug: string; number: number },
     signal: AbortSignal,
   ): Promise<JkanimeReading<Servidor[]>> =>
-    browser.read(new URL(`/${slug}/${number}/`, siteUrl).href, readServidores, {
-      signal,
-      notifyAgain: true,
-    });
+    browser.read(new URL(`/${slug}/${number}/`, siteUrl).href, readServidores, { signal });

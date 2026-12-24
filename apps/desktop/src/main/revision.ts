@@ -32,6 +32,8 @@ export interface RevisionOptions extends Pick<Session, "request"> {
   onEpisodiosSaved(slug: string): void;
   /** Hay una lista nueva de Últimos agregados, y sus Episodios están en el Catálogo. */
   onUltimosSaved(): void;
+  /** Este Dispositivo completó una Revisión. */
+  onCompleted(): void;
   /** Otro Dispositivo completó una Revisión, o subió los Últimos agregados de una. */
   onRevisedElsewhere(): void;
   /** `null` mientras no se sepa. */
@@ -64,7 +66,7 @@ type Visit = <T>(read: (options: ReadOptions) => Promise<JkanimeReading<T>>) => 
  */
 export function createRevision(options: RevisionOptions) {
   const { reader, ultimosReader, needsVerification } = options;
-  const { onEpisodiosSaved, onUltimosSaved, onRevisedElsewhere, onChange } = options;
+  const { onEpisodiosSaved, onUltimosSaved, onCompleted, onRevisedElsewhere, onChange } = options;
   const api = createRevisionApi(options.request);
 
   let state: RevisionState | null = null;
@@ -176,6 +178,7 @@ export function createRevision(options: RevisionOptions) {
     try {
       const ended = await api.end(reason === "completed" ? "completed" : "cancelled");
       show(ended, cancelledByAfter(reason));
+      if (reason === "completed") onCompleted();
     } catch (error) {
       // No se sabe cómo quedó en la API, pero sí por qué se canceló: si faltó la verificación, al
       // pasarla hay que reintentarla igual.

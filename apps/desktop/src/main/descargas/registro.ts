@@ -1,6 +1,17 @@
-import { type DescargaReport, descargaReport, descargasPath } from "@rice-anime/shared";
+import {
+  type DescargaReport,
+  descargaReason,
+  descargaReport,
+  descargasPath,
+} from "@rice-anime/shared";
 import { z } from "zod";
-import type { DescargaExitosa } from "../../shared/descargas.ts";
+import type {
+  DescargaCancelada,
+  DescargaExitosa,
+  DescargaFallida,
+  EpisodioDescarga,
+  Fallo,
+} from "../../shared/descargas.ts";
 import { ApiError, json } from "../api-client.ts";
 import { createJsonFile } from "../json-file.ts";
 import type { Session } from "../session.ts";
@@ -8,11 +19,21 @@ import type { Session } from "../session.ts";
 /** Cuántas exitosas de cada Anime se muestran. El resto está en su Detalle. */
 const recentPerAnime = 8;
 
+const falloSchema = z.object({
+  reason: descargaReason.exclude(["already-on-disk"]),
+  servidores: z.number().nullable(),
+  path: z.string().nullable(),
+  saved: z.object({ receivedBytes: z.number(), totalBytes: z.number() }).nullable(),
+}) satisfies z.ZodType<Fallo>;
+
 const registroSchema = z.array(
   z.object({
     title: z.string(),
-    startEpisodio: z.number(),
-    path: z.string(),
+    startEpisodio: z.number().nullable(),
+    /** Dónde quedó una exitosa. */
+    path: z.string().nullable(),
+    /** Por qué falló una fallida. */
+    fallo: falloSchema.nullable().default(null),
     finishedAt: z.string(),
     /** La API ya la registró. */
     sent: z.boolean(),
@@ -20,6 +41,13 @@ const registroSchema = z.array(
   }),
 );
 type Terminada = z.infer<typeof registroSchema>[number];
+
+export interface Terminadas {
+  /** Las últimas exitosas de cada Anime. */
+  recent: DescargaExitosa[];
+  fallidas: DescargaFallida[];
+  canceladas: DescargaCancelada[];
+}
 
 interface RegistroOptions extends Pick<Session, "request"> {
   /** El de este Usuario: lo que quede por enviar no puede salir a nombre de otro. */
@@ -29,12 +57,12 @@ interface RegistroOptions extends Pick<Session, "request"> {
 }
 
 /**
- * Las Descargas exitosas de un Usuario en esta PC. Se guardan en el disco antes de contárselas a la
+ * Cómo terminó la última Descarga de cada Episodio de un Usuario en esta PC. Se guardan en el disco antes de contárselas a la
  * API: si no responde, se vuelven a enviar hasta que las registre.
  */
 export function createRegistro({ file, request, onSent }: RegistroOptions) {
   const saved = createJsonFile<Terminada[]>(file, registroSchema, []);
-  let isSending = false;
+  let sending: Promise<void> | null = null;
   let isDisposed = false;
 
   const save = (next: Terminada[]) => {
@@ -60,9 +88,14 @@ export function createRegistro({ file, request, onSent }: RegistroOptions) {
   }
 
   /** Envía las que faltan, de la más antigua a la más reciente. */
-  async function flush() {
-    if (isSending) return;
-    isSending = true;
+  function flush() {
+    sending ??= sendAll().finally(() => {
+      sending = null;
+    });
+    return sending;
+  }
+
+  async function sendAll() {
     // Una que la API rechaza no detiene a las demás.
     const tried = new Set<Terminada>();
     const next = () => saved.get().find((one) => !one.sent && !tried.has(one));
@@ -74,7 +107,6 @@ export function createRegistro({ file, request, onSent }: RegistroOptions) {
       save(saved.get().map((other) => (other === sent ? { ...other, sent: true } : other)));
       onSent(one.report.slug, one.report.number);
     }
-    isSending = false;
   }
 
   return {
@@ -91,25 +123,24 @@ export function createRegistro({ file, request, onSent }: RegistroOptions) {
     isUnsent: (slug: string, number: number) =>
       saved.get().some((one) => !one.sent && isOf(slug, number)(one)),
 
-    /** Las últimas de cada Anime, de la más reciente a la más antigua. */
-    recent(): DescargaExitosa[] {
+    /** Todas las que se muestran, de la más reciente a la más antigua. */
+    getAll(): Terminadas {
       const counts = new Map<string, number>();
-      return saved
-        .get()
-        .toReversed()
-        .filter(({ report: { slug } }) => {
-          counts.set(slug, (counts.get(slug) ?? 0) + 1);
-          return (counts.get(slug) ?? 0) <= recentPerAnime;
-        })
-        .map(({ title, startEpisodio, path, finishedAt, report }) => ({
-          slug: report.slug,
-          title,
-          number: report.number,
-          startEpisodio,
-          path,
-          alreadyOnDisk: report.reason === "already-on-disk",
-          finishedAt,
-        }));
+      const all: Terminadas = { recent: [], fallidas: [], canceladas: [] };
+      for (const { path, fallo, report, ...more } of saved.get().toReversed()) {
+        const { slug, number, attempts, reason } = report;
+        const { title, startEpisodio, finishedAt } = more;
+        const episodio: EpisodioDescarga = { slug, number, title, startEpisodio };
+        if (report.result === "cancelled") all.canceladas.push({ ...episodio, finishedAt });
+        if (fallo) all.fallidas.push({ ...episodio, fallo, attempts, finishedAt });
+        if (path === null) continue;
+        const count = (counts.get(slug) ?? 0) + 1;
+        counts.set(slug, count);
+        if (count > recentPerAnime) continue;
+        const alreadyOnDisk = reason === "already-on-disk";
+        all.recent.push({ ...episodio, path, alreadyOnDisk, finishedAt });
+      }
+      return all;
     },
 
     dispose() {

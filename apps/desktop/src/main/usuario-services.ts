@@ -62,7 +62,10 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
   seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved" | "onSaved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
   descargas: Omit<DescargasOptions, "request">;
-  revision: Omit<RevisionOptions, "request" | "onUltimosSaved" | "onRevisedElsewhere">;
+  revision: Omit<
+    RevisionOptions,
+    "request" | "onUltimosSaved" | "onCompleted" | "onRevisedElsewhere"
+  >;
   catalogo: Pick<Catalogo, "ensureSaved">;
 }
 
@@ -92,6 +95,8 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     ...options.revision,
     request,
     onUltimosSaved: reloadFromRevision,
+    // Las fallidas vuelven a tocar.
+    onCompleted: descargas.reload,
     onRevisedElsewhere: reloadFromRevision,
   });
   const all: Disposable[] = [seguimientos, ultimosAgregados, descargas, revision];

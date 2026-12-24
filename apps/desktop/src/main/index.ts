@@ -2,6 +2,7 @@ import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
 import { app, BrowserWindow, safeStorage, shell } from "electron";
+import { systemName } from "../shared/avisos-descargas.ts";
 import { noDescargas } from "../shared/descargas.ts";
 import {
   animeDetailChangedChannel,
@@ -24,7 +25,8 @@ import { canReceiveAppLinks, receiveAppLinks, registerAppProtocol } from "./app-
 import { createCatalogo } from "./catalogo.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
 import { createDescargar } from "./descargas/descargar.ts";
-import { notifyDownloaded } from "./descargas/notification.ts";
+import { createDescargasNotifier } from "./descargas/notification.ts";
+import { createParciales } from "./descargas/parciales.ts";
 import { createResolvedor } from "./descargas/resolvedor.ts";
 import { createFileTransport } from "./descargas/transporte.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
@@ -191,10 +193,12 @@ async function openApp(): Promise<OpenedApp> {
   const descargar = createDescargar({
     openRoot: async () => {
       const carpeta = await ajustes.getCarpetaRaiz();
-      const opened = carpeta && (await guard.openRoot(carpeta.path));
-      return opened?.ok ? opened.root : null;
+      if (!carpeta) return { ok: false, path: null, problem: "missing" };
+      const opened = await guard.openRoot(carpeta.path);
+      return opened.ok ? opened : { ...opened, path: carpeta.path };
     },
     carpetas: createCarpetas(join(app.getPath("userData"), "carpetas.json")),
+    parciales: createParciales(join(app.getPath("userData"), "descargas-a-medias.json")),
     readServidores: createEpisodioReader({ browser: jkanime, siteUrl: jkanimeUrl }),
     resolve: createResolvedor(jkanimeUrl, jkanimeSession),
     transports: { file: createFileTransport({ fetch }) },
@@ -206,6 +210,11 @@ async function openApp(): Promise<OpenedApp> {
     showWindow();
     sendToWindow(descargasRequestedChannel)(undefined);
   };
+  const system = systemName(osName(process.platform, process.getSystemVersion()));
+  const descargasNotifier = createDescargasNotifier(system, openDescargas);
+  /** Un archivo de la app con datos de un solo Usuario. */
+  const fileOf = (name: string, usuario: string) =>
+    join(app.getPath("userData"), `${name}-${encodeURIComponent(usuario)}.json`);
   const delUsuario = createPerUsuario({
     request: session.request,
     create: (request, usuario) =>
@@ -219,11 +228,9 @@ async function openApp(): Promise<OpenedApp> {
         },
         descargas: {
           descargar,
-          registroFile: join(
-            app.getPath("userData"),
-            `descargas-${encodeURIComponent(usuario)}.json`,
-          ),
-          notifyDownloaded: (episodio) => notifyDownloaded(episodio, openDescargas),
+          registroFile: fileOf("descargas", usuario),
+          colaFile: fileOf("cola", usuario),
+          ...descargasNotifier,
           onChange: sendToWindow(descargasChangedChannel),
         },
         ultimosAgregados: { onChange: sendToWindow(ultimosAgregadosChangedChannel) },
@@ -271,6 +278,10 @@ async function openApp(): Promise<OpenedApp> {
       await session.refresh();
       await delUsuario.current()?.descargas.synced();
     },
+    retryDescarga: async (slug, number) =>
+      (await delUsuario.current()?.descargas.retry(slug, number)) ?? false,
+    cancelDescarga: async (slug, number) => delUsuario.current()?.descargas.cancel(slug, number),
+    resumeDescargas: async () => delUsuario.current()?.descargas.resume(),
     takeDescargasRequest: async () => {
       const isRequested = isDescargasRequested;
       isDescargasRequested = false;

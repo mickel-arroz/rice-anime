@@ -1,4 +1,30 @@
-import type { AnimeEnCola } from "@rice-anime/shared";
+import type { AnimeEnCola, DescargaReason } from "@rice-anime/shared";
+import type { CarpetaProblem } from "./ajustes.ts";
+
+/** Lo que ya bajó de un video, y que no habrá que repetir. */
+export interface SavedVideo {
+  receivedBytes: number;
+  totalBytes: number;
+}
+
+export type FalloReason = Exclude<DescargaReason, "already-on-disk">;
+
+/** Por qué no se pudo bajar un Episodio, con lo que hace falta para explicarlo. */
+export interface Fallo {
+  reason: FalloReason;
+  /** Cuántos Servidores de video tiene jkanime para él, si se llegó a saber. */
+  servidores: number | null;
+  /** La carpeta en la que no se pudo escribir, o el nombre del archivo que estorba. */
+  path: string | null;
+  saved: SavedVideo | null;
+}
+
+/** Lo que tiene parada a la cola. No es culpa de ningún Episodio, y sigue sola cuando se arregla. */
+export type WaitCause =
+  /** `path` es la Carpeta raíz. `missingBytes`, lo que falta liberar, si se sabe. */
+  | { name: "no-space"; path: string; missingBytes: number | null }
+  /** No está la Carpeta raíz, o no se puede usar. `path` es `null` si no hay ninguna elegida. */
+  | { name: "no-folder"; path: string | null; problem: CarpetaProblem };
 
 /** En qué va la Descarga en curso. */
 export type DescargaStage =
@@ -14,7 +40,12 @@ export type DescargaStage =
       totalBytes: number | null;
       /** `null` hasta que se pueda medir. */
       bytesPerSecond: number | null;
+      /** Desde dónde siguió, si no empezó de cero. `sinceClose`: se quedó ahí al cerrar la app. */
+      resumed: { fromBytes: number; sinceClose: boolean } | null;
     }
+  /** Falló, y se vuelve a intentar sola a esa hora. `retry` es cuál de los `retries` será, desde el 1. */
+  | { name: "retrying"; fallo: Fallo; retry: number; retries: number; at: string }
+  | { name: "waiting"; cause: WaitCause; saved: SavedVideo | null }
   | { name: "verifying" };
 
 /** Un Episodio que esta PC baja o ya bajó. */
@@ -22,8 +53,8 @@ export interface EpisodioDescarga {
   slug: string;
   title: string;
   number: number;
-  /** El Episodio de inicio de su Seguimiento cuando empezó. */
-  startEpisodio: number;
+  /** El Episodio de inicio de su Seguimiento cuando empezó, si lo seguía. */
+  startEpisodio: number | null;
 }
 
 export interface DescargaEnCurso extends EpisodioDescarga {
@@ -35,6 +66,18 @@ export interface DescargaExitosa extends EpisodioDescarga {
   path: string;
   /** Ya estaba en el disco, así que no se bajó. */
   alreadyOnDisk: boolean;
+  finishedAt: string;
+}
+
+/** Una Descarga que falló en todos sus intentos. */
+export interface DescargaFallida extends EpisodioDescarga {
+  fallo: Fallo;
+  attempts: number;
+  finishedAt: string;
+}
+
+/** Una que canceló el Usuario. */
+export interface DescargaCancelada extends EpisodioDescarga {
   finishedAt: string;
 }
 
@@ -52,6 +95,9 @@ export interface DescargasState {
   current: DescargaEnCurso | null;
   /** Las últimas exitosas de cada Anime, de la más reciente a la más antigua. */
   recent: DescargaExitosa[];
+  /** Las que siguen así: las que volvieron a la cola ya no están. De la más reciente a la más antigua. */
+  fallidas: DescargaFallida[];
+  canceladas: DescargaCancelada[];
 }
 
 export const noDescargas: DescargasState = {
@@ -60,4 +106,6 @@ export const noDescargas: DescargasState = {
   failed: false,
   current: null,
   recent: [],
+  fallidas: [],
+  canceladas: [],
 };

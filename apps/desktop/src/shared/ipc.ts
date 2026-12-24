@@ -81,6 +81,12 @@ export interface DesktopRequests {
   getDescargas(): Promise<DescargasState>;
   /** Hace una Sincronización. Termina cuando ya se sabe qué le toca a esta PC, o que no se pudo. */
   syncDescargas(): Promise<void>;
+  /** Pide a la API que esa Descarga, fallida o cancelada, vuelva a la cola. Devuelve si se pudo. */
+  retryDescarga(slug: string, number: number): Promise<boolean>;
+  /** Cancela la Descarga en curso, si es la de ese Episodio. No vuelve sola. */
+  cancelDescarga(slug: string, number: number): Promise<void>;
+  /** Con la cola parada, mira ya si puede seguir. */
+  resumeDescargas(): Promise<void>;
   /** Si se pidió abrir Descargas, pulsando una notificación. Solo lo dice una vez. */
   takeDescargasRequest(): Promise<boolean>;
   /** Vuelve a comprobar la conexión y a cargar los Seguimientos y los Últimos agregados. */

@@ -1,24 +1,44 @@
-import type { AnimeEnCola } from "@rice-anime/shared";
-import { type DescargasState, type EpisodioDescarga, noDescargas } from "../../shared/descargas.ts";
+import {
+  type AnimeEnCola,
+  type DescargaReport,
+  solicitud,
+  solicitudesPath,
+} from "@rice-anime/shared";
+import {
+  type DescargasState,
+  type EpisodioDescarga,
+  type FalloReason,
+  noDescargas,
+  type WaitCause,
+} from "../../shared/descargas.ts";
+import { json } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
 import { createCola, withoutEpisodios } from "./cola.ts";
 import type { Descargar } from "./descargar.ts";
-import { createGestor } from "./gestor.ts";
+import { createGestor, type DescargaFinal, type Esperas } from "./gestor.ts";
 import { createRegistro } from "./registro.ts";
 
 export interface DescargasOptions extends Pick<Session, "request"> {
   descargar: Descargar;
+  esperas?: Esperas;
   /** Donde se guarda el registro de este Usuario. */
   registroFile: string;
+  /** Donde se guarda lo que le toca. */
+  colaFile: string;
   /** Un Episodio se bajó bien. */
   notifyDownloaded(episodio: EpisodioDescarga): void;
+  /** Falló en todos sus intentos. */
+  notifyFailed(episodio: EpisodioDescarga, reason: FalloReason): void;
+  /** La cola quedó parada. */
+  notifyWaiting(cause: WaitCause): void;
   onChange(state: DescargasState): void;
 }
 
 /** Las Descargas de un Usuario en esta PC: baja sola lo que le toca, y lo registra en la API. */
 export function createDescargas(options: DescargasOptions) {
-  const { request, descargar, registroFile, notifyDownloaded, onChange } = options;
+  const { request, descargar, esperas, registroFile, colaFile, onChange } = options;
   const cola = createCola({
+    file: colaFile,
     request,
     onChange: () => {
       gestor.setQueue(pending().flatMap(toEpisodios));
@@ -28,33 +48,37 @@ export function createDescargas(options: DescargasOptions) {
   const registro = createRegistro({ file: registroFile, request, onSent: cola.remove });
   const gestor = createGestor({
     descargar,
+    esperas,
     onChange: () => emit(),
-    onCompleted: (episodio, { path, sizeBytes, videoServer }, startedAt) => {
+    onWaiting: options.notifyWaiting,
+    onFinished: (episodio, final, { startedAt, attempts }) => {
       const { slug, number, title, startEpisodio } = episodio;
       registro.add({
         title,
         startEpisodio,
-        path,
+        path: final.status === "completed" ? final.path : null,
+        fallo: final.status === "failed" ? final.fallo : null,
         finishedAt: new Date().toISOString(),
         report: {
           slug,
           number,
-          result: "completed",
-          reason: videoServer === null ? "already-on-disk" : null,
-          videoServer,
-          attempts: 1,
-          sizeBytes,
+          result: final.status,
+          ...reportOf(final),
+          attempts,
           startedAt: startedAt.toISOString(),
         },
       });
       // Una carpeta que ya tenía cien Episodios no puede dar cien avisos.
-      if (videoServer !== null) notifyDownloaded(episodio);
+      if (final.status === "completed" && final.videoServer !== null) {
+        options.notifyDownloaded(episodio);
+      }
+      if (final.status === "failed") options.notifyFailed(episodio, final.fallo.reason);
     },
   });
-  let recent = registro.recent();
+  let terminadas = registro.getAll();
   let isDisposed = false;
 
-  /** Lo que toca y todavía no se bajó. */
+  /** Lo que toca y todavía no terminó. */
   const pending = () => withoutEpisodios(cola.getState().cola ?? [], registro.isUnsent);
 
   function getState(): DescargasState {
@@ -62,18 +86,25 @@ export function createDescargas(options: DescargasOptions) {
     const isCurrent = (slug: string, number: number) =>
       slug === current?.slug && number === current.number;
     const state = cola.getState();
+    const left = withoutEpisodios(pending(), isCurrent);
+    const queued = new Map(left.map(({ slug, episodios }) => [slug, new Set(episodios)]));
+    /** No volvió a la cola. */
+    const isStill = ({ slug, number }: EpisodioDescarga) =>
+      !isCurrent(slug, number) && !queued.get(slug)?.has(number);
     return {
       ...state,
-      cola: state.cola && withoutEpisodios(pending(), isCurrent),
+      cola: state.cola && left,
       current,
-      recent,
+      recent: terminadas.recent,
+      fallidas: terminadas.fallidas.filter(isStill),
+      canceladas: terminadas.canceladas.filter(isStill),
     };
   }
 
   function emit() {
     if (isDisposed) return;
     // El avance llega varias veces por segundo, y no cambia lo que ya terminó.
-    if (gestor.getCurrent()?.stage.name !== "downloading") recent = registro.recent();
+    if (gestor.getCurrent()?.stage.name !== "downloading") terminadas = registro.getAll();
     onChange(getState());
   }
 
@@ -85,6 +116,20 @@ export function createDescargas(options: DescargasOptions) {
     resume: gestor.resume,
     /** Detiene la que está en curso y no empieza más. */
     stop: () => gestor.setQueue([]),
+    /** El Usuario cancela la que está en curso, si es esa. */
+    cancel: (slug: string, number: number) => gestor.cancel({ slug, number }),
+
+    /** "Reintentar" una fallida o una cancelada. Devuelve si se pudo pedir a la API. */
+    async retry(slug: string, number: number): Promise<boolean> {
+      const wanted = solicitud.parse({ slug, number, kind: "retry" });
+      // Si la API se entera después de cómo terminó, creería que ya se atendió.
+      await registro.flush();
+      if (registro.isUnsent(slug, number)) return false;
+      const response = await request(solicitudesPath, json("POST", wanted)).catch(() => null);
+      // Aunque la rechace: puede que lo que se ve aquí ya no sea así.
+      await cola.reload();
+      return response?.ok ?? false;
+    },
 
     sessionChecked(session: SignedInSession) {
       cola.sessionChecked(session);
@@ -99,6 +144,21 @@ export function createDescargas(options: DescargasOptions) {
       onChange(noDescargas);
     },
   };
+}
+
+function reportOf(
+  final: DescargaFinal,
+): Pick<DescargaReport, "reason" | "videoServer" | "sizeBytes"> {
+  switch (final.status) {
+    case "completed": {
+      const { videoServer, sizeBytes } = final;
+      return { reason: videoServer === null ? "already-on-disk" : null, videoServer, sizeBytes };
+    }
+    case "failed":
+      return { reason: final.fallo.reason, videoServer: final.videoServer, sizeBytes: null };
+    case "cancelled":
+      return { reason: null, videoServer: null, sizeBytes: null };
+  }
 }
 
 const toEpisodios = ({ episodios, ...anime }: AnimeEnCola): EpisodioDescarga[] =>
