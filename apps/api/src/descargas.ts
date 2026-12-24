@@ -1,9 +1,13 @@
 import {
   type AnimeEnCola,
+  animeDescargasPath,
+  type DescargaRegistrada,
   type DescargaReport,
+  type DescargaResult,
   descargaReport,
   descargasPath,
   type Solicitud,
+  type SolicitudKind,
   solicitud as solicitudBody,
   solicitudesPath,
 } from "@rice-anime/shared";
@@ -12,6 +16,7 @@ import {
   asc,
   desc,
   eq,
+  exists,
   gt,
   gte,
   inArray,
@@ -25,6 +30,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
+import { readSlug } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import {
   anime,
@@ -51,6 +57,13 @@ export function descargasRoutes({ db, auth }: RouteDependencies) {
     c.json<AnimeEnCola[]>(await findCola(db, c.var.user.id, readDispositivoId(c))),
   );
 
+  routes.get(animeDescargasPath(":slug"), requireSession({ db, auth }), async (c) => {
+    const owner = { userId: c.var.user.id, dispositivoId: readDispositivoId(c) };
+    return c.json<DescargaRegistrada[]>(
+      await findAnimeDescargas(db, owner, readSlug(c.req.param("slug"))),
+    );
+  });
+
   routes.post(descargasPath, requireSession({ db, auth }), async (c) => {
     const dispositivoId = readDispositivoId(c);
     const report = await readBody(c, descargaReport);
@@ -70,7 +83,55 @@ export function descargasRoutes({ db, auth }: RouteDependencies) {
   return routes;
 }
 
-/** Guarda lo que se pide a mano. Devuelve `false` si la última Descarga no falló ni se canceló. */
+/** Cómo terminó la última Descarga de cada Episodio de un Anime. */
+async function findAnimeDescargas(
+  db: Db,
+  owner: Owner,
+  slug: string,
+): Promise<DescargaRegistrada[]> {
+  // En un solo JSON, como los Episodios del Catálogo. Con `max`, SQLite toma lo demás de esa fila.
+  const lasts = db
+    .select({
+      number: descarga.number,
+      result: descarga.result,
+      reason: descarga.reason,
+      attempts: descarga.attempts,
+      sizeBytes: descarga.sizeBytes,
+      finishedAt: descarga.finishedAt,
+      last: sql`max(${descarga.id})`.as("last"),
+    })
+    .from(descarga)
+    .where(
+      and(
+        eq(descarga.userId, owner.userId),
+        eq(descarga.dispositivoId, owner.dispositivoId),
+        eq(descarga.animeSlug, slug),
+      ),
+    )
+    .groupBy(descarga.number)
+    .as("lasts");
+  const [found] = await db
+    .select({
+      descargas: sql<string>`json_group_array(json_object(
+        'number', ${lasts.number}, 'result', ${lasts.result}, 'reason', ${lasts.reason},
+        'attempts', ${lasts.attempts}, 'sizeBytes', ${lasts.sizeBytes},
+        'finishedAt', ${lasts.finishedAt}
+      ))`,
+    })
+    .from(lasts);
+  type Row = Omit<DescargaRegistrada, "finishedAt"> & { finishedAt: number };
+  return (JSON.parse(found?.descargas ?? "[]") as Row[])
+    .sort((a, b) => a.number - b.number)
+    .map((row) => ({ ...row, finishedAt: new Date(row.finishedAt).toISOString() }));
+}
+
+/** De qué puede venir cada una: solo se reintenta lo que no salió bien. */
+const askable: Record<SolicitudKind, DescargaResult[]> = {
+  retry: ["failed", "cancelled"],
+  redownload: ["completed"],
+};
+
+/** Guarda lo que se pide a mano. Devuelve `false` si no se puede pedir después de la última Descarga. */
 async function saveSolicitud(db: Db, owner: Owner, { slug, ...wanted }: Solicitud) {
   const [last] = await db
     .select({ result: descarga.result })
@@ -85,7 +146,7 @@ async function saveSolicitud(db: Db, owner: Owner, { slug, ...wanted }: Solicitu
     )
     .orderBy(desc(descarga.id))
     .limit(1);
-  if (!last || last.result === "completed") return false;
+  if (!last || !askable[wanted.kind].includes(last.result)) return false;
   const asked = { kind: wanted.kind, requestedAt: new Date() };
   await db
     .insert(solicitud)
@@ -142,6 +203,21 @@ async function findCola(db: Db, userId: string, dispositivoId: string): Promise<
         ),
       ),
     );
+  /** Ya había bajado bien, así que se pidió volver a descargarla. */
+  const hadCompleted = exists(
+    db
+      .select({ id: descarga.id })
+      .from(descarga)
+      .where(
+        and(
+          eq(descarga.userId, dispositivo.userId),
+          eq(descarga.dispositivoId, dispositivo.id),
+          eq(descarga.animeSlug, episodio.animeSlug),
+          eq(descarga.number, episodio.number),
+          eq(descarga.result, "completed"),
+        ),
+      ),
+  );
   const isFollowed = and(
     gte(episodio.number, seguimiento.startEpisodio),
     eq(episodio.special, false),
@@ -164,6 +240,7 @@ async function findCola(db: Db, userId: string, dispositivoId: string): Promise<
       title: anime.title,
       startEpisodio: seguimiento.startEpisodio,
       episodios: sql<string>`json_group_array(${episodio.number})`,
+      again: sql<string>`json_group_array(${episodio.number}) filter (where ${hadCompleted})`,
     })
     .from(dispositivo)
     // Sin esto recorrería todo el Catálogo.
@@ -194,8 +271,10 @@ async function findCola(db: Db, userId: string, dispositivoId: string): Promise<
     .groupBy(anime.slug)
     .orderBy(asc(anime.slug));
 
-  return rows.map(({ episodios, ...row }) => ({
+  const numbers = (json: string) => (JSON.parse(json) as number[]).sort((a, b) => a - b);
+  return rows.map(({ episodios, again, ...row }) => ({
     ...row,
-    episodios: (JSON.parse(episodios) as number[]).sort((a, b) => a - b),
+    episodios: numbers(episodios),
+    again: numbers(again),
   }));
 }

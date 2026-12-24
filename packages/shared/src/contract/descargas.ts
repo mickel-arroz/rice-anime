@@ -15,6 +15,8 @@ export const animeEnCola = z.object({
   startEpisodio: z.number().nullable(),
   /** De menor a mayor, y nunca vacía. */
   episodios: z.array(episodioNumber).min(1),
+  /** De ellos, los que ya habían bajado bien: se pidió volver a descargarlos. */
+  again: z.array(episodioNumber).default([]),
 });
 export type AnimeEnCola = z.infer<typeof animeEnCola>;
 
@@ -46,8 +48,11 @@ export type DescargaReason = z.infer<typeof descargaReason>;
 /** `POST`: pide a mano una Descarga en el Dispositivo que hace la petición. */
 export const solicitudesPath = `${descargasPath}/solicitudes`;
 
-/** Qué se pide: `retry` es "Reintentar" una fallida o una cancelada. */
-export const solicitudKind = z.enum(["retry"]);
+/**
+ * Qué se pide: `retry` es "Reintentar" una fallida o una cancelada, y `redownload`, "Volver a
+ * descargar" una exitosa.
+ */
+export const solicitudKind = z.enum(["retry", "redownload"]);
 export type SolicitudKind = z.infer<typeof solicitudKind>;
 
 export const solicitud = z.object({
@@ -72,3 +77,17 @@ export const descargaReport = z.object({
   startedAt: z.iso.datetime(),
 });
 export type DescargaReport = z.infer<typeof descargaReport>;
+
+/** `GET`: cómo terminó la última Descarga de cada Episodio de un Anime en ese Dispositivo. */
+export const animeDescargasPath = (slug: string) => `${descargasPath}/${slug}`;
+
+export const descargaRegistrada = descargaReport
+  .pick({ number: true, result: true, reason: true, attempts: true, sizeBytes: true })
+  .extend({
+    /** Según el reloj de la API. */
+    finishedAt: z.iso.datetime(),
+  });
+export type DescargaRegistrada = z.infer<typeof descargaRegistrada>;
+
+/** De menor a mayor. Los Episodios sin ninguna Descarga terminada no están. */
+export const animeDescargas = z.array(descargaRegistrada);
