@@ -293,7 +293,7 @@ describe("la carpeta y el disco", () => {
   test("sin la Carpeta raíz la cola espera sin gastar nada, avisa una vez y sigue sola cuando vuelve", async () => {
     await rename(folder, join(dir, "desconectada"));
     const api = fakeApi(enCola("karin", "Karin", 1, 2));
-    const { descargas, pages, notified } = setUp({
+    const { descargas, tested, pages, notified } = setUp({
       api,
       enlaces: { Uno: enlace(await serveVideo()) },
     });
@@ -304,7 +304,8 @@ describe("la carpeta y el disco", () => {
         stage: { name: "waiting", cause: { name: "no-folder", path: folder, problem: "missing" } },
       }),
     );
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    const { rootChecks } = tested;
+    await vi.waitFor(() => expect(tested.rootChecks).toBeGreaterThanOrEqual(rootChecks + 3));
     descargas.resume();
     expect(pages).toEqual([]);
     expect(notified).toEqual(["Espera: no-folder"]);
@@ -394,12 +395,12 @@ describe("la cola", () => {
   }
 
   test("desactivar la descarga detiene la que está en curso y no empieza más", async () => {
-    const { descargas, isStopped, pages, api, states } = await startSlow();
+    const { descargas, isStopped, attemptsEnded, pages, api, states } = await startSlow();
     descargas.sessionChecked(signedIn());
 
     expect(descargas.getState()).toMatchObject({ cola: null, current: null });
     await isStopped();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await attemptsEnded(1);
     expect(pages).toEqual(["karin/1"]);
     expect(api.reports).toEqual([]);
     expect(states.at(-1)).toMatchObject({ cola: null, current: null });
@@ -407,13 +408,13 @@ describe("la cola", () => {
   });
 
   test("al salir el Usuario se detiene, y no cuenta nada más", async () => {
-    const { descargas, isStopped, pages, api, states } = await startSlow();
+    const { descargas, isStopped, attemptsEnded, pages, api, states } = await startSlow();
     descargas.dispose();
     const { length } = states;
     expect(states.at(-1)).toMatchObject({ cola: null, current: null, terminadas: [] });
 
     await isStopped();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await attemptsEnded(1);
     expect(states).toHaveLength(length);
     expect(pages).toEqual(["karin/1"]);
     expect(api.reports).toEqual([]);

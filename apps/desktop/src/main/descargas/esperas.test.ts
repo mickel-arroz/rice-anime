@@ -267,7 +267,10 @@ describe("sin internet", () => {
         stage: { name: "waiting", cause: { name: "no-internet" }, saved: null },
       }),
     );
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    const { internetChecks } = tested;
+    await vi.waitFor(() =>
+      expect(tested.internetChecks).toBeGreaterThanOrEqual(internetChecks + 3),
+    );
     expect(pages).toEqual(["karin/1"]);
     expect(notified).toEqual([]);
     expect(descargas.getState().terminadas).toEqual([]);

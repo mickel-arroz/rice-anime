@@ -192,51 +192,64 @@ export function setUp({
     freeBytes: null as number | null,
     states: [] as DescargasState[],
     online: true,
+    /** Las veces que se comprobó la Carpeta raíz, y si hay internet. */
+    rootChecks: 0,
+    internetChecks: 0,
+    /** Los intentos que ya terminaron, también los detenidos. */
+    endedAttempts: 0,
     /** Las verificaciones que pasó el Usuario para ver los reproductores de jkanime. */
     verified: [] as string[],
   };
   const disk = openDisk();
   const { carpetas } = disk;
   const openRoot = async (): Promise<OpenedRoot> => {
+    tested.rootChecks++;
     const opened = await disk.openRoot();
     const { freeBytes } = tested;
     return opened.ok && freeBytes !== null
       ? { ok: true, root: { ...opened.root, freeBytes } }
       : opened;
   };
+  const descargar = createDescargar({
+    ...disk,
+    openRoot,
+    readServidores: async ({ slug, number }) => {
+      tested.pages.push(`${slug}/${number}`);
+      return tested.page();
+    },
+    resolve: (_episodio, servidores) =>
+      servidores.map((servidor) => {
+        tested.tried.push(servidor.name);
+        return tested.resolve(servidor);
+      }),
+    measure: async ({ url }) => {
+      const name = Object.keys(enlaces).find((name) => enlaces[name]?.url === url) ?? "";
+      const height = heights[name];
+      const resolution = height ? { width: (height * 16) / 9, height } : null;
+      return { resolution, durationSeconds: null };
+    },
+    hasInternet: async () => {
+      tested.internetChecks++;
+      return tested.online;
+    },
+    passVerification: async (url) => {
+      tested.verified.push(url);
+    },
+    transports: {
+      file: createFileTransport({ fetch, stallMs }),
+      ...(more.hls && { hls: more.hls }),
+    },
+  });
   const descargas: ReturnType<typeof createDescargas> = createDescargas({
     request: api.request,
     comprobar: createComprobar({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),
     esperas: { retryMs, recheckMs: 20 },
-    descargar: createDescargar({
-      ...disk,
-      openRoot,
-      readServidores: async ({ slug, number }) => {
-        tested.pages.push(`${slug}/${number}`);
-        return tested.page();
-      },
-      resolve: (_episodio, servidores) =>
-        servidores.map((servidor) => {
-          tested.tried.push(servidor.name);
-          return tested.resolve(servidor);
-        }),
-      measure: async ({ url }) => {
-        const name = Object.keys(enlaces).find((name) => enlaces[name]?.url === url) ?? "";
-        const height = heights[name];
-        const resolution = height ? { width: (height * 16) / 9, height } : null;
-        return { resolution, durationSeconds: null };
-      },
-      hasInternet: async () => tested.online,
-      passVerification: async (url) => {
-        tested.verified.push(url);
-      },
-      transports: {
-        file: createFileTransport({ fetch, stallMs }),
-        ...(more.hls && { hls: more.hls }),
-      },
-    }),
+    descargar: (episodio) => {
+      const intentar = descargar(episodio);
+      return (options) => intentar(options).finally(() => tested.endedAttempts++);
+    },
     notifyDownloaded: ({ title, number }) => tested.notified.push(`${title}, Episodio ${number}`),
     notifyFailed: ({ title, number }, reason) =>
       tested.notified.push(`Falló ${title}, Episodio ${number}: ${reason}`),
@@ -251,7 +264,12 @@ export function setUp({
     await descargas.synced();
     await vi.waitFor(() => expect(descargas.getState().current).toBeNull(), 5000);
   };
-  return { ...tested, tested, descargas, sync };
+  /** Espera a que termine ese número de intentos, y a lo que la cola haga después. */
+  const attemptsEnded = async (count: number) => {
+    await vi.waitFor(() => expect(tested.endedAttempts).toBe(count));
+    await new Promise(setImmediate);
+  };
+  return { ...tested, tested, descargas, sync, attemptsEnded };
 }
 
 export const files = async (...path: string[]) => (await readdir(join(folder, ...path))).sort();
