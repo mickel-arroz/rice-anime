@@ -2,34 +2,46 @@ import type { ReactNode } from "react";
 import styles from "./StatusStrip.module.css";
 
 export interface StripNotice {
-  /** `action`: el Usuario tiene que hacer algo. `problem`: algo falló y la app se ocupa. */
-  tone: "action" | "problem";
+  /**
+   * `action`: el Usuario tiene que hacer algo. `problem`: algo falló y la app se ocupa. `busy`: hay
+   * una Revisión en curso. `quiet`: todo en orden.
+   */
+  tone: "action" | "problem" | "busy" | "quiet";
   title: string;
-  /** Qué pasa después, o qué sigue funcionando. */
-  detail: string;
+  /** Qué pasa después, qué sigue funcionando o por dónde va. */
+  detail?: string;
 }
 
 interface StatusStripProps {
-  /** El aviso más urgente, o `null` si todo está en orden. */
+  /** El aviso más urgente, o `null` si todavía no hay nada que decir. */
   notice: StripNotice | null;
   /** Botón con lo que el Usuario puede hacer. */
   action?: ReactNode;
+  /** Al final, siempre a la vista y sin anunciarse. */
+  aside?: ReactNode;
 }
 
+/** Lo que cambia solo: los lectores de pantalla no lo anuncian cada vez, pero sí se puede leer. */
+const changing = { "aria-live": "off" } as const;
+
 /** La franja bajo la cabecera: el único sitio con lo que afecta a toda la app. */
-export function StatusStrip({ notice, action }: StatusStripProps) {
+export function StatusStrip({ notice, action, aside }: StatusStripProps) {
   return (
-    <div className={notice ? `${styles.strip} ${styles[notice.tone]}` : undefined}>
+    <div className={`${styles.strip} ${notice ? styles[notice.tone] : ""}`}>
       {notice && <span className={styles.mark} aria-hidden="true" />}
       {/* Siempre está, aunque vacía: así los lectores de pantalla anuncian lo que aparezca. */}
       <p role="status" className={styles.text}>
         {notice && (
           <>
-            <strong>{notice.title}</strong> <span>{notice.detail}</span>
+            <strong {...(notice.tone === "quiet" && changing)}>{notice.title}</strong>
+            {notice.detail && (
+              <span {...(notice.tone === "busy" && changing)}> {notice.detail}</span>
+            )}
           </>
         )}
       </p>
       {notice && action}
+      {aside && <small className={styles.aside}>{aside}</small>}
     </div>
   );
 }

@@ -16,16 +16,26 @@ export const stripNotices = {
     title: "jkanime pide una verificación",
     detail: "Sin ella no podemos buscar ni revisar Episodios nuevos.",
   },
+  /** Se canceló por ella, y nadie la ha pasado todavía. */
+  missedVerification: {
+    tone: "problem",
+    title: "La Revisión se canceló: faltó pasar la verificación",
+    detail: "Lo intentaremos otra vez en unos 15 min, o pásala ahora.",
+  },
   unresponsive: {
     tone: "problem",
     title: "jkanime no responde",
-    detail: "Prueba otra vez en unos minutos. Lo que sigues está guardado.",
+    detail: "Lo intentaremos otra vez en unos 15 min. Lo que sigues está guardado.",
   },
   changed: {
     tone: "problem",
     title: "jkanime cambió su página y la app no puede leerla",
     detail: "Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
   },
+  revisingElsewhere: { tone: "busy", title: "Otro Dispositivo está revisando jkanime" },
+  firstRevision: { tone: "quiet", title: "La primera Revisión empieza en unos minutos" },
+  /** Ya toca, y empieza en la siguiente comprobación. */
+  revisionDue: { tone: "quiet", title: "La próxima Revisión empieza en unos minutos" },
 } satisfies Record<string, StripNotice>;
 
 /** Por qué no se ve lo que se pidió en vivo a jkanime. */

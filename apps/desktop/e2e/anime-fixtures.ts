@@ -8,8 +8,13 @@ type AppFixtures = Pick<
   "openApp" | "startApi" | "startRealApi" | "seedSession"
 >;
 
+const otherId = "0b7e6a52-3c1d-4f0a-9a55-5d1c3f1f2a10";
+
 /** La app con sesión en la API de verdad, y un jkanime falso, con una búsqueda ya hecha. */
-async function open({ openApp, startApi, startRealApi, seedSession }: AppFixtures) {
+async function open(
+  { openApp, startApi, startRealApi, seedSession }: AppFixtures,
+  { failing }: { failing: string | null },
+) {
   const site = fakeJkanime();
   const jkanimeUrl = `${await startApi(site.listener)}/`;
   const sessionToken = await seedSession();
@@ -18,14 +23,17 @@ async function open({ openApp, startApi, startRealApi, seedSession }: AppFixture
   const api = {
     offline: false,
     /** Peticiones que la API responde con un error, como "PUT /seguimientos". */
-    failing: null as string | null,
+    failing,
     /** Retiene la respuesta de las que fallan hasta que se cumpla. */
     held: Promise.resolve(),
+    /** Las que llegaron, en orden, como "GET /seguimientos". */
+    requests: [] as string[],
   };
   const apiUrl = await startApi(async (request, response) => {
     if (api.offline) return response.destroy();
     const { host: _, connection: __, "content-length": ___, ...headers } = request.headers;
     const { method = "GET", url = "/" } = request;
+    api.requests.push(`${method} ${url}`);
     if (api.failing && `${method} ${url}`.startsWith(api.failing)) {
       await api.held;
       return response.writeHead(500).end();
@@ -54,12 +62,23 @@ async function open({ openApp, startApi, startRealApi, seedSession }: AppFixture
     await answerImages(reopened);
     return reopened;
   };
-  return { site, api, app, window, jkanimeUrl, reopen };
+  /** Lo que ve de la Revisión, o hace con ella, otro Dispositivo del mismo Usuario. */
+  const otherDispositivo = async (method: string, path: string) => {
+    const headers = { authorization: `Bearer ${sessionToken}`, "x-dispositivo-id": otherId };
+    return (await fetch(new URL(path, realUrl), { method, headers })).json();
+  };
+  return { site, api, app, window, jkanimeUrl, reopen, otherDispositivo };
 }
 
-export const test = base.extend<{ opened: Awaited<ReturnType<typeof open>> }>({
-  opened: async ({ openApp, startApi, startRealApi, seedSession }, use) => {
-    await use(await open({ openApp, startApi, startRealApi, seedSession }));
+export const test = base.extend<{
+  opened: Awaited<ReturnType<typeof open>>;
+  /** `api.failing` desde que se abre la app. */
+  failingAtOpen: string | null;
+}>({
+  failingAtOpen: [null, { option: true }],
+  opened: async ({ openApp, startApi, startRealApi, seedSession, failingAtOpen }, use) => {
+    const fixtures = { openApp, startApi, startRealApi, seedSession };
+    await use(await open(fixtures, { failing: failingAtOpen }));
   },
 });
 

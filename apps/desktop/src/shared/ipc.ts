@@ -1,5 +1,6 @@
 import type { Dispositivo, LoginLinkError, Usuario } from "@rice-anime/shared";
 import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
+import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
 
 export type ApiStatus = "ok" | "unavailable";
@@ -81,6 +82,8 @@ export interface DesktopRequests {
   getJkanimeState(): Promise<JkanimeState>;
   /** Abre la ventana de la Verificación anti-bots, o la trae al frente. */
   openVerification(): Promise<void>;
+  /** Cómo va la Revisión, o `null` si aún no se sabe. Los cambios llegan por `onRevisionChange`. */
+  getRevision(): Promise<RevisionState | null>;
 }
 
 /** Todo lo que la ventana ve del proceso principal, como `window.riceAnime`. */
@@ -93,9 +96,12 @@ export interface DesktopApi extends DesktopRequests {
   onAnimeDetailChange(listener: (detail: AnimeDetail) => void): () => void;
   /** Avisa cada cambio de los Seguimientos. Devuelve la función para dejar de escuchar. */
   onSeguimientosChange(listener: (state: SeguimientosState) => void): () => void;
+  /** Avisa cada cambio de la Revisión. Devuelve la función para dejar de escuchar. */
+  onRevisionChange(listener: (state: RevisionState | null) => void): () => void;
 }
 
 export const sessionChangedChannel = "session:changed";
 export const jkanimeChangedChannel = "jkanime:changed";
 export const animeDetailChangedChannel = "anime-detail:changed";
 export const seguimientosChangedChannel = "seguimientos:changed";
+export const revisionChangedChannel = "revision:changed";

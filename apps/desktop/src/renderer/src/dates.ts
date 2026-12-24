@@ -9,6 +9,13 @@ export function dayText(date: Date, now: Date) {
   return dayFormat.format(date);
 }
 
+/** Cuánto falta, en minutos completos hacia arriba: "1 h 50 min", "4 h" o "45 min". */
+export function durationText(ms: number) {
+  const total = Math.ceil(ms / 60_000);
+  const [hours, minutes] = [Math.floor(total / 60), total % 60];
+  return [hours > 0 && `${hours} h`, minutes > 0 && `${minutes} min`].filter(Boolean).join(" ");
+}
+
 /** Un momento pasado: "Ahora" durante el primer minuto, y después el día y la hora. */
 export function momentText(date: Date, now: Date) {
   // La hora de la API puede ir un poco adelantada a la de la computadora.

@@ -12,9 +12,13 @@ import { SearchForm } from "../components/SearchForm.tsx";
 import { SearchResults } from "../components/SearchResults.tsx";
 import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
 import { WatchingList, WatchingListLoading } from "../components/WatchingList.tsx";
+import { momentText } from "../dates.ts";
 import { useAnimeSearch, useJkanimeState } from "../jkanime.ts";
-import { closedChangeFailures, stripNotices } from "../messages.ts";
+import { closedChangeFailures } from "../messages.ts";
+import { useRevision } from "../revision.ts";
 import { type Seguimientos, useSeguimientos } from "../seguimientos.ts";
+import { stripFor } from "../strip.ts";
+import { useNow } from "../useNow.ts";
 import styles from "./HomeScreen.module.css";
 
 const protectionWarnings: Partial<Record<TokenProtection, string>> = {
@@ -98,22 +102,27 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   );
 }
 
-/** Un aviso a la vez, el más urgente: sin API, verificación y fallo de jkanime. */
+/** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión. */
 function HomeStrip({ offline, jkanime }: { offline: boolean; jkanime: JkanimeState }) {
-  if (offline) return <StatusStrip notice={stripNotices.offline} />;
-  if (jkanime.needsVerification) {
-    return (
-      <StatusStrip
-        notice={stripNotices.verification}
-        action={
+  const revision = useRevision();
+  useNow();
+  // La de ahora mismo: con la del último aviso, a una Revisión recién hecha le faltaría de más.
+  const now = new Date();
+  const { notice, canVerify } = stripFor({ offline, jkanime, revision, now });
+  const last = revision?.lastCompletedAt;
+  return (
+    <StatusStrip
+      notice={notice}
+      action={
+        canVerify && (
           <StripButton onClick={() => window.riceAnime.openVerification()}>
             Pasar verificación
           </StripButton>
-        }
-      />
-    );
-  }
-  return <StatusStrip notice={jkanime.problem && stripNotices[jkanime.problem]} />;
+        )
+      }
+      aside={last && `Última Revisión: ${momentText(new Date(last), now)}`}
+    />
+  );
 }
 
 interface WatchingProps {
