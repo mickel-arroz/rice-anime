@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { readServidores } from "../jkanime/reader.ts";
 import { fixture } from "../jkanime/testing.ts";
-import { type EnlaceDirecto, searchEnlaces } from "./enlaces.ts";
+import { type EnlaceDirecto, searchEnlaces, VerificationNeededError } from "./enlaces.ts";
 import type { Medidas } from "./ffmpeg.ts";
 import { TransientEnlaceError } from "./transporte.ts";
 
@@ -146,6 +146,30 @@ test("si se pierde la ventana de uno, detiene a los demás", async () => {
   });
   await expect(search.best()).rejects.toThrow("Se cerró");
   expect(signals[0]?.aborted).toBe(true);
+});
+
+test("cuando uno detiene la comparación, los que terminan después ya no cuentan", async () => {
+  const measured = Promise.withResolvers<Medidas | null>();
+  const positions: number[] = [];
+  const [servidor] = readServidores({ status: 200, html: fixture("episodio-reciente.html") });
+  if (!servidor) throw new Error("La página no trae ningún Servidor");
+  const search = searchEnlaces([servidor, { ...servidor }, { ...servidor }], {
+    resolve: () => [
+      Promise.resolve(enlaceOf("medido")),
+      Promise.reject(new VerificationNeededError("https://jkanime.net/jkplayer/um")),
+      new Promise(() => {}),
+    ],
+    // ffprobe pudo terminar justo antes de que se le detenga.
+    measure: () => measured.promise,
+    canSettle: async () => true,
+    canUse: () => true,
+    signal: new AbortController().signal,
+    onTry: (position) => positions.push(position),
+  });
+  await expect(search.best()).rejects.toBeInstanceOf(VerificationNeededError);
+  measured.resolve(null);
+  await new Promise(setImmediate);
+  expect(positions).toEqual([1]);
 });
 
 /** Busca entre unos Servidores del test, que dan enlace y miden lo que se diga. */

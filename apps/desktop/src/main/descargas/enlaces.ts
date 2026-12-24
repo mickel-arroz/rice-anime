@@ -115,6 +115,8 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
           const enlace = await orNull(links[index], unresolved);
           const isUsable = enlace !== null && canUse(enlace);
           const medidas = isUsable ? await orNull(measure(enlace, stopped), unmeasured) : null;
+          // Otro ya detuvo la comparación: contar este taparía lo que se dice de aquel.
+          stopped.throwIfAborted();
           tried++;
           if (tried < total) onTry(tried + 1, total);
           if (!isUsable || isAd(servidor, medidas)) return null;
