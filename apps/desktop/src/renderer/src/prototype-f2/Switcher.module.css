@@ -2,7 +2,7 @@
   position: fixed;
   z-index: 100;
   bottom: 14px;
-  left: 50%;
+  left: 14px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -15,7 +15,6 @@
     13px system-ui,
     sans-serif;
   white-space: nowrap;
-  transform: translateX(-50%);
 }
 .bar strong {
   min-width: 132px;

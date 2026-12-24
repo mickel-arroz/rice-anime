@@ -1,17 +1,18 @@
-// PROTOTIPO. Variante B, "Mesa única": sin secciones. El detalle entra en un panel y el inicio se elige en la cuadrícula.
+// PROTOTIPO. "Mesa única": todo a la vista. El detalle entra en un panel y el inicio se elige en la cuadrícula.
 import { type FormEvent, useEffect, useState } from "react";
 import { Button } from "../components/Button.tsx";
+import { EmptyEpisodioGrid } from "../components/EpisodioGrid.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { ThemeToggle } from "../components/ThemeToggle.tsx";
+import styles from "./Desk.module.css";
 import { type Anime, countFrom, findAnime, isSpecial, lastEpisode, pad } from "./data.ts";
 import type { Proto } from "./proto.ts";
-import { AccountMenu, EpisodeBlock, JkanimeError, Poster } from "./shared.tsx";
-import styles from "./VariantB.module.css";
+import { AccountMenu, EpisodeBlock, LiveProblemNotice, Poster } from "./shared.tsx";
 
 const five = Array.from({ length: 5 }, (_, index) => index);
 
-export function VariantB({ p }: { p: Proto }) {
+export function Desk({ p }: { p: Proto }) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     p.go({ query: String(new FormData(event.currentTarget).get("q")).trim(), slug: null });
@@ -32,10 +33,14 @@ export function VariantB({ p }: { p: Proto }) {
             Buscar
           </Button>
         </form>
+        <span className={styles.connection}>
+          <span className={p.offline ? styles.offline : styles.connected} aria-hidden="true" />
+          {p.offline ? "Sin conexión" : "Conectado"}
+        </span>
         <ThemeToggle />
         <AccountMenu />
       </header>
-      <RevisionLine p={p} />
+      <StatusStrip p={p} />
       <div className={styles.columns}>
         <main className={styles.main}>{p.query ? <Results p={p} /> : <Watching p={p} />}</main>
         <aside className={styles.aside}>
@@ -48,22 +53,27 @@ export function VariantB({ p }: { p: Proto }) {
   );
 }
 
-function RevisionLine({ p }: { p: Proto }) {
-  const { kind, short, last } = p.revision;
+/**
+ * La franja bajo la cabecera: el único sitio con el estado general. Muestra un aviso a la vez, el
+ * más urgente: sin API, verificación, fallo de jkanime, Revisión en curso y, si no hay nada, la próxima.
+ */
+function StatusStrip({ p }: { p: Proto }) {
+  const { strip, last } = p.info;
   return (
-    <div className={`${styles.revision} ${kind === "waiting" ? styles.waiting : ""}`} role="status">
-      <span>
-        {kind === "waiting"
-          ? "jkanime pide una verificación para seguir buscando Episodios"
-          : short}
-      </span>
-      {kind === "waiting" ? (
+    <div className={`${styles.strip} ${styles[strip.tone]}`}>
+      <span className={styles.mark} aria-hidden="true" />
+      <p role="status">
+        <strong>{strip.title}</strong>
+        {strip.detail && <span>{strip.detail}</span>}
+      </p>
+      {strip.button && (
         <button type="button" onClick={p.openVerification}>
           Pasar verificación
         </button>
-      ) : (
-        kind !== "never" && <span>Última: {last}</span>
       )}
+      <span className={styles.last}>
+        {last ? `Última Revisión: ${last}` : "Sin Revisiones todavía"}
+      </span>
     </div>
   );
 }
@@ -72,7 +82,7 @@ function RevisionLine({ p }: { p: Proto }) {
 function Strip({ anime, start }: { anime: Anime; start: number }) {
   const shown = anime.episodes.slice(-9);
   return (
-    <span className={styles.strip} aria-hidden="true">
+    <span className={styles.cells} aria-hidden="true">
       {shown.map((episode) => (
         <span
           key={episode}
@@ -116,6 +126,7 @@ function Watching({ p }: { p: Proto }) {
       <h1 className={styles.title}>Estoy viendo</h1>
       {p.watching.length === 0 && (
         <div className={styles.empty}>
+          <EmptyEpisodioGrid />
           <h2>Todavía no sigues ningún Anime</h2>
           <p>Escribe un nombre en el buscador de arriba, ábrelo y márcalo como “Estoy viendo”.</p>
         </div>
@@ -147,7 +158,6 @@ function Watching({ p }: { p: Proto }) {
 }
 
 function Results({ p }: { p: Proto }) {
-  const waiting = p.revision.kind === "waiting";
   return (
     <>
       <div className={styles.resultsHead}>
@@ -156,10 +166,8 @@ function Results({ p }: { p: Proto }) {
           Volver a Estoy viendo
         </Button>
       </div>
-      {p.broken ? (
-        <JkanimeError retry={() => p.go({ scenario: "datos" })} />
-      ) : waiting ? (
-        <Notice waiting>La búsqueda sigue sola cuando pases la verificación.</Notice>
+      {p.info.live ? (
+        <LiveProblemNotice p={p} problem={p.info.live} />
       ) : p.loading ? (
         <div className={styles.results}>
           {five.map((index) => (
@@ -257,9 +265,9 @@ function Panel({ p, anime }: { p: Proto; anime: Anime }) {
             <Skeleton height={14} />
             <Skeleton height={260} borderRadius={12} />
           </div>
-        ) : p.broken && saved === undefined ? (
+        ) : p.info.live && saved === undefined ? (
           <div className={styles.panelBody}>
-            <JkanimeError retry={() => p.go({ scenario: "datos" })} />
+            <LiveProblemNotice p={p} problem={p.info.live} />
           </div>
         ) : (
           <div className={styles.panelBody}>
@@ -272,6 +280,11 @@ function Panel({ p, anime }: { p: Proto; anime: Anime }) {
                 <p>{anime.description}</p>
               </div>
             </div>
+            {p.info.live && (
+              <Notice>
+                Ves los Episodios guardados. No pudimos comprobar si hay más en jkanime.
+              </Notice>
+            )}
             {picking && (
               <p className={styles.ask}>¿Desde qué Episodio lo descargamos? Pulsa su casilla.</p>
             )}
@@ -316,17 +329,24 @@ function Panel({ p, anime }: { p: Proto; anime: Anime }) {
             </>
           ) : (
             <>
+              {p.offline && (
+                <p>Para seguir o dejar de ver un Anime hace falta conexión con la API.</p>
+              )}
               <Button variant="quiet" onClick={p.closeAnime}>
                 Cerrar
               </Button>
               {!p.loading &&
                 (saved !== undefined ? (
-                  <Button variant="secondary" onClick={() => p.unfollow(anime.slug)}>
+                  <Button
+                    variant="secondary"
+                    disabled={p.offline}
+                    onClick={() => p.unfollow(anime.slug)}
+                  >
                     Dejar de ver
                   </Button>
                 ) : (
-                  !p.broken && (
-                    <Button variant="primary" onClick={() => setPicked(last)}>
+                  !p.info.live && (
+                    <Button variant="primary" disabled={p.offline} onClick={() => setPicked(last)}>
                       Estoy viendo
                     </Button>
                   )

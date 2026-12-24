@@ -2,14 +2,15 @@
 
 **Pregunta:** ¿cómo se ven y se recorren Últimos agregados, Buscar, Detalle de Anime, Estoy viendo y el estado de la Revisión?
 
-Tres variantes en `/prototype-f2.html`, con `?variant=A|B|C`. `escenario` cambia el estado: `datos`, `revisando`, `verificacion`, `cargando`, `vacio`, `error`.
+**Veredicto (2026-12-23):** la variante B, "Mesa única". El diseño que se implementa está en `docs/design/f2/` de la rama `feat/f2-catalogo-y-seguimiento`.
 
-Se abre con `pnpm prototype:f2`, en http://localhost:5188/prototype-f2.html. Los datos son inventados, todo vive en memoria y nada toca jkanime ni la API.
+- Las tres variantes (A "Barra lateral", B "Mesa única", C "Lista y detalle") están en el commit `d9778bf`.
+- Desde entonces, esta carpeta tiene solo la B, con todos los avisos.
+- `pnpm prototype:f2` la sirve en http://localhost:5188/prototype-f2.html.
 
-| Variante           | Navegación                     | Detalle                        | Episodio de inicio        | Estado de la Revisión     |
-| ------------------ | ------------------------------ | ------------------------------ | ------------------------- | ------------------------- |
-| A, Barra lateral   | Una pantalla por sección       | Pantalla completa              | Diálogo                   | Pie de la barra           |
-| B, Mesa única      | Todo a la vista, sin secciones | Panel que entra por la derecha | Se pulsa en la cuadrícula | Línea en la cabecera      |
-| C, Lista y detalle | Pestañas sobre una lista       | Siempre abierto a la derecha   | Barra con contador        | Barra inferior de 4 horas |
+Para volver a exportarla, desde `apps/desktop`:
 
-**Veredicto:** pendiente.
+```sh
+pnpm exec vite build --config prototype-f2.vite.config.ts
+node prototype-f2.capture.ts out/prototype-f2/prototipo.html out/prototype-f2/capturas
+```

@@ -1,71 +1,7 @@
-// PROTOTIPO. Estado en memoria compartido por las tres variantes; la navegación vive en la URL.
+// PROTOTIPO. Estado en memoria. La pantalla vive en el `#` de la URL, para que también funcione con file://.
 import { useEffect, useMemo, useState } from "react";
 import { type Anime, animes, findAnime, latest, searchAnimes } from "./data.ts";
-
-export const scenarios = {
-  datos: "Con datos",
-  revisando: "Revisión en curso",
-  verificacion: "Pide verificación",
-  cargando: "Cargando",
-  vacio: "Vacío (primer uso)",
-  error: "jkanime no responde",
-} as const;
-export type Scenario = keyof typeof scenarios;
-export type View = "viendo" | "ultimos" | "buscar" | "cuenta";
-
-export interface Revision {
-  kind: "idle" | "running" | "waiting" | "never";
-  short: string;
-  last: string;
-  next: string;
-  /** Avance de las 4 horas, o de la Revisión si está en curso (0 a 1). */
-  progress: number;
-}
-
-const revisions: Record<Scenario, Revision> = {
-  datos: {
-    kind: "idle",
-    short: "Próxima Revisión en 1 h 50 min",
-    last: "Hoy, 14:20",
-    next: "Hoy, 18:20",
-    progress: 0.54,
-  },
-  cargando: {
-    kind: "idle",
-    short: "Próxima Revisión en 1 h 50 min",
-    last: "Hoy, 14:20",
-    next: "Hoy, 18:20",
-    progress: 0.54,
-  },
-  error: {
-    kind: "idle",
-    short: "Próxima Revisión en 1 h 50 min",
-    last: "Hoy, 14:20",
-    next: "Hoy, 18:20",
-    progress: 0.54,
-  },
-  revisando: {
-    kind: "running",
-    short: "Revisando jkanime",
-    last: "Hoy, 14:20",
-    next: "En curso",
-    progress: 0.4,
-  },
-  verificacion: {
-    kind: "waiting",
-    short: "La Revisión espera la verificación",
-    last: "Hoy, 14:20",
-    next: "Al pasar la verificación",
-    progress: 0.4,
-  },
-  vacio: {
-    kind: "never",
-    short: "Aún no hubo ninguna Revisión",
-    last: "Ninguna todavía",
-    next: "En unos minutos",
-    progress: 0,
-  },
-};
+import { type Scenario, type ScenarioInfo, scenarios } from "./notices.ts";
 
 const initialFollows: Record<string, number> = {
   "faro-de-sal": 9,
@@ -75,18 +11,11 @@ const initialFollows: Record<string, number> = {
   "acero-y-ciruelo": 14,
 };
 
-const variants = ["A", "B", "C"] as const;
-export type Variant = (typeof variants)[number];
-
 function readUrl() {
-  const params = new URLSearchParams(location.search);
-  const variant = params.get("variant") as Variant;
-  const scenario = params.get("escenario") as Scenario;
-  const view = params.get("pantalla") as View;
+  const params = new URLSearchParams(location.hash.slice(1));
+  const scenario = params.get("escenario") ?? "";
   return {
-    variant: variants.includes(variant) ? variant : "A",
-    scenario: scenario in scenarios ? scenario : ("datos" as Scenario),
-    view: ["viendo", "ultimos", "buscar", "cuenta"].includes(view) ? view : ("viendo" as View),
+    scenario: Object.hasOwn(scenarios, scenario) ? (scenario as Scenario) : ("datos" as Scenario),
     slug: params.get("anime"),
     query: params.get("q") ?? "",
   };
@@ -100,36 +29,34 @@ export function useProto() {
 
   const go = (change: Partial<Location>) => {
     const next = { ...at, ...change };
-    const params = new URLSearchParams({
-      variant: next.variant,
-      escenario: next.scenario,
-      pantalla: next.view,
-    });
+    const params = new URLSearchParams({ escenario: next.scenario });
     if (next.slug) params.set("anime", next.slug);
     if (next.query) params.set("q", next.query);
-    history.pushState(null, "", `?${params}`);
-    setAt(next as Location);
+    location.hash = String(params);
+    setAt(next);
   };
 
   useEffect(() => {
-    const onPop = () => setAt(readUrl());
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    const onHash = () => setAt(readUrl());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
   const empty = at.scenario === "vacio";
   const follows = empty ? {} : saved;
   const watching = useMemo(() => animes.filter((anime) => anime.slug in follows), [follows]);
+  const info: ScenarioInfo = scenarios[at.scenario];
 
   return {
     ...at,
     go,
+    info,
     openAnime: (anime: Anime) => go({ slug: anime.slug }),
     closeAnime: () => go({ slug: null }),
     anime: findAnime(at.slug),
     loading: at.scenario === "cargando",
-    broken: at.scenario === "error",
-    revision: revisions[at.scenario],
+    offline: at.scenario === "sinapi",
+    minimized: at.scenario === "notificacion",
     follows,
     watching,
     latest: empty ? [] : latest,
@@ -141,8 +68,12 @@ export function useProto() {
     unfollow(slug: string) {
       setFollows(({ [slug]: _, ...rest }) => rest);
     },
+    retry: () => go({ scenario: "datos" }),
     verifying,
-    openVerification: () => setVerifying(true),
+    openVerification() {
+      setVerifying(true);
+      if (at.scenario === "notificacion") go({ scenario: "verificacion" });
+    },
     closeVerification: () => setVerifying(false),
     solveVerification() {
       setVerifying(false);
@@ -151,7 +82,3 @@ export function useProto() {
   };
 }
 export type Proto = ReturnType<typeof useProto>;
-
-export function nextVariant(current: Variant, step: 1 | -1): Variant {
-  return variants[(variants.indexOf(current) + step + variants.length) % variants.length] ?? "A";
-}

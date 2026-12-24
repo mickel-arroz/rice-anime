@@ -1,17 +1,22 @@
-// PROTOTIPO. Barra para cambiar de variante y de escenario; no es parte del diseño.
+// PROTOTIPO. Barra para cambiar de escenario; no es parte del diseño. `#...&limpio=1` la oculta.
 import { useEffect } from "react";
-import { nextVariant, type Proto, type Scenario, scenarios } from "./proto.ts";
+import { type Scenario, scenarios } from "./notices.ts";
+import type { Proto } from "./proto.ts";
 import styles from "./Switcher.module.css";
 
-const names = { A: "Barra lateral", B: "Mesa única", C: "Lista y detalle" };
+const keys = Object.keys(scenarios) as Scenario[];
+const hidden = location.hash.includes("limpio=1");
 
 export function Switcher({ p }: { p: Proto }) {
-  const cycle = (step: 1 | -1) => p.go({ variant: nextVariant(p.variant, step) });
+  const cycle = (step: 1 | -1) =>
+    p.go({
+      scenario: keys[(keys.indexOf(p.scenario) + step + keys.length) % keys.length] ?? "datos",
+    });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      if (target.closest("input, textarea, select, dialog, [contenteditable]")) return;
+      if (target.closest("input, textarea, select, [contenteditable]")) return;
       if (event.key === "ArrowRight") cycle(1);
       if (event.key === "ArrowLeft") cycle(-1);
     };
@@ -19,34 +24,26 @@ export function Switcher({ p }: { p: Proto }) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  if (import.meta.env.PROD) return null;
+  if (hidden) return null;
   return (
-    <div
-      className={styles.bar}
-      role="toolbar"
-      aria-label="Prototipo"
-      style={{ bottom: p.variant === "C" ? 72 : 14 }}
-    >
-      <button type="button" aria-label="Variante anterior" onClick={() => cycle(-1)}>
+    <div className={styles.bar} role="toolbar" aria-label="Prototipo">
+      <button type="button" aria-label="Escenario anterior" onClick={() => cycle(-1)}>
         ←
-      </button>
-      <strong>
-        {p.variant} ({names[p.variant]})
-      </strong>
-      <button type="button" aria-label="Variante siguiente" onClick={() => cycle(1)}>
-        →
       </button>
       <select
         aria-label="Escenario"
         value={p.scenario}
         onChange={(event) => p.go({ scenario: event.target.value as Scenario })}
       >
-        {Object.entries(scenarios).map(([key, label]) => (
+        {keys.map((key) => (
           <option key={key} value={key}>
-            {label}
+            {scenarios[key].label}
           </option>
         ))}
       </select>
+      <button type="button" aria-label="Escenario siguiente" onClick={() => cycle(1)}>
+        →
+      </button>
     </div>
   );
 }

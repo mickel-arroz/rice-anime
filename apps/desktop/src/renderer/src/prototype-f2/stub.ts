@@ -22,7 +22,7 @@ export function setTheme(next: Theme) {
   for (const listener of listeners) listener();
 }
 
-const requested = new URLSearchParams(location.search).get("tema");
+const requested = new URLSearchParams(location.hash.slice(1)).get("tema");
 setTheme(requested === "claro" ? "light" : requested === "oscuro" ? "dark" : theme);
 
 Object.assign(window, {

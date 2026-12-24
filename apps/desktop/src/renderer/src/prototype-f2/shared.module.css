@@ -54,6 +54,7 @@
   font-variant-numeric: tabular-nums;
 }
 .special {
+  font-size: 11px;
   border: 1px dashed #7e87bf;
   background: transparent;
 }
@@ -198,4 +199,45 @@ button.cell:not(:disabled):hover {
   border-radius: 8px;
   background: transparent;
   color: inherit;
+}
+
+.needsAction {
+  border-color: var(--accent);
+}
+.desktop {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100vh;
+  padding: 32px;
+  background: #31506b;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+}
+.toast {
+  display: flex;
+  align-self: flex-end;
+  align-items: center;
+  gap: 16px;
+  width: 380px;
+  max-width: 100%;
+  margin-bottom: 56px;
+  padding: 18px;
+  border: 1px solid #555;
+  border-radius: 8px;
+  background: #2b2b2b;
+  color: #ddd;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+}
+.toast small,
+.toast strong {
+  display: block;
+}
+.toast strong {
+  color: #fff;
+  font-size: 14px;
 }

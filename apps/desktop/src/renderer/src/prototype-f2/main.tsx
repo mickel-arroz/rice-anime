@@ -1,25 +1,21 @@
-// PROTOTIPO DESECHABLE (rama prototype/f2-pantallas). Tres variantes de las pantallas de F2 (#8) en
-// /prototype-f2.html, con ?variant=A|B|C. Ver README.md.
+// PROTOTIPO DESECHABLE (rama prototype/f2-pantallas): variante B, "Mesa única", con todos los avisos
+// de F2 (#8). Las tres variantes originales están en el commit d9778bf. Ver README.md.
 import "./stub.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/geist-mono";
 import "../styles/tokens.css";
 import "../styles/global.css";
+import { Desk } from "./Desk.tsx";
 import { useProto } from "./proto.ts";
 import { Switcher } from "./Switcher.tsx";
-import { VerificationWindow } from "./shared.tsx";
-import { VariantA } from "./VariantA.tsx";
-import { VariantB } from "./VariantB.tsx";
-import { VariantC } from "./VariantC.tsx";
+import { MinimizedDesktop, VerificationWindow } from "./shared.tsx";
 
 function Prototype() {
   const p = useProto();
   return (
     <>
-      {p.variant === "A" && <VariantA p={p} />}
-      {p.variant === "B" && <VariantB p={p} />}
-      {p.variant === "C" && <VariantC p={p} />}
+      {p.minimized ? <MinimizedDesktop p={p} /> : <Desk p={p} />}
       <VerificationWindow p={p} />
       <Switcher p={p} />
     </>

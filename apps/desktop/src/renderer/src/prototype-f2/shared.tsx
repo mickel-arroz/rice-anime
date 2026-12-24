@@ -1,9 +1,11 @@
 // PROTOTIPO. Piezas comunes a las tres variantes: imágenes, cuadrícula de Episodios y avisos.
 import { useState } from "react";
+import icon from "../../public/favicon.svg?inline";
 import { AccountCard } from "../components/AccountCard.tsx";
 import { Button } from "../components/Button.tsx";
 import { DispositivoCard } from "../components/DispositivoCard.tsx";
 import { type Anime, isSpecial, lastEpisode, pad } from "./data.ts";
+import { type LiveProblem, liveProblems } from "./notices.ts";
 import type { Proto } from "./proto.ts";
 import styles from "./shared.module.css";
 
@@ -143,18 +145,42 @@ export function EpisodeBlock({ anime, start, onPick }: EpisodeBlockProps) {
   );
 }
 
-export function JkanimeError({ retry }: { retry: () => void }) {
+/** Ocupa el lugar de lo que no se pudo leer en vivo de jkanime: resultados o detalle. */
+export function LiveProblemNotice({ p, problem }: { p: Proto; problem: LiveProblem }) {
+  const { title, text, button } = liveProblems[problem];
   return (
-    <section className={styles.error} role="alert">
-      <h2>jkanime no respondió</h2>
-      <p>
-        El sitio puede estar caído o haber cambiado su página. Lo que ya sigues está guardado y no
-        se pierde.
-      </p>
-      <Button variant="outline" onClick={retry}>
-        Reintentar
-      </Button>
+    <section
+      className={`${styles.error} ${problem === "verification" ? styles.needsAction : ""}`}
+      role="alert"
+    >
+      <h2>{title}</h2>
+      <p>{text}</p>
+      {button && (
+        <Button
+          variant={problem === "verification" ? "primary" : "outline"}
+          onClick={problem === "verification" ? p.openVerification : p.retry}
+        >
+          {button}
+        </Button>
+      )}
     </section>
+  );
+}
+
+/** Representa el escritorio con la app minimizada y la única notificación del sistema de F2. */
+export function MinimizedDesktop({ p }: { p: Proto }) {
+  return (
+    <div className={styles.desktop}>
+      <p>Prototipo: la app está minimizada. Pulsa la notificación para abrir la verificación.</p>
+      <button type="button" className={styles.toast} onClick={p.openVerification}>
+        <img src={icon} alt="" width="40" height="40" />
+        <span>
+          <small>rice-anime</small>
+          <strong>Hay que pasar la verificación de jkanime</strong>
+          Pulsa para abrirla. Después seguimos solos.
+        </span>
+      </button>
+    </div>
   );
 }
 

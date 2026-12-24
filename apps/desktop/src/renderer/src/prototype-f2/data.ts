@@ -70,7 +70,7 @@ export const animes: Anime[] = [
     detected: "ayer, 18:40",
   },
   {
-    slug: "invierno-en-el-andar-7",
+    slug: "invierno-en-el-anden-7",
     title: "Invierno en el Andén 7",
     description:
       "Dos desconocidos esperan el mismo tren todos los días. El tren dejó de pasar hace un año.",
@@ -115,7 +115,7 @@ export const latest: { slug: string; episode: number }[] = [
   { slug: "taller-de-gigantes", episode: 5 },
   { slug: "los-mil-mares", episode: 1124 },
   { slug: "sopa-para-el-rey-demonio", episode: 3 },
-  { slug: "invierno-en-el-andar-7", episode: 11 },
+  { slug: "invierno-en-el-anden-7", episode: 11 },
   { slug: "los-mil-mares", episode: 1122.5 },
   { slug: "club-de-astronomia", episode: 24 },
   { slug: "taller-de-gigantes", episode: 4 },
