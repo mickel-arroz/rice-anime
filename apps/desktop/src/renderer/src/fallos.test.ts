@@ -26,6 +26,11 @@ test.each<[Partial<Fallo> & Pick<Fallo, "reason">, string, string]>([
   ],
   [{ reason: "network" }, "Se cortó la conexión", "Pasó en los 4 intentos."],
   [
+    { reason: "jkanime-verification", servidores: 5 },
+    "jkanime pidió otra vez la verificación",
+    "Sin ella no pudimos abrir sus reproductores, y los demás Servidores de video no dieron un enlace.",
+  ],
+  [
     { reason: "foreign-file", path: "05.mkv" },
     "Ya hay un archivo que no creó la app",
     "Es 05.mkv y no lo vamos a sobrescribir. Muévelo o cámbiale el nombre, y reintenta.",

@@ -31,6 +31,10 @@ export function falloInfo(
     }
     case "jkanime-unresponsive":
       return retry("El sitio puede estar caído.");
+    case "jkanime-verification":
+      return retry(
+        "Sin ella no pudimos abrir sus reproductores, y los demás Servidores de video no dieron un enlace.",
+      );
     case "incomplete":
       return retry("Pesa menos de lo que anunció el Servidor de video.");
     case "not-writable":

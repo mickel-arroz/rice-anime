@@ -117,4 +117,11 @@ test("parada, dice qué hace falta para que siga", () => {
     text: "Si es un disco externo, conéctalo y la cola sigue sola.",
     action: "change-folder",
   });
+  expect(waiting({ name: "no-internet" })).toMatchObject({
+    warning: "No hay conexión a internet",
+    stage: "La cola sigue sola cuando vuelva",
+    text: "No tienes que hacer nada.",
+    action: "recheck",
+    isColaStopped: true,
+  });
 });

@@ -7,6 +7,15 @@ export interface SavedVideo {
   totalBytes: number;
 }
 
+/** De qué Episodio se habla. */
+export interface EpisodioRef {
+  slug: string;
+  number: number;
+}
+export const keyOf = ({ slug, number }: EpisodioRef) => `${slug}/${number}`;
+export const isSameEpisodio = (a: EpisodioRef, b: EpisodioRef) =>
+  a.slug === b.slug && a.number === b.number;
+
 export type FalloReason = Exclude<DescargaReason, "already-on-disk">;
 
 /** Por qué no se pudo bajar un Episodio, con lo que hace falta para explicarlo. */
@@ -19,12 +28,17 @@ export interface Fallo {
   saved: SavedVideo | null;
 }
 
+/** Lo que se espera, como mucho, a que un Servidor de video dé su enlace. */
+export const enlaceTimeoutMs = 25_000;
+
 /** Lo que tiene parada a la cola. No es culpa de ningún Episodio, y sigue sola cuando se arregla. */
 export type WaitCause =
   /** `path` es la Carpeta raíz. `missingBytes`, lo que falta liberar, si se sabe. */
   | { name: "no-space"; path: string; missingBytes: number | null }
   /** No está la Carpeta raíz, o no se puede usar. `path` es `null` si no hay ninguna elegida. */
-  | { name: "no-folder"; path: string | null; problem: CarpetaProblem };
+  | { name: "no-folder"; path: string | null; problem: CarpetaProblem }
+  /** Esta PC no tiene internet. */
+  | { name: "no-internet" };
 
 /** Las medidas de un video, en píxeles. */
 export interface Resolution {
@@ -55,10 +69,8 @@ export type DescargaStage =
   | { name: "verifying" };
 
 /** Un Episodio que esta PC baja o ya bajó. */
-export interface EpisodioDescarga {
-  slug: string;
+export interface EpisodioDescarga extends EpisodioRef {
   title: string;
-  number: number;
   /** El Episodio de inicio de su Seguimiento cuando empezó, si lo seguía. */
   startEpisodio: number | null;
 }

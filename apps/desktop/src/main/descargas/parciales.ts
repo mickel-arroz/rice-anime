@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { EpisodioDescarga } from "../../shared/descargas.ts";
+import { type EpisodioRef, keyOf } from "../../shared/descargas.ts";
 import type { Servidor } from "../jkanime/reader.ts";
 import { createJsonFile } from "../json-file.ts";
 
@@ -24,9 +24,6 @@ export const isServidorOf = (
 
 export type Parciales = ReturnType<typeof createParciales>;
 
-type Episodio = Pick<EpisodioDescarga, "slug" | "number">;
-const keyOf = ({ slug, number }: Episodio) => `${slug}/${number}`;
-
 /** De qué video es cada archivo que quedó a medias. Es de la computadora, como el disco. */
 export function createParciales(file: string) {
   const saved = createJsonFile(file, z.record(z.string(), parcialSchema), {});
@@ -43,19 +40,19 @@ export function createParciales(file: string) {
   };
 
   return {
-    find: (episodio: Episodio): Parcial | null => saved.get()[keyOf(episodio)] ?? null,
+    find: (episodio: EpisodioRef): Parcial | null => saved.get()[keyOf(episodio)] ?? null,
 
     /** Si ya estaba a medias al abrir la app. */
-    isFromBefore: (episodio: Episodio) => !fresh.has(keyOf(episodio)),
+    isFromBefore: (episodio: EpisodioRef) => !fresh.has(keyOf(episodio)),
 
     /** Se está escribiendo: si se corta, ya no será de otra vez que se abrió la app. */
-    touch: (episodio: Episodio) => void fresh.add(keyOf(episodio)),
+    touch: (episodio: EpisodioRef) => void fresh.add(keyOf(episodio)),
 
-    set(episodio: Episodio, parcial: Parcial) {
+    set(episodio: EpisodioRef, parcial: Parcial) {
       save({ ...saved.get(), [keyOf(episodio)]: parcial });
     },
 
-    forget(episodio: Episodio) {
+    forget(episodio: EpisodioRef) {
       const { [keyOf(episodio)]: known, ...rest } = saved.get();
       if (known) save(rest);
     },

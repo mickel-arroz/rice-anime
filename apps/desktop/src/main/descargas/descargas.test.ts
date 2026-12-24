@@ -30,9 +30,9 @@ import { createCarpetas } from "./carpetas.ts";
 import { createComprobar } from "./comprobacion.ts";
 import { createDescargar, type OpenedRoot } from "./descargar.ts";
 import { createDescargas } from "./descargas.ts";
-import { type EnlaceDirecto, PlayerLostError } from "./enlaces.ts";
+import { type EnlaceDirecto, PlayerLostError, VerificationNeededError } from "./enlaces.ts";
 import { createParciales } from "./parciales.ts";
-import { ConnectionLostError, createFileTransport, type Transport } from "./transporte.ts";
+import { createFileTransport, TransientEnlaceError, type Transport } from "./transporte.ts";
 
 const downloading = signedIn({ downloadsSince: "2026-12-24T20:00:00.000Z" });
 
@@ -133,6 +133,9 @@ interface SetUp {
   enlaces?: Record<string, EnlaceDirecto | null>;
   servidores?: Partial<Servidor>[];
   usuario?: string;
+  /** Las alturas de los videos, por su Servidor. Los demás no se pueden medir. */
+  heights?: Record<string, number>;
+  /** Por defecto, de sobra: solo lo bajan los tests en los que deja de llegar. */
   stallMs?: number;
   /** Por defecto, casi no espera entre un intento y otro. */
   retryMs?: number[];
@@ -143,17 +146,18 @@ function setUp({
   api,
   enlaces = {},
   usuario = "ana",
-  stallMs = 300,
+  stallMs = 10_000,
   retryMs = [1, 1, 1],
+  heights = {},
   ...more
 }: SetUp) {
   const names: Partial<Servidor>[] =
     more.servidores ?? Object.keys(enlaces).map((name) => ({ name }));
-  const servidores = names.map(({ name = "Uno", sizeBytes = null, playerUrl }) => ({
+  const servidores = names.map(({ name = "Uno", sizeBytes = null, playerUrl, tab = null }) => ({
     name,
     playerUrl: playerUrl ?? `https://${name}.example/`,
     sizeBytes,
-    tab: null,
+    tab,
   }));
   const guard = createFileGuard({
     platform: process.platform,
@@ -173,6 +177,9 @@ function setUp({
     /** El espacio libre, si no es el de verdad. */
     freeBytes: null as number | null,
     states: [] as DescargasState[],
+    online: true,
+    /** Las verificaciones que pasó el Usuario para ver los reproductores de jkanime. */
+    verified: [] as string[],
   };
   const carpetas = createCarpetas(join(dir, "carpetas.json"));
   const openRoot = async (): Promise<OpenedRoot> => {
@@ -200,7 +207,16 @@ function setUp({
           tested.tried.push(servidor.name);
           return tested.resolve(servidor);
         }),
-      measure: async () => null,
+      measure: async ({ url }) => {
+        const name = Object.keys(enlaces).find((name) => enlaces[name]?.url === url) ?? "";
+        const height = heights[name];
+        const resolution = height ? { width: (height * 16) / 9, height } : null;
+        return { resolution, durationSeconds: null };
+      },
+      hasInternet: async () => tested.online,
+      passVerification: async (url) => {
+        tested.verified.push(url);
+      },
       transports: {
         file: createFileTransport({ fetch, stallMs }),
         ...(more.hls && { hls: more.hls }),
@@ -321,30 +337,22 @@ describe("una Descarga", () => {
         Lista: enlace(good, { kind: "hls" }),
         Página: enlace(page),
         Borrado: enlace(gone),
-        Caído: enlace("http://127.0.0.1:1/"),
         Anuncio: enlace(await serveVideo(200)),
         Bueno: enlace(good),
         Otro: enlace(good),
       },
-      servidores: [
-        "Sin enlace",
-        "Lista",
-        "Página",
-        "Borrado",
-        "Caído",
-        "Anuncio",
-        "Bueno",
-        "Otro",
-      ].map((name) => ({ name, sizeBytes: 5200 })),
+      servidores: ["Sin enlace", "Lista", "Página", "Borrado", "Anuncio", "Bueno", "Otro"].map(
+        (name) => ({ name, sizeBytes: 5200 }),
+      ),
     });
     await sync();
 
     expect(tried.at(-1)).toBe("Bueno");
-    expect(tried).toHaveLength(7);
+    expect(tried).toHaveLength(6);
     const servidores = states.flatMap(({ current }) =>
       current?.stage.name === "resolving" ? (current.stage.servidor ?? []) : [],
     );
-    expect(servidores).toContainEqual({ position: 3, total: 8 });
+    expect(servidores).toContainEqual({ position: 3, total: 7 });
     expect(await files("Karin")).toEqual(["01.mp4"]);
     await vi.waitFor(() => expect(api.reports).toMatchObject([{ videoServer: "Bueno" }]));
   });
@@ -380,7 +388,11 @@ describe("una Descarga", () => {
       interrupt(request.socket);
     });
     const api = fakeApi(enCola("karin", "Karin", 1));
-    const { sync, notified, descargas } = setUp({ api, enlaces: { Uno: enlace(url) } });
+    const { sync, notified, descargas } = setUp({
+      api,
+      enlaces: { Uno: enlace(url) },
+      stallMs: 300,
+    });
     await sync();
 
     expect(await files("Karin")).toEqual(["01.part"]);
@@ -672,12 +684,18 @@ async function serveResumable({ bytes = randomVideo(), etag = '"uno"' as string 
     /** En lugar de cortar, se queda sin enviar más. */
     stalls: false,
     ignoresRange: false,
+    /** Cuántas veces responde 503 a quien quiere seguir. */
+    failsRange: 0,
     ranges: [] as (string | undefined)[],
     url: "",
   };
   servidor.url = await serve((request, response) => {
     const { range } = request.headers;
     servidor.ranges.push(range);
+    if (range && servidor.failsRange > 0) {
+      servidor.failsRange--;
+      return response.writeHead(503).end();
+    }
     const { length } = servidor.bytes;
     const from = servidor.ignoresRange ? 0 : Number(/^bytes=(\d+)-$/.exec(range ?? "")?.[1] ?? 0);
     response.setHeader("accept-ranges", "bytes").setHeader("content-length", length - from);
@@ -1067,7 +1085,7 @@ describe("los reintentos y la reanudación", () => {
   });
 
   test("una lista HLS cortada se reintenta de cero, y sin espacio la cola espera", async () => {
-    const problems = [new ConnectionLostError("Se cortó"), new DiskError("no-space", "el MP4")];
+    const problems = [new TransientEnlaceError("Se cortó"), new DiskError("no-space", "el MP4")];
     const { descargas, states, notified, api, tested } = open("", {
       hls: async (_enlace, { openFile, onProgress }) => {
         const file = await openFile(null);
@@ -1101,6 +1119,231 @@ describe("los reintentos y la reanudación", () => {
     );
     expect(await finalFile()).toEqual(video(1000));
     expect(notified).toEqual(["Espera: no-space", "Karin, Episodio 1"]);
+  });
+});
+
+describe("la mejor calidad, aunque falle", () => {
+  /** Mp4upload en 1080p, que contesta lo que diga el test, y VOE en 480p. */
+  async function openBoth(answer: (request: number) => number | null, more: Partial<SetUp> = {}) {
+    let requests = 0;
+    const best = await serve((_request, response) => {
+      const status = answer(++requests);
+      if (status !== null) response.statusCode = status;
+      response.end(video(6000));
+    });
+    const api = karin();
+    const enlaces = { Mp4upload: enlace(best), VOE: enlace(await serveVideo(4000)) };
+    const heights = { Mp4upload: 1080, VOE: 480 };
+    return { ...setUp({ api, enlaces, heights, ...more }), api, enlaces };
+  }
+
+  test.each([503, 429, 408])("con un %i pasajero espera y repite con el mismo", async (status) => {
+    const { sync, api, states } = await openBoth((request) => (request === 1 ? status : null));
+    await sync();
+
+    expect(await finalFile()).toEqual(video(6000));
+    expect(stagesOf(states, "retrying")).toMatchObject([{ fallo: { reason: "network" } }]);
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([{ videoServer: "Mp4upload", attempts: 2 }]),
+    );
+  });
+
+  test("si ya no se puede medir, sigue siendo el mejor", async () => {
+    const heights: Record<string, number> = { Mp4upload: 1080, VOE: 480 };
+    const { sync, api } = await openBoth(
+      (request) => {
+        delete heights.Mp4upload;
+        return request === 1 ? 503 : null;
+      },
+      { heights },
+    );
+    await sync();
+    await vi.waitFor(() => expect(api.reports).toMatchObject([{ videoServer: "Mp4upload" }]));
+  });
+
+  test("baja a la siguiente cuando se agotan los intentos", async () => {
+    const { sync, api } = await openBoth(() => 503);
+    await sync();
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([
+        { result: "completed", videoServer: "VOE", attempts: 4, sizeBytes: 4000 },
+      ]),
+    );
+  });
+
+  test("y enseguida si el fallo es definitivo", async () => {
+    const { sync, api } = await openBoth(() => 404);
+    await sync();
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([{ videoServer: "VOE", attempts: 1 }]),
+    );
+  });
+
+  test("un Servidor que por ahora no contesta también se espera: podría ser el mejor", async () => {
+    const { sync, api, tested, enlaces } = await openBoth(() => null);
+    let tries = 0;
+    tested.resolve = async ({ name }) => {
+      if (name === "Mp4upload" && ++tries === 1) throw new TransientEnlaceError("Respondió 502");
+      return enlaces[name as keyof typeof enlaces];
+    };
+    await sync();
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([{ videoServer: "Mp4upload", attempts: 2 }]),
+    );
+  });
+
+  test("uno cuyo sitio ya no existe no se espera", async () => {
+    const { sync, api, tested, enlaces } = await openBoth(() => null);
+    tested.resolve = async ({ name }) => {
+      if (name === "VOE") return enlaces.VOE;
+      throw new TransientEnlaceError("No existe", { isHostMissing: true });
+    };
+    await sync();
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([{ videoServer: "VOE", attempts: 1 }]),
+    );
+  });
+
+  test("un fallo pasajero al seguir una a medias no tira lo que ya bajó", async () => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = 2 * MB;
+    const enlaces = { Mp4upload: enlace(servidor.url), VOE: enlace(await serveVideo()) };
+    const heights = { Mp4upload: 1080, VOE: 480 };
+    const api = karin();
+    const { sync, descargas } = setUp({ api, enlaces, heights });
+    servidor.failsRange = Number.POSITIVE_INFINITY;
+    await sync();
+
+    // Ni siquiera al agotar los intentos: la próxima vez sigue.
+    const saved = { receivedBytes: 2 * MB, totalBytes: 3 * MB };
+    expect(descargas.getState().fallidas).toMatchObject([{ fallo: { reason: "network", saved } }]);
+    expect(await files("Karin")).toEqual(["01.part"]);
+    expect(servidor.ranges).toEqual([undefined, ...Array(3).fill(`bytes=${MB}-`)]);
+
+    servidor.failsRange = 1;
+    servidor.cutAfter = null;
+    expect(await descargas.ask("karin", 1, "retry")).toBe(true);
+    await vi.waitFor(() => expect(api.reports).toHaveLength(2));
+    expect(await finalFile()).toEqual(servidor.bytes);
+    expect(servidor.ranges.slice(4)).toEqual(Array(2).fill(`bytes=${MB}-`));
+  });
+});
+
+describe("la verificación de los reproductores de jkanime", () => {
+  const playerUrl = "https://jkanime.net/jkplayer/um";
+  /** Desu, de jkanime, que la pide las veces que diga el test, y otro Servidor. */
+  async function openPlayers(times: number, other: Record<string, EnlaceDirecto | null>) {
+    const enlaces = { Desu: enlace(await serveVideo(6000)), ...other };
+    const servidores = [
+      { name: "Desu", tab: "1" },
+      ...Object.keys(other).map((name) => ({ name })),
+    ];
+    const heights = { Desu: 1080, VOE: 480 };
+    const setup = setUp({ api: karin(), enlaces, servidores, heights });
+    const { resolve } = setup.tested;
+    let asked = 0;
+    setup.tested.resolve = async (servidor) => {
+      if (servidor.tab && ++asked <= times) throw new VerificationNeededError(playerUrl);
+      return resolve(servidor);
+    };
+    return setup;
+  }
+
+  test("la espera y sigue con ellos, sin gastar ningún intento", async () => {
+    const { sync, tested, states, descargas } = await openPlayers(1, {
+      VOE: enlace(await serveVideo()),
+    });
+    await sync();
+
+    expect(tested.verified).toEqual([playerUrl]);
+    expect(await finalFile()).toEqual(video(6000));
+    // Así la tarjeta y el pie pueden decir que la espera.
+    expect(stagesOf(states, "resolving").at(-1)).not.toEqual({ name: "resolving", servidor: null });
+    expect(
+      stagesOf(states, "resolving").filter(({ servidor }) => servidor === null).length,
+    ).toBeGreaterThan(1);
+    expect(descargas.getState().fallidas).toEqual([]);
+  });
+
+  test("si la vuelven a pedir sigue sin ellos, y no la pide otra vez", async () => {
+    const { sync, tested } = await openPlayers(100, { VOE: enlace(await serveVideo()) });
+    await sync();
+    expect(tested.verified).toEqual([playerUrl]);
+    expect(await finalFile()).toEqual(video());
+  });
+
+  test("y si los demás no sirven, dice que fue por eso", async () => {
+    const { sync, tested, descargas } = await openPlayers(100, { VOE: null });
+    await sync();
+    expect(tested.verified).toEqual([playerUrl]);
+    expect(descargas.getState().fallidas).toMatchObject([
+      { attempts: 4, fallo: { reason: "jkanime-verification" } },
+    ]);
+  });
+});
+
+describe("sin internet", () => {
+  test("la cola espera sin gastar nada ni notificar, y sigue sola cuando vuelve", async () => {
+    const api = fakeApi(enCola("karin", "Karin", 1, 2, 3));
+    const { descargas, tested, notified, pages } = setUp({
+      api,
+      enlaces: { Uno: enlace(await serveVideo()) },
+    });
+    const { page } = tested;
+    tested.online = false;
+    tested.page = async () => ({ status: "unresponsive" });
+    descargas.sessionChecked(downloading);
+    await vi.waitFor(() =>
+      expect(descargas.getState().current).toMatchObject({
+        number: 1,
+        stage: { name: "waiting", cause: { name: "no-internet" }, saved: null },
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(pages).toEqual(["karin/1"]);
+    expect(notified).toEqual([]);
+    expect(descargas.getState().fallidas).toEqual([]);
+
+    tested.page = page;
+    tested.online = true;
+    await vi.waitFor(() => expect(api.reports).toHaveLength(3));
+    const completed = { result: "completed", attempts: 1 };
+    expect(api.reports).toMatchObject([completed, completed, completed]);
+  });
+
+  test("si se va a la mitad, espera con lo que ya bajó y sigue desde ahí", async () => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = 2 * MB;
+    const api = karin();
+    const enlaces = { Mp4upload: enlace(servidor.url), VOE: enlace(await serveVideo()) };
+    const { descargas, tested } = setUp({ api, enlaces, heights: { Mp4upload: 1080, VOE: 480 } });
+    tested.online = false;
+    descargas.sessionChecked(downloading);
+    await vi.waitFor(() =>
+      expect(descargas.getState().current?.stage).toEqual({
+        name: "waiting",
+        cause: { name: "no-internet" },
+        saved: { receivedBytes: 2 * MB, totalBytes: 3 * MB },
+      }),
+    );
+    servidor.cutAfter = null;
+    tested.online = true;
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([{ videoServer: "Mp4upload", attempts: 1 }]),
+    );
+    expect(servidor.ranges).toEqual([undefined, `bytes=${MB}-`]);
+  });
+
+  test("tampoco baja a una calidad menor en el último intento", async () => {
+    const enlaces = { Mp4upload: enlace("http://127.0.0.1:1/"), VOE: enlace(await serveVideo()) };
+    const { descargas, tested } = setUp({ api: karin(), enlaces, retryMs: [] });
+    tested.online = false;
+    descargas.sessionChecked(downloading);
+    await vi.waitFor(() =>
+      expect(descargas.getState().current?.stage).toMatchObject({ cause: { name: "no-internet" } }),
+    );
+    expect(await files()).toEqual([]);
+    descargas.stop();
   });
 });
 

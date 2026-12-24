@@ -1,7 +1,9 @@
-import type { EpisodioDescarga, Resolution } from "../../shared/descargas.ts";
+import type { EpisodioRef, Resolution } from "../../shared/descargas.ts";
 import type { Servidor } from "../jkanime/reader.ts";
 import type { Measure } from "./calidad.ts";
+import type { Medidas } from "./ffmpeg.ts";
 import { pixels } from "./lista-hls.ts";
+import { TransientEnlaceError } from "./transporte.ts";
 
 /**
  * El orden global de los Servidores de video, por el nombre que les da jkanime. Los que no están van
@@ -25,14 +27,25 @@ export class PlayerLostError extends Error {
   override name = "PlayerLostError";
 }
 
-export type EpisodioPage = Pick<EpisodioDescarga, "slug" | "number">;
+/** jkanime pide la Verificación anti-bots para enseñar sus reproductores. */
+export class VerificationNeededError extends Error {
+  override name = "VerificationNeededError";
+  /** La página que la pide. */
+  readonly url: string;
+
+  constructor(url: string) {
+    super("jkanime pide la verificación en sus reproductores");
+    this.url = url;
+  }
+}
 
 /**
  * Saca los Enlaces directos de unos Servidores de video de un Episodio, a la vez: una promesa por cada
- * uno, en su orden, con `null` si no lo da. Nunca pide una verificación.
+ * uno, en su orden, con `null` si no lo da. Falla con `TransientEnlaceError` si es solo por ahora, y con
+ * `VerificationNeededError` si jkanime la pide.
  */
 export type ResolveEnlaces = (
-  episodio: EpisodioPage,
+  episodio: EpisodioRef,
   servidores: Servidor[],
   signal: AbortSignal,
 ) => Promise<EnlaceDirecto | null>[];
@@ -52,20 +65,46 @@ interface EnlaceSearchOptions {
   signal: AbortSignal;
   /** Va por ese Servidor, desde el 1, de todos los que hay. */
   onTry(position: number, total: number): void;
-  /** El Servidor de una Descarga a medias: se prueba antes que nada, sin compararlo con los demás. */
+  /**
+   * El Servidor de una Descarga a medias, o el mejor de un intento anterior: se prueba antes que nada,
+   * sin compararlo con los demás.
+   */
   resumeWith?: Servidor | null | undefined;
+  /**
+   * Unos Servidores fallaron, quizá solo por ahora, y cualquiera podía ser el mejor. Si no se puede
+   * seguir sin ellos, la búsqueda falla con ese error. `isResuming`: es el de `resumeWith`.
+   */
+  canSettle(errors: TransientEnlaceError[], isResuming: boolean): Promise<boolean>;
 }
 
-export type EnlaceSearch = ReturnType<typeof searchEnlaces>;
+/** Lo que dura, como mucho, el anuncio de un reproductor. */
+const maxAdSeconds = 60;
+/** Un anuncio en lugar del Episodio. Si jkanime dice cuánto pesa, eso lo descarta mejor. */
+const isAd = ({ sizeBytes }: Servidor, medidas: Medidas | null) =>
+  sizeBytes === null && (medidas?.durationSeconds ?? Number.POSITIVE_INFINITY) <= maxAdSeconds;
 
 /** Busca el Enlace directo de un Episodio entre sus Servidores de video. */
 export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptions) {
-  const { resolve, measure, canUse, signal, onTry, resumeWith } = options;
+  const { resolve, measure, canUse, signal, onTry, resumeWith, canSettle } = options;
   const total = servidores.length;
   let tried = 0;
+  /** El último que falló quizá solo por ahora: sin ningún otro, es la explicación. */
+  let lastFailure: TransientEnlaceError | null = null;
 
   /** Los enlaces de esos Servidores, del de más resolución al de menos. */
-  async function compare(group: Servidor[]): Promise<FoundEnlace[]> {
+  async function compare({ servidores: group, isLastResort }: Group): Promise<FoundEnlace[]> {
+    const unresolved: TransientEnlaceError[] = [];
+    const unmeasured: TransientEnlaceError[] = [];
+    /** Lo que dé, o `null` si falla quizá solo por ahora, y lo anota. */
+    const orNull = async <T>(promise: Promise<T> | undefined, failures: TransientEnlaceError[]) => {
+      try {
+        return (await promise) ?? null;
+      } catch (error) {
+        if (!(error instanceof TransientEnlaceError) || signal.aborted) throw error;
+        failures.push(error);
+        return null;
+      }
+    };
     const stop = new AbortController();
     const stopped = AbortSignal.any([signal, stop.signal]);
     onTry(tried + 1, total);
@@ -73,14 +112,22 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
       const links = resolve(group, stopped);
       const found = await Promise.all(
         group.map(async (servidor, index) => {
-          const enlace = (await links[index]) ?? null;
+          const enlace = await orNull(links[index], unresolved);
           const isUsable = enlace !== null && canUse(enlace);
-          const resolution = isUsable ? await measure(enlace, stopped) : null;
+          const medidas = isUsable ? await orNull(measure(enlace, stopped), unmeasured) : null;
           tried++;
           if (tried < total) onTry(tried + 1, total);
-          return isUsable ? { servidor, enlace, resolution } : null;
+          if (!isUsable || isAd(servidor, medidas)) return null;
+          return { servidor, enlace, resolution: medidas?.resolution ?? null };
         }),
       );
+      // Con uno solo no hay nada que comparar.
+      const isSingle = found.filter(Boolean).length === 1;
+      const failures = [...unresolved, ...(isSingle ? [] : unmeasured)];
+      lastFailure = failures.find(({ isHostMissing }) => !isHostMissing) ?? lastFailure;
+      const [failure] = failures;
+      const isResuming = resumeWith ? group.includes(resumeWith) : false;
+      if (failure && !isLastResort && !(await canSettle(failures, isResuming))) throw failure;
       // Sin medidas valen 0. A igual resolución, `toSorted` conserva el orden global.
       return found
         .filter((one) => one !== null)
@@ -95,12 +142,14 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
   let ranked: FoundEnlace[] = [];
   return {
     /**
-     * El mejor enlace de los Servidores que quedan, o `null` si ninguno da uno que se pueda usar.
+     * El mejor enlace de los Servidores que quedan, o `null` si ninguno da uno que se pueda usar. Falla
+     * si alguno podría darlo después.
      * Volver a pedirlo descarta el anterior, que no sirvió.
      */
     async best(): Promise<FoundEnlace | null> {
       while (ranked.length === 0) {
         const group = groups.shift();
+        if (!group && lastFailure) throw lastFailure;
         if (!group) return null;
         ranked = await compare(group);
       }
@@ -109,8 +158,15 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
   };
 }
 
-/** Los Servidores en el orden global, agrupados: los de un grupo se comparan entre sí. */
-function groupServidores(servidores: Servidor[], resumeWith: Servidor | null | undefined) {
+/** Unos Servidores que se comparan entre sí. */
+interface Group {
+  servidores: Servidor[];
+  /** Casi nunca dan un enlace: que uno falle no es motivo para esperarlo. */
+  isLastResort: boolean;
+}
+
+/** Los Servidores en el orden global, agrupados. */
+function groupServidores(servidores: Servidor[], resumeWith: Servidor | null | undefined): Group[] {
   const rank = ({ name }: Servidor) => {
     const index = servidorOrder.indexOf(name);
     return index === -1 ? servidorOrder.length : index;
@@ -118,9 +174,10 @@ function groupServidores(servidores: Servidor[], resumeWith: Servidor | null | u
   const sorted = servidores.toSorted((a, b) => rank(a) - rank(b));
   const others = sorted.filter((servidor) => servidor !== resumeWith);
   const isCompared = ({ name, tab }: Servidor) => tab !== null || servidorOrder.includes(name);
+  const lastResort = others.filter((servidor) => !isCompared(servidor));
   return [
-    resumeWith ? [resumeWith] : [],
-    others.filter(isCompared),
-    ...others.filter((servidor) => !isCompared(servidor)).map((servidor) => [servidor]),
-  ].filter((group) => group.length > 0);
+    { servidores: resumeWith ? [resumeWith] : [], isLastResort: false },
+    { servidores: others.filter(isCompared), isLastResort: false },
+    ...lastResort.map((servidor) => ({ servidores: [servidor], isLastResort: true })),
+  ].filter((group) => group.servidores.length > 0);
 }

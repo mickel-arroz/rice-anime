@@ -35,6 +35,8 @@ export const descargaReason = z.enum([
   "network",
   "jkanime-unresponsive",
   "jkanime-changed",
+  /** jkanime siguió pidiendo la Verificación anti-bots en sus reproductores, y los demás no sirvieron. */
+  "jkanime-verification",
   /** El archivo no pesa lo que anunció el Servidor de video. */
   "incomplete",
   "not-writable",

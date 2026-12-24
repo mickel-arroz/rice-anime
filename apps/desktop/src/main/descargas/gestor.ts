@@ -2,11 +2,14 @@ import type {
   DescargaEnCurso,
   DescargaStage,
   EpisodioDescarga,
+  EpisodioRef,
   Fallo,
   FalloReason,
   WaitCause,
 } from "../../shared/descargas.ts";
-import type { DescargaOutcome, Descargar, EpisodioEnCola, Waiting } from "./descargar.ts";
+import { isSameEpisodio } from "../../shared/descargas.ts";
+import type { DescargaOutcome, Descargar, Waiting } from "./descargar.ts";
+import type { EpisodioEnCola } from "./intento.ts";
 
 /** Cada cuánto se cuenta el avance: cada aviso viaja entero hasta la ventana. */
 const progressMs = 500;
@@ -30,6 +33,9 @@ export type DescargaFinal = Extract<
   { status: "completed" | "failed" | "cancelled" }
 >;
 
+/** Lo que tiene parada a la cola y solo arregla el Usuario. */
+export type NoticedCause = Exclude<WaitCause, { name: "no-internet" }>;
+
 interface GestorOptions {
   descargar: Descargar;
   esperas?: Esperas | undefined;
@@ -40,8 +46,11 @@ interface GestorOptions {
     final: DescargaFinal,
     more: { startedAt: Date; attempts: number },
   ): void;
-  /** La cola quedó parada. Se avisa una vez por cada causa, hasta que termine alguna Descarga. */
-  onWaiting(cause: WaitCause): void;
+  /**
+   * La cola quedó parada, y le toca al Usuario arreglarlo. Se avisa una vez por cada causa, hasta que
+   * termine alguna Descarga.
+   */
+  onWaiting(cause: NoticedCause): void;
 }
 
 interface Current {
@@ -50,9 +59,6 @@ interface Current {
   /** La canceló el Usuario. Si no, se detuvo porque ya no toca. */
   isCancelled: boolean;
 }
-
-const isSame = (a: Pick<EpisodioDescarga, "slug" | "number">, b: typeof a) =>
-  a.slug === b.slug && a.number === b.number;
 
 /** La cola de Descargas de un Usuario: hace una a la vez, en orden, y dice cómo va. */
 export function createGestor(options: GestorOptions) {
@@ -74,7 +80,8 @@ export function createGestor(options: GestorOptions) {
     let cause: WaitCause | null = waiting.cause;
     while (cause && !signal.aborted) {
       report({ name: "waiting", cause, saved });
-      if (!warned.has(cause.name)) {
+      // Internet vuelve solo, y puede ir y venir.
+      if (cause.name !== "no-internet" && !warned.has(cause.name)) {
         warned.add(cause.name);
         onWaiting(cause);
       }
@@ -87,9 +94,11 @@ export function createGestor(options: GestorOptions) {
 
   /** Todos los intentos de una Descarga. Esperar a que se arregle la cola no gasta ninguno. */
   async function tryAll(episodio: EpisodioEnCola, signal: AbortSignal, report: ReportStage) {
+    const intentar = descargar(episodio);
     for (let attempts = 1; ; ) {
       report({ name: "resolving", servidor: null });
-      const outcome = await descargar(episodio, { signal, onStage: report });
+      const isLast = attempts > retryMs.length;
+      const outcome = await intentar({ signal, onStage: report, isLast });
       if (signal.aborted) return { outcome, attempts };
       if (outcome.status === "waiting") {
         await untilFixed(outcome, signal, report);
@@ -131,9 +140,14 @@ export function createGestor(options: GestorOptions) {
     reporter.stop();
     const final = finalOf(outcome, doing);
     if (final) {
-      queue = queue.filter((one) => !isSame(one, episodio));
+      queue = queue.filter((one) => !isSameEpisodio(one, episodio));
       warned.clear();
-      onFinished(episodio, final, { startedAt, attempts });
+      try {
+        onFinished(episodio, final, { startedAt, attempts });
+      } catch (error) {
+        // Las demás no tienen la culpa.
+        console.error("No se pudo contar cómo terminó una Descarga:", error);
+      }
     } else if (!signal.aborted) {
       isPaused = true;
     }
@@ -167,14 +181,15 @@ export function createGestor(options: GestorOptions) {
     setQueue(next: EpisodioEnCola[]) {
       queue = next;
       const doing = current;
-      if (doing && !next.some((one) => isSame(one, doing.state))) doing.controller.abort();
+      if (doing && !next.some((one) => isSameEpisodio(one, doing.state))) doing.controller.abort();
       resume();
     },
     resume,
 
     /** Cancela la que está en curso, si es esa. */
-    cancel(episodio: Pick<EpisodioDescarga, "slug" | "number">) {
-      if (!current || current.controller.signal.aborted || !isSame(current.state, episodio)) return;
+    cancel(episodio: EpisodioRef) {
+      if (!current || current.controller.signal.aborted || !isSameEpisodio(current.state, episodio))
+        return;
       current.isCancelled = true;
       current.controller.abort();
     },

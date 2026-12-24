@@ -15,14 +15,14 @@ import {
   type FalloReason,
   noDescargas,
   type Terminadas,
-  type WaitCause,
 } from "../../shared/descargas.ts";
 import { json, readJson } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
 import { createCola, withoutEpisodios } from "./cola.ts";
 import type { Comprobar } from "./comprobacion.ts";
-import type { Descargar, EpisodioEnCola } from "./descargar.ts";
-import { createGestor, type DescargaFinal, type Esperas } from "./gestor.ts";
+import type { Descargar } from "./descargar.ts";
+import { createGestor, type DescargaFinal, type Esperas, type NoticedCause } from "./gestor.ts";
+import type { EpisodioEnCola } from "./intento.ts";
 import type { AnimeNames } from "./nombres.ts";
 import { createRegistro } from "./registro.ts";
 
@@ -39,7 +39,7 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   /** Falló en todos sus intentos. */
   notifyFailed(episodio: EpisodioDescarga, reason: FalloReason): void;
   /** La cola quedó parada. */
-  notifyWaiting(cause: WaitCause): void;
+  notifyWaiting(cause: NoticedCause): void;
   onChange(state: DescargasState): void;
 }
 

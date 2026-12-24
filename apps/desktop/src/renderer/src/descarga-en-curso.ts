@@ -1,9 +1,16 @@
-import { falloTitle, noFolderTitle, noSpaceTitle } from "../../shared/avisos-descargas.ts";
-import type {
-  DescargaEnCurso,
-  DescargaStage,
-  SavedVideo,
-  WaitCause,
+import {
+  externalDiskHint,
+  falloTitle,
+  folderProblemText,
+  noFolderTitle,
+  noSpaceTitle,
+} from "../../shared/avisos-descargas.ts";
+import {
+  type DescargaEnCurso,
+  type DescargaStage,
+  enlaceTimeoutMs,
+  type SavedVideo,
+  type WaitCause,
 } from "../../shared/descargas.ts";
 import { durationText } from "./dates.ts";
 import { sizeText } from "./sizes.ts";
@@ -93,7 +100,7 @@ function resolvingInfo({ servidor }: Stage<"resolving">, needsVerification: bool
     ...common,
     stage: searching,
     text: which
-      ? `${which}. Cada uno puede tardar hasta 25 segundos.`
+      ? `${which}. Cada uno puede tardar hasta ${enlaceTimeoutMs / 1000} segundos.`
       : "Leyendo la página del Episodio en jkanime.",
     short: which ? `Buscando el enlace, ${which}` : "Buscando el enlace",
     announcement: searching,
@@ -158,6 +165,18 @@ function retryingInfo(
 /** Lo que tiene parada a la cola. */
 function waitingInfo(cause: WaitCause): Omit<EnCursoInfo, "percent"> {
   const problem = { tone: "problem", isColaStopped: true } as const;
+  if (cause.name === "no-internet") {
+    const warning = "No hay conexión a internet";
+    return {
+      ...problem,
+      warning,
+      stage: "La cola sigue sola cuando vuelva",
+      text: "No tienes que hacer nada.",
+      short: warning,
+      announcement: warning,
+      action: "recheck",
+    };
+  }
   if (cause.name === "no-space") {
     const warning = noSpaceTitle(cause.path);
     const { missingBytes } = cause;
@@ -176,19 +195,15 @@ function waitingInfo(cause: WaitCause): Omit<EnCursoInfo, "percent"> {
   }
   const { path, problem: folderProblem } = cause;
   const warning = noFolderTitle(folderProblem);
-  const isMissing = folderProblem === "missing";
   return {
     ...problem,
     warning,
-    stage:
-      path === null
-        ? "No has elegido ninguna"
-        : `${path} ${isMissing ? "no está" : "no deja escribir"}`,
+    stage: folderProblemText(path, folderProblem),
     text:
       path === null
         ? "Elige una y la cola sigue sola."
-        : isMissing
-          ? "Si es un disco externo, conéctalo y la cola sigue sola."
+        : folderProblem === "missing"
+          ? `${externalDiskHint} y la cola sigue sola.`
           : "Revisa sus permisos, o elige otra, y la cola sigue sola.",
     short: warning,
     announcement: warning,

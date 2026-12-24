@@ -14,7 +14,7 @@ function startDescarga() {
   let onStage: (stage: DescargaStage) => void = () => {};
   const onChange = vi.fn();
   const gestor = createGestor({
-    descargar: (_episodio, options) => {
+    descargar: () => (options) => {
       onStage = options.onStage;
       return new Promise(() => {});
     },
@@ -59,4 +59,34 @@ test("el avance se sigue contando aunque se atrase el reloj de la computadora", 
   receive(2000);
 
   expect(gestor.getCurrent()?.stage).toMatchObject({ receivedBytes: 2000, bytesPerSecond: 2000 });
+});
+
+test("si no se puede contar cómo terminó una, las demás siguen bajando", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const started: number[] = [];
+  const gestor = createGestor({
+    descargar:
+      ({ number }) =>
+      async () => {
+        started.push(number);
+        return {
+          status: "completed",
+          path: "01.mp4",
+          sizeBytes: 1,
+          videoServer: null,
+          resolution: null,
+        };
+      },
+    onChange: () => {},
+    onFinished: () => {
+      throw new Error("El sistema no deja notificar");
+    },
+    onWaiting: () => {},
+  });
+  const karin = { slug: "karin", title: "Karin", startEpisodio: 1, isAgain: false };
+  gestor.setQueue([
+    { ...karin, number: 1 },
+    { ...karin, number: 2 },
+  ]);
+  await vi.waitFor(() => expect(started).toEqual([1, 2]));
 });

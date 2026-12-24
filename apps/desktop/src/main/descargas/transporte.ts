@@ -36,9 +36,49 @@ export class UnusableEnlaceError extends Error {
   override name = "UnusableEnlaceError";
 }
 
-/** La conexión se cortó con el video a medias. */
-export class ConnectionLostError extends Error {
-  override name = "ConnectionLostError";
+/**
+ * El Servidor de video falló, pero puede ser solo por ahora: la red, un corte a la mitad, un Servidor
+ * ocupado o uno que tardó demasiado. No dice nada del enlace.
+ */
+export class TransientEnlaceError extends Error {
+  override name = "TransientEnlaceError";
+  /** Su sitio no existe. Con internet, esperar no lo arregla. */
+  readonly isHostMissing: boolean;
+
+  constructor(message: string, options: { cause?: unknown; isHostMissing?: boolean } = {}) {
+    super(message, options);
+    this.isHostMissing = options.isHostMissing ?? false;
+  }
+}
+
+/** Lo que significa una respuesta que no trae lo que se pidió. */
+export const statusError = (status: number) =>
+  isTransientStatus(status)
+    ? new TransientEnlaceError(`Respondió ${status}`)
+    : new UnusableEnlaceError(`Respondió ${status}`);
+
+export const isTransientStatus = (status: number) =>
+  status >= 500 || status === 408 || status === 429;
+
+/** Un fallo de `fetch`, que no llegó a dar una respuesta. */
+export const fetchError = (error: unknown) => {
+  const { cause } = error as { cause?: { code?: unknown } };
+  return new TransientEnlaceError("El Servidor de video no responde", {
+    cause: error,
+    isHostMissing: cause?.code === "ENOTFOUND",
+  });
+};
+
+/** Corta lo que se pide a un Servidor si pasa ese tiempo sin que llegue nada. */
+export function createStallLimit(signal: AbortSignal, stallMs: number) {
+  const stalled = new AbortController();
+  const timer = setTimeout(() => stalled.abort(new Error("Dejó de llegar el video")), stallMs);
+  return {
+    signal: AbortSignal.any([signal, stalled.signal]),
+    /** Llegó algo. */
+    refresh: () => void timer.refresh(),
+    stop: () => clearTimeout(timer),
+  };
 }
 
 interface FileTransportOptions {
@@ -83,7 +123,7 @@ export const createFileTransport =
         onProgress(sizeBytes, totalBytes);
       }
       if (totalBytes !== null && sizeBytes < totalBytes) {
-        throw new ConnectionLostError(`Llegaron ${sizeBytes} de ${totalBytes} bytes`);
+        throw new TransientEnlaceError(`Llegaron ${sizeBytes} de ${totalBytes} bytes`);
       }
       return { file, sizeBytes, extension };
     } catch (error) {
@@ -101,7 +141,7 @@ async function start(openFile: TransportOptions["openFile"], connect: Connect): 
   const connection = await connect();
   try {
     const { response } = connection;
-    if (!response.ok) throw new UnusableEnlaceError(`Respondió ${response.status}`);
+    if (!response.ok) throw statusError(response.status);
     const first = await readAtLeast(connection, signatureLength);
     const extension = videoExtension(first);
     if (!extension) throw new UnusableEnlaceError("Lo que llegó no es un video");
@@ -126,6 +166,9 @@ async function resume(left: LeftVideo, connect: Connect): Promise<Incoming | nul
   const connection = await connect({ range: `bytes=${from}-` });
   let file: PartialFile | null = null;
   try {
+    // Lo que ya bajó no se toca: después puede seguir.
+    if (isTransientStatus(connection.response.status))
+      throw statusError(connection.response.status);
     if (!isSameVideo(connection.response, left, from)) return null;
     const start = await readAtLeast(connection, overlap);
     const tail = await left.readTail(overlap);
@@ -170,31 +213,30 @@ async function openConnection(
   url: string,
   { headers, signal, stallMs }: ConnectionOptions,
 ): Promise<Connection> {
-  const stalled = new AbortController();
-  const timer = setTimeout(() => stalled.abort(new Error("Dejó de llegar el video")), stallMs);
+  const limit = createStallLimit(signal, stallMs);
   const response = await fetch(url, {
     // Comprimido, su tamaño no sería el que anuncia el Servidor.
     headers: { ...headers, "accept-encoding": "identity" },
-    signal: AbortSignal.any([signal, stalled.signal]),
+    signal: limit.signal,
   }).catch((error) => {
-    clearTimeout(timer);
+    limit.stop();
     signal.throwIfAborted();
-    throw new UnusableEnlaceError("El Servidor de video no responde", { cause: error });
+    throw fetchError(error);
   });
   const reader = response.body?.getReader();
   return {
     response,
     async read() {
-      timer.refresh();
+      limit.refresh();
       try {
         return (await reader?.read())?.value ?? null;
       } catch (error) {
         signal.throwIfAborted();
-        throw new ConnectionLostError("Se cortó la conexión", { cause: error });
+        throw new TransientEnlaceError("Se cortó la conexión", { cause: error });
       }
     },
     close() {
-      clearTimeout(timer);
+      limit.stop();
       reader?.cancel().catch(() => {});
     },
   };

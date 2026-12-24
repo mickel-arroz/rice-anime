@@ -1,7 +1,7 @@
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
-import { app, BrowserWindow, safeStorage, shell } from "electron";
+import { app, BrowserWindow, net, safeStorage, shell } from "electron";
 import { systemName } from "../shared/avisos-descargas.ts";
 import { noDescargas, noTerminadas } from "../shared/descargas.ts";
 import {
@@ -18,7 +18,7 @@ import {
 } from "../shared/ipc.ts";
 import { noSeguimientos } from "../shared/seguimientos.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
-import { createAjustes } from "./ajustes.ts";
+import { type Ajustes, createAjustes } from "./ajustes.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
 import { canReceiveAppLinks, receiveAppLinks, registerAppProtocol } from "./app-links.ts";
@@ -36,12 +36,13 @@ import { createFileTransport } from "./descargas/transporte.ts";
 import { createHlsTransport } from "./descargas/transporte-hls.ts";
 import { createYtDlp } from "./descargas/yt-dlp.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
-import { createFileGuard } from "./file-guard.ts";
+import { createFileGuard, type FileGuard } from "./file-guard.ts";
 import { pickFolder } from "./folder-picker.ts";
 import { setDevDockIcon, windowIcon } from "./icon.ts";
+import { connectivityUrls, createInternetCheck } from "./internet.ts";
 import { registerIpcHandlers } from "./ipc.ts";
 import { createAnimeReader } from "./jkanime/anime.ts";
-import { createJkanimeBrowser } from "./jkanime/browser.ts";
+import { createJkanimeBrowser, type JkanimeBrowser } from "./jkanime/browser.ts";
 import { createEpisodioReader } from "./jkanime/episodio.ts";
 import { notifyVerification } from "./jkanime/notification.ts";
 import { createAnimeSearch } from "./jkanime/search.ts";
@@ -60,6 +61,8 @@ const defaultApiUrl = import.meta.env.MAIN_VITE_API_URL ?? "http://localhost:878
 const apiUrl = (!app.isPackaged && process.env.RICE_ANIME_API_URL) || defaultApiUrl;
 /** Los tests usan un jkanime falso: nunca se conectan al sitio. */
 const jkanimeUrl = (!app.isPackaged && process.env.RICE_ANIME_JKANIME_URL) || defaultJkanimeUrl;
+/** Los tests tampoco preguntan a sitios de verdad si hay internet. */
+const onlineUrl = app.isPackaged ? undefined : process.env.RICE_ANIME_ONLINE_URL;
 /** Sesión sembrada con `pnpm db:seed`, para entrar sin Google. Una app instalada la ignora. */
 const devSessionToken = app.isPackaged ? undefined : process.env.RICE_ANIME_SESSION_TOKEN;
 /**
@@ -67,6 +70,9 @@ const devSessionToken = app.isPackaged ? undefined : process.env.RICE_ANIME_SESS
  * entregan ellos mismos los enlaces.
  */
 const skipProtocol = !app.isPackaged && process.env.RICE_ANIME_SKIP_PROTOCOL === "1";
+
+/** Un archivo de la app en esta PC. */
+const dataFile = (name: string) => join(app.getPath("userData"), name);
 
 /** Ya se soltó el candado, o se intentó: la siguiente vez, la app se cierra. */
 let isQuitting = false;
@@ -126,6 +132,54 @@ const sendToWindow =
 
 const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
 
+interface DescargadorOptions {
+  ajustes: Ajustes;
+  guard: FileGuard;
+  jkanime: JkanimeBrowser;
+  jkanimeSession: Electron.Session;
+}
+
+/** Con qué se bajan los Episodios en esta PC, sea de quien sea la sesión. */
+function createDescargador({ ajustes, guard, jkanime, jkanimeSession }: DescargadorOptions) {
+  const herramientas = findHerramientas(join(import.meta.dirname, "../../tools"));
+  if (!herramientas) {
+    console.error("Faltan ffmpeg y yt-dlp: no se bajan listas HLS ni se comparan calidades");
+  }
+  const openRoot: OpenRoot = async () => {
+    const carpeta = await ajustes.getCarpetaRaiz();
+    if (!carpeta) return { ok: false, path: null, problem: "missing" };
+    const opened = await guard.openRoot(carpeta.path);
+    return opened.ok ? opened : { ...opened, path: carpeta.path };
+  };
+  const carpetas = createCarpetas(dataFile("carpetas.json"));
+  const descargar = createDescargar({
+    openRoot,
+    carpetas,
+    parciales: createParciales(dataFile("descargas-a-medias.json")),
+    hasInternet: createInternetCheck({
+      urls: onlineUrl ? [onlineUrl] : connectivityUrls,
+      isConnected: () => onlineUrl !== undefined || net.isOnline(),
+      fetch,
+    }),
+    passVerification: jkanime.waitVerification,
+    readServidores: createEpisodioReader({ browser: jkanime, siteUrl: jkanimeUrl }),
+    resolve: createResolvedor({
+      players: createPlayers(jkanimeUrl, jkanimeSession),
+      askYtDlp:
+        herramientas &&
+        createYtDlp({ ytDlp: herramientas.ytDlp, referer: new URL("/", jkanimeUrl).href }),
+    }),
+    measure: herramientas
+      ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
+      : async () => null,
+    transports: {
+      file: createFileTransport({ fetch }),
+      ...(herramientas && { hls: createHlsTransport({ fetch, ffmpeg: herramientas.ffmpeg }) }),
+    },
+  });
+  return { descargar, comprobar: createComprobar({ openRoot, carpetas }) };
+}
+
 interface OpenedApp {
   session: Session;
   /** La del Usuario con sesión, si hay. */
@@ -135,12 +189,9 @@ interface OpenedApp {
 
 async function openApp(): Promise<OpenedApp> {
   setDevDockIcon();
-  const themeSetting = createThemeSetting(
-    join(app.getPath("userData"), "theme.json"),
-    () => mainWindow,
-  );
+  const themeSetting = createThemeSetting(dataFile("theme.json"), () => mainWindow);
   const sessionFile = createTokenStorage({
-    file: join(app.getPath("userData"), "session.bin"),
+    file: dataFile("session.bin"),
     cipher: safeStorage,
     platform: process.platform,
   });
@@ -150,7 +201,7 @@ async function openApp(): Promise<OpenedApp> {
     openBrowser: (url) => shell.openExternal(url),
     canReceiveLinks: skipProtocol || canReceiveAppLinks(app.isPackaged, process.platform),
     dispositivo: {
-      id: createDispositivoId(join(app.getPath("userData"), "dispositivo.json")),
+      id: createDispositivoId(dataFile("dispositivo.json")),
       name: computerName(hostname()),
       os: osName(process.platform, process.getSystemVersion()),
     },
@@ -184,10 +235,10 @@ async function openApp(): Promise<OpenedApp> {
     platform: process.platform,
     home: homedir(),
     env: process.env,
-    createdFile: join(app.getPath("userData"), "archivos-creados.json"),
+    createdFile: dataFile("archivos-creados.json"),
   });
   const ajustes = createAjustes({
-    file: join(app.getPath("userData"), "carpeta-raiz.json"),
+    file: dataFile("carpeta-raiz.json"),
     guard,
     pickFolder: (current) => pickFolder(mainWindow, current),
     saveDownloads: session.setDownloads,
@@ -196,36 +247,7 @@ async function openApp(): Promise<OpenedApp> {
       if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
     },
   });
-  const herramientas = findHerramientas(join(import.meta.dirname, "../../tools"));
-  if (!herramientas) {
-    console.error("Faltan ffmpeg y yt-dlp: no se bajan listas HLS ni se comparan calidades");
-  }
-  const openRoot: OpenRoot = async () => {
-    const carpeta = await ajustes.getCarpetaRaiz();
-    if (!carpeta) return { ok: false, path: null, problem: "missing" };
-    const opened = await guard.openRoot(carpeta.path);
-    return opened.ok ? opened : { ...opened, path: carpeta.path };
-  };
-  const carpetas = createCarpetas(join(app.getPath("userData"), "carpetas.json"));
-  const descargar = createDescargar({
-    openRoot,
-    carpetas,
-    parciales: createParciales(join(app.getPath("userData"), "descargas-a-medias.json")),
-    readServidores: createEpisodioReader({ browser: jkanime, siteUrl: jkanimeUrl }),
-    resolve: createResolvedor({
-      players: createPlayers(jkanimeUrl, jkanimeSession),
-      askYtDlp:
-        herramientas &&
-        createYtDlp({ ytDlp: herramientas.ytDlp, referer: new URL("/", jkanimeUrl).href }),
-    }),
-    measure: herramientas
-      ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
-      : async () => null,
-    transports: {
-      file: createFileTransport({ fetch }),
-      ...(herramientas && { hls: createHlsTransport({ fetch, ffmpeg: herramientas.ffmpeg }) }),
-    },
-  });
+  const { descargar, comprobar } = createDescargador({ ajustes, guard, jkanime, jkanimeSession });
   /** Se pulsó una notificación, y la ventana todavía no abrió Descargas. */
   let isDescargasRequested = false;
   const openDescargas = () => {
@@ -237,7 +259,7 @@ async function openApp(): Promise<OpenedApp> {
   const descargasNotifier = createDescargasNotifier(system, openDescargas);
   /** Un archivo de la app con datos de un solo Usuario. */
   const fileOf = (name: string, usuario: string) =>
-    join(app.getPath("userData"), `${name}-${encodeURIComponent(usuario)}.json`);
+    dataFile(`${name}-${encodeURIComponent(usuario)}.json`);
   const delUsuario = createPerUsuario({
     request: session.request,
     create: (request, usuario) =>
@@ -251,7 +273,7 @@ async function openApp(): Promise<OpenedApp> {
         },
         descargas: {
           descargar,
-          comprobar: createComprobar({ openRoot, carpetas }),
+          comprobar,
           registroFile: fileOf("descargas", usuario),
           colaFile: fileOf("cola", usuario),
           ...descargasNotifier,

@@ -2,6 +2,8 @@ import { expect, test } from "vitest";
 import { readServidores } from "../jkanime/reader.ts";
 import { fixture } from "../jkanime/testing.ts";
 import { type EnlaceDirecto, searchEnlaces } from "./enlaces.ts";
+import type { Medidas } from "./ffmpeg.ts";
+import { TransientEnlaceError } from "./transporte.ts";
 
 const enlaceOf = (name: string, kind: EnlaceDirecto["kind"] = "file"): EnlaceDirecto => ({
   url: `https://${name}.example/v`,
@@ -29,8 +31,10 @@ function setUp(page: string, heights: Heights = {}, resumeWith?: string) {
     },
     measure: async ({ url }) => {
       const height = Object.entries(heights).find(([name]) => enlaceOf(name).url === url)?.[1];
-      return height ? { width: (height * 16) / 9, height } : null;
+      const resolution = height ? { width: (height * 16) / 9, height } : null;
+      return { resolution, durationSeconds: null };
     },
+    canSettle: async () => true,
     canUse: ({ kind }) => kind === "file",
     signal: new AbortController().signal,
     onTry: (position, total) => positions.push(`${position} de ${total}`),
@@ -135,10 +139,95 @@ test("si se pierde la ventana de uno, detiene a los demás", async () => {
       );
     },
     measure: async () => null,
+    canSettle: async () => true,
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: () => {},
   });
   await expect(search.best()).rejects.toThrow("Se cerró");
   expect(signals[0]?.aborted).toBe(true);
+});
+
+/** Busca entre unos Servidores del test, que dan enlace y miden lo que se diga. */
+function searchIn(
+  names: string[],
+  {
+    failing = {},
+    measured = {},
+    sizeBytes = null,
+    canSettle = false,
+  }: {
+    failing?: Record<string, Error>;
+    measured?: Record<string, Partial<Medidas> | Error>;
+    sizeBytes?: number | null;
+    canSettle?: boolean;
+  },
+) {
+  const asked: string[][] = [];
+  const search = searchEnlaces(
+    names.map((name) => ({ name, playerUrl: `https://${name}.example/`, sizeBytes, tab: null })),
+    {
+      resolve: (group) =>
+        group.map(async ({ name }) => {
+          if (failing[name]) throw failing[name];
+          return enlaceOf(name);
+        }),
+      measure: async ({ url }) => {
+        const found = Object.entries(measured).find(([name]) => enlaceOf(name).url === url)?.[1];
+        if (found instanceof Error) throw found;
+        return { resolution: null, durationSeconds: null, ...found };
+      },
+      canUse: () => true,
+      signal: new AbortController().signal,
+      onTry: () => {},
+      canSettle: async (errors) => {
+        asked.push(errors.map(({ message }) => message));
+        return canSettle;
+      },
+    },
+  );
+  return { search, asked };
+}
+const full = { resolution: { width: 1920, height: 1080 } };
+const later = new TransientEnlaceError("Ahora no");
+
+test("no se conforma sin saber qué daba uno que falló quizá solo por ahora", async () => {
+  const names = ["Mp4upload", "VOE", "Streamwish"];
+  const unresolved = searchIn(names, { failing: { VOE: later }, measured: { Mp4upload: full } });
+  await expect(unresolved.search.best()).rejects.toBe(later);
+  const unmeasured = searchIn(names, { measured: { Mp4upload: full, VOE: later } });
+  await expect(unmeasured.search.best()).rejects.toBe(later);
+  expect(unmeasured.asked).toEqual([["Ahora no"]]);
+
+  const settled = searchIn(names, {
+    measured: { VOE: full, Mp4upload: later },
+    canSettle: true,
+  });
+  expect(await settled.search.best()).toMatchObject({ servidor: { name: "VOE" } });
+});
+
+test("si solo queda uno, no hace falta medirlo", async () => {
+  const { search, asked } = searchIn(["Mp4upload"], { measured: { Mp4upload: later } });
+  expect(await search.best()).toMatchObject({ resolution: null });
+  expect(asked).toEqual([]);
+});
+
+test("los que casi nunca dan un enlace no se esperan, pero explican por qué no hubo ninguno", async () => {
+  const failing = { Mega: later };
+  const some = searchIn(["Mega", "Mixdrop"], { failing });
+  expect(await some.search.best()).toMatchObject({ servidor: { name: "Mixdrop" } });
+  const none = searchIn(["Mega"], { failing });
+  await expect(none.search.best()).rejects.toBe(later);
+});
+
+test("lo que dura como un anuncio no es el Episodio, si jkanime no dice cuánto pesa", async () => {
+  const measured = { Mp4upload: { ...full, durationSeconds: 30 }, VOE: { durationSeconds: 1400 } };
+  const names = ["Mp4upload", "VOE"];
+  expect(await searchIn(names, { measured }).search.best()).toMatchObject({
+    servidor: { name: "VOE" },
+  });
+  // Si lo dice, se compara con lo que pesa.
+  expect(await searchIn(names, { measured, sizeBytes: 1000 }).search.best()).toMatchObject({
+    servidor: { name: "Mp4upload" },
+  });
 });

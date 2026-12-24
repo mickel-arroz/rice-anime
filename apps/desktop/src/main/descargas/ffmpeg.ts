@@ -2,6 +2,12 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { Resolution } from "../../shared/descargas.ts";
 
+/** Lo que se sabe de un video sin bajarlo. */
+export interface Medidas {
+  resolution: Resolution | null;
+  durationSeconds: number | null;
+}
+
 /** Solo hablan con el relevo, que ya comprobó qué es cada cosa: aquí sobran las extensiones. */
 const network = ["-protocol_whitelist", "http,tcp,crypto"];
 const hlsInput = ["-f", "hls", "-extension_picky", "0", "-allowed_segment_extensions", "ALL"];
@@ -74,23 +80,27 @@ export async function joinHls(ffmpeg: string, { inputs, fd, signal, onProgress }
   };
 }
 
-/** Las medidas del video, o `null` si no se le entiende ninguno. */
-export async function probeResolution(
+/** Lo que mide el video. Falla si no se le entiende ninguno. */
+export async function probeVideo(
   ffprobe: string,
   { url, isHls, signal }: { url: string; isHls: boolean; signal: AbortSignal },
-): Promise<Resolution | null> {
+): Promise<Medidas> {
   const args = [
-    ...["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height"],
-    ...["-of", "csv=p=0", ...network, ...(isHls ? hlsInput : []), "-i", url],
+    ...["-v", "error", "-select_streams", "v:0"],
+    ...["-show_entries", "stream=width,height:format=duration"],
+    ...["-of", "default=noprint_wrappers=1", ...network, ...(isHls ? hlsInput : []), "-i", url],
   ];
   const { stdout } = await promisify(execFile)(ffprobe, args, {
     signal,
     timeout: probeTimeoutMs,
     windowsHide: true,
   });
-  // Una lista HLS puede repetir la pista, una vez por programa.
-  const [, width, height] = /^(\d+),(\d+)/.exec(stdout) ?? [];
-  return Number(width) > 0 && Number(height) > 0
-    ? { width: Number(width), height: Number(height) }
-    : null;
+  // Una lista HLS puede repetir la pista, una vez por programa: vale la primera.
+  const read = (name: string) =>
+    Number(new RegExp(`^${name}=([\\d.]+)`, "m").exec(stdout)?.[1]) || null;
+  const [width, height] = [read("width"), read("height")];
+  return {
+    resolution: width && height ? { width, height } : null,
+    durationSeconds: read("duration"),
+  };
 }
