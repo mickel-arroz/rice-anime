@@ -49,6 +49,7 @@ const windowsApp = (loginItems: LoginItems, options: Options = {}) =>
     argv: ["rice-anime.exe"],
     env: {},
     home,
+    file: join(home, "inicio.json"),
     loginItems,
     ...options,
   });
@@ -101,6 +102,44 @@ test("en Windows nota que se desactivó en el Administrador de tareas, y puede v
   expect(await autostart.setEnabled(true)).toBe("saved");
 
   expect(await autostart.isEnabled()).toBe(true);
+});
+
+test("en Windows, si cambió la carpeta de la app, al abrirla se corrige", async () => {
+  const { entries, loginItems } = windowsItems();
+  await windowsApp(loginItems).setEnabled(true);
+  const moved = windowsApp(loginItems, { execPath: "D:\\rice-anime\\rice-anime.exe" });
+  // Todavía arranca la de antes, y se dice.
+  expect(await moved.isEnabled()).toBe(true);
+
+  await moved.repair();
+
+  expect(await moved.isEnabled()).toBe(true);
+  expect([...entries]).toEqual([
+    ["rice-anime", { path: "D:\\rice-anime\\rice-anime.exe", args: ["--hidden"], enabled: true }],
+  ]);
+  // Y otra vez, aunque el interruptor no se haya vuelto a tocar.
+  await windowsApp(loginItems, { execPath: "E:\\rice-anime.exe" }).repair();
+  expect(entries.get("rice-anime")?.path).toBe("E:\\rice-anime.exe");
+});
+
+test("en Windows, abrir otra copia no enciende lo que está apagado, ni toca la instalada desde desarrollo", async () => {
+  const { entries, loginItems } = windowsItems();
+  const other = { execPath: "D:\\rice-anime.exe" };
+  await windowsApp(loginItems, other).repair();
+  expect(entries.size).toBe(0);
+
+  await windowsApp(loginItems).setEnabled(true);
+  const before = structuredClone(entries);
+  const development = windowsApp(loginItems, { isPackaged: false, execPath: "C:\\electron.exe" });
+  await development.repair();
+  expect(await development.isEnabled()).toBe(false);
+  expect(entries).toEqual(before);
+
+  // Lo que se desactivó en el Administrador de tareas sigue desactivado.
+  for (const item of entries.values()) item.enabled = false;
+  await windowsApp(loginItems, other).repair();
+  expect(await windowsApp(loginItems, other).isEnabled()).toBe(false);
+  expect([...entries.values()]).toMatchObject([{ enabled: false }]);
 });
 
 test("si Windows no hace el cambio, lo dice", async () => {
@@ -268,7 +307,7 @@ test("una AppImage se arranca por su archivo, y no por donde está montada", asy
   expect(await execLine()).toBe('Exec="/home/ana/rice-anime.AppImage" "--hidden"');
 });
 
-test("en Linux nota que el escritorio lo desactivó, o que el archivo abre otra copia", async () => {
+test("en Linux nota que el escritorio lo desactivó", async () => {
   const autostart = linuxApp();
   await autostart.setEnabled(true);
   const content = await readFile(desktopFile(), "utf8");
@@ -279,10 +318,43 @@ test("en Linux nota que el escritorio lo desactivó, o que el archivo abre otra 
   expect(await autostart.isEnabled()).toBe(true);
   await writeFile(desktopFile(), `${content}X-GNOME-Autostart-enabled = false\n`);
   expect(await autostart.isEnabled()).toBe(false);
-  expect(await linuxApp({ execPath: "/otra/rice-anime" }).isEnabled()).toBe(false);
 
   expect(await autostart.setEnabled(true)).toBe("saved");
   expect(await autostart.isEnabled()).toBe(true);
+});
+
+test("en Linux, si cambió la ruta de la app, sigue encendido y al abrirla se corrige", async () => {
+  const appImage = (version: string) =>
+    linuxApp({
+      execPath: "/tmp/.mount_rice01/rice-anime",
+      env: { APPIMAGE: `/home/ana/rice-${version}.AppImage`, APPDIR: "/tmp/.mount_rice01" },
+    });
+  await appImage("1").setEnabled(true);
+  const updated = appImage("2");
+  expect(await updated.isEnabled()).toBe(true);
+
+  await updated.repair();
+
+  expect(await execLine()).toBe('Exec="/home/ana/rice-2.AppImage" "--hidden"');
+  expect(await updated.isEnabled()).toBe(true);
+  expect(await updated.setEnabled(false)).toBe("saved");
+});
+
+test("en Linux, abrir la app no enciende lo apagado, ni toca la instalada desde desarrollo", async () => {
+  await linuxApp().repair();
+  await expect(readdir(join(home, ".config"))).rejects.toThrow();
+
+  await linuxApp().setEnabled(true);
+  const content = await readFile(desktopFile(), "utf8");
+  const development = linuxApp({ isPackaged: false, execPath: "/repo/electron" });
+  await development.repair();
+  expect(await development.isEnabled()).toBe(false);
+  expect(await readFile(desktopFile(), "utf8")).toBe(content);
+
+  // El escritorio lo desactivó: se queda como está.
+  await writeFile(desktopFile(), `${content}Hidden=true\n`);
+  await linuxApp({ execPath: "/otra/rice-anime" }).repair();
+  expect(await readFile(desktopFile(), "utf8")).toBe(`${content}Hidden=true\n`);
 });
 
 test("si en Linux no se puede escribir, lo dice", async () => {

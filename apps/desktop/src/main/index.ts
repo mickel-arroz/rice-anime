@@ -292,8 +292,10 @@ async function openApp(): Promise<OpenedApp> {
     argv: process.argv,
     env: process.env,
     home: homedir(),
+    file: dataFile("inicio.json"),
     loginItems: app,
   });
+  await autostart.repair();
   if (devSessionToken) await session.start(devSessionToken);
 
   const handlers: DesktopRequests = {
