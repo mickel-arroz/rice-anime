@@ -13,7 +13,7 @@ import { createDescargar } from "./descargar.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { createParciales } from "./parciales.ts";
 import { bmp, herramientas, inspect, sampleHls, sampleMp4, withPrograms } from "./testing.ts";
-import { createFileTransport } from "./transporte.ts";
+import { createFileTransport, TransientEnlaceError } from "./transporte.ts";
 import { createHlsTransport } from "./transporte-hls.ts";
 
 const { ffmpeg = "", ffprobe = "" } = herramientas ?? {};
@@ -91,19 +91,23 @@ async function download(enlaces: EnlaceDirecto[], { stallMs = 1000 } = {}) {
       value: enlaces.map(({ url }, index) => ({
         name: `Servidor ${index + 1}`,
         playerUrl: url,
-        sizeBytes: null,
+        // Los videos de prueba duran lo que un anuncio.
+        sizeBytes: 1000,
         tab: null,
       })),
     }),
     resolve: (_episodio, servidores) =>
       servidores.map(async ({ playerUrl }) => enlaces.find(({ url }) => url === playerUrl) ?? null),
     measure: createMeasure({ fetch, ffprobe, stallMs, retryMs: 10 }),
+    hasInternet: async () => true,
+    passVerification: async () => {},
     transports: {
       file: createFileTransport({ fetch, stallMs }),
       hls: createHlsTransport({ fetch, ffmpeg, stallMs, retryMs: 10 }),
     },
   });
-  const outcome = descargar(episodio, {
+  const outcome = descargar(episodio)({
+    isLast: true,
     signal: controller.signal,
     onStage: (stage) => stages.push(stage),
   });
@@ -255,6 +259,61 @@ grande.m3u8
     },
   );
 
+  test.each([
+    ["un segmento", "/v-2.ts"],
+    ["la lista", "/v.m3u8"],
+  ])("si %s no deja de llegar, lo corta en vez de llenar la memoria", async (_case, endless) => {
+    files = sampleHls(dir, "v");
+    const chunk = Buffer.alloc(4 * 1024 ** 2, 0x47);
+    let sent = 0;
+    intercept = ({ url }, response) => {
+      if (url !== endless) return false;
+      const send = () => {
+        if (response.destroyed) return;
+        sent += chunk.length;
+        response.write(chunk, () => setImmediate(send));
+      };
+      send();
+      return true;
+    };
+    const { outcome } = await download([enlace("/v.m3u8")]);
+    const ended = await Promise.race([outcome, new Promise((done) => setTimeout(done, 3000))]);
+    server.closeAllConnections();
+    expect(ended).toMatchObject({ status: "failed", fallo: { reason: "no-link" } });
+    // Sin insistir: volver a pedirlo daría lo mismo.
+    expect(requests.filter(({ url }) => url === endless).length).toBeLessThanOrEqual(2);
+    expect(sent).toBeLessThan(400 * 1024 ** 2);
+  });
+
+  test("de un archivo enorme solo lee el trozo que dice la lista", async () => {
+    const plain = sampleHls(dir, "v");
+    const segments = Object.keys(plain).filter(isSegment);
+    const parts = segments.map((path) => plain[path] ?? Buffer.of());
+    let at = 0;
+    const ranges = parts.map(({ length }) => {
+      at += length;
+      return `${length}@${at - length}`;
+    });
+    let index = 0;
+    files["/v.m3u8"] = Buffer.from(
+      String(plain["/v.m3u8"]).replace(
+        /^v-\d+\.ts$/gm,
+        () => `#EXT-X-BYTERANGE:${ranges[index++]}\ntodo.ts`,
+      ),
+    );
+    // No hace caso al rango, y detrás del video trae mucho más.
+    intercept = ({ url }, response) => {
+      if (url !== "/todo.ts") return false;
+      response.write(Buffer.concat(parts));
+      const more = setInterval(() => response.write(Buffer.alloc(1024 ** 2)), 1);
+      response.on("close", () => clearInterval(more));
+      return true;
+    };
+    const { outcome } = await download([enlace("/v.m3u8")]);
+    expect(await outcome).toMatchObject({ status: "completed" });
+    expect(inspect(saved())).toMatchObject({ frames: 96 });
+  });
+
   test("no se mezcla con el MP4 de otro Servidor que quedó a medias, aunque pesara más", async () => {
     files = sampleHls(dir, "v");
     const mp4 = Buffer.alloc(3 * 1024 ** 2, 7);
@@ -349,19 +408,33 @@ describe("las medidas de un video", withPrograms, () => {
     files = { ...sampleHls(dir, "v"), "/v.mp4": sampleMp4(dir, "640x360") };
     const headers = { referer: "https://uno.example/" };
     expect(await measure(enlace("/v.mp4", { kind: "file", headers }))).toEqual({
-      width: 640,
-      height: 360,
+      resolution: { width: 640, height: 360 },
+      durationSeconds: 1,
     });
-    expect(await measure(enlace("/v.m3u8", { headers }))).toEqual({ width: 320, height: 180 });
+    expect(await measure(enlace("/v.m3u8", { headers }))).toEqual({
+      resolution: { width: 320, height: 180 },
+      durationSeconds: expect.closeTo(4, 0),
+    });
     expect(requests.every((one) => one.headers.referer === headers.referer)).toBe(true);
   });
 
-  test("no se saben si el Servidor no entrega un video, o no contesta", async () => {
+  test("no se saben si lo que entrega el Servidor no es un video", async () => {
     files = { "/v.mp4": Buffer.from("<html></html>") };
     expect(await measure(enlace("/v.mp4", { kind: "file" }))).toBeNull();
     expect(await measure(enlace("/v.m3u8"))).toBeNull();
-    intercept = () => true;
-    expect(await measure(enlace("/v.mp4", { kind: "file" }), 200)).toBeNull();
-    expect(await measure(enlace("/v.m3u8"), 200)).toBeNull();
+  });
+
+  test.each<[string, (...args: Parameters<RequestListener>) => unknown]>([
+    ["no contesta", () => {}],
+    ["está ocupado", (_request, response) => response.writeHead(503).end()],
+    ["corta", ({ socket }) => socket.destroy()],
+  ])("si el Servidor %s, dice que es por ahora", async (_case, answer) => {
+    intercept = (...args) => {
+      answer(...args);
+      return true;
+    };
+    for (const kind of ["file", "hls"] as const) {
+      await expect(measure(enlace("/v", { kind }), 1000)).rejects.toThrow(TransientEnlaceError);
+    }
   });
 });

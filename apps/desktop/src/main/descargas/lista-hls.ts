@@ -37,10 +37,23 @@ function attributesOf(line: string) {
   return new Map([...matches].map(([, name, quoted, plain]) => [name, quoted ?? plain ?? ""]));
 }
 
-/** Una dirección de la lista. Solo de la red: la lista es de un sitio ajeno. */
+/** ¿Es de esta computadora o de su red? Los nombres que apuntan ahí no se detectan. */
+const isLocalHost = (host: string) =>
+  /^(localhost|.+\.localhost|0\.0\.0\.0|127\..+|10\..+|192\.168\..+|169\.254\..+)$/.test(host) ||
+  /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+  /^\[(::1?|::ffff:.+|f[cd].+|fe[89ab].+)\]$/.test(host);
+
+/**
+ * Una dirección de la lista. Solo de la red, y nunca de la de casa: la lista es de un sitio ajeno, y
+ * quien pide es la app.
+ */
 function resolveUrl(uri: string | undefined, baseUrl: string) {
   const url = uri ? URL.parse(uri, baseUrl) : null;
-  if (!url || !/^https?:$/.test(url.protocol)) {
+  const isAllowed =
+    url &&
+    /^https?:$/.test(url.protocol) &&
+    (!isLocalHost(url.hostname) || isLocalHost(new URL(baseUrl).hostname));
+  if (!isAllowed) {
     throw new UnusableEnlaceError("La lista HLS trae una dirección que no sirve");
   }
   return url.href;
@@ -83,9 +96,11 @@ export function readMaster(text: string, baseUrl: string): Variant[] | null {
     .map(({ bandwidth: _, ...variant }) => variant);
 }
 
-/** Lo que se copia tal cual al reescribir la lista. */
-const copiedTag =
-  /^#EXT-X-(VERSION|TARGETDURATION|MEDIA-SEQUENCE|DISCONTINUITY|DISCONTINUITY-SEQUENCE)(:|$)/;
+/** Lo que se copia al reescribir la lista, si no trae más que su número. */
+const copiedTag = /^#EXT-X-(VERSION|TARGETDURATION|MEDIA-SEQUENCE|DISCONTINUITY-SEQUENCE):/;
+const numberTag = /^#EXT-X-[A-Z-]+:\d{1,15}(\.\d{1,6})?$/;
+/** Un número de 128 bits. Cualquier otra cosa podría colar atributos en la etiqueta. */
+const validIv = /^0x[0-9a-f]{1,32}$/i;
 
 export function readMedia(text: string, baseUrl: string): MediaList {
   const lines = linesOf(text);
@@ -108,6 +123,9 @@ export function readMedia(text: string, baseUrl: string): MediaList {
     if (!length) return null;
     const result = { start: start ? Number(start) : rangeEnd, length: Number(length) };
     rangeEnd = result.start + result.length;
+    if (!Number.isSafeInteger(rangeEnd)) {
+      throw new UnusableEnlaceError("La lista HLS trae un rango que no sirve");
+    }
     return result;
   };
 
@@ -130,6 +148,9 @@ export function readMedia(text: string, baseUrl: string): MediaList {
       if (method === "NONE") output.push(() => "#EXT-X-KEY:METHOD=NONE");
       else if (isEncrypted) {
         const iv = attributes.get("IV");
+        if (iv !== undefined && !validIv.test(iv)) {
+          throw new UnusableEnlaceError("La lista HLS trae un IV que no sirve");
+        }
         const url = resolveUrl(attributes.get("URI"), baseUrl);
         add(
           { url, range: null, kind: "other" },
@@ -140,7 +161,12 @@ export function readMedia(text: string, baseUrl: string): MediaList {
       const kind = isEncrypted ? "encrypted" : "segment";
       add({ url: resolveUrl(line, baseUrl), range: takeRange(byteRange), kind }, (to) => to);
       byteRange = undefined;
-    } else if (line === "#EXTM3U" || copiedTag.test(line)) output.push(() => line);
+    } else if (copiedTag.test(line)) {
+      if (!numberTag.test(line)) {
+        throw new UnusableEnlaceError("La lista HLS trae una etiqueta que no sirve");
+      }
+      output.push(() => line);
+    } else if (line === "#EXTM3U" || line === "#EXT-X-DISCONTINUITY") output.push(() => line);
   }
   if (!parts.some(({ kind }) => kind !== "other")) {
     throw new UnusableEnlaceError("La lista HLS no trae ningún segmento");

@@ -2,7 +2,7 @@ import { DiskError, type PartialFile } from "../file-guard.ts";
 import { FfmpegError, joinHls } from "./ffmpeg.ts";
 import { createHlsClient, type HlsOptions, serveList } from "./hls.ts";
 import { openRelevo } from "./relevo.ts";
-import { ConnectionLostError, type Transport, UnusableEnlaceError } from "./transporte.ts";
+import { type Transport, UnusableEnlaceError } from "./transporte.ts";
 
 /** Lo que puede durar de menos el archivo respecto a lo que anuncia su lista, que redondea. */
 const durationTolerance = { ratio: 0.01, seconds: 2 };
@@ -50,10 +50,6 @@ export const createHlsTransport =
       if (cause instanceof FfmpegError) {
         if (cause.isDiskFull) throw new DiskError("no-space", "el MP4", cause);
         throw new UnusableEnlaceError(cause.message, { cause });
-      }
-      // Todavía no se bajaba nada: no es que se cortara.
-      if (!file && cause instanceof ConnectionLostError) {
-        throw new UnusableEnlaceError("El Servidor de video no responde", { cause });
       }
       throw cause;
     } finally {

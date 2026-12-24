@@ -3,7 +3,13 @@ import type { Resolution } from "../../shared/descargas.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { type MediaList, type Part, readMaster, readMedia } from "./lista-hls.ts";
 import type { Relevo } from "./relevo.ts";
-import { ConnectionLostError, UnusableEnlaceError } from "./transporte.ts";
+import {
+  createStallLimit,
+  fetchError,
+  statusError,
+  TransientEnlaceError,
+  UnusableEnlaceError,
+} from "./transporte.ts";
 
 export interface HlsOptions {
   fetch: typeof fetch;
@@ -15,6 +21,9 @@ export interface HlsOptions {
 
 /** Las veces que se vuelve a pedir un segmento. */
 const maxRetries = 3;
+/** Lo que se guarda en memoria de una respuesta: un segmento de 10 s no llega a 20 MB. */
+const maxPartBytes = 64 * 1024 ** 2;
+const maxListBytes = 8 * 1024 ** 2;
 
 /** Una lista HLS, ya con la mejor calidad elegida. */
 export interface HlsVideo {
@@ -33,9 +42,9 @@ export function createHlsClient(
   const { cookie: _, ...withoutCookie } = enlace.headers;
   const { origin } = new URL(enlace.url);
 
-  async function requestOnce({ url, range }: Pick<Part, "url" | "range">) {
-    const stalled = new AbortController();
-    const timer = setTimeout(() => stalled.abort(new Error("Dejó de llegar el video")), stallMs);
+  async function requestOnce({ url, range }: Pick<Part, "url" | "range">, maxBytes: number) {
+    if (range && range.length > maxBytes) throw new UnusableEnlaceError("Un trozo es enorme");
+    const limit = createStallLimit(signal, stallMs);
     try {
       const response = await fetch(url, {
         headers: {
@@ -44,40 +53,48 @@ export function createHlsClient(
           "accept-encoding": "identity",
           ...(range && { range: `bytes=${range.start}-${range.start + range.length - 1}` }),
         },
-        signal: AbortSignal.any([signal, stalled.signal]),
+        signal: limit.signal,
+      }).catch((error) => {
+        throw fetchError(error);
       });
       if (!response.ok) {
         await response.body?.cancel();
-        throw new StatusError(response.status);
+        throw statusError(response.status);
       }
-      const chunks: Uint8Array[] = [];
-      for await (const chunk of response.body ?? []) {
-        timer.refresh();
-        chunks.push(chunk);
-      }
-      const bytes = Buffer.concat(chunks);
       // Un Servidor puede no hacer caso al rango y enviarlo todo.
-      const isWhole = range !== null && response.status === 200;
-      const wanted = isWhole ? bytes.subarray(range.start, range.start + range.length) : bytes;
-      if (range && wanted.length !== range.length) throw new Error("Llegó un trozo incompleto");
-      return { bytes: wanted, url: response.url || url };
+      let skipped = range !== null && response.status === 200 ? range.start : 0;
+      let missing = range?.length ?? Number.POSITIVE_INFINITY;
+      let received = 0;
+      const chunks: Uint8Array[] = [];
+      // Al salir antes de tiempo, deja de llegar.
+      for await (const chunk of response.body ?? []) {
+        limit.refresh();
+        const wanted = chunk.subarray(skipped, skipped + missing);
+        skipped = Math.max(0, skipped - chunk.length);
+        missing -= wanted.length;
+        received += wanted.length;
+        if (received > maxBytes) throw new UnusableEnlaceError("Un trozo es enorme");
+        chunks.push(wanted);
+        if (missing === 0) break;
+      }
+      if (range && missing > 0) throw new TransientEnlaceError("Llegó un trozo incompleto");
+      return { bytes: Buffer.concat(chunks), url: response.url || url };
     } finally {
-      clearTimeout(timer);
+      limit.stop();
     }
   }
 
   /** Lo pide, y si falla insiste. Lo que el Servidor no tiene no va a aparecer. */
-  async function request(part: Pick<Part, "url" | "range">) {
+  async function request(part: Pick<Part, "url" | "range">, maxBytes: number) {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await requestOnce(part);
+        return await requestOnce(part, maxBytes);
       } catch (error) {
         signal.throwIfAborted();
-        const status = error instanceof StatusError ? error.status : null;
-        const isFinal = status !== null && status < 500 && status !== 408 && status !== 429;
-        if (isFinal || attempt === maxRetries) {
-          if (status !== null) throw new UnusableEnlaceError(`Respondió ${status}`);
-          throw new ConnectionLostError("Se cortó la conexión", { cause: error });
+        if (error instanceof UnusableEnlaceError) throw error;
+        if (attempt === maxRetries) {
+          if (error instanceof TransientEnlaceError) throw error;
+          throw new TransientEnlaceError("Se cortó la conexión", { cause: error });
         }
         await sleep(retryMs * 2 ** attempt, undefined, { signal });
       }
@@ -85,7 +102,7 @@ export function createHlsClient(
   }
 
   async function readList(url: string) {
-    const { bytes, url: finalUrl } = await request({ url, range: null });
+    const { bytes, url: finalUrl } = await request({ url, range: null }, maxListBytes);
     return { text: bytes.toString("utf8"), url: finalUrl };
   }
 
@@ -105,20 +122,12 @@ export function createHlsClient(
 
     /** Una parte de una lista, ya comprobada. */
     async readPart(part: Part) {
-      const { bytes } = await request(part);
+      const { bytes } = await request(part, maxPartBytes);
       return part.kind === "segment" ? undisguise(bytes) : bytes;
     },
   };
 }
 export type HlsClient = ReturnType<typeof createHlsClient>;
-
-class StatusError extends Error {
-  readonly status: number;
-  constructor(status: number) {
-    super(`Respondió ${status}`);
-    this.status = status;
-  }
-}
 
 export interface ServedList {
   url: string;

@@ -103,6 +103,18 @@ test.each([
   ["no tiene segmentos", "#EXTM3U\n#EXT-X-ENDLIST"],
   ["nombra un archivo de esta PC", "#EXTM3U\n#EXTINF:1,\nfile:///C:/secreto.ts"],
   [
+    "su clave esconde otra dirección en el IV",
+    '#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="k",IV="0x01,URI=http://otro.example/k"\n#EXTINF:1,\n1.ts',
+  ],
+  [
+    "una etiqueta trae algo que no es su número",
+    '#EXTM3U\n#EXT-X-TARGETDURATION:6,URI="http://otro.example/"\n#EXTINF:1,\n1.ts',
+  ],
+  ["es de internet y nombra esta PC", "#EXTM3U\n#EXTINF:1,\nhttp://127.0.0.1:8080/1.ts"],
+  ["es de internet y nombra la red de casa", "#EXTM3U\n#EXTINF:1,\nhttp://192.168.1.1/1.ts"],
+  ["es de internet y nombra esta PC en IPv6", "#EXTM3U\n#EXTINF:1,\nhttp://[::1]/1.ts"],
+  ["trae un rango imposible", "#EXTM3U\n#EXT-X-BYTERANGE:99999999999999999999@0\n#EXTINF:1,\n1.ts"],
+  [
     "tiene una protección que no se puede quitar",
     '#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI="k"\n#EXTINF:1,\n1.ts',
   ],
