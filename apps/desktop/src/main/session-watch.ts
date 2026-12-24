@@ -5,7 +5,7 @@ const minute = 60_000;
 /**
  * Cada cuánto se comprueba la sesión. El plan gratuito de Workers da 100.000 peticiones al día para
  * todos los Dispositivos. Cada comprobación es además una Sincronización, y son cuatro: la sesión, los
- * Seguimientos, los Dispositivos y, si este descarga, lo que le toca. A este ritmo, uno que nunca se
+ * Seguimientos, los Dispositivos y lo que le toca a este, que puede ser algo pedido a mano. A este ritmo, uno que nunca se
  * apaga gasta unas 400, y unas pocas más por la Revisión y por cada Descarga.
  */
 const connectedMs = 15 * minute;

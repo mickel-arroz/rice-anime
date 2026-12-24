@@ -96,12 +96,16 @@ _Avoid_: lista de pendientes, backlog
 Lo que un **Usuario** pide a mano para un **Episodio** en un **Dispositivo**: reintentar una **Descarga** que no salió bien, volver a descargar una exitosa, o descargar también ahí uno que no tiene. Lo pone en la **Cola**, aunque no sea un **Dispositivo descargador**.
 _Avoid_: petición, orden
 
+**Los que faltan**:
+Los **Episodios** no especiales de un **Seguimiento**, desde su **Episodio de inicio**, que un **Dispositivo** no tiene: allí no hay una **Descarga exitosa** ni están en su **Cola**. Cuenta también los que fallaron, los cancelados y los detectados antes de que descargara. El **Usuario** los pide todos a la vez, con una **Solicitud** para cada uno.
+_Avoid_: faltantes, pendientes; no son lo mismo que los **Episodios atrasados**
+
 **Revisión**:
 Una pasada en la que un **Dispositivo** consulta en jkanime cada **Anime** con algún **Seguimiento** para actualizar el **Catálogo**; hay una sola cada 4 horas para todo el sistema.
 _Avoid_: cron, escaneo, chequeo, scraping
 
 **Sincronización**:
-La consulta de un **Dispositivo** a la API para saber qué **Descargas** le tocan; ocurre al abrir la app, al volver a su ventana, cada 15 minutos, con el botón de actualizar, y cuando cambia un **Seguimiento** o el **Catálogo** gana **Episodios**. No consulta jkanime.
+La consulta de un **Dispositivo** a la API para saber qué **Descargas** le tocan y cuáles son los **Dispositivos** de su **Usuario**; ocurre al abrir la app, al volver a su ventana, cada 15 minutos, con el botón de actualizar, y cuando cambia un **Seguimiento** o el **Catálogo** gana **Episodios**. No consulta jkanime.
 _Avoid_: actualizar, refrescar (fuera de la interfaz). En el código, el verbo es `sync`.
 
 **Verificación anti-bots**:
