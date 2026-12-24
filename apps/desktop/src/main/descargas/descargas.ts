@@ -29,12 +29,13 @@ export function createDescargas(options: DescargasOptions) {
   const gestor = createGestor({
     descargar,
     onChange: () => emit(),
-    onCompleted: (episodio, { path, sizeBytes, videoServer }, startedAt) => {
+    onCompleted: (episodio, { path, sizeBytes, videoServer, resolution }, startedAt) => {
       const { slug, number, title, startEpisodio } = episodio;
       registro.add({
         title,
         startEpisodio,
         path,
+        resolution,
         finishedAt: new Date().toISOString(),
         report: {
           slug,

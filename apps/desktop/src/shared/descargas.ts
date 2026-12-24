@@ -1,5 +1,11 @@
 import type { AnimeEnCola } from "@rice-anime/shared";
 
+/** Las medidas de un video, en píxeles. */
+export interface Resolution {
+  width: number;
+  height: number;
+}
+
 /** En qué va la Descarga en curso. */
 export type DescargaStage =
   /**

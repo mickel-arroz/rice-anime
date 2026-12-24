@@ -172,6 +172,11 @@ export interface Servidor {
   playerUrl: string;
   /** Lo que pesa el Episodio, más o menos, si jkanime lo dice. */
   sizeBytes: number | null;
+  /**
+   * El `data-id` de su botón, si el reproductor es de jkanime: solo funciona dentro de la página del
+   * Episodio. `null` en los de otros sitios.
+   */
+  tab: string | null;
 }
 
 /**
@@ -194,25 +199,26 @@ export function readServidores({ status, html }: Page): Servidor[] {
   );
   // Los propios de jkanime: cada uno es un iframe, y su nombre está en el botón que lo abre.
   const own = [...script.matchAll(/\bvideo\[(\d+)\]\s*=\s*'(<iframe[^\n]*)';/g)];
-  const found = own.map(([, id, iframe = ""]) => ({
-    name: tabs.get(id) || "jkanime",
+  const found = own.map(([, id = null, iframe = ""]) => ({
+    name: tabs.get(id ?? "") || "jkanime",
+    tab: id,
     url: parseUrl(load(iframe)("iframe").attr("src")),
   }));
-  for (const [, id] of own) tabs.delete(id);
+  for (const [, id] of own) tabs.delete(id ?? "");
   const withPlayer = new Set(tabs.values());
   const external = readExternal(script);
   for (const { server, remote } of external) {
     if (!withPlayer.has(server)) continue;
     const url = URL.parse(Buffer.from(remote, "base64").toString("utf8").trim());
-    found.push({ name: server, url });
+    found.push({ name: server, tab: null, url });
   }
 
   const byUrl = new Map<string, Servidor>();
   // Es el mismo archivo en todos, y solo lo dicen los externos.
   const sizeBytes = readSize(external.find(({ size }) => size)?.size);
-  for (const { name, url } of found) {
+  for (const { name, tab, url } of found) {
     if (!url || !/^https?:$/.test(url.protocol) || byUrl.has(url.href)) continue;
-    byUrl.set(url.href, { name, playerUrl: url.href, sizeBytes });
+    byUrl.set(url.href, { name, playerUrl: url.href, sizeBytes, tab });
   }
   if (found.length > 0 && byUrl.size === 0) {
     throw new PageChangedError("Los Servidores de video no traen la URL de su reproductor");

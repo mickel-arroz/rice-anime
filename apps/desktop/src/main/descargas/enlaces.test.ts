@@ -3,53 +3,142 @@ import { readServidores } from "../jkanime/reader.ts";
 import { fixture } from "../jkanime/testing.ts";
 import { type EnlaceDirecto, searchEnlaces } from "./enlaces.ts";
 
-const file: EnlaceDirecto = { url: "https://video.example/v.mp4", kind: "file", headers: {} };
-const hls: EnlaceDirecto = { url: "https://video.example/v.m3u8", kind: "hls", headers: {} };
+const enlaceOf = (name: string, kind: EnlaceDirecto["kind"] = "file"): EnlaceDirecto => ({
+  url: `https://${name}.example/v`,
+  kind,
+  headers: {},
+});
+
+/** La altura del video de cada Servidor que da enlace. `null`, si no se puede medir. */
+type Heights = Record<string, number | null>;
 
 /** Busca en los Servidores de un Episodio real. Solo dan enlace los que se diga. */
-function setUp(page: string, enlaces: Record<string, EnlaceDirecto> = {}) {
-  const tried: string[] = [];
+function setUp(page: string, heights: Heights = {}, resumeWith?: string) {
+  /** Los nombres que se resolvieron a la vez, cada vez. */
+  const groups: string[] = [];
   const positions: string[] = [];
+  const signals: AbortSignal[] = [];
   const servidores = readServidores({ status: 200, html: fixture(page) });
   const search = searchEnlaces(servidores, {
-    resolve: async ({ name }) => {
-      tried.push(name);
-      return enlaces[name] ?? null;
+    resolve: (group, signal) => {
+      groups.push(group.map(({ name }) => name).join(", "));
+      signals.push(signal);
+      return group.map(async ({ name }) => {
+        return name in heights ? enlaceOf(name, name === "Tengu" ? "hls" : "file") : null;
+      });
+    },
+    measure: async ({ url }) => {
+      const height = Object.entries(heights).find(([name]) => enlaceOf(name).url === url)?.[1];
+      return height ? { width: (height * 16) / 9, height } : null;
     },
     canUse: ({ kind }) => kind === "file",
     signal: new AbortController().signal,
     onTry: (position, total) => positions.push(`${position} de ${total}`),
+    ...(resumeWith && { resumeWith }),
   });
-  return { search, tried, positions };
+  /** Los Servidores que va dando, hasta que no queda ninguno. */
+  const all = async () => {
+    const names: string[] = [];
+    for (let one = await search.best(); one; one = await search.best()) {
+      names.push(`${one.servidor.name} ${one.resolution?.height ?? "?"}`);
+    }
+    return names;
+  };
+  return { search, all, groups, positions, signals };
 }
 
-test("prueba primero Mp4upload, VOE y Streamwish, y después el resto en el orden de la página", async () => {
+test("compara los Servidores que suelen dar enlace, y los demás uno a uno si ninguno sirve", async () => {
   const reciente = setUp("episodio-reciente.html");
   expect(await reciente.search.best()).toBeNull();
-  expect(reciente.tried.join(", ")).toBe(
-    "Mp4upload, VOE, Streamwish, Desu, Magi, Mega, Filemoon, Mixdrop, Streamtape, Doodstream, SaveFiles",
-  );
+  expect(reciente.groups).toEqual([
+    "Mp4upload, VOE, Streamwish, Desu, Magi",
+    "Mega",
+    "Filemoon",
+    "Mixdrop",
+    "Streamtape",
+    "Doodstream",
+    "SaveFiles",
+  ]);
   expect(reciente.positions.at(0)).toBe("1 de 11");
   expect(reciente.positions.at(-1)).toBe("11 de 11");
 
   // Con otros dominios y con nombres repetidos, que conservan su orden.
   const antiguo = setUp("episodio-antiguo.html");
   await antiguo.search.best();
-  expect(antiguo.tried.slice(0, 9).join(", ")).toBe(
+  expect(antiguo.groups[0]).toBe(
     "Mp4upload, VOE, Streamwish, Tengu, Desu, Magi, Desu, Magi, Desuka",
   );
 });
 
-test("se queda con el primero que da un enlace que se sepa descargar, y otro pedido sigue desde ahí", async () => {
-  const { search, tried } = setUp("episodio-reciente.html", {
-    VOE: hls,
-    Streamwish: file,
-    Mega: file,
+test("gana el de más resolución, sin probar los demás", async () => {
+  const { search, groups, signals } = setUp("episodio-reciente.html", {
+    Mp4upload: 720,
+    VOE: 480,
+    Magi: 1080,
+    Mega: 2160,
   });
+  expect(await search.best()).toEqual({
+    servidor: expect.objectContaining({ name: "Magi" }),
+    enlace: enlaceOf("Magi"),
+    resolution: { width: 1920, height: 1080 },
+  });
+  expect(groups).toHaveLength(1);
+  expect(signals[0]?.aborted).toBe(true);
+});
 
-  expect(await search.best()).toMatchObject({ servidor: { name: "Streamwish" }, enlace: file });
-  expect(tried).toEqual(["Mp4upload", "VOE", "Streamwish"]);
-  expect(await search.best()).toMatchObject({ servidor: { name: "Mega" } });
-  expect(await search.best()).toBeNull();
-  expect(tried).toHaveLength(11);
+test("a igual resolución gana el orden global, y si uno no sirve sigue el siguiente mejor", async () => {
+  const { all } = setUp("episodio-reciente.html", {
+    Mega: 1080,
+    Desu: 1080,
+    Streamwish: 720,
+    VOE: 1080,
+    Mp4upload: 720,
+  });
+  expect(await all()).toEqual([
+    "VOE 1080",
+    "Desu 1080",
+    "Mp4upload 720",
+    "Streamwish 720",
+    "Mega 1080",
+  ]);
+});
+
+test("el que no se puede medir va detrás de los medidos, y se usa si es el único", async () => {
+  const some = setUp("episodio-reciente.html", { Mp4upload: null, Magi: 360 });
+  expect(await some.all()).toEqual(["Magi 360", "Mp4upload ?"]);
+  const only = setUp("episodio-reciente.html", { Streamwish: null });
+  expect(await only.all()).toEqual(["Streamwish ?"]);
+});
+
+test("no cuenta con los que no se saben descargar", async () => {
+  const { all } = setUp("episodio-antiguo.html", { Tengu: 1080, VOE: 480 });
+  expect(await all()).toEqual(["VOE 480"]);
+});
+
+test("una Descarga a medias vuelve a su Servidor sin comparar, y si ya no sirve compara los demás", async () => {
+  const heights = { Mp4upload: 1080, Streamwish: 720, VOE: 480 };
+  const { search, groups } = setUp("episodio-reciente.html", heights, "Streamwish");
+  expect(await search.best()).toMatchObject({ servidor: { name: "Streamwish" } });
+  expect(groups).toEqual(["Streamwish"]);
+  expect(await search.best()).toMatchObject({ servidor: { name: "Mp4upload" } });
+  expect(groups[1]).toBe("Mp4upload, VOE, Desu, Magi");
+});
+
+test("si se pierde la ventana de uno, detiene a los demás", async () => {
+  const signals: AbortSignal[] = [];
+  const servidores = readServidores({ status: 200, html: fixture("episodio-reciente.html") });
+  const search = searchEnlaces(servidores, {
+    resolve: (group, signal) => {
+      signals.push(signal);
+      return group.map((_, index) =>
+        index === 1 ? Promise.reject(new Error("Se cerró")) : new Promise(() => {}),
+      );
+    },
+    measure: async () => null,
+    canUse: () => true,
+    signal: new AbortController().signal,
+    onTry: () => {},
+  });
+  await expect(search.best()).rejects.toThrow("Se cerró");
+  expect(signals[0]?.aborted).toBe(true);
 });

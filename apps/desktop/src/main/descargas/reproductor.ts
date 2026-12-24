@@ -61,15 +61,19 @@ interface SentRequest {
   headers: Record<string, string>;
 }
 
+export const forwardedHeaders = (headers: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(headers)
+      .map(([name, value]) => [name.toLowerCase(), value] as const)
+      .filter(([name]) => forwarded.includes(name)),
+  );
+
 /** Las cabeceras para pedir el video como lo pidió el reproductor. */
 export function headersOf(
   { url, resourceType, referrer, headers }: SentRequest,
   cookies: { name: string; value: string }[],
 ): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const [name, value] of Object.entries(headers)) {
-    if (forwarded.includes(name.toLowerCase())) result[name.toLowerCase()] = value;
-  }
+  const result: Record<string, string> = forwardedHeaders(headers);
   const from = URL.parse(referrer);
   if (from) {
     result.referer ??= referrer;

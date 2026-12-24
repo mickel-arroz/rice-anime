@@ -22,7 +22,7 @@ import { signedIn } from "../testing.ts";
 import { createCarpetas } from "./carpetas.ts";
 import { createDescargar } from "./descargar.ts";
 import { createDescargas } from "./descargas.ts";
-import { type EnlaceDirecto, PlayerLostError, type ResolveEnlace } from "./enlaces.ts";
+import { type EnlaceDirecto, PlayerLostError } from "./enlaces.ts";
 import { createFileTransport } from "./transporte.ts";
 
 const downloading = signedIn({ downloadsSince: "2026-12-24T20:00:00.000Z" });
@@ -120,6 +120,7 @@ function setUp({ api, enlaces = {}, usuario = "ana", stallMs = 300, ...more }: S
     name,
     playerUrl: `https://${name}.example/`,
     sizeBytes,
+    tab: null,
   }));
   const guard = createFileGuard({
     platform: process.platform,
@@ -132,7 +133,7 @@ function setUp({ api, enlaces = {}, usuario = "ana", stallMs = 300, ...more }: S
     /** Páginas de Episodio que se leyeron. */
     pages: [] as string[],
     page: async (): Promise<JkanimeReading<Servidor[]>> => ({ status: "read", value: servidores }),
-    resolve: (async ({ name }) => enlaces[name] ?? null) as ResolveEnlace,
+    resolve: async ({ name }: Servidor): Promise<EnlaceDirecto | null> => enlaces[name] ?? null,
     tried: [] as string[],
     notified: [] as string[],
     states: [] as DescargasState[],
@@ -150,10 +151,12 @@ function setUp({ api, enlaces = {}, usuario = "ana", stallMs = 300, ...more }: S
         tested.pages.push(`${slug}/${number}`);
         return tested.page();
       },
-      resolve: async (servidor, signal) => {
-        tested.tried.push(servidor.name);
-        return tested.resolve(servidor, signal);
-      },
+      resolve: (_episodio, servidores) =>
+        servidores.map((servidor) => {
+          tested.tried.push(servidor.name);
+          return tested.resolve(servidor);
+        }),
+      measure: async () => null,
       transports: { file: createFileTransport({ fetch, stallMs }) },
     }),
     notifyDownloaded: ({ title, number }) => tested.notified.push(`${title}, Episodio ${number}`),

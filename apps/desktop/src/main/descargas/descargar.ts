@@ -1,14 +1,15 @@
 import type { DescargaReason } from "@rice-anime/shared";
-import type { DescargaStage, EpisodioDescarga } from "../../shared/descargas.ts";
+import type { DescargaStage, EpisodioDescarga, Resolution } from "../../shared/descargas.ts";
 import type { JkanimeReading } from "../../shared/jkanime.ts";
 import { DiskError, type DiskFile, type Root } from "../file-guard.ts";
 import type { Servidor } from "../jkanime/reader.ts";
+import type { Measure } from "./calidad.ts";
 import type { Carpetas } from "./carpetas.ts";
 import {
   type EnlaceDirecto,
   type FoundEnlace,
   PlayerLostError,
-  type ResolveEnlace,
+  type ResolveEnlaces,
   searchEnlaces,
 } from "./enlaces.ts";
 import { episodioFileName, isEpisodioFile } from "./nombres.ts";
@@ -23,6 +24,8 @@ export type DescargaOutcome =
       sizeBytes: number;
       /** `null` si ya estaba en el disco. */
       videoServer: string | null;
+      /** Las medidas del video, si se bajó y se pudieron saber. */
+      resolution: Resolution | null;
     }
   | { status: "failed"; reason: FailureReason }
   /** No es culpa de este Episodio, y al siguiente le pasaría lo mismo: la cola tiene que esperar. */
@@ -48,7 +51,8 @@ interface DescargarDependencies {
     episodio: Pick<EpisodioDescarga, "slug" | "number">,
     signal: AbortSignal,
   ): Promise<JkanimeReading<Servidor[]>>;
-  resolve: ResolveEnlace;
+  resolve: ResolveEnlaces;
+  measure: Measure;
   /** Cómo se baja cada tipo de enlace. Los de un tipo que no está no se usan. */
   transports: Partial<Record<EnlaceDirecto["kind"], Transport>>;
 }
@@ -72,7 +76,7 @@ class WaitingError extends Error {
 }
 
 export function createDescargar(dependencies: DescargarDependencies): Descargar {
-  const { openRoot, carpetas, readServidores, resolve, transports } = dependencies;
+  const { openRoot, carpetas, readServidores, resolve, measure, transports } = dependencies;
 
   /** El video de ese Episodio, si ya está en la carpeta de su Anime. */
   async function findOnDisk(root: Root, episodio: EpisodioDescarga): Promise<DiskFile | undefined> {
@@ -143,12 +147,13 @@ export function createDescargar(dependencies: DescargarDependencies): Descargar 
     const existing = await findOnDisk(root, episodio);
     if (existing) {
       const { path, sizeBytes } = existing;
-      return { status: "completed", path, sizeBytes, videoServer: null };
+      return { status: "completed", path, sizeBytes, videoServer: null, resolution: null };
     }
 
     const servidores = await readPage(episodio, signal);
     const search = searchEnlaces(servidores, {
-      resolve,
+      resolve: (group, stopped) => resolve(episodio, group, stopped),
+      measure,
       canUse: ({ kind }) => transports[kind] !== undefined,
       signal,
       onTry: (position, total) => onStage({ name: "resolving", servidor: { position, total } }),
@@ -157,7 +162,8 @@ export function createDescargar(dependencies: DescargarDependencies): Descargar 
       signal.throwIfAborted();
       try {
         const saved = await save(root, episodio, found, options);
-        return { status: "completed", ...saved, videoServer: found.servidor.name };
+        const { servidor, resolution } = found;
+        return { status: "completed", ...saved, videoServer: servidor.name, resolution };
       } catch (error) {
         if (!(error instanceof UnusableEnlaceError)) throw error;
         // Sin el enlace, que puede llevar tokens.

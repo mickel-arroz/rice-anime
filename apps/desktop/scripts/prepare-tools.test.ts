@@ -50,7 +50,10 @@ function archive(name: string, files: Record<string, string>) {
   });
   return readFileSync(file);
 }
-const sha256 = (data?: Buffer) => createHash("sha256").update(data ?? "").digest("hex");
+const sha256 = (data?: Buffer) =>
+  createHash("sha256")
+    .update(data ?? "")
+    .digest("hex");
 const tools = () => ({
   ffmpeg: [
     {
