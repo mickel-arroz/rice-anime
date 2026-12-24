@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
@@ -24,15 +25,19 @@ const electronPath = createRequire(import.meta.url)("electron") as string;
 /** En la PC de quien corre los tests, las ventanas no salen a la vista. En CI, nadie las mira. */
 const offscreen = process.env.CI ? [] : ["-r", resolve(import.meta.dirname, "offscreen.cjs")];
 
+const preloaded = ["-r", resolve(import.meta.dirname, "uncaught.cjs"), ...offscreen];
+const uncaughtFile = (testInfo: TestInfo) => testInfo.outputPath("excepciones.txt");
+
 /** Puerto 1: reservado, nadie escucha ahí. */
 const nowhere = "http://127.0.0.1:1/";
 
-const testEnv = {
+const testEnv = (testInfo: TestInfo) => ({
   ...(process.env as Record<string, string>),
+  RICE_ANIME_UNCAUGHT_FILE: uncaughtFile(testInfo),
   RICE_ANIME_JKANIME_URL: nowhere,
   // Registrar el protocolo cambiaría el sistema de quien corre los tests.
   RICE_ANIME_SKIP_PROTOCOL: "1",
-};
+});
 
 const appArgs = (testInfo: TestInfo) => [
   appDir,
@@ -88,9 +93,9 @@ export const test = base.extend<Fixtures>({
     await use(async (apiUrl, options = {}) => {
       const { sessionToken = "", link, deliversLinks = true, jkanimeUrl = nowhere } = options;
       const app = await _electron.launch({
-        args: [...offscreen, ...appArgs(testInfo), ...(link ? [link] : [])],
+        args: [...preloaded, ...appArgs(testInfo), ...(link ? [link] : [])],
         env: {
-          ...testEnv,
+          ...testEnv(testInfo),
           RICE_ANIME_SKIP_PROTOCOL: deliversLinks ? "1" : "",
           RICE_ANIME_API_URL: apiUrl,
           RICE_ANIME_SESSION_TOKEN: sessionToken,
@@ -105,10 +110,17 @@ export const test = base.extend<Fixtures>({
       return app;
     });
     await Promise.all(opened.map((app) => app.close()));
+    const file = uncaughtFile(testInfo);
+    if (!existsSync(file)) return;
+    throw new Error(
+      `Excepciones sin capturar en el proceso principal:\n${readFileSync(file, "utf8")}`,
+    );
   },
   openAgain: async ({}, use, testInfo) => {
     await use(async (link) => {
-      const second = spawn(electronPath, [...appArgs(testInfo), link], { env: testEnv });
+      const second = spawn(electronPath, [...preloaded, ...appArgs(testInfo), link], {
+        env: testEnv(testInfo),
+      });
       await once(second, "exit");
     });
   },

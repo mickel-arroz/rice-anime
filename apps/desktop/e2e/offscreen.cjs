@@ -64,13 +64,23 @@ app.on("browser-window-created", (_event, window) => {
   window.on("closed", () => blur(window));
   // Este aviso llega con el constructor a medias: le falta leer `show`, que por defecto muestra la
   // ventana y le da el foco. Se contesta que no por las que no lo indican, y se muestran después.
+  // Dura lo que esa lectura, y asignar un `show` a cualquier objeto sigue funcionando.
   Object.defineProperty(Object.prototype, "show", {
     configurable: true,
     get() {
+      delete Object.prototype.show;
       process.nextTick(() => {
         if (!window.isDestroyed()) window.show();
       });
       return false;
+    },
+    set(value) {
+      Object.defineProperty(this, "show", {
+        value,
+        configurable: true,
+        enumerable: true,
+        writable: true,
+      });
     },
   });
   process.nextTick(() => delete Object.prototype.show);

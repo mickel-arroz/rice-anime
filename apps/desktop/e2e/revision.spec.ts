@@ -1,12 +1,15 @@
-import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { episodiosUpTo } from "../src/main/jkanime/testing.ts";
-import { card, panel, test } from "./anime-fixtures.ts";
+import { card, panel, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { setFocused, verificationPage } from "./fake-jkanime.ts";
 import { home, loginButton, openAccountMenu } from "./fixtures.ts";
 
 // Al abrir la app no hay nada que seguir: sin esto, la primera Revisión terminaría en ese momento
 // y la siguiente no tocaría hasta 4 horas después.
 test.use({ failingAtOpen: "POST /revision/lock" });
+
+/** Entre los Últimos agregados y el primer Anime, la Revisión hace una pausa de 4 segundos. */
+const afterPause = { timeout: 15_000 };
 
 const strip = (window: Page) => window.getByRole("status").first();
 const row = (window: Page) => home(window).getByRole("button", { name: /^One Piece/ });
@@ -23,17 +26,6 @@ async function follow(window: Page) {
   await expect(row(window)).toContainText("Último conocido: 12");
 }
 
-/** Adelanta el reloj de la app hasta la siguiente comprobación. Devuelve cómo dejarlo en hora. */
-async function skipToNextCheck(app: ElectronApplication) {
-  await app.evaluate(() => {
-    const now = Date.now;
-    Object.assign(globalThis, { restoreClock: () => Object.assign(Date, { now }) });
-    Date.now = () => now() + 16 * 60_000;
-  });
-  return () =>
-    app.evaluate(() => (globalThis as unknown as { restoreClock(): void }).restoreClock());
-}
-
 test("al abrir revisa los Animes seguidos, y la lista se pone al día sola", async ({
   opened: { site, api, window, reopen },
 }) => {
@@ -48,7 +40,7 @@ test("al abrir revisa los Animes seguidos, y la lista se pone al día sola", asy
   await expect(row(reopened)).toContainText("Último conocido: 12");
   resolve();
 
-  await expect(row(reopened)).toContainText("Último conocido: 13, ahora");
+  await expect(row(reopened)).toContainText("Último conocido: 13, ahora", afterPause);
   await expect(strip(reopened)).toHaveText("Próxima Revisión en 4 h");
   await expect(reopened.getByText("Última Revisión: Ahora")).toBeVisible();
 });
@@ -75,9 +67,15 @@ test("si nadie pasa la verificación la Revisión se cancela, y al pasarla se re
   await setFocused(app, false);
   await app.evaluate(({ Notification }) => {
     Notification.prototype.show = () => {};
-    // Los 10 minutos que se espera al Usuario, en un segundo.
-    const wait = globalThis.setTimeout;
-    const shorter = (run: () => void, ms?: number) => wait(run, ms === 600_000 ? 1000 : ms);
+    // Los 10 minutos que se espera al Usuario, en un segundo. Es una sola espera: al llegar, el
+    // temporizador vuelve a ser el de siempre. Mientras tanto, los demás conservan sus argumentos:
+    // el `fetch` de Node los usa.
+    const { setTimeout } = globalThis;
+    const shorter = (run: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+      if (ms !== 600_000) return setTimeout(run, ms, ...args);
+      Object.assign(globalThis, { setTimeout });
+      return setTimeout(run, 1000, ...args);
+    };
     Object.assign(globalThis, { setTimeout: shorter });
   });
   site.protected = true;
@@ -100,7 +98,7 @@ test("si nadie pasa la verificación la Revisión se cancela, y al pasarla se re
   const challenge = await verificationPage(app, jkanimeUrl);
   await challenge.getByText("Verifique que es un ser humano").click();
 
-  await expect(row(window)).toContainText("Último conocido: 13");
+  await expect(row(window)).toContainText("Último conocido: 13", afterPause);
   await expect(strip(window)).toHaveText("Próxima Revisión en 4 h");
 });
 
@@ -115,6 +113,7 @@ test("si jkanime no responde la Revisión se cancela, y lo guardado sigue a la v
 
   await expect(strip(reopened)).toHaveText(
     "jkanime no responde Lo intentaremos otra vez en unos 15 min. Lo que sigues está guardado.",
+    afterPause,
   );
   await expect(row(reopened)).toContainText("Último conocido: 12");
   await expect
