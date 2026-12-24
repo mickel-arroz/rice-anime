@@ -27,6 +27,9 @@ export async function openRelevo(): Promise<Relevo> {
       response.destroy();
     }
   });
+  // ffmpeg deja a medio leer un segmento de una pista mientras espera la otra. Si se cierra su conexión
+  // por no usarse, a los dos minutos Windows tira lo que faltaba, y ffmpeg no se queja.
+  server.keepAliveTimeout = 0;
   const listening = Promise.withResolvers<void>();
   server.once("error", listening.reject).listen(0, "127.0.0.1", listening.resolve);
   await listening.promise;
