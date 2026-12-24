@@ -66,6 +66,12 @@ button.row:hover {
   font-size: 12px;
 }
 
+/* "1100.5" necesita más sitio. */
+.cells > .special {
+  flex-basis: 54px;
+  font-size: 11px;
+}
+
 .empty {
   display: flex;
   flex-direction: column;
