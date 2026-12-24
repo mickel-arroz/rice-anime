@@ -1,6 +1,6 @@
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { Servidor } from "../jkanime/reader.ts";
-import type { EnlaceDirecto, ResolveEnlaces } from "./enlaces.ts";
+import { type EnlaceDirecto, type ResolveEnlaces, VerificationNeededError } from "./enlaces.ts";
 import { TransientEnlaceError } from "./transporte.ts";
 import type { AskYtDlp } from "./yt-dlp.ts";
 
@@ -73,7 +73,9 @@ export function createResolvedor({ players, askYtDlp }: ResolvedorOptions): Reso
             try {
               result.resolve(await watchTab(tab));
             } catch (error) {
-              if (!(error instanceof TransientEnlaceError)) throw error;
+              const isOnlyThis =
+                error instanceof TransientEnlaceError || error instanceof VerificationNeededError;
+              if (!isOnlyThis) throw error;
               result.reject(error);
             }
           }

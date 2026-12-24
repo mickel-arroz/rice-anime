@@ -43,6 +43,7 @@ function setUp({ blocked = false, ...watched }: Record<string, Partial<Watched> 
           log.tabs.push(`abre ${tab}`);
           await pause();
           log.tabs.push(`cierra ${tab}`);
+          if (tab === "8") throw new VerificationNeededError("https://jkanime.net/jkplayer/8");
           if (tab === "9") throw new TransientEnlaceError("Respondió 503");
           return tab === "1" ? null : enlace(`https://jkanime.net/${tab}`);
         });
@@ -78,6 +79,14 @@ test("abre tres ventanas como mucho, y los propios de uno en uno en una sola pá
   expect(log.most).toBe(3);
   expect(log.pages).toBe(1);
   expect(log.tabs).toEqual(["abre 0", "cierra 0", "abre 1", "cierra 1", "abre 2", "cierra 2"]);
+});
+
+test("si solo un reproductor pide la verificación, los demás dan su enlace", async () => {
+  const { resolve } = setUp();
+  const signal = new AbortController().signal;
+  const [asks, gives] = await Promise.allSettled(resolve(episodio, [own("8"), own("0")], signal));
+  expect(asks).toEqual({ status: "rejected", reason: expect.any(VerificationNeededError) });
+  expect(gives).toMatchObject({ status: "fulfilled", value: { url: "https://jkanime.net/0" } });
 });
 
 test("si jkanime pide la verificación lo dice, en vez de que sus reproductores no dan enlace", async () => {

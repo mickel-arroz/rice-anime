@@ -54,10 +54,8 @@ export interface Memoria {
   best: Pick<FoundEnlace, "servidor" | "resolution"> | null;
   /** Ya se pasó una verificación para los reproductores de jkanime. */
   hasVerified: boolean;
-  /** La volvieron a pedir: se sigue sin ellos, para no pedirla sin fin. */
-  skipsPlayers: boolean;
 }
-export const newMemoria = (): Memoria => ({ best: null, hasVerified: false, skipsPlayers: false });
+export const newMemoria = (): Memoria => ({ best: null, hasVerified: false });
 
 export interface IntentoOptions {
   signal: AbortSignal;
@@ -232,19 +230,29 @@ export function createIntento(
   async function download(root: Root, left: (LeftVideo & Parcial) | null): Promise<VideoGuardado> {
     const servidores = await readPage();
     progreso.servidores = servidores.length;
-    const usable = servidores.filter(({ tab }) => tab === null || !memoria.skipsPlayers);
     const { best } = memoria;
-    const leftFrom = left && usable.find((servidor) => isServidorOf(servidor, left));
+    const leftFrom = left && servidores.find((servidor) => isServidorOf(servidor, left));
     const isBest = ({ name, playerUrl }: Servidor) =>
       name === best?.servidor.name && playerUrl === best.servidor.playerUrl;
-    const resumeWith = leftFrom ?? usable.find(isBest);
+    const resumeWith = leftFrom ?? servidores.find(isBest);
     /** ¿Se puede seguir sin quien falló quizá solo por ahora? Lo que ya bajó no se tira por eso. */
     const canSettle = async (errors: TransientEnlaceError[], hasLeft: boolean) =>
       (errors.every(({ isHostMissing }) => isHostMissing) || (isLast && !hasLeft)) &&
       (await dependencies.hasInternet());
 
-    const search = searchEnlaces(usable, {
-      resolve: (group, stopped) => resolve(episodio, group, stopped),
+    let isAskedAgain = false;
+    /** Ya se pasó: si un reproductor la vuelve a pedir, se sigue sin él, para no pedirla sin fin. */
+    const skipIfAsks = async (enlace: Promise<EnlaceDirecto | null>) => {
+      try {
+        return await enlace;
+      } catch (error) {
+        if (!(error instanceof VerificationNeededError) || !memoria.hasVerified) throw error;
+        isAskedAgain = true;
+        return null;
+      }
+    };
+    const search = searchEnlaces(servidores, {
+      resolve: (group, stopped) => resolve(episodio, group, stopped).map(skipIfAsks),
       measure,
       canUse: ({ kind }) => transports[kind] !== undefined,
       signal,
@@ -279,7 +287,7 @@ export function createIntento(
     }
     signal.throwIfAborted();
     if (lastFailure) throw lastFailure;
-    throw new DescargaError(usable.length < servidores.length ? "jkanime-verification" : "no-link");
+    throw new DescargaError(isAskedAgain ? "jkanime-verification" : "no-link");
   }
 
   return {
@@ -303,10 +311,9 @@ export function createIntento(
         try {
           return await download(root, left);
         } catch (error) {
-          if (!(error instanceof VerificationNeededError) || memoria.skipsPlayers) throw error;
+          if (!(error instanceof VerificationNeededError)) throw error;
           onStage({ name: "resolving", servidor: null });
-          memoria.skipsPlayers = memoria.hasVerified;
-          if (!memoria.hasVerified) await dependencies.passVerification(error.url, signal);
+          await dependencies.passVerification(error.url, signal);
           memoria.hasVerified = true;
         }
       }

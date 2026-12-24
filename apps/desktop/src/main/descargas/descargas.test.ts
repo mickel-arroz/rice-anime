@@ -1272,6 +1272,22 @@ describe("la verificación de los reproductores de jkanime", () => {
     expect(await finalFile()).toEqual(video());
   });
 
+  test("si después solo la vuelve a pedir uno, los demás reproductores siguen contando", async () => {
+    const enlaces = { Desu: enlace(await serveVideo(6000)), VOE: enlace(await serveVideo()) };
+    const servidores = [{ name: "Desu", tab: "1" }, { name: "Magi", tab: "2" }, { name: "VOE" }];
+    const heights = { Desu: 1080, VOE: 480 };
+    const { sync, tested } = setUp({ api: karin(), enlaces, servidores, heights });
+    const { resolve } = tested;
+    tested.resolve = async (servidor) => {
+      if (servidor.name === "Magi") throw new VerificationNeededError(playerUrl);
+      return resolve(servidor);
+    };
+    await sync();
+
+    expect(tested.verified).toEqual([playerUrl]);
+    expect(await finalFile()).toEqual(video(6000));
+  });
+
   test("y si los demás no sirven, dice que fue por eso", async () => {
     const { sync, tested, descargas } = await openPlayers(100, { VOE: null });
     await sync();
