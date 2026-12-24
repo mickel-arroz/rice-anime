@@ -321,8 +321,8 @@ test("cada lista de Últimos agregados reemplaza a la anterior, y el Catálogo c
     listed: null,
   });
   expect(episodios).toEqual([
-    { number: 6, url: "https://jkanime.net/bleach/6/", special: false, detectedAt: at(0) },
-    { number: 7, url: "https://jkanime.net/bleach/7/", special: false, detectedAt: at(0) },
+    { number: 6, detectedAt: at(0) },
+    { number: 7, detectedAt: at(0) },
   ]);
   expect((await ana.detail("karin")).episodios).toHaveLength(1);
 });

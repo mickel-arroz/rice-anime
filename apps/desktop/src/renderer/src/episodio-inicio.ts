@@ -1,4 +1,4 @@
-import { nextEpisodio } from "@rice-anime/shared";
+import { isSpecial, nextEpisodio } from "@rice-anime/shared";
 import type { EpisodioVisto } from "../../shared/jkanime.ts";
 
 /** Lo que eligió el Usuario: el último publicado (lo sugerido), solo nuevos, o una casilla. */
@@ -24,7 +24,7 @@ export function planStart(
   isComplete: boolean,
   choice: StartChoice,
 ): StartPlan {
-  const numbers = episodios.filter(({ special }) => !special).map(({ number }) => number);
+  const numbers = episodios.map(({ number }) => number).filter((number) => !isSpecial(number));
   const last = numbers.at(-1) ?? null;
   const known = choice === "last" && last !== null ? last : nextEpisodio(last);
   const start = typeof choice === "number" ? choice : isComplete ? known : null;

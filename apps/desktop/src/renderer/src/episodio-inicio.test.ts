@@ -1,13 +1,7 @@
 import { expect, test } from "vitest";
 import { planStart, startText } from "./episodio-inicio.ts";
 
-const list = (...numbers: number[]) =>
-  numbers.map((number) => ({
-    number,
-    url: "",
-    special: !Number.isInteger(number),
-    detectedAt: null,
-  }));
+const list = (...numbers: number[]) => numbers.map((number) => ({ number, detectedAt: null }));
 const seven = list(1, 2, 3, 4, 5, 6, 6.5, 7, 7.5);
 
 test("sugiere el último Episodio no especial", () => {

@@ -45,8 +45,6 @@ function setUp({ saved }: { saved?: number[] } = {}) {
           listed: world.listed,
           episodios: list.map((episodio) => ({
             ...episodio,
-            url: `https://jkanime.net/karin/${episodio.number}/`,
-            special: !Number.isInteger(episodio.number),
             detectedAt: world.saved.get(episodio.number) ?? now,
           })),
         };
@@ -74,7 +72,7 @@ function setUp({ saved }: { saved?: number[] } = {}) {
 }
 
 const listOf = ({ anime }: AnimeDetail) =>
-  anime?.episodios.map(({ number, special, detectedAt }) => [number, special, detectedAt]);
+  anime?.episodios.map(({ number, detectedAt }) => [number, detectedAt]);
 
 test("un Anime sin guardar se lee completo, se muestra y se sube", async () => {
   const { world, detail } = setUp();
@@ -85,17 +83,16 @@ test("un Anime sin guardar se lee completo, se muestra y se sube", async () => {
   expect(world.uploads).toEqual([{ ...metadata, episodios: episodios(1, 2, 6.5) }]);
   // Se ve en cuanto se lee; las fechas llegan después, porque las pone la API.
   expect(world.details.map(({ reading }) => reading)).toEqual(["read", "read"]);
-  expect(world.details[0]?.anime?.episodios[2]?.url).toBe("https://jkanime.net/karin/6.5/");
   expect(world.details.map(listOf)).toEqual([
     [
-      [1, false, null],
-      [2, false, null],
-      [6.5, true, null],
+      [1, null],
+      [2, null],
+      [6.5, null],
     ],
     [
-      [1, false, now],
-      [2, false, now],
-      [6.5, true, now],
+      [1, now],
+      [2, now],
+      [6.5, now],
     ],
   ]);
 });
@@ -131,9 +128,9 @@ test("un Anime guardado se ve enseguida, y solo se piden y se suben los Episodio
   expect(world.uploads.map((upload) => upload.episodios)).toEqual([episodios(3)]);
   expect(world.details.at(-1)?.reading).toBe("read");
   expect(listOf(world.details.at(-1) as AnimeDetail)).toEqual([
-    [1, false, longAgo],
-    [2, false, longAgo],
-    [3, false, now],
+    [1, longAgo],
+    [2, longAgo],
+    [3, now],
   ]);
 });
 
@@ -351,7 +348,7 @@ test("de un Anime conocido por los Últimos agregados dice que su lista no está
     { reading: "pending", progress, anime: { complete: false } },
     { reading: "unresponsive", progress: null, anime: { complete: false } },
   ]);
-  expect(listOf(world.details.at(-1) as AnimeDetail)).toEqual([[12, false, longAgo]]);
+  expect(listOf(world.details.at(-1) as AnimeDetail)).toEqual([[12, longAgo]]);
 });
 
 test("al leer su lista ya está completa, y el Episodio que se conocía conserva su fecha", async () => {
@@ -366,8 +363,8 @@ test("al leer su lista ya está completa, y el Episodio que se conocía conserva
   expect(world.uploads.map((upload) => upload.episodios)).toEqual([episodios(11)]);
   expect(world.details.at(-1)).toMatchObject({ reading: "read", anime: { complete: true } });
   expect(listOf(world.details.at(-1) as AnimeDetail)).toEqual([
-    [11, false, now],
-    [12, false, longAgo],
+    [11, now],
+    [12, longAgo],
   ]);
 });
 

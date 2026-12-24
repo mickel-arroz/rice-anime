@@ -77,8 +77,6 @@ export type AnimeUpload = z.infer<typeof animeUpload>;
 
 export const episodio = z.object({
   number: z.number(),
-  url: z.string(),
-  special: z.boolean(),
   /** Cuándo se detectó por primera vez. La pone la API y nunca cambia. */
   detectedAt: z.iso.datetime(),
 });

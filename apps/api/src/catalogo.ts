@@ -119,7 +119,7 @@ async function findAnime(db: Db, slug: string): Promise<Anime | null> {
       listedCount: anime.listedCount,
       listedLast: anime.listedLast,
       episodios: sql<string>`(
-        select json_group_array(json_array(number, url, special, detected_at))
+        select json_group_array(json_array(number, detected_at))
         from ${episodio} where anime_slug = ${slug}
       )`,
     })
@@ -127,7 +127,7 @@ async function findAnime(db: Db, slug: string): Promise<Anime | null> {
     .where(eq(anime.slug, slug));
   if (!found) return null;
 
-  const rows = JSON.parse(found.episodios) as [number, string, 0 | 1, number][];
+  const rows = JSON.parse(found.episodios) as [number, number][];
   const { title, imageUrl, description } = found;
   return {
     slug,
@@ -138,10 +138,8 @@ async function findAnime(db: Db, slug: string): Promise<Anime | null> {
     updatedAt: found.updatedAt.toISOString(),
     episodios: rows
       .sort(([a], [b]) => a - b)
-      .map(([number, url, special, detectedAt]) => ({
+      .map(([number, detectedAt]) => ({
         number,
-        url,
-        special: special === 1,
         detectedAt: new Date(detectedAt).toISOString(),
       })),
   };

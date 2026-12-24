@@ -1,3 +1,4 @@
+import { isSpecial } from "@rice-anime/shared";
 import { useEffect, useRef, useState } from "react";
 import type { EpisodioVisto } from "../../../shared/jkanime.ts";
 import { momentText } from "../dates.ts";
@@ -29,10 +30,10 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   const index = Math.min(chosen ?? Number.POSITIVE_INFINITY, ranges.length - 1);
   const shown = ranges[index]?.episodios ?? [];
   const detected = lastDetection(episodios);
-  const cellClass = ({ number, special }: EpisodioVisto) =>
+  const cellClass = (number: number) =>
     [
       styles.cell,
-      special && styles.special,
+      isSpecial(number) && styles.special,
       typeof start === "number" && number >= start && styles.included,
       number === start && styles.start,
     ]
@@ -82,9 +83,9 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       ) : (
         <ul className={styles.cells}>
           {shown.map((episodio) => (
-            <li key={episodio.number} className={cellClass(episodio)}>
+            <li key={episodio.number} className={cellClass(episodio.number)}>
               <span className="visually-hidden">
-                {episodioName(episodio)}
+                {episodioName(episodio.number)}
                 {episodio.number === start && ", Episodio de inicio"}
               </span>
               <span aria-hidden="true">{episodioLabel(episodio.number)}</span>
@@ -105,7 +106,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
             </span>
           </>
         )}
-        {shown.some(({ special }) => special) && (
+        {shown.some(({ number }) => isSpecial(number)) && (
           <span>
             <span className={`${styles.swatch} ${styles.special}`} />
             Episodio especial
@@ -116,12 +117,12 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   );
 }
 
-const episodioName = ({ number, special }: EpisodioVisto) =>
-  `Episodio ${number}${special ? ", especial" : ""}`;
+const episodioName = (number: number) =>
+  `Episodio ${number}${isSpecial(number) ? ", especial" : ""}`;
 
 interface StartPickerProps {
   episodios: EpisodioVisto[];
-  cellClass: (episodio: EpisodioVisto) => string;
+  cellClass: (number: number) => string;
   start: number | null;
   onPick: (number: number) => void;
 }
@@ -149,18 +150,18 @@ function StartPicker({ episodios, cellClass, start, onPick }: StartPickerProps) 
       role="radiogroup"
       aria-label="¿Desde qué Episodio lo descargamos?"
     >
-      {episodios.map((episodio) => (
-        <label key={episodio.number} className={cellClass(episodio)}>
+      {episodios.map(({ number }) => (
+        <label key={number} className={cellClass(number)}>
           <input
             type="radio"
             name="episodio-de-inicio"
             className={styles.radio}
-            aria-label={episodioName(episodio)}
-            checked={episodio.number === start}
-            disabled={episodio.special}
-            onChange={() => onPick(episodio.number)}
+            aria-label={episodioName(number)}
+            checked={number === start}
+            disabled={isSpecial(number)}
+            onChange={() => onPick(number)}
           />
-          <span aria-hidden="true">{episodioLabel(episodio.number)}</span>
+          <span aria-hidden="true">{episodioLabel(number)}</span>
         </label>
       ))}
     </div>

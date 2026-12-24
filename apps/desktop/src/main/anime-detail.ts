@@ -1,10 +1,4 @@
-import {
-  type Anime,
-  type AnimeUpload,
-  animeSlug,
-  episodioUrl,
-  isSpecial,
-} from "@rice-anime/shared";
+import { type Anime, type AnimeUpload, animeSlug } from "@rice-anime/shared";
 import type { AnimeDetail, AnimeVisto } from "../shared/jkanime.ts";
 import type { Catalogo } from "./catalogo.ts";
 import type { AnimeReader } from "./jkanime/anime.ts";
@@ -95,7 +89,7 @@ export function createAnimeDetail(options: AnimeDetailOptions) {
       const savedNumbers = new Set(saved?.episodios.map(({ number }) => number));
       const episodios = leido.episodios.filter(({ number }) => !savedNumbers.has(number));
       const nuevo = { ...leido, episodios };
-      show({ anime: merge(slug, saved, nuevo), reading: "read" });
+      show({ anime: merge(saved, nuevo), reading: "read" });
       await save(slug, nuevo);
       if (episodios.length === 0 || signal.aborted) return;
       // La fecha de detección la pone la API.
@@ -140,17 +134,8 @@ const visto = (saved: Anime | null): AnimeVisto | null =>
   saved && { ...saved, complete: saved.listed !== null };
 
 /** Lo guardado con lo recién leído, que son solo los Episodios que faltaban. */
-function merge(
-  slug: string,
-  saved: Anime | null,
-  { episodios, ...metadata }: AnimeUpload,
-): AnimeVisto {
-  const added = episodios.map(({ number }) => ({
-    number,
-    url: episodioUrl(slug, number),
-    special: isSpecial(number),
-    detectedAt: null,
-  }));
+function merge(saved: Anime | null, { episodios, ...metadata }: AnimeUpload): AnimeVisto {
+  const added = episodios.map(({ number }) => ({ number, detectedAt: null }));
   return {
     title: metadata.title,
     imageUrl: metadata.imageUrl ?? saved?.imageUrl ?? null,

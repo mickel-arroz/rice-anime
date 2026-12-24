@@ -52,7 +52,6 @@ test("guarda un Anime con sus Episodios y devuelve su detalle, en orden y con lo
 
   const { updatedAt, ...rest } = await detail();
   const detectedAt = expect.any(String);
-  const url = (number: string) => `https://jkanime.net/karin/${number}/`;
   expect(rest).toEqual({
     slug: "karin",
     title: "Karin",
@@ -60,10 +59,10 @@ test("guarda un Anime con sus Episodios y devuelve su detalle, en orden y con lo
     description: "Una vampira que produce sangre.",
     listed: null,
     episodios: [
-      { number: 6, url: url("6"), special: false, detectedAt },
-      { number: 6.5, url: url("6.5"), special: true, detectedAt },
-      { number: 7, url: url("7"), special: false, detectedAt },
-      { number: 10, url: url("10"), special: false, detectedAt },
+      { number: 6, detectedAt },
+      { number: 6.5, detectedAt },
+      { number: 7, detectedAt },
+      { number: 10, detectedAt },
     ],
   });
   for (const date of [updatedAt, ...rest.episodios.map((episodio) => episodio.detectedAt)]) {
@@ -127,16 +126,21 @@ test.each([
   expect(saved).toHaveLength(2);
 });
 
-test("la URL de un Episodio sale de su número, aunque el cliente mande otra", async () => {
-  const { upload, detail } = await setUp();
+test("guarda la URL de cada Episodio, que sale de su número aunque el cliente mande otra, y si es especial", async () => {
+  const { api, upload } = await setUp();
   await upload(karin({ episodios: episodios(1) }));
   const url = "https://jkanime.net/karin/2/";
 
   await upload(karin({ episodios: [1, 6.5].map((number) => ({ number, url })) }));
 
-  expect((await detail()).episodios).toMatchObject([
-    { number: 1, url: "https://jkanime.net/karin/1/" },
-    { number: 6.5, url: "https://jkanime.net/karin/6.5/" },
+  const { number, url: storedUrl, special } = episodioTable;
+  const stored = await api.db
+    .select({ number, url: storedUrl, special })
+    .from(episodioTable)
+    .orderBy(number);
+  expect(stored).toEqual([
+    { number: 1, url: "https://jkanime.net/karin/1/", special: false },
+    { number: 6.5, url: "https://jkanime.net/karin/6.5/", special: true },
   ]);
 });
 

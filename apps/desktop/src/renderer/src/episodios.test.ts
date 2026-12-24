@@ -1,8 +1,7 @@
 import { expect, test } from "vitest";
 import { episodioLabel, episodioRanges, lastDetection } from "./episodios.ts";
 
-const list = (...numbers: number[]) =>
-  numbers.map((number) => ({ number, url: "", special: false, detectedAt: null }));
+const list = (...numbers: number[]) => numbers.map((number) => ({ number, detectedAt: null }));
 const upTo = (last: number) => Array.from({ length: last }, (_, index) => index + 1);
 const summary = (numbers: number[]) =>
   episodioRanges(list(...numbers)).map(({ label, episodios }) => [label, episodios.length]);
