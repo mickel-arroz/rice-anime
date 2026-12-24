@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useModal } from "../useModal.ts";
 import { Button } from "./Button.tsx";
 import styles from "./UnlinkDialog.module.css";
 
@@ -14,16 +15,7 @@ interface UnlinkDialogProps {
 /** Pregunta antes de desvincular un Dispositivo. Se sale con "Cancelar" o con Escape. */
 export function UnlinkDialog({ name, offline, onClose, onUnlink }: UnlinkDialogProps) {
   const [isUnlinking, setUnlinking] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const cancelButton = useRef<HTMLButtonElement>(null);
-
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    cancelButton.current?.focus();
-    // Al quitarlo de la página sin cerrarlo, el foco se perdería.
-    return () => element?.close();
-  }, []);
+  const { dialog, closeButton } = useModal(onClose);
 
   const confirm = async () => {
     setUnlinking(true);
@@ -32,7 +24,7 @@ export function UnlinkDialog({ name, offline, onClose, onUnlink }: UnlinkDialogP
 
   return (
     <dialog
-      ref={dialog}
+      {...dialog}
       role="alertdialog"
       className={styles.dialog}
       aria-labelledby="unlink-title"
@@ -40,10 +32,6 @@ export function UnlinkDialog({ name, offline, onClose, onUnlink }: UnlinkDialogP
       onCancel={(event) => {
         // Ya se pidió: hay que esperar a saber cómo termina.
         if (isUnlinking) event.preventDefault();
-      }}
-      onClose={(event) => {
-        // En desarrollo, React lo cierra y lo vuelve a abrir al montarlo.
-        if (!event.currentTarget.open) onClose();
       }}
     >
       <h2 id="unlink-title">¿Desvincular {name}?</h2>
@@ -57,12 +45,7 @@ export function UnlinkDialog({ name, offline, onClose, onUnlink }: UnlinkDialogP
         </p>
       </div>
       <div className={styles.actions}>
-        <Button
-          ref={cancelButton}
-          variant="secondary"
-          disabled={isUnlinking}
-          onClick={() => dialog.current?.close()}
-        >
+        <Button {...closeButton} variant="secondary" disabled={isUnlinking}>
           Cancelar
         </Button>
         <Button variant="outline" disabled={isUnlinking || offline} onClick={confirm}>
