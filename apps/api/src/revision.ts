@@ -19,9 +19,10 @@ import { readBody } from "./body.ts";
 import { listedFrom, readAnimeUpload, saveAnime, uploadLimit } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { anime, revision, seguimiento } from "./db/schema.ts";
-import { readDispositivoId } from "./dispositivo.ts";
+import { ownerOf } from "./dispositivo.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 import { saveUltimosAgregados } from "./ultimos-agregados.ts";
+import type { Owner } from "./vinculo.ts";
 
 const minute = 60_000;
 /** Lo que tiene que pasar desde la última Revisión completada. */
@@ -34,12 +35,6 @@ const lockMs = 30 * minute;
 const onlyId = 1;
 
 type RevisionRow = typeof revision.$inferSelect;
-/** Un Dispositivo: otro Usuario puede tener el suyo con el mismo id. */
-interface Owner {
-  lockUserId: string;
-  lockDispositivoId: string;
-}
-
 type RevisionEnv = SessionEnv & { Variables: { owner: Owner } };
 
 const noLock = {
@@ -55,7 +50,7 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
 
   /** Deja en el contexto el Dispositivo que hace la petición. */
   const requireDispositivo = createMiddleware<RevisionEnv>(async (c, next) => {
-    c.set("owner", { lockUserId: c.var.user.id, lockDispositivoId: readDispositivoId(c) });
+    c.set("owner", ownerOf(c));
     await next();
   });
 
@@ -123,13 +118,12 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
   return routes;
 }
 
+/** ¿El candado es de ese Dispositivo, aunque ya expirara? */
+const isLockOf = ({ userId, dispositivoId }: Owner) =>
+  and(eq(revision.lockUserId, userId), eq(revision.lockDispositivoId, dispositivoId));
+
 /** ¿Ese Dispositivo tiene el candado, sin expirar? */
-const isHeldBy = ({ lockUserId, lockDispositivoId }: Owner, now: Date) =>
-  and(
-    eq(revision.lockUserId, lockUserId),
-    eq(revision.lockDispositivoId, lockDispositivoId),
-    gt(revision.lockExpiresAt, now),
-  );
+const isHeldBy = (owner: Owner, now: Date) => and(isLockOf(owner), gt(revision.lockExpiresAt, now));
 
 /** Quien tiene el candado ya subió los Últimos agregados: los de otra Revisión son anteriores. */
 const hasUltimos = gte(revision.ultimosAt, revision.lockTakenAt);
@@ -138,9 +132,14 @@ const hasUltimos = gte(revision.ultimosAt, revision.lockTakenAt);
  * Toma el candado si ya toca y está libre. Se decide y se escribe en una sola sentencia: de dos
  * Dispositivos que lo pidan a la vez, lo toma uno.
  */
-async function takeLock(db: Db, owner: Owner) {
+async function takeLock(db: Db, { userId, dispositivoId }: Owner) {
   const now = new Date();
-  const lock = { ...owner, lockTakenAt: now, lockExpiresAt: new Date(now.getTime() + lockMs) };
+  const lock = {
+    lockUserId: userId,
+    lockDispositivoId: dispositivoId,
+    lockTakenAt: now,
+    lockExpiresAt: new Date(now.getTime() + lockMs),
+  };
   const isDue = or(
     isNull(revision.lastCompletedAt),
     lte(revision.lastCompletedAt, new Date(now.getTime() - intervalMs)),
@@ -159,13 +158,8 @@ async function takeLock(db: Db, owner: Owner) {
 }
 
 /** Suelta el candado si lo tiene ese Dispositivo, para que otro no tenga que esperar a que expire. */
-export const releaseLock = (db: Db, { lockUserId, lockDispositivoId }: Owner) =>
-  db
-    .update(revision)
-    .set(noLock)
-    .where(
-      and(eq(revision.lockUserId, lockUserId), eq(revision.lockDispositivoId, lockDispositivoId)),
-    );
+export const releaseLock = (db: Db, owner: Owner) =>
+  db.update(revision).set(noLock).where(isLockOf(owner));
 
 /** Cómo va la Revisión, vista por un Dispositivo. Sin fila, todavía no ha habido ninguna. */
 function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
@@ -173,7 +167,7 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
   const { lastCompletedAt = null, ultimosAt = null, lockExpiresAt = null } = row ?? {};
   const isRunning = lockExpiresAt !== null && lockExpiresAt > now;
   const isOwner =
-    row?.lockUserId === owner.lockUserId && row?.lockDispositivoId === owner.lockDispositivoId;
+    row?.lockUserId === owner.userId && row?.lockDispositivoId === owner.dispositivoId;
   return {
     now: now.toISOString(),
     lastCompletedAt: lastCompletedAt?.toISOString() ?? null,

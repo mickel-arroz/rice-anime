@@ -17,13 +17,20 @@ import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { dispositivo, session } from "./db/schema.ts";
-import { isLinked, rejectUnlinked, requireSession, type SessionEnv } from "./session.ts";
+import { requireSession, type SessionEnv } from "./session.ts";
+import { isLinked, type Owner, rejectUnlinked } from "./vinculo.ts";
 
 const activeMs = 24 * 60 * 60_000;
 
 /** El id del Dispositivo que hace la petición. Responde 400 si falta o no es válido. */
 export const readDispositivoId = (c: Context) =>
   parseDispositivoId(c.req.header(dispositivoIdHeader));
+
+/** El Dispositivo que hace la petición, con el Usuario de la sesión. */
+export const ownerOf = <Env extends SessionEnv>(c: Context<Env>): Owner => ({
+  userId: c.var.user.id,
+  dispositivoId: readDispositivoId(c),
+});
 
 export function parseDispositivoId(value: string | undefined) {
   const id = dispositivoId.safeParse(value);

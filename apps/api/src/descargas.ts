@@ -31,7 +31,7 @@ import {
   type SQLWrapper,
   sql,
 } from "drizzle-orm";
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
@@ -46,19 +46,9 @@ import {
   seguimiento,
   solicitud,
 } from "./db/schema.ts";
-import { readDispositivoId } from "./dispositivo.ts";
-import { isLinked, requireSession, type SessionEnv } from "./session.ts";
-
-interface Owner {
-  userId: string;
-  dispositivoId: string;
-}
-
-/** El Dispositivo que hace la petición, con el Usuario de la sesión. */
-const ownerOf = (c: Context<SessionEnv>): Owner => ({
-  userId: c.var.user.id,
-  dispositivoId: readDispositivoId(c),
-});
+import { ownerOf } from "./dispositivo.ts";
+import { requireSession, type SessionEnv } from "./session.ts";
+import { isLinked, type Owner } from "./vinculo.ts";
 
 /** Las Descargas de un Dispositivo, de un Anime. Los valores pueden ser columnas de otra tabla. */
 const descargaOf = (

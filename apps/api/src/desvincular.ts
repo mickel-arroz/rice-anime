@@ -6,7 +6,8 @@ import type { RouteDependencies } from "./auth.ts";
 import { dispositivo, session } from "./db/schema.ts";
 import { parseDispositivoId, readDispositivoId } from "./dispositivo.ts";
 import { releaseLock } from "./revision.ts";
-import { requireSession, revokeUnlinked, type SessionEnv } from "./session.ts";
+import { requireSession, type SessionEnv } from "./session.ts";
+import { type Owner, revokeUnlinked } from "./vinculo.ts";
 
 /** Desvincular un Dispositivo desde otro. */
 export function desvincularRoutes({ db, auth }: RouteDependencies) {
@@ -19,6 +20,7 @@ export function desvincularRoutes({ db, auth }: RouteDependencies) {
     if (id === currentId || id === c.var.session.dispositivoId) throw new HTTPException(409);
 
     const userId = c.var.user.id;
+    const owner: Owner = { userId, dispositivoId: id };
     const [[unlinked]] = await db.batch([
       db
         .update(dispositivo)
@@ -26,12 +28,8 @@ export function desvincularRoutes({ db, auth }: RouteDependencies) {
         .set({ unlinkedAt: sql`coalesce(${dispositivo.unlinkedAt}, ${Date.now()})` })
         .where(and(eq(dispositivo.userId, userId), eq(dispositivo.id, id)))
         .returning({ id: dispositivo.id }),
-      ...revokeUnlinked(
-        db,
-        { userId, dispositivoId: id },
-        and(eq(session.userId, userId), eq(session.dispositivoId, id)),
-      ),
-      releaseLock(db, { lockUserId: userId, lockDispositivoId: id }),
+      ...revokeUnlinked(db, owner, and(eq(session.userId, userId), eq(session.dispositivoId, id))),
+      releaseLock(db, owner),
     ]);
     if (!unlinked) throw new HTTPException(404);
     return c.body(null, 204);
