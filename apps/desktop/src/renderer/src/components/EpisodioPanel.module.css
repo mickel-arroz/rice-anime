@@ -106,6 +106,7 @@
   cursor: not-allowed;
 }
 
+/* El contorno de siempre es del color del Episodio de inicio, que es justo la casilla con el foco. */
 .cell:has(.radio:focus-visible) {
   outline: 2px solid var(--on-episodio-downloaded);
   outline-offset: 2px;

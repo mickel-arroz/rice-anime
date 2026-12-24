@@ -30,7 +30,7 @@ export function UltimosAgregados(props: UltimosAgregadosProps) {
     return (
       <div className={styles.column}>
         <Heading />
-        <p>No pudimos cargar los Últimos agregados.</p>
+        <p role="alert">No pudimos cargar los Últimos agregados.</p>
         <Button variant="outline" onClick={onRetry}>
           Reintentar
         </Button>

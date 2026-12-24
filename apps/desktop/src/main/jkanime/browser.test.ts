@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { JkanimeState } from "../../shared/jkanime.ts";
 import { createJkanimeBrowser, type OpenPage, type VerificationWindowEvents } from "./browser.ts";
 import { type Page, PageChangedError } from "./reader.ts";
-import { challenge } from "./testing.ts";
+import { verificationPage } from "./testing.ts";
 
 const url = "https://jkanime.net/buscar/karin/";
 const readTitle = ({ html }: Page) => {
@@ -98,7 +98,7 @@ test("si el lector no entiende la página, jkanime cambió", async () => {
 
 test("ante la verificación abre una ventana y, al resolverla, la cierra y sigue sola", async () => {
   const { world, browser, read, solve } = setUp();
-  world.respond = () => challenge;
+  world.respond = () => verificationPage;
 
   const reading = read();
   await settle();
@@ -107,7 +107,7 @@ test("ante la verificación abre una ventana y, al resolverla, la cierra y sigue
   expect(browser.getState().needsVerification).toBe(true);
 
   // El reto se recarga a sí mismo: mientras siga siendo el reto, no está resuelto.
-  world.windows[0]?.events.onPage(challenge);
+  world.windows[0]?.events.onPage(verificationPage);
   await settle();
   expect(world.windows).toMatchObject([{ open: true }]);
   expect(world.loads).toHaveLength(1);
@@ -120,7 +120,7 @@ test("ante la verificación abre una ventana y, al resolverla, la cierra y sigue
 
 test("con la app en segundo plano notifica, y la ventana se abre al pulsar", async () => {
   const { world, read, solve } = setUp({ focused: false });
-  world.respond = () => challenge;
+  world.respond = () => verificationPage;
 
   const reading = read();
   await settle();
@@ -139,7 +139,7 @@ test("con la app en segundo plano notifica, y la ventana se abre al pulsar", asy
 
 test("si el Usuario cierra la ventana, la lectura sigue pendiente y se puede volver a abrir", async () => {
   const { world, browser, read, solve } = setUp();
-  world.respond = () => challenge;
+  world.respond = () => verificationPage;
   const reading = read();
   await settle();
 
@@ -160,7 +160,7 @@ test("cada lectura sabe cuándo empieza y cuándo termina su espera de la verifi
   const waits: boolean[] = [];
   expect(await read(undefined, (waiting) => waits.push(waiting))).toMatchObject({ status: "read" });
   expect(waits).toEqual([]);
-  world.respond = () => challenge;
+  world.respond = () => verificationPage;
 
   const reading = read(undefined, (waiting) => waits.push(waiting));
   await settle();
@@ -173,7 +173,7 @@ test("cada lectura sabe cuándo empieza y cuándo termina su espera de la verifi
 
 test("una lectura que se cansa de esperar no quita la verificación: resolverla después cuenta", async () => {
   const { world, browser, read, solve } = setUp();
-  world.respond = () => challenge;
+  world.respond = () => verificationPage;
   const controller = new AbortController();
   const reading = read(controller.signal);
   await settle();
@@ -192,7 +192,7 @@ test("una lectura que se cansa de esperar no quita la verificación: resolverla 
 
 test("una lectura que espera la verificación no retiene a las demás", async () => {
   const { world, browser, read } = setUp();
-  world.respond = () => challenge;
+  world.respond = () => verificationPage;
   read();
   await settle();
   const { promise: held, resolve: release } = Promise.withResolvers<string>();
@@ -207,7 +207,7 @@ test("una lectura que espera la verificación no retiene a las demás", async ()
 
 test("varias lecturas comparten una sola ventana y siguen todas al resolverla", async () => {
   const { world, read, solve } = setUp();
-  world.respond = () => challenge;
+  world.respond = () => verificationPage;
 
   const readings = [read(), read()];
   await settle();
@@ -222,7 +222,7 @@ test("varias lecturas comparten una sola ventana y siguen todas al resolverla", 
 
 test("si tras resolverla jkanime la vuelve a pedir, espera al Usuario sin abrir más ventanas", async () => {
   const { world, browser, read, solve } = setUp();
-  world.respond = () => challenge;
+  world.respond = () => verificationPage;
   const reading = read();
   await settle();
 
@@ -239,7 +239,7 @@ test("si tras resolverla jkanime la vuelve a pedir, espera al Usuario sin abrir 
 
 test("si la ventana de verificación no carga, la lectura termina diciendo que no responde", async () => {
   const { world, browser, read } = setUp();
-  world.respond = () => challenge;
+  world.respond = () => verificationPage;
   const reading = read();
   await settle();
 
@@ -255,7 +255,7 @@ test("si la ventana de verificación no carga, la lectura termina diciendo que n
 
 test("si otra lectura ya no encuentra el reto, la verificación deja de hacer falta", async () => {
   const { world, read } = setUp();
-  world.respond = () => challenge;
+  world.respond = () => verificationPage;
   const pending = read();
   await settle();
 
@@ -268,7 +268,7 @@ test("si otra lectura ya no encuentra el reto, la verificación deja de hacer fa
 
 test("una lectura cancelada mientras espera la verificación no vuelve a visitar jkanime", async () => {
   const { world, read, solve } = setUp();
-  world.respond = () => challenge;
+  world.respond = () => verificationPage;
   const controller = new AbortController();
   const reading = read(controller.signal);
   await settle();
@@ -306,8 +306,8 @@ test("una página abierta puede pedir más datos antes de cerrarse", async () =>
 const readMore = async (page: OpenPage) => (await page.post("/mas", {})).html;
 
 test.each([
-  ["la página del reto", challenge],
-  ["una respuesta marcada como reto", { status: 403, html: "{}", challenged: true }],
+  ["la página del reto", verificationPage],
+  ["una respuesta marcada como reto", { status: 403, html: "{}", isVerification: true }],
 ])(
   "si %s llega al pedir más datos, espera la verificación y repite la lectura",
   async (_case, answer) => {

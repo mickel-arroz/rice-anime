@@ -3,6 +3,8 @@ import styles from "./Notice.module.css";
 
 interface NoticeProps {
   children: ReactNode;
+  /** Algo falló: los lectores de pantalla lo anuncian sin esperar. */
+  failure?: boolean;
   /** Se espera algo: agrega un punto que pulsa. */
   waiting?: boolean;
   /** Botón con lo que el Usuario puede hacer. */
@@ -10,11 +12,11 @@ interface NoticeProps {
 }
 
 /** Aviso al Usuario; los lectores de pantalla lo anuncian al aparecer. */
-export function Notice({ children, waiting = false, action }: NoticeProps) {
+export function Notice({ children, failure = false, waiting = false, action }: NoticeProps) {
   return (
     <div className={styles.notice}>
       {waiting && <span className={styles.dot} aria-hidden="true" />}
-      <p role="status">{children}</p>
+      <p role={failure ? "alert" : "status"}>{children}</p>
       {action}
     </div>
   );

@@ -10,9 +10,9 @@ import { Notice } from "../components/Notice.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { SearchForm } from "../components/SearchForm.tsx";
 import { SearchResults } from "../components/SearchResults.tsx";
+import { SeguimientoList, SeguimientoListLoading } from "../components/SeguimientoList.tsx";
 import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
 import { UltimosAgregados } from "../components/UltimosAgregados.tsx";
-import { WatchingList, WatchingListLoading } from "../components/WatchingList.tsx";
 import { momentText } from "../dates.ts";
 import { useAnimeSearch, useJkanimeState } from "../jkanime.ts";
 import { closedChangeFailures } from "../messages.ts";
@@ -67,6 +67,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         .map(({ slug, title, kind }) => (
           <Notice
             key={slug}
+            failure
             action={
               <Button variant="secondary" onClick={() => seguimientos.dismissFailure(slug)}>
                 Entendido
@@ -89,7 +90,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           }}
         />
       ) : (
-        <Watching seguimientos={seguimientos} offline={offline} onOpen={setOpened} />
+        <MisSeguimientos seguimientos={seguimientos} offline={offline} onOpen={setOpened} />
       )}
       {opened && (
         <AnimePanel
@@ -137,17 +138,17 @@ function HomeStrip({ offline, jkanime }: { offline: boolean; jkanime: JkanimeSta
   );
 }
 
-interface WatchingProps {
+interface MisSeguimientosProps {
   seguimientos: Seguimientos;
   offline: boolean;
   onOpen: (anime: AnimeAbierto) => void;
 }
 
-function Watching({
+function MisSeguimientos({
   seguimientos: { seguimientos, failed, retry },
   offline,
   onOpen,
-}: WatchingProps) {
+}: MisSeguimientosProps) {
   const [protection, setProtection] = useState<TokenProtection>("encrypted");
 
   useEffect(() => {
@@ -157,21 +158,25 @@ function Watching({
   const warning = protectionWarnings[protection];
 
   const content = () => {
-    if (seguimientos) return <WatchingList seguimientos={seguimientos} onOpen={onOpen} />;
+    if (seguimientos) return <SeguimientoList seguimientos={seguimientos} onOpen={onOpen} />;
     if (failed || offline) {
       const action = (
         <Button variant="outline" onClick={retry}>
           Reintentar
         </Button>
       );
-      return <Notice action={action}>No pudimos cargar los Animes que sigues.</Notice>;
+      return (
+        <Notice failure action={action}>
+          No pudimos cargar los Animes que sigues.
+        </Notice>
+      );
     }
     return (
       <>
         <p role="status" className="visually-hidden">
           Cargando los Animes que sigues
         </p>
-        <WatchingListLoading />
+        <SeguimientoListLoading />
       </>
     );
   };

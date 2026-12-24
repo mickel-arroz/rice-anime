@@ -164,7 +164,7 @@ async function postForm(
     return {
       status: response.status,
       html: await response.text(),
-      challenged: response.headers.get("cf-mitigated") === "challenge",
+      isVerification: response.headers.get("cf-mitigated") === "challenge",
     };
   })()`;
   const timeout = Promise.withResolvers<never>();

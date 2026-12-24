@@ -4,18 +4,18 @@ import { episodioLabel } from "../episodios.ts";
 import { useNow } from "../useNow.ts";
 import { AnimeImage } from "./AnimeImage.tsx";
 import { EmptyEpisodioGrid } from "./EpisodioGrid.tsx";
+import styles from "./SeguimientoList.module.css";
 import { Skeleton } from "./Skeleton.tsx";
-import styles from "./WatchingList.module.css";
 
-interface WatchingListProps {
+interface SeguimientoListProps {
   seguimientos: Seguimiento[];
   onOpen: (seguimiento: Seguimiento) => void;
 }
 
 /** Los Animes que el Usuario está viendo. Pulsar uno abre su detalle. */
-export function WatchingList({ seguimientos, onOpen }: WatchingListProps) {
+export function SeguimientoList({ seguimientos, onOpen }: SeguimientoListProps) {
   const now = useNow();
-  if (seguimientos.length === 0) return <NothingWatched />;
+  if (seguimientos.length === 0) return <NoSeguimientos />;
   return (
     <ul className={styles.list}>
       {seguimientos.map((seguimiento) => (
@@ -68,7 +68,7 @@ function RecentEpisodios({ startEpisodio, lastEpisodio, recentEpisodios }: Segui
   );
 }
 
-function NothingWatched() {
+function NoSeguimientos() {
   return (
     <div className={styles.empty}>
       <EmptyEpisodioGrid />
@@ -81,7 +81,7 @@ function NothingWatched() {
 const skeletons = Array.from({ length: 5 }, (_, index) => index);
 
 /** El hueco de la lista mientras carga. Quien lo usa anuncia la carga. */
-export function WatchingListLoading() {
+export function SeguimientoListLoading() {
   return (
     <div className={styles.list}>
       {skeletons.map((index) => (

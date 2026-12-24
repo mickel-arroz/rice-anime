@@ -17,7 +17,7 @@ import {
   type VerificationWindowEvents,
 } from "./jkanime/browser.ts";
 import type { Page } from "./jkanime/reader.ts";
-import { challenge, episodioPageJson, episodiosUpTo, fixture } from "./jkanime/testing.ts";
+import { episodioPageJson, episodiosUpTo, fixture, verificationPage } from "./jkanime/testing.ts";
 import { createUltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
 import { createRevision, type Revision } from "./revision.ts";
 
@@ -424,7 +424,7 @@ test.each([
 
 test("ante la verificación notifica y espera, y al resolverla sigue sola", async () => {
   const { api, site, revision } = await open({}, ({ site }) => {
-    site.respond = () => challenge;
+    site.respond = () => verificationPage;
   });
   await advance(9 * minute);
   expect(site.notifications).toBe(1);
@@ -441,7 +441,7 @@ test("ante la verificación notifica y espera, y al resolverla sigue sola", asyn
 test("si nadie la resuelve, cancela antes de que expire el candado y sin mover la fecha", async () => {
   const { api, revision } = await open({}, ({ api, site }) => {
     api.last = start - 5 * hour;
-    site.respond = () => challenge;
+    site.respond = () => verificationPage;
   });
 
   await advance(10 * minute);
@@ -453,7 +453,7 @@ test("si nadie la resuelve, cancela antes de que expire el candado y sin mover l
 
 test("notifica aunque la verificación ya estuviera pendiente de una búsqueda, y una sola vez", async () => {
   const { site, browser, revision } = setUp();
-  site.respond = () => challenge;
+  site.respond = () => verificationPage;
   site.focused = true;
   // El Usuario busca, cierra la ventana de la verificación sin pasarla, y minimiza.
   browser.read("https://jkanime.net/buscar/karin/", ({ html }) => html, {
@@ -475,7 +475,7 @@ test("notifica aunque la verificación ya estuviera pendiente de una búsqueda, 
 
 test("con la app a la vista no notifica una verificación que ya estaba pendiente", async () => {
   const { site, browser, revision } = setUp();
-  site.respond = () => challenge;
+  site.respond = () => verificationPage;
   site.focused = true;
   browser.read("https://jkanime.net/buscar/karin/", ({ html }) => html, {
     signal: new AbortController().signal,
@@ -500,7 +500,7 @@ test("una lectura larga no cuenta como espera de la verificación", async () => 
 
 test("si se resuelve con la Revisión ya cancelada, la reintenta en ese momento", async () => {
   const { api, site, revision } = await open({}, ({ site }) => {
-    site.respond = () => challenge;
+    site.respond = () => verificationPage;
   });
   await advance(12 * minute);
   expect(api.ends).toEqual(["cancelled"]);
@@ -514,7 +514,7 @@ test("si se resuelve con la Revisión ya cancelada, la reintenta en ese momento"
 
 test("también si se resuelve justo mientras se está cancelando", async () => {
   const { api, site } = await open({}, ({ site }) => {
-    site.respond = () => challenge;
+    site.respond = () => verificationPage;
   });
   const { promise, resolve } = Promise.withResolvers<void>();
   api.hold = (name) => (name === "POST /revision/end" ? promise : Promise.resolve());
@@ -532,7 +532,7 @@ test.each([
   [409, "el candado ya expiró"],
 ])("también si al cancelar la API respondió %i porque %s", async (status) => {
   const { api, site, revision } = await open({}, ({ site }) => {
-    site.respond = () => challenge;
+    site.respond = () => verificationPage;
   });
   api.hold = async (name) => {
     api.fail = name === "POST /revision/end" ? status : null;
@@ -553,7 +553,7 @@ test.each([
 
 test("también si mientras tanto otro Dispositivo lo intentó y no la completó", async () => {
   const { api, site, revision } = await open({}, ({ site }) => {
-    site.respond = () => challenge;
+    site.respond = () => verificationPage;
   });
   await advance(11 * minute);
   api.lock = { by: "elsewhere", expiresAt: Date.now() + 30 * minute };
@@ -618,7 +618,7 @@ test("una búsqueda que falla no cuenta como un fallo de la Revisión", async ()
 
 test("si sigue sin resolverse, cada 15 minutos prueba sin retener el candado ni insistir", async () => {
   const { api, site, states } = await open({}, ({ site }) => {
-    site.respond = () => challenge;
+    site.respond = () => verificationPage;
   });
   await advance(10 * minute);
   const shown = states.length;
@@ -813,14 +813,14 @@ test("si la sesión se cierra a mitad, no sigue leyendo ni muestra nada de ella"
 test("una búsqueda no espera a la Revisión, ni abre otra ventana de verificación", async () => {
   const { site, browser } = await open({}, ({ site }) => {
     site.respond = (slug) =>
-      slug.startsWith("buscar") ? { status: 200, html: "Resultados" } : challenge;
+      slug.startsWith("buscar") ? { status: 200, html: "Resultados" } : verificationPage;
   });
   const search = () =>
     browser.read("https://jkanime.net/buscar/karin/", ({ html }) => html, {
       signal: new AbortController().signal,
     });
 
-  site.respond = () => challenge;
+  site.respond = () => verificationPage;
   const pending = search();
   await advance(0);
   expect(site.windows).toHaveLength(1);

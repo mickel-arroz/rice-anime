@@ -130,7 +130,7 @@ test("si jkanime falla, un Anime guardado muestra sus Episodios con un aviso", a
   site.anime = { status: 503, html: "" };
   await card(window).click();
 
-  await expect(panel(window)).toContainText(
+  await expect(panel(window).getByRole("alert")).toHaveText(
     "Ves los Episodios guardados. No pudimos comprobar si hay más en jkanime.",
   );
   await expect(episodios(window)).toHaveCount(12);
@@ -161,8 +161,8 @@ test("si pide la verificación, lo guardado sigue a la vista y al pasarla se act
   await expect(panel(window)).toContainText("Ves los Episodios guardados.");
   await expect(episodios(window)).toHaveCount(12);
   await panel(window).getByRole("button", { name: "Pasar verificación" }).click();
-  const challenge = await verificationPage(app, jkanimeUrl);
-  await challenge.getByText("Verifique que es un ser humano").click();
+  const verification = await verificationPage(app, jkanimeUrl);
+  await verification.getByText("Verifique que es un ser humano").click();
 
   await expect(episodios(window)).toHaveCount(14);
   await expect(panel(window)).not.toContainText("Ves los Episodios guardados.");

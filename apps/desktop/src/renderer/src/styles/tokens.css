@@ -1,4 +1,4 @@
-/* Tokens de docs/design/f1/README.md. `light-dark()` sigue al tema que fija el proceso principal. */
+/* Tokens de docs/design/f1/README.md y docs/design/f2/README.md. `light-dark()` sigue al tema que fija el proceso principal. */
 :root {
   color-scheme: light dark;
 

@@ -109,7 +109,9 @@ test("muestra Skeletons mientras carga, y si la API falla se puede reintentar", 
   await expect(column(window).getByText("Cargando los Últimos agregados")).toBeAttached();
 
   resolve();
-  await expect(column(window)).toContainText("No pudimos cargar los Últimos agregados.");
+  await expect(column(window).getByRole("alert")).toHaveText(
+    "No pudimos cargar los Últimos agregados.",
+  );
   api.failing = null;
   await column(window).getByRole("button", { name: "Reintentar" }).click();
   await expect(items(window)).toHaveCount(70);

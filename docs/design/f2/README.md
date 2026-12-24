@@ -58,11 +58,25 @@ Reglas:
 - **Accesibilidad:** la franja usa `role="status"` y los fallos en el contenido, `role="alert"`.
 - **Los avisos de F1 se conservan:** por ejemplo, el del cifrado débil va sobre "Estoy viendo", con el componente `Notice`. No está en el prototipo.
 
-## Token nuevo
+## Tokens nuevos
 
 | Token | Claro | Oscuro |
 |---|---|---|
-| Aviso | `#8A5200` | `#F2C063` |
+| Aviso (`--alert`) | `#8A5200` | `#F2C063` |
+
+Estos no cambian con el tema, porque van sobre el panel de la cuadrícula, sobre una imagen o sobre todo lo demás:
+
+| Token | Color | Uso |
+|---|---|---|
+| `--veil` | `rgb(5 8 30 / 55%)` | Velo sobre lo que queda detrás del panel de detalle |
+| `--caption` | `#10132A` | Fondo del título sobre la imagen de un Anime, en los resultados |
+| `--on-caption` | `#E8EAF6` | Texto de ese título |
+| `--episodio-off` | `rgb(255 255 255 / 8%)` | Casilla apagada: anterior al inicio, o de un Anime sin seguir |
+| `--episodio-options` | `#1B2150` | Opciones del desplegable de tramos, que no admiten transparencias |
+
+## Foco
+
+El contorno es el de F1, con dos excepciones para que se distinga de lo que rodea: el botón de la franja en color de acento usa el color de su texto, y la casilla que se elige, `#E8EAF6`.
 
 ## Casillas de la cuadrícula
 

@@ -10,7 +10,7 @@ const choices = (window: Page) => panel(window).getByRole("radio");
 const choice = (window: Page, number: number) =>
   panel(window).getByRole("radio", { name: `Episodio ${number}`, exact: true });
 const row = (window: Page) => home(window).getByRole("button", { name: /^One Piece/ });
-const backToWatching = (window: Page) =>
+const backToSeguimientos = (window: Page) =>
   window.getByRole("button", { name: "Volver a Estoy viendo" }).click();
 const focusedText = (window: Page) =>
   window.evaluate(() => {
@@ -49,7 +49,7 @@ test("sigue un Anime desde el Episodio elegido, lo muestra en la lista y lo deja
   await expect(episodios(window).nth(9)).toContainText("Episodio 9, Episodio de inicio");
   await button(window, "Cerrar").click();
   await expect(results(window).first()).toHaveText("One Piece Estoy viendo");
-  await backToWatching(window);
+  await backToSeguimientos(window);
   await expect(row(window)).toContainText("Desde el 9. Último conocido: 12, ahora");
   await expect(row(window).locator("img")).toHaveAttribute("src", /one-piece\.jpg$/);
 
@@ -93,7 +93,7 @@ test("un Anime sin Episodios se sigue desde el 1", async ({ opened: { site, wind
   await expect(button(window, "Solo nuevos")).toHaveCount(0);
   await button(window, "Seguir desde el 1").click();
   await button(window, "Cerrar").click();
-  await backToWatching(window);
+  await backToSeguimientos(window);
   await expect(row(window)).toContainText("Desde el 1. Todavía no tiene Episodios");
 });
 
@@ -131,7 +131,7 @@ test("si jkanime publica más, abrir el detalle pone al día la lista", async ({
   await button(window, "Estoy viendo").click();
   await button(window, "Seguir desde el 12").click();
   await button(window, "Cerrar").click();
-  await backToWatching(window);
+  await backToSeguimientos(window);
   await expect(row(window)).toContainText("Último conocido: 12");
 
   site.episodios = episodiosUpTo(13);
@@ -185,7 +185,7 @@ test("sin conexión no se puede seguir ni dejar de ver, y al volver sí", async 
   await expect(button(window, "Dejar de ver")).toBeDisabled();
   await expect(panel(window)).toContainText(explanation);
   await window.keyboard.press("Escape");
-  await backToWatching(window);
+  await backToSeguimientos(window);
   // Lo último cargado sigue a la vista.
   await expect(row(window)).toContainText("Desde el 12.");
 });
@@ -214,7 +214,9 @@ test("si no se pudo guardar lo dice, también con el detalle ya cerrado", async 
   await expect(button(window, "Dejar de ver")).toBeDisabled();
   await button(window, "Cerrar").click();
   resolve();
-  const notice = window.getByText("No pudimos dejar de seguir “One Piece”.");
+  const notice = window
+    .getByRole("alert")
+    .filter({ hasText: "No pudimos dejar de seguir “One Piece”." });
   await expect(notice).toBeVisible();
   await window.getByRole("button", { name: "Entendido" }).click();
   await expect(notice).toHaveCount(0);
@@ -225,7 +227,9 @@ test("si la lista no se pudo cargar lo dice, y deja reintentar", async ({
 }) => {
   api.failing = "GET /seguimientos";
   const window = await reopen();
-  await expect(home(window)).toContainText("No pudimos cargar los Animes que sigues.");
+  await expect(home(window).getByRole("alert")).toHaveText(
+    "No pudimos cargar los Animes que sigues.",
+  );
 
   api.failing = null;
   await home(window).getByRole("button", { name: "Reintentar" }).click();

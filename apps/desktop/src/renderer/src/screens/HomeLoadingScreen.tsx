@@ -1,8 +1,8 @@
 import { DeskLayout } from "../components/DeskLayout.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
+import { SeguimientoListLoading } from "../components/SeguimientoList.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import { UltimosAgregadosLoading } from "../components/UltimosAgregados.tsx";
-import { WatchingListLoading } from "../components/WatchingList.tsx";
 
 /** La "Mesa única" mientras la API responde de quién es la sesión. */
 export function HomeLoadingScreen() {
@@ -18,7 +18,7 @@ export function HomeLoadingScreen() {
         Cargando tu cuenta
       </p>
       <PageTitle>Estoy viendo</PageTitle>
-      <WatchingListLoading />
+      <SeguimientoListLoading />
     </DeskLayout>
   );
 }

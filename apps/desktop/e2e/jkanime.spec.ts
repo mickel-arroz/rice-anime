@@ -45,7 +45,8 @@ async function openWith(
   return { app, window, jkanimeUrl };
 }
 
-const problem = (window: Page) => window.getByRole("alert");
+/** El de la búsqueda: con la API falsa, los Últimos agregados también fallan, en su columna. */
+const problem = (window: Page) => window.getByRole("main").getByRole("alert");
 const strip = (window: Page) => window.getByRole("status").first();
 
 test("busca al enviar, no al escribir, y muestra imagen y título de cada Anime", async ({
@@ -114,14 +115,14 @@ test("si jkanime pide la verificación abre una ventana y, al resolverla, la bú
   await setFocused(app, true);
 
   await search(window, "one piece");
-  const challenge = await verificationPage(app, jkanimeUrl);
+  const verification = await verificationPage(app, jkanimeUrl);
   await expect(problem(window)).toContainText("jkanime pide una verificación");
   await expect(problem(window).getByRole("button", { name: "Pasar verificación" })).toBeVisible();
   await expect(strip(window)).toContainText("Sin ella no podemos buscar");
   await expect(window.getByRole("button", { name: "Pasar verificación" })).toHaveCount(2);
 
   // El Usuario la cierra sin resolverla: nada se pierde, y el botón la vuelve a abrir.
-  await challenge.close();
+  await verification.close();
   await expect.poll(() => visibleWindows(app)).toBe(1);
   await window.getByRole("button", { name: "Pasar verificación" }).first().click();
   const again = await verificationPage(app, jkanimeUrl);
@@ -225,7 +226,7 @@ test("las ventanas de jkanime están aisladas y no salen del sitio", async ({
   const { app, window, jkanimeUrl } = await openWith({ openApp, startApi }, site);
   await setFocused(app, true);
   await search(window, "one piece");
-  const challenge = await verificationPage(app, jkanimeUrl);
+  const verification = await verificationPage(app, jkanimeUrl);
 
   const jkanimeWindow = await app.evaluate(({ BrowserWindow }) => {
     const contents = BrowserWindow.getAllWindows().find((w) => w.getTitle().startsWith("jkanime"))
@@ -245,7 +246,7 @@ test("las ventanas de jkanime están aisladas y no salen del sitio", async ({
   });
 
   // El fixture trae la CSP del reto, que no impide navegar ni abrir ventanas.
-  const page = await challenge.evaluate(async (other) => {
+  const page = await verification.evaluate(async (other) => {
     const popup = globalThis.open(other);
     const permission = await navigator.permissions
       .query({ name: "geolocation" })
@@ -254,8 +255,8 @@ test("las ventanas de jkanime están aisladas y no salen del sitio", async ({
     return { popup: popup === null, permission, api: "riceAnime" in globalThis };
   }, other);
   expect(page).toEqual({ popup: true, permission: "denied", api: false });
-  await challenge.waitForTimeout(500);
-  expect(challenge.url()).toMatch(new RegExp(`^${jkanimeUrl}`));
+  await verification.waitForTimeout(500);
+  expect(verification.url()).toMatch(new RegExp(`^${jkanimeUrl}`));
   expect(await visibleWindows(app)).toBe(2);
 
   // Cerrar la app cierra también la verificación, y nada queda abierto.
@@ -308,8 +309,8 @@ test("en la PC de quien corre los tests, ninguna ventana sale a la vista ni toma
   });
 
   await search(window, "one piece");
-  const challenge = await verificationPage(app, jkanimeUrl);
-  await challenge.getByText("Verifique que es un ser humano").click();
+  const verification = await verificationPage(app, jkanimeUrl);
+  await verification.getByText("Verifique que es un ser humano").click();
   await expect(results(window)).toHaveCount(22);
 
   const { seen, opened } = await app.evaluate(

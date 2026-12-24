@@ -95,8 +95,8 @@ test("si nadie pasa la verificación la Revisión se cancela, y al pasarla se re
   });
 
   await window.getByRole("button", { name: "Pasar verificación" }).click();
-  const challenge = await verificationPage(app, jkanimeUrl);
-  await challenge.getByText("Verifique que es un ser humano").click();
+  const verification = await verificationPage(app, jkanimeUrl);
+  await verification.getByText("Verifique que es un ser humano").click();
 
   await expect(row(window)).toContainText("Último conocido: 13", afterPause);
   await expect(strip(window)).toHaveText("Próxima Revisión en 4 h");

@@ -5,7 +5,7 @@ import type { Page } from "./reader.ts";
 export const fixture = (name: string) =>
   readFileSync(join(import.meta.dirname, "fixtures", name), "utf8");
 
-export const challenge: Page = { status: 403, html: fixture("verificacion.html") };
+export const verificationPage: Page = { status: 403, html: fixture("verificacion.html") };
 
 /** Los Episodios de un Anime, uno por número, con ids que no se repiten. */
 export const episodiosUpTo = (last: number) =>

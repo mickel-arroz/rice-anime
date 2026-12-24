@@ -16,7 +16,7 @@ export interface Page {
   status: number;
   html: string;
   /** Cloudflare marcó la respuesta como un reto. Hace falta en las que no son una página. */
-  challenged?: boolean;
+  isVerification?: boolean;
 }
 
 /** jkanime cambió su página y este lector ya no la entiende: hace falta una versión nueva. */
@@ -28,8 +28,8 @@ export class PageChangedError extends Error {
  * ¿Es el reto de Cloudflare? No basta con ver scripts de Cloudflare, que también cargan las páginas
  * normales: estas dos marcas solo están en la página del reto, que nunca llega con un 200.
  */
-export function isVerificationPage({ status, html, challenged = false }: Page) {
-  if (challenged) return true;
+export function isVerificationPage({ status, html, isVerification = false }: Page) {
+  if (isVerification) return true;
   return (
     status >= 400 &&
     /window\._cf_chl_opt\s*=|\/cdn-cgi\/challenge-platform\/[^"'\s]*\/orchestrate\//.test(html)

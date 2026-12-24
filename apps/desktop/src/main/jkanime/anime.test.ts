@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { createAnimeReader } from "./anime.ts";
 import { createJkanimeBrowser, type OpenPage } from "./browser.ts";
 import type { Page } from "./reader.ts";
-import { challenge, episodioPageJson, episodiosUpTo, fixture } from "./testing.ts";
+import { episodioPageJson, episodiosUpTo, fixture, verificationPage } from "./testing.ts";
 
 const signal = new AbortController().signal;
 
@@ -226,7 +226,7 @@ test("si jkanime deja de responder a mitad de la lista, no entrega lo leído", a
 test("si pide la verificación a mitad de la lista, al pasarla la lee completa", async () => {
   const { world, reader } = setUp({ episodios: episodiosUpTo(40) });
   const { answer } = world;
-  world.answer = (page) => (page === 2 ? challenge : answer(page));
+  world.answer = (page) => (page === 2 ? verificationPage : answer(page));
 
   const pending = reader.read("one-piece", { known: null, signal });
   await new Promise((resolve) => setImmediate(resolve));

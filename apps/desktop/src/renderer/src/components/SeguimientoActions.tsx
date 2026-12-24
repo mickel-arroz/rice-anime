@@ -117,7 +117,7 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
         </p>
       )}
       {mode.status === "unknown" && mode.failed && !offline && (
-        <p>No pudimos comprobar si ya sigues este Anime.</p>
+        <p role="alert">No pudimos comprobar si ya sigues este Anime.</p>
       )}
       {/* Siempre está, aunque vacía: así los lectores de pantalla anuncian lo que cambie. */}
       <p role="status" className={styles.status}>
