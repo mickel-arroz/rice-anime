@@ -76,9 +76,9 @@ export function descargasRoutes({ db, auth }: RouteDependencies) {
   );
 
   routes.get(animeEnDispositivosPath(":slug"), requireSession({ db, auth }), async (c) => {
-    ownerOf(c);
+    const { userId } = ownerOf(c);
     const slug = readSlug(c.req.param("slug"));
-    return c.json<AnimeEnDispositivo[]>(await findEnDispositivos(db, c.var.user.id, slug));
+    return c.json<AnimeEnDispositivo[]>(await findEnDispositivos(db, userId, slug));
   });
 
   routes.post(descargasPath, requireSession({ db, auth }), async (c) => {
