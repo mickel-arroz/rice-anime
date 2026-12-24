@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { forwardedHeaders } from "./reproductor.ts";
 
-const timeoutMs = 30_000;
+const timeoutMs = 60_000;
 /** Lo que puede ocupar lo que cuenta de una página. */
 const maxOutput = 16 * 1024 ** 2;
 

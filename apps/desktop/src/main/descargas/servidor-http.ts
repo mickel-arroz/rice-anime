@@ -1,6 +1,13 @@
 /** El enlace no es el video del Episodio, o el Servidor no lo entrega: hay que buscar otro. */
 export class UnusableEnlaceError extends Error {
   override name = "UnusableEnlaceError";
+  /** El Servidor ya no lo entrega. Otro enlace suyo puede valer: caducan. */
+  readonly isGone: boolean;
+
+  constructor(message: string, options: { cause?: unknown; isGone?: boolean } = {}) {
+    super(message, options);
+    this.isGone = options.isGone ?? false;
+  }
 }
 
 /**
@@ -11,10 +18,16 @@ export class TransientEnlaceError extends Error {
   override name = "TransientEnlaceError";
   /** Su sitio no existe. Con internet, esperar no lo arregla. */
   readonly isHostMissing: boolean;
+  /** Su página cargó y no dio ningún video a tiempo: puede ser lento, o no tenerlo. */
+  readonly isSilent: boolean;
 
-  constructor(message: string, options: { cause?: unknown; isHostMissing?: boolean } = {}) {
+  constructor(
+    message: string,
+    options: { cause?: unknown; isHostMissing?: boolean; isSilent?: boolean } = {},
+  ) {
     super(message, options);
     this.isHostMissing = options.isHostMissing ?? false;
+    this.isSilent = options.isSilent ?? false;
   }
 }
 
@@ -22,7 +35,7 @@ export class TransientEnlaceError extends Error {
 export const statusError = (status: number) =>
   isTransientStatus(status)
     ? new TransientEnlaceError(`Respondió ${status}`)
-    : new UnusableEnlaceError(`Respondió ${status}`);
+    : new UnusableEnlaceError(`Respondió ${status}`, { isGone: true });
 
 export const isTransientStatus = (status: number) =>
   status >= 500 || status === 408 || status === 429;

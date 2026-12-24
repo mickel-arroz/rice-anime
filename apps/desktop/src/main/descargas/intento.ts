@@ -56,6 +56,8 @@ export interface IntentoOptions {
   onStage(stage: DescargaStage): void;
   /** No habrá otro: si el mejor Servidor falla, toca probar los demás. */
   isLast: boolean;
+  /** Si no hay internet, lo dice y espera a que vuelva. Devuelve si hizo falta. */
+  waitForInternet(signal: AbortSignal): Promise<boolean>;
 }
 
 /** El reproductor puede enseñar antes un anuncio, que pesa muchísimo menos que el Episodio. */
@@ -96,7 +98,7 @@ export function createIntento(
   dependencies: IntentoDependencies,
   episodio: EpisodioPorBajar,
   memoria: Memoria,
-  { signal, onStage, isLast }: IntentoOptions,
+  { signal, onStage, isLast, waitForInternet }: IntentoOptions,
 ) {
   const { carpetas, parciales, readServidores, resolve, measure, transports } = dependencies;
   const progreso: Progreso = {
@@ -180,6 +182,7 @@ export function createIntento(
 
     const { file, sizeBytes, extension } = await transport(enlace, {
       signal,
+      waitForInternet,
       left: left && {
         ...left,
         append: async () => {

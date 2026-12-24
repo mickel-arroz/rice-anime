@@ -12,7 +12,6 @@ export interface Medidas {
 const network = ["-protocol_whitelist", "http,tcp,crypto"];
 const hlsInput = ["-f", "hls", "-extension_picky", "0", "-allowed_segment_extensions", "ALL"];
 
-const probeTimeoutMs = 15_000;
 /** Lo que se guarda de sus errores. */
 const maxErrorLength = 2000;
 
@@ -92,7 +91,6 @@ export async function probeVideo(
   ];
   const { stdout } = await promisify(execFile)(ffprobe, args, {
     signal,
-    timeout: probeTimeoutMs,
     windowsHide: true,
   });
   // Una lista HLS puede repetir la pista, una vez por programa: vale la primera.

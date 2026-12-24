@@ -3,8 +3,8 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import type { RequestListener, Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { beforeEach, describe, expect, test } from "vitest";
-import type { DescargaStage } from "../../shared/descargas.ts";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { DescargaStage, WaitCause } from "../../shared/descargas.ts";
 import { createMeasure } from "./calidad.ts";
 import { createDescargar } from "./descargar.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
@@ -54,8 +54,16 @@ const enlace = (path: string, more: Partial<EnlaceDirecto> = {}): EnlaceDirecto 
 const isSegment = (url = "") => /-\d+\.(ts|m4s)$/.test(url);
 
 /** Hace la Descarga del Episodio con esos enlaces, uno por Servidor. */
-async function download(enlaces: EnlaceDirecto[], { stallMs = 1000 } = {}) {
+async function download(
+  enlaces: EnlaceDirecto[],
+  {
+    stallMs = 1000,
+    patienceMs = 2000,
+    isOnline = () => true,
+  }: { stallMs?: number; patienceMs?: number; isOnline?(): boolean } = {},
+) {
   const stages: DescargaStage[] = [];
+  const pauses: WaitCause[] = [];
   const controller = new AbortController();
   const descargar = createDescargar({
     ...openDisk(),
@@ -72,19 +80,24 @@ async function download(enlaces: EnlaceDirecto[], { stallMs = 1000 } = {}) {
     resolve: (_episodio, servidores) =>
       servidores.map(async ({ playerUrl }) => enlaces.find(({ url }) => url === playerUrl) ?? null),
     measure: createMeasure({ fetch, ffprobe, stallMs, retryMs: 10 }),
-    hasInternet: async () => true,
+    hasInternet: async () => isOnline(),
     passVerification: async () => {},
     transports: {
       file: createFileTransport({ fetch, stallMs }),
-      hls: createHlsTransport({ fetch, ffmpeg, stallMs, retryMs: 10 }),
+      hls: createHlsTransport({ fetch, ffmpeg, stallMs, retryMs: 10, patienceMs }),
     },
   });
   const outcome = descargar(episodio)({
     isLast: true,
     signal: controller.signal,
     onStage: (stage) => stages.push(stage),
+    untilFixed: async ({ cause, recheck }, signal) => {
+      pauses.push(cause);
+      while (!signal.aborted && (await recheck()))
+        await new Promise((done) => setTimeout(done, 10));
+    },
   });
-  return { outcome, stages, controller };
+  return { outcome, stages, controller, pauses };
 }
 const saved = () => join(folder, "Karin", "07.mp4");
 const onDisk = () => readdir(join(folder, "Karin"));
@@ -329,10 +342,95 @@ grande.m3u8
     });
   });
 
+  /** Medir un video pide sus primeros segundos: los últimos segmentos son solo de la bajada. */
+  const long = { seconds: 12 };
+  /** Cuántas veces se pidió. */
+  const timesAsked = (path: string) => requests.filter(({ url }) => url === path).length;
+
+  test("sin internet a la mitad espera a que vuelva, y sigue donde iba", async () => {
+    files = sampleHls(dir, "v", long);
+    let isOnline = true;
+    intercept = ({ url, socket }) => {
+      if (url === "/v-9.ts" && timesAsked("/v-9.ts") === 1) isOnline = false;
+      if (isOnline) return false;
+      socket.destroy();
+      return true;
+    };
+    // Lo que se le espera al Servidor no cuenta mientras no hay internet.
+    const { outcome, stages, pauses } = await download([enlace("/v.m3u8")], {
+      isOnline: () => isOnline,
+      patienceMs: 300,
+    });
+    await vi.waitFor(() => expect(pauses).toEqual([{ name: "no-internet" }]), 5000);
+    const before = stages.length;
+    await new Promise((done) => setTimeout(done, 1200));
+    // ffmpeg sigue diciendo cuánto lleva, y taparía el aviso.
+    expect(stages).toHaveLength(before);
+    isOnline = true;
+
+    expect(await outcome).toMatchObject({ status: "completed" });
+    expect(stages[before]).toMatchObject({ name: "downloading" });
+    expect(timesAsked("/v-8.ts")).toBe(1);
+    expect(inspect(saved())).toMatchObject({ seconds: 12, frames: 288 });
+  });
+
+  test("con internet, insiste mientras el Servidor no entrega un segmento", async () => {
+    files = sampleHls(dir, "v", long);
+    intercept = ({ url }, response) => {
+      if (url !== "/v-9.ts" || timesAsked("/v-9.ts") > 6) return false;
+      response.writeHead(503).end();
+      return true;
+    };
+    const { outcome, pauses } = await download([enlace("/v.m3u8")], { patienceMs: 20_000 });
+    expect(await outcome).toMatchObject({ status: "completed" });
+    expect(pauses).toEqual([]);
+    expect(timesAsked("/v-8.ts")).toBe(1);
+    expect(inspect(saved())).toMatchObject({ frames: 288 });
+  });
+
+  test("un enlace que caduca durante la pausa se pide otra vez: su Servidor no tiene la culpa", async () => {
+    files = sampleHls(dir, "v", long);
+    intercept = ({ url }, response) => {
+      if (url !== "/v-9.ts") return false;
+      response.writeHead(timesAsked("/v-9.ts") === 1 ? 503 : 403).end();
+      return true;
+    };
+    const { outcome } = await download([enlace("/v.m3u8")]);
+    expect(await outcome).toMatchObject({ status: "failed", fallo: { reason: "network" } });
+    expect(timesAsked("/v-9.ts")).toBe(2);
+  });
+
+  test("al detenerla durante la pausa no queda nada esperando", async () => {
+    files = sampleHls(dir, "v", long);
+    let isOnline = true;
+    let checks = 0;
+    intercept = ({ url, socket }) => {
+      if (url !== "/v-9.ts") return false;
+      isOnline = false;
+      socket.destroy();
+      return true;
+    };
+    const { outcome, controller, pauses } = await download([enlace("/v.m3u8")], {
+      isOnline: () => {
+        checks++;
+        return isOnline;
+      },
+    });
+    await vi.waitFor(() => expect(pauses).toHaveLength(1), 5000);
+    controller.abort();
+    expect(await outcome).toEqual({ status: "cancelled" });
+    // Si ffmpeg siguiera vivo, en Windows no dejaría borrarlo.
+    await rm(join(folder, "Karin", "07.part"));
+    await new Promise((done) => setTimeout(done, 50));
+    const after = checks;
+    await new Promise((done) => setTimeout(done, 100));
+    expect(checks).toBe(after);
+  });
+
   test("si la conexión se corta a la mitad lo dice, y no deja nada como exitosa", async () => {
     files = sampleHls(dir, "v");
     intercept = ({ url }) => url === "/v-2.ts";
-    const { outcome } = await download([enlace("/v.m3u8")], { stallMs: 50 });
+    const { outcome } = await download([enlace("/v.m3u8")], { stallMs: 50, patienceMs: 300 });
     expect(await outcome).toMatchObject({
       status: "failed",
       // Una lista HLS siempre empieza de cero.
@@ -373,7 +471,10 @@ grande.m3u8
 
 describe("las medidas de un video", withPrograms, () => {
   const measure = (one: EnlaceDirecto, timeoutMs = 5000) =>
-    createMeasure({ fetch, ffprobe, retryMs: 10, timeoutMs })(one, new AbortController().signal);
+    createMeasure({ fetch, ffprobe, retryMs: 10 })(one, {
+      signal: new AbortController().signal,
+      timeoutMs,
+    });
 
   test("salen del propio video, con las cabeceras del reproductor", async () => {
     files = { ...sampleHls(dir, "v"), "/v.mp4": sampleMp4(dir, "640x360") };

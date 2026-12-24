@@ -29,8 +29,13 @@ export interface Waiting {
   recheck(): Promise<WaitCause | null>;
 }
 
+interface IntentarOptions extends Omit<IntentoOptions, "waitForInternet"> {
+  /** Dice lo que la tiene parada, y espera a que se arregle o a que se detenga `signal`. */
+  untilFixed(waiting: Waiting, signal: AbortSignal): Promise<void>;
+}
+
 /** Intenta la Descarga una vez, de principio a fin. Nunca rechaza. */
-export type Intentar = (options: IntentoOptions) => Promise<DescargaOutcome>;
+export type Intentar = (options: IntentarOptions) => Promise<DescargaOutcome>;
 
 /** Empieza la Descarga de un Episodio. Sus intentos comparten lo que se aprendió en los anteriores. */
 export type Descargar = (episodio: EpisodioPorBajar) => Intentar;
@@ -123,9 +128,20 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     const memoria = newMemoria();
     /** Cuánto llevaba la última vez que se supo. */
     let seen: SavedVideo | null = null;
-    return async ({ onStage, ...more }) => {
+    return async ({ onStage, untilFixed, ...more }) => {
       const options: IntentoOptions = {
         ...more,
+        waitForInternet: async (signal) => {
+          const cause = await checkInternet();
+          signal.throwIfAborted();
+          if (!cause) return false;
+          await untilFixed(
+            { status: "waiting", cause, saved: null, recheck: checkInternet },
+            signal,
+          );
+          signal.throwIfAborted();
+          return true;
+        },
         onStage: (stage) => {
           if (stage.name === "downloading") {
             const { receivedBytes, totalBytes } = stage;

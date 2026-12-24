@@ -53,7 +53,7 @@ function setUp({ blocked = false, ...watched }: Record<string, Partial<Watched> 
     players,
     askYtDlp: async (url) => {
       log.asked.push(url);
-      return enlace(`${url}yt-dlp`);
+      return url.includes("mudo") ? null : enlace(`${url}yt-dlp`);
     },
   });
   const run = async (...servidores: Servidor[]) => {
@@ -122,6 +122,13 @@ test("pregunta a yt-dlp solo si la red no da el enlace, y nunca si la página pi
     null,
   ]);
   expect(log.asked).toEqual(["https://callado.example/"]);
+});
+
+test("si la página estaba bien y no dio nada a tiempo, no se da por hecho que no tenga el video", async () => {
+  const { resolve, log } = setUp({ mudo: { enlace: null } });
+  const [result] = resolve(episodio, [external("mudo")], new AbortController().signal);
+  await expect(result).rejects.toMatchObject({ name: "TransientEnlaceError", isSilent: true });
+  expect(log.asked).toEqual(["https://mudo.example/"]);
 });
 
 test("al cancelar no abre las que esperaban su turno", async () => {

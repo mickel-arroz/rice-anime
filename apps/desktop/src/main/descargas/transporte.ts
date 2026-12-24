@@ -25,6 +25,8 @@ export interface TransportOptions {
    */
   openFile(totalBytes: number | null, identity?: VideoIdentity): Promise<PartialFile>;
   onProgress(receivedBytes: number, totalBytes: number | null): void;
+  /** Si no hay internet, lo dice y espera a que vuelva o a que se detenga `signal`. Devuelve si hizo falta. */
+  waitForInternet(signal: AbortSignal): Promise<boolean>;
   /** Lo que quedó a medias de este Servidor. Quien no sepa seguirlo empieza de cero. */
   left?: LeftVideo | null;
 }

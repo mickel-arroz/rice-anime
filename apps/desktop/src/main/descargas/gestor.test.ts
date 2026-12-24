@@ -91,3 +91,38 @@ test("si no se puede contar cómo terminó una, las demás siguen bajando", asyn
   ]);
   await vi.waitFor(() => expect(started).toEqual([1, 2]));
 });
+
+test("una Descarga que se pausa sin internet lo dice, y sigue al comprobarlo de nuevo sin gastar intentos", async () => {
+  let isOnline = false;
+  const attempts: boolean[] = [];
+  const onWaiting = vi.fn();
+  const gestor = createGestor({
+    descargar:
+      () =>
+      async ({ signal, onStage, untilFixed }) => {
+        const cause = { name: "no-internet" } as const;
+        const recheck = async () => (isOnline ? null : cause);
+        await untilFixed({ status: "waiting", cause, saved: null, recheck }, signal);
+        attempts.push(signal.aborted);
+        const progress = { receivedBytes: 5, totalBytes: null, bytesPerSecond: null };
+        if (!signal.aborted) onStage({ name: "downloading", ...progress, resumed: null });
+        return new Promise(() => {});
+      },
+    onChange: () => {},
+    onProgress: () => {},
+    onFinished: () => {},
+    onWaiting,
+  });
+  const karin = { slug: "karin", title: "Karin", startEpisodio: 1, number: 1, isAgain: false };
+  gestor.setQueue([karin]);
+  expect(gestor.getCurrent()?.stage).toMatchObject({ cause: { name: "no-internet" } });
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(gestor.getCurrent()?.stage).toMatchObject({ name: "waiting" });
+
+  isOnline = true;
+  gestor.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(gestor.getCurrent()?.stage).toMatchObject({ name: "downloading", receivedBytes: 5 });
+  expect(attempts).toEqual([false]);
+  expect(onWaiting).not.toHaveBeenCalled();
+});

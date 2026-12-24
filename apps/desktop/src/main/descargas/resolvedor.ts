@@ -19,7 +19,7 @@ export interface Watched {
 
 /**
  * Los reproductores, en ventanas ocultas. Sus promesas fallan si se cancela o, con
- * `TransientEnlaceError`, si no contestan por ahora o se pierde la ventana.
+ * `TransientEnlaceError`, si no contestan a tiempo o se pierde la ventana.
  */
 export interface Players {
   /** El de otro sitio, en una ventana suya. */
@@ -51,8 +51,10 @@ export function createResolvedor({ players, askYtDlp }: ResolvedorOptions): Reso
       signal.throwIfAborted();
       return players.watch(playerUrl, signal);
     });
-    if (enlace || !isClear || !askYtDlp) return enlace;
-    return askYtDlp(playerUrl, signal);
+    if (enlace || !isClear) return enlace;
+    const found = await askYtDlp?.(playerUrl, signal);
+    if (found) return found;
+    throw new TransientEnlaceError("El reproductor no dio ningún video", { isSilent: true });
   }
 
   return (episodio, servidores, signal) => {
