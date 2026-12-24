@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { once } from "node:events";
+import { type EventEmitter, once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
 import { createRequire } from "node:module";
@@ -26,7 +26,10 @@ const electronPath = createRequire(import.meta.url)("electron") as string;
 /** En la PC de quien corre los tests, las ventanas no salen a la vista. En CI, nadie las mira. */
 const offscreen = process.env.CI ? [] : ["-r", resolve(import.meta.dirname, "offscreen.cjs")];
 
-const preloaded = ["-r", resolve(import.meta.dirname, "uncaught.cjs"), ...offscreen];
+const preloaded = [
+  ...["uncaught.cjs", "tray.cjs"].flatMap((file) => ["-r", resolve(import.meta.dirname, file)]),
+  ...offscreen,
+];
 const uncaughtFile = (testInfo: TestInfo) => testInfo.outputPath("excepciones.txt");
 
 /** Puerto 1: reservado, nadie escucha ahí. */
@@ -40,6 +43,8 @@ const testEnv = (testInfo: TestInfo) => ({
   RICE_ANIME_ONLINE_URL: "data:,",
   // Registrar el protocolo cambiaría el sistema de quien corre los tests.
   RICE_ANIME_SKIP_PROTOCOL: "1",
+  // El Linux de la CI no tiene bandeja.
+  RICE_ANIME_TRAY: "supported",
 });
 
 const appArgs = (testInfo: TestInfo) => [
@@ -79,6 +84,45 @@ async function ownWindow(app: ElectronApplication) {
 export const mainWindow = async (app: ElectronApplication) =>
   app.browserWindow(await app.firstWindow());
 
+/** Lo que hace el Usuario con la "X". `page.close()` la quitaría sin preguntarle a la app. */
+export const closeWindow = async (app: ElectronApplication) =>
+  (await mainWindow(app)).evaluate((own) => own.close());
+
+type Trays = { trays: (EventEmitter & { text: string; menu: Electron.Menu })[] };
+
+/** Lo que dice el icono de la bandeja, o `null` si no está. */
+export const trayText = (app: ElectronApplication) =>
+  app.evaluate(() => (globalThis as unknown as Trays).trays[0]?.text ?? null);
+
+/** Lo que trae su menú, con las líneas que se pueden pulsar. */
+export const trayMenu = (app: ElectronApplication) =>
+  app.evaluate(() =>
+    (globalThis as unknown as Trays).trays[0]?.menu.items
+      .filter(({ type }) => type !== "separator")
+      .map(({ label, enabled }) => ({ label, enabled })),
+  );
+
+/** Pulsa el icono. */
+export const clickTray = (app: ElectronApplication) =>
+  app.evaluate(() => {
+    (globalThis as unknown as Trays).trays[0]?.emit("click");
+  });
+
+/** Pulsa una línea de su menú. */
+export const chooseInTray = (app: ElectronApplication, label: string) =>
+  app.evaluate((_electron, label) => {
+    const items = (globalThis as unknown as Trays).trays[0]?.menu.items;
+    items?.find((item) => item.label === label)?.click();
+  }, label);
+
+/** Sale desde la bandeja, y espera a que la app termine. */
+export async function quitFromTray(app: ElectronApplication) {
+  const closed = app.waitForEvent("close");
+  // Puede cerrarse antes de responder.
+  await chooseInTray(app, "Salir").catch(() => {});
+  await closed;
+}
+
 interface Fixtures {
   /**
    * Abre la app compilada apuntando a `apiUrl`. Los datos son propios de cada test y empiezan
@@ -96,10 +140,15 @@ interface Fixtures {
       jkanimeUrl?: string;
       /** Lo que la app pide para saber si hay internet. Sin ella, siempre hay. */
       onlineUrl?: string | undefined;
+      /** Como en un Linux que no muestra iconos de bandeja. */
+      hasTray?: boolean;
     },
   ) => Promise<ElectronApplication>;
-  /** Hace lo que el sistema con un enlace y la app ya abierta. Espera a que la segunda termine. */
-  openAgain: (link: string) => Promise<void>;
+  /**
+   * Hace lo que el sistema al abrir la app otra vez, con un enlace o sin él. Espera a que la segunda
+   * termine.
+   */
+  openAgain: (link?: string) => Promise<void>;
   /** Levanta una API falsa en un puerto libre y devuelve su URL. */
   startApi: (listener: RequestListener) => Promise<string>;
   /** Levanta la API local de verdad, con una base nueva y un Google falso. */
@@ -118,6 +167,7 @@ export const test = base.extend<Fixtures>({
         deliversLinks = true,
         jkanimeUrl = nowhere,
         onlineUrl,
+        hasTray = true,
       } = options;
       const app = await _electron.launch({
         args: [...preloaded, ...appArgs(testInfo), ...(link ? [link] : [])],
@@ -127,6 +177,7 @@ export const test = base.extend<Fixtures>({
           RICE_ANIME_API_URL: apiUrl,
           RICE_ANIME_SESSION_TOKEN: sessionToken,
           RICE_ANIME_JKANIME_URL: jkanimeUrl,
+          RICE_ANIME_TRAY: hasTray ? "supported" : "missing",
           ...(onlineUrl && { RICE_ANIME_ONLINE_URL: onlineUrl }),
         },
         // Playwright simula el tema claro si no se le dice que respete el de la app.
@@ -148,9 +199,13 @@ export const test = base.extend<Fixtures>({
   },
   openAgain: async ({}, use, testInfo) => {
     await use(async (link) => {
-      const second = spawn(electronPath, [...preloaded, ...appArgs(testInfo), link], {
-        env: testEnv(testInfo),
-      });
+      const second = spawn(
+        electronPath,
+        [...preloaded, ...appArgs(testInfo), ...(link ? [link] : [])],
+        {
+          env: testEnv(testInfo),
+        },
+      );
       await once(second, "exit");
     });
   },

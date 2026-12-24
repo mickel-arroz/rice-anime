@@ -1,7 +1,7 @@
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
-import { app, BrowserWindow, net, safeStorage, shell } from "electron";
+import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { systemName } from "../shared/avisos-descargas.ts";
 import { noDescargas } from "../shared/descargas.ts";
 import type { DesktopEvents, DesktopRequests } from "../shared/ipc.ts";
@@ -27,7 +27,7 @@ import { createYtDlp } from "./descargas/yt-dlp.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
 import { createFileGuard, type FileGuard } from "./file-guard.ts";
 import { pickFolder } from "./folder-picker.ts";
-import { setDevDockIcon, windowIcon } from "./icon.ts";
+import { setDevDockIcon } from "./icon.ts";
 import { connectivityUrls, createInternetCheck } from "./internet.ts";
 import { registerIpcHandlers } from "./ipc.ts";
 import { createAnimeReader } from "./jkanime/anime.ts";
@@ -37,12 +37,16 @@ import { notifyVerification } from "./jkanime/notification.ts";
 import { createAnimeSearch } from "./jkanime/search.ts";
 import { createUltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
 import { createJkanimeWindows, openJkanimeSession } from "./jkanime/windows.ts";
+import { createLifecycle } from "./lifecycle.ts";
+import { createMainWindow } from "./main-window.ts";
+import { notify } from "./notify.ts";
 import { downloadPhoto } from "./photo.ts";
-import type { Revision } from "./revision.ts";
 import { createSession, type Session } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
-import { createThemeSetting, windowBackground } from "./theme.ts";
+import { createThemeSetting } from "./theme.ts";
 import { createTokenStorage } from "./token-storage.ts";
+import { createTray } from "./tray.ts";
+import { createTraySupport } from "./tray-support.ts";
 import { createPerUsuario, createUsuarioServices } from "./usuario-services.ts";
 
 const defaultApiUrl = import.meta.env.MAIN_VITE_API_URL ?? "http://localhost:8787";
@@ -60,68 +64,11 @@ const devSessionToken = app.isPackaged ? undefined : process.env.RICE_ANIME_SESS
  */
 const skipProtocol = !app.isPackaged && process.env.RICE_ANIME_SKIP_PROTOCOL === "1";
 
+/** Los tests deciden si hay bandeja, para probar también un escritorio sin ella. */
+const testTray = app.isPackaged ? undefined : process.env.RICE_ANIME_TRAY;
+
 /** Un archivo de la app en esta PC. */
 const dataFile = (name: string) => join(app.getPath("userData"), name);
-
-/** Ya se soltó el candado, o se intentó: la siguiente vez, la app se cierra. */
-let isQuitting = false;
-/** La ventana de la app. Las de jkanime son aparte. */
-let mainWindow: BrowserWindow | null = null;
-
-/** `stopDescargas` detiene la que está en curso. */
-function createWindow(stopDescargas: () => void) {
-  const window = new BrowserWindow({
-    width: 1100,
-    height: 720,
-    autoHideMenuBar: true,
-    icon: windowIcon,
-    backgroundColor: windowBackground(),
-    webPreferences: {
-      preload: join(import.meta.dirname, "../preload/index.cjs"),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-    },
-  });
-
-  mainWindow = window;
-  window.on("closed", () => {
-    mainWindow = null;
-    // En macOS la app sigue abierta sin su ventana, y lo que se está haciendo continúa.
-    if (process.platform === "darwin") return;
-    // Antes que sus ventanas: si las perdiera, contaría como un fallo.
-    stopDescargas();
-    // Las de jkanime, ocultas, impedirían que la app terminara.
-    closeJkanimeWindows();
-  });
-
-  // La ventana solo muestra la app: no navega a otros sitios ni abre ventanas nuevas.
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  window.webContents.on("will-navigate", (event) => event.preventDefault());
-
-  // La define `electron-vite dev`; en una compilación no existe.
-  const devServerUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
-  if (devServerUrl) window.loadURL(devServerUrl);
-  else window.loadFile(join(import.meta.dirname, "../renderer/index.html"));
-}
-
-/** Las cierra sin preguntarles: una página de jkanime podría negarse. */
-function closeJkanimeWindows() {
-  for (const window of BrowserWindow.getAllWindows()) if (window !== mainWindow) window.destroy();
-}
-
-/** Trae la app al frente. En macOS puede seguir abierta sin ventanas: entonces abre otra. */
-function showWindow(openWindow: () => void) {
-  if (!mainWindow) return openWindow();
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.focus();
-}
-
-/** Le avisa de algo a la ventana, si está abierta. */
-const sendToWindow =
-  <Name extends keyof DesktopEvents>(name: Name) =>
-  (state: DesktopEvents[Name]): void =>
-    mainWindow?.webContents.send(name, state);
 
 const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
 
@@ -176,14 +123,20 @@ function createDescargador({ ajustes, guard, jkanime, jkanimeSession }: Descarga
 interface OpenedApp {
   session: Session;
   showWindow(): void;
-  /** La del Usuario con sesión, si hay. */
-  getRevision(): Revision | undefined;
-  stopDescargas(): void;
 }
 
 async function openApp(): Promise<OpenedApp> {
   setDevDockIcon();
-  const themeSetting = createThemeSetting(dataFile("theme.json"), () => mainWindow);
+  const mainWindow = createMainWindow({
+    onClose: (event) => lifecycle.windowClosing(event),
+    onSessionEnd: (event) => lifecycle.quitting(event),
+  });
+  /** Le avisa de algo a la ventana, si está abierta. */
+  const sendToWindow =
+    <Name extends keyof DesktopEvents>(name: Name) =>
+    (state: DesktopEvents[Name]): void =>
+      mainWindow.get()?.webContents.send(name, state);
+  const themeSetting = createThemeSetting(dataFile("theme.json"), mainWindow.get);
   const sessionFile = createTokenStorage({
     file: dataFile("session.bin"),
     cipher: safeStorage,
@@ -212,6 +165,7 @@ async function openApp(): Promise<OpenedApp> {
     onStateChange: (state) => {
       sendToWindow("onJkanimeStateChange")(state);
       delUsuario.current()?.revision.verificationChanged();
+      lifecycle.activityChanged();
     },
   });
   const animeSearch = createAnimeSearch({ browser: jkanime, siteUrl: jkanimeUrl });
@@ -234,7 +188,7 @@ async function openApp(): Promise<OpenedApp> {
   const ajustes = createAjustes({
     file: dataFile("carpeta-raiz.json"),
     guard,
-    pickFolder: (current) => pickFolder(mainWindow, current),
+    pickFolder: (current) => pickFolder(mainWindow.get(), current),
     saveDownloads: session.setDownloads,
     onChange: (carpeta) => {
       sendToWindow("onCarpetaRaizChange")(carpeta);
@@ -246,7 +200,7 @@ async function openApp(): Promise<OpenedApp> {
   let isDescargasRequested = false;
   const openDescargas = () => {
     isDescargasRequested = true;
-    showWindow(openWindow);
+    lifecycle.showWindow();
     sendToWindow("onDescargasRequested")(undefined);
   };
   const system = systemName(osName(process.platform, process.getSystemVersion()));
@@ -271,7 +225,10 @@ async function openApp(): Promise<OpenedApp> {
           registroFile: fileOf("descargas", usuario),
           colaFile: fileOf("cola", usuario),
           ...descargasNotifier,
-          onChange: sendToWindow("onDescargasChange"),
+          onChange: (state) => {
+            sendToWindow("onDescargasChange")(state);
+            lifecycle.activityChanged();
+          },
           onProgress: sendToWindow("onDescargaProgress"),
         },
         ultimosAgregados: { onChange: sendToWindow("onUltimosAgregadosChange") },
@@ -287,8 +244,40 @@ async function openApp(): Promise<OpenedApp> {
         },
       }),
   });
-  const stopDescargas = () => delUsuario.current()?.descargas.stop();
-  const openWindow = () => createWindow(stopDescargas);
+  const sessionWatch = watchSession(session);
+  const sync = async () => {
+    await session.refresh();
+    await delUsuario.current()?.descargas.synced();
+  };
+  const lifecycle = createLifecycle({
+    window: mainWindow,
+    tray: {
+      ...createTray(),
+      isSupported: testTray
+        ? async () => testTray === "supported"
+        : createTraySupport(process.platform),
+    },
+    file: dataFile("bandeja.json"),
+    system,
+    notify,
+    getActivity: () => ({
+      needsVerification: jkanime.getState().needsVerification,
+      current: delUsuario.current()?.descargas.getState().current ?? null,
+    }),
+    sync,
+    stop: async () => {
+      sessionWatch.stop();
+      await delUsuario.current()?.stop();
+    },
+    // Aparte: `app.quit()` no funciona dentro del mismo evento que lo acaba de impedir.
+    exit: () =>
+      setImmediate(() => {
+        // Sin preguntarles: una página de jkanime podría negarse.
+        for (const window of BrowserWindow.getAllWindows())
+          if (window !== mainWindow.get()) window.destroy();
+        app.quit();
+      }),
+  });
   if (devSessionToken) await session.start(devSessionToken);
 
   const handlers: DesktopRequests = {
@@ -317,10 +306,7 @@ async function openApp(): Promise<OpenedApp> {
     getUltimosAgregados: async () =>
       delUsuario.current()?.ultimosAgregados.getState() ?? noUltimosAgregados,
     getDescargas: async () => delUsuario.current()?.descargas.getState() ?? noDescargas,
-    syncDescargas: async () => {
-      await session.refresh();
-      await delUsuario.current()?.descargas.synced();
-    },
+    syncDescargas: sync,
     checkAnimeDescargas: async (slug, title) =>
       delUsuario.current()?.descargas.checkAnime(slug, title),
     askDescarga: async (slug, number, kind) =>
@@ -343,38 +329,28 @@ async function openApp(): Promise<OpenedApp> {
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,
     setDownloads: ajustes.setDownloads,
+    getBandeja: lifecycle.getBandeja,
+    dismissBandejaNotice: lifecycle.dismissBandejaNotice,
   };
-  registerIpcHandlers(handlers, (sender) => sender === mainWindow?.webContents);
-  openWindow();
-  app.on("browser-window-focus", watchSession(session));
-  app.on("activate", () => {
-    if (!mainWindow) openWindow();
+  registerIpcHandlers(handlers, (sender) => sender === mainWindow.get()?.webContents);
+  // Salir, Cmd+Q, el Dock y, en Linux, el fin de la sesión del escritorio.
+  app.on("before-quit", lifecycle.quitting);
+  // Los tipos de Electron olvidan que el evento se puede impedir, para retrasar el apagado de macOS
+  // y Linux hasta que la app salga.
+  powerMonitor.on("shutdown", lifecycle.quitting as () => void);
+  app.on("browser-window-focus", sessionWatch.windowFocused);
+  // Se pulsó el icono del Dock.
+  app.on("activate", (_event, hasVisibleWindows) => {
+    if (!hasVisibleWindows) lifecycle.showWindow();
   });
-  return {
-    session,
-    showWindow: () => showWindow(openWindow),
-    getRevision: () => delUsuario.current()?.revision,
-    stopDescargas,
-  };
-}
-
-/** Al salir detiene la Descarga en curso y cierra las ventanas de jkanime. A mitad de una Revisión, suelta antes el candado. */
-function cleanUpOnQuit({ getRevision, stopDescargas }: OpenedApp) {
-  app.on("before-quit", (event) => {
-    stopDescargas();
-    const revision = getRevision();
-    if (!revision?.isRunning() || isQuitting) return closeJkanimeWindows();
-    event.preventDefault();
-    isQuitting = true;
-    revision.stop().finally(() => app.quit());
-  });
+  await lifecycle.start();
+  return { session, showWindow: lifecycle.showWindow };
 }
 
 // Una sola instancia: el enlace que abre una segunda le llega a la primera.
 if (app.requestSingleInstanceLock()) {
   if (!skipProtocol) registerAppProtocol(app, process.platform);
   const opened = app.whenReady().then(openApp);
-  opened.then(cleanUpOnQuit);
   receiveAppLinks({
     app,
     argv: process.argv,
@@ -384,9 +360,8 @@ if (app.requestSingleInstanceLock()) {
       if (link) await session.receiveLink(link);
     },
   });
-  app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit();
-  });
+  // Con alguien escuchando, quedarse sin ventanas no cierra la app: sigue en la bandeja.
+  app.on("window-all-closed", () => {});
 } else {
   app.quit();
 }

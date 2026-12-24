@@ -1,10 +1,6 @@
 // Electron lo carga antes que la app (`-r`), así que solo puede ser CommonJS.
-const { registerHooks } = require("node:module");
-const { resolve } = require("node:path");
-const { pathToFileURL } = require("node:url");
-const electron = require("electron");
-
-const { app, BrowserWindow, dialog, Notification, screen } = electron;
+const { app, BrowserWindow, dialog, Notification, screen } = require("electron");
+const { replaceElectron } = require("./replace-electron.cjs");
 
 /**
  * Para no estorbar a quien corre los tests en su PC: las ventanas se abren de verdad, pero fuera de
@@ -90,25 +86,4 @@ const OffscreenWindow = new Proxy(BrowserWindow, {
   },
 });
 
-// `electron` no deja cambiar lo que exporta: a la app compilada se le da otro módulo en su lugar.
-const appUrl = pathToFileURL(resolve(__dirname, "../out/main/")).href;
-const offscreenUrl = "offscreen:electron";
-const exported = Symbol.for(offscreenUrl);
-globalThis[exported] = { electron, OffscreenWindow };
-const names = Object.keys(electron).filter((name) => name !== "BrowserWindow");
-
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const isApp = specifier === "electron" && context.parentURL?.startsWith(appUrl);
-    return isApp
-      ? { url: offscreenUrl, format: "module", shortCircuit: true }
-      : nextResolve(specifier, context);
-  },
-  load(url, context, nextLoad) {
-    if (url !== offscreenUrl) return nextLoad(url, context);
-    const source = `const { electron, OffscreenWindow } = globalThis[Symbol.for("${offscreenUrl}")];
-      export const { ${names.join(", ")} } = electron;
-      export { OffscreenWindow as BrowserWindow };`;
-    return { format: "module", source, shortCircuit: true };
-  },
-});
+replaceElectron({ BrowserWindow: OffscreenWindow });
