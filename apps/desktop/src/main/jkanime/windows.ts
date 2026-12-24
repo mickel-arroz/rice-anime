@@ -14,25 +14,35 @@ const isolatedWorldId = 1000;
 const errAborted = -3;
 
 /**
- * Las ventanas de jkanime. Es un sitio ajeno, con anuncios: van sin preload, con sandbox y con una
- * sesión propia, y no pueden pedir permisos, descargar, abrir ventanas, sonar ni salir del sitio.
+ * Una ventana para un sitio ajeno, con sus anuncios: va sin preload, con sandbox y en la sesión de
+ * jkanime, y no puede pedir permisos, descargar, abrir ventanas ni sonar.
  */
+export function createForeignWindow(
+  jkanimeSession: Session,
+  { webPreferences, ...options }: Electron.BrowserWindowConstructorOptions,
+) {
+  const window = new BrowserWindow({
+    ...options,
+    webPreferences: {
+      autoplayPolicy: "document-user-activation-required",
+      ...webPreferences,
+      session: jkanimeSession,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      disableDialogs: true,
+    },
+  });
+  window.webContents.setAudioMuted(true);
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  return window;
+}
+
+/** Las ventanas de jkanime, que además no salen del sitio. */
 export function createJkanimeWindows(siteUrl: string, jkanimeSession: Session) {
   function createWindow(options: Electron.BrowserWindowConstructorOptions, onBlocked = () => {}) {
-    const window = new BrowserWindow({
-      ...options,
-      webPreferences: {
-        session: jkanimeSession,
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        disableDialogs: true,
-        autoplayPolicy: "document-user-activation-required",
-      },
-    });
+    const window = createForeignWindow(jkanimeSession, options);
     const { webContents } = window;
-    webContents.setAudioMuted(true);
-    webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     // Solo la página principal: el reto de Cloudflare corre en un iframe de otro sitio.
     const stayOnSite = (event: { url: string; preventDefault(): void }) => {
       if (URL.parse(event.url)?.origin === new URL(siteUrl).origin) return;
@@ -85,7 +95,10 @@ export function createJkanimeWindows(siteUrl: string, jkanimeSession: Session) {
       }
     },
 
-    openVerificationWindow(events: VerificationWindowEvents): VerificationWindow {
+    openVerificationWindow(
+      events: VerificationWindowEvents,
+      url: string | null,
+    ): VerificationWindow {
       const window = createWindow({
         width: 900,
         height: 720,
@@ -96,7 +109,7 @@ export function createJkanimeWindows(siteUrl: string, jkanimeSession: Session) {
       window.on("page-title-updated", (event) => event.preventDefault());
       window.on("closed", events.onClosed);
       watchPages(window, events);
-      window.loadURL(siteUrl).catch(() => {});
+      window.loadURL(url ?? siteUrl).catch(() => {});
       return {
         focus: () => {
           if (window.isMinimized()) window.restore();
@@ -118,11 +131,20 @@ export function openJkanimeSession(): Session {
   return jkanimeSession;
 }
 
+/** Avisa si la página principal no carga, con el código de Chromium, o si se pierde: entonces, con 0. */
+export function onLoadFailed({ webContents }: BrowserWindow, onFailed: (code: number) => void) {
+  webContents.on("did-fail-load", (_event, code, _description, _url, isMainFrame) => {
+    if (isMainFrame && code !== errAborted) onFailed(code);
+  });
+  webContents.on("render-process-gone", () => onFailed(0));
+}
+
 /** Avisa cada página que carga la ventana, en cuanto está su HTML. */
-function watchPages(
-  { webContents }: BrowserWindow,
-  { onPage, onFailed }: Pick<VerificationWindowEvents, "onPage" | "onFailed">,
+export function watchPages(
+  window: BrowserWindow,
+  { onPage, onFailed }: { onPage(page: Page): void; onFailed(code: number): void },
 ) {
+  const { webContents } = window;
   let status = 0;
   webContents.on("did-navigate", (_event, _url, httpStatus) => {
     status = httpStatus;
@@ -135,16 +157,15 @@ function watchPages(
     const html = await readHtml(webContents).catch(() => null);
     if (html !== null) onPage({ ...page, html });
   });
-  webContents.on("did-fail-load", (_event, code, _description, _url, isMainFrame) => {
-    if (isMainFrame && code !== errAborted) onFailed();
-  });
-  webContents.on("render-process-gone", onFailed);
+  onLoadFailed(window, onFailed);
 }
 
-const readHtml = (webContents: Electron.WebContents): Promise<string> =>
-  webContents.executeJavaScriptInIsolatedWorld(isolatedWorldId, [
-    { code: "document.documentElement.outerHTML" },
-  ]);
+const readHtml = (webContents: Electron.WebContents) =>
+  runIsolated(webContents, "document.documentElement.outerHTML") as Promise<string>;
+
+/** En un mundo de JavaScript aparte: la página no puede cambiar lo que hace. */
+export const runIsolated = (webContents: Electron.WebContents, code: string): Promise<unknown> =>
+  webContents.executeJavaScriptInIsolatedWorld(isolatedWorldId, [{ code }]);
 
 /** Envía un formulario desde la página, que es quien tiene la verificación pasada. */
 async function postForm(
@@ -172,10 +193,7 @@ async function postForm(
     postTimeoutMs + 1000,
   );
   try {
-    return await Promise.race([
-      timeout.promise,
-      webContents.executeJavaScriptInIsolatedWorld(isolatedWorldId, [{ code: send }]),
-    ]);
+    return await Promise.race([timeout.promise, runIsolated(webContents, send) as Promise<Page>]);
   } finally {
     clearTimeout(timer);
   }

@@ -179,6 +179,13 @@ export interface Servidor {
   tab: string | null;
 }
 
+/** El botón de cada Servidor de video en la página de un Episodio. */
+const servidorTabs = "a.servers[data-id]";
+/** El del reproductor de jkanime con ese `data-id`. */
+export const playerTab = (tab: string) => `a.servers[data-id="${tab}"]`;
+/** Donde jkanime tiene sus reproductores, que enseña en un iframe. */
+export const playersPath = "/jkplayer/";
+
 /**
  * Los Servidores de video de la página de un Episodio, en su orden. Solo los que tienen reproductor:
  * los demás ofrecen una página de descarga. Una lista vacía es que jkanime no tiene ninguno.
@@ -193,7 +200,7 @@ export function readServidores({ status, html }: Page): Servidor[] {
   if (!script) throw new PageChangedError("El Episodio no trae sus Servidores de video");
 
   const tabs = new Map(
-    $("a.servers[data-id]")
+    $(servidorTabs)
       .toArray()
       .map((tab) => [$(tab).attr("data-id"), $(tab).text().trim()] as const),
   );
