@@ -64,7 +64,8 @@ export function catalogoRoutes({ db, auth }: RouteDependencies) {
   return routes;
 }
 
-function readSlug(param: string | undefined) {
+/** El slug de la ruta. Responde 400 si no tiene su forma. */
+export function readSlug(param: string | undefined) {
   const slug = animeSlug.safeParse(param);
   if (!slug.success) throw new HTTPException(400);
   return slug.data;

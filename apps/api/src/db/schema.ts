@@ -135,3 +135,23 @@ export const episodio = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.animeSlug, table.number] })],
 );
+
+/**
+ * Un Usuario está viendo un Anime. La clave garantiza uno solo por Usuario y Anime, y toda consulta
+ * filtra por Usuario.
+ */
+export const seguimiento = sqliteTable(
+  "seguimiento",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    animeSlug: text("anime_slug")
+      .notNull()
+      .references(() => anime.slug),
+    /** Entero: un Episodio especial no puede ser el de inicio. */
+    startEpisodio: integer("start_episodio").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.animeSlug] })],
+);

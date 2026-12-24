@@ -7,6 +7,7 @@ import type { Db } from "./db/db.ts";
 import { desktopLoginRoutes } from "./desktop-login.ts";
 import { dispositivoRoutes } from "./dispositivo.ts";
 import { type LogError, withoutQueryParams } from "./log.ts";
+import { seguimientoRoutes } from "./seguimiento.ts";
 import { sessionRoutes } from "./session.ts";
 
 /** Todo lo que la API necesita de afuera. Cada entrada (Worker, local, tests) arma el suyo. */
@@ -32,6 +33,7 @@ export function createApp({ db, authConfig, ...deps }: AppDependencies) {
   app.route("/", desktopLoginRoutes({ db, auth, logError, canUseGoogle: !!authConfig.google }));
   app.route("/", dispositivoRoutes({ db, auth }));
   app.route("/", catalogoRoutes({ db, auth }));
+  app.route("/", seguimientoRoutes({ db, auth }));
 
   return app;
 }
