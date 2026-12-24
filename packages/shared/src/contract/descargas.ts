@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { animeSlug, episodioNumber } from "./catalogo.ts";
+import { dispositivoId } from "./dispositivo.ts";
 
 /**
  * `GET`: las Descargas que le tocan al Dispositivo que hace la petición, que son sus Episodios
- * atrasados y lo que se pidió a mano. Vacía si no descarga. `POST`: registra cómo terminó una; repetirlo no la registra dos veces.
+ * atrasados, si es un Dispositivo descargador, y lo que se pidió a mano, lo sea o no. `POST`: registra
+ * cómo terminó una; repetirlo no la registra dos veces.
  */
 export const descargasPath = "/descargas";
 
@@ -17,6 +19,8 @@ export const animeEnCola = z.object({
   episodios: z.array(episodioNumber).min(1),
   /** De ellos, los que ya habían bajado bien: se pidió volver a descargarlos. */
   again: z.array(episodioNumber),
+  /** De ellos, los que se pidieron a mano: tocan aunque el Dispositivo no sea descargador. */
+  requested: z.array(episodioNumber),
 });
 export type AnimeEnCola = z.infer<typeof animeEnCola>;
 
@@ -52,9 +56,10 @@ export const solicitudesPath = `${descargasPath}/solicitudes`;
 
 /**
  * Qué se pide: `retry` es "Reintentar" una fallida o una cancelada, y `redownload`, "Volver a
- * descargar" una exitosa.
+ * descargar" una exitosa. `download` es "Descargar también aquí" uno sin Descarga exitosa en ese
+ * Dispositivo; vale para cualquiera del Catálogo, aunque no se siga su Anime.
  */
-export const solicitudKind = z.enum(["retry", "redownload"]);
+export const solicitudKind = z.enum(["retry", "redownload", "download"]);
 export type SolicitudKind = z.infer<typeof solicitudKind>;
 
 export const solicitud = z.object({
@@ -63,6 +68,14 @@ export const solicitud = z.object({
   kind: solicitudKind,
 });
 export type Solicitud = z.infer<typeof solicitud>;
+
+/**
+ * `POST`: "Descargar los que faltan aquí". Pide los Episodios no especiales de un Anime que el Usuario
+ * sigue, desde el de inicio, que en ese Dispositivo no tienen una Descarga exitosa ni están en la cola.
+ */
+export const faltanPath = `${solicitudesPath}/faltan`;
+export const faltanRequest = z.object({ slug: animeSlug });
+export type FaltanRequest = z.infer<typeof faltanRequest>;
 
 /** Una Descarga que terminó, como la cuenta su Dispositivo. */
 export const descargaReport = z.object({
@@ -96,3 +109,20 @@ export type DescargaRegistrada = z.infer<typeof descargaRegistrada>;
 
 /** De menor a mayor y, de un Episodio, de la más antigua a la más reciente. Los Episodios sin ninguna Descarga terminada no están. */
 export const animeDescargas = z.array(descargaRegistrada);
+
+/** `GET`: qué pasó con cada Episodio de un Anime en cada Dispositivo vinculado del Usuario. */
+export const animeEnDispositivosPath = (slug: string) => `${animeDescargasPath(slug)}/dispositivos`;
+
+/** Lo de un Anime en un Dispositivo. */
+export const animeEnDispositivo = z.object({
+  dispositivoId,
+  /**
+   * De menor a mayor, y uno por Episodio: su última Descarga exitosa o, si nunca hubo una, la última que
+   * terminó. Los Episodios sin ninguna no están.
+   */
+  episodios: z.array(descargaRegistrada.pick({ number: true, result: true, finishedAt: true })),
+});
+export type AnimeEnDispositivo = z.infer<typeof animeEnDispositivo>;
+
+/** Los Dispositivos sin ninguna Descarga terminada de ese Anime no están. */
+export const animeEnDispositivos = z.array(animeEnDispositivo);
