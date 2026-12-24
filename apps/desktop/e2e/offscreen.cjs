@@ -1,5 +1,10 @@
 // Electron lo carga antes que la app (`-r`), así que solo puede ser CommonJS.
-const { app, BrowserWindow, screen } = require("electron");
+const { registerHooks } = require("node:module");
+const { resolve } = require("node:path");
+const { pathToFileURL } = require("node:url");
+const electron = require("electron");
+
+const { app, BrowserWindow, screen } = electron;
 
 /**
  * Para no estorbar a quien corre los tests en su PC: las ventanas se abren de verdad, pero fuera de
@@ -62,26 +67,41 @@ app.on("browser-window-created", (_event, window) => {
   window.on("minimize", () => blur(window));
   window.on("hide", () => blur(window));
   window.on("closed", () => blur(window));
-  // Este aviso llega con el constructor a medias: le falta leer `show`, que por defecto muestra la
-  // ventana y le da el foco. Se contesta que no por las que no lo indican, y se muestran después.
-  // Dura lo que esa lectura, y asignar un `show` a cualquier objeto sigue funcionando.
-  Object.defineProperty(Object.prototype, "show", {
-    configurable: true,
-    get() {
-      delete Object.prototype.show;
-      process.nextTick(() => {
-        if (!window.isDestroyed()) window.show();
-      });
-      return false;
-    },
-    set(value) {
-      Object.defineProperty(this, "show", {
-        value,
-        configurable: true,
-        enumerable: true,
-        writable: true,
-      });
-    },
-  });
-  process.nextTick(() => delete Object.prototype.show);
+});
+
+/**
+ * El constructor muestra la ventana y le da el foco, salvo que se le diga que no. A la app se le
+ * entrega este, que siempre la crea oculta y después la muestra con el `show` de arriba.
+ */
+const OffscreenWindow = new Proxy(BrowserWindow, {
+  construct(Window, [options = {}]) {
+    const window = new Window({ ...options, show: false });
+    process.nextTick(() => {
+      if (options.show !== false && !window.isDestroyed()) window.show();
+    });
+    return window;
+  },
+});
+
+// `electron` no deja cambiar lo que exporta: a la app compilada se le da otro módulo en su lugar.
+const appUrl = pathToFileURL(resolve(__dirname, "../out/main/")).href;
+const offscreenUrl = "offscreen:electron";
+const exported = Symbol.for(offscreenUrl);
+globalThis[exported] = { electron, OffscreenWindow };
+const names = Object.keys(electron).filter((name) => name !== "BrowserWindow");
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const isApp = specifier === "electron" && context.parentURL?.startsWith(appUrl);
+    return isApp
+      ? { url: offscreenUrl, format: "module", shortCircuit: true }
+      : nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    if (url !== offscreenUrl) return nextLoad(url, context);
+    const source = `const { electron, OffscreenWindow } = globalThis[Symbol.for("${offscreenUrl}")];
+      export const { ${names.join(", ")} } = electron;
+      export { OffscreenWindow as BrowserWindow };`;
+    return { format: "module", source, shortCircuit: true };
+  },
 });
