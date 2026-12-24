@@ -131,6 +131,8 @@ export function fakeServidor() {
   video.write("\0\0\0\x18ftypisom", 0, "latin1");
   const servidor = {
     size,
+    /** Desde dónde sigue la app la que se cortó a la mitad: un mega antes, para comprobarlo. */
+    resumeAt: size / 2 - 1024 ** 2,
     /** Las descargas del video, sin las del reproductor. */
     downloads: 0,
     /** Desde qué byte pidió la app cada una. */
@@ -158,13 +160,14 @@ export function fakeServidor() {
       }
       if (url === "/pulsado") servidor.personClicks++;
       if (url !== "/video.mp4") return response.writeHead(404).end();
-      const { range, "sec-fetch-dest": destination } = request.headers;
+      const { range } = request.headers;
       response.setHeader("content-type", "video/mp4").setHeader("accept-ranges", "bytes");
-      if (destination === "video") {
+      const from = range === `bytes=${servidor.resumeAt}-` ? servidor.resumeAt : 0;
+      // El reproductor y ffprobe, que mide el video, también lo piden por rangos, pero desde otros.
+      if (range && from === 0) {
         return response.setHeader("content-length", size).end(video);
       }
       servidor.downloads++;
-      const from = Number(/^bytes=(\d+)-$/.exec(range ?? "")?.[1] ?? 0);
       servidor.starts.push(from);
       if (range) {
         response.statusCode = 206;

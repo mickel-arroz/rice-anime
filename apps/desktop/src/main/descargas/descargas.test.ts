@@ -753,7 +753,8 @@ describe("los reintentos y la reanudación", () => {
     expect(servidor.ranges.at(-1)).toBe(`bytes=${MB}-`);
     expect(await finalFile()).toEqual(servidor.bytes);
     expect(await files("Karin")).toEqual(["01.mp4"]);
-    expect(stagesOf(after.states, "resolving").at(1)?.servidor).toEqual({ position: 1, total: 2 });
+    const tries = stagesOf(after.states, "resolving").flatMap(({ servidor }) => servidor ?? []);
+    expect(tries[0]).toEqual({ position: 1, total: 2 });
     expect(stagesOf(after.states, "downloading")[0]).toMatchObject({
       totalBytes: 3 * MB,
       resumed: { fromBytes: 2 * MB, sinceClose: true },

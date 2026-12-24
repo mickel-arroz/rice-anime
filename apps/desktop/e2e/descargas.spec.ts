@@ -435,7 +435,7 @@ test("Cancelar detiene la Descarga, que no vuelve sola; Reintentar la sigue dond
   release();
   await button(window, "Reintentar").click();
   await expect(casillas(window)).toHaveText([/^Episodio 12, Descargado/]);
-  expect(servidor.starts).toEqual([0, servidor.size / 2 - 1024 ** 2]);
+  expect(servidor.starts).toEqual([0, servidor.resumeAt]);
   expect(readFileSync(join(files, "12.mp4"))).toHaveLength(servidor.size);
   expect(await notifications(app)).toEqual([["Episodio descargado", "One Piece, Episodio 12"]]);
 });
@@ -486,7 +486,7 @@ test("al reabrir la app, la Descarga sigue donde se quedó", async ({ opened, st
   );
   release();
   await expect(casillas(reopened)).toHaveText([/^Episodio 12, Descargado/]);
-  expect(servidor.starts).toEqual([0, servidor.size / 2 - 1024 ** 2]);
+  expect(servidor.starts).toEqual([0, servidor.resumeAt]);
   expect(readdirSync(files)).toEqual(["12.mp4"]);
   expect(readFileSync(join(files, "12.mp4"))).toHaveLength(servidor.size);
 });
