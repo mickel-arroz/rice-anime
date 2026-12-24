@@ -50,7 +50,8 @@ test("inicia sesión en el navegador y el enlace vuelve a la app que ya estaba a
   await openAccountMenu(window);
   await expect(window.getByText("ana@example.com")).toBeVisible();
   await expect(window.getByRole("region", { name: "Este Dispositivo" })).toContainText("Hoy");
-  expect(app.windows()).toHaveLength(1);
+  // La Revisión que empieza al entrar abre un momento la suya, oculta.
+  await expect.poll(() => app.windows().length).toBe(1);
 });
 
 test("si no se puede registrar el Dispositivo tras el canje, reintentar entra sin otro login", async ({
