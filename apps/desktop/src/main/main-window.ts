@@ -14,8 +14,9 @@ interface MainWindowOptions {
 export function createMainWindow({ onClose, onSessionEnd }: MainWindowOptions) {
   let current: BrowserWindow | null = null;
 
-  function open() {
+  function open({ show = true } = {}) {
     const window = new BrowserWindow({
+      show,
       width: 1100,
       height: 720,
       autoHideMenuBar: true,
@@ -45,6 +46,7 @@ export function createMainWindow({ onClose, onSessionEnd }: MainWindowOptions) {
     const devServerUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
     if (devServerUrl) window.loadURL(devServerUrl);
     else window.loadFile(join(import.meta.dirname, "../renderer/index.html"));
+    return window;
   }
 
   return {
@@ -53,20 +55,24 @@ export function createMainWindow({ onClose, onSessionEnd }: MainWindowOptions) {
 
     /** La trae al frente, o la abre si no estaba. */
     show() {
-      if (!current) return open();
+      if (!current) {
+        open();
+        return;
+      }
       if (current.isMinimized()) current.restore();
       current.show();
       current.focus();
     },
 
+    /** Deja de verse. Si no estaba abierta, la abre sin mostrarla. */
     hide() {
-      const window = current;
-      if (!window?.isFullScreen()) return window?.hide();
+      const window = current ?? open({ show: false });
+      if (!window.isFullScreen()) return window.hide();
       // En macOS, ocultarla a pantalla completa dejaría la pantalla en negro.
       window.once("leave-full-screen", () => window.hide());
       window.setFullScreen(false);
     },
 
-    minimize: () => current?.minimize(),
+    minimize: () => (current ?? open({ show: false })).minimize(),
   };
 }

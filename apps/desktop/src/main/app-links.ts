@@ -1,5 +1,6 @@
 import { appProtocol } from "@rice-anime/shared";
 import type { App } from "electron";
+import { hasHiddenArg } from "./autostart.ts";
 
 /** Los eventos de la app de Electron por los que llega un enlace. */
 interface AppLinkEvents {
@@ -29,7 +30,11 @@ export function receiveAppLinks({ app, argv, onOpen }: AppLinksOptions) {
     onOpen(url);
   });
   // Windows y Linux
-  app.on("second-instance", (_event, secondArgv) => onOpen(findLink(secondArgv)));
+  app.on("second-instance", (_event, secondArgv) => {
+    const link = findLink(secondArgv);
+    // La arrancó el sistema con la app ya abierta: nadie pidió verla.
+    if (link || !hasHiddenArg(secondArgv)) onOpen(link);
+  });
   const link = findLink(argv);
   if (link) onOpen(link);
 }

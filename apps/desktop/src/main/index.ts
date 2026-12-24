@@ -12,6 +12,7 @@ import { type Ajustes, createAjustes } from "./ajustes.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
 import { canReceiveAppLinks, receiveAppLinks, registerAppProtocol } from "./app-links.ts";
+import { createAutostart } from "./autostart.ts";
 import { createCatalogo } from "./catalogo.ts";
 import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
@@ -283,6 +284,16 @@ async function openApp(): Promise<OpenedApp> {
         app.quit();
       }),
   });
+  const autostart = createAutostart({
+    platform: process.platform,
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+    appPath: app.getAppPath(),
+    argv: process.argv,
+    env: process.env,
+    home: homedir(),
+    loginItems: app,
+  });
   if (devSessionToken) await session.start(devSessionToken);
 
   const handlers: DesktopRequests = {
@@ -339,6 +350,8 @@ async function openApp(): Promise<OpenedApp> {
     setDownloads: ajustes.setDownloads,
     getBandeja: lifecycle.getBandeja,
     dismissBandejaNotice: lifecycle.dismissBandejaNotice,
+    getAutostart: autostart.isEnabled,
+    setAutostart: autostart.setEnabled,
   };
   registerIpcHandlers(handlers, (sender) => sender === mainWindow.get()?.webContents);
   // Salir, Cmd+Q, el Dock y, en Linux, el fin de la sesión del escritorio.
@@ -351,7 +364,7 @@ async function openApp(): Promise<OpenedApp> {
   app.on("activate", (_event, hasVisibleWindows) => {
     if (!hasVisibleWindows) lifecycle.showWindow();
   });
-  await lifecycle.start();
+  await lifecycle.start({ isHidden: autostart.isHiddenStart() });
   return { session, showWindow: lifecycle.showWindow };
 }
 
