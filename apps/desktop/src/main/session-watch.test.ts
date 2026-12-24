@@ -90,8 +90,8 @@ test("si la app abre sin conexión, vuelve a probar cada minuto desde el princip
     },
     api: createApiClient({
       baseUrl: "https://api.test",
-      fetch: async (_input, init) => {
-        if (init?.method === "PUT") triedAt.push((Date.now() - start) / minute);
+      fetch: async () => {
+        triedAt.push((Date.now() - start) / minute);
         throw new TypeError("fetch failed");
       },
     }),

@@ -1,38 +1,45 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dispositivoId } from "@rice-anime/shared";
+import { z } from "zod";
 import { replaceFile } from "./replace-file.ts";
 
+const idsSchema = z.object({
+  /** El de cualquier Usuario que entre aquí, mientras no lo desvinculen. */
+  id: dispositivoId,
+  /** El de quien ya lo desvinculó, por el id del Usuario. */
+  usuarios: z.record(z.string(), dispositivoId).catch({}),
+});
+type Ids = z.infer<typeof idsSchema>;
+
 /**
- * Id de esta instalación: se genera la primera vez y se conserva en `file`. No depende de la
- * sesión, así que cerrarla no lo cambia. Solo cambia si el Dispositivo se desvinculó.
+ * El id del Dispositivo de cada Usuario en esta instalación. Todos empiezan con el mismo, que se genera
+ * la primera vez y se conserva en `file`: la API los distingue por su Usuario. Cerrar la sesión no lo
+ * cambia; desvincularlo sí, y solo a ese Usuario.
  */
 export function createDispositivoId(file: string) {
-  let loaded: Promise<string> | undefined;
-  let current: string | undefined;
+  let loading: Promise<Ids> | undefined;
+  let ids: Ids | undefined;
+  const idOf = ({ id, usuarios }: Ids, usuarioId: string) => usuarios[usuarioId] ?? id;
 
   return {
-    id() {
-      loaded ??= loadOrCreate(file).then(
-        (id) => {
-          current = id;
-          return id;
-        },
-        (error) => {
-          loaded = undefined;
-          throw error;
-        },
-      );
-      return loaded;
+    async id(usuarioId: string) {
+      if (ids) return idOf(ids, usuarioId);
+      loading ??= loadOrCreate(file).finally(() => {
+        loading = undefined;
+      });
+      const loaded = await loading;
+      // Mientras tanto lo pudieron desvincular.
+      ids ??= loaded;
+      return idOf(ids, usuarioId);
     },
 
-    /** Cambia ese id por uno nuevo, si sigue siendo el de esta instalación. */
-    discard(id: string) {
-      if (id !== current) return;
-      current = randomUUID();
-      loaded = Promise.resolve(current);
+    /** Le cambia a ese Usuario ese id por uno nuevo, si sigue siendo el suyo. */
+    discard(usuarioId: string, id: string) {
+      if (!ids || id !== idOf(ids, usuarioId)) return;
+      ids = { ...ids, usuarios: { ...ids.usuarios, [usuarioId]: randomUUID() } };
       try {
-        save(file, current);
+        save(file, ids);
       } catch (error) {
         // Al reabrir la app volvería el anterior: la API lo rechaza, y se descarta otra vez.
         console.error("No se pudo guardar el id nuevo del Dispositivo:", error);
@@ -41,15 +48,15 @@ export function createDispositivoId(file: string) {
   };
 }
 
-const save = (file: string, id: string) => replaceFile(file, JSON.stringify({ id }));
+const save = (file: string, ids: Ids) => replaceFile(file, JSON.stringify(ids));
 
-async function loadOrCreate(file: string) {
+async function loadOrCreate(file: string): Promise<Ids> {
   const known = await load(file);
   if (known) return known;
 
-  const id = randomUUID();
-  save(file, id);
-  return id;
+  const ids = { id: randomUUID(), usuarios: {} };
+  save(file, ids);
+  return ids;
 }
 
 /**
@@ -65,7 +72,7 @@ async function load(file: string) {
     throw error;
   }
   try {
-    return dispositivoId.parse(JSON.parse(content).id);
+    return idsSchema.parse(JSON.parse(content));
   } catch {
     return undefined;
   }

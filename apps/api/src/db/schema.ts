@@ -102,7 +102,7 @@ export const desktopLoginCode = sqliteTable("desktop_login_code", {
 
 /**
  * Dispositivo del glosario: una instalación de la app vinculada a un Usuario. El `id` lo genera la
- * instalación. Si otro Usuario entra en la misma, tiene su propio Dispositivo con ese mismo `id`:
+ * instalación. Si otro Usuario entra en la misma, tiene su propio Dispositivo, casi siempre con ese `id`:
  * por eso la clave son los dos, y toda consulta filtra también por Usuario.
  */
 export const dispositivo = sqliteTable(

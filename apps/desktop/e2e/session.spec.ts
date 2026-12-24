@@ -22,7 +22,8 @@ function fakeApi() {
         return response.end("{}");
       }
       const id = request.headers["x-dispositivo-id"];
-      api.dispositivoIds.add(id);
+      // Al preguntar de quién es la sesión todavía no se sabe.
+      if (id) api.dispositivoIds.add(id);
       if (request.method === "PUT" && request.url === "/dispositivo") {
         const now = new Date().toISOString();
         const registration = (await json(request)) as object;

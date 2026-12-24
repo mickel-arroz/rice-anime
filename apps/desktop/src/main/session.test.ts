@@ -6,6 +6,7 @@ import { createSession } from "./session.ts";
 import type { SecretFile } from "./token-storage.ts";
 
 const ana = { id: "u1", name: "Ana", email: "ana@example.com", photoUrl: null };
+const beto = { id: "u2", name: "Beto", email: "beto@example.com", photoUrl: null };
 const thisDispositivo = {
   id: "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
   name: "PC-DE-ANA",
@@ -62,12 +63,13 @@ function fakeStorage(token: string | null = null) {
 
 const loginCode = "c".repeat(43);
 
-/** API falsa con el contrato real: cada token válido es una sesión de Ana. */
+/** API falsa con el contrato real: cada token válido es una sesión de Ana, salvo los de `ofBeto`. */
 function fakeApi(...validTokens: string[]) {
   const valid = new Set(validTokens);
   const api = {
     valid,
-    /** Los ids de Dispositivo desvinculados, y las sesiones que se revocaron por eso. */
+    ofBeto: new Set<string>(),
+    /** Los ids de Dispositivo que desvinculó Ana, y las sesiones que se revocaron por eso. */
     unlinked: new Set<string>(),
     revoked: new Set<string>(),
     /** `offline` rechaza como `fetch` sin red; un número responde siempre ese estado. */
@@ -108,7 +110,9 @@ function fakeApi(...validTokens: string[]) {
         return Response.json({ token: "t-nuevo" });
       }
       const token = authorization?.replace("Bearer ", "") ?? "";
-      const isIdUnlinked = api.unlinked.has(request.headers.get("x-dispositivo-id") ?? "");
+      const isOfBeto = api.ofBeto.has(token);
+      const isIdUnlinked =
+        !isOfBeto && api.unlinked.has(request.headers.get("x-dispositivo-id") ?? "");
       if (api.revoked.has(token) || (valid.has(token) && isIdUnlinked)) {
         return Response.json({ reason: "Dispositivo desvinculado" }, { status: 401 });
       }
@@ -128,7 +132,9 @@ function fakeApi(...validTokens: string[]) {
         api.downloadsSince = body.enabled ? since : null;
         return Response.json({ ...signedIn.dispositivo, downloadsSince: api.downloadsSince });
       }
-      return pathname === "/me" ? Response.json(ana) : new Response("Not Found", { status: 404 });
+      return pathname === "/me"
+        ? Response.json(isOfBeto ? beto : ana)
+        : new Response("Not Found", { status: 404 });
     },
   };
   return api;
@@ -181,7 +187,8 @@ test("con un token guardado, lo envía a la API y entra con el Usuario", async (
 
   await settled().toEqual(signedIn);
   expect(await session.getState()).toEqual(signedIn);
-  expect(api.requests.sort()).toEqual(["GET /me Bearer t1", "PUT /dispositivo Bearer t1"]);
+  // Primero quién es: el id del Dispositivo depende del Usuario.
+  expect(api.requests).toEqual(["GET /me Bearer t1", "PUT /dispositivo Bearer t1"]);
 });
 
 test("sin token guardado, queda sin sesión y no llama a la API", async () => {
@@ -484,7 +491,7 @@ describe("comprobar la sesión con la app abierta", () => {
     api.hold = held;
 
     const signingOut = session.signOut();
-    await expect.poll(() => api.requests).toHaveLength(1);
+    await expect.poll(() => api.requests).toContain("DELETE /session Bearer t1");
     api.hold = undefined;
     await session.refresh();
     release();
@@ -744,16 +751,23 @@ test("con sesión, un enlace de login no cambia nada", async () => {
   expect(browser.opened).toHaveLength(1);
 });
 
-test("toda petición con sesión envía el id del Dispositivo, también al cerrarla", async () => {
+test("desde que se sabe quién entró, toda petición con sesión envía el id del Dispositivo", async () => {
   const api = fakeApi("t1");
   const { session } = openSession(fakeStorage(), api);
 
   await session.start("t1");
   await session.request("/otra-ruta");
+  // La de cerrarla no: puede ser de alguien que entró antes.
   await session.signOut();
 
-  expect(api.requests).toHaveLength(4);
-  expect(new Set(api.dispositivoIds)).toEqual(new Set([thisDispositivo.id]));
+  const { id } = thisDispositivo;
+  expect(api.requests.map((request) => request.split(" Bearer")[0])).toEqual([
+    "GET /me",
+    "PUT /dispositivo",
+    "GET /otra-ruta",
+    "DELETE /session",
+  ]);
+  expect(api.dispositivoIds).toEqual([null, id, id, null]);
 });
 
 test("si no se pudo registrar el Dispositivo, conserva la sesión y permite reintentar", async () => {
@@ -834,23 +848,23 @@ describe("Esta PC descarga episodios", () => {
 });
 
 describe("al desvincular este Dispositivo desde otro", () => {
-  /** El primero, el segundo... que tiene esta instalación. */
+  /** El primero, el segundo... que tiene aquí un Usuario. */
   const idOf = (count: number) => `0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f100${count}`;
 
-  /** El id de esta instalación, en memoria. */
+  /** El id de cada Usuario en esta instalación, en memoria. */
   function fakeDispositivo() {
-    let count = 1;
-    const id = () => idOf(count);
+    const counts = new Map<string, number>();
+    const id = (usuarioId: string) => idOf(counts.get(usuarioId) ?? 1);
     const discarded: string[] = [];
     return {
       ...thisDispositivo,
       discarded,
       current: id,
-      id: async () => id(),
-      discard: (unlinked: string) => {
-        if (unlinked !== id()) return;
+      id: async (usuarioId: string) => id(usuarioId),
+      discard: (usuarioId: string, unlinked: string) => {
+        if (unlinked !== id(usuarioId)) return;
         discarded.push(unlinked);
-        count++;
+        counts.set(usuarioId, (counts.get(usuarioId) ?? 1) + 1);
       },
     };
   }
@@ -884,14 +898,50 @@ describe("al desvincular este Dispositivo desde otro", () => {
     expect(dispositivo.discarded).toEqual([idOf(1)]);
   });
 
-  test("también al abrir la app", async () => {
+  test("también al abrir la app, y al volver a entrar es un Dispositivo nuevo", async () => {
     const { api, storage, dispositivo } = await openUnlinked();
-    const { session, settled } = openSession(storage, api, { dispositivo });
+    const { session, settled, browser } = openSession(storage, api, { dispositivo });
 
     await session.getState();
-
     await settled().toEqual({ ...signedOut, unlinked: true });
-    expect(dispositivo.current()).toBe(idOf(2));
+
+    await session.signIn();
+    await session.receiveLink(browser.accept());
+    await settled().toMatchObject({ status: "signed-in", dispositivo: { id: idOf(2) } });
+  });
+
+  test("el de otro Usuario que comparte la computadora sigue siendo el mismo", async () => {
+    const { session, states, api, dispositivo } = await openUnlinked();
+    await session.refresh();
+    expect(dispositivo.current(ana.id)).toBe(idOf(2));
+
+    api.valid.add("t-beto");
+    api.ofBeto.add("t-beto");
+    await session.start("t-beto");
+
+    expect(states.at(-1)).toMatchObject({ usuario: beto, dispositivo: { id: idOf(1) } });
+  });
+
+  test("una petición atrasada con el id anterior no saca de la sesión nueva", async () => {
+    const api = fakeApi("t1");
+    const dispositivo = fakeDispositivo();
+    const { session, states } = openSession(fakeStorage(), api, { dispositivo });
+    await session.start("t1");
+    // La API ya sabe que se desvinculó, pero esta sesión es posterior.
+    api.unlinked.add(idOf(1));
+    const { promise, resolve } = Promise.withResolvers<void>();
+    api.hold = promise;
+    const late = session.request("/me");
+    await expect.poll(() => api.requests).toHaveLength(3);
+    api.hold = undefined;
+    await session.refresh();
+    expect(states.at(-1)).toMatchObject({ dispositivo: { id: idOf(2) } });
+
+    resolve();
+
+    expect((await late).status).toBe(200);
+    expect(states.map(({ status }) => status)).not.toContain("signed-out");
+    expect(dispositivo.discarded).toEqual([idOf(1)]);
   });
 
   test("al volver a entrar es un Dispositivo nuevo, y el aviso ya no sale", async () => {

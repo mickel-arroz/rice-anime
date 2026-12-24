@@ -21,10 +21,10 @@ import type { SecretFile } from "./token-storage.ts";
 
 /** Esta instalación de la app. */
 export interface LocalDispositivo extends DispositivoRegistration {
-  /** El mismo id en cada apertura de la app, con cualquier sesión. */
-  id(): Promise<string>;
-  /** Ese id se desvinculó: si es el de ahora, lo cambia por uno nuevo. */
-  discard(id: string): void;
+  /** El id del Dispositivo de ese Usuario: el mismo en cada apertura de la app y con cada sesión. */
+  id(usuarioId: string): Promise<string>;
+  /** Ese Usuario desvinculó ese id: si es el que tiene ahora, se lo cambia por uno nuevo. */
+  discard(usuarioId: string, id: string): void;
 }
 
 interface SessionOptions {
@@ -75,22 +75,24 @@ export function createSession({
   let state: SessionState | undefined;
   /** El login que se espera del navegador. */
   let attempt: LoginAttempt | undefined;
+  /** De quién es un token, desde que la API lo dice: el id del Dispositivo depende de su Usuario. */
+  let owner: { token: string; usuarioId: string } | undefined;
 
   const setState = (next: SessionState) => {
     state = next;
     onChange(next);
   };
 
-  /** Petición a la API con ese token y el id del Dispositivo. */
-  async function send(token: string, path: string, init?: RequestInit, dispositivoId?: string) {
+  /** Petición a la API con ese token y, si se sabe, el id del Dispositivo. */
+  function send(token: string, path: string, init?: RequestInit, dispositivoId?: string) {
     const headers = new Headers(init?.headers);
     headers.set("authorization", `Bearer ${token}`);
-    headers.set(dispositivoIdHeader, dispositivoId ?? (await dispositivo.id()));
+    if (dispositivoId) headers.set(dispositivoIdHeader, dispositivoId);
     return api.request(path, { ...init, headers });
   }
 
   /**
-   * Petición a la API con la sesión actual y el id del Dispositivo. Un 401 cierra la sesión. Si es
+   * Petición a la API con la sesión actual y, desde que se sabe de quién es, el id de su Dispositivo. Un 401 cierra la sesión. Si es
    * porque se desvinculó, antes descarta el id y prueba con uno nuevo: la API lo acepta solo si se
    * acaba de iniciar sesión, y entonces es un Dispositivo nuevo.
    */
@@ -99,13 +101,14 @@ export function createSession({
     const { token } = saved;
     if (token === null) throw new Error("No hay sesión");
 
-    const id = await dispositivo.id();
+    const usuarioId = owner?.token === token ? owner.usuarioId : undefined;
+    const id = usuarioId && (await dispositivo.id(usuarioId));
     let response = await send(token, path, init, id);
     let unlinked = await isUnlinked(response);
     // Un 401 atrasado, de antes de volver a entrar, no descarta nada: el id ya es otro.
-    if (unlinked && saved.token === token) {
-      dispositivo.discard(id);
-      response = await send(token, path, init);
+    if (unlinked && usuarioId && id && saved.token === token) {
+      dispositivo.discard(usuarioId, id);
+      response = await send(token, path, init, await dispositivo.id(usuarioId));
       unlinked = await isUnlinked(response);
     }
     // El token pudo cambiar durante la espera: un 401 atrasado no cierra la sesión nueva.
@@ -125,6 +128,15 @@ export function createSession({
     return readJson(await request(currentDispositivoPath, json("PUT", body)), dispositivoSchema);
   }
 
+  /** Pregunta a la API de quién es la sesión. */
+  async function identify() {
+    const { token } = saved;
+    const usuario = await readJson(await request(currentUsuarioPath), usuarioSchema);
+    if (token === null || saved.token !== token) throw new Error("La sesión cambió");
+    owner = { token, usuarioId: usuario.id };
+    return usuario;
+  }
+
   /**
    * Comprueba la sesión con la API. Con el inicio a la vista (`shown`), conserva el Usuario y gasta
    * una sola petición.
@@ -134,11 +146,8 @@ export function createSession({
     const before = state;
     let next: SessionState;
     try {
-      const [usuario, registered] = await Promise.all([
-        shown?.usuario ?? request(currentUsuarioPath).then((me) => readJson(me, usuarioSchema)),
-        register(),
-      ]);
-      next = { status: "signed-in", usuario, dispositivo: registered, offline: false };
+      const usuario = shown?.usuario ?? (await identify());
+      next = { status: "signed-in", usuario, dispositivo: await register(), offline: false };
     } catch {
       next = shown ? { ...shown, offline: true } : { status: "unreachable" };
     }
