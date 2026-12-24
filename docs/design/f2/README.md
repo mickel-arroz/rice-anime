@@ -1,6 +1,6 @@
 # Diseños de F2: Catálogo y Seguimiento
 
-Diseño para el spec F2 (#8) y sus tickets (#9 a #13). El dueño del proyecto eligió esta variante, "Mesa única", el 2026-12-23. Los avisos se completaron después, a pedido suyo.
+Diseño aprobado por el dueño del proyecto el 2026-12-23, avisos incluidos, para el spec F2 (#8) y sus tickets (#9 a #13). Es la variante "Mesa única".
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic, sin instalar nada. La barra amarilla cambia de escenario y no es parte del diseño.
 - **`capturas/`**: cada estado como imagen, a 1100 × 720 (el tamaño inicial de la ventana).
