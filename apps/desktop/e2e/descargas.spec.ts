@@ -424,7 +424,7 @@ test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un r
   const userData = testInfo.outputPath("user-data");
   const registro = readdirSync(userData).find((name) => name.startsWith("descargas-")) ?? "";
   expect(JSON.parse(readFileSync(join(userData, registro), "utf8"))).toMatchObject([
-    { resolution: { width: 1280, height: 720 }, report: { videoServer: "Desu" } },
+    { status: "completed", videoServer: "Desu" },
   ]);
   await expect(button(window, "Pasar verificación")).toHaveCount(0);
   // Antes y después de la verificación: una para leer los Servidores, y otra con los reproductores.

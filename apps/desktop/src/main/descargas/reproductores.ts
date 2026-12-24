@@ -3,7 +3,7 @@ import type { BrowserWindow, Session, WebFrameMain } from "electron";
 import { enlaceTimeoutMs } from "../../shared/descargas.ts";
 import { isVerificationPage, type Page, playersPath, playerTab } from "../jkanime/reader.ts";
 import { createForeignWindow, onLoadFailed, runIsolated, watchPages } from "../jkanime/windows.ts";
-import { type EnlaceDirecto, PlayerLostError, VerificationNeededError } from "./enlaces.ts";
+import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
 import { enlaceKind, type FrameContent, headersOf, loadError, personCheck } from "./reproductor.ts";
 import type { Players, Watched } from "./resolvedor.ts";
 import { isTransientStatus, statusError, TransientEnlaceError } from "./transporte.ts";
@@ -63,7 +63,7 @@ export function createPlayers(siteUrl: string, session: Session): Players {
     listener.onEnlace({ url, kind, headers: request }, details);
   });
 
-  /** Abre una ventana mientras dura `use`. Falla si se cancela, o si la ventana se pierde. */
+  /** Abre una ventana mientras dura `use`. Falla si se cancela y, con `TransientEnlaceError`, si la ventana se pierde. */
   async function withWindow<T>(
     signal: AbortSignal,
     use: (window: BrowserWindow, stopped: AbortSignal) => Promise<T>,
@@ -75,7 +75,7 @@ export function createPlayers(siteUrl: string, session: Session): Players {
     const onAbort = () => lost.reject(signal.reason);
     const stop = new AbortController();
     signal.addEventListener("abort", onAbort, { once: true });
-    window.on("closed", () => lost.reject(new PlayerLostError("Se cerró el reproductor")));
+    window.on("closed", () => lost.reject(new TransientEnlaceError("Se cerró el reproductor")));
     try {
       return await Promise.race([lost.promise, use(window, stop.signal)]);
     } finally {

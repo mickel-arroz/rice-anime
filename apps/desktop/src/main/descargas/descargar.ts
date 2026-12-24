@@ -2,7 +2,6 @@ import { basename } from "node:path";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
 import type { Fallo, FalloReason, SavedVideo, WaitCause } from "../../shared/descargas.ts";
 import { DiskError, type Root } from "../file-guard.ts";
-import { PlayerLostError } from "./enlaces.ts";
 import {
   createIntento,
   DescargaError,
@@ -19,8 +18,6 @@ export type DescargaOutcome =
   | ({ status: "completed" } & VideoGuardado)
   | { status: "failed"; fallo: Fallo; videoServer: string | null }
   | Waiting
-  /** Se perdió la ventana del reproductor: ni es un fallo, ni se sabe cuándo volver a probar. */
-  | { status: "interrupted" }
   | { status: "cancelled" };
 
 /** No es culpa de este Episodio, y al siguiente le pasaría lo mismo: la cola tiene que esperar. */
@@ -116,7 +113,6 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
 
   /** Qué significa un fallo para la cola. */
   async function explain(error: unknown, progreso: Progreso): Promise<DescargaOutcome> {
-    if (error instanceof PlayerLostError) return { status: "interrupted" };
     // Al desconectar un disco, el sistema puede dar cualquier error.
     const opened = await openRoot();
     if (!opened.ok) return waitForFolder(opened, progreso.saved);

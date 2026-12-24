@@ -18,8 +18,8 @@ export interface Watched {
 }
 
 /**
- * Los reproductores, en ventanas ocultas. Sus promesas fallan si se cancela, si se pierde la ventana o,
- * con `TransientEnlaceError`, si no contestan por ahora.
+ * Los reproductores, en ventanas ocultas. Sus promesas fallan si se cancela o, con
+ * `TransientEnlaceError`, si no contestan por ahora o se pierde la ventana.
  */
 export interface Players {
   /** El de otro sitio, en una ventana suya. */

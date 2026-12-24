@@ -22,11 +22,6 @@ export interface EnlaceDirecto {
   headers: Record<string, string>;
 }
 
-/** La ventana del reproductor se perdió; por ejemplo, porque la app se cierra. No es culpa del Servidor. */
-export class PlayerLostError extends Error {
-  override name = "PlayerLostError";
-}
-
 /** jkanime pide la Verificación anti-bots para enseñar sus reproductores. */
 export class VerificationNeededError extends Error {
   override name = "VerificationNeededError";

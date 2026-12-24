@@ -67,8 +67,6 @@ export function createGestor(options: GestorOptions) {
   let queue: EpisodioEnCola[] = [];
   let current: Current | null = null;
   let isWorking = false;
-  /** Se perdió el reproductor: se vuelve a probar con `resume`. */
-  let isPaused = false;
   /** Adelanta la comprobación de lo que tiene parada a la cola. */
   let recheckNow = () => {};
   /** De qué causas ya se avisó. */
@@ -148,8 +146,6 @@ export function createGestor(options: GestorOptions) {
         // Las demás no tienen la culpa.
         console.error("No se pudo contar cómo terminó una Descarga:", error);
       }
-    } else if (!signal.aborted) {
-      isPaused = true;
     }
     current = null;
     onChange();
@@ -158,14 +154,12 @@ export function createGestor(options: GestorOptions) {
   async function work() {
     if (isWorking) return;
     isWorking = true;
-    const next = () => (isPaused ? undefined : queue[0]);
-    for (let episodio = next(); episodio; episodio = next()) await run(episodio);
+    for (let [next] = queue; next; [next] = queue) await run(next);
     isWorking = false;
   }
 
   /** Vuelve a probar lo que esperaba. No adelanta los reintentos. */
   function resume() {
-    isPaused = false;
     recheckNow();
     work();
   }

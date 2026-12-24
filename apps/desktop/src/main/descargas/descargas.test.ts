@@ -3,7 +3,6 @@ import { join } from "node:path";
 import type { AnimeEnCola } from "@rice-anime/shared";
 import { describe, expect, test, vi } from "vitest";
 import { signedIn } from "../testing.ts";
-import { PlayerLostError } from "./enlaces.ts";
 import {
   dir,
   downloading,
@@ -18,6 +17,7 @@ import {
   setUp,
   video,
 } from "./testing-descargas.ts";
+import { TransientEnlaceError } from "./transporte.ts";
 
 prepareDescargas();
 
@@ -431,22 +431,19 @@ describe("la cola", () => {
     descargas.stop();
   });
 
-  test("si la app cierra la ventana del reproductor no falla, y prueba otra vez en la siguiente Sincronización", async () => {
-    const api = fakeApi(enCola("karin", "Karin", 1, 2));
-    const { sync, tested, pages, notified } = setUp({
-      api,
-      enlaces: { Uno: enlace(await serveVideo()) },
-    });
+  test("perder la ventana del reproductor es un fallo pasajero: vuelve a intentarlo", async () => {
+    const api = fakeApi(enCola("karin", "Karin", 1));
+    const { sync, tested, pages } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
     const { resolve } = tested;
-    tested.resolve = () => Promise.reject(new PlayerLostError());
+    tested.resolve = async () => {
+      tested.resolve = resolve;
+      throw new TransientEnlaceError("Se cerró el reproductor");
+    };
     await sync();
-    expect(pages).toEqual(["karin/1"]);
-    expect(notified).toEqual([]);
 
-    tested.resolve = resolve;
-    await sync();
-    expect(pages).toEqual(["karin/1", "karin/1", "karin/2"]);
-    expect(await files("Karin")).toEqual(["01.mp4", "02.mp4"]);
+    expect(pages).toEqual(["karin/1", "karin/1"]);
+    expect(await files("Karin")).toEqual(["01.mp4"]);
+    await vi.waitFor(() => expect(api.reports).toMatchObject([{ attempts: 2 }]));
   });
 
   test("mientras jkanime pide la verificación, espera en la página del Episodio", async () => {

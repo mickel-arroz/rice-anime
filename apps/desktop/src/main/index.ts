@@ -79,7 +79,8 @@ let isQuitting = false;
 /** La ventana de la app. Las de jkanime son aparte. */
 let mainWindow: BrowserWindow | null = null;
 
-function createWindow() {
+/** `stopDescargas` detiene la que está en curso. */
+function createWindow(stopDescargas: () => void) {
   const window = new BrowserWindow({
     width: 1100,
     height: 720,
@@ -97,9 +98,12 @@ function createWindow() {
   mainWindow = window;
   window.on("closed", () => {
     mainWindow = null;
-    // Las de jkanime, ocultas, impedirían que la app terminara. En macOS sigue abierta sin su
-    // ventana, y lo que se está leyendo continúa.
-    if (process.platform !== "darwin") closeJkanimeWindows();
+    // En macOS la app sigue abierta sin su ventana, y lo que se está haciendo continúa.
+    if (process.platform === "darwin") return;
+    // Antes que sus ventanas: si las perdiera, contaría como un fallo.
+    stopDescargas();
+    // Las de jkanime, ocultas, impedirían que la app terminara.
+    closeJkanimeWindows();
   });
 
   // La ventana solo muestra la app: no navega a otros sitios ni abre ventanas nuevas.
@@ -117,9 +121,9 @@ function closeJkanimeWindows() {
   for (const window of BrowserWindow.getAllWindows()) if (window !== mainWindow) window.destroy();
 }
 
-/** Trae la app al frente. En macOS puede seguir abierta sin ventanas. */
-function showWindow() {
-  if (!mainWindow) return createWindow();
+/** Trae la app al frente. En macOS puede seguir abierta sin ventanas: entonces abre otra. */
+function showWindow(openWindow: () => void) {
+  if (!mainWindow) return openWindow();
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.focus();
 }
@@ -182,6 +186,7 @@ function createDescargador({ ajustes, guard, jkanime, jkanimeSession }: Descarga
 
 interface OpenedApp {
   session: Session;
+  showWindow(): void;
   /** La del Usuario con sesión, si hay. */
   getRevision(): Revision | undefined;
   stopDescargas(): void;
@@ -252,7 +257,7 @@ async function openApp(): Promise<OpenedApp> {
   let isDescargasRequested = false;
   const openDescargas = () => {
     isDescargasRequested = true;
-    showWindow();
+    showWindow(openWindow);
     sendToWindow(descargasRequestedChannel)(undefined);
   };
   const system = systemName(osName(process.platform, process.getSystemVersion()));
@@ -292,6 +297,8 @@ async function openApp(): Promise<OpenedApp> {
         },
       }),
   });
+  const stopDescargas = () => delUsuario.current()?.descargas.stop();
+  const openWindow = () => createWindow(stopDescargas);
   if (devSessionToken) await session.start(devSessionToken);
 
   const handlers: DesktopRequests = {
@@ -348,15 +355,16 @@ async function openApp(): Promise<OpenedApp> {
     setDownloads: ajustes.setDownloads,
   };
   registerIpcHandlers(handlers, (sender) => sender === mainWindow?.webContents);
-  createWindow();
+  openWindow();
   app.on("browser-window-focus", watchSession(session));
   app.on("activate", () => {
-    if (!mainWindow) createWindow();
+    if (!mainWindow) openWindow();
   });
   return {
     session,
+    showWindow: () => showWindow(openWindow),
     getRevision: () => delUsuario.current()?.revision,
-    stopDescargas: () => delUsuario.current()?.descargas.stop(),
+    stopDescargas,
   };
 }
 
@@ -381,7 +389,7 @@ if (app.requestSingleInstanceLock()) {
     app,
     argv: process.argv,
     onOpen: async (link) => {
-      const { session } = await opened;
+      const { session, showWindow } = await opened;
       showWindow();
       if (link) await session.receiveLink(link);
     },
