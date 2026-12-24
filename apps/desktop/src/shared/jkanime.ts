@@ -1,5 +1,4 @@
-/** De dónde salen las imágenes de jkanime. La ventana no puede cargar las de ningún otro sitio. */
-export const jkanimeImageHosts = ["cdn.jkdesa.com"];
+import type { AnimeUpload, Episodio } from "@rice-anime/shared";
 
 /** Un Anime en los resultados de una búsqueda. */
 export interface AnimeEncontrado {
@@ -26,4 +25,32 @@ export interface JkanimeState {
   needsVerification: boolean;
   /** Por qué falló la última lectura; `null` si fue bien. */
   problem: "unresponsive" | "changed" | null;
+}
+
+type AnimeMetadata = Omit<AnimeUpload, "episodios">;
+
+/** Cómo va la lectura de un Anime: sus datos llegan antes que sus Episodios. */
+export interface AnimeProgress extends AnimeMetadata {
+  read: number;
+  /** `null` hasta que jkanime dice cuántos hay. */
+  total: number | null;
+}
+
+/** Un Anime con su lista de Episodios, guardada o recién leída. */
+export interface AnimeVisto extends AnimeMetadata {
+  episodios: EpisodioVisto[];
+}
+
+/** `detectedAt` es `null` hasta que la API lo guarda, que es quien pone la fecha. */
+export type EpisodioVisto = Omit<Episodio, "detectedAt"> & { detectedAt: string | null };
+
+/** El detalle de un Anime, que se va completando. */
+export interface AnimeDetail {
+  slug: string;
+  /** Primero lo guardado en el Catálogo y después lo leído. `null` si aún no hay una lista. */
+  anime: AnimeVisto | null;
+  /** Lo que se sabe de un Anime sin guardar mientras se leen sus Episodios. */
+  progress: AnimeProgress | null;
+  /** `missing`: jkanime no tiene ese Anime. Los demás fallos son los de `JkanimeReading`. */
+  reading: "pending" | "read" | "missing" | "unresponsive" | "changed";
 }

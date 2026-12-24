@@ -1,18 +1,17 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "vitest";
 import { createJkanimeBrowser } from "./browser.ts";
 import type { Page } from "./reader.ts";
 import { createAnimeSearch } from "./search.ts";
+import { fixture } from "./testing.ts";
 
-const html = readFileSync(join(import.meta.dirname, "fixtures/busqueda-aproximada.html"), "utf8");
+const html = fixture("busqueda-aproximada.html");
 
 function setUp(respond: () => Promise<Page> = async () => ({ status: 200, html })) {
   const loads: string[] = [];
   const browser = createJkanimeBrowser({
-    loadPage: (url) => {
+    withPage: async (url, _signal, use) => {
       loads.push(url);
-      return respond();
+      return use({ ...(await respond()), post: () => Promise.reject(new Error("Sin uso")) });
     },
     openVerificationWindow: () => ({ focus: () => {}, close: () => {} }),
     isAppFocused: () => true,

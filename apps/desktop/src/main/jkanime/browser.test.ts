@@ -1,14 +1,9 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { JkanimeState } from "../../shared/jkanime.ts";
-import { createJkanimeBrowser, type VerificationWindowEvents } from "./browser.ts";
+import { createJkanimeBrowser, type OpenPage, type VerificationWindowEvents } from "./browser.ts";
 import { type Page, PageChangedError } from "./reader.ts";
+import { challenge } from "./testing.ts";
 
-const challenge: Page = {
-  status: 403,
-  html: readFileSync(join(import.meta.dirname, "fixtures/verificacion.html"), "utf8"),
-};
 const url = "https://jkanime.net/buscar/karin/";
 const readTitle = ({ html }: Page) => {
   if (!html.startsWith("<title>")) throw new PageChangedError("Sin título");
@@ -21,6 +16,8 @@ function setUp({ focused = true } = {}) {
   const world = {
     /** Lo que jkanime responde ahora a las ventanas ocultas. */
     respond: (): Page => ok("Karin"),
+    /** Lo que responde a lo que pide una página ya abierta. */
+    answerPost: (): Page => ({ status: 200, html: "más" }),
     loads: [] as string[],
     focused,
     /** Ventanas de verificación que se han abierto; `open` dice si siguen en pantalla. */
@@ -29,9 +26,9 @@ function setUp({ focused = true } = {}) {
     states: [] as JkanimeState[],
   };
   const browser = createJkanimeBrowser({
-    loadPage: async (url) => {
+    withPage: async (url, _signal, use) => {
       world.loads.push(url);
-      return world.respond();
+      return use({ ...world.respond(), post: async () => world.answerPost() });
     },
     openVerificationWindow: (events) => {
       const window = { open: true, focusCount: 0, events };
@@ -259,4 +256,57 @@ test("al cerrar la app se cierra la ventana de verificación", async () => {
   browser.closeVerification();
 
   expect(world.windows).toMatchObject([{ open: false }]);
+});
+
+test("una página abierta puede pedir más datos antes de cerrarse", async () => {
+  const { browser } = setUp();
+
+  const reading = await browser.read(
+    url,
+    async (page) => readTitle(page) + (await page.post("/mas", {})).html,
+    new AbortController().signal,
+  );
+
+  expect(reading).toEqual({ status: "read", value: "Karinmás" });
+});
+
+const readMore = async (page: OpenPage) => (await page.post("/mas", {})).html;
+
+test.each([
+  ["la página del reto", challenge],
+  ["una respuesta marcada como reto", { status: 403, html: "{}", challenged: true }],
+])(
+  "si %s llega al pedir más datos, espera la verificación y repite la lectura",
+  async (_case, answer) => {
+    const { world, browser, solve } = setUp();
+    world.answerPost = () => answer;
+
+    const reading = browser.read(url, readMore, new AbortController().signal);
+    await settle();
+    expect(browser.getState()).toEqual({ needsVerification: true, problem: null });
+    expect(world.windows).toMatchObject([{ open: true }]);
+
+    world.answerPost = () => ({ status: 200, html: "más" });
+    solve();
+    expect(await reading).toEqual({ status: "read", value: "más" });
+    expect(world.loads).toHaveLength(2);
+  },
+);
+
+test.each<[string, () => Page]>([
+  ["un error del servidor", () => ({ status: 500, html: "" })],
+  ["la sesión de la página caducada", () => ({ status: 419, html: "" })],
+  [
+    "un corte de la conexión",
+    () => {
+      throw new Error("Failed to fetch");
+    },
+  ],
+])("%s al pedir más datos es que jkanime no responde", async (_case, answerPost) => {
+  const { world, browser } = setUp();
+  world.answerPost = answerPost;
+
+  expect(await browser.read(url, readMore, new AbortController().signal)).toEqual({
+    status: "unresponsive",
+  });
 });

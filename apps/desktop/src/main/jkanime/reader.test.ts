@@ -1,9 +1,12 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "vitest";
-import { isVerificationPage, PageChangedError, readSearch } from "./reader.ts";
-
-const fixture = (name: string) => readFileSync(join(import.meta.dirname, "fixtures", name), "utf8");
+import {
+  isVerificationPage,
+  PageChangedError,
+  readAnime,
+  readEpisodioPage,
+  readSearch,
+} from "./reader.ts";
+import { fixture } from "./testing.ts";
 
 test("lee el slug, el título y la imagen de cada Anime encontrado, en el orden de jkanime", () => {
   const animes = readSearch(fixture("busqueda.html"));
@@ -68,4 +71,75 @@ test("una página normal con scripts de Cloudflare no es la Verificación anti-b
 
   expect(isVerificationPage({ status: 200, html })).toBe(false);
   expect(isVerificationPage({ status: 403, html })).toBe(false);
+});
+
+test("lee los metadatos de un Anime del cuerpo de su página, no del título para buscadores", () => {
+  const anime = readAnime({ status: 200, html: fixture("anime-corto.html") });
+
+  expect(anime).toEqual({
+    title: "Kikansha no Mahou wa Tokubetsu desu 2nd Season",
+    imageUrl:
+      "https://cdn.jkdesa.com/assets/images/animes/image/kikansha-no-mahou-wa-tokubetsu-desu-2nd-season.jpg",
+    description: "Segunda temporada de Kikansha no Mahou wa Tokubetsu desu",
+    list: { id: "4956", token: "token-de-prueba" },
+  });
+});
+
+test("lee un Anime largo, con su descripción completa", () => {
+  const anime = readAnime({ status: 200, html: fixture("anime-largo.html") });
+
+  expect(anime).toMatchObject({ title: "One Piece", list: { id: "201" } });
+  expect(anime?.description).toMatch(/^Una historia épica de piratas, donde narra/);
+  expect(anime?.description?.length).toBeGreaterThan(500);
+});
+
+test("un Anime sin descripción ni imagen se lee igual", () => {
+  const html = fixture("anime-corto.html")
+    .replace(/<p class="scroll">.*?<\/p>/s, "")
+    .replaceAll("https://cdn.jkdesa.com/", "https://otro-sitio.example/");
+
+  expect(readAnime({ status: 200, html })).toMatchObject({ imageUrl: null, description: null });
+});
+
+test("un Anime que no existe no es una página cambiada", () => {
+  expect(readAnime({ status: 404, html: fixture("no-encontrada.html") })).toBeNull();
+});
+
+test.each([
+  ["sin el bloque del Anime", fixture("inicio.html")],
+  ["sin título", fixture("anime-corto.html").replace(/<h3>Kikansha.*?<\/h3>/, "")],
+  ["sin la lista de Episodios", fixture("anime-corto.html").replaceAll("/ajax/episodes/", "/x/")],
+  ["sin el token", fixture("anime-corto.html").replace('name="csrf-token"', 'name="otro"')],
+])("no entiende una página de Anime %s", (_case, html) => {
+  expect(() => readAnime({ status: 200, html })).toThrow(PageChangedError);
+});
+
+test("lee una página de Episodios", () => {
+  const page = readEpisodioPage(fixture("episodios-largo-pagina-74.json"));
+
+  expect(page).toMatchObject({ page: 74, lastPage: 74, perPage: 16, total: 1180 });
+  expect(page.episodios.map(({ number }) => number)).toEqual([
+    1169, 1170, 1171, 1172, 1173, 1174, 1175, 1176, 1177, 1178, 1179, 1180,
+  ]);
+});
+
+test("lee el número de un Episodio especial tal como lo publica jkanime", () => {
+  const { episodios } = readEpisodioPage(fixture("episodios-con-especial.derivada.json"));
+
+  expect(episodios.map(({ number }) => number)).toEqual([1, 2, 3, 4, 5, 6, 6.5, 8, 9, 10, 11, 12]);
+});
+
+test.each([
+  ["HTML", "<h1>Un rediseño</h1>"],
+  ["otra estructura", '{"episodes":[]}'],
+  [
+    "un número que no lo es",
+    fixture("episodios-corto-pagina-1.json").replace(": 7,", ': "siete",'),
+  ],
+  [
+    "cuentas que no cuadran",
+    fixture("episodios-corto-pagina-1.json").replace('"last_page": 1', '"last_page": 9'),
+  ],
+])("no entiende una página de Episodios con %s", (_case, json) => {
+  expect(() => readEpisodioPage(json)).toThrow(PageChangedError);
 });
