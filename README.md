@@ -67,6 +67,13 @@ Lo leído de jkanime se guarda en la API, una sola vez para todos los Usuarios (
 - Los Episodios se suben por partes, de menor a mayor. La fecha de primera detección la pone la API y no cambia.
 - Nada se borra del Catálogo: si jkanime quita un Episodio, sigue guardado, y ese Anime se lee completo cada vez.
 
+### Seguimientos
+
+- Son de cada Usuario, y la clave de la tabla permite uno solo por Usuario y Anime. Seguir otra vez un Anime ya seguido cambia su Episodio de inicio.
+- "Solo nuevos" guarda el último Episodio no especial más uno; en un Anime sin Episodios es el 1. La API no acepta un inicio posterior a ese.
+- La app los vuelve a cargar cada vez que comprueba la sesión, así que lo cambiado en otro Dispositivo aparece al volver a la ventana o, como mucho, a los 15 minutos.
+- Mientras no se sepa cuál es el último Episodio en jkanime, la app no sugiere ninguno: hay que pulsar una casilla.
+
 ## Producción
 
 La guía [`docs/guias/configurar-f1.md`](docs/guias/configurar-f1.md) explica paso a paso cómo crear las cuentas de Google, Turso y Cloudflare, y dónde va cada valor. Una vez configurado:
