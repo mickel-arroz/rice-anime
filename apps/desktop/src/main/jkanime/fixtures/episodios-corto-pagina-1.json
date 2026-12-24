@@ -1,0 +1,119 @@
+{
+  "current_page": 1,
+  "data": [
+    {
+      "id": 78433,
+      "number": 1,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 1",
+      "image": "jkvideo_db41ebd8c5cd53b4d14a3c5afc31232c.jpg",
+      "timestamp": "2026-10-07 18:35:14"
+    },
+    {
+      "id": 78570,
+      "number": 2,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 2",
+      "image": "jkvideo_6c3d056a278c57fbb66dd5a9284484c4.jpg",
+      "timestamp": "2026-10-14 19:58:26"
+    },
+    {
+      "id": 78738,
+      "number": 3,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 3",
+      "image": "jkvideo_3936c3d41e0e74e43fbd5a254c06e2b5.jpg",
+      "timestamp": "2026-10-21 17:26:53"
+    },
+    {
+      "id": 78905,
+      "number": 4,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 4",
+      "image": "jkvideo_f14654b47473f7e89a0f20d3c10cd8ac.jpg",
+      "timestamp": "2026-10-28 17:46:24"
+    },
+    {
+      "id": 79004,
+      "number": 5,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 5",
+      "image": "jkvideo_d27a51ea1cb516364b9b961ced961338.jpg",
+      "timestamp": "2026-11-04 17:35:09"
+    },
+    {
+      "id": 79169,
+      "number": 6,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 6",
+      "image": "jkvideo_ebca0f32368aa31ed6b857cba61e8b40.jpg",
+      "timestamp": "2026-11-11 18:08:22"
+    },
+    {
+      "id": 79406,
+      "number": 7,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 7",
+      "image": "jkvideo_a27a6fb7bc531d01e5219f10e8f6b620.jpg",
+      "timestamp": "2026-11-18 17:43:48"
+    },
+    {
+      "id": 79900,
+      "number": 8,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 8",
+      "image": "jkvideo_045a4b493e82901ccbcf2950d888f747.jpg",
+      "timestamp": "2026-11-25 20:54:01"
+    },
+    {
+      "id": 80312,
+      "number": 9,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 9",
+      "image": "jkvideo_c8633997c1740d6ec39bf799b31d9030.jpg",
+      "timestamp": "2026-12-02 18:08:33"
+    },
+    {
+      "id": 80763,
+      "number": 10,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 10",
+      "image": "jkvideo_3209b0e51aefe768cff00800a85954aa.jpg",
+      "timestamp": "2026-12-09 18:37:25"
+    },
+    {
+      "id": 80840,
+      "number": 11,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 11",
+      "image": "jkvideo_7ab23db992116f0c2328f429cd2ac944.jpg",
+      "timestamp": "2026-12-16 19:31:13"
+    },
+    {
+      "id": 81008,
+      "number": 12,
+      "title": "Kikansha no Mahou wa Tokubetsu desu 2nd Season - 12",
+      "image": "jkvideo_f4cf5aea12df557d8b8556d63edfc6e1.jpg",
+      "timestamp": "2026-12-23 18:09:38"
+    }
+  ],
+  "first_page_url": "https://jkanime.net/ajax/episodes/4956/1?p=1",
+  "from": 1,
+  "last_page": 1,
+  "last_page_url": "https://jkanime.net/ajax/episodes/4956/1?p=1",
+  "links": [
+    {
+      "url": null,
+      "label": "&laquo; Anterior",
+      "page": null,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/4956/1?p=1",
+      "label": "1",
+      "page": 1,
+      "active": true
+    },
+    {
+      "url": null,
+      "label": "Siguiente &raquo;",
+      "page": null,
+      "active": false
+    }
+  ],
+  "next_page_url": null,
+  "path": "https://jkanime.net/ajax/episodes/4956/1",
+  "per_page": 16,
+  "prev_page_url": null,
+  "to": 12,
+  "total": 12
+}

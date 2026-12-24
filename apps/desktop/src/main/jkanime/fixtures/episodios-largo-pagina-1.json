@@ -1,0 +1,218 @@
+{
+  "current_page": 1,
+  "data": [
+    {
+      "id": 4989,
+      "number": 1,
+      "title": "One Piece 1",
+      "image": "jkvideo_c457d7ae48d08a6b84bc0b1b9bd7d474.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 4990,
+      "number": 2,
+      "title": "One Piece 2",
+      "image": "jkvideo_1f8fe28e9283d7b5300af087a298f200.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 4991,
+      "number": 3,
+      "title": "One Piece 3",
+      "image": "jkvideo_d4b5b5c16df28e61124e13181db7774c.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 4992,
+      "number": 4,
+      "title": "One Piece 4",
+      "image": "jkvideo_290ff0feb094e836744d3e2403d993fd.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 4993,
+      "number": 5,
+      "title": "One Piece 5",
+      "image": "jkvideo_bf40f0ab4e5e63171dd16036913ae828.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 4994,
+      "number": 6,
+      "title": "One Piece 6",
+      "image": "jkvideo_1fd09c5f59a8ff35d499c0ee25a1d47e.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 4995,
+      "number": 7,
+      "title": "One Piece 7",
+      "image": "jkvideo_6dbbe6abe5f14af882ff977fc3f35501.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 4996,
+      "number": 8,
+      "title": "One Piece 8",
+      "image": "jkvideo_e586a4f55fb43a540c2e9dab45e00f53.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 4997,
+      "number": 9,
+      "title": "One Piece 9",
+      "image": "jkvideo_ccf8111910291ba472b385e9c5f59099.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 4998,
+      "number": 10,
+      "title": "One Piece 10",
+      "image": "jkvideo_2cbd9c540641923027adb8ab89decc05.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 4999,
+      "number": 11,
+      "title": "One Piece 11",
+      "image": "jkvideo_54fe976ba170c19ebae453679b362263.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 5000,
+      "number": 12,
+      "title": "One Piece 12",
+      "image": "jkvideo_a35fe7f7fe8217b4369a0af4244d1fca.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 5001,
+      "number": 13,
+      "title": "One Piece 13",
+      "image": "jkvideo_03b264c595403666634ac75d828439bc.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 5002,
+      "number": 14,
+      "title": "One Piece 14",
+      "image": "jkvideo_415585bd389b69659223807d77a96791.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 5003,
+      "number": 15,
+      "title": "One Piece 15",
+      "image": "jkvideo_240ac9371ec2671ae99847c3ae2e6384.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    },
+    {
+      "id": 5004,
+      "number": 16,
+      "title": "One Piece 16",
+      "image": "jkvideo_3202111cf90e7c816a472aaceb72b0df.jpg",
+      "timestamp": "2011-07-06 10:31:24"
+    }
+  ],
+  "first_page_url": "https://jkanime.net/ajax/episodes/201/1?p=1",
+  "from": 1,
+  "last_page": 74,
+  "last_page_url": "https://jkanime.net/ajax/episodes/201/1?p=74",
+  "links": [
+    {
+      "url": null,
+      "label": "&laquo; Anterior",
+      "page": null,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=1",
+      "label": "1",
+      "page": 1,
+      "active": true
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=2",
+      "label": "2",
+      "page": 2,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=3",
+      "label": "3",
+      "page": 3,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=4",
+      "label": "4",
+      "page": 4,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=5",
+      "label": "5",
+      "page": 5,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=6",
+      "label": "6",
+      "page": 6,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=7",
+      "label": "7",
+      "page": 7,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=8",
+      "label": "8",
+      "page": 8,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=9",
+      "label": "9",
+      "page": 9,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=10",
+      "label": "10",
+      "page": 10,
+      "active": false
+    },
+    {
+      "url": null,
+      "label": "...",
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=73",
+      "label": "73",
+      "page": 73,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=74",
+      "label": "74",
+      "page": 74,
+      "active": false
+    },
+    {
+      "url": "https://jkanime.net/ajax/episodes/201/1?p=2",
+      "label": "Siguiente &raquo;",
+      "page": 2,
+      "active": false
+    }
+  ],
+  "next_page_url": "https://jkanime.net/ajax/episodes/201/1?p=2",
+  "path": "https://jkanime.net/ajax/episodes/201/1",
+  "per_page": 16,
+  "prev_page_url": null,
+  "to": 16,
+  "total": 1180
+}
