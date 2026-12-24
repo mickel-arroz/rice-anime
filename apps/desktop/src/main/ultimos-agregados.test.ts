@@ -1,30 +1,10 @@
 import type { UltimoAgregado } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { SessionState } from "../shared/ipc.ts";
 import { createUltimosAgregados } from "./ultimos-agregados.ts";
 
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => void vi.restoreAllMocks());
 
-const now = "2026-12-23T10:00:00.000Z";
-const signedIn = ({ id = "ana", offline = false } = {}): SessionState => ({
-  status: "signed-in",
-  usuario: { id, name: id, email: `${id}@example.com`, photoUrl: null },
-  dispositivo: {
-    id: "d",
-    name: "PC",
-    os: "Linux",
-    linkedAt: now,
-    lastSeenAt: now,
-    downloadsSince: null,
-  },
-  offline,
-});
-const signedOut: SessionState = {
-  status: "signed-out",
-  revocationFailed: false,
-  loginError: null,
-};
 const ultimo = (slug: string, number: number): UltimoAgregado => ({
   slug,
   number,
@@ -53,7 +33,7 @@ test("al entrar carga la lista de la API, en su orden", async () => {
   const { api, ultimos, onChange } = setUp();
   expect(ultimos.getState()).toEqual({ ultimos: null, failed: false });
 
-  ultimos.sessionChanged(signedIn());
+  ultimos.sessionChecked({ offline: false });
   await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
 
   const loaded = { ultimos: [ultimo("toriko", 9), ultimo("karin", 6.5)], failed: false };
@@ -64,7 +44,7 @@ test("al entrar carga la lista de la API, en su orden", async () => {
 
 test("al terminar una Revisión se vuelve a cargar", async () => {
   const { api, ultimos } = setUp();
-  ultimos.sessionChanged(signedIn());
+  ultimos.sessionChecked({ offline: false });
   await ultimos.reload();
 
   api.ultimos = [ultimo("karin", 7)];
@@ -81,7 +61,7 @@ test.each([
   const { api, ultimos } = setUp();
   const works = api.respond;
   api.respond = respond;
-  ultimos.sessionChanged(signedIn());
+  ultimos.sessionChecked({ offline: false });
   await ultimos.reload();
   expect(ultimos.getState()).toEqual({ ultimos: null, failed: true });
 
@@ -98,41 +78,41 @@ test("comprobar la sesión no la pide otra vez, salvo que no se hubiera podido c
   const { api, ultimos } = setUp();
   const works = api.respond;
   api.respond = async () => new Response(null, { status: 500 });
-  ultimos.sessionChanged(signedIn());
+  ultimos.sessionChecked({ offline: false });
   await vi.waitFor(() => expect(ultimos.getState().failed).toBe(true));
 
   api.respond = works;
-  ultimos.sessionChanged(signedIn());
+  ultimos.sessionChecked({ offline: false });
   await vi.waitFor(() => expect(ultimos.getState().ultimos).toHaveLength(2));
   expect(api.requests).toHaveLength(2);
 
-  ultimos.sessionChanged(signedIn());
-  ultimos.sessionChanged(signedIn());
+  ultimos.sessionChecked({ offline: false });
+  ultimos.sessionChecked({ offline: false });
   expect(api.requests).toHaveLength(2);
 });
 
-test("sin conexión no pregunta, y sin sesión no conserva ni carga nada", async () => {
+test("sin conexión no pregunta, y desechada no conserva ni carga nada", async () => {
   const { api, ultimos } = setUp();
-  ultimos.sessionChanged(signedIn());
+  ultimos.sessionChecked({ offline: false });
   await ultimos.reload();
   const asked = api.requests.length;
 
-  ultimos.sessionChanged(signedIn({ offline: true }));
+  ultimos.sessionChecked({ offline: true });
   expect(ultimos.getState().ultimos).toHaveLength(2);
   expect(api.requests).toHaveLength(asked);
 
-  ultimos.sessionChanged(signedOut);
+  ultimos.dispose();
   await ultimos.reload();
   expect(ultimos.getState()).toEqual({ ultimos: null, failed: false });
   expect(api.requests).toHaveLength(asked);
 });
 
-test("una respuesta que llega tarde no pisa a otra más nueva, ni aparece sin sesión", async () => {
+test("una respuesta que llega tarde no pisa a otra más nueva, ni aparece después de desecharla", async () => {
   const { api, ultimos } = setUp();
   const { promise, resolve } = Promise.withResolvers<Response>();
   const works = api.respond;
   api.respond = () => promise;
-  ultimos.sessionChanged(signedIn());
+  ultimos.sessionChecked({ offline: false });
   const late = ultimos.reload();
   api.respond = works;
   await ultimos.reload();
@@ -142,7 +122,7 @@ test("una respuesta que llega tarde no pisa a otra más nueva, ni aparece sin se
   expect(ultimos.getState().ultimos).toHaveLength(2);
 
   const last = ultimos.reload();
-  ultimos.sessionChanged(signedOut);
+  ultimos.dispose();
   await last;
   expect(ultimos.getState().ultimos).toBeNull();
 });

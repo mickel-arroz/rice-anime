@@ -1,21 +1,17 @@
 import { ultimosAgregadosPath, ultimosAgregados as ultimosSchema } from "@rice-anime/shared";
-import type { SessionState } from "../shared/ipc.ts";
-import type { UltimosAgregadosState } from "../shared/ultimos-agregados.ts";
+import { noUltimosAgregados, type UltimosAgregadosState } from "../shared/ultimos-agregados.ts";
 import { readJson } from "./api-client.ts";
 import { createLoader } from "./loader.ts";
-import type { Session } from "./session.ts";
+import type { Session, SignedInSession } from "./session.ts";
 
-interface UltimosAgregadosOptions extends Pick<Session, "request"> {
+export interface UltimosAgregadosOptions extends Pick<Session, "request"> {
   onChange(state: UltimosAgregadosState): void;
 }
 
-const nothing: UltimosAgregadosState = { ultimos: null, failed: false };
-
 /** Los Últimos agregados que guarda la API. Nunca visita jkanime: eso lo hace la Revisión. */
 export function createUltimosAgregados({ request, onChange }: UltimosAgregadosOptions) {
-  let isSignedIn = false;
   const loader = createLoader({
-    nothing,
+    nothing: noUltimosAgregados,
     name: "Últimos agregados",
     read: async () => ({
       ultimos: await readJson(await request(ultimosAgregadosPath), ultimosSchema),
@@ -24,25 +20,21 @@ export function createUltimosAgregados({ request, onChange }: UltimosAgregadosOp
     onChange,
   });
 
-  /** Vuelve a pedir la lista; por ejemplo, porque la leyó una Revisión. */
-  const reload = async () => {
-    if (isSignedIn) await loader.load();
-  };
-
   return {
     getState: loader.getState,
-    reload,
+    /** Vuelve a pedir la lista; por ejemplo, porque la leyó una Revisión. */
+    reload: loader.load,
 
     /**
-     * Sigue a la sesión: carga la lista al entrar, y vuelve a probar si no se pudo. Mientras tanto
-     * solo la cambia una Revisión, que avisa con `reload`: comprobar la sesión no la pide otra vez.
+     * Carga la lista al entrar, y vuelve a probar si no se pudo. Mientras tanto solo la cambia una
+     * Revisión, que avisa con `reload`: comprobar la sesión no la pide otra vez.
      */
-    sessionChanged(session: SessionState) {
-      isSignedIn = session.status === "signed-in";
-      if (session.status !== "signed-in") return loader.reset();
+    sessionChecked({ offline }: Pick<SignedInSession, "offline">) {
       const { ultimos, failed } = loader.getState();
       const isPending = failed || (!ultimos && !loader.isLoading());
-      if (isPending && !session.offline) reload();
+      if (isPending && !offline) loader.load();
     },
+
+    dispose: loader.dispose,
   };
 }

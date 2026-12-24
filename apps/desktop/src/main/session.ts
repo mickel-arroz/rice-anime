@@ -37,7 +37,7 @@ interface SessionOptions {
 }
 
 type SignedOut = Extract<SessionState, { status: "signed-out" }>;
-type SignedIn = Extract<SessionState, { status: "signed-in" }>;
+export type SignedInSession = Extract<SessionState, { status: "signed-in" }>;
 
 export type Session = ReturnType<typeof createSession>;
 
@@ -103,7 +103,7 @@ export function createSession({
    * Comprueba la sesión con la API. Con el inicio a la vista (`shown`), conserva el Usuario y gasta
    * una sola petición.
    */
-  async function check(shown?: SignedIn) {
+  async function check(shown?: SignedInSession) {
     const { token } = saved;
     const before = state;
     let next: SessionState;

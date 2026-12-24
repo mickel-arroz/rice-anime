@@ -8,7 +8,6 @@ import {
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { SessionState } from "../shared/ipc.ts";
 import type { RevisionState } from "../shared/revision.ts";
 import { createAnimeReader } from "./jkanime/anime.ts";
 import {
@@ -38,25 +37,6 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-const signedIn = ({ id = "ana", offline = false } = {}): SessionState => ({
-  status: "signed-in",
-  usuario: { id, name: id, email: `${id}@example.com`, photoUrl: null },
-  dispositivo: {
-    id: "d",
-    name: "PC",
-    os: "Linux",
-    linkedAt: at(0),
-    lastSeenAt: at(0),
-    downloadsSince: null,
-  },
-  offline,
-});
-const signedOut: SessionState = {
-  status: "signed-out",
-  revocationFailed: false,
-  loginError: null,
-};
 
 /** La Revisión de la API, con su candado y su propio reloj. Se la usa por HTTP, como la real. */
 function fakeApi(slugs: string[]) {
@@ -249,7 +229,7 @@ function setUp({ slugs = ["bleach", "karin", "toriko"] } = {}) {
 async function open(options?: Parameters<typeof setUp>[0], prepare?: (world: World) => void) {
   const world = setUp(options);
   prepare?.(world);
-  world.revision.sessionChanged(signedIn());
+  world.revision.sessionChecked({ offline: false });
   await advance(0);
   return world;
 }
@@ -471,7 +451,7 @@ test("notifica aunque la verificación ya estuviera pendiente de una búsqueda, 
   site.focused = false;
   expect(site.notifications).toBe(0);
 
-  revision.sessionChanged(signedIn());
+  revision.sessionChecked({ offline: false });
   await advance(9 * minute);
   expect(site.notifications).toBe(1);
 
@@ -489,7 +469,7 @@ test("con la app a la vista no notifica una verificación que ya estaba pendient
   });
   await advance(0);
 
-  revision.sessionChanged(signedIn());
+  revision.sessionChecked({ offline: false });
   await advance(minute);
 
   expect(site.notifications).toBe(0);
@@ -737,9 +717,9 @@ test("si la API deja de responder se detiene, y al volver retoma donde iba", asy
   expect(revision.getState()?.running).toBeNull();
 
   // El candado quedó tomado: es suyo, así que lo suelta y lo toma otra vez.
-  revision.sessionChanged(signedIn({ offline: true }));
+  revision.sessionChecked({ offline: true });
   api.fail = null;
-  revision.sessionChanged(signedIn());
+  revision.sessionChecked({ offline: false });
   await advance(minute);
 
   expect(site.slugs()).toEqual([home, "bleach", "karin", home, "karin", "toriko"]);
@@ -753,7 +733,7 @@ test("un error de la API no hace revisar más seguido, aunque la sesión se comp
     };
   });
   for (let i = 0; i < 5; i++) {
-    revision.sessionChanged(signedIn());
+    revision.sessionChecked({ offline: false });
     await advance(minute);
   }
 
@@ -785,14 +765,9 @@ test("al detenerla deja de leer y suelta el candado, sin empezar otra", async ()
   expect(api.ends).toEqual(["cancelled"]);
   expect(api.uploads).toEqual([]);
   // La sesión todavía no se ha cerrado, y puede comprobarse justo ahora.
-  revision.sessionChanged(signedIn());
+  revision.sessionChecked({ offline: false });
   await advance(hour);
   expect(site.visits).toHaveLength(1);
-
-  revision.sessionChanged(signedOut);
-  revision.sessionChanged(signedIn({ id: "beto" }));
-  await advance(minute);
-  expect(api.ends).toEqual(["cancelled", "completed"]);
 });
 
 test("si se detiene mientras pide el candado, lo suelta en cuanto llega", async () => {
@@ -820,14 +795,19 @@ test("detenerla no espera para siempre a una API que no responde", async () => {
   expect(stopped).toHaveBeenCalled();
 });
 
-test("si la sesión se cierra a mitad, no sigue leyendo ni muestra nada de ella", async () => {
-  const { site, revision } = await open();
+test("al desecharla a mitad no sigue leyendo, ni muestra nada, ni vuelve a empezar", async () => {
+  const { api, site, revision, states } = await open();
 
-  revision.sessionChanged(signedOut);
-  await advance(hour);
+  revision.dispose();
+  const [shown, asked] = [states.length, api.requests.length];
+  await advance(5 * hour);
 
   expect(site.slugs()).toEqual([home]);
   expect(revision.getState()).toBeNull();
+  expect(states.at(-1)).toBeNull();
+  expect(states).toHaveLength(shown);
+  // Solo intenta soltar el candado. Aquí la API la deja; la sesión de un Usuario que salió, no.
+  expect(api.names().slice(asked)).toEqual(["POST /revision/end"]);
 });
 
 test("una búsqueda no espera a la Revisión, ni abre otra ventana de verificación", async () => {

@@ -14,6 +14,7 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
   let state = nothing;
   /** La carga en curso. Otra posterior, o cancelarla, la deja sin efecto. */
   let loading: symbol | null = null;
+  let isDisposed = false;
 
   const setState = (next: State) => {
     state = next;
@@ -29,7 +30,9 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
     isLoading: () => loading !== null,
     cancel,
 
+    /** Carga los datos. Una vez desechado, no hace nada. */
     async load() {
+      if (isDisposed) return;
       const current = Symbol();
       loading = current;
       if (state.failed) setState({ ...state, failed: false });
@@ -45,8 +48,9 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
       setState(next);
     },
 
-    /** Olvida todo; por ejemplo, porque se cerró la sesión. */
-    reset() {
+    /** Olvida todo y no vuelve a cargar; por ejemplo, porque se cerró la sesión. */
+    dispose() {
+      isDisposed = true;
       cancel();
       if (state !== nothing) setState(nothing);
     },

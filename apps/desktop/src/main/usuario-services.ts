@@ -1,0 +1,105 @@
+import type { SessionState } from "../shared/ipc.ts";
+import type { Catalogo } from "./catalogo.ts";
+import { createRevision, type RevisionOptions } from "./revision.ts";
+import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
+import type { Session, SignedInSession } from "./session.ts";
+import { createUltimosAgregados, type UltimosAgregadosOptions } from "./ultimos-agregados.ts";
+
+interface Disposable {
+  /** La sesión se comprobó con la API, también la primera vez. */
+  sessionChecked(session: SignedInSession): void;
+  /** Salió el Usuario: olvida lo suyo y no vuelve a hacer nada. */
+  dispose(): void;
+}
+
+interface PerUsuarioOptions<Services extends Disposable> extends Pick<Session, "request"> {
+  create(request: Session["request"]): Services;
+}
+
+/**
+ * Lo que pertenece a un Usuario: se crea al entrar y se desecha al salir, así que nunca mezcla datos
+ * de dos. La sesión pone en cada petición el token del momento; por eso, la que haga un servicio ya
+ * desechado se rechaza antes de salir.
+ */
+export function createPerUsuario<Services extends Disposable>(
+  options: PerUsuarioOptions<Services>,
+) {
+  let current: { usuario: string; services: Services; dispose(): void } | null = null;
+
+  function open(usuario: string) {
+    let isDisposed = false;
+    const services = options.create(async (path, init) => {
+      if (isDisposed) throw new Error("La sesión de ese Usuario ya se cerró");
+      return options.request(path, init);
+    });
+    const dispose = () => {
+      isDisposed = true;
+      services.dispose();
+    };
+    return { usuario, services, dispose };
+  }
+
+  return {
+    /** Los del Usuario con sesión, o `null` si no hay. */
+    current: () => current?.services ?? null,
+
+    sessionChanged(session: SessionState) {
+      const usuario = session.status === "signed-in" ? session.usuario.id : null;
+      if (current && current.usuario !== usuario) {
+        const previous = current;
+        current = null;
+        previous.dispose();
+      }
+      if (session.status !== "signed-in") return;
+      current ??= open(session.usuario.id);
+      current.services.sessionChecked(session);
+    },
+  };
+}
+
+interface UsuarioServicesOptions extends Pick<Session, "request"> {
+  seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved">;
+  ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
+  revision: Omit<RevisionOptions, "request" | "onUltimosSaved" | "onRevisedElsewhere">;
+  catalogo: Pick<Catalogo, "ensureSaved">;
+}
+
+/** Los servicios de un Usuario, y lo que cada uno provoca en los demás. */
+export function createUsuarioServices(options: UsuarioServicesOptions) {
+  const { request } = options;
+  const { ensureSaved } = options.catalogo;
+  const seguimientos = createSeguimientos({ ...options.seguimientos, request, ensureSaved });
+  const ultimosAgregados = createUltimosAgregados({ ...options.ultimosAgregados, request });
+  /** La lista es nueva, y trajo Episodios al Catálogo: alguno puede ser de un Anime seguido. */
+  const reloadFromRevision = () => {
+    ultimosAgregados.reload();
+    seguimientos.reload();
+  };
+  const revision = createRevision({
+    ...options.revision,
+    request,
+    onUltimosSaved: reloadFromRevision,
+    onRevisedElsewhere: reloadFromRevision,
+  });
+  const all: Disposable[] = [seguimientos, ultimosAgregados, revision];
+
+  return {
+    seguimientos,
+    ultimosAgregados,
+    revision,
+
+    /** El Catálogo tiene Episodios nuevos de ese Anime: si el Usuario lo sigue, salen en su lista. */
+    episodiosSaved(slug: string) {
+      const isFollowed = ({ slug: followed }: { slug: string }) => followed === slug;
+      if (seguimientos.getState().seguimientos?.some(isFollowed)) seguimientos.reload();
+    },
+
+    sessionChecked(session: SignedInSession) {
+      for (const service of all) service.sessionChecked(session);
+    },
+
+    dispose() {
+      for (const service of all) service.dispose();
+    },
+  };
+}

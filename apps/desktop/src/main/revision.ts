@@ -1,12 +1,11 @@
 import type { RevisionAnime, RevisionStatus } from "@rice-anime/shared";
-import type { SessionState } from "../shared/ipc.ts";
 import type { JkanimeReading } from "../shared/jkanime.ts";
 import type { RevisionRunning, RevisionState } from "../shared/revision.ts";
 import type { AnimeReader } from "./jkanime/anime.ts";
 import type { ReadOptions } from "./jkanime/browser.ts";
 import type { UltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
 import { createRevisionApi, isLockLost } from "./revision-api.ts";
-import type { Session } from "./session.ts";
+import type { Session, SignedInSession } from "./session.ts";
 
 const second = 1000;
 const minute = 60 * second;
@@ -24,7 +23,7 @@ const verificationMs = 10 * minute;
 /** Lo que puede retrasar cerrar la sesión o la app para soltar el candado. */
 const stopMs = 2 * second;
 
-interface RevisionOptions extends Pick<Session, "request"> {
+export interface RevisionOptions extends Pick<Session, "request"> {
   reader: Pick<AnimeReader, "read">;
   ultimosReader: UltimosAgregadosReader;
   /** Si a jkanime le falta la Verificación anti-bots. Sus cambios van a `verificationChanged`. */
@@ -71,11 +70,12 @@ export function createRevision(options: RevisionOptions) {
   let state: RevisionState | null = null;
   /** Lo último que se conoce, con las horas de la API. `null` si aún no se sabe nada. */
   let known: Pick<RevisionStatus, "lastCompletedAt" | "ultimosAt"> | null = null;
-  /** El Usuario con sesión. */
-  let usuario: string | null = null;
-  let offline = false;
-  /** No empieza otra hasta que cambie la sesión: se está cerrando, o la app. */
+  /** `null` hasta la primera comprobación de la sesión. */
+  let offline: boolean | null = null;
+  /** No empieza otra: se está cerrando la sesión, o la app. */
   let stopped = false;
+  /** Salió el Usuario: lo que termine después ya no se muestra ni se avisa. */
+  let isDisposed = false;
   let current: { controller: AbortController; ended: Promise<void> } | null = null;
   /** La última ejecución se cortó porque falló la API. */
   let apiFailed = false;
@@ -83,6 +83,7 @@ export function createRevision(options: RevisionOptions) {
   let followedAt = 0;
 
   const setState = (next: RevisionState | null) => {
+    if (isDisposed) return;
     state = next;
     onChange(next);
   };
@@ -126,9 +127,9 @@ export function createRevision(options: RevisionOptions) {
 
   /** Comprueba si toca y, si toca, revisa. Si ya hay una ejecución no empieza otra. */
   function check() {
-    if (usuario === null || stopped || current) return;
+    if (offline === null || stopped || current) return;
     const controller = new AbortController();
-    const ended = run(controller.signal, usuario)
+    const ended = run(controller.signal)
       .catch((error: unknown) => {
         console.error("No se pudo comprobar la Revisión:", error);
         apiFailed = true;
@@ -146,7 +147,7 @@ export function createRevision(options: RevisionOptions) {
   }
 
   /** Una ejecución. Devuelve si hay que repetirla ya. */
-  async function run(signal: AbortSignal, runUsuario: string): Promise<boolean> {
+  async function run(signal: AbortSignal): Promise<boolean> {
     apiFailed = false;
     let { status, animes } = await api.takeLock();
     if (!animes && status.running === "here") {
@@ -166,8 +167,7 @@ export function createRevision(options: RevisionOptions) {
       reason = error instanceof RevisionStopped ? error.reason : "failed";
       if (reason === "failed") console.error("La Revisión se interrumpió:", error);
       if (isLockLost(error)) {
-        const latest = await api.getStatus();
-        if (usuario === runUsuario) showOthers(latest);
+        showOthers(await api.getStatus());
         return false;
       }
     }
@@ -175,13 +175,13 @@ export function createRevision(options: RevisionOptions) {
     const isMissed = reason === "verification";
     try {
       const ended = await api.end(reason === "completed" ? "completed" : "cancelled");
-      if (usuario === runUsuario) show(ended, cancelledByAfter(reason));
+      show(ended, cancelledByAfter(reason));
     } catch (error) {
       // No se sabe cómo quedó en la API, pero sí por qué se canceló: si faltó la verificación, al
       // pasarla hay que reintentarla igual.
       console.error("No se pudo terminar la Revisión:", error);
       apiFailed = true;
-      if (state && usuario === runUsuario) {
+      if (state) {
         const next = reason === "completed" ? state.cancelledBy : cancelledByAfter(reason);
         setState({ ...state, running: null, cancelledBy: next });
       }
@@ -225,13 +225,12 @@ export function createRevision(options: RevisionOptions) {
   /** Mira si otro Dispositivo ya terminó de revisar. */
   async function follow() {
     followedAt = Date.now();
-    const followUsuario = usuario;
     const status = await api.getStatus().catch(() => null);
-    if (status && !current && usuario === followUsuario) showOthers(status);
+    if (status && !current) showOthers(status);
   }
 
-  setInterval(() => {
-    if (usuario === null || stopped || current) return;
+  const timer = setInterval(() => {
+    if (offline === null || stopped || current) return;
     if (isDue() && Date.now() - checkedAt >= checkMs) check();
     else if (state?.running && Date.now() - followedAt >= followMs) follow();
   }, tickMs);
@@ -240,23 +239,22 @@ export function createRevision(options: RevisionOptions) {
     /** `null` si todavía no se sabe. */
     getState: () => state,
 
-    /** Sigue a la sesión: empieza al entrar, y se detiene al salir. */
-    sessionChanged(session: SessionState) {
-      if (session.status !== "signed-in") {
-        usuario = null;
-        offline = false;
-        stopped = false;
-        known = null;
-        current?.controller.abort();
-        if (state) setState(null);
-        return;
-      }
-      const isBack = offline && !session.offline;
+    /** Empieza con la primera comprobación de la sesión. */
+    sessionChecked(session: Pick<SignedInSession, "offline">) {
+      const isFirst = offline === null;
+      const isBack = offline === true && !session.offline;
       offline = session.offline;
-      const isNew = usuario !== session.usuario.id;
-      usuario = session.usuario.id;
       // Al volver la conexión se retoma lo que se cortó, sin esperar a la siguiente comprobación.
-      if (isNew || (isBack && apiFailed)) check();
+      if (isFirst || (isBack && apiFailed)) check();
+    },
+
+    /** Abandona la ejecución en curso. Para soltar el candado, antes hay que llamar a `stop`. */
+    dispose() {
+      if (state) setState(null);
+      isDisposed = true;
+      stopped = true;
+      clearInterval(timer);
+      current?.controller.abort();
     },
 
     /**
@@ -272,8 +270,8 @@ export function createRevision(options: RevisionOptions) {
     isRunning: () => current !== null,
 
     /**
-     * Detiene la Revisión en curso y suelta el candado, si la API responde pronto. No empieza otra
-     * hasta que la sesión se cierre.
+     * Detiene la Revisión en curso y suelta el candado, si la API responde pronto. Después no
+     * empieza otra.
      */
     async stop() {
       stopped = true;

@@ -1,8 +1,6 @@
 import { useState } from "react";
-import type { SeguimientosState } from "../../shared/seguimientos.ts";
+import { noSeguimientos } from "../../shared/seguimientos.ts";
 import { useMainState } from "./useMainState.ts";
-
-const nothing: SeguimientosState = { seguimientos: null, failed: false };
 
 /** Un cambio que se está guardando, o que no se pudo guardar. */
 export interface SeguimientoChange {
@@ -21,7 +19,7 @@ export function useSeguimientos() {
   const { seguimientos, failed } = useMainState(
     window.riceAnime.onSeguimientosChange,
     window.riceAnime.getSeguimientos,
-    nothing,
+    noSeguimientos,
   );
   const [changes, setChanges] = useState<ReadonlyMap<string, SeguimientoChange>>(new Map());
 

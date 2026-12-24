@@ -12,6 +12,8 @@ import {
   sessionChangedChannel,
   ultimosAgregadosChangedChannel,
 } from "../shared/ipc.ts";
+import { noSeguimientos } from "../shared/seguimientos.ts";
+import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
 import { createAjustes } from "./ajustes.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
@@ -29,13 +31,12 @@ import { createAnimeSearch } from "./jkanime/search.ts";
 import { createUltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
 import { createJkanimeWindows } from "./jkanime/windows.ts";
 import { downloadPhoto } from "./photo.ts";
-import { createRevision, type Revision } from "./revision.ts";
-import { createSeguimientos } from "./seguimientos.ts";
+import type { Revision } from "./revision.ts";
 import { createSession, type Session } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
 import { createThemeSetting, windowBackground } from "./theme.ts";
 import { createTokenStorage } from "./token-storage.ts";
-import { createUltimosAgregados } from "./ultimos-agregados.ts";
+import { createPerUsuario, createUsuarioServices } from "./usuario-services.ts";
 
 const defaultApiUrl = import.meta.env.MAIN_VITE_API_URL ?? "http://localhost:8787";
 // Una app instalada solo habla con la API que se fijó al compilar.
@@ -108,7 +109,13 @@ const sendToWindow =
 
 const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
 
-async function openApp(): Promise<{ session: Session; revision: Revision }> {
+interface OpenedApp {
+  session: Session;
+  /** La del Usuario con sesión, si hay. */
+  getRevision(): Revision | undefined;
+}
+
+async function openApp(): Promise<OpenedApp> {
   setDevDockIcon();
   const themeSetting = createThemeSetting(
     join(app.getPath("userData"), "theme.json"),
@@ -131,9 +138,7 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
     },
     onChange: (state) => {
       sendToWindow(sessionChangedChannel)(state);
-      seguimientos.sessionChanged(state);
-      ultimosAgregados.sessionChanged(state);
-      revision.sessionChanged(state);
+      delUsuario.sessionChanged(state);
     },
   });
   const jkanime = createJkanimeBrowser({
@@ -142,50 +147,43 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
     notifyVerification,
     onStateChange: (state) => {
       sendToWindow(jkanimeChangedChannel)(state);
-      revision.verificationChanged();
+      delUsuario.current()?.revision.verificationChanged();
     },
   });
   const animeSearch = createAnimeSearch({ browser: jkanime, siteUrl: jkanimeUrl });
   const animeReader = createAnimeReader({ browser: jkanime, siteUrl: jkanimeUrl });
-  /** El Catálogo tiene Episodios nuevos de ese Anime: si el Usuario lo sigue, salen en su lista. */
-  const reloadIfFollowed = (slug: string) => {
-    const isFollowed = ({ slug: followed }: { slug: string }) => followed === slug;
-    if (seguimientos.getState().seguimientos?.some(isFollowed)) seguimientos.reload();
-  };
-  const catalogo = createCatalogo({ request: session.request, onEpisodiosSaved: reloadIfFollowed });
+  const catalogo = createCatalogo({
+    request: session.request,
+    onEpisodiosSaved: (slug) => delUsuario.current()?.episodiosSaved(slug),
+  });
   const animeDetail = createAnimeDetail({
     reader: animeReader,
     catalogo,
     onChange: sendToWindow(animeDetailChangedChannel),
   });
-  const seguimientos = createSeguimientos({
+  const delUsuario = createPerUsuario({
     request: session.request,
-    ensureSaved: catalogo.ensureSaved,
-    // Si no hay conexión, la app lo dice; si la hay, la lista se pone al día.
-    onFailure: () => void session.refresh().catch(() => {}),
-    onChange: sendToWindow(seguimientosChangedChannel),
-  });
-  const ultimosAgregados = createUltimosAgregados({
-    request: session.request,
-    onChange: sendToWindow(ultimosAgregadosChangedChannel),
-  });
-  /** La lista es nueva, y trajo Episodios al Catálogo: alguno puede ser de un Anime seguido. */
-  const reloadFromRevision = () => {
-    ultimosAgregados.reload();
-    seguimientos.reload();
-  };
-  const revision = createRevision({
-    request: session.request,
-    reader: animeReader,
-    ultimosReader: createUltimosAgregadosReader({ browser: jkanime, siteUrl: jkanimeUrl }),
-    needsVerification: () => jkanime.getState().needsVerification,
-    onEpisodiosSaved: (slug) => {
-      reloadIfFollowed(slug);
-      animeDetail.refresh(slug);
-    },
-    onUltimosSaved: reloadFromRevision,
-    onRevisedElsewhere: reloadFromRevision,
-    onChange: sendToWindow(revisionChangedChannel),
+    create: (request) =>
+      createUsuarioServices({
+        request,
+        catalogo,
+        seguimientos: {
+          // Si no hay conexión, la app lo dice; si la hay, la lista se pone al día.
+          onFailure: () => void session.refresh().catch(() => {}),
+          onChange: sendToWindow(seguimientosChangedChannel),
+        },
+        ultimosAgregados: { onChange: sendToWindow(ultimosAgregadosChangedChannel) },
+        revision: {
+          reader: animeReader,
+          ultimosReader: createUltimosAgregadosReader({ browser: jkanime, siteUrl: jkanimeUrl }),
+          needsVerification: () => jkanime.getState().needsVerification,
+          onEpisodiosSaved: (slug) => {
+            delUsuario.current()?.episodiosSaved(slug);
+            animeDetail.refresh(slug);
+          },
+          onChange: sendToWindow(revisionChangedChannel),
+        },
+      }),
   });
   const ajustes = createAjustes({
     file: join(app.getPath("userData"), "carpeta-raiz.json"),
@@ -205,7 +203,7 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
     cancelSignIn: session.cancelSignIn,
     signOut: async () => {
       // Sin la sesión ya no podría soltar el candado.
-      await revision.stop();
+      await delUsuario.current()?.revision.stop();
       await session.signOut();
     },
     getPhoto: async () => {
@@ -218,14 +216,17 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
     cancelSearch: async () => animeSearch.cancel(),
     openAnime: animeDetail.open,
     closeAnime: async () => animeDetail.close(),
-    getSeguimientos: async () => seguimientos.getState(),
-    getUltimosAgregados: async () => ultimosAgregados.getState(),
+    getSeguimientos: async () => delUsuario.current()?.seguimientos.getState() ?? noSeguimientos,
+    getUltimosAgregados: async () =>
+      delUsuario.current()?.ultimosAgregados.getState() ?? noUltimosAgregados,
     retryLoading: session.refresh,
-    followAnime: seguimientos.follow,
-    unfollowAnime: seguimientos.unfollow,
+    followAnime: async (...args) =>
+      (await delUsuario.current()?.seguimientos.follow(...args)) ?? false,
+    unfollowAnime: async (slug) =>
+      (await delUsuario.current()?.seguimientos.unfollow(slug)) ?? false,
     getJkanimeState: async () => jkanime.getState(),
     openVerification: async () => jkanime.openVerification(),
-    getRevision: async () => revision.getState(),
+    getRevision: async () => delUsuario.current()?.revision.getState() ?? null,
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,
     setDownloads: ajustes.setDownloads,
@@ -236,13 +237,14 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
   app.on("activate", () => {
     if (!mainWindow) createWindow();
   });
-  return { session, revision };
+  return { session, getRevision: () => delUsuario.current()?.revision };
 }
 
 /** Al salir cierra las ventanas de jkanime. A mitad de una Revisión, suelta antes el candado. */
-function cleanUpOnQuit(revision: Revision) {
+function cleanUpOnQuit(getRevision: OpenedApp["getRevision"]) {
   app.on("before-quit", (event) => {
-    if (!revision.isRunning() || isQuitting) return closeJkanimeWindows();
+    const revision = getRevision();
+    if (!revision?.isRunning() || isQuitting) return closeJkanimeWindows();
     event.preventDefault();
     isQuitting = true;
     revision.stop().finally(() => app.quit());
@@ -253,7 +255,7 @@ function cleanUpOnQuit(revision: Revision) {
 if (app.requestSingleInstanceLock()) {
   if (!skipProtocol) registerAppProtocol(app, process.platform);
   const opened = app.whenReady().then(openApp);
-  opened.then(({ revision }) => cleanUpOnQuit(revision));
+  opened.then(({ getRevision }) => cleanUpOnQuit(getRevision));
   receiveAppLinks({
     app,
     argv: process.argv,
