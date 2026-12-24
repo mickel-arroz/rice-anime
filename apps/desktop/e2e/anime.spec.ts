@@ -136,12 +136,13 @@ test("se cierra con Cerrar, con Escape o pulsando fuera, y devuelve el foco", as
 test("con más de 100 Episodios van por tramos, y abre en el último", async ({
   opened: { site, window },
 }) => {
-  site.episodios = episodiosUpTo(224);
+  site.episodios = episodiosUpTo(124);
   await card(window).click();
 
-  await expect(panel(window)).toContainText("224 Episodios");
+  // Son 8 páginas de Episodios, con sus pausas.
+  await expect(panel(window)).toContainText("124 Episodios", { timeout: 30_000 });
   await expect(episodios(window)).toHaveCount(24);
-  await expect(episodios(window).first()).toContainText("201");
+  await expect(episodios(window).first()).toContainText("101");
 
   await panel(window).getByLabel("Tramo de Episodios").selectOption("1 a 100");
   await expect(episodios(window)).toHaveCount(100);

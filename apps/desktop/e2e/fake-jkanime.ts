@@ -94,8 +94,20 @@ export const visibleWindows = (app: ElectronApplication) =>
 
 /** La página de la ventana de verificación, que es la única visible de jkanime. */
 export async function verificationPage(app: ElectronApplication, jkanimeUrl: string) {
-  await expect.poll(() => visibleWindows(app)).toBe(2);
-  const isOpen = () => app.windows().find((page) => page.url().startsWith(jkanimeUrl));
-  await expect.poll(isOpen).toBeTruthy();
-  return isOpen() as Page;
+  let found: Page | undefined;
+  await expect
+    .poll(async () => {
+      for (const page of app.windows()) {
+        if (!page.url().startsWith(jkanimeUrl)) continue;
+        // La oculta que encontró el reto puede seguir en la lista mientras se cierra.
+        const isVisible = await app
+          .browserWindow(page)
+          .then((window) => window.evaluate((w: Electron.BrowserWindow) => w.isVisible()))
+          .catch(() => false);
+        if (isVisible) found = page;
+      }
+      return found !== undefined;
+    })
+    .toBe(true);
+  return found as Page;
 }
