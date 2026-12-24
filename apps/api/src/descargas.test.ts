@@ -1,0 +1,244 @@
+import { randomUUID } from "node:crypto";
+import type { AnimeEnCola, DescargaResult } from "@rice-anime/shared";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { descarga } from "./db/schema.ts";
+import { createTestApi } from "./testing.ts";
+
+const hour = 60 * 60_000;
+
+// Solo la hora: la base y la API siguen funcionando de verdad.
+beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-23T10:00Z") }));
+afterEach(() => void vi.useRealTimers());
+/** Pasa un rato: lo que venga después es posterior. */
+const wait = (ms = hour) => vi.setSystemTime(Date.now() + ms);
+
+type TestApi = Awaited<ReturnType<typeof createTestApi>>;
+
+/** Un Dispositivo registrado, que todavía no descarga. Por defecto, cada uno es de otro Usuario. */
+async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
+  const { token, userId } = await api.seedSession({ email });
+  const id = randomUUID();
+  const send = async (method: string, path: string, body?: unknown) => {
+    const init = { method, headers: { "x-dispositivo-id": id }, body: JSON.stringify(body) };
+    const response = await api.requestAs(token, path, init);
+    expect(response.ok).toBe(true);
+    return response;
+  };
+  const cola = async () => (await (await send("GET", "/descargas")).json()) as AnimeEnCola[];
+  await send("PUT", "/dispositivo", { name: "PC", os: "Windows 11" });
+  return {
+    email,
+    setDownloads: (enabled: boolean) => send("PUT", "/dispositivo/descarga", { enabled }),
+    /** jkanime publicó esos Episodios, y alguien los subió al Catálogo. */
+    publish: (slug: string, ...numbers: number[]) =>
+      send("PUT", `/animes/${slug}`, {
+        title: `Título de ${slug}`,
+        imageUrl: null,
+        description: null,
+        episodios: numbers.map((number) => ({ number })),
+      }),
+    follow: (slug: string, startEpisodio: number) =>
+      send("PUT", `/seguimientos/${slug}`, { startEpisodio }),
+    unfollow: (slug: string) => send("DELETE", `/seguimientos/${slug}`),
+    cola,
+    /** Lo mismo, en corto: "karin 1, 2". */
+    colaText: async () =>
+      (await cola()).map(({ slug, episodios }) => `${slug} ${episodios.join(", ")}`),
+    /** Una Descarga que ya terminó. Todavía no hay ruta que la registre. */
+    finish: (animeSlug: string, number: number, result: DescargaResult) =>
+      api.db.insert(descarga).values({
+        userId,
+        dispositivoId: id,
+        animeSlug,
+        number,
+        result,
+        attempts: 1,
+        startedAt: new Date(),
+        finishedAt: new Date(),
+      }),
+  };
+}
+
+/** Un Dispositivo que ya descarga. */
+async function openDownloader(api: TestApi, email?: string) {
+  const pc = await open(api, email);
+  await pc.setDownloads(true);
+  wait();
+  return pc;
+}
+
+test("al seguir un Anime le tocan sus Episodios desde el de inicio, del más antiguo al más nuevo", async () => {
+  const pc = await openDownloader(await createTestApi());
+  await pc.publish("karin", 10, 2, 1, 9, 3);
+  wait();
+  await pc.follow("karin", 3);
+
+  expect(await pc.cola()).toEqual([
+    { slug: "karin", title: "Título de karin", startEpisodio: 3, episodios: [3, 9, 10] },
+  ]);
+});
+
+test("sale ordenada por Anime, no por cuándo se siguió ni cuándo salió cada Episodio", async () => {
+  const pc = await openDownloader(await createTestApi());
+  for (const slug of ["toriko", "bleach", "karin"]) {
+    await pc.publish(slug, 2, 1);
+    await pc.follow(slug, 1);
+    wait();
+  }
+  await pc.publish("bleach", 3);
+
+  expect(await pc.colaText()).toEqual(["bleach 1, 2, 3", "karin 1, 2", "toriko 1, 2"]);
+});
+
+test("los Episodios especiales nunca le tocan", async () => {
+  const pc = await openDownloader(await createTestApi());
+  await pc.publish("karin", 6, 6.5, 7);
+  await pc.publish("bleach", 0.5);
+  await pc.follow("karin", 6);
+  await pc.follow("bleach", 0);
+
+  expect(await pc.colaText()).toEqual(["karin 6, 7"]);
+});
+
+test("de un Anime que ya seguía, solo lo detectado después de empezar a descargar", async () => {
+  const pc = await open(await createTestApi());
+  await pc.publish("karin", 1, 2);
+  await pc.follow("karin", 1);
+  wait();
+  await pc.setDownloads(true);
+  wait();
+  expect(await pc.cola()).toEqual([]);
+
+  await pc.publish("karin", 1, 2, 3);
+
+  expect(await pc.colaText()).toEqual(["karin 3"]);
+});
+
+test("de un Anime seguido después, también lo que ya estaba en el Catálogo", async () => {
+  const pc = await open(await createTestApi());
+  await pc.publish("karin", 1, 2, 3);
+  wait();
+  await pc.setDownloads(true);
+  wait();
+  await pc.follow("karin", 2);
+
+  expect(await pc.colaText()).toEqual(["karin 2, 3"]);
+});
+
+test("un Dispositivo que no descarga no recibe nada, y al volver a activarlo cuenta desde ahí", async () => {
+  const pc = await open(await createTestApi());
+  await pc.publish("karin", 1);
+  await pc.follow("karin", 1);
+  expect(await pc.cola()).toEqual([]);
+
+  await pc.setDownloads(true);
+  wait();
+  await pc.publish("karin", 2);
+  expect(await pc.colaText()).toEqual(["karin 2"]);
+  await pc.setDownloads(false);
+  expect(await pc.cola()).toEqual([]);
+  wait();
+  await pc.setDownloads(true);
+  wait();
+  await pc.publish("karin", 3);
+
+  expect(await pc.colaText()).toEqual(["karin 3"]);
+});
+
+test("una Descarga exitosa o cancelada no vuelve a tocarle a ese Dispositivo", async () => {
+  const pc = await openDownloader(await createTestApi());
+  await pc.publish("karin", 1, 2, 3);
+  await pc.follow("karin", 1);
+  await pc.finish("karin", 1, "completed");
+  await pc.finish("karin", 2, "cancelled");
+
+  expect(await pc.colaText()).toEqual(["karin 3"]);
+});
+
+test("dejar de seguir y volver a seguir no repite lo que ya bajó", async () => {
+  const pc = await openDownloader(await createTestApi());
+  await pc.publish("karin", 1, 2);
+  await pc.follow("karin", 1);
+  await pc.finish("karin", 1, "completed");
+
+  await pc.unfollow("karin");
+  expect(await pc.cola()).toEqual([]);
+  wait();
+  await pc.follow("karin", 1);
+
+  expect(await pc.colaText()).toEqual(["karin 2"]);
+});
+
+test("dos Dispositivos del mismo Usuario van cada uno por su cuenta", async () => {
+  const api = await createTestApi();
+  const desktop = await openDownloader(api);
+  const laptop = await open(api, desktop.email);
+  await desktop.publish("karin", 1, 2);
+  await desktop.follow("karin", 1);
+  wait();
+  await laptop.setDownloads(true);
+  wait();
+  await desktop.publish("karin", 3);
+  await desktop.finish("karin", 3, "completed");
+
+  expect(await desktop.colaText()).toEqual(["karin 1, 2"]);
+  expect(await laptop.colaText()).toEqual(["karin 3"]);
+});
+
+test("un Usuario no recibe lo que sigue otro, ni le afecta lo que otro bajó", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await openDownloader(api), await openDownloader(api)];
+  await ana.publish("karin", 1, 2);
+  await ana.publish("bleach", 1);
+  await ana.follow("karin", 1);
+  await ana.follow("bleach", 1);
+  await beto.follow("karin", 2);
+  await ana.finish("karin", 2, "completed");
+
+  expect(await ana.colaText()).toEqual(["bleach 1", "karin 1"]);
+  expect(await beto.colaText()).toEqual(["karin 2"]);
+});
+
+test("dos Usuarios en la misma computadora tampoco se mezclan", async () => {
+  const api = await createTestApi();
+  const id = randomUUID();
+  const [ana, beto] = await Promise.all(
+    ["ana", "beto"].map(async (name) => {
+      const { token } = await api.seedSession({ email: `${name}@example.com` });
+      return async (method: string, path: string, body?: unknown) => {
+        const init = { method, headers: { "x-dispositivo-id": id }, body: JSON.stringify(body) };
+        const response = await api.requestAs(token, path, init);
+        return response.status === 204 ? null : response.json();
+      };
+    }),
+  );
+  if (!ana || !beto) throw new Error("Faltan los Usuarios");
+  for (const send of [ana, beto]) await send("PUT", "/dispositivo", { name: "PC", os: "Linux" });
+  await ana("PUT", "/dispositivo/descarga", { enabled: true });
+  wait();
+  const episodios = [{ number: 1 }];
+  await ana("PUT", "/animes/karin", { title: "K", imageUrl: null, description: null, episodios });
+  for (const send of [ana, beto]) await send("PUT", "/seguimientos/karin", { startEpisodio: 1 });
+
+  expect(await ana("GET", "/descargas")).toMatchObject([{ slug: "karin", episodios: [1] }]);
+  expect(await beto("GET", "/descargas")).toEqual([]);
+});
+
+test("un Anime muy largo llega entero", async () => {
+  const pc = await openDownloader(await createTestApi());
+  const numbers = Array.from({ length: 1180 }, (_, index) => index + 1);
+  for (let from = 0; from < numbers.length; from += 200) {
+    await pc.publish("one-piece", ...numbers.slice(from, from + 200));
+  }
+  await pc.follow("one-piece", 1);
+
+  expect((await pc.cola())[0]?.episodios).toEqual(numbers);
+});
+
+test("sin sesión responde 401, y sin el id del Dispositivo, 400", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+
+  expect((await api.app.request("/descargas")).status).toBe(401);
+  expect((await api.requestAs(token, "/descargas")).status).toBe(400);
+});

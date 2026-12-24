@@ -1,3 +1,4 @@
+import type { DescargaResult } from "@rice-anime/shared";
 import { sql } from "drizzle-orm";
 import {
   foreignKey,
@@ -189,6 +190,47 @@ export const seguimiento = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.animeSlug] })],
+);
+
+/**
+ * El registro de Descargas: una fila por cada una que terminó en un Dispositivo (ADR 0004). No
+ * depende del Seguimiento: se conserva aunque el Usuario deje de seguir el Anime.
+ */
+export const descarga = sqliteTable(
+  "descarga",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id").notNull(),
+    dispositivoId: text("dispositivo_id").notNull(),
+    animeSlug: text("anime_slug").notNull(),
+    number: real("number").notNull(),
+    result: text("result").$type<DescargaResult>().notNull(),
+    /** Por qué terminó así, si hay algo que decir. */
+    reason: text("reason"),
+    /** El Servidor de video que se usó, si se llegó a usar alguno. */
+    videoServer: text("video_server"),
+    attempts: integer("attempts").notNull(),
+    /** Lo que pesa el archivo, si se sabe. */
+    sizeBytes: integer("size_bytes"),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.userId, table.dispositivoId],
+      foreignColumns: [dispositivo.userId, dispositivo.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.animeSlug, table.number],
+      foreignColumns: [episodio.animeSlug, episodio.number],
+    }).onDelete("cascade"),
+    index("descarga_episodio_idx").on(
+      table.userId,
+      table.dispositivoId,
+      table.animeSlug,
+      table.number,
+    ),
+  ],
 );
 
 /**

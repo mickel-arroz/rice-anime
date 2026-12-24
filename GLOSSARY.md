@@ -65,7 +65,7 @@ El primer **Episodio** de un **Seguimiento** que la app descarga sola; el **Usua
 _Avoid_: episodio base, punto de partida
 
 **Episodio atrasado**:
-Un **Episodio** no especial de un **Seguimiento**, desde su **Episodio de inicio**, publicado después de que el **Dispositivo descargador** se vinculó, y sin **Descarga exitosa** en ese **Dispositivo**.
+Un **Episodio** no especial de un **Seguimiento**, desde su **Episodio de inicio**, que le toca descargar a un **Dispositivo descargador**: allí no tiene una **Descarga exitosa** ni una cancelada, y se detectó después de que ese **Dispositivo** empezó a descargar, o el **Seguimiento** es posterior a ese momento.
 _Avoid_: pendiente, faltante
 
 **Descarga**:
