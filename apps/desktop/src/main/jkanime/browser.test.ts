@@ -51,7 +51,7 @@ function setUp({ focused = true } = {}) {
     world.windows.at(-1)?.events.onPage(page);
   };
   const read = (signal = new AbortController().signal, onWaiting?: (waiting: boolean) => void) =>
-    browser.read(url, readTitle, signal, onWaiting);
+    browser.read(url, readTitle, { signal, ...(onWaiting && { onWaiting }) });
   return { world, browser, read, solve };
 }
 
@@ -66,22 +66,17 @@ test("lee una página y entrega lo que entendió el lector", async () => {
   expect(world.windows).toHaveLength(0);
 });
 
-test("si jkanime no carga, no responde; la siguiente lectura buena quita el aviso", async () => {
-  const { world, browser, read } = setUp();
+test("si jkanime no carga, no responde; la siguiente lectura puede ir bien", async () => {
+  const { world, read } = setUp();
   world.respond = () => {
     throw new Error("ERR_NAME_NOT_RESOLVED");
   };
-
   expect(await read()).toEqual({ status: "unresponsive" });
-  expect(browser.getState()).toEqual({ needsVerification: false, problem: "unresponsive" });
 
   world.respond = () => ok("Karin");
   expect(await read()).toEqual({ status: "read", value: "Karin" });
-  expect(browser.getState()).toEqual({ needsVerification: false, problem: null });
-  expect(world.states).toEqual([
-    { needsVerification: false, problem: "unresponsive" },
-    { needsVerification: false, problem: null },
-  ]);
+  // La franja no se entera: quien leyó dice en su sitio lo que falló.
+  expect(world.states).toEqual([]);
 });
 
 test.each([403, 429, 500, 503])(
@@ -95,11 +90,10 @@ test.each([403, 429, 500, 503])(
 );
 
 test("si el lector no entiende la página, jkanime cambió", async () => {
-  const { world, browser, read } = setUp();
+  const { world, read } = setUp();
   world.respond = () => ({ status: 200, html: "<h1>Rediseño" });
 
   expect(await read()).toEqual({ status: "changed" });
-  expect(browser.getState().problem).toBe("changed");
 });
 
 test("ante la verificación abre una ventana y, al resolverla, la cierra y sigue sola", async () => {
@@ -121,7 +115,7 @@ test("ante la verificación abre una ventana y, al resolverla, la cierra y sigue
   solve();
   expect(await reading).toEqual({ status: "read", value: "Karin" });
   expect(world.windows).toMatchObject([{ open: false }]);
-  expect(browser.getState()).toEqual({ needsVerification: false, problem: null });
+  expect(browser.getState()).toEqual({ needsVerification: false });
 });
 
 test("con la app en segundo plano notifica, y la ventana se abre al pulsar", async () => {
@@ -203,7 +197,7 @@ test("una lectura que espera la verificación no retiene a las demás", async ()
   await settle();
   const { promise: held, resolve: release } = Promise.withResolvers<string>();
   world.respond = () => ok("Karin");
-  const slow = browser.read(url, () => held, new AbortController().signal);
+  const slow = browser.read(url, () => held, { signal: new AbortController().signal });
   await settle();
 
   expect(await read()).toEqual({ status: "read", value: "Karin" });
@@ -256,7 +250,7 @@ test("si la ventana de verificación no carga, la lectura termina diciendo que n
 
   expect(await reading).toEqual({ status: "unresponsive" });
   expect(world.windows).toMatchObject([{ open: false }]);
-  expect(browser.getState()).toEqual({ needsVerification: false, problem: "unresponsive" });
+  expect(browser.getState()).toEqual({ needsVerification: false });
 });
 
 test("si otra lectura ya no encuentra el reto, la verificación deja de hacer falta", async () => {
@@ -287,7 +281,7 @@ test("una lectura cancelada mientras espera la verificación no vuelve a visitar
 });
 
 test("cancelar durante la carga no cuenta como un fallo de jkanime", async () => {
-  const { world, browser, read } = setUp();
+  const { world, read } = setUp();
   const controller = new AbortController();
   world.respond = () => {
     controller.abort();
@@ -295,18 +289,6 @@ test("cancelar durante la carga no cuenta como un fallo de jkanime", async () =>
   };
 
   expect(await read(controller.signal)).toEqual({ status: "cancelled" });
-  expect(browser.getState().problem).toBeNull();
-});
-
-test("al cerrar la app se cierra la ventana de verificación", async () => {
-  const { world, browser, read } = setUp();
-  world.respond = () => challenge;
-  read();
-  await settle();
-
-  browser.closeVerification();
-
-  expect(world.windows).toMatchObject([{ open: false }]);
 });
 
 test("una página abierta puede pedir más datos antes de cerrarse", async () => {
@@ -315,7 +297,7 @@ test("una página abierta puede pedir más datos antes de cerrarse", async () =>
   const reading = await browser.read(
     url,
     async (page) => readTitle(page) + (await page.post("/mas", {})).html,
-    new AbortController().signal,
+    { signal: new AbortController().signal },
   );
 
   expect(reading).toEqual({ status: "read", value: "Karinmás" });
@@ -332,9 +314,9 @@ test.each([
     const { world, browser, solve } = setUp();
     world.answerPost = () => answer;
 
-    const reading = browser.read(url, readMore, new AbortController().signal);
+    const reading = browser.read(url, readMore, { signal: new AbortController().signal });
     await settle();
-    expect(browser.getState()).toEqual({ needsVerification: true, problem: null });
+    expect(browser.getState()).toEqual({ needsVerification: true });
     expect(world.windows).toMatchObject([{ open: true }]);
 
     world.answerPost = () => ({ status: 200, html: "más" });
@@ -357,7 +339,7 @@ test.each<[string, () => Page]>([
   const { world, browser } = setUp();
   world.answerPost = answerPost;
 
-  expect(await browser.read(url, readMore, new AbortController().signal)).toEqual({
+  expect(await browser.read(url, readMore, { signal: new AbortController().signal })).toEqual({
     status: "unresponsive",
   });
 });

@@ -201,19 +201,18 @@ test("distingue que jkanime no responda de que haya cambiado su página", async 
   site.result = { status: 503, html: "<h1>Service Unavailable</h1>" };
   await search(window, "one piece");
   await expect(problem(window)).toContainText("jkanime no respondió");
-  await expect(strip(window)).toContainText("jkanime no responde");
 
   site.result = { status: 200, html: "<h1>Un rediseño</h1>" };
   await problem(window).getByRole("button", { name: "Reintentar" }).click();
   await expect(problem(window)).toContainText("No pudimos leer la página de jkanime");
   await expect(problem(window)).toContainText("hace falta actualizar la app");
   await expect(problem(window).getByRole("button")).toHaveCount(0);
-  await expect(strip(window)).toContainText("Hace falta una versión nueva de rice-anime.");
+  // La franja solo habla de la Revisión, que aquí no ha fallado.
+  await expect(strip(window)).toBeEmpty();
 
   site.result = { status: 200, html: fixture("busqueda.html") };
   await search(window, "one piece");
   await expect(results(window)).toHaveCount(22);
-  await expect(strip(window)).toBeEmpty();
 });
 
 test("las ventanas de jkanime están aisladas y no salen del sitio", async ({

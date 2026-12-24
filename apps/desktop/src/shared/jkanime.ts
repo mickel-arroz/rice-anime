@@ -19,12 +19,10 @@ export type JkanimeReading<T> =
   | { status: "changed" }
   | { status: "cancelled" };
 
-/** Estado general de la lectura de jkanime, para la franja de estado. */
+/** Lo que le falta a cualquier lectura de jkanime. */
 export interface JkanimeState {
   /** Falta que el Usuario pase la Verificación anti-bots; lo pendiente sigue solo al pasarla. */
   needsVerification: boolean;
-  /** Por qué falló la última lectura; `null` si fue bien. */
-  problem: "unresponsive" | "changed" | null;
 }
 
 type AnimeMetadata = Omit<AnimeUpload, "episodios" | "listed">;

@@ -45,7 +45,7 @@ Cada aviso sale en uno de estos tres sitios:
 | Verificación sin resolver | "La Revisión se canceló: faltó pasar la verificación" + "Pasar verificación" | Se vuelve a pedir | `15` |
 | jkanime no responde | "jkanime no responde", nuevo intento en unos 15 min | "jkanime no respondió" + "Reintentar" | `16` |
 | jkanime cambió su página | "jkanime cambió su página y la app no puede leerla" | "No pudimos leer la página de jkanime", **sin** "Reintentar" | `17` |
-| Fallo de jkanime en un Anime ya guardado | Según el fallo | Se ven los Episodios guardados, con un aviso | `18` |
+| Fallo de jkanime en un Anime ya guardado | | Se ven los Episodios guardados, con un aviso | `18` |
 | Sin conexión con la API | "Se perdió la conexión con la API"; la cabecera dice "Sin conexión" | Se ve lo último cargado; seguir y dejar de ver se desactivan | `19`, `20` |
 | Búsqueda sin resultados | | "jkanime no tiene ningún Anime con…" | `05` |
 
@@ -53,6 +53,7 @@ Reglas:
 
 - **Tono:** la franja en color de acento pide algo al Usuario; en color de aviso, algo falló y la app se ocupa. Nunca depende solo del color: siempre hay texto.
 - **Un fallo no borra datos:** "Estoy viendo" y Últimos agregados vienen de la API y siguen visibles aunque jkanime falle.
+- **La franja habla de la Revisión:** "jkanime no responde" y "cambió su página" salen en ella solo si cancelaron una Revisión, y se quitan cuando otra sale bien. Si lo que falló fue una búsqueda o un detalle, se dice en el contenido. La verificación pendiente sale siempre.
 - **"No responde" y "cambió su página" son distintos:** el primero se arregla esperando; el segundo, actualizando la app.
 - **Accesibilidad:** la franja usa `role="status"` y los fallos en el contenido, `role="alert"`.
 - **Los avisos de F1 se conservan:** por ejemplo, el del cifrado débil va sobre "Estoy viendo", con el componente `Notice`. No está en el prototipo.

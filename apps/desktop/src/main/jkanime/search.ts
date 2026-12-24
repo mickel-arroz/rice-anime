@@ -22,11 +22,9 @@ export function createAnimeSearch({ browser, siteUrl }: AnimeSearchOptions) {
       const path = searchPath(text);
       if (!path) return { status: "read", value: [] };
       current = new AbortController();
-      return browser.read(
-        new URL(path, siteUrl).href,
-        ({ html }) => readSearch(html),
-        current.signal,
-      );
+      return browser.read(new URL(path, siteUrl).href, ({ html }) => readSearch(html), {
+        signal: current.signal,
+      });
     },
     cancel,
   };

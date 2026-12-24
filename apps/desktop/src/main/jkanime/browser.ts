@@ -10,6 +10,15 @@ export interface OpenPage extends Page {
   post(path: string, fields: Record<string, string>): Promise<Page>;
 }
 
+export interface ReadOptions {
+  /** Para dejar de leer, o de esperar la verificación. */
+  signal: AbortSignal;
+  /** La lectura empieza, o deja, de esperar a que el Usuario pase la Verificación anti-bots. */
+  onWaiting?: (waiting: boolean) => void;
+  /** Con la app en segundo plano, notifica también una verificación que ya hacía falta. */
+  notifyAgain?: boolean;
+}
+
 interface JkanimeBrowserOptions extends VerificationOptions {
   /**
    * Abre una página en una ventana oculta, se la entrega a `use` y la cierra cuando este termina.
@@ -30,16 +39,8 @@ export function createJkanimeBrowser({
   onStateChange,
   ...verificationOptions
 }: JkanimeBrowserOptions) {
-  let problem: JkanimeState["problem"] = null;
-
-  const getState = (): JkanimeState => ({ needsVerification: verification.isNeeded(), problem });
+  const getState = (): JkanimeState => ({ needsVerification: verification.isNeeded() });
   const verification = createVerification(verificationOptions, () => onStateChange(getState()));
-
-  const setProblem = (next: JkanimeState["problem"]) => {
-    if (next === problem) return;
-    problem = next;
-    onStateChange(getState());
-  };
 
   /** Lee la página una vez. */
   const readOnce = <T>(url: string, parse: Parse<T>, signal: AbortSignal) =>
@@ -70,15 +71,16 @@ export function createJkanimeBrowser({
   async function readVerified<T>(
     url: string,
     parse: Parse<T>,
-    signal: AbortSignal,
-    onWaiting: (waiting: boolean) => void,
+    { signal, onWaiting = () => {}, notifyAgain = false }: ReadOptions,
   ) {
     for (let attempt = 0; ; attempt++) {
       const reading = await untilAborted(readOnce(url, parse, signal), signal);
       if (reading.status !== "verification") return reading;
       onWaiting(true);
       // Si la vuelve a pedir recién resuelta, abrir otra ventana sería un bucle.
-      await untilAborted(verification.wait({ prompt: attempt === 0 }), signal);
+      const isFirst = attempt === 0;
+      const solved = verification.wait({ prompt: isFirst, notifyAgain: isFirst && notifyAgain });
+      await untilAborted(solved, signal);
       onWaiting(false);
     }
   }
@@ -87,32 +89,20 @@ export function createJkanimeBrowser({
     /**
      * Lee una página con una función del lector, que falla si no la entiende y puede pedir más
      * datos antes de que se cierre. Mientras falte la verificación no termina, y al pasarla empieza
-     * de nuevo; `signal` sirve para dejar de esperar, y `onWaiting` dice cuándo está esperando.
+     * de nuevo.
      */
-    async read<T>(
-      url: string,
-      parse: Parse<T>,
-      signal: AbortSignal,
-      onWaiting: (waiting: boolean) => void = () => {},
-    ): Promise<JkanimeReading<T>> {
+    async read<T>(url: string, parse: Parse<T>, options: ReadOptions): Promise<JkanimeReading<T>> {
+      const { signal } = options;
       if (signal.aborted) return { status: "cancelled" };
-      let reading: JkanimeReading<T>;
       try {
-        reading = await readVerified(url, parse, signal, onWaiting);
+        return await readVerified(url, parse, options);
       } catch {
-        if (signal.aborted) return { status: "cancelled" };
-        reading = { status: "unresponsive" };
+        return { status: signal.aborted ? "cancelled" : "unresponsive" };
       }
-      if (reading.status !== "cancelled") {
-        setProblem(reading.status === "read" ? null : reading.status);
-      }
-      return reading;
     },
     getState,
     /** Abre la ventana de verificación, o la trae al frente. No hace nada si no hace falta. */
     openVerification: verification.open,
-    /** Cierra la ventana de verificación sin darla por resuelta. */
-    closeVerification: verification.close,
   };
 }
 

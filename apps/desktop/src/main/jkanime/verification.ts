@@ -64,11 +64,14 @@ export function createVerification(
     isNeeded: () => pending !== null,
     /**
      * Anota que hace falta y devuelve la espera. Con `prompt`, la primera lectura que la encuentra
-     * abre la ventana o, si la app está en segundo plano, notifica. Si ya hacía falta no insiste:
-     * el Usuario tiene el botón "Pasar verificación".
+     * abre la ventana o, si la app está en segundo plano, notifica. Si ya hacía falta, el Usuario
+     * tiene el botón "Pasar verificación": solo con `notifyAgain`, y en segundo plano, se le insiste.
      */
-    wait({ prompt }: { prompt: boolean }): Promise<void> {
-      if (pending) return pending.promise;
+    wait({ prompt, notifyAgain }: { prompt: boolean; notifyAgain: boolean }): Promise<void> {
+      if (pending) {
+        if (notifyAgain && !isAppFocused()) notifyVerification(open);
+        return pending.promise;
+      }
       pending = Promise.withResolvers();
       const { promise } = pending;
       onChange();
@@ -80,6 +83,5 @@ export function createVerification(
     },
     open,
     finish,
-    close,
   };
 }

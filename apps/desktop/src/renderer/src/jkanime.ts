@@ -8,7 +8,7 @@ import type {
 
 /** Estado de la lectura de jkanime, al día. */
 export function useJkanimeState() {
-  const [state, setState] = useState<JkanimeState>({ needsVerification: false, problem: null });
+  const [state, setState] = useState<JkanimeState>({ needsVerification: false });
 
   useEffect(() => {
     // Primero se escucha y después se pregunta, para no perder ningún cambio.

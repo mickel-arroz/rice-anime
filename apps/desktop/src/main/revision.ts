@@ -3,6 +3,7 @@ import type { SessionState } from "../shared/ipc.ts";
 import type { JkanimeReading } from "../shared/jkanime.ts";
 import type { RevisionRunning, RevisionState } from "../shared/revision.ts";
 import type { AnimeReader } from "./jkanime/anime.ts";
+import type { ReadOptions } from "./jkanime/browser.ts";
 import type { UltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
 import { createRevisionApi, isLockLost } from "./revision-api.ts";
 import type { Session } from "./session.ts";
@@ -40,8 +41,10 @@ interface RevisionOptions extends Pick<Session, "request"> {
 
 export type Revision = ReturnType<typeof createRevision>;
 
+type CancelledBy = RevisionState["cancelledBy"];
+
 /** Por qué terminó una ejecución antes de tiempo. */
-type StopReason = "stopped" | "verification" | "unresponsive" | "changed";
+type StopReason = "stopped" | Exclude<CancelledBy, null>;
 
 class RevisionStopped extends Error {
   override name = "RevisionStopped";
@@ -53,13 +56,8 @@ class RevisionStopped extends Error {
   }
 }
 
-/** Una visita a jkanime. Su lectura tiene que hacer caso a las dos opciones. */
-type Visit = <T>(
-  read: (options: {
-    signal: AbortSignal;
-    onWaiting: (waiting: boolean) => void;
-  }) => Promise<JkanimeReading<T>>,
-) => Promise<T>;
+/** Una visita a jkanime. Su lectura tiene que hacer caso a las opciones. */
+type Visit = <T>(read: (options: ReadOptions) => Promise<JkanimeReading<T>>) => Promise<T>;
 
 /**
  * La Revisión automática: con la app abierta comprueba si toca y, si este Dispositivo consigue el
@@ -90,7 +88,7 @@ export function createRevision(options: RevisionOptions) {
   };
 
   /** Muestra lo que dijo la API. De una Revisión de aquí, por dónde va solo lo sabe la ejecución. */
-  function show(status: RevisionStatus, missedVerification: boolean, here?: RevisionRunning) {
+  function show(status: RevisionStatus, cancelledBy: CancelledBy, here?: RevisionRunning) {
     // El reloj de este Dispositivo puede estar mal: lo que cuenta es cuánto hace, y cuánto falta.
     const drift = Date.now() - Date.parse(status.now);
     const toLocal = (time: string | null) =>
@@ -100,14 +98,26 @@ export function createRevision(options: RevisionOptions) {
       lastCompletedAt: toLocal(status.lastCompletedAt),
       nextAt: toLocal(status.nextAt),
       running: here ?? (status.running === "elsewhere" ? { by: "elsewhere" } : null),
-      missedVerification,
+      cancelledBy,
     });
+  }
+
+  /** Lo que canceló la última. La verificación deja de contar en cuanto alguien la pasa. */
+  function cancelledBy(): CancelledBy {
+    const last = state?.cancelledBy ?? null;
+    return last === "verification" && !needsVerification() ? null : last;
+  }
+
+  /** Lo que queda dicho al terminar una ejecución. Un corte ajeno a jkanime no cambia lo que se sabía. */
+  function cancelledByAfter(reason: StopReason | "completed" | "failed"): CancelledBy {
+    if (reason === "completed") return null;
+    return reason === "stopped" || reason === "failed" ? cancelledBy() : reason;
   }
 
   /** Muestra lo que dijo la API sin que este Dispositivo haya revisado. */
   function showOthers(status: RevisionStatus) {
     const isNew = lastCompletedAt !== undefined && lastCompletedAt !== status.lastCompletedAt;
-    show(status, state?.missedVerification === true && status.running === null && !isNew);
+    show(status, isNew ? null : cancelledBy());
     if (isNew) onRevisedElsewhere();
   }
 
@@ -159,25 +169,36 @@ export function createRevision(options: RevisionOptions) {
       }
     }
     apiFailed = reason === "failed";
-    const ended = await api.end(reason === "completed" ? "completed" : "cancelled");
-    const missedVerification = reason === "verification";
-    if (usuario === runUsuario) show(ended, missedVerification);
+    const isMissed = reason === "verification";
+    try {
+      const ended = await api.end(reason === "completed" ? "completed" : "cancelled");
+      if (usuario === runUsuario) show(ended, cancelledByAfter(reason));
+    } catch (error) {
+      // No se sabe cómo quedó en la API, pero sí por qué se canceló: si faltó la verificación, al
+      // pasarla hay que reintentarla igual.
+      console.error("No se pudo terminar la Revisión:", error);
+      apiFailed = true;
+      if (state && usuario === runUsuario) {
+        const next = reason === "completed" ? state.cancelledBy : cancelledByAfter(reason);
+        setState({ ...state, running: null, cancelledBy: next });
+      }
+    }
     // La verificación pudo resolverse mientras se cancelaba.
-    return missedVerification && !needsVerification();
+    return isMissed && !needsVerification();
   }
 
   /** Lee en jkanime los Últimos agregados y los Animes, y los sube. Falla si hay que cancelar. */
   async function review(animes: RevisionAnime[], status: RevisionStatus, signal: AbortSignal) {
     // El Usuario ya sabe que falta la verificación: solo se prueba si jkanime la sigue pidiendo,
     // sin retener el candado, que otro Dispositivo puede aprovechar.
-    let isProbe = state?.missedVerification === true && needsVerification();
-    const visit = createVisits(signal, () => (isProbe ? 0 : verificationMs));
+    let isProbe = state?.cancelledBy === "verification" && needsVerification();
+    const visit = createVisits(signal, () => isProbe);
     const pending = animes.filter(({ alreadyRevised }) => !alreadyRevised);
     let read = animes.length - pending.length;
     const progress = (): RevisionRunning => ({ by: "here", read, total: animes.length });
 
     if (signal.aborted) throw new RevisionStopped("stopped");
-    show(status, isProbe, progress());
+    show(status, cancelledBy(), progress());
     // Lo primero: si la Revisión se cancela después, la lista ya quedó al día.
     const ultimos = await visit((options) => ultimosReader.read(options));
     isProbe = false;
@@ -192,7 +213,7 @@ export function createRevision(options: RevisionOptions) {
       }
       read++;
       if (state && !signal.aborted) {
-        setState({ ...state, running: progress(), missedVerification: false });
+        setState({ ...state, running: progress(), cancelledBy: cancelledBy() });
       }
     }
   }
@@ -239,7 +260,7 @@ export function createRevision(options: RevisionOptions) {
      * había cancelado por ella, se reintenta en ese momento.
      */
     verificationChanged() {
-      if (state?.missedVerification && !needsVerification()) check();
+      if (state?.cancelledBy === "verification" && !needsVerification()) check();
     },
 
     isRunning: () => current !== null,
@@ -257,9 +278,13 @@ export function createRevision(options: RevisionOptions) {
   };
 }
 
-/** Visita jkanime una página tras otra, con pausas. Falla si una no se pudo leer. */
-function createVisits(signal: AbortSignal, verificationLimit: () => number): Visit {
+/**
+ * Visita jkanime una página tras otra, con pausas. Falla si una no se pudo leer. Al Usuario se le
+ * notifica la primera vez que haga falta la verificación; un sondeo ni insiste ni la espera.
+ */
+function createVisits(signal: AbortSignal, isProbe: () => boolean): Visit {
   let isFirst = true;
+  let hasWaited = false;
   return async (read) => {
     if (!isFirst) await sleep(pauseMs, signal);
     isFirst = false;
@@ -269,9 +294,15 @@ function createVisits(signal: AbortSignal, verificationLimit: () => number): Vis
     let timer: NodeJS.Timeout | undefined;
     const onWaiting = (waiting: boolean) => {
       clearTimeout(timer);
-      if (waiting) timer = setTimeout(() => tired.abort(), verificationLimit());
+      if (!waiting) return;
+      hasWaited = true;
+      timer = setTimeout(() => tired.abort(), isProbe() ? 0 : verificationMs);
     };
-    const reading = await read({ signal: AbortSignal.any([signal, tired.signal]), onWaiting });
+    const reading = await read({
+      signal: AbortSignal.any([signal, tired.signal]),
+      onWaiting,
+      notifyAgain: !hasWaited && !isProbe(),
+    });
     clearTimeout(timer);
     if (reading.status === "read") return reading.value;
     if (reading.status !== "cancelled") throw new RevisionStopped(reading.status);

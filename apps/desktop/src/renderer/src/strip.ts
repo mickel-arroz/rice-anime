@@ -23,10 +23,17 @@ export function stripFor({ offline, jkanime, revision, now }: StripInput): {
 } {
   if (offline) return { notice: stripNotices.offline, canVerify: false };
   if (jkanime.needsVerification) {
-    const kind = revision?.missedVerification ? "missedVerification" : "verification";
+    // Con otro Dispositivo revisando, la que se canceló aquí ya no importa.
+    const isMissed =
+      revision?.cancelledBy === "verification" && revision.running?.by !== "elsewhere";
+    const kind = isMissed ? "missedVerification" : "verification";
     return { notice: stripNotices[kind], canVerify: true };
   }
-  if (jkanime.problem) return { notice: stripNotices[jkanime.problem], canVerify: false };
+  // Una búsqueda o un detalle que falla lo dice en su sitio: aquí, solo lo que canceló la Revisión.
+  const cancelledBy = revision?.cancelledBy ?? "verification";
+  if (cancelledBy !== "verification") {
+    return { notice: stripNotices[cancelledBy], canVerify: false };
+  }
   return { notice: revision && revisionNotice(revision, now), canVerify: false };
 }
 

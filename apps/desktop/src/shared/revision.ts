@@ -5,8 +5,11 @@ export interface RevisionState {
   /** Desde cuándo toca la siguiente. `null` es que ya. */
   nextAt: string | null;
   running: RevisionRunning | null;
-  /** La última que intentó este Dispositivo se canceló porque nadie pasó la verificación. */
-  missedVerification: boolean;
+  /**
+   * Por qué canceló jkanime la última que intentó este Dispositivo: nadie pasó la verificación, no
+   * respondió, o cambió su página. `null` si desde entonces alguna salió bien, aquí o en otro.
+   */
+  cancelledBy: "verification" | "unresponsive" | "changed" | null;
 }
 
 /** Quién revisa ahora. De otro Dispositivo no se sabe cuál es, ni por dónde va. */

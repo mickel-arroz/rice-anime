@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { AnimeUpload, ListedEpisodios } from "@rice-anime/shared";
 import type { AnimeProgress, JkanimeReading } from "../../shared/jkanime.ts";
-import type { JkanimeBrowser, OpenPage } from "./browser.ts";
+import type { JkanimeBrowser, OpenPage, ReadOptions } from "./browser.ts";
 import {
   type AnimePage,
   type EpisodioPage,
@@ -15,12 +15,9 @@ const pauseMs = 300;
 /** Cuántos trae cada página. Si jkanime lo cambia, se nota y se lee la lista completa. */
 const pageSize = 16;
 
-interface ReadOptions {
+interface AnimeReadOptions extends ReadOptions {
   /** La lista que ya está en el Catálogo, para pedir solo los Episodios que faltan. */
   known: ListedEpisodios | null;
-  signal: AbortSignal;
-  /** La lectura empieza, o deja, de esperar a que el Usuario pase la Verificación anti-bots. */
-  onWaiting?: (waiting: boolean) => void;
   onProgress?: (progress: AnimeProgress) => void;
 }
 
@@ -45,7 +42,7 @@ export function createAnimeReader({
      */
     read(
       slug: string,
-      { known, signal, onWaiting, onProgress = () => {} }: ReadOptions,
+      { known, onProgress = () => {}, ...options }: AnimeReadOptions,
     ): Promise<JkanimeReading<AnimeUpload | null>> {
       const parse = async (page: OpenPage): Promise<AnimeUpload | null> => {
         const found = readAnime(page);
@@ -60,7 +57,7 @@ export function createAnimeReader({
         const episodios = numbers.map((number) => ({ number }));
         return { ...metadata, episodios, listed };
       };
-      return browser.read(new URL(`/${slug}/`, siteUrl).href, parse, signal, onWaiting);
+      return browser.read(new URL(`/${slug}/`, siteUrl).href, parse, options);
     },
   };
 }

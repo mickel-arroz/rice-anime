@@ -10,7 +10,7 @@ const revised: RevisionState = {
   lastCompletedAt: minutes(-130),
   nextAt: minutes(110),
   running: null,
-  missedVerification: false,
+  cancelledBy: null,
 };
 const strip = ({
   offline = false,
@@ -23,7 +23,7 @@ const strip = ({
 } = {}) =>
   stripFor({
     offline,
-    jkanime: { needsVerification: false, problem: null, ...jkanime },
+    jkanime: { needsVerification: false, ...jkanime },
     revision: revision === null ? null : { ...revised, ...revision },
     now,
   });
@@ -72,8 +72,8 @@ test("de varios avisos sale solo el más urgente", () => {
   const running = { by: "here", read: 2, total: 5 } as const;
   const everything = {
     offline: true,
-    jkanime: { needsVerification: true, problem: "unresponsive" },
-    revision: { running },
+    jkanime: { needsVerification: true },
+    revision: { running, cancelledBy: "unresponsive" },
   } as const;
 
   expect(text(everything)).toBe(
@@ -82,18 +82,27 @@ test("de varios avisos sale solo el más urgente", () => {
   expect(text({ ...everything, offline: false })).toBe(
     "jkanime pide una verificación | Sin ella no podemos buscar ni revisar Episodios nuevos.",
   );
-  expect(text({ jkanime: { problem: "unresponsive" }, revision: { running } })).toBe(
+  expect(text({ revision: { running, cancelledBy: "unresponsive" } })).toBe(
     "jkanime no responde | Lo intentaremos otra vez en unos 15 min. Lo que sigues está guardado.",
   );
-  expect(text({ jkanime: { problem: "changed" }, revision: { running } })).toBe(
+  expect(text({ revision: { running, cancelledBy: "changed" } })).toBe(
     "jkanime cambió su página y la app no puede leerla | Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
   );
+});
+
+test("si otro Dispositivo está revisando, la verificación que falta aquí no canceló nada", () => {
+  const revision = { cancelledBy: "verification", running: { by: "elsewhere" } } as const;
+
+  expect(text({ jkanime: { needsVerification: true }, revision })).toBe(
+    "jkanime pide una verificación | Sin ella no podemos buscar ni revisar Episodios nuevos.",
+  );
+  expect(text({ revision })).toBe("Otro Dispositivo está revisando jkanime");
 });
 
 test("si la Revisión se canceló por la verificación lo explica, y deja pasarla", () => {
   const cancelled = strip({
     jkanime: { needsVerification: true },
-    revision: { missedVerification: true },
+    revision: { cancelledBy: "verification" },
   });
 
   expect(cancelled.notice).toEqual({
@@ -104,7 +113,7 @@ test("si la Revisión se canceló por la verificación lo explica, y deja pasarl
   expect(cancelled.canVerify).toBe(true);
   expect(strip({ jkanime: { needsVerification: true } }).canVerify).toBe(true);
   // Recién pasada, ya no hay nada que pedir.
-  expect(strip({ revision: { missedVerification: true } })).toMatchObject({
+  expect(strip({ revision: { cancelledBy: "verification" } })).toMatchObject({
     notice: { tone: "quiet" },
     canVerify: false,
   });
