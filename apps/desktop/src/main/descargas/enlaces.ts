@@ -81,6 +81,15 @@ const lastMeasureMs = 5 * 60_000;
 /** Lo que se espera antes de volver a medir uno que falló. */
 const remeasureMs = 5000;
 
+/**
+ * Lo que se espera a los demás cuando uno ya da 1080p o más: solo pueden ganarle por el orden global. Con
+ * una conexión de 0,2 MB/s, las medidas de un Episodio llegan con hasta 9 s entre la primera y la última.
+ */
+const goodMarginMs = 10_000;
+/** Vale una de las dos: el video de cine es menos alto. */
+const isGood = (resolution: Resolution | null | undefined) =>
+  Boolean(resolution && (resolution.width >= 1920 || resolution.height >= 1080));
+
 /** Un Servidor que dio enlace. */
 interface Candidate {
   servidor: Servidor;
@@ -155,28 +164,59 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
         candidate.failure = error;
       });
     };
+    const isEpisodio = ({ servidor, medidas }: Candidate) => !isAd(servidor, medidas);
+    const isGoodOne = (one: Candidate | null): one is Candidate =>
+      one !== null && isEpisodio(one) && isGood(one.medidas?.resolution);
+    const found: (Candidate | null)[] = group.map(() => null);
+    /** Los que ya dijeron, sin fallar, si tienen el video y cómo es. */
+    const known = new Set<Servidor>();
+    let answered = 0;
+    const foundGood = Promise.withResolvers<void>();
     const stop = new AbortController();
     const stopped = AbortSignal.any([signal, stop.signal]);
     onTry(tried + 1, total);
     try {
       const links = resolve(group, stopped);
-      const found = await Promise.all(
+      const all = Promise.all(
         group.map(async (servidor, index) => {
-          const enlace = await orNull(links[index], (error) => unresolved.push(error));
-          const candidate: Candidate | null =
-            enlace && canUse(enlace) ? { servidor, enlace, medidas: null, failure: null } : null;
-          if (candidate) {
-            const options = { signal: stopped, timeoutMs: measureMs };
-            await measureInto(candidate, measure(candidate.enlace, options));
+          let hasFailed = false;
+          let candidate: Candidate | null = null;
+          try {
+            const enlace = await orNull(links[index], (error) => {
+              hasFailed = true;
+              unresolved.push(error);
+            });
+            if (enlace && canUse(enlace)) {
+              candidate = { servidor, enlace, medidas: null, failure: null };
+              const options = { signal: stopped, timeoutMs: measureMs };
+              await measureInto(candidate, measure(enlace, options));
+            }
+          } catch (error) {
+            // Con uno bueno ya medido, no hace falta que alguien pase la verificación de otro.
+            const canSkip = error instanceof VerificationNeededError && found.some(isGoodOne);
+            if (!canSkip) throw error;
+            hasFailed = true;
           }
           // Otro ya detuvo la comparación: contar este taparía lo que se dice de aquel.
           stopped.throwIfAborted();
+          answered++;
           tried++;
           if (tried < total) onTry(tried + 1, total);
-          return candidate;
+          found[index] = candidate;
+          if (!hasFailed && !candidate?.failure) known.add(servidor);
+          if (isGoodOne(candidate)) foundGood.resolve();
         }),
       );
-      const isEpisodio = ({ servidor, medidas }: Candidate) => !isAd(servidor, medidas);
+      await Promise.race([all, foundGood.promise.then(() => sleep(goodMarginMs, stopped))]);
+      signal.throwIfAborted();
+      const good = found.filter(isGoodOne);
+      if (good.length > 0 && known.size < group.length) {
+        // Los demás, solo si estos no sirven: antes de conformarse con menos hay que saber qué daban.
+        const rest = group.filter((servidor) => !good.some((one) => one.servidor === servidor));
+        groups.unshift({ servidores: rest, isLastResort });
+        tried -= answered - good.length;
+        return rank(good);
+      }
       const candidates = found.filter((one) => one !== null).filter(isEpisodio);
       // Con uno solo no hay nada que comparar.
       const pending = candidates.length > 1 ? candidates.filter(({ failure }) => failure) : [];
@@ -191,14 +231,7 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
         failures.find(({ isHostMissing, isSilent }) => !isHostMissing && !isSilent) ?? lastFailure;
       const hasLeft = resume?.hasLeft === true && group.includes(resume.servidor);
       if (!isLastResort) await settle(failures, hasLeft);
-      // Sin medidas valen 0. A igual resolución, `toSorted` conserva el orden global.
-      return candidates
-        .filter(isEpisodio)
-        .map(({ servidor, enlace, medidas }) => ({
-          ...{ servidor, enlace },
-          resolution: medidas?.resolution ?? null,
-        }))
-        .toSorted((a, b) => pixels(b.resolution) - pixels(a.resolution));
+      return rank(candidates.filter(isEpisodio));
     } finally {
       // Si uno falla, los demás no siguen abiertos.
       stop.abort();
@@ -231,6 +264,15 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
   };
 }
 
+/** Del de más resolución al de menos. Sin medidas valen 0, y a igual resolución queda el orden global. */
+const rank = (candidates: Candidate[]): FoundEnlace[] =>
+  candidates
+    .map(({ servidor, enlace, medidas }) => ({
+      ...{ servidor, enlace },
+      resolution: medidas?.resolution ?? null,
+    }))
+    .toSorted((a, b) => pixels(b.resolution) - pixels(a.resolution));
+
 /** Unos Servidores que se comparan entre sí. */
 interface Group {
   servidores: Servidor[];
@@ -240,11 +282,11 @@ interface Group {
 
 /** Los Servidores en el orden global, agrupados. */
 function groupServidores(servidores: Servidor[], resumeWith: Servidor | undefined): Group[] {
-  const rank = ({ name }: Servidor) => {
+  const position = ({ name }: Servidor) => {
     const index = servidorOrder.indexOf(name);
     return index === -1 ? servidorOrder.length : index;
   };
-  const sorted = servidores.toSorted((a, b) => rank(a) - rank(b));
+  const sorted = servidores.toSorted((a, b) => position(a) - position(b));
   const others = sorted.filter((servidor) => servidor !== resumeWith);
   const isCompared = ({ name, tab }: Servidor) => tab !== null || servidorOrder.includes(name);
   const lastResort = others.filter((servidor) => !isCompared(servidor));

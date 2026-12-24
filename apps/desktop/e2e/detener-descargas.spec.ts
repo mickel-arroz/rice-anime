@@ -80,6 +80,41 @@ for (const [name, stop] of Object.entries(ways)) {
       expect(failed(testInfo.outputPath("user-data"))).toEqual([]);
     });
 
+    test("con la lista HLS en pausa por un corte, no quedan ffmpeg ni ventanas", async ({
+      opened: { site, app, window, internet },
+      startApi,
+    }, testInfo) => {
+      const dir = testInfo.outputPath("videos");
+      mkdirSync(dir);
+      const files = sampleHls(dir, "video");
+      const origin = await startApi((({ url = "", socket }, response) => {
+        if (url === "/ver") {
+          response.setHeader("content-type", "text/html");
+          return response.end('<script>fetch("/video.m3u8")</script>');
+        }
+        if (url === "/video-3.ts") {
+          internet.isDown = true;
+          return socket.destroy();
+        }
+        response.writeHead(files[url] ? 200 : 404).end(files[url]);
+      }) as RequestListener);
+      site.episodio = episodioPage({ VOE: `${origin}/ver` }, "0.01 MB");
+      await activateDownloads(app, window);
+      await follow(window);
+      await expect(window.getByText("No hay conexión a internet").first()).toBeVisible({
+        timeout: 20_000,
+      });
+      const isFfmpeg = ({ name }: { name: string }) => /ffmpeg(\.exe)?$/.test(name);
+      // Sigue abierto, esperando el segmento: es la pausa, y no la cola entre intentos.
+      const running = (await programs(app)).filter(isFfmpeg);
+      expect(running).toHaveLength(1);
+
+      await stop(app, window);
+      await expect.poll(() => isAlive(running[0]?.pid ?? 0)).toBe(false);
+      if (name !== "cerrar la ventana") await expect.poll(() => countWindows(app)).toBe(1);
+      expect(failed(testInfo.outputPath("user-data"))).toEqual([]);
+    });
+
     test("no queda ninguna ventana de los reproductores", async ({
       opened: { site, app, window },
       startApi,

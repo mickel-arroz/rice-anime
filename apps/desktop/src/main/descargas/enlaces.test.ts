@@ -224,13 +224,14 @@ function searchIn(
   });
 }
 const full = { resolution: { width: 1920, height: 1080 } };
+const lower = { resolution: { width: 1280, height: 720 } };
 const later = new TransientEnlaceError("Ahora no");
 
 test("no se conforma sin saber qué daba uno que falló quizá solo por ahora", async () => {
   const names = ["Mp4upload", "VOE", "Streamwish"];
-  const unresolved = { failing: { VOE: later }, measured: { Mp4upload: full } };
+  const unresolved = { failing: { VOE: later }, measured: { Mp4upload: lower } };
   await expect(searchIn(names, unresolved).best()).rejects.toBe(later);
-  const unmeasured = { measured: { VOE: full, Mp4upload: later } };
+  const unmeasured = { measured: { VOE: lower, Mp4upload: later } };
   await expect(searchIn(names, unmeasured).best()).rejects.toBe(later);
 
   // Salvo que ya no quede otro intento, y la culpa no sea de esta PC.
@@ -269,6 +270,104 @@ test("lo que ya bajó no se tira por un fallo pasajero, ni en el último intento
   const cut = searchIn(names, options);
   expect(await cut.best()).toMatchObject({ servidor: { name: "VOE" } });
   await expect(cut.failed(later, true)).rejects.toBe(later);
+});
+
+/** Una medida que solo termina si la detienen, como la de un Servidor colgado. */
+const hang = (signal: AbortSignal) =>
+  new Promise<never>((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+const medidasOf = (height: number) => ({
+  resolution: { width: Math.round((height * 16) / 9), height },
+  durationSeconds: null,
+});
+
+test("con uno a 1080p, el colgado no lo retrasa más que un margen corto, y se detiene", async () => {
+  vi.useFakeTimers();
+  try {
+    let isStopped = false;
+    const search = searchIn(["Mp4upload", "VOE"], {
+      measure: async ({ url }, { signal }) => {
+        if (url.includes("VOE")) return medidasOf(1080);
+        return hang(signal).finally(() => {
+          isStopped = true;
+        });
+      },
+    });
+    let found: unknown;
+    search.best().then((best) => {
+      found = best;
+    });
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(found).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(found).toMatchObject({ servidor: { name: "VOE" } });
+    expect(isStopped).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("dentro del margen, a igual resolución gana el orden global aunque llegue después", async () => {
+  vi.useFakeTimers();
+  try {
+    const after = (ms: number) =>
+      searchIn(["Mp4upload", "VOE"], {
+        measure: async ({ url }) => {
+          if (url.includes("Mp4upload")) await new Promise((done) => setTimeout(done, ms));
+          return medidasOf(1080);
+        },
+      }).best();
+    const inTime = after(8000);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await inTime).toMatchObject({ servidor: { name: "Mp4upload" } });
+    const tooLate = after(12_000);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(await tooLate).toMatchObject({ servidor: { name: "VOE" } });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("con uno a 1080p, los que fallan no gastan un intento", async () => {
+  const names = ["Mp4upload", "VOE"];
+  const unmeasured = { measured: { Mp4upload: later, VOE: full } };
+  expect(await searchIn(names, unmeasured).best()).toMatchObject({ servidor: { name: "VOE" } });
+  const unresolved = { failing: { Mp4upload: later }, measured: { VOE: full } };
+  expect(await searchIn(names, unresolved).best()).toMatchObject({ servidor: { name: "VOE" } });
+});
+
+test("si el de 1080p no sirve, se vuelve a los que se dejaron antes de bajar uno de menos", async () => {
+  let isReady = false;
+  const search = searchIn(["Mp4upload", "VOE", "Streamwish"], {
+    measure: async ({ url }) => {
+      if (url.includes("Mp4upload")) return medidasOf(1080);
+      if (url.includes("VOE")) return medidasOf(720);
+      if (!isReady) throw later;
+      return medidasOf(1080);
+    },
+  });
+  expect(await search.best()).toMatchObject({ servidor: { name: "Mp4upload" } });
+  isReady = true;
+  expect(await search.best()).toMatchObject({ servidor: { name: "Streamwish" } });
+  expect(await search.best()).toMatchObject({ servidor: { name: "VOE" } });
+});
+
+test("con uno a 720p se espera al lento, que puede dar 1080p", async () => {
+  vi.useFakeTimers();
+  try {
+    const found = searchIn(["Mp4upload", "VOE"], {
+      measure: async ({ url }) => {
+        if (url.includes("Mp4upload")) return medidasOf(720);
+        await new Promise((done) => setTimeout(done, 50_000));
+        return medidasOf(1080);
+      },
+    }).best();
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(await found).toMatchObject({ servidor: { name: "VOE" } });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("en el último intento espera mucho más por el que dio enlace y sigue sin medir", async () => {
@@ -334,7 +433,7 @@ test("en esa espera insiste si la medida falla por ahora, y se rinde si no hay i
 
 test("el que carga bien y no da nada a tiempo se espera, pero no es la explicación de que no haya enlace", async () => {
   const silent = new TransientEnlaceError("No dio ningún video", { isSilent: true });
-  const options = { failing: { VOE: silent }, measured: { Mp4upload: full } };
+  const options = { failing: { VOE: silent }, measured: { Mp4upload: lower } };
   await expect(searchIn(["Mp4upload", "VOE"], options).best()).rejects.toBe(silent);
   const last = { ...options, isLast: true };
   expect(await searchIn(["Mp4upload", "VOE"], last).best()).toMatchObject({
