@@ -1,4 +1,5 @@
 import type { Dispositivo, LoginLinkError, Usuario } from "@rice-anime/shared";
+import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
 import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
@@ -87,6 +88,15 @@ export interface DesktopRequests {
   openVerification(): Promise<void>;
   /** Cómo va la Revisión, o `null` si aún no se sabe. Los cambios llegan por `onRevisionChange`. */
   getRevision(): Promise<RevisionState | null>;
+  /**
+   * La Carpeta raíz, recién comprobada en el disco, o `null` si no se ha elegido. Los cambios llegan
+   * por `onCarpetaRaizChange`.
+   */
+  getCarpetaRaiz(): Promise<CarpetaRaiz | null>;
+  /** Abre el selector de carpetas del sistema para elegir la Carpeta raíz. */
+  chooseCarpetaRaiz(): Promise<CarpetaChoice>;
+  /** Activa o desactiva "Esta PC descarga episodios". El cambio llega por `onSessionChange`. */
+  setDownloads(enabled: boolean): Promise<DownloadsChange>;
 }
 
 /** Todo lo que la ventana ve del proceso principal, como `window.riceAnime`. */
@@ -103,6 +113,8 @@ export interface DesktopApi extends DesktopRequests {
   onUltimosAgregadosChange(listener: (state: UltimosAgregadosState) => void): () => void;
   /** Avisa cada cambio de la Revisión. Devuelve la función para dejar de escuchar. */
   onRevisionChange(listener: (state: RevisionState | null) => void): () => void;
+  /** Avisa cada cambio de la Carpeta raíz. Devuelve la función para dejar de escuchar. */
+  onCarpetaRaizChange(listener: (carpeta: CarpetaRaiz | null) => void): () => void;
 }
 
 export const sessionChangedChannel = "session:changed";
@@ -111,3 +123,4 @@ export const animeDetailChangedChannel = "anime-detail:changed";
 export const seguimientosChangedChannel = "seguimientos:changed";
 export const ultimosAgregadosChangedChannel = "ultimos-agregados:changed";
 export const revisionChangedChannel = "revision:changed";
+export const carpetaRaizChangedChannel = "carpeta-raiz:changed";

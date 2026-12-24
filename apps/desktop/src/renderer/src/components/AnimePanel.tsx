@@ -1,8 +1,8 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { AnimeDetail, AnimeVisto } from "../../../shared/jkanime.ts";
 import { planStart, type StartChoice } from "../episodio-inicio.ts";
 import { useAnimeDetail } from "../jkanime.ts";
-import { savedAnimeNotice } from "../messages.ts";
+import { downloadsOff, savedAnimeNotice } from "../messages.ts";
 import type { Seguimientos } from "../seguimientos.ts";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./AnimePanel.module.css";
@@ -11,6 +11,7 @@ import { EpisodioPanel, EpisodioPanelLoading } from "./EpisodioPanel.tsx";
 import { JkanimeNotice } from "./JkanimeNotice.tsx";
 import { Notice } from "./Notice.tsx";
 import { type FollowMode, SeguimientoActions } from "./SeguimientoActions.tsx";
+import { SidePanel } from "./SidePanel.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 
 interface AnimePanelProps {
@@ -21,6 +22,9 @@ interface AnimePanelProps {
   seguimientos: Seguimientos;
   /** Sin conexión con la API no se puede seguir ni dejar de ver. */
   offline: boolean;
+  /** Esta PC es un Dispositivo descargador. */
+  isDownloading: boolean;
+  onOpenAjustes: () => void;
   onClose: () => void;
 }
 
@@ -56,6 +60,18 @@ export function AnimePanel(props: AnimePanelProps) {
         <>
           <Header {...anime} />
           <SavedNotice problem={problem} />
+          {!props.isDownloading && (
+            <Notice
+              title={downloadsOff}
+              action={
+                <Button variant="outline" onClick={props.onOpenAjustes}>
+                  Activar
+                </Button>
+              }
+            >
+              Lo que sigues bajará en tus otras PC que sí descargan.
+            </Notice>
+          )}
           {plan && plan.last !== null && (
             <p className={styles.question}>¿Desde qué Episodio lo descargamos? Pulsa su casilla.</p>
           )}
@@ -166,57 +182,5 @@ function LoadingAnime() {
       <Skeleton height={14} />
       <Skeleton height={260} borderRadius={12} />
     </div>
-  );
-}
-
-interface SidePanelProps {
-  label: string;
-  onClose: () => void;
-  /** El pie, que coloca el botón "Cerrar". */
-  footer: (closeButton: ReactNode) => ReactNode;
-  children: ReactNode;
-}
-
-/**
- * Panel a la derecha, con lo demás detrás de un velo. Se cierra con "Cerrar", con Escape o pulsando
- * fuera. El `<dialog>` modal retiene el foco y, al cerrarse, lo devuelve a donde estaba.
- */
-function SidePanel({ label, onClose, footer, children }: SidePanelProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    // Si no, el foco inicial depende de si el contenido se puede desplazar.
-    closeButton.current?.focus();
-    // Al quitarlo de la página sin cerrarlo, el foco se perdería.
-    return () => element?.close();
-  }, []);
-
-  return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: con el teclado se cierra con Escape.
-    <dialog
-      ref={dialog}
-      className={styles.panel}
-      aria-label={label}
-      onClose={(event) => {
-        // En desarrollo, React lo cierra y lo vuelve a abrir al montarlo.
-        if (!event.currentTarget.open) onClose();
-      }}
-      onClick={(event) => {
-        // El contenido cubre todo el panel: un clic en el propio `dialog` es en el velo.
-        if (event.target === event.currentTarget) event.currentTarget.close();
-      }}
-    >
-      <div className={styles.content}>
-        <div className={styles.body}>{children}</div>
-        {footer(
-          <Button ref={closeButton} variant="quiet" onClick={() => dialog.current?.close()}>
-            Cerrar
-          </Button>,
-        )}
-      </div>
-    </dialog>
   );
 }

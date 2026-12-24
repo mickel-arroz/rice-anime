@@ -109,7 +109,7 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
   };
 
   return (
-    <footer className={styles.foot}>
+    <>
       {offline && <p>{offlineSeguimiento}</p>}
       {change?.status === "failed" && (
         <p role="alert" className={styles.failure}>
@@ -132,6 +132,6 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
         )}
         {buttons()}
       </div>
-    </footer>
+    </>
   );
 }

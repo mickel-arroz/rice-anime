@@ -4,7 +4,7 @@ const { resolve } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const electron = require("electron");
 
-const { app, BrowserWindow, screen } = electron;
+const { app, BrowserWindow, dialog, screen } = electron;
 
 /**
  * Para no estorbar a quien corre los tests en su PC: las ventanas se abren de verdad, pero fuera de
@@ -19,6 +19,10 @@ app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
+
+// El selector de carpetas del sistema saldría en la pantalla: se da por cancelado. El test que lo
+// necesite pone el suyo.
+dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
 
 /** La que tendría el foco. */
 let focused = null;

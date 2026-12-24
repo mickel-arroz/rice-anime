@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeEncontrado, JkanimeState } from "../../../shared/jkanime.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
+import { AjustesPanel } from "../components/AjustesPanel.tsx";
 import { AnimePanel } from "../components/AnimePanel.tsx";
 import { Button } from "../components/Button.tsx";
+import { DescargasOffDock } from "../components/DescargasDock.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
@@ -45,6 +47,9 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const { search, start, close } = useAnimeSearch();
   const jkanime = useJkanimeState();
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
+  const [isAjustesOpen, setAjustesOpen] = useState(false);
+  const openAjustes = () => setAjustesOpen(true);
+  const isDownloading = dispositivo.downloadsSince !== null;
   const seguimientos = useSeguimientos();
   const ultimosAgregados = useUltimosAgregados();
 
@@ -57,9 +62,12 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           {offline ? "Sin conexión" : "Conectado"}
         </span>
       }
-      account={<AccountMenu usuario={usuario} dispositivo={dispositivo} />}
+      account={
+        <AccountMenu usuario={usuario} dispositivo={dispositivo} onOpenAjustes={openAjustes} />
+      }
       strip={<HomeStrip offline={offline} jkanime={jkanime} />}
       aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
+      dock={!isDownloading && <DescargasOffDock onOpenAjustes={openAjustes} />}
     >
       {seguimientos.failures
         // El del detalle abierto se dice en él.
@@ -100,10 +108,20 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           needsVerification={jkanime.needsVerification}
           seguimientos={seguimientos}
           offline={offline}
+          isDownloading={isDownloading}
+          onOpenAjustes={openAjustes}
           onClose={() => {
             seguimientos.dismissFailure(opened.slug);
             setOpened(null);
           }}
+        />
+      )}
+      {/* Sobre el detalle, si está abierto: al cerrarlos, se vuelve a él. */}
+      {isAjustesOpen && (
+        <AjustesPanel
+          dispositivo={dispositivo}
+          offline={offline}
+          onClose={() => setAjustesOpen(false)}
         />
       )}
     </DeskLayout>

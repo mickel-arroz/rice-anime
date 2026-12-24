@@ -1,33 +1,7 @@
-.foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 32px;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
-
-.foot p {
-  flex: 1 1 100%;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.foot .status:empty {
+.status:empty {
   position: absolute;
 }
 
 .failure {
   color: var(--alert);
-}
-
-.foot > div {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
 }

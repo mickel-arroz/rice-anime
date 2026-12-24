@@ -1,0 +1,103 @@
+.title {
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.row h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.row > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.row > button {
+  flex: none;
+}
+
+.text,
+.problem {
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.problem {
+  color: var(--alert);
+}
+
+.folder {
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* El interruptor son dos casillas: se llena la de la derecha. */
+.cells {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 56px;
+  height: 30px;
+  padding: 3px;
+  border: 1px solid var(--episodio-faint);
+  border-radius: 7px;
+}
+
+.cells::before {
+  content: "";
+  border-radius: 4px;
+  background: var(--episodio-faint);
+}
+
+.switch[aria-checked="true"] .cells {
+  border-color: var(--accent);
+}
+
+.switch[aria-checked="true"] .cells::before {
+  grid-column: 2;
+  background: var(--accent);
+}
+
+.tree {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-control);
+  background: var(--background);
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

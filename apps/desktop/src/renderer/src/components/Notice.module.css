@@ -14,6 +14,18 @@
   flex: 1;
 }
 
+.notice strong {
+  display: block;
+}
+
+.problem {
+  border-color: var(--alert);
+}
+
+.problem strong {
+  color: var(--alert);
+}
+
 .notice button {
   flex: none;
 }

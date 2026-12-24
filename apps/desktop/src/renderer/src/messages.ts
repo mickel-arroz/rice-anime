@@ -1,3 +1,4 @@
+import type { CarpetaProblem } from "../../shared/ajustes.ts";
 import type { LoginError } from "../../shared/ipc.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
 
@@ -78,6 +79,31 @@ export const closedChangeFailures = {
   unfollow: (title: string) =>
     `No pudimos dejar de seguir “${title}”. Ábrelo e inténtalo de nuevo.`,
 };
+
+/** Lo dicen el pie de Descargas y el Detalle de Anime. */
+export const downloadsOff = "Esta PC no descarga episodios";
+
+/** Lo que se dice cuando no se pudo activar, o desactivar, la descarga. */
+export const downloadsFailures = {
+  on: "La API no respondió y esta PC sigue sin descargar. Inténtalo de nuevo.",
+  off: "La API no respondió y esta PC sigue descargando. Inténtalo de nuevo.",
+};
+
+/** Por qué no sirve la carpeta que se eligió. `system` es el nombre del sistema: "Windows". */
+export function carpetaRejection(problem: CarpetaProblem, path: string, system: string) {
+  switch (problem) {
+    case "system":
+      return `Es una carpeta de ${system} y la app no escribe en ellas.`;
+    case "drive-root": {
+      const example = path.endsWith("\\") ? `, por ejemplo ${path}Anime` : "";
+      return `Es la raíz de un disco. Crea una carpeta dentro y elige esa${example}.`;
+    }
+    case "not-writable":
+      return `${system} no deja escribir en esa carpeta. Elige otra.`;
+    case "missing":
+      return "No está. Elige otra.";
+  }
+}
 
 export const loginErrors: Record<LoginError, string> = {
   cancelled: "Cancelaste el inicio de sesión en Google. Puedes intentarlo de nuevo.",

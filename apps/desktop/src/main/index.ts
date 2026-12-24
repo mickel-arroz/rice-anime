@@ -1,9 +1,10 @@
-import { hostname } from "node:os";
+import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
 import { app, BrowserWindow, safeStorage, shell } from "electron";
 import {
   animeDetailChangedChannel,
+  carpetaRaizChangedChannel,
   type DesktopRequests,
   jkanimeChangedChannel,
   revisionChangedChannel,
@@ -11,11 +12,14 @@ import {
   sessionChangedChannel,
   ultimosAgregadosChangedChannel,
 } from "../shared/ipc.ts";
+import { createAjustes } from "./ajustes.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
 import { canReceiveAppLinks, receiveAppLinks, registerAppProtocol } from "./app-links.ts";
 import { createCatalogo } from "./catalogo.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
+import { createFileGuard } from "./file-guard.ts";
+import { pickFolder } from "./folder-picker.ts";
 import { setDevDockIcon, windowIcon } from "./icon.ts";
 import { registerIpcHandlers } from "./ipc.ts";
 import { createAnimeReader } from "./jkanime/anime.ts";
@@ -183,6 +187,13 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
     onRevisedElsewhere: reloadFromRevision,
     onChange: sendToWindow(revisionChangedChannel),
   });
+  const ajustes = createAjustes({
+    file: join(app.getPath("userData"), "carpeta-raiz.json"),
+    guard: createFileGuard({ platform: process.platform, home: homedir(), env: process.env }),
+    pickFolder: (current) => pickFolder(mainWindow, current),
+    saveDownloads: session.setDownloads,
+    onChange: sendToWindow(carpetaRaizChangedChannel),
+  });
   if (devSessionToken) await session.start(devSessionToken);
 
   const handlers: DesktopRequests = {
@@ -215,6 +226,9 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
     getJkanimeState: async () => jkanime.getState(),
     openVerification: async () => jkanime.openVerification(),
     getRevision: async () => revision.getState(),
+    getCarpetaRaiz: ajustes.getCarpetaRaiz,
+    chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,
+    setDownloads: ajustes.setDownloads,
   };
   registerIpcHandlers(handlers, (sender) => sender === mainWindow?.webContents);
   createWindow();

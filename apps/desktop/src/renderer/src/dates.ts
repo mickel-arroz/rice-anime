@@ -9,6 +9,13 @@ export function dayText(date: Date, now: Date) {
   return dayFormat.format(date);
 }
 
+/** Desde cuándo pasa algo, a mitad de una frase: "hoy a las 20:39" o "el 3 dic 2026 a las 20:39". */
+export function sinceText(date: Date, now: Date) {
+  const day = dayText(date, now);
+  const isNamed = day === "Hoy" || day === "Ayer";
+  return `${isNamed ? day.toLowerCase() : `el ${day}`} a las ${timeFormat.format(date)}`;
+}
+
 /** Cuánto falta, en minutos completos hacia arriba: "1 h 50 min", "4 h" o "45 min". */
 export function durationText(ms: number) {
   const total = Math.ceil(ms / 60_000);

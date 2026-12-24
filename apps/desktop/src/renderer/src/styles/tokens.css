@@ -1,4 +1,4 @@
-/* Tokens de docs/design/f1/README.md y docs/design/f2/README.md. `light-dark()` sigue al tema que fija el proceso principal. */
+/* Tokens de docs/design/f1/README.md, f2/README.md y f3/README.md. `light-dark()` sigue al tema que fija el proceso principal. */
 :root {
   color-scheme: light dark;
 
@@ -29,6 +29,8 @@
   --on-episodio-unreleased: #7e87bf;
   --episodio-waiting: #1f2550;
   --episodio-off: rgb(255 255 255 / 8%);
+  /* Bordes de lo que todavía no tiene nada. */
+  --episodio-faint: light-dark(#6b7190, #7e87bf);
   /* Las opciones de un desplegable no admiten transparencias. */
   --episodio-options: #1b2150;
 
