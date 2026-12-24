@@ -1,28 +1,97 @@
 import { constants } from "node:fs";
-import { access, open, realpath, stat, statfs } from "node:fs/promises";
+import {
+  access,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  realpath,
+  rename,
+  stat,
+  statfs,
+} from "node:fs/promises";
 import { posix, win32 } from "node:path";
+import { z } from "zod";
 import type { CarpetaProblem } from "../shared/ajustes.ts";
+import { createJsonFile } from "./json-file.ts";
 
 export interface FileGuardOptions {
   platform: NodeJS.Platform;
   /** La carpeta personal de quien usa la computadora. */
   home: string;
   env: Readonly<Record<string, string | undefined>>;
+  /** Donde se recuerda qué archivos creó la app: solo esos se pueden volver a escribir. */
+  createdFile: string;
 }
 
 export type RootCheck =
   /** `path` es la ruta real. `freeBytes`, el espacio libre, o `null` si el sistema no lo dice. */
   { ok: true; path: string; freeBytes: number | null } | { ok: false; problem: CarpetaProblem };
 
+/** Por qué no se pudo leer o escribir en la Carpeta raíz. */
+export type DiskProblem =
+  /** En su lugar hay algo que la app no creó. */
+  "foreign-file" | "path-too-long" | "not-writable" | "no-space" | "missing";
+
+export class DiskError extends Error {
+  override name = "DiskError";
+  readonly problem: DiskProblem;
+
+  constructor(problem: DiskProblem, path: string, cause?: unknown) {
+    super(`${problem}: ${path}`, { cause });
+    this.problem = problem;
+  }
+}
+
+export interface DiskFile {
+  name: string;
+  path: string;
+  sizeBytes: number;
+}
+
+/** Un archivo a medias, que solo escribe la app. */
+export interface PartialFile {
+  /** Para un programa externo que lo escriba en su lugar. */
+  path: string;
+  write(data: Uint8Array): Promise<void>;
+  /** Lo deja a medias. */
+  close(): Promise<void>;
+  /** Le da su nombre definitivo y devuelve lo que hay de verdad en el disco. */
+  finish(name: string): Promise<Pick<DiskFile, "path" | "sizeBytes">>;
+}
+
+/**
+ * La Carpeta raíz, ya comprobada. Todo se pide por el nombre de una carpeta y de un archivo suyo:
+ * no hay forma de nombrar algo de fuera. Lo que falla en el disco es un `DiskError`.
+ */
+export interface Root {
+  path: string;
+  /** Al abrirla, o `null` si el sistema no lo dice. */
+  freeBytes: number | null;
+  listFolders(): Promise<string[]>;
+  listFiles(folder: string): Promise<DiskFile[]>;
+  /** Crea la carpeta si no está. `false` si ese nombre lo ocupa algo que no se puede usar. */
+  createFolder(name: string): Promise<boolean>;
+  /** Abre un archivo parcial vacío: uno nuevo, o el que dejó a medias la app. */
+  openPartial(folder: string, name: string): Promise<PartialFile>;
+}
+
 export type FileGuard = ReturnType<typeof createFileGuard>;
+
+/** Ruta y huella de cada archivo que creó la app. */
+const createdSchema = z.record(z.string(), z.object({ ino: z.string(), born: z.string() }));
+
+/** Lo que admite Windows en una ruta, y en la de una carpeta, que le guarda sitio a un nombre corto. */
+const maxWindowsPath = { file: 259, folder: 247 };
 
 /**
  * El único módulo que toca el disco del Usuario: todo lo que las Descargas leen o escriben pasa por
  * aquí. No tiene, ni debe tener, ninguna operación de borrar.
  */
-export function createFileGuard({ platform, home, env }: FileGuardOptions) {
+export function createFileGuard({ platform, home, env, createdFile }: FileGuardOptions) {
   const paths = platform === "win32" ? win32 : posix;
   const systemFolders = findSystemFolders({ platform, home, env });
+  const created = createJsonFile(createdFile, createdSchema, {});
 
   const isInside = (folder: string, path: string) => {
     // Windows ya ignora las mayúsculas en `relative`; macOS también las ignora en sus discos.
@@ -38,7 +107,130 @@ export function createFileGuard({ platform, home, env }: FileGuardOptions) {
     return folders.some((folder) => isInside(folder, path)) ? "system" : null;
   };
 
-  return {
+  const childOf = (parent: string, name: string, max: number) => {
+    // Los dos puntos, en Windows, abren otro flujo de datos o cambian de disco.
+    if (name === "" || name === "." || name === ".." || /[\\/:]/.test(name)) {
+      throw new Error(`Nombre no permitido: ${name}`);
+    }
+    const path = paths.join(parent, name);
+    if (platform === "win32" && path.length > max) throw new DiskError("path-too-long", path);
+    return path;
+  };
+
+  /** Lo que distingue a un archivo de otro que ocupe después su misma ruta. */
+  const fingerprint = async (path: string) => {
+    const { ino, birthtimeNs } = await lstat(path, { bigint: true });
+    return { ino: String(ino), born: String(birthtimeNs) };
+  };
+  const remember = async (path: string) =>
+    created.set({ ...created.get(), [path]: await fingerprint(path) });
+  const forget = (path: string) => {
+    const { [path]: _, ...rest } = created.get();
+    created.set(rest);
+  };
+  const isOurs = async (path: string) => {
+    const known = created.get()[path];
+    if (!known) return false;
+    const { ino, born } = await fingerprint(path);
+    // Linux no conserva el número de un archivo en un disco FAT o exFAT al volver a conectarlo.
+    const isStable = platform === "win32" || known.born === "0";
+    return born === known.born && (!isStable || ino === known.ino);
+  };
+
+  /** Abre para escribir un archivo de la app, desde cero. Falla si ahí hay uno que no creó. */
+  async function openOwn(path: string) {
+    try {
+      const handle = await open(path, "wx");
+      await remember(path);
+      return handle;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    if (!(await isOurs(path))) throw new DiskError("foreign-file", path);
+    return open(path, "w");
+  }
+
+  function openRootAt(root: string, freeBytes: number | null): Root {
+    /** La ruta de una carpeta suya que existe, sin que un enlace la saque de la Carpeta raíz. */
+    const findFolder = async (name: string) => {
+      const path = childOf(root, name, maxWindowsPath.folder);
+      const real = await realpath(path);
+      if (real === root || !isInside(root, real)) throw new DiskError("foreign-file", path);
+      return path;
+    };
+    const isUsable = async (name: string) => {
+      const path = await findFolder(name).catch(() => null);
+      return path !== null && (await stat(path)).isDirectory();
+    };
+
+    return {
+      path: root,
+      freeBytes,
+
+      listFolders: () =>
+        onDisk(root, async () => {
+          const entries = await readdir(root, { withFileTypes: true });
+          const found: string[] = [];
+          for (const entry of entries) {
+            const isLink = entry.isSymbolicLink();
+            if (entry.isDirectory() || (isLink && (await isUsable(entry.name)))) {
+              found.push(entry.name);
+            }
+          }
+          return found.sort();
+        }),
+
+      listFiles: (folder) =>
+        onDisk(folder, async () => {
+          const parent = await findFolder(folder);
+          const found: DiskFile[] = [];
+          for (const name of (await readdir(parent)).sort()) {
+            const path = paths.join(parent, name);
+            // Pudo desaparecer, o ser un enlace roto.
+            const file = await stat(path).catch(() => null);
+            if (file?.isFile()) found.push({ name, path, sizeBytes: file.size });
+          }
+          return found;
+        }),
+
+      createFolder: (name) =>
+        onDisk(name, async () => {
+          const path = childOf(root, name, maxWindowsPath.folder);
+          await mkdir(path).catch((error: NodeJS.ErrnoException) => {
+            if (error.code !== "EEXIST") throw error;
+          });
+          return isUsable(name);
+        }),
+
+      openPartial: (folder, name) =>
+        onDisk(folder, async () => {
+          const parent = await findFolder(folder);
+          const path = childOf(parent, name, maxWindowsPath.file);
+          const handle = await openOwn(path);
+          // Cerrarlo dos veces no falla.
+          const close = () => onDisk(path, () => handle.close());
+          return {
+            path,
+            write: (data) => onDisk(path, () => handle.appendFile(data)),
+            close,
+            finish: (finalName) =>
+              onDisk(path, async () => {
+                await close();
+                const target = childOf(parent, finalName, maxWindowsPath.file);
+                // Renombrar reemplaza sin avisar lo que haya: antes se ocupa el nombre con un
+                // archivo propio, y eso sí falla si hay uno ajeno.
+                await (await openOwn(target)).close();
+                await rename(path, target);
+                forget(path);
+                await remember(target);
+                return { path: target, sizeBytes: (await stat(target)).size };
+              }),
+          };
+        }),
+    };
+  }
+
+  const guard = {
     /** Comprueba si una carpeta sirve de Carpeta raíz. No escribe nada en ella. */
     async checkRoot(folder: string): Promise<RootCheck> {
       const reject = (problem: CarpetaProblem): RootCheck => ({ ok: false, problem });
@@ -62,11 +254,44 @@ export function createFileGuard({ platform, home, env }: FileGuardOptions) {
         return reject(isDenied(error) ? "not-writable" : "missing");
       }
     },
+
+    /** Comprueba la Carpeta raíz y la abre para leer y escribir en ella. */
+    async openRoot(
+      folder: string,
+    ): Promise<{ ok: true; root: Root } | Extract<RootCheck, { ok: false }>> {
+      const check = await guard.checkRoot(folder);
+      return check.ok ? { ok: true, root: openRootAt(check.path, check.freeBytes) } : check;
+    },
   };
+  return guard;
 }
 
+/** Hace algo en el disco, y si falla dice por qué con un `DiskError`. */
+async function onDisk<T>(path: string, action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    const problem = diskProblems[(error as NodeJS.ErrnoException).code ?? ""];
+    throw problem ? new DiskError(problem, path, error) : error;
+  }
+}
+
+const diskProblems: Partial<Record<string, DiskProblem>> = {
+  EACCES: "not-writable",
+  EPERM: "not-writable",
+  EROFS: "not-writable",
+  EBUSY: "not-writable",
+  ENOSPC: "no-space",
+  EDQUOT: "no-space",
+  ENOENT: "missing",
+  ENODEV: "missing",
+  ENXIO: "missing",
+  EIO: "missing",
+  ENAMETOOLONG: "path-too-long",
+};
+
 /** Las carpetas en las que la app no escribe nunca, ni en lo que tienen dentro. */
-function findSystemFolders({ platform, home, env }: FileGuardOptions) {
+function findSystemFolders({ platform, home, env }: Omit<FileGuardOptions, "createdFile">) {
   if (platform === "darwin") {
     return ["/System", "/Library", "/Applications", posix.join(home, "Library")];
   }

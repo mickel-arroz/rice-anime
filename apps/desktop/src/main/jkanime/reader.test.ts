@@ -5,6 +5,7 @@ import {
   readAnime,
   readEpisodioPage,
   readSearch,
+  readServidores,
   readUltimosAgregados,
 } from "./reader.ts";
 import { fixture } from "./testing.ts";
@@ -215,4 +216,64 @@ test.each([
   ],
 ])("no entiende una página de Episodios con %s", (_case, json) => {
   expect(() => readEpisodioPage(json)).toThrow(PageChangedError);
+});
+
+const names = (servidores: { name: string }[]) => servidores.map(({ name }) => name);
+const episodio = (html: string) => ({ status: 200, html });
+
+test("lee los Servidores de video de un Episodio en el orden de la página, solo los que tienen reproductor", () => {
+  const servidores = readServidores(episodio(fixture("episodio-reciente.html")));
+
+  // Mediafire y 1Fichier están en la lista de jkanime, pero sin reproductor.
+  expect(names(servidores).join(", ")).toBe(
+    "Desu, Magi, Mega, Streamwish, VOE, Filemoon, Mixdrop, Mp4upload, Streamtape, Doodstream, SaveFiles",
+  );
+  expect(servidores[0]?.playerUrl).toBe(
+    "https://jkanime.net/jkplayer/um?e=token-de-prueba-2&t=token-de-prueba-3&op=ODEwMDY=",
+  );
+  expect(servidores[2]?.playerUrl).toBe("https://mega.nz/embed/id-de-prueba-8#clave-de-prueba-7");
+  expect(servidores[7]?.playerUrl).toBe("https://www.mp4upload.com/embed-id-de-prueba-18.html");
+  expect(new Set(servidores.map(({ sizeBytes }) => sizeBytes))).toEqual(new Set([294_649_856]));
+});
+
+test("un Servidor de video puede repetirse con otra URL", () => {
+  const servidores = readServidores(episodio(fixture("episodio-antiguo.html")));
+
+  expect(names(servidores).slice(0, 7)).toEqual([
+    ...["Tengu", "Desu", "Magi", "Desu", "Magi", "Desuka"],
+    "Mega",
+  ]);
+  expect(new Set(servidores.map(({ playerUrl }) => playerUrl)).size).toBe(servidores.length);
+  expect(names(readServidores(episodio(fixture("episodio-con-desuka.html"))))).toContain("Desuka");
+});
+
+test("un Episodio sin Servidores de video da una lista vacía, y también uno que jkanime no tiene", () => {
+  const html = "<script>var video = []; var servers = [];</script>";
+
+  expect(readServidores(episodio(html))).toEqual([]);
+  expect(readServidores({ status: 404, html: fixture("no-encontrada.html") })).toEqual([]);
+});
+
+test("solo admite reproductores en una URL http, y entiende un nombre con corchetes", () => {
+  const remote = (url: string) => Buffer.from(url).toString("base64");
+  const servers = [
+    { server: "Uno [HD];", remote: remote("https://uno.example/e/1") },
+    { server: "Dos", remote: remote("javascript:alert(1)") },
+    { server: "Tres", remote: remote("file:///etc/passwd") },
+    { server: "Cuatro", remote: "no-es-base64" },
+  ];
+  const tabs = servers.map(({ server }, id) => `<a class="servers" data-id="${id}">${server}</a>`);
+  const html = `${tabs.join("")}<script>var servers = ${JSON.stringify(servers)};</script>`;
+
+  expect(readServidores(episodio(html))).toEqual([
+    { name: "Uno [HD];", playerUrl: "https://uno.example/e/1", sizeBytes: null },
+  ]);
+});
+
+test.each([
+  ["no trae la lista", fixture("anime-corto.html")],
+  ["la trae con otra forma", '<script>var servers = [{"nombre":"VOE"}];</script>'],
+  ["la trae sin cerrar", "<script>var servers = [</script>"],
+])("avisa que jkanime cambió si la página de un Episodio %s", (_case, html) => {
+  expect(() => readServidores(episodio(html))).toThrow(PageChangedError);
 });

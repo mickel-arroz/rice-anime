@@ -165,6 +165,88 @@ export function readEpisodioPage(json: string): EpisodioPage {
   };
 }
 
+/** Un Servidor de video de un Episodio, con su reproductor. */
+export interface Servidor {
+  /** Como lo llama jkanime. Puede repetirse en un mismo Episodio, con otra URL. */
+  name: string;
+  playerUrl: string;
+  /** Lo que pesa el Episodio, más o menos, si jkanime lo dice. */
+  sizeBytes: number | null;
+}
+
+/**
+ * Los Servidores de video de la página de un Episodio, en su orden. Solo los que tienen reproductor:
+ * los demás ofrecen una página de descarga. Una lista vacía es que jkanime no tiene ninguno.
+ */
+export function readServidores({ status, html }: Page): Servidor[] {
+  if (status === 404) return [];
+  const $ = load(html);
+  const script = $("script")
+    .toArray()
+    .map((element) => $(element).text())
+    .find((text) => /\bvar servers\s*=/.test(text));
+  if (!script) throw new PageChangedError("El Episodio no trae sus Servidores de video");
+
+  const tabs = new Map(
+    $("a.servers[data-id]")
+      .toArray()
+      .map((tab) => [$(tab).attr("data-id"), $(tab).text().trim()] as const),
+  );
+  // Los propios de jkanime: cada uno es un iframe, y su nombre está en el botón que lo abre.
+  const own = [...script.matchAll(/\bvideo\[(\d+)\]\s*=\s*'(<iframe[^\n]*)';/g)];
+  const found = own.map(([, id, iframe = ""]) => ({
+    name: tabs.get(id) || "jkanime",
+    url: parseUrl(load(iframe)("iframe").attr("src")),
+  }));
+  for (const [, id] of own) tabs.delete(id);
+  const withPlayer = new Set(tabs.values());
+  const external = readExternal(script);
+  for (const { server, remote } of external) {
+    if (!withPlayer.has(server)) continue;
+    const url = URL.parse(Buffer.from(remote, "base64").toString("utf8").trim());
+    found.push({ name: server, url });
+  }
+
+  const byUrl = new Map<string, Servidor>();
+  // Es el mismo archivo en todos, y solo lo dicen los externos.
+  const sizeBytes = readSize(external.find(({ size }) => size)?.size);
+  for (const { name, url } of found) {
+    if (!url || !/^https?:$/.test(url.protocol) || byUrl.has(url.href)) continue;
+    byUrl.set(url.href, { name, playerUrl: url.href, sizeBytes });
+  }
+  if (found.length > 0 && byUrl.size === 0) {
+    throw new PageChangedError("Los Servidores de video no traen la URL de su reproductor");
+  }
+  return [...byUrl.values()];
+}
+
+const externalSchema = z.array(
+  z.object({ server: z.string(), remote: z.string(), size: z.string().optional() }),
+);
+
+/** Los Servidores externos, de una variable con una lista en JSON. */
+function readExternal(script: string) {
+  const start = /\bvar servers\s*=\s*/.exec(script);
+  const text = start ? script.slice(start.index + start[0].length) : "";
+  // Un valor puede contener el cierre de la lista: vale el primero con el que se entiende.
+  for (let end = text.indexOf("]"); end !== -1; end = text.indexOf("]", end + 1)) {
+    try {
+      const { data } = externalSchema.safeParse(JSON.parse(text.slice(0, end + 1)));
+      if (data) return data;
+      break;
+    } catch {}
+  }
+  throw new PageChangedError("La lista de Servidores de video cambió");
+}
+
+/** Un tamaño como lo escribe jkanime: "281 MB". */
+function readSize(text = "") {
+  const [, amount, unit] = /^\s*(\d+(?:[.,]\d+)?)\s*([KMG])B\s*$/i.exec(text) ?? [];
+  if (!amount || !unit) return null;
+  const power = "KMG".indexOf(unit.toUpperCase()) + 1;
+  return Math.round(Number(amount.replace(",", ".")) * 1024 ** power);
+}
+
 /** El slug de un enlace a la página de un Anime, o `null` si lleva a otra cosa. */
 function animeSlug(href: string | undefined) {
   return /^\/([\w-]+)\/?$/.exec(jkanimeUrl(href)?.pathname ?? "")?.[1] ?? null;

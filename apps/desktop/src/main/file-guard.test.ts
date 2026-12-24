@@ -1,10 +1,25 @@
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { join, sep } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { createFileGuard } from "./file-guard.ts";
+import { createFileGuard as create, type FileGuardOptions } from "./file-guard.ts";
+
+/** Comprobar una carpeta no guarda nada: ese archivo no se llega a crear. */
+const createFileGuard = (system: Omit<FileGuardOptions, "createdFile">) =>
+  create({ createdFile: join(tmpdir(), "rice-anime-no-se-crea.json"), ...system });
 
 const windows = {
   platform: "win32",
@@ -184,5 +199,153 @@ describe("con carpetas de verdad", () => {
     }
 
     expect(await guard.checkRoot(folder)).toEqual({ ok: false, problem: "not-writable" });
+  });
+
+  describe("en la Carpeta raíz", () => {
+    let folder: string;
+    const open = async (guard: Pick<ReturnType<typeof create>, "openRoot">) => {
+      const opened = await guard.openRoot(folder);
+      if (!opened.ok) throw new Error(opened.problem);
+      return opened.root;
+    };
+    /** Como si la app se volviera a abrir: recuerda lo que creó. */
+    const openAgain = () => {
+      const env = { SystemRoot: system };
+      const home = join(dir, "Ana");
+      const createdFile = join(dir, "creados.json");
+      return open(create({ platform: process.platform, home, env, createdFile }));
+    };
+    const bytes = (text: string) => new TextEncoder().encode(text);
+
+    beforeEach(async () => {
+      folder = join(dir, "Anime");
+      await mkdir(folder);
+    });
+
+    /** Escribe un archivo entero, como una Descarga. */
+    async function save(name: string, text: string) {
+      const root = await openAgain();
+      await root.createFolder("Karin");
+      const partial = await root.openPartial("Karin", "07.part");
+      await partial.write(bytes(text));
+      return partial.finish(name);
+    }
+
+    test("escribe en un archivo parcial y al terminar le da su nombre", async () => {
+      const root = await openAgain();
+      expect(await root.createFolder("Karin")).toBe(true);
+      const partial = await root.openPartial("Karin", "07.part");
+      await partial.write(bytes("vi"));
+      await partial.write(bytes("deo"));
+      expect(await readdir(join(folder, "Karin"))).toEqual(["07.part"]);
+
+      const path = join(folder, "Karin", "07.mp4");
+      expect(await partial.finish("07.mp4")).toEqual({ path, sizeBytes: 5 });
+      expect(await readdir(join(folder, "Karin"))).toEqual(["07.mp4"]);
+      expect(await readFile(path, "utf8")).toBe("video");
+      expect(await root.listFolders()).toEqual(["Karin"]);
+      expect(await root.listFiles("Karin")).toEqual([{ name: "07.mp4", path, sizeBytes: 5 }]);
+    });
+
+    test("no sobrescribe un archivo que la app no creó", async () => {
+      await mkdir(join(folder, "Karin"));
+      const own = join(folder, "Karin", "07.mp4");
+      await writeFile(own, "del Usuario");
+
+      await expect(save("07.mp4", "video")).rejects.toMatchObject({ problem: "foreign-file" });
+      expect(await readFile(own, "utf8")).toBe("del Usuario");
+    });
+
+    test("tampoco un parcial que no creó, ni uno que ocupó el lugar del suyo", async () => {
+      const root = await openAgain();
+      await root.createFolder("Karin");
+      const partial = join(folder, "Karin", "07.part");
+      await writeFile(partial, "del Usuario");
+      await expect(root.openPartial("Karin", "07.part")).rejects.toMatchObject({
+        problem: "foreign-file",
+      });
+
+      await rm(partial);
+      const { path } = await save("07.mp4", "video");
+      await rename(path, join(dir, "movido.mp4"));
+      // Se escribe con otro nombre: Windows recuerda un rato la fecha del que se llamaba igual.
+      await writeFile(join(dir, "otro.mp4"), "del Usuario");
+      await rename(join(dir, "otro.mp4"), path);
+      await expect(save("07.mp4", "otra vez")).rejects.toMatchObject({ problem: "foreign-file" });
+      expect(await readFile(path, "utf8")).toBe("del Usuario");
+    });
+
+    test("vuelve a escribir los que creó, también después de reabrir la app", async () => {
+      const root = await openAgain();
+      await root.createFolder("Karin");
+      const partial = await root.openPartial("Karin", "07.part");
+      await partial.write(bytes("a medias"));
+      await partial.close();
+
+      const { path } = await save("07.mp4", "video");
+      expect(await readFile(path, "utf8")).toBe("video");
+      await save("07.mp4", "nuevo");
+      expect(await readFile(path, "utf8")).toBe("nuevo");
+    });
+
+    test("no sale de la Carpeta raíz con el nombre de una carpeta ni de un archivo", async () => {
+      const root = await openAgain();
+      await root.createFolder("Karin");
+      const outside = ["..", ".", "", "../fuera", "a/b", join(dir, "fuera"), "a\\b", "a:b"];
+
+      for (const name of outside) {
+        await expect(root.createFolder(name)).rejects.toThrow();
+        await expect(root.openPartial(name, "07.part")).rejects.toThrow();
+        await expect(root.openPartial("Karin", name)).rejects.toThrow();
+        await expect(root.listFiles(name)).rejects.toThrow();
+        const partial = await root.openPartial("Karin", "07.part");
+        await expect(partial.finish(name)).rejects.toThrow();
+      }
+      expect((await readdir(dir)).sort()).toEqual(["Anime", "Windows", "creados.json"].sort());
+      expect(await readdir(folder)).toEqual(["Karin"]);
+    });
+
+    test("no entra en una carpeta que es un enlace a otra de fuera", async () => {
+      await mkdir(join(dir, "Fuera"));
+      await mkdir(join(folder, "Dentro"));
+      await link(join(dir, "Fuera"), join(folder, "Karin"));
+      await link(join(folder, "Dentro"), join(folder, "Naruto"));
+      const root = await openAgain();
+
+      expect((await root.listFolders()).sort()).toEqual(["Dentro", "Naruto"]);
+      expect(await root.createFolder("Karin")).toBe(false);
+      await expect(root.openPartial("Karin", "07.part")).rejects.toThrow();
+      await expect(root.listFiles("Karin")).rejects.toThrow();
+      expect(await readdir(join(dir, "Fuera"))).toEqual([]);
+    });
+
+    test("un archivo con el nombre de la carpeta no se toca", async () => {
+      await writeFile(join(folder, "Karin"), "del Usuario");
+      const root = await openAgain();
+
+      expect(await root.createFolder("Karin")).toBe(false);
+      expect(await readFile(join(folder, "Karin"), "utf8")).toBe("del Usuario");
+    });
+
+    test("si la carpeta desaparece lo dice", async () => {
+      const root = await openAgain();
+      await root.createFolder("Karin");
+      await rm(folder, { recursive: true });
+
+      await expect(root.openPartial("Karin", "07.part")).rejects.toMatchObject({
+        problem: "missing",
+      });
+    });
+
+    test.runIf(isWindows)("rechaza una ruta demasiado larga para Windows", async () => {
+      folder = join(folder, "x".repeat(255 - folder.length - 12));
+      await mkdir(folder);
+      const root = await openAgain();
+
+      await expect(root.createFolder("Un nombre largo")).rejects.toMatchObject({
+        problem: "path-too-long",
+      });
+      expect(await readdir(folder)).toEqual([]);
+    });
   });
 });
