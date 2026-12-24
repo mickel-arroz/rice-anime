@@ -89,4 +89,4 @@ El contorno es el de F1, con dos excepciones para que se distinga de lo que rode
 | Borde punteado, al final de la fila | Próximo Episodio, aún no publicado |
 | Apagada | Anterior al inicio, o Anime sin seguir |
 
-**Pendiente para F3:** en F1, `#3A4690` significa "descargado" y `#9AA8FF`, "nuevo, bajando". F3 debe unificar ambos significados antes de mostrar el estado de las Descargas.
+**Desde F3**, estos significados cambian: valen los de [`docs/design/f3/`](../f3/README.md#casillas-de-la-cuadrícula).

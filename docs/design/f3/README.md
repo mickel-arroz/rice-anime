@@ -1,6 +1,6 @@
 # Diseños de F3: Descargas
 
-**Estado: pendiente de aprobación del dueño del proyecto.** Para el spec F3 (#14) y sus tickets (#15 a #20).
+Diseño aprobado por el dueño del proyecto el 2026-12-24, avisos incluidos, para el spec F3 (#14) y sus tickets (#15 a #20).
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic, sin instalar nada ni conexión. La barra amarilla cambia de escenario y no es parte del diseño. La Descarga avanza sola y los botones funcionan, con datos inventados.
 - **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-completa` muestran la pantalla entera, sin recortar.
@@ -170,8 +170,8 @@ Captura: `38`. Al pulsar cualquiera se abre Descargas.
 - La franja, el pie y la tarjeta en curso anuncian los cambios de etapa, no cada porcentaje.
 - Los rechazos en Ajustes usan `role="alert"`; el interruptor, `role="switch"`.
 
-## Por confirmar: el diseño va más allá del spec
+## Cambios al spec, aprobados con el diseño
 
-1. **Una Descarga cancelada no vuelve sola.** Con la regla de #14, un Episodio sin Descarga exitosa le sigue tocando al Dispositivo, así que volvería en la siguiente Sincronización y "Cancelar" no serviría.
-2. **Sin espacio, o sin la Carpeta raíz, la cola espera.** #14 dice que la Descarga falla. Si fallara, los demás de la cola fallarían uno tras otro, con una notificación cada uno. Aquí hay un solo aviso y la cola sigue sola al arreglarse.
-3. **Dos notificaciones más** que las de #14, para esas dos esperas.
+1. **Una Descarga cancelada no vuelve sola.** Solo vuelve con "Reintentar". Si no, el Episodio le seguiría tocando al Dispositivo, volvería en la siguiente Sincronización y "Cancelar" no serviría.
+2. **Sin espacio, o sin la Carpeta raíz, la cola espera** y sigue sola al arreglarse. La Descarga no queda fallida: si lo hiciera, las demás de la cola fallarían una tras otra, con una notificación cada una.
+3. **Dos notificaciones más,** una para cada una de esas dos esperas.

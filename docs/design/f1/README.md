@@ -11,7 +11,7 @@ Diseños aprobados por el dueño del proyecto el 2026-12-23 para el spec F1 (#1)
 
 ## Identidad
 
-La imagen propia de la app es una **cuadrícula de casillas numeradas**: cada casilla es un Episodio. Llena = descargado, clara = nuevo bajando, solo borde = aún no sale. Aparece en el login y, vacía, en "Estoy viendo".
+La imagen propia de la app es una **cuadrícula de casillas numeradas**: cada casilla es un Episodio. Llena = descargado, clara = nuevo bajando, solo borde = aún no sale. Aparece en el login y, vacía, en "Estoy viendo". Desde F3, "aún no sale" lleva el borde punteado: ver [`docs/design/f3/`](../f3/README.md#casillas-de-la-cuadrícula).
 
 ## Tokens
 
