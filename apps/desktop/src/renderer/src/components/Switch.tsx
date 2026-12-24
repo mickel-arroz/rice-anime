@@ -1,5 +1,4 @@
-import { type RefObject, useRef } from "react";
-import { useFocusAfter } from "../focus.ts";
+import type { RefObject } from "react";
 import styles from "./Switch.module.css";
 
 interface SwitchProps {
@@ -12,24 +11,19 @@ interface SwitchProps {
   ref?: RefObject<HTMLButtonElement | null>;
 }
 
-/** Un interruptor, que además dice cómo está. */
+/** Un interruptor, que además dice cómo está. Desactivado conserva el foco, como `Button`. */
 export function Switch({ labelledBy, isOn, isSaving, disabled, onToggle, ref }: SwitchProps) {
-  const own = useRef<HTMLButtonElement>(null);
-  const button = ref ?? own;
-
-  // Mientras se guarda se desactiva y suelta el foco.
-  useFocusAfter(isSaving, button);
-
+  const isDisabled = disabled || isSaving;
   return (
     <button
-      ref={button}
+      ref={ref}
       type="button"
       role="switch"
       className={styles.switch}
       aria-checked={isOn}
       aria-labelledby={labelledBy}
-      disabled={disabled || isSaving}
-      onClick={onToggle}
+      aria-disabled={isDisabled}
+      onClick={isDisabled ? undefined : onToggle}
     >
       {isSaving ? "Guardando" : isOn ? "Activado" : "Desactivado"}
       <span className={styles.cells} aria-hidden="true" />

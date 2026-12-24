@@ -104,6 +104,7 @@ test("si no se pudo guardar lo dice y deja reintentar; sin conexión, solo se ca
   await button(window, "Reintentar").click();
   await expect(downloads(window)).toBeChecked();
   await expect(ajustes(window).getByRole("alert")).toHaveCount(0);
+  await expect(downloads(window)).toBeFocused();
 
   api.offline = true;
   await focusLater(app);

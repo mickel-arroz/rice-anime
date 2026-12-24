@@ -138,6 +138,24 @@ test("Actualizar y la Sincronización periódica refrescan la cola sin abrir jka
   expect(visits()).toBe(before);
 });
 
+test("al actualizar con el teclado, el foco no se pierde", async ({
+  opened: { api, app, window },
+}) => {
+  await activateDownloads(app, window);
+  await button(window, "Ver Descargas").click();
+  await expect(button(window, "Actualizar")).toBeEnabled();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  // Solo se retienen las que fallan.
+  api.failing = "GET /descargas";
+  api.held = promise;
+  await button(window, "Actualizar").press("Enter");
+  await expect(button(window, "Actualizando")).toBeDisabled();
+  await expect(button(window, "Actualizando")).toBeFocused();
+  resolve();
+  await expect(button(window, "Actualizar")).toBeEnabled();
+  await expect(button(window, "Actualizar")).toBeFocused();
+});
+
 test("sin conexión conserva la cola y lo dice; si la API falla, deja actualizar", async ({
   opened: { api, app, window },
 }) => {

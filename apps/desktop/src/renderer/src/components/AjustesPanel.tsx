@@ -5,6 +5,7 @@ import { externalDiskHint, systemName } from "../../../shared/avisos-descargas.t
 import { bandejaName } from "../../../shared/bandeja.ts";
 import { useAjustes, useAutostart, useBandeja } from "../ajustes.ts";
 import { sinceText } from "../dates.ts";
+import { useFocusAfter } from "../focus.ts";
 import {
   autostartFailure,
   carpetaRejection,
@@ -41,6 +42,8 @@ export function AjustesPanel({ dispositivo, offline, rejected, onClose }: Ajuste
   const system = systemName(dispositivo.os);
   const now = useNow();
   const switchButton = useRef<HTMLButtonElement>(null);
+  // "Reintentar" desaparece con su aviso.
+  useFocusAfter(failure !== null, switchButton);
 
   const downloadsText = () => {
     if (offline) return "Sin conexión con la API no se puede cambiar.";

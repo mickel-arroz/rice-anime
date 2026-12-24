@@ -96,8 +96,6 @@ function RenameForm({ name, offline, onCancel, onRename }: RenameFormProps) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!wanted || isSaving || offline) return;
-    // "Guardar" se desactiva y soltaría el foco.
-    input.current?.focus();
     setSaving(true);
     await onRename(wanted);
     setSaving(false);

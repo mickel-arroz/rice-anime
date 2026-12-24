@@ -54,6 +54,8 @@ test("lista mis Dispositivos y renombra cualquiera, y el nombre se ve igual en l
   await nameField(window).fill("  ");
   await expect(button(window, "Guardar")).toBeDisabled();
   await nameField(window).press("Enter");
+  await button(window, "Guardar").press("Enter");
+  expect(opened.api.requests).not.toContain(`PATCH /dispositivos/${otherId}`);
   await nameField(window).press("Escape");
   await expect(button(window, "Renombrar PORTATIL")).toBeFocused();
 
@@ -112,6 +114,21 @@ test("si no se pudo renombrar lo dice y conserva lo escrito, y sin conexión no 
   );
   await expect(button(window, "Renombrar Laptop")).toBeDisabled();
   await expect(button(window, "Actualizar")).toBeDisabled();
+});
+
+test("al actualizar con el teclado, el foco no se pierde", async ({ opened: { api, window } }) => {
+  await openDispositivos(window);
+  await expect(rows(window)).toHaveCount(1);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  // Solo se retienen las que fallan.
+  api.failing = "GET /dispositivos";
+  api.held = promise;
+  await button(window, "Actualizar").press("Enter");
+  await expect(button(window, "Actualizando")).toBeDisabled();
+  await expect(button(window, "Actualizando")).toBeFocused();
+  resolve();
+  await expect(button(window, "Actualizar")).toBeEnabled();
+  await expect(button(window, "Actualizar")).toBeFocused();
 });
 
 const confirmation = (window: Page) =>

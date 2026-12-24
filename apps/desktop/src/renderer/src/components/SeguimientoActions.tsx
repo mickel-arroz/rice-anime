@@ -35,9 +35,9 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
   const isDisabled = offline || isSaving;
   const { status } = mode;
 
-  // El botón que se pulsó cambia por otro o se desactiva: el foco no se pierde.
+  // El botón que se pulsó cambia por otro: el foco no se pierde.
   // biome-ignore lint/correctness/useExhaustiveDependencies: se comprueba en cada cambio de botones.
-  useEffect(() => focusIfLost(mainButton), [status, isSaving]);
+  useEffect(() => focusIfLost(mainButton), [status]);
 
   const buttons = () => {
     switch (mode.status) {
