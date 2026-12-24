@@ -572,7 +572,7 @@ function inspect(slug, n) {
   const state = n === null ? null : stateOf(slug, n);
   let title; let text; let action = ""; let warn = false;
   if (n === null) [title, text] = ["Pulsa un Episodio", "Verás qué pasó con él en esta PC."];
-  else if (state === "downloading") { const i = nowInfo(); [title, text, action] = [i.warn ?? (n === S.now.n && S.now.stage === "bajando" ? "Bajando" : i.stage), i.warn ? i.stage : S.now.stage === "bajando" ? i.stage : i.text, button("Cancelar", "cancel")]; warn = !!i.warn; }
+  else if (state === "downloading") { const i = nowInfo(); [title, text, action] = [i.warn ?? (n === S.now.n && S.now.stage === "bajando" ? "Bajando" : i.stage), i.warn ? i.stage : S.now.stage === "bajando" ? i.stage : i.text, i.button ?? (S.now.stage === "verificando" ? "" : button("Cancelar", "cancel"))]; warn = !!i.warn; }
   else if (state === "queued") [title, text] = ["En cola", "Baja en cuanto terminen los anteriores."];
   else if (state === "special") [title, text] = ["Episodio especial", "Los especiales no se descargan solos."];
   else if (state === "off") [title, text] = ["Sin descargar", start === undefined ? "No sigues este Anime." : n < start ? `Es anterior al ${start}, tu Episodio de inicio.` : "Salió antes de que esta PC empezara a descargar."];
