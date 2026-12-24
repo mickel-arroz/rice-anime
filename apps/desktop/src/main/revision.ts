@@ -3,6 +3,7 @@ import type { SessionState } from "../shared/ipc.ts";
 import type { JkanimeReading } from "../shared/jkanime.ts";
 import type { RevisionRunning, RevisionState } from "../shared/revision.ts";
 import type { AnimeReader } from "./jkanime/anime.ts";
+import type { UltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
 import { createRevisionApi, isLockLost } from "./revision-api.ts";
 import type { Session } from "./session.ts";
 
@@ -24,10 +25,13 @@ const stopMs = 2 * second;
 
 interface RevisionOptions extends Pick<Session, "request"> {
   reader: Pick<AnimeReader, "read">;
+  ultimosReader: UltimosAgregadosReader;
   /** Si a jkanime le falta la Verificación anti-bots. Sus cambios van a `verificationChanged`. */
   needsVerification(): boolean;
   /** El Catálogo ya tiene Episodios de ese Anime que antes no tenía. */
   onEpisodiosSaved(slug: string): void;
+  /** Hay una lista nueva de Últimos agregados, y sus Episodios están en el Catálogo. */
+  onUltimosSaved(): void;
   /** Otro Dispositivo completó una Revisión: el Catálogo puede haber cambiado. */
   onRevisedElsewhere(): void;
   /** `null` mientras no se sepa. */
@@ -59,10 +63,11 @@ type Visit = <T>(
 
 /**
  * La Revisión automática: con la app abierta comprueba si toca y, si este Dispositivo consigue el
- * candado, lee en jkanime cada Anime seguido y sube lo nuevo. Nunca hay dos ejecuciones a la vez.
+ * candado, lee en jkanime los Últimos agregados y cada Anime seguido, y sube lo nuevo. Nunca hay dos ejecuciones a la vez.
  */
 export function createRevision(options: RevisionOptions) {
-  const { reader, needsVerification, onEpisodiosSaved, onRevisedElsewhere, onChange } = options;
+  const { reader, ultimosReader, needsVerification } = options;
+  const { onEpisodiosSaved, onUltimosSaved, onRevisedElsewhere, onChange } = options;
   const api = createRevisionApi(options.request);
 
   let state: RevisionState | null = null;
@@ -161,7 +166,7 @@ export function createRevision(options: RevisionOptions) {
     return missedVerification && !needsVerification();
   }
 
-  /** Lee los Animes en jkanime y los sube. Falla si hay que cancelar. */
+  /** Lee en jkanime los Últimos agregados y los Animes, y los sube. Falla si hay que cancelar. */
   async function review(animes: RevisionAnime[], status: RevisionStatus, signal: AbortSignal) {
     // El Usuario ya sabe que falta la verificación: solo se prueba si jkanime la sigue pidiendo,
     // sin retener el candado, que otro Dispositivo puede aprovechar.
@@ -173,9 +178,13 @@ export function createRevision(options: RevisionOptions) {
 
     if (signal.aborted) throw new RevisionStopped("stopped");
     show(status, isProbe, progress());
+    // Lo primero: si la Revisión se cancela después, la lista ya quedó al día.
+    const ultimos = await visit((options) => ultimosReader.read(options));
+    isProbe = false;
+    await api.saveUltimosAgregados(ultimos);
+    onUltimosSaved();
     for (const { slug, listed } of pending) {
       const leido = await visit((options) => reader.read(slug, { known: listed, ...options }));
-      isProbe = false;
       // jkanime puede haber quitado un Anime: no es un fallo, y los demás siguen.
       if (leido) {
         await api.saveAnime(slug, leido);

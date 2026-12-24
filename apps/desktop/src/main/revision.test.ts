@@ -4,6 +4,8 @@ import {
   type ListedEpisodios,
   type RevisionStatus,
   revisionEnd,
+  type UltimoAgregado,
+  ultimosAgregadosUpload,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SessionState } from "../shared/ipc.ts";
@@ -16,6 +18,7 @@ import {
 } from "./jkanime/browser.ts";
 import type { Page } from "./jkanime/reader.ts";
 import { challenge, episodioPageJson, episodiosUpTo, fixture } from "./jkanime/testing.ts";
+import { createUltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
 import { createRevision, type Revision } from "./revision.ts";
 
 const second = 1000;
@@ -23,6 +26,8 @@ const minute = 60 * second;
 const hour = 60 * minute;
 const start = Date.parse("2026-12-23T10:00:00.000Z");
 const at = (ms: number) => new Date(start + ms).toISOString();
+/** Cómo se anota la visita a la página de inicio. */
+const home = "(inicio)";
 const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
@@ -64,6 +69,8 @@ function fakeApi(slugs: string[]) {
     /** Cada petición, con el segundo en que llegó. */
     requests: [] as [number, string][],
     uploads: [] as [string, AnimeUpload][],
+    /** Cada lista de Últimos agregados que llegó. */
+    ultimos: [] as UltimoAgregado[][],
     ends: [] as string[],
     /** Las que se hicieron, sin la hora. */
     names: () => api.requests.map(([, name]) => name),
@@ -104,6 +111,11 @@ function fakeApi(slugs: string[]) {
       return new Response(null, { status: 204 });
     }
     switch (name) {
+      case "PUT /revision/ultimos-agregados":
+        if (lockNow() !== "here") return conflict();
+        renew();
+        api.ultimos.push(ultimosAgregadosUpload.parse(JSON.parse(String(init?.body))));
+        return new Response(null, { status: 204 });
       case "GET /revision":
         return Response.json(status());
       case "POST /revision/lock": {
@@ -131,11 +143,17 @@ function fakeApi(slugs: string[]) {
   return api;
 }
 
+/** Lo que responde jkanime cuando todo va bien. El inicio tiene 70 Últimos agregados. */
+const normalPage = (slug: string): Page => ({
+  status: 200,
+  html: fixture(slug === home ? "inicio.html" : "anime-largo.html"),
+});
+
 /** Un jkanime falso, detrás del Navegador de verdad. */
 function fakeSite() {
   const site = {
-    /** Lo que responde la página de cada Anime. */
-    respond: (_slug: string): Page => ({ status: 200, html: fixture("anime-largo.html") }),
+    /** Lo que responde la página de inicio, y la de cada Anime. */
+    respond: normalPage,
     episodios: episodiosUpTo(12),
     /** Cada visita, con el segundo en que empezó. */
     visits: [] as [number, string][],
@@ -150,14 +168,14 @@ function fakeSite() {
     slugs: () => site.visits.map(([, slug]) => slug),
     /** El Usuario resuelve el reto, y jkanime ya responde bien. */
     solve() {
-      site.respond = () => ({ status: 200, html: fixture("anime-largo.html") });
+      site.respond = normalPage;
       site.windows.at(-1)?.onPage({ status: 200, html: "" });
     },
   };
   const connect = (onStateChange: () => void) =>
     createJkanimeBrowser({
       withPage: async (url, _signal, use) => {
-        const slug = new URL(url).pathname.slice(1, -1);
+        const slug = new URL(url).pathname.slice(1, -1) || home;
         site.visits.push([(Date.now() - start) / second, slug]);
         site.maxOpenPages = Math.max(site.maxOpenPages, ++site.openPages);
         try {
@@ -194,18 +212,21 @@ function setUp({ slugs = ["bleach", "karin", "toriko"] } = {}) {
   const states: (RevisionState | null)[] = [];
   /** Los Animes que se avisó que cambiaron en el Catálogo. */
   const saved: string[] = [];
+  const onUltimosSaved = vi.fn();
   const onRevisedElsewhere = vi.fn();
   let revision: Revision | undefined;
   const browser: JkanimeBrowser = connect(() => revision?.verificationChanged());
   revision = createRevision({
     request: api.request,
     reader: createAnimeReader({ browser, siteUrl: "https://jkanime.net/", pause: async () => {} }),
+    ultimosReader: createUltimosAgregadosReader({ browser, siteUrl: "https://jkanime.net/" }),
     needsVerification: () => browser.getState().needsVerification,
     onEpisodiosSaved: (slug) => saved.push(slug),
+    onUltimosSaved,
     onRevisedElsewhere,
     onChange: (state) => states.push(state),
   });
-  return { api, site, browser, revision, states, saved, onRevisedElsewhere };
+  return { api, site, browser, revision, states, saved, onUltimosSaved, onRevisedElsewhere };
 }
 
 /** Lo mismo, con la sesión ya iniciada. */
@@ -225,7 +246,7 @@ test("al abrir revisa los Animes uno por uno, con pausas, y sube lo que falta de
   });
   await advance(minute);
 
-  expect(site.slugs()).toEqual(["bleach", "karin", "toriko"]);
+  expect(site.slugs()).toEqual([home, "bleach", "karin", "toriko"]);
   expect(site.maxOpenPages).toBe(1);
   const starts = site.visits.map(([time]) => time);
   for (const [index, time] of starts.slice(1).entries()) {
@@ -249,6 +270,37 @@ test("al abrir revisa los Animes uno por uno, con pausas, y sube lo que falta de
   expect(states.slice(4)).toEqual([revision.getState()]);
   expect(revision.getState()).toMatchObject({ running: null, missedVerification: false });
   expect(revision.getState()?.lastCompletedAt).not.toBeNull();
+});
+
+test("empieza por los Últimos agregados, y los sube antes de visitar ningún Anime", async () => {
+  const { api, site, onUltimosSaved } = await open();
+  await advance(second);
+
+  expect(site.slugs()).toEqual([home]);
+  expect(api.ultimos).toHaveLength(1);
+  expect(api.ultimos[0]).toHaveLength(70);
+  expect(api.ultimos[0]?.[1]).toMatchObject({ slug: "juuou-mujin-dandivine", number: 12 });
+  expect(onUltimosSaved).toHaveBeenCalledTimes(1);
+
+  await advance(minute);
+  expect(site.slugs()).toEqual([home, "bleach", "karin", "toriko"]);
+  expect(api.ultimos).toHaveLength(1);
+});
+
+test.each([
+  ["no responde", { status: 503, html: "" }],
+  ["cambió", { status: 200, html: "<h1>Un rediseño</h1>" }],
+  ["no trae ningún Episodio", { status: 200, html: fixture("no-encontrada.html") }],
+])("si el inicio %s cancela, y no toca los Últimos agregados guardados", async (_case, page) => {
+  const { api, site, onUltimosSaved } = await open({}, ({ site }) => {
+    site.respond = () => page;
+  });
+  await advance(minute);
+
+  expect(site.slugs()).toEqual([home]);
+  expect(api.names()).not.toContain("PUT /revision/ultimos-agregados");
+  expect(onUltimosSaved).not.toHaveBeenCalled();
+  expect(api.ends).toEqual(["cancelled"]);
 });
 
 test("si el candado se niega no visita jkanime, y vuelve a preguntar cada 15 minutos", async () => {
@@ -286,22 +338,24 @@ test("la hora de la última no se mueve mientras avanza una Revisión larga", as
     api.last = start - 5 * hour;
     site.delay = 5 * minute;
   });
-  await advance(14 * minute);
+  await advance(19 * minute);
 
   const running = states.filter((state) => state?.running);
   expect(running).toHaveLength(3);
   expect(new Set(running.map((state) => state?.lastCompletedAt))).toEqual(new Set([at(-5 * hour)]));
 });
 
-test("sin ningún Seguimiento, la Revisión igual se completa", async () => {
+test("sin ningún Seguimiento, la Revisión igual lee los Últimos agregados y se completa", async () => {
   const { api, site } = await open({ slugs: [] });
 
   expect(api.ends).toEqual(["completed"]);
-  expect(site.visits).toEqual([]);
+  expect(site.slugs()).toEqual([home]);
+  expect(api.ultimos).toHaveLength(1);
 });
 
 test("un Anime sin Episodios nuevos renueva el candado, pero no avisa de cambios", async () => {
   const { api, saved } = await open({ slugs: ["karin"] });
+  await advance(minute);
 
   expect(api.uploads).toMatchObject([["karin", { episodios: [], listed: { count: 12 } }]]);
   expect(api.ends).toEqual(["completed"]);
@@ -348,14 +402,14 @@ test.each([
     await advance(minute);
     expect(api.ends).toEqual(["cancelled"]);
     expect(api.last).toBe(start - 5 * hour);
-    expect(site.slugs()).toEqual(["bleach", "karin"]);
+    expect(site.slugs()).toEqual([home, "bleach", "karin"]);
     expect(revision.getState()).toMatchObject({ running: null, missedVerification: false });
 
     await advance(13 * minute);
-    expect(site.visits).toHaveLength(2);
+    expect(site.visits).toHaveLength(3);
     await advance(2 * minute);
-    // No repite el que ya se leyó.
-    expect(site.slugs()).toEqual(["bleach", "karin", "karin"]);
+    // No repite el Anime que ya se leyó.
+    expect(site.slugs()).toEqual([home, "bleach", "karin", home, "karin"]);
     expect(api.ends).toEqual(["cancelled", "cancelled"]);
   },
 );
@@ -372,7 +426,7 @@ test("ante la verificación notifica y espera, y al resolverla sigue sola", asyn
   site.solve();
   await advance(minute);
 
-  expect(site.slugs()).toEqual(["bleach", "bleach", "karin", "toriko"]);
+  expect(site.slugs()).toEqual([home, home, "bleach", "karin", "toriko"]);
   expect(api.ends).toEqual(["completed"]);
 });
 
@@ -393,7 +447,7 @@ test("una lectura larga no cuenta como espera de la verificación", async () => 
   const { api } = await open({ slugs: ["karin"] }, ({ site }) => {
     site.delay = 20 * minute;
   });
-  await advance(20 * minute);
+  await advance(41 * minute);
 
   expect(api.ends).toEqual(["completed"]);
 });
@@ -443,7 +497,7 @@ test("si sigue sin resolverse, cada 15 minutos prueba sin retener el candado ni 
   expect(states.slice(shown).every((state) => state?.missedVerification)).toBe(true);
 
   // Si ya no la pide, sigue.
-  site.respond = () => ({ status: 200, html: fixture("anime-largo.html") });
+  site.respond = normalPage;
   await advance(16 * minute);
   expect(api.ends.at(-1)).toBe("completed");
 });
@@ -471,19 +525,23 @@ test("mientras otro revisa lo dice, lo sigue de cerca y avisa cuando termina", a
 
 test("si pierde el candado se detiene, y no termina una Revisión que ya no es suya", async () => {
   const { api, site, revision } = await open();
+  // Lo justo para el inicio y el primer Anime.
+  await advance(5 * second);
   api.lock = { by: "elsewhere", expiresAt: start + hour };
   await advance(minute);
 
-  expect(site.slugs()).toEqual(["bleach", "karin"]);
+  expect(site.slugs()).toEqual([home, "bleach", "karin"]);
   expect(api.ends).toEqual([]);
   expect(revision.getState()?.running).toEqual({ by: "elsewhere" });
 });
 
 test("si la API deja de responder se detiene, y al volver retoma donde iba", async () => {
   const { api, site, revision } = await open();
+  // Lo justo para el inicio y el primer Anime.
+  await advance(5 * second);
   api.fail = "offline";
   await advance(minute);
-  expect(site.slugs()).toEqual(["bleach", "karin"]);
+  expect(site.slugs()).toEqual([home, "bleach", "karin"]);
   expect(revision.getState()?.running).toBeNull();
 
   // El candado quedó tomado: es suyo, así que lo suelta y lo toma otra vez.
@@ -492,7 +550,7 @@ test("si la API deja de responder se detiene, y al volver retoma donde iba", asy
   revision.sessionChanged(signedIn());
   await advance(minute);
 
-  expect(site.slugs()).toEqual(["bleach", "karin", "karin", "toriko"]);
+  expect(site.slugs()).toEqual([home, "bleach", "karin", home, "karin", "toriko"]);
   expect(api.ends).toEqual(["cancelled", "completed"]);
 });
 
@@ -515,7 +573,7 @@ test("no solapa dos ejecuciones, aunque una dure más de 15 minutos", async () =
   const { api, site } = await open({}, ({ site }) => {
     site.delay = 20 * minute;
   });
-  await advance(59 * minute);
+  await advance(79 * minute);
 
   expect(site.maxOpenPages).toBe(1);
   expect(api.names().filter((name) => name === "POST /revision/lock")).toHaveLength(1);
@@ -576,7 +634,7 @@ test("si la sesión se cierra a mitad, no sigue leyendo ni muestra nada de ella"
   revision.sessionChanged(signedOut);
   await advance(hour);
 
-  expect(site.slugs()).toEqual(["bleach"]);
+  expect(site.slugs()).toEqual([home]);
   expect(revision.getState()).toBeNull();
 });
 

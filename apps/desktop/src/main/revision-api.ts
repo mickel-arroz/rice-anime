@@ -7,6 +7,8 @@ import {
   revisionLockPath,
   revisionPath,
   revisionStatus,
+  revisionUltimosAgregadosPath,
+  type UltimoAgregado,
 } from "@rice-anime/shared";
 import { ApiError, json, readJson } from "./api-client.ts";
 import { uploadAnime } from "./catalogo.ts";
@@ -22,6 +24,11 @@ export function createRevisionApi(request: Session["request"]) {
     /** Sube lo leído de un Anime, y con eso renueva el candado. */
     saveAnime: (slug: string, leido: AnimeUpload) =>
       uploadAnime(request, revisionAnimePath(slug), leido),
+    /** Reemplaza los Últimos agregados por los que se leyeron. También renueva el candado. */
+    saveUltimosAgregados: async (ultimos: UltimoAgregado[]) => {
+      const response = await request(revisionUltimosAgregadosPath, json("PUT", ultimos));
+      if (!response.ok) throw new ApiError(response.status);
+    },
     /** Termina la Revisión y suelta el candado. */
     end: async (result: RevisionEnd["result"]) => {
       const body: RevisionEnd = { result };
