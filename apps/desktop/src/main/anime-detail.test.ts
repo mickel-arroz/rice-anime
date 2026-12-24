@@ -1,7 +1,8 @@
-import type { Anime, AnimeUpload } from "@rice-anime/shared";
+import { type Anime, type AnimeUpload, animeUpload } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import type { AnimeDetail, JkanimeReading } from "../shared/jkanime.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
+import { createCatalogo } from "./catalogo.ts";
 import type { AnimeReader } from "./jkanime/anime.ts";
 
 const longAgo = "2026-01-01T00:00:00.000Z";
@@ -11,7 +12,7 @@ const episodios = (...numbers: number[]) => numbers.map((number) => ({ number })
 
 type ReadOptions = Parameters<AnimeReader["read"]>[1];
 
-/** Un Catálogo y un lector falsos. Lo guardado se comporta como en la API. */
+/** Una API y un lector de jkanime falsos, con el Catálogo de verdad entre ellos. */
 function setUp({ saved }: { saved?: number[] } = {}) {
   const world = {
     saved: new Map<number, string>(saved?.map((number) => [number, longAgo])),
@@ -26,39 +27,32 @@ function setUp({ saved }: { saved?: number[] } = {}) {
       value: { ...metadata, episodios: episodios(1, 2, 6.5), listed: { count: 3, last: 6.5 } },
     }),
     details: [] as AnimeDetail[],
-    /** Los Animes con Episodios nuevos ya guardados. */
-    grown: [] as string[],
   };
-  const checkOnline = () => {
+  /** La API, que valida lo que recibe con el contrato real. */
+  const request = async (_path: string, init?: RequestInit) => {
     if (world.offline) throw new Error("Sin conexión");
+    if (init?.method === "PUT") {
+      const { listed, ...upload } = animeUpload.parse(JSON.parse(String(init.body)));
+      world.uploads.push(upload);
+      world.listed = listed ?? world.listed;
+      world.metadata = metadata;
+      for (const { number } of upload.episodios) {
+        if (!world.saved.has(number)) world.saved.set(number, now);
+      }
+      return new Response(null, { status: 204 });
+    }
+    if (!world.metadata) return new Response(null, { status: 404 });
+    const saved = [...world.saved].sort(([a], [b]) => a - b);
+    return Response.json({
+      slug: "karin",
+      ...world.metadata,
+      updatedAt: now,
+      listed: world.listed,
+      episodios: saved.map(([number, detectedAt]) => ({ number, detectedAt })),
+    } satisfies Anime);
   };
   const detail = createAnimeDetail({
-    catalogo: {
-      getAnime: async (slug): Promise<Anime | null> => {
-        checkOnline();
-        if (!world.metadata) return null;
-        const list = episodios(...[...world.saved.keys()].sort((a, b) => a - b));
-        return {
-          slug,
-          ...world.metadata,
-          updatedAt: now,
-          listed: world.listed,
-          episodios: list.map((episodio) => ({
-            ...episodio,
-            detectedAt: world.saved.get(episodio.number) ?? now,
-          })),
-        };
-      },
-      saveAnime: async (_slug, { episodios: uploaded, listed, ...rest }) => {
-        checkOnline();
-        world.uploads.push({ ...rest, episodios: uploaded });
-        world.listed = listed ?? world.listed;
-        world.metadata = metadata;
-        for (const { number } of uploaded) {
-          if (!world.saved.has(number)) world.saved.set(number, now);
-        }
-      },
-    },
+    catalogo: createCatalogo({ request, onEpisodiosSaved: () => {} }),
     reader: {
       read: (_slug, options) => {
         world.reads.push(options);
@@ -66,7 +60,6 @@ function setUp({ saved }: { saved?: number[] } = {}) {
       },
     },
     onChange: (state) => world.details.push(state),
-    onEpisodiosSaved: (slug) => world.grown.push(slug),
   });
   return { world, detail };
 }
@@ -233,43 +226,6 @@ test.each(["../me", "", null])("no acepta el slug %j", async (slug) => {
 
   await expect(detail.open(slug as string)).rejects.toThrow();
   expect(world.reads).toEqual([]);
-});
-
-test("avisa cuando se guardan Episodios nuevos, y solo entonces", async () => {
-  const { world, detail } = setUp({ saved: [1, 2] });
-
-  await detail.open("karin");
-  expect(world.grown).toEqual(["karin"]);
-  // La segunda vez no hay nada nuevo.
-  await detail.open("karin");
-
-  expect(world.grown).toEqual(["karin"]);
-});
-
-test("asegurarse de que está guardado espera a la subida en curso", async () => {
-  const { world, detail } = setUp();
-  const opened = detail.open("karin");
-  await expect.poll(() => world.details.length).toBeGreaterThan(0);
-
-  await detail.ensureSaved("karin");
-
-  expect(world.uploads).toHaveLength(1);
-  await opened;
-});
-
-test("si la subida había fallado, la repite; y si vuelve a fallar, lo dice", async () => {
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  const { world, detail } = setUp();
-  world.offline = true;
-  await detail.open("karin");
-  expect(world.grown).toEqual([]);
-
-  await expect(detail.ensureSaved("karin")).rejects.toThrow();
-  world.offline = false;
-  await detail.ensureSaved("karin");
-  await detail.ensureSaved("karin");
-
-  expect(world.uploads.map((upload) => upload.episodios)).toEqual([episodios(1, 2, 6.5)]);
 });
 
 test("si jkanime tiene menos Episodios que el Catálogo, se le pide a partir de su propia lista", async () => {

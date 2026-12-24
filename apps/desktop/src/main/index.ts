@@ -142,15 +142,15 @@ async function openApp(): Promise<{ session: Session; revision: Revision }> {
     const isFollowed = ({ slug: followed }: { slug: string }) => followed === slug;
     if (seguimientos.getState().seguimientos?.some(isFollowed)) seguimientos.reload();
   };
+  const catalogo = createCatalogo({ request: session.request, onEpisodiosSaved: reloadIfFollowed });
   const animeDetail = createAnimeDetail({
     reader: animeReader,
-    catalogo: createCatalogo(session),
+    catalogo,
     onChange: sendToWindow(animeDetailChangedChannel),
-    onEpisodiosSaved: reloadIfFollowed,
   });
   const seguimientos = createSeguimientos({
     request: session.request,
-    ensureSaved: animeDetail.ensureSaved,
+    ensureSaved: catalogo.ensureSaved,
     // Si no hay conexión, la app lo dice; si la hay, la lista se pone al día.
     onFailure: () => void session.refresh().catch(() => {}),
     onChange: sendToWindow(seguimientosChangedChannel),
