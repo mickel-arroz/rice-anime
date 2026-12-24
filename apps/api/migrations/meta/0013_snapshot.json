@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2c4e0f05-f4b2-49a8-a7be-09ce646980e3",
+  "id": "99eaac90-5f32-4119-b8ae-39ff45b246f0",
   "prevId": "6e5962de-bb83-4efe-a73b-6ee2b65eb852",
   "tables": {
     "account": {
@@ -928,40 +928,10 @@
           "primaryKey": true,
           "notNull": true,
           "autoincrement": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "dispositivo_id": {
-          "name": "dispositivo_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "unlinked_session_user_id_dispositivo_id_dispositivo_user_id_id_fk": {
-          "name": "unlinked_session_user_id_dispositivo_id_dispositivo_user_id_id_fk",
-          "tableFrom": "unlinked_session",
-          "tableTo": "dispositivo",
-          "columnsFrom": [
-            "user_id",
-            "dispositivo_id"
-          ],
-          "columnsTo": [
-            "user_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}

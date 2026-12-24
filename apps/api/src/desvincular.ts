@@ -28,7 +28,7 @@ export function desvincularRoutes({ db, auth }: RouteDependencies) {
         .set({ unlinkedAt: sql`coalesce(${dispositivo.unlinkedAt}, ${Date.now()})` })
         .where(and(eq(dispositivo.userId, userId), eq(dispositivo.id, id)))
         .returning({ id: dispositivo.id }),
-      ...revokeUnlinked(db, owner, and(eq(session.userId, userId), eq(session.dispositivoId, id))),
+      ...revokeUnlinked(db, and(eq(session.userId, userId), eq(session.dispositivoId, id))),
       releaseLock(db, owner),
     ]);
     if (!unlinked) throw new HTTPException(404);

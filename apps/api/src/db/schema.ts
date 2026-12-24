@@ -131,20 +131,9 @@ export const dispositivo = sqliteTable(
  * Los tokens de las sesiones revocadas al desvincular su Dispositivo. Ya no dan acceso: solo sirven
  * para decirle a quien traiga uno por qué, que puede ser meses después.
  */
-export const unlinkedSession = sqliteTable(
-  "unlinked_session",
-  {
-    token: text("token").primaryKey(),
-    userId: text("user_id").notNull(),
-    dispositivoId: text("dispositivo_id").notNull(),
-  },
-  (table) => [
-    foreignKey({
-      columns: [table.userId, table.dispositivoId],
-      foreignColumns: [dispositivo.userId, dispositivo.id],
-    }).onDelete("cascade"),
-  ],
-);
+export const unlinkedSession = sqliteTable("unlinked_session", {
+  token: text("token").primaryKey(),
+});
 
 /*
  * El Catálogo: lo que se leyó de jkanime, guardado una sola vez para todos los Usuarios (ADR 0007).

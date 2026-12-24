@@ -1,5 +1,5 @@
 import type { DispositivoUnlinked } from "@rice-anime/shared";
-import { and, eq, isNull, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, or, type SQL } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { Db } from "./db/db.ts";
 import { dispositivo, session, unlinkedSession } from "./db/schema.ts";
@@ -21,21 +21,12 @@ export function unlinkedError() {
   return new HTTPException(401, { res: Response.json(body, { status: 401 }) });
 }
 
-/** Revoca las sesiones que cumplan `which` y recuerda que eran de ese Dispositivo desvinculado. */
-export const revokeUnlinked = (db: Db, owner: Owner, which: SQL | undefined) =>
+/** Revoca las sesiones que cumplan `which` y recuerda que eran de un Dispositivo desvinculado. */
+export const revokeUnlinked = (db: Db, which: SQL | undefined) =>
   [
     db
       .insert(unlinkedSession)
-      .select(
-        db
-          .select({
-            token: session.token,
-            userId: sql<string>`${owner.userId}`.as("user_id"),
-            dispositivoId: sql<string>`${owner.dispositivoId}`.as("dispositivo_id"),
-          })
-          .from(session)
-          .where(which),
-      )
+      .select(db.select({ token: session.token }).from(session).where(which))
       .onConflictDoNothing(),
     db.delete(session).where(which),
   ] as const;
@@ -61,9 +52,7 @@ export async function rejectUnlinked(
     eq(session.dispositivoId, dispositivoId),
     and(isNull(session.dispositivoId), lt(session.createdAt, found.unlinkedAt)),
   );
-  await db.batch(
-    revokeUnlinked(db, { userId, dispositivoId }, and(eq(session.id, sessionId), isItsSession)),
-  );
+  await db.batch(revokeUnlinked(db, and(eq(session.id, sessionId), isItsSession)));
   throw unlinkedError();
 }
 
