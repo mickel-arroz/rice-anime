@@ -1,7 +1,7 @@
 import type { DescargasState } from "../../../shared/descargas.ts";
 import { useEnCursoInfo } from "../descargas.ts";
+import { countText } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
-import { countText } from "../tablero.ts";
 import { Button } from "./Button.tsx";
 import { Casilla } from "./Casilla.tsx";
 import styles from "./DescargasDock.module.css";
@@ -18,11 +18,11 @@ interface DescargasDockProps extends DescargasState {
 
 /** El pie de Descargas, siempre a la vista: qué baja o qué sigue, y cuánto hay en cola. */
 export function DescargasDock(props: DescargasDockProps) {
-  const { current, cola, recent, fallidas, failed, offline, onOpen } = props;
+  const { current, cola, exitosas, fallidas, failed, offline, onOpen } = props;
   const info = useEnCursoInfo(current, props);
   if (!current && !cola && !failed && !offline) return <DescargasDockLoading />;
   const next = cola?.[0];
-  const [last] = recent;
+  const last = exitosas.find(({ problem }) => problem === null);
   const count = cola?.reduce((sum, { episodios }) => sum + episodios.length, 0) ?? 0;
   const [number] = next?.episodios ?? [];
   return (

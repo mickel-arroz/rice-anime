@@ -1,21 +1,19 @@
-import type { ReactNode } from "react";
 import type { DescargaFallida } from "../../../shared/descargas.ts";
 import { durationText } from "../dates.ts";
 import { falloInfo } from "../fallos.ts";
 import { useRevision } from "../revision.ts";
 import { useNow } from "../useNow.ts";
 import { Casilla } from "./Casilla.tsx";
+import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
 import styles from "./FallidasList.module.css";
 
 interface FallidasListProps {
   fallidas: DescargaFallida[];
-  system: string;
-  /** El botón de cada una, si hay algo que hacer. */
-  actionOf: (fallida: DescargaFallida) => ReactNode;
+  context: DescargasContext;
 }
 
 /** Las Descargas fallidas, con su motivo a la vista: es lo que puede pedir algo al Usuario. */
-export function FallidasList({ fallidas, system, actionOf }: FallidasListProps) {
+export function FallidasList({ fallidas, context }: FallidasListProps) {
   return (
     <section className={styles.section} aria-labelledby="fallidas">
       <h2 id="fallidas">Fallidas</h2>
@@ -23,7 +21,7 @@ export function FallidasList({ fallidas, system, actionOf }: FallidasListProps) 
       <ul>
         {fallidas.map((fallida) => {
           const { slug, title, number, startEpisodio } = fallida;
-          const info = falloInfo(fallida, system);
+          const info = falloInfo(fallida, context.system);
           return (
             <li key={`${slug}/${number}`}>
               <Casilla
@@ -36,7 +34,11 @@ export function FallidasList({ fallidas, system, actionOf }: FallidasListProps) 
                 <strong>{title}</strong>
                 <b>{info.title}.</b> {info.text}
               </p>
-              {actionOf(fallida)}
+              <DescargaButton
+                slug={slug}
+                episodio={{ number, state: "failed", fallida }}
+                context={context}
+              />
             </li>
           );
         })}

@@ -1,9 +1,16 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import type { EnEstaPcState } from "../en-esta-pc.ts";
 import { episodioLabel } from "../episodios.ts";
 import styles from "./Casilla.module.css";
 
-/** Qué es de un Episodio en esta PC. Cada aspecto tiene un solo significado. */
-export type CasillaState = "queued" | "downloading" | "downloaded" | "failed" | "cancelled";
+/** Qué es de un Episodio. Cada aspecto tiene un solo significado. */
+export type CasillaState =
+  | EnEstaPcState
+  /** No se descarga: anterior al de inicio, o de un Anime sin seguir. */
+  | "off"
+  | "special"
+  /** Aún no sale. */
+  | "upcoming";
 
 /** El estado, como lo dicen los lectores de pantalla y el texto de un Episodio elegido. */
 export const casillaNames: Record<CasillaState, string> = {
@@ -11,14 +18,25 @@ export const casillaNames: Record<CasillaState, string> = {
   downloading: "Bajando",
   queued: "En cola",
   failed: "Descarga fallida",
+  missing: "No está en la carpeta",
+  changed: "El archivo cambió",
   cancelled: "Descarga cancelada",
+  off: "No se descarga",
+  special: "especial",
+  upcoming: "Aún no sale",
 };
 
-/** Los de la leyenda, en su orden. */
-const legendNames: Record<CasillaState, string> = {
-  ...casillaNames,
+/** Los de la leyenda, en su orden. Una casilla apagada se explica sola. */
+const legendNames: Partial<Record<CasillaState, string>> = {
+  downloaded: casillaNames.downloaded,
+  downloading: casillaNames.downloading,
+  queued: casillaNames.queued,
   failed: "Falló",
+  missing: casillaNames.missing,
+  changed: casillaNames.changed,
   cancelled: "Cancelada",
+  special: "Especial",
+  upcoming: casillaNames.upcoming,
 };
 
 interface CasillaProps {
@@ -55,6 +73,32 @@ export function CasillaButton({ isSelected, onSelect, ...props }: CasillaButtonP
   );
 }
 
+interface CasillaOptionProps extends CasillaProps {
+  /** El grupo de opciones. */
+  name: string;
+  disabled: boolean;
+  onPick: () => void;
+}
+
+/** La misma, como opción de un grupo: la elegida es el Episodio de inicio. */
+export function CasillaOption({ name, disabled, onPick, ...props }: CasillaOptionProps) {
+  const { number, state, isStart = false } = props;
+  return (
+    <label {...casillaLook(props)}>
+      <input
+        type="radio"
+        name={name}
+        className={styles.radio}
+        aria-label={`Episodio ${number}${state === "special" ? `, ${casillaNames.special}` : ""}`}
+        checked={isStart}
+        disabled={disabled}
+        onChange={onPick}
+      />
+      <span aria-hidden="true">{episodioLabel(number)}</span>
+    </label>
+  );
+}
+
 function casillaLook({ number, state, isStart, percent = null, className }: CasillaProps) {
   const label = episodioLabel(number);
   const isWorking = state === "downloading" && percent === null;
@@ -87,17 +131,44 @@ function CasillaText({ number, state, isStart }: CasillaProps) {
   );
 }
 
-/** Qué significa cada aspecto. Solo los estados que hay a la vista. */
-export function CasillaLegend({ states }: { states: ReadonlySet<CasillaState> }) {
+interface CasillaLegendProps {
+  /** Los que hay a la vista. */
+  states: ReadonlySet<CasillaState>;
+  /** Explica también la barra del Episodio de inicio. */
+  hasStart?: boolean;
+  /** Los que aquí se llaman de otra forma. */
+  names?: Partial<Record<CasillaState, string>>;
+}
+
+/** Qué significa cada aspecto. */
+export function CasillaLegend({ states, hasStart = false, names }: CasillaLegendProps) {
   const shown = (Object.keys(legendNames) as CasillaState[]).filter((state) => states.has(state));
+  if (shown.length === 0 && !hasStart) return null;
   return (
     <p className={styles.legend} aria-hidden="true">
+      {hasStart && (
+        <LegendItem className={`${styles.off} ${styles.start}`}>Episodio de inicio</LegendItem>
+      )}
       {shown.map((state) => (
-        <span key={state}>
-          <span className={`${styles.cell} ${styles[state]} ${styles.swatch}`} />
-          {legendNames[state]}
-        </span>
+        <LegendItem key={state} className={styles[state]}>
+          {names?.[state] ?? legendNames[state]}
+        </LegendItem>
       ))}
     </p>
+  );
+}
+
+function LegendItem({
+  className,
+  children,
+}: {
+  className: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <span>
+      <span className={`${styles.cell} ${styles.swatch} ${className}`} />
+      {children}
+    </span>
   );
 }

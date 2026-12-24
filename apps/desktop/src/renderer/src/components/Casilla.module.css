@@ -62,13 +62,29 @@
   color: var(--on-episodio-downloaded);
 }
 
+/* No está en la carpeta: el relleno se quedó en rayas. */
+.missing {
+  border-color: var(--episodio-faint);
+  background: repeating-linear-gradient(135deg, var(--episodio-missing) 0 2px, transparent 2px 7px);
+  color: var(--ink);
+}
+
+/* El archivo cambió: rellena, con la esquina doblada. */
+.changed {
+  --bar: var(--on-episodio-downloaded);
+
+  background: var(--episodio-downloaded);
+  color: var(--on-episodio-downloaded);
+}
+
 /* Falló: borde de aviso, con la esquina doblada. */
 .failed {
   border-color: var(--episodio-problem);
   color: var(--episodio-problem);
 }
 
-.failed::before {
+.failed::before,
+.changed::before {
   position: absolute;
   top: -1px;
   right: -1px;
@@ -80,10 +96,34 @@
   content: "";
 }
 
+/* Sobre el relleno, que es igual en los dos temas. */
+.changed::before {
+  background: var(--episodio-changed);
+}
+
 .cancelled {
   border-color: var(--line);
   text-decoration: line-through;
   text-decoration-thickness: 2px;
+}
+
+/* No se descarga: apagada. */
+.off {
+  background: var(--episodio-off);
+}
+
+.special {
+  border: 1px dashed var(--episodio-faint);
+}
+
+/* "1100.5" no cabe con el tamaño de las demás. */
+.cell.special {
+  font-size: 11px;
+}
+
+.upcoming {
+  border: 1px dotted var(--episodio-faint);
+  opacity: 0.75;
 }
 
 .start.downloading::after {
@@ -100,9 +140,30 @@ button.cell:hover {
 }
 
 button.cell[aria-pressed="true"],
-button.cell:focus-visible {
+button.cell:focus-visible,
+label.cell:has(.radio:checked),
+label.cell:has(.radio:focus-visible) {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+
+label.cell:has(.radio:not(:disabled):hover) {
+  border-color: var(--ink);
+}
+
+/* Cubre su casilla: recibe los clics y el foco, pero solo se ve la casilla. */
+.radio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.radio:disabled {
+  cursor: not-allowed;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -132,6 +193,10 @@ button.cell:focus-visible {
   width: 16px;
   min-height: 16px;
   border-radius: 3px;
+}
+
+.legend .start {
+  box-shadow: inset 3px 0 0 var(--bar);
 }
 
 .legend .swatch::before {

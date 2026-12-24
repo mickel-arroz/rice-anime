@@ -1,8 +1,11 @@
-import { useState } from "react";
+import type { SolicitudKind } from "@rice-anime/shared";
+import { useEffect, useEffectEvent, useState } from "react";
 import {
   type DescargaEnCurso,
   type EpisodioDescarga,
   noDescargas,
+  noTerminadas,
+  type Terminadas,
 } from "../../shared/descargas.ts";
 import { type EnCursoContext, enCursoInfo } from "./descarga-en-curso.ts";
 import { useMainState } from "./useMainState.ts";
@@ -16,8 +19,9 @@ export function useDescargas() {
     noDescargas,
   );
   const [isSyncing, setSyncing] = useState(false);
-  const [isRetrying, setRetrying] = useState(false);
-  const [retryFailed, setRetryFailed] = useState(false);
+  const [isAsking, setAsking] = useState(false);
+  /** El Anime de lo último que se pidió, si no se pudo. */
+  const [askFailed, setAskFailed] = useState<string | null>(null);
 
   async function sync() {
     setSyncing(true);
@@ -26,18 +30,40 @@ export function useDescargas() {
     setSyncing(false);
   }
 
-  /** "Reintentar" una fallida o una cancelada. */
-  async function retry({ slug, number }: Pick<EpisodioDescarga, "slug" | "number">) {
-    setRetrying(true);
-    const isAsked = await window.riceAnime.retryDescarga(slug, number).catch(() => false);
-    setRetrying(false);
-    setRetryFailed(!isAsked);
+  /** "Reintentar" o "Volver a descargar" un Episodio. */
+  async function ask(
+    { slug, number }: Pick<EpisodioDescarga, "slug" | "number">,
+    kind: SolicitudKind,
+  ) {
+    setAsking(true);
+    const isAsked = await window.riceAnime.askDescarga(slug, number, kind).catch(() => false);
+    setAsking(false);
+    setAskFailed(isAsked ? null : slug);
   }
 
-  return { ...state, isSyncing, sync, isRetrying, retryFailed, retry };
+  return { ...state, isSyncing, sync, isAsking, askFailed, ask };
 }
 
 export type Descargas = ReturnType<typeof useDescargas>;
+
+/** Todo lo que terminó de un Anime en esta PC, o `null` mientras se comprueba. */
+export function useAnimeDescargas(slug: string, title: string, version: number) {
+  const [terminadas, setTerminadas] = useState<Terminadas | null>(null);
+  const load = useEffectEvent(() =>
+    window.riceAnime.getAnimeDescargas(slug, title).catch(() => noTerminadas),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se vuelve a leer con cada versión.
+  useEffect(() => {
+    let isStale = false;
+    load().then((next) => {
+      if (!isStale) setTerminadas(next);
+    });
+    return () => {
+      isStale = true;
+    };
+  }, [version]);
+  return terminadas;
+}
 
 /** Lo que se dice de la Descarga en curso, si la hay. */
 export function useEnCursoInfo(
