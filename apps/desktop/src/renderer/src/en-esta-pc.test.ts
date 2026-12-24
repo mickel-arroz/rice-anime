@@ -35,7 +35,7 @@ const never = (number: number, last: Terminada["last"]): Terminada => ({
 test("de cada Episodio manda lo pendiente; después, el archivo que está bien, y si no, lo último", () => {
   const found = enEstaPc("karin", {
     current: { ...karin, number: 1, stage: { name: "verifying" } },
-    cola: [{ ...karin, episodios: [2], again: [2], requested: [2] }],
+    cola: [{ ...karin, episodios: [{ number: 2, isAgain: true, isRequested: true }] }],
     terminadas: [
       downloaded(1),
       downloaded(2),
@@ -66,10 +66,13 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
 });
 
 test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni están en cola", () => {
-  const enCola = { ...karin, episodios: [4], again: [], requested: [] };
+  const enCola = (slug: string, number: number) => ({
+    ...{ ...karin, slug },
+    episodios: [{ number, isAgain: false, isRequested: false }],
+  });
   const fuentes = {
     current: { ...karin, number: 3, stage: { name: "verifying" } } as const,
-    cola: [enCola, { ...enCola, slug: "bleach", episodios: [2] }],
+    cola: [enCola("karin", 4), enCola("bleach", 2)],
     terminadas: [
       downloaded(5),
       downloaded(6, "missing", failed),

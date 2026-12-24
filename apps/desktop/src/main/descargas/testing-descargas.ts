@@ -38,9 +38,12 @@ export const enCola = (slug: string, title: string, ...episodios: number[]): Ani
   slug,
   title,
   startEpisodio: 1,
-  episodios,
-  again: [],
-  requested: [],
+  episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: false })),
+});
+/** Lo mismo, pedido a mano. */
+export const pedido = (slug: string, title: string, ...episodios: number[]): AnimeEnCola => ({
+  ...enCola(slug, title),
+  episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: true })),
 });
 
 /** Una carpeta temporal, nueva en cada test. */
@@ -109,13 +112,13 @@ export function fakeApi(...cola: AnimeEnCola[]) {
         const wanted = JSON.parse(String(init?.body)) as Solicitud;
         api.solicitudes.push(wanted);
         const { slug, number, kind } = wanted;
-        const again = kind === "redownload" ? [number] : [];
-        api.cola = [...api.cola, { ...enCola(slug, "Karin", number), again, requested: [number] }];
+        const episodio = { number, isAgain: kind === "redownload", isRequested: true };
+        api.cola = [...api.cola, { ...enCola(slug, "Karin"), episodios: [episodio] }];
         return new Response(null, { status: 204 });
       }
       if (path === "/descargas/solicitudes/faltan" && !api.failing) {
         const { slug } = JSON.parse(String(init?.body)) as FaltanRequest;
-        api.cola = [{ ...enCola(slug, "Karin", ...api.faltan), requested: api.faltan }];
+        api.cola = [pedido(slug, "Karin", ...api.faltan)];
         return new Response(null, { status: 204 });
       }
       if (path === "/descargas/karin" && !api.failing) return Response.json(api.registradas);
@@ -128,7 +131,7 @@ export function fakeApi(...cola: AnimeEnCola[]) {
         .map((anime) => ({
           ...anime,
           episodios: anime.episodios.filter(
-            (number) => anime.slug !== report.slug || number !== report.number,
+            ({ number }) => anime.slug !== report.slug || number !== report.number,
           ),
         }))
         .filter(({ episodios }) => episodios.length > 0);

@@ -9,7 +9,7 @@ import type {
 } from "../../shared/descargas.ts";
 import { isSameEpisodio } from "../../shared/descargas.ts";
 import type { DescargaOutcome, Descargar, Waiting } from "./descargar.ts";
-import type { EpisodioEnCola } from "./intento.ts";
+import type { EpisodioPorBajar } from "./intento.ts";
 
 /** Cada cuánto se cuenta el avance. */
 const progressMs = 500;
@@ -66,7 +66,7 @@ interface Current {
 export function createGestor(options: GestorOptions) {
   const { descargar, onChange, onProgress, onFinished, onWaiting } = options;
   const { retryMs, recheckMs } = options.esperas ?? usualEsperas;
-  let queue: EpisodioEnCola[] = [];
+  let queue: EpisodioPorBajar[] = [];
   let current: Current | null = null;
   let isWorking = false;
   /** Se cumple cuando no queda nada en marcha. */
@@ -97,7 +97,7 @@ export function createGestor(options: GestorOptions) {
   }
 
   /** Todos los intentos de una Descarga. Esperar a que se arregle la cola no gasta ninguno. */
-  async function tryAll(episodio: EpisodioEnCola, signal: AbortSignal, report: ReportStage) {
+  async function tryAll(episodio: EpisodioPorBajar, signal: AbortSignal, report: ReportStage) {
     const intentar = descargar(episodio);
     for (let attempts = 1; ; ) {
       report({ name: "resolving", servidor: null });
@@ -125,7 +125,7 @@ export function createGestor(options: GestorOptions) {
     }
   }
 
-  async function run({ isAgain, ...episodio }: EpisodioEnCola) {
+  async function run({ isAgain, ...episodio }: EpisodioPorBajar) {
     const startedAt = new Date();
     const controller = new AbortController();
     const { signal } = controller;
@@ -175,7 +175,7 @@ export function createGestor(options: GestorOptions) {
   }
 
   /** Lo que hay que bajar, en orden. Detiene la que está en curso si ya no toca. */
-  function setQueue(next: EpisodioEnCola[]) {
+  function setQueue(next: EpisodioPorBajar[]) {
     if (isStopped) return;
     queue = next;
     const doing = current;

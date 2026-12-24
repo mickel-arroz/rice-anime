@@ -23,7 +23,7 @@ export function DescargasDock(props: DescargasDockProps) {
   const last = lastDownloaded(terminadas);
   const failedCount = terminadas.filter(isFallida).length;
   const count = cola?.reduce((sum, { episodios }) => sum + episodios.length, 0) ?? 0;
-  const [number] = next?.episodios ?? [];
+  const number = next?.episodios[0]?.number;
   return (
     <section
       className={`${styles.dock} ${info?.tone === "problem" ? styles.problem : ""}`}

@@ -386,9 +386,10 @@ async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<Anime
       slug: anime.slug,
       title: anime.title,
       startEpisodio: seguimiento.startEpisodio,
-      episodios: sql<string>`json_group_array(${episodio.number})`,
-      again: sql<string>`json_group_array(${episodio.number}) filter (where ${hadCompleted})`,
-      requested: sql<string>`json_group_array(${episodio.number}) filter (where ${solicitud.requestedAt} is not null)`,
+      episodios: sql<string>`json_group_array(json_object(
+        'number', ${episodio.number}, 'isAgain', ${hadCompleted},
+        'isRequested', ${solicitud.requestedAt} is not null
+      ))`,
     })
     .from(dispositivo)
     // Sin esto recorrería todo el Catálogo.
@@ -400,11 +401,16 @@ async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<Anime
     .groupBy(anime.slug)
     .orderBy(asc(anime.slug));
 
-  const numbers = (json: string) => (JSON.parse(json) as number[]).sort((a, b) => a - b);
-  return rows.map(({ episodios, again, requested, ...row }) => ({
+  // SQLite no tiene booleanos: son 0 o 1.
+  type Row = { number: number; isAgain: number; isRequested: number };
+  return rows.map(({ episodios, ...row }) => ({
     ...row,
-    episodios: numbers(episodios),
-    again: numbers(again),
-    requested: numbers(requested),
+    episodios: (JSON.parse(episodios) as Row[])
+      .sort((a, b) => a.number - b.number)
+      .map(({ number, isAgain, isRequested }) => ({
+        number,
+        isAgain: isAgain === 1,
+        isRequested: isRequested === 1,
+      })),
   }));
 }

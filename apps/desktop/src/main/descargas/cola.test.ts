@@ -25,14 +25,12 @@ const enCola = (slug: string, ...episodios: number[]): AnimeEnCola => ({
   slug,
   title: slug,
   startEpisodio: 1,
-  episodios,
-  again: [],
-  requested: [],
+  episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: false })),
 });
 /** Lo mismo, pedido a mano. */
 const pedido = (slug: string, ...episodios: number[]): AnimeEnCola => ({
-  ...enCola(slug, ...episodios),
-  requested: episodios,
+  ...enCola(slug),
+  episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: true })),
 });
 
 function setUp() {
@@ -87,10 +85,13 @@ test("si esta PC no descarga sola, pregunta igual por lo que se pidió a mano", 
 
 test("al desactivarla queda enseguida solo lo que se pidió a mano, aunque la API no responda", async () => {
   const { api, cola, states } = setUp();
-  api.cola = [{ ...enCola("karin", 1, 2, 3), again: [1, 3], requested: [3] }, enCola("bleach", 1)];
+  const again = { number: 1, isAgain: true, isRequested: false };
+  const never = { number: 2, isAgain: false, isRequested: false };
+  const requested = { number: 3, isAgain: true, isRequested: true };
+  api.cola = [{ ...enCola("karin"), episodios: [again, never, requested] }, enCola("bleach", 1)];
   cola.sessionChecked(downloading);
   await cola.synced();
-  const left = [{ ...enCola("karin", 3), again: [3], requested: [3] }];
+  const left = [{ ...enCola("karin"), episodios: [requested] }];
 
   api.respond = async () => new Response(null, { status: 500 });
   cola.sessionChecked(signedIn());

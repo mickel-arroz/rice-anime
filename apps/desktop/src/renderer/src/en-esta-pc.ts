@@ -31,7 +31,7 @@ export function enEstaPc(slug: string, { current, cola, terminadas }: Fuentes) {
   if (current?.slug === slug) add({ number: current.number, state: "downloading" });
   for (const anime of cola ?? []) {
     if (anime.slug !== slug) continue;
-    for (const number of anime.episodios) add({ number, state: "queued" });
+    for (const { number } of anime.episodios) add({ number, state: "queued" });
   }
   for (const one of terminadas) if (one.slug === slug) add(terminadaEnEstaPc(one));
   return found;
@@ -50,7 +50,9 @@ export function faltanEnEstaPc(
 ): number[] {
   if (start === undefined || !cola) return [];
   const out = new Set(
-    cola.filter((one) => one.slug === slug).flatMap(({ episodios }) => episodios),
+    cola
+      .filter((one) => one.slug === slug)
+      .flatMap(({ episodios }) => episodios.map(({ number }) => number)),
   );
   if (current?.slug === slug) out.add(current.number);
   for (const one of terminadas) if (one.slug === slug && one.exitosa) out.add(one.number);

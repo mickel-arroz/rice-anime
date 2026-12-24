@@ -73,7 +73,9 @@ describe("una Descarga", () => {
     expect(await files("Bleach")).toEqual(["02.mp4", "03.mp4"]);
     const first = states.find(({ current }) => current?.stage.name === "downloading");
     expect(first?.current).toMatchObject({ slug: "bleach", number: 2 });
-    expect(first?.cola?.map(({ slug, episodios }) => [slug, ...episodios])).toEqual([
+    expect(
+      first?.cola?.map(({ slug, episodios }) => [slug, ...episodios.map(({ number }) => number)]),
+    ).toEqual([
       ["bleach", 3],
       ["karin", 1],
     ]);
@@ -309,7 +311,7 @@ describe("la carpeta y el disco", () => {
     descargas.resume();
     expect(pages).toEqual([]);
     expect(notified).toEqual(["Espera: no-folder"]);
-    expect(descargas.getState().cola).toMatchObject([{ episodios: [2] }]);
+    expect(descargas.getState().cola).toMatchObject([{ episodios: [{ number: 2 }] }]);
 
     await rename(join(dir, "desconectada"), folder);
 
@@ -409,7 +411,10 @@ describe("la cola", () => {
 
   test("activar o desactivar la descarga no detiene lo que se pidió a mano", async () => {
     const { descargas, api, pages, states } = await startSlow();
-    api.cola = [{ ...enCola("karin", "Karin", 1, 2), requested: [1] }];
+    const { episodios, ...karin } = enCola("karin", "Karin", 1, 2);
+    api.cola = [
+      { ...karin, episodios: episodios.map((one) => ({ ...one, isRequested: one.number === 1 })) },
+    ];
     await descargas.reload();
     const { length } = states;
     for (const session of [signedIn(), downloading, signedIn()]) {

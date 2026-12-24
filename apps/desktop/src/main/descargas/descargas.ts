@@ -23,7 +23,7 @@ import { createCola, withoutEpisodios } from "./cola.ts";
 import type { Comprobar } from "./comprobacion.ts";
 import type { Descargar } from "./descargar.ts";
 import { createGestor, type Esperas, type NoticedCause } from "./gestor.ts";
-import type { EpisodioEnCola } from "./intento.ts";
+import type { EpisodioPorBajar } from "./intento.ts";
 import type { AnimeNames } from "./nombres.ts";
 import { createRegistro } from "./registro.ts";
 
@@ -94,7 +94,9 @@ export function createDescargas(options: DescargasOptions) {
       slug === current?.slug && number === current.number;
     const state = cola.getState();
     const left = withoutEpisodios(pending(), isCurrent);
-    const queued = new Map(left.map(({ slug, episodios }) => [slug, new Set(episodios)]));
+    const queued = new Map(
+      left.map(({ slug, episodios }) => [slug, new Set(episodios.map(({ number }) => number))]),
+    );
     /** No volvió a la cola. */
     const isStill = ({ slug, number }: EpisodioDescarga) =>
       !isCurrent(slug, number) && !queued.get(slug)?.has(number);
@@ -220,5 +222,5 @@ export function createDescargas(options: DescargasOptions) {
   };
 }
 
-const toEpisodios = ({ episodios, again, ...anime }: AnimeEnCola): EpisodioEnCola[] =>
-  episodios.map((number) => ({ ...anime, number, isAgain: again.includes(number) }));
+const toEpisodios = ({ episodios, ...anime }: AnimeEnCola): EpisodioPorBajar[] =>
+  episodios.map(({ number, isAgain }) => ({ ...anime, number, isAgain }));

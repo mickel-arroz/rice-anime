@@ -1,4 +1,9 @@
-import { type AnimeEnCola, cola as colaSchema, descargasPath } from "@rice-anime/shared";
+import {
+  type AnimeEnCola,
+  cola as colaSchema,
+  descargasPath,
+  type EpisodioEnCola,
+} from "@rice-anime/shared";
 import { type DescargasState, noDescargas } from "../../shared/descargas.ts";
 import { readJson } from "../api-client.ts";
 import { createJsonFile } from "../json-file.ts";
@@ -99,27 +104,24 @@ export function createCola({ file, request, onChange }: ColaOptions) {
 const isSame = (a: AnimeEnCola[] | null, b: AnimeEnCola[] | null) =>
   JSON.stringify(a) === JSON.stringify(b);
 
-/** Solo lo que se pidió a mano. */
-const onlyRequested = (cola: AnimeEnCola[]) =>
-  cola
-    .filter(({ requested }) => requested.length > 0)
-    .map(({ again, requested, ...anime }) => ({
-      ...anime,
-      episodios: requested,
-      again: again.filter((number) => requested.includes(number)),
-      requested,
-    }));
-
-/** La cola sin esos Episodios, y sin los Animes que se quedan sin ninguno. */
-export const withoutEpisodios = (
+/** La cola con solo los Episodios que cumplen `isIn`, y sin los Animes que se quedan sin ninguno. */
+const filterEpisodios = (
   cola: AnimeEnCola[],
-  isOut: (slug: string, number: number) => boolean,
+  isIn: (slug: string, episodio: EpisodioEnCola) => boolean,
 ) =>
   cola
     .map((anime) => ({
       ...anime,
-      episodios: anime.episodios.filter((number) => !isOut(anime.slug, number)),
-      again: anime.again.filter((number) => !isOut(anime.slug, number)),
-      requested: anime.requested.filter((number) => !isOut(anime.slug, number)),
+      episodios: anime.episodios.filter((episodio) => isIn(anime.slug, episodio)),
     }))
     .filter(({ episodios }) => episodios.length > 0);
+
+/** Solo lo que se pidió a mano. */
+const onlyRequested = (cola: AnimeEnCola[]) =>
+  filterEpisodios(cola, (_slug, { isRequested }) => isRequested);
+
+/** La cola sin esos Episodios. */
+export const withoutEpisodios = (
+  cola: AnimeEnCola[],
+  isOut: (slug: string, number: number) => boolean,
+) => filterEpisodios(cola, (slug, { number }) => !isOut(slug, number));

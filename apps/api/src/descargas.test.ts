@@ -18,6 +18,13 @@ afterEach(() => void vi.useRealTimers());
 /** Pasa un rato: lo que venga después es posterior. */
 const wait = (ms = hour) => vi.setSystemTime(Date.now() + ms);
 
+/** Un Episodio de la cola. */
+const enCola = (number: number, { again = false, requested = false } = {}) => ({
+  number,
+  isAgain: again,
+  isRequested: requested,
+});
+
 type TestApi = Awaited<ReturnType<typeof createTestApi>>;
 
 const report = (slug: string, number: number, result: DescargaResult): DescargaReport => ({
@@ -64,7 +71,9 @@ async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
     cola,
     /** Lo mismo, en corto: "karin 1, 2". */
     colaText: async () =>
-      (await cola()).map(({ slug, episodios }) => `${slug} ${episodios.join(", ")}`),
+      (await cola()).map(
+        ({ slug, episodios }) => `${slug} ${episodios.map(({ number }) => number).join(", ")}`,
+      ),
     /** Una Descarga que ya terminó. */
     finish: (
       slug: string,
@@ -123,9 +132,7 @@ test("al seguir un Anime le tocan sus Episodios desde el de inicio, del más ant
       slug: "karin",
       title: "Título de karin",
       startEpisodio: 3,
-      episodios: [3, 9, 10],
-      again: [],
-      requested: [],
+      episodios: [enCola(3), enCola(9), enCola(10)],
     },
   ]);
 });
@@ -295,9 +302,7 @@ test("Reintentar también sirve con un Anime que ya no sigue, solo para ese Epis
       slug: "karin",
       title: "Título de karin",
       startEpisodio: null,
-      episodios: [1],
-      again: [],
-      requested: [1],
+      episodios: [enCola(1, { requested: true })],
     },
   ]);
 });
@@ -318,7 +323,7 @@ test("Reintentar es solo de ese Dispositivo, y sirve aunque deje de descargar so
   await desktop.publish("karin", 2);
   expect(await desktop.colaText()).toEqual(["karin 1, 2"]);
   await desktop.setDownloads(false);
-  expect(await desktop.cola()).toMatchObject([{ episodios: [1], requested: [1] }]);
+  expect(await desktop.cola()).toMatchObject([{ episodios: [enCola(1, { requested: true })] }]);
 });
 
 test("solo se reintenta lo que falló o se canceló", async () => {
@@ -347,15 +352,19 @@ test("Volver a descargar una exitosa la pone en la cola, y ahí se sabe que ya h
   wait();
   await pc.redownload("karin", 1);
 
-  expect(await pc.cola()).toMatchObject([{ slug: "karin", episodios: [1, 3], again: [1] }]);
+  expect(await pc.cola()).toMatchObject([
+    { slug: "karin", episodios: [enCola(1, { again: true, requested: true }), enCola(3)] },
+  ]);
 
   wait();
   await pc.finish("karin", 1, "completed");
-  expect(await pc.cola()).toMatchObject([{ episodios: [3], again: [] }]);
+  expect(await pc.cola()).toMatchObject([{ episodios: [enCola(3)] }]);
   // Y otra vez, las que haga falta.
   wait();
   await pc.redownload("karin", 1);
-  expect(await pc.cola()).toMatchObject([{ episodios: [1, 3], again: [1] }]);
+  expect(await pc.cola()).toMatchObject([
+    { episodios: [enCola(1, { again: true, requested: true }), enCola(3)] },
+  ]);
 });
 
 test("si la que se volvió a pedir falla, reintentarla sigue siendo volver a descargar", async () => {
@@ -371,13 +380,17 @@ test("si la que se volvió a pedir falla, reintentarla sigue siendo volver a des
 
   wait();
   await pc.retry("karin", 1);
-  expect(await pc.cola()).toMatchObject([{ episodios: [1], again: [1] }]);
+  expect(await pc.cola()).toMatchObject([
+    { episodios: [enCola(1, { again: true, requested: true })] },
+  ]);
 
   wait();
   await pc.finish("karin", 1, "failed", { reason: "network" });
   wait();
   await pc.revise();
-  expect(await pc.cola()).toMatchObject([{ episodios: [1], again: [1] }]);
+  expect(await pc.cola()).toMatchObject([
+    { episodios: [enCola(1, { again: true, requested: true })] },
+  ]);
 });
 
 test("una pedida a mano que falla por un archivo ajeno no vuelve sola tras una Revisión", async () => {
@@ -399,7 +412,9 @@ test("una pedida a mano que falla por un archivo ajeno no vuelve sola tras una R
 
   // Ya movió el archivo.
   await pc.retry("karin", 1);
-  expect(await pc.cola()).toMatchObject([{ episodios: [1], again: [1] }]);
+  expect(await pc.cola()).toMatchObject([
+    { episodios: [enCola(1, { again: true, requested: true })] },
+  ]);
 });
 
 test("sin Seguimiento, una pedida a mano que falla se queda así hasta que se reintente", async () => {
@@ -440,7 +455,9 @@ test("la que se volvió a pedir y no terminó se puede volver a descargar otra v
   wait();
   await pc.redownload("karin", 1);
 
-  expect(await pc.cola()).toMatchObject([{ episodios: [1], again: [1] }]);
+  expect(await pc.cola()).toMatchObject([
+    { episodios: [enCola(1, { again: true, requested: true })] },
+  ]);
 });
 
 test("dejar de seguir retira lo que se había pedido de ese Anime, en todos sus Dispositivos", async () => {
@@ -482,7 +499,9 @@ test("Volver a descargar funciona aunque ya no lo siga, y solo en ese Dispositiv
   wait();
   await desktop.redownload("karin", 1);
 
-  expect(await desktop.cola()).toMatchObject([{ startEpisodio: null, episodios: [1], again: [1] }]);
+  expect(await desktop.cola()).toMatchObject([
+    { startEpisodio: null, episodios: [enCola(1, { again: true, requested: true })] },
+  ]);
   expect(await laptop.cola()).toEqual([]);
 });
 
@@ -650,7 +669,7 @@ test("dos Usuarios en la misma computadora tampoco se mezclan", async () => {
   await ana("PUT", "/animes/karin", { title: "K", imageUrl: null, description: null, episodios });
   for (const send of [ana, beto]) await send("PUT", "/seguimientos/karin", { startEpisodio: 1 });
 
-  expect(await ana("GET", "/descargas")).toMatchObject([{ slug: "karin", episodios: [1] }]);
+  expect(await ana("GET", "/descargas")).toMatchObject([{ slug: "karin", episodios: [enCola(1)] }]);
   expect(await beto("GET", "/descargas")).toEqual([]);
 });
 
@@ -668,7 +687,10 @@ test("Descargar también aquí pone solo ese Episodio en la cola, aunque el Disp
   await laptop.downloadHere("karin", 2.5);
 
   expect(await laptop.cola()).toMatchObject([
-    { startEpisodio: 1, episodios: [2, 2.5], again: [], requested: [2, 2.5] },
+    {
+      startEpisodio: 1,
+      episodios: [enCola(2, { requested: true }), enCola(2.5, { requested: true })],
+    },
   ]);
   expect(await desktop.colaText()).toEqual(["karin 1"]);
 
@@ -685,7 +707,12 @@ test("Descargar también aquí no hace falta que siga el Anime, y sirve con uno 
   wait();
   for (const number of [1, 2]) await pc.downloadHere("karin", number);
 
-  expect(await pc.cola()).toMatchObject([{ startEpisodio: null, episodios: [1, 2] }]);
+  expect(await pc.cola()).toMatchObject([
+    {
+      startEpisodio: null,
+      episodios: [enCola(1, { requested: true }), enCola(2, { requested: true })],
+    },
+  ]);
 });
 
 test("no se puede pedir aquí lo que ya bajó aquí, ni lo que no está en el Catálogo", async () => {
@@ -720,7 +747,15 @@ test("Descargar los que faltan aquí pide, en orden, los no especiales desde el 
   await pc.downloadMissing("karin");
 
   expect(await pc.cola()).toMatchObject([
-    { startEpisodio: 2, episodios: [2, 4, 5, 10], requested: [2, 4, 5, 10], again: [] },
+    {
+      startEpisodio: 2,
+      episodios: [
+        enCola(2, { requested: true }),
+        enCola(4, { requested: true }),
+        enCola(5, { requested: true }),
+        enCola(10, { requested: true }),
+      ],
+    },
   ]);
 });
 
@@ -738,7 +773,16 @@ test("los que faltan no incluyen los que ya están en la cola, sea sola o a mano
   wait();
   await pc.downloadMissing("karin");
 
-  expect(await pc.cola()).toMatchObject([{ episodios: [1, 2, 3, 4], requested: [1, 2, 3] }]);
+  expect(await pc.cola()).toMatchObject([
+    {
+      episodios: [
+        enCola(1, { requested: true }),
+        enCola(2, { requested: true }),
+        enCola(3, { requested: true }),
+        enCola(4),
+      ],
+    },
+  ]);
   const asked = await api.db.select().from(solicitud);
   expect(asked).toEqual(expect.arrayContaining(before));
   wait();
@@ -839,12 +883,14 @@ test("un Anime muy largo llega entero", async () => {
   }
   await pc.follow("one-piece", 1);
 
-  expect((await pc.cola())[0]?.episodios).toEqual(numbers);
+  expect((await pc.cola())[0]?.episodios).toEqual(numbers.map((number) => enCola(number)));
 
   // Y se pide entero de una vez.
   const laptop = await open(api, pc.email);
   await laptop.downloadMissing("one-piece");
-  expect((await laptop.cola())[0]?.requested).toEqual(numbers);
+  expect((await laptop.cola())[0]?.episodios).toEqual(
+    numbers.map((number) => enCola(number, { requested: true })),
+  );
 });
 
 test("sin sesión responde 401, y sin el id del Dispositivo, 400", async () => {

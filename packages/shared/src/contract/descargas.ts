@@ -9,6 +9,16 @@ import { dispositivoId } from "./dispositivo.ts";
  */
 export const descargasPath = "/descargas";
 
+/** Un Episodio que un Dispositivo tiene que descargar. */
+export const episodioEnCola = z.object({
+  number: episodioNumber,
+  /** Ya había bajado bien: se pidió volver a descargarlo. */
+  isAgain: z.boolean(),
+  /** Se pidió a mano: toca aunque el Dispositivo no sea descargador. */
+  isRequested: z.boolean(),
+});
+export type EpisodioEnCola = z.infer<typeof episodioEnCola>;
+
 /** Los Episodios de un Anime que un Dispositivo tiene que descargar. */
 export const animeEnCola = z.object({
   slug: animeSlug,
@@ -16,11 +26,7 @@ export const animeEnCola = z.object({
   /** `null` si ya no lo sigue, y solo toca lo que se pidió a mano. */
   startEpisodio: z.number().nullable(),
   /** De menor a mayor, y nunca vacía. */
-  episodios: z.array(episodioNumber).min(1),
-  /** De ellos, los que ya habían bajado bien: se pidió volver a descargarlos. */
-  again: z.array(episodioNumber),
-  /** De ellos, los que se pidieron a mano: tocan aunque el Dispositivo no sea descargador. */
-  requested: z.array(episodioNumber),
+  episodios: z.array(episodioEnCola).min(1),
 });
 export type AnimeEnCola = z.infer<typeof animeEnCola>;
 
