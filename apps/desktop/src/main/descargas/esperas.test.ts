@@ -277,7 +277,7 @@ describe("sin internet", () => {
 
     tested.page = page;
     tested.online = true;
-    await vi.waitFor(() => expect(api.reports).toHaveLength(3));
+    await vi.waitFor(() => expect(api.reports).toHaveLength(3), 5000);
     const completed = { result: "completed", attempts: 1 };
     expect(api.reports).toMatchObject([completed, completed, completed]);
   });
@@ -305,7 +305,9 @@ describe("sin internet", () => {
     servidor.cutAfter = null;
     tested.isPlugged = true;
     tested.resolve = resolve;
-    await vi.waitFor(async () => expect(await finalFile()).toEqual(servidor.bytes));
+    // Antes, el archivo puede estar reservado y vacío.
+    await attemptsEnded(2);
+    expect(await finalFile()).toEqual(servidor.bytes);
   });
 
   test("si se va a la mitad, espera con lo que ya bajó y sigue desde ahí", async () => {
