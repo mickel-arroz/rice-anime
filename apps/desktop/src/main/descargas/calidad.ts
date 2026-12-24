@@ -3,7 +3,12 @@ import type { EnlaceDirecto } from "./enlaces.ts";
 import { type Medidas, probeVideo } from "./ffmpeg.ts";
 import { createHlsClient, type HlsOptions, serveList } from "./hls.ts";
 import { type Answer, openRelevo } from "./relevo.ts";
-import { fetchError, isTransientStatus, statusError, TransientEnlaceError } from "./transporte.ts";
+import {
+  fetchError,
+  isTransientStatus,
+  statusError,
+  TransientEnlaceError,
+} from "./servidor-http.ts";
 
 /** Lo que se espera a saber las medidas de un video. */
 const defaultTimeoutMs = 20_000;

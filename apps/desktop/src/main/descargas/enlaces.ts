@@ -3,7 +3,7 @@ import type { Servidor } from "../jkanime/reader.ts";
 import type { Measure } from "./calidad.ts";
 import type { Medidas } from "./ffmpeg.ts";
 import { pixels } from "./lista-hls.ts";
-import { TransientEnlaceError } from "./transporte.ts";
+import { TransientEnlaceError } from "./servidor-http.ts";
 
 /**
  * El orden global de los Servidores de video, por el nombre que les da jkanime. Los que no están van

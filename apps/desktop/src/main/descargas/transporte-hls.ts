@@ -2,7 +2,8 @@ import { DiskError, type PartialFile } from "../file-guard.ts";
 import { FfmpegError, joinHls } from "./ffmpeg.ts";
 import { createHlsClient, type HlsOptions, serveList } from "./hls.ts";
 import { openRelevo } from "./relevo.ts";
-import { type Transport, UnusableEnlaceError } from "./transporte.ts";
+import { UnusableEnlaceError } from "./servidor-http.ts";
+import type { Transport } from "./transporte.ts";
 
 /** Lo que puede durar de menos el archivo respecto a lo que anuncia su lista, que redondea. */
 const durationTolerance = { ratio: 0.01, seconds: 2 };

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { AnimeEnCola } from "@rice-anime/shared";
 import { describe, expect, test, vi } from "vitest";
 import { signedIn } from "../testing.ts";
+import { TransientEnlaceError } from "./servidor-http.ts";
 import {
   dir,
   downloading,
@@ -17,7 +18,6 @@ import {
   setUp,
   video,
 } from "./testing-descargas.ts";
-import { TransientEnlaceError } from "./transporte.ts";
 
 prepareDescargas();
 

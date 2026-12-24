@@ -1,5 +1,5 @@
 import type { EnlaceDirecto } from "./enlaces.ts";
-import { TransientEnlaceError } from "./transporte.ts";
+import { TransientEnlaceError } from "./servidor-http.ts";
 
 /** Una respuesta que recibió la página del reproductor. */
 export interface PlayerResponse {

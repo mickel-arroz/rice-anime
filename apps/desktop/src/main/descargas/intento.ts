@@ -20,13 +20,8 @@ import {
 } from "./enlaces.ts";
 import { episodioFileName, episodioOfFile } from "./nombres.ts";
 import { isServidorOf, type Parcial, type Parciales } from "./parciales.ts";
-import {
-  type LeftVideo,
-  TransientEnlaceError,
-  type Transport,
-  UnusableEnlaceError,
-  type VideoIdentity,
-} from "./transporte.ts";
+import { TransientEnlaceError, UnusableEnlaceError } from "./servidor-http.ts";
+import type { LeftVideo, Transport, VideoIdentity } from "./transporte.ts";
 
 /** Un Episodio que toca bajar. */
 export interface EpisodioEnCola extends EpisodioDescarga {

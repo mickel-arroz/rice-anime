@@ -12,7 +12,7 @@ import {
   newMemoria,
   type VideoGuardado,
 } from "./intento.ts";
-import { TransientEnlaceError } from "./transporte.ts";
+import { TransientEnlaceError } from "./servidor-http.ts";
 
 export type DescargaOutcome =
   | ({ status: "completed" } & VideoGuardado)

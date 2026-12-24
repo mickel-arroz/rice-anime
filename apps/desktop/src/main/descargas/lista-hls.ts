@@ -1,5 +1,5 @@
 import type { Resolution } from "../../shared/descargas.ts";
-import { UnusableEnlaceError } from "./transporte.ts";
+import { UnusableEnlaceError } from "./servidor-http.ts";
 
 /** Una calidad de una lista maestra. */
 export interface Variant {

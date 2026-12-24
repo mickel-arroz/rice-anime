@@ -8,9 +8,10 @@ import type { DescargaStage } from "../../shared/descargas.ts";
 import { createMeasure } from "./calidad.ts";
 import { createDescargar } from "./descargar.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
+import { TransientEnlaceError } from "./servidor-http.ts";
 import { bmp, herramientas, inspect, sampleHls, sampleMp4, withPrograms } from "./testing.ts";
 import { dir, folder, openDisk, openServer, prepareDescargas } from "./testing-descargas.ts";
-import { createFileTransport, TransientEnlaceError } from "./transporte.ts";
+import { createFileTransport } from "./transporte.ts";
 import { createHlsTransport } from "./transporte-hls.ts";
 
 const { ffmpeg = "", ffprobe = "" } = herramientas ?? {};

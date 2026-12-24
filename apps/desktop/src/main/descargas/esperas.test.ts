@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
+import { TransientEnlaceError } from "./servidor-http.ts";
 import {
   downloading,
   enCola,
@@ -18,7 +19,6 @@ import {
   stagesOf,
   video,
 } from "./testing-descargas.ts";
-import { TransientEnlaceError } from "./transporte.ts";
 
 prepareDescargas();
 

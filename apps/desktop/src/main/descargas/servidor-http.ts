@@ -1,0 +1,99 @@
+/** El enlace no es el video del Episodio, o el Servidor no lo entrega: hay que buscar otro. */
+export class UnusableEnlaceError extends Error {
+  override name = "UnusableEnlaceError";
+}
+
+/**
+ * El Servidor de video falló, pero puede ser solo por ahora: la red, un corte a la mitad, un Servidor
+ * ocupado o uno que tardó demasiado. No dice nada del enlace.
+ */
+export class TransientEnlaceError extends Error {
+  override name = "TransientEnlaceError";
+  /** Su sitio no existe. Con internet, esperar no lo arregla. */
+  readonly isHostMissing: boolean;
+
+  constructor(message: string, options: { cause?: unknown; isHostMissing?: boolean } = {}) {
+    super(message, options);
+    this.isHostMissing = options.isHostMissing ?? false;
+  }
+}
+
+/** Lo que significa una respuesta que no trae lo que se pidió. */
+export const statusError = (status: number) =>
+  isTransientStatus(status)
+    ? new TransientEnlaceError(`Respondió ${status}`)
+    : new UnusableEnlaceError(`Respondió ${status}`);
+
+export const isTransientStatus = (status: number) =>
+  status >= 500 || status === 408 || status === 429;
+
+/** Un fallo de `fetch`, que no llegó a dar una respuesta. */
+export const fetchError = (error: unknown) => {
+  const { cause } = error as { cause?: { code?: unknown } };
+  return new TransientEnlaceError("El Servidor de video no responde", {
+    cause: error,
+    isHostMissing: cause?.code === "ENOTFOUND",
+  });
+};
+
+/** Corta lo que se pide a un Servidor si pasa ese tiempo sin que llegue nada. */
+function createStallLimit(signal: AbortSignal, stallMs: number) {
+  const stalled = new AbortController();
+  const timer = setTimeout(() => stalled.abort(new Error("Dejó de llegar el video")), stallMs);
+  return {
+    signal: AbortSignal.any([signal, stalled.signal]),
+    /** Llegó algo. */
+    refresh: () => void timer.refresh(),
+    stop: () => clearTimeout(timer),
+  };
+}
+
+/** Una respuesta que va llegando. */
+export interface Connection {
+  response: Response;
+  /** El siguiente trozo, o `null` si ya llegó todo. */
+  read(): Promise<Uint8Array | null>;
+  /** Si no se leyó entero, corta la descarga. */
+  close(): void;
+}
+
+interface ConnectionOptions {
+  headers: Record<string, string>;
+  signal: AbortSignal;
+  stallMs: number;
+}
+
+/** Pide algo a un Servidor de video. Falla si no responde. */
+export async function openConnection(
+  fetch: typeof globalThis.fetch,
+  url: string,
+  { headers, signal, stallMs }: ConnectionOptions,
+): Promise<Connection> {
+  const limit = createStallLimit(signal, stallMs);
+  const response = await fetch(url, {
+    // Comprimido, su tamaño no sería el que anuncia el Servidor.
+    headers: { ...headers, "accept-encoding": "identity" },
+    signal: limit.signal,
+  }).catch((error) => {
+    limit.stop();
+    signal.throwIfAborted();
+    throw fetchError(error);
+  });
+  const reader = response.body?.getReader();
+  return {
+    response,
+    async read() {
+      limit.refresh();
+      try {
+        return (await reader?.read())?.value ?? null;
+      } catch (error) {
+        signal.throwIfAborted();
+        throw new TransientEnlaceError("Se cortó la conexión", { cause: error });
+      }
+    },
+    close() {
+      limit.stop();
+      reader?.cancel().catch(() => {});
+    },
+  };
+}

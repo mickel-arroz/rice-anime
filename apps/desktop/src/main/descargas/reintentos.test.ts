@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { DiskError } from "../file-guard.ts";
 import type { Servidor } from "../jkanime/reader.ts";
+import { TransientEnlaceError } from "./servidor-http.ts";
 import {
   downloading,
   enCola,
@@ -23,7 +24,6 @@ import {
   stagesOf,
   video,
 } from "./testing-descargas.ts";
-import { TransientEnlaceError } from "./transporte.ts";
 
 prepareDescargas();
 

@@ -3,7 +3,7 @@ import { readServidores } from "../jkanime/reader.ts";
 import { fixture } from "../jkanime/testing.ts";
 import { type EnlaceDirecto, searchEnlaces, VerificationNeededError } from "./enlaces.ts";
 import type { Medidas } from "./ffmpeg.ts";
-import { TransientEnlaceError } from "./transporte.ts";
+import { TransientEnlaceError } from "./servidor-http.ts";
 
 const enlaceOf = (name: string, kind: EnlaceDirecto["kind"] = "file"): EnlaceDirecto => ({
   url: `https://${name}.example/v`,

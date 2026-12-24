@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Servidor } from "../jkanime/reader.ts";
 import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
 import { createResolvedor, type Players, type Watched } from "./resolvedor.ts";
-import { TransientEnlaceError } from "./transporte.ts";
+import { TransientEnlaceError } from "./servidor-http.ts";
 
 const enlace = (url: string): EnlaceDirecto => ({ url, kind: "file", headers: {} });
 const external = (name: string): Servidor => ({

@@ -4,12 +4,11 @@ import type { EnlaceDirecto } from "./enlaces.ts";
 import { type MediaList, type Part, readMaster, readMedia } from "./lista-hls.ts";
 import type { Relevo } from "./relevo.ts";
 import {
-  createStallLimit,
-  fetchError,
+  openConnection,
   statusError,
   TransientEnlaceError,
   UnusableEnlaceError,
-} from "./transporte.ts";
+} from "./servidor-http.ts";
 
 export interface HlsOptions {
   fetch: typeof fetch;
@@ -44,43 +43,37 @@ export function createHlsClient(
 
   async function requestOnce({ url, range }: Pick<Part, "url" | "range">, maxBytes: number) {
     if (range && range.length > maxBytes) throw new UnusableEnlaceError("Un trozo es enorme");
-    const limit = createStallLimit(signal, stallMs);
+    const connection = await openConnection(fetch, url, {
+      headers: {
+        // Las cookies son de ese sitio, y los segmentos pueden estar en otro.
+        ...(new URL(url).origin === origin ? enlace.headers : withoutCookie),
+        ...(range && { range: `bytes=${range.start}-${range.start + range.length - 1}` }),
+      },
+      signal,
+      stallMs,
+    });
     try {
-      const response = await fetch(url, {
-        headers: {
-          // Las cookies son de ese sitio, y los segmentos pueden estar en otro.
-          ...(new URL(url).origin === origin ? enlace.headers : withoutCookie),
-          "accept-encoding": "identity",
-          ...(range && { range: `bytes=${range.start}-${range.start + range.length - 1}` }),
-        },
-        signal: limit.signal,
-      }).catch((error) => {
-        throw fetchError(error);
-      });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw statusError(response.status);
-      }
+      const { response } = connection;
+      if (!response.ok) throw statusError(response.status);
       // Un Servidor puede no hacer caso al rango y enviarlo todo.
       let skipped = range !== null && response.status === 200 ? range.start : 0;
       let missing = range?.length ?? Number.POSITIVE_INFINITY;
       let received = 0;
       const chunks: Uint8Array[] = [];
-      // Al salir antes de tiempo, deja de llegar.
-      for await (const chunk of response.body ?? []) {
-        limit.refresh();
+      while (missing > 0) {
+        const chunk = await connection.read();
+        if (!chunk) break;
         const wanted = chunk.subarray(skipped, skipped + missing);
         skipped = Math.max(0, skipped - chunk.length);
         missing -= wanted.length;
         received += wanted.length;
         if (received > maxBytes) throw new UnusableEnlaceError("Un trozo es enorme");
         chunks.push(wanted);
-        if (missing === 0) break;
       }
       if (range && missing > 0) throw new TransientEnlaceError("Llegó un trozo incompleto");
       return { bytes: Buffer.concat(chunks), url: response.url || url };
     } finally {
-      limit.stop();
+      connection.close();
     }
   }
 
@@ -91,11 +84,7 @@ export function createHlsClient(
         return await requestOnce(part, maxBytes);
       } catch (error) {
         signal.throwIfAborted();
-        if (error instanceof UnusableEnlaceError) throw error;
-        if (attempt === maxRetries) {
-          if (error instanceof TransientEnlaceError) throw error;
-          throw new TransientEnlaceError("Se cortó la conexión", { cause: error });
-        }
+        if (error instanceof UnusableEnlaceError || attempt === maxRetries) throw error;
         await sleep(retryMs * 2 ** attempt, undefined, { signal });
       }
     }

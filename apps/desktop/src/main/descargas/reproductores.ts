@@ -6,7 +6,7 @@ import { createForeignWindow, onLoadFailed, runIsolated, watchPages } from "../j
 import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
 import { enlaceKind, type FrameContent, headersOf, loadError, personCheck } from "./reproductor.ts";
 import type { Players, Watched } from "./resolvedor.ts";
-import { isTransientStatus, statusError, TransientEnlaceError } from "./transporte.ts";
+import { isTransientStatus, statusError, TransientEnlaceError } from "./servidor-http.ts";
 
 /** Lo que se espera a uno en el que no se puede pulsar: pocos empiezan solos, y lo hacen pronto. */
 const doubtfulTimeoutMs = 10_000;

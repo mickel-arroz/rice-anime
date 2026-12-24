@@ -1,7 +1,7 @@
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { Servidor } from "../jkanime/reader.ts";
 import { type EnlaceDirecto, type ResolveEnlaces, VerificationNeededError } from "./enlaces.ts";
-import { TransientEnlaceError } from "./transporte.ts";
+import { TransientEnlaceError } from "./servidor-http.ts";
 import type { AskYtDlp } from "./yt-dlp.ts";
 
 /** Ventanas ocultas abiertas a la vez: cada una es un reproductor con sus anuncios. */
