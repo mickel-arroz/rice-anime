@@ -12,6 +12,8 @@ const parcialSchema = z.object({
   etag: z.string().nullable(),
   lastModified: z.string().nullable(),
   extension: z.string(),
+  /** Ya se agotó con él una ronda de intentos: a la siguiente se compara con los demás. */
+  isExhausted: z.boolean(),
 });
 /** De qué video es un archivo parcial: solo se sigue con ese mismo. */
 export type Parcial = z.infer<typeof parcialSchema>;
@@ -39,18 +41,25 @@ export function createParciales(file: string) {
     }
   };
 
+  const find = (episodio: EpisodioRef): Parcial | null => saved.get()[keyOf(episodio)] ?? null;
+  const set = (episodio: EpisodioRef, parcial: Parcial) =>
+    save({ ...saved.get(), [keyOf(episodio)]: parcial });
+
   return {
-    find: (episodio: EpisodioRef): Parcial | null => saved.get()[keyOf(episodio)] ?? null,
+    find,
+    set,
+
+    /** Se agotaron los intentos de una ronda. */
+    exhaust(episodio: EpisodioRef) {
+      const parcial = find(episodio);
+      if (parcial) set(episodio, { ...parcial, isExhausted: true });
+    },
 
     /** Si ya estaba a medias al abrir la app. */
     isFromBefore: (episodio: EpisodioRef) => !fresh.has(keyOf(episodio)),
 
     /** Se está escribiendo: si se corta, ya no será de otra vez que se abrió la app. */
     touch: (episodio: EpisodioRef) => void fresh.add(keyOf(episodio)),
-
-    set(episodio: EpisodioRef, parcial: Parcial) {
-      save({ ...saved.get(), [keyOf(episodio)]: parcial });
-    },
 
     forget(episodio: EpisodioRef) {
       const { [keyOf(episodio)]: known, ...rest } = saved.get();

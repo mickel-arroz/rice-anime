@@ -120,7 +120,9 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
       } catch (error) {
         if (options.signal.aborted) return { status: "cancelled" };
         console.error(`No se descargó ${episodio.slug}/${episodio.number}:`, error);
-        return explain(error, intento);
+        const outcome = await explain(error, intento);
+        if (outcome.status === "failed" && options.isLast) dependencies.parciales.exhaust(episodio);
+        return outcome;
       }
     };
   };

@@ -356,20 +356,28 @@ describe("los reintentos y la reanudación", () => {
     const servidores = [first, second].map((playerUrl) => ({ name: "VOE", playerUrl }));
     const other = await serveResumable();
     const own = await serveResumable();
-    own.cutAfter = 2 * MB;
-    /** El primero no da enlace hasta que el segundo se corta. */
+    own.stalls = true;
+    /** El primero no da enlace hasta que se pide el segundo. */
     const start = () => {
-      const opened = setUp({ api: karin(), servidores, retryMs: [] });
+      const opened = setUp({ api: karin(), servidores });
       opened.tested.resolve = async ({ playerUrl }) => {
         if (playerUrl === second) return enlace(own.url);
         return own.ranges.length > 0 ? enlace(other.url) : null;
       };
       return opened;
     };
-    const before = start();
-    await before.sync();
-    before.descargas.dispose();
-    own.cutAfter = null;
+    /** La app se cierra con el segundo a medias. */
+    const leaveHalfway = async () => {
+      own.cutAfter = 2 * MB;
+      const { descargas } = start();
+      descargas.sessionChecked(downloading);
+      await vi.waitFor(() =>
+        expect(descargas.getState().current?.stage).toMatchObject({ receivedBytes: 2 * MB }),
+      );
+      descargas.dispose();
+      own.cutAfter = null;
+    };
+    await leaveHalfway();
     await start().sync();
     expect(own.ranges).toEqual([undefined, `bytes=${MB}-`]);
     expect(other.ranges).toEqual([]);
@@ -378,10 +386,7 @@ describe("los reintentos y la reanudación", () => {
     // Otra vez a medias, y ahora jkanime solo da el otro.
     await rm(join(folder, "Karin", "01.mp4"));
     own.ranges.length = 0;
-    own.cutAfter = 2 * MB;
-    const again = start();
-    await again.sync();
-    again.descargas.dispose();
+    await leaveHalfway();
     const last = start();
     const { value } = (await last.tested.page()) as { value: Servidor[] };
     last.tested.page = async () => ({ status: "read", value: value.slice(0, 1) });

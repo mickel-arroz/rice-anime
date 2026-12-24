@@ -164,7 +164,12 @@ export function createIntento(
     const file = await root.openPartial(folder, partialName);
     if (identity) {
       const { name, playerUrl } = servidor;
-      parciales.set(episodio, { servidor: name, playerUrl, ...identity });
+      parciales.set(episodio, {
+        servidor: name,
+        playerUrl,
+        ...identity,
+        isExhausted: false,
+      });
     }
     parciales.touch(episodio);
     return file;
@@ -223,7 +228,8 @@ export function createIntento(
     const servidores = await readPage();
     progreso.servidores = servidores.length;
     const { best } = memoria;
-    const leftFrom = left && servidores.find((servidor) => isServidorOf(servidor, left));
+    const leftFrom =
+      left && !left.isExhausted && servidores.find((servidor) => isServidorOf(servidor, left));
     const isBest = ({ name, playerUrl }: Servidor) =>
       name === best?.servidor.name && playerUrl === best.servidor.playerUrl;
     const resumeWith = leftFrom ?? servidores.find(isBest);
@@ -252,7 +258,7 @@ export function createIntento(
       signal.throwIfAborted();
       const { servidor } = found;
       const resolution = found.resolution ?? (isBest(servidor) ? (best?.resolution ?? null) : null);
-      const own = servidor === leftFrom ? left : null;
+      const own = left && isServidorOf(servidor, left) ? left : null;
       progreso.videoServer = servidor.name;
       try {
         const saved = await save(root, found, own);
@@ -261,7 +267,8 @@ export function createIntento(
         if (error instanceof TransientEnlaceError) {
           memoria.best = { servidor, resolution };
           const kept = await findLeft(root);
-          await search.failed(error, kept !== null && isServidorOf(servidor, kept));
+          const hasLeft = kept !== null && !kept.isExhausted && isServidorOf(servidor, kept);
+          await search.failed(error, hasLeft);
         } else if (error instanceof UnusableEnlaceError) memoria.best = null;
         else throw error;
         // Sin el enlace, que puede llevar tokens.

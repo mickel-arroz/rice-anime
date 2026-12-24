@@ -3,7 +3,7 @@ import type { EnlaceDirecto } from "./enlaces.ts";
 import type { Parcial } from "./parciales.ts";
 
 /** Lo que distingue a un video de otro, si el Servidor deja seguirlo cuando se corta. */
-export type VideoIdentity = Omit<Parcial, "servidor" | "playerUrl">;
+export type VideoIdentity = Omit<Parcial, "servidor" | "playerUrl" | "isExhausted">;
 
 /** Un video a medias en el disco. */
 export interface LeftVideo extends VideoIdentity, LeftPartial {}

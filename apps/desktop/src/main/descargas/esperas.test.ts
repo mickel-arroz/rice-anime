@@ -129,6 +129,56 @@ describe("la mejor calidad, aunque falle", () => {
     expect(await finalFile()).toEqual(servidor.bytes);
     expect(servidor.ranges.slice(4)).toEqual(Array(2).fill(`bytes=${MB}-`));
   });
+
+  test("uno que siempre se corta no se queda con el Episodio: en la siguiente ronda se compara otra vez", async () => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = 2 * MB;
+    servidor.failsRange = Number.POSITIVE_INFINITY;
+    const other = await serveResumable();
+    const enlaces = { Mp4upload: enlace(servidor.url), VOE: enlace(other.url) };
+    const api = karin();
+    const first = setUp({ api, enlaces, heights: { Mp4upload: 1080, VOE: 480 } });
+    await first.sync();
+    expect(api.reports).toMatchObject([{ result: "failed" }]);
+    expect(await files("Karin")).toEqual(["01.part"]);
+    expect(other.ranges).toEqual([]);
+    first.descargas.dispose();
+
+    // También si la siguiente ronda es tras reabrir la app.
+    api.cola = [enCola("karin", "Karin", 1)];
+    const { sync, tried } = setUp({ api, enlaces, heights: { Mp4upload: 1080, VOE: 480 } });
+    await sync();
+    expect(tried.slice(0, 2)).toEqual(["Mp4upload", "VOE"]);
+    // Primero insiste con el mejor, desde donde quedó.
+    expect(servidor.ranges.slice(4)).toEqual(Array(4).fill(`bytes=${MB}-`));
+    expect(other.ranges).toEqual([undefined]);
+    expect(await finalFile()).toEqual(other.bytes);
+    expect(await files("Karin")).toEqual(["01.mp4"]);
+    await vi.waitFor(() =>
+      expect(api.reports.at(-1)).toMatchObject({ result: "completed", videoServer: "VOE" }),
+    );
+  });
+
+  test("si en la siguiente ronda otro es mejor, empieza con él desde cero", async () => {
+    const servidor = await serveResumable();
+    servidor.cutAfter = 2 * MB;
+    servidor.failsRange = Number.POSITIVE_INFINITY;
+    const better = await serveResumable();
+    const enlaces: Record<string, EnlaceDirecto | null> = {
+      Mp4upload: enlace(servidor.url),
+      VOE: null,
+    };
+    const api = karin();
+    const { sync, descargas } = setUp({ api, enlaces, heights: { Mp4upload: 480, VOE: 1080 } });
+    await sync();
+    expect(await files("Karin")).toEqual(["01.part"]);
+
+    enlaces.VOE = enlace(better.url);
+    expect(await descargas.ask("karin", 1, "retry")).toBe(true);
+    await vi.waitFor(() => expect(api.reports).toHaveLength(2));
+    expect(better.ranges).toEqual([undefined]);
+    expect(await finalFile()).toEqual(better.bytes);
+  });
 });
 
 describe("la verificación de los reproductores de jkanime", () => {
