@@ -158,6 +158,15 @@ async function takeLock(db: Db, owner: Owner) {
   return taken;
 }
 
+/** Suelta el candado si lo tiene ese Dispositivo, para que otro no tenga que esperar a que expire. */
+export const releaseLock = (db: Db, { lockUserId, lockDispositivoId }: Owner) =>
+  db
+    .update(revision)
+    .set(noLock)
+    .where(
+      and(eq(revision.lockUserId, lockUserId), eq(revision.lockDispositivoId, lockDispositivoId)),
+    );
+
 /** Cómo va la Revisión, vista por un Dispositivo. Sin fila, todavía no ha habido ninguna. */
 function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
   const now = new Date();

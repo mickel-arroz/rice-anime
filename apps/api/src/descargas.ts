@@ -47,7 +47,7 @@ import {
   solicitud,
 } from "./db/schema.ts";
 import { readDispositivoId } from "./dispositivo.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import { isLinked, requireSession, type SessionEnv } from "./session.ts";
 
 interface Owner {
   userId: string;
@@ -163,7 +163,7 @@ async function findAnimeDescargas(
     .map(({ id: _, ...row }) => ({ ...row, finishedAt: new Date(row.finishedAt).toISOString() }));
 }
 
-/** Lo que pasó con cada Episodio de un Anime en cada Dispositivo de un Usuario. */
+/** Lo que pasó con cada Episodio de un Anime en cada Dispositivo vinculado de un Usuario. */
 async function findEnDispositivos(
   db: Db,
   userId: string,
@@ -183,7 +183,7 @@ async function findEnDispositivos(
     })
     .from(dispositivo)
     .innerJoin(descarga, descargaOf(ofDispositivo, slug))
-    .where(eq(dispositivo.userId, userId))
+    .where(and(eq(dispositivo.userId, userId), isNull(dispositivo.unlinkedAt)))
     .groupBy(descarga.dispositivoId, descarga.number)
     .as("shown");
   // Una fila por Dispositivo: un Anime muy largo son más de mil Episodios.
@@ -271,8 +271,7 @@ async function saveFaltan(db: Db, { userId, dispositivoId }: Owner, slug: string
         .leftJoin(solicitud, isSolicitud)
         .where(
           and(
-            eq(dispositivo.userId, userId),
-            eq(dispositivo.id, dispositivoId),
+            isLinked(userId, dispositivoId),
             gte(episodio.number, seguimiento.startEpisodio),
             eq(episodio.special, false),
             not(hadCompleted),
@@ -288,13 +287,13 @@ async function saveFaltan(db: Db, { userId, dispositivoId }: Owner, slug: string
   return true;
 }
 
-/** Existen el Dispositivo y el Episodio. */
+/** Existe el Episodio, y el Dispositivo sigue vinculado. */
 async function canDownload(db: Db, owner: Owner, slug: string, number: number) {
   const [found] = await db
     .select({ id: dispositivo.id })
     .from(dispositivo)
     .innerJoin(episodio, and(eq(episodio.animeSlug, slug), eq(episodio.number, number)))
-    .where(and(eq(dispositivo.userId, owner.userId), eq(dispositivo.id, owner.dispositivoId)));
+    .where(isLinked(owner.userId, owner.dispositivoId));
   return found !== undefined;
 }
 
@@ -405,7 +404,7 @@ async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<Anime
     .innerJoin(episodio, eq(episodio.animeSlug, anime.slug))
     .leftJoin(seguimiento, isSeguimiento)
     .leftJoin(solicitud, isSolicitud)
-    .where(and(eq(dispositivo.userId, userId), eq(dispositivo.id, dispositivoId), isPending))
+    .where(and(isLinked(userId, dispositivoId), isPending))
     .groupBy(anime.slug)
     .orderBy(asc(anime.slug));
 

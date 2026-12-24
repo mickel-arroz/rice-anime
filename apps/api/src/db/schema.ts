@@ -46,6 +46,11 @@ export const session = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    /**
+     * El Dispositivo que la abrió, desde que se registra con ella; antes, `null`. También lo es en las
+     * que ya existían al añadir esta columna, hasta que su Dispositivo se registra otra vez.
+     */
+    dispositivoId: text("dispositivo_id"),
     ...timestamps,
   },
   (table) => [index("session_user_id_idx").on(table.userId)],
@@ -113,8 +118,32 @@ export const dispositivo = sqliteTable(
     lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull(),
     /** Cuándo se activó "Esta PC descarga episodios"; `null` si no descarga. */
     downloadsSince: integer("downloads_since", { mode: "timestamp_ms" }),
+    /**
+     * Cuándo se desvinculó. La fila se queda, con su historial de Descargas, y así su `id` no se puede
+     * volver a usar.
+     */
+    unlinkedAt: integer("unlinked_at", { mode: "timestamp_ms" }),
   },
   (table) => [primaryKey({ columns: [table.userId, table.id] })],
+);
+
+/**
+ * Los tokens de las sesiones revocadas al desvincular su Dispositivo. Ya no dan acceso: solo sirven
+ * para decirle a quien traiga uno por qué, que puede ser meses después.
+ */
+export const unlinkedSession = sqliteTable(
+  "unlinked_session",
+  {
+    token: text("token").primaryKey(),
+    userId: text("user_id").notNull(),
+    dispositivoId: text("dispositivo_id").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.userId, table.dispositivoId],
+      foreignColumns: [dispositivo.userId, dispositivo.id],
+    }).onDelete("cascade"),
+  ],
 );
 
 /*

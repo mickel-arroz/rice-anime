@@ -2,11 +2,11 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { sampleHls } from "../src/main/descargas/testing.ts";
-import { activateDownloads, card, panel, test } from "./anime-fixtures.ts";
+import { activateDownloads, card, type Opened, panel, test } from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
-import { closeWindow, openAccountMenu, quitFromTray } from "./fixtures.ts";
+import { closeWindow, focusLater, openAccountMenu, quitFromTray } from "./fixtures.ts";
 
-type Way = (app: ElectronApplication, window: Page) => Promise<void>;
+type Way = (app: ElectronApplication, window: Page, opened: Opened) => Promise<void>;
 const ways: Record<string, Way> = {
   "desactivar la descarga": async (_app, window) => {
     await window.getByRole("button", { name: "Ver Descargas" }).click();
@@ -16,6 +16,13 @@ const ways: Record<string, Way> = {
   "salir el Usuario": async (_app, window) => {
     await openAccountMenu(window);
     await window.getByRole("button", { name: "Cerrar sesión" }).click();
+  },
+  "desvincular esta PC desde otra": async (app, window, { otherDispositivo }) => {
+    await otherDispositivo("PUT", "/dispositivo", { name: "Laptop", os: "Linux" });
+    const [, thisPc] = await otherDispositivo("GET", "/dispositivos");
+    await otherDispositivo("DELETE", `/dispositivos/${thisPc.id}`);
+    await focusLater(app);
+    await expect(window.getByText("Desvinculaste esta computadora")).toBeVisible();
   },
   "salir de la app": async (app) => {
     // Con la ventana ya cerrada, la app seguía en la bandeja.
@@ -46,9 +53,10 @@ const countWindows = (app: ElectronApplication) =>
 for (const [name, stop] of Object.entries(ways)) {
   test.describe(`al ${name}`, () => {
     test("no queda ffmpeg trabajando, ni la Descarga cuenta como fallida", async ({
-      opened: { site, app, window },
+      opened,
       startApi,
     }, testInfo) => {
+      const { site, app, window } = opened;
       const dir = testInfo.outputPath("videos");
       mkdirSync(dir);
       const files = sampleHls(dir, "video");
@@ -62,23 +70,27 @@ for (const [name, stop] of Object.entries(ways)) {
         response.writeHead(files[url] ? 200 : 404).end(files[url]);
       }) as RequestListener);
       site.episodio = episodioPage({ VOE: `${origin}/ver` }, "0.01 MB");
-      await activateDownloads(app, window);
+      const folder = await activateDownloads(app, window);
       await follow(window);
       const isFfmpeg = ({ name }: { name: string }) => /ffmpeg(\.exe)?$/.test(name);
       await expect
         .poll(async () => (await programs(app)).filter(isFfmpeg).length, { timeout: 20_000 })
         .toBe(1);
       const [ffmpeg] = (await programs(app)).filter(isFfmpeg);
+      const kept = readdirSync(folder, { recursive: true });
+      expect(kept).not.toEqual([]);
 
-      await stop(app, window);
+      await stop(app, window, opened);
       await expect.poll(() => isAlive(ffmpeg?.pid ?? 0)).toBe(false);
+      expect(readdirSync(folder, { recursive: true })).toEqual(kept);
       expect(failed(testInfo.outputPath("user-data"))).toEqual([]);
     });
 
     test("no queda ninguna ventana de los reproductores", async ({
-      opened: { site, app, window },
+      opened,
       startApi,
     }, testInfo) => {
+      const { site, app, window } = opened;
       const asked = Promise.withResolvers<void>();
       // El reproductor no contesta nunca.
       const origin = await startApi(() => asked.resolve());
@@ -88,7 +100,7 @@ for (const [name, stop] of Object.entries(ways)) {
       await asked.promise;
       expect(await countWindows(app)).toBeGreaterThan(1);
 
-      await stop(app, window);
+      await stop(app, window, opened);
       // Al salir, que la app termine ya dice que no quedó ninguna.
       if (name !== "salir de la app") await expect.poll(() => countWindows(app)).toBe(1);
       expect(failed(testInfo.outputPath("user-data"))).toEqual([]);

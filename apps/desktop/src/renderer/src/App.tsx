@@ -28,7 +28,11 @@ export function App() {
       return <UnreachableScreen />;
     case "signed-out":
       return (
-        <LoginScreen revocationFailed={session.revocationFailed} loginError={session.loginError} />
+        <LoginScreen
+          revocationFailed={session.revocationFailed}
+          loginError={session.loginError}
+          unlinked={session.unlinked}
+        />
       );
   }
 }

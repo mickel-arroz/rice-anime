@@ -37,6 +37,7 @@ const api: DesktopApi = {
   sync: request("sync"),
   getDispositivos: request("getDispositivos"),
   renameDispositivo: request("renameDispositivo"),
+  unlinkDispositivo: request("unlinkDispositivo"),
   checkAnimeDescargas: request("checkAnimeDescargas"),
   askDescarga: request("askDescarga"),
   askFaltan: request("askFaltan"),

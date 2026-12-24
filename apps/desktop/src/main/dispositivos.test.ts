@@ -38,8 +38,12 @@ function setUp() {
     onChange: vi.fn(),
   };
   const answer = (path: string, init?: RequestInit) => {
-    if (init?.method !== "PATCH") return Response.json(world.dispositivos);
     const id = path.split("/")[2] ?? "";
+    if (init?.method === "DELETE") {
+      world.dispositivos = world.dispositivos.filter((one) => one.id !== id);
+      return new Response(null, { status: 204 });
+    }
+    if (init?.method !== "PATCH") return Response.json(world.dispositivos);
     const { name } = JSON.parse(String(init.body));
     world.dispositivos = world.dispositivos.map((one) => (one.id === id ? { ...one, name } : one));
     return Response.json(world.dispositivos.find((one) => one.id === id));
@@ -157,3 +161,28 @@ test("al cerrar la sesión olvida la lista, aunque un cambio termine después", 
 
   expect(dispositivos.getState().dispositivos).toBeNull();
 });
+
+test("desvincular otro lo quita de la lista sin esperar a la Sincronización", async () => {
+  const { world, dispositivos, names, open } = setUp();
+  await open();
+
+  expect(await dispositivos.unlink(laptopId)).toBe(true);
+
+  expect(names()).toEqual(["PC"]);
+  expect(world.requests).toEqual(["GET /dispositivos", `DELETE /dispositivos/${laptopId}`]);
+  expect(world.checkSession).not.toHaveBeenCalled();
+});
+
+test.each(["offline", 500, 409] as const)(
+  "si no se pudo desvincular (%s) lo dice, sigue en la lista y comprueba la sesión",
+  async (fail) => {
+    const { world, dispositivos, names, open } = setUp();
+    await open();
+    world.fail = fail;
+
+    expect(await dispositivos.unlink(laptopId)).toBe(false);
+
+    expect(names()).toEqual(["PC", "PORTATIL"]);
+    expect(world.checkSession).toHaveBeenCalledOnce();
+  },
+);

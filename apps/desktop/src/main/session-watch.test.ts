@@ -97,7 +97,7 @@ test("si la app abre sin conexión, vuelve a probar cada minuto desde el princip
     }),
     openBrowser: async () => {},
     canReceiveLinks: true,
-    dispositivo: { id: async () => "d1", name: "PC-DE-ANA", os: "Windows 11" },
+    dispositivo: { id: async () => "d1", discard: () => {}, name: "PC-DE-ANA", os: "Windows 11" },
     onChange: () => {},
   });
   watchSession(session);
