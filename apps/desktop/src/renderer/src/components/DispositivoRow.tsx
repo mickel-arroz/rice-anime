@@ -1,5 +1,6 @@
 import { type DispositivoVinculado, dispositivoNameMax } from "@rice-anime/shared";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useFocusAfter } from "../focus.ts";
 import { Button } from "./Button.tsx";
 import styles from "./DispositivoRow.module.css";
 import { StatusDot } from "./StatusDot.tsx";
@@ -23,15 +24,8 @@ export function DispositivoRow(props: DispositivoRowProps) {
   const { dispositivo, seenText, offline, isEditing, onEdit, onCancel, onRename, onUnlink } = props;
   const { name, os, active, current, downloadsSince } = dispositivo;
   const renameButton = useRef<HTMLButtonElement>(null);
-  const wasEditing = useRef(false);
-
-  // Al cerrarse el campo se pierde el foco, salvo que ya esté en otro sitio.
-  useEffect(() => {
-    if (wasEditing.current && !isEditing && document.activeElement === document.body) {
-      renameButton.current?.focus();
-    }
-    wasEditing.current = isEditing;
-  }, [isEditing]);
+  // El campo se cierra con el foco dentro.
+  useFocusAfter(isEditing, renameButton);
 
   if (isEditing) {
     return (

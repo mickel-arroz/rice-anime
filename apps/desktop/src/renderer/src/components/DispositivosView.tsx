@@ -1,7 +1,8 @@
 import type { DispositivoVinculado } from "@rice-anime/shared";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import { agoText, momentText } from "../dates.ts";
+import { useFocusAfter } from "../focus.ts";
 import { useNow } from "../useNow.ts";
 import { Button } from "./Button.tsx";
 import { DispositivoRow } from "./DispositivoRow.tsx";
@@ -85,25 +86,16 @@ function DispositivoList({ dispositivos, offline, now }: DispositivoListProps) {
   const list = useRef<HTMLUListElement>(null);
   const failedName = dispositivos.find(({ id }) => id === failed?.id)?.name;
   const toUnlink = dispositivos.find(({ id }) => id === unlinking);
-
-  const isAsking = toUnlink !== undefined;
-  const wasAsking = useRef(false);
-
   // Si se desvinculó, el botón que tenía el foco se fue con su fila.
-  useEffect(() => {
-    if (wasAsking.current && !isAsking && document.activeElement === document.body) {
-      list.current?.focus();
-    }
-    wasAsking.current = isAsking;
-  }, [isAsking]);
+  useFocusAfter(toUnlink !== undefined, list);
 
   const edit = (id: string | null) => {
     setEditing(id);
     setFailed(null);
   };
 
-  async function rename({ id, name: current }: DispositivoVinculado, name: string) {
-    if (name === current) return edit(null);
+  async function rename({ id, name: previousName }: DispositivoVinculado, name: string) {
+    if (name === previousName) return edit(null);
     setFailed(null);
     const isRenamed = await window.riceAnime.renameDispositivo(id, name).catch(() => false);
     if (!isRenamed) setFailed({ id, action: "rename" });

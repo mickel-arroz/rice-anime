@@ -1,4 +1,5 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useRef } from "react";
+import { useFocusAfter } from "../focus.ts";
 import styles from "./Switch.module.css";
 
 interface SwitchProps {
@@ -17,9 +18,7 @@ export function Switch({ labelledBy, isOn, isSaving, disabled, onToggle, ref }: 
   const button = ref ?? own;
 
   // Mientras se guarda se desactiva y suelta el foco.
-  useEffect(() => {
-    if (!isSaving && document.activeElement === document.body) button.current?.focus();
-  }, [isSaving, button]);
+  useFocusAfter(isSaving, button);
 
   return (
     <button
