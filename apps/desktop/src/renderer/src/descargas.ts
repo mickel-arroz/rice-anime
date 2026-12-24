@@ -33,7 +33,7 @@ export function useDescargas() {
   async function sync() {
     setSyncing(true);
     // Si falla, ya lo dice el estado, o que no hay conexión.
-    await window.riceAnime.syncDescargas().catch(() => {});
+    await window.riceAnime.sync().catch(() => {});
     setSyncing(false);
   }
 

@@ -9,10 +9,12 @@ import styles from "./DispositivoCard.module.css";
 interface DispositivoCardProps {
   dispositivo: Dispositivo;
   onOpenAjustes: () => void;
+  onOpenDispositivos: () => void;
 }
 
 /** "Este Dispositivo": la computadora en la que corre la app. */
-export function DispositivoCard({ dispositivo, onOpenAjustes }: DispositivoCardProps) {
+export function DispositivoCard(props: DispositivoCardProps) {
+  const { dispositivo, onOpenAjustes, onOpenDispositivos } = props;
   const now = useNow();
   const carpeta = useCarpetaRaiz();
   const downloadsText = () => {
@@ -37,6 +39,9 @@ export function DispositivoCard({ dispositivo, onOpenAjustes }: DispositivoCardP
       <p className={styles.downloads}>{downloadsText()}</p>
       <Button variant="secondary" onClick={onOpenAjustes}>
         Ajustes
+      </Button>
+      <Button variant="secondary" onClick={onOpenDispositivos}>
+        Dispositivos
       </Button>
     </Card>
   );
