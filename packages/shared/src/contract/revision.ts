@@ -25,6 +25,11 @@ export const revisionStatus = z.object({
   lastCompletedAt: z.iso.datetime().nullable(),
   /** Desde cuándo se puede hacer la siguiente. `null` es que ya. */
   nextAt: z.iso.datetime().nullable(),
+  /**
+   * Cuándo se guardó la última lista de Últimos agregados, o `null` si no hay ninguna. También la
+   * cambia una Revisión que después se canceló.
+   */
+  ultimosAt: z.iso.datetime().nullable(),
   /** Quién revisa ahora: el Dispositivo que pregunta (`here`), otro, o nadie. */
   running: z.enum(["here", "elsewhere"]).nullable(),
 });
@@ -34,7 +39,7 @@ export type RevisionStatus = z.infer<typeof revisionStatus>;
 export const revisionAnime = z.object({
   slug: animeSlug,
   listed: listedEpisodios.nullable(),
-  /** Ya lo leyó una Revisión que no terminó: no hace falta volver a visitarlo. */
+  /** Lo leyó hace menos de una hora una Revisión que no terminó: no hace falta repetirlo. */
   alreadyRevised: z.boolean(),
 });
 export type RevisionAnime = z.infer<typeof revisionAnime>;
@@ -46,6 +51,9 @@ export const revisionLock = z.object({
 });
 export type RevisionLock = z.infer<typeof revisionLock>;
 
-/** Solo una Revisión completada cuenta para las 4 horas. */
+/**
+ * Solo una Revisión completada cuenta para las 4 horas. Tiene que haber subido los Últimos
+ * agregados: si no, un 400, y conserva el candado.
+ */
 export const revisionEnd = z.object({ result: z.enum(["completed", "cancelled"]) });
 export type RevisionEnd = z.infer<typeof revisionEnd>;

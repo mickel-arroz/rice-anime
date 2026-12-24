@@ -13,6 +13,7 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
+import { readBody } from "./body.ts";
 import type { Db } from "./db/db.ts";
 import { anime, episodio } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
@@ -48,10 +49,7 @@ export function readSlug(param: string | undefined) {
 
 /** Lo que trae la petición de un Anime leído en jkanime. Responde 400 si no es válido. */
 export async function readAnimeUpload(c: Context) {
-  const slug = readSlug(c.req.param("slug"));
-  const body = animeUpload.safeParse(await c.req.json().catch(() => undefined));
-  if (!body.success) throw new HTTPException(400);
-  return { slug, upload: body.data };
+  return { slug: readSlug(c.req.param("slug")), upload: await readBody(c, animeUpload) };
 }
 
 /** Guarda lo leído de un Anime, o una parte. `isRevision`: lo leyó la Revisión en curso. */

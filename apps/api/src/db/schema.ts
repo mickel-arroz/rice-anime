@@ -196,7 +196,10 @@ export const seguimiento = sqliteTable(
 export const revision = sqliteTable("revision", {
   id: integer("id").primaryKey(),
   lastCompletedAt: integer("last_completed_at", { mode: "timestamp_ms" }),
+  /** Cuándo se guardó la última lista de Últimos agregados, también si la Revisión se canceló. */
+  ultimosAt: integer("ultimos_at", { mode: "timestamp_ms" }),
   lockUserId: text("lock_user_id"),
   lockDispositivoId: text("lock_dispositivo_id"),
+  lockTakenAt: integer("lock_taken_at", { mode: "timestamp_ms" }),
   lockExpiresAt: integer("lock_expires_at", { mode: "timestamp_ms" }),
 });

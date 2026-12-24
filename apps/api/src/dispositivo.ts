@@ -8,6 +8,7 @@ import {
 import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
+import { readBody } from "./body.ts";
 import { dispositivo } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
@@ -23,16 +24,15 @@ export function dispositivoRoutes({ db, auth }: RouteDependencies) {
 
   routes.put(currentDispositivoPath, requireSession({ db, auth }), async (c) => {
     const id = readDispositivoId(c);
-    const body = dispositivoRegistration.safeParse(await c.req.json().catch(() => undefined));
-    if (!body.success) throw new HTTPException(400);
+    const registration = await readBody(c, dispositivoRegistration);
 
     const now = new Date();
     const [row] = await db
       .insert(dispositivo)
-      .values({ id, userId: c.var.user.id, ...body.data, linkedAt: now, lastSeenAt: now })
+      .values({ id, userId: c.var.user.id, ...registration, linkedAt: now, lastSeenAt: now })
       .onConflictDoUpdate({
         target: [dispositivo.userId, dispositivo.id],
-        set: { ...body.data, lastSeenAt: now },
+        set: { ...registration, lastSeenAt: now },
       })
       .returning();
     if (!row) throw new Error("La base no devolvió el Dispositivo registrado");

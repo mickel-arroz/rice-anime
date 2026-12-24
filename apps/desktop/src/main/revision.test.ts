@@ -57,6 +57,9 @@ function fakeApi(slugs: string[]) {
     /** Lo que el reloj de la API va adelantado al de este Dispositivo. */
     skew: 0,
     last: null as number | null,
+    /** Cuándo se guardaron los últimos Últimos agregados, y si fue con el candado de ahora. */
+    ultimosAt: null as number | null,
+    hasUltimos: false,
     lock: null as { by: "here" | "elsewhere"; expiresAt: number } | null,
     animes: slugs.map((slug) => ({
       slug,
@@ -89,6 +92,7 @@ function fakeApi(slugs: string[]) {
     now: new Date(now()).toISOString(),
     lastCompletedAt: api.last === null ? null : new Date(api.last).toISOString(),
     nextAt: api.last === null ? null : new Date(api.last + 4 * hour).toISOString(),
+    ultimosAt: api.ultimosAt === null ? null : new Date(api.ultimosAt).toISOString(),
     running: lockNow(),
   });
   const renew = () => {
@@ -114,6 +118,8 @@ function fakeApi(slugs: string[]) {
       case "PUT /revision/ultimos-agregados":
         if (lockNow() !== "here") return conflict();
         renew();
+        api.ultimosAt = now();
+        api.hasUltimos = true;
         api.ultimos.push(ultimosAgregadosUpload.parse(JSON.parse(String(init?.body))));
         return new Response(null, { status: 204 });
       case "GET /revision":
@@ -122,15 +128,17 @@ function fakeApi(slugs: string[]) {
         const isDue = api.last === null || now() - api.last >= 4 * hour;
         if (!isDue || lockNow()) return Response.json({ status: status(), animes: null });
         renew();
+        api.hasUltimos = false;
         const animes = api.animes.map(({ revisedAt, ...anime }) => ({
           ...anime,
-          alreadyRevised: revisedAt !== null && now() - revisedAt < 4 * hour,
+          alreadyRevised: revisedAt !== null && now() - revisedAt < hour,
         }));
         return Response.json({ status: status(), animes });
       }
       case "POST /revision/end": {
         const { result } = revisionEnd.parse(JSON.parse(String(init?.body)));
         if (lockNow() !== "here") return conflict();
+        if (result === "completed" && !api.hasUltimos) return new Response(null, { status: 400 });
         api.ends.push(result);
         api.lock = null;
         if (result === "completed") api.last = now();

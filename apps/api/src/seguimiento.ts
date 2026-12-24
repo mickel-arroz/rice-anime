@@ -10,6 +10,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
+import { readBody } from "./body.ts";
 import { readSlug } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { anime, seguimiento } from "./db/schema.ts";
@@ -26,9 +27,7 @@ export function seguimientoRoutes({ db, auth }: RouteDependencies) {
 
   routes.put(path, requireSession({ db, auth }), async (c) => {
     const slug = readSlug(c.req.param("slug"));
-    const body = seguimientoRequest.safeParse(await c.req.json().catch(() => undefined));
-    if (!body.success) throw new HTTPException(400);
-    const { startEpisodio } = body.data;
+    const { startEpisodio } = await readBody(c, seguimientoRequest);
 
     const [found] = await db
       .select({ last: sql<number | null>`(${lastEpisodio("number", sql`${slug}`)})` })

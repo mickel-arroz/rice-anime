@@ -46,6 +46,9 @@ async function open(
     episodios: numbers.map((number) => ({ number })),
     listed,
   });
+  const uploadUltimos = async (ultimos: unknown) =>
+    (await send("PUT", "/revision/ultimos-agregados", ultimos)).status;
+  const end = (result: RevisionEnd["result"]) => send("POST", "/revision/end", { result });
   return {
     id,
     email,
@@ -60,29 +63,40 @@ async function open(
     take: async () => read<RevisionLock>(await send("POST", "/revision/lock")),
     upload: async (slug: string, numbers: number[], listed?: ListedEpisodios) =>
       (await send("PUT", `/revision/animes/${slug}`, anime(slug, numbers, listed))).status,
-    uploadUltimos: async (ultimos: unknown) =>
-      (await send("PUT", "/revision/ultimos-agregados", ultimos)).status,
+    uploadUltimos,
     ultimos: async () => read<UltimoAgregado[]>(await send("GET", "/ultimos-agregados")),
     seguimientos: async () => read<Seguimiento[]>(await send("GET", "/seguimientos")),
-    end: (result: RevisionEnd["result"]) => send("POST", "/revision/end", { result }),
+    end,
+    /** Lo mínimo de una Revisión completada. */
+    complete: async () => {
+      expect(await uploadUltimos([ultimo("toriko", 1)])).toBe(204);
+      return end("completed");
+    },
   };
 }
 
 test("sin ninguna Revisión previa se puede revisar ya, y completarla mueve la fecha", async () => {
   const pc = await open(await createTestApi());
-  const never = { now: at(0), lastCompletedAt: null, nextAt: null, running: null };
+  const never = {
+    now: at(0),
+    lastCompletedAt: null,
+    nextAt: null,
+    ultimosAt: null,
+    running: null,
+  };
   expect(await pc.status()).toEqual(never);
 
   // Sin ningún Seguimiento también se concede, con la lista vacía.
   expect(await pc.take()).toEqual({ status: { ...never, running: "here" }, animes: [] });
   wait(5 * minute);
-  const ended = await pc.end("completed");
+  const ended = await pc.complete();
 
   expect(ended.status).toBe(200);
   const status = {
     now: at(5 * minute),
     lastCompletedAt: at(5 * minute),
     nextAt: at(4 * hour + 5 * minute),
+    ultimosAt: at(5 * minute),
     running: null,
   };
   expect(await ended.json()).toEqual(status);
@@ -93,7 +107,7 @@ test("tras una Revisión completada, nadie toma el candado hasta que pasan 4 hor
   const api = await createTestApi();
   const [ana, beto] = [await open(api), await open(api)];
   await ana.take();
-  await ana.end("completed");
+  await ana.complete();
 
   wait(4 * hour - 1);
   expect((await ana.take()).animes).toBeNull();
@@ -111,7 +125,13 @@ test("mientras un Dispositivo revisa, a los demás se les niega, sin decir cuál
   const denied = await beto.take();
 
   expect(denied).toEqual({
-    status: { now: at(0), lastCompletedAt: null, nextAt: null, running: "elsewhere" },
+    status: {
+      now: at(0),
+      lastCompletedAt: null,
+      nextAt: null,
+      ultimosAt: null,
+      running: "elsewhere",
+    },
     animes: null,
   });
   expect((await beto.status()).running).toBe("elsewhere");
@@ -187,14 +207,14 @@ test("solo el dueño sube y termina: el Dispositivo se conoce por su Usuario y s
     expect((await other.end("cancelled")).status).toBe(409);
   }
   expect((await ana.send("GET", "/animes/karin")).status).toBe(404);
-  expect((await ana.end("completed")).status).toBe(200);
+  expect((await ana.complete()).status).toBe(200);
 });
 
 test("cancelar suelta el candado sin mover la fecha, y otro puede revisar enseguida", async () => {
   const api = await createTestApi();
   const [ana, beto] = [await open(api), await open(api)];
   await ana.take();
-  await ana.end("completed");
+  await ana.complete();
   wait(5 * hour);
   await ana.take();
 
@@ -204,6 +224,7 @@ test("cancelar suelta el candado sin mover la fecha, y otro puede revisar ensegu
     now: at(5 * hour),
     lastCompletedAt: at(0),
     nextAt: at(4 * hour),
+    ultimosAt: at(0),
     running: null,
   });
   expect((await beto.take()).animes).toEqual([]);
@@ -238,7 +259,7 @@ test("lo que se sube llega al Catálogo de todos, y la siguiente Revisión sabe 
 
   expect(await ana.upload("karin", [2, 3])).toBe(204);
   expect(await ana.upload("karin", [4], { count: 3, last: 4 })).toBe(204);
-  await ana.end("completed");
+  await ana.complete();
 
   const { episodios, listed } = await beto.detail("karin");
   expect(episodios.map(({ number }) => number)).toEqual([1, 2, 3, 4]);
@@ -406,9 +427,43 @@ test("quien retoma una Revisión cancelada no repite los Animes que ya se leyero
       .map(({ slug }) => slug);
 
   expect(await revised()).toEqual(["bleach"]);
-  // Si nadie la completa en 4 horas, aquello ya es viejo.
-  wait(4 * hour);
+  // Pasada una hora aquello ya es viejo, aunque nadie la haya completado.
+  await beto.end("cancelled");
+  wait(hour - 1);
+  expect(await revised()).toEqual(["bleach"]);
+  await beto.end("cancelled");
+  wait(1);
   expect(await revised()).toEqual([]);
+});
+
+test("sin haber subido los Últimos agregados, una Revisión no cuenta como completada", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  await ana.take();
+
+  expect((await ana.end("completed")).status).toBe(400);
+  // Conserva el candado: todavía puede subirlos, o cancelar.
+  expect(await ana.status()).toMatchObject({ running: "here", lastCompletedAt: null });
+  await ana.uploadUltimos([ultimo("karin", 1)]);
+  await ana.end("cancelled");
+
+  // Los que subió otra Revisión no valen para esta.
+  wait(minute);
+  await beto.take();
+  expect((await beto.end("completed")).status).toBe(400);
+  expect((await beto.complete()).status).toBe(200);
+});
+
+test("el estado dice cuándo cambiaron los Últimos agregados, aunque la Revisión se cancele", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  await ana.take();
+  wait(minute);
+  await ana.uploadUltimos([ultimo("karin", 12)]);
+  wait(minute);
+  await ana.end("cancelled");
+
+  expect(await beto.status()).toMatchObject({ lastCompletedAt: null, ultimosAt: at(minute) });
 });
 
 test.each<[string, string, unknown]>([
