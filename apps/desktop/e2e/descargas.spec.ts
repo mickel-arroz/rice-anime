@@ -370,9 +370,10 @@ test("pasa al siguiente Servidor de video sin pulsar en el que pide una persona"
 });
 
 test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un reproductor de jkanime", async ({
-  opened: { site, app, window },
+  opened: { site, app, window, jkanimeUrl },
   startApi,
 }, testInfo) => {
+  test.setTimeout(60_000);
   const dir = testInfo.outputPath("videos");
   mkdirSync(dir);
   const disguised = Object.entries(sampleHls(dir, "mejor", { size: "1280x720" })).map(
@@ -397,16 +398,21 @@ test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un r
     response.setHeader("access-control-allow-origin", "*");
     response.writeHead(files[url] ? 200 : 404).end(files[url]);
   });
-  site.episodio = episodioPage({
-    Mp4upload: `${origin}/ver/v.mp4`,
-    VOE: `${origin}/ver/peor.m3u8`,
-  });
-  // Desu lo da; Magi pide el reto, y se omite.
+  const players = { Mp4upload: `${origin}/ver/v.mp4`, VOE: `${origin}/ver/peor.m3u8` };
+  site.episodio = episodioPage(players, "0.01 MB");
+  // Desu lo da después de pasar la verificación; Magi la pide otra vez, y se sigue sin él.
+  site.protectsPlayers = true;
   site.players = { um: `<script>fetch("${origin}/mejor.m3u8")</script>`, umv: null };
   const folder = await activateDownloads(app, window);
   await follow(window, 12);
 
   await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText("La Descarga espera a que la pases", {
+    timeout: 20_000,
+  });
+  await enCurso(window).getByRole("button", { name: "Pasar verificación" }).click();
+  const verification = await verificationPage(app, jkanimeUrl);
+  await verification.getByRole("link", { name: "Verifique que es un ser humano" }).click();
   await expect(enCurso(window)).toContainText("no dice cuánto pesa el archivo", {
     timeout: 20_000,
   });
@@ -421,8 +427,42 @@ test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un r
     { resolution: { width: 1280, height: 720 }, report: { videoServer: "Desu" } },
   ]);
   await expect(button(window, "Pasar verificación")).toHaveCount(0);
-  // Una para leer los Servidores, y otra con los reproductores.
-  expect(site.requests.filter((url) => url === "/one-piece/12/")).toHaveLength(2);
+  // Antes y después de la verificación: una para leer los Servidores, y otra con los reproductores.
+  expect(site.requests.filter((url) => url === "/one-piece/12/")).toHaveLength(4);
+});
+
+test("sin internet la cola espera sin fallar ni avisar, y sigue sola cuando vuelve", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window, internet } = opened;
+  const { release, files } = await openHalfway(opened, startApi);
+  release();
+  await card(window).click();
+  await expect(panel(window).getByRole("button", { name: "Estoy viendo" })).toBeEnabled();
+  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+  internet.isDown = true;
+  await follow(window, 11);
+
+  await expect(dock(window)).toContainText(
+    "No hay conexión a internet La cola sigue sola cuando vuelva",
+  );
+  await expect(dock(window)).toContainText("1 en cola");
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText("No hay conexión a internet");
+  await expect(enCurso(window)).toContainText("La cola sigue sola cuando vuelva");
+  await enCurso(window).getByRole("button", { name: "Comprobar de nuevo" }).click();
+  await expect(enCurso(window)).toContainText("No hay conexión a internet");
+  expect(await notifications(app)).toEqual([]);
+
+  internet.isDown = false;
+  await enCurso(window).getByRole("button", { name: "Comprobar de nuevo" }).click();
+  await expect(casillas(window)).toHaveText([
+    /^Episodio 11, Descargado/,
+    /^Episodio 12, Descargado/,
+  ]);
+  expect(readdirSync(files)).toEqual(["11.mp4", "12.mp4"]);
+  expect(await notifications(app)).toHaveLength(2);
 });
 
 test("si jkanime pide la verificación, la Descarga la espera y sigue sola", async ({

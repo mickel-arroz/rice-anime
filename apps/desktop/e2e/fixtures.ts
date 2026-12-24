@@ -36,6 +36,8 @@ const testEnv = (testInfo: TestInfo) => ({
   ...(process.env as Record<string, string>),
   RICE_ANIME_UNCAUGHT_FILE: uncaughtFile(testInfo),
   RICE_ANIME_JKANIME_URL: nowhere,
+  // Responde siempre, sin salir a internet.
+  RICE_ANIME_ONLINE_URL: "data:,",
   // Registrar el protocolo cambiaría el sistema de quien corre los tests.
   RICE_ANIME_SKIP_PROTOCOL: "1",
 });
@@ -88,6 +90,8 @@ interface Fixtures {
       deliversLinks?: boolean;
       /** Dirección del jkanime falso. Sin ella, nada responde. */
       jkanimeUrl?: string;
+      /** Lo que la app pide para saber si hay internet. Sin ella, siempre hay. */
+      onlineUrl?: string | undefined;
     },
   ) => Promise<ElectronApplication>;
   /** Hace lo que el sistema con un enlace y la app ya abierta. Espera a que la segunda termine. */
@@ -104,7 +108,13 @@ export const test = base.extend<Fixtures>({
   openApp: async ({}, use, testInfo) => {
     const opened: ElectronApplication[] = [];
     await use(async (apiUrl, options = {}) => {
-      const { sessionToken = "", link, deliversLinks = true, jkanimeUrl = nowhere } = options;
+      const {
+        sessionToken = "",
+        link,
+        deliversLinks = true,
+        jkanimeUrl = nowhere,
+        onlineUrl,
+      } = options;
       const app = await _electron.launch({
         args: [...preloaded, ...appArgs(testInfo), ...(link ? [link] : [])],
         env: {
@@ -113,6 +123,7 @@ export const test = base.extend<Fixtures>({
           RICE_ANIME_API_URL: apiUrl,
           RICE_ANIME_SESSION_TOKEN: sessionToken,
           RICE_ANIME_JKANIME_URL: jkanimeUrl,
+          ...(onlineUrl && { RICE_ANIME_ONLINE_URL: onlineUrl }),
         },
         // Playwright simula el tema claro si no se le dice que respete el de la app.
         colorScheme: null,

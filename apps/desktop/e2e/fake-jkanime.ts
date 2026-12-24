@@ -24,9 +24,11 @@ export function fakeJkanime() {
     episodio: { status: 404, html: fixture("no-encontrada.html") },
     /**
      * Los reproductores de jkanime, por su ruta en `/jkplayer/`. Los demás no están. Los que piden el
-     * reto son `null`.
+     * reto aunque ya se haya pasado son `null`.
      */
     players: {} as Record<string, string | null>,
+    /** Los reproductores piden la verificación a quien no traiga la cookie. */
+    protectsPlayers: false,
     /** Retiene la página de un Episodio hasta que se cumpla. */
     heldEpisodio: Promise.resolve(),
     episodios: episodiosUpTo(12),
@@ -47,14 +49,24 @@ export function fakeJkanime() {
         response.writeHead(302, { location: "/" }).end();
         return;
       }
+      const isVerified: boolean = request.headers.cookie?.includes("cf_clearance=") ?? false;
+      const askVerification = (): void => {
+        const solve = '<a href="/resuelta">Verifique que es un ser humano</a></body>';
+        response.writeHead(403, { "cf-mitigated": "challenge" });
+        response.end(fixture("verificacion.html").replace("</body>", solve));
+      };
       const player = /^\/jkplayer\/(\w+)/.exec(url)?.[1];
       if (player) {
-        const html = site.players[player];
+        const html: string | null | undefined = site.players[player];
         // Abierto fuera de la página del Episodio, jkanime pide el reto.
         const isInside = request.headers["sec-fetch-dest"] === "iframe";
-        if (html && isInside) return response.end(html);
-        response.statusCode = html === undefined ? 404 : 403;
-        response.end(html === undefined ? "" : fixture("verificacion.html"));
+        if (html === undefined) {
+          response.writeHead(404).end();
+          return;
+        }
+        const isAllowed = isVerified || !site.protectsPlayers;
+        if (!html || !isInside || !isAllowed) return askVerification();
+        response.end(html);
         return;
       }
       const episodioPage = /^\/ajax\/episodes\/201\/(\d+)$/.exec(url)?.[1];
@@ -63,12 +75,7 @@ export function fakeJkanime() {
       const isSearch = url.startsWith("/buscar/");
       if (isSearch) site.searches.push(decodeURIComponent(url));
       const isProtected = site.protected || (site.expiresOnAnime && !isAnime);
-      if (isProtected && !request.headers.cookie?.includes("cf_clearance=")) {
-        const solve = '<a href="/resuelta">Verifique que es un ser humano</a></body>';
-        response.statusCode = 403;
-        response.end(fixture("verificacion.html").replace("</body>", solve));
-        return;
-      }
+      if (isProtected && !isVerified) return askVerification();
       if (episodioPage) {
         if (request.method !== "POST" || (await text(request)) !== "_token=token-de-prueba") {
           response.writeHead(419).end();
@@ -106,9 +113,10 @@ const openTabs = `<script>
 
 /**
  * La página real de un Episodio, con esos Servidores de video en reproductores del test. Los demás
- * no responden: son de sitios a los que la app de los tests no llega.
+ * no responden: son de sitios a los que la app de los tests no llega. `size` es lo que dice jkanime que
+ * pesa el video: sin él, uno muy corto pasa por un anuncio.
  */
-export function episodioPage(players: Record<string, string>) {
+export function episodioPage(players: Record<string, string>, size?: string) {
   const html = fixture("episodio-reciente.html")
     .replaceAll("https://jkanime.net/jkplayer/", "/jkplayer/")
     .replace("</body>", `${openTabs}</body>`)
@@ -116,7 +124,7 @@ export function episodioPage(players: Record<string, string>) {
       const servers = (JSON.parse(json) as { server: string; remote: string }[]).map(
         ({ server, remote }) => {
           const url = players[server];
-          return { server, remote: url ? Buffer.from(url).toString("base64") : remote };
+          return { server, size, remote: url ? Buffer.from(url).toString("base64") : remote };
         },
       );
       return `${start}${JSON.stringify(servers)};`;

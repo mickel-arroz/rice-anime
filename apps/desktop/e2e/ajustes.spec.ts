@@ -121,7 +121,7 @@ test("el Detalle avisa que esta PC no descarga, y Ajustes se abre encima", async
   await pickFolder(app, newFolder("Anime"));
   await card(window).click();
   await expect(panel(window)).toContainText(
-    "Lo que sigues bajará en tus otras PC que sí descargan.",
+    "Lo que sigues bajará en tus otros Dispositivos que sí descargan.",
   );
   await panel(window).getByRole("button", { name: "Activar" }).click();
   await downloads(window).click();
