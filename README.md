@@ -52,6 +52,12 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 - Si al cerrar sesión no se puede escribir el archivo, la app lo borra y sigue intentando escribirlo mientras esté abierta. Con el disco fallando y la API sin responder hasta que cierras la app, quedan dos límites: si el archivo se borró, esa sesión ya no se revoca sola; si tampoco se pudo borrar, al reabrir la app sigue iniciada.
 - Un archivo dañado, o de un formato anterior, lleva al login.
 
+### Lectura de jkanime
+
+La app lee jkanime en ventanas ocultas, con una sesión propia. Cuando el sitio pide la Verificación anti-bots, abre una ventana para que la resuelvas a mano y después sigue sola. El porqué está en el [ADR 0002](docs/adr/0002-la-revision-corre-en-el-escritorio.md).
+
+Si jkanime cambia su página, lo que hay que arreglar es `apps/desktop/src/main/jkanime/reader.ts`: funciones puras que se prueban con el HTML real de [`fixtures/`](apps/desktop/src/main/jkanime/fixtures/README.md). Ningún test se conecta al sitio: los de la app compilada usan un jkanime falso, con `RICE_ANIME_JKANIME_URL`, que una app instalada ignora.
+
 ## Producción
 
 La guía [`docs/guias/configurar-f1.md`](docs/guias/configurar-f1.md) explica paso a paso cómo crear las cuentas de Google, Turso y Cloudflare, y dónde va cada valor. Una vez configurado:
