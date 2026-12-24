@@ -12,7 +12,15 @@ import {
   verificationPage,
   visibleWindows,
 } from "./fake-jkanime.ts";
-import { closeWindow, home, mainWindow, quitFromTray, test, trayText } from "./fixtures.ts";
+import {
+  closeWindow,
+  home,
+  mainWindow,
+  quitFromTray,
+  test,
+  trayImage,
+  trayText,
+} from "./fixtures.ts";
 
 /** API falsa: cualquier sesión es la de Ana. */
 const api: RequestListener = (request, response) => {
@@ -171,6 +179,7 @@ test("con la app minimizada notifica, y al pulsar la notificación se abre la ve
     };
   });
   await (await mainWindow(app)).evaluate((own) => own.minimize());
+  const icon = await trayImage(app);
   const notifications = () =>
     app.evaluate(() =>
       (globalThis as unknown as { shown: Electron.Notification[] }).shown.map(({ title }) => title),
@@ -184,6 +193,7 @@ test("con la app minimizada notifica, y al pulsar la notificación se abre la ve
   });
   await expect.poll(notifications).toEqual(["Hay que pasar la verificación de jkanime"]);
   expect(await trayText(app)).toBe("jkanime pide una verificación");
+  expect(await trayImage(app)).not.toBe(icon);
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
 
   await app.evaluate(() => {

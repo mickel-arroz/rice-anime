@@ -22,7 +22,7 @@ import {
   test,
 } from "./anime-fixtures.ts";
 import { episodioPage, fakeServidor, search, verificationPage } from "./fake-jkanime.ts";
-import { closeWindow, focusLater, home, quitFromTray, trayText } from "./fixtures.ts";
+import { closeWindow, focusLater, home, quitFromTray, trayImage, trayText } from "./fixtures.ts";
 
 const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
 const title = (window: Page) => window.getByRole("heading", { name: "Descargas", exact: true });
@@ -600,11 +600,13 @@ test("con la ventana cerrada la Descarga sigue, y el icono de la bandeja lo dice
 }) => {
   const { app, window } = opened;
   const { release, files } = await openHalfway(opened, startApi);
+  const icon = await trayImage(app);
   await follow(window, 12);
   await expect(dock(window)).toContainText("Bajando, 50 %");
 
   await closeWindow(app);
   expect(await trayText(app)).toBe("Bajando One Piece, Episodio 12");
+  expect(await trayImage(app)).not.toBe(icon);
   release();
 
   await expect.poll(() => trayText(app)).toBe("rice-anime");

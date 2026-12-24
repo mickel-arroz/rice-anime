@@ -65,7 +65,7 @@ export function AjustesPanel({ dispositivo, offline, onClose }: AjustesPanelProp
           title="Tu escritorio no muestra iconos de bandeja"
           action={
             <Button
-              variant="outline"
+              variant="secondary"
               onClick={() => {
                 dismissNotice();
                 // El botón desaparece y soltaría el foco.

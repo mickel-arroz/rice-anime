@@ -88,11 +88,16 @@ export const mainWindow = async (app: ElectronApplication) =>
 export const closeWindow = async (app: ElectronApplication) =>
   (await mainWindow(app)).evaluate((own) => own.close());
 
-type Trays = { trays: (EventEmitter & { text: string; menu: Electron.Menu })[] };
+type FakeTray = EventEmitter & { text: string; menu: Electron.Menu; image: Electron.NativeImage };
+type Trays = { trays: FakeTray[] };
 
 /** Lo que dice el icono de la bandeja, o `null` si no está. */
 export const trayText = (app: ElectronApplication) =>
   app.evaluate(() => (globalThis as unknown as Trays).trays[0]?.text ?? null);
+
+/** El dibujo del icono, para compararlo con otro. */
+export const trayImage = (app: ElectronApplication) =>
+  app.evaluate(() => (globalThis as unknown as Trays).trays[0]?.image.toDataURL());
 
 /** Lo que trae su menú, con las líneas que se pueden pulsar. */
 export const trayMenu = (app: ElectronApplication) =>

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { app, nativeImage } from "electron";
 import ico from "../../build/icon.ico?asset";
 import png from "../../build/icon.png?asset";
@@ -38,8 +39,7 @@ export function trayImage(icon: TrayIcon) {
   if (process.platform !== "darwin") return nativeImage.createFromPath(file(".png"));
   // Al compilar, los archivos cambian de nombre: Electron no los reconocería como plantilla ni a 2x.
   const image = nativeImage.createFromPath(file("-mac.png"));
-  const double = nativeImage.createFromPath(file("-mac@2x.png")).toPNG();
-  image.addRepresentation({ scaleFactor: 2, buffer: double });
+  image.addRepresentation({ scaleFactor: 2, buffer: readFileSync(file("-mac@2x.png")) });
   image.setTemplateImage(true);
   return image;
 }
