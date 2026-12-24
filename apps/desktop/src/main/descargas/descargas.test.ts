@@ -707,7 +707,8 @@ async function serveResumable({ bytes = randomVideo(), etag = '"uno"' as string 
     const rest = servidor.bytes.subarray(from);
     if (servidor.cutAfter === null || rest.length <= servidor.cutAfter) return response.end(rest);
     response.write(rest.subarray(0, servidor.cutAfter));
-    if (!servidor.stalls) setTimeout(() => request.socket.destroy(), 30);
+    // Al cortar se pierde lo que la app todavía no leyó: se le da tiempo, también con la PC ocupada.
+    if (!servidor.stalls) setTimeout(() => request.socket.destroy(), 200);
   });
   return servidor;
 }
