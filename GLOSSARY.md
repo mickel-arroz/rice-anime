@@ -39,8 +39,8 @@ Una persona que inicia sesión en la app con su cuenta de Google.
 _Avoid_: cuenta, perfil
 
 **Dispositivo**:
-Una instalación de la app en una computadora, vinculada a un **Usuario**.
-_Avoid_: PC, máquina, equipo, cliente
+Una instalación de la app en una computadora, vinculada a un **Usuario**. La interfaz, y el código que la sirve, llaman "esta PC" al Dispositivo en el que se está.
+_Avoid_: PC (salvo "esta PC"), máquina, equipo, cliente
 
 **Dispositivo descargador**:
 Un **Dispositivo** que tiene activado el ajuste "Esta PC descarga episodios".
@@ -77,16 +77,28 @@ Una **Descarga** que terminó y quedó registrada; ese **Episodio** no se vuelve
 _Avoid_: completado, bajado
 
 **Descarga fallida**:
-Una **Descarga** que agotó sus reintentos automáticos; se vuelve a intentar en la siguiente **Revisión** o cuando el **Usuario** pide reintentar.
+Una **Descarga** que agotó sus reintentos automáticos, o que falló por algo que esperar no arregla, como un archivo ajeno. Se vuelve a intentar en la siguiente **Revisión** o cuando el **Usuario** pide reintentar; si era volver a descargar y estorba un archivo ajeno, solo cuando lo pide.
 _Avoid_: error, rota
+
+**Descarga cancelada**:
+Una **Descarga** que el **Usuario** detuvo; ese **Episodio** no se vuelve a descargar solo en ese **Dispositivo**, salvo que pida reintentar.
+_Avoid_: abortada, detenida
+
+**Cola**:
+Las **Descargas** que le tocan a un **Dispositivo descargador** y todavía no terminan, en orden. Se hacen de una en una.
+_Avoid_: lista de pendientes, backlog
+
+**Solicitud**:
+Lo que un **Usuario** pide a mano para un **Episodio** en un **Dispositivo**: reintentar una **Descarga** que no salió bien, o volver a descargar una exitosa. Lo devuelve a la **Cola**.
+_Avoid_: petición, orden
 
 **Revisión**:
 Una pasada en la que un **Dispositivo** consulta en jkanime cada **Anime** con algún **Seguimiento** para actualizar el **Catálogo**; hay una sola cada 4 horas para todo el sistema.
 _Avoid_: cron, escaneo, chequeo, scraping
 
 **Sincronización**:
-La consulta de un **Dispositivo** a la API para saber qué **Descargas** le tocan; ocurre al abrir la app, cada 15 minutos y con el botón de actualizar. No consulta jkanime.
-_Avoid_: actualizar, refrescar, sync (fuera de la interfaz)
+La consulta de un **Dispositivo** a la API para saber qué **Descargas** le tocan; ocurre al abrir la app, al volver a su ventana, cada 15 minutos, con el botón de actualizar, y cuando cambia un **Seguimiento** o el **Catálogo** gana **Episodios**. No consulta jkanime.
+_Avoid_: actualizar, refrescar (fuera de la interfaz). En el código, el verbo es `sync`.
 
 **Verificación anti-bots**:
 El reto de Cloudflare que jkanime pide antes de dejar ver sus páginas; lo resuelve el **Usuario** a mano.

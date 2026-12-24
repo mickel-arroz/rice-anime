@@ -68,6 +68,7 @@ Sustituye a las tablas de F1 y F2. Cada aspecto tiene un solo significado, y nin
 | `--episodio-downloaded` | `#3A4690` | igual | Texto `#E8EAF6`. Como en F1 |
 | `--episodio-downloading` | `#9AA8FF` | igual | Texto `#10132A`. Sustituye a `--episodio-new` |
 | `--episodio-queued` | `#3346C8` | `#9AA8FF` | |
+| `--panel-alert` | `#F2C063` | igual | El borde de la tarjeta en curso y la esquina de "El archivo cambió" |
 | `--episodio-problem` | `#8A5200` | `#F2C063` | Los de `--alert` |
 | `--episodio-faint` | `#6B7190` | `#7E87BF` | Bordes discontinuos y punteados |
 | `--episodio-off` | `rgb(22 26 51 / 6%)` | `rgb(255 255 255 / 8%)` | |
@@ -101,6 +102,7 @@ Cada aviso tiene un solo dueño:
 | Verificación pendiente | "jkanime pide una verificación. La Descarga espera a que la pases" | Pasar verificación | `13`, `41` |
 | Sin espacio | "No queda espacio en D:. Faltan 26 MB para este Episodio" | Comprobar de nuevo | `14`, `40` |
 | La Carpeta raíz no está | "No encontramos la Carpeta raíz. Si es un disco externo, conéctalo" | Cambiar carpeta | `15` |
+| Sin internet | "No hay conexión a internet. La cola sigue sola cuando vuelva" | Comprobar de nuevo | |
 | Sin conexión con la API | "Lo que ya está en cola sigue bajando. “Reintentar” y “Volver a descargar” vuelven cuando haya conexión con la API" | Desactivados | `16`, `35` |
 
 ### Descargas fallidas
@@ -112,6 +114,7 @@ Debajo del título se dice una sola vez: "Se intentan otra vez después de la pr
 | Sin enlace | "Ningún Servidor de video dio un enlace. Probamos los 5 que tiene jkanime para este Episodio" | Reintentar |
 | Red | "Se cortó la conexión. Pasó en los 4 intentos. La próxima vez sigue desde el 71 %" | Reintentar |
 | jkanime no responde | "jkanime no respondió. El sitio puede estar caído" | Reintentar |
+| Verificación de los reproductores | "jkanime pidió otra vez la verificación. Sin ella no pudimos abrir sus reproductores, y los demás Servidores de video no dieron un enlace" | Reintentar |
 | Tamaño distinto | "El archivo llegó incompleto. Pesa menos de lo que anunció el Servidor de video" | Reintentar |
 | Sin permiso | "Windows no dejó escribir en la carpeta. Revisa los permisos de…" | Reintentar |
 | Archivo ajeno | "Ya hay un archivo que no creó la app. Es 05.mkv y no lo vamos a sobrescribir. Muévelo o cámbiale el nombre, y reintenta" (`32`) | Reintentar |
@@ -124,6 +127,7 @@ Debajo del título se dice una sola vez: "Se intentan otra vez después de la pr
 |---|---|---|---|
 | Descargado | "Bajó hoy, 20:44" y la ruta | Volver a descargar | `08`, `19` |
 | Ya estaba | "Ya estaba en el disco" y la ruta | Volver a descargar | `19`, `31` |
+| Descargado, pero falló volver a descargarlo | Lo mismo, y "Volver a descargarlo falló" con el motivo. Sale también en Fallidas | Volver a descargar | |
 | Falta | "No está en la carpeta. Se borró o se movió. No se baja solo otra vez" | Volver a descargar | `19`, `29` |
 | Cambió de tamaño | "El archivo cambió. Ya no pesa lo mismo que cuando lo bajamos" | Volver a descargar | `19`, `30` |
 | Cancelada | "La cancelaste. No se baja sola otra vez" | Reintentar | `19`, `33` |
@@ -165,6 +169,8 @@ Captura: `38`. Al pulsar cualquiera se abre Descargas.
 | "No queda espacio en D:" | "La cola espera. Libera espacio y sigue sola" |
 | "No encontramos la Carpeta raíz" | "D:\Anime no está. Si es un disco externo, conéctalo" |
 
+Sin internet no hay notificación: vuelve solo, y puede ir y venir.
+
 ## Accesibilidad
 
 - Cada casilla dice su estado a los lectores de pantalla: "Episodio 5, Descarga fallida".
@@ -176,3 +182,4 @@ Captura: `38`. Al pulsar cualquiera se abre Descargas.
 1. **Una Descarga cancelada no vuelve sola.** Solo vuelve con "Reintentar". Si no, el Episodio le seguiría tocando al Dispositivo, volvería en la siguiente Sincronización y "Cancelar" no serviría.
 2. **Sin espacio, o sin la Carpeta raíz, la cola espera** y sigue sola al arreglarse. La Descarga no queda fallida: si lo hiciera, las demás de la cola fallarían una tras otra, con una notificación cada una.
 3. **Dos notificaciones más,** una para cada una de esas dos esperas.
+4. **Sin internet, la cola también espera.** Se añadió al revisar F3, por la misma razón que el punto 2. Que falle un solo Servidor de video, o jkanime con internet disponible, sigue la tabla de fallidas.

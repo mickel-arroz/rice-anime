@@ -61,7 +61,7 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 
 La app lee jkanime en ventanas ocultas, con una sesión propia. Cuando el sitio pide la Verificación anti-bots, abre una ventana para que la resuelvas a mano y después sigue sola. El porqué está en el [ADR 0002](docs/adr/0002-la-revision-corre-en-el-escritorio.md).
 
-Si jkanime cambia su página, lo que hay que arreglar es `apps/desktop/src/main/jkanime/reader.ts`: funciones puras que se prueban con el HTML real de [`fixtures/`](apps/desktop/src/main/jkanime/fixtures/README.md). Ningún test se conecta al sitio: los de la app compilada usan un jkanime falso, con `RICE_ANIME_JKANIME_URL`, que una app instalada ignora.
+Si jkanime cambia su página, lo que hay que arreglar es `apps/desktop/src/main/jkanime/reader.ts`: funciones puras que se prueban con el HTML real de [`fixtures/`](apps/desktop/src/main/jkanime/fixtures/README.md). Ningún test se conecta al sitio: los de la app compilada usan un jkanime falso, con `RICE_ANIME_JKANIME_URL`, y tampoco preguntan a sitios reales si hay internet (`RICE_ANIME_ONLINE_URL`). Una app instalada ignora las dos.
 
 ### Catálogo
 
@@ -96,18 +96,23 @@ La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee 
 - Bajar el Episodio de inicio de un Anime que ya seguías no añade los Episodios detectados antes de activar la descarga: el Seguimiento sigue siendo anterior. Para pedirlos, deja de seguirlo y síguelo otra vez.
 - La Sincronización va con la comprobación de la sesión: al abrir, cada 15 minutos, al volver a la ventana y con "Actualizar". También se repite al seguir o dejar de ver un Anime y cuando una lectura de jkanime trae Episodios nuevos. Nunca consulta jkanime.
 - El registro de Descargas es de cada Usuario y Dispositivo, y no depende del Seguimiento: dejar de seguir un Anime no lo borra ([ADR 0004](docs/adr/0004-registro-de-descargas-por-dispositivo.md)).
-- Cada PC baja lo suyo de uno en uno (`apps/desktop/src/main/descargas/`). `gestor.ts` lleva la cola y los estados, `resolvedor.ts` saca el Enlace directo escuchando la red del reproductor en una ventana oculta, y `transporte.ts` lo baja.
+- Cada Dispositivo baja lo suyo de uno en uno (`apps/desktop/src/main/descargas/`). `gestor.ts` lleva la cola y los estados, `intento.ts` hace cada intento, `resolvedor.ts` saca el Enlace directo escuchando la red del reproductor en una ventana oculta, y `transporte.ts` lo baja.
 - Siempre se baja la mayor calidad disponible. `enlaces.ts` pide a la vez el enlace de los Servidores que suelen darlo (Mp4upload, VOE, Streamwish y los propios de jkanime), `calidad.ts` mide su resolución real y gana la mayor; el orden global, que también está ahí, desempata. Uno que no se puede medir va detrás de los medidos. Los demás se prueban uno a uno, si ninguno de aquellos sirve.
-- Los reproductores propios de jkanime se abren de uno en uno dentro de la página del Episodio: fuera de ella piden la Verificación anti-bots. Si uno la pide igual, se omite.
+- Un fallo pasajero (la red, un 5xx, un 429, o que tarde demasiado) no cambia de Servidor: se reintenta con el mismo. Solo se baja una calidad menor si es el último intento o si el fallo es definitivo (un 404, o algo que no es video). Tampoco vacía lo que ya bajó: con un archivo a medias, ni el último intento cambia de Servidor.
+- Si jkanime no dice cuánto pesa un Episodio, un video de un minuto o menos se toma por un anuncio.
+- Los reproductores propios de jkanime se abren de uno en uno dentro de la página del Episodio: fuera de ella piden la Verificación anti-bots. Si la piden igual, la Descarga la espera, como en cualquier página de jkanime. Si uno la vuelve a pedir en la misma Descarga, se sigue sin él; y si los demás no sirven, el motivo lo dice.
 - Si el reproductor no da el enlace, se le pregunta a yt-dlp, que solo lo busca: no baja nada. Nunca, si la página pide una persona o no se pudo descartar.
-- Una lista HLS se une en un MP4 con ffmpeg (`transporte-hls.ts`). ffmpeg solo habla con un relevo en esta PC (`relevo.ts`, `hls.ts`), que baja cada segmento, le quita la imagen con la que algunos Servidores lo disfrazan y detiene la Descarga si falta uno: ffmpeg se lo saltaría sin avisar. Escribe en un archivo que ya abrió FileGuard, sin saber su ruta. No se reanuda.
+- Una lista HLS se une en un MP4 con ffmpeg (`transporte-hls.ts`). ffmpeg solo habla con un relevo en esta PC (`relevo.ts`, `hls.ts`), que baja cada segmento, le quita la imagen con la que algunos Servidores lo disfrazan y detiene la Descarga si falta uno: ffmpeg se lo saltaría sin avisar. El relevo solo sirve direcciones que la app sacó de la lista, después de validar cada una y sus atributos, y corta un segmento de más de 64 MB o una lista de más de 8 MB. Escribe en un archivo que ya abrió FileGuard, sin saber su ruta. No se reanuda.
 - En los reproductores la app puede pulsar para que empiece el video, pero nunca en una página que pida demostrar que hay una persona, ni en la duda: ese Servidor se descarta.
 - Un fallo se reintenta solo 3 veces, a los 10 s, 40 s y 2 min; después la Descarga queda fallida, con su motivo, y vuelve a la cola al completarse una Revisión posterior. Un archivo ajeno y una ruta demasiado larga fallan a la primera: esperar no los arregla.
 - Sin espacio o sin la Carpeta raíz la cola espera, sin gastar reintentos: lo mira cada 30 s y al sincronizar. Avisa una vez.
+- Sin internet también espera, pero sin notificación: vuelve solo. Se comprueba al fallar algo de la red, preguntando a dos sitios ajenos a las Descargas (`internet.ts`). Si alguno responde, el fallo es de jkanime o del Servidor de video, y sigue su camino normal.
 - Una cancelada no vuelve sola. "Reintentar" es una solicitud a la API (`POST /descargas/solicitudes`), que la devuelve a la cola en su orden natural. Lo que falló o se canceló sin conexión se registra antes de pedirlo.
+- "Volver a descargar" es otra solicitud, para uno que ya bajó: reemplaza el archivo cuando el nuevo está entero, y solo si lo creó la app. Si falla o se cancela, la Descarga exitosa y su archivo siguen como estaban. Si falla por un archivo ajeno no vuelve sola a la cola; hay que pedirlo otra vez. Al dejar de seguir un Anime se retiran sus solicitudes, las de todos los Dispositivos del Usuario.
+- En cada Sincronización, y al abrir el Detalle, se comprueba que los archivos de las exitosas sigan en su sitio y pesen lo mismo (`comprobacion.ts`). Solo se dice: nada se vuelve a bajar por eso.
 - Un archivo a medias (`.part`) solo se sigue con el mismo Servidor, si admite rangos, pesa lo mismo, no cambió su ETag ni su fecha, y el último mega coincide byte a byte. Si no, empieza de cero. De qué video es cada uno se guarda en `descargas-a-medias.json`.
-- La cola se guarda en esta PC: si la API no responde al abrir la app, sigue con la última que se supo.
-- Solo `file-guard.ts` escribe en la Carpeta raíz. No borra nada, y solo sobrescribe archivos que creó la app.
+- La cola se guarda en el Dispositivo: si al abrir la app la sesión responde pero la cola no, sigue con la última que se supo. Si la API no responde nada, no hay sesión y las Descargas esperan a que vuelva.
+- Solo `file-guard.ts` escribe en la Carpeta raíz. No borra nada, y solo sobrescribe archivos que creó la app. Antes de seguir un archivo a medias o de darle su nombre comprueba otra vez que la carpeta no lleve fuera y que el archivo sea el suyo. Node no sabe renombrar dentro de una carpeta ya abierta, así que queda un instante sin cubrir entre la última comprobación y el cambio de nombre.
 
 ### Revisión
 
@@ -144,4 +149,4 @@ pnpm build   # compila la app (necesita MAIN_VITE_API_URL) y empaqueta el Worker
 pnpm format  # aplica el formato y los arreglos de Biome
 ```
 
-Los tests de Vitest van junto al código, en `src/**/*.test.ts`. Los de la app compilada van en `apps/desktop/e2e`.
+Los tests de Vitest van junto al código, en `src/**/*.test.ts`, y los de los scripts de la app, en `apps/desktop/scripts`. Los de la app compilada van en `apps/desktop/e2e`.
