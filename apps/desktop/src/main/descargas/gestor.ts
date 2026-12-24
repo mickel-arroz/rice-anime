@@ -10,6 +10,7 @@ import type {
 import { isSameEpisodio } from "../../shared/descargas.ts";
 import type { DescargaOutcome, Descargar, Waiting } from "./descargar.ts";
 import type { EpisodioEnCola } from "./intento.ts";
+import { sleep } from "./sleep.ts";
 
 /** Cada cuánto se cuenta el avance. */
 const progressMs = 500;
@@ -98,7 +99,12 @@ export function createGestor(options: GestorOptions) {
     for (let attempts = 1; ; ) {
       report({ name: "resolving", servidor: null });
       const isLast = attempts > retryMs.length;
-      const outcome = await intentar({ signal, onStage: report, isLast });
+      const outcome = await intentar({
+        signal,
+        onStage: report,
+        isLast,
+        untilFixed: (waiting, stopped) => untilFixed(waiting, stopped, report),
+      });
       if (signal.aborted) return { outcome, attempts };
       if (outcome.status === "waiting") {
         await untilFixed(outcome, signal, report);
@@ -205,20 +211,6 @@ function finalOf(outcome: DescargaOutcome, { controller, isCancelled }: Current)
   if (!isCancelled) return null;
   // Pudo terminar justo a la vez: el archivo ya está en su sitio.
   return outcome.status === "completed" ? outcome : ({ status: "cancelled" } as const);
-}
-
-/** Espera ese tiempo, o hasta que se detenga. */
-function sleep(ms: number, signal: AbortSignal) {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  const done = () => {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", done);
-    resolve();
-  };
-  const timer = setTimeout(done, ms);
-  signal.addEventListener("abort", done, { once: true });
-  if (signal.aborted) done();
-  return promise;
 }
 
 /**

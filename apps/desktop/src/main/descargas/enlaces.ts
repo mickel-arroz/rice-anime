@@ -4,6 +4,7 @@ import type { Measure } from "./calidad.ts";
 import type { Medidas } from "./ffmpeg.ts";
 import { pixels } from "./lista-hls.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
+import { sleep } from "./sleep.ts";
 
 /**
  * El orden global de los Servidores de video, por el nombre que les da jkanime. Los que no están van
@@ -70,6 +71,25 @@ interface EnlaceSearchOptions {
   hasInternet(): Promise<boolean>;
 }
 
+/** Lo que se espera a medir un video. Con una conexión de 0,2 MB/s se tarda hasta 16 s. */
+const measureMs = 60_000;
+/**
+ * Lo que se espera en el último intento a los que faltan: ahí, uno sin medir pierde contra cualquiera. Es
+ * mucho más de lo que tarda el más lento, y uno colgado no detiene la cola para siempre.
+ */
+const lastMeasureMs = 5 * 60_000;
+/** Lo que se espera antes de volver a medir uno que falló. */
+const remeasureMs = 5000;
+
+/** Un Servidor que dio enlace. */
+interface Candidate {
+  servidor: Servidor;
+  enlace: EnlaceDirecto;
+  medidas: Medidas | null;
+  /** Por qué no se pudo medir, si puede ser solo por ahora. */
+  failure: TransientEnlaceError | null;
+}
+
 /** Lo que dura, como mucho, el anuncio de un reproductor. */
 const maxAdSeconds = 60;
 /** Un anuncio en lugar del Episodio. Si jkanime dice cuánto pesa, eso lo descarta mejor. */
@@ -95,19 +115,45 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
     if (!canGoOn || !(await hasInternet())) throw failure;
   }
 
+  /** Lo mide sin prisa, y otra vez si falla por ahora. */
+  async function measurePatiently(enlace: EnlaceDirecto, stopped: AbortSignal) {
+    const deadline = performance.now() + lastMeasureMs;
+    while (true) {
+      try {
+        const timeoutMs = Math.max(1, Math.round(deadline - performance.now()));
+        return await measure(enlace, { signal: stopped, timeoutMs });
+      } catch (error) {
+        const canRecover = error instanceof TransientEnlaceError && !error.isHostMissing;
+        const isTooLate = deadline - performance.now() <= remeasureMs;
+        // Sin internet, toca esperarlo: lo dirá quien reciba el fallo.
+        if (!canRecover || isTooLate || !(await hasInternet())) throw error;
+        await sleep(remeasureMs, stopped);
+        stopped.throwIfAborted();
+      }
+    }
+  }
+
   /** Los enlaces de esos Servidores, del de más resolución al de menos. */
   async function compare({ servidores: group, isLastResort }: Group): Promise<FoundEnlace[]> {
     const unresolved: TransientEnlaceError[] = [];
-    const unmeasured: TransientEnlaceError[] = [];
     /** Lo que dé, o `null` si falla quizá solo por ahora, y lo anota. */
-    const orNull = async <T>(promise: Promise<T> | undefined, failures: TransientEnlaceError[]) => {
+    const orNull = async <T>(
+      promise: Promise<T> | undefined,
+      onFailed: (error: TransientEnlaceError) => void,
+    ) => {
       try {
         return (await promise) ?? null;
       } catch (error) {
         if (!(error instanceof TransientEnlaceError) || signal.aborted) throw error;
-        failures.push(error);
+        onFailed(error);
         return null;
       }
+    };
+    const measureInto = async (candidate: Candidate, measuring: Promise<Medidas | null>) => {
+      candidate.failure = null;
+      candidate.medidas = await orNull(measuring, (error) => {
+        candidate.failure = error;
+      });
     };
     const stop = new AbortController();
     const stopped = AbortSignal.any([signal, stop.signal]);
@@ -116,26 +162,42 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
       const links = resolve(group, stopped);
       const found = await Promise.all(
         group.map(async (servidor, index) => {
-          const enlace = await orNull(links[index], unresolved);
-          const isUsable = enlace !== null && canUse(enlace);
-          const medidas = isUsable ? await orNull(measure(enlace, stopped), unmeasured) : null;
+          const enlace = await orNull(links[index], (error) => unresolved.push(error));
+          const candidate: Candidate | null =
+            enlace && canUse(enlace) ? { servidor, enlace, medidas: null, failure: null } : null;
+          if (candidate) {
+            const options = { signal: stopped, timeoutMs: measureMs };
+            await measureInto(candidate, measure(candidate.enlace, options));
+          }
           // Otro ya detuvo la comparación: contar este taparía lo que se dice de aquel.
           stopped.throwIfAborted();
           tried++;
           if (tried < total) onTry(tried + 1, total);
-          if (!isUsable || isAd(servidor, medidas)) return null;
-          return { servidor, enlace, resolution: medidas?.resolution ?? null };
+          return candidate;
         }),
       );
+      const isEpisodio = ({ servidor, medidas }: Candidate) => !isAd(servidor, medidas);
+      const candidates = found.filter((one) => one !== null).filter(isEpisodio);
       // Con uno solo no hay nada que comparar.
-      const isSingle = found.filter(Boolean).length === 1;
-      const failures = [...unresolved, ...(isSingle ? [] : unmeasured)];
-      lastFailure = failures.find(({ isHostMissing }) => !isHostMissing) ?? lastFailure;
+      const pending = candidates.length > 1 ? candidates.filter(({ failure }) => failure) : [];
+      if (isLast) {
+        await Promise.all(
+          pending.map((one) => measureInto(one, measurePatiently(one.enlace, stopped))),
+        );
+      }
+      const unmeasured = pending.map(({ failure }) => failure).filter((one) => one !== null);
+      const failures = [...unresolved, ...unmeasured];
+      lastFailure =
+        failures.find(({ isHostMissing, isSilent }) => !isHostMissing && !isSilent) ?? lastFailure;
       const hasLeft = resume?.hasLeft === true && group.includes(resume.servidor);
       if (!isLastResort) await settle(failures, hasLeft);
       // Sin medidas valen 0. A igual resolución, `toSorted` conserva el orden global.
-      return found
-        .filter((one) => one !== null)
+      return candidates
+        .filter(isEpisodio)
+        .map(({ servidor, enlace, medidas }) => ({
+          ...{ servidor, enlace },
+          resolution: medidas?.resolution ?? null,
+        }))
         .toSorted((a, b) => pixels(b.resolution) - pixels(a.resolution));
     } finally {
       // Si uno falla, los demás no siguen abiertos.

@@ -9,22 +9,47 @@ import type { Transport } from "./transporte.ts";
 const durationTolerance = { ratio: 0.01, seconds: 2 };
 
 /**
- * Baja una lista HLS en su mejor calidad y la une en un MP4. No se reanuda: si se corta, empieza de
- * nuevo.
+ * Lo que se insiste con un segmento habiendo internet. Rendirse es empezar de cero, y un Episodio puede
+ * tardar media hora; más allá, el Servidor no va a volver y la cola espera por él.
+ */
+const usualPatienceMs = 10 * 60_000;
+
+interface HlsTransportOptions extends HlsOptions {
+  ffmpeg: string;
+  patienceMs?: number;
+}
+
+/**
+ * Baja una lista HLS en su mejor calidad y la une en un MP4. Un corte la pausa: ffmpeg espera al relevo,
+ * que sigue pidiendo el segmento. No se reanuda: si se detiene, empieza de nuevo.
  */
 export const createHlsTransport =
-  ({ ffmpeg, ...hlsOptions }: HlsOptions & { ffmpeg: string }): Transport =>
-  async (enlace, { signal, openFile, onProgress }) => {
+  ({ ffmpeg, patienceMs = usualPatienceMs, ...hlsOptions }: HlsTransportOptions): Transport =>
+  async (enlace, { signal, openFile, onProgress, waitForInternet }) => {
     // Lo primero que falla detiene lo demás. Con un segmento perdido, ffmpeg seguiría sin quejarse.
     const failed = new AbortController();
     const stopped = AbortSignal.any([signal, failed.signal]);
     const client = createHlsClient(enlace, stopped, hlsOptions);
     const relevo = await openRelevo();
     let file: PartialFile | undefined;
+    let writtenBytes = 0;
+    /** La espera a que vuelva internet: el video y el audio pueden cortarse a la vez. */
+    let pause: Promise<boolean> | null = null;
+    const patience = {
+      limitMs: patienceMs,
+      async waitForInternet() {
+        pause ??= waitForInternet(stopped).finally(() => {
+          pause = null;
+        });
+        const hasWaited = await pause;
+        if (hasWaited) onProgress(writtenBytes, null);
+        return hasWaited;
+      },
+    };
     try {
       const { lists } = await client.open();
       const served = lists.map((list) =>
-        serveList(relevo, client, list, (error) => failed.abort(error)),
+        serveList(relevo, client, list, { onFailed: (error) => failed.abort(error), patience }),
       );
       await Promise.all(served.map((list) => list.check()));
 
@@ -33,7 +58,11 @@ export const createHlsTransport =
         inputs: served.map(({ url }) => url),
         fd: file.fd,
         signal: stopped,
-        onProgress: (writtenBytes) => onProgress(writtenBytes, null),
+        onProgress: (bytes) => {
+          writtenBytes = bytes;
+          // ffmpeg lo sigue contando durante la pausa, y taparía por qué espera.
+          if (!pause) onProgress(writtenBytes, null);
+        },
       });
       const announced = Math.max(...lists.map((list) => list.durationSeconds));
       const missing = announced - durationSeconds;

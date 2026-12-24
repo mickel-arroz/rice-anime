@@ -10,23 +10,22 @@ import {
   TransientEnlaceError,
 } from "./servidor-http.ts";
 
-/** Lo que se espera a saber las medidas de un video. */
-const defaultTimeoutMs = 20_000;
-
 /**
- * Las medidas del video de un enlace, o `null` si no se pueden saber. Si es solo por ahora falla con
- * `TransientEnlaceError`.
+ * Las medidas del video de un enlace, o `null` si no se pueden saber. Si es solo por ahora, o tarda más
+ * de `timeoutMs`, falla con `TransientEnlaceError`.
  */
-export type Measure = (enlace: EnlaceDirecto, signal: AbortSignal) => Promise<Medidas | null>;
+export type Measure = (
+  enlace: EnlaceDirecto,
+  options: { signal: AbortSignal; timeoutMs: number },
+) => Promise<Medidas | null>;
 
 interface MeasureOptions extends HlsOptions {
   ffprobe: string;
-  timeoutMs?: number;
 }
 
 export const createMeasure =
-  ({ ffprobe, timeoutMs = defaultTimeoutMs, ...hlsOptions }: MeasureOptions): Measure =>
-  async (enlace, signal) => {
+  ({ ffprobe, ...hlsOptions }: MeasureOptions): Measure =>
+  async (enlace, { signal, timeoutMs }) => {
     const done = new AbortController();
     const tooLate = AbortSignal.timeout(timeoutMs);
     const stopped = AbortSignal.any([signal, done.signal, tooLate]);
@@ -46,7 +45,7 @@ export const createMeasure =
       const [list] = lists;
       const durationSeconds = list?.durationSeconds ?? null;
       if (resolution || !list) return { resolution, durationSeconds };
-      const { url } = serveList(relevo, client, list, onFailed);
+      const { url } = serveList(relevo, client, list, { onFailed });
       const probed = await probeVideo(ffprobe, { url, isHls: true, signal: stopped });
       return { resolution: probed.resolution, durationSeconds };
     } catch (error) {
@@ -54,8 +53,7 @@ export const createMeasure =
       const cause = failure ?? error;
       console.warn("No se pudo medir un video:", cause instanceof Error ? cause.name : cause);
       if (cause instanceof TransientEnlaceError) throw cause;
-      // ffprobe tiene su propio límite, y entonces termina a la fuerza.
-      if (tooLate.aborted || (error as { killed?: boolean }).killed) {
+      if (tooLate.aborted) {
         throw new TransientEnlaceError("El Servidor de video tarda demasiado", { cause });
       }
       return null;

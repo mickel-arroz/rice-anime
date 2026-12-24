@@ -20,9 +20,19 @@ export interface HlsOptions {
 
 /** Las veces que se vuelve a pedir un segmento. */
 const maxRetries = 3;
+/** Lo que se espera, como mucho, entre una vez y otra. */
+const maxRetryMs = 30_000;
 /** Lo que se guarda en memoria de una respuesta: un segmento de 10 s no llega a 20 MB. */
 const maxPartBytes = 64 * 1024 ** 2;
 const maxListBytes = 8 * 1024 ** 2;
+
+/** Con la bajada empezada, lo que se aguanta sin que llegue un segmento: perderlo sería empezar de cero. */
+export interface Patience {
+  /** El tiempo que se insiste habiendo internet. */
+  limitMs: number;
+  /** Sin internet, espera a que vuelva. Dice si hizo falta. */
+  waitForInternet(): Promise<boolean>;
+}
 
 /** Una lista HLS, ya con la mejor calidad elegida. */
 export interface HlsVideo {
@@ -90,6 +100,30 @@ export function createHlsClient(
     }
   }
 
+  /** Lo mismo, con paciencia: el tiempo sin internet no es culpa del Servidor, y no cuenta. */
+  async function requestPatiently(part: Part, { limitMs, waitForInternet }: Patience) {
+    let onlineMs = 0;
+    for (let attempt = 0, isFirst = true; ; attempt++, isFirst = false) {
+      const startedAt = performance.now();
+      try {
+        return await requestOnce(part, maxPartBytes);
+      } catch (error) {
+        signal.throwIfAborted();
+        if (error instanceof UnusableEnlaceError) {
+          if (isFirst || !error.isGone) throw error;
+          throw new TransientEnlaceError("El enlace caducó durante una pausa", { cause: error });
+        }
+        if (await waitForInternet()) {
+          attempt = -1;
+          continue;
+        }
+        await sleep(Math.min(retryMs * 2 ** attempt, maxRetryMs), undefined, { signal });
+        onlineMs += performance.now() - startedAt;
+        if (onlineMs >= limitMs) throw error;
+      }
+    }
+  }
+
   async function readList(url: string) {
     const { bytes, url: finalUrl } = await request({ url, range: null }, maxListBytes);
     return { text: bytes.toString("utf8"), url: finalUrl };
@@ -110,8 +144,10 @@ export function createHlsClient(
     },
 
     /** Una parte de una lista, ya comprobada. */
-    async readPart(part: Part) {
-      const { bytes } = await request(part, maxPartBytes);
+    async readPart(part: Part, patience?: Patience) {
+      const { bytes } = await (patience
+        ? requestPatiently(part, patience)
+        : request(part, maxPartBytes));
       return part.kind === "segment" ? undisguise(bytes) : bytes;
     },
   };
@@ -131,7 +167,7 @@ export function serveList(
   relevo: Relevo,
   client: HlsClient,
   list: MediaList,
-  onFailed: (error: unknown) => void,
+  { onFailed, patience }: { onFailed(error: unknown): void; patience?: Patience },
 ): ServedList {
   const delivered = new Set<number>();
   const firstSegment = list.parts.findIndex(({ kind }) => kind !== "other");
@@ -139,7 +175,7 @@ export function serveList(
   const urls = list.parts.map((part, index) =>
     relevo.serve(async (_request, response) => {
       try {
-        const bytes = await ((index === firstSegment && first) || client.readPart(part));
+        const bytes = await ((index === firstSegment && first) || client.readPart(part, patience));
         first = index === firstSegment ? null : first;
         response.setHeader("content-length", bytes.length);
         response.end(bytes, () => delivered.add(index));

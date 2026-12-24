@@ -14,7 +14,7 @@ import { enlaceKind, type FrameContent, headersOf, loadError, personCheck } from
 import type { Players, Watched } from "./resolvedor.ts";
 import { isTransientStatus, statusError, TransientEnlaceError } from "./servidor-http.ts";
 
-/** Lo que se espera a uno en el que no se puede pulsar: pocos empiezan solos, y lo hacen pronto. */
+/** Lo que se espera, ya cargado, a uno en el que no se puede pulsar: pocos empiezan solos, y lo hacen pronto. */
 const doubtfulTimeoutMs = 10_000;
 const checkMs = 2000;
 /** Un marco que no contesta en este tiempo cuenta como ilegible. */
@@ -22,9 +22,8 @@ const frameTimeoutMs = 1500;
 /** Antes, el reproductor puede no estar listo. */
 const clickAfterMs = 8000;
 
-/** Entre un intento y otro con un reproductor de jkanime, y lo que se le espera: tardan 1 o 2 s. */
+/** Entre un intento y otro con un reproductor de jkanime. */
 const tabCheckMs = 2000;
-const tabTimeoutMs = 12_000;
 
 /** Lo que hay que saber de la red de una ventana. */
 interface NetworkListener {
@@ -156,26 +155,23 @@ export function createPlayers(siteUrl: string, session: Session): Players {
     });
 
     const start = async () => {
-      for (const startedAt = Date.now(); Date.now() - startedAt < tabTimeoutMs; ) {
+      for (const startedAt = Date.now(); Date.now() - startedAt < enlaceTimeoutMs; ) {
         // La página puede no estar lista para el primer clic.
         if (!isOpen) await clickTab(webContents, tab);
         await sleep(tabCheckMs, undefined, { signal: stopped });
         const frames = webContents.mainFrame.framesInSubtree.filter(isPlayer);
         const check = personCheck(await Promise.all(frames.map(readFrame)));
-        if (check === "asks") return;
+        if (check === "asks") return result.resolve(null);
         if (check !== "clear") continue;
         for (const frame of frames) runInFrame(frame, playVideos).catch(() => {});
       }
+      result.reject(
+        new TransientEnlaceError("El reproductor no dio ningún video", { isSilent: isOpen }),
+      );
     };
-    start().then(
-      () => {
-        if (isOpen) result.resolve(null);
-        else result.reject(new TransientEnlaceError("El reproductor no se abrió"));
-      },
-      (error) => {
-        if (!stopped.aborted) result.reject(error);
-      },
-    );
+    start().catch((error) => {
+      if (!stopped.aborted) result.reject(error);
+    });
     return result.promise;
   }
 }
@@ -206,16 +202,27 @@ function createPlayerWindow(session: Session) {
 async function startPlayer(window: BrowserWindow, signal: AbortSignal) {
   const { webContents } = window;
   const startedAt = Date.now();
+  /** Desde cuándo está cargada. */
+  let loadedAt = startedAt;
   let isClicked = false;
   while (true) {
     await sleep(checkMs, undefined, { signal });
     const frames = webContents.mainFrame.framesInSubtree;
     const check = personCheck(await Promise.all(frames.map(readFrame)));
     signal.throwIfAborted();
-    const elapsed = Date.now() - startedAt;
-    if (check === "asks" || elapsed > (check === "clear" ? enlaceTimeoutMs : doubtfulTimeoutMs)) {
+    const now = Date.now();
+    const elapsed = now - startedAt;
+    const isLoading = webContents.isLoading();
+    if (isLoading) loadedAt = now;
+    if (check === "asks") return false;
+    if (elapsed > enlaceTimeoutMs) {
+      if (check === "doubt" && isLoading) {
+        throw new TransientEnlaceError("El reproductor no termina de cargar", { isSilent: true });
+      }
       return check === "clear";
     }
+    // A medio cargar, la duda puede ser solo lentitud.
+    if (check === "doubt" && now - loadedAt > doubtfulTimeoutMs) return false;
     // Mientras carga, sus marcos cambian: lo que se leyó ya no dice qué hay en la ventana.
     if (check === "doubt" || webContents.isLoadingMainFrame()) continue;
     for (const frame of frames) runInFrame(frame, playVideos).catch(() => {});

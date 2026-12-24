@@ -1,6 +1,7 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { readServidores } from "../jkanime/reader.ts";
 import { fixture } from "../jkanime/testing.ts";
+import type { Measure } from "./calidad.ts";
 import { type EnlaceDirecto, searchEnlaces, VerificationNeededError } from "./enlaces.ts";
 import type { Medidas } from "./ffmpeg.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
@@ -184,6 +185,7 @@ function searchIn(
     isLast = false,
     hasInternet = true,
     left,
+    measure,
   }: {
     failing?: Record<string, Error>;
     measured?: Record<string, Partial<Medidas> | Error>;
@@ -192,6 +194,8 @@ function searchIn(
     hasInternet?: boolean;
     /** De qué Servidor hay una a medias. */
     left?: string;
+    /** En lugar de `measured`. */
+    measure?: Measure;
   },
 ) {
   const servidores = names.map((name) => {
@@ -204,7 +208,9 @@ function searchIn(
         if (failing[name]) throw failing[name];
         return enlaceOf(name);
       }),
-    measure: async ({ url }) => {
+    measure: async (enlace, options) => {
+      if (measure) return measure(enlace, options);
+      const { url } = enlace;
       const found = Object.entries(measured).find(([name]) => enlaceOf(name).url === url)?.[1];
       if (found instanceof Error) throw found;
       return { resolution: null, durationSeconds: null, ...found };
@@ -229,7 +235,14 @@ test("no se conforma sin saber qué daba uno que falló quizá solo por ahora", 
 
   // Salvo que ya no quede otro intento, y la culpa no sea de esta PC.
   const last = { ...unmeasured, isLast: true };
-  expect(await searchIn(names, last).best()).toMatchObject({ servidor: { name: "VOE" } });
+  vi.useFakeTimers();
+  try {
+    const found = searchIn(names, last).best();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(await found).toMatchObject({ servidor: { name: "VOE" } });
+  } finally {
+    vi.useRealTimers();
+  }
   await expect(searchIn(names, { ...last, hasInternet: false }).best()).rejects.toBe(later);
 });
 
@@ -256,6 +269,79 @@ test("lo que ya bajó no se tira por un fallo pasajero, ni en el último intento
   const cut = searchIn(names, options);
   expect(await cut.best()).toMatchObject({ servidor: { name: "VOE" } });
   await expect(cut.failed(later, true)).rejects.toBe(later);
+});
+
+test("en el último intento espera mucho más por el que dio enlace y sigue sin medir", async () => {
+  const limits: number[] = [];
+  const measuredAt = { "https://Mp4upload.example/v": 720, "https://VOE.example/v": 1080 };
+  const slow = (isLast: boolean, names = ["Mp4upload", "VOE"]) =>
+    searchIn(names, {
+      isLast,
+      measure: async ({ url }, { timeoutMs }) => {
+        const height = measuredAt[url as keyof typeof measuredAt];
+        // La lentitud, sin gastar el tiempo.
+        if (height === 1080) limits.push(timeoutMs);
+        if (height === 1080 && timeoutMs <= 60_000) throw later;
+        return { resolution: { width: 1, height }, durationSeconds: null };
+      },
+    }).best();
+  await expect(slow(false)).rejects.toBe(later);
+  expect(limits).toEqual([60_000]);
+  expect(await slow(true)).toMatchObject({ servidor: { name: "VOE" } });
+  expect(limits.at(-1)).toBeGreaterThan(290_000);
+
+  // Con uno solo no hay con qué compararlo.
+  limits.length = 0;
+  expect(await slow(true, ["VOE"])).toMatchObject({ resolution: null });
+  expect(limits).toEqual([60_000]);
+});
+
+test("en esa espera insiste si la medida falla por ahora, y se rinde si no hay internet o su sitio no existe", async () => {
+  vi.useFakeTimers();
+  try {
+    let calls = 0;
+    const search = (failure: Error, failures: number, hasInternet = true) => {
+      calls = 0;
+      return searchIn(["Mp4upload", "VOE"], {
+        isLast: true,
+        hasInternet,
+        measure: async ({ url }) => {
+          if (url.includes("VOE") && ++calls <= failures) throw failure;
+          const height = url.includes("VOE") ? 1080 : 720;
+          return { resolution: { width: 1, height }, durationSeconds: null };
+        },
+      }).best();
+    };
+    const recovered = search(later, 4);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await recovered).toMatchObject({ servidor: { name: "VOE" } });
+
+    // Colgado, no detiene la cola para siempre.
+    const hung = search(later, Number.POSITIVE_INFINITY);
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 10_000);
+    expect(await hung).toMatchObject({ servidor: { name: "Mp4upload" } });
+
+    await expect(search(later, Number.POSITIVE_INFINITY, false)).rejects.toBe(later);
+    const missing = new TransientEnlaceError("No existe", { isHostMissing: true });
+    expect(await search(missing, Number.POSITIVE_INFINITY)).toMatchObject({
+      servidor: { name: "Mp4upload" },
+    });
+    expect(calls).toBe(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("el que carga bien y no da nada a tiempo se espera, pero no es la explicación de que no haya enlace", async () => {
+  const silent = new TransientEnlaceError("No dio ningún video", { isSilent: true });
+  const options = { failing: { VOE: silent }, measured: { Mp4upload: full } };
+  await expect(searchIn(["Mp4upload", "VOE"], options).best()).rejects.toBe(silent);
+  const last = { ...options, isLast: true };
+  expect(await searchIn(["Mp4upload", "VOE"], last).best()).toMatchObject({
+    servidor: { name: "Mp4upload" },
+  });
+  expect(await searchIn(["VOE"], last).best()).toBeNull();
+  expect(await searchIn(["Mega"], { failing: { Mega: silent } }).best()).toBeNull();
 });
 
 test("si solo queda uno, no hace falta medirlo", async () => {

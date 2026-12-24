@@ -16,7 +16,7 @@ test("dice qué Servidor de video prueba", () => {
   const servidor = { position: 2, total: 5 };
   expect(infoOf({ name: "resolving", servidor })).toMatchObject({
     stage: "Buscando el enlace del video",
-    text: "Servidor de video 2 de 5. Cada uno puede tardar hasta 25 segundos.",
+    text: "Servidor de video 2 de 5. Cada uno puede tardar hasta 60 segundos.",
     short: "Buscando el enlace, Servidor de video 2 de 5",
     percent: null,
   });
@@ -130,7 +130,8 @@ test("parada, dice qué hace falta para que siga", () => {
     text: "No tienes que hacer nada.",
     action: "recheck",
     isColaStopped: true,
-    percent: 0,
+    // Una lista HLS en pausa lleva algo, y no se sabe qué parte es.
+    percent: null,
   });
 });
 
