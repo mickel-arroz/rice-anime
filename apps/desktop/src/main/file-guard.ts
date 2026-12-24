@@ -55,8 +55,11 @@ export interface DiskFile {
 
 /** Un archivo a medias, que solo escribe la app. */
 export interface PartialFile {
-  /** Para un programa externo que lo escriba en su lugar. */
-  path: string;
+  /**
+   * Para que un programa externo escriba en él, sin decirle su ruta: así no puede tocar otra cosa. Está
+   * vacío y al principio, y el programa puede saltar dentro de él.
+   */
+  fd: number;
   write(data: Uint8Array): Promise<void>;
   /** Lo deja a medias. */
   close(): Promise<void>;
@@ -175,7 +178,7 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
     // Cerrarlo dos veces no falla.
     const close = () => onDisk(path, () => handle.close());
     return {
-      path,
+      fd: handle.fd,
       write: (data) => onDisk(path, () => handle.appendFile(data)),
       close,
       finish: (name, sizeBytes) =>

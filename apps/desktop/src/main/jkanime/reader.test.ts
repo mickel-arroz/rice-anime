@@ -266,7 +266,7 @@ test("solo admite reproductores en una URL http, y entiende un nombre con corche
   const html = `${tabs.join("")}<script>var servers = ${JSON.stringify(servers)};</script>`;
 
   expect(readServidores(episodio(html))).toEqual([
-    { name: "Uno [HD];", playerUrl: "https://uno.example/e/1", sizeBytes: null },
+    { name: "Uno [HD];", playerUrl: "https://uno.example/e/1", sizeBytes: null, tab: null },
   ]);
 });
 

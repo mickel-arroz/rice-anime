@@ -1,10 +1,13 @@
 import { z } from "zod";
 import type { EpisodioDescarga } from "../../shared/descargas.ts";
+import type { Servidor } from "../jkanime/reader.ts";
 import { createJsonFile } from "../json-file.ts";
 
 const parcialSchema = z.object({
   /** El nombre del Servidor de video del que venía. */
   servidor: z.string(),
+  /** Su reproductor: jkanime puede dar dos con el mismo nombre. */
+  playerUrl: z.string(),
   totalBytes: z.number(),
   etag: z.string().nullable(),
   lastModified: z.string().nullable(),
@@ -12,6 +15,12 @@ const parcialSchema = z.object({
 });
 /** De qué video es un archivo parcial: solo se sigue con ese mismo. */
 export type Parcial = z.infer<typeof parcialSchema>;
+
+/** ¿Es de ese Servidor? En la duda no: con otro, se empieza de cero. */
+export const isServidorOf = (
+  { name, playerUrl }: Pick<Servidor, "name" | "playerUrl">,
+  parcial: Parcial,
+) => name === parcial.servidor && playerUrl === parcial.playerUrl;
 
 export type Parciales = ReturnType<typeof createParciales>;
 

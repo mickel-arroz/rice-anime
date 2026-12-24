@@ -26,6 +26,12 @@ export type WaitCause =
   /** No está la Carpeta raíz, o no se puede usar. `path` es `null` si no hay ninguna elegida. */
   | { name: "no-folder"; path: string | null; problem: CarpetaProblem };
 
+/** Las medidas de un video, en píxeles. */
+export interface Resolution {
+  width: number;
+  height: number;
+}
+
 /** En qué va la Descarga en curso. */
 export type DescargaStage =
   /**

@@ -22,6 +22,11 @@ export function fakeJkanime() {
     heldAnime: Promise.resolve(),
     /** La página de cualquier Episodio. Sin más, jkanime no la tiene. */
     episodio: { status: 404, html: fixture("no-encontrada.html") },
+    /**
+     * Los reproductores de jkanime, por su ruta en `/jkplayer/`. Los demás no están. Los que piden el
+     * reto son `null`.
+     */
+    players: {} as Record<string, string | null>,
     /** Retiene la página de un Episodio hasta que se cumpla. */
     heldEpisodio: Promise.resolve(),
     episodios: episodiosUpTo(12),
@@ -40,6 +45,16 @@ export function fakeJkanime() {
       if (url === "/resuelta") {
         response.setHeader("set-cookie", "cf_clearance=prueba; Path=/; Max-Age=3600; HttpOnly");
         response.writeHead(302, { location: "/" }).end();
+        return;
+      }
+      const player = /^\/jkplayer\/(\w+)/.exec(url)?.[1];
+      if (player) {
+        const html = site.players[player];
+        // Abierto fuera de la página del Episodio, jkanime pide el reto.
+        const isInside = request.headers["sec-fetch-dest"] === "iframe";
+        if (html && isInside) return response.end(html);
+        response.statusCode = html === undefined ? 404 : 403;
+        response.end(html === undefined ? "" : fixture("verificacion.html"));
         return;
       }
       const episodioPage = /^\/ajax\/episodes\/201\/(\d+)$/.exec(url)?.[1];
@@ -82,14 +97,22 @@ export function fakeJkanime() {
   return site;
 }
 
+/** Lo que hacen los botones de los reproductores, cuyo script el fixture no trae. */
+const openTabs = `<script>
+  for (const tab of document.querySelectorAll("a.servers")) tab.addEventListener("click", () => {
+    document.getElementById("video_box").innerHTML = video[tab.dataset.id] ?? "";
+  });
+</script>`;
+
 /**
  * La página real de un Episodio, con esos Servidores de video en reproductores del test. Los demás
  * no responden: son de sitios a los que la app de los tests no llega.
  */
 export function episodioPage(players: Record<string, string>) {
-  const html = fixture("episodio-reciente.html").replace(
-    /(\bvar servers\s*=\s*)(\[.*?\]);/s,
-    (_all, start: string, json: string) => {
+  const html = fixture("episodio-reciente.html")
+    .replaceAll("https://jkanime.net/jkplayer/", "/jkplayer/")
+    .replace("</body>", `${openTabs}</body>`)
+    .replace(/(\bvar servers\s*=\s*)(\[.*?\]);/s, (_all, start: string, json: string) => {
       const servers = (JSON.parse(json) as { server: string; remote: string }[]).map(
         ({ server, remote }) => {
           const url = players[server];
@@ -97,8 +120,7 @@ export function episodioPage(players: Record<string, string>) {
         },
       );
       return `${start}${JSON.stringify(servers)};`;
-    },
-  );
+    });
   return { status: 200, html };
 }
 

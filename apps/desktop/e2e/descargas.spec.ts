@@ -10,6 +10,7 @@ import {
 import type { RequestListener } from "node:http";
 import { join } from "node:path";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import { bmp, inspect, sampleHls, sampleMp4 } from "../src/main/descargas/testing.ts";
 import {
   activateDownloads,
   card,
@@ -277,8 +278,8 @@ test("pasa al siguiente Servidor de video sin pulsar en el que pide una persona"
   const folder = await activateDownloads(app, window);
   await follow(window, 12);
 
-  await expect(dock(window)).toContainText("Servidor de video 2 de 11");
-  await expect(dock(window)).toContainText("Servidor de video 3 de 11", { timeout: 10_000 });
+  // Los que se comparan van a la vez, así que los números pueden pasar de largo.
+  await expect(dock(window)).toContainText(/Servidor de video [2-5] de 11/);
   await expect(dock(window)).toContainText("Lo último: One Piece, Episodio 12", {
     timeout: 20_000,
   });
@@ -287,6 +288,62 @@ test("pasa al siguiente Servidor de video sin pulsar en el que pide una persona"
   // Las ventanas de los reproductores ya se cerraron.
   const count = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
   await expect.poll(count).toBe(1);
+});
+
+test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un reproductor de jkanime", async ({
+  opened: { site, app, window },
+  startApi,
+}, testInfo) => {
+  const dir = testInfo.outputPath("videos");
+  mkdirSync(dir);
+  const disguised = Object.entries(sampleHls(dir, "mejor", { size: "1280x720" })).map(
+    ([path, file]) => [path, path.endsWith(".ts") ? Buffer.concat([bmp, file]) : file] as const,
+  );
+  const files: Record<string, Buffer> = {
+    "/v.mp4": sampleMp4(dir, "640x360"),
+    ...sampleHls(dir, "peor"),
+    ...Object.fromEntries(disguised),
+  };
+  const rest = Promise.withResolvers<void>();
+  const origin = await startApi(async ({ url = "" }, response) => {
+    const player = /^\/ver(\/.*)$/.exec(url)?.[1];
+    if (player) {
+      const html = player.endsWith(".mp4")
+        ? `<video src="${player}" autoplay muted></video>`
+        : `<script>fetch("${player}")</script>`;
+      return response.setHeader("content-type", "text/html").end(html);
+    }
+    // Sin el último segmento, la Descarga queda a la vista.
+    if (url === "/mejor-3.ts") await rest.promise;
+    response.setHeader("access-control-allow-origin", "*");
+    response.writeHead(files[url] ? 200 : 404).end(files[url]);
+  });
+  site.episodio = episodioPage({
+    Mp4upload: `${origin}/ver/v.mp4`,
+    VOE: `${origin}/ver/peor.m3u8`,
+  });
+  // Desu lo da; Magi pide el reto, y se omite.
+  site.players = { um: `<script>fetch("${origin}/mejor.m3u8")</script>`, umv: null };
+  const folder = await activateDownloads(app, window);
+  await follow(window, 12);
+
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText("no dice cuánto pesa el archivo", {
+    timeout: 20_000,
+  });
+  await expect(enCurso(window)).not.toContainText("%");
+  rest.resolve();
+  await expect(board(window)).toContainText("Al día", { timeout: 20_000 });
+  const saved = join(folder, "One Piece", "12.mp4");
+  expect(inspect(saved)).toMatchObject({ height: 720, seconds: 4, frames: 96 });
+  const userData = testInfo.outputPath("user-data");
+  const registro = readdirSync(userData).find((name) => name.startsWith("descargas-")) ?? "";
+  expect(JSON.parse(readFileSync(join(userData, registro), "utf8"))).toMatchObject([
+    { resolution: { width: 1280, height: 720 }, report: { videoServer: "Desu" } },
+  ]);
+  await expect(button(window, "Pasar verificación")).toHaveCount(0);
+  // Una para leer los Servidores, y otra con los reproductores.
+  expect(site.requests.filter((url) => url === "/one-piece/12/")).toHaveLength(2);
 });
 
 test("si jkanime pide la verificación, la Descarga la espera y sigue sola", async ({

@@ -18,15 +18,15 @@ import type { AnimeEnCola, DescargaReport } from "@rice-anime/shared";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { DescargaStage, DescargasState } from "../../shared/descargas.ts";
 import type { JkanimeReading } from "../../shared/jkanime.ts";
-import { createFileGuard } from "../file-guard.ts";
+import { createFileGuard, DiskError } from "../file-guard.ts";
 import type { Servidor } from "../jkanime/reader.ts";
 import { signedIn } from "../testing.ts";
 import { createCarpetas } from "./carpetas.ts";
 import { createDescargar } from "./descargar.ts";
 import { createDescargas } from "./descargas.ts";
-import { type EnlaceDirecto, PlayerLostError, type ResolveEnlace } from "./enlaces.ts";
+import { type EnlaceDirecto, PlayerLostError } from "./enlaces.ts";
 import { createParciales } from "./parciales.ts";
-import { createFileTransport } from "./transporte.ts";
+import { ConnectionLostError, createFileTransport, type Transport } from "./transporte.ts";
 
 const downloading = signedIn({ downloadsSince: "2026-12-24T20:00:00.000Z" });
 
@@ -124,6 +124,7 @@ interface SetUp {
   stallMs?: number;
   /** Por defecto, casi no espera entre un intento y otro. */
   retryMs?: number[];
+  hls?: Transport;
 }
 
 function setUp({
@@ -136,10 +137,11 @@ function setUp({
 }: SetUp) {
   const names: Partial<Servidor>[] =
     more.servidores ?? Object.keys(enlaces).map((name) => ({ name }));
-  const servidores = names.map(({ name = "Uno", sizeBytes = null }) => ({
+  const servidores = names.map(({ name = "Uno", sizeBytes = null, playerUrl }) => ({
     name,
-    playerUrl: `https://${name}.example/`,
+    playerUrl: playerUrl ?? `https://${name}.example/`,
     sizeBytes,
+    tab: null,
   }));
   const guard = createFileGuard({
     platform: process.platform,
@@ -152,7 +154,7 @@ function setUp({
     /** Páginas de Episodio que se leyeron. */
     pages: [] as string[],
     page: async (): Promise<JkanimeReading<Servidor[]>> => ({ status: "read", value: servidores }),
-    resolve: (async ({ name }) => enlaces[name] ?? null) as ResolveEnlace,
+    resolve: async ({ name }: Servidor): Promise<EnlaceDirecto | null> => enlaces[name] ?? null,
     tried: [] as string[],
     /** Las notificaciones del sistema. */
     notified: [] as string[],
@@ -178,11 +180,16 @@ function setUp({
         tested.pages.push(`${slug}/${number}`);
         return tested.page();
       },
-      resolve: async (servidor, signal) => {
-        tested.tried.push(servidor.name);
-        return tested.resolve(servidor, signal);
+      resolve: (_episodio, servidores) =>
+        servidores.map((servidor) => {
+          tested.tried.push(servidor.name);
+          return tested.resolve(servidor);
+        }),
+      measure: async () => null,
+      transports: {
+        file: createFileTransport({ fetch, stallMs }),
+        ...(more.hls && { hls: more.hls }),
       },
-      transports: { file: createFileTransport({ fetch, stallMs }) },
     }),
     notifyDownloaded: ({ title, number }) => tested.notified.push(`${title}, Episodio ${number}`),
     notifyFailed: ({ title, number }, reason) =>
@@ -746,7 +753,7 @@ describe("los reintentos y la reanudación", () => {
     expect(servidor.ranges.at(-1)).toBe(`bytes=${MB}-`);
     expect(await finalFile()).toEqual(servidor.bytes);
     expect(await files("Karin")).toEqual(["01.mp4"]);
-    expect(stagesOf(after.states, "resolving").at(-1)?.servidor).toEqual({ position: 1, total: 2 });
+    expect(stagesOf(after.states, "resolving").at(1)?.servidor).toEqual({ position: 1, total: 2 });
     expect(stagesOf(after.states, "downloading")[0]).toMatchObject({
       totalBytes: 3 * MB,
       resumed: { fromBytes: 2 * MB, sinceClose: true },
@@ -1002,5 +1009,81 @@ describe("los reintentos y la reanudación", () => {
 
     expect(notified).toEqual(["Karin, Episodio 1"]);
     expect(await finalFile()).toEqual(servidor.bytes);
+  });
+
+  test("con dos Servidores del mismo nombre, sigue con el suyo; si ya no está, empieza de cero", async () => {
+    const [first, second] = ["https://a.example/", "https://b.example/"];
+    const servidores = [first, second].map((playerUrl) => ({ name: "VOE", playerUrl }));
+    const other = await serveResumable();
+    const own = await serveResumable();
+    own.cutAfter = 2 * MB;
+    /** El primero no da enlace hasta que el segundo se corta. */
+    const start = () => {
+      const opened = setUp({ api: karin(), servidores, retryMs: [] });
+      opened.tested.resolve = async ({ playerUrl }) => {
+        if (playerUrl === second) return enlace(own.url);
+        return own.ranges.length > 0 ? enlace(other.url) : null;
+      };
+      return opened;
+    };
+    const before = start();
+    await before.sync();
+    before.descargas.dispose();
+    own.cutAfter = null;
+    await start().sync();
+    expect(own.ranges).toEqual([undefined, `bytes=${MB}-`]);
+    expect(other.ranges).toEqual([]);
+    expect(await finalFile()).toEqual(own.bytes);
+
+    // Otra vez a medias, y ahora jkanime solo da el otro.
+    await rm(join(folder, "Karin", "01.mp4"));
+    own.ranges.length = 0;
+    own.cutAfter = 2 * MB;
+    const again = start();
+    await again.sync();
+    again.descargas.dispose();
+    const last = start();
+    const { value } = (await last.tested.page()) as { value: Servidor[] };
+    last.tested.page = async () => ({ status: "read", value: value.slice(0, 1) });
+    await last.sync();
+    expect(other.ranges).toEqual([undefined]);
+    expect(await finalFile()).toEqual(other.bytes);
+  });
+
+  test("una lista HLS cortada se reintenta de cero, y sin espacio la cola espera", async () => {
+    const problems = [new ConnectionLostError("Se cortó"), new DiskError("no-space", "el MP4")];
+    const { descargas, states, notified, api, tested } = open("", {
+      hls: async (_enlace, { openFile, onProgress }) => {
+        const file = await openFile(null);
+        await file.write(video(1000));
+        onProgress(1000, null);
+        const problem = problems.shift();
+        if (problem) {
+          await file.close();
+          throw problem;
+        }
+        return { file, sizeBytes: 1000, extension: "mp4" };
+      },
+    });
+    tested.resolve = async () => enlace("https://uno.example/v.m3u8", { kind: "hls" });
+    tested.freeBytes = 10 * MB;
+    descargas.sessionChecked(downloading);
+    await vi.waitFor(() =>
+      expect(descargas.getState().current?.stage).toEqual({
+        name: "waiting",
+        cause: { name: "no-space", path: folder, missingBytes: null },
+        saved: null,
+      }),
+    );
+    expect(stagesOf(states, "retrying").map(({ fallo }) => fallo)).toEqual([
+      { reason: "network", servidores: 1, path: null, saved: null },
+    ]);
+    tested.freeBytes = 1024 * MB;
+
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([{ result: "completed", attempts: 2, sizeBytes: 1000 }]),
+    );
+    expect(await finalFile()).toEqual(video(1000));
+    expect(notified).toEqual(["Espera: no-space", "Karin, Episodio 1"]);
   });
 });

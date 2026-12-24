@@ -5,22 +5,24 @@ import type {
   EpisodioDescarga,
   Fallo,
   FalloReason,
+  Resolution,
   SavedVideo,
   WaitCause,
 } from "../../shared/descargas.ts";
 import type { JkanimeReading } from "../../shared/jkanime.ts";
 import { DiskError, type DiskFile, type Root } from "../file-guard.ts";
 import type { Servidor } from "../jkanime/reader.ts";
+import type { Measure } from "./calidad.ts";
 import type { Carpetas } from "./carpetas.ts";
 import {
   type EnlaceDirecto,
   type FoundEnlace,
   PlayerLostError,
-  type ResolveEnlace,
+  type ResolveEnlaces,
   searchEnlaces,
 } from "./enlaces.ts";
 import { episodioFileName, isEpisodioFile } from "./nombres.ts";
-import type { Parciales } from "./parciales.ts";
+import { isServidorOf, type Parcial, type Parciales } from "./parciales.ts";
 import {
   ConnectionLostError,
   type LeftVideo,
@@ -35,6 +37,8 @@ export type DescargaOutcome =
       sizeBytes: number;
       /** `null` si ya estaba en el disco. */
       videoServer: string | null;
+      /** Las medidas del video, si se bajó y se pudieron saber. */
+      resolution: Resolution | null;
     }
   | { status: "failed"; fallo: Fallo; videoServer: string | null }
   | Waiting
@@ -74,7 +78,8 @@ interface DescargarDependencies {
     episodio: Pick<EpisodioDescarga, "slug" | "number">,
     signal: AbortSignal,
   ): Promise<JkanimeReading<Servidor[]>>;
-  resolve: ResolveEnlace;
+  resolve: ResolveEnlaces;
+  measure: Measure;
   /** Cómo se baja cada tipo de enlace. Los de un tipo que no está no se usan. */
   transports: Partial<Record<EnlaceDirecto["kind"], Transport>>;
 }
@@ -107,10 +112,11 @@ interface Intento {
 }
 
 /** Un video a medias, y el Servidor del que venía. */
-type LeftFrom = LeftVideo & { servidor: string };
+type LeftFrom = LeftVideo & Parcial;
 
 export function createDescargar(dependencies: DescargarDependencies): Descargar {
-  const { openRoot, carpetas, parciales, readServidores, resolve, transports } = dependencies;
+  const { openRoot, carpetas, parciales, readServidores, resolve, measure, transports } =
+    dependencies;
 
   /** El video de ese Episodio, si ya está en la carpeta de su Anime. */
   async function findOnDisk(root: Root, folder: string, episodio: EpisodioDescarga) {
@@ -133,33 +139,6 @@ export function createDescargar(dependencies: DescargarDependencies): Descargar 
     throw new DescargaError(
       reading.status === "changed" ? "jkanime-changed" : "jkanime-unresponsive",
     );
-  }
-
-  /**
-   * Los enlaces del Episodio, del mejor al peor. Lo que quedó a medias se sigue con su Servidor, sin
-   * volver a compararlo con los demás.
-   */
-  async function* findEnlaces(
-    servidores: Servidor[],
-    left: LeftFrom | null,
-    { signal, onStage }: DescargarOptions,
-  ): AsyncGenerator<FoundEnlace> {
-    const isLeft = ({ name }: Servidor) => name === left?.servidor;
-    let tried = 0;
-    for (const group of [servidores.filter(isLeft), servidores.filter((one) => !isLeft(one))]) {
-      const before = tried;
-      const search = searchEnlaces(group, {
-        resolve,
-        canUse: ({ kind }) => transports[kind] !== undefined,
-        signal,
-        onTry: (position) => {
-          tried = before + position;
-          const servidor = { position: tried, total: servidores.length };
-          onStage({ name: "resolving", servidor });
-        },
-      });
-      for (let found = await search.best(); found; found = await search.best()) yield found;
-    }
   }
 
   /** Baja ese enlace al disco, con su nombre definitivo, y comprueba que quedó bien. */
@@ -216,7 +195,12 @@ export function createDescargar(dependencies: DescargarDependencies): Descargar 
         parciales.forget(episodio);
         intento.saved = null;
         const file = await root.openPartial(folder, partialName(episodio));
-        if (identity) parciales.set(episodio, { servidor: servidor.name, ...identity });
+        if (identity)
+          parciales.set(episodio, {
+            servidor: servidor.name,
+            playerUrl: servidor.playerUrl,
+            ...identity,
+          });
         parciales.touch(episodio);
         canResume = identity !== undefined;
         return file;
@@ -253,27 +237,36 @@ export function createDescargar(dependencies: DescargarDependencies): Descargar 
     intento: Intento,
     options: DescargarOptions,
   ): Promise<DescargaOutcome> {
-    const { signal } = options;
+    const { signal, onStage } = options;
     const folder = await carpetas.find(root, episodio);
     intento.folder = folder && root.pathOf(folder);
     const existing = folder && (await findOnDisk(root, folder, episodio));
     if (existing) {
       const { path, sizeBytes } = existing;
-      return { status: "completed", path, sizeBytes, videoServer: null };
+      return { status: "completed", path, sizeBytes, videoServer: null, resolution: null };
     }
     const left = folder ? await findLeft(root, folder, episodio) : null;
     if (left) intento.saved = { receivedBytes: left.sizeBytes, totalBytes: left.totalBytes };
 
     const servidores = await readPage(episodio, signal);
     intento.servidores = servidores.length;
-    for await (const found of findEnlaces(servidores, left, options)) {
+    const resumeWith = left && servidores.find((servidor) => isServidorOf(servidor, left));
+    const search = searchEnlaces(servidores, {
+      resolve: (group, stopped) => resolve(episodio, group, stopped),
+      measure,
+      canUse: ({ kind }) => transports[kind] !== undefined,
+      signal,
+      onTry: (position, total) => onStage({ name: "resolving", servidor: { position, total } }),
+      resumeWith,
+    });
+    for (let found = await search.best(); found; found = await search.best()) {
       signal.throwIfAborted();
       const { name } = found.servidor;
       intento.videoServer = name;
       try {
-        const own = name === left?.servidor ? left : null;
+        const own = found.servidor === resumeWith ? left : null;
         const saved = await save(root, episodio, found, own, intento, options);
-        return { status: "completed", ...saved, videoServer: name };
+        return { status: "completed", ...saved, videoServer: name, resolution: found.resolution };
       } catch (error) {
         if (!(error instanceof UnusableEnlaceError)) throw error;
         // Sin el enlace, que puede llevar tokens.

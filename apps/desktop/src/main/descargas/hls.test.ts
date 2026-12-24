@@ -1,0 +1,367 @@
+import { createCipheriv } from "node:crypto";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { createServer, type RequestListener, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { DescargaStage } from "../../shared/descargas.ts";
+import { createFileGuard } from "../file-guard.ts";
+import { createMeasure } from "./calidad.ts";
+import { createCarpetas } from "./carpetas.ts";
+import { createDescargar } from "./descargar.ts";
+import type { EnlaceDirecto } from "./enlaces.ts";
+import { createParciales } from "./parciales.ts";
+import { bmp, herramientas, inspect, sampleHls, sampleMp4, withPrograms } from "./testing.ts";
+import { createFileTransport } from "./transporte.ts";
+import { createHlsTransport } from "./transporte-hls.ts";
+
+const { ffmpeg = "", ffprobe = "" } = herramientas ?? {};
+const episodio = { slug: "karin", title: "Karin", number: 7, startEpisodio: 1 };
+
+let dir: string;
+let folder: string;
+let server: Server;
+let origin: string;
+/** Lo que sirve el Servidor de video, por su ruta. */
+let files: Record<string, Buffer>;
+/** Se encarga de una petición, si devuelve `true`. */
+let intercept: (...args: Parameters<RequestListener>) => boolean;
+let requests: { url: string; headers: Record<string, unknown> }[];
+
+beforeEach(async () => {
+  dir = await realpath(await mkdtemp(join(tmpdir(), "rice-anime-hls-")));
+  folder = join(dir, "Anime");
+  await mkdir(folder);
+  files = {};
+  requests = [];
+  intercept = () => false;
+  server = createServer((request, response) => {
+    const { url = "", headers } = request;
+    requests.push({ url, headers });
+    if (intercept(request, response)) return;
+    const file = files[url];
+    if (!file) return response.writeHead(404).end("<html>No está</html>");
+    const [, start, end] = /bytes=(\d+)-(\d*)/.exec(headers.range ?? "") ?? [];
+    if (!start) return response.setHeader("accept-ranges", "bytes").end(file);
+    const last = Math.min(end ? Number(end) : file.length, file.length - 1);
+    response.setHeader("content-range", `bytes ${start}-${last}/${file.length}`);
+    response.writeHead(206).end(file.subarray(Number(start), last + 1));
+  }).listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  for (const level of ["error", "warn"] as const) {
+    vi.spyOn(console, level).mockImplementation(() => {});
+  }
+});
+afterEach(async () => {
+  server.closeAllConnections();
+  server.close();
+  vi.restoreAllMocks();
+  await rm(dir, { recursive: true, force: true });
+});
+
+const enlace = (path: string, more: Partial<EnlaceDirecto> = {}): EnlaceDirecto => ({
+  url: origin + path,
+  kind: "hls",
+  headers: {},
+  ...more,
+});
+const isSegment = (url = "") => /-\d+\.(ts|m4s)$/.test(url);
+
+/** Hace la Descarga del Episodio con esos enlaces, uno por Servidor. */
+async function download(enlaces: EnlaceDirecto[], { stallMs = 1000 } = {}) {
+  const guard = createFileGuard({
+    platform: process.platform,
+    home: join(dir, "Ana"),
+    env: {},
+    createdFile: join(dir, "creados.json"),
+  });
+  const stages: DescargaStage[] = [];
+  const controller = new AbortController();
+  const descargar = createDescargar({
+    openRoot: async () => {
+      const opened = await guard.openRoot(folder);
+      return opened.ok ? opened : { ...opened, path: folder };
+    },
+    parciales: createParciales(join(dir, "a-medias.json")),
+    carpetas: createCarpetas(join(dir, "carpetas.json")),
+    readServidores: async () => ({
+      status: "read",
+      value: enlaces.map(({ url }, index) => ({
+        name: `Servidor ${index + 1}`,
+        playerUrl: url,
+        sizeBytes: null,
+        tab: null,
+      })),
+    }),
+    resolve: (_episodio, servidores) =>
+      servidores.map(async ({ playerUrl }) => enlaces.find(({ url }) => url === playerUrl) ?? null),
+    measure: createMeasure({ fetch, ffprobe, stallMs, retryMs: 10 }),
+    transports: {
+      file: createFileTransport({ fetch, stallMs }),
+      hls: createHlsTransport({ fetch, ffmpeg, stallMs, retryMs: 10 }),
+    },
+  });
+  const outcome = descargar(episodio, {
+    signal: controller.signal,
+    onStage: (stage) => stages.push(stage),
+  });
+  return { outcome, stages, controller };
+}
+const saved = () => join(folder, "Karin", "07.mp4");
+const onDisk = () => readdir(join(folder, "Karin"));
+
+describe("una Descarga HLS", withPrograms, () => {
+  test("termina como un MP4 normal con el nombre acordado", async () => {
+    files = sampleHls(dir, "v");
+    const { outcome, stages } = await download([enlace("/v.m3u8", { headers: { referer: "r" } })]);
+
+    expect(await outcome).toMatchObject({
+      status: "completed",
+      path: saved(),
+      videoServer: "Servidor 1",
+      resolution: { width: 320, height: 180 },
+    });
+    expect(await onDisk()).toEqual(["07.mp4"]);
+    expect(inspect(saved())).toEqual({
+      streams: ["h264", "aac"],
+      height: 180,
+      seconds: 4,
+      frames: 96,
+    });
+    // Entero y con un índice: uno en fragmentos no deja saltar en todos los reproductores.
+    const text = (await readFile(saved())).toString("latin1");
+    expect(text).toContain("moov");
+    expect(text).not.toContain("moof");
+    expect(stages.map(({ name }) => name)).toContain("verifying");
+    expect(stages.find(({ name }) => name === "downloading")).toMatchObject({ totalBytes: null });
+    expect(requests.every(({ headers }) => headers.referer === "r")).toBe(true);
+  });
+
+  test("une el video y el audio de la mejor variante, cuando van aparte", async () => {
+    files = {
+      ...sampleHls(dir, "grande", { size: "640x360", streams: "video", fmp4: true }),
+      ...sampleHls(dir, "chica", { streams: "video", fmp4: true }),
+      ...sampleHls(dir, "audio", { streams: "audio", fmp4: true }),
+      "/maestra.m3u8": Buffer.from(`#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Japonés",DEFAULT=YES,URI="audio.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=9,RESOLUTION=320x180,AUDIO="a"
+chica.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=5,RESOLUTION=640x360,AUDIO="a"
+grande.m3u8
+`),
+    };
+    const { outcome } = await download([enlace("/maestra.m3u8")]);
+
+    expect(await outcome).toMatchObject({ resolution: { width: 640, height: 360 } });
+    expect(inspect(saved())).toEqual({
+      streams: ["h264", "aac"],
+      height: 360,
+      seconds: 4,
+      frames: 96,
+    });
+    expect(requests.some(({ url }) => url.startsWith("/chica"))).toBe(false);
+  });
+
+  test("lee los segmentos disfrazados de imagen y los cifrados", async () => {
+    const plain = sampleHls(dir, "v");
+    files = Object.fromEntries(
+      Object.entries(plain).map(([path, file]) => [
+        path,
+        isSegment(path) ? Buffer.concat([bmp, file]) : file,
+      ]),
+    );
+    expect(await (await download([enlace("/v.m3u8")])).outcome).toMatchObject({
+      status: "completed",
+      resolution: { height: 180 },
+    });
+    expect(inspect(saved())).toMatchObject({ seconds: 4, frames: 96 });
+    await rm(saved());
+
+    const key = Buffer.alloc(16, 7);
+    const encrypt = (file: Buffer) => {
+      const cipher = createCipheriv("aes-128-cbc", key, Buffer.alloc(16, 1));
+      return Buffer.concat([cipher.update(file), cipher.final()]);
+    };
+    files = Object.fromEntries(
+      Object.entries(plain).map(([path, file]) => [path, isSegment(path) ? encrypt(file) : file]),
+    );
+    const tag = `#EXT-X-KEY:METHOD=AES-128,URI="/clave",IV=0x${"01".repeat(16)}\n#EXTINF`;
+    files["/v.m3u8"] = Buffer.from(String(plain["/v.m3u8"]).replace("#EXTINF", tag));
+    files["/clave"] = key;
+    expect((await (await download([enlace("/v.m3u8")])).outcome).status).toBe("completed");
+    expect(inspect(saved())).toMatchObject({ seconds: 4, frames: 96 });
+  });
+
+  test("insiste con un segmento que falla, y no envía las cookies a otro sitio", async () => {
+    files = sampleHls(dir, "v");
+    const other = origin.replace("127.0.0.1", "localhost");
+    files["/v.m3u8"] = Buffer.from(String(files["/v.m3u8"]).replace(/^v-/gm, `${other}/v-`));
+    server.close();
+    const { port } = new URL(origin);
+    server.closeAllConnections();
+    // En las dos direcciones que puede tener `localhost`.
+    server.listen(Number(port));
+    let failures = 0;
+    intercept = ({ url }, response) => {
+      if (url !== "/v-2.ts" || failures++ >= 2) return false;
+      if (failures === 1) response.writeHead(503).end();
+      else response.setHeader("content-length", 9999).write("a", () => response.destroy());
+      return true;
+    };
+    const { outcome } = await download([enlace("/v.m3u8", { headers: { cookie: "c=1" } })]);
+
+    expect((await outcome).status).toBe("completed");
+    expect(inspect(saved())).toMatchObject({ frames: 96 });
+    const withCookie = requests.filter(({ headers }) => headers.cookie).map(({ url }) => url);
+    expect(new Set(withCookie)).toEqual(new Set(["/v.m3u8"]));
+  });
+
+  test.each([
+    [
+      "no está",
+      (_url: string, response: Parameters<RequestListener>[1]) => response.writeHead(404),
+    ],
+    [
+      "es una página",
+      (_url: string, response: Parameters<RequestListener>[1]) => {
+        response.write("<html>".padEnd(5000));
+        return response;
+      },
+    ],
+  ])(
+    "si un segmento %s no queda como exitosa: pasa al siguiente Servidor",
+    async (_case, answer) => {
+      files = {
+        ...sampleHls(dir, "roto", { size: "640x360" }),
+        ...sampleHls(dir, "sano"),
+      };
+      intercept = ({ url = "" }, response) => {
+        if (url !== "/roto-2.ts") return false;
+        answer(url, response).end();
+        return true;
+      };
+      const roto = await download([enlace("/roto.m3u8")]);
+      expect(await roto.outcome).toMatchObject({
+        status: "failed",
+        fallo: { reason: "no-link", saved: null },
+      });
+      expect(await onDisk()).toEqual(["07.part"]);
+
+      const { outcome } = await download([enlace("/roto.m3u8"), enlace("/sano.m3u8")]);
+      expect(await outcome).toMatchObject({ status: "completed", videoServer: "Servidor 2" });
+      expect(inspect(saved())).toMatchObject({ height: 180, frames: 96 });
+    },
+  );
+
+  test("no se mezcla con el MP4 de otro Servidor que quedó a medias, aunque pesara más", async () => {
+    files = sampleHls(dir, "v");
+    const mp4 = Buffer.alloc(3 * 1024 ** 2, 7);
+    mp4.write("\0\0\0\x18ftypisom", 0, "latin1");
+    files["/v.mp4"] = mp4;
+    let isGone = false;
+    intercept = ({ url, headers }, response) => {
+      if (url !== "/v.mp4") return false;
+      if (isGone) response.writeHead(404).end();
+      else if (headers.range) return false;
+      else {
+        response.setHeader("accept-ranges", "bytes").setHeader("content-length", mp4.length);
+        response.write(mp4.subarray(0, 2 * 1024 ** 2), () =>
+          setTimeout(() => response.destroy(), 50),
+        );
+      }
+      return true;
+    };
+    const enlaces = [enlace("/v.mp4", { kind: "file" }), enlace("/v.m3u8")];
+    // El MP4 se corta solo si es el único que hay.
+    expect(await (await download(enlaces.slice(0, 1))).outcome).toMatchObject({
+      status: "failed",
+      fallo: { reason: "network", saved: { totalBytes: mp4.length } },
+    });
+    isGone = true;
+    const { outcome } = await download(enlaces);
+
+    expect(await outcome).toMatchObject({ status: "completed", videoServer: "Servidor 2" });
+    expect(inspect(saved())).toMatchObject({ height: 180, seconds: 4, frames: 96 });
+    expect(await onDisk()).toEqual(["07.mp4"]);
+  });
+
+  test("si dura menos de lo que anuncia la lista, tampoco", async () => {
+    files = sampleHls(dir, "v");
+    files["/v.m3u8"] = Buffer.from(
+      String(files["/v.m3u8"]).replace(/#EXTINF:1\.0+/, "#EXTINF:60.0"),
+    );
+    const { outcome } = await download([enlace("/v.m3u8")]);
+    expect(await outcome).toMatchObject({
+      status: "failed",
+      fallo: { reason: "no-link", saved: null },
+    });
+  });
+
+  test("si la conexión se corta a la mitad lo dice, y no deja nada como exitosa", async () => {
+    files = sampleHls(dir, "v");
+    intercept = ({ url }) => url === "/v-2.ts";
+    const { outcome } = await download([enlace("/v.m3u8")], { stallMs: 50 });
+    expect(await outcome).toMatchObject({
+      status: "failed",
+      // Una lista HLS siempre empieza de cero.
+      fallo: { reason: "network", saved: null },
+    });
+    expect(await onDisk()).toEqual(["07.part"]);
+  });
+
+  test("una lista con los segmentos muertos no escribe nada en el disco", async () => {
+    files = { "/v.m3u8": sampleHls(dir, "v")["/v.m3u8"] ?? Buffer.of() };
+    const { outcome } = await download([enlace("/v.m3u8"), enlace("/no-existe.m3u8")]);
+    expect(await outcome).toMatchObject({
+      status: "failed",
+      fallo: { reason: "no-link", saved: null },
+    });
+    expect(await readdir(folder)).toEqual([]);
+  });
+
+  test("al cancelarla se detiene y suelta el archivo", async () => {
+    files = sampleHls(dir, "v");
+    const { promise: isWaiting, resolve } = Promise.withResolvers<void>();
+    intercept = ({ url }) => {
+      if (url === "/v-2.ts") resolve();
+      return url === "/v-2.ts";
+    };
+    const { outcome, controller } = await download([enlace("/v.m3u8")], { stallMs: 60_000 });
+    await isWaiting;
+    controller.abort();
+    expect(await outcome).toEqual({ status: "cancelled" });
+
+    // Empieza de nuevo, sobre el mismo archivo.
+    intercept = () => false;
+    expect((await (await download([enlace("/v.m3u8")])).outcome).status).toBe("completed");
+    expect(await onDisk()).toEqual(["07.mp4"]);
+    expect(inspect(saved())).toMatchObject({ frames: 96 });
+  });
+});
+
+describe("las medidas de un video", withPrograms, () => {
+  const measure = (one: EnlaceDirecto, timeoutMs = 5000) =>
+    createMeasure({ fetch, ffprobe, retryMs: 10, timeoutMs })(one, new AbortController().signal);
+
+  test("salen del propio video, con las cabeceras del reproductor", async () => {
+    files = { ...sampleHls(dir, "v"), "/v.mp4": sampleMp4(dir, "640x360") };
+    const headers = { referer: "https://uno.example/" };
+    expect(await measure(enlace("/v.mp4", { kind: "file", headers }))).toEqual({
+      width: 640,
+      height: 360,
+    });
+    expect(await measure(enlace("/v.m3u8", { headers }))).toEqual({ width: 320, height: 180 });
+    expect(requests.every((one) => one.headers.referer === headers.referer)).toBe(true);
+  });
+
+  test("no se saben si el Servidor no entrega un video, o no contesta", async () => {
+    files = { "/v.mp4": Buffer.from("<html></html>") };
+    expect(await measure(enlace("/v.mp4", { kind: "file" }))).toBeNull();
+    expect(await measure(enlace("/v.m3u8"))).toBeNull();
+    intercept = () => true;
+    expect(await measure(enlace("/v.mp4", { kind: "file" }), 200)).toBeNull();
+    expect(await measure(enlace("/v.m3u8"), 200)).toBeNull();
+  });
+});

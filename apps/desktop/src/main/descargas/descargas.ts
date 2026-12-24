@@ -58,6 +58,7 @@ export function createDescargas(options: DescargasOptions) {
         startEpisodio,
         path: final.status === "completed" ? final.path : null,
         fallo: final.status === "failed" ? final.fallo : null,
+        resolution: final.status === "completed" ? final.resolution : null,
         finishedAt: new Date().toISOString(),
         report: {
           slug,

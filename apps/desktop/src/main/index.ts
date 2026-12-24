@@ -23,12 +23,17 @@ import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
 import { canReceiveAppLinks, receiveAppLinks, registerAppProtocol } from "./app-links.ts";
 import { createCatalogo } from "./catalogo.ts";
+import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
 import { createDescargar } from "./descargas/descargar.ts";
+import { findHerramientas } from "./descargas/herramientas.ts";
 import { createDescargasNotifier } from "./descargas/notification.ts";
 import { createParciales } from "./descargas/parciales.ts";
+import { createPlayers } from "./descargas/reproductores.ts";
 import { createResolvedor } from "./descargas/resolvedor.ts";
 import { createFileTransport } from "./descargas/transporte.ts";
+import { createHlsTransport } from "./descargas/transporte-hls.ts";
+import { createYtDlp } from "./descargas/yt-dlp.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
 import { createFileGuard } from "./file-guard.ts";
 import { pickFolder } from "./folder-picker.ts";
@@ -190,6 +195,10 @@ async function openApp(): Promise<OpenedApp> {
       if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
     },
   });
+  const herramientas = findHerramientas(join(import.meta.dirname, "../../tools"));
+  if (!herramientas) {
+    console.error("Faltan ffmpeg y yt-dlp: no se bajan listas HLS ni se comparan calidades");
+  }
   const descargar = createDescargar({
     openRoot: async () => {
       const carpeta = await ajustes.getCarpetaRaiz();
@@ -200,8 +209,19 @@ async function openApp(): Promise<OpenedApp> {
     carpetas: createCarpetas(join(app.getPath("userData"), "carpetas.json")),
     parciales: createParciales(join(app.getPath("userData"), "descargas-a-medias.json")),
     readServidores: createEpisodioReader({ browser: jkanime, siteUrl: jkanimeUrl }),
-    resolve: createResolvedor(jkanimeUrl, jkanimeSession),
-    transports: { file: createFileTransport({ fetch }) },
+    resolve: createResolvedor({
+      players: createPlayers(jkanimeUrl, jkanimeSession),
+      askYtDlp:
+        herramientas &&
+        createYtDlp({ ytDlp: herramientas.ytDlp, referer: new URL("/", jkanimeUrl).href }),
+    }),
+    measure: herramientas
+      ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
+      : async () => null,
+    transports: {
+      file: createFileTransport({ fetch }),
+      ...(herramientas && { hls: createHlsTransport({ fetch, ffmpeg: herramientas.ffmpeg }) }),
+    },
   });
   /** Se pulsó una notificación, y la ventana todavía no abrió Descargas. */
   let isDescargasRequested = false;

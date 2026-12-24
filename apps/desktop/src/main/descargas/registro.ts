@@ -37,6 +37,8 @@ const registroSchema = z.array(
     finishedAt: z.string(),
     /** La API ya la registró. */
     sent: z.boolean(),
+    /** Las medidas del video. Las primeras versiones no las guardaban. */
+    resolution: z.object({ width: z.number(), height: z.number() }).nullable().default(null),
     report: descargaReport,
   }),
 );
