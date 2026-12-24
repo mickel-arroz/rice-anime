@@ -17,7 +17,7 @@ import { createFileTransport } from "./transporte.ts";
 import { createHlsTransport } from "./transporte-hls.ts";
 
 const { ffmpeg = "", ffprobe = "" } = herramientas ?? {};
-const episodio = { slug: "karin", title: "Karin", number: 7, startEpisodio: 1 };
+const episodio = { slug: "karin", title: "Karin", number: 7, startEpisodio: 1, isAgain: false };
 
 let dir: string;
 let folder: string;

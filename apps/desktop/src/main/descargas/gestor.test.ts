@@ -22,7 +22,7 @@ function startDescarga() {
     onFinished: () => {},
     onWaiting: () => {},
   });
-  gestor.setQueue([{ slug: "karin", title: "Karin", startEpisodio: 1, number: 1 }]);
+  gestor.setQueue([{ slug: "karin", title: "Karin", startEpisodio: 1, number: 1, isAgain: false }]);
   onChange.mockClear();
   return {
     gestor,

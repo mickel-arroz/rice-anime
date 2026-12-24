@@ -1,6 +1,11 @@
+import { basename } from "node:path";
 import {
   type AnimeEnCola,
+  animeDescargas,
+  animeDescargasPath,
+  animeSlug,
   type DescargaReport,
+  type SolicitudKind,
   solicitud,
   solicitudesPath,
 } from "@rice-anime/shared";
@@ -9,17 +14,21 @@ import {
   type EpisodioDescarga,
   type FalloReason,
   noDescargas,
+  type Terminadas,
   type WaitCause,
 } from "../../shared/descargas.ts";
-import { json } from "../api-client.ts";
+import { json, readJson } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
 import { createCola, withoutEpisodios } from "./cola.ts";
-import type { Descargar } from "./descargar.ts";
+import type { Comprobar } from "./comprobacion.ts";
+import type { Descargar, EpisodioEnCola } from "./descargar.ts";
 import { createGestor, type DescargaFinal, type Esperas } from "./gestor.ts";
+import type { AnimeNames } from "./nombres.ts";
 import { createRegistro } from "./registro.ts";
 
 export interface DescargasOptions extends Pick<Session, "request"> {
   descargar: Descargar;
+  comprobar: Comprobar;
   esperas?: Esperas;
   /** Donde se guarda el registro de este Usuario. */
   registroFile: string;
@@ -36,7 +45,7 @@ export interface DescargasOptions extends Pick<Session, "request"> {
 
 /** Las Descargas de un Usuario en esta PC: baja sola lo que le toca, y lo registra en la API. */
 export function createDescargas(options: DescargasOptions) {
-  const { request, descargar, esperas, registroFile, colaFile, onChange } = options;
+  const { request, descargar, comprobar, esperas, registroFile, colaFile, onChange } = options;
   const cola = createCola({
     file: colaFile,
     request,
@@ -76,7 +85,10 @@ export function createDescargas(options: DescargasOptions) {
       if (final.status === "failed") options.notifyFailed(episodio, final.fallo.reason);
     },
   });
-  let terminadas = registro.getAll();
+  let terminadas = registro.getShown();
+  let version = registro.getVersion();
+  /** Los Animes de los que ya se vio lo que registró la API. */
+  const restored = new Set<string>();
   let isDisposed = false;
 
   /** Lo que toca y todavía no terminó. */
@@ -96,7 +108,8 @@ export function createDescargas(options: DescargasOptions) {
       ...state,
       cola: state.cola && left,
       current,
-      recent: terminadas.recent,
+      version,
+      exitosas: terminadas.exitosas.filter(isStill),
       fallidas: terminadas.fallidas.filter(isStill),
       canceladas: terminadas.canceladas.filter(isStill),
     };
@@ -105,8 +118,48 @@ export function createDescargas(options: DescargasOptions) {
   function emit() {
     if (isDisposed) return;
     // El avance llega varias veces por segundo, y no cambia lo que ya terminó.
-    if (gestor.getCurrent()?.stage.name !== "downloading") terminadas = registro.getAll();
+    if (registro.getVersion() !== version) {
+      version = registro.getVersion();
+      terminadas = registro.getShown();
+    }
     onChange(getState());
+  }
+
+  /** Comprueba que los archivos de las exitosas, o solo las de un Anime, sigan en su sitio. */
+  async function check(slug?: string) {
+    for (const exitosas of registro.getExitosas(slug)) {
+      const last = exitosas.at(-1);
+      if (!last || isDisposed) return;
+      const vistos = await comprobar(
+        { slug: last.report.slug, title: last.title },
+        exitosas.map(({ path, report: { number, sizeBytes } }) => ({
+          number,
+          name: path && basename(path),
+          sizeBytes,
+        })),
+      );
+      // Sin la Carpeta raíz, tampoco se sabrá nada de los demás.
+      if (!vistos) break;
+      registro.setVistos(exitosas, vistos);
+    }
+    if (registro.getVersion() !== version) emit();
+  }
+
+  /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. */
+  async function restore(anime: AnimeNames) {
+    if (restored.has(anime.slug)) return;
+    restored.add(anime.slug);
+    try {
+      const response = await request(animeDescargasPath(anime.slug));
+      const registradas = await readJson(response, animeDescargas);
+      if (isDisposed) return;
+      registro.restore(anime, registradas);
+      await check(anime.slug);
+    } catch (error) {
+      // Se vuelve a intentar la próxima vez que se abra.
+      restored.delete(anime.slug);
+      console.error(`No se pudo comprobar el registro de ${anime.slug}:`, error);
+    }
   }
 
   return {
@@ -114,15 +167,26 @@ export function createDescargas(options: DescargasOptions) {
     reload: cola.reload,
     synced: cola.synced,
     /** Vuelve a probar lo que esperaba; por ejemplo, porque cambió la Carpeta raíz. */
-    resume: gestor.resume,
+    resume() {
+      gestor.resume();
+      check();
+    },
     /** Detiene la que está en curso y no empieza más. */
     stop: () => gestor.setQueue([]),
     /** El Usuario cancela la que está en curso, si es esa. */
     cancel: (slug: string, number: number) => gestor.cancel({ slug, number }),
 
-    /** "Reintentar" una fallida o una cancelada. Devuelve si se pudo pedir a la API. */
-    async retry(slug: string, number: number): Promise<boolean> {
-      const wanted = solicitud.parse({ slug, number, kind: "retry" });
+    /** Todo lo que terminó de un Anime, recién comprobado en el disco. */
+    async getAnime(slug: string, title: string): Promise<Terminadas> {
+      const anime = { slug: animeSlug.parse(slug), title: String(title) };
+      restore(anime);
+      await check(slug);
+      return registro.getAnime(slug);
+    },
+
+    /** "Reintentar" o "Volver a descargar" un Episodio. Devuelve si se pudo pedir a la API. */
+    async ask(slug: string, number: number, kind: SolicitudKind): Promise<boolean> {
+      const wanted = solicitud.parse({ slug, number, kind });
       // Si la API se entera después de cómo terminó, creería que ya se atendió.
       await registro.flush();
       if (registro.isUnsent(slug, number)) return false;
@@ -135,6 +199,7 @@ export function createDescargas(options: DescargasOptions) {
     sessionChecked(session: SignedInSession) {
       cola.sessionChecked(session);
       if (!session.offline) registro.flush();
+      check();
     },
 
     dispose() {
@@ -162,5 +227,5 @@ function reportOf(
   }
 }
 
-const toEpisodios = ({ episodios, ...anime }: AnimeEnCola): EpisodioDescarga[] =>
-  episodios.map((number) => ({ ...anime, number }));
+const toEpisodios = ({ episodios, again, ...anime }: AnimeEnCola): EpisodioEnCola[] =>
+  episodios.map((number) => ({ ...anime, number, isAgain: again.includes(number) }));

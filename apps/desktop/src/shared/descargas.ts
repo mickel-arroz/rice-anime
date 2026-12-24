@@ -67,9 +67,14 @@ export interface DescargaEnCurso extends EpisodioDescarga {
   stage: DescargaStage;
 }
 
+/** Qué le pasó a un archivo después de bajar bien: ya no está, o no pesa lo mismo. */
+export type ArchivoProblem = "missing" | "changed";
+
 /** Una Descarga exitosa. */
 export interface DescargaExitosa extends EpisodioDescarga {
-  path: string;
+  /** Dónde está o, si falta, dónde quedó. `null` si no se sabe. */
+  path: string | null;
+  problem: ArchivoProblem | null;
   /** Ya estaba en el disco, así que no se bajó. */
   alreadyOnDisk: boolean;
   finishedAt: string;
@@ -87,8 +92,18 @@ export interface DescargaCancelada extends EpisodioDescarga {
   finishedAt: string;
 }
 
-/** Las Descargas de esta PC. */
-export interface DescargasState {
+/** Cómo terminó la última Descarga de cada Episodio. De la más reciente a la más antigua. */
+export interface Terminadas {
+  exitosas: DescargaExitosa[];
+  fallidas: DescargaFallida[];
+  canceladas: DescargaCancelada[];
+}
+
+/**
+ * Las Descargas de esta PC. De las terminadas trae solo las que siguen así, porque no volvieron a la
+ * cola. De las exitosas, las últimas de cada Anime y las que tienen algún problema.
+ */
+export interface DescargasState extends Terminadas {
   /**
    * Lo que le toca, en orden, sin la que está en curso. `null` si no se sabe todavía, o si esta PC no
    * descarga.
@@ -99,19 +114,17 @@ export interface DescargasState {
   /** La última Sincronización falló: puede haber Episodios nuevos que aquí no se ven. */
   failed: boolean;
   current: DescargaEnCurso | null;
-  /** Las últimas exitosas de cada Anime, de la más reciente a la más antigua. */
-  recent: DescargaExitosa[];
-  /** Las que siguen así: las que volvieron a la cola ya no están. De la más reciente a la más antigua. */
-  fallidas: DescargaFallida[];
-  canceladas: DescargaCancelada[];
+  /** Cambia con lo terminado, también con lo que aquí no se ve. */
+  version: number;
 }
+
+export const noTerminadas: Terminadas = { exitosas: [], fallidas: [], canceladas: [] };
 
 export const noDescargas: DescargasState = {
   cola: null,
   syncedAt: null,
   failed: false,
   current: null,
-  recent: [],
-  fallidas: [],
-  canceladas: [],
+  version: 0,
+  ...noTerminadas,
 };

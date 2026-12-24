@@ -62,16 +62,15 @@ const numbered =
   /^(?<before>.*?)[\s._#-]*(?:(?<!\p{L})(?:episodio|episode|ep|cap[ií]tulo|cap)[\s._#-]*)?(?<number>\d+(?:\.\d+)?)$/iu;
 
 /**
- * ¿Es el video de ese Episodio, en la carpeta de su Anime? Solo si lo dice sin ambigüedad: el número,
- * y como mucho "Episodio" o el título delante. Ante la duda, no.
+ * De qué Episodio es un video, en la carpeta de su Anime. Solo si lo dice sin ambigüedad: el número,
+ * y como mucho "Episodio" o el título delante. Ante la duda, `null`.
  */
-export function isEpisodioFile(
+export function episodioOfFile(
   { name, sizeBytes }: { name: string; sizeBytes: number },
-  number: number,
   anime: AnimeNames,
 ) {
   const stem = videoFile.exec(name.normalize("NFC"))?.[1]?.trim();
   const found = stem && numbered.exec(stem)?.groups;
-  if (!found || sizeBytes === 0 || Number(found.number) !== number) return false;
-  return !found.before || isCarpetaOf(found.before, anime);
+  if (!found || sizeBytes === 0) return null;
+  return !found.before || isCarpetaOf(found.before, anime) ? Number(found.number) : null;
 }

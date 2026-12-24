@@ -14,7 +14,12 @@ import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AnimeEnCola, DescargaReport } from "@rice-anime/shared";
+import type {
+  AnimeEnCola,
+  DescargaRegistrada,
+  DescargaReport,
+  Solicitud,
+} from "@rice-anime/shared";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { DescargaStage, DescargasState } from "../../shared/descargas.ts";
 import type { JkanimeReading } from "../../shared/jkanime.ts";
@@ -22,7 +27,8 @@ import { createFileGuard, DiskError } from "../file-guard.ts";
 import type { Servidor } from "../jkanime/reader.ts";
 import { signedIn } from "../testing.ts";
 import { createCarpetas } from "./carpetas.ts";
-import { createDescargar } from "./descargar.ts";
+import { createComprobar } from "./comprobacion.ts";
+import { createDescargar, type OpenedRoot } from "./descargar.ts";
 import { createDescargas } from "./descargas.ts";
 import { type EnlaceDirecto, PlayerLostError } from "./enlaces.ts";
 import { createParciales } from "./parciales.ts";
@@ -42,6 +48,7 @@ const enCola = (slug: string, title: string, ...episodios: number[]): AnimeEnCol
   title,
   startEpisodio: 1,
   episodios,
+  again: [],
 });
 
 let dir: string;
@@ -62,7 +69,7 @@ afterEach(async () => {
     server.close();
   }
   vi.restoreAllMocks();
-  await rm(dir, { recursive: true, force: true });
+  await rm(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
 /** Un Servidor de video en esta computadora. */
@@ -87,15 +94,20 @@ function fakeApi(...cola: AnimeEnCola[]) {
     cola,
     failing: false,
     reports: [] as DescargaReport[],
-    /** Lo que se pidió con "Reintentar". */
-    solicitudes: [] as { slug: string; number: number }[],
+    /** Lo que se pidió con "Reintentar" o "Volver a descargar". */
+    solicitudes: [] as Solicitud[],
+    /** Lo que la API tiene registrado de cualquier Anime. */
+    registradas: [] as DescargaRegistrada[],
     request: async (path: string, init?: RequestInit) => {
       if (path === "/descargas/solicitudes" && !api.failing) {
-        const wanted = JSON.parse(String(init?.body));
+        const wanted = JSON.parse(String(init?.body)) as Solicitud;
         api.solicitudes.push(wanted);
-        api.cola = [...api.cola, enCola(wanted.slug, "Karin", wanted.number)];
+        const { slug, number, kind } = wanted;
+        const again = kind === "redownload" ? [number] : [];
+        api.cola = [...api.cola, { ...enCola(slug, "Karin", number), again }];
         return new Response(null, { status: 204 });
       }
+      if (path === "/descargas/karin" && !api.failing) return Response.json(api.registradas);
       if (path !== "/descargas") throw new Error(path);
       if (init?.method !== "POST") return Response.json(api.cola);
       if (api.failing) throw new Error("Sin conexión");
@@ -162,20 +174,23 @@ function setUp({
     freeBytes: null as number | null,
     states: [] as DescargasState[],
   };
+  const carpetas = createCarpetas(join(dir, "carpetas.json"));
+  const openRoot = async (): Promise<OpenedRoot> => {
+    const opened = await guard.openRoot(folder);
+    if (!opened.ok) return { ...opened, path: folder };
+    const { freeBytes } = tested;
+    return { ok: true, root: freeBytes === null ? opened.root : { ...opened.root, freeBytes } };
+  };
   const descargas = createDescargas({
     request: api.request,
+    comprobar: createComprobar({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),
     esperas: { retryMs, recheckMs: 20 },
     descargar: createDescargar({
-      openRoot: async () => {
-        const opened = await guard.openRoot(folder);
-        if (!opened.ok) return { ...opened, path: folder };
-        const { freeBytes } = tested;
-        return { ok: true, root: freeBytes === null ? opened.root : { ...opened.root, freeBytes } };
-      },
+      openRoot,
+      carpetas,
       parciales: createParciales(join(dir, "a-medias.json")),
-      carpetas: createCarpetas(join(dir, "carpetas.json")),
       readServidores: async ({ slug, number }) => {
         tested.pages.push(`${slug}/${number}`);
         return tested.page();
@@ -239,7 +254,7 @@ describe("una Descarga", () => {
     });
     expect(notified).toEqual(["Re:Zero, Episodio 7"]);
     await vi.waitFor(() => expect(descargas.getState().cola).toEqual([]));
-    expect(descargas.getState().recent).toMatchObject([
+    expect(descargas.getState().exitosas).toMatchObject([
       { slug: "re-zero", number: 7, path, alreadyOnDisk: false },
     ]);
   });
@@ -451,7 +466,7 @@ describe("la carpeta y el disco", () => {
         sizeBytes: 8,
       },
     ]);
-    expect(descargas.getState().recent).toMatchObject([{ number: 7, alreadyOnDisk: true }]);
+    expect(descargas.getState().exitosas).toMatchObject([{ number: 7, alreadyOnDisk: true }]);
   });
 
   test("no toca lo que la app no creó, aunque ocupe su nombre", async () => {
@@ -537,7 +552,7 @@ describe("la cola", () => {
 
     await vi.waitFor(() => expect(api.reports).toMatchObject([{ slug: "karin", number: 1 }]));
     expect(after.pages).toEqual([]);
-    expect(after.descargas.getState().recent).toMatchObject([{ number: 1 }]);
+    expect(after.descargas.getState().exitosas).toMatchObject([{ number: 1 }]);
   });
 
   test("lo que un Usuario dejó sin registrar no sale a nombre de otro", async () => {
@@ -553,7 +568,7 @@ describe("la cola", () => {
     await beto.sync();
 
     await vi.waitFor(() => expect(deBeto.reports).toMatchObject([{ slug: "bleach" }]));
-    expect(beto.descargas.getState().recent).toHaveLength(1);
+    expect(beto.descargas.getState().exitosas).toHaveLength(1);
   });
 
   /** Una Descarga que se queda a medias hasta que se la detenga. */
@@ -594,7 +609,7 @@ describe("la cola", () => {
     const { descargas, isStopped, pages, api, states } = await startSlow();
     descargas.dispose();
     const { length } = states;
-    expect(states.at(-1)).toMatchObject({ cola: null, current: null, recent: [] });
+    expect(states.at(-1)).toMatchObject({ cola: null, current: null, exitosas: [] });
 
     await isStopped();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -886,7 +901,7 @@ describe("los reintentos y la reanudación", () => {
     await after.descargas.reload();
     expect(after.descargas.getState().fallidas).toEqual([]);
     await vi.waitFor(() => expect(api.reports).toMatchObject([{ result: "completed" }]));
-    expect(after.descargas.getState()).toMatchObject({ fallidas: [], recent: [{ number: 1 }] });
+    expect(after.descargas.getState()).toMatchObject({ fallidas: [], exitosas: [{ number: 1 }] });
   });
 
   test("Reintentar la pide a la API y la baja enseguida; sin conexión no puede", async () => {
@@ -896,18 +911,18 @@ describe("los reintentos y la reanudación", () => {
     api.failing = true;
     await sync();
     // La API todavía no sabe que falló.
-    expect(await descargas.retry("karin", 1)).toBe(false);
+    expect(await descargas.ask("karin", 1, "retry")).toBe(false);
     expect(descargas.getState().fallidas).toHaveLength(1);
 
     api.failing = false;
     tested.resolve = resolve;
-    expect(await descargas.retry("karin", 1)).toBe(true);
+    expect(await descargas.ask("karin", 1, "retry")).toBe(true);
     expect(api.solicitudes).toEqual([{ slug: "karin", number: 1, kind: "retry" }]);
     await vi.waitFor(() =>
       expect(api.reports).toMatchObject([{ result: "failed" }, { result: "completed" }]),
     );
     expect(await files("Karin")).toEqual(["01.mp4"]);
-    await expect(descargas.retry("../karin", 1)).rejects.toThrow();
+    await expect(descargas.ask("../karin", 1, "retry")).rejects.toThrow();
   });
 
   test("Cancelar detiene la que está en curso, conserva lo que bajó y no vuelve sola", async () => {
@@ -937,7 +952,7 @@ describe("los reintentos y la reanudación", () => {
     expect(pages).toEqual(["karin/1"]);
 
     servidor.cutAfter = null;
-    expect(await descargas.retry("karin", 1)).toBe(true);
+    expect(await descargas.ask("karin", 1, "retry")).toBe(true);
     await vi.waitFor(() => expect(api.reports).toHaveLength(2));
     expect(await finalFile()).toEqual(servidor.bytes);
     expect(descargas.getState().canceladas).toEqual([]);
@@ -1086,5 +1101,184 @@ describe("los reintentos y la reanudación", () => {
     );
     expect(await finalFile()).toEqual(video(1000));
     expect(notified).toEqual(["Espera: no-space", "Karin, Episodio 1"]);
+  });
+});
+
+describe("después de descargar", () => {
+  /** Con los Episodios 1 y 2 de Karin ya descargados. */
+  async function openDownloaded(size?: number) {
+    const servidor = { size, downloads: 0 };
+    const url = await serve((_request, response) => {
+      servidor.downloads++;
+      response.end(video(servidor.size));
+    });
+    const api = fakeApi(enCola("karin", "Karin", 1, 2));
+    const setup = setUp({ api, enlaces: { Uno: enlace(url) } });
+    await setup.sync();
+    await vi.waitFor(() => expect(api.reports).toHaveLength(2));
+    const { descargas } = setup;
+    /** Hace una Sincronización y dice qué se sabe de cada archivo. */
+    const problems = async () => {
+      const { exitosas } = await descargas.getAnime("karin", "Karin");
+      return exitosas.toSorted((a, b) => a.number - b.number).map(({ problem }) => problem);
+    };
+    /** Pide volver a descargar el 1, y espera a que termine. */
+    const redownload = async () => {
+      const { length } = api.reports;
+      expect(await descargas.ask("karin", 1, "redownload")).toBe(true);
+      await vi.waitFor(() => expect(api.reports).toHaveLength(length + 1), 5000);
+    };
+    return { ...setup, api, servidor, problems, redownload };
+  }
+  const karinFile = (name: string) => join(folder, "Karin", name);
+
+  test("lo que sigue en su sitio está bien, aunque se le cambie el nombre o la app se reabra", async () => {
+    const { problems, descargas } = await openDownloaded();
+    expect(await problems()).toEqual([null, null]);
+    await rename(karinFile("02.mp4"), karinFile("Karin - Episodio 2.mp4"));
+
+    expect(await problems()).toEqual([null, null]);
+    expect(descargas.getState().exitosas).toMatchObject([
+      { number: 2, path: karinFile("Karin - Episodio 2.mp4") },
+      { number: 1, path: karinFile("01.mp4") },
+    ]);
+  });
+
+  test("cada Sincronización señala lo borrado y lo cambiado, y no lo baja solo", async () => {
+    const { sync, descargas, api, servidor, pages } = await openDownloaded();
+    await rm(karinFile("01.mp4"));
+    await appendFile(karinFile("02.mp4"), "más");
+    await sync();
+
+    const seen = () =>
+      descargas.getState().exitosas.map(({ number, problem }) => [number, problem]);
+    await vi.waitFor(() =>
+      expect(seen()).toEqual([
+        [2, "changed"],
+        [1, "missing"],
+      ]),
+    );
+    expect(servidor.downloads).toBe(2);
+    expect(pages).toHaveLength(2);
+    expect(api.solicitudes).toEqual([]);
+
+    // Si vuelve a estar, deja de señalarse.
+    await writeFile(karinFile("01.mp4"), video());
+    await sync();
+    await vi.waitFor(() => expect(seen()).toContainEqual([1, null]));
+  });
+
+  test("lo que se movió a otra carpeta no está, y se comprueba también sin conexión", async () => {
+    const { descargas, api, problems } = await openDownloaded();
+    await mkdir(join(folder, "Vistos"));
+    await rename(karinFile("01.mp4"), join(folder, "Vistos", "01.mp4"));
+    api.failing = true;
+    descargas.sessionChecked({ ...downloading, offline: true });
+
+    await vi.waitFor(() =>
+      expect(descargas.getState().exitosas).toMatchObject([
+        { number: 2, problem: null },
+        { number: 1, problem: "missing", path: karinFile("01.mp4") },
+      ]),
+    );
+    await rm(join(folder, "Karin"), { recursive: true });
+    expect(await problems()).toEqual(["missing", "missing"]);
+  });
+
+  test("con la Carpeta raíz desconectada no se dice nada que no se sepa", async () => {
+    const { problems } = await openDownloaded();
+    await rename(folder, join(dir, "desconectada"));
+
+    expect(await problems()).toEqual([null, null]);
+  });
+
+  test("Volver a descargar baja otra vez lo que ya está, y reemplaza el archivo", async () => {
+    const { servidor, problems, redownload, api, descargas } = await openDownloaded();
+    servidor.size = 7000;
+    await redownload();
+
+    expect(servidor.downloads).toBe(3);
+    expect(await finalFile()).toEqual(video(7000));
+    expect(await files("Karin")).toEqual(["01.mp4", "02.mp4"]);
+    expect(await problems()).toEqual([null, null]);
+    expect(api.reports.at(-1)).toMatchObject({ number: 1, result: "completed", reason: null });
+    expect(descargas.getState()).toMatchObject({ cola: [], exitosas: [{ number: 1 }, {}] });
+  });
+
+  test("Volver a descargar recupera uno que se borró", async () => {
+    const { problems, redownload } = await openDownloaded();
+    await rm(karinFile("01.mp4"));
+    expect(await problems()).toEqual(["missing", null]);
+    await redownload();
+
+    expect(await problems()).toEqual([null, null]);
+    expect(await finalFile()).toEqual(video());
+  });
+
+  test("si la nueva falla, el archivo que ya había sigue entero", async () => {
+    const { tested, redownload, descargas } = await openDownloaded();
+    tested.resolve = async () => null;
+    await redownload();
+
+    expect(await finalFile()).toEqual(video());
+    expect(descargas.getState().fallidas).toMatchObject([
+      { number: 1, fallo: { reason: "no-link" } },
+    ]);
+  });
+
+  test("Volver a descargar no toca uno que la app no creó, y lo explica", async () => {
+    const { servidor, redownload, descargas } = await openDownloaded();
+    await rm(karinFile("01.mp4"));
+    await writeFile(karinFile("Episodio 1.mkv"), "del Usuario");
+    await redownload();
+
+    expect(await files("Karin")).toEqual(["02.mp4", "Episodio 1.mkv"]);
+    expect(servidor.downloads).toBe(2);
+    expect(descargas.getState().fallidas).toMatchObject([
+      { number: 1, attempts: 1, fallo: { reason: "foreign-file", path: "Episodio 1.mkv" } },
+    ]);
+  });
+
+  test("si se perdió el registro de esta PC, lo completa con el de la API y busca sus archivos", async () => {
+    await mkdir(join(folder, "Karin"));
+    await writeFile(karinFile("01.mp4"), video(1000));
+    const registrada = (number: number, result: DescargaRegistrada["result"]) => ({
+      ...{ number, result, reason: null, attempts: 1, sizeBytes: 1000 },
+      finishedAt: "2026-12-20T20:00:00.000Z",
+    });
+    const api = fakeApi();
+    api.registradas = [
+      registrada(1, "completed"),
+      registrada(2, "completed"),
+      { ...registrada(3, "failed"), reason: "network", sizeBytes: null },
+    ];
+    const { descargas } = setUp({ api });
+    await descargas.getAnime("karin", "Karin");
+
+    await vi.waitFor(async () =>
+      expect(await descargas.getAnime("karin", "Karin")).toMatchObject({
+        exitosas: [
+          { number: 2, path: null, problem: "missing" },
+          { number: 1, path: karinFile("01.mp4"), problem: null },
+        ],
+        fallidas: [{ number: 3, fallo: { reason: "network" } }],
+      }),
+    );
+    expect(api.reports).toEqual([]);
+  });
+
+  test("a la vista van los últimos de cada Anime y todo lo que falta; el resto, en su Detalle", async () => {
+    const numbers = Array.from({ length: 30 }, (_, index) => index + 1);
+    const api = fakeApi(enCola("karin", "Karin", ...numbers));
+    const { sync, descargas } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
+    await sync();
+    await rm(karinFile("03.mp4"));
+    const { exitosas } = await descargas.getAnime("karin", "Karin");
+
+    expect(exitosas).toHaveLength(30);
+    const shown = descargas.getState().exitosas;
+    expect(shown.length).toBeLessThan(20);
+    expect(shown).toContainEqual(expect.objectContaining({ number: 3, problem: "missing" }));
+    expect(shown).toContainEqual(expect.objectContaining({ number: 30, problem: null }));
   });
 });

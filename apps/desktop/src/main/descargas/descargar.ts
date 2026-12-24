@@ -21,7 +21,7 @@ import {
   type ResolveEnlaces,
   searchEnlaces,
 } from "./enlaces.ts";
-import { episodioFileName, isEpisodioFile } from "./nombres.ts";
+import { episodioFileName, episodioOfFile } from "./nombres.ts";
 import { isServidorOf, type Parcial, type Parciales } from "./parciales.ts";
 import {
   ConnectionLostError,
@@ -60,9 +60,15 @@ export interface DescargarOptions {
   onStage(stage: DescargaStage): void;
 }
 
+/** Un Episodio que toca bajar. */
+export interface EpisodioEnCola extends EpisodioDescarga {
+  /** Se pidió volver a descargarlo: se baja aunque ya esté en el disco. */
+  isAgain: boolean;
+}
+
 /** Intenta una Descarga una vez, de principio a fin. Nunca rechaza. */
 export type Descargar = (
-  episodio: EpisodioDescarga,
+  episodio: EpisodioEnCola,
   options: DescargarOptions,
 ) => Promise<DescargaOutcome>;
 
@@ -70,8 +76,10 @@ export type Descargar = (
 export type OpenedRoot =
   { ok: true; root: Root } | { ok: false; path: string | null; problem: CarpetaProblem };
 
+export type OpenRoot = () => Promise<OpenedRoot>;
+
 interface DescargarDependencies {
-  openRoot(): Promise<OpenedRoot>;
+  openRoot: OpenRoot;
   carpetas: Carpetas;
   parciales: Parciales;
   readServidores(
@@ -118,10 +126,17 @@ export function createDescargar(dependencies: DescargarDependencies): Descargar 
   const { openRoot, carpetas, parciales, readServidores, resolve, measure, transports } =
     dependencies;
 
-  /** El video de ese Episodio, si ya está en la carpeta de su Anime. */
+  /** Los videos de ese Episodio que ya están en la carpeta de su Anime. */
   async function findOnDisk(root: Root, folder: string, episodio: EpisodioDescarga) {
     const files = await root.listFiles(folder);
-    return files.find((file: DiskFile) => isEpisodioFile(file, episodio.number, episodio));
+    return files.filter((file) => episodioOfFile(file, episodio) === episodio.number);
+  }
+
+  /** Antes de bajar nada, comprueba que lo que ya hay se pueda reemplazar: que lo creara la app. */
+  async function assertReplaceable(root: Root, folder: string, files: DiskFile[]) {
+    const [first] = files;
+    const own = await Promise.all(files.map(({ name }) => root.isOwn(folder, name)));
+    if (first && !own.includes(true)) throw new DiskError("foreign-file", first.path);
   }
 
   /** Lo que quedó a medias de ese Episodio, si se sabe de qué video es. */
@@ -233,15 +248,17 @@ export function createDescargar(dependencies: DescargarDependencies): Descargar 
 
   async function run(
     root: Root,
-    episodio: EpisodioDescarga,
+    episodio: EpisodioEnCola,
     intento: Intento,
     options: DescargarOptions,
   ): Promise<DescargaOutcome> {
     const { signal, onStage } = options;
     const folder = await carpetas.find(root, episodio);
     intento.folder = folder && root.pathOf(folder);
-    const existing = folder && (await findOnDisk(root, folder, episodio));
-    if (existing) {
+    const onDisk = folder ? await findOnDisk(root, folder, episodio) : [];
+    const [existing] = onDisk;
+    if (folder && episodio.isAgain) await assertReplaceable(root, folder, onDisk);
+    else if (existing) {
       const { path, sizeBytes } = existing;
       return { status: "completed", path, sizeBytes, videoServer: null, resolution: null };
     }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { carpetaName, isCarpetaOf, isEpisodioFile, maxCarpetaLength } from "./nombres.ts";
+import { carpetaName, episodioOfFile, isCarpetaOf, maxCarpetaLength } from "./nombres.ts";
 
 const anime = (title: string, slug = "slug-del-anime") => ({ title, slug });
 
@@ -85,7 +85,7 @@ describe("reconocer un Episodio en el disco", () => {
     ["86", 86, "86.mp4"],
     ["Karin", 6.5, "06.5.mp4"],
   ])("de %s, el %d es %j", (title, number, name) => {
-    expect(isEpisodioFile(file(name), number, anime(title))).toBe(true);
+    expect(episodioOfFile(file(name), anime(title))).toBe(number);
   });
 
   test.each([
@@ -106,6 +106,6 @@ describe("reconocer un Episodio en el disco", () => {
     ["otro Anime", "Karin", 7, file("Naruto - 07.mp4")],
     ["un nombre sin número", "Karin", 7, file("Karin.mp4")],
   ])("%s no cuenta", (_case, title, number, one) => {
-    expect(isEpisodioFile(one, number, anime(title))).toBe(false);
+    expect(episodioOfFile(one, anime(title))).not.toBe(number);
   });
 });

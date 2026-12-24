@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
 import { app, BrowserWindow, safeStorage, shell } from "electron";
 import { systemName } from "../shared/avisos-descargas.ts";
-import { noDescargas } from "../shared/descargas.ts";
+import { noDescargas, noTerminadas } from "../shared/descargas.ts";
 import {
   animeDetailChangedChannel,
   carpetaRaizChangedChannel,
@@ -25,7 +25,8 @@ import { canReceiveAppLinks, receiveAppLinks, registerAppProtocol } from "./app-
 import { createCatalogo } from "./catalogo.ts";
 import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
-import { createDescargar } from "./descargas/descargar.ts";
+import { createComprobar } from "./descargas/comprobacion.ts";
+import { createDescargar, type OpenRoot } from "./descargas/descargar.ts";
 import { findHerramientas } from "./descargas/herramientas.ts";
 import { createDescargasNotifier } from "./descargas/notification.ts";
 import { createParciales } from "./descargas/parciales.ts";
@@ -199,14 +200,16 @@ async function openApp(): Promise<OpenedApp> {
   if (!herramientas) {
     console.error("Faltan ffmpeg y yt-dlp: no se bajan listas HLS ni se comparan calidades");
   }
+  const openRoot: OpenRoot = async () => {
+    const carpeta = await ajustes.getCarpetaRaiz();
+    if (!carpeta) return { ok: false, path: null, problem: "missing" };
+    const opened = await guard.openRoot(carpeta.path);
+    return opened.ok ? opened : { ...opened, path: carpeta.path };
+  };
+  const carpetas = createCarpetas(join(app.getPath("userData"), "carpetas.json"));
   const descargar = createDescargar({
-    openRoot: async () => {
-      const carpeta = await ajustes.getCarpetaRaiz();
-      if (!carpeta) return { ok: false, path: null, problem: "missing" };
-      const opened = await guard.openRoot(carpeta.path);
-      return opened.ok ? opened : { ...opened, path: carpeta.path };
-    },
-    carpetas: createCarpetas(join(app.getPath("userData"), "carpetas.json")),
+    openRoot,
+    carpetas,
     parciales: createParciales(join(app.getPath("userData"), "descargas-a-medias.json")),
     readServidores: createEpisodioReader({ browser: jkanime, siteUrl: jkanimeUrl }),
     resolve: createResolvedor({
@@ -248,6 +251,7 @@ async function openApp(): Promise<OpenedApp> {
         },
         descargas: {
           descargar,
+          comprobar: createComprobar({ openRoot, carpetas }),
           registroFile: fileOf("descargas", usuario),
           colaFile: fileOf("cola", usuario),
           ...descargasNotifier,
@@ -298,8 +302,10 @@ async function openApp(): Promise<OpenedApp> {
       await session.refresh();
       await delUsuario.current()?.descargas.synced();
     },
-    retryDescarga: async (slug, number) =>
-      (await delUsuario.current()?.descargas.retry(slug, number)) ?? false,
+    getAnimeDescargas: async (slug, title) =>
+      (await delUsuario.current()?.descargas.getAnime(slug, title)) ?? noTerminadas,
+    askDescarga: async (slug, number, kind) =>
+      (await delUsuario.current()?.descargas.ask(slug, number, kind)) ?? false,
     cancelDescarga: async (slug, number) => delUsuario.current()?.descargas.cancel(slug, number),
     resumeDescargas: async () => delUsuario.current()?.descargas.resume(),
     takeDescargasRequest: async () => {

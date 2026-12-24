@@ -6,7 +6,7 @@ import type {
   FalloReason,
   WaitCause,
 } from "../../shared/descargas.ts";
-import type { DescargaOutcome, Descargar, Waiting } from "./descargar.ts";
+import type { DescargaOutcome, Descargar, EpisodioEnCola, Waiting } from "./descargar.ts";
 
 /** Cada cuánto se cuenta el avance: cada aviso viaja entero hasta la ventana. */
 const progressMs = 500;
@@ -58,7 +58,7 @@ const isSame = (a: Pick<EpisodioDescarga, "slug" | "number">, b: typeof a) =>
 export function createGestor(options: GestorOptions) {
   const { descargar, onChange, onFinished, onWaiting } = options;
   const { retryMs, recheckMs } = options.esperas ?? usualEsperas;
-  let queue: EpisodioDescarga[] = [];
+  let queue: EpisodioEnCola[] = [];
   let current: Current | null = null;
   let isWorking = false;
   /** Se perdió el reproductor: se vuelve a probar con `resume`. */
@@ -86,7 +86,7 @@ export function createGestor(options: GestorOptions) {
   }
 
   /** Todos los intentos de una Descarga. Esperar a que se arregle la cola no gasta ninguno. */
-  async function tryAll(episodio: EpisodioDescarga, signal: AbortSignal, report: ReportStage) {
+  async function tryAll(episodio: EpisodioEnCola, signal: AbortSignal, report: ReportStage) {
     for (let attempts = 1; ; ) {
       report({ name: "resolving", servidor: null });
       const outcome = await descargar(episodio, { signal, onStage: report });
@@ -112,7 +112,7 @@ export function createGestor(options: GestorOptions) {
     }
   }
 
-  async function run(episodio: EpisodioDescarga) {
+  async function run({ isAgain, ...episodio }: EpisodioEnCola) {
     const startedAt = new Date();
     const controller = new AbortController();
     const { signal } = controller;
@@ -127,7 +127,7 @@ export function createGestor(options: GestorOptions) {
       doing.state = { ...episodio, stage };
       onChange();
     });
-    const { outcome, attempts } = await tryAll(episodio, signal, reporter.report);
+    const { outcome, attempts } = await tryAll({ ...episodio, isAgain }, signal, reporter.report);
     reporter.stop();
     const final = finalOf(outcome, doing);
     if (final) {
@@ -164,7 +164,7 @@ export function createGestor(options: GestorOptions) {
     },
 
     /** Lo que hay que bajar, en orden. Detiene la que está en curso si ya no toca. */
-    setQueue(next: EpisodioDescarga[]) {
+    setQueue(next: EpisodioEnCola[]) {
       queue = next;
       const doing = current;
       if (doing && !next.some((one) => isSame(one, doing.state))) doing.controller.abort();

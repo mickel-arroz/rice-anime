@@ -91,6 +91,8 @@ export interface Root {
   pathOf(folder: string): string;
   listFolders(): Promise<string[]>;
   listFiles(folder: string): Promise<DiskFile[]>;
+  /** Si ese archivo lo creó la app, y por eso lo puede reemplazar. */
+  isOwn(folder: string, name: string): Promise<boolean>;
   /** Crea la carpeta si no está. `false` si ese nombre lo ocupa algo que no se puede usar. */
   createFolder(name: string): Promise<boolean>;
   /** Abre un archivo parcial vacío: uno nuevo, o el que dejó a medias la app. */
@@ -160,8 +162,8 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
     return born === known.born && (!isStable || ino === known.ino);
   };
 
-  /** Abre para escribir un archivo de la app, desde cero. Falla si ahí hay uno que no creó. */
-  async function openOwn(path: string) {
+  /** Crea ahí un archivo vacío, y lo devuelve; `null` si ya hay uno de la app. Falla si es de otro. */
+  async function createOwn(path: string) {
     try {
       const handle = await open(path, "wx");
       await remember(path);
@@ -170,8 +172,11 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     }
     if (!(await isOurs(path))) throw new DiskError("foreign-file", path);
-    return open(path, "w");
+    return null;
   }
+
+  /** Abre para escribir un archivo de la app, desde cero. */
+  const openOwn = async (path: string) => (await createOwn(path)) ?? open(path, "w");
 
   /** Un archivo parcial ya abierto, en esa carpeta. */
   function toPartial(parent: string, path: string, handle: FileHandle): PartialFile {
@@ -187,8 +192,8 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
           const target = childOf(parent, name, maxWindowsPath.file);
           if ((await stat(path)).size !== sizeBytes) return null;
           // Renombrar reemplaza sin avisar lo que haya: antes se ocupa el nombre con un archivo
-          // propio, y eso sí falla si hay uno ajeno.
-          await (await openOwn(target)).close();
+          // propio, y eso sí falla si hay uno ajeno. Si ya hay uno propio, sigue entero hasta entonces.
+          await (await createOwn(target))?.close();
           await rename(path, target);
           forget(path);
           await remember(target);
@@ -239,6 +244,15 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
             if (file?.isFile()) found.push({ name, path, sizeBytes: file.size });
           }
           return found;
+        }),
+
+      isOwn: (folder, name) =>
+        onDisk(folder, async () => {
+          const path = childOf(await findFolder(folder), name, maxWindowsPath.file);
+          return isOurs(path).catch((error: NodeJS.ErrnoException) => {
+            if (error.code === "ENOENT") return false;
+            throw error;
+          });
         }),
 
       createFolder: (name) =>

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { statSync } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -288,6 +289,37 @@ describe("con carpetas de verdad", () => {
       expect(await readFile(path, "utf8")).toBe("video");
       await save("07.mp4", "nuevo");
       expect(await readFile(path, "utf8")).toBe("nuevo");
+    });
+
+    test("al reemplazar uno que creó, el bueno sigue entero hasta que está el nuevo", async () => {
+      const { path } = await save("07.mp4", "video");
+      const sizes = new Set<number>();
+      let isDone = false;
+      const saving = save("07.mp4", "nuevo").finally(() => {
+        isDone = true;
+      });
+      while (!isDone) {
+        sizes.add(statSync(path).size);
+        await new Promise(setImmediate);
+      }
+      await saving;
+
+      expect([...sizes]).toEqual([5]);
+      expect(await readFile(path, "utf8")).toBe("nuevo");
+    });
+
+    test("sabe cuáles creó, y no confunde uno que ocupó su lugar", async () => {
+      const { path } = await save("07.mp4", "video");
+      await writeFile(join(folder, "Karin", "08.mp4"), "del Usuario");
+      const root = await openAgain();
+      expect(await root.isOwn("Karin", "07.mp4")).toBe(true);
+      expect(await root.isOwn("Karin", "08.mp4")).toBe(false);
+
+      await rename(path, join(dir, "movido.mp4"));
+      expect(await root.isOwn("Karin", "07.mp4")).toBe(false);
+      await writeFile(join(dir, "otro.mp4"), "del Usuario");
+      await rename(join(dir, "otro.mp4"), path);
+      expect(await root.isOwn("Karin", "07.mp4")).toBe(false);
     });
 
     test("encuentra lo que dejó a medias y lo sigue por el final, también después de reabrir la app", async () => {

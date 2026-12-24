@@ -26,6 +26,7 @@ const enCola = (slug: string, ...episodios: number[]): AnimeEnCola => ({
   title: slug,
   startEpisodio: 1,
   episodios,
+  again: [],
 });
 
 function setUp() {

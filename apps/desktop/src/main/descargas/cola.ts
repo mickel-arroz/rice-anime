@@ -101,5 +101,6 @@ export const withoutEpisodios = (
     .map((anime) => ({
       ...anime,
       episodios: anime.episodios.filter((number) => !isOut(anime.slug, number)),
+      again: anime.again.filter((number) => !isOut(anime.slug, number)),
     }))
     .filter(({ episodios }) => episodios.length > 0);
