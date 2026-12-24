@@ -61,16 +61,41 @@ export function Casilla(props: CasillaProps) {
 
 interface CasillaButtonProps extends CasillaProps {
   isSelected: boolean;
+  /** Una por cada otro Dispositivo: si allí se descargó, o `null` si no se sabe. */
+  marcas?: { id: string; isFilled: boolean | null }[];
+  /** Los otros Dispositivos que lo tienen: "Laptop y PC del cuarto". */
+  alsoIn?: string;
   onSelect: () => void;
 }
 
 /** La misma, que se pulsa para ver qué pasó con ese Episodio. */
-export function CasillaButton({ isSelected, onSelect, ...props }: CasillaButtonProps) {
+export function CasillaButton(props: CasillaButtonProps) {
+  const { isSelected, marcas = [], alsoIn = "", onSelect, ...casilla } = props;
+  const look = casillaLook(casilla);
   return (
-    <button type="button" {...casillaLook(props)} aria-pressed={isSelected} onClick={onSelect}>
-      <CasillaText {...props} />
+    <button
+      type="button"
+      {...look}
+      className={`${look.className} ${marcas.length > 0 ? styles.marked : ""}`}
+      aria-pressed={isSelected}
+      onClick={onSelect}
+    >
+      <CasillaText {...casilla} alsoIn={alsoIn} />
+      {marcas.length > 0 && (
+        <span className={styles.marcas} aria-hidden="true">
+          {marcas.map(({ id, isFilled }) => (
+            <Marca key={id} isFilled={isFilled} />
+          ))}
+        </span>
+      )}
     </button>
   );
+}
+
+/** Lo de un Episodio en otro Dispositivo: rellena si allí se descargó. Sin saberlo, solo ocupa su sitio. */
+export function Marca({ isFilled }: { isFilled: boolean | null }) {
+  const look = isFilled === null ? styles.unknown : isFilled ? styles.filled : styles.hollow;
+  return <span className={`${styles.marca} ${look}`} />;
 }
 
 interface CasillaOptionProps extends CasillaProps {
@@ -119,12 +144,13 @@ function casillaLook({ number, state, isStart, percent = null, className }: Casi
   };
 }
 
-function CasillaText({ number, state, isStart }: CasillaProps) {
+function CasillaText({ number, state, isStart, alsoIn }: CasillaProps & { alsoIn?: string }) {
   return (
     <>
       <span className="visually-hidden">
         Episodio {number}, {casillaNames[state]}
         {isStart && ", Episodio de inicio"}
+        {alsoIn && `, también en ${alsoIn}`}
       </span>
       <span aria-hidden="true">{episodioLabel(number)}</span>
     </>

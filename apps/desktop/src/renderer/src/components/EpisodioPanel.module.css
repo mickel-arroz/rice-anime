@@ -24,6 +24,10 @@
   line-height: 1.5;
 }
 
+.line {
+  display: block;
+}
+
 .updating {
   display: block;
   font-size: 12px;

@@ -5,7 +5,7 @@ import { falloInfo } from "../fallos.ts";
 import { Button } from "./Button.tsx";
 
 /** Con qué se dice qué es de cada Episodio, y qué se puede hacer con él. */
-export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask"> {
+export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask" | "askFaltan"> {
   /** Lo que se dice de la Descarga en curso. */
   enCurso: EnCursoInfo | null;
   offline: boolean;

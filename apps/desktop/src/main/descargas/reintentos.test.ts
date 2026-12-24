@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { DiskError } from "../file-guard.ts";
 import type { Servidor } from "../jkanime/reader.ts";
+import { signedIn } from "../testing.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import {
   downloading,
@@ -245,6 +246,42 @@ describe("los reintentos y la reanudación", () => {
     );
     expect(await files("Karin")).toEqual(["01.mp4"]);
     await expect(descargas.ask("../karin", 1, "retry")).rejects.toThrow();
+  });
+
+  test("Descargar también aquí y los que faltan bajan, en orden, aunque esta PC no descargue sola", async () => {
+    const api = fakeApi();
+    api.faltan = [2, 10];
+    const { descargas, pages, tested } = setUp({
+      api,
+      enlaces: { Uno: enlace(await serveVideo()) },
+    });
+    descargas.sessionChecked(signedIn());
+    expect(await descargas.ask("karin", 1, "download")).toBe(true);
+    await vi.waitFor(() => expect(api.reports).toHaveLength(1));
+
+    // Lo leído todavía no está en el Catálogo: la API pediría menos de los que se ven.
+    const { ensureSaved } = tested;
+    tested.ensureSaved = async () => {
+      throw new Error("Sin guardar");
+    };
+    expect(await descargas.askFaltan("karin")).toBe(false);
+    tested.ensureSaved = ensureSaved;
+    expect(await descargas.askFaltan("karin")).toBe(true);
+    await vi.waitFor(() => expect(api.reports).toHaveLength(3));
+
+    expect(pages).toEqual(["karin/1", "karin/2", "karin/10"]);
+    expect(await files("Karin")).toEqual(["01.mp4", "02.mp4", "10.mp4"]);
+    await expect(descargas.askFaltan("../karin")).rejects.toThrow();
+  });
+
+  test("no pide los que faltan si la API no sabe aún que alguno ya bajó aquí", async () => {
+    const { descargas, sync, api } = open(await serveVideo());
+    api.failing = true;
+    await sync();
+    expect(await descargas.askFaltan("karin")).toBe(false);
+
+    api.failing = false;
+    expect(await descargas.askFaltan("karin")).toBe(true);
   });
 
   test("Cancelar detiene la que está en curso, conserva lo que bajó y no vuelve sola", async () => {

@@ -23,6 +23,12 @@ export function durationText(ms: number) {
   return [hours > 0 && `${hours} h`, minutes > 0 && `${minutes} min`].filter(Boolean).join(" ");
 }
 
+/** Lo mismo que `momentText`, a mitad de una frase: "hoy, 20:39". */
+export function momentInline(date: Date, now: Date) {
+  const moment = momentText(date, now);
+  return `${moment.charAt(0).toLowerCase()}${moment.slice(1)}`;
+}
+
 /** Un momento pasado: "Ahora" durante el primer minuto, y después el día y la hora. */
 export function momentText(date: Date, now: Date) {
   // La hora de la API puede ir un poco adelantada a la de la computadora.

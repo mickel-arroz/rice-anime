@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
+import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import type { AnimeDetail, AnimeVisto } from "../../../shared/jkanime.ts";
 import { useFolderChoice } from "../ajustes.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import { enEstaPc } from "../en-esta-pc.ts";
+import { enEstaPc, faltanEnEstaPc } from "../en-esta-pc.ts";
 import { planStart, type StartChoice } from "../episodio-inicio.ts";
 import { useAnimeDetail } from "../jkanime.ts";
-import { askFailure, downloadsOff, savedAnimeNotice } from "../messages.ts";
+import { savedAnimeNotice } from "../messages.ts";
+import { useOtrosDispositivos } from "../otros-dispositivos.ts";
 import type { Seguimientos } from "../seguimientos.ts";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./AnimePanel.module.css";
@@ -35,7 +37,7 @@ interface AnimePanelProps {
   isColaPending: boolean;
   /** El nombre del sistema: "Windows". */
   system: string;
-  onOpenAjustes: () => void;
+  dispositivos: DispositivosState;
   onClose: () => void;
 }
 
@@ -53,6 +55,7 @@ export function AnimePanel(props: AnimePanelProps) {
     // Si falla, se ve lo que ya se sabía.
     window.riceAnime.checkAnimeDescargas(slug, title).catch(() => {});
   }, [slug, title]);
+  const otros = useOtrosDispositivos(slug, props.dispositivos);
   const { rejection, chooseFolder } = useFolderChoice(system);
   const seguimiento = seguimientos.find(slug);
   /** Lo elegido mientras se pregunta el Episodio de inicio; `null` si no se está preguntando. */
@@ -72,7 +75,7 @@ export function AnimePanel(props: AnimePanelProps) {
     return { status: "not-following", canFollow };
   };
 
-  /** Los Episodios y qué es de cada uno en esta PC. */
+  /** Los Episodios y qué es de cada uno. */
   const episodioPanel = ({ episodios }: AnimeVisto, state: object) => (
     <EpisodioPanel
       {...state}
@@ -82,6 +85,13 @@ export function AnimePanel(props: AnimePanelProps) {
       enPc={isColaPending ? null : enEstaPc(slug, descargas)}
       isDownloading={isDownloading}
       isColaKnown={cola !== null}
+      faltan={faltanEnEstaPc(
+        slug,
+        episodios.map(({ number }) => number),
+        seguimiento?.startEpisodio,
+        descargas,
+      )}
+      otros={otros}
       context={{ ...descargas, enCurso, offline, system, chooseFolder }}
     />
   );
@@ -92,27 +102,16 @@ export function AnimePanel(props: AnimePanelProps) {
         <>
           <Header {...anime} />
           <SavedNotice problem={problem} />
-          {!isDownloading && (
-            <Notice
-              title={downloadsOff}
-              action={
-                <Button variant="outline" onClick={props.onOpenAjustes}>
-                  Activar
-                </Button>
-              }
-            >
-              Lo que sigues bajará en tus otros Dispositivos que sí descargan.
-            </Notice>
-          )}
           {plan && plan.last !== null && (
             <p className={styles.question}>¿Desde qué Episodio lo descargamos? Pulsa su casilla.</p>
           )}
-          {askFailed === slug && !offline && <Notice failure>{askFailure}</Notice>}
+          {askFailed?.slug === slug && !offline && <Notice failure>{askFailed.text}</Notice>}
           {rejection && <Notice failure>{rejection}</Notice>}
           {plan ? (
             <StartPanel
               episodios={anime.episodios}
               isUpdating={problem === "pending"}
+              isDownloading={isDownloading}
               start={plan.start}
               onPick={setChoice}
             />

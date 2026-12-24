@@ -137,6 +137,9 @@ export function createRegistro({ file, request, onSent }: RegistroOptions) {
     isUnsent: (slug: string, number: number) =>
       saved.get().some((one) => !one.sent && isOf({ slug, number })(one)),
 
+    /** Queda alguna de ese Anime que la API todavía no sabe. */
+    hasUnsent: (slug: string) => saved.get().some((one) => !one.sent && one.slug === slug),
+
     /** Una por Episodio, de la más reciente a la más antigua. La misma lista mientras no cambie nada. */
     getTerminadas() {
       terminadas ??= toTerminadas(saved.get(), vistos);

@@ -8,6 +8,7 @@ import type {
   AnimeEnCola,
   DescargaRegistrada,
   DescargaReport,
+  FaltanRequest,
   Solicitud,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, vi } from "vitest";
@@ -39,6 +40,7 @@ export const enCola = (slug: string, title: string, ...episodios: number[]): Ani
   startEpisodio: 1,
   episodios,
   again: [],
+  requested: [],
 });
 
 /** Una carpeta temporal, nueva en cada test. */
@@ -98,6 +100,8 @@ export function fakeApi(...cola: AnimeEnCola[]) {
     reports: [] as DescargaReport[],
     /** Lo que se pidió con "Reintentar" o "Volver a descargar". */
     solicitudes: [] as Solicitud[],
+    /** Los que pone en la cola "Descargar los que faltan aquí". */
+    faltan: [] as number[],
     /** Lo que la API tiene registrado de cualquier Anime. */
     registradas: [] as DescargaRegistrada[],
     request: async (path: string, init?: RequestInit) => {
@@ -106,7 +110,12 @@ export function fakeApi(...cola: AnimeEnCola[]) {
         api.solicitudes.push(wanted);
         const { slug, number, kind } = wanted;
         const again = kind === "redownload" ? [number] : [];
-        api.cola = [...api.cola, { ...enCola(slug, "Karin", number), again }];
+        api.cola = [...api.cola, { ...enCola(slug, "Karin", number), again, requested: [number] }];
+        return new Response(null, { status: 204 });
+      }
+      if (path === "/descargas/solicitudes/faltan" && !api.failing) {
+        const { slug } = JSON.parse(String(init?.body)) as FaltanRequest;
+        api.cola = [{ ...enCola(slug, "Karin", ...api.faltan), requested: api.faltan }];
         return new Response(null, { status: 204 });
       }
       if (path === "/descargas/karin" && !api.failing) return Response.json(api.registradas);
@@ -191,6 +200,8 @@ export function setUp({
     /** El espacio libre, si no es el de verdad. */
     freeBytes: null as number | null,
     states: [] as DescargasState[],
+    /** El Catálogo ya tiene lo que se leyó. */
+    ensureSaved: async (_slug: string) => {},
     online: true,
     /** El disco de la Carpeta raíz está conectado. */
     isPlugged: true,
@@ -245,6 +256,7 @@ export function setUp({
   });
   const descargas: ReturnType<typeof createDescargas> = createDescargas({
     request: api.request,
+    ensureSaved: (slug) => tested.ensureSaved(slug),
     comprobar: createComprobar({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),

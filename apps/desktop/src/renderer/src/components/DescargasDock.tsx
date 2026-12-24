@@ -105,14 +105,29 @@ export function DescargasDockLoading() {
   );
 }
 
-/** El pie de Descargas cuando esta PC no descarga. */
-export function DescargasOffDock({ onOpenAjustes }: { onOpenAjustes: () => void }) {
+interface DescargasOffDockProps {
+  /** Lo que se le pidió a mano, o le quedaba, y no se pudo bajar. */
+  failedCount: number;
+  onOpen: () => void;
+  onOpenAjustes: () => void;
+}
+
+/** El pie de Descargas cuando esta PC no descarga sola y no tiene nada pedido a mano. */
+export function DescargasOffDock({ failedCount, onOpen, onOpenAjustes }: DescargasOffDockProps) {
   return (
     <section className={styles.dock} aria-label="Descargas">
       <span className={styles.empty} aria-hidden="true" />
       <p>
         <strong>{downloadsOff}</strong> Actívalo y los Episodios nuevos bajarán solos.
       </p>
+      {failedCount > 0 && (
+        <>
+          <span className={styles.failed}>{countText("failed", failedCount)}</span>
+          <Button variant="secondary" onClick={onOpen}>
+            Ver Descargas
+          </Button>
+        </>
+      )}
       <Button variant="outline" onClick={onOpenAjustes}>
         Activar
       </Button>

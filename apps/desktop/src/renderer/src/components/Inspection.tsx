@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Exitosa } from "../../../shared/descargas.ts";
-import { momentText } from "../dates.ts";
+import { momentInline } from "../dates.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
 import { useNow } from "../useNow.ts";
@@ -38,14 +38,12 @@ interface EnEstaPcInspectionProps {
   slug: string;
   episodio: EnEstaPc;
   context: DescargasContext;
-  /** Esta PC no descarga: se dice lo que hay, sin nada que hacer. */
-  isReadOnly?: boolean;
   onAct: () => void;
 }
 
 /** Lo que hay de un Episodio en esta PC, con las mismas palabras en Descargas y en el Detalle. */
 export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
-  const { slug, episodio, context, isReadOnly = false, onAct } = props;
+  const { slug, episodio, context, onAct } = props;
   const { number, state } = episodio;
   const { system } = context;
   const enCurso = state === "downloading" ? context.enCurso : null;
@@ -83,7 +81,7 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
       title={`Episodio ${number}. ${warning ?? casillaNames[state]}`}
       isWarning={isProblem || (warning !== undefined && enCurso?.tone !== "action")}
       progress={enCurso?.stage}
-      action={!isReadOnly && <DescargaButton {...{ slug, episodio, context, onAct }} />}
+      action={<DescargaButton {...{ slug, episodio, context, onAct }} />}
     >
       {text()}
     </Inspection>
@@ -92,9 +90,8 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
 
 function Downloaded({ exitosa }: { exitosa: Exitosa }) {
   const now = useNow();
-  const moment = momentText(new Date(exitosa.finishedAt), now);
   const text = exitosa.alreadyOnDisk
     ? "Ya estaba en el disco"
-    : `Bajó ${moment.charAt(0).toLowerCase()}${moment.slice(1)}`;
+    : `Bajó ${momentInline(new Date(exitosa.finishedAt), now)}`;
   return `${text}.${exitosa.path ? ` ${exitosa.path}` : ""}`;
 }

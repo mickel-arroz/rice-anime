@@ -37,7 +37,27 @@ export function enEstaPc(slug: string, { current, cola, terminadas }: Fuentes) {
   return found;
 }
 
-/** Lo mismo para muchos Animes: cada uno mira solo lo suyo, porque en total pueden ser miles. */
+/**
+ * Los que le faltan de un Anime a esta PC, en su orden: los no especiales desde el Episodio de inicio, sin
+ * Descarga exitosa aquí y que no estén ya en cola. Ninguno si no lo sigue, o si no se sabe qué está en
+ * cola.
+ */
+export function faltanEnEstaPc(
+  slug: string,
+  numbers: number[],
+  start: number | undefined,
+  { current, cola, terminadas }: Fuentes,
+): number[] {
+  if (start === undefined || !cola) return [];
+  const out = new Set(
+    cola.filter((one) => one.slug === slug).flatMap(({ episodios }) => episodios),
+  );
+  if (current?.slug === slug) out.add(current.number);
+  for (const one of terminadas) if (one.slug === slug && one.exitosa) out.add(one.number);
+  return numbers.filter((number) => number >= start && !isSpecial(number) && !out.has(number));
+}
+
+/** Todo lo que hay en esta PC de muchos Animes: cada uno mira solo lo suyo, porque en total pueden ser miles. */
 export function enEstaPcByAnime({ terminadas, ...pendientes }: Fuentes) {
   const bySlug = Map.groupBy(terminadas, ({ slug }) => slug);
   return (slug: string) => enEstaPc(slug, { ...pendientes, terminadas: bySlug.get(slug) ?? [] });
@@ -144,7 +164,7 @@ export function sinDescargaInfo(number: number, context: SinDescargaContext) {
   const text = () => {
     if (start === undefined) return "No sigues este Anime.";
     if (number < start) return `Es anterior al ${start}, tu Episodio de inicio.`;
-    if (!isDownloading) return "Esta PC no descarga episodios.";
+    if (!isDownloading) return "Esta PC no descarga sola.";
     if (!isColaKnown) return descargasFailure;
     return "Salió antes de que esta PC empezara a descargar.";
   };

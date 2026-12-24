@@ -1,4 +1,10 @@
-import type { Dispositivo, LoginLinkError, SolicitudKind, Usuario } from "@rice-anime/shared";
+import type {
+  AnimeEnDispositivo,
+  Dispositivo,
+  LoginLinkError,
+  SolicitudKind,
+  Usuario,
+} from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
 import type { DescargaEnCurso, DescargasState } from "./descargas.ts";
 import type { DispositivosState } from "./dispositivos.ts";
@@ -94,8 +100,18 @@ export interface DesktopRequests {
    * registró la API. Lo que cambie llega por `onDescargasChange`.
    */
   checkAnimeDescargas(slug: string, title: string): Promise<void>;
-  /** Pide a la API "Reintentar" o "Volver a descargar" un Episodio. Devuelve si se pudo. */
+  /**
+   * Pide a la API "Reintentar", "Volver a descargar" o "Descargar también aquí" un Episodio. Devuelve si
+   * se pudo.
+   */
   askDescarga(slug: string, number: number, kind: SolicitudKind): Promise<boolean>;
+  /** Pide a la API "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo. */
+  askFaltan(slug: string): Promise<boolean>;
+  /**
+   * Qué pasó con cada Episodio de un Anime en los Dispositivos del Usuario, o lo último que se supo si
+   * la API no responde. `null` si no se sabe nada.
+   */
+  getAnimeEnDispositivos(slug: string): Promise<AnimeEnDispositivo[] | null>;
   /** Cancela la Descarga en curso, si es la de ese Episodio. No vuelve sola. */
   cancelDescarga(slug: string, number: number): Promise<void>;
   /** Con la cola parada, mira ya si puede seguir. */

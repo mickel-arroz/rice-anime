@@ -398,13 +398,29 @@ describe("la cola", () => {
     const { descargas, isStopped, attemptsEnded, pages, api, states } = await startSlow();
     descargas.sessionChecked(signedIn());
 
-    expect(descargas.getState()).toMatchObject({ cola: null, current: null });
+    expect(descargas.getState()).toMatchObject({ cola: [], current: null });
     await isStopped();
     await attemptsEnded(1);
     expect(pages).toEqual(["karin/1"]);
     expect(api.reports).toEqual([]);
-    expect(states.at(-1)).toMatchObject({ cola: null, current: null });
+    expect(states.at(-1)).toMatchObject({ cola: [], current: null });
     expect(await files("Karin")).toEqual(["01.part"]);
+  });
+
+  test("activar o desactivar la descarga no detiene lo que se pidió a mano", async () => {
+    const { descargas, api, pages, states } = await startSlow();
+    api.cola = [{ ...enCola("karin", "Karin", 1, 2), requested: [1] }];
+    await descargas.reload();
+    const { length } = states;
+    for (const session of [signedIn(), downloading, signedIn()]) {
+      descargas.sessionChecked(session);
+      await descargas.synced();
+    }
+
+    expect(descargas.getState()).toMatchObject({ cola: [], current: { number: 1 } });
+    expect(states.slice(length).every(({ current }) => current?.number === 1)).toBe(true);
+    expect(pages).toEqual(["karin/1"]);
+    descargas.stop();
   });
 
   test("al salir el Usuario se detiene, y no cuenta nada más", async () => {

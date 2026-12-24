@@ -333,6 +333,9 @@ async function openApp(): Promise<OpenedApp> {
       delUsuario.current()?.descargas.checkAnime(slug, title),
     askDescarga: async (slug, number, kind) =>
       (await delUsuario.current()?.descargas.ask(slug, number, kind)) ?? false,
+    askFaltan: async (slug) => (await delUsuario.current()?.descargas.askFaltan(slug)) ?? false,
+    getAnimeEnDispositivos: async (slug) =>
+      (await delUsuario.current()?.enDispositivos.get(slug)) ?? null,
     cancelDescarga: async (slug, number) => delUsuario.current()?.descargas.cancel(slug, number),
     resumeDescargas: async () => delUsuario.current()?.descargas.resume(),
     takeDescargasRequest: async () => {

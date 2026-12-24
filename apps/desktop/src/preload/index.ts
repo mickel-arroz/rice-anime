@@ -39,6 +39,8 @@ const api: DesktopApi = {
   renameDispositivo: request("renameDispositivo"),
   checkAnimeDescargas: request("checkAnimeDescargas"),
   askDescarga: request("askDescarga"),
+  askFaltan: request("askFaltan"),
+  getAnimeEnDispositivos: request("getAnimeEnDispositivos"),
   cancelDescarga: request("cancelDescarga"),
   resumeDescargas: request("resumeDescargas"),
   takeDescargasRequest: request("takeDescargasRequest"),

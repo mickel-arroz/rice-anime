@@ -8,14 +8,17 @@ import { useMainState } from "./useMainState.ts";
 export const useCarpetaRaiz = () =>
   useMainState(window.riceAnime.onCarpetaRaizChange, window.riceAnime.getCarpetaRaiz, undefined);
 
-/** Los ajustes de esta PC, sus cambios en curso y cómo terminó el último. */
-export function useAjustes(dispositivo: Dispositivo) {
+/**
+ * Los ajustes de esta PC, sus cambios en curso y cómo terminó el último. `lastChoice` es la carpeta que
+ * se acaba de elegir fuera de Ajustes, si la hay.
+ */
+export function useAjustes(dispositivo: Dispositivo, lastChoice: CarpetaChoice | null) {
   const carpeta = useCarpetaRaiz();
   const isDownloading = dispositivo.downloadsSince !== null;
   const [isSaving, setSaving] = useState(false);
   /** El valor que no se pudo guardar. */
   const [failed, setFailed] = useState<boolean | null>(null);
-  const [choice, setChoice] = useState<CarpetaChoice | null>(null);
+  const [choice, setChoice] = useState(lastChoice);
 
   /** Abre el selector del sistema. Devuelve si quedó elegida una carpeta. */
   async function choose() {

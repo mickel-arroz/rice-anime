@@ -126,6 +126,42 @@
   opacity: 0.75;
 }
 
+/* Con marcas debajo, el número sube un poco. */
+.marked,
+.marked.downloading::after {
+  padding-bottom: 7px;
+}
+
+.marcas {
+  position: absolute;
+  z-index: 1;
+  right: 5px;
+  bottom: 5px;
+  left: 5px;
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+}
+
+.marca {
+  flex: 0 1 9px;
+  height: 4px;
+  border: 1px solid currentColor;
+  border-radius: 1px;
+}
+
+.filled {
+  background: currentColor;
+}
+
+.marcas > .hollow {
+  opacity: 0.3;
+}
+
+.unknown {
+  visibility: hidden;
+}
+
 .start.downloading::after {
   box-shadow: inset 4px 0 0 var(--bar);
 }

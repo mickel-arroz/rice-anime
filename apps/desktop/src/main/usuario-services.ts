@@ -2,6 +2,7 @@ import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createDescargas, type DescargasOptions } from "./descargas/descargas.ts";
 import { createDispositivos, type DispositivosOptions } from "./dispositivos.ts";
+import { createEnDispositivos } from "./en-dispositivos.ts";
 import { createRevision, type RevisionOptions } from "./revision.ts";
 import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
 import type { Session, SignedInSession } from "./session.ts";
@@ -62,7 +63,7 @@ export function createPerUsuario<Services extends Disposable>(
 interface UsuarioServicesOptions extends Pick<Session, "request"> {
   seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved" | "onSaved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
-  descargas: Omit<DescargasOptions, "request">;
+  descargas: Omit<DescargasOptions, "request" | "ensureSaved">;
   dispositivos: Omit<DispositivosOptions, "request">;
   revision: Omit<
     RevisionOptions,
@@ -75,7 +76,7 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
 export function createUsuarioServices(options: UsuarioServicesOptions) {
   const { request } = options;
   const { ensureSaved } = options.catalogo;
-  const descargas = createDescargas({ ...options.descargas, request });
+  const descargas = createDescargas({ ...options.descargas, request, ensureSaved });
   const seguimientos = createSeguimientos({
     ...options.seguimientos,
     request,
@@ -84,6 +85,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
   });
   const ultimosAgregados = createUltimosAgregados({ ...options.ultimosAgregados, request });
   const dispositivos = createDispositivos({ ...options.dispositivos, request });
+  const enDispositivos = createEnDispositivos({ request });
   /** El Catálogo tiene Episodios nuevos de lo que sigue: salen en su lista, y pueden tocarle. */
   const reloadFollowed = () => {
     seguimientos.reload();
@@ -109,6 +111,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     ultimosAgregados,
     descargas,
     dispositivos,
+    enDispositivos,
     revision,
 
     /** Espera a que termine la Sincronización en curso, si la hay. */

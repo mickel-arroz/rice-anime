@@ -1,0 +1,22 @@
+.faltan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.faltan > p {
+  flex: 1 1 240px;
+}
+
+.faltan strong {
+  display: block;
+  color: var(--ink);
+}
+
+.faltan button {
+  border-color: var(--panel-control);
+}

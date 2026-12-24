@@ -337,7 +337,7 @@ test("el Detalle dice qué hay de cada Episodio en esta PC, y ahí se vuelve a d
   api.offline = true;
   await skipToNextCheck(app);
   await expect(panel(window)).toContainText(
-    "Para seguir, dejar de ver o volver a descargar hace falta conexión con la API.",
+    "Para seguir, dejar de ver o pedir una Descarga hace falta conexión con la API.",
   );
   await casilla(/^Episodio 11/).click();
   await expect(again).toBeDisabled();

@@ -1,0 +1,74 @@
+import type { AnimeEnDispositivo } from "@rice-anime/shared";
+import { useEffect, useState } from "react";
+import type { DispositivosState } from "../../shared/dispositivos.ts";
+import { momentInline } from "./dates.ts";
+
+type EpisodioAlli = AnimeEnDispositivo["episodios"][number];
+
+/** Lo que se sabe de un Anime en otro Dispositivo del Usuario. */
+export interface OtroDispositivo {
+  id: string;
+  name: string;
+  /**
+   * Lo que pasó allí con cada Episodio, por número: `loading` mientras se pregunta, y `null` si no se
+   * pudo saber.
+   */
+  episodios: ReadonlyMap<number, EpisodioAlli> | "loading" | null;
+}
+
+/** Los demás Dispositivos, en el orden de su pantalla, con lo suyo de ese Anime. */
+export function useOtrosDispositivos(
+  slug: string,
+  { dispositivos, syncedAt }: DispositivosState,
+): OtroDispositivo[] {
+  const [answer, setAnswer] = useState<AnimeEnDispositivo[] | "loading" | null>("loading");
+  const otros = dispositivos?.filter(({ current }) => !current) ?? [];
+  const hasOtros = otros.length > 0;
+
+  // Cada Sincronización vuelve a cargar los Dispositivos, y con ellos lo que bajaron.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `syncedAt` dice cuándo hubo otra.
+  useEffect(() => {
+    if (!hasOtros) return;
+    let isCurrent = true;
+    window.riceAnime
+      .getAnimeEnDispositivos(slug)
+      .catch(() => null)
+      .then((next) => isCurrent && setAnswer(next));
+    return () => {
+      isCurrent = false;
+    };
+  }, [slug, hasOtros, syncedAt]);
+
+  return otros.map(({ id, name }) => ({ id, name, episodios: episodiosOf(id, answer) }));
+}
+
+function episodiosOf(id: string, answer: AnimeEnDispositivo[] | "loading" | null) {
+  if (answer === "loading" || answer === null) return answer;
+  const found = answer.find(({ dispositivoId }) => dispositivoId === id);
+  return new Map(found?.episodios.map((one) => [one.number, one]));
+}
+
+/** Qué pasó con un Episodio en otro Dispositivo, o `undefined` si nada o no se sabe. */
+const alliOf = ({ episodios }: OtroDispositivo, number: number) =>
+  episodios instanceof Map ? (episodios.get(number) as EpisodioAlli | undefined) : undefined;
+
+/** Allí hay una Descarga exitosa de ese Episodio. */
+export const isDownloadedIn = (otro: OtroDispositivo, number: number) =>
+  alliOf(otro, number)?.result === "completed";
+
+const resultNames: Record<EpisodioAlli["result"], string> = {
+  completed: "Descargado",
+  failed: "Descarga fallida",
+  cancelled: "Descarga cancelada",
+};
+
+/** Qué pasó allí con un Episodio, y cuándo: "Descargado, hoy, 18:20". */
+export function alliText(otro: OtroDispositivo, number: number, now: Date) {
+  if (otro.episodios === null) return { text: "No pudimos comprobarlo", isFailed: false };
+  const alli = alliOf(otro, number);
+  if (!alli) return { text: "No lo tiene", isFailed: false };
+  return {
+    text: `${resultNames[alli.result]}, ${momentInline(new Date(alli.finishedAt), now)}`,
+    isFailed: alli.result === "failed",
+  };
+}

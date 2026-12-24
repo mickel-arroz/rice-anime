@@ -69,7 +69,7 @@ Un **Episodio** no especial de un **Seguimiento**, desde su **Episodio de inicio
 _Avoid_: pendiente, faltante
 
 **Descarga**:
-El intento de guardar un **Episodio** en la **Carpeta raíz** de un **Dispositivo descargador**.
+El intento de guardar un **Episodio** en la **Carpeta raíz** de un **Dispositivo**, porque le toca solo o porque el **Usuario** lo pidió.
 _Avoid_: job, tarea de descarga
 
 **Descarga exitosa**:
@@ -85,11 +85,11 @@ Una **Descarga** que el **Usuario** detuvo; ese **Episodio** no se vuelve a desc
 _Avoid_: abortada, detenida
 
 **Cola**:
-Las **Descargas** que le tocan a un **Dispositivo descargador** y todavía no terminan, en orden. Se hacen de una en una.
+Las **Descargas** que le tocan a un **Dispositivo** y todavía no terminan, en orden: sus **Episodios atrasados**, si es un **Dispositivo descargador**, y sus **Solicitudes**. Se hacen de una en una.
 _Avoid_: lista de pendientes, backlog
 
 **Solicitud**:
-Lo que un **Usuario** pide a mano para un **Episodio** en un **Dispositivo**: reintentar una **Descarga** que no salió bien, o volver a descargar una exitosa. Lo devuelve a la **Cola**.
+Lo que un **Usuario** pide a mano para un **Episodio** en un **Dispositivo**: reintentar una **Descarga** que no salió bien, volver a descargar una exitosa, o descargar también ahí uno que no tiene. Lo pone en la **Cola**, aunque no sea un **Dispositivo descargador**.
 _Avoid_: petición, orden
 
 **Revisión**:

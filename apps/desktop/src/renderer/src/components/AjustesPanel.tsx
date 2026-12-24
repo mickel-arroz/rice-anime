@@ -18,13 +18,17 @@ interface AjustesPanelProps {
   dispositivo: Dispositivo;
   /** Sin conexión con la API no se puede activar ni desactivar la descarga. */
   offline: boolean;
+  /** Una Carpeta raíz que se acaba de elegir fuera de aquí, y no sirve. */
+  rejected: CarpetaChoice | null;
   onClose: () => void;
 }
 
 /** Ajustes: si esta PC descarga, y en qué carpeta. */
-export function AjustesPanel({ dispositivo, offline, onClose }: AjustesPanelProps) {
-  const { carpeta, failure, choice, isSaving, choose, toggle, isDownloading } =
-    useAjustes(dispositivo);
+export function AjustesPanel({ dispositivo, offline, rejected, onClose }: AjustesPanelProps) {
+  const { carpeta, failure, choice, isSaving, choose, toggle, isDownloading } = useAjustes(
+    dispositivo,
+    rejected,
+  );
   const now = useNow();
   const switchButton = useRef<HTMLButtonElement>(null);
 
@@ -37,7 +41,7 @@ export function AjustesPanel({ dispositivo, offline, onClose }: AjustesPanelProp
     if (offline) return "Sin conexión con la API no se puede cambiar.";
     if (dispositivo.downloadsSince !== null) {
       const since = sinceText(new Date(dispositivo.downloadsSince), now);
-      return `Baja lo que salga desde que lo activaste, ${since}. Si lo desactivas, la Descarga en curso se detiene, y al volver a activarlo cuenta desde ese momento.`;
+      return `Baja lo que salga desde que lo activaste, ${since}. Si lo desactivas, la Descarga en curso se detiene, salvo que la pidieras a mano, y al volver a activarlo cuenta desde ese momento.`;
     }
     const folderHint = carpeta === null ? " Al activarlo te pedimos la carpeta." : "";
     return `Baja lo que salga desde que lo actives, no lo anterior.${folderHint}`;

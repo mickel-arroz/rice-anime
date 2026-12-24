@@ -17,15 +17,18 @@ interface ColaOptions extends Pick<Session, "request"> {
 }
 
 /**
- * Las Descargas que le tocan a esta PC. Cada Sincronización las pide a la API: al abrir la app, cada
- * vez que se comprueba la sesión y con "Actualizar". Nunca consulta jkanime.
+ * Las Descargas que le tocan a esta PC: si no descarga sola, lo que se le pidió a mano. Cada
+ * Sincronización las pide a la API: al abrir la app, cada vez que se comprueba la sesión y con
+ * "Actualizar". Nunca consulta jkanime.
  */
 export function createCola({ file, request, onChange }: ColaOptions) {
   const saved = createJsonFile<AnimeEnCola[]>(file, colaSchema, []);
   let isDownloading = false;
+  /** Lo que toca ahora. Lo que se sabía puede ser de antes de desactivar la descarga. */
+  const onlyWanted = (cola: AnimeEnCola[]) => (isDownloading ? cola : onlyRequested(cola));
 
   const save = (next: AnimeEnCola[]) => {
-    if (JSON.stringify(next) === JSON.stringify(saved.get())) return;
+    if (isSame(next, saved.get())) return;
     try {
       saved.set(next);
     } catch (error) {
@@ -35,10 +38,10 @@ export function createCola({ file, request, onChange }: ColaOptions) {
 
   async function read(): Promise<ColaState> {
     try {
-      const cola = await readJson(await request(descargasPath), colaSchema);
+      const cola = onlyWanted(await readJson(await request(descargasPath), colaSchema));
       return { cola, syncedAt: new Date().toISOString(), failed: false };
     } catch (error) {
-      const known = saved.get();
+      const known = onlyWanted(saved.get());
       // Todavía no se sabía nada: sigue con lo de la última vez, si quedaba algo.
       if (loader.getState().cola || known.length === 0) throw error;
       console.error("No se pudo comprobar qué toca, y se sigue con lo guardado:", error);
@@ -57,9 +60,7 @@ export function createCola({ file, request, onChange }: ColaOptions) {
   });
 
   /** Vuelve a pedir lo que toca; por ejemplo, porque cambió un Seguimiento o el Catálogo. */
-  const reload = async () => {
-    if (isDownloading) await loader.load();
-  };
+  const reload = () => loader.load();
 
   return {
     getState: loader.getState,
@@ -82,8 +83,11 @@ export function createCola({ file, request, onChange }: ColaOptions) {
     sessionChecked({ dispositivo, offline }: Pick<SignedInSession, "dispositivo" | "offline">) {
       isDownloading = dispositivo.downloadsSince !== null;
       if (!isDownloading) {
-        save([]);
-        return loader.reset();
+        // Sin esperar a la API: lo que ya no toca se detiene enseguida.
+        save(onlyWanted(saved.get()));
+        const state = loader.getState();
+        const cola = state.cola && onlyWanted(state.cola);
+        if (!isSame(cola, state.cola)) loader.setState({ ...state, cola });
       }
       if (!offline) loader.load();
     },
@@ -91,6 +95,20 @@ export function createCola({ file, request, onChange }: ColaOptions) {
     dispose: loader.dispose,
   };
 }
+
+const isSame = (a: AnimeEnCola[] | null, b: AnimeEnCola[] | null) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** Solo lo que se pidió a mano. */
+const onlyRequested = (cola: AnimeEnCola[]) =>
+  cola
+    .filter(({ requested }) => requested.length > 0)
+    .map(({ again, requested, ...anime }) => ({
+      ...anime,
+      episodios: requested,
+      again: again.filter((number) => requested.includes(number)),
+      requested,
+    }));
 
 /** La cola sin esos Episodios, y sin los Animes que se quedan sin ninguno. */
 export const withoutEpisodios = (
@@ -102,5 +120,6 @@ export const withoutEpisodios = (
       ...anime,
       episodios: anime.episodios.filter((number) => !isOut(anime.slug, number)),
       again: anime.again.filter((number) => !isOut(anime.slug, number)),
+      requested: anime.requested.filter((number) => !isOut(anime.slug, number)),
     }))
     .filter(({ episodios }) => episodios.length > 0);

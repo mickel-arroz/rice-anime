@@ -26,8 +26,8 @@ test("primero el Anime que baja, después la cola y después lo más reciente", 
     ...nothing,
     current: { ...anime("b"), number: 9, stage: { name: "verifying" } },
     cola: [
-      { ...anime("a"), episodios: [3, 4], again: [] },
-      { ...anime("b"), episodios: [10], again: [] },
+      { ...anime("a"), episodios: [3, 4], again: [], requested: [] },
+      { ...anime("b"), episodios: [10], again: [], requested: [] },
     ],
     terminadas: [exitosa("d", 1), exitosa("b", 8), exitosa("c", 2)],
   });
@@ -46,7 +46,7 @@ test("primero el Anime que baja, después la cola y después lo más reciente", 
 });
 
 test("una que vuelve a tocar sale una sola vez, en cola", () => {
-  const cola = [{ ...anime("a"), episodios: [1], again: [1] }];
+  const cola = [{ ...anime("a"), episodios: [1], again: [1], requested: [] }];
   const [row] = tableroRows({ ...nothing, cola, terminadas: [exitosa("a", 1)] });
 
   expect(row?.cells).toEqual([{ number: 1, state: "queued" }]);
