@@ -1,0 +1,27 @@
+.menu {
+  position: relative;
+}
+
+.button {
+  display: block;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.popover {
+  position: absolute;
+  z-index: 20;
+  top: 54px;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 320px;
+  max-width: calc(100vw - 64px);
+}
+
+.popover > * {
+  box-shadow: 0 16px 40px rgb(5 8 30 / 35%);
+}

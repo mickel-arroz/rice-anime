@@ -7,7 +7,7 @@ import { text } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { createBrowser } from "../../api/src/testing-login.ts";
-import { test as base, greeting, loginButton } from "./fixtures.ts";
+import { test as base, home, loginButton, openAccountMenu } from "./fixtures.ts";
 
 const apiEntry = resolve(import.meta.dirname, "../../api/src/local.ts");
 const googleStub = pathToFileURL(resolve(import.meta.dirname, "google-stub.ts")).href;
@@ -96,7 +96,8 @@ test("inicia sesión en el navegador y el enlace vuelve a la app que ya estaba a
   await window.getByRole("button", { name: "Abrir el navegador otra vez" }).click();
   await openAgain(await browse(apiUrl, await lastOpened()));
 
-  await expect(greeting(window)).toBeVisible();
+  await expect(home(window)).toBeVisible();
+  await openAccountMenu(window);
   await expect(window.getByText("ana@example.com")).toBeVisible();
   await expect(window.getByRole("region", { name: "Este Dispositivo" })).toContainText("Hoy");
   expect(app.windows()).toHaveLength(1);
@@ -137,7 +138,7 @@ test("si no se puede registrar el Dispositivo tras el canje, reintentar entra si
 
   broken = false;
   await window.getByRole("button", { name: "Reintentar" }).click();
-  await expect(greeting(window)).toBeVisible();
+  await expect(home(window)).toBeVisible();
 });
 
 test("si el Usuario cancela, la app lo dice y deja reintentar", async ({
@@ -160,7 +161,7 @@ test("si el Usuario cancela, la app lo dice y deja reintentar", async ({
   await loginButton(window).click();
   await expect(waiting(window)).toBeVisible();
   await openAgain(await browse(apiUrl, await lastOpened()));
-  await expect(greeting(window)).toBeVisible();
+  await expect(home(window)).toBeVisible();
 });
 
 test("sin credenciales de Google en la API, la app dice que faltan", async ({

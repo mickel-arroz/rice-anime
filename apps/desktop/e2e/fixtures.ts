@@ -19,8 +19,12 @@ const appDir = resolve(import.meta.dirname, "..");
 // En Node, el paquete `electron` exporta la ruta de su ejecutable.
 const electronPath = createRequire(import.meta.url)("electron") as string;
 
+/** Puerto 1: reservado, nadie escucha ahí. */
+const nowhere = "http://127.0.0.1:1/";
+
 const testEnv = {
   ...(process.env as Record<string, string>),
+  RICE_ANIME_JKANIME_URL: nowhere,
   // Registrar el protocolo cambiaría el sistema de quien corre los tests.
   RICE_ANIME_SKIP_PROTOCOL: "1",
 };
@@ -28,6 +32,8 @@ const testEnv = {
 const appArgs = (testInfo: TestInfo) => [
   appDir,
   `--user-data-dir=${testInfo.outputPath("user-data")}`,
+  // Ninguna ventana sale a internet: ni a jkanime, ni a los sitios que enlazan sus páginas.
+  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
 ];
 
 interface Fixtures {
@@ -39,7 +45,13 @@ interface Fixtures {
    */
   openApp: (
     apiUrl: string,
-    options?: { sessionToken?: string; link?: string; deliversLinks?: boolean },
+    options?: {
+      sessionToken?: string;
+      link?: string;
+      deliversLinks?: boolean;
+      /** Dirección del jkanime falso. Sin ella, nada responde. */
+      jkanimeUrl?: string;
+    },
   ) => Promise<ElectronApplication>;
   /** Hace lo que el sistema con un enlace y la app ya abierta. Espera a que la segunda termine. */
   openAgain: (link: string) => Promise<void>;
@@ -50,7 +62,8 @@ interface Fixtures {
 export const test = base.extend<Fixtures>({
   openApp: async ({}, use, testInfo) => {
     const opened: ElectronApplication[] = [];
-    await use(async (apiUrl, { sessionToken = "", link, deliversLinks = true } = {}) => {
+    await use(async (apiUrl, options = {}) => {
+      const { sessionToken = "", link, deliversLinks = true, jkanimeUrl = nowhere } = options;
       const app = await _electron.launch({
         args: [...appArgs(testInfo), ...(link ? [link] : [])],
         env: {
@@ -58,6 +71,7 @@ export const test = base.extend<Fixtures>({
           RICE_ANIME_SKIP_PROTOCOL: deliversLinks ? "1" : "",
           RICE_ANIME_API_URL: apiUrl,
           RICE_ANIME_SESSION_TOKEN: sessionToken,
+          RICE_ANIME_JKANIME_URL: jkanimeUrl,
         },
         // Playwright simula el tema claro si no se le dice que respete el de la app.
         colorScheme: null,
@@ -90,8 +104,12 @@ export const test = base.extend<Fixtures>({
   },
 });
 
-/** El inicio, con la sesión de Ana. */
-export const greeting = (window: Page) => window.getByRole("heading", { name: "Hola, Ana Pérez" });
+/** La pantalla con una sesión iniciada. */
+export const home = (window: Page) => window.getByRole("region", { name: "Estoy viendo" });
+
+/** Abre el menú del avatar, con las tarjetas "Tu cuenta" y "Este Dispositivo". */
+export const openAccountMenu = (window: Page) =>
+  window.getByRole("button", { name: "Tu cuenta y este Dispositivo" }).click();
 
 export const loginButton = (window: Page) =>
   window.getByRole("button", { name: "Iniciar sesión con Google" });

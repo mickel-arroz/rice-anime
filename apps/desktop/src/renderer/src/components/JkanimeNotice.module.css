@@ -1,0 +1,25 @@
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.needsAction {
+  border-color: var(--accent);
+}
+
+.notice h2 {
+  font-size: 18px;
+}
+
+.notice p {
+  max-width: 58ch;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}

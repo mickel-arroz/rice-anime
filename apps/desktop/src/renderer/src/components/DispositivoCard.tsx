@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { dayText, momentText } from "../dates.ts";
 import { Card } from "./Card.tsx";
 import styles from "./DispositivoCard.module.css";
-import { Skeleton } from "./Skeleton.tsx";
 
 /** "Este Dispositivo": la computadora en la que corre la app. */
 export function DispositivoCard({ dispositivo }: { dispositivo: Dispositivo }) {
@@ -23,18 +22,6 @@ export function DispositivoCard({ dispositivo }: { dispositivo: Dispositivo }) {
         <dt>Última vez visto</dt>
         <dd>{momentText(new Date(dispositivo.lastSeenAt), now)}</dd>
       </dl>
-    </Card>
-  );
-}
-
-export function DispositivoCardSkeleton() {
-  return (
-    <Card aria-label="Este Dispositivo">
-      <p className={styles.title}>Este Dispositivo</p>
-      <Skeleton width="65%" height={20} />
-      <Skeleton height={13} />
-      <Skeleton width="80%" height={13} />
-      <Skeleton width="90%" height={13} />
     </Card>
   );
 }

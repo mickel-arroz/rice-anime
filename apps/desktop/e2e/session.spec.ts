@@ -4,7 +4,7 @@ import { hostname } from "node:os";
 import { json } from "node:stream/consumers";
 import { type ElectronApplication, expect } from "@playwright/test";
 import type { DesktopRequests } from "../src/shared/ipc.ts";
-import { greeting, loginButton, test } from "./fixtures.ts";
+import { home, loginButton, openAccountMenu, test } from "./fixtures.ts";
 
 const token = "token-de-prueba";
 
@@ -51,7 +51,7 @@ test("con una sesión guardada abre en el inicio, y al cerrarla vuelve al login"
   const apiUrl = await startApi(api.listener);
   const first = await openApp(apiUrl, { sessionToken: token });
   const firstWindow = await first.firstWindow();
-  await expect(greeting(firstWindow)).toBeVisible();
+  await expect(home(firstWindow)).toBeVisible();
 
   const protection = await firstWindow.evaluate(() =>
     (
@@ -68,7 +68,9 @@ test("con una sesión guardada abre en el inicio, y al cerrarla vuelve al login"
 
   const second = await openApp(apiUrl);
   const window = await second.firstWindow();
-  await expect(greeting(window)).toBeVisible();
+  await expect(home(window)).toBeVisible();
+  await openAccountMenu(window);
+  await expect(window.getByText("Ana Pérez")).toBeVisible();
   await expect(window.getByText("ana@example.com")).toBeVisible();
   await window.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(loginButton(window)).toBeVisible();
@@ -87,6 +89,7 @@ test("el inicio muestra este Dispositivo, con el mismo id aunque se cierre sesi�
   const first = await openApp(apiUrl, { sessionToken: token });
   const firstWindow = await first.firstWindow();
 
+  await openAccountMenu(firstWindow);
   const card = firstWindow.getByRole("region", { name: "Este Dispositivo" });
   await expect(card).toContainText(hostname().replace(/\.local$/, ""));
   await expect(card).toContainText(/Sistema(Windows 1[01]|macOS [\d.]+|Linux)/);
@@ -98,7 +101,7 @@ test("el inicio muestra este Dispositivo, con el mismo id aunque se cierre sesi�
 
   api.valid = true;
   await expect(
-    greeting(await (await openApp(apiUrl, { sessionToken: token })).firstWindow()),
+    home(await (await openApp(apiUrl, { sessionToken: token })).firstWindow()),
   ).toBeVisible();
   expect(api.dispositivoIds.size).toBe(1);
   expect([...api.dispositivoIds][0]).toMatch(/^[0-9a-f-]{36}$/);
@@ -139,7 +142,7 @@ test("muestra Skeletons mientras carga el Usuario, y deja reintentar si la API f
   await expect(window.locator("[aria-busy=true]")).toBeVisible();
   await expect(window.getByRole("status")).toHaveText("Cargando tu cuenta");
   release();
-  await expect(greeting(window)).toBeVisible();
+  await expect(home(window)).toBeVisible();
 });
 
 for (const [protection, warning] of [
@@ -152,7 +155,7 @@ for (const [protection, warning] of [
   }) => {
     const app = await openApp(await startApi(fakeApi().listener), { sessionToken: token });
     const window = await app.firstWindow();
-    await expect(greeting(window)).toBeVisible();
+    await expect(home(window)).toBeVisible();
 
     // Lo que responde este sistema de verdad lo cubre el primer test.
     await app.evaluate(
@@ -165,7 +168,7 @@ for (const [protection, warning] of [
     await window.reload();
 
     await expect(window.getByText(warning)).toBeVisible();
-    await expect(greeting(window)).toBeVisible();
+    await expect(home(window)).toBeVisible();
   });
 }
 
@@ -190,14 +193,14 @@ test("al volver a la ventana nota si se perdió la conexión, y si se revocó la
   });
   const app = await openApp(apiUrl, { sessionToken: token });
   const window = await app.firstWindow();
-  await expect(greeting(window)).toBeVisible();
+  await expect(home(window)).toBeVisible();
   await expect(window.getByText("Conectado", { exact: true })).toBeVisible();
 
   broken = true;
   await focusLater(app);
   await expect(window.getByText("Sin conexión", { exact: true })).toBeVisible();
   await expect(window.getByText("la app se reconectará sola")).toBeVisible();
-  await expect(greeting(window)).toBeVisible();
+  await expect(home(window)).toBeVisible();
 
   broken = false;
   await focusLater(app);
@@ -221,9 +224,10 @@ test("cerrar sesión sin conexión la deja pendiente, y al reabrir la app se rev
   });
   const first = await openApp(apiUrl, { sessionToken: token });
   const window = await first.firstWindow();
-  await expect(greeting(window)).toBeVisible();
+  await expect(home(window)).toBeVisible();
 
   broken = true;
+  await openAccountMenu(window);
   await window.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(window.getByText("no pudimos avisarle a la API")).toBeVisible();
   await first.close();

@@ -1,0 +1,65 @@
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 44px;
+  padding: 8px 32px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.text {
+  display: flex;
+  flex: 1 1 420px;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+
+.text strong {
+  font-weight: 700;
+}
+
+.problem {
+  background: var(--surface);
+}
+
+.problem strong {
+  color: var(--alert);
+}
+
+.problem .mark {
+  background: var(--alert);
+}
+
+.action {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.action .mark {
+  background: currentColor;
+}
+
+.button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font-weight: 500;
+}
+
+.action .button:focus-visible {
+  outline-color: currentColor;
+}

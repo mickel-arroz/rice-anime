@@ -1,34 +1,26 @@
-import { AccountCardSkeleton } from "../components/AccountCard.tsx";
-import { DispositivoCardSkeleton } from "../components/DispositivoCard.tsx";
-import { HomeLayout } from "../components/HomeLayout.tsx";
+import { DeskLayout } from "../components/DeskLayout.tsx";
+import { PageTitle } from "../components/PageTitle.tsx";
 import { Skeleton } from "../components/Skeleton.tsx";
 import styles from "./HomeScreen.module.css";
 
-/** La pantalla de inicio mientras la API responde de quién es la sesión. */
+/** La "Mesa única" mientras la API responde de quién es la sesión. */
 export function HomeLoadingScreen() {
   return (
-    <HomeLayout
+    <DeskLayout
       busy
-      connection={<Skeleton width={96} height={14} />}
-      aside={
-        <>
-          <AccountCardSkeleton />
-          <DispositivoCardSkeleton />
-        </>
-      }
+      search={<Skeleton height={44} borderRadius={8} />}
+      connection={<Skeleton width={90} height={14} />}
+      account={<Skeleton width={44} height={44} borderRadius="50%" />}
     >
       <p role="status" className="visually-hidden">
         Cargando tu cuenta
       </p>
-      <Skeleton width={320} height={40} />
-      <div className={styles.watching}>
-        <Skeleton width={180} height={120} />
-        <div className={styles.watchingText}>
-          <Skeleton width="70%" height={22} />
-          <Skeleton height={14} />
-          <Skeleton width="85%" height={14} />
-        </div>
+      <PageTitle>Estoy viendo</PageTitle>
+      <div className={styles.empty}>
+        <Skeleton width={180} height={118} />
+        <Skeleton width={360} height={24} />
+        <Skeleton width="60%" height={14} />
       </div>
-    </HomeLayout>
+    </DeskLayout>
   );
 }

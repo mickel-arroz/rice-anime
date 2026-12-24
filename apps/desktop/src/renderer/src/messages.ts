@@ -1,10 +1,51 @@
 import type { LoginError } from "../../shared/ipc.ts";
+import type { StripNotice } from "./components/StatusStrip.tsx";
 
 export const apiUnavailable =
   "No se pudo conectar con la API. Revisa tu conexión a internet o inténtalo más tarde.";
 
-export const apiLost =
-  "Se perdió la conexión con la API. Tu sesión sigue abierta y la app se reconectará sola.";
+/** Lo que dice la franja de estado, de más a menos urgente. */
+export const stripNotices = {
+  offline: {
+    tone: "problem",
+    title: "Se perdió la conexión con la API",
+    detail: "Ves lo último que cargó. La app se reconectará sola.",
+  },
+  verification: {
+    tone: "action",
+    title: "jkanime pide una verificación",
+    detail: "Sin ella no podemos buscar ni revisar Episodios nuevos.",
+  },
+  unresponsive: {
+    tone: "problem",
+    title: "jkanime no responde",
+    detail: "Prueba otra vez en unos minutos. Lo que sigues está guardado.",
+  },
+  changed: {
+    tone: "problem",
+    title: "jkanime cambió su página y la app no puede leerla",
+    detail: "Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
+  },
+} satisfies Record<string, StripNotice>;
+
+/** Por qué no se ve lo que se pidió en vivo a jkanime. */
+export type JkanimeProblem = "verification" | "unresponsive" | "changed";
+
+/** Lo que se dice en el lugar de una búsqueda o un detalle que no se pudo leer. */
+export const jkanimeProblems: Record<JkanimeProblem, { title: string; text: string }> = {
+  verification: {
+    title: "jkanime pide una verificación",
+    text: "Ábrela, resuélvela y volvemos aquí solos, sin que tengas que repetir nada.",
+  },
+  unresponsive: {
+    title: "jkanime no respondió",
+    text: "El sitio puede estar caído o tu conexión puede estar fallando. Lo que sigues está guardado y no se pierde.",
+  },
+  changed: {
+    title: "No pudimos leer la página de jkanime",
+    text: "jkanime cambió su página y esta versión de rice-anime no la entiende. Reintentar no lo arregla: hace falta actualizar la app.",
+  },
+};
 
 export const loginErrors: Record<LoginError, string> = {
   cancelled: "Cancelaste el inicio de sesión en Google. Puedes intentarlo de nuevo.",

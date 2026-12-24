@@ -4,21 +4,6 @@
   gap: 14px;
 }
 
-.avatar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--avatar);
-  color: var(--on-avatar);
-  font-size: 16px;
-  font-weight: 700;
-  object-fit: cover;
-}
-
 .text {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -33,11 +18,4 @@
   margin-top: 4px;
   color: var(--ink-secondary);
   font-size: 13px;
-}
-
-.skeletonText {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 8px;
 }

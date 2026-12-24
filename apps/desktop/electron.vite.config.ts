@@ -2,13 +2,14 @@ import { publicApiUrl } from "@rice-anime/shared";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import type { Plugin } from "vite";
+import { jkanimeImageHosts } from "./src/shared/jkanime.ts";
 
 const strictCsp = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",
   // `data:` es solo para la foto del Usuario, que baja el proceso principal.
-  "img-src 'self' data:",
+  `img-src 'self' data: ${jkanimeImageHosts.map((host) => `https://${host}`).join(" ")}`,
   "font-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
