@@ -49,7 +49,7 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
   const { number, state, descarga, fallida } = episodio;
   const fallo = fallida && falloInfo(fallida, context.system);
   const enCurso = state === "downloading" ? context.enCurso : null;
-  const warning = enCurso?.warning ?? fallo?.title;
+  const warning = enCurso?.warning ?? (state === "failed" ? fallo?.title : undefined);
   const text = () => {
     switch (state) {
       case "downloading":
@@ -65,7 +65,12 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
       case "failed":
         return fallo?.text;
       case "downloaded":
-        return descarga && <Downloaded descarga={descarga} />;
+        return (
+          <>
+            {descarga && <Downloaded descarga={descarga} />}
+            {fallo && ` Volver a descargarlo falló. ${fallo.title}.`}
+          </>
+        );
     }
   };
   const isProblem = state === "missing" || state === "changed";

@@ -20,9 +20,10 @@ const fallida = (number: number, finishedAt: string): DescargaFallida => ({
   finishedAt,
 });
 const nothing = { current: null, cola: [], exitosas: [], fallidas: [], canceladas: [] };
+const earlier = "2026-12-24T19:00:00.000Z";
 const later = "2026-12-24T21:00:00.000Z";
 
-test("de cada Episodio manda lo pendiente, y si no, lo último que pasó", () => {
+test("de cada Episodio manda lo pendiente; después, el archivo que está bien, y si no, lo último", () => {
   const found = enEstaPc("karin", {
     ...nothing,
     current: { ...karin, number: 1, stage: { name: "verifying" } },
@@ -34,9 +35,10 @@ test("de cada Episodio manda lo pendiente, y si no, lo último que pasó", () =>
       exitosa(4, { problem: "missing" }),
       exitosa(5, { problem: "changed" }),
       exitosa(6),
+      exitosa(8, { problem: "missing" }),
       { ...exitosa(9), slug: "bleach" },
     ],
-    fallidas: [fallida(3, later)],
+    fallidas: [fallida(3, later), fallida(8, later), fallida(6, earlier)],
     canceladas: [{ ...karin, number: 7, finishedAt: later }],
   });
   const states = [...found.values()].map(({ number, state }) => [number, state]);
@@ -44,12 +46,21 @@ test("de cada Episodio manda lo pendiente, y si no, lo último que pasó", () =>
   expect(states.sort()).toEqual([
     [1, "downloading"],
     [2, "queued"],
-    [3, "failed"],
+    [3, "downloaded"],
     [4, "missing"],
     [5, "changed"],
     [6, "downloaded"],
     [7, "cancelled"],
+    [8, "failed"],
   ]);
+  expect(found.get(3)?.fallida).toMatchObject({ finishedAt: later });
+  expect(found.get(6)?.fallida).toBeUndefined();
+});
+
+test("de una exitosa que viene dos veces manda la primera, que es la más al día", () => {
+  const exitosas = [exitosa(1, { problem: "missing" }), exitosa(1)];
+
+  expect(enEstaPc("karin", { ...nothing, exitosas }).get(1)?.state).toBe("missing");
 });
 
 const all = (...states: EnEstaPcState[]) => states.map((state, number) => ({ number, state }));

@@ -3,6 +3,7 @@ import type {
   DescargaExitosa,
   DescargaFallida,
   DescargasState,
+  EpisodioDescarga,
   Terminadas,
 } from "../../shared/descargas.ts";
 import { descargasFailure } from "./messages.ts";
@@ -16,13 +17,16 @@ export interface EnEstaPc {
   state: EnEstaPcState;
   /** La exitosa, si ya bajó. */
   descarga?: DescargaExitosa;
-  /** La fallida, si falló. */
+  /** La fallida, si falló. Con el archivo en su sitio, es que falló volver a descargarlo. */
   fallida?: DescargaFallida;
 }
 
 export type Fuentes = Pick<DescargasState, "current" | "cola"> & Terminadas;
 
-/** Todo lo que hay de un Anime en esta PC, por número: manda lo pendiente, y después lo último. */
+/**
+ * Todo lo que hay de un Anime en esta PC, por número: manda lo que está por bajar; después, el archivo
+ * que sigue bien, y si no, lo último que pasó.
+ */
 export function enEstaPc(slug: string, fuentes: Fuentes): Map<number, EnEstaPc> {
   const { current, cola, exitosas, fallidas, canceladas } = fuentes;
   const found = new Map<number, EnEstaPc>();
@@ -34,32 +38,37 @@ export function enEstaPc(slug: string, fuentes: Fuentes): Map<number, EnEstaPc> 
     if (anime.slug !== slug) continue;
     for (const number of anime.episodios) add({ number, state: "queued" });
   }
-  const terminadas = [
-    ...exitosas.map((descarga) => ({
-      descarga,
+  const isOf = (one: EpisodioDescarga) => one.slug === slug;
+  // Una puede venir dos veces, y manda la primera.
+  const ofAnime = [...Map.groupBy(exitosas.filter(isOf), ({ number }) => number).values()].flatMap(
+    (same) => same.toSorted(byLatest).slice(0, 1),
+  );
+  const failed = fallidas.filter(isOf).toSorted(byLatest);
+  for (const descarga of ofAnime.filter(({ problem }) => problem === null)) {
+    const { number, finishedAt } = descarga;
+    const fallida = failed.find((one) => one.number === number && one.finishedAt > finishedAt);
+    add({ number, state: "downloaded", descarga, ...(fallida && { fallida }) });
+  }
+  const lasts: (EnEstaPc & { finishedAt: string })[] = [
+    ...ofAnime.map((descarga) => ({
+      ...{ number: descarga.number, finishedAt: descarga.finishedAt, descarga },
       state: descarga.problem ?? ("downloaded" as const),
-      ...keyOf(descarga),
     })),
-    ...fallidas.map((fallida) => ({ fallida, state: "failed" as const, ...keyOf(fallida) })),
-    ...canceladas.map((cancelada) => ({ state: "cancelled" as const, ...keyOf(cancelada) })),
+    ...failed.map((fallida) => ({
+      ...{ number: fallida.number, finishedAt: fallida.finishedAt, fallida },
+      state: "failed" as const,
+    })),
+    ...canceladas
+      .filter(isOf)
+      .map(({ number, finishedAt }) => ({ number, finishedAt, state: "cancelled" as const })),
   ];
-  // Fechas ISO: por texto quedan en orden.
-  const latest = terminadas
-    .filter((one) => one.slug === slug)
-    .toSorted((a, b) => b.finishedAt.localeCompare(a.finishedAt));
-  for (const { slug: _slug, finishedAt: _finishedAt, ...one } of latest) add(one);
+  for (const { finishedAt: _, ...one } of lasts.toSorted(byLatest)) add(one);
   return found;
 }
 
-const keyOf = ({
-  slug,
-  number,
-  finishedAt,
-}: Record<"slug" | "finishedAt", string> & { number: number }) => ({
-  slug,
-  number,
-  finishedAt,
-});
+/** De la más reciente a la más antigua. Son fechas ISO: por texto quedan en orden. */
+const byLatest = (a: { finishedAt: string }, b: { finishedAt: string }) =>
+  b.finishedAt.localeCompare(a.finishedAt);
 
 /** Cómo se cuentan, en singular y en plural, y en qué orden. */
 const counted: Partial<Record<EnEstaPcState, [one: string, many: string]>> = {
@@ -78,7 +87,7 @@ const countOf = (all: EnEstaPc[], wanted: EnEstaPcState) =>
   all.filter(({ state }) => state === wanted).length;
 
 /** Lo que no está simplemente descargado: "1 bajando, 2 fallaron". Vacío si no hay nada así. */
-export const pendingText = (all: EnEstaPc[]) =>
+export const attentionText = (all: EnEstaPc[]) =>
   (Object.keys(counted) as EnEstaPcState[])
     .map((state) => [state, countOf(all, state)] as const)
     .filter(([, count]) => count > 0)

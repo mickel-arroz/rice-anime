@@ -1469,6 +1469,30 @@ describe("después de descargar", () => {
     ]);
   });
 
+  test("si la nueva falla, la exitosa sigue registrada y su archivo se sigue comprobando", async () => {
+    const { tested, redownload, descargas } = await openDownloaded();
+    const { resolve } = tested;
+    tested.resolve = async () => null;
+    await redownload();
+
+    const both = { exitosas: [{ number: 1, problem: null }], fallidas: [{ number: 1 }] };
+    const shown = await descargas.getAnime("karin", "Karin");
+    expect({
+      ...shown,
+      exitosas: shown.exitosas.filter(({ number }) => number === 1),
+    }).toMatchObject(both);
+    await rm(karinFile("01.mp4"));
+    const { exitosas } = await descargas.getAnime("karin", "Karin");
+    expect(exitosas).toContainEqual(expect.objectContaining({ number: 1, problem: "missing" }));
+
+    // Si después sale bien, manda la nueva y la fallida ya no cuenta.
+    tested.resolve = resolve;
+    await redownload();
+    const after = await descargas.getAnime("karin", "Karin");
+    expect(after.fallidas).toEqual([]);
+    expect(after.exitosas.map(({ number }) => number).toSorted()).toEqual([1, 2]);
+  });
+
   test("Volver a descargar no toca uno que la app no creó, y lo explica", async () => {
     const { servidor, redownload, descargas } = await openDownloaded();
     await rm(karinFile("01.mp4"));
@@ -1494,6 +1518,10 @@ describe("después de descargar", () => {
       registrada(1, "completed"),
       registrada(2, "completed"),
       { ...registrada(3, "failed"), reason: "network", sizeBytes: null },
+      {
+        ...registrada(1, "failed"),
+        ...{ reason: "network", sizeBytes: null, finishedAt: "2026-12-21T20:00:00.000Z" },
+      },
     ];
     const { descargas } = setUp({ api });
     await descargas.getAnime("karin", "Karin");
@@ -1504,7 +1532,10 @@ describe("después de descargar", () => {
           { number: 2, path: null, problem: "missing" },
           { number: 1, path: karinFile("01.mp4"), problem: null },
         ],
-        fallidas: [{ number: 3, fallo: { reason: "network" } }],
+        fallidas: [
+          { number: 1, fallo: { reason: "network" } },
+          { number: 3, fallo: { reason: "network" } },
+        ],
       }),
     );
     expect(api.reports).toEqual([]);

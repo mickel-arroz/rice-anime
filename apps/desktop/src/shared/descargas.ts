@@ -104,7 +104,10 @@ export interface DescargaCancelada extends EpisodioDescarga {
   finishedAt: string;
 }
 
-/** Cómo terminó la última Descarga de cada Episodio. De la más reciente a la más antigua. */
+/**
+ * Cómo terminó la última Descarga de cada Episodio, de la más reciente a la más antigua. Si no salió bien
+ * volver a descargar uno, está también su exitosa.
+ */
 export interface Terminadas {
   exitosas: DescargaExitosa[];
   fallidas: DescargaFallida[];

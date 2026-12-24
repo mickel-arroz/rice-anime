@@ -1,5 +1,5 @@
 import type { EpisodioDescarga } from "../../shared/descargas.ts";
-import { type EnEstaPc, enEstaPc, type Fuentes, pendingText } from "./en-esta-pc.ts";
+import { attentionText, type EnEstaPc, enEstaPc, type Fuentes } from "./en-esta-pc.ts";
 
 /** Cuántos ya descargados se ven de cada Anime. El resto está en su Detalle. */
 const downloadedCount = 8;
@@ -34,12 +34,12 @@ export function tableroRows(fuentes: Fuentes): TableroRow[] {
   }
   return [...animes.values()].map((anime) => {
     const all = [...enEstaPc(anime.slug, fuentes).values()].sort((a, b) => a.number - b.number);
-    const downloaded = all.filter(({ state }) => state === "downloaded");
+    const downloaded = all.filter((one) => one.state === "downloaded" && !one.fallida);
     const hidden = new Set(downloaded.slice(0, -downloadedCount));
     return {
       ...anime,
       cells: all.filter((one) => !hidden.has(one)),
-      summary: pendingText(all) || "Al día",
+      summary: attentionText(all) || "Al día",
     };
   });
 }
