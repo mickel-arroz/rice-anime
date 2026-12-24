@@ -4,6 +4,7 @@ Diseño aprobado por el dueño del proyecto el 2026-12-24, avisos incluidos, par
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic, sin instalar nada ni conexión. La barra amarilla cambia de escenario y no es parte del diseño. La Descarga avanza sola y los botones funcionan, con datos inventados.
 - **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-completa` muestran la pantalla entera, sin recortar.
+- **`implementado/`**: los mismos estados en la app, con el mismo número y datos de prueba; las que terminan en `-claro` son el tema claro. `00-entrada` es la pantalla de entrada de F1 con las casillas nuevas. Faltan la 38 (notificaciones del sistema) y la 39 (lámina), que no son pantallas de la app.
 
 Es referencia visual: la app lo implementa en React con los componentes de F1 y F2, no se copia tal cual. Los tokens, los radios, el foco y las reglas de [`f1`](../f1/README.md) y [`f2`](../f2/README.md) siguen vigentes, salvo los colores de las casillas, que se redefinen aquí.
 
