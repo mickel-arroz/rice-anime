@@ -11,6 +11,10 @@ Es referencia visual: la app lo implementa en React con los componentes de F1 y 
 
 Una casilla es un sitio para un archivo: **vacía mientras espera, se llena al bajar y queda rellena cuando el Episodio está en esta PC**. La misma casilla sale en "Estoy viendo", en el Detalle, en el pie y, en grande, en Descargas.
 
+## Cómo se eligió
+
+Se compararon tres variantes: pie y pantalla con listas (A), tablero por Anime (B) y columna fija (C). El dueño eligió el 2026-12-24 la A con el tablero de la B. Las tres están en la rama `prototype/f3-pantallas`, en `docs/design/f3/variantes/`.
+
 ## Estructura
 
 Sigue siendo una sola pantalla, la "Mesa única" de F2, con tres piezas nuevas:
@@ -18,15 +22,17 @@ Sigue siendo una sola pantalla, la "Mesa única" de F2, con tres piezas nuevas:
 | Pieza | Dónde | Contenido |
 |---|---|---|
 | Pie de Descargas | Abajo, fijo, siempre a la vista | La Descarga en curso, cuántas hay en cola, cuántas fallaron y "Ver Descargas" |
-| Descargas | En la columna principal, en lugar de "Estoy viendo", como los resultados de una búsqueda | En curso, Fallidas, En cola y Recientes |
+| Descargas | En la columna principal, en lugar de "Estoy viendo", como los resultados de una búsqueda | La Descarga en curso, las fallidas y un tablero por Anime |
 | Ajustes | Panel derecho, el mismo del Detalle | "Esta PC descarga episodios" y Carpeta raíz |
 
 - **Llegar a Descargas:** con "Ver Descargas" en el pie o pulsando una notificación. Dentro de Descargas el pie no sale, porque repetiría lo mismo.
 - **Llegar a Ajustes:** desde el menú del avatar, desde "Ajustes" en Descargas y desde "Activar" cuando esta PC no descarga.
-- **Orden de Descargas:** Fallidas va antes que En cola porque es lo único que puede pedir algo al Usuario. Un grupo vacío no sale.
-- **En cola:** una fila por Anime, con sus casillas en el orden en que van a bajar.
-- **Recientes:** las últimas 20 que no estén en Fallidas: descargadas, canceladas, y las que faltan o cambiaron en la carpeta.
-- **Actualizar:** hace una Sincronización. Debajo del título dice cuándo fue la última.
+- **Orden de Descargas:** en curso, Fallidas y Por Anime. Las fallidas van en lista, con su motivo a la vista, porque son lo que puede pedir algo al Usuario. Sin fallidas, el grupo no sale.
+- **Tablero "Por Anime":** cubre la cola y lo reciente. Una fila por Anime con casillas; al pulsar una, debajo de su fila sale qué pasó y su botón, igual que en el Detalle.
+  - **Orden de las filas:** el Anime que está bajando, después los de la cola en su orden, y después por actividad más reciente.
+  - **Casillas:** todo lo pendiente o con problemas, y los últimos 8 descargados de cada Anime. El resto se ve en el Detalle, que se abre pulsando el título.
+  - **Al abrir:** queda elegida la primera que falte o haya cambiado. Las que fallaron ya se explican arriba.
+- **Actualizar:** hace una Sincronización. Bajo el título se dice cuándo fue la última.
 - **Detalle de Anime:** las casillas se pulsan y, bajo la cuadrícula, sale qué pasó con ese Episodio y su botón. Al abrir ya hay una elegida: la primera que falló; si no, la que está bajando; si no, una que falte o haya cambiado. La portada mide 104 × 148 px, para que todo quepa sin desplazarse.
 - **Activar por primera vez:** al pulsar el interruptor sin Carpeta raíz se abre el selector del sistema. Con una carpeta válida se activa; si se cancela o se rechaza, sigue desactivado.
 
@@ -115,8 +121,8 @@ Debajo del título se dice una sola vez: "Se intentan otra vez después de la pr
 
 | Situación | Texto | Botón | Captura |
 |---|---|---|---|
-| Descargado | "Descargado hoy, 20:44". En el Detalle, además, la ruta | Volver a descargar, solo en el Detalle | `19` |
-| Ya estaba | "Ya estaba en el disco, así que no se bajó" | Volver a descargar, solo en el Detalle | `19`, `31` |
+| Descargado | "Bajó hoy, 20:44" y la ruta | Volver a descargar | `08`, `19` |
+| Ya estaba | "Ya estaba en el disco" y la ruta | Volver a descargar | `19`, `31` |
 | Falta | "No está en la carpeta. Se borró o se movió. No se baja solo otra vez" | Volver a descargar | `19`, `29` |
 | Cambió de tamaño | "El archivo cambió. Ya no pesa lo mismo que cuando lo bajamos" | Volver a descargar | `19`, `30` |
 | Cancelada | "La cancelaste. No se baja sola otra vez" | Reintentar | `19`, `33` |

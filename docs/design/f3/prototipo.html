@@ -172,19 +172,19 @@ button.c:disabled { opacity: 1; }
 .head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .head div { display: flex; gap: 8px; }
 .sub { margin-bottom: 12px; color: var(--ink-secondary); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-.now { display: flex; align-items: center; gap: 24px; min-height: 176px; padding: 24px; border: 1px solid transparent; border-radius: 12px; background: var(--panel); color: var(--on-panel); font-size: 13px; line-height: 1.6; }
+.now { display: flex; align-items: center; gap: 20px; min-height: 138px; padding: 20px; border: 1px solid transparent; border-radius: 12px; background: var(--panel); color: var(--on-panel); font-size: 13px; line-height: 1.6; }
 .now.alert { border-color: #f2c063; }
 .now.needs { border-color: #9aa8ff; }
 .now.needs .warn { color: #9aa8ff; }
-.now > .c { flex: none; width: 128px; min-height: 128px; border-width: 2px; border-radius: 8px; font-size: 40px; letter-spacing: -0.02em; }
+.now > .c { flex: none; width: 96px; min-height: 96px; border-width: 2px; border-radius: 8px; font-size: 32px; letter-spacing: -0.02em; }
 .now > .c::after { inset: -2px; border-radius: 8px; }
-.now > .c.long { font-size: 30px; }
+.now > .c.long { font-size: 24px; }
 .nowtext { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
 .nowtext h2 { color: #e8eaf6; font-size: 18px; line-height: 1.3; }
 .nowtext .stage { color: #e8eaf6; font-size: 14px; font-weight: 500; }
 .nowtext .warn { color: #f2c063; font-weight: 700; }
-.nowtext .b { align-self: flex-start; margin-top: 10px; border-color: #4a5390; color: #e8eaf6; }
-.nowtext .b.primary { min-height: 44px; background: #9aa8ff; color: #10132a; font-size: 14px; }
+.now > .b { border-color: #4a5390; color: #e8eaf6; }
+.now > .b.primary { min-height: 44px; background: #9aa8ff; color: #10132a; font-size: 14px; }
 .path { overflow-wrap: anywhere; }
 
 .section { display: flex; flex-direction: column; margin-top: 20px; }
@@ -196,8 +196,6 @@ button.c:disabled { opacity: 1; }
 .list p { flex: 1; min-width: 0; color: var(--ink-secondary); overflow-wrap: anywhere; }
 .list p strong { display: block; color: var(--ink); font-size: 14px; font-weight: 500; }
 .list p b { color: var(--alert); font-weight: 500; }
-.queue { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; max-width: 60%; }
-.queue .c { width: 46px; min-height: 34px; font-size: 12px; }
 
 .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 40px; border: 1px dashed var(--line); border-radius: 12px; }
 .empty h2 { font-size: 20px; }
@@ -207,6 +205,16 @@ button.c:disabled { opacity: 1; }
 .notice strong { display: block; }
 .notice.problem { border-color: var(--alert); }
 .notice.problem strong { color: var(--alert); }
+
+/* El tablero: una fila por Anime */
+.board { gap: 0; margin-top: 12px; padding: 4px 24px 20px; }
+.boardrow { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px 20px; align-items: center; padding: 16px 0; border-bottom: 1px solid #343a66; font-size: 12px; }
+.boardrow h3 { margin: 0 0 2px; font-size: 14px; font-weight: 500; line-height: 1.4; }
+.boardrow h3 button { padding: 0; border: none; background: none; color: #e8eaf6; text-align: left; }
+.boardrow h3 button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.boardrow .cells { grid-template-columns: repeat(auto-fill, 46px); }
+.boardrow .inspect { grid-column: 1 / -1; min-height: 0; padding-top: 14px; font-size: 13px; }
+.board .legend { padding-top: 16px; }
 
 /* ---------- Panel derecho ---------- */
 .veil { position: fixed; z-index: 30; inset: 0; display: flex; justify-content: flex-end; background: var(--veil); }
@@ -360,7 +368,7 @@ const scenarios = {
   "16-sin-conexion": ["Sin conexión con la API", { ...D, offline: true }],
   "17-reanudada": ["Descargas: reanudada al abrir la app", at("bajando", { resumed: true, p: 52 })],
   "18-fallidas": ["Fallidas: todos los motivos", { ...D, now: null, queue: [], dl: { "kitsune-express": { 5: { s: "failed", why: "enlace", when: "hoy, 20:51" }, 6: { s: "failed", why: "red", when: "hoy, 20:58" }, 7: { s: "failed", why: "jkanime", when: "hoy, 21:02" }, 8: { s: "failed", why: "incompleto", when: "hoy, 21:09" } }, "los-mil-mares": { 1123: { s: "failed", why: "permiso", when: "ayer, 22:15" }, 1124: { s: "failed", why: "ruta", when: "ayer, 22:16" } }, "acero-y-ciruelo": { 17: { s: "failed", why: "pagina", when: "hoy, 10:12" } } } }],
-  "19-recientes": ["Recientes: todos los resultados", { ...D, now: null, queue: [], dl: { "faro-de-sal": { 9: { s: "ok", when: "hoy, 20:44" } }, "kitsune-express": { 3: { s: "missing", when: "15 dic, 21:19" } }, "los-mil-mares": { 1122: { s: "changed", when: "21 dic, 22:01" }, 1123: { s: "cancelled", when: "ayer, 22:15" } }, "acero-y-ciruelo": { 16: { s: "ok", had: true, when: "hoy, 10:05" } } } }],
+  "19-por-anime": ["Descargas: todos los resultados", { ...D, now: null, queue: [], dl: { "faro-de-sal": { 9: { s: "ok", when: "hoy, 20:44" } }, "kitsune-express": { 3: { s: "missing", when: "15 dic, 21:19" } }, "los-mil-mares": { 1122: { s: "changed", when: "21 dic, 22:01" }, 1123: { s: "cancelled", when: "ayer, 22:15" } }, "acero-y-ciruelo": { 16: { s: "ok", had: true, when: "hoy, 10:05" } } } }],
   "20-ajustes-primera-vez": ["Ajustes: primera vez", { ...off, ajustes: true }],
   "21-ajustes-activado": ["Ajustes: activado", { ajustes: true }],
   "22-ruta-prohibida": ["Ajustes: carpeta del sistema", { ...off, ajustes: true, folderError: "sistema" }],
@@ -531,31 +539,53 @@ function item(r) {
   return `<li>${cell(r.slug, r.n)}<p><strong>${animes[r.slug].title}</strong>${warn ? `<b>${warn}.</b> ` : ""}${text}${r.s === "ok" && !r.had ? ` ${r.when}` : ""}</p>${action}</li>`;
 }
 
+/** Una fila por Anime: primero el que baja, luego la cola y después lo más reciente. */
+const LATEST = 8;
+function board() {
+  const order = [S.now?.slug, ...S.queue.map(([slug]) => slug), ...records("ok", "failed", "missing", "changed", "cancelled").map((x) => x.slug)];
+  const slugs = [...new Set(order.filter(Boolean))];
+  if (!slugs.length) return "";
+  const every = (slug) => animes[slug].eps.filter((n) => !["off", "special"].includes(stateOf(slug, n)));
+  const [chosen, number] = (S.board ?? slugs.flatMap((slug) => every(slug).map((n) => [slug, n])).filter(([slug, n]) => ["missing", "changed"].includes(stateOf(slug, n))).map((x) => x.join("/"))[0] ?? "").split("/");
+  const states = new Set();
+  const rows = slugs.map((slug) => {
+    const eps = every(slug);
+    // Lo pendiente sale siempre; de lo descargado, solo lo último. El resto está en el Detalle.
+    const done = eps.filter((n) => stateOf(slug, n) === "ok").slice(-LATEST);
+    const shown = eps.filter((n) => stateOf(slug, n) !== "ok" || done.includes(n));
+    const names = { downloading: ["bajando"], queued: ["en cola"], failed: ["falló", "fallaron"], missing: ["no está", "no están"], changed: ["cambió", "cambiaron"], cancelled: ["cancelada", "canceladas"] };
+    const counts = Object.entries(names).map(([k, [one, many = one]]) => { const c = eps.filter((n) => stateOf(slug, n) === k).length; return c && `${c} ${c === 1 ? one : many}`; }).filter(Boolean).join(", ") || "Al día";
+    const cells = shown.map((n) => { states.add(stateOf(slug, n)); const on = slug === chosen && String(n) === number; return cell(slug, n, { tag: "button", start: n === S.follows[slug], cls: on ? "sel" : "", attrs: `type="button" data-a="board:${slug}/${n}" aria-pressed="${on}"` }); }).join("");
+    return `<div class="boardrow"><div><h3><button type="button" data-a="open:${slug}">${animes[slug].title}</button></h3>${counts}</div><div class="cells">${cells}</div>${slug === chosen ? inspect(slug, Number(number)) : ""}</div>`;
+  });
+  const names = { ok: "Descargado", downloading: "Bajando", queued: "En cola", failed: "Falló", missing: "No está en la carpeta", changed: "El archivo cambió", cancelled: "Cancelada" };
+  return `<div class="block board">${rows.join("")}<p class="legend" aria-hidden="true">${Object.entries(names).filter(([k]) => states.has(k)).map(([k, t]) => `<span>${swatch(k)}${t}</span>`).join("")}</p></div>`;
+}
+
 function downloads() {
   const back = button("Volver a Estoy viendo", "viendo");
-  if (S.loading) return `<div class="head"><h1>Descargas</h1><div>${back}</div></div><p class="sr" role="status">Cargando las Descargas</p>${skel("60%", 14)}${skel("100%", 176, 12)}<div class="section"><h2>En cola</h2><ul class="list">${range(3).map(() => `<li>${skel("48px", 48, 4)}${skel("45%", 16)}</li>`).join("")}</ul></div>`;
+  if (S.loading) return `<div class="head"><h1>Descargas</h1><div>${back}</div></div><p class="sr" role="status">Cargando las Descargas</p>${skel("60%", 14)}${skel("100%", 138, 12)}<div class="section"><h2>Por Anime</h2><p>${skel("60%", 13)}</p>${skel("100%", 220, 12)}</div>`;
   if (!S.on) return `<div class="head"><h1>Descargas</h1><div>${back}</div></div><div class="empty"><h2>Esta PC no descarga episodios</h2><p>Actívalo, elige una carpeta y los Episodios nuevos de lo que sigues bajarán solos a esta computadora.</p>${button("Activar en Ajustes", "ajustes", "primary")}</div>`;
   const sync = button(S.syncing ? "Actualizando" : "Actualizar", "sync", "", S.offline || S.syncing ? "disabled" : "");
   const failed = records("failed");
   const recent = records("ok", "missing", "changed", "cancelled").slice(0, 20);
-  const groups = Object.entries(Object.groupBy(S.queue, ([slug]) => slug));
   let out = `<div class="head"><h1>Descargas</h1><div>${sync}${back}</div></div>
-    <p class="sub">En ${S.folder}${S.free ? `, ${S.free}` : ""}. <button type="button" class="link" data-a="ajustes">Ajustes</button><br><span role="status">${S.syncing ? "Buscando qué le toca a esta PC" : S.offline ? "Sin conexión con la API: no sabemos si hay Episodios nuevos" : `Actualizado ${S.synced}`}</span></p>`;
+    <p class="sub">En ${S.folder}${S.free ? `, ${S.free}` : ""}. <span role="status">${S.syncing ? "Buscando qué le toca a esta PC" : S.offline ? "No sabemos si hay Episodios nuevos" : `Actualizado ${S.synced}`}</span>. <button type="button" class="link" data-a="ajustes">Ajustes</button></p>`;
   if (S.offline) out += `<div class="notice"><p>${S.now ? "Lo que ya está en cola sigue bajando. " : ""}“Reintentar” y “Volver a descargar” vuelven cuando haya conexión con la API.</p></div>`;
   if (S.now) {
     const i = nowInfo();
-    out += `<section class="now ${i.ask ? "needs" : i.warn ? "alert" : ""}" aria-label="Descarga en curso">${cell(i.slug, i.n, { cls: pad(i.n).length > 3 ? "long" : "" })}<div class="nowtext"><h2>${animes[i.slug].title}</h2>${i.warn ? `<p class="warn">${i.warn}</p>` : ""}<p class="stage" data-live="stage">${i.stage}</p><p data-live="text">${i.text}</p>${i.button ?? (S.now.stage === "verificando" ? "" : button("Cancelar", "cancel"))}</div></section>`;
+    out += `<section class="now ${i.ask ? "needs" : i.warn ? "alert" : ""}" aria-label="Descarga en curso">${cell(i.slug, i.n, { cls: pad(i.n).length > 3 ? "long" : "" })}<div class="nowtext"><h2>${animes[i.slug].title}</h2>${i.warn ? `<p class="warn">${i.warn}</p>` : ""}<p class="stage" data-live="stage">${i.stage}</p><p data-live="text">${i.text}</p></div>${i.button ?? (S.now.stage === "verificando" ? "" : button("Cancelar", "cancel"))}</section>`;
   } else if (!failed.length && !recent.length) {
     out += Object.keys(S.follows).length
       ? '<div class="empty"><h2>Nada por descargar</h2><p>Cuando salga un Episodio de un Anime que sigues, bajará solo y lo verás aquí.</p></div>'
       : '<div class="empty"><h2>Todavía no hay nada que descargar</h2><p>Busca un Anime y márcalo como “Estoy viendo”. Sus Episodios bajarán solos y los verás aquí.</p></div>';
   } else if (!failed.length) out += '<div class="notice"><p><strong>Al día</strong>Esta PC tiene todos los Episodios que le tocan.</p></div>';
   if (failed.length) out += `<section class="section"><h2>Fallidas</h2><p>Se intentan otra vez después de la próxima Revisión, en 1 h 50 min.</p><ul class="list">${failed.map(item).join("")}</ul></section>`;
-  if (groups.length) {
+  const rows = board();
+  if (rows) {
     const stuck = S.now && ["verificacion", "espacio", "carpeta"].includes(S.now.stage);
-    out += `<section class="section"><h2>En cola</h2><p>${stuck ? "La cola espera a la Descarga en curso." : "Bajan de uno en uno, del más antiguo al más nuevo."}</p><ul class="list">${groups.map(([slug, eps]) => `<li><p><strong>${animes[slug].title}</strong>${eps.length === 1 ? "1 Episodio" : `${eps.length} Episodios`}</p><span class="queue">${eps.map(([, n]) => cell(slug, n)).join("")}</span></li>`).join("")}</ul></section>`;
+    out += `<section class="section"><h2>Por Anime</h2><p>${S.queue.length ? (stuck ? "La cola espera a la Descarga en curso." : "La cola baja de uno en uno, del más antiguo al más nuevo.") : "Pulsa un Episodio para ver qué pasó con él."}</p>${rows}</section>`;
   }
-  if (recent.length) out += `<section class="section"><h2>Recientes</h2><ul class="list">${recent.map(item).join("")}</ul></section>`;
   return out;
 }
 
@@ -697,6 +727,7 @@ const acts = {
   viendo() { S.view = "viendo"; S.query = ""; scrollTo(0, 0); },
   open(slug) { S.slug = slug; S.sel = undefined; S.picking = null; },
   close() { if (S.ajustes) { S.ajustes = false; S.folderError = null; S.moved = null; S.saveError = false; } else { S.slug = null; S.picking = null; } },
+  board(id) { S.board = id; },
   sel(n) { S.sel = Number(n); },
   pick(n) { S.picking = Number(n); },
   nopick() { S.picking = null; },
