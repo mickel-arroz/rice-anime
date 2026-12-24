@@ -1,4 +1,4 @@
-import { isSpecial } from "@rice-anime/shared";
+import { isSpecial, type Seguimiento } from "@rice-anime/shared";
 import type {
   DescargaExitosa,
   DescargaFallida,
@@ -64,6 +64,19 @@ export function enEstaPc(slug: string, fuentes: Fuentes): Map<number, EnEstaPc> 
   ];
   for (const { finishedAt: _, ...one } of lasts.toSorted(byLatest)) add(one);
   return found;
+}
+
+/**
+ * Las que se vuelven a intentar solas: las de un Anime que ya no sigue no, salvo las que pidió sin
+ * seguirlo. `seguimientos` es `null` si no se saben.
+ */
+export function fallidasAtendidas(
+  fallidas: DescargaFallida[],
+  seguimientos: Pick<Seguimiento, "slug">[] | null,
+) {
+  if (!seguimientos) return fallidas;
+  const followed = new Set(seguimientos.map(({ slug }) => slug));
+  return fallidas.filter((one) => one.startEpisodio === null || followed.has(one.slug));
 }
 
 /** De la más reciente a la más antigua. Son fechas ISO: por texto quedan en orden. */

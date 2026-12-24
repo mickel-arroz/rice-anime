@@ -19,7 +19,7 @@ import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
 import { UltimosAgregados } from "../components/UltimosAgregados.tsx";
 import { momentText } from "../dates.ts";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
-import type { Fuentes } from "../en-esta-pc.ts";
+import { type Fuentes, fallidasAtendidas } from "../en-esta-pc.ts";
 import { useAnimeSearch, useJkanimeState } from "../jkanime.ts";
 import { closedChangeFailures } from "../messages.ts";
 import { useRevision } from "../revision.ts";
@@ -60,13 +60,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const allDescargas = useDescargas();
   const descargas = {
     ...allDescargas,
-    // Las de un Anime que ya no sigue no se vuelven a intentar, salvo las que pidió sin seguirlo.
-    fallidas: allDescargas.fallidas.filter(
-      ({ slug, startEpisodio }) =>
-        !seguimientos.seguimientos ||
-        startEpisodio === null ||
-        seguimientos.find(slug) !== undefined,
-    ),
+    fallidas: fallidasAtendidas(allDescargas.fallidas, seguimientos.seguimientos),
   };
   const enCurso = useEnCursoInfo(descargas.current, {
     needsVerification: jkanime.needsVerification,

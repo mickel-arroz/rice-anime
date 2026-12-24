@@ -106,7 +106,7 @@ export function AnimePanel(props: AnimePanelProps) {
                 </Button>
               }
             >
-              Lo que sigues bajará en tus otras PC que sí descargan.
+              Lo que sigues bajará en tus otros Dispositivos que sí descargan.
             </Notice>
           )}
           {plan && plan.last !== null && (

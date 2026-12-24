@@ -23,5 +23,3 @@ export function createJsonFile<T>(file: string, schema: { parse(data: unknown): 
     },
   };
 }
-
-export type JsonFile<T> = ReturnType<typeof createJsonFile<T>>;

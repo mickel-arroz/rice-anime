@@ -1,6 +1,13 @@
 import { expect, test } from "vitest";
 import type { DescargaExitosa, DescargaFallida } from "../../shared/descargas.ts";
-import { type EnEstaPcState, enEstaPc, firstOf, sinDescargaInfo, tallyText } from "./en-esta-pc.ts";
+import {
+  type EnEstaPcState,
+  enEstaPc,
+  fallidasAtendidas,
+  firstOf,
+  sinDescargaInfo,
+  tallyText,
+} from "./en-esta-pc.ts";
 
 const karin = { slug: "karin", title: "Karin", startEpisodio: 1 };
 const exitosa = (number: number, more: Partial<DescargaExitosa> = {}): DescargaExitosa => ({
@@ -61,6 +68,17 @@ test("de una exitosa que viene dos veces manda la primera, que es la más al dí
   const exitosas = [exitosa(1, { problem: "missing" }), exitosa(1)];
 
   expect(enEstaPc("karin", { ...nothing, exitosas }).get(1)?.state).toBe("missing");
+});
+
+test("las fallidas de un Anime que ya no sigue no cuentan, salvo las que pidió sin seguirlo", () => {
+  const followed = fallida(1, later);
+  const unfollowed = { ...fallida(2, later), slug: "bleach" };
+  const asked = { ...fallida(3, later), slug: "naruto", startEpisodio: null };
+  const fallidas = [followed, unfollowed, asked];
+
+  expect(fallidasAtendidas(fallidas, [{ slug: "karin" }])).toEqual([followed, asked]);
+  // Todavía no se sabe qué sigue.
+  expect(fallidasAtendidas(fallidas, null)).toEqual(fallidas);
 });
 
 const all = (...states: EnEstaPcState[]) => states.map((state, number) => ({ number, state }));

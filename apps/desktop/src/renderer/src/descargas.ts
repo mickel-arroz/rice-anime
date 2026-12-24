@@ -2,7 +2,7 @@ import type { SolicitudKind } from "@rice-anime/shared";
 import { useEffect, useEffectEvent, useState } from "react";
 import {
   type DescargaEnCurso,
-  type EpisodioDescarga,
+  type EpisodioRef,
   noDescargas,
   noTerminadas,
   type Terminadas,
@@ -31,10 +31,7 @@ export function useDescargas() {
   }
 
   /** "Reintentar" o "Volver a descargar" un Episodio. */
-  async function ask(
-    { slug, number }: Pick<EpisodioDescarga, "slug" | "number">,
-    kind: SolicitudKind,
-  ) {
+  async function ask({ slug, number }: EpisodioRef, kind: SolicitudKind) {
     setAsking(true);
     const isAsked = await window.riceAnime.askDescarga(slug, number, kind).catch(() => false);
     setAsking(false);

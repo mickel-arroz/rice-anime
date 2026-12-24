@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { forwardedHeaders } from "./reproductor.ts";
 
-const defaultTimeoutMs = 30_000;
+const timeoutMs = 30_000;
 /** Lo que puede ocupar lo que cuenta de una página. */
 const maxOutput = 16 * 1024 ** 2;
 
@@ -27,12 +27,11 @@ export type AskYtDlp = (playerUrl: string, signal: AbortSignal) => Promise<Enlac
 interface YtDlpOptions {
   ytDlp: string;
   referer: string;
-  timeoutMs?: number;
 }
 
 /** yt-dlp, solo para encontrar el enlace: no baja nada ni escribe en el disco. */
 export const createYtDlp =
-  ({ ytDlp, referer, timeoutMs = defaultTimeoutMs }: YtDlpOptions): AskYtDlp =>
+  ({ ytDlp, referer }: YtDlpOptions): AskYtDlp =>
   async (playerUrl, signal) => {
     const args = [
       // La configuración del Usuario podría pedirle que guarde o ejecute algo.
