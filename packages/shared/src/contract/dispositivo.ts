@@ -7,7 +7,10 @@ export const currentDownloadsPath = `${currentDispositivoPath}/descarga`;
 
 /** `GET`: los Dispositivos del Usuario; primero el que pregunta y después el visto más recientemente. */
 export const dispositivosPath = "/dispositivos";
-/** `PATCH`: cambia el nombre de ese Dispositivo. */
+/**
+ * `PATCH`: cambia el nombre de ese Dispositivo. `DELETE`: lo desvincula; responde 409 si es el que
+ * hace la petición.
+ */
 export const dispositivoPath = (id: string) => `${dispositivosPath}/${id}`;
 
 /**
@@ -33,6 +36,13 @@ export const dispositivoRename = z.object({
   name: z.string().trim().min(1).max(dispositivoNameMax),
 });
 export type DispositivoRename = z.infer<typeof dispositivoRename>;
+
+/**
+ * Cuerpo del 401 que recibe un Dispositivo desvinculado. Su id ya no sirve: para volver a entrar hace
+ * falta otro. Cualquier otro 401 es solo una sesión que ya no vale.
+ */
+export const dispositivoUnlinked = z.object({ reason: z.literal("Dispositivo desvinculado") });
+export type DispositivoUnlinked = z.infer<typeof dispositivoUnlinked>;
 
 export const downloadsRequest = z.object({ enabled: z.boolean() });
 export type DownloadsRequest = z.infer<typeof downloadsRequest>;

@@ -26,4 +26,5 @@ export const signedOut: SessionState = {
   status: "signed-out",
   revocationFailed: false,
   loginError: null,
+  unlinked: false,
 };

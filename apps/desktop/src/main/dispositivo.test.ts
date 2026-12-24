@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
 
 let dir: string;
@@ -18,17 +18,17 @@ const uuid = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 test("genera el id una vez y lo conserva entre aperturas de la app", async () => {
   const firstRun = createDispositivoId(file);
   // Varias peticiones a la vez en la primera apertura.
-  const [id, again] = await Promise.all([firstRun(), firstRun()]);
+  const [id, again] = await Promise.all([firstRun.id(), firstRun.id()]);
 
   expect(id).toMatch(uuid);
   expect(again).toBe(id);
-  expect(await createDispositivoId(file)()).toBe(id);
+  expect(await createDispositivoId(file).id()).toBe(id);
 });
 
 test("dos instalaciones tienen ids distintos", async () => {
   const other = createDispositivoId(join(dir, "otra.json"));
 
-  expect(await createDispositivoId(file)()).not.toBe(await other());
+  expect(await createDispositivoId(file).id()).not.toBe(await other.id());
 });
 
 test.each(["", "{", "null", '{"id":"no-es-un-id"}'])(
@@ -36,22 +36,51 @@ test.each(["", "{", "null", '{"id":"no-es-un-id"}'])(
   async (content) => {
     await writeFile(file, content);
 
-    const id = await createDispositivoId(file)();
+    const id = await createDispositivoId(file).id();
 
     expect(id).toMatch(uuid);
-    expect(await createDispositivoId(file)()).toBe(id);
+    expect(await createDispositivoId(file).id()).toBe(id);
   },
 );
 
 test("si no se puede leer el archivo falla, en vez de cambiar de id, y luego se recupera", async () => {
   // Una carpeta en su lugar: leerla falla, pero no porque falte.
   await mkdir(file);
-  const load = createDispositivoId(file);
+  const { id: load } = createDispositivoId(file);
   await expect(load()).rejects.toThrow();
 
   await rmdir(file);
   const id = await load();
   expect(await readFile(file, "utf8")).toContain(id);
+});
+
+test("al desvincularse cambia el id una sola vez, y conserva el nuevo", async () => {
+  const dispositivo = createDispositivoId(file);
+  const unlinked = await dispositivo.id();
+
+  dispositivo.discard(unlinked);
+  const next = await dispositivo.id();
+  // Otra respuesta a una petición de antes.
+  dispositivo.discard(unlinked);
+
+  expect(next).toMatch(uuid);
+  expect(next).not.toBe(unlinked);
+  expect(await dispositivo.id()).toBe(next);
+  expect(await createDispositivoId(file).id()).toBe(next);
+});
+
+test("si no puede guardar el id nuevo, lo usa mientras la app siga abierta", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const dispositivo = createDispositivoId(file);
+  const unlinked = await dispositivo.id();
+  await rm(file);
+  await mkdir(file);
+
+  dispositivo.discard(unlinked);
+
+  expect(await dispositivo.id()).not.toBe(unlinked);
+  expect(error).toHaveBeenCalledOnce();
+  error.mockRestore();
 });
 
 test.each([

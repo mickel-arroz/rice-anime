@@ -114,6 +114,9 @@ La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee 
 
 - La lista llega con cada Sincronización, y "Actualizar" pide una. Si un Dispositivo está activo lo calcula la API al responder: no se guarda.
 - Cada instalación empieza con el nombre de red de la computadora. Desde ahí manda el que ponga el Usuario: registrarse otra vez, que se hace en cada Sincronización, solo actualiza el sistema operativo. Por eso, cambiar el nombre de la computadora no cambia el del Dispositivo.
+- Cada sesión queda asociada a su Dispositivo cuando este se registra con ella. Desvincularlo (`apps/api/src/desvincular.ts`) marca su fila, revoca esas sesiones y suelta el candado de la Revisión si lo tenía. La fila se queda, con su historial, así que ese id no se puede volver a usar. Una sesión de antes de que existiera la asociación se revoca en la siguiente petición de ese Dispositivo.
+- Desde ahí la API responde 401 con `{"reason":"Dispositivo desvinculado"}`. Como la sesión ya no existe, guarda los tokens revocados (`unlinked_session`) para distinguirlo de una sesión caducada. La app descarta su id, prueba una vez con uno nuevo y, si tampoco vale, vuelve al login. Ese segundo intento solo sirve a quien acaba de iniciar sesión en una computadora que aún no sabía que se desvinculó: entra a la primera, como Dispositivo nuevo.
+- La cola y el registro que guarda cada PC (`cola-*.json` y `descargas-*.json`) llevan en el nombre el Usuario y el Dispositivo, para que uno nuevo no herede lo del anterior.
 
 ### Descargas
 

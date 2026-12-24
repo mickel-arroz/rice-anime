@@ -39,8 +39,12 @@ Una persona que inicia sesión en la app con su cuenta de Google.
 _Avoid_: cuenta, perfil
 
 **Dispositivo**:
-Una instalación de la app en una computadora, vinculada a un **Usuario**, que puede cambiarle el nombre. La interfaz, y el código que la sirve, llaman "esta PC" al Dispositivo en el que se está.
+Una instalación de la app en una computadora, vinculada a un **Usuario**, que puede cambiarle el nombre y **desvincularla**. La interfaz, y el código que la sirve, llaman "esta PC" al Dispositivo en el que se está.
 _Avoid_: PC (salvo "esta PC"), máquina, equipo, cliente
+
+**Desvincular**:
+Quitar un **Dispositivo** desde otro del mismo **Usuario**: se cierran sus sesiones y deja de recibir **Descargas**, pero su historial se conserva. Es definitivo: si se vuelve a entrar desde esa computadora, es un **Dispositivo** nuevo. Del **Dispositivo** en el que se está se sale con "Cerrar sesión".
+_Avoid_: eliminar, borrar, revocar (salvo las sesiones)
 
 **Dispositivo descargador**:
 Un **Dispositivo** que tiene activado el ajuste "Esta PC descarga episodios".

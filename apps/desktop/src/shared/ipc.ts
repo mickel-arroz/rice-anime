@@ -38,8 +38,14 @@ export type SessionState =
   /**
    * `revocationFailed`: se cerró en este Dispositivo, pero la API aún no ha podido revocarla.
    * `loginError`: por qué falló el último intento de iniciar sesión.
+   * `unlinked`: se cerró porque este Dispositivo se desvinculó desde otro.
    */
-  | { status: "signed-out"; revocationFailed: boolean; loginError: LoginError | null };
+  | {
+      status: "signed-out";
+      revocationFailed: boolean;
+      loginError: LoginError | null;
+      unlinked: boolean;
+    };
 
 /**
  * Cómo queda el token en el disco: cifrado por el sistema, con un cifrado débil (Linux sin
@@ -91,6 +97,8 @@ export interface DesktopRequests {
   getDispositivos(): Promise<DispositivosState>;
   /** Le cambia el nombre a un Dispositivo del Usuario. Devuelve si se pudo guardar. */
   renameDispositivo(id: string, name: string): Promise<boolean>;
+  /** Desvincula otro Dispositivo del Usuario. Devuelve si se pudo. */
+  unlinkDispositivo(id: string): Promise<boolean>;
   /**
    * Comprueba en el disco los archivos de un Anime y, si aquí se perdió algo, lo completa con lo que
    * registró la API. Lo que cambie llega por `onDescargasChange`.

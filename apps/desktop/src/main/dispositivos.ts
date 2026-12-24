@@ -8,7 +8,7 @@ import {
   dispositivoVinculado,
 } from "@rice-anime/shared";
 import { type DispositivosState, noDispositivos } from "../shared/dispositivos.ts";
-import { json, readJson } from "./api-client.ts";
+import { ApiError, json, readJson } from "./api-client.ts";
 import { createLoader } from "./loader.ts";
 import type { Session, SignedInSession } from "./session.ts";
 
@@ -67,6 +67,22 @@ export function createDispositivos({ request, checkSession, onChange }: Disposit
         return true;
       } catch (error) {
         console.error(`No se pudo renombrar el Dispositivo ${id}:`, error);
+        checkSession();
+        return false;
+      }
+    },
+
+    /** Desvincula otro Dispositivo del Usuario. Devuelve si se pudo. */
+    async unlink(id: string) {
+      // Llega por IPC: el tipo no garantiza el valor.
+      const path = dispositivoPath(dispositivoId.parse(id));
+      try {
+        const response = await request(path, { method: "DELETE" });
+        if (!response.ok) throw new ApiError(response.status);
+        apply((all) => all.filter((one) => one.id !== id));
+        return true;
+      } catch (error) {
+        console.error(`No se pudo desvincular el Dispositivo ${id}:`, error);
         checkSession();
         return false;
       }

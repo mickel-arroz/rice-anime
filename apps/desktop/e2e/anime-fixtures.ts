@@ -64,19 +64,23 @@ async function open(
   await expect(home(window)).toBeVisible();
   await search(window, "one piece");
   await expect(results(window)).toHaveCount(22);
-  /** Cierra la app y la vuelve a abrir, con la sesión que ya tenía. */
-  const reopenApp = async ({ isHiddenStart = false } = {}) => {
+  /** Cierra la app y la vuelve a abrir, con la sesión que ya tenía o con la de ese token. */
+  const reopenApp = async ({ sessionToken = "", isHiddenStart = false } = {}) => {
     await app.close();
-    return openApp(apiUrl, { jkanimeUrl, onlineUrl, isHiddenStart });
+    return openApp(apiUrl, { jkanimeUrl, onlineUrl, sessionToken, isHiddenStart });
   };
-  const reopen = async () => {
-    const reopened = await (await reopenApp()).firstWindow();
+  /** Igual, y devuelve su ventana. */
+  const reopen = async (sessionToken = "") => {
+    const reopened = await (await reopenApp({ sessionToken })).firstWindow();
     await answerImages(reopened);
     return reopened;
   };
-  /** Lo que ve de la Revisión, o hace con ella, otro Dispositivo del mismo Usuario. */
+  /** Otra computadora tiene otra sesión. Se abre la primera vez que haga falta. */
+  let otherToken: Promise<string> | undefined;
+  /** Lo que ve, o hace, otro Dispositivo del mismo Usuario. */
   const otherDispositivo = async (method: string, path: string, data?: unknown) => {
-    const headers = { authorization: `Bearer ${sessionToken}`, "x-dispositivo-id": otherId };
+    otherToken ??= seedSession();
+    const headers = { authorization: `Bearer ${await otherToken}`, "x-dispositivo-id": otherId };
     const init = { method, headers, ...(data !== undefined && { body: JSON.stringify(data) }) };
     const answer = await (await fetch(new URL(path, realUrl), init)).text();
     return answer && JSON.parse(answer);
