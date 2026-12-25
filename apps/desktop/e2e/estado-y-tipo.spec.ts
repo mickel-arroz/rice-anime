@@ -4,7 +4,7 @@ import { backdateRevision, card, type Opened, panel, test } from "./anime-fixtur
 import { type AnimeAgregado, busqueda, onePiece } from "./fake-animeav1.ts";
 import { home } from "./fixtures.ts";
 import { button, search } from "./pantalla.ts";
-import { agregar, cards, revisar, seccion } from "./seccion-animes-nuevos.ts";
+import { agregar, cards, noMeInteresa, revisar, seccion } from "./seccion-animes-nuevos.ts";
 
 /* Si un Anime sigue en emisión o ya terminó, y qué es: una serie, una película, una OVA… */
 
@@ -135,8 +135,19 @@ test("cada Anime nuevo dice qué es, también a un lector de pantalla, sin cambi
       if (!tag) throw new Error("No está a la vista");
       expect(tag.y).toBeGreaterThanOrEqual(name.y + name.height);
       expect(tag.y + tag.height).toBeLessThan(box.y + box.height);
+      // Al lado de lo que dice el botón, sin tocarlo.
+      const end = await noMeInteresa(window, title).evaluate((button) => {
+        const text = document.createRange();
+        text.selectNodeContents(button);
+        return text.getBoundingClientRect().right;
+      });
+      expect(tag.x).toBeGreaterThan(end + 8);
     }
     // La cabecera, la fila y sus márgenes, como antes de las etiquetas.
     expect((await seccion(window).boundingBox())?.height).toBe(181);
   }
+
+  // El hueco de uno que se quita solo dice su nombre.
+  await noMeInteresa(window, largo).click();
+  await expect(cards(window).nth(1)).toHaveText(`Quitaste ${largo}Deshacer`);
 });

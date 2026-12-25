@@ -39,11 +39,12 @@ import { publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./db/de-ficha.ts";
 import { animeNuevo, episodio, ficha, seguimiento } from "./db/schema.ts";
+import { descarteOf } from "./descartes.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
 /*
  * Los Animes nuevos: los que un Sitio añadió hace poco y ya tienen algún Episodio. Los escribe la Revisión
- * para todos, y cada Usuario ve los que no sigue.
+ * para todos, y cada Usuario ve los que no sigue ni descartó.
  */
 
 export function animesNuevosRoutes({ db, auth }: RouteDependencies) {
@@ -156,6 +157,7 @@ async function findAnimes(db: Db, userId: string, isWanted: SQL | undefined) {
       tipo: tipoOf(userId, principal),
       since: sinceOf(userId, principal),
       isFollowed,
+      descarte: descarteOf(userId, principal),
     })
     .from(ficha)
     .innerJoin(principal, isPrincipalOf(principal, userId, ficha))
@@ -225,7 +227,8 @@ function twinOf(one: Anime, animes: Anime[]) {
 async function findAnimesNuevos(db: Db, userId: string): Promise<AnimeNuevo[]> {
   const listed = await findAnimes(db, userId, isListedAsNew());
   if (listed.length === 0) return [];
-  // Los que se llaman igual y no están emparejados: pueden ser el mismo, y ya no ser nuevo o seguirse.
+  // Los que se llaman igual y no están emparejados: pueden ser el mismo, y ya no ser nuevo, seguirse
+  // o estar descartado.
   const parecidos = await findAnimes(db, userId, isNamedLike(listed));
   const animes = [
     ...new Map([...parecidos, ...listed].map((one) => [fichaKey(one), one])).values(),
@@ -239,11 +242,15 @@ async function findAnimesNuevos(db: Db, userId: string): Promise<AnimeNuevo[]> {
     const since = Math.min(...mismos.flatMap(({ since }) => since ?? []));
     // Sin ningún Episodio, `since` es infinito.
     if (!Number.isFinite(since) || since < oldestSince()) continue;
-    if (mismos.some(({ isFollowed }) => isFollowed)) continue;
+    if (mismos.some(({ isFollowed, descarte }) => isFollowed || descarte === "discarded")) continue;
     const { sitio, slug, title, imageUrl } = shown;
     const fichas = mismos.flatMap(({ fichas }) => fichas).sort(bySitio);
     const tipo = mismos.find(({ tipo }) => tipo !== null)?.tipo ?? undefined;
-    found.set(fichaKey(shown), { sitio, slug, title, imageUrl, tipo, fichas, since });
+    const isRestored = mismos.some(({ descarte }) => descarte === "restored");
+    found.set(fichaKey(shown), {
+      ...{ sitio, slug, title, imageUrl, tipo, fichas, since },
+      ...(isRestored && { isRestored }),
+    });
   }
   return [...found.values()]
     .sort((a, b) => b.since - a.since || (a.slug < b.slug ? -1 : 1))

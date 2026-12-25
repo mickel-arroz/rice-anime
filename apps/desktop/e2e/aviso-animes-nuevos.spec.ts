@@ -17,7 +17,7 @@ import {
   visibleWindows,
 } from "./fixtures.ts";
 import { button, results, search } from "./pantalla.ts";
-import { agregar, cards, seccion, titulos } from "./seccion-animes-nuevos.ts";
+import { agregar, cards, nombres, seccion } from "./seccion-animes-nuevos.ts";
 
 // La primera Revisión espera a que AnimeAV1 tenga lo que dice cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -33,6 +33,9 @@ const sastre = { id: 9002, slug: "sastre-de-nubes", title: "El Sastre de Nubes",
 const gravedad = { id: 9001, slug: "cero-gravedad", title: "Cero Gravedad", daysAgo: 1 };
 const orbita = { id: 9006, slug: "orbita-baja", title: "Órbita Baja", daysAgo: 0.5 };
 const farero = { id: 9003, slug: "farero", title: "El Farero", daysAgo: 0.2 };
+
+/** La app recién abierta ya sabe cuándo fue la última Revisión: solo así nota que otro hizo una posterior. */
+const sabeDeAlguna = (window: Page) => expect(window.getByText(/^Última Revisión: /)).toBeVisible();
 
 /**
  * Las Revisiones de un test: cada una es 4 horas y media después de la anterior en la app, y para la API la
@@ -64,7 +67,12 @@ function revisiones(opened: Opened) {
       await restoreClock();
     },
     /** La hizo otro Dispositivo, y la app se entera cuando le toca comprobar. Antes tiene que saber de alguna. */
-    async enOtro(app: ElectronApplication, animes: AnimeAgregado[]) {
+    async enOtro(
+      app: ElectronApplication,
+      animes: AnimeAgregado[],
+      /** Lo que hace después, antes de que la app se entere. */
+      then = async () => {},
+    ) {
       backdateRevision(5 * hourMs);
       await otherDispositivo("POST", "/revision/lock");
       const list = animes.map(({ id, slug, title, daysAgo }) => ({
@@ -80,6 +88,7 @@ function revisiones(opened: Opened) {
         nuevos: list,
       });
       await otherDispositivo("POST", "/revision/end", { result: "completed" });
+      await then();
       const [asked, loaded] = [requests("POST /revision/lock"), requests("GET /animes-nuevos")];
       const restoreClock = await later(app);
       await expect.poll(() => requests("POST /revision/lock")).toBeGreaterThan(asked);
@@ -98,7 +107,7 @@ test("en la bandeja avisa una vez por Revisión, y pulsarlo deja el Inicio en �
   await setFocused(app, false);
   // La primera vez en esta PC: ya estaba.
   await revisar.aqui(app, [sastre]);
-  await expect(titulos(window)).toHaveText([sastre.title]);
+  await expect(nombres(window)).toHaveText([sastre.title]);
 
   animeav1.result = busqueda(1);
   await search(window, "one piece");
@@ -121,12 +130,13 @@ test("en la bandeja avisa una vez por Revisión, y pulsarlo deja el Inicio en �
   await expect(window.getByRole("dialog")).toHaveCount(0);
   await expect(home(window)).toBeVisible();
   await expect(window.getByRole("searchbox")).toHaveValue("");
-  await expect(titulos(window)).toHaveText([gravedad.title, sastre.title]);
+  await expect(nombres(window)).toHaveText([gravedad.title, sastre.title]);
 
   // Reabierta como la arranca el sistema, los conoce. Su ventana todavía no la abrió nadie.
   const reopened = await reopenApp({ isHiddenStart: true });
   await catchNotifications(reopened);
   await expect(cards(await reopened.firstWindow())).toHaveCount(2);
+  await sabeDeAlguna(await reopened.firstWindow());
   await revisar.enOtro(reopened, [farero, orbita]);
   await expect
     .poll(() => notifications(reopened))
@@ -185,11 +195,35 @@ test("en primer plano no avisa, y los que se vieron ahí no se avisan después",
   await revisar.aqui(app, [sastre]);
   await setFocused(app, true);
   await revisar.enOtro(app, [gravedad]);
-  await expect(titulos(window)).toHaveText([gravedad.title, sastre.title]);
+  await expect(nombres(window)).toHaveText([gravedad.title, sastre.title]);
 
   await setFocused(app, false);
   await revisar.enOtro(app, [orbita]);
   await expect.poll(() => notifications(app)).toEqual([["Anime nuevo", orbita.title]]);
+});
+
+test("no avisa de los que se descartaron en otro Dispositivo, tampoco si allí se deshizo", async ({
+  opened,
+}) => {
+  const { app, window, otherDispositivo } = opened;
+  const revisar = revisiones(opened);
+  await catchNotifications(app);
+  await setFocused(app, false);
+  await revisar.aqui(app, [sastre]);
+  /** Antes de que esta PC sepa que existen. */
+  const descartar = async ({ slug }: AnimeAgregado, isDiscarded: boolean) =>
+    otherDispositivo("PUT", "/animes-nuevos/descartes", {
+      ...{ fichas: [{ sitio: "animeav1", slug }], isDiscarded },
+    });
+  await revisar.enOtro(app, [orbita, gravedad, farero], async () => {
+    await descartar(orbita, true);
+    await descartar(gravedad, true);
+    await descartar(gravedad, false);
+  });
+
+  await expect(cards(window)).toHaveCount(3);
+  await expect.poll(() => notifications(app)).toEqual([["Anime nuevo", farero.title]]);
+  await expect(button(window, orbita.title)).toHaveCount(0);
 });
 
 test("se apaga en Ajustes, sin carpeta ni conexión, y al encenderlo no avisa de los que llegaron", async ({
@@ -221,8 +255,9 @@ test("se apaga en Ajustes, sin carpeta ni conexión, y al encenderlo no avisa de
   const hidden = await reopened.firstWindow();
   await catchNotifications(reopened);
   await expect(home(hidden)).toBeVisible();
+  await sabeDeAlguna(hidden);
   await revisar.enOtro(reopened, [gravedad]);
-  await expect(titulos(hidden)).toHaveText([gravedad.title, sastre.title]);
+  await expect(nombres(hidden)).toHaveText([gravedad.title, sastre.title]);
 
   await openAjustes(hidden);
   await expect(interruptor(hidden)).not.toBeChecked();

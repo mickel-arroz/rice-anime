@@ -1,6 +1,19 @@
-import { animesNuevosPath, animesNuevos as animesNuevosSchema } from "@rice-anime/shared";
-import { type AnimesNuevosState, noAnimesNuevos } from "../shared/animes-nuevos.ts";
-import { readJson } from "./api-client.ts";
+import {
+  type AnimeNuevo,
+  animeNuevo,
+  animesNuevosPath,
+  animesNuevos as animesNuevosSchema,
+  type DescarteRequest,
+  descartesPath,
+  fichaKey,
+} from "@rice-anime/shared";
+import {
+  type AnimesNuevosState,
+  noAnimesNuevos,
+  withAnime,
+  withoutAnime,
+} from "../shared/animes-nuevos.ts";
+import { ApiError, json, readJson } from "./api-client.ts";
 import {
   type AvisosAnimesNuevosOptions,
   createAvisosAnimesNuevos,
@@ -10,11 +23,14 @@ import type { Session, SignedInSession } from "./session.ts";
 
 export interface AnimesNuevosOptions extends Pick<Session, "request"> {
   avisos: AvisosAnimesNuevosOptions;
+  /** No se pudo guardar un cambio: puede que ya no haya conexión, o que sí se guardara. */
+  onFailure(): void;
   onChange(state: AnimesNuevosState): void;
 }
 
 /** Los Animes nuevos del Usuario, que guarda la API. Nunca visita un Sitio: eso lo hace la Revisión. */
-export function createAnimesNuevos({ request, onChange, ...options }: AnimesNuevosOptions) {
+export function createAnimesNuevos(options: AnimesNuevosOptions) {
+  const { request, onFailure, onChange } = options;
   const avisos = createAvisosAnimesNuevos(options.avisos);
   const loader = createLoader({
     nothing: noAnimesNuevos,
@@ -28,6 +44,32 @@ export function createAnimesNuevos({ request, onChange, ...options }: AnimesNuev
 
   async function reload() {
     if (await loader.load()) avisos.listed(loader.getState().animes ?? []);
+  }
+
+  /** El último cambio de cada Anime que todavía se está guardando. */
+  const saving = new Map<string, Promise<boolean>>();
+
+  /** Lo guarda en la API y lo aplica a la lista. Devuelve si se pudo. */
+  async function saveDescartado(anime: AnimeNuevo, isDiscarded: boolean) {
+    try {
+      const body: DescarteRequest = { fichas: anime.fichas, isDiscarded };
+      const response = await request(descartesPath, json("PUT", body));
+      if (!response.ok) throw new ApiError(response.status);
+    } catch (error) {
+      console.error(`No se pudo guardar el descarte de ${fichaKey(anime)}:`, error);
+      onFailure();
+      return false;
+    }
+    const wasLoading = loader.isLoading();
+    loader.cancel();
+    const { animes, ...state } = loader.getState();
+    if (animes) {
+      const change = isDiscarded ? withoutAnime : withAnime;
+      loader.setState({ ...state, animes: change(animes, anime) });
+    }
+    // Lo que se estaba cargando puede ser de antes del cambio.
+    if (wasLoading || !animes) void reload();
+    return true;
   }
 
   return {
@@ -48,6 +90,26 @@ export function createAnimesNuevos({ request, onChange, ...options }: AnimesNuev
     avisosEnabled() {
       avisos.enabled();
       void reload();
+    },
+
+    /**
+     * Descarta un Anime nuevo, o lo deshace. Devuelve si se pudo guardar. Los cambios de un mismo Anime van
+     * uno detrás de otro, en el orden en que se pidieron.
+     */
+    async setDescartado(wanted: AnimeNuevo, isDiscarded: boolean) {
+      // Llega por IPC: el tipo no garantiza el valor.
+      const anime = animeNuevo.parse(wanted);
+      avisos.seen([anime]);
+      const key = fichaKey(anime);
+      const previous = saving.get(key);
+      const current = (async () => {
+        await previous;
+        return saveDescartado(anime, isDiscarded);
+      })();
+      saving.set(key, current);
+      const saved = await current;
+      if (saving.get(key) === current) saving.delete(key);
+      return saved;
     },
 
     /**

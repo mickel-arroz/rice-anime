@@ -134,7 +134,7 @@ async function openWhileOtherRevises() {
         ...{ isEnabled: () => true, isInFront: () => false },
         notify: (_title, body) => world.avisos.push(body),
       },
-      onChange: ignore,
+      ...{ onFailure: ignore, onChange: ignore },
     },
     dispositivos: { checkSession: async () => {}, onChange: ignore },
     revision: { sitios, onEpisodiosSaved: ignore, onChange: ignore },

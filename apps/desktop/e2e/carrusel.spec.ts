@@ -3,6 +3,7 @@ import { type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { paginaDe } from "./fake-animeav1.ts";
 import { mainWindow } from "./fixtures.ts";
 import { button } from "./pantalla.ts";
+import { noMeInteresa, revisarEnOtro } from "./seccion-animes-nuevos.ts";
 
 // La primera Revisión la hace otro Dispositivo, con los Animes nuevos de cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -27,22 +28,6 @@ const animeOf = (index: number) => ({
   daysAgo: 2 + index / 10,
 });
 
-/** Otro Dispositivo completó una Revisión en la que AnimeAV1 tenía esos. */
-async function revisarEnOtro({ otherDispositivo }: Opened, indexes: number[]) {
-  await otherDispositivo("POST", "/revision/lock/manual");
-  const animes = indexes.map(animeOf);
-  await otherDispositivo("PUT", "/revision/ultimos-agregados", {
-    ultimos: animes.map(({ slug, title }) => ({
-      ...{ sitio: "animeav1", slug, title, number: 1, imageUrl: null },
-    })),
-    nuevos: animes.map(({ slug, title, daysAgo }) => ({
-      ...{ sitio: "animeav1", slug, title, imageUrl: null },
-      addedAt: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
-    })),
-  });
-  await otherDispositivo("POST", "/revision/end", { result: "completed" });
-}
-
 /** Los que sigue el Usuario no están en la fila: así salen de ella, o llegan, desde otro Dispositivo. */
 const seguirEnOtro = ({ otherDispositivo }: Opened, index: number) =>
   otherDispositivo("PUT", `/seguimientos/animeav1/${animeOf(index).slug}`, { startEpisodio: 1 });
@@ -56,7 +41,7 @@ async function abrir(opened: Opened, count: number, seguidos: number[] = []) {
   for (const index of indexes) {
     animeav1.otherAnimes[animeOf(index).slug] = paginaDe(animeOf(index), 1);
   }
-  await revisarEnOtro(opened, indexes);
+  await revisarEnOtro(opened, indexes.map(animeOf));
   for (const index of seguidos) await seguirEnOtro(opened, index);
   api.failing = null;
   const app = await reopenApp();
@@ -192,7 +177,10 @@ test("con el teclado se llega a todas, la que tiene el foco se ve entera, e Intr
         return left > margin - 2 && left + 300 < width - margin + 2;
       })
       .toBe(true);
+    await window.keyboard.press("Tab");
+    await expect(noMeInteresa(window, titleOf(index))).toBeFocused();
   }
+  for (const _ of Array(2)) await window.keyboard.press("Shift+Tab");
   await window.keyboard.press("Shift+Tab");
   await window.keyboard.press("Enter");
   await expect(detalle(window, 5)).toBeVisible();
@@ -219,12 +207,16 @@ test("para un lector de pantalla es una lista con nombre, y cada card, un botón
         - /children: equal
         - listitem:
           - button "Nuevo 0"
+          - 'button "No me interesa: Nuevo 0"'
         - listitem:
           - button "Nuevo 1"
+          - 'button "No me interesa: Nuevo 1"'
         - listitem:
           - button "Nuevo 2"
+          - 'button "No me interesa: Nuevo 2"'
         - listitem:
           - button "Nuevo 3"
+          - 'button "No me interesa: Nuevo 3"'
   `);
   await expect(next(window)).toHaveAttribute("title", "Siguientes");
 });

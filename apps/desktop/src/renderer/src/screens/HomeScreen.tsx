@@ -31,7 +31,7 @@ import { Notice } from "../components/ui/Notice.tsx";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
 import { fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
-import { closedChangeFailures } from "../messages.ts";
+import { closedChangeFailures, descarteFailures } from "../messages.ts";
 import { usePaso } from "../paso.ts";
 import { useSeguimientos } from "../seguimientos.ts";
 import { useSitiosState } from "../sitio.ts";
@@ -96,7 +96,10 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   /** Descarga sola, o tiene algo que se le pidió a mano. */
   const isWorking = isDownloading || hasPendientes(descargas);
   const ultimosAgregados = useUltimosAgregados();
-  const animesNuevos = useAnimesNuevos(seguimientos);
+  const isHome = view === "viendo" && !search;
+  const { failures, dismissFailure, ...animesNuevos } = useAnimesNuevos(seguimientos, {
+    isShown: isHome,
+  });
   const dispositivos = useDispositivos();
   const main = useRef<HTMLElement>(null);
 
@@ -248,9 +251,14 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       }
       strip={<HomeStrip {...{ offline, sitios, descargas, paso, seDetiene }} />}
       wide={
-        view === "viendo" &&
-        !search && (
-          <AnimesNuevos key={inicios} animes={animesNuevos} after={main} onOpen={openAnime} />
+        isHome && (
+          <AnimesNuevos
+            key={inicios}
+            {...animesNuevos}
+            offline={offline}
+            after={main}
+            onOpen={openAnime}
+          />
         )
       }
       main={main}
@@ -273,6 +281,19 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
             {closedChangeFailures[kind](title)}
           </Notice>
         ))}
+      {failures.map(({ anime, kind }) => (
+        <Notice
+          key={fichaKey(anime)}
+          failure
+          action={
+            <Button variant="secondary" onClick={() => dismissFailure(anime)}>
+              Entendido
+            </Button>
+          }
+        >
+          {descarteFailures[kind](anime.title)}
+        </Notice>
+      ))}
       {column()}
       {opened && (
         <AnimePanel

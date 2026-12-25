@@ -35,7 +35,7 @@ function setUp({ usuario = "ana" } = {}) {
         if (api.isDown) throw new Error("Sin conexión");
         return Response.json(api.animes);
       },
-      onChange: () => {},
+      ...{ onChange: () => {}, onFailure: () => {} },
       avisos: {
         file: join(dir, `${usuario}.json`),
         isEnabled: () => pc.isEnabled,
@@ -320,4 +320,25 @@ test("“Avisar de Animes nuevos” viene encendido, se recuerda y solo cuenta c
   reopened.setEnabled(true);
   expect(onEnabled).toHaveBeenCalledOnce();
   expect(open().isEnabled()).toBe(true);
+});
+
+test("no avisa de uno que se descartó aquí, aunque la API todavía lo traiga o se deshaga después", async () => {
+  const app = await setUpUsada();
+  await app.sincronizar(nuevo("Karin"));
+  await app.nuevos.setDescartado(nuevo("Karin"), true);
+
+  await app.revisar(nuevo("Karin"), nuevo("Bleach"));
+  expect(app.avisos()).toEqual([["Anime nuevo", "Bleach"]]);
+  await app.nuevos.setDescartado(nuevo("Karin"), false);
+  await app.revisar(nuevo("Karin"), nuevo("Bleach"));
+  expect(app.avisos()).toEqual([]);
+});
+
+test("no avisa de uno que se descartó y se deshizo en otro Dispositivo, tampoco más tarde", async () => {
+  const app = await setUpUsada();
+  await app.revisar({ ...nuevo("Karin"), isRestored: true }, nuevo("Bleach"));
+  expect(app.avisos()).toEqual([["Anime nuevo", "Bleach"]]);
+
+  await app.revisar(nuevo("Karin"), nuevo("Bleach"));
+  expect(app.avisos()).toEqual([]);
 });

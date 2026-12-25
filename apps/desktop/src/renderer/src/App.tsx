@@ -20,6 +20,8 @@ export function App() {
         <>
           <Petalos />
           <HomeScreen
+            // Nada de lo que deja un Usuario a la vista es para otro.
+            key={session.usuario.id}
             usuario={session.usuario}
             dispositivo={session.dispositivo}
             offline={session.offline}

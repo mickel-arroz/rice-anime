@@ -1,15 +1,21 @@
 import { expect, type Page } from "@playwright/test";
 import { type Opened, skipToNextCheck } from "./anime-fixtures.ts";
 import { type AnimeAgregado, inicio, type Publicado, paginaDe } from "./fake-animeav1.ts";
+import { button } from "./pantalla.ts";
 
 /* La sección Animes nuevos del Inicio, y cómo llegan a ella. */
 
 export const seccion = (window: Page) => window.getByRole("region", { name: "Animes nuevos" });
 export const cards = (window: Page) =>
   window.getByRole("list", { name: "Animes nuevos" }).getByRole("listitem");
-
-/** El nombre de cada uno, sin sus etiquetas. */
-export const titulos = (window: Page) => cards(window).getByRole("button").locator("[title]");
+/** Los botones que abren su Detalle, con su nombre. Un hueco no tiene. */
+export const titulos = (window: Page) =>
+  cards(window).getByRole("button", { name: /^(?!No me interesa:|Deshacer:)/ });
+/** El nombre que se ve en cada uno, sin su etiqueta. */
+export const nombres = (window: Page) => titulos(window).locator("[title]");
+export const noMeInteresa = (window: Page, title: string) =>
+  button(window, `No me interesa: ${title}`);
+export const deshacer = (window: Page, title: string) => button(window, `Deshacer: ${title}`);
 
 /** AnimeAV1 los añadió, y cada uno tiene ya tantos Episodios. `ultimos`: los que acaba de publicar. */
 export function agregar(
@@ -32,4 +38,22 @@ export async function revisar({ api, app }: Pick<Opened, "api" | "app">) {
   const restoreClock = await skipToNextCheck(app);
   await expect.poll(ends, { timeout: 60_000 }).toBe(before + 1);
   await restoreClock();
+}
+
+/** Otro Dispositivo completó una Revisión en la que AnimeAV1 tenía esos, cada uno con su Episodio 1. */
+export async function revisarEnOtro(
+  { otherDispositivo }: Pick<Opened, "otherDispositivo">,
+  animes: AnimeAgregado[],
+) {
+  await otherDispositivo("POST", "/revision/lock/manual");
+  await otherDispositivo("PUT", "/revision/ultimos-agregados", {
+    ultimos: animes.map(({ slug, title }) => ({
+      ...{ sitio: "animeav1", slug, title, number: 1, imageUrl: null },
+    })),
+    nuevos: animes.map(({ slug, title, daysAgo }) => ({
+      ...{ sitio: "animeav1", slug, title, imageUrl: null },
+      addedAt: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
+    })),
+  });
+  await otherDispositivo("POST", "/revision/end", { result: "completed" });
 }

@@ -18,6 +18,22 @@
   font-weight: 700;
 }
 
+.header p {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Donde no cabe al lado del título, pasa entero debajo. */
+@media (max-width: 680px) {
+  .header p {
+    order: 2;
+    flex-basis: 100%;
+  }
+}
+
 .controls {
   display: flex;
   gap: 8px;
