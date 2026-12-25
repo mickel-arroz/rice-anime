@@ -1,10 +1,25 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, type Page } from "@playwright/test";
 import { minuteMs } from "@rice-anime/shared";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
-import { card, type Opened, panel, skipToNextCheck, test } from "./anime-fixtures.ts";
-import { busqueda, onePiece } from "./fake-animeav1.ts";
-import { search, searchInJkanime, setFocused, verificationPage } from "./fake-jkanime.ts";
+import {
+  activateDownloads,
+  card,
+  type Opened,
+  panel,
+  skipToNextCheck,
+  test,
+} from "./anime-fixtures.ts";
+import { busqueda, episodioWith, onePiece } from "./fake-animeav1.ts";
+import {
+  fakeServidor,
+  search,
+  searchInJkanime,
+  setFocused,
+  verificationPage,
+} from "./fake-jkanime.ts";
 import { focusLater, home, loginButton, openAccountMenu } from "./fixtures.ts";
 
 // Al abrir la app no hay nada que seguir: sin esto, la primera Revisión terminaría en ese momento
@@ -19,10 +34,11 @@ const reviseNow = (window: Page) => window.getByRole("button", { name: "Revisar 
 const revising = (window: Page) => window.getByRole("button", { name: "Revisando", exact: true });
 const row = (window: Page) => home(window).getByRole("button", { name: /^One Piece/ });
 
-/** Como si la última Revisión completada hubiera sido hace ese tiempo: el reloj de la API no se toca. */
+/** Como si la última Revisión hubiera sido ese tiempo antes, con lo que leyó: el reloj de la API no se toca. */
 function backdateRevision(ms: number) {
   const db = new DatabaseSync(test.info().outputPath("api.db"));
-  db.prepare("update revision set last_completed_at = ?").run(Date.now() - ms);
+  db.prepare("update revision set last_completed_at = last_completed_at - ?").run(ms);
+  db.prepare("update ficha set revised_at = revised_at - ?").run(ms);
   db.close();
 }
 
@@ -216,10 +232,16 @@ test("al cerrar la sesión o la app a mitad de una Revisión, suelta el candado"
   expect(session).toBeGreaterThan(end ?? 0);
 });
 
-test("“Revisar ahora” no espera las 4 horas, y al terminar dice desde cuándo se puede otra vez", async ({
-  opened: { animeav1, api, window, reopen, otherDispositivo },
+test("“Revisar ahora” no espera las 4 horas, y al terminar lo nuevo empieza a bajar", async ({
+  opened: { animeav1, api, app, window, reopen },
+  startApi,
 }) => {
+  const player = await startApi(fakeServidor().listener);
+  animeav1.episodio = episodioWith({ MP4Upload: `${player}/directo` });
+  const folder = await activateDownloads(app, window);
+  const downloaded = () => readdirSync(join(folder, "One Piece")).sort();
   await follow({ animeav1, window });
+  await expect(window.getByRole("region", { name: "Descargas" })).toContainText("Lo último");
   api.failing = null;
   await reviseNow(window).click();
   await expect(strip(window)).toContainText("Revisión terminada", afterPause);
@@ -228,11 +250,10 @@ test("“Revisar ahora” no espera las 4 horas, y al terminar dice desde cuánd
   // Media hora después, la app se entera al abrir y no revisa sola.
   backdateRevision(30 * minuteMs);
   const later = await reopen();
-  await expect(strip(later)).toHaveText("Próxima Revisión en 3 h 30 min");
+  await expect(strip(later)).toHaveText(/^Próxima Revisión en 3 h (29|30) min$/);
   const { promise, resolve } = Promise.withResolvers<void>();
   animeav1.heldAnime = promise;
   animeav1.anime = onePiece(13);
-  api.requests = [];
   await reviseNow(later).click();
 
   await expect(strip(later)).toHaveText("Revisando AnimeAV1 0 de 1 Anime");
@@ -246,12 +267,8 @@ test("“Revisar ahora” no espera las 4 horas, y al terminar dice desde cuánd
     /^Podrás revisar desde las \d\d:\d\d$/,
   );
   await expect(reviseNow(later)).toBeFocused();
-  // Con una Sincronización después.
-  await expect
-    .poll(() => api.requests.slice(api.requests.indexOf("POST /revision/end") + 1))
-    .toContain("GET /descargas");
-  const { lastCompletedAt } = await otherDispositivo("GET", "/revision");
-  expect(Date.now() - Date.parse(lastCompletedAt)).toBeLessThan(minuteMs);
+  // Con la Sincronización de después, sin pulsar nada más.
+  await expect.poll(downloaded).toEqual(["12.mp4", "13.mp4"]);
 });
 
 test("si “Revisar ahora” no llega a la API lo dice, y se puede volver a pulsar", async ({
