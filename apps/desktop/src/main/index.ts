@@ -2,7 +2,7 @@ import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { type Sitio, sitioPrincipal } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
-import { systemName } from "../shared/avisos-descargas.ts";
+import { esperanVerificacionText, systemName } from "../shared/avisos-descargas.ts";
 import { noDescargas } from "../shared/descargas.ts";
 import { noDispositivos } from "../shared/dispositivos.ts";
 import type { DesktopEvents, DesktopRequests } from "../shared/ipc.ts";
@@ -200,6 +200,10 @@ async function openApp(): Promise<OpenedApp> {
   const sitio = openSitio({
     adapter: adapters[sitioPrincipal.id],
     siteUrl: connectionUrl(sitioPrincipal),
+    getEsperan: () => {
+      const descargas = delUsuario.current()?.descargas.getState();
+      return descargas ? esperanVerificacionText(descargas) : null;
+    },
     onStateChange: (state) => {
       sendToWindow("onSitioStateChange")(state);
       delUsuario.current()?.revision.verificationChanged();

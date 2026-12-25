@@ -17,16 +17,19 @@ interface DescargasDockProps extends DescargasState {
 
 /** El pie de Descargas, siempre a la vista: qué baja o qué sigue, y cuánto hay en cola. */
 export function DescargasDock(props: DescargasDockProps) {
-  const { current, cola, terminadas, enCurso: info, isColaPending, onOpen } = props;
+  const { current, cola, apartados, terminadas, enCurso: info, isColaPending, onOpen } = props;
   if (isColaPending) return <DescargasDockLoading />;
   const next = cola?.[0];
   const last = lastDownloaded(terminadas);
   const failedCount = terminadas.filter(isFallida).length;
   const count = cola?.reduce((sum, { episodios }) => sum + episodios.length, 0) ?? 0;
   const number = next?.episodios[0]?.number;
+  const [apartado] = apartados;
+  /** Ya lo dice el pie entero. */
+  const isOnlyApartados = !current && !next && apartado !== undefined;
   return (
     <section
-      className={`${styles.dock} ${info?.tone === "problem" ? styles.problem : ""}`}
+      className={`${styles.dock} ${info?.isProblem ? styles.problem : ""}`}
       aria-label="Descargas"
     >
       {current && info ? (
@@ -39,7 +42,7 @@ export function DescargasDock(props: DescargasDockProps) {
             className={styles.cell}
           />
           <p>
-            {info.tone === "problem" && info.isColaStopped ? (
+            {info.isProblem && info.isColaStopped ? (
               <>
                 <strong>{info.warning}</strong> {info.stage}
               </>
@@ -67,6 +70,23 @@ export function DescargasDock(props: DescargasDockProps) {
             <span className={styles.stage}>En cola</span>
           </p>
         </>
+      ) : apartado ? (
+        <>
+          <Casilla
+            number={apartado.number}
+            state="apart"
+            isStart={apartado.number === apartado.startEpisodio}
+            className={styles.cell}
+          />
+          <p>
+            <strong>
+              {apartados.length === 1
+                ? "1 Episodio te espera"
+                : `${apartados.length} Episodios te esperan`}
+            </strong>
+            <span className={styles.stage}>No hay nada más en cola.</span>
+          </p>
+        </>
       ) : (
         <>
           {cola && last ? (
@@ -87,6 +107,9 @@ export function DescargasDock(props: DescargasDockProps) {
         </>
       )}
       {count > 0 && <span className={styles.count}>{countText("queued", count)}</span>}
+      {apartado && !isOnlyApartados && (
+        <span className={styles.apart}>{countText("apart", apartados.length)}</span>
+      )}
       {failedCount > 0 && <span className={styles.failed}>{countText("failed", failedCount)}</span>}
       <Button variant="secondary" onClick={onOpen}>
         Ver Descargas

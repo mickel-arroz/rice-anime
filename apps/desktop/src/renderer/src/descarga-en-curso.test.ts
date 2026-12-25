@@ -9,8 +9,8 @@ import { enCursoInfo, withProgress } from "./descarga-en-curso.ts";
 
 const MB = 1024 ** 2;
 const now = new Date("2026-12-24T20:00:00.000Z");
-const infoOf = (stage: DescargaStage, needsVerification = false) =>
-  enCursoInfo({ stage }, { needsVerification, now, system: "Windows", sitio: "jkanime" });
+const infoOf = (stage: DescargaStage) =>
+  enCursoInfo({ stage }, { now, system: "Windows", sitio: "jkanime" });
 
 test("dice qué Servidor de video prueba", () => {
   const servidor = { position: 2, total: 5 };
@@ -66,16 +66,14 @@ test("sin el tamaño, dice por qué no se sabe cuánto falta", () => {
   });
 });
 
-test("solo espera la verificación mientras lee la página del Episodio", () => {
-  expect(infoOf({ name: "resolving", servidor: null }, true)).toMatchObject({
-    warning: "jkanime pide una verificación",
-    stage: "La Descarga espera a que la pases",
-    short: "Espera la verificación de jkanime",
+test("mientras lee la página del Episodio, dice de qué Sitio", () => {
+  expect(infoOf({ name: "resolving", servidor: null })).toMatchObject({
+    warning: null,
+    text: "Leyendo la página del Episodio en jkanime.",
+    short: "Buscando el enlace",
+    action: "cancel",
   });
-  // La pide otra lectura: esta ya no la necesita.
-  const servidor = { position: 1, total: 5 };
-  expect(infoOf({ name: "resolving", servidor }, true).warning).toBeNull();
-  expect(infoOf({ name: "verifying" }, true)).toMatchObject({ warning: null, percent: 100 });
+  expect(infoOf({ name: "verifying" })).toMatchObject({ warning: null, percent: 100 });
 });
 
 test("entre intentos dice por qué, cuál reintento es y desde dónde seguirá", () => {

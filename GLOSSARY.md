@@ -112,7 +112,7 @@ Las **Descargas** que le tocan a un **Dispositivo** y todavía no terminan, en o
 _Avoid_: lista de pendientes, backlog
 
 **Episodio apartado**:
-Un **Episodio** de la **Cola** que espera algo del **Usuario** mientras los demás siguen.
+Un **Episodio** de la **Cola** que espera algo del **Usuario** mientras los demás siguen: pasar la **Verificación anti-bots** de un **Sitio**. Conserva su lugar, no gasta reintentos y no es una **Descarga fallida**. En pantalla se dice "te espera".
 _Avoid_: bloqueado, pausado, fallido
 
 **Solicitud**:

@@ -33,8 +33,11 @@ export interface IntentoDependencies {
   carpetas: Carpetas;
   parciales: Parciales;
   readServidores(episodio: EpisodioRef, signal: AbortSignal): Promise<SitioReading<Servidor[]>>;
-  /** Espera a que el Usuario pase la Verificación anti-bots que pide esa página del Sitio. */
-  passVerification(url: string, signal: AbortSignal): Promise<void>;
+  /**
+   * Espera a que el Usuario pase la Verificación anti-bots que pide esa página del Sitio, o todo él si es
+   * `null`. Solo falla si se detiene `signal`.
+   */
+  passVerification(url: string | null, signal: AbortSignal): Promise<void>;
   resolve: ResolveEnlaces;
   measure: Measure;
   /** Cómo se baja cada tipo de enlace. Los de un tipo que no está no se usan. */
@@ -47,7 +50,7 @@ export interface IntentoDependencies {
 export interface Memoria {
   /** El mejor Servidor, que falló quizá solo por ahora: se vuelve a él antes que a ninguno. */
   best: Servidor | null;
-  /** Ya se pasó una verificación para los reproductores del Sitio. */
+  /** Ya se pasó la verificación que pedían los reproductores del Sitio. */
   hasVerified: boolean;
   /** Los que dieron un video con un trozo de menos, una vez por cada una. A la segunda se descartan. */
   defective: Servidor[];
@@ -93,7 +96,10 @@ export interface VideoGuardado {
 
 export type Intento = ReturnType<typeof createIntento>;
 
-/** Un intento de bajar un Episodio. `run` se llama una vez, y falla si no lo consigue. */
+/**
+ * Un intento de bajar un Episodio. `run` se llama una vez, y falla si no lo consigue: con
+ * `VerificationNeededError`, si antes el Usuario tiene que pasar la verificación.
+ */
 export function createIntento(
   dependencies: IntentoDependencies,
   episodio: EpisodioPorBajar,
@@ -128,6 +134,7 @@ export function createIntento(
     const reading = await readServidores(episodio, signal);
     signal.throwIfAborted();
     if (reading.status === "read") return reading.value;
+    if (reading.status === "verification") throw new VerificationNeededError(null);
     throw new DescargaError(
       reading.status === "changed" ? sitioReasons.changed : sitioReasons.unresponsive,
     );
@@ -299,16 +306,7 @@ export function createIntento(
         const { path, sizeBytes } = existing;
         return { path, sizeBytes, videoServer: null, alreadyOnDisk: true };
       }
-      while (true) {
-        try {
-          return await download(root, await findLeft(root));
-        } catch (error) {
-          if (!(error instanceof VerificationNeededError)) throw error;
-          onStage({ name: "resolving", servidor: null });
-          await dependencies.passVerification(error.url, signal);
-          memoria.hasVerified = true;
-        }
-      }
+      return download(root, await findLeft(root));
     },
   };
 }

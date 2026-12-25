@@ -29,6 +29,10 @@ const downloaded = (
   ...{ ...karin, number, last },
   exitosa: { path: `D:\\Anime\\Karin\\${number}.mp4`, problem, alreadyOnDisk: false, finishedAt },
 });
+const apartado = (number: number) => ({
+  ...{ ...karin, number },
+  cause: { name: "verification" } as const,
+});
 const never = (number: number, last: Terminada["last"]): Terminada => ({
   ...{ ...karin, number, exitosa: null, last },
 });
@@ -37,6 +41,7 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
   const found = enEstaPc(karin, {
     current: { ...karin, number: 1, stage: { name: "verifying" } },
     cola: [{ ...karin, episodios: [{ number: 2, isAgain: true, isRequested: true }] }],
+    apartados: [apartado(11), { ...apartado(12), slug: "bleach" }],
     terminadas: [
       downloaded(1),
       downloaded(2),
@@ -56,6 +61,7 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
   expect(states).toEqual([
     [1, "downloading"],
     [2, "queued"],
+    [11, "apart"],
     [3, "downloaded"],
     [4, "missing"],
     [5, "changed"],
@@ -65,6 +71,7 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
     [9, "cancelled"],
   ]);
   expect(found.get(3)).toMatchObject({ last: failed });
+  expect(found.get(11)).toMatchObject({ cause: { name: "verification" } });
 });
 
 test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni están en cola", () => {
@@ -75,6 +82,7 @@ test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni 
   const fuentes = {
     current: { ...karin, number: 3, stage: { name: "verifying" } } as const,
     cola: [enCola("karin", 4), enCola("bleach", 2)],
+    apartados: [apartado(10), { ...apartado(8), slug: "bleach" }],
     terminadas: [
       downloaded(5),
       downloaded(6, "missing", failed),
@@ -84,22 +92,24 @@ test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni 
       { ...downloaded(9), sitio: "animeav1" as const },
     ],
   };
-  const numbers = [1, 2, 3, 4, 5, 5.5, 6, 7, 8, 9];
+  const numbers = [1, 2, 3, 4, 5, 5.5, 6, 7, 8, 9, 10];
 
   expect(faltanEnEstaPc(karin, numbers, 2, fuentes)).toEqual([2, 7, 8, 9]);
   expect(faltanEnEstaPc(karin, numbers, undefined, fuentes)).toEqual([]);
   expect(faltanEnEstaPc(karin, numbers, 2, { ...fuentes, cola: null })).toEqual([]);
 });
 
-test("hay algo pendiente si algo baja o está en cola", () => {
+test("hay algo pendiente si algo baja, está en cola o espera al Usuario", () => {
   const current = { ...karin, number: 3, stage: { name: "verifying" } } as const;
   const enCola = { ...karin, episodios: [{ number: 4, isAgain: false, isRequested: false }] };
 
-  expect(hasPendientes({ current, cola: null })).toBe(true);
-  expect(hasPendientes({ current: null, cola: [enCola] })).toBe(true);
-  expect(hasPendientes({ current: null, cola: [] })).toBe(false);
+  const nothing = { current: null, cola: [], apartados: [] };
+  expect(hasPendientes({ ...nothing, current, cola: null })).toBe(true);
+  expect(hasPendientes({ ...nothing, cola: [enCola] })).toBe(true);
+  expect(hasPendientes({ ...nothing, apartados: [apartado(1)] })).toBe(true);
+  expect(hasPendientes(nothing)).toBe(false);
   // Todavía no se sabe.
-  expect(hasPendientes({ current: null, cola: null })).toBe(false);
+  expect(hasPendientes({ ...nothing, cola: null })).toBe(false);
 });
 
 test("las fallidas de un Anime que ya no sigue no cuentan, salvo las que pidió sin seguirlo", () => {
@@ -139,6 +149,9 @@ const all = (...states: EnEstaPcState[]) => states.map((state, number) => ({ num
 test("cuenta lo que hay en esta PC", () => {
   expect(tallyText(all("downloaded", "downloaded", "queued", "failed", "missing"))).toBe(
     "2 descargados, 1 en cola, 1 falló",
+  );
+  expect(tallyText(all("downloaded", "apart", "queued", "apart", "failed"))).toBe(
+    "1 descargado, 1 en cola, 2 te esperan, 1 falló",
   );
   expect(tallyText(all("downloaded"))).toBe("1 descargado");
   expect(tallyText(all("missing"))).toBe("");
