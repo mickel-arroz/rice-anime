@@ -15,8 +15,13 @@ import {
 import { tmpdir, userInfo } from "node:os";
 import { join, sep } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createFileGuard as create, type FileGuardOptions } from "./file-guard.ts";
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const original = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...original, realpath: vi.fn(original.realpath) };
+});
 
 /** Comprobar una carpeta no guarda nada: ese archivo no se llega a crear. */
 const createFileGuard = (
@@ -477,6 +482,16 @@ describe("con carpetas de verdad", () => {
 
       expect(await root.createFolder("Karin")).toBe(false);
       expect(await readFile(join(folder, "Karin"), "utf8")).toBe("del Usuario");
+    });
+
+    test("si la carpeta se está borrando dice que no está, aunque Windows responda EBADF", async () => {
+      const root = await openAgain();
+      await root.createFolder("Karin");
+      vi.mocked(realpath).mockRejectedValueOnce(
+        Object.assign(new Error("EBADF: bad file descriptor, realpath"), { code: "EBADF" }),
+      );
+
+      await expect(root.listFiles("Karin")).rejects.toMatchObject({ problem: "missing" });
     });
 
     test("si la carpeta desaparece lo dice", async () => {
