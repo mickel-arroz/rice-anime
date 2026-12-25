@@ -3,6 +3,7 @@ import { type EpisodioRef, keyOf } from "../../shared/descargas.ts";
 import { conEpisodiosDeF5 } from "../datos-de-f5.ts";
 import { createJsonFile } from "../json-file.ts";
 import { type Servidor, servidorKey } from "../sitios/adapter.ts";
+import type { Tramo } from "./tramos.ts";
 
 const parcialSchema = z.object({
   /** El nombre del Servidor de video del que venía. */
@@ -15,6 +16,14 @@ const parcialSchema = z.object({
   extension: z.string(),
   /** Ya se agotó con él una ronda de intentos: a la siguiente se compara con los demás. */
   isExhausted: z.boolean(),
+  /**
+   * Lo que ya hay de él en el disco, con su tamaño reservado. Sin esto lo dejó una versión que lo escribía
+   * seguido, o aún no llegó nada: lo que hay es lo que pesa el archivo.
+   */
+  tramos: z
+    .array(z.object({ start: z.number(), end: z.number() }))
+    .readonly()
+    .optional(),
 });
 /** De qué video es un archivo parcial: solo se sigue con ese mismo. */
 export type Parcial = z.infer<typeof parcialSchema>;
@@ -49,6 +58,12 @@ export function createParciales(file: string) {
   return {
     find,
     set,
+
+    /** Eso ya está en el disco. */
+    setTramos(episodio: EpisodioRef, tramos: readonly Tramo[]) {
+      const parcial = find(episodio);
+      if (parcial) set(episodio, { ...parcial, tramos });
+    },
 
     /** Se agotaron los intentos de una ronda. */
     exhaust(episodio: EpisodioRef) {

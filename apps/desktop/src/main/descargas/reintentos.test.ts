@@ -369,6 +369,7 @@ describe("los reintentos y la reanudación", () => {
       await vi.waitFor(() =>
         expect(descargas.getState().current?.stage).toMatchObject({ receivedBytes: 2 * MB }),
       );
+      await descargas.stop();
       descargas.dispose();
       own.cutAfter = null;
     };
@@ -409,6 +410,7 @@ describe("los reintentos y la reanudación", () => {
     await vi.waitFor(() =>
       expect(descargas.getState().current?.stage).toMatchObject({ receivedBytes: 2 * MB }),
     );
+    await descargas.stop();
     descargas.dispose();
     servidor.cutAfter = null;
 
@@ -423,7 +425,7 @@ describe("los reintentos y la reanudación", () => {
     const { sync, states, api, tested } = open("", {
       hls: async (_enlace, { openFile, onProgress }) => {
         const file = await openFile(null);
-        await file.write(video(1000));
+        await file.write(video(1000), 0);
         onProgress(1000, null);
         const problem = problems.shift();
         if (problem) {

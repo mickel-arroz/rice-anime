@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, truncate, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { enJkanime } from "../testing.ts";
@@ -55,6 +55,8 @@ test("una Descarga que F5 dejó a medias sigue desde donde quedó, y en su carpe
   await before.descargas.stop();
   before.descargas.dispose();
   expect(await files("La de la bruja")).toEqual(["01.part"]);
+  // F5 lo escribía seguido: pesaba lo que llevaba.
+  await truncate(join(folder, "La de la bruja", "01.part"), 2 * MB);
   await write("carpetas.json", { karin: "La de la bruja" });
   await write("a-medias.json", {
     "karin/1": {

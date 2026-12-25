@@ -1,4 +1,9 @@
-import { durationTolerance, maxGapSeconds, segmentPatienceMs } from "@rice-anime/shared";
+import {
+  durationTolerance,
+  maxAheadSegments,
+  maxGapSeconds,
+  segmentPatienceMs,
+} from "@rice-anime/shared";
 import { DiskError, type PartialFile } from "../file-guard.ts";
 import { FfmpegError, joinHls } from "./ffmpeg.ts";
 import { createHlsClient, type HlsOptions, serveList } from "./hls.ts";
@@ -41,8 +46,10 @@ export const createHlsTransport =
     };
     try {
       const { lists } = await client.open();
+      const ahead = Math.floor(maxAheadSegments / lists.length);
+      const onFailed = (error: unknown) => failed.abort(error);
       const served = lists.map((list) =>
-        serveList(relevo, client, list, { onFailed: (error) => failed.abort(error), patience }),
+        serveList(relevo, client, list, { onFailed, patience, ahead }),
       );
       await Promise.all(served.map((list) => list.check()));
 
