@@ -21,7 +21,13 @@ import {
   skipToNextCheck,
   test,
 } from "./anime-fixtures.ts";
-import { episodioPage, fakeServidor, search, verificationPage } from "./fake-jkanime.ts";
+import {
+  episodioPage,
+  fakeServidor,
+  search,
+  setFocused,
+  verificationPage,
+} from "./fake-jkanime.ts";
 import { closeWindow, focusLater, home, quitFromTray, trayImage, trayText } from "./fixtures.ts";
 
 const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
@@ -44,6 +50,7 @@ async function follow(window: Page, start: number) {
 }
 
 const enCurso = (window: Page) => window.getByRole("region", { name: "Descarga en curso" });
+const teEsperan = (window: Page) => window.getByRole("region", { name: "Te esperan" });
 
 /** Guarda las que habrían salido en la pantalla. */
 const catchNotifications = (app: ElectronApplication) =>
@@ -427,10 +434,11 @@ test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un r
   await follow(window, 12);
 
   await button(window, "Ver Descargas").click();
-  await expect(enCurso(window)).toContainText("La Descarga espera a que la pases", {
+  await expect(teEsperan(window)).toContainText("Pásala una vez y sigue solo.", {
     timeout: 20_000,
   });
-  await enCurso(window).getByRole("button", { name: "Pasar verificación" }).click();
+  await expect(enCurso(window)).toHaveCount(0);
+  await teEsperan(window).getByRole("button", { name: "Pasar verificación" }).click();
   const verification = await verificationPage(app, jkanimeUrl);
   await verification.getByRole("link", { name: "Verifique que es un ser humano" }).click();
   await expect(enCurso(window)).toContainText("no dice cuánto pesa el archivo", {
@@ -485,28 +493,87 @@ test("sin internet la cola espera sin fallar ni avisar, y sigue sola cuando vuel
   expect(await notifications(app)).toHaveLength(2);
 });
 
-test("si jkanime pide la verificación, la Descarga la espera y sigue sola", async ({
-  opened: { site, app, window, jkanimeUrl },
+test("con la verificación pendiente lo demás sigue bajando, y al pasarla siguen los que esperaban", async ({
+  opened: { site, app, window, jkanimeUrl, reopenApp },
   startApi,
 }) => {
+  test.setTimeout(60_000);
   const servidor = fakeServidor();
-  site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
-  await activateDownloads(app, window);
-  await card(window).click();
-  await expect(panel(window).getByRole("button", { name: "Estoy viendo" })).toBeEnabled();
-  await panel(window).getByRole("button", { name: "Cerrar" }).click();
-  site.protected = true;
-  await follow(window, 12);
+  const video = Promise.withResolvers<void>();
+  servidor.held = video.promise;
+  const origin = await startApi(servidor.listener);
+  site.episodio = episodioPage({ Mp4upload: `${origin}/directo` });
+  // Del primero solo sirve un reproductor de jkanime, que pide la verificación.
+  const { status, html } = episodioPage({ Mp4upload: `${origin}/no-existe` });
+  site.otherEpisodios[9] = { status, html: html.replace("/jkplayer/um?", "/jkplayer/propio?") };
+  site.players = { propio: `<video src="${origin}/video.mp4" autoplay muted></video>` };
+  site.protectsPlayers = true;
+  await catchNotifications(app);
+  await setFocused(app, false);
+  const folder = await activateDownloads(app, window);
+  await follow(window, 9);
 
-  await expect(dock(window)).toContainText("Espera la verificación de jkanime");
+  await expect(dock(window)).toContainText("Episodio 10, Bajando", { timeout: 20_000 });
+  await expect(dock(window)).toContainText("2 en cola1 te espera");
+  await expect(window.getByRole("status").first()).toHaveText(
+    "jkanime pide una verificación 1 Episodio la espera. Lo demás sigue bajando.",
+  );
+  const asked = async () =>
+    (await notifications(app)).filter(([title]) => title?.includes("verificación"));
+  await expect
+    .poll(asked)
+    .toEqual([
+      ["Hay que pasar la verificación de jkanime", "1 Episodio la espera. Lo demás sigue bajando."],
+    ]);
   await button(window, "Ver Descargas").click();
-  await expect(enCurso(window)).toContainText("La Descarga espera a que la pases");
-  await enCurso(window).getByRole("button", { name: "Pasar verificación" }).click();
-  const verification = await verificationPage(app, jkanimeUrl);
-  await verification.getByRole("link", { name: "Verifique que es un ser humano" }).click();
+  await expect(teEsperan(window)).toContainText(
+    "Los demás siguen bajando, y estos no cuentan como fallidos.",
+  );
+  await expect(teEsperan(window)).toContainText("Pásala una vez y sigue solo.");
+  await expect(board(window)).toContainText("Los que te esperan no la detienen.");
 
-  await expect(window.getByRole("main")).toContainText("Esta PC tiene todos los Episodios");
-  expect(servidor.downloads).toBe(1);
+  // Ahora la pide todo jkanime. El que baja termina, y los que siguen también esperan.
+  site.protected = true;
+  video.resolve();
+  await expect(casillas(window)).toHaveText(
+    [
+      /^Episodio 9, Te espera, Episodio de inicio/,
+      /^Episodio 10, Descargado/,
+      /^Episodio 11, Te espera/,
+      /^Episodio 12, Te espera/,
+    ],
+    { timeout: 20_000 },
+  );
+  await expect(teEsperan(window)).toContainText("No hay nada más en cola.");
+  await expect(teEsperan(window)).toContainText("Pásala una vez y siguen solos los 3.");
+  await expect(region(window, "Fallidas")).toHaveCount(0);
+  await casillas(window).nth(3).click();
+  await expect(board(window).getByRole("status")).toHaveText(
+    "Episodio 12. Espera la verificación de jkanime Al pasarla baja solo.",
+  );
+  // Con la verificación ya pendiente, el último no abrió jkanime, y no se insistió.
+  const visits = (number: number) =>
+    site.requests.filter((url) => url === `/one-piece/${number}/`).length;
+  expect([visits(11), visits(12)]).toEqual([1, 0]);
+  expect(await asked()).toHaveLength(1);
+  const files = join(folder, "One Piece");
+  expect(readdirSync(files)).toEqual(["10.mp4"]);
+
+  // Al cerrar y abrir la app siguen en la cola.
+  const reopenedApp = await reopenApp();
+  const reopened = await reopenedApp.firstWindow();
+  await expect(dock(reopened)).toContainText("3 Episodios te esperanNo hay nada más en cola.");
+  await button(reopened, "Ver Descargas").click();
+  await teEsperan(reopened).getByRole("button", { name: "Pasar verificación" }).click();
+  const verification = await verificationPage(reopenedApp, jkanimeUrl);
+  await verification.getByRole("link", { name: "Verifique que es un ser humano" }).click();
+  await expect(teEsperan(reopened)).toHaveCount(0);
+  await expect(title(reopened)).toBeFocused();
+  await expect(reopened.getByRole("main")).toContainText("Esta PC tiene todos los Episodios", {
+    timeout: 20_000,
+  });
+  expect(readdirSync(files)).toEqual(["09.mp4", "10.mp4", "11.mp4", "12.mp4"]);
+  expect(servidor.downloads).toBe(4);
 });
 
 test("al desactivar la descarga se detiene la que está en curso", async ({

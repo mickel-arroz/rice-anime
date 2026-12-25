@@ -23,6 +23,8 @@ export function fakeJkanime() {
     heldAnime: Promise.resolve(),
     /** La página de cualquier Episodio. Sin más, jkanime no la tiene. */
     episodio: { status: 404, html: fixture("no-encontrada.html") },
+    /** Las de los que no son como las demás, por su número. */
+    otherEpisodios: {} as Record<string, { status: number; html: string }>,
     /**
      * Los reproductores de jkanime, por su ruta en `/jkplayer/`. Los demás no están. Los que piden el
      * reto aunque ya se haya pasado son `null`.
@@ -96,7 +98,7 @@ export function fakeJkanime() {
         : isAnime
           ? site.anime
           : isEpisodio
-            ? site.episodio
+            ? (site.otherEpisodios[url.split("/")[2] ?? ""] ?? site.episodio)
             : site.home;
       response.statusCode = page.status;
       response.end(page.html);
