@@ -12,7 +12,7 @@ import {
   maxUploadBytes,
   sitioId,
 } from "@rice-anime/shared";
-import { and, or, type SQLWrapper, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
@@ -20,6 +20,7 @@ import { detectedAtOf } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import type { Db } from "./db/db.ts";
+import { isOfFicha } from "./db/de-ficha.ts";
 import { episodio, ficha } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
@@ -27,21 +28,6 @@ export const uploadLimit = bodyLimit({ maxSize: maxUploadBytes });
 
 /** Cómo se escribe una Ficha en una ruta de Hono. */
 export const fichaParams = { sitio: ":sitio", slug: ":slug" };
-
-/** Las columnas de una tabla que dicen de qué Ficha es cada fila. */
-export type FichaColumns = Record<keyof FichaRef, SQLWrapper>;
-
-/** ¿La fila es de esa Ficha? Vale para cualquier tabla, y la Ficha pueden ser columnas de otra. */
-export const isOfFicha = (table: FichaColumns, { sitio, slug }: FichaRef | FichaColumns) =>
-  and(sql`${table.sitio} = ${sitio}`, sql`${table.slug} = ${slug}`);
-
-/** ¿La fila es de alguna de esas Fichas? Tiene que haber al menos una. */
-export const isOfSome = (table: FichaColumns, fichas: FichaRef[]) =>
-  or(...fichas.map((one) => isOfFicha(table, one)));
-
-/** ¿La fila es de alguna de esas Fichas? `refs` es una consulta con su Sitio y su slug, en ese orden. */
-export const isOfAnyFicha = (table: FichaColumns, refs: SQLWrapper) =>
-  sql`(${table.sitio}, ${table.slug}) in ${refs}`;
 
 export function catalogoRoutes({ db, auth }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();

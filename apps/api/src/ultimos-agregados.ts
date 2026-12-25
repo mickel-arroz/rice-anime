@@ -2,8 +2,8 @@ import { episodioUrl, type UltimoAgregado, ultimosAgregadosPath } from "@rice-an
 import { asc, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { RouteDependencies } from "./auth.ts";
-import { isOfFicha } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
+import { isOfFicha } from "./db/de-ficha.ts";
 import { episodio, ficha, ultimoAgregado } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 

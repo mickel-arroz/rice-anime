@@ -17,8 +17,9 @@ import { HTTPException } from "hono/http-exception";
 import { isDecidedIn } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
-import { fichaParams, isOfFicha, readFichaRef, readOtroSitio } from "./catalogo.ts";
+import { fichaParams, readFichaRef, readOtroSitio } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
+import { isOfFicha } from "./db/de-ficha.ts";
 import { emparejamiento, episodio, ficha, seguimiento } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 

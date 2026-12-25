@@ -50,8 +50,9 @@ import {
 } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
-import { fichaParams, insertEpisodios, isOfFicha, readFichaRef } from "./catalogo.ts";
+import { fichaParams, insertEpisodios, readFichaRef } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
+import { isOfFicha } from "./db/de-ficha.ts";
 import {
   descarga,
   dispositivo,
