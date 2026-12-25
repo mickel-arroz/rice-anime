@@ -1,4 +1,4 @@
-import { type Ficha, type FichaUpload, fichaUpload } from "@rice-anime/shared";
+import { type EstadoDeAnime, type Ficha, type FichaUpload, fichaUpload } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import type { AnimeDetail, SitioReading } from "../shared/sitios.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
@@ -17,7 +17,8 @@ type ReadOptions = Parameters<SitioReader["readAnime"]>[1];
 function setUp({ saved }: { saved?: number[] } = {}) {
   const world = {
     saved: new Map<number, string>(saved?.map((number) => [number, longAgo])),
-    metadata: (saved ? metadata : null) as Omit<FichaUpload, "episodios"> | null,
+    metadata: (saved ? metadata : null) as Pick<Ficha, keyof typeof metadata> | null,
+    estado: undefined as EstadoDeAnime | undefined,
     listed: saved ? { count: saved.length, last: saved.at(-1) ?? null } : null,
     offline: false,
     uploads: [] as FichaUpload[],
@@ -47,6 +48,7 @@ function setUp({ saved }: { saved?: number[] } = {}) {
     return Response.json({
       ...enJkanime("karin"),
       ...world.metadata,
+      estado: world.estado,
       updatedAt: now,
       listed: world.listed,
       episodios: saved.map(([number, detectedAt]) => ({ number, detectedAt })),
@@ -146,6 +148,20 @@ test("una lectura sin imagen ni descripción conserva las guardadas", async () =
   await detail.open(enJkanime("karin"));
 
   expect(world.details.at(-1)?.anime?.description).toBe("Una vampira.");
+});
+
+test.each([
+  ["finished", "finished"],
+  [undefined, "airing"],
+  [null, undefined],
+] as const)("si lo leído dice que su estado es %s, se ve %s", async (estado, shown) => {
+  const { world, detail } = setUp({ saved: [1] });
+  world.estado = "airing";
+  world.read = async () => ({ status: "read", value: { ...metadata, estado, episodios: [] } });
+
+  await detail.open(enJkanime("karin"));
+
+  expect(world.details.at(-1)?.anime?.estado ?? undefined).toBe(shown);
 });
 
 test.each(["unresponsive", "changed"] as const)(

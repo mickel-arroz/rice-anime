@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { expect } from "@playwright/test";
+import type { EstadoDeAnime, TipoDeAnime } from "@rice-anime/shared";
 import type { DesktopApi } from "../src/shared/ipc.ts";
 import { activateDownloads, type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { type AnimeAgregado, busqueda, paginaDe } from "./fake-animeav1.ts";
@@ -26,14 +27,52 @@ const nuevos: AnimeAgregado[] = titles.map((title, index) => ({
   ...{ id: 9000 + index, slug: `nuevo-${index}`, title },
   daysAgo: 0.5 + index / 2,
 }));
+/** El de cada uno, en su orden. */
+const tipos: TipoDeAnime[] = ["series", "movie", "series", "special", "ova", "ona", "series"];
 const [gravedad, sastre, farero, , lluvia, orbita] = nuevos as [
   ...[AnimeAgregado, AnimeAgregado, AnimeAgregado],
   ...[AnimeAgregado, AnimeAgregado, AnimeAgregado],
 ];
-const seguidos = [
-  { id: 8000, slug: "faro-de-sal", title: "Faro de Sal", last: 12, start: 9 },
-  { id: 8001, slug: "kitsune-express", title: "Kitsune Express: Entregas de Medianoche", last: 8 },
-  { id: 8002, slug: "acero-y-ciruelo", title: "Acero y Ciruelo", last: 17 },
+interface Seguido {
+  id: number;
+  sitio?: "animeav1" | "jkanime";
+  slug: string;
+  title: string;
+  last: number;
+  start?: number;
+  tipo?: TipoDeAnime;
+  estado?: EstadoDeAnime;
+}
+const seguidos: Seguido[] = [
+  {
+    ...{ id: 8000, slug: "faro-de-sal", title: "Faro de Sal", last: 12, start: 9 },
+    ...{ tipo: "series", estado: "finished" },
+  },
+  {
+    ...{ id: 8001, slug: "kitsune-express", title: "Kitsune Express: Entregas de Medianoche" },
+    ...{ last: 8, tipo: "ona", estado: "airing" },
+  },
+  {
+    ...{ id: 8002, slug: "acero-y-ciruelo", title: "Acero y Ciruelo", last: 17 },
+    ...{ tipo: "series", estado: "airing" },
+  },
+];
+/** Del más antiguo al más reciente: al revés de como salen. */
+const deVariosTipos: Seguido[] = [
+  { id: 8003, slug: "sin-datos", title: "Uno del que no se sabe nada", last: 5 },
+  {
+    ...{ id: 8004, slug: "especial", title: "Kitsune Express: Especial de Año Nuevo", last: 1 },
+    ...{ start: 2, tipo: "special", estado: "finished" },
+  },
+  {
+    ...{ id: 8005, sitio: "jkanime", slug: "ova", title: `${titles[2]}: OVA`, last: 1180 },
+    ...{ start: 1175, tipo: "ova", estado: "airing" },
+  },
+  {
+    ...{ id: 8006, slug: "pelicula", title: "El Sastre de Nubes: La Película", last: 1 },
+    ...{ tipo: "movie", estado: "finished" },
+  },
+  ...seguidos,
 ];
 
 /** Un paisaje inventado, distinto para cada número. */
@@ -55,16 +94,25 @@ type Abierta = Pick<Opened, "app" | "window">;
  * Otro Dispositivo ya siguió unos cuantos y completó una Revisión, con esos Animes nuevos. Devuelve la app,
  * que se abre después.
  */
-async function prepare(opened: Opened, own: AnimeAgregado[]): Promise<Abierta> {
+async function prepare(
+  opened: Opened,
+  own: AnimeAgregado[],
+  siguiendo = seguidos,
+): Promise<Abierta> {
   const { animeav1, api, otherDispositivo, reopenApp } = opened;
   const upTo = (last: number) =>
     Array.from({ length: last }, (_, index) => ({ number: index + 1 }));
-  for (const { id, slug, title, last, start = 1 } of seguidos) {
-    await otherDispositivo("PUT", `/fichas/animeav1/${slug}`, {
-      ...{ title, imageUrl: coverUrl(id), description: null, episodios: upTo(last) },
+  for (const one of siguiendo) {
+    const { id, sitio = "animeav1", slug, title, last, start = 1, tipo, estado } = one;
+    const imageUrl = sitio === "animeav1" ? coverUrl(id) : null;
+    await otherDispositivo("PUT", `/fichas/${sitio}/${slug}`, {
+      ...{ title, imageUrl, description: null, tipo, estado },
+      episodios: upTo(last).slice(-20),
       listed: { count: last, last },
     });
-    await otherDispositivo("PUT", `/seguimientos/animeav1/${slug}`, { startEpisodio: start });
+    await otherDispositivo("PUT", `/seguimientos/${sitio}/${slug}`, { startEpisodio: start });
+    if (sitio === "animeav1") continue;
+    await otherDispositivo("PUT", `/emparejamientos/${sitio}/${slug}/animeav1`, { found: "none" });
   }
   await otherDispositivo("POST", "/revision/lock/manual");
   const ultimo = ({ id, slug, title }: Omit<AnimeAgregado, "daysAgo">, number: number) => ({
@@ -75,6 +123,7 @@ async function prepare(opened: Opened, own: AnimeAgregado[]): Promise<Abierta> {
     ultimos: [...seguidos.map((one) => ultimo(one, one.last)), ...own.map((one) => ultimo(one, 1))],
     nuevos: own.map(({ id, slug, title, daysAgo }) => ({
       ...{ sitio: "animeav1", slug, title, imageUrl: coverUrl(id) },
+      tipo: tipos[id - 9000],
       addedAt: new Date(Date.now() - daysAgo * dayMs).toISOString(),
     })),
   });
@@ -97,8 +146,16 @@ async function prepare(opened: Opened, own: AnimeAgregado[]): Promise<Abierta> {
   return { app, window };
 }
 
-/** Guarda lo que se ve, en los dos temas; con `estrecha`, también con la ventana pequeña. */
-async function capture({ window }: Abierta, name: string, { estrecha = false } = {}) {
+interface CaptureOptions {
+  /** También con la ventana pequeña. */
+  estrecha?: boolean;
+  /** Con la ventana más alta. */
+  completa?: boolean;
+}
+
+/** Guarda lo que se ve, en los dos temas. */
+async function capture({ window }: Abierta, name: string, options: CaptureOptions = {}) {
+  const { estrecha = false, completa = false } = options;
   const shoot = async (width: number, height: number, suffix: string) => {
     await window.setViewportSize({ width, height });
     // Sin nada bajo el ratón.
@@ -127,10 +184,13 @@ async function capture({ window }: Abierta, name: string, { estrecha = false } =
       theme,
     );
   await setTheme("light");
-  await shoot(1100, 720, "-claro");
+  if (completa) await shoot(1100, 1620, "-completa-claro");
+  else await shoot(1100, 720, "-claro");
+  if (completa) await shoot(700, 1620, "-completa-estrecha-claro");
   await setTheme("dark");
   if (estrecha) await shoot(700, 600, "-estrecha");
-  await shoot(1100, 720, "");
+  if (completa) await shoot(700, 1620, "-completa-estrecha");
+  await shoot(1100, completa ? 1620 : 720, completa ? "-completa" : "");
 }
 
 test("con muchos", async ({ opened }) => {
@@ -223,4 +283,9 @@ test("con uno", async ({ opened }) => {
 test("sin ninguno", async ({ opened }) => {
   const abierta = await prepare(opened, []);
   await capture(abierta, "14-sin-animes-nuevos");
+});
+
+test("con las etiquetas de estado y de tipo", async ({ opened }) => {
+  const abierta = await prepare(opened, nuevos, deVariosTipos);
+  await capture(abierta, "28-etiquetas", { completa: true });
 });

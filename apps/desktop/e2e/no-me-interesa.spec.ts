@@ -7,6 +7,7 @@ import {
   cards,
   deshacer,
   noMeInteresa,
+  nombres,
   revisarEnOtro,
   seccion,
   titulos,
@@ -69,7 +70,7 @@ test("“No me interesa” deja su hueco en el momento, y “Deshacer” devuelv
   await expect.poll(() => enOtro(opened)).toEqual([gravedad.title, farero.title]);
 
   await deshacer(window, sastre.title).click();
-  await expect(titulos(window)).toHaveText([gravedad.title, sastre.title, farero.title]);
+  await expect(nombres(window)).toHaveText([gravedad.title, sastre.title, farero.title]);
   await expect(noMeInteresa(window, sastre.title)).toBeFocused();
   await expect.poll(() => enOtro(opened)).toEqual([gravedad.title, sastre.title, farero.title]);
 
@@ -108,7 +109,7 @@ test("un solo plazo de 10 segundos para todos los huecos, que se para con el rat
   await pasar(window, 8);
   await expect(cards(window)).toHaveCount(3);
   await pasar(window, 3);
-  await expect(titulos(window)).toHaveText([farero.title]);
+  await expect(nombres(window)).toHaveText([farero.title]);
   await expect(cards(window)).toHaveCount(1);
   // El foco estaba en "Deshacer", tras el clic: pasa a la card que queda.
   await expect(titulos(window)).toBeFocused();
@@ -140,7 +141,7 @@ test("con el teclado se quita y se deshace, y mientras el foco está en la fila 
   await pasar(window, 8);
   await expect(cards(window)).toHaveCount(2);
   await pasar(window, 3);
-  await expect(titulos(window)).toHaveText([sastre.title]);
+  await expect(nombres(window)).toHaveText([sastre.title]);
   await expect(cards(window)).toHaveCount(1);
 
   await expect(seccion(window)).toMatchAriaSnapshot(`
@@ -186,10 +187,10 @@ test("si la API falla, todo vuelve a como estaba y se dice, también con otra vi
   const loaded = loads();
   await focusLater(app);
   await expect.poll(loads).toBeGreaterThan(loaded);
-  await expect(titulos(window)).toHaveText([gravedad.title]);
+  await expect(nombres(window)).toHaveText([gravedad.title]);
 
   resolve();
-  await expect(titulos(window)).toHaveText([gravedad.title, sastre.title]);
+  await expect(nombres(window)).toHaveText([gravedad.title, sastre.title]);
   await expect(noMeInteresa(window, sastre.title)).toBeFocused();
   await expect(alert).toHaveText(
     `No pudimos quitar “${sastre.title}” de los Animes nuevos. Inténtalo de nuevo.`,
@@ -224,7 +225,7 @@ test("si la API falla, todo vuelve a como estaba y se dice, también con otra vi
   resolve();
   await expect(alert).toContainText(`No pudimos quitar “${gravedad.title}”`);
   await button(window, "rice-anime, ir a Estoy viendo").click();
-  await expect(titulos(window)).toHaveText([gravedad.title]);
+  await expect(nombres(window)).toHaveText([gravedad.title]);
 });
 
 test("salir de “Estoy viendo” termina la oferta, y abrir un Detalle no", async ({ opened }) => {
@@ -241,7 +242,7 @@ test("salir de “Estoy viendo” termina la oferta, y abrir un Detalle no", asy
   await expect(seccion(window)).toHaveCount(0);
   await button(window, "rice-anime, ir a Estoy viendo").click();
   await expect(cards(window)).toHaveCount(1);
-  await expect(titulos(window)).toHaveText([gravedad.title]);
+  await expect(nombres(window)).toHaveText([gravedad.title]);
   expect(await enOtro(opened)).toEqual([gravedad.title]);
 });
 
@@ -259,7 +260,7 @@ test("sin conexión se desactivan y se dice por qué, y las cards se abren", asy
   await expect(noMeInteresa(window, gravedad.title)).toBeDisabled();
   await expect(deshacer(window, sastre.title)).toBeDisabled();
   await noMeInteresa(window, gravedad.title).click({ force: true });
-  await expect(titulos(window)).toHaveText([gravedad.title]);
+  await expect(nombres(window)).toHaveText([gravedad.title]);
   await button(window, gravedad.title).click();
   await expect(window.getByRole("dialog", { name: gravedad.title })).toBeVisible();
   await window.keyboard.press("Escape");
@@ -290,7 +291,7 @@ test("el descartado sale en la búsqueda y en los Últimos agregados, y se puede
   await expect(detail.getByRole("button", { name: "Dejar de ver" })).toBeEnabled();
   await window.keyboard.press("Escape");
   await button(window, "rice-anime, ir a Estoy viendo").click();
-  await expect(titulos(window)).toHaveText([gravedad.title]);
+  await expect(nombres(window)).toHaveText([gravedad.title]);
 
   await otherDispositivo("PUT", "/animes-nuevos/descartes", {
     ...{ fichas: [{ sitio: "animeav1", slug: gravedad.slug }], isDiscarded: true },

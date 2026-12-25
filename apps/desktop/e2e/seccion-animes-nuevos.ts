@@ -11,6 +11,8 @@ export const cards = (window: Page) =>
 /** Los botones que abren su Detalle, con su nombre. Un hueco no tiene. */
 export const titulos = (window: Page) =>
   cards(window).getByRole("button", { name: /^(?!No me interesa:|Deshacer:)/ });
+/** El nombre que se ve en cada uno, sin su etiqueta. */
+export const nombres = (window: Page) => titulos(window).locator("[title]");
 export const noMeInteresa = (window: Page, title: string) =>
   button(window, `No me interesa: ${title}`);
 export const deshacer = (window: Page, title: string) => button(window, `Deshacer: ${title}`);

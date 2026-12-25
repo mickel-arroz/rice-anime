@@ -16,8 +16,16 @@ El **Sitio** que la app usa cuando el principal no puede dar algo: jkanime.
 _Avoid_: secundario, alternativo
 
 **Anime**:
-Una serie, con una **Ficha** por **Sitio** como máximo.
-_Avoid_: serie, show, título
+Una serie, una película o cualquier otra obra de las que dice su **Tipo**, con una **Ficha** por **Sitio** como máximo.
+_Avoid_: serie (salvo como **Tipo**), show, título
+
+**Tipo**:
+Qué es un **Anime** según su **Sitio**: Serie, Película, OVA, ONA o Especial. Si no lo dice, o dice otro, no se muestra ninguno.
+_Avoid_: categoría, formato, género
+
+**Estado**:
+Si se espera otro **Episodio** de un **Anime** según su **Sitio**: En emisión o Finalizado. Uno sin ningún **Episodio** no tiene estado. Uno finalizado se sigue revisando, y su **Seguimiento** no cambia.
+_Avoid_: terminado, concluido, completo, status
 
 **Ficha**:
 Lo que un **Sitio** publica de un **Anime**, identificada por su slug en ese **Sitio** (no por su título).
@@ -32,7 +40,7 @@ Una entrega numerada de un **Anime**. Con el mismo número, es el mismo en todos
 _Avoid_: capítulo, cap
 
 **Episodio especial**:
-Un **Episodio** cuyo número no es entero (por ejemplo 6.5). No cuenta como **Episodio atrasado**.
+Un **Episodio** cuyo número no es entero (por ejemplo 6.5). No es un **Anime** de **Tipo** Especial. No cuenta como **Episodio atrasado**.
 _Avoid_: OVA, extra
 
 **Catálogo**:

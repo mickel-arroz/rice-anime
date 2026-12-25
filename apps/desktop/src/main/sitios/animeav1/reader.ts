@@ -4,6 +4,7 @@ import {
   animeav1,
   animeav1UnusedServidores,
   dayMs,
+  type EstadoDeAnime,
   type ExpectedEpisodio,
   episodioNumber,
   type FichaUpload,
@@ -11,6 +12,7 @@ import {
   type ListedEpisodios,
   maxDescriptionLength,
   maxTitleLength,
+  type TipoDeAnime,
   type UltimoAgregado,
   ultimoAgregado,
 } from "@rice-anime/shared";
@@ -64,6 +66,28 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
 
 /** La portada de un Anime tiene su número. `poster`, donde debería venir, llega siempre vacío. */
 const coverUrl = (id: number) => `${animeav1.imagesUrl}covers/${id}.jpg`;
+
+/** Sus categorías, por número. Llama "TV Anime" a una serie. */
+const tipos = new Map<number, TipoDeAnime>([
+  [1, "series"],
+  [2, "movie"],
+  [3, "ova"],
+  [4, "special"],
+  [5, "ona"],
+]);
+
+/** La categoría de un Anime, como su tipo. `null` si falta o no se conoce: lo demás sigue sirviendo. */
+const category = z
+  .object({ id: z.number() })
+  .transform(({ id }) => tipos.get(id) ?? null)
+  .catch(null);
+
+const enEmision = 2;
+/** Los demás, como "Próximamente", no se usan. */
+const estados = new Map<unknown, EstadoDeAnime>([
+  [0, "finished"],
+  [enEmision, "airing"],
+]);
 
 const homePage = z.object({
   latestEpisodes: z.array(z.unknown()),
@@ -130,6 +154,7 @@ const homeAnime = z.object({
   slug: z.string(),
   title: z.string(),
   createdAt: sitioTime,
+  category,
 });
 
 /** Los Animes que AnimeAV1 añadió hace menos, del más nuevo al más viejo. Aún pueden no tener Episodios. */
@@ -153,6 +178,7 @@ function readAnimeAgregado(item: unknown): AnimeAgregado | null {
     ...{ sitio: animeav1.id, slug: data.slug },
     title: data.title.slice(0, maxTitleLength),
     imageUrl: coverUrl(data.id),
+    tipo: data.category ?? undefined,
     addedAt: data.createdAt,
   });
   return parsed.data ?? null;
@@ -189,6 +215,7 @@ const animePage = z.object({
     title: z.string().trim().min(1),
     synopsis: z.string().nullish(),
     episodes: z.array(z.object({ number: episodioNumber })),
+    category,
   }),
 });
 
@@ -220,6 +247,8 @@ export function readAnime(
     imageUrl: coverUrl(media.id),
     description: media.synopsis?.trim().slice(0, maxDescriptionLength) || null,
     ...(expected !== undefined && { expected }),
+    tipo: media.category,
+    estado: estados.get(media.status) ?? null,
     episodios: numbers.slice(isPrefix ? known.count : 0).map((number) => ({
       number,
       ...(number === published?.number && { publishedAt: published.publishedAt }),
@@ -230,8 +259,7 @@ export function readAnime(
 
 /** Un Anime que todavía va a sacar Episodios, cada tantos días. */
 const airingAnime = z.object({
-  /** En emisión. */
-  status: z.literal(2),
+  status: z.literal(enEmision),
   // Pese a su nombre es la del estreno, y no cambia. Sin ella no se sabe cuándo sale el siguiente.
   nextDate: z.string(),
   endDate: z.iso.date().nullable(),

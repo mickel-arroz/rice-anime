@@ -29,8 +29,8 @@ test("los Animes que un Sitio acaba de añadir los ve cualquier Usuario, del má
   await ana.revise([karin, bleach]);
 
   expect(await beto.nuevos()).toEqual(
-    [bleach, karin].map(({ sitio, slug, title, imageUrl, addedAt }) => ({
-      ...{ sitio, slug, title, imageUrl, since: addedAt },
+    [bleach, karin].map(({ sitio, slug, title, imageUrl, tipo, addedAt }) => ({
+      ...{ sitio, slug, title, imageUrl, tipo, since: addedAt },
       fichas: [{ sitio, slug }],
     })),
   );

@@ -2,7 +2,9 @@ import type {
   DescargaReason,
   DescargaResult,
   EmparejamientoResult,
+  EstadoDeAnime,
   SitioId,
+  TipoDeAnime,
 } from "@rice-anime/shared";
 import { sql } from "drizzle-orm";
 import {
@@ -170,6 +172,9 @@ export const ficha = sqliteTable(
     /** El siguiente Episodio que debería publicar su Sitio, y cuándo; `null` si no se espera ninguno. */
     expectedNumber: real("expected_number"),
     expectedAt: integer("expected_at", { mode: "timestamp_ms" }),
+    /** Lo que dijo su Sitio la última vez que se leyó; `null` si no se sabe. */
+    tipo: text("tipo").$type<TipoDeAnime>(),
+    estado: text("estado").$type<EstadoDeAnime>(),
   },
   (table) => [primaryKey({ columns: [table.sitio, table.slug] })],
 );

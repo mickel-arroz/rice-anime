@@ -191,6 +191,8 @@ export function firstOf<One extends InState>(all: One[], states: EnEstaPcState[]
 interface SinDescargaContext {
   /** El Episodio de inicio, si el Usuario sigue el Anime. */
   start: number | undefined;
+  /** Ese Episodio de inicio no existe, ni se espera. */
+  isSoloNuevos: boolean;
   isDownloading: boolean;
   /** Se sabe qué le toca a esta PC. */
   isColaKnown: boolean;
@@ -201,9 +203,10 @@ export function sinDescargaInfo(number: number, context: SinDescargaContext) {
   if (isSpecial(number)) {
     return { title: "Episodio especial", text: "Los especiales no se descargan solos." };
   }
-  const { start, isDownloading, isColaKnown } = context;
+  const { start, isSoloNuevos, isDownloading, isColaKnown } = context;
   const text = () => {
     if (start === undefined) return "No sigues este Anime.";
+    if (isSoloNuevos) return "Sigues solo los nuevos: lo ya publicado no se descarga.";
     if (number < start) return `Es anterior al ${start}, tu Episodio de inicio.`;
     if (!isDownloading) return "Esta PC no descarga sola.";
     if (!isColaKnown) return descargasFailure;

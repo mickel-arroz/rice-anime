@@ -4,7 +4,7 @@ Diseño para el spec F7 (#57) y su ticket (#58), elegido el 2026-12-25. El dueñ
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic. La barra amarilla cambia de escenario y no es parte del diseño. Los datos son inventados.
 - **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-claro` son el tema claro; en `-completa`, con la ventana más alta (1100 × 1180); en `-estrecha`, a 700 × 600.
-- **`implementado/`**: los estados que ya están en la app, con el mismo número y datos de prueba: 01 a 03, 05, 06, 14, 15, 19, 20 y 22. Todavía sin flechas (#60) ni "No me interesa" (#61). Las hace `apps/desktop/playwright.capturas.config.ts`.
+- **`implementado/`**: los estados que ya están en la app, con el mismo número y datos de prueba: 01 a 03, 05, 06, 14, 15, 19, 20 y 22, todavía sin flechas (#60), "No me interesa" (#61) ni etiquetas (#68); y la 28, que las tiene todas y no está en el prototipo. Las hace `apps/desktop/playwright.capturas.config.ts`.
 
 Es referencia visual: la app lo implementa en React con los componentes que ya tiene. Los tokens y las reglas de [`f1`](../f1/README.md) a [`f6`](../f6/README.md) siguen vigentes. **No hay tokens nuevos**, salvo los de [los pétalos](#pétalos-de-cerezo).
 
@@ -34,7 +34,7 @@ Lo que cuesta: "No me interesa" se repite en cada card. Las tres están en la ra
 - **Solo se ve en la vista "Estoy viendo".** Con una búsqueda abierta (`22`), en Descargas (`23`) y en Dispositivos no se pinta.
 - **Sin nada que mostrar no se pinta nada** (`14`): ni al cargar por primera vez, ni si falla, ni si no hay ninguno. Sin skeleton, mensaje ni espacio.
 - **Las cards no llevan enlaces a los Sitios.** Están en el Detalle.
-- **No se dice** de qué Sitio son, el tipo, la fecha ni cuántos hay.
+- **No se dice** de qué Sitio son, la fecha ni cuántos hay. El tipo, sí: va en una [etiqueta](#estado-y-tipo).
 
 ## La sección
 
@@ -134,7 +134,7 @@ Captura: `15`. Se ve lo último que cargó y las cards se abren. "No me interesa
 |---|---|---|
 | Sección | `section` | "Animes nuevos", de su `h2` |
 | Fila | `ul` | "Animes nuevos" |
-| Card | `button` | El nombre entero del Anime, aunque se vea cortado. La carátula se oculta |
+| Card | `button` | El nombre entero del Anime, aunque se vea cortado. La carátula se oculta. Su tipo es la descripción (`aria-describedby`): se lee después |
 | Quitar | `button` | "No me interesa: Cero Gravedad" (lo de después de "interesa", solo para lectores) |
 | Deshacer | `button` | "Deshacer: Cero Gravedad", igual |
 | Flechas | `button` | "Animes nuevos anteriores" y "Animes nuevos siguientes". Al pasar el ratón: "Anteriores" y "Siguientes" |
@@ -215,6 +215,35 @@ En el tema claro gastan lo mismo.
 **Con la ventana oculta, minimizada o en la bandeja no se mueve nada**, y al volver siguen donde estaban. No basta con `document.visibilityState`: Chromium dice que se ve si la app arrancó oculta y, a veces, minimizada. Lo dice el proceso principal (`isWindowShown`).
 
 El código está en `components/Petalos.tsx` y `petalos/`.
+
+## Estado y tipo
+
+Los pidió el dueño el 2026-12-25 (#68): saber si un Anime que sigue ya terminó, y si es una serie, una película o una OVA, con etiquetas "que sigan el mismo estilo de mi proyecto". No están en el prototipo. **El dueño aún no ha visto cómo quedaron.** Captura: `implementado/28-etiquetas`.
+
+| Etiqueta | Textos | Color |
+|---|---|---|
+| Estado | "En emisión" | `--accent`, como "Solo en jkanime" |
+| | "Finalizado" | `--ink-secondary`, con borde `--line` |
+| Tipo | "Serie", "Película", "OVA", "ONA", "Especial" | `--ink-secondary`, con borde `--line` |
+
+- Es la etiqueta de siempre (`Tag`). Lo que las distingue es el texto; el color solo destaca los que siguen en emisión. **Sin tokens nuevos.**
+- **En "Estoy viendo"** van en una línea propia bajo el título: estado, tipo y "Solo en jkanime", que antes iba a la derecha del título. Ahí, tres etiquetas dejaban al nombre sin sitio en una ventana estrecha. Si no caben, pasan a otra línea.
+- **En Animes nuevos** solo va el tipo, a 11 px, abajo a la derecha (14 px del borde, 12 px de abajo): enfrente de "No me interesa". La card sigue midiendo 100 px, y la sección, 181.
+- **Lo que no se sabe no lleva etiqueta:** si el Sitio no lo dice, si dice algo que la app no conoce o, el estado, si el Anime aún no tiene Episodios.
+- **Con dos Fichas** vale lo que diga AnimeAV1 y, si no lo dice, lo de jkanime. Estado y tipo, cada uno por su lado.
+- **Uno finalizado no tiene Episodio siguiente:** su card termina en el último, sin la casilla discontinua. Los demás, y los de estado desconocido, siguen igual.
+- **"Solo nuevos" en uno finalizado** se puede elegir: no baja nada y, si su Sitio saca otro, lo detecta y lo baja. Pero no se nombra un Episodio que no existe:
+
+| Dónde | En emisión | Finalizado |
+|---|---|---|
+| Al elegirlo | "Solo nuevos: nada de lo publicado, empieza en el 13" | "Solo nuevos: nada de lo publicado. Está finalizado y no se espera ninguno más" |
+| Botón | "Seguir desde el 13" | "Seguir solo los nuevos" |
+| Su card | "Desde el 13. Último conocido: 12, ahora" | "Solo nuevos. Último conocido: 12, ahora" |
+| Una casilla del Detalle | "Es anterior al 13, tu Episodio de inicio." | "Sigues solo los nuevos: lo ya publicado no se descarga." |
+
+Al elegir otro inicio, "Descarga 3 ya publicados y los que salgan después" se queda en "Descarga 3 ya publicados".
+
+- **El Detalle, la búsqueda y Últimos agregados no llevan estas etiquetas:** el ticket solo las pide en esos dos sitios.
 
 ## Qué se reutiliza
 

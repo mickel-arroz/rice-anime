@@ -32,6 +32,7 @@ import {
   isPrincipalOf,
   readAnteriores,
   readFichas,
+  tipoOf,
 } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { publishedMs } from "./catalogo.ts";
@@ -153,6 +154,7 @@ async function findAnimes(db: Db, userId: string, isWanted: SQL | undefined) {
       ...{ title: principal.title, imageUrl: principal.imageUrl },
       fichas: fichasJson(userId, principal),
       anteriores: anterioresJson(userId, principal),
+      tipo: tipoOf(userId, principal),
       since: sinceOf(userId, principal),
       isFollowed,
       descarte: descarteOf(userId, principal),
@@ -243,9 +245,10 @@ async function findAnimesNuevos(db: Db, userId: string): Promise<AnimeNuevo[]> {
     if (mismos.some(({ isFollowed, descarte }) => isFollowed || descarte === "discarded")) continue;
     const { sitio, slug, title, imageUrl } = shown;
     const fichas = mismos.flatMap(({ fichas }) => fichas).sort(bySitio);
+    const tipo = mismos.find(({ tipo }) => tipo !== null)?.tipo ?? undefined;
     const isRestored = mismos.some(({ descarte }) => descarte === "restored");
     found.set(fichaKey(shown), {
-      ...{ sitio, slug, title, imageUrl, fichas, since },
+      ...{ sitio, slug, title, imageUrl, tipo, fichas, since },
       ...(isRestored && { isRestored }),
     });
   }
@@ -276,13 +279,16 @@ export function animesAgregadosStatements(db: Db, agregados: AnimeAgregado[], no
       .insert(ficha)
       .select(
         sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', value ->> 'imageUrl', null,
-            ${now.getTime()}, null, null, null, null, null
+            ${now.getTime()}, null, null, null, null, null, value ->> 'tipo', null
           from ${rows} where true`,
       )
       .onConflictDoUpdate({
         target: [ficha.sitio, ficha.slug],
-        set: { imageUrl: sql`excluded.image_url` },
-        setWhere: isNull(ficha.imageUrl),
+        // Lo que la lista no trae no borra lo guardado, y la carátula de la Ficha manda sobre la suya.
+        set: {
+          imageUrl: sql`coalesce(${ficha.imageUrl}, excluded.image_url)`,
+          tipo: sql`coalesce(excluded.tipo, ${ficha.tipo})`,
+        },
       }),
     db
       .insert(animeNuevo)
@@ -310,7 +316,7 @@ export const markEmpty = (db: Db, ref: FichaRef) =>
 
 /**
  * Las Fichas que hay que leer: de los que se subieron desde esa hora, las que no tienen ningún Episodio y las
- * de los que se van a mostrar sin su carátula; de cualquiera, también si ya no está en la lista, las que hacen
+ * de los que se van a mostrar sin su carátula o su tipo; de cualquiera, también si ya no está en la lista, las que hacen
  * falta para saber desde cuándo es nuevo.
  */
 export const findPorLeer = (db: Db, listedSince: Date) =>
@@ -329,7 +335,11 @@ export const findPorLeer = (db: Db, listedSince: Date) =>
           gte(animeNuevo.listedAt, listedSince),
           or(
             hasNoEpisodios(animeNuevo),
-            and(isStillNew(fichaSinceOf(animeNuevo, ficha)), isNull(ficha.imageUrl)),
+            and(
+              isStillNew(fichaSinceOf(animeNuevo, ficha)),
+              // El tipo, una sola vez: puede que su Sitio no lo diga, o que use uno que no se conoce.
+              or(isNull(ficha.imageUrl), and(isNull(ficha.tipo), isNull(ficha.revisedAt))),
+            ),
           ),
         ),
         isUndecided(animeNuevo, ficha),

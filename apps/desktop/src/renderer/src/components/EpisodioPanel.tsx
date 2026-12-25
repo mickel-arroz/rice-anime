@@ -33,6 +33,8 @@ interface EpisodiosProps {
 interface EpisodioPanelProps extends EpisodiosProps {
   /** El Episodio de inicio, si el Usuario sigue el Anime. */
   start: number | undefined;
+  /** Ese Episodio de inicio no existe, ni se espera. */
+  isSoloNuevos: boolean;
   /** Lo que hay en esta PC, por número; `null` mientras no se sabe qué le toca. */
   enPc: ReadonlyMap<number, EnEstaPc> | null;
   /** Se sabe qué le toca a esta PC. */
@@ -50,7 +52,7 @@ interface EpisodioPanelProps extends EpisodiosProps {
  */
 export function EpisodioPanel(props: EpisodioPanelProps) {
   const { ficha, episodios, start, enPc, isDownloading, isColaKnown, context } = props;
-  const { faltan, otros, isPartial } = props;
+  const { faltan, otros, isPartial, isSoloNuevos } = props;
   const { shown, rangeSelect } = useRange(episodios);
   const [chosen, setChosen] = useState<number | null>(null);
   if (!enPc) {
@@ -115,7 +117,9 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
         </Inspection>
       );
     }
-    const { title, text } = sinDescargaInfo(selected, { start, isDownloading, isColaKnown });
+    const { title, text } = sinDescargaInfo(selected, {
+      ...{ start, isSoloNuevos, isDownloading, isColaKnown },
+    });
     return (
       <Inspection title={`Episodio ${selected}. ${title}`} links={links}>
         {text}

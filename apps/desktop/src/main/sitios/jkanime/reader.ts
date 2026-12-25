@@ -1,9 +1,12 @@
 import {
+  type EstadoDeAnime,
   episodioNumber,
   type InicioUpload,
   jkanime,
   maxDescriptionLength,
   maxTitleLength,
+  nameKey,
+  type TipoDeAnime,
   type UltimoAgregado,
   ultimoAgregado,
 } from "@rice-anime/shared";
@@ -40,6 +43,17 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   };
 }
 
+/** Cómo llama a cada tipo. A las series, "Serie" en la página de un Anime y "Animes" en el directorio. */
+const tipos = new Map<string, TipoDeAnime>([
+  ["serie", "series"],
+  ["animes", "series"],
+  ["pelicula", "movie"],
+  ["ova", "ova"],
+  ["ona", "ona"],
+  ["especial", "special"],
+]);
+const readTipo = (name: string) => tipos.get(nameKey(name)) ?? null;
+
 /** El inicio: los Últimos agregados y, entre ellos, los Animes nuevos. */
 export function readInicio(html: string): InicioUpload {
   const $ = load(html);
@@ -55,6 +69,7 @@ export function readInicio(html: string): InicioUpload {
   if (found.length === 0) {
     throw new PageChangedError("El inicio no trae los Últimos agregados");
   }
+  const tiposBySlug = readHomeTipos($);
   return {
     ultimos: found.map(({ ultimo }) => ultimo),
     // No publica una lista de Animes recién añadidos, ni cuándo los añadió: es nuevo el que estrena.
@@ -63,8 +78,25 @@ export function readInicio(html: string): InicioUpload {
       .map(({ ultimo: { sitio, slug, title }, coverUrl }) => ({
         ...{ sitio, slug, title },
         imageUrl: coverUrl,
+        tipo: tiposBySlug.get(slug),
       })),
   };
+}
+
+/**
+ * El tipo de cada Anime del inicio que lo dice: los de "Animes recientes", y los que publican un Episodio en la
+ * pestaña Ovas.
+ */
+function readHomeTipos($: CheerioAPI) {
+  const bySlug = new Map<string, TipoDeAnime>();
+  for (const badge of $(".card-info .badge, .card > a .badge").toArray()) {
+    const tipo = readTipo($(badge).text());
+    const card = $(badge).closest(".card-body-home, .card");
+    const url = links.ownUrl(card.find("a").first().attr("href"));
+    const slug = /^\/([\w-]+)\//.exec(url?.pathname ?? "")?.[1];
+    if (tipo && slug) bySlug.set(slug, tipo);
+  }
+  return bySlug;
 }
 
 /** Un Episodio del inicio, con la portada de su Anime. */
@@ -98,8 +130,22 @@ export interface AnimePage {
   title: string;
   imageUrl: string | null;
   description: string | null;
+  tipo: TipoDeAnime | null;
+  estado: EstadoDeAnime | null;
   /** Lo que pide jkanime para dar la lista de Episodios. */
   list: { id: string; token: string };
+}
+
+/** Los demás, como "Por estrenar", no se usan. */
+const estados = { finished: "finished", currently: "airing" } as const;
+
+/** Su ficha técnica, que está dos veces en la página: una para pantallas estrechas. */
+function readDatos($: CheerioAPI) {
+  const datos = $(".anime_data").first();
+  const tipo = datos.find('li[rel="tipo"]').contents().not("span").text();
+  const estado = datos.find(".enemision");
+  const [, found = null] = Object.entries(estados).find(([name]) => estado.hasClass(name)) ?? [];
+  return { tipo: readTipo(tipo), estado: found };
 }
 
 /** Lee la página de un Anime. `null` es que jkanime no lo tiene. */
@@ -118,6 +164,7 @@ export function readAnime({ status, html }: Page): AnimePage | null {
     title: title.slice(0, maxTitleLength),
     imageUrl: links.ownImage($('meta[property="og:image"]').attr("content")),
     description: info.find("p.scroll").text().trim().slice(0, maxDescriptionLength) || null,
+    ...readDatos($),
     list: { id, token },
   };
 }

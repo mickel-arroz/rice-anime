@@ -1,4 +1,11 @@
-import { type FichaAnterior, type FichaRef, type SitioId, sitios } from "@rice-anime/shared";
+import {
+  type EstadoDeAnime,
+  type FichaAnterior,
+  type FichaRef,
+  type SitioId,
+  sitios,
+  type TipoDeAnime,
+} from "@rice-anime/shared";
 import { and, eq, gte, isNotNull, not, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./db/de-ficha.ts";
@@ -102,6 +109,21 @@ export const isPrincipalOf = (table: SQLWrapper, userId: AnyUsuario, ref: AnyFic
   sql`${table}.rowid = (
     select ${otraFicha}.rowid from ${ficha} as ${otraFicha} where ${isOfAnime(otraFicha, userId, ref)}
     order by ${sitioOrder(otraFicha.sitio)} limit 1
+  )`;
+
+const suFicha = alias(ficha, "su_ficha");
+/** Lo que dice de un Anime su Ficha del primer Sitio que lo dice: su tipo o su estado. `null` si ninguna. */
+const saidOf = (name: "tipo" | "estado", userId: AnyUsuario, ref: AnyFicha) =>
+  sql`(select ${suFicha[name]} from ${ficha} as ${suFicha}
+    where ${isOfAnime(suFicha, userId, ref)} and ${suFicha[name]} is not null
+    order by ${sitioOrder(suFicha.sitio)} limit 1)`;
+export const tipoOf = (userId: AnyUsuario, ref: AnyFicha) =>
+  sql<TipoDeAnime | null>`${saidOf("tipo", userId, ref)}`;
+/** Sin ningún Episodio no ha comenzado, diga lo que diga su Sitio. */
+export const estadoOf = (userId: AnyUsuario, ref: AnyFicha) =>
+  sql<EstadoDeAnime | null>`iif(
+    exists (select 1 from ${episodio} where ${isOfAnime(episodio, userId, ref)}),
+    ${saidOf("estado", userId, ref)}, null
   )`;
 
 const otroSeguimiento = alias(seguimiento, "otro_seguimiento");

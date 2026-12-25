@@ -16,6 +16,8 @@ interface ElegirInicioProps {
   plan: StartPlan;
   /** El que tiene hasta ahora. */
   start: number;
+  /** Ese no existe, ni se espera: sigue solo los nuevos de un Anime finalizado. */
+  isSoloNuevos: boolean;
   /** El aviso de que no se guardó, si lo hay. */
   failure: ReactNode;
   isDownloading: boolean;
@@ -36,6 +38,9 @@ export function ElegirInicio(props: ElegirInicioProps) {
   const last = anime.episodios.at(-1)?.number;
   const reach = last === undefined ? "todavía no tiene Episodios" : `llega al Episodio ${last}`;
   const onlyNew = isOnlyNew(plan);
+  const save =
+    onlyNew && plan.isFinished ? "Guardar solo los nuevos" : `Guardar desde el ${plan.start}`;
+  const current = props.isSoloNuevos ? "sigues solo los nuevos" : `empiezas en el ${props.start}`;
 
   const footer = () => (
     <>
@@ -59,7 +64,7 @@ export function ElegirInicio(props: ElegirInicioProps) {
           disabled={offline || isSaving || plan.start === null}
           onClick={() => plan.start !== null && onSave(plan.start)}
         >
-          {isSaving ? "Guardando" : `Guardar desde el ${plan.start}`}
+          {isSaving ? "Guardando" : save}
         </Button>
       </div>
     </>
@@ -70,7 +75,7 @@ export function ElegirInicio(props: ElegirInicioProps) {
       <AnimeHeader
         title={anime.title}
         imageUrl={anime.imageUrl}
-        description={`La Ficha de ${name} ${reach}, y tú empiezas en el ${props.start}. Nada cambia hasta que guardes.`}
+        description={`La Ficha de ${name} ${reach}, y tú ${current}. Nada cambia hasta que guardes.`}
       />
       {props.failure}
       {plan.last !== null && (

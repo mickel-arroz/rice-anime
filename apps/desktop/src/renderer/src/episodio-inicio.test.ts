@@ -3,6 +3,7 @@ import {
   planStart,
   restartText,
   type StartPlan,
+  sigueSoloNuevos,
   startText as startTextOf,
 } from "./episodio-inicio.ts";
 
@@ -75,3 +76,37 @@ test("al elegirlo otra vez se dice que lo que ya tiene no se repite", () => {
     "Todavía no hay Episodios: empieza en el 1, cuando salga.",
   );
 });
+
+test.each([
+  ["last", 7, "Descarga el 7", "Descarga 1 ya publicado. Lo que ya tienes no se repite."],
+  [5, 5, "Descarga 3 ya publicados", "Descarga 3 ya publicados. Lo que ya tienes no se repite."],
+  [
+    "new",
+    8,
+    "Solo nuevos: nada de lo publicado. Está finalizado y no se espera ninguno más",
+    "Solo nuevos: nada de lo publicado. Está finalizado y no se espera ninguno más.",
+  ],
+] as const)(
+  "de un Anime finalizado no promete más Episodios (%s)",
+  (choice, start, text, restart) => {
+    const plan = planStart(seven, true, choice, "finished");
+
+    // Si el Sitio saca otro igualmente, empieza ahí.
+    expect(plan.start).toBe(start);
+    expect(startText(plan)).toBe(text);
+    expect(restartText(plan)).toBe(restart);
+  },
+);
+
+test.each([
+  ["finished", 13, 12, true],
+  ["finished", 12, 12, false],
+  ["airing", 13, 12, false],
+  [undefined, 13, 12, false],
+] as const)(
+  "con estado %s, inicio %d y último %d: sigue solo lo que no se espera, %s",
+  (estado, startEpisodio, number, expected) => {
+    const lastEpisodio = { number, detectedAt: "2026-12-25T10:00:00.000Z" };
+    expect(sigueSoloNuevos({ estado, startEpisodio, lastEpisodio })).toBe(expected);
+  },
+);

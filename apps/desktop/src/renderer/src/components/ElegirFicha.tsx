@@ -6,12 +6,13 @@ import {
   maxSearchLength,
   type Seguimiento,
   type Sitio,
+  sitioPrincipal,
 } from "@rice-anime/shared";
 import { useEffect, useRef, useState } from "react";
 import type { AnimeEncontrado, AnimeVisto, SitioReading } from "../../../shared/sitios.ts";
 import { useCandidatas } from "../candidatas.ts";
 import { momentInline } from "../dates.ts";
-import { planStart, type StartChoice } from "../episodio-inicio.ts";
+import { planStart, type StartChoice, sigueSoloNuevos } from "../episodio-inicio.ts";
 import { comparedText, conocidaText, fichaAddress, startWith } from "../fichas.ts";
 import { focusIfLost } from "../focus.ts";
 import { offlineSeguimiento } from "../messages.ts";
@@ -76,16 +77,23 @@ export function ElegirFicha(props: ElegirFichaProps) {
   };
 
   const visto = lectura?.status === "read" ? lectura.value : null;
-  const start = picked && startWith(props.seguimientoOf(ficha), props.seguimientoOf(picked));
+  const own = props.seguimientoOf(ficha);
+  const start = picked && startWith(own, props.seguimientoOf(picked));
   const failure = saving === "failed" && <SaveFailure />;
 
   if (restart !== null && picked && visto && start !== null) {
+    // El de la Ficha del principal, si lo dice.
+    const estado =
+      sitio.id === sitioPrincipal.id
+        ? (visto.estado ?? own?.estado)
+        : (own?.estado ?? visto.estado);
     return (
       <ElegirInicio
         ficha={picked}
         anime={visto}
-        plan={planStart(visto.episodios, true, restart)}
+        plan={planStart(visto.episodios, true, restart, estado)}
         start={start}
+        isSoloNuevos={own?.startEpisodio === start && sigueSoloNuevos(own)}
         failure={failure}
         isDownloading={isDownloading}
         isSaving={isSaving}
