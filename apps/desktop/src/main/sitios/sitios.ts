@@ -22,16 +22,7 @@ import { createDisponibilidad, type Disponibilidad } from "./disponibilidad.ts";
 import type { SitioReader } from "./sitio-reader.ts";
 
 interface Abierto {
-  reader: Pick<
-    SitioReader,
-    | "search"
-    | "cancelSearch"
-    | "readBusqueda"
-    | "readUltimosAgregados"
-    | "readHorario"
-    | "readAnime"
-    | "readServidores"
-  >;
+  reader: SitioReader;
   browser: Pick<SitioBrowser, "getState" | "openVerification">;
 }
 
@@ -64,9 +55,9 @@ export function createSitios(
 
   /** Llega por IPC: el tipo no garantiza el valor. */
   const parse = (id: SitioId) => sitioId.parse(id);
-  const cancelSearch = () => {
-    for (const { id } of sitios) abiertos[id].reader.cancelSearch();
-  };
+  /** La búsqueda de Inicio. */
+  let searching = new AbortController();
+  const cancelSearch = () => searching.abort();
   const stateOf = (id: SitioId): SitioState => ({
     ...abiertos[id].browser.getState(),
     caida: disponibilidad[id].getCaida(),
@@ -125,11 +116,15 @@ export function createSitios(
   return {
     getState: (): SitiosState => porSitio(stateOf),
 
-    /** Busca Animes en uno. Hay una sola búsqueda a la vez, sea del Sitio que sea. */
+    /** Busca Animes en uno. Hay una sola búsqueda a la vez, sea del Sitio que sea: la nueva cancela la anterior. */
     search(id: SitioId, text: string, whenAsked?: WhenAsked) {
       parse(id);
       cancelSearch();
-      return readSearch(id, (reader) => reader.search(text, whenAsked), sitioConfirmMs);
+      // También llega por IPC.
+      if (typeof text !== "string") throw new TypeError("La búsqueda no es un texto");
+      searching = new AbortController();
+      const options = { ...(whenAsked && { whenAsked }), signal: searching.signal };
+      return readSearch(id, (reader) => reader.readBusqueda(text, options), sitioConfirmMs);
     },
     cancelSearch,
     /** Busca aparte de la búsqueda de Inicio: ninguna cancela a la otra. */

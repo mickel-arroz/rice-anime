@@ -1,6 +1,6 @@
 import type { FichaRef, FichaUpload, UltimoAgregado } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
-import type { AnimeEncontrado, SitioReading, WhenAsked } from "../../shared/sitios.ts";
+import type { AnimeEncontrado, SitioReading } from "../../shared/sitios.ts";
 import type { AnimeOptions, Horario, Lectura, ServidoresLeidos, SitioAdapter } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 
@@ -17,26 +17,11 @@ export type SitioReader = ReturnType<typeof createSitioReader>;
 
 /** Todo lo que la app lee en vivo de un Sitio, con su Navegador. */
 export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOptions) {
-  let searching = new AbortController();
-  const cancelSearch = () => searching.abort();
-
   const run = <T>(lectura: Lectura<T>, options: ReadOptions): Promise<SitioReading<T>> =>
     browser.read(new URL(lectura.path, siteUrl).href, lectura.read, options);
 
   return {
-    /** Busca Animes por nombre. Hay una sola búsqueda a la vez: la nueva cancela la anterior. */
-    async search(text: string, whenAsked?: WhenAsked): Promise<SitioReading<AnimeEncontrado[]>> {
-      // Llega por IPC: el tipo no garantiza el valor.
-      if (typeof text !== "string") throw new TypeError("La búsqueda no es un texto");
-      cancelSearch();
-      const lectura = adapter.search(text);
-      if (!lectura) return { status: "read", value: [] };
-      searching = new AbortController();
-      return run(lectura, { ...(whenAsked && { whenAsked }), signal: searching.signal });
-    },
-    cancelSearch,
-
-    /** Busca Animes sin que nadie lo haya pedido: no cancela la búsqueda del Usuario, ni ella a esta. */
+    /** Busca Animes por nombre. */
     async readBusqueda(
       text: string,
       options: ReadOptions,
