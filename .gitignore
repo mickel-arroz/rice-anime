@@ -25,5 +25,9 @@ apps/desktop/tools/
 !.env*.example
 !.dev.vars.example
 
+# Certificados de firma
+*.pfx
+*.p12
+
 # Worktrees de agentes
 .claude/worktrees/

@@ -193,6 +193,14 @@ En **Windows** es un instalador NSIS de unos 220 MB, por usuario y para x64. No 
 
 En cada PR, CI compila el instalador, prueba la app empaquetada, la instala en el runner y guarda el instalador tres días como artefacto. Ese no sirve para usar la app: apunta a `https://sin-api.invalid`. La prueba del instalador cambia el registro, los accesos y el inicio con el sistema, así que fuera de GitHub Actions se omite.
 
+### Firma de Windows
+
+El instalador, el desinstalador y la app se firman con un certificado autofirmado ([ADR 0006](docs/adr/0006-firma-gratuita.md)). **No quita la advertencia de SmartScreen:** en "Windows protegió su PC", pulsa "Más información" y después "Ejecutar de todas formas". La guía [`docs/guias/firma-windows.md`](docs/guias/firma-windows.md) explica qué asegura esa firma, cómo crea el dueño del repo el certificado y cómo solicitar SignPath Foundation.
+
+- El certificado y su contraseña solo existen como secretos de GitHub (`WIN_CSC_LINK` y `WIN_CSC_KEY_PASSWORD`). Sin ellos, la app se empaqueta sin firmar y lo avisa.
+- Firma `scripts/firma/firmar.ts`, y no electron-builder, que pondría la contraseña en la línea de comandos. ffmpeg y yt-dlp conservan los archivos originales.
+- Los PR nunca usan ese certificado. CI prueba la firma con uno de usar y tirar (`package:firma-de-prueba`).
+
 ### Licencias de lo que se incluye
 
 La app redistribuye sin modificar, como programas aparte:
