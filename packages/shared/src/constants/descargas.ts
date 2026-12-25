@@ -149,6 +149,8 @@ export const tramoBytes = 8 * mib;
 export const tramosSaveMs = 5 * secondMs;
 /** Lo que puede ocupar el índice de un video: el de un Episodio pesa cerca de 1 MB. */
 export const maxMp4IndexBytes = 64 * mib;
+/** Lo que se lee de una vez al revisar las imágenes de un video. Ninguna pesa más. */
+export const imagesBlockBytes = 8 * mib;
 
 /** Las veces que se vuelve a pedir un segmento. */
 export const maxSegmentRetries = 3;
