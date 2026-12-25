@@ -17,7 +17,7 @@ Se compararon tres variantes: una fila baja en la que se decide en la card (A), 
 - **Corregir un error:** "Deshacer" sale donde estaba la card y nada se mueve bajo el ratón. En B y C solo se deshace el último.
 - **Coherencia:** es la fila de "Estoy viendo", en pequeño.
 
-Lo que cuesta: "No me interesa" se repite en cada card. Las tres están en la rama local `prototype/f7-pantallas`, en `docs/design/f7/variantes/`.
+Lo que cuesta: "No me interesa" se repite en cada card. Las tres están en la rama `prototype/f7-pantallas`, en `docs/design/f7/variantes/`.
 
 ## Estructura
 
