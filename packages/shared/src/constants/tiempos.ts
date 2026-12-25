@@ -26,6 +26,11 @@ export const candidataReadDelayMs = secondMs;
 
 /** Lo que descansa un Sitio que falló antes de volver a probarlo, para no esperar el fallo cada vez. */
 export const sitioRetryMs = 15 * minuteMs;
+/**
+ * Lo que se espera a su inicio para saber si falla todo él, cuando ya falló una búsqueda del Usuario: antes
+ * de seguir en el otro Sitio ya esperó a esa.
+ */
+export const sitioConfirmMs = 10 * secondMs;
 /** Cada cuánto se mira si ya toca. No gasta peticiones. */
 export const sitioTickMs = 10 * secondMs;
 

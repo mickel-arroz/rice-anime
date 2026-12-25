@@ -24,6 +24,8 @@ export type SitioReading<T> =
 export interface SitioState {
   /** Falta que el Usuario pase la Verificación anti-bots; lo pendiente sigue solo al pasarla. */
   needsVerification: boolean;
+  /** La piden todas sus páginas. Si no, solo la de un reproductor, y lo demás se puede leer. */
+  isBlocked: boolean;
   /** `null` si responde bien, o si no se ha probado. No tener internet tampoco lo es. */
   caida: Caida | null;
 }
@@ -46,8 +48,8 @@ export interface Caida {
 export type NoDisponible = "verification" | Caida["cause"];
 
 /** Por qué no está disponible, o `null` si lo está. Mientras no lo esté el principal, se usa el de respaldo. */
-export const noDisponible = ({ needsVerification, caida }: SitioState): NoDisponible | null =>
-  needsVerification ? "verification" : (caida?.cause ?? null);
+export const noDisponible = ({ isBlocked, caida }: SitioState): NoDisponible | null =>
+  isBlocked ? "verification" : (caida?.cause ?? null);
 
 /** Lo de cada uno. */
 export type SitiosState = Record<SitioId, SitioState>;

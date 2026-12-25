@@ -74,8 +74,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const { detail, retry } = useAnimeDetail(ficha);
   const { anime = null, progress = null, reading = "pending" } = detail ?? {};
   // Lo pendiente espera a la verificación: hasta entonces no va a llegar nada nuevo.
-  const problem =
-    reading === "pending" && sitios[sitio].needsVerification ? "verification" : reading;
+  const problem = reading === "pending" && sitios[sitio].isBlocked ? "verification" : reading;
 
   const { cola, askFailed } = descargas;
   useEffect(() => {
@@ -253,7 +252,7 @@ export function AnimePanel(props: AnimePanelProps) {
           title={anime?.title ?? title}
           sitio={elegido}
           conocida={fichas?.sitios.find((one) => one.sitio !== elegirEn && one.ficha) ?? null}
-          needsVerification={sitios[elegirEn].needsVerification}
+          isBlocked={sitios[elegirEn].isBlocked}
           offline={offline}
           isDownloading={isDownloading}
           seguimientoOf={seguimientos.find}

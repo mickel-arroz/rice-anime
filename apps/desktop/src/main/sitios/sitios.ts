@@ -2,12 +2,19 @@ import {
   type FichaRef,
   type Sitio,
   type SitioId,
+  sitioConfirmMs,
   sitioId,
   sitioPrincipal,
   sitios,
 } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
-import type { SitioReading, SitioState, SitiosState, WhenAsked } from "../../shared/sitios.ts";
+import type {
+  AnimeEncontrado,
+  SitioReading,
+  SitioState,
+  SitiosState,
+  WhenAsked,
+} from "../../shared/sitios.ts";
 import type { ServidoresLeidos } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 import { createDisponibilidad, type Disponibilidad } from "./disponibilidad.ts";
@@ -46,7 +53,7 @@ export function createSitios(
 ) {
   const watchOf = (id: SitioId): Disponibilidad =>
     createDisponibilidad({
-      needsVerification: () => abiertos[id].browser.getState().needsVerification,
+      isBlocked: () => abiertos[id].browser.getState().isBlocked,
       hasInternet,
       // El de respaldo no se visita sin necesidad.
       probe: id === sitioPrincipal.id ? () => probe(id) : null,
@@ -83,11 +90,38 @@ export function createSitios(
   const general = { isGeneral: true };
   const deUnaPagina = { isGeneral: false };
 
-  /** Prueba si volvió. Nadie lo pidió ahora: no le pide la verificación al Usuario. */
-  async function probe(id: SitioId) {
-    const { signal } = new AbortController();
-    const reading = await abiertos[id].reader.readUltimosAgregados({ signal, verificationMs: 0 });
-    await disponibilidad[id].report(reading.status, general);
+  /**
+   * Prueba con su inicio si se puede usar. Nadie lo pidió ahora: no le pide la verificación al Usuario. Con
+   * `limitMs`, si no contesta a tiempo es que no responde.
+   */
+  async function probe(id: SitioId, limitMs?: number) {
+    const controller = new AbortController();
+    const timer = limitMs && setTimeout(() => controller.abort(), limitMs);
+    const { signal } = controller;
+    const { status } = await abiertos[id].reader.readUltimosAgregados({
+      signal,
+      verificationMs: 0,
+    });
+    clearTimeout(timer || undefined);
+    await disponibilidad[id].report(status === "cancelled" ? "unresponsive" : status, general);
+  }
+
+  /** Falló una página que no es el inicio, y no se sabía nada: comprueba si es todo el Sitio. */
+  async function confirm(id: SitioId, limitMs?: number) {
+    // El de respaldo no se visita sin necesidad.
+    if (id === sitioPrincipal.id && !disponibilidad[id].getCaida()) await probe(id, limitMs);
+  }
+
+  /** Busca en un Sitio. Que falle un título no quiere decir que falle el Sitio principal: lo dice su inicio. */
+  async function readSearch(
+    id: SitioId,
+    run: (reader: Abierto["reader"]) => Promise<SitioReading<AnimeEncontrado[]>>,
+    limitMs?: number,
+  ) {
+    const reading = await read(id, { isGeneral: id !== sitioPrincipal.id }, run);
+    const isFailed = reading.status === "unresponsive" || reading.status === "changed";
+    if (isFailed) await confirm(id, limitMs);
+    return reading;
   }
 
   return {
@@ -97,12 +131,12 @@ export function createSitios(
     search(id: SitioId, text: string, whenAsked?: WhenAsked) {
       parse(id);
       cancelSearch();
-      return read(id, general, (reader) => reader.search(text, whenAsked));
+      return readSearch(id, (reader) => reader.search(text, whenAsked), sitioConfirmMs);
     },
     cancelSearch,
     /** Busca aparte de la búsqueda de Inicio: ninguna cancela a la otra. */
     readBusqueda: (id: SitioId, text: string, options: ReadOptions) =>
-      read(id, general, (reader) => reader.readBusqueda(text, options)),
+      readSearch(id, (reader) => reader.readBusqueda(text, options)),
     readUltimosAgregados: (id: SitioId, options: ReadOptions) =>
       read(id, general, (reader) => reader.readUltimosAgregados(options)),
     readHorario: (id: SitioId, options: ReadOptions) =>
@@ -120,9 +154,7 @@ export function createSitios(
       const reading = await read(sitio, deUnaPagina, (reader) =>
         reader.readServidores(episodio, signal),
       );
-      const isUnknown = reading.status === "unresponsive" && !disponibilidad[sitio].getCaida();
-      // El de respaldo no se visita sin necesidad.
-      if (isUnknown && sitio === sitioPrincipal.id && !signal.aborted) await probe(sitio);
+      if (reading.status === "unresponsive" && !signal.aborted) await confirm(sitio);
       return reading;
     },
     /** Se sabe que falla todo él, y no una sola página. */

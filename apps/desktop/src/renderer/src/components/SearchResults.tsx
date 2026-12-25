@@ -61,8 +61,11 @@ export function SearchResults(props: SearchResultsProps) {
         />
       )}
       <Content {...props} />
-      {!respaldo && principal?.status === "read" && (
-        <BuscarEnRespaldo isEmpty={principal.value.length === 0} onSearch={onSearchRespaldo} />
+      {!respaldo && principal && principal.status !== "cancelled" && (
+        <BuscarEnRespaldo
+          hasResults={principal.status === "read" && principal.value.length > 0}
+          onSearch={onSearchRespaldo}
+        />
       )}
     </>
   );
@@ -76,7 +79,7 @@ const hasFailedAlone = ({ isAutomatic, reading }: NonNullable<AnimeSearch["respa
 const isWaitingPrincipal = ({ search: { respaldo }, sitios }: SearchResultsProps) =>
   respaldo?.isAutomatic === true &&
   respaldo.reading?.status === "verification" &&
-  sitios[sitioPrincipal.id].needsVerification;
+  sitios[sitioPrincipal.id].isBlocked;
 
 interface DeRespaldoProps {
   /** Por qué no pueden ser de AnimeAV1. `null` si se puede volver a los suyos. */
@@ -108,12 +111,12 @@ function DeRespaldo({ because, pageTitle, onBack }: DeRespaldoProps) {
 }
 
 /** Ofrece buscar en jkanime. Solo se visita si el Usuario lo pide. */
-function BuscarEnRespaldo({ isEmpty, onSearch }: { isEmpty: boolean; onSearch: () => void }) {
+function BuscarEnRespaldo({ hasResults, onSearch }: { hasResults: boolean; onSearch: () => void }) {
   return (
     <section className={styles.respaldo} aria-labelledby="buscar-en-respaldo">
       <div>
         <h2 id="buscar-en-respaldo">
-          {isEmpty ? `Puede que esté en ${sitioRespaldo.name}` : "¿No es ninguno de estos?"}
+          {hasResults ? "¿No es ninguno de estos?" : `Puede que esté en ${sitioRespaldo.name}`}
         </h2>
         <p>
           {sitioRespaldo.name} tiene Animes que {sitioPrincipal.name} no tiene. Puede pedirte una
@@ -137,7 +140,7 @@ function Content(props: SearchResultsProps) {
   // Una búsqueda cancelada ya no se muestra: si llega aquí, es que otra ocupa su lugar.
   if (!reading || reading.status === "cancelled") {
     // La de AnimeAV1 no se espera: se sigue en jkanime.
-    if (respaldo && sitios[sitio.id].needsVerification)
+    if (respaldo && sitios[sitio.id].isBlocked)
       return <SitioNotice sitio={sitio} problem="verification" onRetry={onRetry} />;
     return <LoadingResults sitio={sitio} />;
   }

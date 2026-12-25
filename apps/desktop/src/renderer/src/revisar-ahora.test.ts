@@ -18,6 +18,7 @@ const button = ({
   isStarting = false,
   verifying = [],
   isPrincipalDown = false,
+  isPlayerBlocked = false,
   revision = {},
 }: {
   offline?: boolean;
@@ -25,6 +26,8 @@ const button = ({
   verifying?: readonly SitioId[];
   /** AnimeAV1 no responde. */
   isPrincipalDown?: boolean;
+  /** En jkanime solo la pide un reproductor. */
+  isPlayerBlocked?: boolean;
   revision?: Partial<RevisionState> | null;
 } = {}) =>
   revisarAhoraFor({
@@ -33,9 +36,14 @@ const button = ({
     sitios: {
       animeav1: {
         needsVerification: verifying.includes("animeav1"),
+        isBlocked: verifying.includes("animeav1"),
         caida: isPrincipalDown ? { cause: "unresponsive", retryAt: now.toISOString() } : null,
       },
-      jkanime: { needsVerification: verifying.includes("jkanime"), caida: null },
+      jkanime: {
+        needsVerification: verifying.includes("jkanime") || isPlayerBlocked,
+        isBlocked: verifying.includes("jkanime"),
+        caida: null,
+      },
     },
     revision: revision && { ...revised, ...revision },
     now,
@@ -91,4 +99,6 @@ test("la verificación de un Sitio solo lo impide si el otro tampoco se puede le
   expect(button({ isPrincipalDown: true })).toEqual(available);
   expect(button({ verifying: ["animeav1", "jkanime"] })).toEqual(needed);
   expect(button({ verifying: ["jkanime"], isPrincipalDown: true })).toEqual(needed);
+  // jkanime se puede leer: solo la pide un reproductor.
+  expect(button({ isPrincipalDown: true, isPlayerBlocked: true })).toEqual(available);
 });

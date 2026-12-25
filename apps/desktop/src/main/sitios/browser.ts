@@ -43,8 +43,9 @@ export function createSitioBrowser({
   ...verificationOptions
 }: SitioBrowserOptions) {
   const { isVerificationPage } = verificationOptions;
-  const getState = (): Pick<SitioState, "needsVerification"> => ({
+  const getState = (): Omit<SitioState, "caida"> => ({
     needsVerification: verification.isNeeded(),
+    isBlocked: verification.isNeededEverywhere(),
   });
   const verification = createVerification(verificationOptions, onStateChange);
 
