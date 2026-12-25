@@ -7,6 +7,56 @@
     {
       "includes": ["apps/desktop/e2e/fixtures.ts"],
       "linter": { "rules": { "correctness": { "noEmptyPattern": "off" } } }
+    },
+    {
+      "includes": [
+        "apps/desktop/src/renderer/src/**",
+        "!apps/desktop/src/renderer/src/components/ui/**"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noRestrictedElements": {
+              "level": "error",
+              "options": {
+                "elements": {
+                  "button": "Usa `Button` de components/ui.",
+                  "input": "Usa `Input` de components/ui.",
+                  "select": "Usa `Select` de components/ui."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/desktop/src/renderer/src/components/ui/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "window": "Un componente común no llama al proceso principal: lo hace quien lo usa."
+                }
+              }
+            },
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@rice-anime/**", "../**", "!../../focus.ts"],
+                    "message": "Un componente común no conoce los datos de la app: los recibe de quien lo usa."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

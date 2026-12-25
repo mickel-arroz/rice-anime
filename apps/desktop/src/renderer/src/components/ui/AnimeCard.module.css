@@ -1,0 +1,128 @@
+.card {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.image {
+  display: block;
+  flex: none;
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+button.row:hover {
+  border-color: var(--accent);
+}
+
+.row .image {
+  width: 76px;
+  height: 104px;
+  border-radius: 6px;
+}
+
+.row .text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.row .title {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row small {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.cover {
+  position: relative;
+  display: block;
+  height: 240px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.cover .image {
+  height: 100%;
+}
+
+/* Sobre la imagen, con los mismos colores en los dos temas. */
+.cover .text {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 12px 14px;
+  background: var(--caption);
+  color: var(--on-caption);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.cover small {
+  display: block;
+  margin-top: 4px;
+  color: var(--episodio-downloading);
+  font-size: 12px;
+}
+
+.compact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.compact .image {
+  width: 72px;
+  height: 44px;
+  border-radius: 4px;
+}
+
+.compact .text {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.compact .title {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.compact:hover .title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

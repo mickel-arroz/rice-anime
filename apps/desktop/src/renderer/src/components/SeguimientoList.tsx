@@ -2,11 +2,10 @@ import { isSpecial, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
 import { momentText } from "../dates.ts";
 import { type EnEstaPc, enEstaPcByAnime, type Fuentes } from "../en-esta-pc.ts";
 import { useNow } from "../useNow.ts";
-import { AnimeImage } from "./AnimeImage.tsx";
 import { Casilla } from "./Casilla.tsx";
 import { EmptyEpisodioGrid } from "./EpisodioGrid.tsx";
 import styles from "./SeguimientoList.module.css";
-import { Skeleton } from "./Skeleton.tsx";
+import { AnimeCard, AnimeCardSkeleton } from "./ui/AnimeCard.tsx";
 
 interface SeguimientoListProps {
   seguimientos: Seguimiento[];
@@ -26,22 +25,23 @@ export function SeguimientoList(props: SeguimientoListProps) {
     <ul className={styles.list}>
       {seguimientos.map((seguimiento) => (
         <li key={seguimiento.slug}>
-          <button type="button" className={styles.row} onClick={() => onOpen(seguimiento)}>
-            <span className={styles.cover}>
-              <AnimeImage url={seguimiento.imageUrl} />
-            </span>
-            <span className={styles.text}>
-              <strong>{seguimiento.title}</strong>
-              <small>
+          <AnimeCard
+            layout="row"
+            title={seguimiento.title}
+            imageUrl={seguimiento.imageUrl}
+            detail={
+              <>
                 Desde el {seguimiento.startEpisodio}. {lastText(seguimiento, now)}
-              </small>
-              <RecentEpisodios
-                seguimiento={seguimiento}
-                enPc={ofAnime(seguimiento.slug)}
-                percent={percent}
-              />
-            </span>
-          </button>
+              </>
+            }
+            onOpen={() => onOpen(seguimiento)}
+          >
+            <RecentEpisodios
+              seguimiento={seguimiento}
+              enPc={ofAnime(seguimiento.slug)}
+              percent={percent}
+            />
+          </AnimeCard>
         </li>
       ))}
     </ul>
@@ -99,14 +99,7 @@ export function SeguimientoListLoading() {
   return (
     <div className={styles.list}>
       {skeletons.map((index) => (
-        <div key={index} className={styles.row}>
-          <Skeleton width={76} height={104} />
-          <span className={styles.text}>
-            <Skeleton width="55%" height={18} />
-            <Skeleton width="35%" height={13} />
-            <Skeleton height={34} />
-          </span>
-        </div>
+        <AnimeCardSkeleton key={index} layout="row" />
       ))}
     </div>
   );

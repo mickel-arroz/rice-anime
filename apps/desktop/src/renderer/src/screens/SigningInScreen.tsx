@@ -1,7 +1,7 @@
-import { Button } from "../components/Button.tsx";
 import { EntryLayout } from "../components/EntryLayout.tsx";
 import { Hint } from "../components/Hint.tsx";
-import { Notice } from "../components/Notice.tsx";
+import { Button } from "../components/ui/Button.tsx";
+import { Notice } from "../components/ui/Notice.tsx";
 import styles from "./SigningInScreen.module.css";
 
 /** El login sigue en el navegador del sistema; la app espera el enlace de vuelta. */

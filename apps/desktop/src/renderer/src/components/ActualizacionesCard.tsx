@@ -6,11 +6,11 @@ import {
 import { actualizacionText, useActualizaciones } from "../actualizaciones.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./ActualizacionesCard.module.css";
-import { Button } from "./Button.tsx";
-import { Card } from "./Card.tsx";
-import { Skeleton } from "./Skeleton.tsx";
-import { SteadyButton } from "./SteadyButton.tsx";
 import { type DescargaQueSeDetiene, UpdateAction } from "./UpdateAction.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Card } from "./ui/Card.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
+import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 /** En Ajustes: la versión de la app, "Buscar actualizaciones" y en qué va la siguiente. */
 export function ActualizacionesCard({ seDetiene }: { seDetiene: DescargaQueSeDetiene }) {

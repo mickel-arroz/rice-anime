@@ -1,6 +1,6 @@
-import { Button } from "../components/Button.tsx";
 import { EntryLayout } from "../components/EntryLayout.tsx";
-import { Notice } from "../components/Notice.tsx";
+import { Button } from "../components/ui/Button.tsx";
+import { Notice } from "../components/ui/Notice.tsx";
 import { apiUnavailable } from "../messages.ts";
 
 /** Hay una sesión guardada, pero la API no responde. */

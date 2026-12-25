@@ -1,12 +1,11 @@
 import type { AnimeEncontrado } from "../../../shared/jkanime.ts";
 import type { AnimeSearch } from "../jkanime.ts";
-import { AnimeImage } from "./AnimeImage.tsx";
-import { Button } from "./Button.tsx";
 import { JkanimeNotice } from "./JkanimeNotice.tsx";
-import { Notice } from "./Notice.tsx";
 import { PageTitle } from "./PageTitle.tsx";
 import styles from "./SearchResults.module.css";
-import { Skeleton } from "./Skeleton.tsx";
+import { AnimeCard, AnimeCardSkeleton } from "./ui/AnimeCard.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Notice } from "./ui/Notice.tsx";
 
 interface SearchResultsProps {
   search: AnimeSearch;
@@ -57,7 +56,7 @@ function LoadingResults() {
         Buscando en jkanime
       </p>
       {skeletons.map((index) => (
-        <Skeleton key={index} height={240} borderRadius={8} />
+        <AnimeCardSkeleton key={index} layout="cover" />
       ))}
     </div>
   );
@@ -76,13 +75,13 @@ function Results({ animes, isFollowed, onOpen }: ResultsProps) {
       <ul className={styles.results} aria-label="Resultados">
         {animes.map((anime) => (
           <li key={anime.slug}>
-            <button type="button" className={styles.anime} onClick={() => onOpen(anime)}>
-              <AnimeImage url={anime.imageUrl} />
-              <span className={styles.title}>
-                {anime.title}
-                {isFollowed(anime.slug) && <small> Estoy viendo</small>}
-              </span>
-            </button>
+            <AnimeCard
+              layout="cover"
+              title={anime.title}
+              imageUrl={anime.imageUrl}
+              detail={isFollowed(anime.slug) && "Estoy viendo"}
+              onOpen={() => onOpen(anime)}
+            />
           </li>
         ))}
       </ul>

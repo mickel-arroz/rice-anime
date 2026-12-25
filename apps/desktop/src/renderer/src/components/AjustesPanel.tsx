@@ -16,13 +16,13 @@ import {
 import { useNow } from "../useNow.ts";
 import { ActualizacionesCard } from "./ActualizacionesCard.tsx";
 import styles from "./AjustesPanel.module.css";
-import { Button } from "./Button.tsx";
-import { Card } from "./Card.tsx";
-import { Notice } from "./Notice.tsx";
-import { SidePanel } from "./SidePanel.tsx";
-import { Skeleton } from "./Skeleton.tsx";
-import { Switch } from "./Switch.tsx";
 import type { DescargaQueSeDetiene } from "./UpdateAction.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Card } from "./ui/Card.tsx";
+import { Notice } from "./ui/Notice.tsx";
+import { SidePanel } from "./ui/SidePanel.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
+import { Switch } from "./ui/Switch.tsx";
 
 interface AjustesPanelProps {
   dispositivo: Dispositivo;

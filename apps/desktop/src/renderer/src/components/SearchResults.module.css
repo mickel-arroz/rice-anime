@@ -14,38 +14,3 @@
   padding: 0;
   list-style: none;
 }
-
-.anime {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 240px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  text-align: left;
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-/* Sobre la imagen, con los mismos colores en los dos temas. */
-.title {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  padding: 12px 14px;
-  background: var(--caption);
-  color: var(--on-caption);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.title small {
-  display: block;
-  margin-top: 4px;
-  color: var(--episodio-downloading);
-  font-size: 12px;
-}

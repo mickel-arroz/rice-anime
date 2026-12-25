@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from "react";
-import { useModal } from "../useModal.ts";
 import { Button } from "./Button.tsx";
 import styles from "./ConfirmDialog.module.css";
+import { useModal } from "./useModal.ts";
 
 interface ConfirmDialogProps {
   title: string;

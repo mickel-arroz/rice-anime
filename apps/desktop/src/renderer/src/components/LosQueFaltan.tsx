@@ -1,5 +1,5 @@
 import styles from "./LosQueFaltan.module.css";
-import { SteadyButton } from "./SteadyButton.tsx";
+import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 interface LosQueFaltanProps {
   /** De menor a mayor. */

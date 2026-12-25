@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import type { ApiStatus, LoginError } from "../../../shared/ipc.ts";
-import { Button } from "../components/Button.tsx";
 import { EntryLayout } from "../components/EntryLayout.tsx";
 import { GoogleIcon } from "../components/GoogleIcon.tsx";
 import { Hint } from "../components/Hint.tsx";
-import { Notice } from "../components/Notice.tsx";
+import { Button } from "../components/ui/Button.tsx";
+import { Notice } from "../components/ui/Notice.tsx";
 import { apiUnavailable, loginErrors } from "../messages.ts";
 import styles from "./LoginScreen.module.css";
 
