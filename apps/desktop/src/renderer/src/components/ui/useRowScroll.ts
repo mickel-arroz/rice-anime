@@ -1,6 +1,7 @@
 import {
   type FocusEvent,
   type RefObject,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -47,7 +48,7 @@ export function useRowScroll(row: RefObject<HTMLElement | null>, keys: readonly 
   /** El que tenía el foco cuando se dejó la ventana, que al volver lo recibe otra vez. */
   const focusedOnLeaving = useRef<Element | null>(null);
 
-  const [updateEdges] = useState(() => () => {
+  const updateEdges = useCallback(() => {
     if (!row.current) return;
     const { end } = measure(row.current);
     const { scrollLeft } = row.current;
@@ -56,7 +57,7 @@ export function useRowScroll(row: RefObject<HTMLElement | null>, keys: readonly 
     setEdges((edges) =>
       edges?.atStart === now?.atStart && edges?.atEnd === now?.atEnd ? edges : now,
     );
-  });
+  }, [row]);
 
   /** Deja donde estaba la primera card que se veía entera, que ahora puede tener otras delante. */
   const holdStill = (row: HTMLElement, before: readonly string[]) => {
