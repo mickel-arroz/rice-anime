@@ -150,6 +150,11 @@ export function fakeApi(...cola: AnimeEnCola[]) {
   return api;
 }
 
+export const MB = 1024 ** 2;
+export const GB = 1024 ** 3;
+/** Espacio libre de sobra para cualquier Descarga. */
+const plentyBytes = 500 * GB;
+
 /** Lo que una Descarga usa del disco, con sus archivos en la carpeta temporal. */
 export function openDisk() {
   const guard = createFileGuard({
@@ -163,7 +168,10 @@ export function openDisk() {
   return {
     openRoot: async (): Promise<OpenedRoot> => {
       const opened = await guard.openRoot(folder);
-      return opened.ok ? opened : { ...opened, path: folder };
+      // El espacio no es el de verdad: los tests no pueden depender de lo lleno que esté este disco.
+      return opened.ok
+        ? { ok: true, root: { ...opened.root, freeBytes: plentyBytes } }
+        : { ...opened, path: folder };
     },
     carpetas: createCarpetas(join(dir, "carpetas.json")),
     parciales: createParciales(join(dir, "a-medias.json")),
@@ -213,8 +221,8 @@ export function setUp({
     tried: [] as string[],
     /** Las notificaciones del sistema. */
     notified: [] as string[],
-    /** El espacio libre, si no es el de verdad. */
-    freeBytes: null as number | null,
+    /** El espacio libre, o `null` si el sistema no lo dice. */
+    freeBytes: plentyBytes as number | null,
     states: [] as DescargasState[],
     /** El Catálogo ya tiene lo que se leyó. */
     ensureSaved: async (_slug: string) => {},
@@ -238,9 +246,7 @@ export function setUp({
     if (!tested.isPlugged) return { ok: false, path: folder, problem: "missing" };
     const opened = await disk.openRoot();
     const { freeBytes } = tested;
-    return opened.ok && freeBytes !== null
-      ? { ok: true, root: { ...opened.root, freeBytes } }
-      : opened;
+    return opened.ok ? { ok: true, root: { ...opened.root, freeBytes } } : opened;
   };
   const descargar = createDescargar({
     ...disk,
@@ -350,7 +356,6 @@ export async function serveResumable({
   return servidor;
 }
 
-export const MB = 1024 ** 2;
 /** Un video en el que cada parte es distinta. */
 export function randomVideo(size = 3 * MB) {
   const bytes = randomBytes(size);

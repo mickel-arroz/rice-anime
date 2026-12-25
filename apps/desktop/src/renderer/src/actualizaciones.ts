@@ -8,8 +8,8 @@ import {
 } from "../../shared/actualizaciones.ts";
 import { episodioName } from "../../shared/avisos-descargas.ts";
 import type { EpisodioDescarga } from "../../shared/descargas.ts";
+import { sizeText } from "../../shared/sizes.ts";
 import { hoursText, momentInline } from "./dates.ts";
-import { sizeText } from "./sizes.ts";
 import { useMainState } from "./useMainState.ts";
 
 /** La versión de la app y si hay otra, o `null` mientras se pregunta. */
