@@ -34,13 +34,12 @@ export interface AdapterFixtures {
     /** Páginas que no son una búsqueda, o ya no se entienden. */
     changed: Record<string, string>;
   };
-  /** `null` mientras su adaptador no los lea. */
   ultimosAgregados: {
     found: { html: string; count: number; first: UltimoAgregado };
     /** Trae un Episodio especial, con ese número. */
     special: { html: string; number: number };
     changed: Record<string, string>;
-  } | null;
+  };
   /** `null` si el Sitio no lo publica. */
   horario: {
     /** `one` es un Anime de los que trae, con su último Episodio. */
@@ -53,7 +52,6 @@ export interface AdapterFixtures {
     special: AnimeCase;
     changed: Record<string, string>;
   };
-  /** `null` mientras su adaptador no los lea. */
   servidores: {
     /** Varios Episodios, con los nombres de los que se pueden usar. */
     found: Record<string, { html: string; names: string[] }>;
@@ -61,7 +59,7 @@ export interface AdapterFixtures {
     /** El de uno sin versión subtitulada. `null` si el Sitio no separa los idiomas. */
     dubbedOnly: string | null;
     changed: Record<string, string>;
-  } | null;
+  };
   /** La de algo que el Sitio no tiene. */
   missing: Page;
   verification: Page;
@@ -96,11 +94,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
   const numbersOf = (leido: FichaUpload | null) => leido?.episodios.map(({ number }) => number);
   const isOwnImage = (url: string | null) => url === null || url.startsWith(sitio.imagesUrl);
 
-  function testUltimosAgregados({
-    found,
-    special,
-    changed,
-  }: NonNullable<AdapterFixtures["ultimosAgregados"]>) {
+  function testUltimosAgregados({ found, special, changed }: AdapterFixtures["ultimosAgregados"]) {
     test("lee los Últimos agregados en el orden de la página, como los admite la API", async () => {
       const { html, count, first } = found;
       const ultimos = await readUltimos(html);
@@ -143,12 +137,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
     );
   }
 
-  function testServidores({
-    found,
-    none,
-    dubbedOnly,
-    changed,
-  }: NonNullable<AdapterFixtures["servidores"]>) {
+  function testServidores({ found, none, dubbedOnly, changed }: AdapterFixtures["servidores"]) {
     const readUsable = async (html: string) => {
       const leidos = await readServidores(ok(html));
       if (leidos === "dubbed-only") throw new Error("Solo está doblado");
@@ -222,7 +211,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
       },
     );
 
-    if (ultimosAgregados) testUltimosAgregados(ultimosAgregados);
+    testUltimosAgregados(ultimosAgregados);
 
     if (horario) testHorario(horario);
     else {
@@ -274,21 +263,19 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
       },
     );
 
-    if (servidores) testServidores(servidores);
+    testServidores(servidores);
 
     test("reconoce la página de su Verificación anti-bots", () => {
       expect(adapter.isVerificationPage(verification)).toBe(true);
     });
 
     test.each<[string, Page]>([
-      ...(ultimosAgregados
-        ? [["el inicio", ok(ultimosAgregados.found.html)] as [string, Page]]
-        : []),
+      ["el inicio", ok(ultimosAgregados.found.html)],
       ["una búsqueda", ok(search.found.html)],
       ["una búsqueda sin Animes", ok(search.none)],
       ["un Anime corto", anime.short.page],
       ["un Anime largo", anime.long.page],
-      ...Object.entries(servidores?.found ?? {}).map(([name, { html }]): [string, Page] => [
+      ...Object.entries(servidores.found).map(([name, { html }]): [string, Page] => [
         name,
         ok(html),
       ]),
