@@ -58,6 +58,8 @@ test("el que espera la verificación no detiene a los demás, ni falla, ni gasta
       ...enJkanime("karin"),
       ...{ title: "Karin", number: 1, startEpisodio: 1 },
       cause: { name: "verification", sitio: "jkanime" },
+      // jkanime es el único que lo tiene.
+      isMissing: true,
     },
   ]);
   // No está en cola, ni terminó.
@@ -130,7 +132,9 @@ test("conserva lo que tenía a medias, y los reintentos que ya gastó", async ()
   tested.passVerification = () => passed.promise;
   // La pide al volver a leer la página, tras cortarse.
   tested.page = async (episodio) =>
-    tested.pages.length === 2 ? { status: "verification" } : page(episodio);
+    tested.visited.filter((sitio) => sitio === "jkanime").length === 2
+      ? { status: "verification" }
+      : page(episodio);
   descargas.sessionChecked(downloading);
   await vi.waitFor(() => expect(descargas.getState().apartados).toHaveLength(1));
   expect(await files("Karin")).toEqual(["01.part"]);

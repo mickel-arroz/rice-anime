@@ -10,6 +10,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** Lo que estos tests no usan. */
+const unused = {
+  findFicha: async () => ({ status: "missing" }) as const,
+  onApart: () => {},
+};
+const origen = { sitio: "jkanime", videoServer: "VOE" } as const;
+
 /** Una Descarga que no termina, y de la que el test cuenta cómo va. */
 function startDescarga() {
   let onStage: (stage: DescargaStage) => void = () => {};
@@ -23,6 +30,7 @@ function startDescarga() {
     onProgress,
     onFinished: () => {},
     onWaiting: () => {},
+    ...unused,
   });
   gestor.setQueue([
     {
@@ -39,6 +47,7 @@ function startDescarga() {
     receive: (receivedBytes: number) =>
       onStage({
         name: "downloading",
+        origen,
         receivedBytes,
         totalBytes: 5000,
         bytesPerSecond: null,
@@ -82,8 +91,7 @@ test("si no se puede contar cómo terminó una, las demás siguen bajando", asyn
           status: "completed",
           path: "01.mp4",
           sizeBytes: 1,
-          videoServer: null,
-          alreadyOnDisk: true,
+          desde: null,
         };
       },
     onChange: () => {},
@@ -92,6 +100,7 @@ test("si no se puede contar cómo terminó una, las demás siguen bajando", asyn
       throw new Error("El sistema no deja notificar");
     },
     onWaiting: () => {},
+    ...unused,
   });
   const karin = {
     ...enJkanime("karin"),
@@ -119,13 +128,14 @@ test("una Descarga que se pausa sin internet lo dice, y sigue al comprobarlo de 
         await untilFixed({ status: "waiting", cause, saved: null, recheck }, signal);
         attempts.push(signal.aborted);
         const progress = { receivedBytes: 5, totalBytes: null, bytesPerSecond: null };
-        if (!signal.aborted) onStage({ name: "downloading", ...progress, resumed: null });
+        if (!signal.aborted) onStage({ name: "downloading", origen, ...progress, resumed: null });
         return new Promise(() => {});
       },
     onChange: () => {},
     onProgress: () => {},
     onFinished: () => {},
     onWaiting,
+    ...unused,
   });
   const karin = {
     ...enJkanime("karin"),

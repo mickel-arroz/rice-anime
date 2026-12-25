@@ -13,7 +13,7 @@ import type { ActualizacionesState } from "./actualizaciones.ts";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
 import type { AutostartChange } from "./autostart.ts";
 import type { BandejaState } from "./bandeja.ts";
-import type { DescargaEnCurso, DescargasState, EpisodioRef } from "./descargas.ts";
+import type { DescargaEnCurso, DescargasState, EpisodioRef, FichaPorElegir } from "./descargas.ts";
 import type { DispositivosState } from "./dispositivos.ts";
 import type { PasoState } from "./emparejador.ts";
 import type { RevisionState } from "./revision.ts";
@@ -146,6 +146,8 @@ export interface DesktopRequests {
   resumeDescargas(): Promise<void>;
   /** Si se pidió abrir Descargas, pulsando una notificación. Solo lo dice una vez. */
   takeDescargasRequest(): Promise<boolean>;
+  /** El Anime del que se pidió elegir la Ficha, pulsando una notificación, o `null`. Solo lo dice una vez. */
+  takeElegirRequest(): Promise<FichaPorElegir | null>;
   /** Vuelve a comprobar la conexión y a cargar los Seguimientos y los Últimos agregados. */
   retryLoading(): Promise<void>;
   /** Sigue un Anime que ya se leyó, desde ese Episodio de inicio. Devuelve si se pudo guardar. */
@@ -235,6 +237,8 @@ export interface DesktopEvents {
   onDescargaProgress: DescargaEnCurso;
   /** Hay un `takeDescargasRequest`. */
   onDescargasRequested: undefined;
+  /** Hay un `takeElegirRequest`. */
+  onElegirRequested: undefined;
   onRevisionChange: RevisionState | null;
   onPasoChange: PasoState;
   onCarpetaRaizChange: CarpetaRaiz | null;

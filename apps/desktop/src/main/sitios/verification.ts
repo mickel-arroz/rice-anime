@@ -35,6 +35,8 @@ interface WaitOptions {
 interface Pending extends PromiseWithResolvers<void> {
   /** La única página que la pide, o `null` si es todo el Sitio. */
   url: string | null;
+  /** Ya se le pidió al Usuario. Si no, solo la encontró quien no la necesitaba. */
+  isAsked: boolean;
 }
 
 /**
@@ -87,6 +89,13 @@ export function createVerification(
     resolve();
   };
 
+  /** Se la pide al Usuario: con la app delante, en una ventana. */
+  const ask = () => {
+    if (pending) pending.isAsked = true;
+    if (isAppFocused()) open();
+    else notifyVerification(open);
+  };
+
   return {
     isNeeded: () => pending !== null,
     /** La piden todas las páginas, y no solo una. */
@@ -104,14 +113,15 @@ export function createVerification(
         if (notifyAgain && !isAppFocused()) notifyVerification(open);
         return pending.promise;
       }
-      pending = { ...Promise.withResolvers<void>(), url };
+      pending = { ...Promise.withResolvers<void>(), url, isAsked: false };
       const { promise } = pending;
       onChange();
-      if (prompt) {
-        if (isAppFocused()) open();
-        else notifyVerification(open);
-      }
+      if (prompt) ask();
       return promise;
+    },
+    /** La pide si nadie lo había hecho. Recién pasada no: pedirla otra vez sería un bucle. */
+    askOnce: () => {
+      if (pending && !pending.isAsked && !isJustPassed) ask();
     },
     open,
     /** Una página se leyó bien. No dice nada de otra que la pida por su cuenta. */

@@ -1,5 +1,5 @@
 import { minuteMs, type SitioId, secondMs } from "@rice-anime/shared";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { noDisponible, type SitioReading } from "../../shared/sitios.ts";
 import { createSitios } from "./sitios.ts";
 
@@ -43,6 +43,10 @@ function setUp() {
       readAnime: async ({ slug }: { slug: string }) => {
         calls.push(`${id}: lee ${slug}`);
         return answer(id, slug, null);
+      },
+      readServidores: async ({ slug, number }: { slug: string; number: number }) => {
+        calls.push(`${id}: lee ${slug}/${number}`);
+        return answer(id, `${slug}/${number}`, []);
       },
     },
     browser: {
@@ -240,4 +244,51 @@ test("jkanime no se prueba solo: se usa siempre que haga falta, y su fallo se ol
   await advance(15 * minuteMs + 10 * secondMs);
   expect(isDown()).toBe(false);
   expect(calls).toHaveLength(3);
+});
+
+describe("los Servidores de un Episodio", () => {
+  const { signal } = new AbortController();
+  const read = (sitios: ReturnType<typeof setUp>["sitios"], sitio: SitioId = "animeav1") =>
+    sitios.readServidores({ sitio, slug: "karin", number: 1 }, signal);
+
+  test("si solo falla la página de un Episodio, AnimeAV1 sigue disponible", async () => {
+    const { calls, failing, sitios, why } = setUp();
+    failing.animeav1["karin/1"] = "unresponsive";
+    expect(await read(sitios)).toEqual({ status: "unresponsive" });
+    // Lo dice su inicio.
+    expect(calls).toEqual(["animeav1: lee karin/1", "animeav1: lee los Últimos agregados"]);
+    expect(sitios.isDown("animeav1")).toBe(false);
+    expect(why()).toBeNull();
+
+    failing.animeav1["karin/1"] = "changed";
+    await read(sitios);
+    expect(sitios.isDown("animeav1")).toBe(false);
+    expect(why()).toBeNull();
+  });
+
+  test("si falla todo AnimeAV1 no se vuelve a visitar durante 15 minutos", async () => {
+    const { failing, sitios, visits } = setUp();
+    Object.assign(failing.animeav1, { "karin/1": "unresponsive", inicio: "unresponsive" });
+    await read(sitios);
+    expect(sitios.isDown("animeav1")).toBe(true);
+    const before = visits();
+    await advance(14 * minuteMs);
+    expect(await read(sitios)).toEqual({ status: "unresponsive" });
+    expect(visits()).toBe(before);
+  });
+
+  test("sin internet no se da por caído", async () => {
+    const { failing, internet, sitios } = setUp();
+    Object.assign(failing.animeav1, { "karin/1": "unresponsive", inicio: "unresponsive" });
+    internet.isUp = false;
+    await read(sitios);
+    expect(sitios.isDown("animeav1")).toBe(false);
+  });
+
+  test("jkanime no se visita más de lo necesario", async () => {
+    const { calls, failing, sitios } = setUp();
+    failing.jkanime["karin/1"] = "unresponsive";
+    await read(sitios, "jkanime");
+    expect(calls).toEqual(["jkanime: lee karin/1"]);
+  });
 });

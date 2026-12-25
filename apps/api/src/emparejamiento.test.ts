@@ -250,6 +250,30 @@ test("un Episodio que solo tiene jkanime sigue en la cola, con la Ficha de jkani
   ]);
 });
 
+test("si bajó de una Ficha en la que todavía no se había visto, queda en ella", async () => {
+  const { pc, migrate } = await setUp(13);
+  await migrate();
+  await pc.publish("animeav1/karin", upTo(13));
+  expect(await pc.cola()).toEqual(["animeav1/karin 13"]);
+
+  await pc.finish("jkanime/karin", 13, "completed");
+
+  expect(await pc.cola()).toEqual([]);
+  expect((await pc.read<DescargaRegistrada[]>("/descargas/animeav1/karin")).at(-1)).toMatchObject({
+    ...{ sitio: "jkanime", slug: "karin", number: 13 },
+  });
+  expect((await pc.read<Ficha>("/fichas/jkanime/karin")).episodios.at(-1)).toMatchObject({
+    number: 13,
+  });
+
+  // Uno que no tiene ninguna no existe.
+  const response = await pc.send("POST", "/descargas", {
+    ...{ sitio: "jkanime", slug: "karin", number: 14, result: "completed", reason: null },
+    ...{ videoServer: null, attempts: 1, sizeBytes: 1, startedAt: new Date().toISOString() },
+  });
+  expect(response.status).toBe(404);
+});
+
 test("el historial es el de las dos Fichas, y cada Descarga dice de cuál salió", async () => {
   const { pc, migrate } = await setUp();
   await pc.finish("jkanime/karin", 1, "completed");

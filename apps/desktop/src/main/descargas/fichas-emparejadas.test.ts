@@ -95,7 +95,7 @@ test("lo que terminó con la Ficha de antes y la API no sabe tampoco se repite",
   api.cola = [emparejado(1, 2, 3)];
   await sync();
 
-  expect(pages).toEqual(["karin/1", "karin/2", "chibi-vampire/3"]);
+  expect(pages).toEqual(["karin/1", "karin/2", "chibi-vampire/3", "karin/3"]);
   // Todo cuenta como del mismo Anime, con su título de ahora.
   const { emparejados, terminadas } = descargas.getState();
   expect(emparejados).toEqual([fichas]);
@@ -168,7 +168,7 @@ test("si después baja bien de la otra Ficha, el fallo de antes ya no cuenta", a
   const api = fakeApi(enCola("karin", "Karin", 1));
   const { sync, tested, descargas } = setUp({
     api,
-    enlaces: { Uno: enlace(await serveVideo()) },
+    enlaces: { MP4Upload: enlace(await serveVideo()) },
     retryMs: [],
   });
   const { resolve } = tested;

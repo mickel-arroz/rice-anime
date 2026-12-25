@@ -1,10 +1,11 @@
-import { type FichaRef, sitioOf } from "@rice-anime/shared";
+import type { FichaRef } from "@rice-anime/shared";
 import type { ReactNode } from "react";
 import type { Exitosa } from "../../../shared/descargas.ts";
 import { apartadoInfo } from "../apartados.ts";
 import { momentInline } from "../dates.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
+import { origenText } from "../origen.ts";
 import { useNow } from "../useNow.ts";
 import { casillaNames } from "./Casilla.tsx";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
@@ -49,9 +50,9 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
   const { number, state } = episodio;
   // Lo que falló pudo ser en otra Ficha del Anime.
   const { sitio } = "sitio" in episodio ? episodio : ficha;
-  const names = { system: context.system, sitio: sitioOf(sitio).name };
+  const names = { system: context.system, ficha: { ...ficha, sitio } };
   const enCurso = state === "downloading" ? context.enCurso : null;
-  const apartado = state === "apart" ? apartadoInfo(episodio.cause) : null;
+  const apartado = state === "apart" ? apartadoInfo(episodio.apartado) : null;
   const warning =
     enCurso?.warning ?? (state === "failed" ? falloInfo(episodio.last, names).title : undefined);
   const text = () => {
@@ -99,6 +100,6 @@ function Downloaded({ exitosa }: { exitosa: Exitosa }) {
   const now = useNow();
   const text = exitosa.alreadyOnDisk
     ? "Ya estaba en el disco"
-    : `Bajó ${momentInline(new Date(exitosa.finishedAt), now)}`;
+    : `Bajó ${momentInline(new Date(exitosa.finishedAt), now)}, ${origenText(exitosa.origen)}`;
   return `${text}.${exitosa.path ? ` ${exitosa.path}` : ""}`;
 }

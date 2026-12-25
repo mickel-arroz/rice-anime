@@ -8,21 +8,39 @@ import {
   noFolderTitle,
   noSpaceTitle,
 } from "../../shared/avisos-descargas.ts";
-import type { EpisodioDescarga, FalloReason } from "../../shared/descargas.ts";
+import type { EpisodioApartado, EpisodioDescarga, Fallo } from "../../shared/descargas.ts";
 import { notify as show } from "../notify.ts";
 import type { NoticedCause } from "./gestor.ts";
 
-/** Las notificaciones del sistema de las Descargas. `system` es su nombre: "Windows". */
-export function createDescargasNotifier(system: string, onClick: () => void) {
+interface DescargasNotifierOptions {
+  /** El nombre del sistema: "Windows". */
+  system: string;
+  onClick(): void;
+  /** Se pulsó la de elegir la Ficha de un Anime. */
+  onChoose(episodio: EpisodioApartado): void;
+}
+
+/** Las notificaciones del sistema de las Descargas. */
+export function createDescargasNotifier({ system, onClick, onChoose }: DescargasNotifierOptions) {
   const notify = (title: string, body: string) => show(title, body, onClick);
 
   return {
     notifyDownloaded: (episodio: EpisodioDescarga) =>
       notify("Episodio descargado", episodioName(episodio)),
 
-    notifyFailed(episodio: EpisodioDescarga, reason: FalloReason) {
-      const title = falloTitle(reason, { system, sitio: sitioOf(episodio.sitio).name });
+    notifyFailed(episodio: EpisodioDescarga, fallo: Fallo) {
+      const title = falloTitle(fallo, { system, ficha: episodio });
       notify("Descarga fallida", `${episodioName(episodio)}. ${title}.`);
+    },
+
+    /** Hay que decir cuál es un Anime en un Sitio. */
+    notifyChoose(episodio: EpisodioApartado) {
+      const { title, number, cause } = episodio;
+      show(
+        `Elige cuál es ${title}`,
+        `En ${sitioOf(cause.sitio).name} hay varios parecidos, y su Episodio ${number} espera.`,
+        () => onChoose(episodio),
+      );
     },
 
     /** La cola quedó parada. */

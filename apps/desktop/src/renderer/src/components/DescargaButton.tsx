@@ -1,4 +1,5 @@
-import { type FichaRef, sitioOf } from "@rice-anime/shared";
+import type { FichaRef } from "@rice-anime/shared";
+import type { FichaPorElegir } from "../../../shared/descargas.ts";
 import { apartadoInfo } from "../apartados.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
@@ -16,6 +17,8 @@ export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask" | "
   system: string;
   /** Devuelve si quedó elegida otra Carpeta raíz. */
   chooseFolder: () => Promise<boolean>;
+  /** Abre la elección de la Ficha de ese Anime. */
+  onChooseFicha: (anime: FichaPorElegir) => void;
 }
 
 interface DescargaButtonProps {
@@ -78,11 +81,16 @@ export function DescargaButton({ ficha, episodio, context, onAct }: DescargaButt
     case "queued":
       return null;
     case "apart":
-      return <ApartadoButton action={apartadoInfo(episodio.cause).action} />;
+      return (
+        <ApartadoButton
+          action={apartadoInfo(episodio.apartado).action}
+          onChoose={context.onChooseFicha}
+        />
+      );
     case "downloading":
       return enCursoButton();
     case "failed": {
-      const { action } = falloInfo(episodio.last, { system, sitio: sitioOf(episodio.sitio).name });
+      const { action } = falloInfo(episodio.last, { system, ficha });
       if (action === "retry") return askButton("Reintentar", retry);
       if (action !== "change-folder") return null;
       return askButton("Cambiar carpeta", async () => {

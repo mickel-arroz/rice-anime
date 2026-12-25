@@ -1,5 +1,6 @@
 import type { FichaRef } from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
+import type { FichaPorElegir } from "../../../shared/descargas.ts";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
 import { sizeText } from "../../../shared/sizes.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
@@ -37,6 +38,8 @@ interface DescargasViewProps extends Descargas {
   /** Sigue ese Anime, o todavía no se sabe. */
   isFollowed: (ficha: FichaRef) => boolean;
   onOpenAnime: (anime: FichaRef & Pick<AnimeEncontrado, "title">) => void;
+  /** Abre la elección de la Ficha de ese Anime. */
+  onChooseFicha: (anime: FichaPorElegir) => void;
   onOpenAjustes: () => void;
   onClose: () => void;
 }
@@ -144,6 +147,7 @@ function Content(props: ContentProps) {
           hasMore={current !== null || isPending}
           viewTitle={props.viewTitle}
           onOpenAnime={onOpenAnime}
+          onChoose={props.onChooseFicha}
         />
       )}
       {fallidas.length > 0 && (

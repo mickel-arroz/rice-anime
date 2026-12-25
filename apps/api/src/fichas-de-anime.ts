@@ -24,6 +24,7 @@ import { fichaParams, isOfFicha, isOfSome, readFichaRef } from "./catalogo.ts";
 import { type Correccion, correccionStatements, type Siguen } from "./correccion.ts";
 import type { Db } from "./db/db.ts";
 import { emparejamiento, emparejamientoManual, episodio, ficha, seguimiento } from "./db/schema.ts";
+import { isSearchOutdated } from "./emparejamiento.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
 /** Qué Fichas forman un Anime para el Usuario de la sesión, y lo que corrige a mano. Solo le afecta a él. */
@@ -99,8 +100,13 @@ async function findFichasDeAnime(
       .from(emparejamientoManual)
       .where(and(eq(emparejamientoManual.userId, userId), isOfSome(emparejamientoManual, fichas))),
     db
-      .select({ sitio: emparejamiento.otroSitio, result: emparejamiento.result })
+      .select({
+        sitio: emparejamiento.otroSitio,
+        result: emparejamiento.result,
+        isOutdated: isSearchOutdated,
+      })
       .from(emparejamiento)
+      .innerJoin(ficha, isOfFicha(ficha, emparejamiento))
       .where(isOfFicha(emparejamiento, ref)),
     db
       .select({ anteriores: anterioresJson(userId, ref) })
@@ -112,8 +118,12 @@ async function findFichasDeAnime(
     const vista = vistas.find(({ sitio }) => sitio === id);
     const decided = manuales.filter(({ otroSitio }) => otroSitio === id);
     if (!vista) {
-      const result = buscadas.find(({ sitio }) => sitio === id)?.result;
-      return { sitio: id, estado: decided.length > 0 ? "none" : withoutFicha(result), ficha: null };
+      if (decided.length > 0) return { sitio: id, estado: "none", ficha: null };
+      const buscada = buscadas.find(({ sitio }) => sitio === id);
+      return {
+        ...{ sitio: id, estado: withoutFicha(buscada?.result), ficha: null },
+        ...(buscada?.isOutdated && { isOutdated: true }),
+      };
     }
     const isChosen = decided.some(({ chosen }) => chosen);
     const isPaired = fichas.length > 1 && decided.length === 0;

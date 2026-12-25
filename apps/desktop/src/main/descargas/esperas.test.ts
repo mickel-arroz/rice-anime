@@ -108,10 +108,8 @@ describe("la mejor calidad, aunque falle", () => {
   test("un fallo pasajero al seguir una a medias no tira lo que ya bajó", async () => {
     const servidor = await serveResumable();
     servidor.cutAfter = 2 * MB;
-    const enlaces = { Mp4upload: enlace(servidor.url), VOE: enlace(await serveVideo()) };
-    const heights = { Mp4upload: 1080, VOE: 480 };
     const api = karin();
-    const { sync, descargas } = setUp({ api, enlaces, heights });
+    const { sync, descargas } = setUp({ api, enlaces: { Mp4upload: enlace(servidor.url) } });
     servidor.failsRange = Number.POSITIVE_INFINITY;
     await sync();
 
@@ -131,32 +129,22 @@ describe("la mejor calidad, aunque falle", () => {
     expect(servidor.ranges.slice(4)).toEqual(Array(2).fill(`bytes=${MB}-`));
   });
 
-  test("uno que siempre se corta no se queda con el Episodio: en la siguiente ronda se compara otra vez", async () => {
+  test("uno que siempre se corta no se queda con el Episodio: en el último intento se baja otro", async () => {
     const servidor = await serveResumable();
     servidor.cutAfter = 2 * MB;
     servidor.failsRange = Number.POSITIVE_INFINITY;
     const other = await serveResumable();
     const enlaces = { Mp4upload: enlace(servidor.url), VOE: enlace(other.url) };
     const api = karin();
-    const first = setUp({ api, enlaces, heights: { Mp4upload: 720, VOE: 480 } });
-    await first.sync();
-    expect(api.reports).toMatchObject([{ result: "failed" }]);
-    expect(await files("Karin")).toEqual(["01.part"]);
-    expect(other.ranges).toEqual([]);
-    first.descargas.dispose();
-
-    // También si la siguiente ronda es tras reabrir la app.
-    api.cola = [enCola("karin", "Karin", 1)];
-    const { sync, tried } = setUp({ api, enlaces, heights: { Mp4upload: 720, VOE: 480 } });
+    const { sync } = setUp({ api, enlaces, heights: { Mp4upload: 720, VOE: 480 } });
     await sync();
-    expect(tried.slice(0, 2)).toEqual(["Mp4upload", "VOE"]);
     // Primero insiste con el mejor, desde donde quedó.
-    expect(servidor.ranges.slice(4)).toEqual(Array(4).fill(`bytes=${MB}-`));
+    expect(servidor.ranges).toEqual([undefined, ...Array(3).fill(`bytes=${MB}-`)]);
     expect(other.ranges).toEqual([undefined]);
     expect(await finalFile()).toEqual(other.bytes);
     expect(await files("Karin")).toEqual(["01.mp4"]);
     await vi.waitFor(() =>
-      expect(api.reports.at(-1)).toMatchObject({ result: "completed", videoServer: "VOE" }),
+      expect(api.reports).toMatchObject([{ result: "completed", videoServer: "VOE", attempts: 4 }]),
     );
   });
 
@@ -203,10 +191,15 @@ describe("la verificación de los reproductores de jkanime", () => {
     return setup;
   }
 
+  test("si otro ya da el video, no se espera por ellos", async () => {
+    const { sync, tested } = await openPlayers(100, { VOE: enlace(await serveVideo()) });
+    await sync();
+    expect(tested.verified).toEqual([]);
+    expect(await finalFile()).toEqual(video());
+  });
+
   test("se aparta, y al pasarla sigue con ellos sin gastar ningún intento", async () => {
-    const { sync, tested, states, descargas, api } = await openPlayers(1, {
-      VOE: enlace(await serveVideo()),
-    });
+    const { sync, tested, states, descargas, api } = await openPlayers(1, { VOE: null });
     await sync();
 
     expect(tested.verified).toEqual([playerUrl]);
@@ -220,20 +213,20 @@ describe("la verificación de los reproductores de jkanime", () => {
   });
 
   test("si la vuelven a pedir sigue sin ellos, y no la pide otra vez", async () => {
-    const { sync, tested } = await openPlayers(100, { VOE: enlace(await serveVideo()) });
+    const { sync, tested } = await openPlayers(100, { Mega: enlace(await serveVideo()) });
     await sync();
     expect(tested.verified).toEqual([playerUrl]);
     expect(await finalFile()).toEqual(video());
   });
 
   test("si después solo la vuelve a pedir uno, los demás reproductores siguen contando", async () => {
-    const enlaces = { Desu: enlace(await serveVideo(6000)), VOE: enlace(await serveVideo()) };
-    const servidores = [{ name: "Desu", tab: "1" }, { name: "Magi", tab: "2" }, { name: "VOE" }];
-    const heights = { Desu: 1080, VOE: 480 };
-    const { sync, tested } = setUp({ api: karin(), enlaces, servidores, heights });
+    const enlaces = { Desu: enlace(await serveVideo(6000)), Mega: enlace(await serveVideo()) };
+    const servidores = [{ name: "Desu", tab: "1" }, { name: "Magi", tab: "2" }, { name: "Mega" }];
+    const { sync, tested } = setUp({ api: karin(), enlaces, servidores, heights: { Desu: 480 } });
     const { resolve } = tested;
     tested.resolve = async (servidor) => {
-      if (servidor.name === "Magi") throw new VerificationNeededError(playerUrl);
+      if (servidor.name === "Magi" || tested.verified.length === 0)
+        throw new VerificationNeededError(playerUrl);
       return resolve(servidor);
     };
     await sync();

@@ -1,4 +1,4 @@
-import { type FichaRef, sitioOf } from "@rice-anime/shared";
+import type { FichaRef } from "@rice-anime/shared";
 import { keyOf } from "../../../shared/descargas.ts";
 import type { TerminadaFallida } from "../en-esta-pc.ts";
 import { falloInfo, nextTryText } from "../fallos.ts";
@@ -26,10 +26,7 @@ export function FallidasList({ fallidas, isFollowed, context }: FallidasListProp
       <ul>
         {fallidas.map((fallida) => {
           const { title, number, startEpisodio, last } = fallida;
-          const info = falloInfo(last, {
-            system: context.system,
-            sitio: sitioOf(fallida.sitio).name,
-          });
+          const info = falloInfo(last, { system: context.system, ficha: fallida });
           return (
             <li key={keyOf(fallida)}>
               <Casilla

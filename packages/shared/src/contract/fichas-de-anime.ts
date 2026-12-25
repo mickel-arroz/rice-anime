@@ -35,6 +35,11 @@ export type FichaEstado = z.infer<typeof fichaEstado>;
 export const fichaDeAnime = z.object({
   sitio: sitioId,
   estado: fichaEstado,
+  /**
+   * Se buscó y no se encontró, pero desde entonces salió otro Episodio: puede que ya esté, y toca buscarla
+   * otra vez.
+   */
+  isOutdated: z.boolean().optional(),
   /** `null` si el Anime no tiene ninguna en ese Sitio. */
   ficha: z
     .object({

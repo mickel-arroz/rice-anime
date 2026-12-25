@@ -1,10 +1,20 @@
-import { maxDefective, minSizeRatio, type SitioId, sitioReasons } from "@rice-anime/shared";
+import {
+  type FichaRef,
+  maxDefective,
+  minSizeRatio,
+  type SitioId,
+  sitioPrincipal,
+  sitioReasons,
+  sitios as todosLosSitios,
+} from "@rice-anime/shared";
 import type {
   DescargaStage,
   EpisodioDescarga,
   EpisodioRef,
   FalloReason,
+  Origen,
   SavedVideo,
+  SitioMirado,
 } from "../../shared/descargas.ts";
 import type { SitioReading } from "../../shared/sitios.ts";
 import { DiskError, type DiskFile, type PartialFile, type Root } from "../file-guard.ts";
@@ -12,9 +22,11 @@ import { type Servidor, type ServidoresLeidos, servidorKey } from "../sitios/ada
 import type { Measure } from "./calidad.ts";
 import type { Carpetas } from "./carpetas.ts";
 import {
+  type Apertura,
   type EnlaceDirecto,
   type FoundEnlace,
   type ResolveEnlaces,
+  type ServidorDeSitio,
   searchEnlaces,
   VerificationNeededError,
 } from "./enlaces.ts";
@@ -41,8 +53,29 @@ export interface SitioDeDescargas {
    * `null`. Solo falla si se detiene `signal`.
    */
   passVerification(url: string | null, signal: AbortSignal): Promise<void>;
+  /** Se sabe que falla todo él, y no una sola página: no vale la pena insistir. */
+  isDown(): boolean;
   resolve: ResolveEnlaces;
 }
+
+/** Qué Ficha tiene el Anime de un Episodio en un Sitio. */
+export type FichaEnSitio =
+  | { status: "found"; ficha: FichaRef }
+  /** Ese Anime no está ahí. */
+  | { status: "missing" }
+  /** Hay varias parecidas: la elige el Usuario. */
+  | { status: "unclear" }
+  /** Para buscarla hace falta pasar la Verificación anti-bots. */
+  | { status: "verification" }
+  /** No se entendió la página en la que se busca. */
+  | { status: "changed" };
+
+/** La busca si hace falta. Falla con `TransientEnlaceError` si puede ser solo por ahora. */
+export type FindFicha = (
+  episodio: EpisodioRef,
+  sitio: SitioId,
+  signal: AbortSignal,
+) => Promise<FichaEnSitio>;
 
 export interface IntentoDependencies {
   carpetas: Carpetas;
@@ -58,15 +91,16 @@ export interface IntentoDependencies {
 /** Lo que una Descarga recuerda de un intento a otro. */
 export interface Memoria {
   /** El mejor Servidor, que falló quizá solo por ahora: se vuelve a él antes que a ninguno. */
-  best: Servidor | null;
-  /** Ya se pasó la verificación que pedían los reproductores del Sitio. */
+  best: ServidorDeSitio | null;
+  /** Ya se pasó la verificación que pedían los reproductores de un Sitio. */
   hasVerified: boolean;
   /** Los que dieron un video con un trozo de menos, una vez por cada una. A la segunda se descartan. */
-  defective: Servidor[];
+  defective: ServidorDeSitio[];
 }
 export const newMemoria = (): Memoria => ({ best: null, hasVerified: false, defective: [] });
 
 export interface IntentoOptions {
+  findFicha: FindFicha;
   signal: AbortSignal;
   onStage(stage: DescargaStage): void;
   /** No habrá otro: si el mejor Servidor falla, toca probar los demás. */
@@ -85,11 +119,17 @@ export class DescargaError extends Error {
   }
 }
 
+/** La página de un Episodio no respondió. Puede ser solo ella, y solo por ahora. */
+export class SitioUnresponsiveError extends TransientEnlaceError {
+  override name = "SitioUnresponsiveError";
+}
+
 /** Lo que se va sabiendo de un intento, para explicar cómo terminó. */
 export interface Progreso {
   /** La ruta de la carpeta del Anime. */
   folder: string | null;
-  servidores: number | null;
+  /** Qué se encontró en cada Sitio que se miró. */
+  sitios: Map<SitioId, Omit<SitioMirado, "sitio">>;
   videoServer: string | null;
   /** Lo que falta por bajar, si se sabe. */
   neededBytes: number | null;
@@ -98,28 +138,26 @@ export interface Progreso {
 export interface VideoGuardado {
   path: string;
   sizeBytes: number;
-  /** De dónde bajó. `null` si ya estaba en el disco. */
-  videoServer: string | null;
-  alreadyOnDisk: boolean;
+  /** De dónde bajó: la Ficha y su Servidor de video. `null` si ya estaba en el disco. */
+  desde: (FichaRef & { videoServer: string }) | null;
 }
 
 export type Intento = ReturnType<typeof createIntento>;
 
 /**
- * Un intento de bajar un Episodio. `run` se llama una vez, y falla si no lo consigue: con
- * `VerificationNeededError`, si antes el Usuario tiene que pasar la verificación.
+ * Un intento de bajar un Episodio, del Sitio que sea. `run` se llama una vez, y falla si no lo consigue: con
+ * `ApartadoError`, si antes el Usuario tiene que hacer algo.
  */
 export function createIntento(
   dependencies: IntentoDependencies,
   episodio: EpisodioPorBajar,
   memoria: Memoria,
-  { signal, onStage, isLast, waitForInternet }: IntentoOptions,
+  { findFicha, signal, onStage, isLast, waitForInternet }: IntentoOptions,
 ) {
-  const { carpetas, parciales, measure, transports } = dependencies;
-  const { readServidores, resolve } = dependencies.sitios[episodio.sitio];
+  const { carpetas, parciales, sitios, measure, transports } = dependencies;
   const progreso: Progreso = {
     folder: null,
-    servidores: null,
+    sitios: new Map(),
     videoServer: null,
     neededBytes: null,
   };
@@ -141,17 +179,63 @@ export function createIntento(
     return tramos && { ...parcial, read: file.read, open: file.open, tramos };
   }
 
-  async function readPage() {
-    const reading = await readServidores(episodio, signal);
+  /** Las Fichas en las que se está buscando el Episodio. */
+  const fichas = new Map<SitioId, FichaRef>();
+
+  /** Mira qué hay del Episodio en un Sitio. */
+  async function open(sitio: SitioId): Promise<Apertura> {
+    const close = (found: SitioMirado["found"]): Apertura => {
+      progreso.sitios.set(sitio, { found, servidores: 0 });
+      return { status: "closed" };
+    };
+    const block = (name: "verification" | "choose"): Apertura => ({
+      status: "blocked",
+      espera: { cause: { name, sitio }, url: null },
+    });
+
+    const encontrada = await findFicha(episodio, sitio, signal);
     signal.throwIfAborted();
-    if (reading.status === "read") {
-      if (reading.value === "dubbed-only") throw new DescargaError("dubbed-only");
-      return reading.value;
+    if (encontrada.status === "unclear") return block("choose");
+    if (encontrada.status === "verification") return block("verification");
+    if (encontrada.status !== "found") return close(encontrada.status);
+    const { ficha } = encontrada;
+    fichas.set(sitio, ficha);
+    const { number } = episodio;
+    const reading = await sitios[sitio].readServidores({ ...ficha, number }, signal);
+    signal.throwIfAborted();
+    switch (reading.status) {
+      case "read": {
+        const { value } = reading;
+        if (value === "dubbed-only") return close(value);
+        if (value.length === 0) return close("missing");
+        progreso.sitios.set(sitio, { found: "servidores", servidores: value.length });
+        const servidores = value.map((servidor) => ({ ...servidor, sitio }));
+        return { status: "open", servidores: servidores.filter((one) => !isDiscarded(one)) };
+      }
+      case "verification":
+        return block("verification");
+      case "changed":
+        return close("changed");
+      default: {
+        const closed = close("unresponsive");
+        if (sitios[sitio].isDown()) return closed;
+        throw new SitioUnresponsiveError("La página del Episodio no responde");
+      }
     }
-    if (reading.status === "verification") throw new VerificationNeededError(null);
-    throw new DescargaError(
-      reading.status === "changed" ? sitioReasons.changed : sitioReasons.unresponsive,
-    );
+  }
+
+  const isDiscarded = (servidor: ServidorDeSitio) =>
+    memoria.defective.filter((one) => isSameServidor(one, servidor)).length >= maxDefective;
+
+  /** Por qué no hay ningún enlace, según lo que se vio en cada Sitio. */
+  function reasonOfNothing(): FalloReason {
+    const seen = [...progreso.sitios.values()].map(({ found }) => found);
+    // Lo que puede cambiar solo va antes que lo que no.
+    if (seen.includes("verification")) return sitioReasons.verification;
+    if (seen.includes("unresponsive")) return sitioReasons.unresponsive;
+    if (seen.includes("changed")) return sitioReasons.changed;
+    if (seen.includes("servidores")) return "no-link";
+    return seen.includes("dubbed-only") ? "dubbed-only" : "no-link";
   }
 
   function assertSpace(root: Root, neededBytes: number | null, freeBytes = root.freeBytes) {
@@ -164,7 +248,7 @@ export function createIntento(
   /** Abre el archivo parcial, vacío. Lo que hubiera a medias deja su sitio. */
   async function openEmpty(
     root: Root,
-    servidor: Servidor,
+    servidor: ServidorDeSitio,
     totalBytes: number | null,
     identity: VideoIdentity | undefined,
   ): Promise<PartialFile> {
@@ -178,9 +262,9 @@ export function createIntento(
     parciales.forget(episodio);
     const file = await root.openPartial(folder, partialName);
     if (identity) {
-      const { name, playerUrl } = servidor;
+      const { sitio, name, playerUrl } = servidor;
       parciales.set(episodio, {
-        servidor: name,
+        ...{ sitio, servidor: name },
         playerUrl,
         ...identity,
         isExhausted: false,
@@ -200,6 +284,7 @@ export function createIntento(
       }
     };
     let resumed: Extract<DescargaStage, { name: "downloading" }>["resumed"] = null;
+    const origen: Origen = { sitio: servidor.sitio, videoServer: servidor.name };
 
     const { file, sizeBytes, extension } = await transport(enlace, {
       signal,
@@ -223,7 +308,8 @@ export function createIntento(
       },
       onProgress: (receivedBytes, totalBytes) => {
         progreso.neededBytes = totalBytes && totalBytes - receivedBytes;
-        onStage({ name: "downloading", receivedBytes, totalBytes, bytesPerSecond: null, resumed });
+        const received = { receivedBytes, totalBytes, bytesPerSecond: null };
+        onStage({ name: "downloading", origen, ...received, resumed });
       },
       onSaved: (tramos) => parciales.setTramos(episodio, tramos),
     });
@@ -245,56 +331,65 @@ export function createIntento(
 
   /** Busca el mejor enlace que quede y lo baja. */
   async function download(root: Root, left: (Parcial & LeftVideo) | null): Promise<VideoGuardado> {
-    const servidores = await readPage();
-    progreso.servidores = servidores.length;
     const { best } = memoria;
-    const leftFrom =
-      left && !left.isExhausted && servidores.find((servidor) => isServidorOf(servidor, left));
-    const isSame = (a: Servidor, b: Servidor) =>
-      servidorKey(a.name) === servidorKey(b.name) && a.playerUrl === b.playerUrl;
-    const isDiscarded = (servidor: Servidor) =>
-      memoria.defective.filter((one) => isSame(one, servidor)).length >= maxDefective;
-    const resumeWith = leftFrom ?? servidores.find((servidor) => best && isSame(servidor, best));
-    let isAskedAgain = false;
+    const isLeft = (servidor: Servidor) => left !== null && isServidorOf(servidor, left);
+    const resume =
+      left && !left.isExhausted
+        ? { sitio: left.sitio ?? episodio.sitio, isIt: isLeft }
+        : best && { sitio: best.sitio, isIt: (one: Servidor) => isSameServidor(one, best) };
     /** Ya se pasó: si un reproductor la vuelve a pedir, se sigue sin él, para no pedirla sin fin. */
-    const skipIfAsks = async (enlace: Promise<EnlaceDirecto | null>) => {
+    const skipIfAsks = (sitio: SitioId) => async (enlace: Promise<EnlaceDirecto | null>) => {
       try {
         return await enlace;
       } catch (error) {
         if (!(error instanceof VerificationNeededError) || !memoria.hasVerified) throw error;
-        isAskedAgain = true;
+        const seen = progreso.sitios.get(sitio);
+        progreso.sitios.set(sitio, { servidores: 0, ...seen, found: "verification" });
         return null;
       }
     };
-    const search = searchEnlaces(
-      servidores.filter((servidor) => !isDiscarded(servidor)),
-      {
-        sitio: episodio.sitio,
-        resolve: (group, stopped) => resolve(episodio, group, stopped).map(skipIfAsks),
-        measure,
-        canUse: ({ kind }) => transports[kind] !== undefined,
-        signal,
-        onTry: (position, total) => onStage({ name: "resolving", servidor: { position, total } }),
-        resume: resumeWith ? { servidor: resumeWith, hasLeft: Boolean(leftFrom) } : null,
-        isLast,
-        hasInternet: dependencies.hasInternet,
+    const search = searchEnlaces({
+      open,
+      resolve(group, stopped) {
+        const [first] = group;
+        const ficha = first && fichas.get(first.sitio);
+        if (!ficha) return [];
+        const { number } = episodio;
+        const enlaces = sitios[ficha.sitio].resolve({ ...ficha, number }, group, stopped);
+        return enlaces.map(skipIfAsks(ficha.sitio));
       },
-    );
+      measure,
+      canUse: ({ kind }) => transports[kind] !== undefined,
+      signal,
+      onTry(group, hasLower) {
+        const [first] = group;
+        if (!first) return;
+        const { sitio } = first;
+        const isRespaldo = sitio !== sitioPrincipal.id && fichas.has(sitioPrincipal.id);
+        const principal = isRespaldo ? (hasLower ? "lower" : "nothing") : null;
+        const servidores = [...new Set(group.map(({ name }) => name))];
+        onStage({ name: "resolving", probando: { sitio, servidores, principal } });
+      },
+      resume,
+      isLast,
+      hasInternet: dependencies.hasInternet,
+    });
     for (let found = await search.best(); found; found = await search.best()) {
       signal.throwIfAborted();
       const { servidor } = found;
-      const own = left && isServidorOf(servidor, left) ? left : null;
+      const isOwn = isLeft(servidor) && servidor.sitio === (left?.sitio ?? episodio.sitio);
+      const own = isOwn ? left : null;
       progreso.videoServer = servidor.name;
       try {
         const saved = await save(root, found, own);
-        return { ...saved, videoServer: servidor.name, alreadyOnDisk: false };
+        const ficha = fichas.get(servidor.sitio) ?? episodio;
+        const desde = { sitio: ficha.sitio, slug: ficha.slug, videoServer: servidor.name };
+        return { ...saved, desde };
       } catch (error) {
         if (error instanceof DefectiveVideoError) memoria.defective.push(servidor);
         if (error instanceof TransientEnlaceError && !isDiscarded(servidor)) {
           memoria.best = servidor;
-          const kept = await findLeft(root);
-          const hasLeft = kept !== null && !kept.isExhausted && isServidorOf(servidor, kept);
-          await search.failed(error, hasLeft);
+          await search.failed(error);
         } else if (error instanceof TransientEnlaceError || error instanceof UnusableEnlaceError) {
           memoria.best = null;
         } else throw error;
@@ -303,11 +398,18 @@ export function createIntento(
       }
     }
     signal.throwIfAborted();
-    throw new DescargaError(isAskedAgain ? sitioReasons.verification : "no-link");
+    throw new DescargaError(reasonOfNothing());
   }
 
   return {
     progreso,
+
+    /** Los Sitios que se miraron, en el orden en que se usan. */
+    getMirados: (): SitioMirado[] =>
+      todosLosSitios.flatMap(({ id }) => {
+        const mirado = progreso.sitios.get(id);
+        return mirado ? [{ sitio: id, ...mirado }] : [];
+      }),
 
     /** Lo que hay a medias en el disco, y se podrá seguir. */
     async findSaved(root: Root): Promise<SavedVideo | null> {
@@ -323,12 +425,15 @@ export function createIntento(
       if (folder && episodio.isAgain) await assertReplaceable(root, folder, onDisk);
       else if (existing) {
         const { path, sizeBytes } = existing;
-        return { path, sizeBytes, videoServer: null, alreadyOnDisk: true };
+        return { path, sizeBytes, desde: null };
       }
       return download(root, await findLeft(root));
     },
   };
 }
+
+const isSameServidor = (a: Servidor, b: Servidor) =>
+  servidorKey(a.name) === servidorKey(b.name) && a.playerUrl === b.playerUrl;
 
 /**
  * Lo que ya se bajó de un video a medias, si su archivo pesa lo que debe. Con el tamaño reservado y sin sus

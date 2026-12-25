@@ -119,12 +119,16 @@ export function createSitioBrowser({
 
     /**
      * Espera a que el Usuario pase la verificación que pide una página abierta en otra ventana, como la
-     * de un reproductor, y se la pide. Con `null`, la que ya le pidió una lectura, si aún hace falta.
+     * de un reproductor. Con `null`, la que encontró una lectura, si aún hace falta. Se la pide una vez, por
+     * muchos que la esperen.
      */
     async waitVerification(url: string | null, signal: AbortSignal): Promise<void> {
       if (url === null && !verification.isNeeded()) return;
       const solved = verification.wait({ prompt: url !== null, notifyAgain: false, url });
-      if (url === null) return untilAborted(solved, signal);
+      if (url === null) {
+        verification.askOnce();
+        return untilAborted(solved, signal);
+      }
       waitingPlayers++;
       try {
         await untilAborted(solved, signal);

@@ -1,7 +1,8 @@
 import { type FichaRef, isSameFicha, type Seguimiento } from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
-import { createDescargas, type DescargasOptions } from "./descargas/descargas.ts";
+import { createDescargas, type Descargas, type DescargasOptions } from "./descargas/descargas.ts";
+import { createFindFicha } from "./descargas/ficha-en-sitio.ts";
 import { createDispositivos, type DispositivosOptions } from "./dispositivos.ts";
 import { createEmparejador, type EmparejadorOptions } from "./emparejador.ts";
 import { createEnDispositivos } from "./en-dispositivos.ts";
@@ -68,7 +69,7 @@ export function createPerUsuario<Services extends Disposable>(
 interface UsuarioServicesOptions extends Pick<Session, "request"> {
   seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved" | "onSaved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
-  descargas: Omit<DescargasOptions, "request" | "ensureSaved">;
+  descargas: Omit<DescargasOptions, "request" | "ensureSaved" | "findFicha">;
   dispositivos: Omit<DispositivosOptions, "request">;
   revision: Omit<
     RevisionOptions,
@@ -82,7 +83,17 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
 export function createUsuarioServices(options: UsuarioServicesOptions) {
   const { request } = options;
   const { ensureSaved } = options.catalogo;
-  const descargas = createDescargas({ ...options.descargas, request, ensureSaved });
+  const findFicha = createFindFicha({
+    request,
+    reader: options.emparejador.reader,
+    fichasOf: (ficha) => descargas.fichasOf(ficha),
+    getFichas: (ficha) => fichasDeAnime.get(ficha),
+    onSearched: () => void seguimientos.reload(),
+  });
+  const descargas: Descargas = createDescargas({
+    ...options.descargas,
+    ...{ request, ensureSaved, findFicha },
+  });
   const seguimientos = createSeguimientos({
     ...options.seguimientos,
     request,
@@ -97,8 +108,9 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     request,
     ensureSaved,
     onRead: (anime) => descargas.learn([anime]),
-    async onSaved() {
+    async onSaved(ficha) {
       await Promise.all([seguimientos.reload(), descargas.reload()]);
+      descargas.fichaChosen(ficha);
     },
     onFailure: options.seguimientos.onFailure,
   });
@@ -120,8 +132,9 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     request,
     onUltimosSaved: reloadFromRevision,
     onCompleted() {
-      // Las fallidas vuelven a tocar.
+      // Las fallidas vuelven a tocar, y las que esperan al Usuario quizá ya no lo necesitan.
       descargas.reload();
+      descargas.retryApartados();
       // Puede haber Animes sin buscar, o con otro Episodio.
       emparejador.check();
     },

@@ -6,9 +6,9 @@ import {
   type SitioId,
 } from "@rice-anime/shared";
 import {
-  type ApartadoCause,
   type Cancelada,
   type DescargasState,
+  type EpisodioApartado,
   type Exitosa,
   type Fallida,
   principalIn,
@@ -24,7 +24,7 @@ export type EnEstaPc = { number: number } & (
   /** `sitio` es el de la Ficha en que pasó, que puede no ser la que se está viendo. */
   | { state: "failed"; sitio: SitioId; last: Fallida }
   /** Espera algo del Usuario. */
-  | { state: "apart"; cause: ApartadoCause }
+  | { state: "apart"; apartado: EpisodioApartado }
 );
 export type EnEstaPcState = EnEstaPc["state"];
 
@@ -71,7 +71,7 @@ export function enEstaPc(ficha: FichaRef, fuentes: Fuentes) {
     for (const { number } of anime.episodios) add({ number, state: "queued" });
   }
   for (const one of apartados) {
-    if (isOfAnime(one)) add({ number: one.number, state: "apart", cause: one.cause });
+    if (isOfAnime(one)) add({ number: one.number, state: "apart", apartado: one });
   }
   for (const one of terminadas) if (isOfAnime(one)) add(terminadaEnEstaPc(one));
   return found;

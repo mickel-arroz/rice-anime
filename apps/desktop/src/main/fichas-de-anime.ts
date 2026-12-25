@@ -20,11 +20,14 @@ interface FichasDeAnimeOptions extends Pick<Session, "request"> {
   ensureSaved(ficha: FichaRef): Promise<void>;
   /** La API dijo qué Fichas forman un Anime. */
   onRead(anime: AnimeConocido): void;
-  /** El Usuario corrigió una. Termina cuando lo demás ya está al día. */
-  onSaved(): Promise<void>;
+  /** El Usuario corrigió el Anime de esa Ficha, que sigue siendo suya. Termina cuando lo demás está al día. */
+  onSaved(ficha: FichaRef): Promise<void>;
   /** No se pudo guardar una corrección. */
   onFailure(): void;
 }
+
+const refsOf = ({ sitios }: FichasDeAnime): FichaRef[] =>
+  sitios.flatMap(({ sitio, ficha }) => (ficha ? [{ sitio, slug: ficha.slug }] : []));
 
 /** Las Fichas de cada Anime, como las ve un Usuario, y lo que corrige a mano. */
 export function createFichasDeAnime(options: FichasDeAnimeOptions) {
@@ -33,9 +36,7 @@ export function createFichasDeAnime(options: FichasDeAnimeOptions) {
   async function read(response: Response) {
     const found = await readJson(response, fichasDeAnimeSchema);
     const { sitios, anteriores } = found;
-    const fichas = sitios.flatMap(({ sitio, ficha }) =>
-      ficha ? [{ sitio, slug: ficha.slug }] : [],
-    );
+    const fichas = refsOf(found);
     const title = sitios.find(({ ficha }) => ficha)?.ficha?.title;
     if (title !== undefined) onRead({ fichas, title, anteriores });
     return found;
@@ -72,7 +73,8 @@ export function createFichasDeAnime(options: FichasDeAnimeOptions) {
         if (body.slug !== null) await ensureSaved({ sitio: otro, slug: body.slug });
         const response = await request(fichaDeAnimePath(ficha, otro), json("PUT", body));
         const saved = await read(response);
-        await onSaved();
+        const [siguiente] = refsOf(saved);
+        await onSaved(siguiente ?? ficha);
         return saved;
       } catch (error) {
         console.error(`No se pudo cambiar la Ficha de ${fichaKey(ficha)} en ${otro}:`, error);

@@ -215,6 +215,7 @@ test("con una Descarga en curso explica qué le pasa, y solo reinicia si se conf
       startEpisodio: 9,
       stage: {
         name: "downloading",
+        origen: { sitio: "jkanime", videoServer: "VOE" },
         receivedBytes: 46,
         totalBytes: 100,
         bytesPerSecond: null,

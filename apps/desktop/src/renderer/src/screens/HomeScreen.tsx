@@ -3,13 +3,13 @@ import {
   type FichaRef,
   fichaKey,
   isSameFicha,
-  sitioOf,
-  sitioPrincipal,
+  type SitioId,
   type Usuario,
 } from "@rice-anime/shared";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
+import type { FichaPorElegir } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeEncontrado, SitiosState } from "../../../shared/sitios.ts";
@@ -65,6 +65,8 @@ type AnimeAbierto = FichaRef &
   Pick<AnimeEncontrado, "title"> & {
     /** Se abrió por otra Ficha, que ya no es la principal: el panel sigue siendo el mismo. */
     panel?: string;
+    /** Se abre eligiendo su Ficha en ese Sitio. */
+    elegirEn?: SitioId;
     /** Se buscó en AnimeAV1 y no está. */
     isSoloEnRespaldo?: boolean;
   };
@@ -91,15 +93,15 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     const { sitio, slug, title } = seguimientos.find(anime) ?? anime;
     setOpened({ ...anime, sitio, slug, title });
   };
+  /** Siempre en un panel nuevo: el Anime podía estar abierto. */
+  const openElegir = ({ en, ...anime }: FichaPorElegir) =>
+    openAnime({ ...anime, elegirEn: en, panel: crypto.randomUUID() });
   const allDescargas = useDescargas((rejected) => setAjustes({ rejected }));
   const descargas = {
     ...allDescargas,
     terminadas: fallidasAtendidas(allDescargas.terminadas, seguimientos.seguimientos),
   };
-  const enCurso = useEnCursoInfo(descargas.current, {
-    system,
-    sitio: sitioOf(descargas.current?.sitio ?? sitioPrincipal.id).name,
-  });
+  const enCurso = useEnCursoInfo(descargas.current, { system });
   /** Lo que se detendría al reiniciar para actualizar. */
   const seDetiene = { current: descargas.current, percent: enCurso?.percent ?? null };
   /** Todavía no se sabe qué le toca a esta PC, y se está preguntando. */
@@ -126,9 +128,22 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     setAjustes(null);
     openDescargas();
   });
+  const elegirIfRequested = useEffectEvent(async () => {
+    const anime = await window.riceAnime.takeElegirRequest();
+    if (!anime) return;
+    setAjustes(null);
+    openElegir(anime);
+  });
   useEffect(() => {
     openIfRequested();
-    return window.riceAnime.onDescargasRequested(() => openIfRequested());
+    elegirIfRequested();
+    const stops = [
+      window.riceAnime.onDescargasRequested(() => openIfRequested()),
+      window.riceAnime.onElegirRequested(() => elegirIfRequested()),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
   }, []);
   /** Dentro de Descargas no sale: repetiría lo mismo. */
   const dock = () => {
@@ -180,6 +195,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
             !seguimientos.seguimientos || seguimientos.find(ficha) !== undefined
           }
           onOpenAnime={openAnime}
+          onChooseFicha={openElegir}
           onOpenAjustes={openAjustes}
           onClose={() => setView("viendo")}
         />
@@ -266,6 +282,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           title={opened.title}
           isSoloEnRespaldo={opened.isSoloEnRespaldo === true}
           sitios={sitios}
+          elegirEn={opened.elegirEn ?? null}
           seguimientos={seguimientos}
           offline={offline}
           isDownloading={isDownloading}

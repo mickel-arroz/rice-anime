@@ -192,6 +192,7 @@ test("con Episodios que la esperan, dice cuántos y si lo demás sigue", () => {
   const apartado = (number: number) => ({
     ...{ ...karin, number },
     cause: { name: "verification", sitio: "jkanime" } as const,
+    isMissing: true,
   });
   const enCola = [
     { ...karin, fichas: [], episodios: [{ number: 4, isAgain: false, isRequested: false }] },
@@ -225,6 +226,7 @@ test("cada Sitio tiene su propia verificación, y la de AnimeAV1 va antes", () =
       ...{ sitio: "jkanime" as const, slug: "karin", number: 1 },
       ...{ title: "Karin", startEpisodio: 1 },
       cause: { name: "verification", sitio: "jkanime" } as const,
+      isMissing: true,
     },
   ];
   const animeav1 = strip({ verifying: ["animeav1"], descargas: { apartados } });

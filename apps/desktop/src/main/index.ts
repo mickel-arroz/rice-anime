@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { type Sitio, type SitioId, sitioOf, sitioPrincipal } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { esperanVerificacionText, systemName } from "../shared/avisos-descargas.ts";
-import { noDescargas } from "../shared/descargas.ts";
+import { type FichaPorElegir, noDescargas } from "../shared/descargas.ts";
 import { noDispositivos } from "../shared/dispositivos.ts";
 import type { DesktopEvents, DesktopRequests } from "../shared/ipc.ts";
 import { noSeguimientos } from "../shared/seguimientos.ts";
@@ -59,7 +59,7 @@ import { createSession, type Session, type SignedInSession } from "./session.ts"
 import { watchSession } from "./session-watch.ts";
 import { adapters } from "./sitios/adapters.ts";
 import { openSitio, type SitioAbierto } from "./sitios/open-sitio.ts";
-import { createSitios } from "./sitios/sitios.ts";
+import { createSitios, type Sitios } from "./sitios/sitios.ts";
 import { createThemeSetting } from "./theme.ts";
 import { createTokenStorage } from "./token-storage.ts";
 import { createTray } from "./tray.ts";
@@ -99,11 +99,12 @@ const hasInternet = createInternetCheck({
 interface DescargadorOptions {
   ajustes: Ajustes;
   guard: FileGuard;
-  sitios: Record<SitioId, SitioAbierto>;
+  sitios: Sitios;
+  abiertos: Record<SitioId, SitioAbierto>;
 }
 
 /** Con qué se bajan los Episodios en esta PC, sea de quien sea la sesión. */
-function createDescargador({ ajustes, guard, sitios }: DescargadorOptions) {
+function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOptions) {
   const herramientas = findHerramientas(
     // Instalada, la app solo trae los de su sistema.
     app.isPackaged
@@ -120,22 +121,25 @@ function createDescargador({ ajustes, guard, sitios }: DescargadorOptions) {
     return opened.ok ? opened : { ...opened, path: carpeta.path };
   };
   const carpetas = createCarpetas(dataFile("carpetas.json"));
-  const deDescargas = (sitio: SitioAbierto): SitioDeDescargas => ({
-    readServidores: sitio.reader.readServidores,
-    passVerification: sitio.browser.waitVerification,
-    resolve: createResolvedor({
-      players: createPlayers(sitio),
-      askYtDlp:
-        herramientas &&
-        createYtDlp({ ytDlp: herramientas.ytDlp, referer: new URL("/", sitio.siteUrl).href }),
-    }),
-  });
+  const deDescargas = (id: SitioId): SitioDeDescargas => {
+    const abierto = abiertos[id];
+    const referer = new URL("/", abierto.siteUrl).href;
+    return {
+      readServidores: sitios.readServidores,
+      isDown: () => sitios.isDown(id),
+      passVerification: abierto.browser.waitVerification,
+      resolve: createResolvedor({
+        players: createPlayers(abierto),
+        askYtDlp: herramientas && createYtDlp({ ytDlp: herramientas.ytDlp, referer }),
+      }),
+    };
+  };
   const descargar = createDescargar({
     openRoot,
     carpetas,
     parciales: createParciales(dataFile("descargas-a-medias.json")),
     hasInternet,
-    sitios: { animeav1: deDescargas(sitios.animeav1), jkanime: deDescargas(sitios.jkanime) },
+    sitios: { animeav1: deDescargas("animeav1"), jkanime: deDescargas("jkanime") },
     measure: herramientas
       ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
       : async () => null,
@@ -260,7 +264,7 @@ async function openApp(): Promise<OpenedApp> {
       if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
     },
   });
-  const descargador = createDescargador({ ajustes, guard, sitios: abiertos });
+  const descargador = createDescargador({ ajustes, guard, sitios, abiertos });
   /** Se pulsó una notificación, y la ventana todavía no abrió Descargas. */
   let isDescargasRequested = false;
   const openDescargas = () => {
@@ -268,8 +272,18 @@ async function openApp(): Promise<OpenedApp> {
     lifecycle.showWindow();
     sendToWindow("onDescargasRequested")(undefined);
   };
+  /** El Anime de la notificación que se pulsó, hasta que la ventana abra la elección de su Ficha. */
+  let elegirRequest: FichaPorElegir | null = null;
   const system = systemName(osName(process.platform, process.getSystemVersion()));
-  const descargasNotifier = createDescargasNotifier(system, openDescargas);
+  const descargasNotifier = createDescargasNotifier({
+    system,
+    onClick: openDescargas,
+    onChoose: ({ sitio, slug, title, cause }) => {
+      elegirRequest = { sitio, slug, title, en: cause.sitio };
+      lifecycle.showWindow();
+      sendToWindow("onElegirRequested")(undefined);
+    },
+  });
   /** Un archivo con datos de un solo Usuario en un solo Dispositivo: uno nuevo empieza de cero. */
   const fileOf = (name: string, { usuario, dispositivo }: SignedInSession) =>
     dataFile(`${name}-${encodeURIComponent(usuario.id)}-${dispositivo.id}.json`);
@@ -309,10 +323,7 @@ async function openApp(): Promise<OpenedApp> {
           onChange: sendToWindow("onRevisionChange"),
         },
         emparejador: {
-          reader: {
-            readAnime: sitios.readAnime,
-            readBusqueda: (text, options) => sitios.readBusqueda(sitioPrincipal.id, text, options),
-          },
+          reader: sitios,
           isAvailable: () => noDisponible(sitios.getState()[sitioPrincipal.id]) === null,
           file: fileOf("paso", signedIn),
           onChange: sendToWindow("onPasoChange"),
@@ -426,6 +437,11 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.enDispositivos.get(ficha)) ?? null,
     cancelDescarga: async (episodio) => delUsuario.current()?.descargas.cancel(episodio),
     resumeDescargas: async () => delUsuario.current()?.descargas.resume(),
+    takeElegirRequest: async () => {
+      const request = elegirRequest;
+      elegirRequest = null;
+      return request;
+    },
     takeDescargasRequest: async () => {
       const isRequested = isDescargasRequested;
       isDescargasRequested = false;

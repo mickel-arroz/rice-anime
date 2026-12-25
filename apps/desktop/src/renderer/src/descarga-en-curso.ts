@@ -1,6 +1,6 @@
-import { enlaceTimeoutMs } from "@rice-anime/shared";
+import { enlaceTimeoutMs, type FichaRef, sitioOf, sitioPrincipal } from "@rice-anime/shared";
 import {
-  type AvisoNames,
+  type AvisoContext,
   externalDiskHint,
   falloTitle,
   folderProblemText,
@@ -40,7 +40,7 @@ export interface EnCursoInfo {
   isColaStopped: boolean;
 }
 
-export interface EnCursoContext extends AvisoNames {
+export interface EnCursoContext extends Pick<AvisoContext, "system"> {
   now: Date;
 }
 
@@ -54,16 +54,16 @@ const common = { warning: null, isProblem: false, action: "cancel", isColaStoppe
 
 /** Lo que se dice de la Descarga en curso, igual en el pie y en Descargas. */
 export function enCursoInfo(
-  { stage }: Pick<DescargaEnCurso, "stage">,
+  { stage, sitio, slug }: FichaRef & Pick<DescargaEnCurso, "stage">,
   context: EnCursoContext,
 ): EnCursoInfo {
   switch (stage.name) {
     case "resolving":
-      return resolvingInfo(stage, context);
+      return resolvingInfo(stage);
     case "downloading":
       return downloadingInfo(stage);
     case "retrying":
-      return retryingInfo(stage, context);
+      return retryingInfo(stage, { ...context, ficha: { sitio, slug } });
     case "waiting": {
       // Sin la Carpeta raíz no se puede mirar cuánto llevaba, y una lista HLS en pausa no lo dice.
       const unknown = stage.cause.name === "no-space" ? 0 : null;
@@ -86,23 +86,36 @@ export function enCursoInfo(
 
 type Stage<Name extends DescargaStage["name"]> = Extract<DescargaStage, { name: Name }>;
 
-function resolvingInfo({ servidor }: Stage<"resolving">, { sitio }: EnCursoContext): EnCursoInfo {
+/** Por qué se busca ya en el de respaldo. */
+const afterPrincipal = {
+  nothing: `${sitioPrincipal.name} no lo dio. `,
+  lower: `Buscamos uno mejor que el de ${sitioPrincipal.name}. `,
+};
+
+function resolvingInfo({ probando }: Stage<"resolving">): EnCursoInfo {
   const searching = "Buscando el enlace del video";
-  const which = servidor && `Servidor de video ${servidor.position} de ${servidor.total}`;
+  const text = () => {
+    if (!probando) return "Leyendo la página del Episodio.";
+    const { sitio, servidores, principal } = probando;
+    const which = new Intl.ListFormat("es").format(servidores);
+    const why = principal ? afterPrincipal[principal] : "";
+    const limit = `Cada Servidor de video puede tardar hasta ${enlaceTimeoutMs / 1000} segundos.`;
+    return `${why}Probamos ${which} en ${sitioOf(sitio).name}. ${limit}`;
+  };
   return {
     ...common,
     stage: searching,
-    text: which
-      ? `${which}. Cada uno puede tardar hasta ${enlaceTimeoutMs / 1000} segundos.`
-      : `Leyendo la página del Episodio en ${sitio}.`,
-    short: which ? `Buscando el enlace, ${which}` : "Buscando el enlace",
+    text: text(),
+    short: `Buscando el enlace${probando ? ` en ${sitioOf(probando.sitio).name}` : ""}`,
     announcement: searching,
     percent: null,
   };
 }
 
 function downloadingInfo(stage: Stage<"downloading">): EnCursoInfo {
-  const { receivedBytes, totalBytes, bytesPerSecond, resumed } = stage;
+  const { receivedBytes, totalBytes, bytesPerSecond, resumed, origen } = stage;
+  const { name } = sitioOf(origen.sitio);
+  const from = `De ${name}${origen.videoServer ? `, con ${origen.videoServer}` : ""}.`;
   const speed = bytesPerSecond ? `, a ${sizeText(bytesPerSecond)}/s` : "";
   const received = sizeText(receivedBytes);
   if (!totalBytes) {
@@ -110,19 +123,20 @@ function downloadingInfo(stage: Stage<"downloading">): EnCursoInfo {
       ...common,
       announcement: "Bajando",
       stage: `${received}${speed}`,
-      text: "Este Servidor de video no dice cuánto pesa el archivo, así que no sabemos cuánto falta.",
+      text: `Este Servidor de video no dice cuánto pesa el archivo, así que no sabemos cuánto falta. ${from}`,
       short: `Bajando, ${received}${speed}`,
       percent: null,
     };
   }
   const percent = percentOf(receivedBytes, totalBytes);
   const left = bytesPerSecond && leftText((totalBytes - receivedBytes) / bytesPerSecond);
-  const from = resumed && percentOf(resumed.fromBytes, totalBytes);
+  const start = resumed && percentOf(resumed.fromBytes, totalBytes);
   const texts = [
     `${received} de ${sizeText(totalBytes)}.`,
     left && `Quedan unos ${left}.`,
     resumed &&
-      `Siguió desde el ${from} %${resumed.sinceClose ? ", donde se quedó al cerrar la app" : ""}.`,
+      `Siguió desde el ${start} %${resumed.sinceClose ? ", donde se quedó al cerrar la app" : ""}.`,
+    from,
   ];
   return {
     ...common,
@@ -136,9 +150,9 @@ function downloadingInfo(stage: Stage<"downloading">): EnCursoInfo {
 
 function retryingInfo(
   { fallo, retry, retries, at }: Stage<"retrying">,
-  { now, ...names }: EnCursoContext,
+  { now, ...context }: EnCursoContext & AvisoContext,
 ): EnCursoInfo {
-  const warning = falloTitle(fallo.reason, names);
+  const warning = falloTitle(fallo, context);
   const which = `Reintento ${retry} de ${retries}`;
   const seconds = Math.max(1, Math.ceil((Date.parse(at) - now.getTime()) / 1000));
   const stage = `${which} en ${seconds < 60 ? `${seconds} s` : durationText(seconds * 1000)}`;

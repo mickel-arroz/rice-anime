@@ -129,6 +129,7 @@ const bajado = (number: number, quitada: FichaRef | null = jk): Terminada => ({
   exitosa: {
     ...{ path: `D:\\Anime\\${number}.mp4`, problem: null, alreadyOnDisk: false },
     ...{ finishedAt: lastDetectedAt, quitada },
+    origen: { sitio: "animeav1", videoServer: null },
   },
 });
 const offer = (

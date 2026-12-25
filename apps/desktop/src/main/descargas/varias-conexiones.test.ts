@@ -12,6 +12,7 @@ import {
   enlace,
   files,
   finalFile,
+  findOwnFicha,
   folder,
   karin,
   MB,
@@ -504,6 +505,7 @@ test("un intento no empieza hasta que el anterior soltó el archivo, aunque sea 
       return { status: "read", value };
     },
     passVerification: async () => {},
+    isDown: () => false,
     resolve: () => [Promise.resolve(enlace(servidor.url))],
   };
   const descargar = createDescargar({
@@ -515,10 +517,13 @@ test("un intento no empieza hasta que el anterior soltó el archivo, aunque sea 
   });
   /** Cada Usuario tiene su cola, y todas bajan con lo mismo. */
   const start = (signal: AbortSignal) =>
-    descargar({
-      ...{ ...enJkanime("karin"), title: "Karin", number: 1 },
-      ...{ startEpisodio: 1, isAgain: false },
-    })({ signal, isLast: true, onStage: () => {}, untilFixed: async () => {} });
+    descargar(
+      {
+        ...{ ...enJkanime("karin"), title: "Karin", number: 1 },
+        ...{ startEpisodio: 1, isAgain: false },
+      },
+      findOwnFicha,
+    )({ signal, isLast: true, onStage: () => {}, untilFixed: async () => {} });
   const ana = new AbortController();
   const first = start(ana.signal);
   await vi.waitFor(() => expect(reads).toEqual([1]));

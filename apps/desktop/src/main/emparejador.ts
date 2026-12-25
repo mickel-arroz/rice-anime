@@ -1,42 +1,30 @@
 import {
-  type EmparejamientoRequest,
   type EmparejamientoResult,
-  emparejamientoPath,
-  emparejamiento as emparejamientoSchema,
   type FichaPorEmparejar,
   type FichaRef,
-  type FichaUpload,
   fichaKey,
-  fichaPath,
   fichaPorEmparejar,
   hasFicha,
   isSameFicha,
-  isSameTitle,
-  nameKey,
   porEmparejarPath,
   porEmparejar as porEmparejarSchema,
   revisionCheckMs,
   revisionPauseMs,
   revisionTickMs,
-  searchPageSize,
   seguimientosPath,
   seguimientos as seguimientosSchema,
   sitioPrincipal,
 } from "@rice-anime/shared";
 import { z } from "zod";
 import type { PasoState } from "../shared/emparejador.ts";
-import type { SitioReading } from "../shared/sitios.ts";
-import { json, readJson } from "./api-client.ts";
-import { uploadFicha } from "./catalogo.ts";
+import { readJson } from "./api-client.ts";
 import { sleep } from "./descargas/sleep.ts";
+import { emparejar, type LectorDeFichas, type Visitar } from "./emparejar.ts";
 import { createJsonFile } from "./json-file.ts";
 import type { Session, SignedInSession } from "./session.ts";
-import type { ReadOptions } from "./sitios/browser.ts";
-import type { SitioReader } from "./sitios/sitio-reader.ts";
 
 export interface EmparejadorOptions extends Pick<Session, "request"> {
-  /** El del Sitio principal. */
-  reader: Pick<SitioReader, "readAnime" | "readBusqueda">;
+  reader: LectorDeFichas;
   /** La Revisión está leyendo los Sitios: mientras, espera. */
   isBusy(): boolean;
   /** Se puede leer el Sitio principal. Si no, lo que falta queda para después. */
@@ -96,54 +84,24 @@ export function createEmparejador(options: EmparejadorOptions) {
   const getPending = async () =>
     readJson(await request(porEmparejarPath(sitioPrincipal.id)), porEmparejarSchema);
 
-  /** Visita el Sitio cuando le toca. `null` es que no se entendió la página. */
-  async function visit<T>(
-    signal: AbortSignal,
-    read: (options: ReadOptions) => Promise<SitioReading<T>>,
-  ): Promise<{ value: T } | null> {
-    await sleep(revisionPauseMs, signal);
-    while (isBusy() && !signal.aborted) await sleep(revisionTickMs, signal);
-    if (signal.aborted) throw new SearchStopped("Se cerró la app o la sesión");
-    if (!isAvailable()) throw new SearchStopped(`${sitioPrincipal.name} no está disponible`);
-    // Nadie lo pidió ahora: no le pide la verificación al Usuario.
-    const reading = await read({ signal, verificationMs: 0 });
-    if (reading.status === "read") return { value: reading.value };
-    if (reading.status === "changed") return null;
-    throw new SearchStopped(`No se pudo leer ${sitioPrincipal.name}: ${reading.status}`);
-  }
-
-  /** Busca una Ficha y deja en el Catálogo al candidato. `null` es que no se entendió una página. */
-  async function search(
-    { slug, title }: FichaPorEmparejar,
-    signal: AbortSignal,
-  ): Promise<EmparejamientoRequest | null> {
-    const refOf = (slug: string): FichaRef => ({ sitio: sitioPrincipal.id, slug });
-    const readFicha = (slug: string) =>
-      visit(signal, (options) => reader.readAnime(refOf(slug), { known: null, ...options }));
-    const propose = async (slug: string, leida: FichaUpload): Promise<EmparejamientoRequest> => {
-      await uploadFicha(request, fichaPath(refOf(slug)), leida);
-      return { found: "one", slug };
+  /** Visita el Sitio cuando le toca. Falla si hay que dejarlo para después. */
+  const createVisit =
+    (signal: AbortSignal): Visitar =>
+    async (read) => {
+      await sleep(revisionPauseMs, signal);
+      while (isBusy() && !signal.aborted) await sleep(revisionTickMs, signal);
+      if (signal.aborted) throw new SearchStopped("Se cerró la app o la sesión");
+      if (!isAvailable()) throw new SearchStopped(`${sitioPrincipal.name} no está disponible`);
+      // Nadie lo pidió ahora: no le pide la verificación al Usuario.
+      const reading = await read({ signal, verificationMs: 0 });
+      if (reading.status === "read") return { value: reading.value };
+      if (reading.status === "changed") return null;
+      throw new SearchStopped(`No se pudo leer ${sitioPrincipal.name}: ${reading.status}`);
     };
-
-    const same = await readFicha(slug);
-    if (!same) return null;
-    if (same.value) return propose(slug, same.value);
-
-    if (!nameKey(title)) return { found: "unclear" };
-    const results = await visit(signal, (options) => reader.readBusqueda(title, options));
-    if (!results) return null;
-    const [candidate, ...others] = results.value.filter((one) => isSameTitle(one.title, title));
-    // Con la página llena puede haber más en la siguiente, que no se lee.
-    const isFull = results.value.length >= searchPageSize;
-    if (!candidate) return { found: isFull ? "unclear" : "none" };
-    if (others.length > 0) return { found: "unclear" };
-    const found = await readFicha(candidate.slug);
-    if (!found) return null;
-    return found.value ? propose(candidate.slug, found.value) : { found: "unclear" };
-  }
 
   /** Busca todo lo que falta. Falla si hay que dejarlo para después. Devuelve si quedó algo sin entender. */
   async function run(signal: AbortSignal) {
+    const visit = createVisit(signal);
     let pending = await getPending();
     if (!file.get()) file.set({ animes: pending, result: null, isFinished: pending.length === 0 });
     /** Lo que ya se visitó. Nada se visita dos veces seguidas, diga lo que diga la API. */
@@ -153,14 +111,10 @@ export function createEmparejador(options: EmparejadorOptions) {
       const next = pending.find((one) => !seen.has(fichaKey(one)));
       if (!next || signal.aborted) break;
       showProgress(pending, seen);
-      const found = await search(next, signal);
+      const found = await emparejar(next, sitioPrincipal.id, { request, reader, visit });
       seen.add(fichaKey(next));
-      if (found) {
-        const path = emparejamientoPath(next, sitioPrincipal.id);
-        const response = await request(path, json("PUT", found));
-        const { result } = await readJson(response, emparejamientoSchema);
-        if (!signal.aborted) onSearched(result);
-      } else notUnderstood++;
+      if (!found) notUnderstood++;
+      else if (!signal.aborted) onSearched(found.result);
       pending = await getPending();
     }
     if (signal.aborted) throw new SearchStopped("Se cerró la app o la sesión");

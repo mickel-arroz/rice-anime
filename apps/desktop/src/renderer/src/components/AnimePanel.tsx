@@ -162,7 +162,11 @@ export function AnimePanel(props: AnimePanelProps) {
             descargas,
           )}
           otros={otros}
-          context={{ ...descargas, enCurso, offline, system, chooseFolder }}
+          context={{
+            ...descargas,
+            ...{ enCurso, offline, system, chooseFolder },
+            onChooseFicha: ({ en }) => setElegirEn(en),
+          }}
         />
       </div>
     );

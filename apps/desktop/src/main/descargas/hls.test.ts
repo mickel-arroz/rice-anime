@@ -12,7 +12,14 @@ import type { EnlaceDirecto } from "./enlaces.ts";
 import type { SitioDeDescargas } from "./intento.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import { bmp, herramientas, inspect, sampleHls, sampleMp4, withPrograms } from "./testing.ts";
-import { dir, folder, openDisk, openServer, prepareDescargas } from "./testing-descargas.ts";
+import {
+  dir,
+  findOwnFicha,
+  folder,
+  openDisk,
+  openServer,
+  prepareDescargas,
+} from "./testing-descargas.ts";
 import { createFileTransport } from "./transporte.ts";
 import { createHlsTransport } from "./transporte-hls.ts";
 
@@ -88,6 +95,7 @@ async function download(
     resolve: (_episodio, servidores) =>
       servidores.map(async ({ playerUrl }) => enlaces.find(({ url }) => url === playerUrl) ?? null),
     passVerification: async () => {},
+    isDown: () => false,
   };
   const descargar = createDescargar({
     ...openDisk(),
@@ -99,7 +107,7 @@ async function download(
       hls: createHlsTransport({ fetch, ffmpeg, stallMs, retryMs: 10, patienceMs }),
     },
   });
-  const intentar = descargar(episodio);
+  const intentar = descargar(episodio, findOwnFicha);
   const attempt = (isLast: boolean) =>
     intentar({
       isLast,

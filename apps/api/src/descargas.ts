@@ -10,6 +10,7 @@ import {
   type FichaRef,
   faltanPath,
   faltanRequest,
+  isSameFicha,
   type Solicitud,
   type SolicitudKind,
   solicitud as solicitudBody,
@@ -49,7 +50,7 @@ import {
 } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
-import { fichaParams, isOfFicha, readFichaRef } from "./catalogo.ts";
+import { fichaParams, insertEpisodios, isOfFicha, readFichaRef } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import {
   descarga,
@@ -141,6 +142,7 @@ async function findAnimeDescargas(
       number: descarga.number,
       result: descarga.result,
       reason: descarga.reason,
+      videoServer: descarga.videoServer,
       attempts: descarga.attempts,
       sizeBytes: descarga.sizeBytes,
       finishedAt: descarga.finishedAt,
@@ -154,7 +156,7 @@ async function findAnimeDescargas(
     .select({
       descargas: sql<string>`json_group_array(json_object(
         'sitio', ${lasts.sitio}, 'slug', ${lasts.slug}, 'number', ${lasts.number}, 'result', ${lasts.result}, 'reason', ${lasts.reason},
-        'attempts', ${lasts.attempts}, 'sizeBytes', ${lasts.sizeBytes},
+        'videoServer', ${lasts.videoServer}, 'attempts', ${lasts.attempts}, 'sizeBytes', ${lasts.sizeBytes},
         'finishedAt', ${lasts.finishedAt}, 'id', ${lasts.last}
       ))`,
     })
@@ -313,19 +315,15 @@ async function findToDownload(db: Db, owner: Owner, { number, ...ref }: Omit<Sol
   return found;
 }
 
-/** Existe el Episodio en esa Ficha, y el Dispositivo sigue vinculado. */
-async function canDownload(db: Db, owner: Owner, ref: FichaRef, number: number) {
-  const [found] = await db
-    .select({ id: dispositivo.id })
-    .from(dispositivo)
-    .innerJoin(episodio, and(isOfFicha(episodio, ref), eq(episodio.number, number)))
-    .where(isLinked(owner.userId, owner.dispositivoId));
-  return found !== undefined;
-}
-
 /** Registra una Descarga que terminó. Devuelve `false` si no existe el Dispositivo o el Episodio. */
 async function saveDescarga(db: Db, owner: Owner, { startedAt, ...report }: DescargaReport) {
-  if (!(await canDownload(db, owner, report, report.number))) return false;
+  const { sitio, slug, number } = report;
+  const found = await findToDownload(db, owner, { sitio, slug, number });
+  if (!found) return false;
+  // Bajó de una Ficha en la que todavía no se había visto, porque la lista que se leyó era la de otra de su
+  // Anime: si bajó, ahí está.
+  if (!isSameFicha(found, report))
+    await insertEpisodios(db, { sitio, slug }, [{ number }], new Date());
   const started = new Date(startedAt);
   const cuenta = (await findAnimeAt(db, owner.userId, report, started)) ?? report;
   await db

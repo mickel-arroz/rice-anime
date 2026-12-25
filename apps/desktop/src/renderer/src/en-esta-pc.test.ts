@@ -18,7 +18,7 @@ const solo = { ...karin, fichas: [{ sitio: "jkanime" as const, slug: "karin" }] 
 const finishedAt = "2026-12-24T20:00:00.000Z";
 const failed: Fallida = {
   ...{ status: "failed", attempts: 4, finishedAt },
-  fallo: { reason: "network", servidores: 5, path: null, saved: null },
+  fallo: { reason: "network", sitios: [], path: null, saved: null },
 };
 const cancelled = { status: "cancelled", finishedAt } as const;
 type Problem = "missing" | "changed" | null;
@@ -33,6 +33,7 @@ const downloaded = (
     path: `D:\\Anime\\Karin\\${number}.mp4`,
     problem,
     alreadyOnDisk: false,
+    origen: { sitio: "jkanime", videoServer: null },
     finishedAt,
     quitada: null,
   },
@@ -40,6 +41,7 @@ const downloaded = (
 const apartado = (number: number) => ({
   ...{ ...karin, number },
   cause: { name: "verification", sitio: "jkanime" } as const,
+  isMissing: true,
 });
 const never = (number: number, last: Terminada["last"]): Terminada => ({
   ...{ ...karin, number, exitosa: null, last },
@@ -80,7 +82,9 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
     [9, "cancelled"],
   ]);
   expect(found.get(3)).toMatchObject({ last: failed });
-  expect(found.get(11)).toMatchObject({ cause: { name: "verification", sitio: "jkanime" } });
+  expect(found.get(11)).toMatchObject({
+    apartado: { cause: { name: "verification", sitio: "jkanime" } },
+  });
 });
 
 test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni están en cola", () => {
