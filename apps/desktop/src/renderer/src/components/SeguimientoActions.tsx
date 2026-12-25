@@ -1,3 +1,4 @@
+import { sitioPrincipal } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useRef } from "react";
 import { isOnlyNew, type StartChoice, type StartPlan, startText } from "../episodio-inicio.ts";
 import { focusIfLost } from "../focus.ts";
@@ -120,7 +121,9 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
       )}
       {/* Siempre está, aunque vacía: así los lectores de pantalla anuncian lo que cambie. */}
       <p role="status" className={styles.status}>
-        {isSaving ? "Guardando…" : mode.status === "choosing" && startText(mode.plan)}
+        {isSaving
+          ? "Guardando…"
+          : mode.status === "choosing" && startText(mode.plan, sitioPrincipal.name)}
       </p>
       {mode.status !== "choosing" && closeButton}
       <div>

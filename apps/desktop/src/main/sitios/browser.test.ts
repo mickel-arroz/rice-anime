@@ -1,11 +1,7 @@
 import { expect, test } from "vitest";
 import type { SitioState } from "../../shared/sitios.ts";
 import { type OpenPage, type Page, PageChangedError } from "./adapter.ts";
-import {
-  createSitioBrowser,
-  type ReadOptions,
-  type VerificationWindowEvents,
-} from "./browser.ts";
+import { createSitioBrowser, type ReadOptions, type VerificationWindowEvents } from "./browser.ts";
 import { isCloudflareChallenge } from "./cloudflare.ts";
 import { verificationPage } from "./jkanime/testing.ts";
 

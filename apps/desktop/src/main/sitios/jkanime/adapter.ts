@@ -3,7 +3,13 @@ import { jkanime, jkanimeListPauseMs, maxSearchLength } from "@rice-anime/shared
 import type { SitioAdapter } from "../adapter.ts";
 import { isCloudflareChallenge } from "../cloudflare.ts";
 import { readAnimeWithEpisodios } from "./anime.ts";
-import { playersPath, playerTab, readSearch, readServidores, readUltimosAgregados } from "./reader.ts";
+import {
+  playersPath,
+  playerTab,
+  readSearch,
+  readServidores,
+  readUltimosAgregados,
+} from "./reader.ts";
 
 interface JkanimeOptions {
   /** Entre una página de la lista de Episodios y la siguiente. */

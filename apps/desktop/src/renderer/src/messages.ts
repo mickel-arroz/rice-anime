@@ -10,62 +10,65 @@ export const apiUnavailable =
 
 const triesAgain = `Lo intentaremos otra vez en unos ${durationText(revisionCheckMs)}`;
 
-/** Lo que dice la franja de estado, de más a menos urgente. */
-export const stripNotices = {
-  offline: {
-    tone: "problem",
-    title: "Se perdió la conexión con la API",
-    detail: "Ves lo último que cargó. La app se reconectará sola.",
-  },
-  verification: {
-    tone: "action",
-    title: "jkanime pide una verificación",
-    detail: "Sin ella no podemos buscar, revisar ni descargar.",
-  },
-  /** Se canceló por ella, y nadie la ha pasado todavía. */
-  missedVerification: {
-    tone: "problem",
-    title: "La Revisión se canceló: faltó pasar la verificación",
-    detail: `${triesAgain}, o pásala ahora.`,
-  },
-  unresponsive: {
-    tone: "problem",
-    title: "jkanime no responde",
-    detail: `${triesAgain}. Lo que sigues está guardado.`,
-  },
-  changed: {
-    tone: "problem",
-    title: "jkanime cambió su página y la app no puede leerla",
-    detail: "Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
-  },
-  revisingElsewhere: { tone: "busy", title: "Otro Dispositivo está revisando jkanime" },
-  firstRevision: { tone: "quiet", title: "La primera Revisión empieza en unos minutos" },
-  /** Ya toca, y empieza en la siguiente comprobación. */
-  revisionDue: { tone: "quiet", title: "La próxima Revisión empieza en unos minutos" },
-} satisfies Record<string, StripNotice>;
+/** Lo que dice la franja de estado, de más a menos urgente. `sitio` es el nombre del que se lee. */
+export const stripNotices = (sitio: string) =>
+  ({
+    offline: {
+      tone: "problem",
+      title: "Se perdió la conexión con la API",
+      detail: "Ves lo último que cargó. La app se reconectará sola.",
+    },
+    verification: {
+      tone: "action",
+      title: `${sitio} pide una verificación`,
+      detail: "Sin ella no podemos buscar, revisar ni descargar.",
+    },
+    /** Se canceló por ella, y nadie la ha pasado todavía. */
+    missedVerification: {
+      tone: "problem",
+      title: "La Revisión se canceló: faltó pasar la verificación",
+      detail: `${triesAgain}, o pásala ahora.`,
+    },
+    unresponsive: {
+      tone: "problem",
+      title: `${sitio} no responde`,
+      detail: `${triesAgain}. Lo que sigues está guardado.`,
+    },
+    changed: {
+      tone: "problem",
+      title: `${sitio} cambió su página y la app no puede leerla`,
+      detail: "Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
+    },
+    revisingElsewhere: { tone: "busy", title: `Otro Dispositivo está revisando ${sitio}` },
+    firstRevision: { tone: "quiet", title: "La primera Revisión empieza en unos minutos" },
+    /** Ya toca, y empieza en la siguiente comprobación. */
+    revisionDue: { tone: "quiet", title: "La próxima Revisión empieza en unos minutos" },
+  }) satisfies Record<string, StripNotice>;
 
-/** Por qué no se ve lo que se pidió en vivo a jkanime. */
-export type JkanimeProblem = "verification" | "unresponsive" | "changed";
+/** Por qué no se ve lo que se pidió en vivo a un Sitio. */
+export type SitioProblem = "verification" | "unresponsive" | "changed";
 
 /** Lo que se dice en el lugar de una búsqueda o un detalle que no se pudo leer. */
-export const jkanimeProblems: Record<JkanimeProblem, { title: string; text: string }> = {
+export const sitioProblems = (
+  sitio: string,
+): Record<SitioProblem, { title: string; text: string }> => ({
   verification: {
-    title: "jkanime pide una verificación",
+    title: `${sitio} pide una verificación`,
     text: "Ábrela, resuélvela y volvemos aquí solos, sin que tengas que repetir nada.",
   },
   unresponsive: {
-    title: "jkanime no respondió",
+    title: `${sitio} no respondió`,
     text: "El sitio puede estar caído o tu conexión puede estar fallando. Lo que sigues está guardado y no se pierde.",
   },
   changed: {
-    title: "No pudimos leer la página de jkanime",
-    text: "jkanime cambió su página y esta versión de rice-anime no la entiende. Reintentar no lo arregla: hace falta actualizar la app.",
+    title: `No pudimos leer la página de ${sitio}`,
+    text: `${sitio} cambió su página y esta versión de rice-anime no la entiende. Reintentar no lo arregla: hace falta actualizar la app.`,
   },
-};
+});
 
 /** Lo que se dice sobre los Episodios guardados de un Anime que no se pudo leer en vivo. */
-export const savedAnimeNotice =
-  "Ves los Episodios guardados. No pudimos comprobar si hay más en jkanime.";
+export const savedAnimeNotice = (sitio: string) =>
+  `Ves los Episodios guardados. No pudimos comprobar si hay más en ${sitio}.`;
 
 /** Por qué no se puede seguir ni dejar de ver. */
 export const offlineSeguimiento =

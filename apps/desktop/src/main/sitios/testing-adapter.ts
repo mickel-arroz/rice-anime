@@ -14,7 +14,7 @@ interface AnimeCase {
   slug: string;
   page: Page;
   /** Lo que el Sitio responde a su página, si le pide algo más. */
-  answer?(path: string): Page;
+  answer?: ((path: string) => Page) | undefined;
   /** Lo que se lee, salvo sus Episodios. */
   expected: Partial<AnimeUpload>;
   numbers: number[];

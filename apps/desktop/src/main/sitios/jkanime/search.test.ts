@@ -21,7 +21,10 @@ function setUp(respond: () => Promise<Page> = async () => ({ status: 200, html }
     notifyVerification: () => {},
     onStateChange: () => {},
   });
-  return { loads, search: createSitioReader({ adapter, browser, siteUrl: "https://jkanime.net/" }) };
+  return {
+    loads,
+    search: createSitioReader({ adapter, browser, siteUrl: "https://jkanime.net/" }),
+  };
 }
 
 test("busca en jkanime y entrega los Animes", async () => {

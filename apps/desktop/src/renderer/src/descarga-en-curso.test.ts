@@ -10,7 +10,7 @@ import { enCursoInfo, withProgress } from "./descarga-en-curso.ts";
 const MB = 1024 ** 2;
 const now = new Date("2026-12-24T20:00:00.000Z");
 const infoOf = (stage: DescargaStage, needsVerification = false) =>
-  enCursoInfo({ stage }, { needsVerification, now, system: "Windows" });
+  enCursoInfo({ stage }, { needsVerification, now, system: "Windows", sitio: "jkanime" });
 
 test("dice qué Servidor de video prueba", () => {
   const servidor = { position: 2, total: 5 };

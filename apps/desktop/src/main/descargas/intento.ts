@@ -225,7 +225,8 @@ export function createIntento(
     const { best } = memoria;
     const leftFrom =
       left && !left.isExhausted && servidores.find((servidor) => isServidorOf(servidor, left));
-    const isSame = (a: Servidor, b: Servidor) => servidorKey(a.name) === servidorKey(b.name) && a.playerUrl === b.playerUrl;
+    const isSame = (a: Servidor, b: Servidor) =>
+      servidorKey(a.name) === servidorKey(b.name) && a.playerUrl === b.playerUrl;
     const isDiscarded = (servidor: Servidor) =>
       memoria.defective.filter((one) => isSame(one, servidor)).length >= maxDefective;
     const resumeWith = leftFrom ?? servidores.find((servidor) => best && isSame(servidor, best));

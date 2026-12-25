@@ -1,16 +1,17 @@
-import { type JkanimeProblem, jkanimeProblems } from "../messages.ts";
-import styles from "./JkanimeNotice.module.css";
+import { sitioPrincipal } from "@rice-anime/shared";
+import { type SitioProblem, sitioProblems } from "../messages.ts";
+import styles from "./SitioNotice.module.css";
 import { Button } from "./ui/Button.tsx";
 
-interface JkanimeNoticeProps {
-  problem: JkanimeProblem;
-  /** Repite lo que falló. Solo se ofrece si jkanime no respondió. */
+interface SitioNoticeProps {
+  problem: SitioProblem;
+  /** Repite lo que falló. Solo se ofrece si el Sitio no respondió. */
   onRetry: () => void;
 }
 
-/** Ocupa el lugar de lo que no se pudo leer en vivo de jkanime: una búsqueda o un detalle. */
-export function JkanimeNotice({ problem, onRetry }: JkanimeNoticeProps) {
-  const { title, text } = jkanimeProblems[problem];
+/** Ocupa el lugar de lo que no se pudo leer en vivo de un Sitio: una búsqueda o un detalle. */
+export function SitioNotice({ problem, onRetry }: SitioNoticeProps) {
+  const { title, text } = sitioProblems(sitioPrincipal.name)[problem];
   const needsAction = problem === "verification";
   return (
     <section

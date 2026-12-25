@@ -210,7 +210,9 @@ test.each<[string, (page: number) => string]>([
     const { world, reader } = setUp();
     world.answer = (page) => ({ status: 200, html: json(page) });
 
-    expect(await reader.readAnime("one-piece", { known: null, signal })).toEqual({ status: "changed" });
+    expect(await reader.readAnime("one-piece", { known: null, signal })).toEqual({
+      status: "changed",
+    });
   },
 );
 

@@ -1,5 +1,5 @@
-import { windowsPathLimit } from "@rice-anime/shared";
-import { falloTitle } from "../../shared/avisos-descargas.ts";
+import { sitioReasons, windowsPathLimit } from "@rice-anime/shared";
+import { type AvisoNames, falloTitle } from "../../shared/avisos-descargas.ts";
 import type { Fallida } from "../../shared/descargas.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import { durationText } from "./dates.ts";
@@ -15,26 +15,27 @@ export interface FalloInfo {
 /** Por qué falló una Descarga y qué se puede hacer, con las mismas palabras en todas partes. */
 export function falloInfo(
   { fallo, attempts }: Pick<Fallida, "fallo" | "attempts">,
-  system: string,
+  names: AvisoNames,
 ): FalloInfo {
   const { reason, servidores, path } = fallo;
-  const title = falloTitle(reason, system);
+  const { system, sitio } = names;
+  const title = falloTitle(reason, names);
   const retry = (text: string): FalloInfo => ({ title, text, action: "retry" });
   switch (reason) {
     case "no-link":
       return retry(
         servidores
-          ? `Probamos ${servidores === 1 ? "el único" : `los ${servidores}`} que tiene jkanime para este Episodio.`
-          : "jkanime todavía no tiene ninguno para este Episodio.",
+          ? `Probamos ${servidores === 1 ? "el único" : `los ${servidores}`} que tiene ${sitio} para este Episodio.`
+          : `${sitio} todavía no tiene ninguno para este Episodio.`,
       );
     case "network": {
       const percent = savedPercent(fallo.saved);
       const next = percent === null ? "" : ` La próxima vez sigue desde el ${percent} %.`;
       return retry(`Pasó en los ${attempts} intentos.${next}`);
     }
-    case "jkanime-unresponsive":
+    case sitioReasons.unresponsive:
       return retry("El sitio puede estar caído.");
-    case "jkanime-verification":
+    case sitioReasons.verification:
       return retry(
         "Sin ella no pudimos abrir sus reproductores, y los demás Servidores de video no dieron un enlace.",
       );
@@ -51,7 +52,7 @@ export function falloInfo(
       const text = `${limit}Elige una Carpeta raíz más corta.`;
       return { title, text, action: "change-folder" };
     }
-    case "jkanime-changed": {
+    case sitioReasons.changed: {
       const text = "Reintentar no lo arregla: hace falta una versión nueva de rice-anime.";
       return { title, text, action: null };
     }

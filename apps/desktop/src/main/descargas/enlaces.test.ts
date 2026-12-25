@@ -229,7 +229,9 @@ const later = new TransientEnlaceError("Ahora no");
 
 test("los nombres se comparan sin distinguir mayúsculas, y salen como los escribe el Sitio", async () => {
   const names = ["Mega", "voe", "MP4Upload", "STREAMWISH"];
-  const search = searchIn(names, { measured: Object.fromEntries(names.map((name) => [name, lower])) });
+  const search = searchIn(names, {
+    measured: Object.fromEntries(names.map((name) => [name, lower])),
+  });
 
   const found: string[] = [];
   for (let one = await search.best(); one; one = await search.best()) found.push(one.servidor.name);

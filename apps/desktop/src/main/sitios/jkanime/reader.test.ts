@@ -207,4 +207,3 @@ test("solo admite reproductores en una URL http, y entiende un nombre con corche
     { name: "Uno [HD];", playerUrl: "https://uno.example/e/1", sizeBytes: null, tab: null },
   ]);
 });
-
