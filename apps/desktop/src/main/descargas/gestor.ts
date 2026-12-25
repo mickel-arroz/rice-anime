@@ -28,8 +28,8 @@ export interface Esperas {
 }
 const usualEsperas: Esperas = { retryMs: descargaRetryMs, recheckMs: colaRecheckMs };
 
-/** Los que no cambian por esperar unos segundos: hace falta que el Usuario haga algo. */
-const lasting: readonly FalloReason[] = ["foreign-file", "path-too-long"];
+/** Los que no cambian por esperar unos segundos: les hace falta el Usuario, o que el Sitio suba algo. */
+const lasting: readonly FalloReason[] = ["foreign-file", "path-too-long", "dubbed-only"];
 
 /** Cómo terminó una Descarga, ya sin más intentos. */
 export type DescargaFinal = Extract<

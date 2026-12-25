@@ -110,7 +110,7 @@ test("si otro Dispositivo está revisando, la verificación que falta aquí no c
   const revision = { cancelledBy: "verification", running: { by: "elsewhere" } } as const;
 
   expect(text({ verifying: ["animeav1"], revision })).toBe(
-    "AnimeAV1 pide una verificación | Sin ella no podemos buscar, abrir sus Animes ni revisar.",
+    "AnimeAV1 pide una verificación | Sin ella no podemos buscar, revisar ni descargar.",
   );
   expect(text({ revision })).toBe(
     "Otro Dispositivo está revisando | Cuando termine verás aquí lo nuevo.",
@@ -182,7 +182,7 @@ test("cada Sitio tiene su propia verificación, y la de AnimeAV1 va antes", () =
   expect(animeav1.notice).toEqual({
     tone: "action",
     title: "AnimeAV1 pide una verificación",
-    detail: "Sin ella no podemos buscar, abrir sus Animes ni revisar.",
+    detail: "Sin ella no podemos buscar, revisar ni descargar.",
   });
   expect(animeav1.action).toEqual({ name: "verify", sitio: "animeav1" });
 

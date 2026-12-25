@@ -34,8 +34,6 @@ import { createRegistro } from "./registro.ts";
 export interface DescargasOptions extends Pick<Session, "request"> {
   /** Espera a que lo leído de una Ficha esté en el Catálogo. Rechaza si no se pudo. */
   ensureSaved(ficha: FichaRef): Promise<void>;
-  /** Si la app ya sabe bajar los Episodios de esa Ficha. Los demás no entran en la cola. */
-  canDescargar(ficha: FichaRef): boolean;
   descargar: Descargar;
   /** Esas Fichas son del mismo Anime: usan la carpeta que ya tuviera cualquiera. */
   shareCarpeta(fichas: FichaRef[]): void;
@@ -122,8 +120,7 @@ export function createDescargas(options: DescargasOptions) {
     // La que está bajando sigue, aunque ahora toque desde otra Ficha: es el mismo Episodio.
     const keepCurrent = (one: EpisodioPorBajar): EpisodioPorBajar =>
       current && isSame(one, current) ? { ...one, sitio: current.sitio, slug: current.slug } : one;
-    const next = pending().flatMap(toEpisodios).map(keepCurrent);
-    gestor.setQueue(next.filter(options.canDescargar));
+    gestor.setQueue(pending().flatMap(toEpisodios).map(keepCurrent));
   }
 
   function getState(): DescargasState {
@@ -133,7 +130,7 @@ export function createDescargas(options: DescargasOptions) {
     const apart = new Set(apartados.map(animes.keyOf));
     const state = cola.getState();
     const left = withoutEpisodios(
-      pending().filter(options.canDescargar),
+      pending(),
       (episodio) => isCurrent(episodio) || apart.has(animes.keyOf(episodio)),
     );
     const queued = new Set(left.flatMap(toEpisodios).map(animes.keyOf));

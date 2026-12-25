@@ -1,7 +1,7 @@
 import type { FichaRef, FichaUpload, UltimoAgregado } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { AnimeEncontrado, SitioReading } from "../../shared/sitios.ts";
-import type { AnimeOptions, Horario, Lectura, Servidor, SitioAdapter } from "./adapter.ts";
+import type { AnimeOptions, Horario, Lectura, ServidoresLeidos, SitioAdapter } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 
 interface SitioReaderOptions {
@@ -72,7 +72,7 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
     readServidores: (
       episodio: EpisodioRef,
       signal: AbortSignal,
-    ): Promise<SitioReading<Servidor[]>> =>
+    ): Promise<SitioReading<ServidoresLeidos>> =>
       run(adapter.servidores(episodio), { signal, askOnly: true }),
   };
 }

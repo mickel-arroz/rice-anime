@@ -248,6 +248,18 @@ test("una fallida vuelve cuando se completa una Revisión posterior al fallo, y 
   expect(await pc.colaText()).toEqual(["karin 1, 2"]);
 });
 
+test("una que falló porque solo está doblado vuelve igual, tras la siguiente Revisión completada", async () => {
+  const pc = await openDownloader(await createTestApi());
+  await pc.publish("karin", 1);
+  await pc.follow("karin", 1);
+  await pc.finish("karin", 1, "failed", { reason: "dubbed-only" });
+  expect(await pc.cola()).toEqual([]);
+
+  wait();
+  await pc.revise();
+  expect(await pc.colaText()).toEqual(["karin 1"]);
+});
+
 test("una Revisión que se cancela no devuelve las fallidas", async () => {
   const pc = await openDownloader(await createTestApi());
   await pc.publish("karin", 1);

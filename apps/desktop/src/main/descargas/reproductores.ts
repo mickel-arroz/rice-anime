@@ -17,7 +17,14 @@ import {
   withForeignWindow,
 } from "../sitios/windows.ts";
 import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
-import { enlaceKind, type FrameContent, headersOf, loadError, personCheck } from "./reproductor.ts";
+import {
+  enlaceKind,
+  type FrameContent,
+  headersOf,
+  isRemoved,
+  loadError,
+  personCheck,
+} from "./reproductor.ts";
 import type { Players, Watched } from "./resolvedor.ts";
 import { isTransientStatus, statusError, TransientEnlaceError } from "./servidor-http.ts";
 
@@ -207,7 +214,8 @@ function createPlayerWindow(session: Session) {
 
 /**
  * Hace que empiece el video, si la página lo permite. Termina cuando ya no vale la pena esperar más, y
- * dice si la página estaba libre de sospechas. Nunca pulsa en una página que pida demostrar que hay una persona, ni en la duda.
+ * dice si la página estaba libre de sospechas y podía tener el video. Nunca pulsa en una página que pida
+ * demostrar que hay una persona, ni en la duda.
  */
 async function startPlayer(window: BrowserWindow, signal: AbortSignal) {
   const { webContents } = window;
@@ -218,13 +226,14 @@ async function startPlayer(window: BrowserWindow, signal: AbortSignal) {
   while (true) {
     await sleep(playerCheckMs, undefined, { signal });
     const frames = webContents.mainFrame.framesInSubtree;
-    const check = personCheck(await Promise.all(frames.map(readFrame)));
+    const contents = await Promise.all(frames.map(readFrame));
+    const check = personCheck(contents);
     signal.throwIfAborted();
     const now = Date.now();
     const elapsed = now - startedAt;
     const isLoading = webContents.isLoading();
     if (isLoading) loadedAt = now;
-    if (check === "asks") return false;
+    if (check === "asks" || isRemoved(contents)) return false;
     if (elapsed > enlaceTimeoutMs) {
       if (check === "doubt" && isLoading) {
         throw new TransientEnlaceError("El reproductor no termina de cargar", { isSilent: true });

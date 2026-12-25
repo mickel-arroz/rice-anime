@@ -28,6 +28,8 @@ export function falloInfo(
           ? `Probamos ${servidores === 1 ? "el único" : `los ${servidores}`} que tiene ${sitio} para este Episodio.`
           : `${sitio} todavía no tiene ninguno para este Episodio.`,
       );
+    case "dubbed-only":
+      return retry(`${sitio} lo tiene doblado. La app solo baja la versión subtitulada.`);
     case "network": {
       const percent = savedPercent(fallo.saved);
       const next = percent === null ? "" : ` La próxima vez sigue desde el ${percent} %.`;
