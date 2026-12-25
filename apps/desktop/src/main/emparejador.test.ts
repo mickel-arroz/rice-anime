@@ -16,6 +16,7 @@ import { enJkanime } from "./testing.ts";
 
 const second = 1000;
 const minute = 60 * second;
+const hour = 60 * minute;
 const start = Date.parse("2026-12-24T10:00:00.000Z");
 const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
@@ -38,6 +39,8 @@ const leida = (title: string, last = 12): FichaUpload => ({
   episodios: Array.from({ length: last }, (_, index) => ({ number: index + 1 })),
   listed: { count: last, last },
 });
+/** Cómo se anota la visita al inicio de AnimeAV1. */
+const inicio = "(inicio)";
 const encontrado = (slug: string, title: string): AnimeEncontrado => ({
   ...{ sitio: "animeav1", slug, title, imageUrl: null },
 });
@@ -64,6 +67,8 @@ function createWorld(...titles: string[]) {
     visits: [] as [number, string][],
     /** Lo que responde AnimeAV1 en vez de la página. */
     fail: null as Exclude<SitioReading<never>["status"], "read"> | null,
+    /** Las páginas que fallan ellas solas. */
+    broken: {} as Record<string, Exclude<SitioReading<never>["status"], "read">>,
     /** Se sabe que AnimeAV1 entero no se puede leer. */
     isDown: false,
     apiFails: false,
@@ -84,7 +89,8 @@ function createWorld(...titles: string[]) {
   };
   const visit = async <T>(page: string, value: T): Promise<SitioReading<T>> => {
     world.visits.push([(Date.now() - start) / second, page]);
-    return world.fail ? { status: world.fail } : { status: "read", value };
+    const failure = world.fail ?? world.broken[page];
+    return failure ? { status: failure } : { status: "read", value };
   };
   const request = async (path: string, init?: RequestInit) => {
     if (world.apiFails) throw new Error("Sin conexión");
@@ -128,6 +134,7 @@ function createWorld(...titles: string[]) {
       reader: {
         readAnime: ({ slug }) => visit(slug, world.fichas[slug] ?? null),
         readBusqueda: (_sitio, text) => visit(`¿${text}?`, world.results[text] ?? []),
+        readUltimosAgregados: () => visit(inicio, []),
       },
       isBusy: () => world.isBusy,
       isAvailable: () => !world.isDown,
@@ -231,9 +238,12 @@ test("lo que otro Usuario empareja mientras tanto no se vuelve a buscar, y cuent
   expect(emparejador.getState()).toEqual({ status: "finished", passed: 2, siguen: [] });
 });
 
-test.each(["unresponsive", "verification"] as const)(
+test.each([
+  ["unresponsive", ["karin", inicio]],
+  ["verification", ["karin"]],
+] as const)(
   "si AnimeAV1 falla (%s) se detiene, y lo intenta otra vez a los 15 minutos",
-  async (fail) => {
+  async (fail, visited) => {
     const { world, open } = createWorld("Karin", "Bleach");
     world.fichas = { karin: leida("Karin"), bleach: leida("Bleach") };
     world.fail = fail;
@@ -242,13 +252,13 @@ test.each(["unresponsive", "verification"] as const)(
     // Comprobar la sesión no insiste antes de tiempo.
     emparejador.sessionChecked({ offline: false });
     await advance(minute);
-    expect(world.pages()).toEqual(["karin"]);
+    expect(world.pages()).toEqual(visited);
     expect(emparejador.getState()).toBeNull();
 
     world.fail = null;
     await advance(5 * minute);
 
-    expect(world.pages()).toEqual(["karin", "karin", "bleach"]);
+    expect(world.pages()).toEqual([...visited, "karin", "bleach"]);
     expect(emparejador.getState()).toMatchObject({ status: "finished", passed: 2 });
   },
 );
@@ -268,20 +278,56 @@ test("sin conexión con la API espera, y al volver sigue", async () => {
   expect(emparejador.getState()).toMatchObject({ status: "finished", passed: 1 });
 });
 
-test("una Ficha que no se entiende no detiene a las demás, y se busca otra vez más tarde", async () => {
+test.each([
+  ["no se entiende", "changed", ["karin", "bleach"]],
+  ["no responde", "unresponsive", ["karin", inicio, "bleach"]],
+] as const)(
+  "una Ficha que %s no detiene a las demás, y se busca otra vez tras la siguiente Revisión",
+  async (_case, failure, visited) => {
+    const { world, open } = createWorld("Karin", "Bleach");
+    world.fichas = { karin: leida("Karin"), bleach: leida("Bleach") };
+    world.broken = { karin: failure };
+    const { emparejador } = await open();
+    await advance(minute);
+    expect(emparejador.getState()).toEqual({ status: "finished", passed: 1, siguen: ["Karin"] });
+
+    // Ni sola, ni porque se siga otro Anime.
+    await advance(3 * 60 * minute);
+    emparejador.check();
+    await advance(minute);
+    expect(world.pages()).toEqual(visited);
+
+    world.broken = {};
+    emparejador.revisionCompleted();
+    await advance(minute);
+
+    expect(world.pages()).toEqual([...visited, "karin"]);
+    expect(world.searched["jkanime/karin"]).toBe("paired");
+  },
+);
+
+test("una búsqueda por título que falla tampoco detiene a las demás", async () => {
+  const { world, open } = createWorld("Karin", "Bleach");
+  world.fichas = { bleach: leida("Bleach") };
+  world.broken = { "¿Karin?": "unresponsive" };
+  await open();
+  await advance(hour);
+
+  expect(world.pages()).toEqual(["karin", "¿Karin?", inicio, "bleach"]);
+  expect(world.searched).toEqual({ "jkanime/bleach": "paired" });
+});
+
+test("lo que se pide mientras busca se mira al terminar", async () => {
   const { world, open } = createWorld("Karin", "Bleach");
   world.fichas = { karin: leida("Karin"), bleach: leida("Bleach") };
-  world.fail = "changed";
+  world.broken = { karin: "changed" };
   const { emparejador } = await open();
   await advance(5 * second);
-  world.fail = null;
+  world.broken = {};
+  emparejador.revisionCompleted();
   await advance(minute);
-  expect(emparejador.getState()).toEqual({ status: "finished", passed: 1, siguen: ["Karin"] });
 
-  await advance(15 * minute);
-
-  expect(world.pages()).toEqual(["karin", "bleach", "karin"]);
-  expect(world.searched["jkanime/karin"]).toBe("paired");
+  expect(world.searched).toEqual({ "jkanime/karin": "paired", "jkanime/bleach": "paired" });
 });
 
 test("si no se entiende ninguna, no da el paso por terminado", async () => {

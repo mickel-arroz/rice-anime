@@ -21,8 +21,8 @@ import type { Sitios } from "./sitios/sitios.ts";
 export type LectorDeFichas = Pick<Sitios, "readAnime" | "readBusqueda">;
 
 /**
- * Visita el Sitio cuando toca, con las opciones de cada quien. `null` es que no se entendió la página; falla
- * si no se pudo leer.
+ * Visita el Sitio cuando toca, con las opciones de cada quien. `null` es que no se pudo leer esa página, o no
+ * se entendió, y las demás sí; falla si no se puede leer el Sitio.
  */
 export type Visitar = <T>(
   read: (options: ReadOptions) => Promise<SitioReading<T>>,
@@ -35,8 +35,8 @@ interface EmparejarOptions extends Pick<Session, "request"> {
 
 /**
  * Busca en otro Sitio el Anime de una Ficha: primero con el mismo slug y después por su título. Si lo
- * encuentra, la API decide si está claro que es el mismo, y lo empareja. `null` es que no se entendió una
- * página, y no se sabe nada.
+ * encuentra, la API decide si está claro que es el mismo, y lo empareja. `null` es que falló una
+ * página suya, y no se sabe nada.
  */
 export async function emparejar(
   ficha: FichaPorEmparejar,
