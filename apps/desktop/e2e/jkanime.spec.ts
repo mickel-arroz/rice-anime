@@ -301,6 +301,10 @@ test("en la PC de quien corre los tests, ninguna ventana sale a la vista ni toma
     };
     const watch = (window: Electron.BrowserWindow) => {
       check(window, "al abrir");
+      // Al cerrarse la ventana de otro programa, Windows le da el foco a la siguiente que lo admita.
+      process.nextTick(() => {
+        if (window.isFocusable()) seen.push("al abrir: admite el foco");
+      });
       window.on("show", () => check(window, "al mostrarse"));
       window.on("move", () => check(window, "al moverse"));
       window.on("focus", () => seen.push("recibió el foco"));
