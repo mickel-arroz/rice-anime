@@ -182,7 +182,7 @@ Los dos primeros leen `apps/api/.env.production`. La URL de la API queda fija al
 ```bash
 pnpm package:desktop        # compila la app y los instaladores de este sistema en apps/desktop/dist
 pnpm package:desktop --dir  # solo la app empaquetada, sin instalador: tarda menos
-pnpm smoke:packaged         # prueba esa app empaquetada
+pnpm smoke:packaged         # prueba lo empaquetado; en Windows necesita también el instalador, sin --dir
 ```
 
 Como `pnpm build:desktop`, necesita `MAIN_VITE_API_URL`. Para solo probar el empaquetado vale `https://sin-api.invalid`, que nunca responde. La configuración es `apps/desktop/electron-builder.ts`. Cada sistema compila los suyos: el DMG necesita un Mac, y los de Linux, un Linux.
@@ -241,7 +241,8 @@ Los datos son la sesión, los ajustes y la cola de Descargas. Quien los conserva
 **Antes de quitarla en macOS o Linux, apaga "Iniciar con el sistema" en Ajustes.** Si ya la quitaste, borra a mano lo que quede:
 
 - **Inicio con el sistema.** En Linux, `~/.config/autostart/rice-anime.desktop`. En macOS, en Ajustes del Sistema → General → Ítems de inicio.
-- **Enlaces `rice-anime://` de la AppImage.** El `.desktop` que la app deja en `~/.local/share/applications`. El `.deb` se lleva el suyo.
+- **Enlaces `rice-anime://` de la AppImage.** `~/.local/share/applications/rice-anime-appimage.desktop`. El `.deb` se lleva el suyo.
+- **La línea de esos enlaces en `~/.config/mimeapps.list`**, la que empieza por `x-scheme-handler/rice-anime`, con los dos paquetes de Linux. Si la dejas, no hace nada.
 - **Datos.** `%APPDATA%\rice-anime` en Windows, `~/Library/Application Support/rice-anime` en macOS y `~/.config/rice-anime` en Linux. Si definiste `XDG_CONFIG_HOME` o `XDG_DATA_HOME`, están ahí en lugar de en `~/.config` y `~/.local/share`.
 
 En Windows, el desinstalador cierra la app, y con ella la Descarga en curso. Quita los accesos, el inicio con el sistema, los enlaces `rice-anime://` y las actualizaciones descargadas, y pregunta si se borran también los datos.
