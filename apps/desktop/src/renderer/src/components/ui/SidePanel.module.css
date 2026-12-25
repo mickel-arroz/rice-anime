@@ -44,6 +44,8 @@
   min-height: 0;
   padding: 32px;
   overflow-y: auto;
+  /* Si lo que llega después no cabe, su barra no estrecha lo que ya se ve. */
+  scrollbar-gutter: stable;
 }
 
 .foot {
@@ -55,6 +57,8 @@
   padding: 16px 32px;
   border-top: 1px solid var(--line);
   background: var(--surface);
+  /* Recibe el foco, pero no se puede pulsar. */
+  outline: none;
 }
 
 .foot p {

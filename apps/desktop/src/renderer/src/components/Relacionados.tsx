@@ -1,0 +1,102 @@
+import { fichaKey } from "@rice-anime/shared";
+import { type RefObject, useId } from "react";
+import type {
+  AnimeConTitulo,
+  AnimeVisto,
+  LineaDeTiempo,
+  Relacionado,
+} from "../../../shared/sitios.ts";
+import { etiquetasDe } from "../etiquetas.ts";
+import styles from "./Relacionados.module.css";
+import { AnimeCard } from "./ui/AnimeCard.tsx";
+import { Carrusel } from "./ui/Carrusel.tsx";
+
+interface RelacionadosProps {
+  /** El que está abierto. */
+  anime: Pick<AnimeVisto, "title" | "imageUrl">;
+  linea: LineaDeTiempo;
+  /** Lo que viene después. */
+  after: RefObject<HTMLElement | null>;
+  onOpen: (anime: AnimeConTitulo) => void;
+}
+
+const labels = {
+  previous: "Relacionados anteriores",
+  next: "Relacionados siguientes",
+  skip: "Saltar los relacionados",
+};
+const abiertoKey = "abierto";
+
+/** Los Animes relacionados con el del Detalle, en una línea de tiempo en la que él tiene su lugar. */
+export function Relacionados({ anime, linea, after, onOpen }: RelacionadosProps) {
+  const { anteriores, abierto, posteriores } = linea;
+  const relacionados = [...anteriores, ...posteriores];
+  const hasYears = relacionados.some(({ year }) => year !== null);
+  // Con unas sí y otras no, el hueco dice que falta; sin ninguna, solo ocuparía sitio.
+  const layout = relacionados.some(({ imageUrl }) => imageUrl) ? "portrait" : "plain";
+  const toCard = (one: Relacionado, next: Relacionado | undefined) => ({
+    key: fichaKey(one),
+    content: (
+      <EnLaLinea
+        {...one}
+        layout={layout}
+        isNextDated={next?.year !== null}
+        onOpen={() => onOpen(one)}
+      />
+    ),
+  });
+  const cards = [
+    // El último va antes que el abierto.
+    ...anteriores.map((one) => toCard(one, undefined)),
+    {
+      key: abiertoKey,
+      content: (
+        <EnLaLinea
+          {...{ ...anime, ...abierto, layout }}
+          relacion="Este Anime"
+          isNextDated={posteriores[0]?.year !== null}
+        />
+      ),
+    },
+    ...posteriores.map((one, index) => toCard(one, posteriores[index + 1])),
+  ];
+  return (
+    <div className={`${styles.relacionados} ${styles[layout]}`}>
+      <Carrusel
+        title="Relacionados"
+        level={3}
+        note={!hasYears && "Su Sitio no da las fechas: delante van solo las precuelas."}
+        {...{ labels, cards, after }}
+        initial={abiertoKey}
+      />
+    </div>
+  );
+}
+
+interface EnLaLineaProps extends Pick<Relacionado, "relacion" | "year" | "tipo"> {
+  title: string;
+  imageUrl: string | null;
+  layout: "portrait" | "plain";
+  /** Se sabe que el siguiente salió después. */
+  isNextDated: boolean;
+  /** Sin él, es el que está abierto. */
+  onOpen?: () => void;
+}
+
+/** Uno, con su punto en la línea y el tramo que lleva al siguiente. */
+function EnLaLinea(props: EnLaLineaProps) {
+  const { title, imageUrl, relacion, year, tipo, layout, isNextDated, onOpen } = props;
+  const yearId = useId();
+  const look = [styles.place, !onOpen && styles.abierto, !isNextDated && styles.isUnknown];
+  return (
+    <div className={look.filter(Boolean).join(" ")}>
+      <p className={styles.mark}>{year !== null && <span id={yearId}>{year}</span>}</p>
+      <AnimeCard
+        {...{ layout, title, imageUrl, onOpen }}
+        detail={relacion}
+        tags={etiquetasDe({ ...(tipo && { tipo }) })}
+        describedBy={year === null ? undefined : yearId}
+      />
+    </div>
+  );
+}

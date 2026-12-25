@@ -315,6 +315,10 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
             seguimientos.dismissFailure(opened);
             setOpened({ ...ficha, panel: opened.panel });
           }}
+          onOpen={(anime) => {
+            seguimientos.dismissFailure(opened);
+            openAnime(anime);
+          }}
           onClose={() => {
             seguimientos.dismissFailure(opened);
             setOpened(null);

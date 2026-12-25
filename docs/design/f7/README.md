@@ -4,7 +4,7 @@ Diseño para el spec F7 (#57) y su ticket (#58), elegido el 2026-12-25. El dueñ
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic. La barra amarilla cambia de escenario y no es parte del diseño. Los datos son inventados.
 - **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-claro` son el tema claro; en `-completa`, con la ventana más alta (1100 × 1180); en `-estrecha`, a 700 × 600.
-- **`implementado/`**: los estados que ya están en la app, con el mismo número y datos de prueba: 01 a 03, 05, 06, 14, 15, 19, 20 y 22, todavía sin flechas (#60), "No me interesa" (#61) ni etiquetas (#68); y la 28, que las tiene todas y no está en el prototipo. Las hace `apps/desktop/playwright.capturas.config.ts`.
+- **`implementado/`**: los estados que ya están en la app, con el mismo número y datos de prueba: 01 a 03, 05, 06, 14, 15, 19, 20 y 22, todavía sin flechas (#60), "No me interesa" (#61) ni etiquetas (#68); la 28, que las tiene todas; y de la 29 a la 33, los [relacionados](#relacionados). Estas seis no están en el prototipo. Las hace `apps/desktop/playwright.capturas.config.ts`.
 
 Es referencia visual: la app lo implementa en React con los componentes que ya tiene. Los tokens y las reglas de [`f1`](../f1/README.md) a [`f6`](../f6/README.md) siguen vigentes. **No hay tokens nuevos**, salvo los de [los pétalos](#pétalos-de-cerezo).
 
@@ -244,6 +244,28 @@ Los pidió el dueño el 2026-12-25 (#68): saber si un Anime que sigue ya termin�
 Al elegir otro inicio, "Descarga 3 ya publicados y los que salgan después" se queda en "Descarga 3 ya publicados".
 
 - **El Detalle, la búsqueda y Últimos agregados no llevan estas etiquetas:** el ticket solo las pide en esos dos sitios.
+
+## Relacionados
+
+Los pidió el dueño el 2026-12-25 (#69): saber en el Detalle si un Anime tiene una precuela, una película o una secuela, como una línea de tiempo: "primero colocada la precuela. Después vendría la película y después vendría mi anime actual". Solo los directos: "Que se muestre entonces solo el relacionado directo, no hay problema". No están en el prototipo. **El dueño aún no ha visto cómo quedaron.** Capturas: `implementado/29` a `33`.
+
+| Pieza | Medidas |
+|---|---|
+| Sección | Al final del Detalle, bajo "Fichas". Es el mismo carrusel de Animes nuevos, de borde a borde del panel, con su línea de arriba, sus flechas y su teclado. `h3` "Relacionados", 16 px |
+| Línea | Sobre cada card, un punto de 9 px, su año (13 px) y un trazo de 2 px (`--line`) hasta el siguiente. El trazo es de puntos si no se sabe que el siguiente salió después |
+| Card | 140 px de ancho, 12 px entre ellas: carátula de 176 px y, debajo, la relación (12 px, `--ink-secondary`), el nombre (13 px, 500, 3 líneas como máximo) y su [tipo](#estado-y-tipo) |
+| Sin carátulas, como en jkanime | 200 px de ancho, solo con el texto. Tampoco la lleva el abierto |
+| El Anime abierto | En su lugar. Punto con anillo, año, borde y "Este Anime" en `--accent`. No es un botón |
+
+- **Va al final porque llega tarde:** sale al terminar la lectura, cuando lo guardado ya se está mirando. Más arriba, empujaría las casillas o los botones de las Fichas. El panel reserva el ancho de su barra de desplazamiento, para que tampoco se estrechen si aparece.
+- **Orden:** del más antiguo al más nuevo. Los que no tienen fecha, al final. Los que aún no se estrenan no salen.
+- **En jkanime, que no da fechas,** van en el orden de su página, con las precuelas delante del abierto y los demás detrás: es lo único que se sabe de cuándo salieron. Se dice junto al título: "Su Sitio no da las fechas: delante van solo las precuelas."
+- **La fila empieza por el principio** si ahí ya se ve el abierto. Si no, lo deja en el centro, con el de antes y el de después a los lados (`31`).
+- **Lo que no se sabe no se dice:** ni año, ni tipo, ni una relación que no se conoce. **Sin ninguno no hay sección** (`33`), y tampoco si la página no se pudo leer o mientras se elige el Episodio de inicio.
+- **La relación** lleva el nombre que le da su Sitio: "Otro" en AnimeAV1 es "Adicional" en jkanime.
+- **El tipo en AnimeAV1** no viene en su página: se busca aparte, con una sola visita, y sale cuando llega, en un sitio ya reservado. Si falla, no se dice nada. La búsqueda da 20 como mucho, así que con decenas algunos quedan sin él.
+- **Pulsar uno** cambia el Detalle por el suyo, desde arriba y con el foco en "Cerrar". No hay "Volver": el anterior suele estar en su línea. Al cerrar, el foco vuelve a lo que abrió el primero.
+- **Accesibilidad:** el nombre de cada botón es el del Anime, y su descripción, la relación, el año y el tipo. El abierto lleva `aria-current`. "Saltar los relacionados", con las flechas, lleva al pie.
 
 ## Qué se reutiliza
 

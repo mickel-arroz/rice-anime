@@ -30,6 +30,16 @@ export function nextPosition(position: number, by: 1 | -1, medidas: Medidas) {
 }
 
 /**
+ * La posición con la que se ve la card de ese lugar. Es el principio de la fila si ahí ya se ve, con un trozo de
+ * la siguiente; si no, la deja en el centro, o lo más cerca que se pueda.
+ */
+export function positionShowing(place: number, { step, gap, margin, width, end }: Medidas) {
+  const start = margin + place * step;
+  if (start + step * 1.5 <= width) return 0;
+  return Math.min(end, Math.max(0, start - (width - (step - gap)) / 2));
+}
+
+/**
  * La card que ocupa el lugar de otra: ella misma si sigue ahí; si no, la que iba detrás o, si era la
  * última, la de delante.
  */

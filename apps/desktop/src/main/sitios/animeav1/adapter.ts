@@ -15,9 +15,9 @@ export const createAnimeav1Adapter = (): SitioAdapter => ({
   },
   inicio: () => ({ path: "/", read: ({ html }) => readInicio(html) }),
   horario: () => ({ path: "/horario", read: ({ html }) => readHorario(html) }),
-  anime: (slug, { known, horario }) => ({
+  anime: (slug, { known, horario, onRelacionados }) => ({
     path: `/${fichaPaths.animeav1(slug)}`,
-    read: (page) => readAnime(page, { slug, known, horario }),
+    read: (page) => readAnime(page, { slug, known, horario, onRelacionados }),
   }),
   servidores: ({ slug, number }) => ({
     path: `/${episodioPaths.animeav1(slug, number)}`,

@@ -43,16 +43,18 @@ export function SidePanel({ label, onClose, children }: SidePanelProps) {
 interface SidePanelContentProps {
   /** El pie. Recibe el botón "Cerrar", por si lo coloca. */
   footer: (closeButton: ReactNode) => ReactNode;
+  /** Para llevar el foco al pie. */
+  footRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }
 
 /** Lo que llena un `SidePanel`: el contenido, que se desplaza, y su pie. */
-export function SidePanelContent({ footer, children }: SidePanelContentProps) {
+export function SidePanelContent({ footer, footRef, children }: SidePanelContentProps) {
   const closeButton = useContext(CloseButton);
   return (
     <div className={styles.content}>
       <div className={styles.body}>{children}</div>
-      <footer className={styles.foot}>
+      <footer ref={footRef} tabIndex={-1} className={styles.foot}>
         {footer(
           <Button {...closeButton} variant="quiet">
             Cerrar

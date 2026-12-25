@@ -153,6 +153,49 @@ export const paginaDe = ({ id, title, category }: AnimeAgregado, last: number) =
     .replace(/synopsis:"(?:[^"\\]|\\.)*"/, 'synopsis:"Una historia inventada para las pruebas."'),
 });
 
+/** Un relacionado en la página de otro Anime. `relation` es el número de su relación. */
+export interface EnRelacionados {
+  id: number;
+  slug: string;
+  title: string;
+  startDate: string | null;
+  relation: number;
+}
+
+/** Esa página, con otra fecha de estreno y otros relacionados. */
+export const conRelacionados = (
+  { status, html }: { status: number; html: string },
+  startDate: string,
+  relacionados: EnRelacionados[],
+) => {
+  const relations = relacionados.map(
+    ({ relation, ...destination }) =>
+      `{type:${relation},destination:{id:${destination.id},slug:"${destination.slug}",` +
+      `title:${JSON.stringify(destination.title)},startDate:${JSON.stringify(destination.startDate)}}}`,
+  );
+  return {
+    status,
+    html: html
+      .replace(/startDate:"[^"]*"/, `startDate:"${startDate}"`)
+      .replace(/relations:\[.*?\](?=\}\},uses)/s, () => `relations:[${relations}]`),
+  };
+};
+
+/** Los resultados de una búsqueda, con esos Animes y lo que es cada uno: "OVA". */
+export const encontrados = (
+  animes: { id: number; slug: string; title: string; tipo: string }[],
+) => {
+  const [article = ""] = /<article.*?<\/article>/s.exec(fixture("busqueda.html")) ?? [];
+  const articles = animes.map(({ id, slug, title, tipo }) =>
+    article
+      .replaceAll("/197.jpg", `/${id}.jpg`)
+      .replaceAll("/media/one-piece", `/media/${slug}`)
+      .replaceAll("One Piece", () => title)
+      .replaceAll("TV Anime", tipo),
+  );
+  return { status: 200, html: articles.join("\n") };
+};
+
 /**
  * One Piece en emisión, con los Episodios del 1 a ese, y el horario que dice que el último salió hace esos
  * días. Saca uno cada 7.

@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { firstWhole, type Medidas, nextPosition, slack, standIn } from "./fila.ts";
+import { firstWhole, type Medidas, nextPosition, positionShowing, slack, standIn } from "./fila.ts";
 
 /** La card que no se mueve de su sitio cuando cambian las demás. */
 interface Anchor {
@@ -35,9 +35,14 @@ const isSameOrder = (some: readonly string[], others: readonly string[]) =>
 
 /**
  * El desplazamiento de una fila de cards iguales, una por cada `key`. Solo se mueve cuando alguien la mueve:
- * si llegan o se quitan cards, las que se veían siguen en su sitio. Si es suave o no, lo dice su CSS.
+ * si llegan o se quitan cards, las que se veían siguen en su sitio. Si es suave o no, lo dice su CSS. Empieza
+ * con la card `initial` a la vista o, sin ella, por el principio.
  */
-export function useRowScroll(row: RefObject<HTMLElement | null>, keys: readonly string[]) {
+export function useRowScroll(
+  row: RefObject<HTMLElement | null>,
+  keys: readonly string[],
+  initial?: string,
+) {
   /** `null` si caben todas. */
   const [edges, setEdges] = useState<{ atStart: boolean; atEnd: boolean } | null>(null);
   const position = useRef(0);
@@ -84,6 +89,17 @@ export function useRowScroll(row: RefObject<HTMLElement | null>, keys: readonly 
     goal.current += moved;
     row.scrollTo({ left: goal.current });
   };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo al aparecer la fila.
+  useLayoutEffect(() => {
+    const place = initial === undefined ? 0 : keys.indexOf(initial);
+    if (!row.current || place <= 0) return;
+    row.current.scrollTo({
+      left: positionShowing(place, measure(row.current)),
+      behavior: "instant",
+    });
+    position.current = row.current.scrollLeft;
+  }, []);
 
   useLayoutEffect(() => {
     const before = shown.current;

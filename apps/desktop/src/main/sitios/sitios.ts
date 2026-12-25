@@ -130,6 +130,12 @@ export function createSitios(
     /** Busca aparte de la búsqueda de Inicio: ninguna cancela a la otra. */
     readBusqueda: (id: SitioId, text: string, options: ReadOptions) =>
       readSearch(id, (reader) => reader.readBusqueda(text, options)),
+    /**
+     * Busca algo que solo completa lo que ya se ve. Si falla no pasa nada: no le pide la verificación al Usuario
+     * ni comprueba si falla todo el Sitio.
+     */
+    readComplemento: (id: SitioId, text: string, signal: AbortSignal) =>
+      read(id, deUnaPagina, (reader) => reader.readBusqueda(text, { signal, whenAsked: "skip" })),
     readInicio: (id: SitioId, options: ReadOptions) =>
       read(id, general, (reader) => reader.readInicio(options)),
     readHorario: (id: SitioId, options: ReadOptions) =>

@@ -295,6 +295,20 @@ test("una búsqueda en jkanime que falla no visita además su inicio", async () 
 });
 
 test.each(["unresponsive", "changed"] as const)(
+  "si falla la búsqueda de un dato que solo completa lo que ya se ve (%s), no visita nada más ni es una caída",
+  async (status) => {
+    const { calls, failing, sitios, why } = setUp();
+    failing.animeav1 = { búsqueda: status, inicio: "unresponsive" };
+    const { signal } = new AbortController();
+
+    expect(await sitios.readComplemento("animeav1", "karin", signal)).toEqual({ status });
+
+    expect(calls).toEqual(["animeav1: busca karin"]);
+    expect(why()).toBeNull();
+  },
+);
+
+test.each(["unresponsive", "changed"] as const)(
   "que falle una sola Ficha, o el horario (%s), no es una caída",
   async (status) => {
     const { failing, sitios, readFicha, why } = setUp();

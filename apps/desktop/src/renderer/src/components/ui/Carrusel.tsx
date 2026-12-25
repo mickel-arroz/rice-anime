@@ -9,25 +9,32 @@ import { useRowScroll } from "./useRowScroll.ts";
 export interface CarruselCard {
   /** La misma mientras sea la misma card, aunque cambie lo que lleva. */
   key: string;
-  /** Con un botón, al menos: el primero es el que recibe el foco si se quita la card de al lado. */
+  /** Si se pueden quitar, con un botón, al menos: el primero recibe el foco si se quita la card de al lado. */
   content: ReactNode;
 }
 
 interface CarruselProps {
   title: string;
+  /** El nivel de su título. Sin él, el 2. */
+  level?: 2 | 3;
   /** Un texto junto al título. */
   note?: string | false;
   /** Los nombres de sus botones, para quien no los ve. */
   labels: { previous: string; next: string; skip: string };
   cards: CarruselCard[];
+  /** La `key` de la que está a la vista al principio. Sin ella, la primera. */
+  initial?: string;
   /** Lo que viene después. Ahí lleva `skip`, y ahí va el foco si se quitan todas las cards. */
   after: RefObject<HTMLElement | null>;
   /** El Usuario pone el ratón o el foco del teclado en la fila, o los quita. */
-  onHoldChange: (isHeld: boolean) => void;
+  onHoldChange?: (isHeld: boolean) => void;
 }
 
+const ignoreHold = () => {};
+
 /**
- * Una fila de cards de borde a borde de la ventana. Si no caben, se recorre con flechas, con un gesto lateral
+ * Una fila de cards de borde a borde de lo que la contiene, que decide cuánto miden: `--carrusel-card-width` y
+ * `--carrusel-card-height`. Si no caben, se recorre con flechas, con un gesto lateral
  * o con el teclado. Sin ninguna card, no se pinta nada: hay que dejarlo montado, para que no se pierda el foco.
  */
 export function Carrusel({ cards, ...props }: CarruselProps) {
@@ -45,16 +52,28 @@ interface SectionProps extends CarruselProps {
 }
 
 function Section(props: SectionProps) {
-  const { title, note, labels, cards, after, row, keys, onFocusRemoved, onHoldChange } = props;
+  const {
+    title,
+    level = 2,
+    note,
+    labels,
+    cards,
+    initial,
+    after,
+    row,
+    keys,
+    onFocusRemoved,
+  } = props;
+  const Heading = `h${level}` as const;
   const titleId = useId();
   const section = useRef<HTMLElement>(null);
-  const { edges, move, rowProps } = useRowScroll(row, keys);
+  const { edges, move, rowProps } = useRowScroll(row, keys, initial);
   useFocusOnRemoval(section, after);
-  useRowHold(row, onHoldChange);
+  useRowHold(row, props.onHoldChange ?? ignoreHold);
   return (
     <section ref={section} className={styles.section} aria-labelledby={titleId}>
       <header className={styles.header}>
-        <h2 id={titleId}>{title}</h2>
+        <Heading id={titleId}>{title}</Heading>
         {note && <p>{note}</p>}
         {edges && <Controls {...{ labels, edges, row, after }} onMove={move} />}
       </header>

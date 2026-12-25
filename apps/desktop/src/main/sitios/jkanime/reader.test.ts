@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { PageChangedError } from "../adapter.ts";
 import { readAnime, readEpisodioPage, readInicio, readSearch, readServidores } from "./reader.ts";
 import { fixture } from "./testing.ts";
@@ -225,6 +225,7 @@ test("lee los metadatos de un Anime del cuerpo de su página, no del título par
       "https://cdn.jkdesa.com/assets/images/animes/image/kikansha-no-mahou-wa-tokubetsu-desu-2nd-season.jpg",
     description: "Segunda temporada de Kikansha no Mahou wa Tokubetsu desu",
     ...{ tipo: "series", estado: "finished" },
+    relacionados: expect.objectContaining({ startDate: null }),
     list: { id: "4956", token: "token-de-prueba" },
   });
 });
@@ -325,4 +326,70 @@ test("solo admite reproductores en una URL http, y entiende un nombre con corche
   expect(readServidores(episodio(html))).toEqual([
     { name: "Uno [HD];", playerUrl: "https://uno.example/e/1", sizeBytes: null, tab: null },
   ]);
+});
+
+describe("los Animes relacionados", () => {
+  const read = (html: string) => readAnime({ status: 200, html })?.relacionados;
+
+  test("salen de la página del Anime, en su orden, sin fecha ni carátula", () => {
+    expect(read(fixture("anime-corto.html"))).toEqual({
+      startDate: null,
+      animes: [
+        {
+          ...{ sitio: "jkanime", slug: "kikansha-no-mahou-wa-tokubetsu-desu" },
+          title: "Kikansha no Mahou wa Tokubetsu desu",
+          ...{ imageUrl: null, relacion: "Precuela", startDate: null, tipo: "series" },
+        },
+      ],
+    });
+  });
+
+  test("cada uno lleva la relación de su grupo, y el tipo no se queda en el nombre", () => {
+    const animes = read(fixture("anime-largo.html"))?.animes ?? [];
+
+    expect(animes).toHaveLength(21);
+    expect(animes[0]).toMatchObject({
+      title: "One Piece: Taose! Kaizoku Ganzack",
+      ...{ relacion: "Adicional", tipo: "ova" },
+    });
+    expect(animes[3]).toMatchObject({ title: "One Piece Film Z", tipo: "movie" });
+    expect(animes.slice(13).map(({ slug, relacion }) => [slug, relacion])).toEqual([
+      ["one-piece-recap", "Resumen"],
+      ["one-piece-episode-of-nami", "Resumen"],
+      ["one-piece-episode-of-merry-mou-hitori-no-nakama-no-monogatari", "Resumen"],
+      [
+        "one-piece-episode-of-sabo-3-kyoudai-no-kizuna-kiseki-no-saikai-to-uketsugareru-ishi",
+        "Resumen",
+      ],
+      ["one-piece-gyojin-tou-hen", "Versión alternativa"],
+      ["dragon-ball-z", "Personaje incluido"],
+      ["toriko", "Personaje incluido"],
+      ["monsters-ippyaku-sanjou-hiryuu-jigoku", "Personaje incluido"],
+    ]);
+    expect(animes[18]).toMatchObject({ title: "Dragon Ball Z (Original)", tipo: "series" });
+  });
+
+  test("lo que no se entiende de uno no se dice, y un enlace que no es de jkanime no sale", () => {
+    const html = fixture("anime-corto.html").replace(
+      /<h5 id="aditional".*?<\/a>/s,
+      `<h5 id="aditional">Un nombre nuevo</h5>
+      <a href="https://otro.example/karin/">Karin (Serie)</a>
+      <a href="/genero/accion/">Acción</a>
+      <a href="/karin/"> </a>
+      <a href="/bleach/">Bleach (Musical)</a>
+      <h5 id="aditional">${"Un texto que no puede ser una relación. ".repeat(4)}</h5>
+      <a href="/naruto/">Naruto</a>`,
+    );
+
+    expect(read(html)?.animes).toMatchObject([
+      { slug: "bleach", title: "Bleach (Musical)", relacion: "Un nombre nuevo", tipo: null },
+      { slug: "naruto", title: "Naruto", relacion: null, tipo: null },
+    ]);
+  });
+
+  test("sin ninguno, la lista está vacía", () => {
+    const html = fixture("anime-corto.html").replaceAll('id="aditional"', "");
+
+    expect(read(html)?.animes).toEqual([]);
+  });
 });
