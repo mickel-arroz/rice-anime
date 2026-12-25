@@ -5,14 +5,12 @@ import {
   type SitioId,
   type Usuario,
 } from "@rice-anime/shared";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { FichaPorElegir } from "../../../shared/descargas.ts";
-import type { PasoState } from "../../../shared/emparejador.ts";
-import type { TokenProtection } from "../../../shared/ipc.ts";
-import type { AnimeConTitulo, SitiosState } from "../../../shared/sitios.ts";
-import { useActualizaciones } from "../actualizaciones.ts";
+import type { AnimeConTitulo } from "../../../shared/sitios.ts";
+import { useAnimeSearch } from "../busqueda.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AjustesPanel } from "../components/AjustesPanel.tsx";
 import { AnimePanel } from "../components/AnimePanel.tsx";
@@ -20,37 +18,23 @@ import { DescargasDock, DescargasOffDock } from "../components/DescargasDock.tsx
 import { DescargasView } from "../components/DescargasView.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
 import { DispositivosView } from "../components/DispositivosView.tsx";
-import { PageTitle } from "../components/PageTitle.tsx";
-import { RevisarAhora } from "../components/RevisarAhora.tsx";
+import { HomeStrip } from "../components/HomeStrip.tsx";
+import { MisSeguimientos } from "../components/MisSeguimientos.tsx";
 import { SearchForm } from "../components/SearchForm.tsx";
 import { SearchResults } from "../components/SearchResults.tsx";
-import { SeguimientoList, SeguimientoListLoading } from "../components/SeguimientoList.tsx";
 import { StatusDot } from "../components/StatusDot.tsx";
-import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
 import { UltimosAgregados } from "../components/UltimosAgregados.tsx";
-import { type DescargaQueSeDetiene, UpdateAction } from "../components/UpdateAction.tsx";
 import { Button } from "../components/ui/Button.tsx";
 import { Notice } from "../components/ui/Notice.tsx";
-import { momentText } from "../dates.ts";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
-import { type Fuentes, fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
+import { fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { closedChangeFailures } from "../messages.ts";
-import { pasoFinished, usePaso } from "../paso.ts";
-import { revisarAhoraFor } from "../revisar-ahora.ts";
-import { useReviseNow, useRevision } from "../revision.ts";
-import { type Seguimientos, useSeguimientos } from "../seguimientos.ts";
-import { useAnimeSearch, useSitiosState } from "../sitio.ts";
-import { stripFor } from "../strip.ts";
+import { usePaso } from "../paso.ts";
+import { useSeguimientos } from "../seguimientos.ts";
+import { useSitiosState } from "../sitio.ts";
 import { useUltimosAgregados } from "../ultimos-agregados.ts";
-import { useNow, useWakeAt } from "../useNow.ts";
 import styles from "./HomeScreen.module.css";
-
-const protectionWarnings: Partial<Record<TokenProtection, string>> = {
-  weak: "Tu sesión se guarda con un cifrado débil, porque este sistema no tiene un llavero disponible. Instala uno, como GNOME Keyring o KWallet, para protegerla.",
-  "not-stored":
-    "Este sistema no ofrece cifrado, así que tu sesión no se guarda. Tendrás que iniciar sesión cada vez que abras la app.",
-};
 
 interface HomeScreenProps {
   usuario: Usuario;
@@ -60,13 +44,16 @@ interface HomeScreenProps {
 }
 
 /** Lo que hace falta de un Anime para abrir su detalle. */
-interface AnimeAbierto extends AnimeConTitulo {
-  /** Se abrió por otra Ficha, que ya no es la principal: el panel sigue siendo el mismo. */
-  panel?: string;
+interface AnimePorAbrir extends AnimeConTitulo {
   /** Se abre eligiendo su Ficha en ese Sitio. */
   elegirEn?: SitioId;
   /** Se buscó en AnimeAV1 y no está. */
   isSoloEnRespaldo?: boolean;
+}
+
+interface AnimeAbierto extends AnimePorAbrir {
+  /** Cada vez que se abre es uno nuevo, y sigue siendo el mismo si la Ficha principal pasa a ser otra. */
+  panel: string;
 }
 
 /** Lo que ocupa la columna principal, si no hay una búsqueda. */
@@ -87,13 +74,11 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const system = systemName(dispositivo.os);
   const seguimientos = useSeguimientos();
   /** El que sigue se abre siempre por su Ficha principal, venga de donde venga. */
-  const openAnime = (anime: AnimeAbierto) => {
+  const openAnime = (anime: AnimePorAbrir) => {
     const { sitio, slug, title } = seguimientos.find(anime) ?? anime;
-    setOpened({ ...anime, sitio, slug, title });
+    setOpened({ ...anime, sitio, slug, title, panel: crypto.randomUUID() });
   };
-  /** Siempre en un panel nuevo: el Anime podía estar abierto. */
-  const openElegir = ({ en, ...anime }: FichaPorElegir) =>
-    openAnime({ ...anime, elegirEn: en, panel: crypto.randomUUID() });
+  const openElegir = ({ en, ...anime }: FichaPorElegir) => openAnime({ ...anime, elegirEn: en });
   const allDescargas = useDescargas((rejected) => setAjustes({ rejected }));
   const descargas = {
     ...allDescargas,
@@ -275,7 +260,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       {column()}
       {opened && (
         <AnimePanel
-          key={opened.panel ?? fichaKey(opened)}
+          key={opened.panel}
           ficha={opened}
           title={opened.title}
           isSoloEnRespaldo={opened.isSoloEnRespaldo === true}
@@ -291,7 +276,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           dispositivos={dispositivos}
           onFichaChange={(ficha) => {
             seguimientos.dismissFailure(opened);
-            setOpened({ ...ficha, panel: opened.panel ?? fichaKey(opened) });
+            setOpened({ ...ficha, panel: opened.panel });
           }}
           onClose={() => {
             seguimientos.dismissFailure(opened);
@@ -310,139 +295,5 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       )}
     </DeskLayout>
-  );
-}
-
-interface HomeStripProps {
-  offline: boolean;
-  sitios: SitiosState;
-  descargas: Fuentes;
-  paso: PasoState;
-  seDetiene: DescargaQueSeDetiene;
-}
-
-/** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión y "Revisar ahora". */
-function HomeStrip({ offline, sitios, descargas, paso, seDetiene }: HomeStripProps) {
-  const revision = useRevision();
-  const { isStarting, startFailed, reviseNow } = useReviseNow(revision);
-  const reviseButton = useRef<HTMLButtonElement>(null);
-  const actualizacion = useActualizaciones()?.status ?? null;
-  useNow();
-  useWakeAt(revision?.manualAt ?? null);
-  // La de ahora mismo: con la del último aviso, a una Revisión recién hecha le faltaría de más.
-  const now = new Date();
-  const { notice, action } = stripFor({
-    offline,
-    sitios,
-    descargas,
-    revision,
-    paso,
-    startFailed,
-    actualizacion,
-    now,
-  });
-  const lastText = () => {
-    if (!revision) return null;
-    const { lastCompletedAt } = revision;
-    if (!lastCompletedAt) return "Sin Revisiones todavía";
-    return `Última Revisión: ${momentText(new Date(lastCompletedAt), now)}`;
-  };
-  const actionButton =
-    action?.name === "verify" ? (
-      <StripButton onClick={() => window.riceAnime.openVerification(action.sitio)}>
-        Pasar verificación
-      </StripButton>
-    ) : (
-      action && <UpdateAction name={action.name} seDetiene={seDetiene} button={StripButton} />
-    );
-  return (
-    <StatusStrip
-      notice={notice}
-      action={action && { name: action.name, button: actionButton }}
-      asideRef={reviseButton}
-      aside={
-        <RevisarAhora
-          {...revisarAhoraFor({ offline, isStarting, sitios, revision, now })}
-          last={lastText()}
-          buttonRef={reviseButton}
-          onClick={reviseNow}
-        />
-      }
-    />
-  );
-}
-
-/** Cómo terminó el paso de sus Animes, hasta que lo lee. */
-function PasoNotice({ title, text }: ReturnType<typeof pasoFinished>) {
-  const dismiss = (
-    <Button variant="secondary" onClick={() => window.riceAnime.dismissPaso()}>
-      Entendido
-    </Button>
-  );
-  return (
-    <Notice title={title} action={dismiss}>
-      {text}
-    </Notice>
-  );
-}
-
-interface MisSeguimientosProps {
-  seguimientos: Seguimientos;
-  descargas: Fuentes;
-  percent: number | null;
-  offline: boolean;
-  paso: PasoState;
-  onOpen: (anime: AnimeAbierto) => void;
-}
-
-function MisSeguimientos({
-  seguimientos: { seguimientos, failed, retry },
-  descargas,
-  percent,
-  offline,
-  paso,
-  onOpen,
-}: MisSeguimientosProps) {
-  const [protection, setProtection] = useState<TokenProtection>("encrypted");
-
-  useEffect(() => {
-    window.riceAnime.getTokenProtection().then(setProtection);
-  }, []);
-
-  const warning = protectionWarnings[protection];
-
-  const content = () => {
-    if (seguimientos) return <SeguimientoList {...{ seguimientos, descargas, percent, onOpen }} />;
-    if (failed || offline) {
-      const action = (
-        <Button variant="outline" onClick={retry}>
-          Reintentar
-        </Button>
-      );
-      return (
-        <Notice failure action={action}>
-          No pudimos cargar los Animes que sigues.
-        </Notice>
-      );
-    }
-    return (
-      <>
-        <p role="status" className="visually-hidden">
-          Cargando los Animes que sigues
-        </p>
-        <SeguimientoListLoading />
-      </>
-    );
-  };
-
-  return (
-    <>
-      {warning && <Notice>{warning}</Notice>}
-      {paso?.status === "finished" && <PasoNotice {...pasoFinished(paso)} />}
-      <PageTitle>Estoy viendo</PageTitle>
-      <section aria-label="Estoy viendo" aria-busy={!seguimientos && !failed && !offline}>
-        {content()}
-      </section>
-    </>
   );
 }

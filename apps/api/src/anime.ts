@@ -1,7 +1,7 @@
 import { type FichaAnterior, type FichaRef, type SitioId, sitios } from "@rice-anime/shared";
 import { and, eq, gte, isNotNull, not, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./catalogo.ts";
+import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./db/de-ficha.ts";
 import {
   emparejamiento,
   emparejamientoManual,

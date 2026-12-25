@@ -1,10 +1,4 @@
-import {
-  type FichaRef,
-  fichaKey,
-  isSpecial,
-  type Seguimiento,
-  type SitioId,
-} from "@rice-anime/shared";
+import { type FichaRef, fichaKey, isSpecial, type Seguimiento } from "@rice-anime/shared";
 import {
   type Cancelada,
   type DescargasState,
@@ -20,9 +14,8 @@ import { descargasFailure } from "./messages.ts";
 export type EnEstaPc = { number: number } & (
   | { state: "downloading" | "queued" | "missing" | "changed" | "cancelled" }
   /** Con `last`, su archivo está bien y lo que no se pudo fue volver a descargarlo. */
-  | { state: "downloaded"; sitio: SitioId; exitosa: Exitosa; last: Fallida | Cancelada | null }
-  /** `sitio` es el de la Ficha en que pasó, que puede no ser la que se está viendo. */
-  | { state: "failed"; sitio: SitioId; last: Fallida }
+  | { state: "downloaded"; exitosa: Exitosa; last: Fallida | Cancelada | null }
+  | { state: "failed"; last: Fallida }
   /** Espera algo del Usuario. */
   | { state: "apart"; apartado: EpisodioApartado }
 );
@@ -108,9 +101,9 @@ export function enEstaPcByAnime({ terminadas, ...pendientes }: Fuentes) {
     enEstaPc(ficha, { ...pendientes, terminadas: byAnime.get(animeKey(ficha)) ?? [] });
 }
 
-function terminadaEnEstaPc({ sitio, number, exitosa, last }: Terminada): EnEstaPc {
-  if (exitosa?.problem === null) return { number, state: "downloaded", sitio, exitosa, last };
-  if (last?.status === "failed") return { number, state: "failed", sitio, last };
+function terminadaEnEstaPc({ number, exitosa, last }: Terminada): EnEstaPc {
+  if (exitosa?.problem === null) return { number, state: "downloaded", exitosa, last };
+  if (last?.status === "failed") return { number, state: "failed", last };
   return { number, state: last?.status ?? exitosa?.problem ?? "missing" };
 }
 

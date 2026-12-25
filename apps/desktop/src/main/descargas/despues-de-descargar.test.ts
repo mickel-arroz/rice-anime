@@ -1,4 +1,4 @@
-import { appendFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DescargaRegistrada } from "@rice-anime/shared";
 import { describe, expect, test, vi } from "vitest";
@@ -224,5 +224,27 @@ describe("después de descargar", () => {
       { number: 2, exitosa: { path: null, problem: "missing" }, last: null },
     ]);
     expect(api.reports).toEqual([]);
+  });
+
+  test("la API no dice qué dio cada Sitio: lo que falló por uno se le achaca al de su Ficha", async () => {
+    const api = fakeApi();
+    api.registradas = (["sitio-unresponsive", "network"] as const).map((reason, index) => ({
+      ...enJkanime("karin"),
+      ...{ number: index + 1, result: "failed", reason, attempts: 4, sizeBytes: null },
+      finishedAt: `2026-12-2${index}T20:00:00.000Z`,
+    }));
+    const { descargas } = setUp({ api });
+    await descargas.checkAnime(enJkanime("karin"), "Karin");
+
+    const sitios = [{ sitio: "jkanime", found: "unresponsive", servidores: 0 }];
+    expect(descargas.getState().terminadas).toMatchObject([
+      { number: 2, last: { fallo: { reason: "network", sitios: [] } } },
+      { number: 1, last: { fallo: { reason: "sitio-unresponsive", sitios } } },
+    ]);
+    // En el disco queda como llegó.
+    expect(JSON.parse(await readFile(join(dir, "descargas-ana.json"), "utf8"))).toMatchObject([
+      { fallo: { reason: "sitio-unresponsive", sitios: [] } },
+      { fallo: { reason: "network", sitios: [] } },
+    ]);
   });
 });

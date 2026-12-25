@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { PartialFile } from "../file-guard.ts";
 import { enJkanime } from "../testing.ts";
 import { createDescargar } from "./descargar.ts";
-import type { SitioDeDescargas } from "./intento.ts";
+import type { SitioDeDescargas } from "./episodio-en-sitios.ts";
 import {
   dir,
   downloading,

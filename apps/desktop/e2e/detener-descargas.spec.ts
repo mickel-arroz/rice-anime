@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { sampleHls } from "../src/main/descargas/testing.ts";
-import { activateDownloads, card, type Opened, panel, test } from "./anime-fixtures.ts";
+import { activateDownloads, follow, type Opened, test } from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { closeWindow, focusLater, openAccountMenu, quitFromTray } from "./fixtures.ts";
 
@@ -71,7 +71,7 @@ for (const [name, stop] of Object.entries(ways)) {
       }) as RequestListener);
       site.episodio = episodioPage({ VOE: `${origin}/ver` }, "0.01 MB");
       const folder = await activateDownloads(app, window);
-      await follow(window);
+      await follow(window, 12);
       const isFfmpeg = ({ name }: { name: string }) => /ffmpeg(\.exe)?$/.test(name);
       await expect
         .poll(async () => (await programs(app)).filter(isFfmpeg).length, { timeout: 20_000 })
@@ -107,7 +107,7 @@ for (const [name, stop] of Object.entries(ways)) {
       }) as RequestListener);
       site.episodio = episodioPage({ VOE: `${origin}/ver` }, "0.01 MB");
       await activateDownloads(app, window);
-      await follow(window);
+      await follow(window, 12);
       await expect(window.getByText("No hay conexión a internet").first()).toBeVisible({
         timeout: 20_000,
       });
@@ -133,7 +133,7 @@ for (const [name, stop] of Object.entries(ways)) {
       const origin = await startApi(() => asked.resolve());
       site.episodio = episodioPage({ VOE: `${origin}/ver` });
       await activateDownloads(app, window);
-      await follow(window);
+      await follow(window, 12);
       await asked.promise;
       expect(await countWindows(app)).toBeGreaterThan(1);
 
@@ -151,13 +151,4 @@ function failed(userData: string) {
   if (!file) return [];
   const registro = JSON.parse(readFileSync(`${userData}/${file}`, "utf8")) as { status: string }[];
   return registro.filter(({ status }) => status === "failed");
-}
-
-async function follow(window: Page) {
-  await card(window).click();
-  await panel(window).getByRole("button", { name: "Estoy viendo" }).click();
-  await panel(window).getByRole("radio", { name: "Episodio 12", exact: true }).click();
-  await panel(window).getByRole("button", { name: "Seguir desde el 12" }).click();
-  await expect(panel(window).getByRole("button", { name: "Dejar de ver" })).toBeVisible();
-  await panel(window).getByRole("button", { name: "Cerrar" }).click();
 }

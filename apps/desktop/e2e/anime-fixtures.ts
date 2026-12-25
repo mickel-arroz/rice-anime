@@ -3,8 +3,9 @@ import type { RequestListener } from "node:http";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { busqueda, fakeAnimeav1 } from "./fake-animeav1.ts";
-import { answerImages, fakeJkanime, results, searchInJkanime } from "./fake-jkanime.ts";
-import { test as base, home } from "./fixtures.ts";
+import { fakeJkanime } from "./fake-jkanime.ts";
+import { answerImages, test as base, home } from "./fixtures.ts";
+import { results, searchInJkanime } from "./pantalla.ts";
 
 type AppFixtures = Pick<
   Parameters<Parameters<typeof base>[2]>[0],
@@ -171,24 +172,13 @@ export async function activateDownloads(app: ElectronApplication, window: Page) 
   return folder;
 }
 
-/** Guarda las que habrían salido en la pantalla. */
-export const catchNotifications = (app: ElectronApplication) =>
-  app.evaluate(({ Notification }) => {
-    const shown: Electron.Notification[] = [];
-    Object.assign(globalThis, { shownNotifications: shown });
-    Notification.prototype.show = function () {
-      shown.push(this);
-    };
-  });
-type Shown = { shownNotifications: Electron.Notification[] };
-export const notifications = (app: ElectronApplication) =>
-  app.evaluate(() =>
-    (globalThis as unknown as Shown).shownNotifications.map(({ title, body }) => [title, body]),
-  );
-
-/** Pulsa la que lleva ese título. */
-export const clickNotification = (app: ElectronApplication, title: string) =>
-  app.evaluate((_electron, title) => {
-    const { shownNotifications } = globalThis as unknown as Shown;
-    shownNotifications.find((one) => one.title === title)?.emit("click");
-  }, title);
+/** Abre One Piece, lo sigue desde ese Episodio y cierra su panel. */
+export async function follow(window: Page, start: number) {
+  const inPanel = panel(window);
+  await card(window).click();
+  await inPanel.getByRole("button", { name: "Estoy viendo" }).click();
+  await inPanel.getByRole("radio", { name: `Episodio ${start}`, exact: true }).click();
+  await inPanel.getByRole("button", { name: `Seguir desde el ${start}` }).click();
+  await expect(inPanel.getByRole("button", { name: "Dejar de ver" })).toBeVisible();
+  await inPanel.getByRole("button", { name: "Cerrar" }).click();
+}

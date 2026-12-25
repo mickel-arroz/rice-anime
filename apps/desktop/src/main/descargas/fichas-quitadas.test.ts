@@ -64,6 +64,25 @@ test("lo que bajó de la Ficha que se quitó sigue siendo del Anime, y se dice d
   ]);
 });
 
+test("lo que falló por el Sitio de la Ficha que se quitó sigue siendo por ese, aunque no se guardara cuál", async () => {
+  const api = fakeApi();
+  api.registradas = [
+    {
+      ...{ ...jk, number: 1, result: "failed", reason: "sitio-unresponsive", attempts: 4 },
+      ...{ sizeBytes: null, finishedAt: "2026-12-20T20:00:00.000Z" },
+    },
+  ];
+  const { descargas } = setUp({ api });
+  await descargas.checkAnime(jk, title);
+  descargas.learn([juntas]);
+  descargas.learn([quitada()]);
+
+  const sitios = [{ sitio: "jkanime", found: "unresponsive", servidores: 0 }];
+  expect(descargas.getState().terminadas).toMatchObject([
+    { ...av1, number: 1, last: { fallo: { reason: "sitio-unresponsive", sitios } } },
+  ]);
+});
+
 test("los archivos se buscan en la carpeta del Anime, y la Ficha que se quitó ya no la usa", async () => {
   const { api, descargas, sync } = await bajarYQuitar();
   expect(await readJson("carpetas.json")).toEqual({ "animeav1/chibi-vampire": title });

@@ -8,6 +8,7 @@ import {
   fichaRef,
   fichasDeAnimePath,
   fichasDeAnime as fichasDeAnimeSchema,
+  refsOf,
   type SitioId,
   sitioId,
 } from "@rice-anime/shared";
@@ -25,9 +26,6 @@ interface FichasDeAnimeOptions extends Pick<Session, "request"> {
   /** No se pudo guardar una corrección. */
   onFailure(): void;
 }
-
-const refsOf = ({ sitios }: FichasDeAnime): FichaRef[] =>
-  sitios.flatMap(({ sitio, ficha }) => (ficha ? [{ sitio, slug: ficha.slug }] : []));
 
 /** Las Fichas de cada Anime, como las ve un Usuario, y lo que corrige a mano. */
 export function createFichasDeAnime(options: FichasDeAnimeOptions) {

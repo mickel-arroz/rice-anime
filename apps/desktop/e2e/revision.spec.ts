@@ -13,14 +13,16 @@ import {
   test,
 } from "./anime-fixtures.ts";
 import { busqueda, episodioWith, onePiece } from "./fake-animeav1.ts";
+import { fakeServidor } from "./fake-servidor.ts";
 import {
-  fakeServidor,
-  search,
-  searchInJkanime,
+  focusLater,
+  home,
+  loginButton,
+  openAccountMenu,
   setFocused,
   verificationPage,
-} from "./fake-jkanime.ts";
-import { focusLater, home, loginButton, openAccountMenu } from "./fixtures.ts";
+} from "./fixtures.ts";
+import { search, searchInJkanime, strip } from "./pantalla.ts";
 
 // Al abrir la app no hay nada que seguir: sin esto, la primera Revisión terminaría en ese momento
 // y la siguiente no tocaría hasta 4 horas después.
@@ -29,7 +31,6 @@ test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 /** La Revisión hace pausas de 4 segundos: tras los Últimos agregados, y tras el horario. */
 const afterPause = { timeout: 15_000 };
 
-const strip = (window: Page) => window.getByRole("status").first();
 const reviseNow = (window: Page) => window.getByRole("button", { name: "Revisar ahora" });
 const revising = (window: Page) => window.getByRole("button", { name: "Revisando", exact: true });
 const row = (window: Page) => home(window).getByRole("button", { name: /^One Piece/ });

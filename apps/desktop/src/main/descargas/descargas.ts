@@ -29,8 +29,9 @@ import { type AnimeConocido, createAnimes } from "./animes.ts";
 import { createCola, withoutEpisodios } from "./cola.ts";
 import type { Comprobar } from "./comprobacion.ts";
 import type { Descargar } from "./descargar.ts";
+import type { FindFicha } from "./episodio-en-sitios.ts";
 import { createGestor, type Esperas, type NoticedCause } from "./gestor.ts";
-import type { EpisodioPorBajar, FindFicha } from "./intento.ts";
+import type { EpisodioPorBajar } from "./intento.ts";
 import { createRegistro } from "./registro.ts";
 
 export interface DescargasOptions extends Pick<Session, "request"> {

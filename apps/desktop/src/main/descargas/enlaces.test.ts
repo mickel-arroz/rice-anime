@@ -34,7 +34,10 @@ const openOnly =
   (sitio: SitioId, servidores: Servidor[]) =>
   async (id: SitioId): Promise<Apertura> =>
     id === sitio
-      ? { status: "open", servidores: servidores.map((servidor) => ({ ...servidor, sitio })) }
+      ? {
+          status: "open",
+          servidores: servidores.map((servidor) => ({ ...servidor, sitio, slug: "karin" })),
+        }
       : { status: "closed" };
 
 /** Busca en los Servidores de un Episodio real. Solo dan enlace los que se diga. */
@@ -248,6 +251,32 @@ test("si un reproductor pide la verificación, solo se espera al Usuario si ning
   });
 });
 
+test("de los que casi nunca dan un enlace, el que pide la verificación no se vuelve a probar", async () => {
+  const servidores = ["pide", "da"].map((id) => ({
+    ...{ name: "Voe", playerUrl: `https://${id}.example/`, sizeBytes: null, tab: null },
+  }));
+  let tries = 0;
+  const search = searchEnlaces({
+    open: openOnly("animeav1", servidores),
+    resolve: (group) =>
+      group.map(async ({ playerUrl }) => {
+        if (playerUrl.includes("pide")) throw new VerificationNeededError(playerUrl);
+        return enlaceOf("da");
+      }),
+    measure: async () => ({ ...full, durationSeconds: null }),
+    ...{ resume: null, hasRetries: () => false, onRetry: () => {}, hasInternet: async () => true },
+    canUse: () => true,
+    signal: new AbortController().signal,
+    onTry: () => tries++,
+  });
+  expect(await search.best()).toMatchObject({ enlace: enlaceOf("da") });
+  // Ese no sirvió.
+  await expect(search.best()).rejects.toMatchObject({
+    esperas: [{ url: "https://pide.example/" }],
+  });
+  expect(tries).toBe(1);
+});
+
 /** Busca entre unos Servidores del test, que dan enlace y miden lo que se diga. */
 function searchIn(
   names: string[],
@@ -391,6 +420,63 @@ const hang = (signal: AbortSignal) =>
 const medidasOf = (height: number) => ({
   resolution: { width: Math.round((height * 16) / 9), height },
   durationSeconds: null,
+});
+
+const first = ["open animeav1", "open jkanime", "resolve Mp4upload", "measure Mp4upload"];
+const compared = [...first, "resolve VOE, Streamwish", "measure VOE", "measure Streamwish"];
+test.each([
+  { when: "abre un Sitio", steps: first.slice(0, 2) },
+  { when: "saca un enlace", steps: first.slice(0, 3) },
+  { when: "mide el primero", steps: first },
+  { when: "compara varios", steps: compared },
+  // La segunda medida de Streamwish también falla, y espera para volver a hacerla.
+  {
+    when: "espera para volver a medir",
+    steps: [...compared, "measure Streamwish"],
+    isWaiting: true,
+  },
+])("si se cancela mientras $when no sigue, y no deja nada abierto", async (options) => {
+  const { steps, isWaiting = false } = options;
+  const controller = new AbortController();
+  const cancelled = new Error("Cancelada");
+  const done: string[] = [];
+  const signals: AbortSignal[] = [];
+  /** Un paso de la búsqueda. El último se queda a medias hasta que lo detienen. */
+  const step = async (name: string, signal: AbortSignal) => {
+    signals.push(signal);
+    if (done.push(name) !== steps.length) return;
+    setImmediate(() => controller.abort(cancelled));
+    if (!isWaiting) await hang(signal);
+  };
+  const servidores = ["Mp4upload", "VOE", "Streamwish", "Mega"].map((name) => ({
+    ...{ name, playerUrl: `https://${name}.example/`, sizeBytes: null, tab: null },
+  }));
+  const search = searchEnlaces({
+    open: async (sitio) => {
+      // Al detenerlo no falla: responde lo que tenga.
+      await step(`open ${sitio}`, controller.signal).catch(() => {});
+      return openOnly("jkanime", servidores)(sitio);
+    },
+    resolve: (group, signal) => {
+      const asked = step(`resolve ${group.map(({ name }) => name).join(", ")}`, signal);
+      return group.map(({ name }) => asked.then(() => enlaceOf(name)));
+    },
+    measure: async ({ url }, { signal }) => {
+      const name = servidores.find(({ name }) => enlaceOf(name).url === url)?.name;
+      await step(`measure ${name}`, signal);
+      if (isWaiting && name === "Streamwish") throw later;
+      return medidasOf(720);
+    },
+    canUse: () => true,
+    signal: controller.signal,
+    onTry: () => {},
+    ...{ resume: null, hasRetries: () => false, onRetry: () => {}, hasInternet: async () => true },
+  });
+
+  await expect(search.best()).rejects.toBe(cancelled);
+  await new Promise(setImmediate);
+  expect(done).toEqual(steps);
+  expect(signals.every(({ aborted }) => aborted)).toBe(true);
 });
 
 test("con uno a 1080p, el colgado no lo retrasa más que un margen corto, y se detiene", async () => {

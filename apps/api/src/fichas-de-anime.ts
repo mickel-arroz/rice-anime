@@ -20,9 +20,10 @@ import { anterioresJson, detectedAtOf, fichasJson, readAnteriores, readFichas } 
 import { findAtraso } from "./atraso.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
-import { fichaParams, isOfFicha, isOfSome, readFichaRef, readOtroSitio } from "./catalogo.ts";
+import { fichaParams, readFichaRef, readOtroSitio } from "./catalogo.ts";
 import { type Correccion, correccionStatements, type Siguen } from "./correccion.ts";
 import type { Db } from "./db/db.ts";
+import { isOfFicha, isOfSome } from "./db/de-ficha.ts";
 import { emparejamiento, emparejamientoManual, episodio, ficha, seguimiento } from "./db/schema.ts";
 import { isSearchOutdated } from "./emparejamiento.ts";
 import { requireSession, type SessionEnv } from "./session.ts";

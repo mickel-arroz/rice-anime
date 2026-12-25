@@ -12,17 +12,16 @@ import {
 } from "../../shared/descargas.ts";
 import { DiskError, type Root } from "../file-guard.ts";
 import { ApartadoError, type Espera } from "./enlaces.ts";
+import { type FindFicha, SitioUnresponsiveError } from "./episodio-en-sitios.ts";
 import {
   createIntento,
   DescargaError,
   type EpisodioPorBajar,
-  type FindFicha,
   type Intento,
   type IntentoDependencies,
   type IntentoOptions,
   type Memoria,
   newMemoria,
-  SitioUnresponsiveError,
   type VideoGuardado,
 } from "./intento.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
@@ -135,14 +134,18 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     const [first] = esperas;
     if (!first) return null;
     const { id } = sitioPrincipal;
-    const isMissing = intento
+    const isMissing = intento.enSitios
       .getMirados()
       .some(({ sitio, found }) => sitio === id && found === "missing");
     return {
       status: "apart",
       cause: first.cause,
       porElegir: esperas.find(({ cause }) => cause.name === "choose")?.cause.sitio ?? null,
-      enPrincipal: !isMissing ? "failed" : intento.hasFichaIn(id) ? "no-episodio" : "no-anime",
+      enPrincipal: !isMissing
+        ? "failed"
+        : intento.enSitios.hasFichaIn(id)
+          ? "no-episodio"
+          : "no-anime",
       // Con cualquiera ya se puede seguir.
       untilSolved: (signal) =>
         Promise.race(esperas.map((espera) => untilDone(espera, memoria, signal))),
@@ -177,7 +180,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
         : reason === "not-writable"
           ? (folder ?? root.path)
           : null;
-    const sitios = intento.getMirados();
+    const sitios = intento.enSitios.getMirados();
     const fallo = { reason, sitios, path, saved };
     return { status: "failed", fallo, videoServer, retry: intento.spendRetry() };
   }

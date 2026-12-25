@@ -139,10 +139,11 @@ test("los Episodios de un Anime son también los que solo tiene su otra Ficha", 
 });
 
 test("un Episodio que ninguna Ficha tiene no está, aunque las dos tengan uno anterior y otro posterior", () => {
-  const isAvailable = availableIn([{ number: 13, detectedAt: null }], conEpisodios(9, 11, 12));
+  const aLaVista = [{ number: 13, detectedAt: null }];
+  const isAvailable = availableIn(episodiosDeAnime(aLaVista, conEpisodios(9, 11, 12)), true);
   expect([9, 10, 11, 12, 13, 14].filter(isAvailable)).toEqual([9, 11, 12, 13]);
   // Sin saberlas no se dice que falte ninguno.
-  expect(availableIn([], null)(10)).toBe(true);
+  expect(availableIn([], false)(10)).toBe(true);
 });
 
 test("al quitar la principal se dice de dónde sale todo desde entonces", () => {

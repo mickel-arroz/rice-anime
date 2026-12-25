@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import { card, episodios, panel, test } from "./anime-fixtures.ts";
-import { results } from "./fake-jkanime.ts";
 import { focusLater, home } from "./fixtures.ts";
+import { results } from "./pantalla.ts";
 
 const button = (window: Page, name: string | RegExp) =>
   panel(window).getByRole("button", { name, exact: true });

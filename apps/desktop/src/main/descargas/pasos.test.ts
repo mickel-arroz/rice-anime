@@ -1,7 +1,9 @@
 import type { AnimeEnCola, SitioId } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
+import { falloTitle } from "../../shared/avisos-descargas.ts";
 import type { SitioReading } from "../../shared/sitios.ts";
 import type { ServidoresLeidos } from "../sitios/adapter.ts";
+import { SitioUnresponsiveError } from "./episodio-en-sitios.ts";
 import {
   downloading,
   enCola,
@@ -433,6 +435,31 @@ test("si los dos piden la verificación, basta con pasar una", async () => {
 const soloEnAnimeAV1 = (...episodios: number[]): AnimeEnCola => ({
   ...enLosDos(...episodios),
   fichas: [{ sitio: "animeav1", slug: "karin" }],
+});
+
+test("si jkanime no responde al buscar ahí el Anime, los avisos no culpan a AnimeAV1", async () => {
+  const setup = await conEnlaces({}, { api: fakeApi(soloEnAnimeAV1(1)) });
+  const { tested, api, descargas, states } = setup;
+  tested.findFicha = async () => {
+    throw new SitioUnresponsiveError("El Sitio no responde");
+  };
+  await setup.sync();
+  await vi.waitFor(() =>
+    expect(api.reports).toMatchObject([{ reason: "sitio-unresponsive", attempts: 4 }]),
+  );
+  const fallos = [
+    ...stagesOf(states, "retrying").map(({ fallo }) => fallo),
+    ...descargas
+      .getState()
+      .terminadas.flatMap(({ last }) => (last?.status === "failed" ? [last.fallo] : [])),
+  ];
+  expect(new Set(fallos.map((fallo) => falloTitle(fallo, "Windows")))).toEqual(
+    new Set(["jkanime no respondió"]),
+  );
+  expect(fallos.at(-1)?.sitios).toEqual([
+    { sitio: "animeav1", found: "servidores", servidores: 3 },
+    { sitio: "jkanime", found: "unresponsive", servidores: 0 },
+  ]);
 });
 
 test("si la coincidencia en jkanime no es clara no se baja nada: se pide elegir la Ficha, una vez", async () => {

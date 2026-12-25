@@ -29,7 +29,7 @@ export function createDescargasNotifier({ system, onClick, onChoose }: Descargas
       notify("Episodio descargado", episodioName(episodio)),
 
     notifyFailed(episodio: EpisodioDescarga, fallo: Fallo) {
-      const title = falloTitle(fallo, { system, ficha: episodio });
+      const title = falloTitle(fallo, system);
       notify("Descarga fallida", `${episodioName(episodio)}. ${title}.`);
     },
 

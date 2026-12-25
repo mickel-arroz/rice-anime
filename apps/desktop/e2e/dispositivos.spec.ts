@@ -1,8 +1,8 @@
 import { hostname } from "node:os";
 import { expect, type Page } from "@playwright/test";
 import { activateDownloads, type Opened, otherId, test } from "./anime-fixtures.ts";
-import { results } from "./fake-jkanime.ts";
 import { focusLater, home, loginButton, openAccountMenu } from "./fixtures.ts";
+import { results } from "./pantalla.ts";
 
 const thisName = hostname().replace(/\.local$/, "");
 

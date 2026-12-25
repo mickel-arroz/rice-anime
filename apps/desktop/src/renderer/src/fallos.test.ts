@@ -9,10 +9,7 @@ const conServidores = (sitio: SitioId, servidores: number) => ({
   found: "servidores" as const,
 });
 const infoOf = (fallo: Partial<Fallo> & Pick<Fallo, "reason">) =>
-  falloInfo(
-    { attempts: 4, fallo: { sitios: [], path: null, saved: null, ...fallo } },
-    { system: "Windows", ficha: { sitio: "jkanime", slug: "karin" } },
-  );
+  falloInfo({ attempts: 4, fallo: { sitios: [], path: null, saved: null, ...fallo } }, "Windows");
 
 test.each<[Partial<Fallo> & Pick<Fallo, "reason">, string, string]>([
   [
@@ -50,7 +47,11 @@ test.each<[Partial<Fallo> & Pick<Fallo, "reason">, string, string]>([
   ],
   // De una versión anterior de la app, sin lo que dio cada Sitio.
   [{ reason: "dubbed-only" }, "Solo está doblado", "La app solo baja la versión subtitulada."],
-  [{ reason: "sitio-unresponsive" }, "jkanime no respondió", "El Sitio puede estar caído."],
+  [
+    { reason: "sitio-unresponsive", sitios: [sin("jkanime", "unresponsive")] },
+    "jkanime no respondió",
+    "El Sitio puede estar caído.",
+  ],
   [
     {
       reason: "sitio-unresponsive",
@@ -74,7 +75,7 @@ test.each<[Partial<Fallo> & Pick<Fallo, "reason">, string, string]>([
   ],
   [{ reason: "network" }, "Se cortó la conexión", "Pasó en los 4 intentos."],
   [
-    { reason: "sitio-verification" },
+    { reason: "sitio-verification", sitios: [sin("jkanime", "verification")] },
     "jkanime pidió otra vez la verificación",
     "Sin ella no pudimos abrir sus reproductores, y los demás Servidores de video no dieron un enlace.",
   ],

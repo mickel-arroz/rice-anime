@@ -2,8 +2,8 @@ import type { FichaRef, SitioId } from "@rice-anime/shared";
 import { and, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { sitioOrder } from "./anime.ts";
-import { type FichaColumns, isOfFicha, isOfSome } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
+import { type FichaColumns, isOfFicha, isOfSome } from "./db/de-ficha.ts";
 import {
   descarga,
   episodio,

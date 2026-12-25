@@ -9,8 +9,8 @@ import {
 import { and, eq, isNotNull, lt, lte, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { isDecidedIn, isOfAnime, isPrincipalOf, isSeguimientoOf } from "./anime.ts";
-import { isOfFicha } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
+import { isOfFicha } from "./db/de-ficha.ts";
 import { emparejamiento, episodio, ficha, seguimiento } from "./db/schema.ts";
 import { isToSearch } from "./emparejamiento.ts";
 

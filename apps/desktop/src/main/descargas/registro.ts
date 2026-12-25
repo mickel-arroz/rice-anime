@@ -11,6 +11,7 @@ import {
   sitioId,
 } from "@rice-anime/shared";
 import { z } from "zod";
+import { foundInCulpable, sitioDelFallo } from "../../shared/avisos-descargas.ts";
 import {
   type EpisodioRef,
   type Fallo,
@@ -344,5 +345,12 @@ function toTerminadas(
 function lastOf(one: Exclude<Registrada, ExitosaRegistrada>): Terminada["last"] {
   const { status, finishedAt } = one;
   if (status === "cancelled") return { status, finishedAt };
-  return { status, finishedAt, fallo: one.fallo, attempts: one.attempts };
+  return { status, finishedAt, fallo: withCulpable(one), attempts: one.attempts };
+}
+
+/** Lo que guardó F5 y lo que viene de la API no dicen qué dio cada Sitio: el que falló es el de su Ficha. */
+function withCulpable({ fallo, sitio }: Extract<Registrada, { status: "failed" }>): Fallo {
+  const found = foundInCulpable(fallo.reason);
+  if (!found || sitioDelFallo(fallo)) return fallo;
+  return { ...fallo, sitios: [...fallo.sitios, { sitio, found, servidores: 0 }] };
 }

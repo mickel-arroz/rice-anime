@@ -3,8 +3,10 @@ import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { activateDownloads, card, episodios, type Opened, panel, test } from "./anime-fixtures.ts";
 import { busqueda, episodioWith, noEsta, onePiece } from "./fake-animeav1.ts";
-import { episodioPage, fakeServidor, results, search, searchInJkanime } from "./fake-jkanime.ts";
+import { episodioPage } from "./fake-jkanime.ts";
+import { fakeServidor } from "./fake-servidor.ts";
 import { home } from "./fixtures.ts";
+import { button, results, search, searchInJkanime, strip } from "./pantalla.ts";
 
 // Hasta que se vuelve a abrir, la app no llega a saber qué hay que buscar: es como si lo hubiera seguido
 // antes de actualizarse.
@@ -13,8 +15,6 @@ test.use({ failingAtOpen: "GET /emparejamientos", searchedAtOpen: false });
 /** Antes de cada visita a AnimeAV1 hay una pausa de 4 segundos. */
 const afterPauses = { timeout: 40_000 };
 
-const strip = (window: Page) => window.getByRole("status").first();
-const button = (window: Page, name: string) => window.getByRole("button", { name, exact: true });
 const row = (window: Page, title: string) =>
   home(window).getByRole("listitem").filter({ hasText: title });
 

@@ -1,6 +1,12 @@
 import { minuteMs, type SitioId, secondMs } from "@rice-anime/shared";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { noDisponible, type SitioReading } from "../../shared/sitios.ts";
+import type { Page, SitioAdapter } from "./adapter.ts";
+import { createAnimeav1Adapter } from "./animeav1/adapter.ts";
+import { createSitioBrowser } from "./browser.ts";
+import { createJkanimeAdapter } from "./jkanime/adapter.ts";
+import { fixture } from "./jkanime/testing.ts";
+import { createSitioReader } from "./sitio-reader.ts";
 import { createSitios } from "./sitios.ts";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -25,12 +31,8 @@ function setUp() {
   };
   const open = (id: SitioId) => ({
     reader: {
-      search: async (text: string) => {
-        calls.push(`${id}: busca ${text}`);
-        return answer(id, "búsqueda", []);
-      },
       readBusqueda: async (text: string) => {
-        calls.push(`${id}: busca ${text} sin que se lo pidan`);
+        calls.push(`${id}: busca ${text}`);
         return answer(id, "búsqueda", []);
       },
       readUltimosAgregados: async ({ signal }: { signal: AbortSignal }) => {
@@ -45,7 +47,6 @@ function setUp() {
         calls.push(`${id}: lee el horario`);
         return answer(id, "horario", null);
       },
-      cancelSearch: () => void calls.push(`${id}: cancela`),
       readAnime: async ({ slug }: { slug: string }) => {
         calls.push(`${id}: lee ${slug}`);
         return answer(id, slug, null);
@@ -78,23 +79,78 @@ function setUp() {
       sitios.readAnime({ sitio: id, slug }, { known: null, ...options }),
     /** Por qué no se puede usar AnimeAV1. */
     why: () => noDisponible(sitios.getState().animeav1),
-    /** Las visitas a AnimeAV1, sin contar las cancelaciones. */
+    /** Las visitas a AnimeAV1. */
     visits: () => calls.filter((call) => /^animeav1: (busca|lee)/.test(call)).length,
   };
 }
 
-test("busca solo en el Sitio que se le pide, y deja de buscar en los demás", async () => {
+test("busca solo en el Sitio que se le pide", async () => {
   const { calls, sitios } = setUp();
 
   await sitios.search("jkanime", "karin");
-  expect(calls).toEqual(["animeav1: cancela", "jkanime: cancela", "jkanime: busca karin"]);
+  expect(calls).toEqual(["jkanime: busca karin"]);
 });
 
-test("buscar aparte no cancela la búsqueda que hay en marcha", async () => {
-  const { calls, sitios } = setUp();
+/** Los dos Sitios con su lector y su Navegador de verdad. Todas las páginas responden lo mismo. */
+function setUpBusqueda(respond: (visits: number) => Promise<Page>) {
+  let visits = 0;
+  const open = (adapter: SitioAdapter) => {
+    const browser = createSitioBrowser({
+      isVerificationPage: adapter.isVerificationPage,
+      withPage: async (_url, _signal, use) => {
+        const page = await respond(++visits);
+        return use({ ...page, post: () => Promise.reject(new Error("Sin uso")) });
+      },
+      openVerificationWindow: () => ({ focus: () => {}, close: () => {} }),
+      isAppFocused: () => true,
+      notifyVerification: () => {},
+      onStateChange: () => {},
+    });
+    return { browser, reader: createSitioReader({ adapter, browser, siteUrl: adapter.sitio.url }) };
+  };
+  return createSitios(
+    { animeav1: open(createAnimeav1Adapter()), jkanime: open(createJkanimeAdapter()) },
+    { hasInternet: async () => true, onChange: () => {} },
+  );
+}
+const resultados: Page = { status: 200, html: fixture("busqueda-aproximada.html") };
 
-  await sitios.readBusqueda("jkanime", "karin", { signal: new AbortController().signal });
-  expect(calls).toEqual(["jkanime: busca karin sin que se lo pidan"]);
+test.each<SitioId>(["jkanime", "animeav1"])(
+  "una búsqueda nueva cancela la anterior, que era en %s",
+  async (previous) => {
+    const first = Promise.withResolvers<Page>();
+    const sitios = setUpBusqueda(async (visits) => (visits === 1 ? first.promise : resultados));
+
+    const old = sitios.search(previous, "one");
+    const latest = sitios.search("jkanime", "karin");
+    first.resolve(resultados);
+
+    expect(await old).toEqual({ status: "cancelled" });
+    expect(await latest).toMatchObject({ status: "read" });
+  },
+);
+
+test("cancelar sin buscar nada no falla, y cancela la búsqueda en curso", async () => {
+  const sitios = setUpBusqueda(() => new Promise(() => {}));
+  sitios.cancelSearch();
+
+  const pending = sitios.search("jkanime", "karin");
+  sitios.cancelSearch();
+
+  expect(await pending).toEqual({ status: "cancelled" });
+});
+
+test("buscar aparte no cancela la búsqueda que hay en marcha, ni ella a esa", async () => {
+  const pages = Promise.withResolvers<Page>();
+  const sitios = setUpBusqueda(() => pages.promise);
+  const { signal } = new AbortController();
+
+  const early = sitios.readBusqueda("jkanime", "karin", { signal });
+  const searched = sitios.search("jkanime", "karin");
+  const late = sitios.readBusqueda("jkanime", "karin", { signal });
+  pages.resolve(resultados);
+
+  for (const one of [early, searched, late]) expect(await one).toMatchObject({ status: "read" });
 });
 
 test("los Últimos agregados y el horario son del Sitio que se le pide", async () => {
@@ -142,6 +198,13 @@ test("un Sitio que no existe se rechaza: llega por IPC", () => {
 
   expect(() => sitios.search("otro" as SitioId, "karin")).toThrow();
   expect(() => sitios.openVerification("__proto__" as SitioId)).toThrow();
+  expect(calls).toEqual([]);
+});
+
+test("una búsqueda que no es un texto se rechaza: llega por IPC", () => {
+  const { calls, sitios } = setUp();
+
+  expect(() => sitios.search("jkanime", null as unknown as string)).toThrow();
   expect(calls).toEqual([]);
 });
 
@@ -228,7 +291,7 @@ test("una búsqueda en jkanime que falla no visita además su inicio", async () 
   const { calls, failing, sitios } = setUp();
   failing.jkanime = { búsqueda: "unresponsive" };
   await sitios.readBusqueda("jkanime", "karin", { signal: new AbortController().signal });
-  expect(calls).toEqual(["jkanime: busca karin sin que se lo pidan"]);
+  expect(calls).toEqual(["jkanime: busca karin"]);
 });
 
 test.each(["unresponsive", "changed"] as const)(

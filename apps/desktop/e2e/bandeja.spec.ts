@@ -1,31 +1,21 @@
 import { readFileSync } from "node:fs";
-import { type ElectronApplication, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { fakeApi } from "./fake-api.ts";
-import { visibleWindows } from "./fake-jkanime.ts";
 import {
+  catchNotifications,
   chooseInTray,
   clickTray,
   closeWindow,
   home,
   mainWindow,
+  notifications,
   openAccountMenu,
   quitFromTray,
   test,
   trayMenu,
   trayText,
+  visibleWindows,
 } from "./fixtures.ts";
-
-/** Guarda las notificaciones que habrían salido en la pantalla. */
-const catchNotifications = (app: ElectronApplication) =>
-  app.evaluate(({ Notification }) => {
-    const shown: string[] = [];
-    Object.assign(globalThis, { shown });
-    Notification.prototype.show = function () {
-      shown.push(this.title);
-    };
-  });
-const notifications = (app: ElectronApplication) =>
-  app.evaluate(() => (globalThis as unknown as { shown: string[] }).shown);
 
 test("al cerrar la ventana sigue en la bandeja, y desde ahí se abre, se actualiza y se sale", async ({
   openApp,
@@ -47,7 +37,7 @@ test("al cerrar la ventana sigue en la bandeja, y desde ahí se abre, se actuali
 
   await closeWindow(app);
   await expect.poll(() => visibleWindows(app)).toBe(0);
-  expect(await notifications(app)).toEqual(["rice-anime sigue abierta"]);
+  expect((await notifications(app)).map(([title]) => title)).toEqual(["rice-anime sigue abierta"]);
 
   const { syncs } = api;
   await chooseInTray(app, "Actualizar");

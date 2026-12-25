@@ -3,13 +3,14 @@ import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { activateDownloads, card, episodios, panel, test } from "./anime-fixtures.ts";
 import { busqueda, episodioWith, onePiece } from "./fake-animeav1.ts";
-import { episodioPage, fakeServidor, search, searchInJkanime } from "./fake-jkanime.ts";
+import { episodioPage } from "./fake-jkanime.ts";
+import { fakeServidor } from "./fake-servidor.ts";
 import { home } from "./fixtures.ts";
+import { button, search, searchInJkanime } from "./pantalla.ts";
 
 // Las Fichas solo cambian a mano: la app no llega a saber qué hay que emparejar.
 test.use({ failingAtOpen: "GET /emparejamientos", searchedAtOpen: false });
 
-const button = (window: Page, name: string) => window.getByRole("button", { name, exact: true });
 const fichas = (window: Page) => panel(window).getByRole("region", { name: "Fichas" });
 const fila = (window: Page, sitio: string) =>
   fichas(window)

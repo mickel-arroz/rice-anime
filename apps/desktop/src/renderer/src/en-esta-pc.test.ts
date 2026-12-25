@@ -193,7 +193,12 @@ test.each([
 const enAnimeAV1 = { sitio: "animeav1", slug: "chibi-vampire" } as const;
 const lasDos = [enAnimeAV1, ...solo.fichas];
 
-test("lo de un Anime con dos Fichas es de las dos, y cada fallo es del Sitio en que pasó", () => {
+test("lo de un Anime con dos Fichas es de las dos, y cada uno conserva su fallo", () => {
+  const sitios = [{ sitio: "animeav1", found: "unresponsive", servidores: 0 } as const];
+  const otro = {
+    ...failed,
+    fallo: { ...failed.fallo, reason: "sitio-unresponsive", sitios } as const,
+  };
   const fuentes = {
     ...noDescargas,
     emparejados: [lasDos],
@@ -208,7 +213,7 @@ test("lo de un Anime con dos Fichas es de las dos, y cada fallo es del Sitio en 
     terminadas: [
       downloaded(1),
       never(2, failed),
-      { ...never(6, failed), ...enAnimeAV1 },
+      { ...never(6, otro), ...enAnimeAV1 },
       { ...never(7, failed), slug: "bleach" },
     ],
   };
@@ -222,7 +227,7 @@ test("lo de un Anime con dos Fichas es de las dos, y cada fallo es del Sitio en 
       [2, "failed"],
       [6, "failed"],
     ]);
-    expect(found.slice(-2)).toMatchObject([{ sitio: "jkanime" }, { sitio: "animeav1" }]);
+    expect(found.slice(-2)).toMatchObject([{ last: failed }, { last: otro }]);
     expect(faltanEnEstaPc(ficha, [1, 2, 3, 4, 5, 6, 7], 1, fuentes)).toEqual([2, 6, 7]);
   }
 });

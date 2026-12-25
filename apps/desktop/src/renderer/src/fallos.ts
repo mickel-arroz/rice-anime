@@ -5,7 +5,7 @@ import {
   sitioReasons,
   windowsPathLimit,
 } from "@rice-anime/shared";
-import { type AvisoContext, falloTitle, sitioDelFallo } from "../../shared/avisos-descargas.ts";
+import { falloTitle, sitioDelFallo } from "../../shared/avisos-descargas.ts";
 import type { Fallida, SitioMirado } from "../../shared/descargas.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import { durationText } from "./dates.ts";
@@ -18,13 +18,16 @@ export interface FalloInfo {
   action: "retry" | "change-folder" | null;
 }
 
-/** Por qué falló una Descarga y qué se puede hacer, con las mismas palabras en todas partes. */
+/**
+ * Por qué falló una Descarga y qué se puede hacer, con las mismas palabras en todas partes. `system` es el
+ * nombre del sistema: "Windows".
+ */
 export function falloInfo(
   { fallo, attempts }: Pick<Fallida, "fallo" | "attempts">,
-  context: AvisoContext,
+  system: string,
 ): FalloInfo {
   const { reason, sitios, path } = fallo;
-  const title = falloTitle(fallo, context);
+  const title = falloTitle(fallo, system);
   const retry = (text: string): FalloInfo => ({ title, text, action: "retry" });
   switch (reason) {
     case "no-link":
@@ -37,7 +40,7 @@ export function falloInfo(
       return retry(`Pasó en los ${attempts} intentos.${next}`);
     }
     case sitioReasons.unresponsive:
-      return retry(unresponsiveText(sitios, sitioDelFallo(fallo, context.ficha)));
+      return retry(unresponsiveText(sitios, sitioDelFallo(fallo)));
     case sitioReasons.verification:
       return retry(
         "Sin ella no pudimos abrir sus reproductores, y los demás Servidores de video no dieron un enlace.",
@@ -51,7 +54,7 @@ export function falloInfo(
         `Es ${path} y no lo vamos a sobrescribir. Muévelo o cámbiale el nombre, y reintenta.`,
       );
     case "path-too-long": {
-      const limit = context.system === "Windows" ? `Pasa de ${windowsPathLimit} caracteres. ` : "";
+      const limit = system === "Windows" ? `Pasa de ${windowsPathLimit} caracteres. ` : "";
       const text = `${limit}Elige una Carpeta raíz más corta.`;
       return { title, text, action: "change-folder" };
     }

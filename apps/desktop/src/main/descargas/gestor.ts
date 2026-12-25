@@ -17,7 +17,8 @@ import type {
 import { isSameEpisodio, keyOf } from "../../shared/descargas.ts";
 import { sleep } from "../sleep.ts";
 import type { Apartada, DescargaOutcome, Descargar, Intentar, Waiting } from "./descargar.ts";
-import type { EpisodioPorBajar, FindFicha } from "./intento.ts";
+import type { FindFicha } from "./episodio-en-sitios.ts";
+import type { EpisodioPorBajar } from "./intento.ts";
 
 export interface Esperas {
   /** Lo que se espera antes de cada reintento automático con lo mismo. Son tantos como esperas. */
