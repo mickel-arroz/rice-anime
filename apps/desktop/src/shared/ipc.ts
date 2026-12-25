@@ -144,6 +144,11 @@ export interface DesktopRequests {
   /** Cómo va la Revisión, o `null` si aún no se sabe. Los cambios llegan por `onRevisionChange`. */
   getRevision(): Promise<RevisionState | null>;
   /**
+   * "Revisar ahora". Termina cuando se sabe si empezó, que lo dice `onRevisionChange`. Devuelve si la API
+   * respondió.
+   */
+  reviseNow(): Promise<boolean>;
+  /**
    * La Carpeta raíz, recién comprobada en el disco, o `null` si no se ha elegido. Los cambios llegan
    * por `onCarpetaRaizChange`.
    */

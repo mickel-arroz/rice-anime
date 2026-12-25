@@ -19,5 +19,7 @@ export const revisionFollowMs = minuteMs;
 export const revisionTickMs = 10 * secondMs;
 /** Entre una página de un Sitio y la siguiente. */
 export const revisionPauseMs = 4 * secondMs;
+/** Lo que la franja dice que una Revisión terminó. */
+export const revisionDoneMs = minuteMs;
 /** Lo que puede retrasar cerrar la sesión o la app para soltar el candado. */
 export const revisionStopMs = 2 * secondMs;
