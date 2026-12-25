@@ -4,7 +4,7 @@ import {
   type UltimoAgregado,
   ultimosAgregadosPath,
 } from "@rice-anime/shared";
-import { asc, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { animesAgregadosStatements } from "./animes-nuevos.ts";
 import type { RouteDependencies } from "./auth.ts";
@@ -38,8 +38,8 @@ export function ultimosAgregadosRoutes({ db, auth }: RouteDependencies) {
 
 /**
  * Guarda lo que se leyó en el inicio de un Sitio: reemplaza la lista, suma los Animes nuevos y añade al
- * Catálogo lo que no tenga. Lo que ya tenía no se toca: del inicio
- * solo se conoce un Episodio de cada Ficha, ni su portada, ni su descripción, ni su lista completa.
+ * Catálogo lo que no tenga. De lo que ya tenía solo rellena cuándo se publicó un Episodio, si no se sabía:
+ * del inicio solo se conoce un Episodio de cada Ficha, ni su portada, ni su descripción, ni su lista completa.
  */
 export async function saveInicio(db: Db, { ultimos, nuevos }: InicioUpload) {
   const now = new Date();
@@ -52,6 +52,11 @@ export async function saveInicio(db: Db, { ultimos, nuevos }: InicioUpload) {
       publishedAt: publishedMs(one.publishedAt, now) ?? now.getTime(),
     })),
   )})`;
+  const dated = sql`json_each(${JSON.stringify(
+    ultimos.flatMap(({ publishedAt, ...one }) =>
+      publishedAt === undefined ? [] : { ...one, publishedAt: publishedMs(publishedAt, now) },
+    ),
+  )}) as dated`;
   // En una sola transacción: nadie ve la lista a medias, y un fallo deja la anterior.
   // Las columnas van en el orden de su tabla. `where true` separa el `from` de `on conflict`.
   await db.batch([
@@ -64,6 +69,19 @@ export async function saveInicio(db: Db, { ultimos, nuevos }: InicioUpload) {
           from ${rows} where true`,
       )
       .onConflictDoNothing(),
+    // Al abrir un Detalle se pudo guardar sin saber de cuándo era.
+    db
+      .update(episodio)
+      .set({ publishedAt: sql`dated.value ->> 'publishedAt'` })
+      .from(dated)
+      .where(
+        and(
+          eq(episodio.sitio, sql`dated.value ->> 'sitio'`),
+          eq(episodio.slug, sql`dated.value ->> 'slug'`),
+          eq(episodio.number, sql`dated.value ->> 'number'`),
+          isNull(episodio.publishedAt),
+        ),
+      ),
     db
       .insert(episodio)
       .select(

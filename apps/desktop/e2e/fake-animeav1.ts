@@ -89,26 +89,44 @@ export interface AnimeAgregado {
   daysAgo: number;
 }
 
+/** Un Episodio que acaba de publicar. */
+export interface Publicado {
+  anime: AnimeAgregado;
+  number: number;
+  hoursAgo: number;
+}
+
 /** El segundo de los Últimos agregados, así que ya se sabe que tiene Episodios. Del primero no se da su portada. */
 const viejo: AnimeAgregado = {
   ...{ id: 4486, slug: "tetsuryou-meet-with-tetsudou-musume" },
   ...{ title: "Tetsuryou! Meet with Tetsudou Musume", daysAgo: 60 },
 };
 
+/** La hora de hace esos días, como la escribe el inicio. */
+const createdAt = (daysAgo: number) => {
+  const at = new Date(Date.now() - daysAgo * dayMs).toISOString();
+  return `createdAt:"${at.replace("T", " ").replace("Z", "+00")}"`;
+};
+
 /**
- * La página de inicio, con esos Animes recién añadidos. Las fechas del fixture son fijas: sin cambiarlas, lo
- * que es nuevo dependería del día en que corren los tests.
+ * La página de inicio, con esos Animes recién añadidos y, delante de los Últimos agregados de siempre, esos
+ * Episodios. Las fechas del fixture son fijas: sin cambiarlas, lo que es nuevo dependería del día en que
+ * corren los tests. Sus Episodios pasan a ser de hace un mes.
  */
-export function inicio(agregados: AnimeAgregado[]) {
-  const list = agregados.map(({ id, slug, title, daysAgo }) => {
-    const at = new Date(Date.now() - daysAgo * dayMs).toISOString();
-    const createdAt = at.replace("T", " ").replace("Z", "+00");
-    return `{id:${id},slug:"${slug}",title:${JSON.stringify(title)},createdAt:"${createdAt}"}`;
-  });
-  const html = fixture("inicio.html").replace(
-    /latestMedia:\[.*?\],(?=\w+:)/s,
-    () => `latestMedia:[${list}],`,
+export function inicio(agregados: AnimeAgregado[], publicados: Publicado[] = []) {
+  const media = ({ id, slug, title }: AnimeAgregado) =>
+    `id:${id},slug:"${slug}",title:${JSON.stringify(title)}`;
+  const nuevos = agregados.map((anime) => `{${media(anime)},${createdAt(anime.daysAgo)}}`);
+  const ultimos = publicados.map(
+    ({ anime, number, hoursAgo }) =>
+      `{${createdAt(hoursAgo / 24)},media:{${media(anime)}},number:${number}},`,
   );
+  const html = fixture("inicio.html")
+    .replace(
+      /(?<=latestEpisodes:\[).*?(?=\],latestMedia:)/s,
+      (deSiempre) => ultimos.join("") + deSiempre.replace(/createdAt:"[^"]+"/g, createdAt(30)),
+    )
+    .replace(/latestMedia:\[.*?\],(?=\w+:)/s, () => `latestMedia:[${nuevos}],`);
   return { status: 200, html };
 }
 
