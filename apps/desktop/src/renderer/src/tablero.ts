@@ -1,5 +1,5 @@
 import { type FichaRef, fichaKey, tableroDownloadedCount } from "@rice-anime/shared";
-import type { EpisodioDescarga } from "../../shared/descargas.ts";
+import { type EpisodioDescarga, principalIn } from "../../shared/descargas.ts";
 import { attentionText, type EnEstaPc, enEstaPcByAnime, type Fuentes } from "./en-esta-pc.ts";
 
 export interface TableroRow extends FichaRef {
@@ -18,15 +18,17 @@ export interface TableroRow extends FichaRef {
 export function tableroRows(fuentes: Fuentes): TableroRow[] {
   const { current, cola, apartados, terminadas } = fuentes;
   const ofAnime = enEstaPcByAnime(fuentes);
+  const principalOf = principalIn(fuentes.emparejados);
   const animes = new Map<string, FichaRef & Pick<EpisodioDescarga, "title" | "startEpisodio">>();
-  for (const { sitio, slug, title, startEpisodio } of [
+  for (const { title, startEpisodio, ...one } of [
     ...(current ? [current] : []),
     ...(cola ?? []),
     ...apartados,
     ...terminadas,
   ]) {
-    const key = fichaKey({ sitio, slug });
-    if (!animes.has(key)) animes.set(key, { sitio, slug, title, startEpisodio });
+    const ficha = principalOf(one);
+    const key = fichaKey(ficha);
+    if (!animes.has(key)) animes.set(key, { ...ficha, title, startEpisodio });
   }
   return [...animes.values()].map((anime) => {
     const all = [...ofAnime(anime).values()].sort((a, b) => a.number - b.number);

@@ -1,4 +1,4 @@
-import { type FichaRef, maxCarpetaLength, nameKey } from "@rice-anime/shared";
+import { type FichaRef, isSameTitle, maxCarpetaLength, nameKey } from "@rice-anime/shared";
 
 /*
  * Cómo se llaman las carpetas y los archivos de las Descargas, y cómo se reconocen los que ya
@@ -54,14 +54,18 @@ const numbered =
 
 /**
  * De qué Episodio es un video, en la carpeta de su Anime. Solo si lo dice sin ambigüedad: el número,
- * y como mucho "Episodio" o el título delante. Ante la duda, `null`.
+ * y como mucho "Episodio" o el título delante, el del Anime o el de la carpeta, que puede ser el que tenía
+ * en otro Sitio. Ante la duda, `null`.
  */
 export function episodioOfFile(
   { name, sizeBytes }: { name: string; sizeBytes: number },
   anime: AnimeNames,
+  folder: string,
 ) {
   const stem = videoFile.exec(name.normalize("NFC"))?.[1]?.trim();
   const found = stem && numbered.exec(stem)?.groups;
   if (!found || sizeBytes === 0) return null;
-  return !found.before || isCarpetaOf(found.before, anime) ? Number(found.number) : null;
+  const { before } = found;
+  const isTitle = !before || isCarpetaOf(before, anime) || isSameTitle(before, folder);
+  return isTitle ? Number(found.number) : null;
 }

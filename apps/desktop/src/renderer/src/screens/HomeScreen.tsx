@@ -10,6 +10,7 @@ import {
 import { useEffect, useEffectEvent, useState } from "react";
 import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
+import type { PasoState } from "../../../shared/emparejador.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeEncontrado, SitiosState } from "../../../shared/sitios.ts";
 import { useActualizaciones } from "../actualizaciones.ts";
@@ -35,6 +36,7 @@ import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
 import { type Fuentes, fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { closedChangeFailures } from "../messages.ts";
+import { pasoFinished, usePaso } from "../paso.ts";
 import { useRevision } from "../revision.ts";
 import { type Seguimientos, useSeguimientos } from "../seguimientos.ts";
 import { useAnimeSearch, useSitiosState } from "../sitio.ts";
@@ -72,6 +74,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const { search, start, retry, searchRespaldo, backToPrincipal, close } = useAnimeSearch();
   const sitios = useSitiosState();
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
+  const paso = usePaso();
   const [view, setView] = useState<View>("viendo");
   /** Con la Carpeta raíz que se acaba de elegir y no sirve, si se abrieron por eso. */
   const [ajustes, setAjustes] = useState<{ rejected: CarpetaChoice | null } | null>(null);
@@ -79,6 +82,11 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const isDownloading = dispositivo.downloadsSince !== null;
   const system = systemName(dispositivo.os);
   const seguimientos = useSeguimientos();
+  /** El que sigue se abre siempre por su Ficha principal, venga de donde venga. */
+  const openAnime = (anime: AnimeAbierto) => {
+    const { sitio, slug, title } = seguimientos.find(anime) ?? anime;
+    setOpened({ ...anime, sitio, slug, title });
+  };
   const allDescargas = useDescargas((rejected) => setAjustes({ rejected }));
   const descargas = {
     ...allDescargas,
@@ -145,11 +153,11 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         <SearchResults
           search={search}
           sitios={sitios}
-          isFollowed={(ficha) => seguimientos.find(ficha) !== undefined}
+          seguimientoOf={seguimientos.find}
           onRetry={() => retry(search)}
           onSearchRespaldo={() => searchRespaldo(search)}
           onBackToPrincipal={() => backToPrincipal(search)}
-          onOpen={setOpened}
+          onOpen={openAnime}
           onClose={closeSearch}
         />
       );
@@ -167,7 +175,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           isFollowed={(ficha) =>
             !seguimientos.seguimientos || seguimientos.find(ficha) !== undefined
           }
-          onOpenAnime={setOpened}
+          onOpenAnime={openAnime}
           onOpenAjustes={openAjustes}
           onClose={() => setView("viendo")}
         />
@@ -191,7 +199,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         descargas={descargas}
         percent={enCurso?.percent ?? null}
         offline={offline}
-        onOpen={setOpened}
+        paso={paso}
+        onOpen={openAnime}
       />
     );
   };
@@ -224,10 +233,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           onOpenDispositivos={() => openView("dispositivos")}
         />
       }
-      strip={
-        <HomeStrip offline={offline} sitios={sitios} descargas={descargas} seDetiene={seDetiene} />
-      }
-      aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
+      strip={<HomeStrip {...{ offline, sitios, descargas, paso, seDetiene }} />}
+      aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={openAnime} />}
       dock={dock()}
     >
       {seguimientos.failures
@@ -286,11 +293,12 @@ interface HomeStripProps {
   offline: boolean;
   sitios: SitiosState;
   descargas: Fuentes;
+  paso: PasoState;
   seDetiene: DescargaQueSeDetiene;
 }
 
 /** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión. */
-function HomeStrip({ offline, sitios, descargas, seDetiene }: HomeStripProps) {
+function HomeStrip({ offline, sitios, descargas, paso, seDetiene }: HomeStripProps) {
   const revision = useRevision();
   const actualizacion = useActualizaciones()?.status ?? null;
   useNow();
@@ -301,6 +309,7 @@ function HomeStrip({ offline, sitios, descargas, seDetiene }: HomeStripProps) {
     sitios,
     descargas,
     revision,
+    paso,
     actualizacion,
     now,
   });
@@ -321,11 +330,26 @@ function HomeStrip({ offline, sitios, descargas, seDetiene }: HomeStripProps) {
   return <StatusStrip notice={notice} action={actionButton} aside={lastText()} />;
 }
 
+/** Cómo terminó el paso de sus Animes, hasta que lo lee. */
+function PasoNotice({ title, text }: ReturnType<typeof pasoFinished>) {
+  const dismiss = (
+    <Button variant="secondary" onClick={() => window.riceAnime.dismissPaso()}>
+      Entendido
+    </Button>
+  );
+  return (
+    <Notice title={title} action={dismiss}>
+      {text}
+    </Notice>
+  );
+}
+
 interface MisSeguimientosProps {
   seguimientos: Seguimientos;
   descargas: Fuentes;
   percent: number | null;
   offline: boolean;
+  paso: PasoState;
   onOpen: (anime: AnimeAbierto) => void;
 }
 
@@ -334,6 +358,7 @@ function MisSeguimientos({
   descargas,
   percent,
   offline,
+  paso,
   onOpen,
 }: MisSeguimientosProps) {
   const [protection, setProtection] = useState<TokenProtection>("encrypted");
@@ -371,6 +396,7 @@ function MisSeguimientos({
   return (
     <>
       {warning && <Notice>{warning}</Notice>}
+      {paso?.status === "finished" && <PasoNotice {...pasoFinished(paso)} />}
       <PageTitle>Estoy viendo</PageTitle>
       <section aria-label="Estoy viendo" aria-busy={!seguimientos && !failed && !offline}>
         {content()}

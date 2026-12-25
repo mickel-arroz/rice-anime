@@ -118,7 +118,7 @@ export function createIntento(
   /** Los videos de ese Episodio que ya están en la carpeta de su Anime. */
   async function findOnDisk(root: Root, folder: string) {
     const files = await root.listFiles(folder);
-    return files.filter((file) => episodioOfFile(file, episodio) === episodio.number);
+    return files.filter((file) => episodioOfFile(file, episodio, folder) === episodio.number);
   }
 
   /** Lo que quedó a medias de ese Episodio, si se sabe de qué video es. */

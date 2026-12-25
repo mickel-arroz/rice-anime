@@ -23,6 +23,7 @@ const nothing: ColaState = { cola: null, syncedAt: null, failed: false };
 const downloading = signedIn({ downloadsSince: now });
 const enCola = (slug: string, ...episodios: number[]): AnimeEnCola => ({
   ...enJkanime(slug),
+  fichas: [enJkanime(slug)],
   title: slug,
   startEpisodio: 1,
   episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: false })),

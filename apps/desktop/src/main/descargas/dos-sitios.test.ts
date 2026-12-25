@@ -20,6 +20,7 @@ prepareDescargas();
 const enAnimeAV1 = (...args: Parameters<typeof enCola>): AnimeEnCola => ({
   ...enCola(...args),
   sitio: "animeav1",
+  fichas: [{ sitio: "animeav1", slug: args[0] }],
 });
 const readJson = async (name: string) => JSON.parse(await readFile(join(dir, name), "utf8"));
 

@@ -33,19 +33,23 @@ interface ComprobarDependencies {
 }
 
 export function createComprobar({ openRoot, carpetas }: ComprobarDependencies): Comprobar {
-  async function listFiles(anime: AnimeNames): Promise<DiskFile[] | null> {
+  /** Los archivos de su carpeta, y cómo se llama. */
+  async function open(anime: AnimeNames): Promise<{ folder: string; files: DiskFile[] } | null> {
     const opened = await openRoot();
     if (!opened.ok) return null;
     const folder = await carpetas.find(opened.root, anime);
-    return folder === null ? [] : opened.root.listFiles(folder);
+    return folder === null
+      ? { folder: "", files: [] }
+      : { folder, files: await opened.root.listFiles(folder) };
   }
 
   return async (anime, esperados) => {
     try {
-      const files = await listFiles(anime);
-      if (!files) return null;
+      const opened = await open(anime);
+      if (!opened) return null;
+      const { folder, files } = opened;
       const byName = new Map(files.map((file) => [file.name, file]));
-      const byNumber = Map.groupBy(files, (file) => episodioOfFile(file, anime));
+      const byNumber = Map.groupBy(files, (file) => episodioOfFile(file, anime, folder));
       return esperados.map(({ number, name, sizeBytes }) => {
         // Se le pudo cambiar el nombre sin que deje de ser el mismo.
         const own = name === null ? undefined : byName.get(name);

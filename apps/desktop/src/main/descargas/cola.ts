@@ -1,9 +1,12 @@
 import {
   type AnimeEnCola,
+  animeEnCola,
   cola as colaSchema,
   descargasPath,
   type EpisodioEnCola,
+  fichaRef,
 } from "@rice-anime/shared";
+import { z } from "zod";
 import {
   type DescargasState,
   type EpisodioRef,
@@ -15,6 +18,14 @@ import { conFichaDeF5 } from "../datos-de-f5.ts";
 import { createJsonFile } from "../json-file.ts";
 import { createLoader } from "../loader.ts";
 import type { Session, SignedInSession } from "../session.ts";
+
+/** La que guardó una versión anterior no dice las Fichas de cada Anime: solo se sabe la suya. */
+const guardada = z.array(
+  z.preprocess((anime) => {
+    const ficha = fichaRef.safeParse(anime);
+    return ficha.success ? { fichas: [ficha.data], ...(anime as object) } : anime;
+  }, animeEnCola),
+);
 
 export type ColaState = Pick<DescargasState, "cola" | "syncedAt" | "failed">;
 
@@ -33,7 +44,7 @@ interface ColaOptions extends Pick<Session, "request"> {
  * "Actualizar". Nunca consulta un Sitio.
  */
 export function createCola({ file, request, onChange }: ColaOptions) {
-  const saved = createJsonFile<AnimeEnCola[]>(file, conFichaDeF5(colaSchema), []);
+  const saved = createJsonFile<AnimeEnCola[]>(file, conFichaDeF5(guardada), []);
   let isDownloading = false;
   /** Lo que toca ahora. Lo que se sabía puede ser de antes de desactivar la descarga. */
   const onlyWanted = (cola: AnimeEnCola[]) => (isDownloading ? cola : onlyRequested(cola));
@@ -80,11 +91,16 @@ export function createCola({ file, request, onChange }: ColaOptions) {
     /** Espera a que termine la Sincronización en curso, si la hay. */
     synced: loader.loaded,
 
-    /** La API ya registró esa Descarga: deja de tocar sin esperar a la siguiente Sincronización. */
-    remove(episodio: EpisodioRef) {
+    /**
+     * La API ya registró esa Descarga: deja de tocar sin esperar a la siguiente Sincronización. Es el mismo
+     * Episodio en cada Ficha de su Anime.
+     */
+    remove(...episodios: EpisodioRef[]) {
       const state = loader.getState();
       if (state.cola) {
-        const cola = withoutEpisodios(state.cola, (one) => isSameEpisodio(one, episodio));
+        const cola = withoutEpisodios(state.cola, (one) =>
+          episodios.some((episodio) => isSameEpisodio(one, episodio)),
+        );
         loader.setState({ ...state, cola });
       }
       // La que se está cargando pudo salir de la API antes que el registro.

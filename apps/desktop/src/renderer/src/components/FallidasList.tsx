@@ -44,7 +44,7 @@ export function FallidasList({ fallidas, isFollowed, context }: FallidasListProp
               </p>
               <DescargaButton
                 ficha={fallida}
-                episodio={{ number, state: "failed", last }}
+                episodio={{ number, state: "failed", sitio: fallida.sitio, last }}
                 context={context}
               />
             </li>

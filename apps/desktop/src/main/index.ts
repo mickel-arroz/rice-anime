@@ -6,6 +6,7 @@ import {
   sitioDeDescargas,
   sitioDeRevision,
   sitioOf,
+  sitioPrincipal,
 } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { esperanVerificacionText, systemName } from "../shared/avisos-descargas.ts";
@@ -142,7 +143,11 @@ function createDescargador({ ajustes, guard, sitio }: DescargadorOptions) {
       ...(herramientas && { hls: createHlsTransport({ fetch, ffmpeg: herramientas.ffmpeg }) }),
     },
   });
-  return { descargar, comprobar: createComprobar({ openRoot, carpetas }) };
+  return {
+    descargar,
+    comprobar: createComprobar({ openRoot, carpetas }),
+    shareCarpeta: carpetas.share,
+  };
 }
 
 /** Cómo se actualiza esta copia. Solo la instalada busca versiones nuevas. */
@@ -250,7 +255,7 @@ async function openApp(): Promise<OpenedApp> {
       if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
     },
   });
-  const { descargar, comprobar } = createDescargador({
+  const descargador = createDescargador({
     ...{ ajustes, guard },
     sitio: abiertos[sitioDeDescargas.id],
   });
@@ -279,8 +284,7 @@ async function openApp(): Promise<OpenedApp> {
         },
         descargas: {
           canDescargar: ({ sitio }) => sitio === sitioDeDescargas.id,
-          descargar,
-          comprobar,
+          ...descargador,
           registroFile: fileOf("descargas", signedIn),
           colaFile: fileOf("cola", signedIn),
           ...descargasNotifier,
@@ -303,6 +307,11 @@ async function openApp(): Promise<OpenedApp> {
             animeDetail.refresh(ficha);
           },
           onChange: sendToWindow("onRevisionChange"),
+        },
+        emparejador: {
+          reader: abiertos[sitioPrincipal.id].reader,
+          file: fileOf("paso", signedIn),
+          onChange: sendToWindow("onPasoChange"),
         },
       }),
   });
@@ -426,6 +435,8 @@ async function openApp(): Promise<OpenedApp> {
     getSitiosState: async () => sitios.getState(),
     openVerification: async (sitio) => sitios.openVerification(sitio),
     getRevision: async () => delUsuario.current()?.revision.getState() ?? null,
+    getPaso: async () => delUsuario.current()?.emparejador.getState() ?? null,
+    dismissPaso: async () => delUsuario.current()?.emparejador.dismiss(),
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,
     setDownloads: ajustes.setDownloads,

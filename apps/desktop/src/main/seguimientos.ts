@@ -2,7 +2,7 @@ import {
   type FichaRef,
   fichaKey,
   fichaRef,
-  isSameFicha,
+  hasFicha,
   type Seguimiento,
   type SeguimientoRequest,
   seguimientoPath,
@@ -41,18 +41,23 @@ export function createSeguimientos(options: SeguimientosOptions) {
   /** Guarda un cambio en la API y lo aplica a la lista. Devuelve si se pudo. */
   async function change(
     wanted: FichaRef,
-    send: (ficha: FichaRef) => Promise<(others: Seguimiento[]) => Seguimiento[]>,
+    /** Devuelve cómo quedó, o `null` si ya no lo sigue. */
+    send: (ficha: FichaRef) => Promise<Seguimiento | null>,
   ) {
     // Llega por IPC: el tipo no garantiza el valor.
     const ficha = fichaRef.parse(wanted);
     try {
-      const apply = await send(ficha);
+      const saved = await send(ficha);
       onSaved();
       const wasLoading = loader.isLoading();
       loader.cancel();
       const state = loader.getState();
-      const others = state.seguimientos?.filter((one) => !isSameFicha(one, ficha));
-      if (others) loader.setState({ ...state, seguimientos: apply(others) });
+      // Vale para todo el Anime, y la respuesta puede traer Fichas suyas que aquí no se conocían.
+      const changed = [ficha, ...(saved?.fichas ?? [])];
+      const others = state.seguimientos?.filter(
+        (one) => !changed.some((ficha) => hasFicha(one, ficha)),
+      );
+      if (others) loader.setState({ ...state, seguimientos: saved ? [saved, ...others] : others });
       // Lo que se estaba cargando puede ser de antes del cambio.
       if (wasLoading || !others) loader.load();
       return true;
@@ -74,15 +79,14 @@ export function createSeguimientos(options: SeguimientosOptions) {
         await ensureSaved(ficha);
         const body: SeguimientoRequest = { startEpisodio };
         const response = await request(seguimientoPath(ficha), json("PUT", body));
-        const saved = await readJson(response, seguimientoSchema);
-        return (others) => [saved, ...others];
+        return readJson(response, seguimientoSchema);
       }),
 
     unfollow: (wanted: FichaRef) =>
       change(wanted, async (ficha) => {
         const response = await request(seguimientoPath(ficha), { method: "DELETE" });
         if (!response.ok) throw new ApiError(response.status);
-        return (others) => others;
+        return null;
       }),
 
     /**

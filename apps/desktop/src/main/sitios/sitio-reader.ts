@@ -36,6 +36,15 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
     },
     cancelSearch,
 
+    /** Busca Animes sin que nadie lo haya pedido: no cancela la búsqueda del Usuario, ni ella a esta. */
+    async readBusqueda(
+      text: string,
+      options: ReadOptions,
+    ): Promise<SitioReading<AnimeEncontrado[]>> {
+      const lectura = adapter.search(text);
+      return lectura ? run(lectura, options) : { status: "read", value: [] };
+    },
+
     readUltimosAgregados: (options: ReadOptions): Promise<SitioReading<UltimoAgregado[]>> =>
       run(adapter.ultimosAgregados(), options),
 

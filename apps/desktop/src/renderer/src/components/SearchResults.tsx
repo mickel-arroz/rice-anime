@@ -1,6 +1,7 @@
 import {
   type FichaRef,
   fichaKey,
+  type Seguimiento,
   type Sitio,
   sitioPrincipal,
   sitioRespaldo,
@@ -9,7 +10,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import type { AnimeEncontrado, SitiosState } from "../../../shared/sitios.ts";
 import { focusIfLost, useFocusOnRemoval } from "../focus.ts";
 import type { AnimeSearch } from "../sitio.ts";
-import { isSoloEnRespaldo } from "../solo-en-respaldo.ts";
+import { isSoloEnRespaldo, isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
 import { PageTitle } from "./PageTitle.tsx";
 import styles from "./SearchResults.module.css";
 import { SitioNotice } from "./SitioNotice.tsx";
@@ -24,7 +25,8 @@ type Resultado = AnimeEncontrado & { isSoloEnRespaldo: boolean };
 interface SearchResultsProps {
   search: AnimeSearch;
   sitios: SitiosState;
-  isFollowed: (ficha: FichaRef) => boolean;
+  /** El del Anime, lo siga por la Ficha que lo siga. */
+  seguimientoOf: (ficha: FichaRef) => Seguimiento | undefined;
   onRetry: () => void;
   onSearchRespaldo: () => void;
   onBackToPrincipal: () => void;
@@ -96,7 +98,7 @@ function BuscarEnRespaldo({ isEmpty, onSearch }: { isEmpty: boolean; onSearch: (
 }
 
 function Content(props: SearchResultsProps) {
-  const { search, sitios, isFollowed, onRetry, onOpen } = props;
+  const { search, sitios, seguimientoOf, onRetry, onOpen } = props;
   const { text, principal, respaldo } = search;
   const sitio = respaldo ? sitioRespaldo : sitioPrincipal;
   const reading = respaldo ? respaldo.reading : principal;
@@ -118,9 +120,12 @@ function Content(props: SearchResultsProps) {
   }
   const animes = reading.value.map((anime) => ({
     ...anime,
-    isSoloEnRespaldo: isSoloEnRespaldo(anime, principal),
+    isSoloEnRespaldo: isSoloEnRespaldoSeguido(
+      seguimientoOf(anime),
+      isSoloEnRespaldo(anime, principal),
+    ),
   }));
-  return <Results animes={animes} isFollowed={isFollowed} onOpen={onOpen} />;
+  return <Results animes={animes} seguimientoOf={seguimientoOf} onOpen={onOpen} />;
 }
 
 const skeletons = Array.from({ length: 8 }, (_, index) => index);
@@ -138,11 +143,11 @@ function LoadingResults({ sitio }: { sitio: Sitio }) {
   );
 }
 
-interface ResultsProps extends Pick<SearchResultsProps, "isFollowed" | "onOpen"> {
+interface ResultsProps extends Pick<SearchResultsProps, "seguimientoOf" | "onOpen"> {
   animes: Resultado[];
 }
 
-function Results({ animes, isFollowed, onOpen }: ResultsProps) {
+function Results({ animes, seguimientoOf, onOpen }: ResultsProps) {
   return (
     <>
       <p role="status" className="visually-hidden">
@@ -155,13 +160,13 @@ function Results({ animes, isFollowed, onOpen }: ResultsProps) {
               layout="cover"
               title={anime.title}
               imageUrl={anime.imageUrl}
-              detail={isFollowed(anime) && "Estoy viendo"}
+              detail={seguimientoOf(anime) && "Estoy viendo"}
               onOpen={() => onOpen(anime)}
             >
               {anime.isSoloEnRespaldo && (
                 <>
                   {" "}
-                  <Tag onImage>{`Solo en ${sitioRespaldo.name}`}</Tag>
+                  <Tag onImage>{soloEnRespaldo}</Tag>
                 </>
               )}
             </AnimeCard>

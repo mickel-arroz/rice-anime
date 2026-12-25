@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Fallida, Terminada } from "../../shared/descargas.ts";
+import { type Fallida, noDescargas, type Terminada } from "../../shared/descargas.ts";
 import {
   type EnEstaPcState,
   enEstaPc,
@@ -13,6 +13,8 @@ import {
 } from "./en-esta-pc.ts";
 
 const karin = { sitio: "jkanime", slug: "karin", title: "Karin", startEpisodio: 1 } as const;
+/** Un Anime con una sola Ficha. */
+const solo = { ...karin, fichas: [{ sitio: "jkanime" as const, slug: "karin" }] };
 const finishedAt = "2026-12-24T20:00:00.000Z";
 const failed: Fallida = {
   ...{ status: "failed", attempts: 4, finishedAt },
@@ -40,8 +42,9 @@ const never = (number: number, last: Terminada["last"]): Terminada => ({
 test("de cada Episodio manda lo pendiente; después, el archivo que está bien, y si no, lo último", () => {
   const found = enEstaPc(karin, {
     current: { ...karin, number: 1, stage: { name: "verifying" } },
-    cola: [{ ...karin, episodios: [{ number: 2, isAgain: true, isRequested: true }] }],
+    cola: [{ ...solo, episodios: [{ number: 2, isAgain: true, isRequested: true }] }],
     apartados: [apartado(11), { ...apartado(12), slug: "bleach" }],
+    emparejados: [],
     terminadas: [
       downloaded(1),
       downloaded(2),
@@ -76,13 +79,14 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
 
 test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni están en cola", () => {
   const enCola = (slug: string, number: number) => ({
-    ...{ ...karin, slug },
+    ...{ ...solo, slug },
     episodios: [{ number, isAgain: false, isRequested: false }],
   });
   const fuentes = {
     current: { ...karin, number: 3, stage: { name: "verifying" } } as const,
     cola: [enCola("karin", 4), enCola("bleach", 2)],
     apartados: [apartado(10), { ...apartado(8), slug: "bleach" }],
+    emparejados: [],
     terminadas: [
       downloaded(5),
       downloaded(6, "missing", failed),
@@ -101,7 +105,7 @@ test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni 
 
 test("hay algo pendiente si algo baja, está en cola o espera al Usuario", () => {
   const current = { ...karin, number: 3, stage: { name: "verifying" } } as const;
-  const enCola = { ...karin, episodios: [{ number: 4, isAgain: false, isRequested: false }] };
+  const enCola = { ...solo, episodios: [{ number: 4, isAgain: false, isRequested: false }] };
 
   const nothing = { current: null, cola: [], apartados: [] };
   expect(hasPendientes({ ...nothing, current, cola: null })).toBe(true);
@@ -120,7 +124,7 @@ test("las fallidas de un Anime que ya no sigue no cuentan, salvo las que pidió 
   const terminadas = [followed, unfollowed, asked, again];
 
   // El archivo que ya había bajado sigue ahí.
-  expect(fallidasAtendidas(terminadas, [karin])).toEqual([
+  expect(fallidasAtendidas(terminadas, [solo])).toEqual([
     followed,
     asked,
     { ...again, last: null },
@@ -173,4 +177,48 @@ test.each([
 ])("dice por qué no baja el %d con %o", (number, more, text) => {
   const context = { start: 9, isDownloading: true, isColaKnown: true, ...more };
   expect(sinDescargaInfo(number, context).text).toBe(text);
+});
+
+/** Karin también en AnimeAV1, con otro título. */
+const enAnimeAV1 = { sitio: "animeav1", slug: "chibi-vampire" } as const;
+const lasDos = [enAnimeAV1, ...solo.fichas];
+
+test("lo de un Anime con dos Fichas es de las dos, y cada fallo es del Sitio en que pasó", () => {
+  const fuentes = {
+    ...noDescargas,
+    emparejados: [lasDos],
+    current: { ...karin, number: 4, stage: { name: "verifying" } } as const,
+    cola: [
+      {
+        ...{ ...solo, ...enAnimeAV1, fichas: lasDos },
+        episodios: [{ number: 5, isAgain: false, isRequested: false }],
+      },
+    ],
+    apartados: [apartado(3)],
+    terminadas: [
+      downloaded(1),
+      never(2, failed),
+      { ...never(6, failed), ...enAnimeAV1 },
+      { ...never(7, failed), slug: "bleach" },
+    ],
+  };
+  for (const ficha of lasDos) {
+    const found = [...enEstaPc(ficha, fuentes).values()];
+    expect(found.map(({ number, state }) => [number, state])).toEqual([
+      [4, "downloading"],
+      [5, "queued"],
+      [3, "apart"],
+      [1, "downloaded"],
+      [2, "failed"],
+      [6, "failed"],
+    ]);
+    expect(found.slice(-2)).toMatchObject([{ sitio: "jkanime" }, { sitio: "animeav1" }]);
+    expect(faltanEnEstaPc(ficha, [1, 2, 3, 4, 5, 6, 7], 1, fuentes)).toEqual([2, 6, 7]);
+  }
+});
+
+test("lo que falló en una Ficha cuenta mientras siga el Anime, sea por cuál sea", () => {
+  const terminadas = [never(1, failed)];
+  expect(fallidasAtendidas(terminadas, [{ fichas: lasDos }])).toEqual(terminadas);
+  expect(fallidasAtendidas(terminadas, [{ fichas: [enAnimeAV1] }])).toEqual([]);
 });

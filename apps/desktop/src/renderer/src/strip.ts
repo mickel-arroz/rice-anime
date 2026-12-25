@@ -9,12 +9,14 @@ import {
 import type { ActualizacionStatus, VersionNueva } from "../../shared/actualizaciones.ts";
 import { esperanVerificacionText } from "../../shared/avisos-descargas.ts";
 import type { DescargasState } from "../../shared/descargas.ts";
+import type { PasoState } from "../../shared/emparejador.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import type { SitiosState } from "../../shared/sitios.ts";
 import { actualizacionNews } from "./actualizaciones.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
 import { durationText } from "./dates.ts";
 import { stripNotices, verificationNeeds, verificationNotice } from "./messages.ts";
+import { pasoRunning } from "./paso.ts";
 
 interface StripInput {
   /** La API dejó de responder. */
@@ -23,6 +25,8 @@ interface StripInput {
   sitios: SitiosState;
   descargas: Pick<DescargasState, "current" | "cola" | "apartados">;
   revision: RevisionState | null;
+  /** El de los Animes al Sitio principal. */
+  paso: PasoState;
   /** `null` mientras no se sabe. */
   actualizacion: ActualizacionStatus | null;
   now: Date;
@@ -38,10 +42,10 @@ const only = (notice: StripNotice | null): Strip => ({ notice, action: null });
 
 /**
  * Lo que dice la franja: un aviso a la vez, el más urgente. Reiniciando, sin API, la verificación de
- * AnimeAV1, la de jkanime, fallo del Sitio, Revisión en curso, versión nueva y próxima Revisión.
+ * AnimeAV1, la de jkanime, fallo del Sitio, Revisión en curso, paso de Animes, versión nueva y próxima Revisión.
  */
 export function stripFor(input: StripInput): Strip {
-  const { offline, revision, actualizacion, now } = input;
+  const { offline, revision, paso, actualizacion, now } = input;
   const notices = stripNotices(sitioDeRevision.name);
   const news = actualizacion && actualizacionNews(actualizacion);
   if (news?.name === "restarting") return only({ tone: "busy", ...news.notice });
@@ -56,7 +60,9 @@ export function stripFor(input: StripInput): Strip {
   // Una búsqueda o un detalle que falla lo dice en su sitio: aquí, solo lo que canceló la Revisión.
   const cancelledBy = revision?.cancelledBy ?? "verification";
   if (cancelledBy !== "verification") return only(notices[cancelledBy]);
-  if (news && !revision?.running) {
+  if (revision?.running) return only(revisionNotice(revision, now));
+  if (paso?.status === "running") return only(pasoRunning(paso));
+  if (news) {
     return { notice: { tone: "update", ...news.notice }, action: { name: news.name } };
   }
   return only(revision && revisionNotice(revision, now));

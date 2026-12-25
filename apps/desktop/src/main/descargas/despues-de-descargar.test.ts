@@ -197,6 +197,7 @@ describe("después de descargar", () => {
     await mkdir(join(folder, "Karin"));
     await writeFile(karinFile("01.mp4"), video(1000));
     const registrada = (number: number, result: DescargaRegistrada["result"]) => ({
+      ...enJkanime("karin"),
       ...{ number, result, reason: null, attempts: 1, sizeBytes: 1000 },
       finishedAt: "2026-12-20T20:00:00.000Z",
     });

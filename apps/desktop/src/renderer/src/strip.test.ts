@@ -2,6 +2,7 @@ import type { SitioId } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { ActualizacionStatus } from "../../shared/actualizaciones.ts";
 import { type DescargasState, noDescargas } from "../../shared/descargas.ts";
+import type { PasoState } from "../../shared/emparejador.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import { stripFor } from "./strip.ts";
 
@@ -19,6 +20,7 @@ const strip = ({
   verifying = [],
   descargas,
   revision,
+  paso = null,
   actualizacion = { name: "up-to-date" },
 }: {
   offline?: boolean;
@@ -26,6 +28,7 @@ const strip = ({
   verifying?: readonly SitioId[];
   descargas?: Partial<DescargasState>;
   revision?: Partial<RevisionState> | null;
+  paso?: PasoState;
   actualizacion?: ActualizacionStatus;
 } = {}) =>
   stripFor({
@@ -36,6 +39,7 @@ const strip = ({
     },
     descargas: { ...noDescargas, ...descargas },
     revision: revision === null ? null : { ...revised, ...revision },
+    paso,
     actualizacion,
     now,
   });
@@ -140,7 +144,9 @@ test("con Episodios que la esperan, dice cuántos y si lo demás sigue", () => {
     ...{ ...karin, number },
     cause: { name: "verification", sitio: "jkanime" } as const,
   });
-  const enCola = [{ ...karin, episodios: [{ number: 4, isAgain: false, isRequested: false }] }];
+  const enCola = [
+    { ...karin, fichas: [], episodios: [{ number: 4, isAgain: false, isRequested: false }] },
+  ];
   const said = (descargas: Partial<DescargasState>, revision?: Partial<RevisionState>) =>
     text({ verifying: ["jkanime"], descargas, ...(revision && { revision }) });
 
@@ -248,4 +254,24 @@ test.each<ActualizacionStatus>([
   { name: "unsupported" },
 ])("lo demás de las actualizaciones solo se ve en Ajustes: $name", (actualizacion) => {
   expect(text({ actualizacion })).toBe("Próxima Revisión en 1 h 50 min");
+});
+
+test("el paso a AnimeAV1 cede ante lo que falla y la Revisión, y va antes que la versión nueva", () => {
+  const paso = { status: "running", done: 3, total: 12 } as const;
+  const said = "Pasando tus Animes a AnimeAV1 | 3 de 12. Puedes seguir usando la app.";
+  expect(strip({ paso })).toMatchObject({ notice: { tone: "busy" }, action: null });
+  expect(text({ paso })).toBe(said);
+  expect(text({ paso, actualizacion: ready })).toBe(said);
+  expect(text({ paso, revision: null })).toBe(said);
+
+  const others = [
+    { offline: true },
+    { verifying: ["animeav1"] },
+    { revision: { cancelledBy: "unresponsive" } },
+    { revision: { running: { by: "here", read: 2, total: 5 } } },
+    { revision: { running: { by: "elsewhere" } } },
+  ] as const;
+  for (const other of others) expect(strip({ ...other, paso })).toEqual(strip(other));
+  // Cómo terminó se dice en el inicio.
+  expect(text({ paso: { status: "finished", passed: 1, siguen: [] } })).toBe(text());
 });

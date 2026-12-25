@@ -42,6 +42,7 @@ export const video = (size = 5000) => {
 
 export const enCola = (slug: string, title: string, ...episodios: number[]): AnimeEnCola => ({
   ...enJkanime(slug),
+  fichas: [enJkanime(slug)],
   title,
   startEpisodio: 1,
   episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: false })),
@@ -284,6 +285,7 @@ export function setUp({
     request: api.request,
     ensureSaved: ({ slug }) => tested.ensureSaved(slug),
     canDescargar,
+    shareCarpeta: carpetas.share,
     comprobar: createComprobar({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),

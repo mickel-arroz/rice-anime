@@ -18,16 +18,30 @@ export function createCarpetas(file: string) {
 
   const remember = (ficha: FichaRef, folder: string) => {
     const key = fichaKey(ficha);
-    if (saved.get()[key] !== folder) saved.set({ ...saved.get(), [key]: folder });
+    const known = saved.get();
+    if (known[key] === folder) return folder;
+    // Las demás Fichas de su Anime siguen con la misma.
+    const same = Object.keys(known).filter((other) => known[other] === known[key]);
+    saved.set({ ...known, ...Object.fromEntries([...same, key].map((one) => [one, folder])) });
     return folder;
   };
   /** Las que usan los demás Animes, en minúsculas: hay sistemas que no las distinguen. */
   const taken = (ficha: FichaRef) =>
-    Object.entries(saved.get())
-      .filter(([owner]) => owner !== fichaKey(ficha))
-      .map(([, folder]) => folder.toLowerCase());
+    Object.values(saved.get())
+      .filter((folder) => folder !== saved.get()[fichaKey(ficha)])
+      .map((folder) => folder.toLowerCase());
 
   return {
+    /** Son del mismo Anime: la que no tenga carpeta usa la que ya tenía otra. */
+    share(fichas: FichaRef[]) {
+      const known = saved.get();
+      const folder = fichas.map((ficha) => known[fichaKey(ficha)]).find((one) => one !== undefined);
+      const missing = fichas.filter((ficha) => known[fichaKey(ficha)] === undefined);
+      if (folder === undefined || missing.length === 0) return;
+      const added = missing.map((ficha) => [fichaKey(ficha), folder]);
+      saved.set({ ...known, ...Object.fromEntries(added) });
+    },
+
     /** La que ya tiene ese Anime, aunque su nombre no sea idéntico, o `null`. */
     async find(root: Root, anime: AnimeNames): Promise<string | null> {
       const folders = await root.listFolders();

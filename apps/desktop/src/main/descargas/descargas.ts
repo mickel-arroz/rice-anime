@@ -18,12 +18,11 @@ import {
   type EpisodioDescarga,
   type EpisodioRef,
   type FalloReason,
-  isSameEpisodio,
-  keyOf,
   noDescargas,
 } from "../../shared/descargas.ts";
 import { json, readJson } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
+import { type AnimeConocido, createAnimes } from "./animes.ts";
 import { createCola, withoutEpisodios } from "./cola.ts";
 import type { Comprobar } from "./comprobacion.ts";
 import type { Descargar } from "./descargar.ts";
@@ -38,6 +37,8 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   /** Si la app ya sabe bajar los Episodios de esa Ficha. Los demás no entran en la cola. */
   canDescargar(ficha: FichaRef): boolean;
   descargar: Descargar;
+  /** Esas Fichas son del mismo Anime: usan la carpeta que ya tuviera cualquiera. */
+  shareCarpeta(fichas: FichaRef[]): void;
   comprobar: Comprobar;
   esperas?: Esperas;
   /** Donde se guarda el registro de este Usuario. */
@@ -58,15 +59,23 @@ export interface DescargasOptions extends Pick<Session, "request"> {
 /** Las Descargas de un Usuario en esta PC: baja sola lo que le toca, y lo registra en la API. */
 export function createDescargas(options: DescargasOptions) {
   const { request, descargar, comprobar, esperas, registroFile, colaFile, onChange } = options;
+  const animes = createAnimes();
   const cola = createCola({
     file: colaFile,
     request,
-    onChange: () => {
-      gestor.setQueue(pending().flatMap(toEpisodios));
+    onChange: (state) => {
+      learn(state.cola ?? []);
+      updateQueue();
       emit();
     },
   });
-  const registro = createRegistro({ file: registroFile, request, onSent: cola.remove });
+  const registro = createRegistro({
+    file: registroFile,
+    request,
+    animes,
+    onSent: (episodio) =>
+      cola.remove(...animes.fichasOf(episodio).map((ficha) => ({ ...episodio, ...ficha }))),
+  });
   const gestor = createGestor({
     descargar,
     esperas,
@@ -96,29 +105,48 @@ export function createDescargas(options: DescargasOptions) {
   const restored = new Set<string>();
   let isDisposed = false;
 
+  /** Se queda con qué Fichas son el mismo Anime. Devuelve si cambió algo. */
+  function learn(conocidos: AnimeConocido[]) {
+    if (!animes.learn(conocidos)) return false;
+    registro.animesChanged();
+    for (const fichas of animes.getEmparejados()) options.shareCarpeta(fichas);
+    return true;
+  }
+
   /** Lo que toca y todavía no terminó. */
-  const pending = () =>
-    withoutEpisodios((cola.getState().cola ?? []).filter(options.canDescargar), registro.isUnsent);
+  const pending = () => withoutEpisodios(cola.getState().cola ?? [], registro.isUnsent);
+  const isSame = (a: EpisodioRef, b: EpisodioRef) => animes.keyOf(a) === animes.keyOf(b);
+
+  function updateQueue() {
+    const current = gestor.getCurrent();
+    // La que está bajando sigue, aunque ahora toque desde otra Ficha: es el mismo Episodio.
+    const keepCurrent = (one: EpisodioPorBajar): EpisodioPorBajar =>
+      current && isSame(one, current) ? { ...one, sitio: current.sitio, slug: current.slug } : one;
+    const next = pending().flatMap(toEpisodios).map(keepCurrent);
+    gestor.setQueue(next.filter(options.canDescargar));
+  }
 
   function getState(): DescargasState {
     const current = gestor.getCurrent();
-    const isCurrent = (episodio: EpisodioRef) =>
-      current !== null && isSameEpisodio(episodio, current);
+    const isCurrent = (episodio: EpisodioRef) => current !== null && isSame(episodio, current);
     const apartados = gestor.getApartados();
-    const apart = new Set(apartados.map(keyOf));
+    const apart = new Set(apartados.map(animes.keyOf));
     const state = cola.getState();
     const left = withoutEpisodios(
-      pending(),
-      (episodio) => isCurrent(episodio) || apart.has(keyOf(episodio)),
+      pending().filter(options.canDescargar),
+      (episodio) => isCurrent(episodio) || apart.has(animes.keyOf(episodio)),
     );
-    const queued = new Set(left.flatMap(toEpisodios).map(keyOf));
+    const queued = new Set(left.flatMap(toEpisodios).map(animes.keyOf));
     /** No volvió a la cola. */
     const isStill = (episodio: EpisodioRef) =>
-      !isCurrent(episodio) && !apart.has(keyOf(episodio)) && !queued.has(keyOf(episodio));
+      !isCurrent(episodio) &&
+      !apart.has(animes.keyOf(episodio)) &&
+      !queued.has(animes.keyOf(episodio));
     return {
       ...state,
       cola: state.cola && left,
       apartados,
+      emparejados: animes.getEmparejados(),
       current,
       terminadas: registro.getTerminadas().filter(isStill),
     };
@@ -130,7 +158,7 @@ export function createDescargas(options: DescargasOptions) {
     onChange(getState());
   }
 
-  /** Comprueba que los archivos de las exitosas, o solo las de una Ficha, sigan en su sitio. */
+  /** Comprueba que los archivos de las exitosas, o solo las de un Anime, sigan en su sitio. */
   async function check(ficha?: FichaRef) {
     for (const exitosas of registro.getExitosas(ficha)) {
       const last = exitosas.at(-1);
@@ -150,7 +178,7 @@ export function createDescargas(options: DescargasOptions) {
     if (registro.getTerminadas() !== emitted) emit();
   }
 
-  /** Pide a la API lo que registró de una Ficha, por si aquí se perdió algo. */
+  /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. */
   async function restore(anime: AnimeNames) {
     const key = fichaKey(anime);
     if (restored.has(key)) return;
@@ -159,7 +187,7 @@ export function createDescargas(options: DescargasOptions) {
       const response = await request(animeDescargasPath(anime));
       const registradas = await readJson(response, animeDescargas);
       if (isDisposed) return;
-      registro.restore(anime, registradas);
+      registro.restore(anime.title, registradas);
       await check(anime);
     } catch (error) {
       // Se vuelve a intentar la próxima vez que se abra.
@@ -178,6 +206,14 @@ export function createDescargas(options: DescargasOptions) {
 
   return {
     getState,
+
+    /** Lo que se sabe de otros Animes, que pueden no estar en la cola. */
+    learn(conocidos: AnimeConocido[]) {
+      if (!learn(conocidos)) return;
+      updateQueue();
+      emit();
+    },
+
     reload: cola.reload,
     synced: cola.synced,
     /** Vuelve a probar lo que esperaba; por ejemplo, porque cambió la Carpeta raíz. */
@@ -188,7 +224,10 @@ export function createDescargas(options: DescargasOptions) {
     /** Se cierra la app: lo que quede en la cola sigue la próxima vez. */
     stop: gestor.stop,
     /** El Usuario cancela la que está en curso, si es esa. */
-    cancel: (episodio: EpisodioRef) => gestor.cancel(episodio),
+    cancel(episodio: EpisodioRef) {
+      const current = gestor.getCurrent();
+      if (current && isSame(episodio, current)) gestor.cancel(current);
+    },
 
     /** Comprueba en el disco los archivos de un Anime, y completa lo que aquí se perdiera. */
     async checkAnime(ficha: FichaRef, title: string) {
@@ -239,5 +278,5 @@ export function createDescargas(options: DescargasOptions) {
   };
 }
 
-const toEpisodios = ({ episodios, ...anime }: AnimeEnCola): EpisodioPorBajar[] =>
+const toEpisodios = ({ episodios, fichas: _, ...anime }: AnimeEnCola): EpisodioPorBajar[] =>
   episodios.map(({ number, isAgain }) => ({ ...anime, number, isAgain }));
