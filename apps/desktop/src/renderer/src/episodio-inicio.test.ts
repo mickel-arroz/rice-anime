@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { planStart, startText } from "./episodio-inicio.ts";
+import { planStart, type StartPlan, startText as startTextOf } from "./episodio-inicio.ts";
+
+const startText = (plan: StartPlan) => startTextOf(plan, "jkanime");
 
 const list = (...numbers: number[]) => numbers.map((number) => ({ number, detectedAt: null }));
 const seven = list(1, 2, 3, 4, 5, 6, 6.5, 7, 7.5);

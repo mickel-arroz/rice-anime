@@ -27,10 +27,10 @@ export const maxCarpetaLength = 80;
 /* La elección del Servidor de video. */
 
 /**
- * El orden global de los Servidores de video, por el nombre que les da jkanime. Los que no están van
- * después, en el orden de la página. Es la única configuración que hay de esto. Entre estos y los propios
- * de jkanime se baja el de más resolución, y el orden solo desempata; los demás casi nunca dan un
- * enlace, y se prueban si ninguno de aquellos sirve.
+ * El orden global de los Servidores de video, por su nombre, sin distinguir mayúsculas: cada Sitio los
+ * escribe a su manera. Los que no están van después, en el orden de la página. Es la única configuración
+ * que hay de esto. Entre estos y los propios del Sitio se baja el de más resolución, y el orden solo
+ * desempata; los demás casi nunca dan un enlace, y se prueban si ninguno de aquellos sirve.
  */
 export const servidorOrder: readonly string[] = ["Mp4upload", "VOE", "Streamwish"];
 
@@ -74,7 +74,7 @@ export const doubtfulPlayerTimeoutMs = 10 * secondMs;
 export const frameTimeoutMs = 1.5 * secondMs;
 /** Antes, el reproductor puede no estar listo. */
 export const playerClickAfterMs = 8 * secondMs;
-/** Entre un intento y otro con un reproductor de jkanime. */
+/** Entre un intento y otro con un reproductor propio del Sitio. */
 export const playerTabCheckMs = 2 * secondMs;
 
 /** Lo que se espera a que yt-dlp encuentre el enlace. */

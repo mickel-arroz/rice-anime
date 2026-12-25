@@ -8,21 +8,21 @@ export interface AnimeEncontrado {
 }
 
 /**
- * Lo que se pudo leer en vivo de jkanime.
+ * Lo que se pudo leer en vivo de un Sitio.
  * - `unresponsive`: no respondió, o respondió con un error; más tarde puede funcionar.
  * - `changed`: la app no entiende la página; hace falta actualizarla.
  * - `verification`: nadie pasó la Verificación anti-bots a tiempo. Solo si la lectura tenía un límite.
  * - `cancelled`: quien la pidió ya no la necesita.
  */
-export type JkanimeReading<T> =
+export type SitioReading<T> =
   | { status: "read"; value: T }
   | { status: "unresponsive" }
   | { status: "changed" }
   | { status: "verification" }
   | { status: "cancelled" };
 
-/** Lo que le falta a cualquier lectura de jkanime. */
-export interface JkanimeState {
+/** Lo que le falta a cualquier lectura de un Sitio. */
+export interface SitioState {
   /** Falta que el Usuario pase la Verificación anti-bots; lo pendiente sigue solo al pasarla. */
   needsVerification: boolean;
 }
@@ -32,7 +32,7 @@ type AnimeMetadata = Omit<AnimeUpload, "episodios" | "listed">;
 /** Cómo va la lectura de un Anime: sus datos llegan antes que sus Episodios. */
 export interface AnimeProgress extends AnimeMetadata {
   read: number;
-  /** `null` hasta que jkanime dice cuántos hay. */
+  /** `null` hasta que el Sitio dice cuántos hay. */
   total: number | null;
 }
 
@@ -40,7 +40,7 @@ export interface AnimeProgress extends AnimeMetadata {
 export interface AnimeVisto extends AnimeMetadata {
   episodios: EpisodioVisto[];
   /**
-   * Su lista se leyó en jkanime hasta el final, ahora o antes. Si no, solo se conocen Episodios
+   * Su lista se leyó en su Sitio hasta el final, ahora o antes. Si no, solo se conocen Episodios
    * sueltos, como los que trajeron los Últimos agregados: faltan otros, y no se sabe cuáles.
    */
   complete: boolean;
@@ -56,6 +56,6 @@ export interface AnimeDetail {
   anime: AnimeVisto | null;
   /** Lo que se sabe de un Anime sin una lista completa mientras se leen sus Episodios. */
   progress: AnimeProgress | null;
-  /** `missing`: jkanime no tiene ese Anime. Los demás fallos son los de `JkanimeReading`. */
+  /** `missing`: el Sitio no tiene ese Anime. Los demás fallos son los de `SitioReading`. */
   reading: "pending" | "read" | "missing" | "unresponsive" | "changed" | "verification";
 }

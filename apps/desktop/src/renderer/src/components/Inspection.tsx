@@ -1,3 +1,4 @@
+import { sitioPrincipal } from "@rice-anime/shared";
 import type { ReactNode } from "react";
 import type { Exitosa } from "../../../shared/descargas.ts";
 import { momentInline } from "../dates.ts";
@@ -45,10 +46,10 @@ interface EnEstaPcInspectionProps {
 export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
   const { slug, episodio, context, onAct } = props;
   const { number, state } = episodio;
-  const { system } = context;
+  const names = { system: context.system, sitio: sitioPrincipal.name };
   const enCurso = state === "downloading" ? context.enCurso : null;
   const warning =
-    enCurso?.warning ?? (state === "failed" ? falloInfo(episodio.last, system).title : undefined);
+    enCurso?.warning ?? (state === "failed" ? falloInfo(episodio.last, names).title : undefined);
   const text = () => {
     switch (episodio.state) {
       case "downloading":
@@ -62,14 +63,14 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
       case "changed":
         return "Ya no pesa lo mismo que cuando lo bajamos.";
       case "failed":
-        return falloInfo(episodio.last, system).text;
+        return falloInfo(episodio.last, names).text;
       case "downloaded": {
         const { exitosa, last } = episodio;
         return (
           <>
             <Downloaded exitosa={exitosa} />
             {last?.status === "failed" &&
-              ` Volver a descargarlo falló. ${falloInfo(last, system).title}.`}
+              ` Volver a descargarlo falló. ${falloInfo(last, names).title}.`}
           </>
         );
       }

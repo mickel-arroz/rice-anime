@@ -1,5 +1,5 @@
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import { episodiosUpTo, fixture } from "../src/main/jkanime/testing.ts";
+import { episodiosUpTo, fixture } from "../src/main/sitios/jkanime/testing.ts";
 import { card, episodios, panel, test } from "./anime-fixtures.ts";
 import { setFocused, verificationPage } from "./fake-jkanime.ts";
 

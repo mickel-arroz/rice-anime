@@ -68,7 +68,7 @@ export function createCatalogo({ request, onEpisodiosSaved }: CatalogoOptions) {
 
 /**
  * Sube lo leído de un Anime. Los Episodios van por partes, y solo la última dice hasta dónde llega
- * la lista de jkanime: si una falla, la siguiente lectura no da por guardado lo que falta.
+ * la lista del Sitio: si una falla, la siguiente lectura no da por guardado lo que falta.
  */
 export async function uploadAnime(
   request: Session["request"],

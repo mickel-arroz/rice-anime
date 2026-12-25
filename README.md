@@ -153,7 +153,7 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 
 La app lee jkanime en ventanas ocultas, con una sesión propia. Cuando el sitio pide la Verificación anti-bots, abre una ventana para que la resuelvas a mano y después sigue sola. El porqué está en el [ADR 0002](docs/adr/0002-la-revision-corre-en-el-escritorio.md).
 
-Si jkanime cambia su página, lo que hay que arreglar es `apps/desktop/src/main/jkanime/reader.ts`: funciones puras que se prueban con el HTML real de [`fixtures/`](apps/desktop/src/main/jkanime/fixtures/README.md). Ningún test se conecta al sitio: los de la app compilada usan un jkanime falso, con `RICE_ANIME_JKANIME_URL`, y tampoco preguntan a sitios reales si hay internet (`RICE_ANIME_ONLINE_URL`). Una app instalada ignora las dos.
+Si jkanime cambia su página, lo que hay que arreglar es `apps/desktop/src/main/sitios/jkanime/reader.ts`: funciones puras que se prueban con el HTML real de [`fixtures/`](apps/desktop/src/main/sitios/jkanime/fixtures/README.md). Ningún test se conecta al sitio: los de la app compilada usan un jkanime falso, con `RICE_ANIME_JKANIME_URL`, y tampoco preguntan a sitios reales si hay internet (`RICE_ANIME_ONLINE_URL`). Una app instalada ignora las dos.
 
 ### Catálogo
 

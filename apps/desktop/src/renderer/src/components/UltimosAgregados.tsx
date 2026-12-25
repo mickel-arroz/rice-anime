@@ -1,4 +1,4 @@
-import type { UltimoAgregado } from "@rice-anime/shared";
+import { sitioPrincipal, type UltimoAgregado } from "@rice-anime/shared";
 import type { UltimosAgregadosState } from "../../../shared/ultimos-agregados.ts";
 import { episodioLabel } from "../episodios.ts";
 import styles from "./UltimosAgregados.module.css";
@@ -12,7 +12,7 @@ interface UltimosAgregadosProps extends UltimosAgregadosState {
   onOpen: (ultimo: UltimoAgregado) => void;
 }
 
-/** Los Episodios recientes de jkanime, como los dejó la última Revisión. Pulsar uno abre su Anime. */
+/** Los Episodios recientes del Sitio, como los dejó la última Revisión. Pulsar uno abre su Anime. */
 export function UltimosAgregados(props: UltimosAgregadosProps) {
   const { ultimos, failed, offline, onRetry, onOpen } = props;
   if (!ultimos) {
@@ -40,7 +40,10 @@ export function UltimosAgregados(props: UltimosAgregadosProps) {
     <div className={styles.column}>
       <Heading />
       {ultimos.length === 0 ? (
-        <p>Esta lista se llena con la primera Revisión de jkanime, que empieza en unos minutos.</p>
+        <p>
+          Esta lista se llena con la primera Revisión de {sitioPrincipal.name}, que empieza en unos
+          minutos.
+        </p>
       ) : (
         <ol aria-label="Últimos agregados">
           {ultimos.map((ultimo) => (

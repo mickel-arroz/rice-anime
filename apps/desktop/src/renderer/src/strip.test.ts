@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { ActualizacionStatus } from "../../shared/actualizaciones.ts";
-import type { JkanimeState } from "../../shared/jkanime.ts";
 import type { RevisionState } from "../../shared/revision.ts";
+import type { SitioState } from "../../shared/sitios.ts";
 import { stripFor } from "./strip.ts";
 
 const now = new Date("2026-12-23T16:30:00.000Z");
@@ -15,18 +15,18 @@ const revised: RevisionState = {
 };
 const strip = ({
   offline = false,
-  jkanime,
+  sitio,
   revision,
   actualizacion = { name: "up-to-date" },
 }: {
   offline?: boolean;
-  jkanime?: Partial<JkanimeState>;
+  sitio?: Partial<SitioState>;
   revision?: Partial<RevisionState> | null;
   actualizacion?: ActualizacionStatus;
 } = {}) =>
   stripFor({
     offline,
-    jkanime: { needsVerification: false, ...jkanime },
+    sitio: { name: "jkanime", needsVerification: false, ...sitio },
     revision: revision === null ? null : { ...revised, ...revision },
     actualizacion,
     now,
@@ -76,7 +76,7 @@ test("de varios avisos sale solo el más urgente", () => {
   const running = { by: "here", read: 2, total: 5 } as const;
   const everything = {
     offline: true,
-    jkanime: { needsVerification: true },
+    sitio: { needsVerification: true },
     revision: { running, cancelledBy: "unresponsive" },
   } as const;
 
@@ -97,7 +97,7 @@ test("de varios avisos sale solo el más urgente", () => {
 test("si otro Dispositivo está revisando, la verificación que falta aquí no canceló nada", () => {
   const revision = { cancelledBy: "verification", running: { by: "elsewhere" } } as const;
 
-  expect(text({ jkanime: { needsVerification: true }, revision })).toBe(
+  expect(text({ sitio: { needsVerification: true }, revision })).toBe(
     "jkanime pide una verificación | Sin ella no podemos buscar, revisar ni descargar.",
   );
   expect(text({ revision })).toBe("Otro Dispositivo está revisando jkanime");
@@ -105,7 +105,7 @@ test("si otro Dispositivo está revisando, la verificación que falta aquí no c
 
 test("si la Revisión se canceló por la verificación lo explica, y deja pasarla", () => {
   const cancelled = strip({
-    jkanime: { needsVerification: true },
+    sitio: { needsVerification: true },
     revision: { cancelledBy: "verification" },
   });
 
@@ -115,7 +115,7 @@ test("si la Revisión se canceló por la verificación lo explica, y deja pasarl
     detail: "Lo intentaremos otra vez en unos 15 min, o pásala ahora.",
   });
   expect(cancelled.action).toBe("verify");
-  expect(strip({ jkanime: { needsVerification: true } }).action).toBe("verify");
+  expect(strip({ sitio: { needsVerification: true } }).action).toBe("verify");
   // Recién pasada, ya no hay nada que pedir.
   expect(strip({ revision: { cancelledBy: "verification" } })).toMatchObject({
     notice: { tone: "quiet" },
@@ -154,7 +154,7 @@ test("la versión nueva cede ante todo lo demás, y al reiniciar gana a todo", (
   const running = { by: "here", read: 2, total: 5 } as const;
   const others = [
     { offline: true },
-    { jkanime: { needsVerification: true } },
+    { sitio: { needsVerification: true } },
     { revision: { cancelledBy: "unresponsive" } },
     { revision: { running } },
     { revision: { running: { by: "elsewhere" } } },

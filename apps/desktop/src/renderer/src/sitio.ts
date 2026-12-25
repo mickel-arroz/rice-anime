@@ -2,25 +2,21 @@ import { useEffect, useState } from "react";
 import type {
   AnimeDetail,
   AnimeEncontrado,
-  JkanimeReading,
-  JkanimeState,
-} from "../../shared/jkanime.ts";
+  SitioReading,
+  SitioState,
+} from "../../shared/sitios.ts";
 import { useMainState } from "./useMainState.ts";
 
-const nothingNeeded: JkanimeState = { needsVerification: false };
+const nothingNeeded: SitioState = { needsVerification: false };
 
-/** Estado de la lectura de jkanime, al día. */
-export const useJkanimeState = () =>
-  useMainState(
-    window.riceAnime.onJkanimeStateChange,
-    window.riceAnime.getJkanimeState,
-    nothingNeeded,
-  );
+/** Estado de la lectura del Sitio, al día. */
+export const useSitioState = () =>
+  useMainState(window.riceAnime.onSitioStateChange, window.riceAnime.getSitioState, nothingNeeded);
 
 export interface AnimeSearch {
   text: string;
   /** `null` mientras no termina. */
-  reading: JkanimeReading<AnimeEncontrado[]> | null;
+  reading: SitioReading<AnimeEncontrado[]> | null;
 }
 
 /** La búsqueda que se muestra, o `null` si no hay ninguna. */

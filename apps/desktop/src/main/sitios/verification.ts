@@ -1,4 +1,4 @@
-import { isVerificationPage, type Page } from "./reader.ts";
+import type { Page } from "./adapter.ts";
 
 export interface VerificationWindowEvents {
   /** Cada página que termina de cargar en la ventana, empezando por el reto. */
@@ -14,8 +14,10 @@ export interface VerificationWindow {
 }
 
 export interface VerificationOptions {
+  /** ¿Es el reto, en vez de lo que se le pidió al Sitio? */
+  isVerificationPage(page: Page): boolean;
   /**
-   * Abre jkanime en una ventana visible, para que el Usuario resuelva el reto a mano. Con `url`, esa
+   * Abre el Sitio en una ventana visible, para que el Usuario resuelva el reto a mano. Con `url`, esa
    * página; si no, la de inicio.
    */
   openVerificationWindow(events: VerificationWindowEvents, url: string | null): VerificationWindow;
@@ -35,7 +37,12 @@ interface WaitOptions {
  * el reto al Usuario y espera.
  */
 export function createVerification(
-  { openVerificationWindow, isAppFocused, notifyVerification }: VerificationOptions,
+  {
+    isVerificationPage,
+    openVerificationWindow,
+    isAppFocused,
+    notifyVerification,
+  }: VerificationOptions,
   onChange: () => void,
 ) {
   /** Mientras hace falta la verificación, lo que esperan las lecturas pendientes. */
@@ -52,7 +59,7 @@ export function createVerification(
         onPage: (page) => {
           if (!isVerificationPage(page)) finish();
         },
-        // Las lecturas pendientes vuelven a probar y cuentan ellas mismas que jkanime no responde.
+        // Las lecturas pendientes vuelven a probar y cuentan ellas mismas que el Sitio no responde.
         onFailed: finish,
         onClosed: () => {
           window = null;

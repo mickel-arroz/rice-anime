@@ -1,7 +1,7 @@
 import { appendFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import type { Servidor } from "../jkanime/reader.ts";
+import type { Servidor } from "../sitios/adapter.ts";
 import { signedIn } from "../testing.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import {
@@ -386,6 +386,32 @@ describe("los reintentos y la reanudación", () => {
     await last.sync();
     expect(other.ranges).toEqual([undefined]);
     expect(await finalFile()).toEqual(other.bytes);
+  });
+
+  test("sigue con el mismo Servidor aunque el Sitio escriba su nombre con otras mayúsculas", async () => {
+    const servidor = await serveResumable();
+    servidor.stalls = true;
+    servidor.cutAfter = 2 * MB;
+    const start = (name: string) => {
+      const opened = setUp({
+        api: karin(),
+        servidores: [{ name, playerUrl: "https://a.example/" }],
+      });
+      opened.tested.resolve = async () => enlace(servidor.url);
+      return opened;
+    };
+    const { descargas } = start("VOE");
+    descargas.sessionChecked(downloading);
+    await vi.waitFor(() =>
+      expect(descargas.getState().current?.stage).toMatchObject({ receivedBytes: 2 * MB }),
+    );
+    descargas.dispose();
+    servidor.cutAfter = null;
+
+    await start("Voe").sync();
+
+    expect(servidor.ranges).toEqual([undefined, `bytes=${MB}-`]);
+    expect(await finalFile()).toEqual(servidor.bytes);
   });
 
   test("una lista HLS cortada se reintenta de cero", async () => {

@@ -1,65 +1,24 @@
-import { setTimeout as sleep } from "node:timers/promises";
-import {
-  type AnimeUpload,
-  jkanimeListPageSize,
-  jkanimeListPauseMs,
-  type ListedEpisodios,
-} from "@rice-anime/shared";
-import type { AnimeProgress, JkanimeReading } from "../../shared/jkanime.ts";
-import type { JkanimeBrowser, OpenPage, ReadOptions } from "./browser.ts";
-import {
-  type AnimePage,
-  type EpisodioPage,
-  PageChangedError,
-  readAnime,
-  readEpisodioPage,
-} from "./reader.ts";
+import { type AnimeUpload, jkanimeListPageSize, type ListedEpisodios } from "@rice-anime/shared";
+import { type AnimeOptions, type OpenPage, PageChangedError } from "../adapter.ts";
+import { type AnimePage, type EpisodioPage, readAnime, readEpisodioPage } from "./reader.ts";
 
-interface AnimeReadOptions extends ReadOptions {
-  /** La lista que ya está en el Catálogo, para pedir solo los Episodios que faltan. */
-  known: ListedEpisodios | null;
-  onProgress?: (progress: AnimeProgress) => void;
+interface Options extends AnimeOptions {
+  pause(): Promise<void>;
 }
 
-interface AnimeReaderOptions {
-  browser: Pick<JkanimeBrowser, "read">;
-  siteUrl: string;
-  pause?: () => Promise<void>;
-}
-
-export type AnimeReader = ReturnType<typeof createAnimeReader>;
-
-/** Lee Animes de jkanime, con su lista de Episodios. */
-export function createAnimeReader({
-  browser,
-  siteUrl,
-  pause = () => sleep(jkanimeListPauseMs),
-}: AnimeReaderOptions) {
-  return {
-    /**
-     * Lee un Anime. Si se dijo qué se conocía, puede traer solo los Episodios que faltaban. `null`
-     * es que jkanime no lo tiene.
-     */
-    read(
-      slug: string,
-      { known, onProgress = () => {}, ...options }: AnimeReadOptions,
-    ): Promise<JkanimeReading<AnimeUpload | null>> {
-      const parse = async (page: OpenPage): Promise<AnimeUpload | null> => {
-        const found = readAnime(page);
-        if (!found) return null;
-        const { list, ...metadata } = found;
-        onProgress({ ...metadata, read: 0, total: null });
-        const { numbers, listed } = await readNumbers(
-          openList(page, list, pause),
-          known,
-          (read, total) => onProgress({ ...metadata, read, total }),
-        );
-        const episodios = numbers.map((number) => ({ number }));
-        return { ...metadata, episodios, listed };
-      };
-      return browser.read(new URL(`/${slug}/`, siteUrl).href, parse, options);
-    },
-  };
+/** Lee la página de un Anime y le pide su lista de Episodios, que jkanime reparte en páginas. */
+export async function readAnimeWithEpisodios(
+  page: OpenPage,
+  { known, onProgress, pause }: Options,
+): Promise<AnimeUpload | null> {
+  const found = readAnime(page);
+  if (!found) return null;
+  const { list, ...metadata } = found;
+  onProgress({ ...metadata, read: 0, total: null });
+  const { numbers, listed } = await readNumbers(openList(page, list, pause), known, (read, total) =>
+    onProgress({ ...metadata, read, total }),
+  );
+  return { ...metadata, episodios: numbers.map((number) => ({ number })), listed };
 }
 
 type LoadPage = (number: number) => Promise<EpisodioPage>;

@@ -1,16 +1,16 @@
 import { type Anime, type AnimeUpload, animeSlug } from "@rice-anime/shared";
-import type { AnimeDetail, AnimeVisto } from "../shared/jkanime.ts";
+import type { AnimeDetail, AnimeVisto } from "../shared/sitios.ts";
 import type { Catalogo } from "./catalogo.ts";
-import type { AnimeReader } from "./jkanime/anime.ts";
+import type { SitioReader } from "./sitios/sitio-reader.ts";
 
 interface AnimeDetailOptions {
-  reader: AnimeReader;
+  reader: Pick<SitioReader, "readAnime">;
   catalogo: Pick<Catalogo, "getAnime" | "saveAnime">;
   onChange(detail: AnimeDetail): void;
 }
 
 /**
- * El Detalle de Anime. Muestra enseguida lo guardado en el Catálogo, lee en jkanime lo que falta y
+ * El Detalle de Anime. Muestra enseguida lo guardado en el Catálogo, lee en el Sitio lo que falta y
  * lo sube. Hay uno solo a la vez: abrir otro cancela la lectura del anterior.
  */
 export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOptions) {
@@ -45,7 +45,7 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       opened.saved = await getSaved(slug);
       if (signal.aborted) return;
       if (opened.saved) show({ anime: visto(opened.saved), reading: "pending" });
-      const reading = await reader.read(slug, {
+      const reading = await reader.readAnime(slug, {
         known: opened.saved?.listed ?? null,
         signal,
         // Con una lista guardada a la vista, por dónde va la lectura no le dice nada al Usuario.

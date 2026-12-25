@@ -67,7 +67,10 @@ async function openApp({ system = "Windows", hasTray = true, isHiddenStart = fal
       },
     },
     notify: (title, body, onClick) => opened.notifications.push({ title, body, onClick }),
-    getActivity: () => ({ needsVerification: opened.needsVerification, current: opened.current }),
+    getActivity: () => ({
+      sitioToVerify: opened.needsVerification ? "jkanime" : null,
+      current: opened.current,
+    }),
     sync: async () => opened.log.push("sincroniza"),
     stop: async () => {
       opened.log.push("se detiene");

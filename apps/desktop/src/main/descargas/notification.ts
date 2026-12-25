@@ -1,4 +1,5 @@
 import {
+  type AvisoNames,
   episodioName,
   externalDiskHint,
   falloTitle,
@@ -11,8 +12,8 @@ import type { EpisodioDescarga, FalloReason } from "../../shared/descargas.ts";
 import { notify as show } from "../notify.ts";
 import type { NoticedCause } from "./gestor.ts";
 
-/** Las notificaciones del sistema de las Descargas. `system` es su nombre: "Windows". */
-export function createDescargasNotifier(system: string, onClick: () => void) {
+/** Las notificaciones del sistema de las Descargas. */
+export function createDescargasNotifier(names: AvisoNames, onClick: () => void) {
   const notify = (title: string, body: string) => show(title, body, onClick);
 
   return {
@@ -20,7 +21,7 @@ export function createDescargasNotifier(system: string, onClick: () => void) {
       notify("Episodio descargado", episodioName(episodio)),
 
     notifyFailed: (episodio: EpisodioDescarga, reason: FalloReason) =>
-      notify("Descarga fallida", `${episodioName(episodio)}. ${falloTitle(reason, system)}.`),
+      notify("Descarga fallida", `${episodioName(episodio)}. ${falloTitle(reason, names)}.`),
 
     /** La cola quedó parada. */
     notifyWaiting(cause: NoticedCause) {

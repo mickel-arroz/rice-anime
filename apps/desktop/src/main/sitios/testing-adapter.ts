@@ -1,0 +1,229 @@
+import {
+  type AnimeUpload,
+  animeUpload,
+  sitios,
+  type UltimoAgregado,
+  ultimosAgregadosUpload,
+} from "@rice-anime/shared";
+import { describe, expect, test } from "vitest";
+import type { AnimeEncontrado } from "../../shared/sitios.ts";
+import { type Lectura, type Page, PageChangedError, type SitioAdapter } from "./adapter.ts";
+
+/** Un Anime de los fixtures, con lo que su adaptador tiene que sacar de él. */
+interface AnimeCase {
+  slug: string;
+  page: Page;
+  /** Lo que el Sitio responde a su página, si le pide algo más. */
+  answer?: ((path: string) => Page) | undefined;
+  /** Lo que se lee, salvo sus Episodios. */
+  expected: Partial<AnimeUpload>;
+  numbers: number[];
+}
+
+/** Las páginas guardadas de un Sitio, y lo que hay en ellas. Lo esperado se escribe mirándolas, sin el lector. */
+export interface AdapterFixtures {
+  search: {
+    found: { html: string; count: number; first: AnimeEncontrado };
+    none: string;
+    /** Páginas que no son una búsqueda, o ya no se entienden. */
+    changed: Record<string, string>;
+  };
+  ultimosAgregados: {
+    found: { html: string; count: number; first: UltimoAgregado };
+    /** Trae un Episodio especial, con ese número. */
+    special: { html: string; number: number };
+    changed: Record<string, string>;
+  };
+  anime: {
+    short: AnimeCase;
+    long: AnimeCase;
+    special: AnimeCase;
+    changed: Record<string, string>;
+  };
+  servidores: {
+    found: { html: string; names: string[] };
+    none: string;
+    changed: Record<string, string>;
+  };
+  /** La de algo que el Sitio no tiene. */
+  missing: Page;
+  verification: Page;
+}
+
+const ok = (html: string): Page => ({ status: 200, html });
+
+/** Lo que se le pide a cualquier adaptador de Sitio, comprobado con sus propias páginas. */
+export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
+  const { search, ultimosAgregados, anime, servidores, missing, verification } = fixtures;
+  const { sitio } = adapter;
+
+  /** Lee una página guardada como lo haría el Navegador. */
+  const read = async <T>(lectura: Lectura<T> | null, page: Page, answer?: AnimeCase["answer"]) => {
+    if (!lectura) throw new Error("No hay nada que leer");
+    // La ruta no se puede salir del Sitio.
+    expect(new URL(lectura.path, sitio.url).origin).toBe(new URL(sitio.url).origin);
+    const post = async (path: string) => {
+      if (!answer) throw new Error(`No se esperaba ${path}`);
+      return answer(path);
+    };
+    return lectura.read({ ...page, post });
+  };
+  const readSearch = (html: string) => read(adapter.search("karin"), ok(html));
+  const readUltimos = (html: string) => read(adapter.ultimosAgregados(), ok(html));
+  const readAnime = (
+    { slug, page, answer }: Pick<AnimeCase, "slug" | "page" | "answer">,
+    known: AnimeUpload["listed"] | null = null,
+  ) => read(adapter.anime(slug, { known, onProgress: () => {} }), page, answer);
+  const episodio = { slug: anime.short.slug, number: 1 };
+  const readServidores = (page: Page) => read(adapter.servidores(episodio), page);
+  const numbersOf = (leido: AnimeUpload | null) => leido?.episodios.map(({ number }) => number);
+  const isOwnImage = (url: string | null) => url === null || url.startsWith(sitio.imagesUrl);
+
+  describe(`el adaptador de ${sitio.name}`, () => {
+    test("es de un Sitio de la lista", () => {
+      expect(sitios).toContain(sitio);
+    });
+
+    test("lee el slug, el título y la imagen de cada Anime encontrado, en el orden de la página", async () => {
+      const { html, count, first } = search.found;
+      const animes = await readSearch(html);
+
+      expect(animes).toHaveLength(count);
+      expect(animes[0]).toEqual(first);
+      expect(new Set(animes.map(({ slug }) => slug)).size).toBe(count);
+      expect(animes.filter(({ imageUrl }) => !isOwnImage(imageUrl))).toEqual([]);
+    });
+
+    test("una búsqueda sin Animes devuelve una lista vacía", async () => {
+      expect(await readSearch(search.none)).toEqual([]);
+    });
+
+    test.each(["", "   "])("con el texto %j no hay nada que buscar", (text) => {
+      expect(adapter.search(text)).toBeNull();
+    });
+
+    test.each(Object.entries(search.changed))(
+      "no confunde con una búsqueda vacía %s",
+      async (_case, html) => {
+        await expect(readSearch(html)).rejects.toThrow(PageChangedError);
+      },
+    );
+
+    test("lee los Últimos agregados en el orden de la página, como los admite la API", async () => {
+      const { html, count, first } = ultimosAgregados.found;
+      const ultimos = await readUltimos(html);
+
+      expect(ultimos).toHaveLength(count);
+      expect(ultimos[0]).toEqual(first);
+      expect(ultimosAgregadosUpload.parse(ultimos)).toEqual(ultimos);
+    });
+
+    test("lee un Episodio especial entre los Últimos agregados", async () => {
+      const { html, number } = ultimosAgregados.special;
+
+      expect((await readUltimos(html)).map((one) => one.number)).toContain(number);
+    });
+
+    test.each(Object.entries(ultimosAgregados.changed))(
+      "no confunde con unos Últimos agregados vacíos %s",
+      async (_case, html) => {
+        await expect(readUltimos(html)).rejects.toThrow(PageChangedError);
+      },
+    );
+
+    test.each([
+      ["corto", anime.short],
+      ["largo", anime.long],
+      ["con un Episodio especial", anime.special],
+    ])("lee un Anime %s con todos sus Episodios, como lo admite la API", async (_case, one) => {
+      const leido = await readAnime(one);
+
+      expect(leido).toMatchObject(one.expected);
+      expect(numbersOf(leido)).toEqual(one.numbers);
+      expect(leido?.listed?.count).toBe(one.numbers.length);
+      // La subida reparte los Episodios en partes: aquí basta con una.
+      const part = { ...leido, episodios: leido?.episodios.slice(-10) };
+      expect(animeUpload.parse(part)).toEqual(part);
+      expect(isOwnImage(leido?.imageUrl ?? null)).toBe(true);
+    });
+
+    test("con la lista que ya se conoce, no repite sus Episodios", async () => {
+      const first = await readAnime(anime.long);
+      const again = await readAnime(anime.long, first?.listed);
+
+      expect(numbersOf(again)).toEqual([]);
+      expect(again?.listed).toEqual(first?.listed);
+    });
+
+    test("con una lista conocida que ya no cuadra, lee todos los Episodios", async () => {
+      const { numbers } = anime.long;
+      const known = { count: numbers.length + 5, last: (numbers.at(-1) ?? 0) + 5 };
+
+      expect(numbersOf(await readAnime(anime.long, known))).toEqual(numbers);
+    });
+
+    test("un Anime que no existe no es una página cambiada", async () => {
+      expect(await readAnime({ slug: "no-existe", page: missing })).toBeNull();
+    });
+
+    test.each(Object.entries(anime.changed))(
+      "no entiende una página de Anime %s",
+      async (_case, html) => {
+        const { slug, answer } = anime.short;
+        await expect(readAnime({ slug, page: ok(html), answer })).rejects.toThrow(PageChangedError);
+      },
+    );
+
+    test("lee los Servidores de video de un Episodio en el orden de la página", async () => {
+      const found = await readServidores(ok(servidores.found.html));
+
+      expect(found.map(({ name }) => name)).toEqual(servidores.found.names);
+      expect(found.filter(({ playerUrl }) => !/^https?:\/\//.test(playerUrl))).toEqual([]);
+    });
+
+    test("un Episodio sin Servidores de video da una lista vacía, y también uno que no existe", async () => {
+      expect(await readServidores(ok(servidores.none))).toEqual([]);
+      expect(await readServidores(missing)).toEqual([]);
+    });
+
+    test.each(Object.entries(servidores.changed))(
+      "avisa que el Sitio cambió si la página de un Episodio %s",
+      async (_case, html) => {
+        await expect(readServidores(ok(html))).rejects.toThrow(PageChangedError);
+      },
+    );
+
+    test("los reproductores propios se pueden abrir, si tiene alguno", async () => {
+      const found = await readServidores(ok(servidores.found.html));
+
+      expect(found.some(({ tab }) => tab !== null)).toBe(adapter.ownPlayers !== null);
+    });
+
+    test("reconoce la página de su Verificación anti-bots", () => {
+      expect(adapter.isVerificationPage(verification)).toBe(true);
+    });
+
+    test.each<[string, Page]>([
+      ["el inicio", ok(ultimosAgregados.found.html)],
+      ["una búsqueda", ok(search.found.html)],
+      ["una búsqueda sin Animes", ok(search.none)],
+      ["un Anime corto", anime.short.page],
+      ["un Anime largo", anime.long.page],
+      ["un Episodio", ok(servidores.found.html)],
+      ["lo que no existe", missing],
+    ])("no confunde %s con la Verificación anti-bots", (_case, page) => {
+      expect(adapter.isVerificationPage(page)).toBe(false);
+    });
+
+    test("una página normal con scripts de Cloudflare no es la Verificación anti-bots", () => {
+      const scripts =
+        '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>' +
+        '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script></body>';
+      const html = search.found.html.replace("</body>", scripts);
+
+      expect(html).toContain("challenge-platform/scripts");
+      expect(adapter.isVerificationPage({ status: 200, html })).toBe(false);
+      expect(adapter.isVerificationPage({ status: 403, html })).toBe(false);
+    });
+  });
+}

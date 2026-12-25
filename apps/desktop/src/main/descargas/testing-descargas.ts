@@ -13,9 +13,9 @@ import type {
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import type { DescargaStage, DescargasState } from "../../shared/descargas.ts";
-import type { JkanimeReading } from "../../shared/jkanime.ts";
+import type { SitioReading } from "../../shared/sitios.ts";
 import { createFileGuard } from "../file-guard.ts";
-import type { Servidor } from "../jkanime/reader.ts";
+import type { Servidor } from "../sitios/adapter.ts";
 import { signedIn } from "../testing.ts";
 import { createCarpetas } from "./carpetas.ts";
 import { createComprobar } from "./comprobacion.ts";
@@ -208,7 +208,7 @@ export function setUp({
   const tested = {
     /** Páginas de Episodio que se leyeron. */
     pages: [] as string[],
-    page: async (): Promise<JkanimeReading<Servidor[]>> => ({ status: "read", value: servidores }),
+    page: async (): Promise<SitioReading<Servidor[]>> => ({ status: "read", value: servidores }),
     resolve: async ({ name }: Servidor): Promise<EnlaceDirecto | null> => enlaces[name] ?? null,
     tried: [] as string[],
     /** Las notificaciones del sistema. */
@@ -226,7 +226,7 @@ export function setUp({
     internetChecks: 0,
     /** Los intentos que ya terminaron, también los detenidos. */
     endedAttempts: 0,
-    /** Las verificaciones que pasó el Usuario para ver los reproductores de jkanime. */
+    /** Las verificaciones que pasó el Usuario para ver los reproductores del Sitio. */
     verified: [] as string[],
   };
   const disk = openDisk();

@@ -1,4 +1,4 @@
-import { maxDefective, minSizeRatio } from "@rice-anime/shared";
+import { maxDefective, minSizeRatio, sitioReasons } from "@rice-anime/shared";
 import type {
   DescargaStage,
   EpisodioDescarga,
@@ -6,9 +6,9 @@ import type {
   FalloReason,
   SavedVideo,
 } from "../../shared/descargas.ts";
-import type { JkanimeReading } from "../../shared/jkanime.ts";
+import type { SitioReading } from "../../shared/sitios.ts";
 import { DiskError, type DiskFile, type PartialFile, type Root } from "../file-guard.ts";
-import type { Servidor } from "../jkanime/reader.ts";
+import { type Servidor, servidorKey } from "../sitios/adapter.ts";
 import type { Measure } from "./calidad.ts";
 import type { Carpetas } from "./carpetas.ts";
 import {
@@ -32,8 +32,8 @@ export interface EpisodioPorBajar extends EpisodioDescarga {
 export interface IntentoDependencies {
   carpetas: Carpetas;
   parciales: Parciales;
-  readServidores(episodio: EpisodioRef, signal: AbortSignal): Promise<JkanimeReading<Servidor[]>>;
-  /** Espera a que el Usuario pase la Verificación anti-bots que pide esa página de jkanime. */
+  readServidores(episodio: EpisodioRef, signal: AbortSignal): Promise<SitioReading<Servidor[]>>;
+  /** Espera a que el Usuario pase la Verificación anti-bots que pide esa página del Sitio. */
   passVerification(url: string, signal: AbortSignal): Promise<void>;
   resolve: ResolveEnlaces;
   measure: Measure;
@@ -47,7 +47,7 @@ export interface IntentoDependencies {
 export interface Memoria {
   /** El mejor Servidor, que falló quizá solo por ahora: se vuelve a él antes que a ninguno. */
   best: Servidor | null;
-  /** Ya se pasó una verificación para los reproductores de jkanime. */
+  /** Ya se pasó una verificación para los reproductores del Sitio. */
   hasVerified: boolean;
   /** Los que dieron un video con un trozo de menos, una vez por cada una. A la segunda se descartan. */
   defective: Servidor[];
@@ -129,7 +129,7 @@ export function createIntento(
     signal.throwIfAborted();
     if (reading.status === "read") return reading.value;
     throw new DescargaError(
-      reading.status === "changed" ? "jkanime-changed" : "jkanime-unresponsive",
+      reading.status === "changed" ? sitioReasons.changed : sitioReasons.unresponsive,
     );
   }
 
@@ -225,7 +225,8 @@ export function createIntento(
     const { best } = memoria;
     const leftFrom =
       left && !left.isExhausted && servidores.find((servidor) => isServidorOf(servidor, left));
-    const isSame = (a: Servidor, b: Servidor) => a.name === b.name && a.playerUrl === b.playerUrl;
+    const isSame = (a: Servidor, b: Servidor) =>
+      servidorKey(a.name) === servidorKey(b.name) && a.playerUrl === b.playerUrl;
     const isDiscarded = (servidor: Servidor) =>
       memoria.defective.filter((one) => isSame(one, servidor)).length >= maxDefective;
     const resumeWith = leftFrom ?? servidores.find((servidor) => best && isSame(servidor, best));
@@ -276,7 +277,7 @@ export function createIntento(
       }
     }
     signal.throwIfAborted();
-    throw new DescargaError(isAskedAgain ? "jkanime-verification" : "no-link");
+    throw new DescargaError(isAskedAgain ? sitioReasons.verification : "no-link");
   }
 
   return {

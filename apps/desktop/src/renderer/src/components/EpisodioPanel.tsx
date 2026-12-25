@@ -1,6 +1,6 @@
-import { isSpecial } from "@rice-anime/shared";
+import { isSpecial, sitioPrincipal } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { EpisodioVisto } from "../../../shared/jkanime.ts";
+import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { momentText } from "../dates.ts";
 import { type EnEstaPc, firstOf, sinDescargaInfo, tallyText } from "../en-esta-pc.ts";
 import { episodioRanges, lastDetection } from "../episodios.ts";
@@ -20,9 +20,9 @@ import { SteadyButton } from "./ui/SteadyButton.tsx";
 interface EpisodiosProps {
   /** De menor a mayor número. */
   episodios: EpisodioVisto[];
-  /** Todavía se comprueba si jkanime tiene más. */
+  /** Todavía se comprueba si el Sitio tiene más. */
   isUpdating?: boolean;
-  /** Son solo los que se conocen: la lista de jkanime nunca se ha leído completa. */
+  /** Son solo los que se conocen: la lista del Sitio nunca se ha leído completa. */
   isPartial?: boolean;
   /** Esta PC es un Dispositivo descargador. */
   isDownloading: boolean;
@@ -270,7 +270,7 @@ function Panel(props: PanelProps) {
           {detail && <span className={styles.line}>{detail}</span>}
           {isUpdating && (
             <span role="status" className={styles.updating}>
-              Buscando más en jkanime
+              Buscando más en {sitioPrincipal.name}
             </span>
           )}
         </p>

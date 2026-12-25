@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Servidor } from "../jkanime/reader.ts";
+import type { Servidor } from "../sitios/adapter.ts";
 import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
 import { createResolvedor, type Players, type Watched } from "./resolvedor.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";

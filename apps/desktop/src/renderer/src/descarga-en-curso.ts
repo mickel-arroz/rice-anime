@@ -1,5 +1,6 @@
 import { enlaceTimeoutMs } from "@rice-anime/shared";
 import {
+  type AvisoNames,
   externalDiskHint,
   falloTitle,
   folderProblemText,
@@ -24,7 +25,7 @@ export type EnCursoAction = "cancel" | "verify" | "recheck" | "change-folder";
 export interface EnCursoInfo {
   /** Lo que la tiene esperando. */
   warning: string | null;
-  /** `action`: el Usuario tiene que hacer algo en jkanime. `problem`: algo salió mal. */
+  /** `action`: el Usuario tiene que hacer algo en el Sitio. `problem`: algo salió mal. */
   tone: "action" | "problem" | null;
   stage: string;
   text: string;
@@ -39,12 +40,10 @@ export interface EnCursoInfo {
   isColaStopped: boolean;
 }
 
-export interface EnCursoContext {
-  /** jkanime pide la Verificación anti-bots. */
+export interface EnCursoContext extends AvisoNames {
+  /** El Sitio pide la Verificación anti-bots. */
   needsVerification: boolean;
   now: Date;
-  /** El nombre del sistema: "Windows". */
-  system: string;
 }
 
 /** Las Descargas con ese avance, si es de la que está en curso. */
@@ -62,7 +61,7 @@ export function enCursoInfo(
 ): EnCursoInfo {
   switch (stage.name) {
     case "resolving":
-      return resolvingInfo(stage, context.needsVerification);
+      return resolvingInfo(stage, context);
     case "downloading":
       return downloadingInfo(stage);
     case "retrying":
@@ -89,17 +88,20 @@ export function enCursoInfo(
 
 type Stage<Name extends DescargaStage["name"]> = Extract<DescargaStage, { name: Name }>;
 
-function resolvingInfo({ servidor }: Stage<"resolving">, needsVerification: boolean): EnCursoInfo {
-  // Sin Servidor todavía, lee la página del Episodio: ahí es donde jkanime la pide.
+function resolvingInfo(
+  { servidor }: Stage<"resolving">,
+  { needsVerification, sitio }: EnCursoContext,
+): EnCursoInfo {
+  // Sin Servidor todavía, lee la página del Episodio: ahí es donde el Sitio la pide.
   if (needsVerification && servidor === null) {
-    const warning = "jkanime pide una verificación";
+    const warning = `${sitio} pide una verificación`;
     const waiting = "La Descarga espera a que la pases";
     return {
       warning,
       tone: "action",
       stage: waiting,
       text: "Después sigue sola, sin que repitas nada.",
-      short: "Espera la verificación de jkanime",
+      short: `Espera la verificación de ${sitio}`,
       announcement: `${warning}. ${waiting}`,
       percent: null,
       action: "verify",
@@ -113,7 +115,7 @@ function resolvingInfo({ servidor }: Stage<"resolving">, needsVerification: bool
     stage: searching,
     text: which
       ? `${which}. Cada uno puede tardar hasta ${enlaceTimeoutMs / 1000} segundos.`
-      : "Leyendo la página del Episodio en jkanime.",
+      : `Leyendo la página del Episodio en ${sitio}.`,
     short: which ? `Buscando el enlace, ${which}` : "Buscando el enlace",
     announcement: searching,
     percent: null,
@@ -155,9 +157,9 @@ function downloadingInfo(stage: Stage<"downloading">): EnCursoInfo {
 
 function retryingInfo(
   { fallo, retry, retries, at }: Stage<"retrying">,
-  { now, system }: EnCursoContext,
+  { now, ...names }: EnCursoContext,
 ): EnCursoInfo {
-  const warning = falloTitle(fallo.reason, system);
+  const warning = falloTitle(fallo.reason, names);
   const which = `Reintento ${retry} de ${retries}`;
   const seconds = Math.max(1, Math.ceil((Date.parse(at) - now.getTime()) / 1000));
   const stage = `${which} en ${seconds < 60 ? `${seconds} s` : durationText(seconds * 1000)}`;

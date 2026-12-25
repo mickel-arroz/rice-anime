@@ -12,7 +12,7 @@ export const apiTimeoutMs = 5 * secondMs;
 export const photoTimeoutMs = 5 * secondMs;
 /** Lo que se espera a saber si hay internet. */
 export const internetTimeoutMs = 8 * secondMs;
-/** Lo que se espera una página de jkanime. Una larga, con sus anuncios, tarda unos 7 s; su HTML llega bastante antes. */
+/** Lo que se espera una página de un Sitio. Una larga, con sus anuncios, tarda unos 7 s; su HTML llega bastante antes. */
 export const pageTimeoutMs = 30 * secondMs;
 /** Para cada dato que pide una página ya abierta. */
 export const postTimeoutMs = 15 * secondMs;

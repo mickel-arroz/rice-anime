@@ -1,6 +1,6 @@
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
+import { type Sitio, sitioPrincipal } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { systemName } from "../shared/avisos-descargas.ts";
 import { noDescargas } from "../shared/descargas.ts";
@@ -47,13 +47,6 @@ import { pickFolder } from "./folder-picker.ts";
 import { setDevDockIcon } from "./icon.ts";
 import { connectivityUrls, createInternetCheck } from "./internet.ts";
 import { registerIpcHandlers } from "./ipc.ts";
-import { createAnimeReader } from "./jkanime/anime.ts";
-import { createJkanimeBrowser, type JkanimeBrowser } from "./jkanime/browser.ts";
-import { createEpisodioReader } from "./jkanime/episodio.ts";
-import { notifyVerification } from "./jkanime/notification.ts";
-import { createAnimeSearch } from "./jkanime/search.ts";
-import { createUltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
-import { createJkanimeWindows, openJkanimeSession } from "./jkanime/windows.ts";
 import { createLifecycle } from "./lifecycle.ts";
 import { createMainWindow } from "./main-window.ts";
 import { notify } from "./notify.ts";
@@ -61,6 +54,8 @@ import { downloadPhoto } from "./photo.ts";
 import { createReleasesFeed, releasePage } from "./releases.ts";
 import { createSession, type Session, type SignedInSession } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
+import { adapters } from "./sitios/adapters.ts";
+import { openSitio, type SitioAbierto } from "./sitios/open-sitio.ts";
 import { createThemeSetting } from "./theme.ts";
 import { createTokenStorage } from "./token-storage.ts";
 import { createTray } from "./tray.ts";
@@ -70,8 +65,9 @@ import { createPerUsuario, createUsuarioServices } from "./usuario-services.ts";
 const defaultApiUrl = import.meta.env.MAIN_VITE_API_URL ?? "http://localhost:8787";
 // Una app instalada solo habla con la API que se fijó al compilar.
 const apiUrl = (!app.isPackaged && process.env.RICE_ANIME_API_URL) || defaultApiUrl;
-/** Los tests usan un jkanime falso: nunca se conectan al sitio. */
-const jkanimeUrl = (!app.isPackaged && process.env.RICE_ANIME_JKANIME_URL) || defaultJkanimeUrl;
+/** Los tests usan un Sitio falso, en `RICE_ANIME_<SITIO>_URL`: nunca se conectan al de verdad. */
+const connectionUrl = ({ id, url }: Sitio) =>
+  (!app.isPackaged && process.env[`RICE_ANIME_${id.toUpperCase()}_URL`]) || url;
 /** Los tests tampoco preguntan a sitios de verdad si hay internet. */
 const onlineUrl = app.isPackaged ? undefined : process.env.RICE_ANIME_ONLINE_URL;
 /** Sesión sembrada con `pnpm db:seed`, para entrar sin Google. Una app instalada la ignora. */
@@ -93,12 +89,11 @@ const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
 interface DescargadorOptions {
   ajustes: Ajustes;
   guard: FileGuard;
-  jkanime: JkanimeBrowser;
-  jkanimeSession: Electron.Session;
+  sitio: SitioAbierto;
 }
 
 /** Con qué se bajan los Episodios en esta PC, sea de quien sea la sesión. */
-function createDescargador({ ajustes, guard, jkanime, jkanimeSession }: DescargadorOptions) {
+function createDescargador({ ajustes, guard, sitio }: DescargadorOptions) {
   const herramientas = findHerramientas(
     // Instalada, la app solo trae los de su sistema.
     app.isPackaged
@@ -124,13 +119,13 @@ function createDescargador({ ajustes, guard, jkanime, jkanimeSession }: Descarga
       isConnected: () => onlineUrl !== undefined || net.isOnline(),
       fetch,
     }),
-    passVerification: jkanime.waitVerification,
-    readServidores: createEpisodioReader({ browser: jkanime, siteUrl: jkanimeUrl }),
+    passVerification: sitio.browser.waitVerification,
+    readServidores: sitio.reader.readServidores,
     resolve: createResolvedor({
-      players: createPlayers(jkanimeUrl, jkanimeSession),
+      players: createPlayers(sitio),
       askYtDlp:
         herramientas &&
-        createYtDlp({ ytDlp: herramientas.ytDlp, referer: new URL("/", jkanimeUrl).href }),
+        createYtDlp({ ytDlp: herramientas.ytDlp, referer: new URL("/", sitio.siteUrl).href }),
     }),
     measure: herramientas
       ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
@@ -202,25 +197,21 @@ async function openApp(): Promise<OpenedApp> {
       delUsuario.sessionChanged(state);
     },
   });
-  const jkanimeSession = openJkanimeSession();
-  const jkanime = createJkanimeBrowser({
-    ...createJkanimeWindows(jkanimeUrl, jkanimeSession),
-    isAppFocused: () => BrowserWindow.getFocusedWindow() !== null,
-    notifyVerification,
+  const sitio = openSitio({
+    adapter: adapters[sitioPrincipal.id],
+    siteUrl: connectionUrl(sitioPrincipal),
     onStateChange: (state) => {
-      sendToWindow("onJkanimeStateChange")(state);
+      sendToWindow("onSitioStateChange")(state);
       delUsuario.current()?.revision.verificationChanged();
       lifecycle.activityChanged();
     },
   });
-  const animeSearch = createAnimeSearch({ browser: jkanime, siteUrl: jkanimeUrl });
-  const animeReader = createAnimeReader({ browser: jkanime, siteUrl: jkanimeUrl });
   const catalogo = createCatalogo({
     request: session.request,
     onEpisodiosSaved: (slug) => delUsuario.current()?.episodiosSaved(slug),
   });
   const animeDetail = createAnimeDetail({
-    reader: animeReader,
+    reader: sitio.reader,
     catalogo,
     onChange: sendToWindow("onAnimeDetailChange"),
   });
@@ -241,7 +232,7 @@ async function openApp(): Promise<OpenedApp> {
       if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
     },
   });
-  const { descargar, comprobar } = createDescargador({ ajustes, guard, jkanime, jkanimeSession });
+  const { descargar, comprobar } = createDescargador({ ajustes, guard, sitio });
   /** Se pulsó una notificación, y la ventana todavía no abrió Descargas. */
   let isDescargasRequested = false;
   const openDescargas = () => {
@@ -250,7 +241,10 @@ async function openApp(): Promise<OpenedApp> {
     sendToWindow("onDescargasRequested")(undefined);
   };
   const system = systemName(osName(process.platform, process.getSystemVersion()));
-  const descargasNotifier = createDescargasNotifier(system, openDescargas);
+  const descargasNotifier = createDescargasNotifier(
+    { system, sitio: sitio.adapter.sitio.name },
+    openDescargas,
+  );
   /** Un archivo con datos de un solo Usuario en un solo Dispositivo: uno nuevo empieza de cero. */
   const fileOf = (name: string, { usuario, dispositivo }: SignedInSession) =>
     dataFile(`${name}-${encodeURIComponent(usuario.id)}-${dispositivo.id}.json`);
@@ -283,9 +277,8 @@ async function openApp(): Promise<OpenedApp> {
         },
         ultimosAgregados: { onChange: sendToWindow("onUltimosAgregadosChange") },
         revision: {
-          reader: animeReader,
-          ultimosReader: createUltimosAgregadosReader({ browser: jkanime, siteUrl: jkanimeUrl }),
-          needsVerification: () => jkanime.getState().needsVerification,
+          reader: sitio.reader,
+          needsVerification: () => sitio.browser.getState().needsVerification,
           onEpisodiosSaved: (slug) => {
             delUsuario.current()?.episodiosSaved(slug);
             animeDetail.refresh(slug);
@@ -321,7 +314,7 @@ async function openApp(): Promise<OpenedApp> {
     system,
     notify,
     getActivity: () => ({
-      needsVerification: jkanime.getState().needsVerification,
+      sitioToVerify: sitio.browser.getState().needsVerification ? sitio.adapter.sitio.name : null,
       current: delUsuario.current()?.descargas.getState().current ?? null,
     }),
     sync,
@@ -333,7 +326,7 @@ async function openApp(): Promise<OpenedApp> {
     // Aparte: `app.quit()` no funciona dentro del mismo evento que lo acaba de impedir.
     exit: ({ reopen, install }) =>
       setImmediate(async () => {
-        // Sin preguntarles: una página de jkanime podría negarse.
+        // Sin preguntarles: una página de un Sitio podría negarse.
         for (const window of BrowserWindow.getAllWindows())
           if (window !== mainWindow.get()) window.destroy();
         const { execPath, env, argv } = process;
@@ -379,8 +372,8 @@ async function openApp(): Promise<OpenedApp> {
       return photoUrl && downloadPhoto(photoUrl, fetch);
     },
     getTokenProtection: sessionFile.getProtection,
-    searchAnimes: animeSearch.search,
-    cancelSearch: async () => animeSearch.cancel(),
+    searchAnimes: sitio.reader.search,
+    cancelSearch: async () => sitio.reader.cancelSearch(),
     openAnime: animeDetail.open,
     closeAnime: async () => animeDetail.close(),
     getSeguimientos: async () => delUsuario.current()?.seguimientos.getState() ?? noSeguimientos,
@@ -411,8 +404,8 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.seguimientos.follow(...args)) ?? false,
     unfollowAnime: async (slug) =>
       (await delUsuario.current()?.seguimientos.unfollow(slug)) ?? false,
-    getJkanimeState: async () => jkanime.getState(),
-    openVerification: async () => jkanime.openVerification(),
+    getSitioState: async () => sitio.browser.getState(),
+    openVerification: async () => sitio.browser.openVerification(),
     getRevision: async () => delUsuario.current()?.revision.getState() ?? null,
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,

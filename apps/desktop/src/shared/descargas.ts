@@ -21,7 +21,7 @@ export type FalloReason = Exclude<DescargaReason, "already-on-disk">;
 /** Por qué no se pudo bajar un Episodio, con lo que hace falta para explicarlo. */
 export interface Fallo {
   reason: FalloReason;
-  /** Cuántos Servidores de video tiene jkanime para él, si se llegó a saber. */
+  /** Cuántos Servidores de video tiene el Sitio para él, si se llegó a saber. */
   servidores: number | null;
   /** La carpeta en la que no se pudo escribir, o el nombre del archivo que estorba. */
   path: string | null;
