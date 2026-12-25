@@ -1,18 +1,10 @@
 import { existsSync } from "node:fs";
 import electronUpdater, { type AppUpdater, type UpdateCheckResult } from "electron-updater";
-import type { UpdateProgress, Updater } from "./actualizaciones.ts";
+import type { SelfUpdater, UpdateProgress } from "./actualizaciones.ts";
 import { canReplaceAppImage } from "./appimage.ts";
 
 // Es CommonJS: solo tiene la exportación por defecto.
 const { AppImageUpdater, NsisUpdater } = electronUpdater;
-
-type SelfUpdater = Extract<Updater, { install: "automatic" }> & {
-  /**
-   * Instala la que ya bajó. Con todo detenido y justo antes de cerrar la app. Devuelve el programa que
-   * hay que volver a abrir, o `null` si lo abre el instalador.
-   */
-  installReady(): Promise<string | null>;
-};
 
 /** Lo que se usa de electron-updater. */
 type ElectronUpdater = Pick<AppUpdater, "checkForUpdates" | "downloadUpdate" | "on" | "off"> & {

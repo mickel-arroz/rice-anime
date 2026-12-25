@@ -8,7 +8,7 @@ import { noDispositivos } from "../shared/dispositivos.ts";
 import type { DesktopEvents, DesktopRequests } from "../shared/ipc.ts";
 import { noSeguimientos } from "../shared/seguimientos.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
-import { createActualizaciones, installMode } from "./actualizaciones.ts";
+import { createActualizaciones, installMode, type Updater } from "./actualizaciones.ts";
 import { createSelfUpdater } from "./actualizador.ts";
 import { type Ajustes, createAjustes } from "./ajustes.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
@@ -138,7 +138,7 @@ function createDescargador({ ajustes, guard, jkanime, jkanimeSession }: Descarga
 }
 
 /** Cómo se actualiza esta copia. Solo la instalada busca versiones nuevas. */
-function createUpdater() {
+function createUpdater(): Updater | null {
   const { platform, execPath, env } = process;
   const appImage = platform === "linux" ? appImageFile({ execPath, env }) : null;
   const install = installMode({
@@ -147,17 +147,16 @@ function createUpdater() {
     appImage,
     canWrite: canWriteBeside,
   });
-  if (install === null) return { updater: null };
+  if (install === null) return null;
   if (install === "automatic") {
-    const updater = createSelfUpdater({ appImage, program: linuxProgram({ execPath, env }) });
-    return { updater, installReady: updater.installReady };
+    return createSelfUpdater({ appImage, program: linuxProgram({ execPath, env }) });
   }
   // La red de Chromium, como electron-updater: usa el proxy del sistema.
   const check = createReleasesFeed({
     version: app.getVersion(),
     fetch: (url, init) => net.fetch(url, init),
   });
-  return { updater: { install, check } };
+  return { install, check };
 }
 
 interface OpenedApp {
@@ -294,10 +293,9 @@ async function openApp(): Promise<OpenedApp> {
     await session.refresh();
     await delUsuario.current()?.synced();
   };
-  const { updater, installReady } = createUpdater();
   const actualizaciones = createActualizaciones({
     version: app.getVersion(),
-    updater,
+    updater: createUpdater(),
     file: dataFile("actualizaciones.json"),
     isInFront: mainWindow.isInFront,
     notify,
@@ -334,10 +332,7 @@ async function openApp(): Promise<OpenedApp> {
           if (window !== mainWindow.get()) window.destroy();
         const { execPath, env, argv } = process;
         let program = reopen ? linuxProgram({ execPath, env }) : null;
-        if (install && installReady) {
-          actualizaciones.installing();
-          program = await installReady();
-        }
+        if (install) program = await actualizaciones.installReady();
         if (program) app.relaunch({ execPath: program, args: reopenArgs(argv) });
         app.quit();
       }),
