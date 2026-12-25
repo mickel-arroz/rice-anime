@@ -1,13 +1,12 @@
-import {
-  type FichaRef,
-  mib,
-  minFreeBytes,
-  type SitioId,
-  sitioOf,
-  sitioReasons,
-} from "@rice-anime/shared";
+import { mib, minFreeBytes, type SitioId, sitioOf, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
-import type { DescargasState, EpisodioDescarga, Fallo, WaitCause } from "./descargas.ts";
+import type {
+  DescargasState,
+  EpisodioDescarga,
+  Fallo,
+  SitioMirado,
+  WaitCause,
+} from "./descargas.ts";
 import { sizeText } from "./sizes.ts";
 
 /** Lo que se dice igual en la ventana y en las notificaciones del sistema. */
@@ -19,33 +18,25 @@ export const systemName = (os: string) => os.split(" ")[0] ?? os;
 export const episodioName = ({ title, number }: Pick<EpisodioDescarga, "title" | "number">) =>
   `${title}, Episodio ${number}`;
 
-/** De qué se habla en los avisos. */
-export interface AvisoContext {
-  /** El nombre del sistema: "Windows". */
-  system: string;
-  /** La Ficha del Episodio. */
-  ficha: FichaRef;
-}
-
-/** Con qué se encontró la Descarga en el Sitio que tiene la culpa. */
-const foundBy = {
+const foundBy: Partial<Record<Fallo["reason"], SitioMirado["found"]>> = {
   [sitioReasons.unresponsive]: "unresponsive",
   [sitioReasons.changed]: "changed",
   [sitioReasons.verification]: "verification",
-} as const;
+};
+/** Con qué se encontró la Descarga en el Sitio que tiene la culpa. `null` si no la tiene ninguno. */
+export const foundInCulpable = (reason: Fallo["reason"]) => foundBy[reason] ?? null;
 
 /** El Sitio por el que falló. `null` si no es culpa de ninguno en concreto. */
-export function sitioDelFallo({ reason, sitios }: Fallo, ficha: FichaRef): SitioId | null {
-  if (!(reason in foundBy)) return null;
-  const found = foundBy[reason as keyof typeof foundBy];
-  // Sin saber qué dio cada uno, solo se miraba el de su Ficha.
-  return sitios.findLast((one) => one.found === found)?.sitio ?? ficha.sitio;
+export function sitioDelFallo({ reason, sitios }: Fallo): SitioId | null {
+  const found = foundInCulpable(reason);
+  return sitios.findLast((one) => one.found === found)?.sitio ?? null;
 }
 
-/** Por qué falló una Descarga, en una frase y sin el punto. */
-export function falloTitle(fallo: Fallo, { system, ficha }: AvisoContext) {
+/** Por qué falló una Descarga, en una frase y sin el punto. `system` es el nombre del sistema: "Windows". */
+export function falloTitle(fallo: Fallo, system: string) {
   const { reason } = fallo;
-  const sitio = sitioOf(sitioDelFallo(fallo, ficha) ?? ficha.sitio).name;
+  const culpable = sitioDelFallo(fallo);
+  const sitio = culpable ? sitioOf(culpable).name : "El Sitio";
   switch (reason) {
     case "no-link":
       return "Ningún Servidor de video dio un enlace";

@@ -11,8 +11,7 @@ import { enCursoInfo, withProgress } from "./descarga-en-curso.ts";
 const MB = 1024 ** 2;
 const now = new Date("2026-12-24T20:00:00.000Z");
 const origen = { sitio: "animeav1", videoServer: "MP4Upload" } as const;
-const infoOf = (stage: DescargaStage) =>
-  enCursoInfo({ sitio: "animeav1", slug: "karin", stage }, { now, system: "Windows" });
+const infoOf = (stage: DescargaStage) => enCursoInfo({ stage }, { now, system: "Windows" });
 
 test("dice qué Servidores de video prueba, en qué Sitio y por qué", () => {
   const each = "Cada Servidor de video puede tardar hasta 60 segundos.";

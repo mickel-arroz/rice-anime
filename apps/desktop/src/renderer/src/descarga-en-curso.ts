@@ -1,6 +1,5 @@
-import { enlaceTimeoutMs, type FichaRef, sitioOf, sitioPrincipal } from "@rice-anime/shared";
+import { enlaceTimeoutMs, sitioOf, sitioPrincipal } from "@rice-anime/shared";
 import {
-  type AvisoContext,
   externalDiskHint,
   falloTitle,
   folderProblemText,
@@ -40,7 +39,9 @@ export interface EnCursoInfo {
   isColaStopped: boolean;
 }
 
-export interface EnCursoContext extends Pick<AvisoContext, "system"> {
+export interface EnCursoContext {
+  /** El nombre del sistema: "Windows". */
+  system: string;
   now: Date;
 }
 
@@ -54,7 +55,7 @@ const common = { warning: null, isProblem: false, action: "cancel", isColaStoppe
 
 /** Lo que se dice de la Descarga en curso, igual en el pie y en Descargas. */
 export function enCursoInfo(
-  { stage, sitio, slug }: FichaRef & Pick<DescargaEnCurso, "stage">,
+  { stage }: Pick<DescargaEnCurso, "stage">,
   context: EnCursoContext,
 ): EnCursoInfo {
   switch (stage.name) {
@@ -63,7 +64,7 @@ export function enCursoInfo(
     case "downloading":
       return downloadingInfo(stage);
     case "retrying":
-      return retryingInfo(stage, { ...context, ficha: { sitio, slug } });
+      return retryingInfo(stage, context);
     case "waiting": {
       // Sin la Carpeta raíz no se puede mirar cuánto llevaba, y una lista HLS en pausa no lo dice.
       const unknown = stage.cause.name === "no-space" ? 0 : null;
@@ -150,9 +151,9 @@ function downloadingInfo(stage: Stage<"downloading">): EnCursoInfo {
 
 function retryingInfo(
   { fallo, retry, retries, at }: Stage<"retrying">,
-  { now, ...context }: EnCursoContext & AvisoContext,
+  { now, system }: EnCursoContext,
 ): EnCursoInfo {
-  const warning = falloTitle(fallo, context);
+  const warning = falloTitle(fallo, system);
   const which = `Reintento ${retry} de ${retries}`;
   const seconds = Math.max(1, Math.ceil((Date.parse(at) - now.getTime()) / 1000));
   const stage = `${which} en ${seconds < 60 ? `${seconds} s` : durationText(seconds * 1000)}`;

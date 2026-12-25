@@ -158,11 +158,23 @@ test("lo que terminó con F5 sigue a la vista, y lo que faltaba por registrar se
     { sitio, slug, number: 3, result: "failed", reason: "sitio-changed" },
     { sitio, slug, number: 4, result: "failed", reason: "sitio-verification" },
   ]);
+  // F5 solo miraba jkanime.
+  const por = (found: string) => ({ sitios: [{ sitio: "jkanime", found }] });
   expect(descargas.getState().terminadas).toMatchObject([
     { sitio, slug, number: 5, last: { status: "cancelled" } },
-    { sitio, slug, number: 4, last: { fallo: { reason: "sitio-verification" } } },
-    { sitio, slug, number: 3, last: { fallo: { reason: "sitio-changed" } } },
-    { sitio, slug, number: 2, last: { fallo: { reason: "sitio-unresponsive" } } },
+    {
+      sitio,
+      slug,
+      number: 4,
+      last: { fallo: { reason: "sitio-verification", ...por("verification") } },
+    },
+    { sitio, slug, number: 3, last: { fallo: { reason: "sitio-changed", ...por("changed") } } },
+    {
+      sitio,
+      slug,
+      number: 2,
+      last: { fallo: { reason: "sitio-unresponsive", ...por("unresponsive") } },
+    },
     { sitio, slug, number: 1, exitosa: { problem: null }, last: null },
   ]);
 });

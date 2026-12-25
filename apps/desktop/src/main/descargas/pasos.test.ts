@@ -447,14 +447,13 @@ test("si jkanime no responde al buscar ahí el Anime, los avisos no culpan a Ani
   await vi.waitFor(() =>
     expect(api.reports).toMatchObject([{ reason: "sitio-unresponsive", attempts: 4 }]),
   );
-  const context = { system: "Windows", ficha: { sitio: "animeav1", slug: "karin" } } as const;
   const fallos = [
     ...stagesOf(states, "retrying").map(({ fallo }) => fallo),
     ...descargas
       .getState()
       .terminadas.flatMap(({ last }) => (last?.status === "failed" ? [last.fallo] : [])),
   ];
-  expect(new Set(fallos.map((fallo) => falloTitle(fallo, context)))).toEqual(
+  expect(new Set(fallos.map((fallo) => falloTitle(fallo, "Windows")))).toEqual(
     new Set(["jkanime no respondió"]),
   );
   expect(fallos.at(-1)?.sitios).toEqual([

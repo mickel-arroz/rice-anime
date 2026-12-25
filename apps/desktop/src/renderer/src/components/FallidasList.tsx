@@ -26,7 +26,7 @@ export function FallidasList({ fallidas, isFollowed, context }: FallidasListProp
       <ul>
         {fallidas.map((fallida) => {
           const { title, number, startEpisodio, last } = fallida;
-          const info = falloInfo(last, { system: context.system, ficha: fallida });
+          const info = falloInfo(last, context.system);
           return (
             <li key={keyOf(fallida)}>
               <Casilla
@@ -41,7 +41,7 @@ export function FallidasList({ fallidas, isFollowed, context }: FallidasListProp
               </p>
               <DescargaButton
                 ficha={fallida}
-                episodio={{ number, state: "failed", sitio: fallida.sitio, last }}
+                episodio={{ number, state: "failed", last }}
                 context={context}
               />
             </li>
