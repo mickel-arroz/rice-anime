@@ -181,11 +181,13 @@ function expectedEpisodio(
   published: { last: UltimoPublicado | undefined } | null,
 ): ExpectedEpisodio | null | undefined {
   const { data } = airingAnime.safeParse(media);
-  if (!data || (data.endDate && Date.now() >= Date.parse(data.endDate) + dayMs)) return null;
+  if (!data) return null;
   if (!published) return undefined;
   if (!published.last) return null;
   const { number, publishedAt } = published.last;
   const at = new Date(Date.parse(publishedAt) + data.waitDays * dayMs);
+  // Ese ya no es suyo: el último sale, como tarde, el día en que termina.
+  if (data.endDate && at.getTime() >= Date.parse(data.endDate) + dayMs) return null;
   return { number: Math.floor(number) + 1, at: at.toISOString() };
 }
 

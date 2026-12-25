@@ -1,11 +1,17 @@
 import type { SitioId } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
+import type { Servidor } from "../sitios/adapter.ts";
 import { readServidores as readAnimeav1 } from "../sitios/animeav1/reader.ts";
 import { fixture as animeav1Fixture } from "../sitios/animeav1/testing.ts";
 import { readServidores } from "../sitios/jkanime/reader.ts";
 import { fixture } from "../sitios/jkanime/testing.ts";
 import type { Measure } from "./calidad.ts";
-import { type EnlaceDirecto, searchEnlaces, VerificationNeededError } from "./enlaces.ts";
+import {
+  type Apertura,
+  type EnlaceDirecto,
+  searchEnlaces,
+  VerificationNeededError,
+} from "./enlaces.ts";
 import type { Medidas } from "./ffmpeg.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 
@@ -23,6 +29,14 @@ const servidoresOf: Record<SitioId, (page: string) => ReturnType<typeof readAnim
   jkanime: (page) => readServidores({ status: 200, html: fixture(page) }),
 };
 
+/** Solo ese Sitio tiene el Episodio, con esos Servidores. */
+const openOnly =
+  (sitio: SitioId, servidores: Servidor[]) =>
+  async (id: SitioId): Promise<Apertura> =>
+    id === sitio
+      ? { status: "open", servidores: servidores.map((servidor) => ({ ...servidor, sitio })) }
+      : { status: "closed" };
+
 /** Busca en los Servidores de un Episodio real. Solo dan enlace los que se diga. */
 function setUp(
   page: string,
@@ -31,13 +45,11 @@ function setUp(
 ) {
   /** Los nombres que se resolvieron a la vez, cada vez. */
   const groups: string[] = [];
-  const positions: string[] = [];
   const signals: AbortSignal[] = [];
   const servidores = servidoresOf[sitio](page);
   if (servidores === "dubbed-only") throw new Error("Solo está doblado");
-  const left = servidores.find(({ name }) => name === resumeWith);
-  const search = searchEnlaces(servidores, {
-    sitio,
+  const search = searchEnlaces({
+    open: openOnly(sitio, servidores),
     resolve: (group, signal) => {
       groups.push(group.map(({ name }) => name).join(", "));
       signals.push(signal);
@@ -50,12 +62,12 @@ function setUp(
       const resolution = height ? { width: (height * 16) / 9, height } : null;
       return { resolution, durationSeconds: null };
     },
-    resume: left ? { servidor: left, hasLeft: true } : null,
+    resume: resumeWith ? { sitio, isIt: ({ name }) => name === resumeWith } : null,
     isLast: true,
     hasInternet: async () => true,
     canUse: ({ kind }) => kind === "file",
     signal: new AbortController().signal,
-    onTry: (position, total) => positions.push(`${position} de ${total}`),
+    onTry: () => {},
   });
   /** Los Servidores que va dando, hasta que no queda ninguno. */
   const all = async () => {
@@ -65,7 +77,7 @@ function setUp(
     }
     return names;
   };
-  return { search, all, groups, positions, signals };
+  return { search, all, groups, signals };
 }
 
 test("en jkanime prueba Mp4upload, compara los que suelen dar enlace, y los demás uno a uno", async () => {
@@ -81,8 +93,6 @@ test("en jkanime prueba Mp4upload, compara los que suelen dar enlace, y los dem�
     "Doodstream",
     "SaveFiles",
   ]);
-  expect(reciente.positions.at(0)).toBe("1 de 11");
-  expect(reciente.positions.at(-1)).toBe("11 de 11");
 
   // Con otros dominios y con nombres repetidos, que conservan su orden.
   const antiguo = setUp("episodio-antiguo.html");
@@ -91,7 +101,7 @@ test("en jkanime prueba Mp4upload, compara los que suelen dar enlace, y los dem�
 });
 
 test("en AnimeAV1 prueba MP4Upload, después Voe y después los demás, en el orden de la página", async () => {
-  const { all, groups, positions } = setUp(
+  const { all, groups } = setUp(
     "episodio-dos-idiomas.html",
     { Voe: 720, StreamTape: 1080 },
     { sitio: "animeav1" },
@@ -99,8 +109,6 @@ test("en AnimeAV1 prueba MP4Upload, después Voe y después los demás, en el or
   // Que Voe dé menos de 1080p no es motivo para probar los que casi nunca dan un enlace.
   expect(await all()).toEqual(["Voe 720", "StreamTape 1080"]);
   expect(groups).toEqual(["MP4Upload", "Voe", "UPNShare", "YourUpload", "VidHide", "StreamTape"]);
-  expect(positions.at(0)).toBe("1 de 6");
-  expect(positions.at(-1)).toBe("6 de 6");
 });
 
 test.each([
@@ -183,8 +191,8 @@ test("una Descarga a medias vuelve a su Servidor sin comparar, y si ya no sirve 
 test("si se pierde la ventana de uno, detiene a los demás", async () => {
   const signals: AbortSignal[] = [];
   const servidores = readServidores({ status: 200, html: fixture("episodio-reciente.html") });
-  const search = searchEnlaces(servidores, {
-    sitio: "jkanime",
+  const search = searchEnlaces({
+    open: openOnly("jkanime", servidores as Servidor[]),
     resolve: (group, signal) => {
       signals.push(signal);
       return group.map(({ name }) => {
@@ -204,14 +212,14 @@ test("si se pierde la ventana de uno, detiene a los demás", async () => {
 
 test("cuando uno detiene la comparación, los que terminan después ya no cuentan", async () => {
   const measured = Promise.withResolvers<Medidas | null>();
-  const positions: number[] = [];
+  let tries = 0;
   const [servidor] = readServidores({ status: 200, html: fixture("episodio-reciente.html") });
   if (!servidor) throw new Error("La página no trae ningún Servidor");
-  const search = searchEnlaces([servidor, { ...servidor }, { ...servidor }], {
-    sitio: "jkanime",
+  const search = searchEnlaces({
+    open: openOnly("jkanime", [servidor, { ...servidor }, { ...servidor }]),
     resolve: () => [
       Promise.resolve(enlaceOf("medido")),
-      Promise.reject(new VerificationNeededError("https://jkanime.net/jkplayer/um")),
+      Promise.reject(new Error("Se cerró")),
       new Promise(() => {}),
     ],
     // ffprobe pudo terminar justo antes de que se le detenga.
@@ -219,12 +227,24 @@ test("cuando uno detiene la comparación, los que terminan después ya no cuenta
     ...{ resume: null, isLast: true, hasInternet: async () => true },
     canUse: () => true,
     signal: new AbortController().signal,
-    onTry: (position) => positions.push(position),
+    onTry: () => tries++,
   });
-  await expect(search.best()).rejects.toBeInstanceOf(VerificationNeededError);
+  await expect(search.best()).rejects.toThrow("Se cerró");
   measured.resolve(null);
   await new Promise(setImmediate);
-  expect(positions).toEqual([1]);
+  expect(tries).toBe(1);
+});
+
+test("si un reproductor pide la verificación, solo se espera al Usuario si ningún otro da el video", async () => {
+  const asks = new VerificationNeededError("https://jkanime.net/jkplayer/um");
+  const failing = { Desu: asks };
+  const other = searchIn(["Mp4upload", "Desu"], { failing, measured: { Mp4upload: lower } });
+  expect(await other.best()).toMatchObject({ servidor: { name: "Mp4upload" } });
+
+  // Va antes que los que casi nunca dan un enlace.
+  await expect(searchIn(["Desu", "Mega"], { failing }).best()).rejects.toMatchObject({
+    esperas: [{ cause: { name: "verification", sitio: "jkanime" }, url: asks.url }],
+  });
 });
 
 /** Busca entre unos Servidores del test, que dan enlace y miden lo que se diga. */
@@ -254,9 +274,8 @@ function searchIn(
     const tab = name === "Desu" ? "1" : null;
     return { name, playerUrl: `https://${name}.example/`, sizeBytes, tab };
   });
-  const servidor = servidores.find(({ name }) => name === left);
-  return searchEnlaces(servidores, {
-    sitio: "jkanime",
+  return searchEnlaces({
+    open: openOnly("jkanime", servidores),
     resolve: (group) =>
       group.map(async ({ name }) => {
         if (failing[name]) throw failing[name];
@@ -272,7 +291,7 @@ function searchIn(
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: () => {},
-    resume: servidor ? { servidor, hasLeft: true } : null,
+    resume: left ? { sitio: "jkanime", isIt: ({ name }) => name === left } : null,
     isLast,
     hasInternet: async () => hasInternet,
   });
@@ -330,25 +349,36 @@ test("el que da un enlace que falla también se espera, salvo en el último inte
   const names = ["Mp4upload", "VOE"];
   const waited = searchIn(names, {});
   await waited.best();
-  await expect(waited.failed(later, false)).rejects.toBe(later);
+  await expect(waited.failed(later)).rejects.toBe(later);
 
   const last = searchIn(names, { isLast: true });
   await last.best();
-  await last.failed(later, false);
+  await last.failed(later);
   expect(await last.best()).toMatchObject({ servidor: { name: "VOE" } });
-  await last.failed(later, false);
+  await last.failed(later);
   await expect(last.best()).rejects.toBe(later);
 });
 
-test("lo que ya bajó no se tira por un fallo pasajero, ni en el último intento", async () => {
+test("lo que ya bajó no se tira por un fallo pasajero, salvo en el último intento", async () => {
   const names = ["Mp4upload", "VOE"];
-  const options = { left: "VOE", isLast: true };
-  const unresolved = searchIn(names, { ...options, failing: { VOE: later } });
-  await expect(unresolved.best()).rejects.toBe(later);
-
-  const cut = searchIn(names, options);
+  const failing = { VOE: later };
+  await expect(searchIn(names, { left: "VOE", failing }).best()).rejects.toBe(later);
+  const cut = searchIn(names, { left: "VOE" });
   expect(await cut.best()).toMatchObject({ servidor: { name: "VOE" } });
-  await expect(cut.failed(later, true)).rejects.toBe(later);
+  await expect(cut.failed(later)).rejects.toBe(later);
+
+  const next = { servidor: { name: "Mp4upload" } };
+  const unresolved = searchIn(names, { left: "VOE", isLast: true, failing });
+  expect(await unresolved.best()).toMatchObject(next);
+  const lost = searchIn(names, { left: "VOE", isLast: true });
+  await lost.best();
+  await lost.failed(later);
+  expect(await lost.best()).toMatchObject(next);
+
+  // Si la culpa es de esta PC, se queda.
+  const offline = searchIn(names, { left: "VOE", isLast: true, hasInternet: false });
+  await offline.best();
+  await expect(offline.failed(later)).rejects.toBe(later);
 });
 
 /** Una medida que solo termina si la detienen, como la de un Servidor colgado. */

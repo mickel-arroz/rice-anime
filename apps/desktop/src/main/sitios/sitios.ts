@@ -6,7 +6,9 @@ import {
   sitioPrincipal,
   sitios,
 } from "@rice-anime/shared";
+import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { SitioReading, SitioState, SitiosState, WhenAsked } from "../../shared/sitios.ts";
+import type { ServidoresLeidos } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 import { createDisponibilidad, type Disponibilidad } from "./disponibilidad.ts";
 import type { SitioReader } from "./sitio-reader.ts";
@@ -20,6 +22,7 @@ interface Abierto {
     | "readUltimosAgregados"
     | "readHorario"
     | "readAnime"
+    | "readServidores"
   >;
   browser: Pick<SitioBrowser, "getState" | "openVerification">;
 }
@@ -107,6 +110,23 @@ export function createSitios(
     /** Lee una Ficha en su Sitio. */
     readAnime: (ficha: FichaRef, options: Parameters<SitioReader["readAnime"]>[1]) =>
       read(ficha.sitio, deUnaPagina, (reader) => reader.readAnime(ficha, options)),
+
+    /** Lee los Servidores de video de un Episodio. Si su página no responde, comprueba si es todo el Sitio. */
+    async readServidores(
+      episodio: EpisodioRef,
+      signal: AbortSignal,
+    ): Promise<SitioReading<ServidoresLeidos>> {
+      const { sitio } = episodio;
+      const reading = await read(sitio, deUnaPagina, (reader) =>
+        reader.readServidores(episodio, signal),
+      );
+      const isUnknown = reading.status === "unresponsive" && !disponibilidad[sitio].getCaida();
+      // El de respaldo no se visita sin necesidad.
+      if (isUnknown && sitio === sitioPrincipal.id && !signal.aborted) await probe(sitio);
+      return reading;
+    },
+    /** Se sabe que falla todo él, y no una sola página. */
+    isDown: (id: SitioId) => disponibilidad[id].getCaida() !== null,
 
     /** El que pide la verificación. Si son varios, el que se usa antes. */
     getToVerify: (): Sitio | null => sitios.find(({ id }) => stateOf(id).needsVerification) ?? null,

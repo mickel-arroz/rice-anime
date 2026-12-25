@@ -7,6 +7,7 @@ import {
   type FichaRef,
   fichaKey,
   isSameFicha,
+  sitioId,
 } from "@rice-anime/shared";
 import { z } from "zod";
 import {
@@ -25,7 +26,19 @@ import type { ArchivoVisto } from "./comprobacion.ts";
 
 const falloSchema = z.object({
   reason: conMotivoDeF5(descargaReason.exclude(["already-on-disk"])),
-  servidores: z.number().nullable(),
+  // La que guardó una versión que solo miraba un Sitio no los dice.
+  sitios: z
+    .array(
+      z.object({
+        sitio: sitioId,
+        found: z.enum([
+          ...["servidores", "missing", "dubbed-only"],
+          ...["unresponsive", "changed", "verification"],
+        ] as const),
+        servidores: z.number(),
+      }),
+    )
+    .default([]),
   path: z.string().nullable(),
   saved: z.object({ receivedBytes: z.number(), totalBytes: z.number() }).nullable(),
 }) satisfies z.ZodType<Fallo>;
@@ -142,9 +155,10 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
     add(nueva: Nueva) {
       // Una exitosa es definitiva: si falla volver a descargarla, sigue ahí.
       const isReplaced = (one: Registrada) =>
-        isOf(nueva)(one) &&
-        // La de una Ficha que se quitó es de otro Anime: su archivo está en otra carpeta.
-        isSameFicha(animes.cuentaPara(one), animes.cuentaPara(nueva)) &&
+        // Es el mismo, aunque salga de otra Ficha de su Anime. No si es de una que se quitó de él sin que lo
+        // nuevo lo sea: su archivo puede estar en otra carpeta.
+        episodioDe(one, animes) === episodioDe(nueva, animes) &&
+        isDeQuitada(one, animes) === isDeQuitada(nueva, animes) &&
         (nueva.status === "completed" || !isExitosa(one));
       const others = saved.get().filter((one) => !isReplaced(one));
       save([...others, { ...nueva, sent: false }]);
@@ -220,7 +234,7 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
       });
       if (missing.length === 0) return;
       const restored = missing.map((one): Registrada => {
-        const { result, reason, sizeBytes, finishedAt, ...more } = one;
+        const { result, reason, sizeBytes, finishedAt, videoServer = null, ...more } = one;
         const comun = {
           ...{ ...more, title, startEpisodio: null, sent: true },
           ...{ startedAt: finishedAt, finishedAt },
@@ -228,14 +242,13 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
         if (result === "cancelled") return { ...comun, status: result };
         const alreadyOnDisk = reason === "already-on-disk";
         if (result === "completed") {
-          const unknown = { path: null, videoServer: null };
-          return { ...comun, ...unknown, status: result, sizeBytes, alreadyOnDisk };
+          return { ...comun, path: null, status: result, videoServer, sizeBytes, alreadyOnDisk };
         }
         const fallo: Fallo = {
           reason: alreadyOnDisk || reason === null ? "unknown" : reason,
-          ...{ servidores: null, path: null, saved: null },
+          ...{ sitios: [], path: null, saved: null },
         };
-        return { ...comun, status: result, fallo, videoServer: null };
+        return { ...comun, status: result, fallo, videoServer };
       });
       save(
         [...restored, ...saved.get()].toSorted(
@@ -273,6 +286,14 @@ function reportOf(one: Registrada): DescargaReport {
   }
 }
 
+type FichasDeAnimes = Pick<Animes, "cuentaPara" | "keyOf">;
+/** El Episodio para el que cuenta, el mismo desde cualquier Ficha de su Anime. */
+const episodioDe = (one: Nueva, animes: FichasDeAnimes) =>
+  animes.keyOf({ ...animes.cuentaPara(one), number: one.number });
+/** Salió de una Ficha que el Usuario quitó después de su Anime. */
+const isDeQuitada = (one: Nueva, animes: FichasDeAnimes) =>
+  !isSameFicha(animes.cuentaPara(one), one);
+
 /** La Ficha de la que salió una exitosa, si ya no es de su Anime y falta que el Usuario diga qué hacer. */
 function quitadaDe(one: Registrada, animes: Pick<Animes, "cuentaPara">): FichaRef | null {
   // Lo que ya estaba en el disco no salió de ella.
@@ -290,9 +311,7 @@ function toTerminadas(
   vistos: ReadonlyMap<string, ArchivoVisto>,
   animes: Pick<Animes, "cuentaPara" | "keyOf" | "titleOf">,
 ): Terminada[] {
-  const byEpisodio = Map.groupBy(all.toReversed(), (one) =>
-    animes.keyOf({ ...animes.cuentaPara(one), number: one.number }),
-  );
+  const byEpisodio = Map.groupBy(all.toReversed(), (one) => episodioDe(one, animes));
   return [...byEpisodio.values()].flatMap((same) => {
     const [latest] = same;
     if (!latest) return [];
@@ -310,6 +329,7 @@ function toTerminadas(
             path: visto?.path ?? exitosa.path,
             problem: visto?.problem ?? null,
             alreadyOnDisk: exitosa.alreadyOnDisk,
+            origen: { sitio: exitosa.sitio, videoServer: exitosa.videoServer },
             finishedAt: exitosa.finishedAt,
             quitada: visto?.problem === "missing" ? null : quitadaDe(exitosa, animes),
           }

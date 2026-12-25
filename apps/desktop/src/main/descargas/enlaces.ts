@@ -8,8 +8,9 @@ import {
   measureTimeoutMs,
   remeasureMs,
   type SitioId,
+  sitioPrincipal,
 } from "@rice-anime/shared";
-import type { EpisodioRef, Resolution } from "../../shared/descargas.ts";
+import type { ApartadoCause, EpisodioRef, Resolution } from "../../shared/descargas.ts";
 import { type Servidor, servidorKey } from "../sitios/adapter.ts";
 import type { Measure } from "./calidad.ts";
 import type { Medidas } from "./ffmpeg.ts";
@@ -38,6 +39,38 @@ export class VerificationNeededError extends Error {
   }
 }
 
+/** Un Servidor de video de un Episodio, y en qué Sitio está. */
+export interface ServidorDeSitio extends Servidor {
+  sitio: SitioId;
+}
+
+/** Lo que le toca hacer al Usuario. */
+export interface Espera {
+  cause: ApartadoCause;
+  /** La página que pide la verificación, o `null` si es todo el Sitio. */
+  url: string | null;
+}
+
+/** Hace falta el Usuario para seguir. Basta con que haga una de esas cosas; la primera es la que conviene. */
+export class ApartadoError extends Error {
+  override name = "ApartadoError";
+  readonly esperas: Espera[];
+
+  constructor(esperas: Espera[]) {
+    super("Hace falta que el Usuario haga algo");
+    this.esperas = esperas;
+  }
+}
+
+/** Qué da un Sitio para un Episodio. */
+export type Apertura =
+  /** Los Servidores que tiene; ninguno, si no tiene el Episodio. */
+  | { status: "open"; servidores: ServidorDeSitio[] }
+  /** Nada: no tiene el Anime, solo lo tiene doblado o no se puede leer. */
+  | { status: "closed" }
+  /** Para saberlo hace falta el Usuario. */
+  | { status: "blocked"; espera: Espera };
+
 /**
  * Saca los Enlaces directos de unos Servidores de video de un Episodio, a la vez: una promesa por cada
  * uno, en su orden, con `null` si no lo da. Falla con `TransientEnlaceError` si es solo por ahora, y con
@@ -50,27 +83,31 @@ export type ResolveEnlaces = (
 ) => Promise<EnlaceDirecto | null>[];
 
 export interface FoundEnlace {
-  servidor: Servidor;
+  servidor: ServidorDeSitio;
   enlace: EnlaceDirecto;
   /** `null` si no se pudo medir. */
   resolution: Resolution | null;
 }
 
 interface EnlaceSearchOptions {
-  /** De qué Sitio son: cada uno tiene sus pasos. */
-  sitio: SitioId;
-  resolve(servidores: Servidor[], signal: AbortSignal): Promise<EnlaceDirecto | null>[];
+  /**
+   * Abre un Sitio, cuando le toca a uno de sus pasos: uno que no hace falta ni se visita. Falla con
+   * `TransientEnlaceError` si puede ser solo por ahora.
+   */
+  open(sitio: SitioId): Promise<Apertura>;
+  /** Los que se le piden de una vez son del mismo Sitio. */
+  resolve(servidores: ServidorDeSitio[], signal: AbortSignal): Promise<EnlaceDirecto | null>[];
   measure: Measure;
   /** Si se sabe descargar. */
   canUse(enlace: EnlaceDirecto): boolean;
   signal: AbortSignal;
-  /** Va por ese Servidor, desde el 1, de todos los que hay. */
-  onTry(position: number, total: number): void;
+  /** Empieza a probar esos Servidores a la vez. `hasLower`: ya hay un video, pero no se sabe si a 1080p. */
+  onTry(servidores: ServidorDeSitio[], hasLower: boolean): void;
   /**
-   * El Servidor de una Descarga a medias (`hasLeft`), o el mejor de un intento anterior: se prueba
-   * antes que nada, sin compararlo con los demás.
+   * El Servidor de una Descarga a medias, o el mejor de un intento anterior: se prueba antes que nada, sin
+   * compararlo con los demás.
    */
-  resume: { servidor: Servidor; hasLeft: boolean } | null;
+  resume: { sitio: SitioId; isIt(servidor: Servidor): boolean } | null;
   /** No habrá otro intento. */
   isLast: boolean;
   hasInternet(): Promise<boolean>;
@@ -84,7 +121,7 @@ const isGood = (resolution: Resolution | null | undefined) =>
 
 /** Un Servidor que dio enlace. */
 interface Candidate {
-  servidor: Servidor;
+  servidor: ServidorDeSitio;
   enlace: EnlaceDirecto;
   medidas: Medidas | null;
   /** Por qué no se pudo medir, si puede ser solo por ahora. */
@@ -99,11 +136,18 @@ const isEpisodio = ({ servidor, medidas }: Candidate) => !isAd(servidor, medidas
 const isGoodOne = (one: Candidate | null): one is Candidate =>
   one !== null && isEpisodio(one) && isGood(one.medidas?.resolution);
 
-/** Busca el Enlace directo de un Episodio entre sus Servidores de video, paso a paso. */
-export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptions) {
-  const { sitio, resolve, measure, canUse, signal, onTry, resume, isLast, hasInternet } = options;
-  const total = servidores.length;
-  let tried = 0;
+/**
+ * Busca el Enlace directo de un Episodio. Aquí, y solo aquí, se decide de dónde se baja: recorre los
+ * `descargaPasos` en orden y abre cada Sitio cuando le toca.
+ * - Con 1080p no se sigue mirando. Con menos se sigue hasta el último paso que se compara, y gana el de más
+ *   resolución.
+ * - Se pasa al siguiente si el Sitio no tiene nada, o si el Servidor no da un enlace que sirva.
+ * - Lo que falla solo por ahora se intenta otra vez con el mismo. En el último intento se sigue con los demás.
+ * - Lo que ya se encontró no espera al Usuario. Si no hay nada, el Sitio principal se salta, porque está el
+ *   de respaldo; con este se para, antes de probar los que casi nunca dan un enlace.
+ */
+export function searchEnlaces(options: EnlaceSearchOptions) {
+  const { open, resolve, measure, canUse, signal, onTry, resume, isLast, hasInternet } = options;
   /** El último que falló quizá solo por ahora: sin ningún otro, es la explicación. */
   let lastFailure: TransientEnlaceError | null = null;
   const noteFailures = (failures: TransientEnlaceError[]) => {
@@ -113,12 +157,12 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
 
   /**
    * Unos Servidores fallaron, quizá solo por ahora, y cualquiera podía ser el mejor. Falla con ese
-   * error, salvo que sus sitios ya no existan o no quede otro intento. Lo que ya bajó no se tira por eso.
+   * error, salvo que sus sitios ya no existan o no quede otro intento.
    */
-  async function settle(failures: TransientEnlaceError[], hasLeft: boolean) {
+  async function settle(failures: TransientEnlaceError[]) {
     const [failure] = failures;
     if (!failure) return;
-    const canGoOn = failures.every(({ isHostMissing }) => isHostMissing) || (isLast && !hasLeft);
+    const canGoOn = isLast || failures.every(({ isHostMissing }) => isHostMissing);
     if (!canGoOn || !(await hasInternet())) throw failure;
   }
 
@@ -170,11 +214,10 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
     const found: (Candidate | null)[] = group.map(() => null);
     /** Los que ya dijeron, sin fallar, si tienen el video y cómo es. */
     const known = new Set<Servidor>();
-    let answered = 0;
     const foundGood = Promise.withResolvers<void>();
     const stop = new AbortController();
     const stopped = AbortSignal.any([signal, stop.signal]);
-    onTry(tried + 1, total);
+    onTry(group, lower.length > 0);
     try {
       const links = resolve(group, stopped);
       const all = Promise.all(
@@ -192,17 +235,13 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
               await measureInto(candidate, measure(enlace, options));
             }
           } catch (error) {
-            // Con uno bueno ya medido, no hace falta que alguien pase la verificación de otro.
-            const canSkip = error instanceof VerificationNeededError && found.some(isGoodOne);
-            if (!canSkip) throw error;
+            if (!(error instanceof VerificationNeededError)) throw error;
+            // Solo se espera al Usuario si nadie más lo da.
+            asked = { cause: { name: "verification", sitio: servidor.sitio }, url: error.url };
             hasFailed = true;
           }
-          // Otro ya detuvo la comparación: contar este taparía lo que se dice de aquel.
+          // Otro ya detuvo la comparación.
           stopped.throwIfAborted();
-          answered++;
-          tried++;
-          // El paso siguiente, si hace falta, lo dirá al empezar.
-          if (answered < group.length) onTry(tried + 1, total);
           found[index] = candidate;
           if (!hasFailed && !candidate?.failure) known.add(servidor);
           if (isGoodOne(candidate)) foundGood.resolve();
@@ -215,13 +254,11 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
         // Los demás, solo si estos no sirven: antes de conformarse con menos hay que saber qué daban.
         const rest = group.filter((servidor) => !good.some((one) => one.servidor === servidor));
         groups.unshift({ ...current, servidores: rest });
-        tried -= answered - good.length;
         return rank(good);
       }
       const candidates = found.filter((one) => one !== null).filter(isEpisodio);
       noteFailures(unresolved);
-      const hasLeft = resume?.hasLeft === true && group.includes(resume.servidor);
-      if (isAwaited) await settle(unresolved, hasLeft);
+      if (isAwaited) await settle(unresolved);
       if (!isCompared) return rank(candidates);
       lower.push(...candidates.filter((one) => !good.includes(one)));
       return rank(good);
@@ -250,36 +287,100 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
     }
     const failures = pending.map(({ failure }) => failure).filter((one) => one !== null);
     noteFailures(failures);
-    await settle(failures, false);
+    await settle(failures);
     return rank(candidates.filter(isEpisodio));
   }
 
-  const groups = groupServidores(sitio, servidores, resume?.servidor);
+  /** Lo que dio cada Sitio. Se abre una sola vez. */
+  const abiertos = new Map<SitioId, Apertura>();
+  async function openOnce(sitio: SitioId): Promise<Apertura> {
+    const known = abiertos.get(sitio);
+    if (known) return known;
+    const [opened] = await Promise.allSettled([open(sitio)]);
+    signal.throwIfAborted();
+    let apertura: Apertura = { status: "closed" };
+    if (opened.status === "fulfilled") apertura = opened.value;
+    else {
+      const { reason } = opened;
+      if (!(reason instanceof TransientEnlaceError)) throw reason;
+      noteFailures([reason]);
+      await settle([reason]);
+    }
+    abiertos.set(sitio, apertura);
+    return apertura;
+  }
+
+  /** El que se retoma, si sigue ahí. Los pasos ya no lo repiten. */
+  let resumed: ServidorDeSitio | undefined;
+  let isResumeTried = resume === null;
+  async function tryResumed(): Promise<FoundEnlace[]> {
+    isResumeTried = true;
+    if (!resume) return [];
+    const apertura = await openOnce(resume.sitio);
+    if (apertura.status === "open") resumed = apertura.servidores.find(resume.isIt);
+    return resumed ? tryGroup({ servidores: [resumed], isCompared: false, isAwaited: true }) : [];
+  }
+
+  /** Los que faltan, en orden. Un paso se convierte en grupos al abrir su Sitio. */
+  const pasos = [...descargaPasos];
+  const groups: Group[] = [];
   /** Los de los pasos que se comparan que no dieron 1080p. */
   const lower: Candidate[] = [];
+  /** Un reproductor pidió la verificación. */
+  let asked: Espera | null = null;
+  /** Lo que le falta por hacer al Usuario en cada Sitio, en el orden en que se usan. */
+  const esperas = new Map<SitioId, Espera>();
+
+  /** Lo que da lo siguiente que toca probar, que puede ser nada, o `null` si no queda nada. */
+  async function next(): Promise<FoundEnlace[] | null> {
+    if (!isResumeTried) return tryResumed();
+    const [group] = groups;
+    const [paso] = pasos;
+    if (!(group?.isCompared ?? (paso && !paso.isLastResort))) {
+      if (lower.length > 0) return settleForLower();
+      if (asked) throw new ApartadoError([asked]);
+    }
+    if (group) {
+      groups.shift();
+      return tryGroup(group);
+    }
+    if (!paso) return null;
+
+    const { sitio } = paso;
+    const apertura = await openOnce(sitio);
+    if (apertura.status === "blocked") {
+      if (lower.length > 0) return settleForLower();
+      esperas.set(sitio, apertura.espera);
+      const hasRespaldo = pasos.some((other) => other.sitio !== sitio);
+      if (sitio !== sitioPrincipal.id || !hasRespaldo)
+        throw new ApartadoError([...esperas.values()]);
+    }
+    pasos.shift();
+    if (apertura.status === "open") {
+      groups.push(...groupsOf(paso, apertura.servidores, resumed));
+    }
+    return [];
+  }
+
   let ranked: FoundEnlace[] = [];
   return {
     /** El último que dio falló, quizá solo por ahora. Falla si toca esperarlo en vez de seguir con otro. */
-    async failed(error: TransientEnlaceError, hasLeft: boolean) {
-      await settle([error], hasLeft);
+    async failed(error: TransientEnlaceError) {
+      await settle([error]);
       lastFailure = error;
     },
 
     /**
      * El mejor enlace de los Servidores que quedan, o `null` si ninguno da uno que se pueda usar. Falla
-     * si alguno podría darlo después.
+     * si alguno podría darlo después, y con `ApartadoError` si hace falta el Usuario.
      * Volver a pedirlo descarta el anterior, que no sirvió.
      */
     async best(): Promise<FoundEnlace | null> {
       while (ranked.length === 0) {
-        if (lower.length > 0 && !groups[0]?.isCompared) {
-          ranked = await settleForLower();
-          continue;
-        }
-        const group = groups.shift();
-        if (!group && lastFailure) throw lastFailure;
-        if (!group) return null;
-        ranked = await tryGroup(group);
+        const found = await next();
+        if (!found && lastFailure) throw lastFailure;
+        if (!found) return null;
+        ranked = found;
       }
       return ranked.shift() ?? null;
     },
@@ -295,40 +396,35 @@ const rank = (candidates: Candidate[]): FoundEnlace[] =>
     }))
     .toSorted((a, b) => pixels(b.resolution) - pixels(a.resolution));
 
-/** Unos Servidores que se prueban a la vez. */
+/** Unos Servidores del mismo Sitio que se prueban a la vez. */
 interface Group {
-  servidores: Servidor[];
+  servidores: ServidorDeSitio[];
   /** Con menos de 1080p no basta: hay que ver qué dan los siguientes que también se comparan. */
   isCompared: boolean;
   /** Si no da su enlace, quizá solo por ahora, toca esperarlo antes que seguir. */
   isAwaited: boolean;
 }
 
-/** Los Servidores de un Episodio, repartidos en los pasos de su Sitio. El que se retoma va antes. */
-function groupServidores(
-  sitio: SitioId,
-  servidores: Servidor[],
-  resumeWith: Servidor | undefined,
+/** Los Servidores de un Sitio que tocan en un paso suyo, sin el que se retomó. */
+function groupsOf(
+  paso: DescargaPaso,
+  servidores: ServidorDeSitio[],
+  resumed: ServidorDeSitio | undefined,
 ): Group[] {
-  const pasos = descargaPasos.filter((paso) => paso.sitio === sitio);
-  const others = servidores.filter((servidor) => servidor !== resumeWith);
-  /** Los que nombra algún paso. */
-  const named = new Set(pasos.flatMap((paso) => servidoresOf(paso, others)));
-  const groups = pasos.flatMap((paso): Group[] => {
-    const { isLastResort = false } = paso;
-    const kind = { isCompared: !isLastResort, isAwaited: !isLastResort };
-    return paso.servidores === "others"
-      ? others.filter((one) => !named.has(one)).map((one) => ({ servidores: [one], ...kind }))
-      : [{ servidores: servidoresOf(paso, others), ...kind }];
-  });
-  const resumed = resumeWith ? [resumeWith] : [];
-  return [{ servidores: resumed, isCompared: false, isAwaited: true }, ...groups].filter(
-    (group) => group.servidores.length > 0,
-  );
+  const { sitio, isLastResort = false } = paso;
+  const kind = { isCompared: !isLastResort, isAwaited: !isLastResort };
+  const left = servidores.filter((servidor) => servidor !== resumed);
+  if (paso.servidores !== "others") {
+    const found = servidoresOf(paso, left);
+    return found.length > 0 ? [{ servidores: found, ...kind }] : [];
+  }
+  const deSitio = descargaPasos.filter((other) => other.sitio === sitio);
+  const named = new Set(deSitio.flatMap((other) => servidoresOf(other, left)));
+  return left.filter((one) => !named.has(one)).map((one) => ({ servidores: [one], ...kind }));
 }
 
 /** Los que nombra un paso, en su orden, y después los propios del Sitio, si también son suyos. */
-function servidoresOf({ servidores: names, hasOwn = false }: DescargaPaso, all: Servidor[]) {
+function servidoresOf({ servidores: names, hasOwn = false }: DescargaPaso, all: ServidorDeSitio[]) {
   if (names === "others") return [];
   const named = names.flatMap((name) =>
     all.filter((one) => servidorKey(one.name) === servidorKey(name)),

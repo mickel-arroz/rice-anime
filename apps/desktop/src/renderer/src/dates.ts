@@ -1,6 +1,7 @@
 import { hourMs, minuteMs } from "@rice-anime/shared";
 
 const dayFormat = new Intl.DateTimeFormat("es", { dateStyle: "medium" });
+const shortDayFormat = new Intl.DateTimeFormat("es", { day: "numeric", month: "short" });
 const timeFormat = new Intl.DateTimeFormat("es", { hour: "2-digit", minute: "2-digit" });
 
 /** El día de una fecha, visto desde `now`: "Hoy", "Ayer" o "3 dic 2026". */
@@ -10,6 +11,10 @@ export function dayText(date: Date, now: Date) {
   if (date.toDateString() === yesterday.toDateString()) return "Ayer";
   return dayFormat.format(date);
 }
+
+/** Un día, sin el año si es el de `now`: "21 dic" o "21 dic 2025". */
+export const shortDayText = (date: Date, now: Date) =>
+  (date.getFullYear() === now.getFullYear() ? shortDayFormat : dayFormat).format(date);
 
 /** La hora de un momento: "20:39". */
 export const timeText = (date: Date) => timeFormat.format(date);

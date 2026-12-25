@@ -9,12 +9,15 @@ import {
 } from "node:fs";
 import type { RequestListener } from "node:http";
 import { join } from "node:path";
-import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { bmp, inspect, sampleHls, sampleMp4 } from "../src/main/descargas/testing.ts";
 import {
   activateDownloads,
   card,
+  catchNotifications,
+  clickNotification,
   newFolder,
+  notifications,
   type Opened,
   panel,
   pickFolder,
@@ -60,21 +63,6 @@ async function follow(window: Page, start: number) {
 
 const enCurso = (window: Page) => window.getByRole("region", { name: "Descarga en curso" });
 const teEsperan = (window: Page) => window.getByRole("region", { name: "Te esperan" });
-
-/** Guarda las que habrían salido en la pantalla. */
-const catchNotifications = (app: ElectronApplication) =>
-  app.evaluate(({ Notification }) => {
-    const shown: Electron.Notification[] = [];
-    Object.assign(globalThis, { shownNotifications: shown });
-    Notification.prototype.show = function () {
-      shown.push(this);
-    };
-  });
-type Shown = { shownNotifications: Electron.Notification[] };
-const notifications = (app: ElectronApplication) =>
-  app.evaluate(() =>
-    (globalThis as unknown as Shown).shownNotifications.map(({ title, body }) => [title, body]),
-  );
 
 const upload = (...numbers: number[]) => ({
   title: "One Piece",
@@ -279,9 +267,7 @@ test("baja sola lo que le toca, avisa, y no lo vuelve a bajar aunque se borre", 
     .poll(() => api.requests.filter((request) => request === "POST /descargas"))
     .toHaveLength(2);
 
-  await app.evaluate(() => {
-    (globalThis as unknown as Shown).shownNotifications[0]?.emit("click");
-  });
+  await clickNotification(app, "Episodio descargado");
   await expect(title(window)).toBeVisible();
   await expect(board(window)).toContainText("Al día");
   await casillas(window).first().click();
@@ -393,8 +379,7 @@ test("pasa al siguiente Servidor de video sin pulsar en el que pide una persona"
   const folder = await activateDownloads(app, window);
   await follow(window, 12);
 
-  // Los que se comparan van a la vez, así que los números pueden pasar de largo.
-  await expect(dock(window)).toContainText(/Servidor de video [2-5] de 11/);
+  await expect(dock(window)).toContainText("Buscando el enlace en jkanime");
   await expect(dock(window)).toContainText("Lo último: One Piece, Episodio 12", {
     timeout: 20_000,
   });
@@ -406,7 +391,7 @@ test("pasa al siguiente Servidor de video sin pulsar en el que pide una persona"
 });
 
 test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un reproductor de jkanime", async ({
-  opened: { site, app, window, jkanimeUrl },
+  opened: { site, app, window },
   startApi,
 }, testInfo) => {
   test.setTimeout(60_000);
@@ -436,20 +421,12 @@ test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un r
   });
   const players = { Mp4upload: `${origin}/ver/v.mp4`, VOE: `${origin}/ver/peor.m3u8` };
   site.episodio = episodioPage(players, "0.01 MB");
-  // Desu lo da después de pasar la verificación; Magi la pide otra vez, y se sigue sin él.
-  site.protectsPlayers = true;
+  // Magi pide la verificación: como los demás ya dan el video, no se espera.
   site.players = { um: `<script>fetch("${origin}/mejor.m3u8")</script>`, umv: null };
   const folder = await activateDownloads(app, window);
   await follow(window, 12);
 
   await button(window, "Ver Descargas").click();
-  await expect(teEsperan(window)).toContainText("Pásala una vez y sigue solo.", {
-    timeout: 20_000,
-  });
-  await expect(enCurso(window)).toHaveCount(0);
-  await teEsperan(window).getByRole("button", { name: "Pasar verificación" }).click();
-  const verification = await verificationPage(app, jkanimeUrl);
-  await verification.getByRole("link", { name: "Verifique que es un ser humano" }).click();
   await expect(enCurso(window)).toContainText("no dice cuánto pesa el archivo", {
     timeout: 20_000,
   });
@@ -464,8 +441,8 @@ test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un r
     { status: "completed", videoServer: "Desu" },
   ]);
   await expect(button(window, "Pasar verificación")).toHaveCount(0);
-  // Antes y después de la verificación: una para leer los Servidores, y otra con los reproductores.
-  expect(site.requests.filter((url) => url === "/one-piece/12/")).toHaveLength(4);
+  // Una para leer los Servidores, y otra con los reproductores.
+  expect(site.requests.filter((url) => url === "/one-piece/12/")).toHaveLength(2);
 });
 
 test("sin internet la cola espera sin fallar ni avisar, y sigue sola cuando vuelve", async ({

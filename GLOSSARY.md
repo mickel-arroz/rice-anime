@@ -112,7 +112,7 @@ Las **Descargas** que le tocan a un **Dispositivo** y todavía no terminan, en o
 _Avoid_: lista de pendientes, backlog
 
 **Episodio apartado**:
-Un **Episodio** de la **Cola** que espera algo del **Usuario** mientras los demás siguen: pasar la **Verificación anti-bots** de un **Sitio**. Conserva su lugar, no gasta reintentos y no es una **Descarga fallida**. En pantalla se dice "te espera".
+Un **Episodio** de la **Cola** que espera algo del **Usuario** mientras los demás siguen: pasar la **Verificación anti-bots** de un **Sitio**, o elegir qué **Ficha** tiene ahí su **Anime**. Conserva su lugar, no gasta reintentos y no es una **Descarga fallida**. En pantalla se dice "te espera".
 _Avoid_: bloqueado, pausado, fallido
 
 **Solicitud**:
@@ -126,6 +126,10 @@ _Avoid_: faltantes, pendientes; no son lo mismo que los **Episodios atrasados**
 **Revisión**:
 Una pasada en la que un **Dispositivo** consulta en los **Sitios** cada **Anime** con algún **Seguimiento** para actualizar el **Catálogo**; hay una cada 4 horas para todo el sistema, y el **Usuario** puede pedirla antes.
 _Avoid_: cron, escaneo, chequeo, scraping
+
+**Anime atrasado**:
+Uno con **Seguimiento** al que el **Sitio** principal le debe un **Episodio**: pasaron 2 días de su fecha prevista, o desde que salió el siguiente, y no lo tiene. La **Revisión** lo busca entonces también en el de respaldo. Es cosa del **Sitio**, no del **Dispositivo**: no confundir con **Episodio atrasado**.
+_Avoid_: retrasado, en pausa
 
 **Sincronización**:
 La consulta de un **Dispositivo** a la API para saber qué **Descargas** le tocan y cuáles son los **Dispositivos** de su **Usuario**; ocurre al abrir la app, al volver a su ventana, cada 15 minutos, con el botón de actualizar, y cuando cambia un **Seguimiento** o el **Catálogo** gana **Episodios**. No consulta ningún **Sitio**.

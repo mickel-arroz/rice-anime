@@ -51,6 +51,13 @@ function readSitio(c: Context) {
 }
 
 /**
+ * No se emparejó, y desde que se buscó avanzó la lista de su Ficha: el otro Sitio puede haberlo publicado
+ * después. Para una consulta que una las dos tablas.
+ */
+export const isSearchOutdated = sql<number>`(${emparejamiento.otroSlug} is null
+  and ${emparejamiento.listedLast} is not ${ficha.listedLast})`;
+
+/**
  * Lo que un Usuario sigue y no se ha buscado en ese Sitio. Lo que no se emparejó se busca otra vez cuando
  * su lista de Episodios avanza: el otro Sitio puede haberlo publicado después. Lo que el Usuario ya
  * decidió a mano no hace falta.
@@ -69,13 +76,7 @@ const findPorEmparejar = (db: Db, userId: string, otroSitio: SitioId) =>
         eq(seguimiento.userId, userId),
         ne(seguimiento.sitio, otroSitio),
         not(isDecidedIn(otroSitio, userId, seguimiento)),
-        or(
-          isNull(emparejamiento.result),
-          and(
-            isNull(emparejamiento.otroSlug),
-            sql`${emparejamiento.listedLast} is not ${ficha.listedLast}`,
-          ),
-        ),
+        or(isNull(emparejamiento.result), isSearchOutdated),
       ),
     )
     .orderBy(desc(seguimiento.createdAt), ficha.slug);

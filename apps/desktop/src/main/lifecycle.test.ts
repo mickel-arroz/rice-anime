@@ -366,7 +366,7 @@ test("el icono no se vuelve a poner si nada cambió", async () => {
   const { opened, activityChanged } = await openApp();
   opened.current = bajando();
   activityChanged();
-  opened.current = bajando({ name: "resolving", servidor: null });
+  opened.current = bajando({ name: "resolving", probando: null });
   activityChanged();
 
   expect(opened.log).toEqual(["icono normal", "icono downloading"]);

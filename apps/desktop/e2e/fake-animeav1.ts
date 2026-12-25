@@ -17,6 +17,8 @@ export function fakeAnimeav1() {
     /** Las de los que no son como los demás, por su slug. */
     otherAnimes: {} as Record<string, { status: number; html: string }>,
     episodio: { status: 200, html: fixture("episodio-subtitulado.html") },
+    /** Las de los que no son como los demás, por su número. */
+    otherEpisodios: {} as Record<string, { status: number; html: string }>,
     /** Retiene la página del Anime hasta que se cumpla. */
     heldAnime: Promise.resolve(),
     /** Las veces que se pidió la página de inicio, con los Últimos agregados. */
@@ -36,14 +38,18 @@ export function fakeAnimeav1() {
       const slug = /^\/media\/([\w-]+)$/.exec(url.pathname)?.[1];
       if (url.pathname === "/") site.homeVisits++;
       if (slug) await site.heldAnime;
-      const isEpisodio = /^\/media\/[\w-]+\/[\d.]+$/.test(url.pathname);
+      const episodio = /^\/media\/[\w-]+\/([\d.]+)$/.exec(url.pathname)?.[1];
       const pages: Record<string, typeof noEsta> = {
         "/": site.home,
         "/horario": site.horario,
         "/catalogo": site.result,
       };
       const anime = slug && (site.otherAnimes[slug] ?? site.anime);
-      const page = anime || (isEpisodio ? site.episodio : (pages[url.pathname] ?? noEsta));
+      const page =
+        anime ||
+        (episodio
+          ? (site.otherEpisodios[episodio] ?? site.episodio)
+          : (pages[url.pathname] ?? noEsta));
       response.statusCode = page.status;
       response.end(page.html);
     }) satisfies RequestListener,
@@ -72,6 +78,24 @@ export const onePiece = (last: number) => ({
   status: 200,
   html: animePage(upTo(last), "anime-largo.html"),
 });
+
+const dayMs = 24 * 60 * 60_000;
+
+/**
+ * One Piece en emisión, con los Episodios del 1 a ese, y el horario que dice que el último salió hace esos
+ * días. Saca uno cada 7.
+ */
+export function enEmision(last: number, daysAgo: number) {
+  const createdAt = new Date(Date.now() - daysAgo * dayMs).toISOString();
+  const anime = animePage(upTo(last), "anime-en-emision.html")
+    .replace('title:"Hotaru no Yomeiri"', 'title:"One Piece"')
+    .replace('endDate:"2026-12-25"', "endDate:null");
+  const horario = fixture("horario.html").replace(
+    /(slug:"one-piece",.*?latestEpisode:\{id:\d+),number:\d+,createdAt:"[^"]+"/s,
+    `$1,number:${last},createdAt:"${createdAt}"`,
+  );
+  return { anime: { status: 200, html: anime }, horario: { status: 200, html: horario } };
+}
 
 /** Lo que responde de un Anime que no tiene. */
 export const noEsta = { status: 404, html: fixture("no-encontrada.html") };

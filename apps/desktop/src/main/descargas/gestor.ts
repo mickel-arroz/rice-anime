@@ -17,7 +17,7 @@ import type {
 } from "../../shared/descargas.ts";
 import { isSameEpisodio, keyOf } from "../../shared/descargas.ts";
 import type { Apartada, DescargaOutcome, Descargar, Intentar, Waiting } from "./descargar.ts";
-import type { EpisodioPorBajar } from "./intento.ts";
+import type { EpisodioPorBajar, FindFicha } from "./intento.ts";
 import { sleep } from "./sleep.ts";
 
 export interface Esperas {
@@ -42,6 +42,7 @@ export type NoticedCause = Exclude<WaitCause, { name: "no-internet" }>;
 
 interface GestorOptions {
   descargar: Descargar;
+  findFicha: FindFicha;
   esperas?: Esperas | undefined;
   onChange(): void;
   /** Cuánto lleva la que está bajando. */
@@ -57,6 +58,8 @@ interface GestorOptions {
    * termine alguna Descarga.
    */
   onWaiting(cause: NoticedCause): void;
+  /** Un Episodio quedó esperando al Usuario. También cada vez que se vuelve a probar y sigue igual. */
+  onApart(episodio: EpisodioApartado): void;
 }
 
 /** Una Descarga que ya empezó. Si se aparta, después sigue con lo que ya sabía. */
@@ -75,7 +78,7 @@ interface Current {
 
 /** La cola de Descargas de un Usuario: hace una a la vez, en orden, y dice cómo va. */
 export function createGestor(options: GestorOptions) {
-  const { descargar, onChange, onProgress, onFinished, onWaiting } = options;
+  const { descargar, findFicha, onChange, onProgress, onFinished, onWaiting, onApart } = options;
   const { retryMs, recheckMs } = options.esperas ?? usualEsperas;
   let queue: EpisodioPorBajar[] = [];
   let current: Current | null = null;
@@ -89,7 +92,10 @@ export function createGestor(options: GestorOptions) {
   /** Las de la cola que ya empezaron, por su Episodio. */
   const empezadas = new Map<string, Empezada>();
   /** Los de la cola que esperan al Usuario, y cómo dejar de esperarlo. */
-  const apartados = new Map<string, { cause: ApartadoCause; controller: AbortController }>();
+  const apartados = new Map<
+    string,
+    Pick<EpisodioApartado, "cause" | "enPrincipal"> & { controller: AbortController }
+  >();
   /** De qué causas ya se avisó. */
   const warned = new Set<WaitCause["name"]>();
 
@@ -117,7 +123,7 @@ export function createGestor(options: GestorOptions) {
    */
   async function tryAll(empezada: Empezada, signal: AbortSignal, report: ReportStage) {
     while (true) {
-      report({ name: "resolving", servidor: null });
+      report({ name: "resolving", probando: null });
       const { attempts } = empezada;
       const isLast = attempts > retryMs.length;
       const outcome = await empezada.intentar({
@@ -149,15 +155,17 @@ export function createGestor(options: GestorOptions) {
   }
 
   /** Deja a un Episodio esperando al Usuario. Cuando ya puede seguir, le llega otra vez su turno. */
-  function setApart(episodio: EpisodioRef, { cause, untilSolved }: Apartada) {
+  function setApart(episodio: EpisodioRef, { cause, enPrincipal, untilSolved }: Apartada) {
     const key = keyOf(episodio);
     const controller = new AbortController();
     const { signal } = controller;
-    apartados.set(key, { cause, controller });
+    apartados.set(key, { cause, enPrincipal, controller });
     untilSolved(signal).then(
       () => {
         if (signal.aborted) return;
         apartados.delete(key);
+        // Podía esperar además otra cosa.
+        controller.abort();
         onChange();
         // Lo mismo puede soltar a varios: se espera a que estén todos, para seguir por el primero.
         setImmediate(work);
@@ -171,7 +179,7 @@ export function createGestor(options: GestorOptions) {
   async function run({ isAgain, ...episodio }: EpisodioPorBajar) {
     const key = keyOf(episodio);
     const empezada = empezadas.get(key) ?? {
-      intentar: descargar({ ...episodio, isAgain }),
+      intentar: descargar({ ...episodio, isAgain }, findFicha),
       startedAt: new Date(),
       attempts: 1,
     };
@@ -179,7 +187,7 @@ export function createGestor(options: GestorOptions) {
     const controller = new AbortController();
     const { signal } = controller;
     const doing: Current = {
-      state: { ...episodio, stage: { name: "resolving", servidor: null } },
+      state: { ...episodio, stage: { name: "resolving", probando: null } },
       controller,
       isCancelled: false,
     };
@@ -192,7 +200,11 @@ export function createGestor(options: GestorOptions) {
     });
     const outcome = await tryAll(empezada, signal, reporter.report);
     reporter.stop();
-    if (outcome.status === "apart" && !signal.aborted) setApart(episodio, outcome);
+    if (outcome.status === "apart" && !signal.aborted) {
+      const { cause, enPrincipal } = outcome;
+      setApart(episodio, outcome);
+      onApart({ ...episodio, cause, enPrincipal });
+    }
     const final = finalOf(outcome, doing);
     if (final) {
       queue = queue.filter((one) => !isSameEpisodio(one, episodio));
@@ -256,11 +268,31 @@ export function createGestor(options: GestorOptions) {
     getApartados: (): EpisodioApartado[] =>
       queue.flatMap(({ isAgain: _, ...episodio }) => {
         const apartado = apartados.get(keyOf(episodio));
-        return apartado ? [{ ...episodio, cause: apartado.cause }] : [];
+        if (!apartado) return [];
+        const { cause, enPrincipal } = apartado;
+        return [{ ...episodio, cause, enPrincipal }];
       }),
 
     setQueue,
     resume,
+
+    /**
+     * Vuelve a probar los apartados que cumplen `isWanted`, aunque el Usuario no haya hecho nada: quizá ya no
+     * haga falta. No les gasta ningún intento.
+     */
+    retryApartados(
+      isWanted: (apartado: EpisodioDescarga & { cause: ApartadoCause }) => boolean = () => true,
+    ) {
+      for (const { isAgain: _, ...episodio } of queue) {
+        const key = keyOf(episodio);
+        const apartado = apartados.get(key);
+        if (!apartado || !isWanted({ ...episodio, cause: apartado.cause })) continue;
+        apartados.delete(key);
+        apartado.controller.abort();
+      }
+      onChange();
+      work();
+    },
 
     /** Detiene la que está en curso y no empieza más. Termina cuando ya soltó su archivo. */
     async stop() {

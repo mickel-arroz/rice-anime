@@ -23,11 +23,23 @@ export const isSameEpisodio = (a: EpisodioRef, b: EpisodioRef) => keyOf(a) === k
 
 export type FalloReason = Exclude<DescargaReason, "already-on-disk">;
 
+/** Lo que se encontró en un Sitio al buscar en él un Episodio. */
+export interface SitioMirado {
+  sitio: SitioId;
+  /**
+   * `servidores`: lo tiene. `missing`: no lo tiene, ni quizá el Anime. `verification`: sus reproductores la
+   * piden aunque ya se pasó. Lo demás es que no se pudo leer.
+   */
+  found: "servidores" | "missing" | "dubbed-only" | "unresponsive" | "changed" | "verification";
+  /** Cuántos Servidores de video tiene para él. */
+  servidores: number;
+}
+
 /** Por qué no se pudo bajar un Episodio, con lo que hace falta para explicarlo. */
 export interface Fallo {
   reason: FalloReason;
-  /** Cuántos Servidores de video tiene el Sitio para él, si se llegó a saber. */
-  servidores: number | null;
+  /** Los Sitios que se llegaron a mirar, en el orden en que se usan. */
+  sitios: SitioMirado[];
   /** La carpeta en la que no se pudo escribir, o el nombre del archivo que estorba. */
   path: string | null;
   saved: SavedVideo | null;
@@ -52,7 +64,9 @@ export type WaitCause =
  */
 export type ApartadoCause =
   /** Pasar la Verificación anti-bots de ese Sitio. Con una vez basta para todos los que la esperan. */
-  { name: "verification"; sitio: SitioId };
+  | { name: "verification"; sitio: SitioId }
+  /** Elegir cuál es la Ficha de su Anime en ese Sitio, donde hay varias parecidas. */
+  | { name: "choose"; sitio: SitioId };
 
 /** Las medidas de un video, en píxeles. */
 export interface Resolution {
@@ -60,15 +74,31 @@ export interface Resolution {
   height: number;
 }
 
+/** De dónde baja un video. */
+export interface Origen {
+  sitio: SitioId;
+  /** El nombre de su Servidor de video, si se sabe. */
+  videoServer: string | null;
+}
+
+/** Los Servidores de video que se prueban a la vez para sacar el Enlace directo. */
+export interface Probando {
+  sitio: SitioId;
+  servidores: string[];
+  /**
+   * Qué dio el Sitio principal, si ya se pasó al de respaldo: nada, o un video con menos calidad, con el que
+   * se compara. `null` si todavía se está con él, o si no tiene ese Anime.
+   */
+  principal: "nothing" | "lower" | null;
+}
+
 /** En qué va la Descarga en curso. */
 export type DescargaStage =
-  /**
-   * Busca el Enlace directo. `servidor` es el que prueba, desde el 1; `null` mientras lee la página del
-   * Episodio.
-   */
-  | { name: "resolving"; servidor: { position: number; total: number } | null }
+  /** Busca el Enlace directo. `probando` es `null` mientras lee la página del Episodio. */
+  | { name: "resolving"; probando: Probando | null }
   | {
       name: "downloading";
+      origen: Origen;
       receivedBytes: number;
       /** `null` si el Servidor de video no lo dice. */
       totalBytes: number | null;
@@ -96,6 +126,14 @@ export interface DescargaEnCurso extends EpisodioDescarga {
 /** Un Episodio de la cola que espera algo del Usuario, mientras los demás siguen. */
 export interface EpisodioApartado extends EpisodioDescarga {
   cause: ApartadoCause;
+  /** Por qué no bajó del Sitio principal: no tiene ese Anime, le falta el Episodio, o no se pudo. */
+  enPrincipal: "no-anime" | "no-episodio" | "failed";
+}
+
+/** Un Anime del que el Usuario tiene que decir cuál es su Ficha en un Sitio. */
+export interface FichaPorElegir extends FichaRef {
+  title: string;
+  en: SitioId;
 }
 
 /** Qué le pasó a un archivo después de bajar bien: ya no está, o no pesa lo mismo. */
@@ -108,6 +146,8 @@ export interface Exitosa {
   problem: ArchivoProblem | null;
   /** Ya estaba en el disco, así que no se bajó. */
   alreadyOnDisk: boolean;
+  /** De dónde bajó. */
+  origen: Origen;
   finishedAt: string;
   /**
    * La Ficha de la que salió, si el Usuario la quitó del Anime y todavía no ha dicho si vuelve a

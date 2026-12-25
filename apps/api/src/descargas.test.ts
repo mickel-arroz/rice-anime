@@ -573,7 +573,7 @@ test("el estado de un Anime es la última Descarga de cada Episodio en ese Dispo
   expect(await pc.estado("karin")).toEqual([
     {
       ...{ sitio: "jkanime", slug: "karin", number: 1, result: "completed", reason: null },
-      ...{ attempts: 1, sizeBytes: 1000, finishedAt },
+      ...{ videoServer: "Mp4upload", attempts: 1, sizeBytes: 1000, finishedAt },
     },
     expect.objectContaining({ number: 3, result: "cancelled", sizeBytes: null }),
   ]);

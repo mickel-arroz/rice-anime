@@ -8,6 +8,7 @@ import {
   faltanRequest,
   fichaKey,
   fichaRef,
+  isSameFicha,
   type SolicitudKind,
   solicitud,
   solicitudesPath,
@@ -15,9 +16,10 @@ import {
 import {
   type DescargaEnCurso,
   type DescargasState,
+  type EpisodioApartado,
   type EpisodioDescarga,
   type EpisodioRef,
-  type FalloReason,
+  type Fallo,
   noDescargas,
 } from "../../shared/descargas.ts";
 import { json, readJson } from "../api-client.ts";
@@ -27,7 +29,7 @@ import { createCola, withoutEpisodios } from "./cola.ts";
 import type { Comprobar } from "./comprobacion.ts";
 import type { Descargar } from "./descargar.ts";
 import { createGestor, type Esperas, type NoticedCause } from "./gestor.ts";
-import type { EpisodioPorBajar } from "./intento.ts";
+import type { EpisodioPorBajar, FindFicha } from "./intento.ts";
 import type { AnimeNames } from "./nombres.ts";
 import { createRegistro } from "./registro.ts";
 
@@ -35,6 +37,7 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   /** Espera a que lo leído de una Ficha esté en el Catálogo. Rechaza si no se pudo. */
   ensureSaved(ficha: FichaRef): Promise<void>;
   descargar: Descargar;
+  findFicha: FindFicha;
   /** Esas Fichas son del mismo Anime: usan la carpeta que ya tuviera cualquiera. */
   shareCarpeta(fichas: FichaRef[]): void;
   /** Esa Ficha ya no es del Anime de las demás: deja de usar su carpeta. */
@@ -48,13 +51,17 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   /** Un Episodio se bajó bien. */
   notifyDownloaded(episodio: EpisodioDescarga): void;
   /** Falló en todos sus intentos. */
-  notifyFailed(episodio: EpisodioDescarga, reason: FalloReason): void;
+  notifyFailed(episodio: EpisodioDescarga, fallo: Fallo): void;
+  /** Para seguir, el Usuario tiene que elegir la Ficha de su Anime. Se avisa una vez por Anime. */
+  notifyChoose(episodio: EpisodioApartado): void;
   /** La cola quedó parada. */
   notifyWaiting(cause: NoticedCause): void;
   onChange(state: DescargasState): void;
   /** Cuánto lleva la que está bajando. */
   onProgress(current: DescargaEnCurso): void;
 }
+
+export type Descargas = ReturnType<typeof createDescargas>;
 
 /** Las Descargas de un Usuario en esta PC: baja sola lo que le toca, y lo registra en la API. */
 export function createDescargas(options: DescargasOptions) {
@@ -78,27 +85,39 @@ export function createDescargas(options: DescargasOptions) {
   });
   const gestor = createGestor({
     descargar,
+    findFicha: options.findFicha,
     esperas,
     onChange: () => emit(),
+    onApart(episodio) {
+      const key = fichaKey(animes.fichasOf(episodio)[0] ?? episodio);
+      if (episodio.cause.name !== "choose" || askedToChoose.has(key)) return;
+      askedToChoose.add(key);
+      options.notifyChoose(episodio);
+    },
     onProgress: options.onProgress,
     onWaiting: options.notifyWaiting,
     onFinished: (episodio, final, { startedAt, attempts }) => {
-      registro.add({
-        ...episodio,
-        ...final,
-        attempts,
-        startedAt: startedAt.toISOString(),
+      const comun = {
+        ...{ ...episodio, attempts, startedAt: startedAt.toISOString() },
         finishedAt: new Date().toISOString(),
-      });
-      // Una carpeta que ya tenía cien Episodios no puede dar cien avisos.
-      if (final.status === "completed" && !final.alreadyOnDisk) options.notifyDownloaded(episodio);
+      };
+      if (final.status === "completed") {
+        const { desde, ...saved } = final;
+        // Queda a nombre de la Ficha de la que salió, que puede ser otra de su Anime.
+        const from = desde ?? { videoServer: null };
+        registro.add({ ...comun, ...saved, ...from, alreadyOnDisk: desde === null });
+        // Una carpeta que ya tenía cien Episodios no puede dar cien avisos.
+        if (desde) options.notifyDownloaded(episodio);
+      } else registro.add({ ...comun, ...final });
       if (final.status === "failed") {
-        options.notifyFailed(episodio, final.fallo.reason);
+        options.notifyFailed(episodio, final.fallo);
         // Pudo fallar por lo que hay ahora en la carpeta: el archivo de una anterior quizá ya no está.
         check(episodio);
       }
     },
   });
+  /** Los Animes de los que ya se avisó que hay que elegir su Ficha. */
+  const askedToChoose = new Set<string>();
   /** Las del último aviso. */
   let emitted = registro.getTerminadas();
   /** Las Fichas de las que ya se vio lo que registró la API. */
@@ -216,6 +235,20 @@ export function createDescargas(options: DescargasOptions) {
       if (!learn(conocidos)) return;
       updateQueue();
       emit();
+    },
+
+    /** Todas las Fichas de su Anime, según lo último que se supo. */
+    fichasOf: animes.fichasOf,
+
+    /** Se completó una Revisión: lo que espera al Usuario puede haber salido ya en el Sitio principal. */
+    retryApartados: () => gestor.retryApartados(),
+
+    /** El Usuario dijo cuál es la Ficha de ese Anime: sigue lo que esperaba por eso. */
+    fichaChosen(ficha: FichaRef) {
+      const fichas = animes.fichasOf(ficha);
+      const isOfAnime = (one: FichaRef) => fichas.some((other) => isSameFicha(one, other));
+      for (const one of fichas) askedToChoose.delete(fichaKey(one));
+      gestor.retryApartados((one) => one.cause.name === "choose" && isOfAnime(one));
     },
 
     reload: cola.reload,

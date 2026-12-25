@@ -35,9 +35,14 @@ describe("una Descarga", () => {
     expect(await files("ReZero")).toEqual(["07.mp4"]);
     const stages = states.flatMap(({ current }) => current?.stage ?? []);
     const seen = stages.map((stage) =>
-      stage.name === "resolving" ? `resolving ${stage.servidor?.position ?? "-"}` : stage.name,
+      stage.name === "resolving" ? `resolving ${stage.probando?.servidores ?? "-"}` : stage.name,
     );
-    expect([...new Set(seen)]).toEqual(["resolving -", "resolving 1", "downloading", "verifying"]);
+    expect([...new Set(seen)]).toEqual([
+      "resolving -",
+      "resolving Mp4upload",
+      "downloading",
+      "verifying",
+    ]);
     expect(stages.find(({ name }) => name === "downloading")).toMatchObject({ totalBytes: 5000 });
     await vi.waitFor(() => expect(api.reports).toHaveLength(1));
     expect(api.reports[0]).toEqual({
@@ -134,10 +139,12 @@ describe("una Descarga", () => {
 
     expect(tried.at(-1)).toBe("Bueno");
     expect(tried).toHaveLength(6);
-    const servidores = states.flatMap(({ current }) =>
-      current?.stage.name === "resolving" ? (current.stage.servidor ?? []) : [],
+    const probando = states.flatMap(({ current }) =>
+      current?.stage.name === "resolving" ? (current.stage.probando ?? []) : [],
     );
-    expect(servidores).toContainEqual({ position: 3, total: 7 });
+    expect(probando).toContainEqual({
+      ...{ sitio: "jkanime", servidores: ["Página"], principal: null },
+    });
     expect(await files("Karin")).toEqual(["01.mp4"]);
     await vi.waitFor(() => expect(api.reports).toMatchObject([{ videoServer: "Bueno" }]));
   });
@@ -164,7 +171,10 @@ describe("una Descarga", () => {
       {
         number: 1,
         exitosa: null,
-        last: { attempts: 4, fallo: { reason: "no-link", servidores: 1 } },
+        last: {
+          attempts: 4,
+          fallo: { reason: "no-link", sitios: [{ servidores: 0 }, { servidores: 1 }] },
+        },
       },
     ]);
   });
@@ -477,7 +487,7 @@ describe("la cola", () => {
     descargas.sessionChecked(downloading);
 
     await vi.waitFor(() =>
-      expect(descargas.getState().current?.stage).toEqual({ name: "resolving", servidor: null }),
+      expect(descargas.getState().current?.stage).toEqual({ name: "resolving", probando: null }),
     );
     descargas.stop();
   });

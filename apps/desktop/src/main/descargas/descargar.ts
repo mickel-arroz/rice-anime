@@ -1,8 +1,9 @@
 import { basename } from "node:path";
-import { minFreeBytes, sitioReasons } from "@rice-anime/shared";
+import { minFreeBytes, sitioPrincipal, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
 import {
   type ApartadoCause,
+  type EpisodioApartado,
   type Fallo,
   type FalloReason,
   keyOf,
@@ -10,16 +11,18 @@ import {
   type WaitCause,
 } from "../../shared/descargas.ts";
 import { DiskError, type Root } from "../file-guard.ts";
-import { VerificationNeededError } from "./enlaces.ts";
+import { ApartadoError, type Espera } from "./enlaces.ts";
 import {
   createIntento,
   DescargaError,
   type EpisodioPorBajar,
+  type FindFicha,
   type Intento,
   type IntentoDependencies,
   type IntentoOptions,
   type Memoria,
   newMemoria,
+  SitioUnresponsiveError,
   type VideoGuardado,
 } from "./intento.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
@@ -44,11 +47,12 @@ export interface Waiting {
 export interface Apartada {
   status: "apart";
   cause: ApartadoCause;
+  enPrincipal: EpisodioApartado["enPrincipal"];
   /** Termina cuando ya se puede volver a intentar. Solo falla si se detiene `signal`. */
   untilSolved(signal: AbortSignal): Promise<void>;
 }
 
-interface IntentarOptions extends Omit<IntentoOptions, "waitForInternet"> {
+interface IntentarOptions extends Omit<IntentoOptions, "waitForInternet" | "findFicha"> {
   /** Dice lo que la tiene parada, y espera a que se arregle o a que se detenga `signal`. */
   untilFixed(waiting: Waiting, signal: AbortSignal): Promise<void>;
 }
@@ -57,7 +61,7 @@ interface IntentarOptions extends Omit<IntentoOptions, "waitForInternet"> {
 export type Intentar = (options: IntentarOptions) => Promise<DescargaOutcome>;
 
 /** Empieza la Descarga de un Episodio. Sus intentos comparten lo que se aprendió en los anteriores. */
-export type Descargar = (episodio: EpisodioPorBajar) => Intentar;
+export type Descargar = (episodio: EpisodioPorBajar, findFicha: FindFicha) => Intentar;
 
 /** La Carpeta raíz, recién comprobada, o por qué no se puede usar. */
 export type OpenedRoot =
@@ -109,18 +113,34 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     recheck: checkFolder,
   });
 
-  const waitForVerification = (
-    { url }: VerificationNeededError,
-    { sitio }: EpisodioPorBajar,
+  /** Termina cuando el Usuario ya hizo lo que hacía falta. */
+  async function untilDone({ cause, url }: Espera, memoria: Memoria, signal: AbortSignal) {
+    // Elegir la Ficha no se nota aquí: quien la guarda suelta a los que la esperan.
+    if (cause.name === "choose") return new Promise<void>(() => {});
+    await dependencies.sitios[cause.sitio].passVerification(url, signal);
+    if (url !== null) memoria.hasVerified = true;
+  }
+
+  function setApart(
+    { esperas }: ApartadoError,
     memoria: Memoria,
-  ): Apartada => ({
-    status: "apart",
-    cause: { name: "verification", sitio },
-    async untilSolved(signal) {
-      await dependencies.sitios[sitio].passVerification(url, signal);
-      if (url !== null) memoria.hasVerified = true;
-    },
-  });
+    intento: Intento,
+  ): Apartada | null {
+    const [first] = esperas;
+    if (!first) return null;
+    const { id } = sitioPrincipal;
+    const isMissing = intento
+      .getMirados()
+      .some(({ sitio, found }) => sitio === id && found === "missing");
+    return {
+      status: "apart",
+      cause: first.cause,
+      enPrincipal: !isMissing ? "failed" : intento.hasFichaIn(id) ? "no-episodio" : "no-anime",
+      // Con cualquiera ya se puede seguir.
+      untilSolved: (signal) =>
+        Promise.race(esperas.map((espera) => untilDone(espera, memoria, signal))),
+    };
+  }
 
   /** Qué significa un fallo para la cola. */
   async function explain(
@@ -128,7 +148,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     intento: Intento,
     seen: SavedVideo | null,
   ): Promise<DescargaOutcome> {
-    const { servidores, videoServer, neededBytes, folder } = intento.progreso;
+    const { videoServer, neededBytes, folder } = intento.progreso;
     // Al desconectar un disco, el sistema puede dar cualquier error.
     const opened = await openRoot();
     if (!opened.ok) return waitForFolder(opened, seen);
@@ -150,16 +170,18 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
         : reason === "not-writable"
           ? (folder ?? root.path)
           : null;
-    return { status: "failed", fallo: { reason, servidores, path, saved }, videoServer };
+    const sitios = intento.getMirados();
+    return { status: "failed", fallo: { reason, sitios, path, saved }, videoServer };
   }
 
-  return (episodio) => {
+  return (episodio, findFicha) => {
     const memoria = newMemoria();
     /** Cuánto llevaba la última vez que se supo. */
     let seen: SavedVideo | null = null;
     const intentar: Intentar = async ({ onStage, untilFixed, ...more }) => {
       const options: IntentoOptions = {
         ...more,
+        findFicha,
         waitForInternet: async (signal) => {
           const cause = await checkInternet();
           signal.throwIfAborted();
@@ -193,8 +215,8 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
         return { status: "completed", ...(await intento.run(root)) };
       } catch (error) {
         if (options.signal.aborted) return { status: "cancelled" };
-        if (error instanceof VerificationNeededError)
-          return waitForVerification(error, episodio, memoria);
+        const apartada = error instanceof ApartadoError ? setApart(error, memoria, intento) : null;
+        if (apartada) return apartada;
         console.error(`No se descargó ${keyOf(episodio)}:`, error);
         const outcome = await explain(error, intento, seen);
         if (outcome.status === "failed" && options.isLast) dependencies.parciales.exhaust(episodio);
@@ -228,6 +250,7 @@ function findNoSpace(
 
 function reasonOf(error: unknown): FalloReason {
   if (error instanceof DescargaError) return error.reason;
+  if (error instanceof SitioUnresponsiveError) return sitioReasons.unresponsive;
   if (error instanceof TransientEnlaceError) return "network";
   if (!(error instanceof DiskError)) return "unknown";
   const { problem } = error;

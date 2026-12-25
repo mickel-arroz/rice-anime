@@ -1,4 +1,4 @@
-import { hourMs, minuteMs, secondMs } from "./unidades.ts";
+import { dayMs, hourMs, minuteMs, secondMs } from "./unidades.ts";
 
 /** Lo que tiene que pasar desde la última Revisión completada. */
 export const revisionIntervalMs = 4 * hourMs;
@@ -23,3 +23,6 @@ export const revisionPauseMs = 4 * secondMs;
 export const revisionDoneMs = minuteMs;
 /** Lo que puede retrasar cerrar la sesión o la app para soltar el candado. */
 export const revisionStopMs = 2 * secondMs;
+
+/** Lo que se espera a que el Sitio principal publique un Episodio que ya toca, antes de buscarlo en el otro. */
+export const atrasoMs = 2 * dayMs;

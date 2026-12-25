@@ -1,6 +1,13 @@
-import { mib, minFreeBytes, type SitioId, sitioReasons } from "@rice-anime/shared";
+import {
+  type FichaRef,
+  mib,
+  minFreeBytes,
+  type SitioId,
+  sitioOf,
+  sitioReasons,
+} from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
-import type { DescargasState, EpisodioDescarga, FalloReason, WaitCause } from "./descargas.ts";
+import type { DescargasState, EpisodioDescarga, Fallo, WaitCause } from "./descargas.ts";
 import { sizeText } from "./sizes.ts";
 
 /** Lo que se dice igual en la ventana y en las notificaciones del sistema. */
@@ -12,16 +19,33 @@ export const systemName = (os: string) => os.split(" ")[0] ?? os;
 export const episodioName = ({ title, number }: Pick<EpisodioDescarga, "title" | "number">) =>
   `${title}, Episodio ${number}`;
 
-/** Los nombres que salen en los avisos. */
-export interface AvisoNames {
-  /** El del sistema: "Windows". */
+/** De qué se habla en los avisos. */
+export interface AvisoContext {
+  /** El nombre del sistema: "Windows". */
   system: string;
-  /** El del Sitio del que se baja. */
-  sitio: string;
+  /** La Ficha del Episodio. */
+  ficha: FichaRef;
+}
+
+/** Con qué se encontró la Descarga en el Sitio que tiene la culpa. */
+const foundBy = {
+  [sitioReasons.unresponsive]: "unresponsive",
+  [sitioReasons.changed]: "changed",
+  [sitioReasons.verification]: "verification",
+} as const;
+
+/** El Sitio por el que falló. `null` si no es culpa de ninguno en concreto. */
+export function sitioDelFallo({ reason, sitios }: Fallo, ficha: FichaRef): SitioId | null {
+  if (!(reason in foundBy)) return null;
+  const found = foundBy[reason as keyof typeof foundBy];
+  // Sin saber qué dio cada uno, solo se miraba el de su Ficha.
+  return sitios.findLast((one) => one.found === found)?.sitio ?? ficha.sitio;
 }
 
 /** Por qué falló una Descarga, en una frase y sin el punto. */
-export function falloTitle(reason: FalloReason, { system, sitio }: AvisoNames) {
+export function falloTitle(fallo: Fallo, { system, ficha }: AvisoContext) {
+  const { reason } = fallo;
+  const sitio = sitioOf(sitioDelFallo(fallo, ficha) ?? ficha.sitio).name;
   switch (reason) {
     case "no-link":
       return "Ningún Servidor de video dio un enlace";
@@ -56,7 +80,9 @@ export function esperanVerificacionText(
   { current, cola, apartados }: Pick<DescargasState, "current" | "cola" | "apartados">,
   sitio: SitioId,
 ) {
-  const count = apartados.filter(({ cause }) => cause.sitio === sitio).length;
+  const count = apartados.filter(
+    ({ cause }) => cause.name === "verification" && cause.sitio === sitio,
+  ).length;
   if (count === 0) return null;
   const waiting = count === 1 ? "1 Episodio la espera." : `${count} Episodios la esperan.`;
   const isGoing = current ? current.stage.name !== "waiting" : (cola?.length ?? 0) > 0;

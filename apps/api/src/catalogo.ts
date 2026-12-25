@@ -132,7 +132,7 @@ export const expectedFrom = (
  * dato: SQLite limita los parámetros, y el plan gratuito de Workers da 10 ms de CPU por petición.
  * El Episodio que ya estaba no se toca: conserva su primera detección.
  */
-const insertEpisodios = (db: Db, ref: FichaRef, episodios: EpisodioUpload[], now: Date) => {
+export const insertEpisodios = (db: Db, ref: FichaRef, episodios: EpisodioUpload[], now: Date) => {
   const rows = episodios.map(({ number }) => ({ number, url: episodioUrl(ref, number) }));
   return db
     .insert(episodio)

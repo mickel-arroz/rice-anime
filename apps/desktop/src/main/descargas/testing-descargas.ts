@@ -24,7 +24,7 @@ import { createComprobar } from "./comprobacion.ts";
 import { createDescargar, type OpenedRoot } from "./descargar.ts";
 import { createDescargas } from "./descargas.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
-import type { SitioDeDescargas } from "./intento.ts";
+import type { FichaEnSitio, FindFicha, SitioDeDescargas } from "./intento.ts";
 import { createParciales } from "./parciales.ts";
 import { createFileTransport, type Transport } from "./transporte.ts";
 
@@ -178,13 +178,19 @@ export function openDisk() {
   };
 }
 
+/** Cada Anime solo tiene la Ficha de la que se pide el Episodio. */
+export const findOwnFicha: FindFicha = async ({ sitio, slug }, wanted) =>
+  sitio === wanted ? { status: "found", ficha: { sitio, slug } } : { status: "missing" };
+
 export interface SetUp {
   api: ReturnType<typeof fakeApi>;
-  /** El enlace que da cada Servidor de video, por su nombre. */
+  /** El enlace que da cada Servidor de video, por su nombre o, si solo es de un Sitio, `<Sitio>/<nombre>`. */
   enlaces?: Record<string, EnlaceDirecto | null>;
   servidores?: Partial<Servidor>[];
+  /** Los que tiene cada Sitio, por su nombre. El que no está aquí no tiene el Episodio. */
+  porSitio?: Partial<Record<SitioId, string[]>>;
   usuario?: string;
-  /** Las alturas de los videos, por su Servidor. Los demás no se pueden medir. */
+  /** Las alturas de los videos, por su Servidor, como los enlaces. Los demás no se pueden medir. */
   heights?: Record<string, number>;
   /** Por defecto, de sobra: solo lo bajan los tests en los que deja de llegar. */
   stallMs?: number;
@@ -210,21 +216,45 @@ export function setUp({
 }: SetUp) {
   const names: Partial<Servidor>[] =
     more.servidores ?? Object.keys(enlaces).map((name) => ({ name }));
-  const servidores = names.map(({ name = "Uno", sizeBytes = null, playerUrl, tab = null }) => ({
-    name,
+  const toServidor = ({
+    name = "Uno",
+    sizeBytes = null,
+    playerUrl,
+    tab = null,
+  }: Partial<Servidor>): Servidor => ({
+    ...{ name, sizeBytes, tab },
     playerUrl: playerUrl ?? `https://${name}.example/`,
-    sizeBytes,
-    tab,
-  }));
+  });
+  const servidoresOf = (sitio: SitioId) =>
+    more.porSitio
+      ? (more.porSitio[sitio] ?? []).map((name) =>
+          toServidor({ name, playerUrl: `https://${name}.example/${sitio}` }),
+        )
+      : names.map(toServidor);
+  const keyIn = (sitio: SitioId, name: string) =>
+    `${sitio}/${name}` in enlaces ? `${sitio}/${name}` : name;
   const tested = {
     /** Páginas de Episodio que se leyeron. */
     pages: [] as string[],
-    page: async (_episodio: EpisodioRef): Promise<SitioReading<ServidoresLeidos>> => ({
+    /** De qué Sitio era cada una. */
+    visited: [] as SitioId[],
+    page: async ({ sitio }: EpisodioRef): Promise<SitioReading<ServidoresLeidos>> => ({
       status: "read",
-      value: servidores,
+      value: servidoresOf(sitio),
     }),
-    resolve: async ({ name }: Servidor): Promise<EnlaceDirecto | null> => enlaces[name] ?? null,
+    /** Los Sitios que fallan enteros. */
+    down: new Set<SitioId>(),
+    /** Qué Ficha tiene en ese Sitio un Anime del que no se conoce ninguna. */
+    findFicha: async (_episodio: EpisodioRef, _sitio: SitioId): Promise<FichaEnSitio> => ({
+      status: "missing",
+    }),
+    resolve: async (
+      { name }: Servidor,
+      sitio: SitioId = "jkanime",
+    ): Promise<EnlaceDirecto | null> => enlaces[keyIn(sitio, name)] ?? null,
     tried: [] as string[],
+    /** Lo mismo, con su Sitio: `<Sitio>/<nombre>`. */
+    triedIn: [] as string[],
     /** Las notificaciones del sistema. */
     notified: [] as string[],
     /** El espacio libre, o `null` si el sistema no lo dice. */
@@ -259,6 +289,7 @@ export function setUp({
   const sitio = (id: SitioId): SitioDeDescargas => ({
     readServidores: async (episodio) => {
       expect(episodio.sitio).toBe(id);
+      tested.visited.push(id);
       tested.pages.push(`${episodio.slug}/${episodio.number}`);
       return tested.page(episodio);
     },
@@ -267,10 +298,12 @@ export function setUp({
       tested.verifiedIn.push(id);
       return tested.passVerification(url, signal);
     },
+    isDown: () => tested.down.has(id),
     resolve: (_episodio, servidores) =>
       servidores.map((servidor) => {
         tested.tried.push(servidor.name);
-        return tested.resolve(servidor);
+        tested.triedIn.push(`${id}/${servidor.name}`);
+        return tested.resolve(servidor, id);
       }),
   });
   const descargar = createDescargar({
@@ -305,12 +338,18 @@ export function setUp({
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),
     esperas: { retryMs, recheckMs: 20 },
-    descargar: (episodio) => {
-      const intentar = descargar(episodio);
+    findFicha: async (episodio, sitio) => {
+      const ficha = descargas.fichasOf(episodio).find((one) => one.sitio === sitio);
+      return ficha ? { status: "found", ficha } : tested.findFicha(episodio, sitio);
+    },
+    descargar: (episodio, findFicha) => {
+      const intentar = descargar(episodio, findFicha);
       return (options) => intentar(options).finally(() => tested.endedAttempts++);
     },
     notifyDownloaded: ({ title, number }) => tested.notified.push(`${title}, Episodio ${number}`),
-    notifyFailed: ({ title, number }, reason) =>
+    notifyChoose: ({ title, number, cause }) =>
+      tested.notified.push(`Elige ${title} en ${cause.sitio}, Episodio ${number}`),
+    notifyFailed: ({ title, number }, { reason }) =>
       tested.notified.push(`Falló ${title}, Episodio ${number}: ${reason}`),
     notifyWaiting: ({ name }) => tested.notified.push(`Espera: ${name}`),
     onChange: (state) => tested.states.push(state),

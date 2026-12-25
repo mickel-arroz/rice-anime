@@ -1,8 +1,9 @@
-import { fichaKey, type SitioId, sitioOf } from "@rice-anime/shared";
-import type { ApartadoCause, EpisodioApartado, EpisodioDescarga } from "../../shared/descargas.ts";
+import { fichaKey, type SitioId, sitioOf, sitioPrincipal } from "@rice-anime/shared";
+import type { EpisodioApartado, EpisodioDescarga, FichaPorElegir } from "../../shared/descargas.ts";
 
 /** Lo que el Usuario tiene que hacer para que siga un Episodio que lo espera. */
-export type ApartadoAction = { name: "verify"; sitio: SitioId };
+export type ApartadoAction =
+  { name: "verify"; sitio: SitioId } | { name: "choose"; anime: FichaPorElegir };
 
 interface ApartadoInfo {
   title: string;
@@ -10,16 +11,33 @@ interface ApartadoInfo {
   action: ApartadoAction;
 }
 
+const actionFor = ({ cause, sitio, slug, title }: EpisodioApartado): ApartadoAction =>
+  cause.name === "choose"
+    ? { name: "choose", anime: { sitio, slug, title, en: cause.sitio } }
+    : { name: "verify", sitio: cause.sitio };
+
+/** Mientras espera a otro Sitio, puede que lo dé el principal. */
+const canComeOut = ({ cause, enPrincipal }: EpisodioApartado) =>
+  cause.sitio !== sitioPrincipal.id && enPrincipal !== "no-anime";
+
 /** Qué espera un solo Episodio. */
-export function apartadoInfo(cause: ApartadoCause): ApartadoInfo {
-  switch (cause.name) {
-    case "verification":
-      return {
-        title: `Espera la verificación de ${sitioOf(cause.sitio).name}`,
-        text: "Al pasarla baja solo.",
-        action: { name: "verify", sitio: cause.sitio },
-      };
+export function apartadoInfo(apartado: EpisodioApartado): ApartadoInfo {
+  const { cause, enPrincipal } = apartado;
+  const { name } = sitioOf(cause.sitio);
+  const action = actionFor(apartado);
+  const principal = sitioPrincipal.name;
+  if (cause.name === "choose") {
+    const why = `${principal} no lo ${enPrincipal === "failed" ? "dio" : "tiene"}`;
+    const text = `${why}, y en ${name} hay varios Animes parecidos.`;
+    return { title: "Espera que elijas la Ficha", text, action };
   }
+  const title = `Espera la verificación de ${name}`;
+  if (!canComeOut(apartado)) return { title, text: "Al pasarla baja solo.", action };
+  const text =
+    enPrincipal === "no-episodio"
+      ? `${principal} no lo tiene todavía. Al pasarla baja solo, y en cada Revisión miramos si ya salió ahí.`
+      : `${principal} no lo dio. Al pasarla baja solo, y en cada Revisión volvemos a probar ahí.`;
+  return { title, text, action };
 }
 
 /** Los Episodios que siguen con lo mismo. */
@@ -29,15 +47,41 @@ export interface ApartadoGroup extends ApartadoInfo {
   animes: (Omit<EpisodioDescarga, "number"> & { numbers: number[] })[];
 }
 
-/** Los que esperan al Usuario, juntos por lo que tiene que hacer: una verificación por cada Sitio que la pide. */
+/**
+ * Los que esperan al Usuario, juntos por lo que tiene que hacer: una verificación por cada Sitio que la
+ * pide, y elegir la Ficha de cada Anime.
+ */
 export const apartadoGroups = (apartados: EpisodioApartado[]): ApartadoGroup[] =>
-  [...Map.groupBy(apartados, ({ cause }) => cause.sitio)].map(([sitio, all]) => ({
-    id: `verification/${sitio}`,
-    title: `${sitioOf(sitio).name} pide una verificación`,
-    text: `Pásala una vez y ${all.length === 1 ? "sigue solo" : `siguen solos los ${all.length}`}.`,
-    action: { name: "verify", sitio },
-    animes: byAnime(all),
-  }));
+  [...Map.groupBy(apartados, groupId)].flatMap(([id, all]) => {
+    const [first] = all;
+    return first
+      ? [{ id, ...groupInfo(first, all), action: actionFor(first), animes: byAnime(all) }]
+      : [];
+  });
+
+const groupId = ({ cause, sitio, slug }: EpisodioApartado) =>
+  cause.name === "choose"
+    ? `choose/${cause.sitio}/${fichaKey({ sitio, slug })}`
+    : `verification/${cause.sitio}`;
+
+function groupInfo({ cause, title, number }: EpisodioApartado, all: EpisodioApartado[]) {
+  const { name } = sitioOf(cause.sitio);
+  const isOne = all.length === 1;
+  if (cause.name === "choose") {
+    const which = isOne
+      ? `sigue solo su Episodio ${number}`
+      : `siguen solos sus ${all.length} Episodios`;
+    return {
+      title: `¿Cuál es ${title} en ${name}?`,
+      text: `Hay varios parecidos y no queremos bajar otro Anime. Al elegirlo ${which}.`,
+    };
+  }
+  const pass = `Pásala una vez y ${isOne ? "sigue solo" : `siguen solos los ${all.length}`}.`;
+  const again = all.some(canComeOut)
+    ? ` En cada Revisión miramos también si ya ${isOne ? "salió" : "salieron"} en ${sitioPrincipal.name}.`
+    : "";
+  return { title: `${name} pide una verificación`, text: pass + again };
+}
 
 const byAnime = (apartados: EpisodioApartado[]) =>
   [...Map.groupBy(apartados, fichaKey).values()].flatMap((all) => {

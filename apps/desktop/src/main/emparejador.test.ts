@@ -127,7 +127,7 @@ function createWorld(...titles: string[]) {
       request,
       reader: {
         readAnime: ({ slug }) => visit(slug, world.fichas[slug] ?? null),
-        readBusqueda: (text) => visit(`¿${text}?`, world.results[text] ?? []),
+        readBusqueda: (_sitio, text) => visit(`¿${text}?`, world.results[text] ?? []),
       },
       isBusy: () => world.isBusy,
       isAvailable: () => !world.isDown,

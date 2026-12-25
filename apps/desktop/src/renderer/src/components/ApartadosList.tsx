@@ -1,6 +1,6 @@
 import { type FichaRef, fichaKey } from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
-import type { EpisodioApartado } from "../../../shared/descargas.ts";
+import type { EpisodioApartado, FichaPorElegir } from "../../../shared/descargas.ts";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
 import { type ApartadoGroup, apartadoGroups } from "../apartados.ts";
 import { useFocusOnRemoval } from "../focus.ts";
@@ -19,11 +19,12 @@ interface ApartadosListProps {
   /** El título de la vista, que recibe el foco cuando ya no queda ninguno. */
   viewTitle: TitleRef;
   onOpenAnime: OnOpenAnime;
+  onChoose: (anime: FichaPorElegir) => void;
 }
 
 /** "Te esperan": los Episodios que necesitan algo del Usuario, juntos por lo que hay que hacer. */
 export function ApartadosList(props: ApartadosListProps) {
-  const { apartados, hasMore, viewTitle, onOpenAnime } = props;
+  const { apartados, hasMore, viewTitle, onOpenAnime, onChoose } = props;
   const section = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useFocusOnRemoval(section, viewTitle);
@@ -40,7 +41,7 @@ export function ApartadosList(props: ApartadosListProps) {
       </p>
       <ul className={styles.groups}>
         {apartadoGroups(apartados).map((group) => (
-          <Group key={group.id} group={group} listTitle={title} onOpenAnime={onOpenAnime} />
+          <Group key={group.id} group={group} listTitle={title} {...{ onOpenAnime, onChoose }} />
         ))}
       </ul>
     </section>
@@ -52,9 +53,10 @@ interface GroupProps {
   /** Recibe el foco si este grupo desaparece y quedan otros. */
   listTitle: TitleRef;
   onOpenAnime: OnOpenAnime;
+  onChoose: (anime: FichaPorElegir) => void;
 }
 
-function Group({ group, listTitle, onOpenAnime }: GroupProps) {
+function Group({ group, listTitle, onOpenAnime, onChoose }: GroupProps) {
   const item = useRef<HTMLLIElement>(null);
   useFocusOnRemoval(item, listTitle);
   return (
@@ -83,7 +85,7 @@ function Group({ group, listTitle, onOpenAnime }: GroupProps) {
           ))}
         </ul>
       </div>
-      <ApartadoButton action={group.action} />
+      <ApartadoButton action={group.action} onChoose={onChoose} />
     </li>
   );
 }

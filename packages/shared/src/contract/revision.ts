@@ -24,6 +24,11 @@ export const revisionManualLockPath = `${revisionLockPath}/manual`;
  */
 export const revisionFichaPath = (ficha: FichaParams) =>
   `${revisionPath}/fichas/${fichaParamsPath(ficha)}`;
+/**
+ * `GET`: los Animes con algún Episodio que el Sitio principal ya debería tener, y no tiene. Se pide después
+ * de leer sus Fichas.
+ */
+export const revisionAtrasadosPath = `${revisionPath}/atrasados`;
 /** `POST`: termina la Revisión y suelta el candado. Un 409 es que ya no lo tiene. */
 export const revisionEndPath = `${revisionPath}/end`;
 
@@ -64,6 +69,17 @@ export const revisionFicha = fichaPorRevisar.extend({
   respaldos: z.array(fichaPorRevisar),
 });
 export type RevisionFicha = z.infer<typeof revisionFicha>;
+
+/** Un Anime que va atrasado en el Sitio principal, por su Ficha de ahí. */
+export const animeAtrasado = fichaRef.extend({
+  title: z.string(),
+  /** Las que tiene en el Sitio de respaldo, donde puede que ya esté. */
+  respaldos: z.array(fichaPorRevisar),
+  /** Le falta la Ficha de respaldo a algún Usuario, y toca buscarla. */
+  needsSearch: z.boolean(),
+});
+export type AnimeAtrasado = z.infer<typeof animeAtrasado>;
+export const animesAtrasados = z.array(animeAtrasado);
 
 export const revisionLock = z.object({
   status: revisionStatus,

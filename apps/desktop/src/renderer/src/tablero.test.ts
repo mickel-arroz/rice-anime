@@ -17,13 +17,14 @@ const exitosa = (
     path: `D:\\Anime\\${slug}\\${number}.mp4`,
     problem,
     alreadyOnDisk: false,
+    origen: { sitio: "jkanime", videoServer: null },
     finishedAt,
     quitada: null,
   },
 });
 const failed: Fallida = {
   ...{ status: "failed", attempts: 4, finishedAt },
-  fallo: { reason: "network", servidores: 5, path: null, saved: null },
+  fallo: { reason: "network", sitios: [], path: null, saved: null },
 };
 const sinExito = (slug: string, number: number, last: Terminada["last"]): Terminada => ({
   ...{ ...anime(slug), number, exitosa: null, last },
@@ -37,6 +38,7 @@ const nothing = { ...noDescargas, cola: [] };
 const apartado = (slug: string, number: number) => ({
   ...{ ...anime(slug), number },
   cause: { name: "verification", sitio: "jkanime" } as const,
+  enPrincipal: "no-episodio" as const,
 });
 
 test("primero el Anime que baja, después la cola, los que te esperan y lo más reciente", () => {

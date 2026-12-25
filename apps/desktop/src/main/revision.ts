@@ -1,4 +1,6 @@
 import {
+  type EmparejamientoResult,
+  type FichaPorEmparejar,
   type FichaPorRevisar,
   type FichaRef,
   type FichaUpload,
@@ -17,6 +19,7 @@ import {
 } from "@rice-anime/shared";
 import type { RevisionRunning, RevisionState } from "../shared/revision.ts";
 import { type NoDisponible, noDisponible, type SitioReading } from "../shared/sitios.ts";
+import { emparejar, type Visitar } from "./emparejar.ts";
 import { createRevisionApi, isLockLost } from "./revision-api.ts";
 import type { Session, SignedInSession } from "./session.ts";
 import type { Horario } from "./sitios/adapter.ts";
@@ -25,11 +28,16 @@ import type { Sitios } from "./sitios/sitios.ts";
 
 export interface RevisionOptions extends Pick<Session, "request"> {
   /** Los cambios de su estado van a `sitiosChanged`. */
-  sitios: Pick<Sitios, "getState" | "readUltimosAgregados" | "readHorario" | "readAnime">;
+  sitios: Pick<
+    Sitios,
+    "getState" | "readUltimosAgregados" | "readHorario" | "readAnime" | "readBusqueda"
+  >;
   /** El Catálogo ya tiene Episodios de esa Ficha que antes no tenía. */
   onEpisodiosSaved(ficha: FichaRef): void;
   /** Hay una lista nueva de Últimos agregados, y sus Episodios están en el Catálogo. */
   onUltimosSaved(): void;
+  /** Se buscó en el Sitio de respaldo un Anime que va atrasado, y la API ya sabe cómo quedó. */
+  onSearched(result: EmparejamientoResult): void;
   /** Este Dispositivo completó una Revisión. */
   onCompleted(): void;
   /** Otro Dispositivo completó una Revisión, o subió los Últimos agregados de una. */
@@ -78,6 +86,9 @@ const withOptions =
 /** Hay otra cosa que hacer mientras: si el Sitio pide la verificación, no la espera. */
 const askOnly: Partial<ReadOptions> = { askOnly: true, notifyAgain: false };
 
+/** Nadie la necesita ya: si el Sitio pide la verificación, solo se anota. */
+const silent: Partial<ReadOptions> = { ...askOnly, verificationMs: 0 };
+
 /** Cómo se leen unas Fichas. */
 interface FichasReading {
   visit: Visit;
@@ -90,17 +101,25 @@ interface FichasReading {
 /**
  * La Revisión: con la app abierta comprueba si toca, o la pide el Usuario, y si este Dispositivo consigue
  * el candado, lee los Últimos agregados y cada Ficha seguida, y sube lo nuevo. Va primero el Sitio
- * principal; del de respaldo se leen las Fichas de los Animes que solo están ahí, y su fallo no la cancela.
+ * principal; del de respaldo se leen las Fichas de los Animes que solo están ahí, y las de los que van
+ * atrasados en el principal, y su fallo no la cancela.
  * Si el principal no está disponible la lleva el de respaldo, con todas las Fichas que tenga, y solo se
  * cancela si tampoco se puede usar. Nunca hay dos ejecuciones a la vez.
  */
 export function createRevision(options: RevisionOptions) {
-  const { sitios } = options;
+  const { request, sitios } = options;
   const needsVerification = (id: SitioId) => sitios.getState()[id].needsVerification;
   const isUnavailable = (id: SitioId) => noDisponible(sitios.getState()[id]) !== null;
   const canRead = () => !isUnavailable(sitioPrincipal.id) || !isUnavailable(sitioRespaldo.id);
-  const { onEpisodiosSaved, onUltimosSaved, onCompleted, onRevisedElsewhere, onChange } = options;
-  const api = createRevisionApi(options.request);
+  const {
+    onEpisodiosSaved,
+    onUltimosSaved,
+    onCompleted,
+    onRevisedElsewhere,
+    onChange,
+    onSearched,
+  } = options;
+  const api = createRevisionApi(request);
 
   let state: RevisionState | null = null;
   /** Lo último que se conoce, con las horas de la API. `null` si aún no se sabe nada. */
@@ -127,6 +146,8 @@ export function createRevision(options: RevisionOptions) {
    * su verificación. Se lee en cuanto se puede.
    */
   let missed: FichaPorRevisar[] = [];
+  /** Los atrasados que no pudo buscar en el Sitio de respaldo por su verificación. */
+  let sinBuscar: FichaPorEmparejar[] = [];
   let checkedAt = 0;
   let followedAt = 0;
 
@@ -179,7 +200,8 @@ export function createRevision(options: RevisionOptions) {
 
   /** Lee lo que faltó, si ya se puede. */
   function checkMissed() {
-    if (!missed.some(({ sitio }) => !isUnavailable(sitio))) return;
+    const canSearch = sinBuscar.length > 0 && !isUnavailable(sitioRespaldo.id);
+    if (!canSearch && !missed.some(({ sitio }) => !isUnavailable(sitio))) return;
     // El otro Sitio pudo volver mientras tanto.
     start(readMissed, (finished) => finished && checkMissed());
   }
@@ -288,6 +310,7 @@ export function createRevision(options: RevisionOptions) {
 
     if (signal.aborted) throw new RevisionStopped("stopped");
     missed = [];
+    sinBuscar = [];
     showOthers(
       status,
       progress((isUnavailable(sitioPrincipal.id) ? sitioRespaldo : sitioPrincipal).id),
@@ -300,7 +323,16 @@ export function createRevision(options: RevisionOptions) {
     const isWhole = lead === sitioPrincipal.id && (await readPrincipal(delPrincipal, reading));
     if (isWhole) {
       if (soloEnRespaldo.length > 0) show(sitioRespaldo.id);
-      missed = await readAside(soloEnRespaldo, reading);
+      missed = await readAside(soloEnRespaldo, reading, askOnly);
+      const atrasados = await api.getAtrasados();
+      const suyas = atrasados.flatMap(({ respaldos }) =>
+        respaldos.filter(({ alreadyRevised }) => !alreadyRevised),
+      );
+      const porBuscar = atrasados.filter(({ needsSearch }) => needsSearch);
+      count.total += suyas.length + porBuscar.length;
+      if (suyas.length + porBuscar.length > 0) show(sitioRespaldo.id);
+      missed.push(...(await readAside(suyas, reading, silent)));
+      sinBuscar = await searchAside(porBuscar, reading);
       return;
     }
     // Las del principal que quedan se leen por su otra Ficha, si la tienen, y ellas mismas cuando vuelva.
@@ -428,13 +460,48 @@ export function createRevision(options: RevisionOptions) {
    * Lee Fichas del Sitio de respaldo que no cambian cómo termina la Revisión. Si falla se dejan para la
    * siguiente, y si pide la verificación no la espera: devuelve las que hay que leer al pasarla.
    */
-  async function readAside(fichas: FichaPorRevisar[], reading: FichasReading) {
+  async function readAside(
+    fichas: FichaPorRevisar[],
+    reading: FichasReading,
+    options: Partial<ReadOptions>,
+  ) {
     try {
-      await readFichas(fichas, { ...reading, visit: withOptions(reading.visit, askOnly) });
+      await readFichas(fichas, { ...reading, visit: withOptions(reading.visit, options) });
     } catch (error) {
       if (!isSitioFailure(error)) throw error;
       if (error.reason === "verification") return fichas;
       console.error(`No se pudo revisar ${sitioRespaldo.name}: ${error.reason}`);
+    }
+    return [];
+  }
+
+  /**
+   * Busca en el Sitio de respaldo la Ficha de los que van atrasados. Termina igual que `readAside`: devuelve
+   * los que faltan si pide la verificación.
+   */
+  async function searchAside(animes: FichaPorEmparejar[], { visit, onRead }: FichasReading) {
+    const { id, name } = sitioRespaldo;
+    const visitar: Visitar = async (read) => {
+      try {
+        return { value: await visit(read, silent) };
+      } catch (error) {
+        if (isSitioFailure(error) && error.reason === "changed") return null;
+        throw error;
+      }
+    };
+    const pending = [...animes];
+    try {
+      for (let next = pending[0]; next; next = pending[0]) {
+        const found = await emparejar(next, id, { request, reader: sitios, visit: visitar });
+        if (found) onSearched(found.result);
+        else console.error(`No se entendió ${name} al buscar ${fichaKey(next)}`);
+        pending.shift();
+        onRead(id);
+      }
+    } catch (error) {
+      if (!isSitioFailure(error)) throw error;
+      if (error.reason === "verification") return pending;
+      console.error(`No se pudo buscar en ${name}: ${error.reason}`);
     }
     return [];
   }
@@ -449,8 +516,9 @@ export function createRevision(options: RevisionOptions) {
     const [delPrincipal, delRespaldo] = [sitioPrincipal, sitioRespaldo].map(({ id }) =>
       fichas.filter(({ sitio }) => sitio === id),
     ) as [FichaPorRevisar[], FichaPorRevisar[]];
+    const porBuscar = isUnavailable(sitioRespaldo.id) ? [] : sinBuscar;
     const before = state?.running ?? null;
-    const count = { read: 0, total: fichas.length };
+    const count = { read: 0, total: fichas.length + porBuscar.length };
     const show = (sitio: SitioId) => showRunning({ by: "here", sitio, ...count }, signal);
     const reading: FichasReading = {
       visit: createVisits(signal),
@@ -463,9 +531,10 @@ export function createRevision(options: RevisionOptions) {
     // Si falla la API, `missed` se queda como estaba.
     if (delPrincipal.length > 0) show(sitioPrincipal.id);
     const isWhole = await readPrincipal(delPrincipal, reading);
-    if (delRespaldo.length > 0) show(sitioRespaldo.id);
-    const left = await readAside(delRespaldo, reading);
+    if (delRespaldo.length + porBuscar.length > 0) show(sitioRespaldo.id);
+    const left = await readAside(delRespaldo, reading, askOnly);
     missed = [...waiting, ...(isWhole ? [] : delPrincipal), ...left];
+    if (porBuscar.length > 0) sinBuscar = await searchAside(porBuscar, reading);
     showRunning(before, signal);
     return true;
   };

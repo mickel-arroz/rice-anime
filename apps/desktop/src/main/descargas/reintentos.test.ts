@@ -27,6 +27,12 @@ import {
 
 prepareDescargas();
 
+/** Los que se miraron: el Anime solo está en jkanime, con un Servidor. */
+const sitios = [
+  { sitio: "animeav1", found: "missing", servidores: 0 },
+  { sitio: "jkanime", found: "servidores", servidores: 1 },
+];
+
 describe("los reintentos y la reanudación", () => {
   test("si se corta, dice por qué y cuándo reintenta, y sigue desde donde se quedó", async () => {
     const servidor = await serveResumable();
@@ -46,7 +52,7 @@ describe("los reintentos y la reanudación", () => {
         name: "retrying",
         fallo: {
           reason: "network",
-          servidores: 1,
+          sitios,
           path: null,
           saved: { receivedBytes: 2 * MB, totalBytes: 3 * MB },
         },
@@ -90,8 +96,8 @@ describe("los reintentos y la reanudación", () => {
     expect(servidor.ranges.at(-1)).toBe(`bytes=${MB}-`);
     expect(await finalFile()).toEqual(servidor.bytes);
     expect(await files("Karin")).toEqual(["01.mp4"]);
-    const tries = stagesOf(after.states, "resolving").flatMap(({ servidor }) => servidor ?? []);
-    expect(tries[0]).toEqual({ position: 1, total: 2 });
+    const tries = stagesOf(after.states, "resolving").flatMap(({ probando }) => probando ?? []);
+    expect(tries[0]).toMatchObject({ sitio: "jkanime", servidores: ["Dos"] });
     expect(stagesOf(after.states, "downloading")[0]).toMatchObject({
       totalBytes: 3 * MB,
       resumed: { fromBytes: 2 * MB, sinceClose: true },
@@ -439,7 +445,7 @@ describe("los reintentos y la reanudación", () => {
     await sync();
 
     expect(stagesOf(states, "retrying").map(({ fallo }) => fallo)).toEqual([
-      { reason: "network", servidores: 1, path: null, saved: null },
+      { reason: "network", sitios, path: null, saved: null },
     ]);
     await vi.waitFor(() =>
       expect(api.reports).toMatchObject([{ result: "completed", attempts: 2, sizeBytes: 1000 }]),

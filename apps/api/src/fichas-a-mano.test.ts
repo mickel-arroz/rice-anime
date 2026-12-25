@@ -175,6 +175,20 @@ test("cada Sitio dice qué Ficha hay y por qué, o por qué no hay ninguna", asy
   expect((await pc.send("GET", "/fichas/jkanime/no-existe/anime")).status).toBe(404);
 });
 
+test("de una búsqueda que no la encontró, dice si ya toca buscar otra vez", async () => {
+  const pc = await open(await createTestApi());
+  await pc.publish("jkanime/karin", upTo(12));
+  await pc.search("jkanime/karin", "none");
+  expect((await pc.fichas("jkanime/karin"))[0]).toEqual({
+    ...{ sitio: "animeav1", estado: "missing", ficha: null },
+  });
+
+  await pc.publish("jkanime/karin", upTo(13));
+  expect((await pc.fichas("jkanime/karin"))[0]).toEqual({
+    ...{ sitio: "animeav1", estado: "missing", isOutdated: true, ficha: null },
+  });
+});
+
 test("lo que ya bajó de la Ficha que se quita no se repite solo, y se puede volver a descargar", async () => {
   const { pc } = await setUp({ startEpisodio: 8, last: 10 });
   await pc.finish("animeav1/karin", 8, "completed");

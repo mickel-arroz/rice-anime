@@ -1,6 +1,7 @@
 import type { RequestListener } from "node:http";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import { sampleMp4 } from "../src/main/descargas/testing.ts";
 import { episodioPageJson, episodiosUpTo, fixture } from "../src/main/sitios/jkanime/testing.ts";
 import { askVerification, isVerified, solveVerification } from "./fake-verificacion.ts";
 import { mainWindow } from "./fixtures.ts";
@@ -126,11 +127,19 @@ export function episodioPage(players: Record<string, string>, size?: string) {
   return { status: 200, html };
 }
 
-/** Un Servidor de video falso, con varios reproductores. */
-export function fakeServidor() {
-  const size = 3 * 1024 ** 2;
-  const video = Buffer.alloc(size, 1);
+/** Algo que empieza como un video, pero que no se puede medir. */
+function unmeasurable() {
+  const video = Buffer.alloc(3 * 1024 ** 2, 1);
   video.write("\0\0\0\x18ftypisom", 0, "latin1");
+  return video;
+}
+
+/** Un video a 1080p, y de más de un minuto: uno más corto pasa por un anuncio. */
+export const goodVideo = (dir: string) => sampleMp4(dir, "1920x1080", { seconds: 90, rate: 1 });
+
+/** Un Servidor de video falso, con varios reproductores. */
+export function fakeServidor(video = unmeasurable()) {
+  const size = video.length;
   const servidor = {
     size,
     /** Desde dónde sigue la app la que se cortó a la mitad: un mega antes, para comprobarlo. */

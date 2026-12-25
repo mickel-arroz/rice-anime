@@ -1,4 +1,6 @@
 import {
+  type AnimeAtrasado,
+  type EmparejamientoRequest,
   type FichaRef,
   type FichaUpload,
   fichaKey,
@@ -79,6 +81,11 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
     /** Cada lista de Últimos agregados que llegó. */
     ultimos: [] as UltimoAgregado[][],
     ends: [] as string[],
+    /** Los Animes de AnimeAV1 que van atrasados. */
+    atrasados: [] as Pick<AnimeAtrasado, "slug" | "needsSearch">[],
+    /** Lo que se dijo al buscar cada uno en jkanime, y lo que decide la API. */
+    busquedas: [] as [string, EmparejamientoRequest][],
+    result: "paired" as "paired" | "missing" | "unclear",
     /** Las que se hicieron, sin la hora. */
     names: () => api.requests.map(([, name]) => name),
     request: async (path: string, init?: RequestInit): Promise<Response> => {
@@ -103,6 +110,12 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
   const renew = () => {
     api.lock = { by: "here", expiresAt: now() + 30 * minute };
   };
+  const porRevisar = ({ revisedAt, ...ficha }: (typeof api.fichas)[number]) => ({
+    ...ficha,
+    alreadyRevised: revisedAt !== null && now() - revisedAt < hour && revisedAt > (api.last ?? 0),
+  });
+  const respaldosOf = (slug: string) =>
+    api.enRespaldo.filter((one) => one.slug === slug).map(porRevisar);
   const conflict = () => new Response(null, { status: 409 });
 
   const answer = (name: string, init?: RequestInit) => {
@@ -121,7 +134,18 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
       }
       return new Response(null, { status: 204 });
     }
+    const [, buscado] = /^PUT \/emparejamientos\/animeav1\/(.+)\/jkanime$/.exec(name) ?? [];
+    if (buscado) {
+      api.busquedas.push([buscado, JSON.parse(String(init?.body))]);
+      return Response.json({ result: api.result });
+    }
     switch (name) {
+      case "GET /revision/atrasados":
+        return Response.json(
+          api.atrasados.map(({ slug, needsSearch }) => ({
+            ...{ sitio: "animeav1", slug, title: slug, respaldos: respaldosOf(slug), needsSearch },
+          })),
+        );
       case "PUT /revision/ultimos-agregados":
         if (lockNow() !== "here") return conflict();
         renew();
@@ -138,15 +162,10 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
         if (!isDue || lockNow()) return Response.json({ status: status(), fichas: null });
         renew();
         api.hasUltimos = false;
-        const porRevisar = ({ revisedAt, ...ficha }: (typeof api.fichas)[number]) => ({
-          ...ficha,
-          alreadyRevised:
-            revisedAt !== null && now() - revisedAt < hour && revisedAt > (api.last ?? 0),
-        });
-        const fichas = api.fichas.map((ficha) => {
-          const otra = api.enRespaldo.find(({ slug }) => slug === ficha.slug);
-          return { ...porRevisar(ficha), respaldos: otra ? [porRevisar(otra)] : [] };
-        });
+        const fichas = api.fichas.map((ficha) => ({
+          ...porRevisar(ficha),
+          respaldos: respaldosOf(ficha.slug),
+        }));
         return Response.json({ status: status(), fichas });
       }
       case "POST /revision/end": {
@@ -217,6 +236,13 @@ function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[]) {
     focused: false,
     notifications: 0,
     slugs: () => site.visits.map(([, slug]) => slug),
+    /** El Usuario pasa la verificación desde la franja. */
+    pass() {
+      site.open?.();
+      site.solve();
+    },
+    /** Lo que hace "Pasar verificación". */
+    open: null as (() => void) | null,
     /** El Usuario resuelve el reto, y el Sitio ya responde bien. */
     solve() {
       site.respond = normal;
@@ -257,6 +283,7 @@ function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[]) {
       },
       onStateChange,
     });
+    site.open = browser.openVerification;
     return { browser, reader: createSitioReader({ adapter, browser, siteUrl: sitio.url }) };
   };
   return { site, open };
@@ -290,6 +317,7 @@ function setUp({
   const onUltimosSaved = vi.fn();
   const onRevisedElsewhere = vi.fn();
   const onCompleted = vi.fn<() => void>();
+  const onSearched = vi.fn<(result: string) => void>();
   let revision: Revision | undefined;
   const abiertos = {
     animeav1: principal.open(() => sitios.verificationChanged("animeav1")),
@@ -305,6 +333,7 @@ function setUp({
     onEpisodiosSaved: ({ slug }) => saved.push(slug),
     onUltimosSaved,
     onCompleted,
+    onSearched,
     onRevisedElsewhere,
     onChange: (state) => states.push(state),
   });
@@ -326,6 +355,7 @@ function setUp({
     saved,
     onUltimosSaved,
     onCompleted,
+    onSearched,
     onRevisedElsewhere,
   };
 }
@@ -1143,6 +1173,97 @@ test("al detenerla deja de leer lo que faltaba, y no vuelve a empezar", async ()
 
   expect(api.lateUploads.map(([slug]) => slug)).toEqual(["toriko"]);
   expect(revision.isRunning()).toBe(false);
+});
+
+test("lo que AnimeAV1 lleva atrasado se lee también en jkanime, después de lo demás", async () => {
+  const { api, visited, saved, states } = await open(
+    { slugs: ["bleach", "karin"], enLosDos: ["bleach", "karin"], respaldo: ["toriko"] },
+    ({ api, jkanime }) => {
+      jkanime.episodios = upTo(13);
+      api.atrasados = [{ slug: "karin", needsSearch: false }];
+    },
+  );
+  await advance(minute);
+
+  expect(visited.slice(-2)).toEqual(["jkanime: toriko", "jkanime: karin"]);
+  // La de Bleach en jkanime no hace falta: AnimeAV1 va al día.
+  expect(visited).not.toContain("jkanime: bleach");
+  expect(saved.slice(-2)).toEqual(["toriko", "karin"]);
+  expect(progressOf(states).at(-1)).toBe("jkanime: 4 de 4");
+  expect(api.ends).toEqual(["completed"]);
+  // Cuáles son se pregunta con lo de AnimeAV1 ya subido.
+  const names = api.names();
+  expect(names.indexOf("GET /revision/atrasados")).toBeGreaterThan(
+    names.indexOf("PUT /revision/fichas/animeav1/karin"),
+  );
+});
+
+test("el que va atrasado y no tiene Ficha en jkanime se busca ahí", async () => {
+  const { api, jkanime, saved, onSearched } = await open({ slugs: ["karin"] }, ({ api }) => {
+    api.atrasados = [{ slug: "karin", needsSearch: true }];
+  });
+  await advance(minute);
+
+  expect(jkanime.slugs()).toEqual(["karin"]);
+  expect(api.lateUploads.map(([slug]) => slug)).toEqual(["karin"]);
+  expect(api.busquedas).toEqual([["karin", { found: "one", slug: "karin" }]]);
+  expect(onSearched.mock.calls).toEqual([["paired"]]);
+  expect(saved).toEqual([]);
+  expect(api.ends).toEqual(["completed"]);
+});
+
+test("si para lo atrasado jkanime pide la verificación no se notifica, y al pasarla se lee", async () => {
+  const { api, jkanime, onSearched } = await open(
+    { slugs: ["bleach", "karin"], enLosDos: ["karin"] },
+    ({ api, jkanime }) => {
+      jkanime.respond = () => verificationPage;
+      jkanime.episodios = upTo(13);
+      api.atrasados = [
+        { slug: "bleach", needsSearch: true },
+        { slug: "karin", needsSearch: false },
+      ];
+    },
+  );
+  await advance(minute);
+
+  expect(api.ends).toEqual(["completed"]);
+  expect(jkanime.visits).toHaveLength(1);
+  expect(jkanime.notifications).toBe(0);
+  expect(jkanime.windows).toHaveLength(0);
+
+  // Otra lectura cualquiera dice que ya responde.
+  await advance(hour);
+  jkanime.pass();
+  await advance(minute);
+  expect(api.lateUploads.map(([slug]) => slug)).toEqual(["karin", "bleach"]);
+  expect(api.busquedas).toEqual([["bleach", { found: "one", slug: "bleach" }]]);
+  expect(onSearched).toHaveBeenCalledTimes(1);
+
+  // Lo leído ya no falta.
+  const visits = jkanime.visits.length;
+  await advance(hour);
+  expect(jkanime.visits).toHaveLength(visits);
+});
+
+test("si jkanime falla con lo atrasado la Revisión se completa, y lo prueba la siguiente", async () => {
+  const { api, jkanime } = await open(
+    { slugs: ["bleach", "karin"], enLosDos: ["karin"] },
+    ({ api, jkanime }) => {
+      jkanime.respond = () => ({ status: 503, html: "" });
+      api.atrasados = [
+        { slug: "bleach", needsSearch: true },
+        { slug: "karin", needsSearch: false },
+      ];
+    },
+  );
+  await advance(minute);
+  expect(api.ends).toEqual(["completed"]);
+  expect(api.busquedas).toEqual([]);
+
+  jkanime.respond = jkanime.normal;
+  await advance(4 * hour + minute);
+  expect(api.ends).toEqual(["completed", "completed"]);
+  expect(api.busquedas).toHaveLength(1);
 });
 
 /** Con una Revisión completada hace una hora: la siguiente toca dentro de 3. */

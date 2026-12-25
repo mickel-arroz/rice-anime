@@ -50,7 +50,7 @@ export const cola = z.array(animeEnCola);
 export const descargaResult = z.enum(["completed", "failed", "cancelled"]);
 export type DescargaResult = z.infer<typeof descargaResult>;
 
-/** Los motivos que son cosa del Sitio: el de la Ficha de esa Descarga. Su valor queda guardado. */
+/** Los motivos que son cosa de un Sitio. Su valor queda guardado. */
 export const sitioReasons = {
   unresponsive: "sitio-unresponsive",
   changed: "sitio-changed",
@@ -138,6 +138,7 @@ export const descargaRegistrada = descargaReport
     sizeBytes: true,
   })
   .extend({
+    videoServer: descargaReport.shape.videoServer.optional(),
     /** Según el reloj de la API. */
     finishedAt: z.iso.datetime(),
   });

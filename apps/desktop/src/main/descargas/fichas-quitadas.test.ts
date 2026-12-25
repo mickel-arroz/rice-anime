@@ -142,10 +142,11 @@ test("lo que terminó y la API no sabe tampoco se repite desde la Ficha que qued
   };
   const { sync, pages } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
   await sync();
-  expect(pages).toEqual(["karin/1"]);
+  const before = ["chibi-vampire/1", "karin/1"];
+  expect(pages).toEqual(before);
 
   api.cola = [{ ...enAnimeav1(1, 2), anteriores: quitada().anteriores }];
   await sync();
 
-  expect(pages).toEqual(["karin/1", "chibi-vampire/2"]);
+  expect(pages).toEqual([...before, "chibi-vampire/2"]);
 });

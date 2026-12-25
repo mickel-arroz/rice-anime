@@ -1,3 +1,4 @@
+import { sitioId } from "@rice-anime/shared";
 import { z } from "zod";
 import { type EpisodioRef, keyOf } from "../../shared/descargas.ts";
 import { conEpisodiosDeF5 } from "../datos-de-f5.ts";
@@ -6,6 +7,8 @@ import { type Servidor, servidorKey } from "../sitios/adapter.ts";
 import type { Tramo } from "./tramos.ts";
 
 const parcialSchema = z.object({
+  /** El Sitio en el que estaba. Sin él lo dejó una versión que solo usaba el de su Ficha. */
+  sitio: sitioId.optional(),
   /** El nombre del Servidor de video del que venía. */
   servidor: z.string(),
   /** Su reproductor: un Sitio puede dar dos con el mismo nombre. */
@@ -28,7 +31,7 @@ const parcialSchema = z.object({
 /** De qué video es un archivo parcial: solo se sigue con ese mismo. */
 export type Parcial = z.infer<typeof parcialSchema>;
 
-/** ¿Es de ese Servidor? En la duda no: con otro, se empieza de cero. */
+/** ¿Es de ese Servidor de su Sitio? En la duda no: con otro, se empieza de cero. */
 export const isServidorOf = (
   { name, playerUrl }: Pick<Servidor, "name" | "playerUrl">,
   parcial: Parcial,
