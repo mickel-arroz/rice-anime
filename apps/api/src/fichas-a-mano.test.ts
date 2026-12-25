@@ -1,4 +1,10 @@
-import type { DescargaRegistrada, Ficha, RevisionLock, Seguimiento } from "@rice-anime/shared";
+import type {
+  DescargaRegistrada,
+  Ficha,
+  FichasDeAnime,
+  RevisionLock,
+  Seguimiento,
+} from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createTestApi } from "./testing.ts";
 import { fichasSeguidas, open, type Pc, upTo, wait } from "./testing-fichas.ts";
@@ -173,6 +179,20 @@ test("cada Sitio dice qué Ficha hay y por qué, o por qué no hay ninguna", asy
     },
   });
   expect((await pc.send("GET", "/fichas/jkanime/no-existe/anime")).status).toBe(404);
+});
+
+test("los Episodios de un Anime son los de todas sus Fichas, con la fecha más antigua de cada número", async () => {
+  const { pc } = await setUp({ last: 11 });
+  await pc.publish("animeav1/karin", [14], "Chibi Vampire");
+
+  for (const ficha of ["animeav1/karin", "jkanime/karin"]) {
+    const response = await pc.send("GET", `/fichas/${ficha}/anime`);
+    const { episodios } = (await response.json()) as FichasDeAnime;
+    expect(episodios.map(({ number }) => number)).toEqual([...upTo(12), 14]);
+    const [primero, ultimo] = [episodios.at(0), episodios.at(-1)].map((one) => one?.detectedAt);
+    // El 1 se detectó en jkanime una hora antes que en AnimeAV1.
+    expect([primero, ultimo]).toEqual(["2026-12-24T11:00:00.000Z", "2026-12-24T13:00:00.000Z"]);
+  }
 });
 
 test("de una búsqueda que no la encontró, dice si ya toca buscar otra vez", async () => {

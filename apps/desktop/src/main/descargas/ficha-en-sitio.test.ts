@@ -63,6 +63,7 @@ function setUp(deJkanime: Partial<FichaDeAnime> = {}) {
       world.apiFails
         ? null
         : {
+            episodios: [],
             sitios: [
               { sitio: "animeav1", estado: "own", ficha: fichaOf("karin") },
               world.deJkanime,

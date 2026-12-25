@@ -1,6 +1,7 @@
 import {
   type FichaDeAnime,
   type FichaRef,
+  type FichasDeAnime,
   fichaUrl,
   isSameFicha,
   isSpecial,
@@ -11,6 +12,7 @@ import {
   sitioPrincipal,
   sitioRespaldo,
 } from "@rice-anime/shared";
+import type { EpisodioVisto } from "../../shared/sitios.ts";
 import { type Fuentes, isSameAnimeIn } from "./en-esta-pc.ts";
 
 /** El menor y el mayor de los Episodios de una Ficha. */
@@ -73,6 +75,23 @@ export function fichaText({ sitio, estado, ficha }: FichaDeAnime) {
         ? `Todavía no ha hecho falta. Si ${otro} no tiene un Episodio, la buscamos solos.`
         : `Todavía no la hemos buscado. Este Anime sigue con ${otro}.`;
   }
+}
+
+/**
+ * Los Episodios de un Anime, de menor a mayor: los de la Ficha a la vista y los que solo tiene otra. `fichas`
+ * es `null` si no se saben.
+ */
+export function episodiosDeAnime(aLaVista: EpisodioVisto[], fichas: FichasDeAnime | null) {
+  if (!fichas) return aLaVista;
+  const seen = new Set(aLaVista.map(({ number }) => number));
+  const deOtras = fichas.episodios.filter(({ number }) => !seen.has(number));
+  return [...aLaVista, ...deOtras].sort((a, b) => a.number - b.number);
+}
+
+/** Dice si alguna de las Fichas de un Anime tiene ese Episodio. Mientras no se saben, sí. */
+export function availableIn(aLaVista: EpisodioVisto[], fichas: FichasDeAnime | null) {
+  const numbers = new Set(episodiosDeAnime(aLaVista, fichas).map(({ number }) => number));
+  return (number: number) => !fichas || numbers.has(number);
 }
 
 /** Lo que se dice bajo el título "Fichas". */

@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { type FichaParams, fichaAnterior, fichaPath, fichaSlug, sitioId } from "./catalogo.ts";
+import {
+  episodio,
+  type FichaParams,
+  fichaAnterior,
+  fichaPath,
+  fichaSlug,
+  sitioId,
+} from "./catalogo.ts";
 import { seguimientoRequest } from "./seguimiento.ts";
 
 /*
@@ -60,6 +67,8 @@ export type FichaDeAnime = z.infer<typeof fichaDeAnime>;
 export const fichasDeAnime = z.object({
   /** Uno por Sitio, en su orden. */
   sitios: z.array(fichaDeAnime),
+  /** Los de todas sus Fichas, de menor a mayor: el mismo número es el mismo Episodio. */
+  episodios: z.array(episodio),
   /** Las que el Usuario quitó de él, si quitó alguna. */
   anteriores: z.array(fichaAnterior).optional(),
   /** El Episodio que el Sitio principal ya debería tener y no tiene, si el Usuario sigue el Anime. */

@@ -31,6 +31,7 @@ export function FichasSection(props: FichasSectionProps) {
   const [removing, setRemoving] = useState<SitioId | null>(null);
   const [removal, setRemoval] = useState<"saving" | "failed" | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const isRemoved = useRef(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: solo al volver de elegir una.
   useEffect(() => {
@@ -44,10 +45,15 @@ export function FichasSection(props: FichasSectionProps) {
     const isSaved = await onRemove(sitio);
     setRemoval(isSaved ? null : "failed");
     if (!isSaved) return;
+    isRemoved.current = true;
     setRemoving(null);
-    // Al cerrarse, el diálogo devuelve el foco a "Quitar", que ya no está.
-    requestAnimationFrame(() => heading.current?.focus());
   };
+  // Al cerrarse, el diálogo devuelve el foco a "Quitar", que ya no está. Antes de cerrarse no lo suelta.
+  useEffect(() => {
+    if (removing || !isRemoved.current) return;
+    isRemoved.current = false;
+    heading.current?.focus();
+  }, [removing]);
 
   const content = () => {
     if (!fichas) {

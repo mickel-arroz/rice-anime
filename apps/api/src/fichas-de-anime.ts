@@ -85,7 +85,7 @@ async function findFichasDeAnime(
 ): Promise<FichasDeAnime | null> {
   const fichas = await findFichas(db, userId, ref);
   if (!fichas) return null;
-  const [vistas, manuales, buscadas, [quitadas]] = await db.batch([
+  const [vistas, detectados, manuales, buscadas, [quitadas]] = await db.batch([
     db
       .select({
         ...{ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title, imageUrl: ficha.imageUrl },
@@ -94,6 +94,15 @@ async function findFichasDeAnime(
       })
       .from(ficha)
       .where(isOfSome(ficha, fichas)),
+    db
+      .select({
+        number: episodio.number,
+        detectedAt: sql`min(${detectedAtOf(userId, episodio)})`.mapWith(episodio.detectedAt),
+      })
+      .from(episodio)
+      .where(isOfSome(episodio, fichas))
+      .groupBy(episodio.number)
+      .orderBy(episodio.number),
     db
       .select()
       .from(emparejamientoManual)
@@ -139,6 +148,10 @@ async function findFichasDeAnime(
   });
   return {
     sitios: deSitios,
+    episodios: detectados.map(({ number, detectedAt }) => ({
+      number,
+      detectedAt: detectedAt.toISOString(),
+    })),
     anteriores: readAnteriores(quitadas?.anteriores ?? "[]"),
     atraso: await findAtraso(db, userId, ref),
   };

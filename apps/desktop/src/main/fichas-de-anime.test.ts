@@ -12,6 +12,7 @@ const fila = ({ sitio, slug }: FichaRef, title: string): FichaDeAnime => ({
 });
 const respuesta: FichasDeAnime = {
   sitios: [fila(av1, "Chibi Vampire"), { sitio: "jkanime", estado: "none", ficha: null }],
+  episodios: [],
   anteriores: [{ ...jk, removedAt }],
 };
 

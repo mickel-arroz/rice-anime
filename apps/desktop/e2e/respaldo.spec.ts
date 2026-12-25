@@ -182,6 +182,14 @@ test("lo que AnimeAV1 lleva 2 días sin publicar lo trae la Revisión de jkanime
   await expect.poll(() => servidor.downloads).toBe(1);
   await expect.poll(() => filesIn(folder)).toEqual(["12.mp4"]);
   await expect.poll(() => api.requests).toContain("POST /revision/end");
+
+  // El Detalle es el de AnimeAV1, que no lo tiene, y también lo muestra.
+  await button(window, "Volver a Estoy viendo").click();
+  await window.getByRole("button", { name: /^One Piece Desde el 12/ }).click();
+  await expect(panel(window)).toContainText("AnimeAV1");
+  await expect(
+    panel(window).getByRole("button", { name: /^Episodio 12, Descargado/ }),
+  ).toBeVisible();
 });
 
 test("si para lo atrasado no está claro cuál es en jkanime, el Detalle lo dice y deja elegirlo", async ({

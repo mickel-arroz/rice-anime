@@ -1,28 +1,30 @@
 import {
   type FichaElegida,
   type FichaRef,
+  type FichasDeAnime,
   isSameFicha,
   type Sitio,
   type SitioId,
   sitioOf,
   sitioRespaldo,
 } from "@rice-anime/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
-import type { AnimeDetail, AnimeVisto, SitiosState } from "../../../shared/sitios.ts";
+import type { AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
 import { useFolderChoice } from "../ajustes.ts";
 import { atrasoNotice } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { enEstaPc, faltanEnEstaPc } from "../en-esta-pc.ts";
 import { planStart, type StartChoice } from "../episodio-inicio.ts";
-import { quitadasOffer } from "../fichas.ts";
+import { availableIn, episodiosDeAnime, quitadasOffer } from "../fichas.ts";
 import { useFichasDeAnime } from "../fichas-de-anime.ts";
 import { savedAnimeNotice } from "../messages.ts";
 import { useOtrosDispositivos } from "../otros-dispositivos.ts";
 import type { Seguimientos } from "../seguimientos.ts";
 import { useAnimeDetail } from "../sitio.ts";
 import { isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
+import { useNow } from "../useNow.ts";
 import { AnimeHeader, StartQuestion } from "./AnimeHeader.tsx";
 import styles from "./AnimePanel.module.css";
 import { ElegirFicha } from "./ElegirFicha.tsx";
@@ -91,6 +93,7 @@ export function AnimePanel(props: AnimePanelProps) {
     followed: seguimiento?.fichas,
   });
   const { fichas } = deAnime;
+  const now = useNow();
   /** El Sitio en el que se está eligiendo la Ficha. */
   const [elegirEn, setElegirEn] = useState<SitioId | null>(props.elegirEn ?? null);
   /** A dónde vuelve el foco después. */
@@ -99,25 +102,35 @@ export function AnimePanel(props: AnimePanelProps) {
     setFocusOn(next);
     setElegirEn(null);
   };
-  /** Guarda cuál es la Ficha en un Sitio. Devuelve si se pudo. */
-  const chooseFicha = async (en: SitioId, elegida: FichaElegida) => {
-    const saved = await deAnime.choose(en, elegida);
-    const principal = saved?.sitios.find((one) => one.ficha);
+  /** El Anime se ve siempre por su Ficha principal. Devuelve si tiene alguna. */
+  const showPrincipal = ({ sitios }: FichasDeAnime) => {
+    const principal = sitios.find((one) => one.ficha);
     if (!principal?.ficha) return false;
     const next = { sitio: principal.sitio, slug: principal.ficha.slug };
     if (!isSameFicha(next, ficha)) props.onFichaChange({ ...next, title: principal.ficha.title });
     return true;
+  };
+  // Se pudo abrir por otra: por ejemplo, desde un resultado de jkanime de un Anime que no sigue.
+  const fichasFound = useEffectEvent(showPrincipal);
+  useEffect(() => {
+    if (fichas) fichasFound(fichas);
+  }, [fichas]);
+  /** Guarda cuál es la Ficha en un Sitio. Devuelve si se pudo. */
+  const chooseFicha = async (en: SitioId, elegida: FichaElegida) => {
+    const saved = await deAnime.choose(en, elegida);
+    return saved !== null && showPrincipal(saved);
   };
 
   /** Lo elegido mientras se pregunta el Episodio de inicio; `null` si no se está preguntando. */
   const [choice, setChoice] = useState<StartChoice | null>(null);
   /** De una lista incompleta no se sabe ni el último Episodio ni los demás: aún no se elige. */
   const canFollow = anime?.complete === true;
-  const isUpToDate = reading === "read" || reading === "missing";
+  /** Los de todas sus Fichas: el último puede tenerlo solo la que no se está viendo. */
+  const episodios = episodiosDeAnime(anime?.episodios ?? [], fichas);
+  const isUpToDate =
+    (reading === "read" || reading === "missing") && (fichas !== null || deAnime.failed);
   const plan =
-    canFollow && !seguimiento && choice !== null
-      ? planStart(anime.episodios, isUpToDate, choice)
-      : null;
+    canFollow && !seguimiento && choice !== null ? planStart(episodios, isUpToDate, choice) : null;
 
   const followMode = (): FollowMode => {
     if (!seguimientos.seguimientos) return { status: "unknown", failed: seguimientos.failed };
@@ -126,19 +139,11 @@ export function AnimePanel(props: AnimePanelProps) {
     return { status: "not-following", canFollow };
   };
 
-  /** Alguna de sus Fichas tiene ese Episodio. De la que no se está viendo solo se sabe el tramo. */
-  const isAvailable = (number: number) =>
-    !fichas ||
-    anime?.episodios.some((one) => one.number === number) ||
-    fichas.sitios.some((one) => {
-      const range = one.sitio === sitio ? null : one.ficha?.episodios;
-      return range ? range.first <= number && number <= range.last : false;
-    });
-
   /** Los Episodios y qué es de cada uno. */
-  const episodioPanel = ({ episodios }: AnimeVisto, state: object) => {
+  const episodioPanel = (state: object) => {
+    const isAvailable = availableIn(anime?.episodios ?? [], fichas);
     const offer = quitadasOffer(ficha, isAvailable, descargas);
-    const atraso = fichas && atrasoNotice(fichas, isAvailable, new Date());
+    const atraso = fichas && atrasoNotice(fichas, isAvailable, now);
     return (
       <div className={styles.episodios} tabIndex={-1}>
         {atraso && (
@@ -208,14 +213,14 @@ export function AnimePanel(props: AnimePanelProps) {
           {plan ? (
             <StartPanel
               ficha={ficha}
-              episodios={anime.episodios}
+              episodios={episodios}
               isUpdating={problem === "pending"}
               isDownloading={isDownloading}
               start={plan.start}
               onPick={setChoice}
             />
           ) : (
-            episodioPanel(anime, { isUpdating: problem === "pending" })
+            episodioPanel({ isUpdating: problem === "pending" })
           )}
         </>
       );
@@ -229,7 +234,7 @@ export function AnimePanel(props: AnimePanelProps) {
           ) : (
             <SitioNotice sitio={sitioOf(sitio)} problem={problem} onRetry={retry} />
           )}
-          {anime && episodioPanel(anime, { isPartial: true })}
+          {anime && episodioPanel({ isPartial: true })}
         </>
       );
     }

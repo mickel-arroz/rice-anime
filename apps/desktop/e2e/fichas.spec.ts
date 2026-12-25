@@ -118,6 +118,29 @@ test("sin la API no se guarda, se dice por qué y sigue lo elegido", async ({
   await expect(fila(window, "jkanime")).toContainText("Todavía no ha hecho falta.");
 });
 
+test("un Anime con las dos Fichas se ve con la de AnimeAV1 aunque no se siga y se abra desde jkanime", async ({
+  opened: { animeav1, window },
+}) => {
+  animeav1.result = busqueda(1);
+  animeav1.anime = onePiece(11);
+  await search(window, "one piece");
+  await card(window).click();
+  await button(window, "Elegir la Ficha de jkanime").click();
+  await candidatas(window).first().click();
+  await usar(window).click();
+  await expect(fila(window, "jkanime")).toContainText("La elegiste tú.");
+  // El 12 solo está en jkanime.
+  await expect(episodios(window)).toHaveCount(12);
+  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+  const reads = () => animeav1.requests.filter((url) => url === "/media/one-piece");
+  expect(reads()).toHaveLength(1);
+
+  await searchInJkanime(window, "one piece");
+  await card(window).click();
+  await expect.poll(reads).toHaveLength(2);
+  await expect(episodios(window)).toHaveCount(12);
+});
+
 test("lo que bajó de la Ficha que se quita se ofrece otra vez, y solo se baja si se pide", async ({
   opened: { animeav1, site, app, window },
   startApi,
