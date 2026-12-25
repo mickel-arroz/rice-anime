@@ -13,8 +13,9 @@ import styles from "./EpisodioPanel.module.css";
 import { EnEstaPcInspection, Inspection } from "./Inspection.tsx";
 import { LosQueFaltan } from "./LosQueFaltan.tsx";
 import { MarcasLegend, OtrosDispositivosList, otrosNames } from "./OtrosDispositivos.tsx";
-import { Skeleton } from "./Skeleton.tsx";
-import { SteadyButton } from "./SteadyButton.tsx";
+import { Select } from "./ui/Select.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
+import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 interface EpisodiosProps {
   /** De menor a mayor número. */
@@ -231,17 +232,12 @@ function useRange(episodios: EpisodioVisto[]) {
     shown: ranges[index]?.episodios ?? [],
     keepRange: () => setChosen(index),
     rangeSelect: ranges.length > 1 && (
-      <select
-        aria-label="Tramo de Episodios"
-        value={index}
-        onChange={(event) => setChosen(Number(event.target.value))}
-      >
-        {ranges.map(({ label }, value) => (
-          <option key={label} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
+      <Select
+        label="Tramo de Episodios"
+        options={ranges.map(({ label }) => label)}
+        selected={index}
+        onSelect={setChosen}
+      />
     ),
   };
 }

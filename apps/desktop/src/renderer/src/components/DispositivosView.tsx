@@ -4,13 +4,13 @@ import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import { agoText, momentText } from "../dates.ts";
 import { useFocusAfter } from "../focus.ts";
 import { useNow } from "../useNow.ts";
-import { Button } from "./Button.tsx";
 import { DispositivoRow } from "./DispositivoRow.tsx";
 import styles from "./DispositivosView.module.css";
 import { Empty } from "./Empty.tsx";
-import { Notice } from "./Notice.tsx";
-import { Skeleton } from "./Skeleton.tsx";
 import { UnlinkDialog } from "./UnlinkDialog.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Notice } from "./ui/Notice.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
 import { ViewHead } from "./ViewHead.tsx";
 
 interface DispositivosViewProps extends DispositivosState {

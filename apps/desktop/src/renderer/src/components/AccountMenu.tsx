@@ -4,6 +4,7 @@ import { AccountCard } from "./AccountCard.tsx";
 import styles from "./AccountMenu.module.css";
 import { Avatar, usePhoto } from "./Avatar.tsx";
 import { DispositivoCard } from "./DispositivoCard.tsx";
+import { Button } from "./ui/Button.tsx";
 
 interface AccountMenuProps {
   usuario: Usuario;
@@ -49,16 +50,15 @@ export function AccountMenu(props: AccountMenuProps) {
 
   return (
     <div ref={container} className={styles.menu}>
-      <button
+      <Button
         ref={button}
-        type="button"
-        className={styles.button}
+        variant="plain"
         aria-label="Tu cuenta y este Dispositivo"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         <Avatar name={usuario.name} photo={photo} size="small" />
-      </button>
+      </Button>
       {open && (
         <div className={styles.popover}>
           <AccountCard usuario={usuario} photo={photo} />

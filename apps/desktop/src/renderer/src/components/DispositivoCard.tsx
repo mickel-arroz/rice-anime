@@ -2,9 +2,9 @@ import type { Dispositivo } from "@rice-anime/shared";
 import { useCarpetaRaiz } from "../ajustes.ts";
 import { dayText, momentText } from "../dates.ts";
 import { useNow } from "../useNow.ts";
-import { Button } from "./Button.tsx";
-import { Card } from "./Card.tsx";
 import styles from "./DispositivoCard.module.css";
+import { Button } from "./ui/Button.tsx";
+import { Card } from "./ui/Card.tsx";
 
 interface DispositivoCardProps {
   dispositivo: Dispositivo;

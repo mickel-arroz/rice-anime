@@ -33,20 +33,6 @@
   font-size: 12px;
 }
 
-.head select {
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--panel-control);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-}
-
-.head option {
-  background: var(--panel-options);
-}
-
 .cells {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));

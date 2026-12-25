@@ -1,6 +1,6 @@
 import { type JkanimeProblem, jkanimeProblems } from "../messages.ts";
-import { Button } from "./Button.tsx";
 import styles from "./JkanimeNotice.module.css";
+import { Button } from "./ui/Button.tsx";
 
 interface JkanimeNoticeProps {
   problem: JkanimeProblem;

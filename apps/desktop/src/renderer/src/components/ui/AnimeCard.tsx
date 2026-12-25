@@ -1,0 +1,64 @@
+import type { ReactNode } from "react";
+import styles from "./AnimeCard.module.css";
+import { AnimeImage } from "./AnimeImage.tsx";
+import { Skeleton } from "./Skeleton.tsx";
+
+/**
+ * `row`: a lo ancho, con sitio para más datos. `cover`: la imagen la llena, con el título encima.
+ * `compact`: baja, para una columna estrecha.
+ */
+type AnimeCardLayout = "row" | "cover" | "compact";
+
+interface AnimeCardProps {
+  layout: AnimeCardLayout;
+  title: string;
+  imageUrl: string | null;
+  /** Una línea con letra pequeña, bajo el título. */
+  detail?: ReactNode;
+  /** Lo demás, tras el título: debajo o, en `compact`, a su derecha. */
+  children?: ReactNode;
+  onOpen: () => void;
+}
+
+/** Un Anime en una lista. Pulsarla lo abre: por dentro solo puede llevar texto y dibujos. */
+export function AnimeCard(props: AnimeCardProps) {
+  const { layout, title, imageUrl, detail, children, onOpen } = props;
+  return (
+    <button type="button" className={`${styles.card} ${styles[layout]}`} onClick={onOpen}>
+      <span className={styles.image}>
+        <AnimeImage url={imageUrl} />
+      </span>
+      <span className={styles.text}>
+        <span className={styles.title}>{title}</span>
+        {detail && <small> {detail}</small>}
+        {children}
+      </span>
+    </button>
+  );
+}
+
+/** El hueco de una mientras carga. */
+export function AnimeCardSkeleton({ layout }: { layout: AnimeCardLayout }) {
+  switch (layout) {
+    case "row":
+      return (
+        <div className={`${styles.card} ${styles.row}`}>
+          <Skeleton width={76} height={104} />
+          <span className={styles.text}>
+            <Skeleton width="55%" height={18} />
+            <Skeleton width="35%" height={13} />
+            <Skeleton height={34} />
+          </span>
+        </div>
+      );
+    case "cover":
+      return <Skeleton height={240} borderRadius={8} />;
+    case "compact":
+      return (
+        <div className={`${styles.card} ${styles.compact}`}>
+          <Skeleton width={72} height={44} />
+          <Skeleton width={130} height={14} />
+        </div>
+      );
+  }
+}

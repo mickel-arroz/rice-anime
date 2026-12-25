@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { Button } from "./Button.tsx";
 import { PageTitle } from "./PageTitle.tsx";
+import { Button } from "./ui/Button.tsx";
 import styles from "./ViewHead.module.css";
 
 interface ViewHeadProps {

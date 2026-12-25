@@ -89,25 +89,16 @@
   background: currentColor;
 }
 
-.button {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: inherit;
-  font-weight: 500;
-}
-
-.update .button {
+/* Solo el suyo: la pregunta antes de reiniciar también está dentro. */
+.update > button {
   color: var(--accent);
 }
 
-.problem .button {
+.problem > button {
   color: var(--ink);
 }
 
 /* El contorno de siempre no se distingue sobre el fondo de acento. */
-.action .button:focus-visible {
+.action > button:focus-visible {
   outline-color: currentColor;
 }

@@ -2,8 +2,8 @@ import { DescargasDockLoading } from "../components/DescargasDock.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { SeguimientoListLoading } from "../components/SeguimientoList.tsx";
-import { Skeleton } from "../components/Skeleton.tsx";
 import { UltimosAgregadosLoading } from "../components/UltimosAgregados.tsx";
+import { Skeleton } from "../components/ui/Skeleton.tsx";
 
 /** La "Mesa única" mientras la API responde de quién es la sesión. */
 export function HomeLoadingScreen() {

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import styles from "./UnlinkDialog.module.css";
+import { ConfirmDialog } from "./ui/ConfirmDialog.tsx";
 
 interface UnlinkDialogProps {
   /** Nombre del Dispositivo. */

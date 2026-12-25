@@ -2,7 +2,7 @@ import { alliText, isDownloadedIn, type OtroDispositivo } from "../otros-disposi
 import { useNow } from "../useNow.ts";
 import { Marca } from "./Casilla.tsx";
 import styles from "./OtrosDispositivos.module.css";
-import { Skeleton } from "./Skeleton.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
 
 const names = new Intl.ListFormat("es");
 

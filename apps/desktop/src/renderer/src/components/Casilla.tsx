@@ -73,6 +73,7 @@ export function CasillaButton(props: CasillaButtonProps) {
   const { isSelected, marcas = [], alsoIn = "", onSelect, ...casilla } = props;
   const look = casillaLook(casilla);
   return (
+    // biome-ignore lint/correctness/noRestrictedElements: su aspecto es el de la casilla, no el de un botón.
     <button
       type="button"
       {...look}
@@ -110,6 +111,7 @@ export function CasillaOption({ name, disabled, onPick, ...props }: CasillaOptio
   const { number, state, isStart = false } = props;
   return (
     <label {...casillaLook(props)}>
+      {/* biome-ignore lint/correctness/noRestrictedElements: no se ve, solo la casilla que lo rodea. */}
       <input
         type="radio"
         name={name}

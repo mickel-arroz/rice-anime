@@ -1,7 +1,7 @@
 import { useState } from "react";
 import styles from "./AnimeImage.module.css";
 
-/** Imagen de jkanime, que llena su contenedor. Si no hay o no carga, queda un fondo liso. */
+/** Imagen de un Anime, que llena su contenedor. Si no hay o no carga, queda un fondo liso. */
 export function AnimeImage({ url }: { url: string | null }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 

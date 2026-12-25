@@ -1,9 +1,10 @@
 import { type DispositivoVinculado, dispositivoNameMax } from "@rice-anime/shared";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useFocusAfter } from "../focus.ts";
-import { Button } from "./Button.tsx";
 import styles from "./DispositivoRow.module.css";
 import { StatusDot } from "./StatusDot.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Input } from "./ui/Input.tsx";
 
 interface DispositivoRowProps {
   dispositivo: DispositivoVinculado;
@@ -109,8 +110,9 @@ function RenameForm({ name, offline, onCancel, onRename }: RenameFormProps) {
         if (event.key === "Escape" && !isSaving) onCancel();
       }}
     >
-      <input
+      <Input
         ref={input}
+        variant="editing"
         aria-label="Nombre del Dispositivo"
         autoComplete="off"
         maxLength={dispositivoNameMax}
