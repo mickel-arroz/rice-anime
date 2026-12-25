@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { hourMs } from "@rice-anime/shared";
 import { backdateRevision, type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
-import { type AnimeAgregado, busqueda, inicio, paginaDe } from "./fake-animeav1.ts";
+import { type AnimeAgregado, busqueda } from "./fake-animeav1.ts";
 import { fakeApi } from "./fake-api.ts";
 import {
   catchNotifications,
@@ -17,15 +17,14 @@ import {
   visibleWindows,
 } from "./fixtures.ts";
 import { button, results, search } from "./pantalla.ts";
+import { agregar, cards, seccion } from "./seccion-animes-nuevos.ts";
 
 // La primera Revisión espera a que AnimeAV1 tenga lo que dice cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 // Cada uno espera varias Revisiones, y la app mira si toca una cada 10 segundos.
 test.describe.configure({ timeout: 180_000 });
 
-const seccion = (window: Page) => window.getByRole("region", { name: "Animes nuevos" });
 const fila = (window: Page) => window.getByRole("list", { name: "Animes nuevos" });
-const cards = (window: Page) => fila(window).getByRole("listitem");
 const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 const interruptor = (window: Page) =>
   ajustes(window).getByRole("switch", { name: "Avisar de Animes nuevos" });
@@ -39,7 +38,8 @@ const farero = { id: 9003, slug: "farero", title: "El Farero", daysAgo: 0.2 };
  * Las Revisiones de un test: cada una es 4 horas y media después de la anterior en la app, y para la API la
  * anterior fue hace 5.
  */
-function revisiones({ animeav1, api, otherDispositivo }: Opened) {
+function revisiones(opened: Opened) {
+  const { api, otherDispositivo } = opened;
   const requests = (name: string) => api.requests.filter((one) => one === name).length;
   /** En esa instancia de la app. Al reabrirla, su reloj está en hora. */
   let current: ElectronApplication | undefined;
@@ -52,8 +52,10 @@ function revisiones({ animeav1, api, otherDispositivo }: Opened) {
   return {
     /** La app hace una, con esos Animes recién añadidos y un Episodio en cada uno. */
     async aqui(app: ElectronApplication, animes: AnimeAgregado[]) {
-      animeav1.home = inicio(animes);
-      for (const anime of animes) animeav1.otherAnimes[anime.slug] = paginaDe(anime, 1);
+      agregar(
+        opened,
+        animes.map((anime) => [anime, 1]),
+      );
       backdateRevision(5 * hourMs);
       const ended = requests("POST /revision/end");
       api.failing = null;
