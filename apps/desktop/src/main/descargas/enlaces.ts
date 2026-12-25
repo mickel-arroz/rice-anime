@@ -201,7 +201,8 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
           stopped.throwIfAborted();
           answered++;
           tried++;
-          if (tried < total) onTry(tried + 1, total);
+          // El paso siguiente, si hace falta, lo dirá al empezar.
+          if (answered < group.length) onTry(tried + 1, total);
           found[index] = candidate;
           if (!hasFailed && !candidate?.failure) known.add(servidor);
           if (isGoodOne(candidate)) foundGood.resolve();

@@ -42,12 +42,13 @@ export function fakeAnimeav1() {
   return site;
 }
 
-/** Un Episodio subtitulado, con esa página como reproductor de MP4Upload. */
-export const episodioWith = (playerUrl: string) => ({
+/** Un Episodio subtitulado, con esas páginas como reproductores. Los demás no llevan a ninguna parte. */
+export const episodioWith = (players: { MP4Upload: string; Voe?: string }) => ({
   status: 200,
-  html: fixture("episodio-subtitulado.html").replace(
-    /https:\/\/www\.mp4upload\.com\/embed-\w+\.html/,
-    () => playerUrl,
+  html: Object.entries(players).reduce(
+    (html, [server, playerUrl]) =>
+      html.replace(new RegExp(`(server:"${server}",url:)"[^"]+"`), `$1"${playerUrl}"`),
+    fixture("episodio-subtitulado.html"),
   ),
 });
 

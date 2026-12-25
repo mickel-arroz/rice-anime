@@ -148,6 +148,8 @@ export function fakeServidor() {
       const html = (body: string) =>
         response.setHeader("content-type", "text/html; charset=utf-8").end(body);
       if (url === "/directo") return html('<video src="/video.mp4" autoplay muted></video>');
+      // Como MP4Upload, que responde un 200 aunque ya no lo tenga.
+      if (url === "/borrado") return html("<title>Video removed</title>Removed from mp4upload.");
       // Solo hace caso a un clic de verdad, como VOE.
       if (url === "/con-clic") {
         return html(`<body style="margin:0;height:100vh"><script>

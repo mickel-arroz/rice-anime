@@ -38,7 +38,7 @@ export interface DescargaPaso {
   /** También los reproductores propios del Sitio, detrás de los que nombra. */
   hasOwn?: boolean;
   /**
-   * Casi nunca dan un enlace: solo se prueban si ningún paso anterior dio uno que sirva, y no se comparan
+   * Dan un enlace pocas veces: solo se prueban si ningún paso anterior dio uno que sirva, y no se comparan
    * con nadie.
    */
   isLastResort?: boolean;
@@ -76,7 +76,7 @@ export const remeasureMs = 5 * secondMs;
 /** Desde qué medidas un video ya es bueno. Vale una de las dos: el de cine es menos alto. */
 export const goodResolution = { width: 1920, height: 1080 };
 /**
- * Lo que se espera a los demás cuando uno ya es bueno: solo pueden ganarle por el orden global. Con
+ * Lo que se espera a los demás cuando uno ya es bueno: solo pueden ganarle por el orden. Con
  * una conexión de 0,2 MB/s, las medidas de un Episodio llegan con hasta 9 s entre la primera y la última.
  */
 export const goodMarginMs = 10 * secondMs;

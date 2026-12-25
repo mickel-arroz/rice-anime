@@ -80,7 +80,7 @@ test("baja un Episodio de AnimeAV1 con MP4Upload; el que solo está doblado fall
   startApi,
 }) => {
   const servidor = fakeServidor();
-  const player = `${await startApi(servidor.listener)}/directo`;
+  const player = await startApi(servidor.listener);
   animeav1.result = busqueda(1);
   animeav1.episodio = dubbedEpisodio();
   const folder = await activateDownloads(app, window);
@@ -99,7 +99,7 @@ test("baja un Episodio de AnimeAV1 con MP4Upload; el que solo está doblado fall
   expect(pagesOfEpisodio()).toHaveLength(1);
 
   // Ya lo subieron con subtítulos.
-  animeav1.episodio = episodioWith(player);
+  animeav1.episodio = episodioWith({ MP4Upload: `${player}/directo` });
   await fallidas.getByRole("button", { name: "Reintentar" }).click();
   const board = window.getByRole("region", { name: "Por Anime" });
   await expect(board.getByRole("button", { name: /^Episodio \d+, Descargado/ })).toHaveCount(1);
@@ -110,6 +110,28 @@ test("baja un Episodio de AnimeAV1 con MP4Upload; el que solo está doblado fall
   expect(servidor.downloads).toBe(1);
   // jkanime, solo por la Revisión.
   expect(site.requests.filter((url) => url !== "/")).toEqual([]);
+});
+
+test("si MP4Upload ya no tiene el Episodio, se baja con Voe sin gastar reintentos", async ({
+  opened: { animeav1, app, window },
+  startApi,
+}) => {
+  const servidor = fakeServidor();
+  const player = await startApi(servidor.listener);
+  animeav1.result = busqueda(1);
+  animeav1.episodio = episodioWith({
+    MP4Upload: `${player}/borrado`,
+    Voe: `${player}/con-clic`,
+  });
+  const folder = await activateDownloads(app, window);
+  await search(window, "one piece");
+  await card(window).click();
+  await expect(episodios(window)).not.toHaveCount(0);
+  await follow(window);
+  await expect(window.getByRole("region", { name: "Descargas" })).toContainText("Lo último");
+  expect(readdirSync(join(folder, "One Piece"))).toHaveLength(1);
+  expect(servidor.downloads).toBe(1);
+  expect(animeav1.requests.filter((url) => /^\/media\/[\w-]+\/\d+$/.test(url))).toHaveLength(1);
 });
 
 test("si AnimeAV1 no tiene ninguno lo dice, y ofrece jkanime", async ({ opened: { window } }) => {

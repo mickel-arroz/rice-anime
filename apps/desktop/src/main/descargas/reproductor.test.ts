@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { enlaceKind, headersOf, loadError, personCheck } from "./reproductor.ts";
+import { enlaceKind, headersOf, isRemoved, loadError, personCheck } from "./reproductor.ts";
 
 const response = { resourceType: "media", status: 206, contentType: "video/mp4" };
 const url = "https://cdn.example/v/abc";
@@ -59,6 +59,20 @@ test.each([
   ["una verificación sin más detalles", frame({ text: "Verificando tu navegador" })],
 ])("en la duda, por %s, no se pulsa", (_case, doubtful) => {
   expect(personCheck([frame(), doubtful])).toBe("doubt");
+});
+
+test("reconoce que MP4Upload ya no tiene el video, aunque responda que todo va bien", () => {
+  const removed = {
+    text: "Video removed\n¯\\_(ツ)_/¯\n\nThis video has left the building.\n\nRemoved from mp4upload.",
+    html: "<html><head><title>Video removed</title></head><body></body></html>",
+  };
+  expect(isRemoved([frame(removed)])).toBe(true);
+  expect(isRemoved([frame(), frame(removed)])).toBe(false);
+  expect(isRemoved([frame({ text: "Karin 01\nThe video removed from his life" })])).toBe(false);
+  // Un video puede llamarse como sea.
+  expect(isRemoved([frame({ ...removed, html: '<video src="/v.mp4"></video>' })])).toBe(false);
+  expect(isRemoved([null])).toBe(false);
+  expect(isRemoved([])).toBe(false);
 });
 
 test("sin marcos que leer tampoco se pulsa", () => {
