@@ -1,4 +1,4 @@
-import { type FichaRef, fichaKey, maxCarpetaLength, sitioOf } from "@rice-anime/shared";
+import { type FichaRef, fichaKey, fichaRef, maxCarpetaLength, sitioOf } from "@rice-anime/shared";
 import { z } from "zod";
 import { conCarpetasDeF5 } from "../datos-de-f5.ts";
 import { DiskError, type Root } from "../file-guard.ts";
@@ -32,6 +32,14 @@ export function createCarpetas(file: string) {
       .map((folder) => folder.toLowerCase());
 
   return {
+    /** Las Fichas que usan esa carpeta. */
+    fichasOf: (folder: string): FichaRef[] =>
+      Object.entries(saved.get()).flatMap(([key, used]) => {
+        const [sitio, slug] = key.split("/");
+        const parsed = fichaRef.safeParse({ sitio, slug });
+        return used === folder && parsed.success ? [parsed.data] : [];
+      }),
+
     /** Son del mismo Anime: la que no tenga carpeta usa la que ya tenía otra. */
     share(fichas: FichaRef[]) {
       const known = saved.get();

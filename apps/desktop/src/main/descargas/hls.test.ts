@@ -110,7 +110,7 @@ async function download(
   const intentar = descargar(episodio, findOwnFicha);
   const attempt = (isLast: boolean) =>
     intentar({
-      isLast,
+      maxRetries: isLast ? 0 : 3,
       signal: controller.signal,
       onStage: (stage) => stages.push(stage),
       untilFixed: async ({ cause, recheck }, signal) => {

@@ -28,11 +28,15 @@ import {
 import { TransientEnlaceError } from "./servidor-http.ts";
 
 export type DescargaOutcome =
-  | ({ status: "completed" } & VideoGuardado)
-  | { status: "failed"; fallo: Fallo; videoServer: string | null }
-  | Waiting
-  | Apartada
-  | { status: "cancelled" };
+  ({ status: "completed" } & VideoGuardado) | Failed | Waiting | Apartada | { status: "cancelled" };
+
+export interface Failed {
+  status: "failed";
+  fallo: Fallo;
+  videoServer: string | null;
+  /** Cuál de los reintentos de lo que falló toca ahora, desde el 1, o `null` si ya no le quedan. */
+  retry: number | null;
+}
 
 /** No es culpa de este Episodio, y al siguiente le pasaría lo mismo: la cola tiene que esperar. */
 export interface Waiting {
@@ -171,7 +175,8 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
           ? (folder ?? root.path)
           : null;
     const sitios = intento.getMirados();
-    return { status: "failed", fallo: { reason, sitios, path, saved }, videoServer };
+    const fallo = { reason, sitios, path, saved };
+    return { status: "failed", fallo, videoServer, retry: intento.spendRetry() };
   }
 
   return (episodio, findFicha) => {
@@ -218,9 +223,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
         const apartada = error instanceof ApartadoError ? setApart(error, memoria, intento) : null;
         if (apartada) return apartada;
         console.error(`No se descargó ${keyOf(episodio)}:`, error);
-        const outcome = await explain(error, intento, seen);
-        if (outcome.status === "failed" && options.isLast) dependencies.parciales.exhaust(episodio);
-        return outcome;
+        return explain(error, intento, seen);
       }
     };
     return (options) => {

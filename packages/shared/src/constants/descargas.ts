@@ -3,8 +3,10 @@ import { gib, kib, mib, minuteMs, secondMs } from "./unidades.ts";
 
 /* La cola. */
 
-/** Lo que se espera antes de cada reintento automático. Son tantos como esperas. */
+/** Lo que se espera antes de cada reintento automático con lo mismo. Son tantos como esperas. */
 export const descargaRetryMs: readonly number[] = [10 * secondMs, 40 * secondMs, 2 * minuteMs];
+/** Los que puede gastar una Descarga entre todos sus Servidores: ninguna detiene la cola sin fin. */
+export const maxDescargaRetries = 9;
 /** Con la cola parada, cada cuánto se mira si ya se arregló. */
 export const colaRecheckMs = 30 * secondMs;
 /** Cada cuánto se cuenta el avance. */

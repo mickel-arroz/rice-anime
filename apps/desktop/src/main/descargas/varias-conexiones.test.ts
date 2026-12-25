@@ -523,7 +523,7 @@ test("un intento no empieza hasta que el anterior soltó el archivo, aunque sea 
         ...{ startEpisodio: 1, isAgain: false },
       },
       findOwnFicha,
-    )({ signal, isLast: true, onStage: () => {}, untilFixed: async () => {} });
+    )({ signal, maxRetries: 0, onStage: () => {}, untilFixed: async () => {} });
   const ana = new AbortController();
   const first = start(ana.signal);
   await vi.waitFor(() => expect(reads).toEqual([1]));

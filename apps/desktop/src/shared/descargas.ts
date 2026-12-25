@@ -107,7 +107,10 @@ export type DescargaStage =
       /** Desde dónde siguió, si no empezó de cero. `sinceClose`: se quedó ahí al cerrar la app. */
       resumed: { fromBytes: number; sinceClose: boolean } | null;
     }
-  /** Falló, y se vuelve a intentar sola a esa hora. `retry` es cuál de los `retries` será, desde el 1. */
+  /**
+   * Falló, y se vuelve a intentar sola a esa hora. `retry` es cuál de los `retries` con lo
+   * mismo será, desde el 1: con otro Servidor se cuentan otra vez.
+   */
   | { name: "retrying"; fallo: Fallo; retry: number; retries: number; at: string }
   | { name: "waiting"; cause: WaitCause; saved: SavedVideo | null }
   | { name: "verifying" };
