@@ -31,7 +31,11 @@ export const createJkanimeAdapter = ({
     const path = searchPath(text);
     return path === null ? null : { path, read: ({ html }) => readSearch(html) };
   },
-  ultimosAgregados: () => ({ path: "/", read: ({ html }) => readUltimosAgregados(html) }),
+  // No publica una lista de Animes recién añadidos.
+  inicio: () => ({
+    path: "/",
+    read: ({ html }) => ({ ultimos: readUltimosAgregados(html), nuevos: [] }),
+  }),
   horario: () => null,
   anime: (slug, options) => ({
     path: `/${fichaPaths.jkanime(slug)}`,

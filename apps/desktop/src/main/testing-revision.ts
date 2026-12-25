@@ -1,10 +1,13 @@
 import {
+  type AnimeAgregado,
   type AnimeAtrasado,
   type EmparejamientoRequest,
+  type FichaPorRevisar,
   type FichaRef,
   type FichaUpload,
   fichaKey,
   fichaUpload,
+  inicioUpload,
   type ListedEpisodios,
   type RevisionStatus,
   revisionEnd,
@@ -82,6 +85,10 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
     /** Las que llegaron sin el candado. No las acepta si la suya ya es de AnimeAV1. */
     lateUltimos: [] as UltimoAgregado[][],
     keepsUltimos: false,
+    /** Los Animes recién añadidos que llegaron con cada lista. */
+    nuevos: [] as AnimeAgregado[][],
+    /** Los que la API pide leer de ellos. */
+    porLeer: [] as (FichaRef & Partial<FichaPorRevisar>)[],
     ends: [] as string[],
     /** Los Animes de AnimeAV1 que van atrasados. */
     atrasados: [] as Pick<AnimeAtrasado, "slug" | "needsSearch">[],
@@ -158,8 +165,20 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
         renew();
         api.ultimosAt = now();
         api.hasUltimos = true;
-        api.ultimos.push(ultimosAgregadosUpload.parse(JSON.parse(String(init?.body))));
+        {
+          const { ultimos, nuevos } = inicioUpload.parse(JSON.parse(String(init?.body)));
+          api.ultimos.push(ultimos);
+          api.nuevos.push(nuevos);
+        }
         return new Response(null, { status: 204 });
+      case "GET /revision/animes-nuevos":
+        if (lockNow() !== "here") return conflict();
+        return Response.json(
+          api.porLeer.map((one) => ({
+            ...{ listed: null, expected: null, alreadyRevised: false },
+            ...one,
+          })),
+        );
       case "GET /revision":
         return Response.json(status());
       case "POST /revision/lock":
@@ -323,6 +342,7 @@ export function setUp({
   const saved: string[] = [];
   const onUltimosSaved = vi.fn();
   const onRevisedElsewhere = vi.fn();
+  const onPendienteRead = vi.fn();
   const onCompleted = vi.fn<() => void>();
   const onSearched = vi.fn<(result: string) => void>();
   let revision: Revision | undefined;
@@ -342,6 +362,7 @@ export function setUp({
     onCompleted,
     onSearched,
     onRevisedElsewhere,
+    onPendienteRead,
     onChange: (state) => states.push(state),
   });
   return {
@@ -366,6 +387,7 @@ export function setUp({
     onCompleted,
     onSearched,
     onRevisedElsewhere,
+    onPendienteRead,
   };
 }
 

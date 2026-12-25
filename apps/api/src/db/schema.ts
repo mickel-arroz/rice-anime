@@ -307,6 +307,50 @@ export const ultimoAgregado = sqliteTable(
 );
 
 /**
+ * Los Animes que la Revisión vio entre los que un Sitio acaba de añadir. Se acumulan, y solo los escribe
+ * ella: abrir el Detalle de uno antiguo no lo hace nuevo. Desde cuándo lo es cada uno, y hasta cuándo, lo
+ * dice `animes-nuevos.ts`.
+ */
+export const animeNuevo = sqliteTable(
+  "anime_nuevo",
+  {
+    ...fichaColumns(),
+    /** Cuándo lo añadió su Sitio o, si no lo dice, cuándo se vio por primera vez. No cambia. */
+    addedAt: integer("added_at", { mode: "timestamp_ms" }).notNull(),
+    /** Cuándo se subió la última lista en la que estaba. */
+    listedAt: integer("listed_at", { mode: "timestamp_ms" }).notNull(),
+    /** Cuándo una Revisión leyó su Ficha y no tenía ningún Episodio; `null` si nunca pasó. */
+    emptyAt: integer("empty_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.sitio, table.slug] }),
+    foreignKey({
+      columns: [table.sitio, table.slug],
+      foreignColumns: [ficha.sitio, ficha.slug],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** Los Animes nuevos que un Usuario descartó, por la Ficha que vio. Valen para todas las del Anime. */
+export const animeDescartado = sqliteTable(
+  "anime_descartado",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    ...fichaColumns(),
+    discardedAt: integer("discarded_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.sitio, table.slug] }),
+    foreignKey({
+      columns: [table.sitio, table.slug],
+      foreignColumns: [ficha.sitio, ficha.slug],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
  * Un Usuario está viendo el Anime de esa Ficha. La clave garantiza uno solo por Usuario y Ficha, y toda
  * consulta filtra por Usuario. Si siguió dos Fichas que después se emparejaron, solo cuenta el más
  * antiguo (`isSeguimientoOf`).

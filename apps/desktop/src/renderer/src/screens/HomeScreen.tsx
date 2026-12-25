@@ -10,10 +10,12 @@ import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { FichaPorElegir } from "../../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
+import { useAnimesNuevos } from "../animes-nuevos.ts";
 import { useAnimeSearch } from "../busqueda.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AjustesPanel } from "../components/AjustesPanel.tsx";
 import { AnimePanel } from "../components/AnimePanel.tsx";
+import { AnimesNuevos } from "../components/AnimesNuevos.tsx";
 import { DescargasDock, DescargasOffDock } from "../components/DescargasDock.tsx";
 import { DescargasView } from "../components/DescargasView.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
@@ -92,6 +94,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   /** Descarga sola, o tiene algo que se le pidió a mano. */
   const isWorking = isDownloading || hasPendientes(descargas);
   const ultimosAgregados = useUltimosAgregados();
+  const animesNuevos = useAnimesNuevos(seguimientos);
   const dispositivos = useDispositivos();
 
   const closeSearch = () => {
@@ -238,6 +241,9 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       }
       strip={<HomeStrip {...{ offline, sitios, descargas, paso, seDetiene }} />}
+      wide={
+        view === "viendo" && !search && <AnimesNuevos animes={animesNuevos} onOpen={openAnime} />
+      }
       aside={<UltimosAgregados {...ultimosAgregados} {...{ offline, sitios }} onOpen={openAnime} />}
       dock={dock()}
     >

@@ -1,13 +1,7 @@
 import { animeav1, episodioPaths, fichaPaths, maxSearchLength } from "@rice-anime/shared";
 import type { SitioAdapter } from "../adapter.ts";
 import { isCloudflareChallenge } from "../cloudflare.ts";
-import {
-  readAnime,
-  readHorario,
-  readSearch,
-  readServidores,
-  readUltimosAgregados,
-} from "./reader.ts";
+import { readAnime, readHorario, readInicio, readSearch, readServidores } from "./reader.ts";
 
 export const createAnimeav1Adapter = (): SitioAdapter => ({
   sitio: animeav1,
@@ -19,7 +13,7 @@ export const createAnimeav1Adapter = (): SitioAdapter => ({
     const path = `/catalogo?${new URLSearchParams({ search })}`;
     return { path, read: ({ html }) => readSearch(html) };
   },
-  ultimosAgregados: () => ({ path: "/", read: ({ html }) => readUltimosAgregados(html) }),
+  inicio: () => ({ path: "/", read: ({ html }) => readInicio(html) }),
   horario: () => ({ path: "/horario", read: ({ html }) => readHorario(html) }),
   anime: (slug, { known, horario }) => ({
     path: `/${fichaPaths.animeav1(slug)}`,

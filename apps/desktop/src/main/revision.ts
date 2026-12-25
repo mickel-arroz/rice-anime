@@ -18,6 +18,8 @@ export interface RevisionOptions extends Omit<LecturaOptions, "api"> {
   onCompleted(): void;
   /** Otro Dispositivo completó una Revisión (`isCompleted`), o solo subió otros Últimos agregados. */
   onRevisedElsewhere(change: { isCompleted: boolean }): void;
+  /** Se terminó de leer lo que le faltó a la última, de un Sitio que volvió. */
+  onPendienteRead(): void;
   /** `null` mientras no se sepa. */
   onChange(state: RevisionState | null): void;
 }
@@ -40,7 +42,7 @@ type Execution = (signal: AbortSignal, answered: (answer: LockAnswer) => void) =
  * ninguno. Nunca hay dos ejecuciones a la vez.
  */
 export function createRevision(options: RevisionOptions) {
-  const { onCompleted, onRevisedElsewhere, onChange } = options;
+  const { onCompleted, onRevisedElsewhere, onPendienteRead, onChange } = options;
   const api = createRevisionApi(options.request);
   const lectura = createLectura({ ...options, api });
 
@@ -216,6 +218,7 @@ export function createRevision(options: RevisionOptions) {
     const before = state?.running ?? null;
     await lectura.readPendiente({ signal, onProgress: (running) => showRunning(running, signal) });
     showRunning(before, signal);
+    onPendienteRead();
     return "again";
   };
 

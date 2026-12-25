@@ -1,6 +1,12 @@
-import { episodioUrl, type UltimoAgregado, ultimosAgregadosPath } from "@rice-anime/shared";
+import {
+  episodioUrl,
+  type InicioUpload,
+  type UltimoAgregado,
+  ultimosAgregadosPath,
+} from "@rice-anime/shared";
 import { asc, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { animesAgregadosStatements } from "./animes-nuevos.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
@@ -31,10 +37,11 @@ export function ultimosAgregadosRoutes({ db, auth }: RouteDependencies) {
 }
 
 /**
- * Reemplaza la lista y añade al Catálogo lo que no tenga. Lo que ya tenía no se toca: del inicio
+ * Guarda lo que se leyó en el inicio de un Sitio: reemplaza la lista, suma los Animes nuevos y añade al
+ * Catálogo lo que no tenga. Lo que ya tenía no se toca: del inicio
  * solo se conoce un Episodio de cada Ficha, ni su portada, ni su descripción, ni su lista completa.
  */
-export async function saveUltimosAgregados(db: Db, ultimos: UltimoAgregado[]) {
+export async function saveInicio(db: Db, { ultimos, nuevos }: InicioUpload) {
   const now = new Date();
   // Como un solo JSON, por lo mismo que los Episodios de una Ficha.
   const rows = sql`json_each(${JSON.stringify(
@@ -48,6 +55,7 @@ export async function saveUltimosAgregados(db: Db, ultimos: UltimoAgregado[]) {
   // En una sola transacción: nadie ve la lista a medias, y un fallo deja la anterior.
   // Las columnas van en el orden de su tabla. `where true` separa el `from` de `on conflict`.
   await db.batch([
+    ...animesAgregadosStatements(db, nuevos, now),
     db
       .insert(ficha)
       .select(

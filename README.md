@@ -221,6 +221,15 @@ La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee
 - Lo que el Catálogo no tenía se añade, pero lo que ya tenía no se toca. Del inicio solo se conoce un Episodio de cada Anime: ni su portada (la imagen es una miniatura), ni su descripción, ni hasta dónde llega su lista.
 - De un Anime que solo se conoce así, el detalle dice "Solo conocemos 1 Episodio" si el Sitio falla, y no deja seguirlo hasta leer su lista.
 
+### Animes nuevos
+
+La sección de arriba sale de la API y nunca visita un Sitio: la Revisión lee los Animes recién añadidos en la misma página de inicio de AnimeAV1 que los Últimos agregados, y los sube con ellos.
+
+- Un Anime es nuevo durante 7 días (`animeNuevoMs`) desde que su Sitio lo añadió, con el reloj de la API: una fecha futura cuenta como la de ese momento. La regla está solo en `apps/api/src/animes-nuevos.ts`. Una Revisión suma los suyos a los que ya había, sin cambiarles la fecha, y abrir el Detalle de un Anime antiguo no lo hace nuevo.
+- Hasta que no tiene algún Episodio no sale. Para saberlo, la Revisión lee al final, después de lo que alguien sigue, las Fichas que la API le pide (`GET /revision/animes-nuevos`): las de la lista que no tienen ninguno, y las que saldrían sin carátula. La primera puede leer hasta 20. Si una falla, la Revisión se completa y lo prueba la siguiente.
+- Que AnimeAV1 deje de traer esa lista no es una caída: se registra, y la Revisión sigue. Tampoco se entera de ninguno mientras la lleva jkanime.
+- La app los pide en cada Sincronización, cuando una Revisión los cambia y al cambiar un Seguimiento. Los que sigue el Usuario no salen: el que empieza a seguir desaparece al pulsar, y vuelve si no se pudo guardar.
+
 ### Seguimientos
 
 - Son de cada Usuario, y la clave de la tabla permite uno solo por Usuario y Anime. Seguir otra vez un Anime ya seguido cambia su Episodio de inicio.
@@ -277,7 +286,7 @@ La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee
 
 Una sola cada 4 horas para todo el sistema, o antes si alguien pulsa "Revisar ahora". La API guarda la última y un candado de 30 minutos (`apps/api/src/revision.ts`), y la hace el primer Dispositivo que lo tome (`apps/desktop/src/main/revision.ts`).
 
-- La app pregunta al abrir y, cuando ya toca una, cada 15 minutos hasta que alguien la completa. Antes no pregunta: solo puede pedirla el Usuario. Con el candado, lee en AnimeAV1 los Últimos agregados, el horario y los Animes seguidos, uno por uno, con 4 segundos de pausa. Después lee en jkanime los que solo se siguen ahí. Si no hay ninguno, ni un Anime que vaya atrasado, no lo visita. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
+- La app pregunta al abrir y, cuando ya toca una, cada 15 minutos hasta que alguien la completa. Antes no pregunta: solo puede pedirla el Usuario. Con el candado, lee en AnimeAV1 los Últimos agregados, el horario y los Animes seguidos, uno por uno, con 4 segundos de pausa. Después lee en jkanime los que solo se siguen ahí. Si no hay ninguno, ni un Anime que vaya atrasado, no lo visita. Al final, los Animes nuevos que falten. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
 - "Revisar ahora", en la franja, pide el candado por otra ruta, que lo concede si pasaron 15 minutos desde la última completada. El límite es de la API y vale para todos los Dispositivos: el estado de la Revisión dice desde cuándo se puede (`manualAt`). Es una Revisión como cualquier otra, y al completarse reinicia las 4 horas. Si se corta por la conexión o por la verificación, se retoma igual, aunque todavía no toque una.
 - Cada parte que se sube renueva el candado: una Revisión larga no lo pierde, y si la computadora se apaga queda libre 30 minutos después de lo último que subió. Subir o terminar sin tenerlo responde 409, y la app se detiene.
 - Solo una Revisión completada mueve la fecha, y la API no la acepta como completada si no subió los Últimos agregados. Si no se puede leer ninguno de los dos Sitios, si nadie pasa la verificación en 10 minutos, o al cerrar la sesión o la app, se cancela y suelta el candado.

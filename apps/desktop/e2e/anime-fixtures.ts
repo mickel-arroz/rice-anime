@@ -132,13 +132,16 @@ export const tablero = (window: Page) =>
   panel(window).getByRole("region", { name: "Episodios", exact: true });
 export const episodios = (window: Page) => tablero(window).getByRole("listitem");
 
-/** Adelanta el reloj de la app hasta la siguiente comprobación. Devuelve cómo dejarlo en hora. */
-export async function skipToNextCheck(app: ElectronApplication) {
-  await app.evaluate(() => {
+/**
+ * Adelanta el reloj de la app hasta la siguiente comprobación. Devuelve cómo dejarlo en hora. Si ya se dejó
+ * antes, la última se hizo con el reloj adelantado: hay que saltar una más (`checks`).
+ */
+export async function skipToNextCheck(app: ElectronApplication, checks = 1) {
+  await app.evaluate((_electron, checks) => {
     const now = Date.now;
     Object.assign(globalThis, { restoreClock: () => Object.assign(Date, { now }) });
-    Date.now = () => now() + 16 * 60_000;
-  });
+    Date.now = () => now() + checks * 16 * 60_000;
+  }, checks);
   return () =>
     app.evaluate(() => (globalThis as unknown as { restoreClock(): void }).restoreClock());
 }

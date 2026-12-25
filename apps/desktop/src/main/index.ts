@@ -13,6 +13,7 @@ import {
   sitioPrincipal,
 } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
+import { noAnimesNuevos } from "../shared/animes-nuevos.ts";
 import { esperanVerificacionText, systemName } from "../shared/avisos-descargas.ts";
 import { type FichaPorElegir, noDescargas } from "../shared/descargas.ts";
 import { noDispositivos } from "../shared/dispositivos.ts";
@@ -329,6 +330,7 @@ async function openApp(): Promise<OpenedApp> {
           onChange: sendToWindow("onDispositivosChange"),
         },
         ultimosAgregados: { onChange: sendToWindow("onUltimosAgregadosChange") },
+        animesNuevos: { onChange: sendToWindow("onAnimesNuevosChange") },
         revision: {
           sitios,
           onEpisodiosSaved: (ficha) => {
@@ -437,6 +439,7 @@ async function openApp(): Promise<OpenedApp> {
     getSeguimientos: async () => delUsuario.current()?.seguimientos.getState() ?? noSeguimientos,
     getUltimosAgregados: async () =>
       delUsuario.current()?.ultimosAgregados.getState() ?? noUltimosAgregados,
+    getAnimesNuevos: async () => delUsuario.current()?.animesNuevos.getState() ?? noAnimesNuevos,
     getDescargas: async () => delUsuario.current()?.descargas.getState() ?? noDescargas,
     sync,
     getDispositivos: async () => delUsuario.current()?.dispositivos.getState() ?? noDispositivos,

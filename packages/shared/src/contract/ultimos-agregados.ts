@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { maxTitleLength } from "../constants/catalogo.ts";
+import { animesAgregadosUpload } from "./animes-nuevos.ts";
 import {
   episodioNumber,
   fichaKey,
@@ -17,8 +18,9 @@ import { revisionPath } from "./revision.ts";
  */
 export const ultimosAgregadosPath = "/ultimos-agregados";
 /**
- * `PUT`: reemplaza la lista por la que leyó la Revisión en curso, y guarda en el Catálogo lo que no
- * tuviera. Como lo demás que sube, solo puede el Dispositivo que tiene el candado, y lo renueva.
+ * `PUT`: lo que la Revisión en curso leyó en el inicio de un Sitio (`inicioUpload`). Reemplaza la lista,
+ * guarda en el Catálogo lo que no tuviera y añade los Animes nuevos a los que ya había. Como lo demás que
+ * sube, solo puede el Dispositivo que tiene el candado, y lo renueva.
  */
 export const revisionUltimosAgregadosPath = `${revisionPath}${ultimosAgregadosPath}`;
 
@@ -45,3 +47,10 @@ export const ultimosAgregadosUpload = ultimosAgregados
     (list) => new Set(list.map((one) => `${fichaKey(one)}/${one.number}`)).size === list.length,
     "Repite un Episodio",
   );
+
+/** Lo que se lee en la página de inicio de un Sitio, en una sola visita. */
+export const inicioUpload = z.object({
+  ultimos: ultimosAgregadosUpload,
+  nuevos: animesAgregadosUpload,
+});
+export type InicioUpload = z.infer<typeof inicioUpload>;

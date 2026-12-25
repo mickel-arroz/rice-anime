@@ -42,6 +42,8 @@ async function openWhileOtherRevises() {
     /** Los Últimos agregados que subió. */
     ultimosAt: Date.now() - hourMs,
     running: "elsewhere" as RevisionStatus["running"],
+    /** Las veces que se pidieron los Animes nuevos. */
+    nuevos: 0,
     /** Las veces que se intentó bajar el Episodio. */
     attempts: 0,
     /** Lo que falta buscar en AnimeAV1, y las Fichas que se visitaron ahí. */
@@ -60,6 +62,10 @@ async function openWhileOtherRevises() {
     "GET /revision": status,
     "POST /revision/lock": () => ({ status: status(), fichas: null }),
     "GET /descargas": () => [enCola("karin", "Karin", 1)],
+    "GET /animes-nuevos": () => {
+      world.nuevos++;
+      return [];
+    },
     "GET /emparejamientos/faltan/animeav1": () => world.faltan,
     "PUT /seguimientos/jkanime/bleach": () => {
       world.faltan = [{ ...enJkanime("bleach"), title: "Bleach" }];
@@ -81,7 +87,10 @@ async function openWhileOtherRevises() {
   const nothing = async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] });
   const sitios = {
     getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
-    readUltimosAgregados: nothing,
+    readInicio: async () => ({
+      status: "read" as const,
+      value: { ultimos: [], nuevos: [] },
+    }),
     readHorario: async () => ({ status: "read" as const, value: null }),
     readAnime: async ({ slug }: { slug: string }) => {
       world.visited.push(slug);
@@ -105,6 +114,7 @@ async function openWhileOtherRevises() {
     catalogo: { ensureSaved: async () => {} },
     seguimientos: { onFailure: ignore, onChange: ignore },
     ultimosAgregados: { onChange: ignore },
+    animesNuevos: { onChange: ignore },
     dispositivos: { checkSession: async () => {}, onChange: ignore },
     revision: { sitios, onEpisodiosSaved: ignore, onChange: ignore },
     emparejador: {
@@ -167,5 +177,32 @@ test("un Anime que se empieza a seguir desde jkanime se busca enseguida en Anime
   await advance(minuteMs);
 
   expect(world.visited).toEqual(["bleach"]);
+  services.dispose();
+});
+
+test("los Animes nuevos se vuelven a cargar cuando otro sube la lista, y cuando termina", async () => {
+  const { world, services } = await openWhileOtherRevises();
+  const loaded = world.nuevos;
+  expect(loaded).toBeGreaterThan(0);
+
+  world.ultimosAt = Date.now();
+  await advance(2 * minuteMs);
+  expect(world.nuevos).toBe(loaded + 1);
+
+  // Los que no tenían Episodios se leen al final.
+  Object.assign(world, { last: Date.now(), running: null });
+  await advance(2 * minuteMs);
+  expect(world.nuevos).toBe(loaded + 2);
+  services.dispose();
+});
+
+test("también al seguir uno", async () => {
+  const { world, services } = await openWhileOtherRevises();
+  const loaded = world.nuevos;
+
+  await services.seguimientos.follow(enJkanime("bleach"), 1);
+  await settle();
+
+  expect(world.nuevos).toBe(loaded + 1);
   services.dispose();
 });

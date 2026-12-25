@@ -35,13 +35,13 @@ function setUp() {
         calls.push(`${id}: busca ${text}`);
         return answer(id, "búsqueda", []);
       },
-      readUltimosAgregados: async ({ signal }: { signal: AbortSignal }) => {
+      readInicio: async ({ signal }: { signal: AbortSignal }) => {
         calls.push(`${id}: lee los Últimos agregados`);
         if (slow.isInicioHung) {
           await new Promise((resolve) => signal.addEventListener("abort", resolve));
           return { status: "cancelled" as const };
         }
-        return answer(id, "inicio", []);
+        return answer(id, "inicio", { ultimos: [], nuevos: [] });
       },
       readHorario: async () => {
         calls.push(`${id}: lee el horario`);
@@ -74,7 +74,7 @@ function setUp() {
     slow,
     onChange,
     sitios,
-    readInicio: (id: SitioId) => sitios.readUltimosAgregados(id, options),
+    readInicio: (id: SitioId) => sitios.readInicio(id, options),
     readFicha: (id: SitioId, slug: string) =>
       sitios.readAnime({ sitio: id, slug }, { known: null, ...options }),
     /** Por qué no se puede usar AnimeAV1. */
@@ -157,9 +157,9 @@ test("los Últimos agregados y el horario son del Sitio que se le pide", async (
   const { calls, sitios } = setUp();
   const options = { signal: new AbortController().signal };
 
-  await sitios.readUltimosAgregados("animeav1", options);
+  await sitios.readInicio("animeav1", options);
   await sitios.readHorario("animeav1", options);
-  await sitios.readUltimosAgregados("jkanime", options);
+  await sitios.readInicio("jkanime", options);
   expect(calls).toEqual([
     "animeav1: lee los Últimos agregados",
     "animeav1: lee el horario",

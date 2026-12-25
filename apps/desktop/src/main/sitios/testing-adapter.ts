@@ -1,4 +1,5 @@
 import {
+  animesAgregadosUpload,
   type FichaUpload,
   fichaUpload,
   sitios,
@@ -84,7 +85,8 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
     return lectura.read({ ...page, post });
   };
   const readSearch = (html: string) => read(adapter.search("karin"), ok(html));
-  const readUltimos = (html: string) => read(adapter.ultimosAgregados(), ok(html));
+  const readInicio = (html: string) => read(adapter.inicio(), ok(html));
+  const readUltimos = async (html: string) => (await readInicio(html)).ultimos;
   const readAnime = (
     { slug, page, answer }: Pick<AnimeCase, "slug" | "page" | "answer">,
     known: FichaUpload["listed"] | null = null,
@@ -102,6 +104,12 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
       expect(ultimos).toHaveLength(count);
       expect(ultimos[0]).toEqual(first);
       expect(ultimosAgregadosUpload.parse(ultimos)).toEqual(ultimos);
+    });
+
+    test("los Animes recién añadidos salen de la misma página, como los admite la API", async () => {
+      const { nuevos } = await readInicio(found.html);
+
+      expect(animesAgregadosUpload.parse(nuevos)).toEqual(nuevos);
     });
 
     test("lee un Episodio especial entre los Últimos agregados", async () => {

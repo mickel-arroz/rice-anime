@@ -47,7 +47,7 @@ async function open(
     listed,
   });
   const uploadUltimos = async (ultimos: unknown) =>
-    (await send("PUT", "/revision/ultimos-agregados", ultimos)).status;
+    (await send("PUT", "/revision/ultimos-agregados", { ultimos, nuevos: [] })).status;
   const end = (result: RevisionEnd["result"]) => send("POST", "/revision/end", { result });
   return {
     id,
@@ -672,6 +672,7 @@ const routes = [
   ["POST", "/revision/lock/manual"],
   ["PUT", "/revision/fichas/jkanime/karin"],
   ["PUT", "/revision/ultimos-agregados"],
+  ["GET", "/revision/animes-nuevos"],
   ["GET", "/revision/atrasados"],
   ["POST", "/revision/end"],
 ] as const;
