@@ -48,7 +48,7 @@ En la cabecera queda solo el icono del tema actual, sin texto, en un círculo de
 | Reiniciando | "Reiniciando para actualizar" "La app se cierra y vuelve a abrirse sola en la versión 1.4.0." | | `03`, `12` |
 | Versión nueva, macOS | "Hay una versión nueva: 1.4.0" "En macOS se instala a mano: bájala de la página de descarga y reemplaza la app." | Abrir página de descarga | `04`, `13` |
 | Versión nueva, `.deb` | "Hay una versión nueva: 1.4.0" "El paquete .deb se instala a mano: bájalo de la página de descarga y ábrelo." | Abrir página de descarga | `05`, `14` |
-| Versión nueva, AppImage que no puede reemplazarse (no estaba en el diseño) | "Hay una versión nueva: 1.4.0" "La app no puede reemplazar su archivo en esa carpeta: baja la nueva de la página de descarga y ponla en su lugar." | Abrir página de descarga | |
+| Versión nueva, AppImage que no puede reemplazarse (añadido, aprobado el 2026-12-25) | "Hay una versión nueva: 1.4.0" "La app no puede reemplazar su archivo en esa carpeta: baja la nueva de la página de descarga y ponla en su lugar." | Abrir página de descarga | |
 | No se pudo buscar | "No pudimos buscar actualizaciones" "Revisa tu conexión a internet. La app lo intenta otra vez al abrirse, o en 24 horas." | | `15` |
 | No se pudo descargar | "No pudimos descargar la versión 1.4.0" y lo mismo | | `16` |
 | Nunca se buscó | "Todavía no se ha buscado" "La app busca sola al abrirse y cada 24 horas." | | `17` |
@@ -60,7 +60,7 @@ En la cabecera queda solo el icono del tema actual, sin texto, en un círculo de
 
 ### En las pantallas de entrada
 
-El dueño aprobó añadirlo el 2026-12-25, y falta que vea las capturas. Si una versión no dejara iniciar sesión, la franja no se vería y no habría forma de instalar la que lo arregla.
+El dueño aprobó añadirlo el 2026-12-25. Si una versión no dejara iniciar sesión, la franja no se vería y no habría forma de instalar la que lo arregla.
 
 - Sale en el login, mientras se inicia sesión y cuando la API no responde, con el aviso que esas pantallas ya tienen y los mismos textos y botones que la franja.
 - Va al final, debajo de lo que hace falta para entrar. Su botón es el secundario.
@@ -71,7 +71,7 @@ Capturas, en `implementado/`: `21-login-lista`, `22-login-reiniciando`, `23-logi
 
 ### Textos nuevos
 
-Pendientes de que el dueño los vea.
+Aprobados por el dueño el 2026-12-25.
 
 | Situación | Texto | Botón | Captura |
 |---|---|---|---|
