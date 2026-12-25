@@ -208,7 +208,11 @@ export function createIntento(
       espera: { cause: { name, sitio }, url: null },
     });
 
-    const encontrada = await findFicha(episodio, sitio, signal);
+    const encontrada = await findFicha(episodio, sitio, signal).catch((error: unknown) => {
+      // Sin decir que fue este, se culparía al de la Ficha del Episodio.
+      if (error instanceof SitioUnresponsiveError) close("unresponsive");
+      throw error;
+    });
     signal.throwIfAborted();
     if (encontrada.status === "unclear") return block("choose");
     if (encontrada.status === "verification") return block("verification");
