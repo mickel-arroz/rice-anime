@@ -1,0 +1,8 @@
+/* Ocupan su propia línea, a la derecha. */
+.actions {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -1,0 +1,184 @@
+import type { FichaDeAnime, FichaRef, Seguimiento } from "@rice-anime/shared";
+import { expect, test } from "vitest";
+import type { Terminada } from "../../shared/descargas.ts";
+import {
+  comparedText,
+  fichaAddress,
+  fichasIntro,
+  fichaText,
+  quitadasOffer,
+  removalText,
+  startWith,
+} from "./fichas.ts";
+
+const lastDetectedAt = "2026-12-24T20:51:00.000Z";
+const av1: FichaRef = { sitio: "animeav1", slug: "faro-de-sal" };
+const jk: FichaRef = { sitio: "jkanime", slug: "faro" };
+const episodios = (first: number, last: number) => ({ first, last, lastDetectedAt });
+const fila = (
+  estado: FichaDeAnime["estado"],
+  { sitio, slug }: FichaRef = jk,
+  range: ReturnType<typeof episodios> | null = episodios(1, 12),
+): FichaDeAnime => ({
+  ...{ sitio, estado },
+  ficha: { slug, title: "Faro de Sal", imageUrl: null, episodios: range },
+});
+const sin = (estado: FichaDeAnime["estado"], { sitio }: FichaRef = jk): FichaDeAnime => ({
+  ...{ sitio, estado, ficha: null },
+});
+
+test.each([
+  [fila("paired"), "Episodios del 1 al 12. Emparejada sola."],
+  [fila("chosen"), "Episodios del 1 al 12. La elegiste tú."],
+  [fila("own"), "Episodios del 1 al 12."],
+  [fila("paired", jk, episodios(1, 1)), "Solo el Episodio 1. Emparejada sola."],
+  [fila("chosen", jk, null), "Todavía no tiene Episodios. La elegiste tú."],
+  [
+    sin("pending"),
+    "Todavía no ha hecho falta. Si AnimeAV1 no tiene un Episodio, la buscamos solos.",
+  ],
+  [sin("pending", av1), "Todavía no la hemos buscado. Este Anime sigue con jkanime."],
+  [sin("unclear"), "Hay varias parecidas. Elige cuál es."],
+  [sin("missing", av1), "No la encontramos. Este Anime sigue con jkanime."],
+  [sin("missing"), "No la encontramos. Este Anime sigue con AnimeAV1."],
+  [sin("none"), "Dijiste que no está aquí."],
+])("lo que se dice de cada Ficha: %#", (one, text) => {
+  expect(fichaText(one)).toBe(text);
+});
+
+test("bajo el título se dice qué se puede hacer con ellas", () => {
+  const about = "Lo que publica cada Sitio de este Anime.";
+  expect(fichasIntro([fila("own", av1), fila("paired")])).toBe(
+    `${about} Si una es de otro, cámbiala o quítala.`,
+  );
+  expect(fichasIntro([fila("own", av1), sin("none")])).toBe(about);
+  expect(fichasIntro([sin("missing", av1), fila("own")])).toBe(
+    `${about} El nombre y la portada salen de jkanime.`,
+  );
+});
+
+test("la dirección distingue las que se llaman igual", () => {
+  expect(fichaAddress(jk)).toBe("jkanime.net/faro");
+  expect(fichaAddress(av1)).toBe("animeav1.com/media/faro-de-sal");
+});
+
+test.each([
+  [1124, 1124, "Episodios del 1 al 1124, igual que en AnimeAV1.", false],
+  [1123, 1124, "Episodios del 1 al 1123. En AnimeAV1 llega al 1124.", false],
+  [1126, 1124, "Episodios del 1 al 1126. En AnimeAV1 llega al 1124.", false],
+  [24, 1124, "Episodios del 1 al 24. En AnimeAV1 llega al 1124: puede ser otra temporada.", true],
+  [1, 1, "Solo el Episodio 1, igual que en AnimeAV1.", false],
+])("una candidata que llega al %i, frente a una que llega al %i", (last, known, text, isFar) => {
+  expect(comparedText(episodios(1, last), fila("own", av1, episodios(1, known)))).toEqual({
+    text,
+    isFar,
+  });
+});
+
+test("sin Episodios en una de las dos no hay nada que comparar", () => {
+  expect(comparedText(episodios(1, 12), fila("own", av1, null)).text).toBe(
+    "Episodios del 1 al 12.",
+  );
+  expect(comparedText(null, fila("own", av1)).text).toBe(
+    "Todavía no tiene Episodios. En AnimeAV1 llega al 12.",
+  );
+});
+
+test("al quitar la principal se dice de dónde sale todo desde entonces", () => {
+  expect(removalText("jkanime", "Faro de Sal")).toBe(
+    "La app deja de buscar ahí los Episodios de Faro de Sal, y no vuelve a emparejarla sola. Tus archivos y tu historial se conservan.",
+  );
+  expect(removalText("animeav1", "Faro de Sal")).toBe(
+    "El nombre, la portada y los Episodios de Faro de Sal pasan a salir de jkanime, y la app no vuelve a emparejarla sola. Tus archivos y tu historial se conservan.",
+  );
+});
+
+/** Un Episodio de Faro de Sal que bajó bien de una Ficha que ya no es suya, o `null` si sigue siéndolo. */
+const bajado = (number: number, quitada: FichaRef | null = jk): Terminada => ({
+  ...{ ...av1, number, title: "Faro de Sal", startEpisodio: 1, last: null },
+  exitosa: {
+    ...{ path: `D:\\Anime\\${number}.mp4`, problem: null, alreadyOnDisk: false },
+    ...{ finishedAt: lastDetectedAt, quitada },
+  },
+});
+const offer = (
+  terminadas: Terminada[],
+  { otra = false, has = (_number: number): boolean => true, enCola = [] as number[] } = {},
+) =>
+  quitadasOffer(av1, has, {
+    ...{ terminadas, current: null, apartados: [] },
+    emparejados: otra ? [[av1, { sitio: "jkanime", slug: "faro-tv" }]] : [],
+    cola: [
+      {
+        ...{ ...av1, title: "Faro de Sal", startEpisodio: 1, fichas: [av1] },
+        episodios: enCola.map((number) => ({ number, isAgain: true, isRequested: true })),
+      },
+    ],
+  });
+
+test("dos Episodios de la Ficha que quitó", () => {
+  expect(offer([bajado(10), bajado(9), bajado(8, null)])).toEqual({
+    title: "2 Episodios salieron de la Ficha que quitaste",
+    text: "El 9 y el 10 pueden ser de otro Anime. Al volver a descargarlos, cada archivo se reemplaza cuando el nuevo está entero.",
+    keep: "Dejarlos así",
+    redownload: { text: "Volver a descargar los 2", numbers: [9, 10] },
+  });
+});
+
+test("uno solo, y de una que cambió por otra", () => {
+  expect(offer([bajado(9)], { otra: true })).toEqual({
+    title: "1 Episodio salió de la Ficha que cambiaste",
+    text: "El 9 puede ser de otro Anime. Al volver a descargarlo, el archivo se reemplaza cuando el nuevo está entero.",
+    keep: "Dejarlo así",
+    redownload: { text: "Volver a descargarlo", numbers: [9] },
+  });
+});
+
+test("más de tres seguidos se dicen como un tramo, y si no lo son, uno a uno", () => {
+  expect(offer([9, 10, 11, 12, 13, 14].map((n) => bajado(n)))?.text).toMatch(
+    /^Del 9 al 14 pueden ser de otro Anime\./,
+  );
+  expect(offer([1, 3, 5, 8].map((n) => bajado(n)))?.text).toMatch(
+    /^El 1, el 3, el 5 y el 8 pueden/,
+  );
+});
+
+test("solo se ofrece volver a bajar los que alguna de sus Fichas tiene", () => {
+  expect(offer([bajado(9), bajado(10)], { has: (number) => number === 9 })).toMatchObject({
+    title: "2 Episodios salieron de la Ficha que quitaste",
+    text: "El 9 y el 10 pueden ser de otro Anime. El 10 no está en las Fichas que quedan. Al volver a descargar el 9, el archivo se reemplaza cuando el nuevo está entero.",
+    redownload: { text: "Volver a descargar el 9", numbers: [9] },
+  });
+  expect(offer([bajado(9)], { has: () => false })).toEqual({
+    title: "1 Episodio salió de la Ficha que quitaste",
+    text: "El 9 puede ser de otro Anime, y no está en las Fichas que quedan.",
+    keep: "Dejarlo así",
+    redownload: null,
+  });
+});
+
+test("lo que ya se pidió otra vez no se ofrece, y sin ninguno no hay aviso", () => {
+  expect(offer([bajado(9)], { enCola: [9] })).toBeNull();
+  expect(offer([bajado(9, null)])).toBeNull();
+});
+
+const seguimiento = (
+  fichas: FichaRef[],
+  startEpisodio: number,
+  createdAt: string,
+): Seguimiento => ({
+  ...{ ...av1, title: "Faro de Sal", imageUrl: null, startEpisodio, createdAt, fichas },
+  ...{ lastEpisodio: null, recentEpisodios: [], isSoloEnRespaldo: false },
+});
+
+test("si la candidata también se sigue, sola, manda el inicio del Seguimiento más antiguo", () => {
+  const own = seguimiento([av1], 25, "2026-12-02T10:00:00.000Z");
+  const before = "2026-12-01T10:00:00.000Z";
+  expect(startWith(own, undefined)).toBe(25);
+  expect(startWith(own, seguimiento([jk], 3, before))).toBe(3);
+  expect(startWith(own, seguimiento([jk], 3, "2026-12-03T10:00:00.000Z"))).toBe(25);
+  // La de otro Anime con dos Fichas deja su Seguimiento allí.
+  const otra: FichaRef = { sitio: "animeav1", slug: "otro" };
+  expect(startWith(own, seguimiento([otra, jk], 3, before))).toBe(25);
+  expect(startWith(undefined, undefined)).toBeNull();
+});

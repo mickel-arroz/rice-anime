@@ -56,6 +56,15 @@ export const episodioNumber = z
 /** Episodio especial: su número no es entero. */
 export const isSpecial = (number: number) => !Number.isInteger(number);
 
+/** La forma que le da cada Sitio a la página de una Ficha. */
+const fichaPaths: Record<SitioId, (slug: string) => string> = {
+  animeav1: (slug) => `media/${slug}`,
+  jkanime: (slug) => `${slug}/`,
+};
+
+/** La página de una Ficha en su Sitio. */
+export const fichaUrl = ({ sitio, slug }: FichaRef) => sitioOf(sitio).url + fichaPaths[sitio](slug);
+
 /** La forma que le da cada Sitio a la página de un Episodio. */
 const episodioPaths: Record<SitioId, (slug: string, number: number) => string> = {
   animeav1: (slug, number) => `media/${slug}/${number}`,

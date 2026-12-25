@@ -1,13 +1,19 @@
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, type RefObject, useContext } from "react";
 import { Button } from "./Button.tsx";
 import styles from "./SidePanel.module.css";
 import { useModal } from "./useModal.ts";
 
+interface CloseButtonProps {
+  ref: RefObject<HTMLButtonElement | null>;
+  onClick: () => void;
+}
+
+const CloseButton = createContext<CloseButtonProps | null>(null);
+
 interface SidePanelProps {
   label: string;
   onClose: () => void;
-  /** El pie, que coloca el botón "Cerrar". */
-  footer: (closeButton: ReactNode) => ReactNode;
+  /** Un `SidePanelContent`, que puede cambiar por otro sin que el panel se cierre. */
   children: ReactNode;
 }
 
@@ -15,7 +21,7 @@ interface SidePanelProps {
  * Panel a la derecha, con lo demás detrás de un velo. Se cierra con "Cerrar", con Escape o pulsando
  * fuera.
  */
-export function SidePanel({ label, onClose, footer, children }: SidePanelProps) {
+export function SidePanel({ label, onClose, children }: SidePanelProps) {
   const { dialog, closeButton } = useModal(onClose);
 
   return (
@@ -29,16 +35,30 @@ export function SidePanel({ label, onClose, footer, children }: SidePanelProps) 
         if (event.target === event.currentTarget) event.currentTarget.close();
       }}
     >
-      <div className={styles.content}>
-        <div className={styles.body}>{children}</div>
-        <footer className={styles.foot}>
-          {footer(
-            <Button {...closeButton} variant="quiet">
-              Cerrar
-            </Button>,
-          )}
-        </footer>
-      </div>
+      <CloseButton value={closeButton}>{children}</CloseButton>
     </dialog>
+  );
+}
+
+interface SidePanelContentProps {
+  /** El pie. Recibe el botón "Cerrar", por si lo coloca. */
+  footer: (closeButton: ReactNode) => ReactNode;
+  children: ReactNode;
+}
+
+/** Lo que llena un `SidePanel`: el contenido, que se desplaza, y su pie. */
+export function SidePanelContent({ footer, children }: SidePanelContentProps) {
+  const closeButton = useContext(CloseButton);
+  return (
+    <div className={styles.content}>
+      <div className={styles.body}>{children}</div>
+      <footer className={styles.foot}>
+        {footer(
+          <Button {...closeButton} variant="quiet">
+            Cerrar
+          </Button>,
+        )}
+      </footer>
+    </div>
   );
 }

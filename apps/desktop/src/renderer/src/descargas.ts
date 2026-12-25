@@ -79,6 +79,13 @@ export function useDescargas(onFolderRejected: (choice: CarpetaChoice) => void) 
     /** "Descargar los que faltan aquí" de un Anime. */
     askFaltan: (ficha: FichaRef) =>
       askWith(ficha, "faltan", () => window.riceAnime.askFaltan(ficha)),
+
+    /** Volver a descargar los que salieron de una Ficha que ya no es de ese Anime. */
+    redownloadQuitadas: (ficha: FichaRef, numbers: number[]) =>
+      askWith(ficha, "quitadas", () => window.riceAnime.redownloadQuitadas(ficha, numbers)),
+
+    /** O dejarlos como están. */
+    keepQuitadas: (ficha: FichaRef) => window.riceAnime.keepQuitadas(ficha),
   };
 }
 

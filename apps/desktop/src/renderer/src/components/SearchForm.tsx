@@ -5,15 +5,15 @@ import { Button } from "./ui/Button.tsx";
 import { Input } from "./ui/Input.tsx";
 
 interface SearchFormProps {
+  /** Qué se busca. */
+  label: string;
   text: string;
   onChange: (text: string) => void;
   onSearch: (text: string) => void;
 }
 
-const label = "Buscar un Anime";
-
-/** El buscador de la cabecera. Solo busca al enviarlo, para visitar el Sitio lo mínimo. */
-export function SearchForm({ text, onChange, onSearch }: SearchFormProps) {
+/** Un buscador. Solo busca al enviarlo, para visitar el Sitio lo mínimo. */
+export function SearchForm({ label, text, onChange, onSearch }: SearchFormProps) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (text.trim()) onSearch(text.trim());

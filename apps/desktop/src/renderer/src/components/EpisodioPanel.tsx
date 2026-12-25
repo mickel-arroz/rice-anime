@@ -166,6 +166,8 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
 }
 
 interface StartPanelProps extends EpisodiosProps {
+  /** Cuántos hay, si no se dice como siempre. */
+  summary?: string;
   /** El elegido, o `null` si todavía no hay ninguno. */
   start: number | null;
   onPick: (number: number) => void;
@@ -247,6 +249,8 @@ function useRange(episodios: EpisodioVisto[]) {
 }
 
 interface PanelProps extends EpisodiosProps {
+  /** En lugar de cuántos hay y desde cuándo. */
+  summary?: string | undefined;
   /** Otra línea bajo cuántos hay. */
   detail?: string;
   aside: ReactNode;
@@ -257,27 +261,31 @@ interface PanelProps extends EpisodiosProps {
 /** El recuadro, con cuántos Episodios hay. */
 function Panel(props: PanelProps) {
   const { ficha, episodios, isUpdating, isPartial, isDownloading, detail, aside } = props;
-  const { isBusy = false, children } = props;
+  const { summary, isBusy = false, children } = props;
   const now = useNow();
   const detected = lastDetection(episodios);
   return (
     <section tabIndex={-1} className={styles.panel} aria-label="Episodios" aria-busy={isBusy}>
       <div className={styles.head}>
-        <p>
-          {isPartial && "Solo conocemos "}
-          {countText(episodios.length)}
-          {detected &&
-            !isPartial &&
-            `, el último detectado ${momentText(detected, now).toLowerCase()}`}
-          {(!isDownloading || detail) && "."}
-          {!isDownloading && <span className={styles.line}>{downloadsManual}</span>}
-          {detail && <span className={styles.line}>{detail}</span>}
-          {isUpdating && (
-            <span role="status" className={styles.updating}>
-              Buscando más en {sitioOf(ficha.sitio).name}
-            </span>
-          )}
-        </p>
+        {summary ? (
+          <p>{summary}</p>
+        ) : (
+          <p>
+            {isPartial && "Solo conocemos "}
+            {countText(episodios.length)}
+            {detected &&
+              !isPartial &&
+              `, el último detectado ${momentText(detected, now).toLowerCase()}`}
+            {(!isDownloading || detail) && "."}
+            {!isDownloading && <span className={styles.line}>{downloadsManual}</span>}
+            {detail && <span className={styles.line}>{detail}</span>}
+            {isUpdating && (
+              <span role="status" className={styles.updating}>
+                Buscando más en {sitioOf(ficha.sitio).name}
+              </span>
+            )}
+          </p>
+        )}
         {aside}
       </div>
       {children}
@@ -285,7 +293,7 @@ function Panel(props: PanelProps) {
   );
 }
 
-function countText(count: number) {
+export function countText(count: number) {
   if (count === 0) return "Todavía no tiene Episodios";
   return count === 1 ? "1 Episodio" : `${count} Episodios`;
 }
