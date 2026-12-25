@@ -76,7 +76,11 @@ export function createDescargas(options: DescargasOptions) {
       });
       // Una carpeta que ya tenía cien Episodios no puede dar cien avisos.
       if (final.status === "completed" && !final.alreadyOnDisk) options.notifyDownloaded(episodio);
-      if (final.status === "failed") options.notifyFailed(episodio, final.fallo.reason);
+      if (final.status === "failed") {
+        options.notifyFailed(episodio, final.fallo.reason);
+        // Pudo fallar por lo que hay ahora en la carpeta: el archivo de una anterior quizá ya no está.
+        check(episodio.slug);
+      }
     },
   });
   /** Las del último aviso. */

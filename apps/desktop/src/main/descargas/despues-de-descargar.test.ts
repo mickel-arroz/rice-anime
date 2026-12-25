@@ -186,6 +186,10 @@ describe("después de descargar", () => {
       },
       { number: 2 },
     ]);
+    // Sin esperar a que otra cosa haga mirar el disco: la que bajó ya no está.
+    await vi.waitFor(() =>
+      expect(descargas.getState().terminadas[0]?.exitosa).toMatchObject({ problem: "changed" }),
+    );
   });
 
   test("si se perdió el registro de esta PC, lo completa con el de la API y busca sus archivos", async () => {
