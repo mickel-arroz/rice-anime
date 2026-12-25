@@ -1,4 +1,4 @@
-import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import { type ElectronApplication, expect, type Locator, type Page } from "@playwright/test";
 import type { ActualizacionStatus } from "../src/shared/actualizaciones.ts";
 import { type DescargasState, noDescargas } from "../src/shared/descargas.ts";
 import { fakeApi } from "./fake-api.ts";
@@ -92,10 +92,85 @@ test("Ajustes dice la versión y en qué va la búsqueda, y la franja calla hast
   await expect(card(window)).toContainText("46 % de 112 MB. Puedes seguir usando la app.");
   await expect(search(window)).toBeDisabled();
 
-  await tell(app, { name: "check-failed" });
+  await tell(app, { name: "check-failed", known: null });
   await expect(card(window).getByRole("alert")).toHaveText("No pudimos buscar actualizaciones");
   await expect(search(window)).toBeEnabled();
   await expect(restart(window)).toHaveCount(0);
+
+  // Con una lista de antes, lo dice sin quitarla.
+  await tell(app, { name: "check-failed", known: ready });
+  await expect(card(window).getByRole("status")).toHaveText("La versión 1.4.0 está lista");
+  await expect(card(window).getByRole("alert")).toHaveText(
+    "No pudimos buscar actualizaciones. Revisa tu conexión a internet.",
+  );
+  await expect(
+    card(window).getByRole("button", { name: "Reiniciar para actualizar" }),
+  ).toBeVisible();
+});
+
+const signIn = (window: Page) => window.getByRole("button", { name: "Iniciar sesión con Google" });
+const openPage = (window: Page) => window.getByRole("button", { name: "Abrir página de descarga" });
+
+test("en el login avisa debajo de lo demás, y reinicia sin preguntar", async ({ openApp }) => {
+  // Nadie responde ahí: también está el aviso de la API.
+  const app = await openApp("http://127.0.0.1:1");
+  const window = await app.firstWindow();
+  await catchRequests(app);
+  const apiNotice = window.getByText("No se pudo conectar con la API.");
+  await expect(apiNotice).toBeVisible();
+
+  // Buscar, descargar y los errores se ven solo en Ajustes.
+  const quiet: ActualizacionStatus[] = [
+    { name: "checking", known: null },
+    { name: "downloading", version: "1.4.0", percent: 46, totalBytes: null },
+    { name: "check-failed", known: null },
+    { name: "download-failed", version: "1.4.0" },
+  ];
+  for (const status of quiet) await tell(app, status);
+  await expect(window.getByRole("status")).toHaveCount(1);
+
+  await tell(app, ready);
+  await expect(window.getByText("La versión 1.4.0 está lista")).toBeVisible();
+  const top = async (locator: Locator) => (await locator.boundingBox())?.y ?? Number.NaN;
+  expect(await top(apiNotice)).toBeLessThan(await top(signIn(window)));
+  expect(await top(signIn(window))).toBeLessThan(await top(restart(window)));
+
+  await restart(window).click();
+  await expect.poll(() => requests(app)).toEqual(["restartToUpdate"]);
+  await expect(question(window)).toHaveCount(0);
+
+  await tell(app, { name: "restarting", version: "1.4.0" });
+  await expect(window.getByText("Reiniciando para actualizar")).toBeVisible();
+  await expect(restart(window)).toHaveCount(0);
+
+  await tell(app, { name: "available", version: "1.4.0", install: "macos" });
+  await openPage(window).click();
+  await expect.poll(() => requests(app)).toEqual(["restartToUpdate", "openReleasePage"]);
+});
+
+test("también avisa mientras se inicia sesión, y si hay una sesión pero la API no responde", async ({
+  openApp,
+  startRealApi,
+}) => {
+  const app = await openApp(await startRealApi());
+  const window = await app.firstWindow();
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = async () => {};
+  });
+  await signIn(window).click();
+  await expect(window.getByText("Termina de iniciar sesión en tu navegador.")).toBeVisible();
+  await tell(app, ready);
+  await expect(restart(window)).toBeVisible();
+  await expect(window.getByRole("button", { name: "Cancelar" })).toBeVisible();
+  await app.close();
+
+  const offline = await openApp("http://127.0.0.1:1", { sessionToken: "t" });
+  const other = await offline.firstWindow();
+  await expect(other.getByRole("button", { name: "Reintentar" })).toBeVisible();
+  await catchRequests(offline);
+  await tell(offline, ready);
+  await restart(other).click();
+  await expect.poll(() => requests(offline)).toEqual(["restartToUpdate"]);
 });
 
 test("con una versión lista, la franja y Ajustes ofrecen reiniciar; sin Descargas, sin preguntar", async ({

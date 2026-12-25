@@ -26,6 +26,7 @@ const manualInstalls: Record<ManualInstall, string> = {
   deb: "El paquete .deb se instala a mano: bájalo de la página de descarga y ábrelo.",
   appimage:
     "La app no puede reemplazar su archivo en esa carpeta: baja la nueva de la página de descarga y ponla en su lugar.",
+  failed: "No pudimos instalarla al reiniciar: bájala de la página de descarga e instálala a mano.",
 };
 
 type News = VersionNueva | Extract<ActualizacionStatus, { name: "restarting" }>;
@@ -59,8 +60,16 @@ export function actualizacionNews(status: ActualizacionStatus) {
   return { name: news.name, notice: { title, detail: text } };
 }
 
+interface CardText {
+  title: string;
+  text: string;
+  /** Lo que además falló. */
+  warning?: string;
+}
+
 /** Lo que se dice de las actualizaciones en Ajustes. */
-export function actualizacionText({ status, checkedAt }: ActualizacionesState, now: Date) {
+export function actualizacionText(state: ActualizacionesState, now: Date): CardText {
+  const { status, checkedAt } = state;
   const checked = checkedAt && checkedText(new Date(checkedAt), now);
   switch (status.name) {
     case "ready":
@@ -93,7 +102,12 @@ export function actualizacionText({ status, checkedAt }: ActualizacionesState, n
       };
     }
     case "check-failed":
-      return { title: "No pudimos buscar actualizaciones", text: retriesAlone };
+      return status.known
+        ? {
+            ...newsText(status.known),
+            warning: "No pudimos buscar actualizaciones. Revisa tu conexión a internet.",
+          }
+        : { title: "No pudimos buscar actualizaciones", text: retriesAlone };
     case "download-failed":
       return { title: `No pudimos descargar la versión ${status.version}`, text: retriesAlone };
   }

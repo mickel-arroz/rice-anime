@@ -15,7 +15,7 @@ import { DeskLayout } from "../components/DeskLayout.tsx";
 import { DispositivosView } from "../components/DispositivosView.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
-import { type EnCursoAhora, RestartToUpdate } from "../components/RestartToUpdate.tsx";
+import { type DescargaQueSeDetiene, RestartToUpdate } from "../components/RestartToUpdate.tsx";
 import { SearchForm } from "../components/SearchForm.tsx";
 import { SearchResults } from "../components/SearchResults.tsx";
 import { SeguimientoList, SeguimientoListLoading } from "../components/SeguimientoList.tsx";
@@ -77,7 +77,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     system,
   });
   /** Lo que se detendría al reiniciar para actualizar. */
-  const enCursoAhora = { current: descargas.current, percent: enCurso?.percent ?? null };
+  const seDetiene = { current: descargas.current, percent: enCurso?.percent ?? null };
   /** Todavía no se sabe qué le toca a esta PC, y se está preguntando. */
   const isColaPending = !descargas.current && !descargas.cola && !descargas.failed && !offline;
   /** Descarga sola, o tiene algo que se le pidió a mano. */
@@ -208,7 +208,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           onOpenDispositivos={() => openView("dispositivos")}
         />
       }
-      strip={<HomeStrip offline={offline} jkanime={jkanime} enCurso={enCursoAhora} />}
+      strip={<HomeStrip offline={offline} jkanime={jkanime} seDetiene={seDetiene} />}
       aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
       dock={dock()}
     >
@@ -255,7 +255,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           dispositivo={dispositivo}
           offline={offline}
           rejected={ajustes.rejected}
-          enCurso={enCursoAhora}
+          seDetiene={seDetiene}
           onClose={() => setAjustes(null)}
         />
       )}
@@ -266,11 +266,11 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
 interface HomeStripProps {
   offline: boolean;
   jkanime: JkanimeState;
-  enCurso: EnCursoAhora;
+  seDetiene: DescargaQueSeDetiene;
 }
 
 /** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión. */
-function HomeStrip({ offline, jkanime, enCurso }: HomeStripProps) {
+function HomeStrip({ offline, jkanime, seDetiene }: HomeStripProps) {
   const revision = useRevision();
   const actualizacion = useActualizaciones()?.status ?? null;
   useNow();
@@ -289,7 +289,7 @@ function HomeStrip({ offline, jkanime, enCurso }: HomeStripProps) {
         Pasar verificación
       </StripButton>
     ),
-    restart: () => <RestartToUpdate enCurso={enCurso} button={StripButton} />,
+    restart: () => <RestartToUpdate seDetiene={seDetiene} button={StripButton} />,
     "release-page": () => (
       <StripButton onClick={() => window.riceAnime.openReleasePage()}>
         {releasePageLabel}

@@ -42,14 +42,15 @@
   font-weight: 500;
 }
 
-.failure {
-  color: var(--alert);
-}
-
 .text {
   color: var(--ink-secondary);
   font-size: 13px;
   line-height: 1.6;
+}
+
+/* Después de los demás textos: también los colorea. */
+.failure {
+  color: var(--alert);
 }
 
 /* Los colores de la Descarga en curso: lo que se llena, está bajando. */

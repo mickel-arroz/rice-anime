@@ -5,6 +5,7 @@ const feed = (version: string, response: () => Response | Promise<Response>) => 
   const fetch = vi.fn(async (_url: string | URL | Request) => response());
   return { fetch, check: createReleasesFeed({ version, fetch }) };
 };
+const { signal } = new AbortController();
 const release = (tag_name: string) => () => Response.json({ tag_name, name: "Una versión" });
 
 test.each([
@@ -22,7 +23,7 @@ test.each([
 ])("con la %s instalada y la %s publicada, la nueva es %s", async (installed, tag, expected) => {
   const { check, fetch } = feed(installed, release(tag));
 
-  expect(await check()).toBe(expected);
+  expect(await check(signal)).toBe(expected);
   expect(String(fetch.mock.calls[0]?.[0])).toBe(
     "https://api.github.com/repos/mickel-arroz/rice-anime/releases/latest",
   );
@@ -31,7 +32,7 @@ test.each([
 test("mientras no se haya publicado ninguna, no hay versión nueva", async () => {
   const { check } = feed("1.3.0", () => Response.json({ message: "Not Found" }, { status: 404 }));
 
-  expect(await check()).toBeNull();
+  expect(await check(signal)).toBeNull();
 });
 
 test.each([
@@ -41,5 +42,5 @@ test.each([
   ["si responde otra cosa", () => new Response("<html>Entra en la red del hotel</html>")],
   ["si el tag no es una versión", release("ultima")],
 ])("%s no se sabe si la hay", async (_name, response) => {
-  await expect(feed("1.3.0", response).check()).rejects.toThrow();
+  await expect(feed("1.3.0", response).check(signal)).rejects.toThrow();
 });

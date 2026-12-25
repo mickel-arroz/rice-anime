@@ -202,9 +202,24 @@ describe("con carpetas de verdad", () => {
     });
 
     for (const folder of [join(dir, "datos", "Anime"), join(dir, "Otro disco", "Anime")]) {
-      expect(await guard.checkRoot(folder)).toEqual({ ok: false, problem: "system" });
+      expect(await guard.checkRoot(folder)).toEqual({ ok: false, problem: "app" });
     }
     expect(await guard.checkRoot(dir)).toMatchObject({ ok: true });
+  });
+
+  test("dice que es de la app aunque esté dentro de una del sistema, como en Windows", async () => {
+    const home = join(dir, "Ana");
+    const datos = join(home, process.platform === "win32" ? "AppData" : "Library", "rice-anime");
+    await mkdir(join(datos, "Anime"), { recursive: true });
+    const guard = createFileGuard({
+      platform: process.platform === "win32" ? "win32" : "darwin",
+      home,
+      env: {},
+      appFolders: [datos],
+    });
+
+    expect(await guard.checkRoot(join(datos, "Anime"))).toEqual({ ok: false, problem: "app" });
+    expect(await guard.checkRoot(join(datos, ".."))).toEqual({ ok: false, problem: "system" });
   });
 
   test("rechaza lo que no está, o no es una carpeta", async () => {

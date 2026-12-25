@@ -122,6 +122,8 @@ export function carpetaRejection(problem: CarpetaProblem, path: string, system: 
   switch (problem) {
     case "system":
       return `Es una carpeta de ${system} y la app no escribe en ellas.`;
+    case "app":
+      return "Es una carpeta de la propia app, que puede borrarse entera al actualizarla o desinstalarla. Elige otra.";
     case "drive-root": {
       const example = path.endsWith("\\") ? `, por ejemplo ${path}Anime` : "";
       return `Es la raíz de un disco. Crea una carpeta dentro y elige esa${example}.`;

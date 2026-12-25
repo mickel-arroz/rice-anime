@@ -22,6 +22,8 @@ interface DraftOptions {
   /** La carpeta con lo que se publica, y nada más. */
   dir: string;
   notesFile: string;
+  /** Guarda las notas de los borradores que se van a reemplazar: alguien pudo escribirlas a mano. */
+  keepNotes(notes: string[]): Promise<void>;
 }
 
 /** Los borradores solo salen si el token puede escribir. */
@@ -46,18 +48,24 @@ export function assertUnpublished(releases: Release[], tag: string) {
 const draftsOf = (releases: Release[], tag: string) =>
   releases.filter(({ tag_name, draft }) => tag_name === tag && draft);
 
-async function deleteDrafts(gh: Gh, tag: string) {
+async function deleteDrafts(gh: Gh, tag: string, keepNotes?: DraftOptions["keepNotes"]) {
   const releases = await listReleases(gh);
   assertUnpublished(releases, tag);
   const drafts = draftsOf(releases, tag);
+  const notes = drafts.flatMap(({ body }) => body || []);
+  // Antes de borrarlos: si después falla algo, sería tarde.
+  if (notes.length > 0) await keepNotes?.(notes);
   // Solo la Release: el tag se queda.
   for (const { id } of drafts) {
     await gh("api", "--method", "DELETE", `repos/{owner}/{repo}/releases/${id}`);
   }
-  return drafts;
 }
 
-async function createCommand({ tag, dir, notesFile }: DraftOptions) {
+async function createCommand({
+  tag,
+  dir,
+  notesFile,
+}: Pick<DraftOptions, "tag" | "dir" | "notesFile">) {
   const files = (await readdir(dir)).map((name) => join(dir, name));
   return [
     ...["release", "create", tag, "--draft", "--verify-tag"],
@@ -102,7 +110,7 @@ async function differences(gh: Gh, { tag, dir }: DraftOptions) {
  * se niega si ya está publicada. Si algo falla no deja uno a medias, que alguien podría publicar.
  */
 export async function createDraft(gh: Gh, options: DraftOptions) {
-  const { tag, commit } = options;
+  const { tag, commit, keepNotes } = options;
   const tagged = (
     await gh("api", `repos/{owner}/{repo}/commits/tags/${tag}`, "--jq", ".sha")
   ).trim();
@@ -110,12 +118,12 @@ export async function createDraft(gh: Gh, options: DraftOptions) {
     throw new Error(`El tag ${tag} ahora apunta a ${tagged}, y esto se compiló con ${commit}`);
   }
 
-  const replaced = await deleteDrafts(gh, tag);
+  await deleteDrafts(gh, tag, keepNotes);
   try {
     const url = (await gh(...(await createCommand(options)))).trim();
     const wrong = await differences(gh, options);
     if (wrong.length > 0) throw new Error(`El borrador no quedó bien: ${wrong.join(", ")}`);
-    return { url, replacedNotes: replaced.map(({ body }) => body ?? "") };
+    return url;
   } catch (error) {
     await deleteDrafts(gh, tag).catch((problem) => {
       console.error(`Puede quedar un borrador a medias de la ${tag}. Bórralo a mano.`, problem);
@@ -129,23 +137,32 @@ if (import.meta.main) {
     const [dir, notesFile, mode] = process.argv.slice(2);
     if (!dir || !notesFile) throw new Error("Uso: borrador.ts <carpeta> <notas> [--ensayo]");
     const tag = `v${packageVersion(process.env)}`;
-    const options = { tag, commit: (await git("rev-parse", "HEAD")).trim(), dir, notesFile };
 
     if (mode === "--ensayo") {
       assertUnpublished(await listReleases(gh), tag);
-      console.log(`Ensayo, no se crea nada: gh ${(await createCommand(options)).join(" ")}`);
+      const command = await createCommand({ tag, dir, notesFile });
+      console.log(`Ensayo, no se crea nada: gh ${command.join(" ")}`);
       return;
     }
 
-    const { url, replacedNotes } = await createDraft(gh, options);
-    const summary = [
-      `Borrador de la ${tag}: ${url}`,
-      "Revísalo y publícalo a mano.",
-      ...replacedNotes
-        .filter(Boolean)
-        .map((body) => `Reemplaza un borrador anterior, que tenía estas notas:\n\n${body}`),
-    ].join("\n\n");
-    console.log(summary);
-    if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
+    /** En la salida, y en el resumen de la ejecución. */
+    const say = async (text: string) => {
+      console.log(text);
+      const { GITHUB_STEP_SUMMARY } = process.env;
+      if (GITHUB_STEP_SUMMARY) await appendFile(GITHUB_STEP_SUMMARY, `${text}\n\n`);
+    };
+    const url = await createDraft(gh, {
+      tag,
+      commit: (await git("rev-parse", "HEAD")).trim(),
+      dir,
+      notesFile,
+      keepNotes: (notes) =>
+        say(
+          notes
+            .map((body) => `Se reemplaza un borrador anterior, que tenía estas notas:\n\n${body}`)
+            .join("\n\n"),
+        ),
+    });
+    await say(`Borrador de la ${tag}: ${url}\n\nRevísalo y publícalo a mano.`);
   });
 }

@@ -1,19 +1,24 @@
-import type { ActualizacionesState } from "../../../shared/actualizaciones.ts";
+import {
+  type ActualizacionesState,
+  isUpdating,
+  versionNueva,
+} from "../../../shared/actualizaciones.ts";
 import { actualizacionText, releasePageLabel, useActualizaciones } from "../actualizaciones.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./ActualizacionesCard.module.css";
 import { Button } from "./Button.tsx";
 import { Card } from "./Card.tsx";
-import { type EnCursoAhora, RestartToUpdate } from "./RestartToUpdate.tsx";
+import { type DescargaQueSeDetiene, RestartToUpdate } from "./RestartToUpdate.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 import { SteadyButton } from "./SteadyButton.tsx";
 
 /** En Ajustes: la versión de la app, "Buscar actualizaciones" y en qué va la siguiente. */
-export function ActualizacionesCard({ enCurso }: { enCurso: EnCursoAhora }) {
+export function ActualizacionesCard({ seDetiene }: { seDetiene: DescargaQueSeDetiene }) {
   const state = useActualizaciones();
-  const status = state?.status.name;
-  const isBusy =
-    !status || ["checking", "downloading", "restarting", "unsupported"].includes(status);
+  const isUnsupported = state?.status.name === "unsupported";
+  const canSearch = state && !isUnsupported && !isUpdating(state.status);
+  // Mientras se busca otra vez, la tarjeta dice eso, y la que ya hay sigue en la franja.
+  const news = canSearch ? versionNueva(state.status)?.name : null;
 
   return (
     <Card aria-labelledby="actualizaciones">
@@ -22,7 +27,7 @@ export function ActualizacionesCard({ enCurso }: { enCurso: EnCursoAhora }) {
           <h3 id="actualizaciones">Actualizaciones</h3>
           {state ? (
             <p className={styles.version}>
-              {status === "unsupported" ? "Versión de desarrollo" : `Versión ${state.version}`}
+              {isUnsupported ? "Versión de desarrollo" : `Versión ${state.version}`}
             </p>
           ) : (
             <Skeleton width={120} height={18} />
@@ -30,15 +35,15 @@ export function ActualizacionesCard({ enCurso }: { enCurso: EnCursoAhora }) {
         </div>
         <Button
           variant="secondary"
-          disabled={isBusy}
+          disabled={!canSearch}
           onClick={() => window.riceAnime.checkActualizaciones()}
         >
           Buscar actualizaciones
         </Button>
       </div>
       {state && <Status state={state} />}
-      {status === "ready" && <RestartToUpdate enCurso={enCurso} button={CardButton} />}
-      {status === "available" && (
+      {news === "ready" && <RestartToUpdate seDetiene={seDetiene} button={CardButton} />}
+      {news === "available" && (
         <CardButton onClick={() => window.riceAnime.openReleasePage()}>
           {releasePageLabel}
         </CardButton>
@@ -51,8 +56,12 @@ function Status({ state }: { state: ActualizacionesState }) {
   const now = useNow();
   const { status } = state;
   // La de ahora mismo: "ahora mismo" no puede ir por detrás de la búsqueda que acaba de terminar.
-  const { title, text } = actualizacionText(state, status.name === "up-to-date" ? new Date() : now);
-  const isFailure = status.name === "check-failed" || status.name === "download-failed";
+  const { title, text, warning } = actualizacionText(
+    state,
+    status.name === "up-to-date" ? new Date() : now,
+  );
+  const isFailure =
+    status.name === "download-failed" || (status.name === "check-failed" && !status.known);
   return (
     <>
       <p
@@ -74,6 +83,11 @@ function Status({ state }: { state: ActualizacionesState }) {
         </span>
       )}
       <p className={styles.text}>{text}</p>
+      {warning && (
+        <p role="alert" className={`${styles.text} ${styles.failure}`}>
+          {warning}
+        </p>
+      )}
     </>
   );
 }

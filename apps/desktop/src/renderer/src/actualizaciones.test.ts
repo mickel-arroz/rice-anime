@@ -5,8 +5,8 @@ import { actualizacionText, restartText } from "./actualizaciones.ts";
 const now = new Date(2026, 11, 24, 21, 0);
 const checkedAt = new Date(2026, 11, 24, 20, 39).toISOString();
 const say = (status: ActualizacionStatus, checked: string | null = checkedAt) => {
-  const { title, text } = actualizacionText({ version: "1.3.0", checkedAt: checked, status }, now);
-  return `${title} | ${text}`;
+  const said = actualizacionText({ version: "1.3.0", checkedAt: checked, status }, now);
+  return [said.title, said.text, said.warning].filter(Boolean).join(" | ");
 };
 const retry =
   "Revisa tu conexión a internet. La app lo intenta otra vez al abrirse, o en 24 horas.";
@@ -25,7 +25,12 @@ test.each<[ActualizacionStatus, string]>([
     { name: "downloading", version: "1.4.0", percent: 0, totalBytes: null },
     "Descargando la versión 1.4.0 | Puedes seguir usando la app.",
   ],
-  [{ name: "check-failed" }, `No pudimos buscar actualizaciones | ${retry}`],
+  [{ name: "check-failed", known: null }, `No pudimos buscar actualizaciones | ${retry}`],
+  // La que ya había se puede instalar igual.
+  [
+    { name: "check-failed", known: { name: "ready", version: "1.4.0" } },
+    "La versión 1.4.0 está lista | Reinicia la app para usarla. | No pudimos buscar actualizaciones. Revisa tu conexión a internet.",
+  ],
   [
     { name: "download-failed", version: "1.4.0" },
     `No pudimos descargar la versión 1.4.0 | ${retry}`,
@@ -38,6 +43,10 @@ test.each<[ActualizacionStatus, string]>([
   [
     { name: "available", version: "1.4.0", install: "appimage" },
     "Hay una versión nueva: 1.4.0 | La app no puede reemplazar su archivo en esa carpeta: baja la nueva de la página de descarga y ponla en su lugar.",
+  ],
+  [
+    { name: "available", version: "1.4.0", install: "failed" },
+    "Hay una versión nueva: 1.4.0 | No pudimos instalarla al reiniciar: bájala de la página de descarga e instálala a mano.",
   ],
 ])("%j", (status, expected) => {
   expect(say(status)).toBe(expected);

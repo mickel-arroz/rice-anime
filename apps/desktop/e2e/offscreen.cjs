@@ -53,7 +53,7 @@ Object.assign(BrowserWindow.prototype, {
     minimize.call(this);
   },
   restore() {
-    // Restaurar una ventana normal en Windows le da el foco; una que no lo admite, no.
+    // En Windows le daría el foco a una ventana que lo admitiera; estas no lo admiten.
     restore.call(this);
     focus(this);
   },
@@ -80,10 +80,13 @@ app.on("browser-window-created", (_event, window) => {
 /**
  * El constructor muestra la ventana y le da el foco, salvo que se le diga que no. A la app se le
  * entrega este, que siempre la crea oculta y después la muestra con el `show` de arriba.
+ *
+ * Tampoco admite el foco: al cerrarse la ventana de otro programa, Windows se lo da a la siguiente que
+ * lo admita, aunque esté fuera de las pantallas y la app no haya hecho nada.
  */
 const OffscreenWindow = new Proxy(BrowserWindow, {
   construct(Window, [options = {}]) {
-    const window = new Window({ ...options, show: false });
+    const window = new Window({ ...options, show: false, focusable: false });
     process.nextTick(() => {
       if (options.show !== false && !window.isDestroyed()) window.show();
     });

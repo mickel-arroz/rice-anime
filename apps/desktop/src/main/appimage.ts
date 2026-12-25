@@ -60,8 +60,8 @@ const execArg = (path: string) => (/^[\w/.+-]+$/.test(path) ? path : quoteExec(p
  * `rice-anime://`. Lo dice este `.desktop`, que no sale en el menú. Se escribe cada vez que se abre,
  * por si cambió de sitio. Devuelve su nombre, o `null` si no es una AppImage o no se pudo.
  *
- * No pasa por FileGuard: junto con el inicio con el sistema, es lo único que la app escribe fuera de
- * la Carpeta raíz y de su carpeta de datos.
+ * No pasa por FileGuard. Es una de las excepciones a escribir solo en la Carpeta raíz y en la carpeta de
+ * datos: están todas en "Dónde escribe la app", en el README.
  */
 export function installAppImageLinks({ home, ...program }: Program & { home: string }) {
   const file = appImageFile(program);

@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { type ElectronApplication, expect, test } from "@playwright/test";
+import { installers } from "../scripts/publicacion/archivos.ts";
 import { packageVersion } from "../scripts/version.ts";
 import { binaries } from "./binarios.ts";
 import { distDir, expectLink, expectLogin, launch } from "./packaged-app.ts";
@@ -23,11 +24,11 @@ let app: ElectronApplication | undefined;
 test.afterAll(() => app?.close());
 
 test("el DMG trae la app y el acceso a Aplicaciones, donde se copia", async () => {
-  const version = packageVersion(process.env);
+  const { mac } = installers(packageVersion(process.env));
   const volume = mkdtempSync(join(tmpdir(), "rice-anime-dmg-"));
   await run("hdiutil", [
     "attach",
-    join(distDir, `rice-anime-${version}-mac-universal.dmg`),
+    join(distDir, mac),
     ...["-nobrowse", "-readonly", "-mountpoint", volume],
   ]);
   try {

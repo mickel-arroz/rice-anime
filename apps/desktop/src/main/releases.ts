@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { repo } from "./app-id.ts";
+import { repo } from "./repo.ts";
 
 /** La única página que la app abre para bajar una versión. No sale de ninguna respuesta. */
 export const releasePage = `https://github.com/${repo.owner}/${repo.name}/releases/latest`;
@@ -7,7 +7,6 @@ export const releasePage = `https://github.com/${repo.owner}/${repo.name}/releas
 /** Sin los borradores ni las versiones de prueba. */
 const latestUrl = `https://api.github.com/repos/${repo.owner}/${repo.name}/releases/latest`;
 
-const timeoutMs = 30_000;
 const latestSchema = z.object({ tag_name: z.string() });
 
 interface ReleasesFeedOptions {
@@ -22,10 +21,10 @@ interface ReleasesFeedOptions {
  */
 export const createReleasesFeed =
   ({ version, fetch }: ReleasesFeedOptions) =>
-  async (): Promise<string | null> => {
+  async (signal: AbortSignal): Promise<string | null> => {
     const response = await fetch(latestUrl, {
       headers: { accept: "application/vnd.github+json" },
-      signal: AbortSignal.timeout(timeoutMs),
+      signal,
     });
     // Todavía no se ha publicado ninguna.
     if (response.status === 404) return null;

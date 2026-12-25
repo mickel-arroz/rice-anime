@@ -48,15 +48,14 @@ export async function expectReady(app: ElectronApplication, version: string) {
 }
 
 /**
- * Lo mismo que pide el botón "Reiniciar para actualizar", que aquí no se ve: haría falta una sesión.
- * Espera a que la app se cierre.
+ * Pulsa "Reiniciar para actualizar", que está también en el login, y espera a que la app se cierre.
  */
 export async function restartToUpdate(app: ElectronApplication) {
   const closed = new Promise((resolve) => app.process().once("exit", resolve));
   const window = await app.firstWindow();
-  await window
-    .evaluate(() => (globalThis as unknown as Api).riceAnime.restartToUpdate?.())
-    // La ventana puede cerrarse antes de responder.
-    .catch(() => {});
+  const button = window.getByRole("button", { name: "Reiniciar para actualizar" });
+  await expect(button).toBeVisible();
+  // La ventana puede cerrarse antes de responder.
+  await button.click().catch(() => {});
   await closed;
 }

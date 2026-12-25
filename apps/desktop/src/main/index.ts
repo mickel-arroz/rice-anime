@@ -299,14 +299,9 @@ async function openApp(): Promise<OpenedApp> {
     version: app.getVersion(),
     updater,
     file: dataFile("actualizaciones.json"),
-    isInFront: () => BrowserWindow.getFocusedWindow() !== null,
+    isInFront: mainWindow.isInFront,
     notify,
     showWindow: () => lifecycle.showWindow(),
-    openPage: () => {
-      shell.openExternal(releasePage).catch((error: unknown) => {
-        console.error("No se pudo abrir la página de descarga:", error);
-      });
-    },
     restart: () => lifecycle.quitAndInstall(),
     onChange: sendToWindow("onActualizacionesChange"),
   });
@@ -339,7 +334,10 @@ async function openApp(): Promise<OpenedApp> {
           if (window !== mainWindow.get()) window.destroy();
         const { execPath, env, argv } = process;
         let program = reopen ? linuxProgram({ execPath, env }) : null;
-        if (install && installReady) program = await installReady();
+        if (install && installReady) {
+          actualizaciones.installing();
+          program = await installReady();
+        }
         if (program) app.relaunch({ execPath: program, args: reopenArgs(argv) });
         app.quit();
       }),
@@ -421,7 +419,11 @@ async function openApp(): Promise<OpenedApp> {
     getActualizaciones: async () => actualizaciones.getState(),
     checkActualizaciones: actualizaciones.check,
     restartToUpdate: async () => actualizaciones.restart(),
-    openReleasePage: async () => actualizaciones.openPage(),
+    openReleasePage: async () => {
+      shell.openExternal(releasePage).catch((error: unknown) => {
+        console.error("No se pudo abrir la página de descarga:", error);
+      });
+    },
   };
   registerIpcHandlers(handlers, (sender) => sender === mainWindow.get()?.webContents);
   // Salir, Cmd+Q, el Dock y, en Linux, el fin de la sesión del escritorio.

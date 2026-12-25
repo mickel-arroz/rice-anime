@@ -128,7 +128,7 @@ export function createFileGuard({
   appFolders,
 }: FileGuardOptions) {
   const paths = platform === "win32" ? win32 : posix;
-  const reservedFolders = [...findSystemFolders({ platform, home, env }), ...appFolders];
+  const systemFolders = findSystemFolders({ platform, home, env });
   const created = createJsonFile(createdFile, createdSchema, {});
 
   const isInside = (folder: string, path: string) => {
@@ -140,9 +140,15 @@ export function createFileGuard({
   };
 
   /** Por qué no se escribe nunca en esa ruta, que ya no tiene `..`. */
-  const forbiddenProblem = (path: string, folders: string[]): CarpetaProblem | null => {
+  const forbiddenProblem = (
+    path: string,
+    { app, system }: { app: string[]; system: string[] },
+  ): CarpetaProblem | null => {
+    const isIn = (folders: string[]) => folders.some((folder) => isInside(folder, path));
     if (paths.parse(path).root === path) return "drive-root";
-    return folders.some((folder) => isInside(folder, path)) ? "system" : null;
+    // Antes que las del sistema: en Windows y macOS, la de los datos está dentro de una de ellas.
+    if (isIn(app)) return "app";
+    return isIn(system) ? "system" : null;
   };
 
   const childOf = (parent: string, name: string, max: number) => {
@@ -353,16 +359,20 @@ export function createFileGuard({
       const reject = (problem: CarpetaProblem): RootCheck => ({ ok: false, problem });
       if (!paths.isAbsolute(folder)) return reject("missing");
       const asked = paths.resolve(folder);
-      const forbidden = forbiddenProblem(asked, reservedFolders);
+      const forbidden = forbiddenProblem(asked, { app: appFolders, system: systemFolders });
       if (forbidden) return reject(forbidden);
 
       try {
         // Un enlace puede llevar a una carpeta prohibida, o ser una de ellas.
         const path = paths.resolve(await realpath(asked));
-        const realFolders = await Promise.all(
-          reservedFolders.map((one) => realpath(one).catch(() => one)),
-        );
-        const realForbidden = forbiddenProblem(path, [...reservedFolders, ...realFolders]);
+        const withReal = async (folders: string[]) => [
+          ...folders,
+          ...(await Promise.all(folders.map((one) => realpath(one).catch(() => one)))),
+        ];
+        const realForbidden = forbiddenProblem(path, {
+          app: await withReal(appFolders),
+          system: await withReal(systemFolders),
+        });
         if (realForbidden) return reject(realForbidden);
         if (!(await stat(path)).isDirectory()) return reject("missing");
         await assertWritable(path, platform);

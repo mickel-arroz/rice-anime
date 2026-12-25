@@ -4,7 +4,6 @@ memoria: no escribe ningún archivo ni toca los almacenes de certificados de Win
 PowerShell 5.1 y en 7.
 #>
 function New-CertificadoDeFirma {
-    param([int]$Years = 10)
     $crypto = 'System.Security.Cryptography'
     $rsa = New-Object "$crypto.RSACng" 3072
     $request = New-Object "$crypto.X509Certificates.CertificateRequest" @(
@@ -22,7 +21,7 @@ function New-CertificadoDeFirma {
         )) { $request.CertificateExtensions.Add($extension) }
 
     $now = [DateTimeOffset]::UtcNow
-    $certificate = $request.CreateSelfSigned($now.AddDays(-1), $now.AddYears($Years))
+    $certificate = $request.CreateSelfSigned($now.AddDays(-1), $now.AddYears(10))
 
     $bytes = New-Object byte[] 32
     $random = [Security.Cryptography.RandomNumberGenerator]::Create()

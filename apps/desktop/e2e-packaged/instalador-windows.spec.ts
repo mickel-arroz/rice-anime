@@ -14,6 +14,7 @@ import { type ElectronApplication, expect, test } from "@playwright/test";
 import { testVersions } from "../scripts/actualizacion-de-prueba.ts";
 import { leerFirma } from "../scripts/firma/certificado-de-prueba.ts";
 import { powershell } from "../scripts/powershell.ts";
+import { installers } from "../scripts/publicacion/archivos.ts";
 import { packageVersion } from "../scripts/version.ts";
 import {
   actualizaciones,
@@ -23,7 +24,7 @@ import {
   restartToUpdate,
   searchInTestFeed,
 } from "./feed-de-prueba.ts";
-import { distDir, expectLogin, launch } from "./packaged-app.ts";
+import { distDir, expectLink, expectLogin, launch } from "./packaged-app.ts";
 
 const run = promisify(execFile);
 
@@ -43,7 +44,7 @@ const dataFolder = join(process.env.APPDATA ?? "", "rice-anime");
 const updaterCache = join(process.env.LOCALAPPDATA ?? "", "rice-anime-updater");
 
 const installer = () => {
-  const name = `rice-anime-${packageVersion(process.env)}-win-x64.exe`;
+  const name = installers(packageVersion(process.env)).windows;
   expect(readdirSync(distDir)).toContain(name);
   return join(distDir, name);
 };
@@ -138,18 +139,7 @@ test("la app instalada abre en el login, con sus datos en su propia carpeta", as
 
 test("un enlace rice-anime:// que abre Windows le llega a la app", async () => {
   if (!app) throw new Error("La app no está abierta");
-  await app.evaluate(({ app }) => {
-    Object.assign(globalThis, {
-      openedWith: new Promise((resolve) =>
-        app.once("second-instance", (_event, argv) => resolve(argv)),
-      ),
-    });
-  });
-  await powershell("Start-Process 'rice-anime://prueba?desde=windows'");
-  const argv = await app.evaluate(
-    () => (globalThis as unknown as { openedWith: Promise<string[]> }).openedWith,
-  );
-  expect(argv.some((arg) => arg.startsWith("rice-anime://prueba"))).toBe(true);
+  await expectLink(app, (link) => powershell(`Start-Process '${link}'`));
 });
 
 test("«Iniciar con el sistema» arranca la app instalada sin mostrar la ventana", async () => {

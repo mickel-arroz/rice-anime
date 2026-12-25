@@ -170,7 +170,7 @@ test("la versión nueva cede ante todo lo demás, y al reiniciar gana a todo", (
 test.each<ActualizacionStatus>([
   { name: "checking", known: null },
   { name: "downloading", version: "1.4.0", percent: 46, totalBytes: 1 },
-  { name: "check-failed" },
+  { name: "check-failed", known: null },
   { name: "download-failed", version: "1.4.0" },
   { name: "unsupported" },
 ])("lo demás de las actualizaciones solo se ve en Ajustes: $name", (actualizacion) => {
