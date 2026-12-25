@@ -1,5 +1,6 @@
 import { type AnimeNuevo, fichaKey } from "@rice-anime/shared";
 import type { RefObject } from "react";
+import { etiquetasDe } from "../etiquetas.ts";
 import { AnimeCard } from "./ui/AnimeCard.tsx";
 import { Carrusel } from "./ui/Carrusel.tsx";
 
@@ -24,6 +25,7 @@ export function AnimesNuevos({ animes, after, onOpen }: AnimesNuevosProps) {
       <AnimeCard
         layout="poster"
         title={anime.title}
+        tags={etiquetasDe({ tipo: anime.tipo })}
         imageUrl={anime.imageUrl}
         onOpen={() => onOpen(anime)}
       />

@@ -14,6 +14,7 @@ const short = {
     title: "Kikansha no Mahou wa Tokubetsu desu 2nd Season",
     imageUrl: `${images}/image/kikansha-no-mahou-wa-tokubetsu-desu-2nd-season.jpg`,
     description: "Segunda temporada de Kikansha no Mahou wa Tokubetsu desu",
+    ...({ tipo: "series", estado: "finished" } as const),
   },
 };
 
@@ -75,7 +76,7 @@ testAdapter(createJkanimeAdapter({ pause: async () => {} }), {
         const page = Number(path.split("/").at(-1));
         return { status: 200, html: episodioPageJson(episodiosUpTo(1180), page) };
       },
-      expected: { title: "One Piece" },
+      expected: { title: "One Piece", tipo: "series", estado: "airing" },
       numbers: upTo(1180),
     },
     special: {

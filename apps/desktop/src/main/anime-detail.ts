@@ -113,6 +113,8 @@ export function merge(saved: Ficha | null, { episodios, ...metadata }: FichaUplo
     title: metadata.title,
     imageUrl: metadata.imageUrl ?? saved?.imageUrl ?? null,
     description: metadata.description ?? saved?.description ?? null,
+    // Como en la API: solo sin él vale el guardado.
+    estado: metadata.estado === undefined ? saved?.estado : metadata.estado,
     complete: true,
     episodios: [...(saved?.episodios ?? []), ...added].sort((a, b) => a.number - b.number),
   };

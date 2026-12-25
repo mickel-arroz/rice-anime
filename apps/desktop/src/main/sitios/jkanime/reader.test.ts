@@ -106,15 +106,18 @@ test("los Animes nuevos son los que publican su Episodio 1, también con la temp
     {
       ...{ sitio: "jkanime", slug: "zhen-hun-jie-5th-season", title: "Zhen Hun Jie 5th Season" },
       imageUrl: `${cover}/zhen-hun-jie-5th-season.jpg`,
+      tipo: "ona",
     },
     {
       ...{ sitio: "jkanime", slug: "luo-xiaohei-zhanji-xueqian-pian" },
       title: "Luo Xiaohei Zhanji: Xueqian Pian",
       imageUrl: `${cover}/luo-xiaohei-zhanji-xueqian-pian.jpg`,
+      tipo: "ona",
     },
     {
       ...{ sitio: "jkanime", slug: "jian-wangchao-2", title: "Jian Wangchao 2" },
       imageUrl: `${cover}/jian-wangchao-2.jpg`,
+      tipo: "ona",
     },
   ]);
   const numbers = ultimos.filter(({ slug }) => slug === "jian-wangchao-2").map((one) => one.number);
@@ -141,6 +144,76 @@ test("un Anime nuevo sin carátula, o con una que no es de jkanime, se lee igual
   ]);
 });
 
+/** El inicio, con Umayuru, de la pestaña Ovas, en su Episodio 1. */
+const withOva = (html: string) =>
+  html.replaceAll(
+    "https://jkanime.net/umayuru-full-gate/12/",
+    "https://jkanime.net/umayuru-full-gate/1/",
+  );
+const tipoOf = (html: string, wanted: string) => {
+  const found = readInicio(html).nuevos.find(({ slug }) => slug === wanted);
+  expect(found).toBeDefined();
+  return found?.tipo;
+};
+
+test("el tipo de uno nuevo sale de los Animes recientes, y el de la pestaña Ovas, de su insignia", () => {
+  const html = withOva(fixture("inicio.html"));
+  expect(tipoOf(html, "umayuru-full-gate")).toBe("ona");
+
+  const recientes = (badge: string) =>
+    html.replace(
+      /(jian-wangchao-2\/">Jian Wangchao 2<\/a>.*?)<p class="badge ONA"> ONA <\/p>/s,
+      `$1${badge}`,
+    );
+  // Los nombres con los que jkanime llama a los demás, en esa misma lista.
+  const badges = {
+    '<p class="badge TV"> Serie </p>': "series",
+    '<p class="badge Movie"> Pelicula </p>': "movie",
+    '<p class="badge OVA"> OVA </p>': "ova",
+    '<p class="badge Special"> Especial </p>': "special",
+  };
+  for (const [badge, tipo] of Object.entries(badges)) {
+    expect(fixture("inicio.html")).toContain(badge);
+    expect(tipoOf(recientes(badge), "jian-wangchao-2"), badge).toBe(tipo);
+  }
+  expect(tipoOf(recientes('<p class="badge Music"> Musical </p>'), "jian-wangchao-2")).toBe(
+    undefined,
+  );
+  expect(tipoOf(recientes(""), "jian-wangchao-2")).toBeUndefined();
+});
+
+test.each([
+  ["Pelicula", "movie"],
+  ["Película", "movie"],
+  ["OVA", "ova"],
+  ["ONA", "ona"],
+  ["Especial", "special"],
+  ["Musical", null],
+])("un Anime de tipo %s", (name, tipo) => {
+  const html = fixture("anime-corto.html").replaceAll("</span> Serie</li>", `</span> ${name}</li>`);
+
+  expect(readAnime({ status: 200, html })).toMatchObject({ tipo, estado: "finished" });
+});
+
+test.each([
+  ["por estrenar", '<div class="enemision notyet">Por estrenar</div>'],
+  ["desconocido", '<div class="enemision otro">Pausado</div>'],
+  ["que falta", ""],
+])("un estado %s no es ninguno de los dos", (_case, estado) => {
+  const html = fixture("anime-corto.html").replaceAll(
+    '<div class="enemision finished">Concluido</div>',
+    estado,
+  );
+
+  expect(readAnime({ status: 200, html })).toMatchObject({ tipo: "series", estado: null });
+});
+
+test("sin su ficha técnica, un Anime se lee igual", () => {
+  const html = fixture("anime-corto.html").replaceAll("anime_data", "otra");
+
+  expect(readAnime({ status: 200, html })).toMatchObject({ tipo: null, estado: null });
+});
+
 test("lee los metadatos de un Anime del cuerpo de su página, no del título para buscadores", () => {
   const anime = readAnime({ status: 200, html: fixture("anime-corto.html") });
 
@@ -149,6 +222,7 @@ test("lee los metadatos de un Anime del cuerpo de su página, no del título par
     imageUrl:
       "https://cdn.jkdesa.com/assets/images/animes/image/kikansha-no-mahou-wa-tokubetsu-desu-2nd-season.jpg",
     description: "Segunda temporada de Kikansha no Mahou wa Tokubetsu desu",
+    ...{ tipo: "series", estado: "finished" },
     list: { id: "4956", token: "token-de-prueba" },
   });
 });

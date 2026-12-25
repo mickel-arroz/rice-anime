@@ -121,10 +121,10 @@ test.each([
     await pc.publish("jkanime/karin-jk", [1], "KARIN");
     expect(await pc.pair("animeav1/karin", "jkanime/karin-jk")).toBe("paired");
 
-    const { sitio, slug, title, imageUrl } = nuevo;
+    const { sitio, slug, title, imageUrl, tipo } = nuevo;
     expect(await pc.nuevos()).toEqual([
       {
-        ...{ sitio, slug, title, imageUrl },
+        ...{ sitio, slug, title, imageUrl, tipo },
         since: new Date(start + enJkanime - oldest).toISOString(),
         fichas: [
           { sitio: "animeav1", slug: "karin" },

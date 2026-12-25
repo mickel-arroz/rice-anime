@@ -65,7 +65,7 @@ export async function saveInicio(db: Db, { ultimos, nuevos }: InicioUpload) {
       .insert(ficha)
       .select(
         sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', null, null, ${now.getTime()},
-            null, null, null, null, null
+            null, null, null, null, null, null, null
           from ${rows} where true`,
       )
       .onConflictDoNothing(),

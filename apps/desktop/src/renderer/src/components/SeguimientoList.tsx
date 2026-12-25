@@ -1,7 +1,8 @@
 import { fichaKey, isSpecial, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
 import { momentText } from "../dates.ts";
 import { countOf, countText, type EnEstaPc, enEstaPcByAnime, type Fuentes } from "../en-esta-pc.ts";
-import { soloEnRespaldo } from "../solo-en-respaldo.ts";
+import { sigueSoloNuevos } from "../episodio-inicio.ts";
+import { etiquetasDe } from "../etiquetas.ts";
 import { useNow } from "../useNow.ts";
 import { Casilla } from "./Casilla.tsx";
 import { EmptyEpisodioGrid } from "./EpisodioGrid.tsx";
@@ -32,11 +33,11 @@ export function SeguimientoList(props: SeguimientoListProps) {
             <AnimeCard
               layout="row"
               title={seguimiento.title}
-              tag={seguimiento.isSoloEnRespaldo && soloEnRespaldo}
+              tags={etiquetasDe(seguimiento)}
               imageUrl={seguimiento.imageUrl}
               detail={
                 <>
-                  Desde el {seguimiento.startEpisodio}. {lastText(seguimiento, now)}
+                  {startText(seguimiento)}. {lastText(seguimiento, now)}
                   {apartados > 0 && (
                     <>
                       . <span className={styles.apart}>{countText("apart", apartados)}</span>
@@ -55,6 +56,9 @@ export function SeguimientoList(props: SeguimientoListProps) {
   );
 }
 
+const startText = (seguimiento: Seguimiento) =>
+  sigueSoloNuevos(seguimiento) ? "Solo nuevos" : `Desde el ${seguimiento.startEpisodio}`;
+
 function lastText({ lastEpisodio }: Seguimiento, now: Date) {
   if (!lastEpisodio) return "Todavía no tiene Episodios";
   const detected = momentText(new Date(lastEpisodio.detectedAt), now).toLowerCase();
@@ -67,9 +71,9 @@ interface RecentEpisodiosProps {
   percent: number | null;
 }
 
-/** Los últimos Episodios y el próximo. Es un dibujo: lo importante ya lo dice el texto. */
+/** Los últimos Episodios y el próximo, si se espera alguno. Es un dibujo: lo importante ya lo dice el texto. */
 function RecentEpisodios({ seguimiento, enPc, percent }: RecentEpisodiosProps) {
-  const { startEpisodio, lastEpisodio, recentEpisodios } = seguimiento;
+  const { estado, startEpisodio, lastEpisodio, recentEpisodios } = seguimiento;
   const next = nextEpisodio(lastEpisodio?.number ?? null);
   return (
     <span className={styles.cells} aria-hidden="true">
@@ -84,7 +88,9 @@ function RecentEpisodios({ seguimiento, enPc, percent }: RecentEpisodiosProps) {
         />
       ))}
       {/* Si es además el de inicio, es "solo nuevos". */}
-      <Casilla number={next} state="upcoming" isStart={startEpisodio >= next} />
+      {estado !== "finished" && (
+        <Casilla number={next} state="upcoming" isStart={startEpisodio >= next} />
+      )}
     </span>
   );
 }

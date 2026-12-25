@@ -3,7 +3,7 @@ import { minuteMs } from "@rice-anime/shared";
 import { backdateRevision, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { catchNotifications, notifications, setFocused, verificationPage } from "./fixtures.ts";
 import { button } from "./pantalla.ts";
-import { agregar, cards, revisar, seccion } from "./seccion-animes-nuevos.ts";
+import { agregar, cards, revisar, seccion, titulos } from "./seccion-animes-nuevos.ts";
 
 /* Los Animes nuevos mientras AnimeAV1 no está disponible: los que estrenan en jkanime. */
 
@@ -24,7 +24,7 @@ test("con AnimeAV1 caído salen los de jkanime, y al volver no se repiten ni se 
   const { animeav1, site, window, reopen } = opened;
   animeav1.home = down;
   await revisar(opened);
-  await expect(cards(window)).toHaveText([jian, luo, zhen]);
+  await expect(titulos(window)).toHaveText([jian, luo, zhen]);
   await expect(cards(window).first().locator("img")).toHaveAttribute(
     "src",
     "https://cdn.jkdesa.com/assets/images/animes/image/jian-wangchao-2.jpg",
@@ -43,7 +43,7 @@ test("con AnimeAV1 caído salen los de jkanime, y al volver no se repiten ni se 
   backdateRevision(30 * minuteMs);
   const later = await reopen();
   await button(later, "Revisar ahora").click();
-  await expect(cards(later)).toHaveText([luo, zhen, jian, otro.title], { timeout: 30_000 });
+  await expect(titulos(later)).toHaveText([luo, zhen, jian, otro.title], { timeout: 30_000 });
   await expect(cards(later).nth(2).locator("img")).toHaveAttribute(
     "src",
     "https://cdn.animeav1.com/covers/9301.jpg",
@@ -70,6 +70,6 @@ test("si jkanime pide la verificación se avisa una vez, y al pasarla salen", as
   await button(window, "Pasar verificación").click();
   const verification = await verificationPage(app, jkanimeUrl);
   await verification.getByText("Verifique que es un ser humano").click();
-  await expect(cards(window)).toHaveText([jian, luo, zhen], { timeout: 30_000 });
+  await expect(titulos(window)).toHaveText([jian, luo, zhen], { timeout: 30_000 });
   expect(await notifications(app)).toEqual(asked);
 });

@@ -45,6 +45,8 @@ async function openWhileOtherRevises() {
     running: "elsewhere" as RevisionStatus["running"],
     /** Las veces que se pidieron los Animes nuevos. */
     nuevos: 0,
+    /** Y las que se pidió lo que sigue. */
+    seguidos: 0,
     /** Los que da la API, y los avisos que salieron. */
     animesNuevos: [] as AnimeNuevo[],
     avisos: [] as string[],
@@ -64,8 +66,16 @@ async function openWhileOtherRevises() {
   });
   const answers: Record<string, () => unknown> = {
     "GET /revision": status,
-    "POST /revision/lock": () => ({ status: status(), fichas: null }),
+    "POST /revision/lock": () => ({ status: status(), fichas: world.running ? null : [] }),
+    "POST /revision/end": () => {
+      world.last = Date.now();
+      return status();
+    },
     "GET /descargas": () => [enCola("karin", "Karin", 1)],
+    "GET /seguimientos": () => {
+      world.seguidos++;
+      return [];
+    },
     "GET /animes-nuevos": () => {
       world.nuevos++;
       return world.animesNuevos;
@@ -204,6 +214,21 @@ test("los Animes nuevos se vuelven a cargar cuando otro sube la lista, y cuando 
   Object.assign(world, { last: Date.now(), running: null });
   await advance(2 * minuteMs);
   expect(world.nuevos).toBe(loaded + 2);
+  services.dispose();
+});
+
+test("lo que sigue se vuelve a cargar al completar la Revisión: un Anime puede terminar sin sacar otro Episodio", async () => {
+  const { world, services } = await openWhileOtherRevises();
+  Object.assign(world, { last: Date.now(), running: null });
+  await advance(2 * minuteMs);
+  const [loaded, before] = [world.seguidos, world.last];
+
+  // La siguiente la hace esta PC.
+  await advance(4 * hourMs + 20 * minuteMs);
+
+  expect(world.last).toBeGreaterThan(before);
+  // Con los Últimos agregados, y al terminar.
+  expect(world.seguidos).toBe(loaded + 2);
   services.dispose();
 });
 

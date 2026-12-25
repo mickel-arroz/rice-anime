@@ -164,6 +164,8 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     onSearched,
     onUltimosSaved: reloadFromRevision,
     onCompleted() {
+      // Lo leído pudo cambiar el estado de un Anime sin traer ningún Episodio.
+      seguimientos.reload();
       // Las fallidas vuelven a tocar.
       descargas.reload();
       // Los que no tenían Episodios se leen al final.
@@ -174,7 +176,10 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
       reloadFromRevision();
       if (isCompleted) revisionCompleted();
     },
-    onPendienteRead: () => void animesNuevos.reload(),
+    onPendienteRead() {
+      seguimientos.reload();
+      animesNuevos.reload();
+    },
   });
   const emparejador = createEmparejador({
     ...options.emparejador,

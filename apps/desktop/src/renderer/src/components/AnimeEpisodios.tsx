@@ -26,6 +26,8 @@ interface AnimeEpisodiosProps {
   isPartial?: boolean;
   /** El Episodio de inicio, si el Usuario sigue el Anime. */
   start: number | undefined;
+  /** Ese Episodio de inicio no existe, ni se espera. */
+  isSoloNuevos: boolean;
   descargas: Descargas;
   /** Lo que se dice de la que está en curso. */
   enCurso: EnCursoInfo | null;
@@ -45,7 +47,7 @@ interface AnimeEpisodiosProps {
 /** Los Episodios de un Anime y qué es de cada uno, con lo que haya que decir antes de ellos. */
 export function AnimeEpisodios(props: AnimeEpisodiosProps) {
   const { ficha, fichas, episodios, start, otros, onElegir } = props;
-  const { isUpdating = false, isPartial = false } = props;
+  const { isSoloNuevos, isUpdating = false, isPartial = false } = props;
   const { descargas, enCurso, isColaPending, isDownloading, offline, system, chooseFolder } = props;
   const now = useNow();
   const isAvailable = availableIn(episodios, fichas !== null);
@@ -81,7 +83,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
         />
       )}
       <EpisodioPanel
-        {...{ isUpdating, isPartial, ficha, episodios, start, isDownloading, otros }}
+        {...{ isUpdating, isPartial, ficha, episodios, start, isSoloNuevos, isDownloading, otros }}
         enPc={isColaPending ? null : enEstaPc(ficha, descargas)}
         isColaKnown={descargas.cola !== null}
         faltan={faltanEnEstaPc(ficha, numbers, start, descargas)}

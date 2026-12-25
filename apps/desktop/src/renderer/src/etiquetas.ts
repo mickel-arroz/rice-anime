@@ -1,0 +1,28 @@
+import type { EstadoDeAnime, Seguimiento, TipoDeAnime } from "@rice-anime/shared";
+import type { AnimeTag } from "./components/ui/AnimeCard.tsx";
+import { soloEnRespaldo } from "./solo-en-respaldo.ts";
+
+const estadoNames: Record<EstadoDeAnime, string> = {
+  airing: "En emisión",
+  finished: "Finalizado",
+};
+
+const tipoNames: Record<TipoDeAnime, string> = {
+  series: "Serie",
+  movie: "Película",
+  ova: "OVA",
+  ona: "ONA",
+  special: "Especial",
+};
+
+/** Lo que se dice de un Anime en su card, en su orden. Lo que no se sabe no lleva etiqueta. */
+export function etiquetasDe(
+  anime: Partial<Pick<Seguimiento, "estado" | "tipo" | "isSoloEnRespaldo">>,
+): AnimeTag[] {
+  const { estado, tipo, isSoloEnRespaldo } = anime;
+  return [
+    ...(estado ? [{ text: estadoNames[estado], isQuiet: estado === "finished" }] : []),
+    ...(tipo ? [{ text: tipoNames[tipo], isQuiet: true }] : []),
+    ...(isSoloEnRespaldo ? [{ text: soloEnRespaldo }] : []),
+  ];
+}

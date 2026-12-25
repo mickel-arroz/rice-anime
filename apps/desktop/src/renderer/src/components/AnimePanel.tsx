@@ -5,7 +5,7 @@ import type { AnimeConTitulo, AnimeDetail, SitiosState } from "../../../shared/s
 import { useFolderChoice } from "../ajustes.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import { planStart, type StartChoice } from "../episodio-inicio.ts";
+import { planStart, type StartChoice, sigueSoloNuevos } from "../episodio-inicio.ts";
 import { episodiosDeAnime } from "../fichas.ts";
 import { useElegirFicha } from "../fichas-de-anime.ts";
 import { savedAnimeNotice } from "../messages.ts";
@@ -91,7 +91,9 @@ export function AnimePanel(props: AnimePanelProps) {
   const isUpToDate =
     (reading === "read" || reading === "missing") && (fichas !== null || elegir.failed);
   const plan =
-    canFollow && !seguimiento && choice !== null ? planStart(episodios, isUpToDate, choice) : null;
+    canFollow && !seguimiento && choice !== null
+      ? planStart(episodios, isUpToDate, choice, anime.estado ?? fichas?.estado)
+      : null;
 
   const followMode = (): FollowMode => {
     if (!seguimientos.seguimientos) return { status: "unknown", failed: seguimientos.failed };
@@ -102,6 +104,7 @@ export function AnimePanel(props: AnimePanelProps) {
 
   const deEpisodios = {
     ...{ ficha, fichas, episodios, otros, start: seguimiento?.startEpisodio },
+    isSoloNuevos: seguimiento !== undefined && sigueSoloNuevos(seguimiento),
     ...{ descargas, enCurso, isColaPending, isDownloading, offline, system, chooseFolder },
     onElegir: elegir.open,
   };

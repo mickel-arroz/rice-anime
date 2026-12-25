@@ -8,6 +8,9 @@ export const seccion = (window: Page) => window.getByRole("region", { name: "Ani
 export const cards = (window: Page) =>
   window.getByRole("list", { name: "Animes nuevos" }).getByRole("listitem");
 
+/** El nombre de cada uno, sin sus etiquetas. */
+export const titulos = (window: Page) => cards(window).getByRole("button").locator("[title]");
+
 /** AnimeAV1 los añadió, y cada uno tiene ya tantos Episodios. `ultimos`: los que acaba de publicar. */
 export function agregar(
   { animeav1 }: Pick<Opened, "animeav1">,

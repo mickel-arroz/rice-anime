@@ -86,13 +86,19 @@ testAdapter(adapter, {
     short: {
       slug: "sousou-no-frieren",
       page: { status: 200, html: short },
-      expected: { title: "Sousou no Frieren", imageUrl: `${covers}/159.jpg` },
+      expected: {
+        ...{ title: "Sousou no Frieren", imageUrl: `${covers}/159.jpg` },
+        ...{ tipo: "series", estado: "finished" },
+      },
       numbers: upTo(28),
     },
     long: {
       slug: "one-piece",
       page: { status: 200, html: fixture("anime-largo.html") },
-      expected: { title: "One Piece", imageUrl: `${covers}/197.jpg` },
+      expected: {
+        ...{ title: "One Piece", imageUrl: `${covers}/197.jpg` },
+        ...{ tipo: "series", estado: "airing" },
+      },
       numbers: upTo(1180),
     },
     special: {
@@ -169,6 +175,41 @@ test("un Anime sin descripción ni Episodios también se lee", async () => {
     episodios: [],
     listed: { count: 0, last: null },
   });
+});
+
+// Los números y los nombres son los que usa AnimeAV1; las muestras de una página de Anime son todas series.
+test.each([
+  [2, "Película", "movie"],
+  [3, "OVA", "ova"],
+  [4, "Especial", "special"],
+  [5, "ONA", "ona"],
+])("la categoría %i, %s, es el tipo %s", async (id, name, tipo) => {
+  const html = short.replace('category:{id:1,name:"TV Anime"', `category:{id:${id},name:"${name}"`);
+
+  expect(await readAnime(html)).toMatchObject({ tipo });
+});
+
+test.each([
+  ["otra categoría", 'category:{id:1,name:"TV Anime"', 'category:{id:9,name:"Musical"'],
+  ["ninguna", "category:{", "otra:{"],
+  ["una con otra forma", /category:\{.*?\}/s, 'category:"tv-anime"'],
+])("con %s se lee igual, y dice que no se sabe el tipo", async (_case, from, to) => {
+  const html = short.replace(from, to);
+  expect(html).not.toBe(short);
+
+  expect(await readAnime(html)).toMatchObject({ tipo: null, estado: "finished" });
+});
+
+test.each([
+  ["por estrenar", "status:1"],
+  ["desconocido", "status:7"],
+  ["con otra forma", 'status:"Finalizado"'],
+  ["que falta", "otro:0"],
+])("un estado %s no es ninguno de los dos", async (_case, status) => {
+  const html = short.replace("status:0", status);
+  expect(html).not.toBe(short);
+
+  expect(await readAnime(html)).toMatchObject({ tipo: "series", estado: null });
 });
 
 test("con los Episodios que ya se conocen, solo trae los que van después", async () => {
@@ -265,19 +306,18 @@ describe("los Animes recién añadidos", () => {
     expect(nuevos[0]).toEqual({
       ...{ sitio: "animeav1", slug: "grotesqqque", title: "Grotesqqque" },
       imageUrl: `${covers}/4502.jpg`,
+      tipo: "movie",
       addedAt: "2026-12-24T17:30:30.583Z",
     });
     expect(nuevos.at(-1)).toMatchObject({
       slug: "magic-knight-rayearth-2026",
       addedAt: "2026-10-07T12:34:28.884Z",
     });
-    // Tres ONA, un especial y una serie.
-    expect(nuevos.map(({ slug }) => slug)).toEqual(
-      expect.arrayContaining([
-        ...["fool-night", "demons-crest", "cyberpunk-edgerunners-2"],
-        ...["watashi-no-shiawase-na-kekkon-special", "juuou-mujin-dandivine"],
-      ]),
-    );
+    const deTipo = (tipo: string) =>
+      nuevos.filter((one) => one.tipo === tipo).map(({ slug }) => slug);
+    expect(deTipo("ona").sort()).toEqual(["cyberpunk-edgerunners-2", "demons-crest", "fool-night"]);
+    expect(deTipo("special")).toEqual(["watashi-no-shiawase-na-kekkon-special"]);
+    expect(deTipo("series")).toContain("juuou-mujin-dandivine");
     expect(logged).not.toHaveBeenCalled();
   });
 
@@ -297,6 +337,17 @@ describe("los Animes recién añadidos", () => {
     expect(ultimos).toHaveLength(20);
     expect(nuevos).toEqual([]);
     expect(logged).toHaveBeenCalledTimes(1);
+  });
+
+  test("sin un tipo conocido también está, y no dice ninguno", async () => {
+    const html = home.replace(/latestMedia:.*/s, (list) =>
+      list.replaceAll('category:{id:2,name:"Película"}', 'category:{id:9,name:"Musical"}'),
+    );
+    const { nuevos } = await readInicio(html);
+
+    expect(nuevos).toHaveLength(20);
+    expect(nuevos[0]).toMatchObject({ slug: "grotesqqque" });
+    expect(nuevos[0]?.tipo).toBeUndefined();
   });
 
   test("deja fuera el que no se entiende, y no repite ninguno", async () => {

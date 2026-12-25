@@ -4,9 +4,12 @@ interface TagProps {
   children: string;
   /** Sobre una imagen, con los mismos colores en los dos temas. */
   onImage?: boolean;
+  /** Llama menos la atención: dice algo que tienen todos. */
+  isQuiet?: boolean;
 }
 
-/** Una etiqueta con borde, que dice algo especial de un Anime. */
-export function Tag({ children, onImage = false }: TagProps) {
-  return <span className={`${styles.tag} ${onImage ? styles.onImage : ""}`}>{children}</span>;
+/** Una etiqueta con borde, que dice algo de un Anime. */
+export function Tag({ children, onImage = false, isQuiet = false }: TagProps) {
+  const look = [styles.tag, onImage && styles.onImage, isQuiet && styles.quiet];
+  return <span className={look.filter(Boolean).join(" ")}>{children}</span>;
 }

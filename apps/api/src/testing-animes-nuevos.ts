@@ -21,6 +21,7 @@ export const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 export const agregado = (slug: string, changes: Partial<AnimeAgregado> = {}): AnimeAgregado => ({
   ...{ sitio: "animeav1", slug, title: slug.toUpperCase(), addedAt: ago(day) },
   imageUrl: `https://cdn.animeav1.com/covers/${slug}.jpg`,
+  tipo: "series",
   ...changes,
 });
 

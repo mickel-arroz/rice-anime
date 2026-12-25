@@ -72,7 +72,7 @@ export async function readFichaUpload(c: Context) {
 export async function saveFicha(
   db: Db,
   ref: FichaRef,
-  { episodios, listed, expected, ...metadata }: FichaUpload,
+  { episodios, listed, expected, tipo, estado, ...metadata }: FichaUpload,
   { isRevision = false } = {},
 ) {
   const now = new Date();
@@ -96,11 +96,13 @@ export async function saveFicha(
     expectedNumber: expected?.number ?? null,
     expectedAt: expected && new Date(expected.at),
   };
+  // Un `null` sí borra lo guardado: su Sitio ya no lo dice. Sin ellos, no se sabe nada nuevo.
+  const said = { ...(tipo !== undefined && { tipo }), ...(estado !== undefined && { estado }) };
   // En una sola transacción: nunca queda una Ficha a medias por un fallo.
   await db.batch([
     db
       .insert(ficha)
-      .values({ ...ref, ...metadata, ...completed, ...next, updatedAt: now })
+      .values({ ...ref, ...metadata, ...completed, ...next, ...said, updatedAt: now })
       .onConflictDoUpdate({
         target: [ficha.sitio, ficha.slug],
         set: {
@@ -110,6 +112,7 @@ export async function saveFicha(
           description: sql`coalesce(excluded.description, ${ficha.description})`,
           ...completed,
           ...next,
+          ...said,
           updatedAt: now,
         },
       }),
@@ -164,6 +167,7 @@ async function findFicha(db: Db, userId: string, ref: FichaRef): Promise<Ficha |
       title: ficha.title,
       imageUrl: ficha.imageUrl,
       description: ficha.description,
+      estado: ficha.estado,
       updatedAt: ficha.updatedAt,
       listedCount: ficha.listedCount,
       listedLast: ficha.listedLast,
@@ -183,6 +187,7 @@ async function findFicha(db: Db, userId: string, ref: FichaRef): Promise<Ficha |
     title,
     imageUrl,
     description,
+    estado: found.estado ?? undefined,
     listed: listedFrom(found),
     updatedAt: found.updatedAt.toISOString(),
     episodios: rows
