@@ -7,15 +7,10 @@ import {
   sitioRespaldo,
 } from "@rice-anime/shared";
 import { type RefObject, useEffect, useRef } from "react";
-import {
-  type AnimeEncontrado,
-  type NoDisponible,
-  noDisponible,
-  type SitiosState,
-} from "../../../shared/sitios.ts";
+import type { AnimeEncontrado, NoDisponible, SitiosState } from "../../../shared/sitios.ts";
+import { type AnimeSearch, type Busqueda, busquedaFor } from "../busqueda.ts";
 import { focusIfLost, useFocusOnRemoval } from "../focus.ts";
 import { becauseNoDisponible } from "../messages.ts";
-import type { AnimeSearch } from "../sitio.ts";
 import { isSoloEnRespaldo, isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
 import { PageTitle } from "./PageTitle.tsx";
 import styles from "./SearchResults.module.css";
@@ -44,7 +39,7 @@ interface SearchResultsProps {
 export function SearchResults(props: SearchResultsProps) {
   const { search, sitios, onBackToPrincipal, onSearchRespaldo, onClose } = props;
   const title = useRef<HTMLHeadingElement>(null);
-  const { principal, respaldo } = search;
+  const { origen, contenido, ofreceRespaldo } = busquedaFor(search, sitios);
   return (
     <>
       <div className={styles.head}>
@@ -53,33 +48,17 @@ export function SearchResults(props: SearchResultsProps) {
           Volver a Estoy viendo
         </Button>
       </div>
-      {respaldo && !hasFailedAlone(respaldo) && (
-        <DeRespaldo
-          because={respaldo.isAutomatic ? noDisponible(sitios[sitioPrincipal.id]) : null}
-          pageTitle={title}
-          onBack={onBackToPrincipal}
-        />
-      )}
-      <Content {...props} />
-      {!respaldo && principal && principal.status !== "cancelled" && (
+      {origen && <DeRespaldo {...origen} pageTitle={title} onBack={onBackToPrincipal} />}
+      <Content {...props} contenido={contenido} />
+      {ofreceRespaldo && (
         <BuscarEnRespaldo
-          hasResults={principal.status === "read" && principal.value.length > 0}
+          hasResults={contenido.name === "results" && contenido.animes.length > 0}
           onSearch={onSearchRespaldo}
         />
       )}
     </>
   );
 }
-
-/** Se buscó ahí sin que el Usuario lo pidiera, y no hay nada de lo que decir de dónde es. */
-const hasFailedAlone = ({ isAutomatic, reading }: NonNullable<AnimeSearch["respaldo"]>) =>
-  isAutomatic && reading !== null && reading.status !== "read";
-
-/** Los dos piden la verificación. Primero la de AnimeAV1: al pasarla se busca ahí. */
-const isWaitingPrincipal = ({ search: { respaldo }, sitios }: SearchResultsProps) =>
-  respaldo?.isAutomatic === true &&
-  respaldo.reading?.status === "verification" &&
-  sitios[sitioPrincipal.id].isBlocked;
 
 interface DeRespaldoProps {
   /** Por qué no pueden ser de AnimeAV1. `null` si se puede volver a los suyos. */
@@ -130,35 +109,28 @@ function BuscarEnRespaldo({ hasResults, onSearch }: { hasResults: boolean; onSea
   );
 }
 
-function Content(props: SearchResultsProps) {
-  const { search, sitios, seguimientoOf, onRetry, onOpen } = props;
-  const { text, principal, respaldo } = search;
-  if (isWaitingPrincipal(props))
-    return <SitioNotice sitio={sitioPrincipal} problem="verification" onRetry={onRetry} />;
-  const sitio = respaldo ? sitioRespaldo : sitioPrincipal;
-  const reading = respaldo ? respaldo.reading : principal;
-  // Una búsqueda cancelada ya no se muestra: si llega aquí, es que otra ocupa su lugar.
-  if (!reading || reading.status === "cancelled") {
-    // La de AnimeAV1 no se espera: se sigue en jkanime.
-    if (respaldo && sitios[sitio.id].isBlocked)
-      return <SitioNotice sitio={sitio} problem="verification" onRetry={onRetry} />;
-    return <LoadingResults sitio={sitio} />;
-  }
-  if (reading.status !== "read")
-    return <SitioNotice sitio={sitio} problem={reading.status} onRetry={onRetry} />;
-  if (reading.value.length === 0) {
+interface ContentProps extends SearchResultsProps {
+  contenido: Busqueda["contenido"];
+}
+
+function Content({ contenido, search, seguimientoOf, onRetry, onOpen }: ContentProps) {
+  const { sitio } = contenido;
+  if (contenido.name === "loading") return <LoadingResults sitio={sitio} />;
+  if (contenido.name === "problem")
+    return <SitioNotice sitio={sitio} problem={contenido.problem} onRetry={onRetry} />;
+  if (contenido.animes.length === 0) {
     return (
       <Notice>
-        {sitio.name} no tiene ningún Anime con “{text}”. Prueba con menos palabras
-        {!respaldo && `, o búscalo en ${sitioRespaldo.name}`}.
+        {sitio.name} no tiene ningún Anime con “{search.text}”. Prueba con menos palabras
+        {sitio === sitioPrincipal && `, o búscalo en ${sitioRespaldo.name}`}.
       </Notice>
     );
   }
-  const animes = reading.value.map((anime) => ({
+  const animes = contenido.animes.map((anime) => ({
     ...anime,
     isSoloEnRespaldo: isSoloEnRespaldoSeguido(
       seguimientoOf(anime),
-      isSoloEnRespaldo(anime, principal),
+      isSoloEnRespaldo(anime, search.principal),
     ),
   }));
   return <Results animes={animes} seguimientoOf={seguimientoOf} onOpen={onOpen} />;
