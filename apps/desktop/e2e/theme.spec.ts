@@ -64,6 +64,42 @@ test("el interruptor cambia el tema y la elección sobrevive a reiniciar la app"
   }
 });
 
+test("el tema oscuro es un negro apagado, sin azul; en claro, los paneles siguen azules", async ({
+  openApp,
+}) => {
+  const window = await (await openApp(offlineApi)).firstWindow();
+  const panel = window.getByRole("region", { name: "Tus episodios" });
+  const caption = panel.getByText("Cada casilla es un Episodio.");
+  const legend = panel.getByText("Aún no sale");
+  const colors = () =>
+    Promise.all([
+      window.locator("html").evaluate((html) => getComputedStyle(html).backgroundColor),
+      window.locator("html").evaluate((html) => getComputedStyle(html).color),
+      panel.evaluate((element) => getComputedStyle(element).backgroundColor),
+      caption.evaluate((element) => getComputedStyle(element).color),
+      legend.evaluate((element) => getComputedStyle(element).color),
+    ]);
+  const change = async (from: "claro" | "oscuro") => {
+    if (await toggleFrom(window, from).isVisible()) await toggleFrom(window, from).click();
+  };
+
+  await change("claro");
+  await expect(toggleFrom(window, "oscuro")).toBeVisible();
+  for (const color of await colors()) {
+    const [red, green, blue] = color.match(/\d+/g) ?? [];
+    expect([green, blue], color).toEqual([red, red]);
+    expect(Number(red), color).toBeGreaterThan(0);
+  }
+
+  await change("oscuro");
+  await expect(toggleFrom(window, "claro")).toBeVisible();
+  expect((await colors()).slice(2)).toEqual([
+    "rgb(27, 33, 80)",
+    "rgb(185, 192, 230)",
+    "rgb(185, 192, 230)",
+  ]);
+});
+
 /** Las fuentes con las que se dibuja de verdad ese texto, sin las que el CSS pide y no están. */
 async function drawnWith(text: Locator) {
   const page = text.page();
