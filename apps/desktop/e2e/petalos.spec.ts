@@ -54,6 +54,9 @@ async function expectFalling(window: Page) {
   await expect.poll(async () => (await workDone(window)).drawn).toBeGreaterThan(100);
 }
 
+/** La luminancia de `--ink-secondary` en cada tema. */
+const secondaryInk = { light: 0.0933, dark: 0.3916 };
+
 /** Lo dibujado, como puntos de `[x, y, luminancia]`. */
 const readPetalos = (window: Page) =>
   petalos(window).evaluate((canvas) => {
@@ -66,7 +69,7 @@ const readPetalos = (window: Page) =>
     };
     const points: [number, number, number][] = [];
     for (let index = 0; index < data.length; index += 4) {
-      // Los bordes son medio transparentes, y con el fondo oscuro quedan más oscuros.
+      // Los bordes son medio transparentes, y quedan más cerca del color del fondo.
       if ((data[index + 3] ?? 0) < 255) continue;
       const [red, green, blue] = [data[index], data[index + 1], data[index + 2]];
       const luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
@@ -127,7 +130,7 @@ test.describe("con la sesión iniciada", () => {
     expect((await footer.screenshot()).equals(before)).toBe(true);
     expect(page.equals(await window.screenshot())).toBe(true);
 
-    await setTheme(window, "light");
+    await window.emulateMedia({ reducedMotion: "reduce" });
     await expect(petalos(window)).toHaveCount(0);
     expect(await size()).toEqual(withPetalos);
   });
@@ -157,44 +160,67 @@ test.describe("con la sesión iniciada", () => {
     expect((await workDone(window)).frames).toBeLessThanOrEqual(60);
   });
 
-  test("cambiar de tema, o de reducir movimiento, los quita y los pone en el momento", async () => {
-    await setTheme(window, "light");
-    await expect(petalos(window)).toHaveCount(0);
-    await countWork(window);
-    expect(await workDone(window)).toEqual(none);
-    await setTheme(window, "dark");
-    await expectFalling(window);
-
-    await window.emulateMedia({ reducedMotion: "reduce" });
-    await expect(petalos(window)).toHaveCount(0);
-    expect(await workDone(window)).toEqual(none);
-    await window.emulateMedia({ reducedMotion: "no-preference" });
-    await expectFalling(window);
-  });
-
-  test("detrás de un texto se apagan, y el texto se sigue leyendo", async () => {
-    const brightest = async () => {
-      const { points } = await readPetalos(window);
-      return Math.max(...points.map(([, , luminance]) => luminance));
-    };
-    /** El contraste, en el peor punto, del texto secundario: es el más apagado de los que van sobre el fondo. */
-    const contrast = async () => (0.3916 + 0.05) / ((await brightest()) + 0.05);
-    await expect.poll(contrast).toBeLessThan(4.5);
-
-    // La ventana entera, llena de texto. Sin espacios: cada línea llega al borde, y no queda fondo sin texto.
+  test("al cambiar de tema son los mismos, donde estaban, con otros colores", async () => {
+    await expect.poll(async () => (await readPetalos(window)).points.length).toBeGreaterThan(100);
+    // Se paran, para poder compararlos.
     await window.evaluate(() => {
-      const text = document.createElement("p");
-      text.textContent = "texto".repeat(5000);
-      text.style.cssText =
-        "position: fixed; inset: 0; overflow: hidden; line-height: 1; word-break: break-all";
-      document.getElementById("root")?.append(text);
+      globalThis.requestAnimationFrame = () => 0;
     });
-    await expect.poll(contrast).toBeGreaterThanOrEqual(4.5);
-    for (let time = 0; time < 5; time++) {
-      await window.waitForTimeout(300);
-      expect(await contrast()).toBeGreaterThanOrEqual(4.5);
-    }
+    await window.waitForTimeout(200);
+    const inDark = await readPetalos(window);
+    const positions = ({ points }: typeof inDark) => points.map(([x, y]) => [x, y]);
+
+    await setTheme(window, "light");
+    await expect.poll(async () => (await readPetalos(window)).points).not.toEqual(inDark.points);
+    expect(positions(await readPetalos(window))).toEqual(positions(inDark));
+    await setTheme(window, "dark");
+    await expect.poll(() => readPetalos(window)).toEqual(inDark);
   });
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`reducir movimiento los quita y los pone en el momento (${theme})`, async () => {
+      await setTheme(window, theme);
+      await countWork(window);
+      await expectFalling(window);
+      await window.emulateMedia({ reducedMotion: "reduce" });
+      await expect(petalos(window)).toHaveCount(0);
+      expect(await workDone(window)).toEqual(none);
+      await window.emulateMedia({ reducedMotion: "no-preference" });
+      await expectFalling(window);
+    });
+  }
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`detrás de un texto se atenúan, y el texto se sigue leyendo (${theme})`, async () => {
+      await setTheme(window, theme);
+      /** El contraste, en el peor punto, del texto secundario: es el más flojo de los que van sobre el fondo. */
+      const contrast = async () => {
+        const { points } = await readPetalos(window);
+        const text = secondaryInk[theme] + 0.05;
+        return Math.min(
+          ...points.map(([, , luminance]) => {
+            const behind = luminance + 0.05;
+            return Math.max(text, behind) / Math.min(text, behind);
+          }),
+        );
+      };
+      await expect.poll(contrast).toBeLessThan(4.5);
+
+      // La ventana entera, llena de texto. Sin espacios: cada línea llega al borde, y no queda fondo sin texto.
+      await window.evaluate(() => {
+        const text = document.createElement("p");
+        text.textContent = "texto".repeat(5000);
+        text.style.cssText =
+          "position: fixed; inset: 0; overflow: hidden; line-height: 1; word-break: break-all";
+        document.getElementById("root")?.append(text);
+      });
+      await expect.poll(contrast).toBeGreaterThanOrEqual(4.5);
+      for (let time = 0; time < 5; time++) {
+        await window.waitForTimeout(300);
+        expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
 });
 
 test("arrancada por el sistema, sin ventana a la vista, tampoco hacen nada hasta que se abre", async ({

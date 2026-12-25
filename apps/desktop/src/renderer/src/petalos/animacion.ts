@@ -23,21 +23,16 @@ function facing({ tilt }: Petalo) {
 }
 
 /**
- * Pétalos que caen en ese lienzo, del tamaño de la ventana, y se apagan detrás de los textos de `content`.
+ * Pétalos que caen en ese lienzo, del tamaño de la ventana, y se atenúan detrás de los textos de `content`.
  * Solo se mueven mientras se ve la ventana, que lo dice `setShown`: si no, no queda nada en marcha, y al volver
  * siguen donde estaban.
  */
 export function createAnimacion(canvas: HTMLCanvasElement, content: Element) {
   const context = canvas.getContext("2d") as CanvasRenderingContext2D;
-  const style = getComputedStyle(canvas);
-  const color = (token: string) => style.getPropertyValue(token).trim();
-  const behindText = color("--petalo-tras-texto");
-  const fill = context.createLinearGradient(0, 0.5, 0, -0.5);
-  fill.addColorStop(0, color("--petalo-base"));
-  fill.addColorStop(1, color("--petalo-punta"));
   const shape = new Path2D(outline);
 
   const caida = createCaida();
+  let colors = readColors();
   let textos: Area[] = [];
   let textosAt = 0;
   /** Píxeles de la pantalla por cada uno de CSS. */
@@ -47,18 +42,26 @@ export function createAnimacion(canvas: HTMLCanvasElement, content: Element) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let frame = 0;
 
+  function readColors() {
+    const style = getComputedStyle(canvas);
+    const fill = context.createLinearGradient(0, 0.5, 0, -0.5);
+    fill.addColorStop(0, style.getPropertyValue("--petalo-base"));
+    fill.addColorStop(1, style.getPropertyValue("--petalo-punta"));
+    return { fill, behindText: style.getPropertyValue("--petalo-tras-texto") };
+  }
+
   function drawPetalo(petalo: Petalo) {
     const { x, y, length, depth, turn, axis } = petalo;
     context.setTransform(scale, 0, 0, scale, x * scale, y * scale);
     context.rotate(turn);
     context.scale(length, length * facing(petalo));
     context.rotate(axis);
-    // Siempre opaco por debajo: dos pétalos que se cruzan tras un texto no suman su brillo.
+    // Siempre opaco por debajo: dos pétalos que se cruzan tras un texto no suman su color.
     context.globalAlpha = 1;
-    context.fillStyle = behindText;
+    context.fillStyle = colors.behindText;
     context.fill(shape);
     context.globalAlpha = (0.2 + 0.6 * depth) * clearance(textos, x + scrollX, y + scrollY);
-    context.fillStyle = fill;
+    context.fillStyle = colors.fill;
     context.fill(shape);
   }
 
@@ -113,6 +116,11 @@ export function createAnimacion(canvas: HTMLCanvasElement, content: Element) {
     setShown(shown: boolean) {
       isShown = shown;
       followVisibility();
+    },
+    /** Cambió el tema: los mismos pétalos, donde estaban, con los colores del nuevo. */
+    recolor() {
+      colors = readColors();
+      draw();
     },
     stop() {
       pause();

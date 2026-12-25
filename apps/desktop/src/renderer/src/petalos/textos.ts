@@ -5,7 +5,7 @@ export interface Area {
   bottom: number;
 }
 
-/** A menos de esto de un texto, el pétalo ya va apagado del todo: cabe entero y lo que avanza en un paso. */
+/** A menos de esto de un texto, el pétalo ya va atenuado del todo: cabe entero y lo que avanza en un paso. */
 export const nearText = 14;
 /** A partir de esto, tiene todo su color. */
 const farFromText = 50;
@@ -46,7 +46,7 @@ export function findTextos(root: Element): Area[] {
   return areas;
 }
 
-/** De 0, detrás de un texto, a 1, lejos de todos. Es continuo: el pétalo se apaga y se enciende poco a poco. */
+/** De 0, detrás de un texto, a 1, lejos de todos. Es continuo: el pétalo se atenúa y vuelve poco a poco. */
 export function clearance(areas: readonly Area[], x: number, y: number) {
   let nearest = Number.POSITIVE_INFINITY;
   for (const { left, top, right, bottom } of areas) {

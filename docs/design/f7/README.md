@@ -178,19 +178,27 @@ Capturas: `01`, `06`, `09`, `11`, `12`, `15`, `16` y `26`, con `-estrecha`. La s
 
 ## Pétalos de cerezo
 
-Los pidió el dueño el 2026-12-25 (#67): "un background animado en movimiento que haga como diminutas hojas de sakura, del árbol de cerezo, cayendo, pero detrás de todo el contenido […] que sean pequeñas y que no llamen mucho la atención". No están en el prototipo ni en las capturas: nunca caen igual, así que `playwright.capturas.config.ts` los apaga.
+Los pidió el dueño el 2026-12-25 (#67): "un background animado en movimiento que haga como diminutas hojas de sakura, del árbol de cerezo, cayendo, pero detrás de todo el contenido […] que sean pequeñas y que no llamen mucho la atención". Tras ver una grabación en el tema oscuro los aprobó: "los petalos estan hermosos, aprobados, recuerda que tambien se debe ver bien en modo claro". Los tonos del claro son posteriores: **el dueño aún no los ha visto**. No están en el prototipo ni en las capturas: nunca caen igual, así que `playwright.capturas.config.ts` los apaga.
 
-- **Dónde:** tras iniciar sesión, en todas las vistas, fijos detrás de todo. No en el login ni mientras carga la sesión. **Solo en el tema oscuro**, y con "reducir movimiento" no hay ninguno.
+- **Dónde:** tras iniciar sesión, en todas las vistas, fijos detrás de todo. No en el login ni mientras carga la sesión. En los dos temas: al cambiarlo, los mismos pétalos cambian de color donde estaban. Con "reducir movimiento" no hay ninguno.
 - **Cuántos:** uno por cada 28.000 px² de ventana, 28 en la inicial, y 60 como mucho. Entre 6 y 14 px de largo: los lejanos son más pequeños, tenues y lentos.
 - **Cómo caen:** una brisa constante hacia la derecha, y cada 8 a 20 segundos una ráfaga que entra por la izquierda y los va alcanzando. Cada uno se mece, gira y se vuelca a su ritmo: de frente planea, de canto cae.
-- **Detrás de un texto o un icono se apagan** hasta un rosa oscuro, en 36 px, y al alejarse se vuelven a encender. Con el rosa de siempre, el texto secundario bajaría a 1,2:1. Cada cuarto de segundo se mira dónde hay textos sobre el fondo; los de las cards no cuentan, porque su relleno ya los tapa.
+- **Detrás de un texto o un icono se atenúan** en 36 px, hasta un rosa cercano al fondo, y al alejarse recuperan su color. Con el de siempre, el texto secundario bajaría a 1,2:1 en oscuro. Cada cuarto de segundo se mira dónde hay textos sobre el fondo; los de las cards no cuentan, porque su relleno ya los tapa.
 
-| Token | Color | |
-|---|---|---|
-| `--petalo-base`, `--petalo-punta` | `#A8667C`, `#E3A5B9` | Degradado del pétalo, entre el 20 % y el 80 % de opacidad según lo lejos que esté |
-| `--petalo-tras-texto` | `#583141` | Opaco. Contraste encima: tinta 9,3:1, conectado 6,0:1, acento 4,9:1, tinta secundaria 4,6:1 |
+| Token | Claro | Oscuro | |
+|---|---|---|---|
+| `--petalo-base` | `#D9839D` | `#A8667C` | Donde empieza el degradado del pétalo |
+| `--petalo-punta` | `#F0A9BE` | `#E3A5B9` | Donde termina. Entre el 20 % y el 80 % de opacidad, según lo lejos que esté |
+| `--petalo-tras-texto` | `#F4D2DC` | `#583141` | Detrás de un texto. Opaco: dos que se cruzan no suman |
 
-**Por qué un lienzo.** Se compararon tres formas de moverlos, con los mismos pétalos: un `<canvas>`, un elemento con `transform` por pétalo y animaciones de CSS. Las de CSS no admiten ráfagas ni apagarse tras un texto, se repiten, y van a la frecuencia de la pantalla: a 144 Hz gastaban el doble. Con un elemento por pétalo, la página gastaba casi el doble que con el lienzo. El lienzo se limita a 30 imágenes por segundo, que a esta velocidad no se nota.
+Contraste sobre `--petalo-tras-texto`, donde lo mínimo es 4,5:1:
+
+| Tema | Tinta | Tinta secundaria | Acento | Alerta |
+|---|---|---|---|---|
+| Claro | 12,3:1 | 5,3:1 | 5,3:1 | 4,6:1 |
+| Oscuro | 9,3:1 | 4,6:1 | 4,9:1 | 6,5:1 |
+
+**Por qué un lienzo.** Se compararon tres formas de moverlos, con los mismos pétalos: un `<canvas>`, un elemento con `transform` por pétalo y animaciones de CSS. Las de CSS no admiten ráfagas ni atenuarse tras un texto, se repiten, y van a la frecuencia de la pantalla: a 144 Hz gastaban el doble. Con un elemento por pétalo, la página gastaba casi el doble que con el lienzo. El lienzo se limita a 30 imágenes por segundo, que a esta velocidad no se nota.
 
 **Lo que gastan**, medido en la app el 2026-12-25, con la ventana fuera de la vista, en un Ryzen 5 7535HS (12 hilos) con su gráfica integrada y a 144 Hz. Dos vueltas de 15 segundos cada una; entre ellas cambió menos de un punto:
 
@@ -201,6 +209,8 @@ Los pidió el dueño el 2026-12-25 (#67): "un background animado en movimiento q
 | 1920 × 1080 | Sin pétalos | menos del 1 % | 0 % | 0 % |
 | | Con pétalos | 26 % | 2,1 % | 5 % |
 | Oculta o minimizada | Con pétalos | menos del 1 % | 0 % | 0 % |
+
+En el tema claro gastan lo mismo.
 
 **Con la ventana oculta, minimizada o en la bandeja no se mueve nada**, y al volver siguen donde estaban. No basta con `document.visibilityState`: Chromium dice que se ve si la app arrancó oculta y, a veces, minimizada. Lo dice el proceso principal (`isWindowShown`).
 

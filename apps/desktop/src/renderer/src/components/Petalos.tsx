@@ -5,15 +5,15 @@ import { useTheme } from "../theme.ts";
 import { useMainState } from "../useMainState.ts";
 import styles from "./Petalos.module.css";
 
-/** Pétalos de cerezo que caen detrás de todo lo de la pantalla. Solo en el tema oscuro, y si se admite movimiento. */
+/** Pétalos de cerezo que caen detrás de todo lo de la pantalla, si se admite movimiento. */
 export function Petalos() {
-  const theme = useTheme();
   const isMotionReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
-  return theme === "dark" && !isMotionReduced ? <Caida /> : null;
+  return isMotionReduced ? null : <Caida />;
 }
 
 function Caida() {
   const { onWindowShownChange, isWindowShown } = window.riceAnime;
+  const theme = useTheme();
   const isShown = useMainState(onWindowShownChange, isWindowShown, false);
   const ref = useRef<HTMLCanvasElement>(null);
   const animacion = useRef<ReturnType<typeof createAnimacion>>(null);
@@ -25,6 +25,8 @@ function Caida() {
     return created.stop;
   }, []);
   useEffect(() => animacion.current?.setShown(isShown), [isShown]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: los colores se leen del CSS, que cambia con el tema.
+  useEffect(() => animacion.current?.recolor(), [theme]);
 
   return (
     <div className={styles.petalos} aria-hidden="true">

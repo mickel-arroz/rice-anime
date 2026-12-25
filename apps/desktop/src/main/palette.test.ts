@@ -32,20 +32,30 @@ test("lo que el tema oscuro cambia es gris: ni negro puro, ni con matiz", () => 
   }
 });
 
-test("con un pétalo detrás, los textos del fondo oscuro conservan un contraste de 4,5", () => {
-  const dark = css.slice(css.indexOf("@MEDIA (PREFERS-COLOR-SCHEME: DARK)"));
-  const colorOf = (token: string) =>
-    new RegExp(`${token}: (#\\w{6})`, "i").exec(dark)?.[1] ??
-    new RegExp(`${token}: (?:light-dark\\(#\\w{6}, )?(#\\w{6})`, "i").exec(css)?.[1] ??
-    "";
-  const petalo = luminance(colorOf("--petalo-tras-texto"));
+test.each(["light", "dark"] as const)(
+  "con un pétalo detrás, los textos del fondo conservan un contraste de 4,5 (%s)",
+  (theme) => {
+    const dark = css.slice(css.indexOf("@MEDIA (PREFERS-COLOR-SCHEME: DARK)"));
+    const colorOf = (token: string) => {
+      const own = theme === "dark" && new RegExp(`${token}: (#\\w{6})`, "i").exec(dark)?.[1];
+      const both = new RegExp(`${token}: light-dark\\((#\\w{6}), (#\\w{6})`, "i").exec(css);
+      return own || both?.[theme === "light" ? 1 : 2] || "";
+    };
+    const petalo = colorOf("--petalo-tras-texto");
 
-  expect(petalo).toBeGreaterThan(luminance(colorOf("--background")));
-  for (const token of ["--ink", "--ink-secondary", "--accent", "--connected", "--alert"]) {
-    const contrast = (luminance(colorOf(token)) + 0.05) / (petalo + 0.05);
-    expect(contrast, token).toBeGreaterThanOrEqual(4.5);
-  }
-});
+    expect(contrast(petalo, colorOf("--background"))).toBeGreaterThan(1.1);
+    for (const token of ["--ink", "--ink-secondary", "--accent", "--alert"]) {
+      expect(contrast(colorOf(token), petalo), token).toBeGreaterThanOrEqual(4.5);
+    }
+    // No es un texto: es el punto de "Conectado".
+    expect(contrast(colorOf("--connected"), petalo)).toBeGreaterThanOrEqual(3);
+  },
+);
+
+function contrast(one: string, other: string) {
+  const [low = 0, high = 0] = [luminance(one), luminance(other)].sort((a, b) => a - b);
+  return (high + 0.05) / (low + 0.05);
+}
 
 /** La de WCAG. */
 function luminance(color: string) {
