@@ -1,3 +1,4 @@
+import type { FichaRef } from "@rice-anime/shared";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
@@ -32,8 +33,8 @@ interface DescargasViewProps extends Descargas {
   /** El Usuario sigue algún Anime, o todavía no se sabe. */
   hasSeguimientos: boolean;
   /** Sigue ese Anime, o todavía no se sabe. */
-  isFollowed: (slug: string) => boolean;
-  onOpenAnime: (anime: Pick<AnimeEncontrado, "slug" | "title">) => void;
+  isFollowed: (ficha: FichaRef) => boolean;
+  onOpenAnime: (anime: FichaRef & Pick<AnimeEncontrado, "title">) => void;
   onOpenAjustes: () => void;
   onClose: () => void;
 }
@@ -107,7 +108,7 @@ function Content(props: DescargasViewProps) {
           info={enCurso}
           action={
             <DescargaButton
-              slug={current.slug}
+              ficha={current}
               episodio={{ number: current.number, state: "downloading" }}
               context={context}
             />

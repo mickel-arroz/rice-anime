@@ -16,6 +16,7 @@ test("lee el slug, el título y la imagen de cada Anime encontrado, en el orden 
 
   expect(animes).toHaveLength(22);
   expect(animes[0]).toEqual({
+    sitio: "jkanime",
     slug: "one-piece",
     title: "One Piece",
     imageUrl: "https://cdn.jkdesa.com/assets/images/animes/image/one-piece.jpg",
@@ -35,7 +36,7 @@ test("descarta los resultados de otros sitios y las imágenes que no son de jkan
     .replaceAll("https://cdn.jkdesa.com/", "https://otro-sitio.example/");
 
   expect(readSearch(html)).toEqual([
-    { slug: "kamichama-karin", title: "Kamichama Karin", imageUrl: null },
+    { sitio: "jkanime", slug: "kamichama-karin", title: "Kamichama Karin", imageUrl: null },
   ]);
 });
 
@@ -45,12 +46,14 @@ test("lee los Últimos agregados en el orden de la página, con la imagen de cad
   const video = "https://cdn.jkdesa.com/assets/images/animes/video/image";
   expect(ultimos.slice(0, 2)).toEqual([
     {
+      sitio: "jkanime",
       slug: "kikansha-no-mahou-wa-tokubetsu-desu-2nd-season",
       title: "Kikansha no Mahou wa Tokubetsu desu 2nd Season",
       number: 12,
       imageUrl: `${video}/jkvideo_f4cf5aea12df557d8b8556d63edfc6e1.jpg`,
     },
     {
+      sitio: "jkanime",
       slug: "juuou-mujin-dandivine",
       title: "Juuou Mujin Dandivine",
       number: 12,

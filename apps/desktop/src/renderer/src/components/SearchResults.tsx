@@ -1,4 +1,4 @@
-import { sitioPrincipal } from "@rice-anime/shared";
+import { type FichaRef, fichaKey, sitioPrincipal } from "@rice-anime/shared";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
 import type { AnimeSearch } from "../sitio.ts";
 import { PageTitle } from "./PageTitle.tsx";
@@ -11,7 +11,7 @@ import { Notice } from "./ui/Notice.tsx";
 interface SearchResultsProps {
   search: AnimeSearch;
   needsVerification: boolean;
-  isFollowed: (slug: string) => boolean;
+  isFollowed: (ficha: FichaRef) => boolean;
   onRetry: () => void;
   onOpen: (anime: AnimeEncontrado) => void;
   onClose: () => void;
@@ -37,10 +37,12 @@ function Content(props: SearchResultsProps) {
   const { text, reading } = search;
   // Una búsqueda cancelada ya no se muestra: si llega aquí, es que otra ocupa su lugar.
   if (!reading || reading.status === "cancelled") {
-    if (needsVerification) return <SitioNotice problem="verification" onRetry={onRetry} />;
+    if (needsVerification)
+      return <SitioNotice sitio={sitioPrincipal.name} problem="verification" onRetry={onRetry} />;
     return <LoadingResults />;
   }
-  if (reading.status !== "read") return <SitioNotice problem={reading.status} onRetry={onRetry} />;
+  if (reading.status !== "read")
+    return <SitioNotice sitio={sitioPrincipal.name} problem={reading.status} onRetry={onRetry} />;
   if (reading.value.length === 0) {
     return (
       <Notice>
@@ -78,12 +80,12 @@ function Results({ animes, isFollowed, onOpen }: ResultsProps) {
       </p>
       <ul className={styles.results} aria-label="Resultados">
         {animes.map((anime) => (
-          <li key={anime.slug}>
+          <li key={fichaKey(anime)}>
             <AnimeCard
               layout="cover"
               title={anime.title}
               imageUrl={anime.imageUrl}
-              detail={isFollowed(anime.slug) && "Estoy viendo"}
+              detail={isFollowed(anime) && "Estoy viendo"}
               onOpen={() => onOpen(anime)}
             />
           </li>

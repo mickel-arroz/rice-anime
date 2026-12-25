@@ -1,4 +1,4 @@
-import type { AnimeEnDispositivo } from "@rice-anime/shared";
+import type { AnimeEnDispositivo, FichaRef } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { DispositivosState } from "../../shared/dispositivos.ts";
 import { momentInline } from "./dates.ts";
@@ -18,7 +18,7 @@ export interface OtroDispositivo {
 
 /** Los demás Dispositivos, en el orden de su pantalla, con lo suyo de ese Anime. */
 export function useOtrosDispositivos(
-  slug: string,
+  { sitio, slug }: FichaRef,
   { dispositivos, syncedAt }: DispositivosState,
 ): OtroDispositivo[] {
   const [answer, setAnswer] = useState<Respuesta<AnimeEnDispositivo[]>>({ status: "loading" });
@@ -31,7 +31,7 @@ export function useOtrosDispositivos(
     if (!hasOtros) return;
     let isCurrent = true;
     window.riceAnime
-      .getAnimeEnDispositivos(slug)
+      .getAnimeEnDispositivos({ sitio, slug })
       .catch(() => null)
       .then((value) => {
         if (isCurrent) setAnswer(value ? { status: "known", value } : { status: "unknown" });
@@ -39,7 +39,7 @@ export function useOtrosDispositivos(
     return () => {
       isCurrent = false;
     };
-  }, [slug, hasOtros, syncedAt]);
+  }, [sitio, slug, hasOtros, syncedAt]);
 
   return otros.map(({ id, name }) => ({ id, name, episodios: episodiosOf(id, answer) }));
 }

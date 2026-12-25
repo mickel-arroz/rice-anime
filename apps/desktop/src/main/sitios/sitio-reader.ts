@@ -1,4 +1,4 @@
-import type { AnimeUpload, UltimoAgregado } from "@rice-anime/shared";
+import type { FichaRef, FichaUpload, UltimoAgregado } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { AnimeEncontrado, SitioReading } from "../../shared/sitios.ts";
 import type { AnimeOptions, Lectura, Servidor, SitioAdapter } from "./adapter.ts";
@@ -40,13 +40,13 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
       run(adapter.ultimosAgregados(), options),
 
     /**
-     * Lee un Anime. Si se dijo qué se conocía, puede traer solo los Episodios que faltaban. `null` es que
-     * el Sitio no lo tiene.
+     * Lee una Ficha. Si se dijo qué se conocía, puede traer solo los Episodios que faltaban. `null` es que
+     * el Sitio no la tiene.
      */
     readAnime: (
-      slug: string,
+      { slug }: FichaRef,
       { known, onProgress = () => {}, ...options }: AnimeReadOptions,
-    ): Promise<SitioReading<AnimeUpload | null>> =>
+    ): Promise<SitioReading<FichaUpload | null>> =>
       run(adapter.anime(slug, { known, onProgress }), options),
 
     /**

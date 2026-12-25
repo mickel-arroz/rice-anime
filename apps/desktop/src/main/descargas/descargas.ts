@@ -3,9 +3,11 @@ import {
   type AnimeEnCola,
   animeDescargas,
   animeDescargasPath,
-  animeSlug,
+  type FichaRef,
   faltanPath,
   faltanRequest,
+  fichaKey,
+  fichaRef,
   type SolicitudKind,
   solicitud,
   solicitudesPath,
@@ -14,7 +16,10 @@ import {
   type DescargaEnCurso,
   type DescargasState,
   type EpisodioDescarga,
+  type EpisodioRef,
   type FalloReason,
+  isSameEpisodio,
+  keyOf,
   noDescargas,
 } from "../../shared/descargas.ts";
 import { json, readJson } from "../api-client.ts";
@@ -28,8 +33,8 @@ import type { AnimeNames } from "./nombres.ts";
 import { createRegistro } from "./registro.ts";
 
 export interface DescargasOptions extends Pick<Session, "request"> {
-  /** Espera a que lo leído de un Anime esté en el Catálogo. Rechaza si no se pudo. */
-  ensureSaved(slug: string): Promise<void>;
+  /** Espera a que lo leído de una Ficha esté en el Catálogo. Rechaza si no se pudo. */
+  ensureSaved(ficha: FichaRef): Promise<void>;
   descargar: Descargar;
   comprobar: Comprobar;
   esperas?: Esperas;
@@ -81,7 +86,7 @@ export function createDescargas(options: DescargasOptions) {
   });
   /** Las del último aviso. */
   let emitted = registro.getTerminadas();
-  /** Los Animes de los que ya se vio lo que registró la API. */
+  /** Las Fichas de las que ya se vio lo que registró la API. */
   const restored = new Set<string>();
   let isDisposed = false;
 
@@ -90,16 +95,13 @@ export function createDescargas(options: DescargasOptions) {
 
   function getState(): DescargasState {
     const current = gestor.getCurrent();
-    const isCurrent = (slug: string, number: number) =>
-      slug === current?.slug && number === current.number;
+    const isCurrent = (episodio: EpisodioRef) =>
+      current !== null && isSameEpisodio(episodio, current);
     const state = cola.getState();
     const left = withoutEpisodios(pending(), isCurrent);
-    const queued = new Map(
-      left.map(({ slug, episodios }) => [slug, new Set(episodios.map(({ number }) => number))]),
-    );
+    const queued = new Set(left.flatMap(toEpisodios).map(keyOf));
     /** No volvió a la cola. */
-    const isStill = ({ slug, number }: EpisodioDescarga) =>
-      !isCurrent(slug, number) && !queued.get(slug)?.has(number);
+    const isStill = (episodio: EpisodioRef) => !isCurrent(episodio) && !queued.has(keyOf(episodio));
     return {
       ...state,
       cola: state.cola && left,
@@ -114,9 +116,9 @@ export function createDescargas(options: DescargasOptions) {
     onChange(getState());
   }
 
-  /** Comprueba que los archivos de las exitosas, o solo las de un Anime, sigan en su sitio. */
-  async function check(slug?: string) {
-    for (const exitosas of registro.getExitosas(slug)) {
+  /** Comprueba que los archivos de las exitosas, o solo las de una Ficha, sigan en su sitio. */
+  async function check(ficha?: FichaRef) {
+    for (const exitosas of registro.getExitosas(ficha)) {
       const last = exitosas.at(-1);
       if (!last || isDisposed) return;
       const vistos = await comprobar(
@@ -134,20 +136,21 @@ export function createDescargas(options: DescargasOptions) {
     if (registro.getTerminadas() !== emitted) emit();
   }
 
-  /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. */
+  /** Pide a la API lo que registró de una Ficha, por si aquí se perdió algo. */
   async function restore(anime: AnimeNames) {
-    if (restored.has(anime.slug)) return;
-    restored.add(anime.slug);
+    const key = fichaKey(anime);
+    if (restored.has(key)) return;
+    restored.add(key);
     try {
-      const response = await request(animeDescargasPath(anime.slug));
+      const response = await request(animeDescargasPath(anime));
       const registradas = await readJson(response, animeDescargas);
       if (isDisposed) return;
       registro.restore(anime, registradas);
-      await check(anime.slug);
+      await check(anime);
     } catch (error) {
       // Se vuelve a intentar la próxima vez que se abra.
-      restored.delete(anime.slug);
-      console.error(`No se pudo comprobar el registro de ${anime.slug}:`, error);
+      restored.delete(key);
+      console.error(`No se pudo comprobar el registro de ${key}:`, error);
     }
   }
 
@@ -171,38 +174,38 @@ export function createDescargas(options: DescargasOptions) {
     /** Se cierra la app: lo que quede en la cola sigue la próxima vez. */
     stop: gestor.stop,
     /** El Usuario cancela la que está en curso, si es esa. */
-    cancel: (slug: string, number: number) => gestor.cancel({ slug, number }),
+    cancel: (episodio: EpisodioRef) => gestor.cancel(episodio),
 
     /** Comprueba en el disco los archivos de un Anime, y completa lo que aquí se perdiera. */
-    async checkAnime(slug: string, title: string) {
-      const anime = { slug: animeSlug.parse(slug), title: String(title) };
-      await Promise.all([restore(anime), check(slug)]);
+    async checkAnime(ficha: FichaRef, title: string) {
+      const anime = { ...fichaRef.parse(ficha), title: String(title) };
+      await Promise.all([restore(anime), check(anime)]);
     },
 
     /**
      * "Reintentar", "Volver a descargar" o "Descargar también aquí" un Episodio. Devuelve si se pudo
      * pedir a la API.
      */
-    async ask(slug: string, number: number, kind: SolicitudKind): Promise<boolean> {
-      const wanted = solicitud.parse({ slug, number, kind });
+    async ask(episodio: EpisodioRef, kind: SolicitudKind): Promise<boolean> {
+      const wanted = solicitud.parse({ ...episodio, kind });
       // Si la API se entera después de cómo terminó, creería que ya se atendió.
       await registro.flush();
-      if (registro.isUnsent(slug, number)) return false;
+      if (registro.isUnsent(wanted)) return false;
       return post(solicitudesPath, wanted);
     },
 
     /** "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo pedir a la API. */
-    async askFaltan(slug: string): Promise<boolean> {
-      const wanted = faltanRequest.parse({ slug });
+    async askFaltan(ficha: FichaRef): Promise<boolean> {
+      const wanted = faltanRequest.parse(ficha);
       // La API pide los que conoce: antes tiene que saber cuáles hay, y cuáles ya bajaron aquí.
       const [isSaved] = await Promise.all([
-        options.ensureSaved(wanted.slug).then(
+        options.ensureSaved(wanted).then(
           () => true,
           () => false,
         ),
         registro.flush(),
       ]);
-      if (!isSaved || registro.hasUnsent(wanted.slug)) return false;
+      if (!isSaved || registro.hasUnsent(wanted)) return false;
       return post(faltanPath, wanted);
     },
 

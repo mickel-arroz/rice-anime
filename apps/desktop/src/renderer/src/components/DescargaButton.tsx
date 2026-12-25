@@ -1,4 +1,4 @@
-import { sitioPrincipal } from "@rice-anime/shared";
+import { type FichaRef, sitioOf } from "@rice-anime/shared";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
@@ -17,7 +17,7 @@ export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask" | "
 }
 
 interface DescargaButtonProps {
-  slug: string;
+  ficha: FichaRef;
   episodio: EnEstaPc;
   context: DescargasContext;
   /** Antes de hacer nada, porque después el Episodio pasa a otro estado. */
@@ -25,8 +25,9 @@ interface DescargaButtonProps {
 }
 
 /** Lo que se puede hacer con un Episodio en esta PC, si se puede algo. */
-export function DescargaButton({ slug, episodio, context, onAct }: DescargaButtonProps) {
-  const { number } = episodio;
+export function DescargaButton({ ficha, episodio, context, onAct }: DescargaButtonProps) {
+  const { sitio, slug } = ficha;
+  const asked = { sitio, slug, number: episodio.number };
   const { enCurso, offline, system, isAsking, ask, chooseFolder } = context;
   const askButton = (text: string, onClick: () => void) => (
     <SteadyButton
@@ -40,7 +41,7 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
       {text}
     </SteadyButton>
   );
-  const retry = () => ask({ slug, number }, "retry");
+  const retry = () => ask(asked, "retry");
   /** Según en qué va. */
   const enCursoButton = () => {
     switch (enCurso?.action) {
@@ -65,7 +66,7 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
       case "cancel": {
         const cancel = () => {
           onAct?.();
-          window.riceAnime.cancelDescarga(slug, number);
+          window.riceAnime.cancelDescarga(asked);
         };
         return (
           <SteadyButton variant="secondary" onClick={cancel}>
@@ -83,7 +84,7 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
     case "downloading":
       return enCursoButton();
     case "failed": {
-      const { action } = falloInfo(episodio.last, { system, sitio: sitioPrincipal.name });
+      const { action } = falloInfo(episodio.last, { system, sitio: sitioOf(sitio).name });
       if (action === "retry") return askButton("Reintentar", retry);
       if (action !== "change-folder") return null;
       return askButton("Cambiar carpeta", async () => {
@@ -93,6 +94,6 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
     case "cancelled":
       return askButton("Reintentar", retry);
     default:
-      return askButton("Volver a descargar", () => ask({ slug, number }, "redownload"));
+      return askButton("Volver a descargar", () => ask(asked, "redownload"));
   }
 }

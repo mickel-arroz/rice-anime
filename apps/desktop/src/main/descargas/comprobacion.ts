@@ -1,3 +1,4 @@
+import { fichaKey } from "@rice-anime/shared";
 import type { ArchivoProblem } from "../../shared/descargas.ts";
 import { DiskError, type DiskFile } from "../file-guard.ts";
 import type { Carpetas } from "./carpetas.ts";
@@ -55,7 +56,7 @@ export function createComprobar({ openRoot, carpetas }: ComprobarDependencies): 
       });
     } catch (error) {
       if (!(error instanceof DiskError)) throw error;
-      console.error(`No se pudieron comprobar los archivos de ${anime.slug}:`, error);
+      console.error(`No se pudieron comprobar los archivos de ${fichaKey(anime)}:`, error);
       return null;
     }
   };

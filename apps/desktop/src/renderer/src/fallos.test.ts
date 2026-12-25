@@ -1,3 +1,4 @@
+import type { FichaRef } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { Fallida, Fallo } from "../../shared/descargas.ts";
 import { falloInfo, nextTryText } from "./fallos.ts";
@@ -26,7 +27,7 @@ test.each<[Partial<Fallo> & Pick<Fallo, "reason">, string, string]>([
   ],
   [{ reason: "network" }, "Se cortó la conexión", "Pasó en los 4 intentos."],
   [
-    { reason: "jkanime-verification", servidores: 5 },
+    { reason: "sitio-verification", servidores: 5 },
     "jkanime pidió otra vez la verificación",
     "Sin ella no pudimos abrir sus reproductores, y los demás Servidores de video no dieron un enlace.",
   ],
@@ -45,13 +46,14 @@ test("no ofrece reintentar lo que reintentar no arregla", () => {
     text: "Pasa de 260 caracteres. Elige una Carpeta raíz más corta.",
     action: "change-folder",
   });
-  expect(infoOf({ reason: "jkanime-changed" }).action).toBeNull();
+  expect(infoOf({ reason: "sitio-changed" }).action).toBeNull();
 });
 
 test("no promete reintentar solo lo que espera a que el Usuario haga algo", () => {
   const now = new Date("2026-12-24T20:00:00.000Z");
   const next = { nextAt: "2026-12-24T21:50:00.000Z" };
-  const fallida = (reason: Fallo["reason"], slug = "karin"): { slug: string; last: Fallida } => ({
+  const fallida = (reason: Fallo["reason"], slug = "karin"): FichaRef & { last: Fallida } => ({
+    sitio: "jkanime",
     slug,
     last: {
       ...{ status: "failed", attempts: 4, finishedAt: "2026-12-24T19:00:00.000Z" },
@@ -63,7 +65,7 @@ test("no promete reintentar solo lo que espera a que el Usuario haga algo", () =
   const textOf = (
     fallidas: (typeof network)[],
     revision: { nextAt: string | null } | null = next,
-  ) => nextTryText(fallidas, (slug) => slug === "karin", revision, now);
+  ) => nextTryText(fallidas, ({ slug }) => slug === "karin", revision, now);
   const again = "Se intentan otra vez después de la próxima Revisión";
 
   expect(textOf([network])).toBe(`${again}, en 1 h 50 min.`);

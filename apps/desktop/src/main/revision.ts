@@ -1,5 +1,6 @@
 import {
-  type RevisionAnime,
+  type FichaRef,
+  type RevisionFicha,
   type RevisionStatus,
   revisionCheckMs,
   revisionFollowMs,
@@ -19,8 +20,8 @@ export interface RevisionOptions extends Pick<Session, "request"> {
   reader: Pick<SitioReader, "readAnime" | "readUltimosAgregados">;
   /** Si al Sitio le falta la Verificación anti-bots. Sus cambios van a `verificationChanged`. */
   needsVerification(): boolean;
-  /** El Catálogo ya tiene Episodios de ese Anime que antes no tenía. */
-  onEpisodiosSaved(slug: string): void;
+  /** El Catálogo ya tiene Episodios de esa Ficha que antes no tenía. */
+  onEpisodiosSaved(ficha: FichaRef): void;
   /** Hay una lista nueva de Últimos agregados, y sus Episodios están en el Catálogo. */
   onUltimosSaved(): void;
   /** Este Dispositivo completó una Revisión. */
@@ -53,7 +54,7 @@ type Visit = <T>(read: (options: ReadOptions) => Promise<SitioReading<T>>) => Pr
 
 /**
  * La Revisión automática: con la app abierta comprueba si toca y, si este Dispositivo consigue el
- * candado, lee en el Sitio los Últimos agregados y cada Anime seguido, y sube lo nuevo. Nunca hay dos ejecuciones a la vez.
+ * candado, lee en el Sitio los Últimos agregados y cada Ficha seguida, y sube lo nuevo. Nunca hay dos ejecuciones a la vez.
  */
 export function createRevision(options: RevisionOptions) {
   const { reader, needsVerification } = options;
@@ -142,20 +143,20 @@ export function createRevision(options: RevisionOptions) {
   /** Una ejecución. Devuelve si hay que repetirla ya. */
   async function run(signal: AbortSignal): Promise<boolean> {
     apiFailed = false;
-    let { status, animes } = await api.takeLock();
-    if (!animes && status.running === "here") {
+    let { status, fichas } = await api.takeLock();
+    if (!fichas && status.running === "here") {
       // Quedó tomado de una ejecución que se cortó, por ejemplo porque se apagó la computadora.
       await api.end("cancelled");
-      ({ status, animes } = await api.takeLock());
+      ({ status, fichas } = await api.takeLock());
     }
-    if (!animes) {
+    if (!fichas) {
       if (!signal.aborted) showOthers(status);
       return false;
     }
 
     let reason: StopReason | "completed" | "failed" = "completed";
     try {
-      await review(animes, status, signal);
+      await review(fichas, status, signal);
     } catch (error) {
       reason = error instanceof RevisionStopped ? error.reason : "failed";
       if (reason === "failed") console.error("La Revisión se interrumpió:", error);
@@ -184,15 +185,15 @@ export function createRevision(options: RevisionOptions) {
     return isMissed && !needsVerification();
   }
 
-  /** Lee en el Sitio los Últimos agregados y los Animes, y los sube. Falla si hay que cancelar. */
-  async function review(animes: RevisionAnime[], status: RevisionStatus, signal: AbortSignal) {
+  /** Lee en el Sitio los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
+  async function review(fichas: RevisionFicha[], status: RevisionStatus, signal: AbortSignal) {
     // El Usuario ya sabe que falta la verificación: solo se prueba si el Sitio la sigue pidiendo,
     // sin retener el candado, que otro Dispositivo puede aprovechar.
     const isProbe = cancelledBy() === "verification";
     const visit = createVisits(signal);
-    const pending = animes.filter(({ alreadyRevised }) => !alreadyRevised);
-    let read = animes.length - pending.length;
-    const progress = (): RevisionRunning => ({ by: "here", read, total: animes.length });
+    const pending = fichas.filter(({ alreadyRevised }) => !alreadyRevised);
+    let read = fichas.length - pending.length;
+    const progress = (): RevisionRunning => ({ by: "here", read, total: fichas.length });
 
     if (signal.aborted) throw new RevisionStopped("stopped");
     showOthers(status, progress());
@@ -202,12 +203,14 @@ export function createRevision(options: RevisionOptions) {
     );
     await api.saveUltimosAgregados(ultimos);
     onUltimosSaved();
-    for (const { slug, listed } of pending) {
-      const leido = await visit((options) => reader.readAnime(slug, { known: listed, ...options }));
+    for (const { listed, ...ficha } of pending) {
+      const leido = await visit((options) =>
+        reader.readAnime(ficha, { known: listed, ...options }),
+      );
       // El Sitio puede haber quitado un Anime: no es un fallo, y los demás siguen.
       if (leido) {
-        await api.saveAnime(slug, leido);
-        if (leido.episodios.length > 0) onEpisodiosSaved(slug);
+        await api.saveFicha(ficha, leido);
+        if (leido.episodios.length > 0) onEpisodiosSaved(ficha);
       }
       read++;
       if (state && !signal.aborted) {

@@ -1,6 +1,7 @@
 import type {
   AnimeEnDispositivo,
   Dispositivo,
+  FichaRef,
   LoginLinkError,
   SolicitudKind,
   Usuario,
@@ -9,7 +10,7 @@ import type { ActualizacionesState } from "./actualizaciones.ts";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
 import type { AutostartChange } from "./autostart.ts";
 import type { BandejaState } from "./bandeja.ts";
-import type { DescargaEnCurso, DescargasState } from "./descargas.ts";
+import type { DescargaEnCurso, DescargasState, EpisodioRef } from "./descargas.ts";
 import type { DispositivosState } from "./dispositivos.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
@@ -87,7 +88,7 @@ export interface DesktopRequests {
    * Abre el detalle de un Anime: lo guardado y, después, lo que se lee en vivo de su Sitio. Llega
    * por `onAnimeDetailChange`. Abrir otro cancela la lectura del anterior.
    */
-  openAnime(slug: string): Promise<void>;
+  openAnime(ficha: FichaRef): Promise<void>;
   closeAnime(): Promise<void>;
   /** Los Seguimientos del Usuario. Los cambios llegan por `onSeguimientosChange`. */
   getSeguimientos(): Promise<SeguimientosState>;
@@ -110,21 +111,21 @@ export interface DesktopRequests {
    * Comprueba en el disco los archivos de un Anime y, si aquí se perdió algo, lo completa con lo que
    * registró la API. Lo que cambie llega por `onDescargasChange`.
    */
-  checkAnimeDescargas(slug: string, title: string): Promise<void>;
+  checkAnimeDescargas(ficha: FichaRef, title: string): Promise<void>;
   /**
    * Pide a la API "Reintentar", "Volver a descargar" o "Descargar también aquí" un Episodio. Devuelve si
    * se pudo.
    */
-  askDescarga(slug: string, number: number, kind: SolicitudKind): Promise<boolean>;
+  askDescarga(episodio: EpisodioRef, kind: SolicitudKind): Promise<boolean>;
   /** Pide a la API "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo. */
-  askFaltan(slug: string): Promise<boolean>;
+  askFaltan(ficha: FichaRef): Promise<boolean>;
   /**
    * Qué pasó con cada Episodio de un Anime en los Dispositivos del Usuario, o lo último que se supo si
    * la API no responde. `null` si no se sabe nada.
    */
-  getAnimeEnDispositivos(slug: string): Promise<AnimeEnDispositivo[] | null>;
+  getAnimeEnDispositivos(ficha: FichaRef): Promise<AnimeEnDispositivo[] | null>;
   /** Cancela la Descarga en curso, si es la de ese Episodio. No vuelve sola. */
-  cancelDescarga(slug: string, number: number): Promise<void>;
+  cancelDescarga(episodio: EpisodioRef): Promise<void>;
   /** Con la cola parada, mira ya si puede seguir. */
   resumeDescargas(): Promise<void>;
   /** Si se pidió abrir Descargas, pulsando una notificación. Solo lo dice una vez. */
@@ -132,9 +133,9 @@ export interface DesktopRequests {
   /** Vuelve a comprobar la conexión y a cargar los Seguimientos y los Últimos agregados. */
   retryLoading(): Promise<void>;
   /** Sigue un Anime que ya se leyó, desde ese Episodio de inicio. Devuelve si se pudo guardar. */
-  followAnime(slug: string, startEpisodio: number): Promise<boolean>;
+  followAnime(ficha: FichaRef, startEpisodio: number): Promise<boolean>;
   /** Deja de seguir un Anime. Devuelve si se pudo guardar. */
-  unfollowAnime(slug: string): Promise<boolean>;
+  unfollowAnime(ficha: FichaRef): Promise<boolean>;
   /** Estado actual de la lectura del Sitio. Los cambios llegan por `onSitioStateChange`. */
   getSitioState(): Promise<SitioState>;
   /** Abre la ventana de la Verificación anti-bots, o la trae al frente. */

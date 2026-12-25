@@ -1,4 +1,5 @@
 import { sitioPrincipal, type UltimoAgregado } from "@rice-anime/shared";
+import { keyOf } from "../../../shared/descargas.ts";
 import type { UltimosAgregadosState } from "../../../shared/ultimos-agregados.ts";
 import { episodioLabel } from "../episodios.ts";
 import styles from "./UltimosAgregados.module.css";
@@ -47,7 +48,7 @@ export function UltimosAgregados(props: UltimosAgregadosProps) {
       ) : (
         <ol aria-label="Últimos agregados">
           {ultimos.map((ultimo) => (
-            <li key={`${ultimo.slug}/${ultimo.number}`}>
+            <li key={keyOf(ultimo)}>
               <AnimeCard
                 layout="compact"
                 title={ultimo.title}

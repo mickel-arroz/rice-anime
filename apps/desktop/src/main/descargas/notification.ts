@@ -1,5 +1,5 @@
+import { sitioOf } from "@rice-anime/shared";
 import {
-  type AvisoNames,
   episodioName,
   externalDiskHint,
   falloTitle,
@@ -11,16 +11,18 @@ import type { EpisodioDescarga, FalloReason } from "../../shared/descargas.ts";
 import { notify as show } from "../notify.ts";
 import type { NoticedCause } from "./gestor.ts";
 
-/** Las notificaciones del sistema de las Descargas. */
-export function createDescargasNotifier(names: AvisoNames, onClick: () => void) {
+/** Las notificaciones del sistema de las Descargas. `system` es su nombre: "Windows". */
+export function createDescargasNotifier(system: string, onClick: () => void) {
   const notify = (title: string, body: string) => show(title, body, onClick);
 
   return {
     notifyDownloaded: (episodio: EpisodioDescarga) =>
       notify("Episodio descargado", episodioName(episodio)),
 
-    notifyFailed: (episodio: EpisodioDescarga, reason: FalloReason) =>
-      notify("Descarga fallida", `${episodioName(episodio)}. ${falloTitle(reason, names)}.`),
+    notifyFailed(episodio: EpisodioDescarga, reason: FalloReason) {
+      const title = falloTitle(reason, { system, sitio: sitioOf(episodio.sitio).name });
+      notify("Descarga fallida", `${episodioName(episodio)}. ${title}.`);
+    },
 
     /** La cola quedó parada. */
     notifyWaiting(cause: NoticedCause) {

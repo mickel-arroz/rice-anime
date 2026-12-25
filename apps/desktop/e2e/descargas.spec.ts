@@ -125,12 +125,12 @@ test("Actualizar y la Sincronización periódica refrescan la cola sin abrir jka
   const visits = () => site.requests.filter((url) => !/\/\d[\d.]*\/$/.test(url)).length;
   const before = visits();
 
-  await otherDispositivo("PUT", "/animes/one-piece", upload(13));
+  await otherDispositivo("PUT", "/fichas/jkanime/one-piece", upload(13));
   await button(window, "Actualizar").click();
   await expect(casillas(window)).toHaveCount(2);
   await expect(button(window, "Actualizar")).toBeEnabled();
 
-  await otherDispositivo("PUT", "/animes/one-piece", upload(14, 14.5));
+  await otherDispositivo("PUT", "/fichas/jkanime/one-piece", upload(14, 14.5));
   const restoreClock = await skipToNextCheck(app);
   await expect(casillas(window)).toHaveCount(3, { timeout: 15_000 });
   await restoreClock();

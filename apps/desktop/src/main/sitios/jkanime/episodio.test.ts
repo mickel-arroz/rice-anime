@@ -26,7 +26,7 @@ test("con varios Episodios esperando la verificación, notifica una sola vez", a
 
   for (const number of [1, 2, 3]) {
     const controller = new AbortController();
-    const reading = readServidores({ slug: "karin", number }, controller.signal);
+    const reading = readServidores({ sitio: "jkanime", slug: "karin", number }, controller.signal);
     await new Promise((resolve) => setImmediate(resolve));
     controller.abort();
     expect(await reading).toEqual({ status: "cancelled" });
