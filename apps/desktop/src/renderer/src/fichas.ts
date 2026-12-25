@@ -1,4 +1,5 @@
 import {
+  type EstadoDeAnime,
   type FichaDeAnime,
   type FichaRef,
   type FichasDeAnime,
@@ -83,6 +84,21 @@ export function episodiosDeAnime(aLaVista: EpisodioVisto[], fichas: FichasDeAnim
   const seen = new Set(aLaVista.map(({ number }) => number));
   const deOtras = fichas.episodios.filter(({ number }) => !seen.has(number));
   return [...aLaVista, ...deOtras].sort((a, b) => a.number - b.number);
+}
+
+/**
+ * El estado de un Anime cuando se acaba de leer su Ficha de ese Sitio: como en la API, manda la del Sitio
+ * principal, si lo dice. `fichas` es `null` si no se saben.
+ */
+export function estadoDeAnime(
+  sitio: SitioId,
+  leido: EstadoDeAnime | null | undefined,
+  fichas: FichasDeAnime | null,
+) {
+  const isDeRespaldo = fichas?.sitios.some(
+    (one) => one.sitio === sitioPrincipal.id && one.sitio !== sitio && one.ficha,
+  );
+  return isDeRespaldo ? (fichas?.estado ?? leido) : (leido ?? fichas?.estado);
 }
 
 /**
