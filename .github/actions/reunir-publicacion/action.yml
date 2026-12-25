@@ -1,0 +1,27 @@
+name: Reunir la publicación
+description: >-
+  Baja los instaladores de esta ejecución a la carpeta publicacion, los comprueba y escribe sus
+  checksums (SHA256SUMS) y las notas (notas.md). No publica nada. Necesita GH_TOKEN, GH_REPO y el
+  repo con todo su historial.
+
+runs:
+  using: composite
+  steps:
+    # Los scripts no usan ninguna dependencia: así no se instala nada junto al permiso de publicar.
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .node-version
+        package-manager-cache: false
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: rice-anime-*
+        path: publicacion
+        merge-multiple: true
+    - run: node apps/desktop/scripts/publicacion/preparar.ts publicacion notas.md
+      shell: bash
+    # Con la herramienta que usará quien verifique su descarga.
+    - run: sha256sum --check --strict SHA256SUMS
+      shell: bash
+      working-directory: publicacion
+    - run: cat notas.md >> "$GITHUB_STEP_SUMMARY"
+      shell: bash
