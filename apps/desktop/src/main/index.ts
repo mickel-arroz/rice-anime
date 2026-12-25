@@ -20,7 +20,13 @@ import {
   registerAppProtocol,
   reopenArgs,
 } from "./app-links.ts";
-import { appImageFile, canWriteBeside, installAppImageLinks, linuxProgram } from "./appimage.ts";
+import {
+  appImageFile,
+  canWriteBeside,
+  installAppImageLinks,
+  linuxProgram,
+  reopenAppImage,
+} from "./appimage.ts";
 import { createAutostart } from "./autostart.ts";
 import { createCatalogo } from "./catalogo.ts";
 import { createMeasure } from "./descargas/calidad.ts";
@@ -333,7 +339,11 @@ async function openApp(): Promise<OpenedApp> {
         const { execPath, env, argv } = process;
         let program = reopen ? linuxProgram({ execPath, env }) : null;
         if (install) program = await actualizaciones.installReady();
-        if (program) app.relaunch({ execPath: program, args: reopenArgs(argv) });
+        if (program) {
+          const args = reopenArgs(argv);
+          if (appImageFile({ execPath, env })) reopenAppImage(program, args);
+          else app.relaunch({ execPath: program, args });
+        }
         app.quit();
       }),
   });

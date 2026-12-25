@@ -159,6 +159,26 @@ test.describe("la AppImage", () => {
         });
     };
 
+    /** Espera a que haya tantas abiertas. Si no, dice qué hay en su lugar. */
+    const expectRunning = async (file: string, count: number) => {
+      try {
+        await expect.poll(() => running(file), { timeout: 60_000 }).toHaveLength(count);
+      } catch (error) {
+        const { stdout } = await run("ps", ["-eo", "pid,ppid,stat,etimes,args"]);
+        const processes = stdout.split("\n").filter((line) => /rice-anime|AppImage/.test(line));
+        throw new Error(
+          [
+            `Se esperaban ${count} apps abiertas desde ${file}`,
+            `En ${dir}:`,
+            ...readdirSync(dir),
+            "Procesos:",
+            ...processes.map((line) => line.slice(0, 300)),
+          ].join("\n"),
+          { cause: error },
+        );
+      }
+    };
+
     const unpublish = await publishTestVersion(version);
     try {
       app = await launch(old);
@@ -176,13 +196,16 @@ test.describe("la AppImage", () => {
     }
 
     // Ocupa el sitio de la anterior, con el nombre de la suya, y se abre sola una vez.
-    await expect.poll(() => running(updated), { timeout: 60_000 }).toHaveLength(1);
+    await expectRunning(updated, 1);
     expect(readdirSync(dir)).toEqual([name(version)]);
+    // Montada, la anterior seguiría ocupando su sitio en el disco.
+    const mounts = () => readFileSync("/proc/mounts", "utf8").match(/^.*\/\.mount_.*$/gm)?.join("\n");
+    await expect.poll(mounts).not.toContain(name(before));
     const entryLines = () => readFileSync(entry, "utf8");
     await expect.poll(entryLines).toContain(name(version));
 
     for (const path of await running(updated)) process.kill(Number(path.split("/")[2]));
-    await expect.poll(() => running(updated)).toHaveLength(0);
+    await expectRunning(updated, 0);
     app = await launch(updated);
     expect((await callApi(app, "getActualizaciones")).version).toBe(version);
   });
