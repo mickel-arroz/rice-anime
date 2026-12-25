@@ -31,6 +31,7 @@ import {
 import {
   closeWindow,
   focusLater,
+  freeBytesReads,
   home,
   quitFromTray,
   setFreeBytes,
@@ -519,7 +520,10 @@ test("con menos de 10 GB libres la cola espera, avisa una vez y dice cuánto fal
   await expect(dock(window)).toContainText(`Queda poco espacio en ${drive}`);
   await button(window, "Ver Descargas").click();
   await expect(enCurso(window)).toContainText(missing);
+  const reads = await freeBytesReads(app);
   await enCurso(window).getByRole("button", { name: "Comprobar de nuevo" }).click();
+  // Si aún no lo hubiera mirado, vería el espacio de después y la cola seguiría antes de pulsar otra vez.
+  await expect.poll(() => freeBytesReads(app)).toBeGreaterThan(reads);
   await expect(enCurso(window)).toContainText(missing);
   expect(site.requests).not.toContain("/one-piece/12/");
   expect(readdirSync(folder)).toEqual([]);
