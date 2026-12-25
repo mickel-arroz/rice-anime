@@ -1,4 +1,13 @@
-import type { RevisionAnime, RevisionStatus } from "@rice-anime/shared";
+import {
+  type RevisionAnime,
+  type RevisionStatus,
+  revisionCheckMs,
+  revisionFollowMs,
+  revisionPauseMs,
+  revisionStopMs,
+  revisionTickMs,
+  revisionVerificationMs,
+} from "@rice-anime/shared";
 import type { JkanimeReading } from "../shared/jkanime.ts";
 import type { RevisionRunning, RevisionState } from "../shared/revision.ts";
 import type { AnimeReader } from "./jkanime/anime.ts";
@@ -6,22 +15,6 @@ import type { ReadOptions } from "./jkanime/browser.ts";
 import type { UltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
 import { createRevisionApi, isLockLost } from "./revision-api.ts";
 import type { Session, SignedInSession } from "./session.ts";
-
-const second = 1000;
-const minute = 60 * second;
-
-/** Cuando ya toca una Revisión, cada cuánto se intenta. */
-const checkMs = 15 * minute;
-/** Con otro Dispositivo revisando, cada cuánto se mira si ya terminó. */
-const followMs = minute;
-/** Cada cuánto se mira si ya toca alguna de las dos. No gasta peticiones. */
-const tickMs = 10 * second;
-/** Entre una página de jkanime y la siguiente. */
-const pauseMs = 4 * second;
-/** Lo que se espera a que el Usuario pase la verificación. Menos que los 30 min del candado. */
-const verificationMs = 10 * minute;
-/** Lo que puede retrasar cerrar la sesión o la app para soltar el candado. */
-const stopMs = 2 * second;
 
 export interface RevisionOptions extends Pick<Session, "request"> {
   reader: Pick<AnimeReader, "read">;
@@ -234,9 +227,9 @@ export function createRevision(options: RevisionOptions) {
 
   const timer = setInterval(() => {
     if (offline === null || stopped || current) return;
-    if (isDue() && Date.now() - checkedAt >= checkMs) check();
-    else if (state?.running && Date.now() - followedAt >= followMs) follow();
-  }, tickMs);
+    if (isDue() && Date.now() - checkedAt >= revisionCheckMs) check();
+    else if (state?.running && Date.now() - followedAt >= revisionFollowMs) follow();
+  }, revisionTickMs);
 
   return {
     /** `null` si todavía no se sabe. */
@@ -280,7 +273,7 @@ export function createRevision(options: RevisionOptions) {
       stopped = true;
       if (!current) return;
       current.controller.abort();
-      await Promise.race([current.ended, sleep(stopMs)]);
+      await Promise.race([current.ended, sleep(revisionStopMs)]);
     },
   };
 }
@@ -292,11 +285,15 @@ export function createRevision(options: RevisionOptions) {
 function createVisits(signal: AbortSignal): Visit {
   let isFirst = true;
   return async (read) => {
-    if (!isFirst) await sleep(pauseMs, signal);
+    if (!isFirst) await sleep(revisionPauseMs, signal);
     isFirst = false;
     if (signal.aborted) throw new RevisionStopped("stopped");
 
-    const reading = await read({ signal, verificationMs, notifyAgain: true });
+    const reading = await read({
+      signal,
+      verificationMs: revisionVerificationMs,
+      notifyAgain: true,
+    });
     if (reading.status === "read") return reading.value;
     throw new RevisionStopped(reading.status === "cancelled" ? "stopped" : reading.status);
   };

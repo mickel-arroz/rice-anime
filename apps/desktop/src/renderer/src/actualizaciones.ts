@@ -1,3 +1,4 @@
+import { updateEveryMs } from "@rice-anime/shared";
 import {
   type ActualizacionesState,
   type ActualizacionStatus,
@@ -7,7 +8,7 @@ import {
 } from "../../shared/actualizaciones.ts";
 import { episodioName } from "../../shared/avisos-descargas.ts";
 import type { EpisodioDescarga } from "../../shared/descargas.ts";
-import { momentInline } from "./dates.ts";
+import { hoursText, momentInline } from "./dates.ts";
 import { sizeText } from "./sizes.ts";
 import { useMainState } from "./useMainState.ts";
 
@@ -15,9 +16,8 @@ import { useMainState } from "./useMainState.ts";
 export const useActualizaciones = () =>
   useMainState(window.riceAnime.onActualizacionesChange, window.riceAnime.getActualizaciones, null);
 
-const searchesAlone = "La app busca sola al abrirse y cada 24 horas.";
-const retriesAlone =
-  "Revisa tu conexión a internet. La app lo intenta otra vez al abrirse, o en 24 horas.";
+const searchesAlone = `La app busca sola al abrirse y cada ${hoursText(updateEveryMs)}.`;
+const retriesAlone = `Revisa tu conexión a internet. La app lo intenta otra vez al abrirse, o en ${hoursText(updateEveryMs)}.`;
 
 const manualInstalls: Record<ManualInstall, string> = {
   macos: "En macOS se instala a mano: bájala de la página de descarga y reemplaza la app.",

@@ -1,7 +1,8 @@
+import { clockTickMs } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 
 /** La hora actual, al día mientras la ventana sigue abierta. */
-export function useNow(everyMs = 30_000) {
+export function useNow(everyMs = clockTickMs) {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {

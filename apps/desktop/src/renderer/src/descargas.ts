@@ -1,4 +1,4 @@
-import type { SolicitudKind } from "@rice-anime/shared";
+import { countdownTickMs, type SolicitudKind } from "@rice-anime/shared";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import type { CarpetaChoice } from "../../shared/ajustes.ts";
 import {
@@ -89,6 +89,6 @@ export function useEnCursoInfo(
   context: Omit<EnCursoContext, "now">,
 ) {
   // Solo la cuenta atrás de un reintento cambia cada segundo.
-  const now = useNow(current?.stage.name === "retrying" ? 1000 : undefined);
+  const now = useNow(current?.stage.name === "retrying" ? countdownTickMs : undefined);
   return current && enCursoInfo(current, { ...context, now });
 }

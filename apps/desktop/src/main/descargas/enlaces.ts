@@ -1,3 +1,12 @@
+import {
+  goodMarginMs,
+  goodResolution,
+  lastMeasureTimeoutMs,
+  maxAdSeconds,
+  measureTimeoutMs,
+  remeasureMs,
+  servidorOrder,
+} from "@rice-anime/shared";
 import type { EpisodioRef, Resolution } from "../../shared/descargas.ts";
 import type { Servidor } from "../jkanime/reader.ts";
 import type { Measure } from "./calidad.ts";
@@ -5,14 +14,6 @@ import type { Medidas } from "./ffmpeg.ts";
 import { pixels } from "./lista-hls.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import { sleep } from "./sleep.ts";
-
-/**
- * El orden global de los Servidores de video, por el nombre que les da jkanime. Los que no están van
- * después, en el orden de la página. Es la única configuración que hay de esto. Entre estos y los propios
- * de jkanime se baja el de más resolución, y el orden solo desempata; los demás casi nunca dan un
- * enlace, y se prueban si ninguno de aquellos sirve.
- */
-const servidorOrder = ["Mp4upload", "VOE", "Streamwish"];
 
 /** El video de un Episodio, fuera del reproductor. No se guarda ni se registra: caduca, y puede llevar tokens. */
 export interface EnlaceDirecto {
@@ -71,24 +72,11 @@ interface EnlaceSearchOptions {
   hasInternet(): Promise<boolean>;
 }
 
-/** Lo que se espera a medir un video. Con una conexión de 0,2 MB/s se tarda hasta 16 s. */
-const measureMs = 60_000;
-/**
- * Lo que se espera en el último intento a los que faltan: ahí, uno sin medir pierde contra cualquiera. Es
- * mucho más de lo que tarda el más lento, y uno colgado no detiene la cola para siempre.
- */
-const lastMeasureMs = 5 * 60_000;
-/** Lo que se espera antes de volver a medir uno que falló. */
-const remeasureMs = 5000;
-
-/**
- * Lo que se espera a los demás cuando uno ya da 1080p o más: solo pueden ganarle por el orden global. Con
- * una conexión de 0,2 MB/s, las medidas de un Episodio llegan con hasta 9 s entre la primera y la última.
- */
-const goodMarginMs = 10_000;
-/** Vale una de las dos: el video de cine es menos alto. */
 const isGood = (resolution: Resolution | null | undefined) =>
-  Boolean(resolution && (resolution.width >= 1920 || resolution.height >= 1080));
+  Boolean(
+    resolution &&
+      (resolution.width >= goodResolution.width || resolution.height >= goodResolution.height),
+  );
 
 /** Un Servidor que dio enlace. */
 interface Candidate {
@@ -99,8 +87,6 @@ interface Candidate {
   failure: TransientEnlaceError | null;
 }
 
-/** Lo que dura, como mucho, el anuncio de un reproductor. */
-const maxAdSeconds = 60;
 /** Un anuncio en lugar del Episodio. Si jkanime dice cuánto pesa, eso lo descarta mejor. */
 const isAd = ({ sizeBytes }: Servidor, medidas: Medidas | null) =>
   sizeBytes === null && (medidas?.durationSeconds ?? Number.POSITIVE_INFINITY) <= maxAdSeconds;
@@ -126,7 +112,7 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
 
   /** Lo mide sin prisa, y otra vez si falla por ahora. */
   async function measurePatiently(enlace: EnlaceDirecto, stopped: AbortSignal) {
-    const deadline = performance.now() + lastMeasureMs;
+    const deadline = performance.now() + lastMeasureTimeoutMs;
     while (true) {
       try {
         const timeoutMs = Math.max(1, Math.round(deadline - performance.now()));
@@ -188,7 +174,7 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
             });
             if (enlace && canUse(enlace)) {
               candidate = { servidor, enlace, medidas: null, failure: null };
-              const options = { signal: stopped, timeoutMs: measureMs };
+              const options = { signal: stopped, timeoutMs: measureTimeoutMs };
               await measureInto(candidate, measure(enlace, options));
             }
           } catch (error) {

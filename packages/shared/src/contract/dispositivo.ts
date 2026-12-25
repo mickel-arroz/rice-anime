@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dispositivoNameMax } from "../constants/sesion.ts";
 
 /** `PUT`: registra el Dispositivo que hace la petición, o actualiza sus datos si ya existe. */
 export const currentDispositivoPath = "/dispositivo";
@@ -30,8 +31,6 @@ export const dispositivoRegistration = z.object({
 });
 export type DispositivoRegistration = z.infer<typeof dispositivoRegistration>;
 
-/** Lo más largo que puede ser el nombre que elige el Usuario. */
-export const dispositivoNameMax = 40;
 export const dispositivoRename = z.object({
   name: z.string().trim().min(1).max(dispositivoNameMax),
 });

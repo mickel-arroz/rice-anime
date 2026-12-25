@@ -1,3 +1,4 @@
+import { enlaceTimeoutMs, mib } from "@rice-anime/shared";
 import {
   externalDiskHint,
   falloTitle,
@@ -9,7 +10,6 @@ import {
   type DescargaEnCurso,
   type DescargaStage,
   type DescargasState,
-  enlaceTimeoutMs,
   isSameEpisodio,
   type SavedVideo,
   type WaitCause,
@@ -197,7 +197,7 @@ function waitingInfo(cause: WaitCause): Omit<EnCursoInfo, "percent"> {
       stage:
         missingBytes === null
           ? "No cabe este Episodio"
-          : `Faltan ${sizeText(Math.max(missingBytes, 0.1 * 1024 ** 2))} para este Episodio`,
+          : `Faltan ${sizeText(Math.max(missingBytes, 0.1 * mib))} para este Episodio`,
       text: "Libera espacio y la cola sigue sola. La app nunca borra archivos.",
       short: warning,
       announcement: warning,

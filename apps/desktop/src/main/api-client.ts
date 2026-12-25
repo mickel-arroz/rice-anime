@@ -1,7 +1,6 @@
-import { healthPath, healthResponse } from "@rice-anime/shared";
+import { apiTimeoutMs, healthPath, healthResponse } from "@rice-anime/shared";
 import type { ApiStatus } from "../shared/ipc.ts";
 
-const timeoutMs = 5000;
 /** Cloudflare puede rechazar los `User-Agent` por defecto de algunas librerías antes del Worker. */
 const userAgent = "rice-anime";
 
@@ -44,7 +43,7 @@ export function createApiClient({ baseUrl, fetch }: ApiClientOptions) {
   const request = (path: string, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     headers.set("user-agent", userAgent);
-    return fetch(urlFor(path), { ...init, headers, signal: AbortSignal.timeout(timeoutMs) });
+    return fetch(urlFor(path), { ...init, headers, signal: AbortSignal.timeout(apiTimeoutMs) });
   };
 
   return {

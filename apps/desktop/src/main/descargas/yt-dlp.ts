@@ -1,12 +1,9 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { maxYtDlpOutputBytes, ytDlpSocketTimeoutSeconds, ytDlpTimeoutMs } from "@rice-anime/shared";
 import { z } from "zod";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { forwardedHeaders } from "./reproductor.ts";
-
-const timeoutMs = 60_000;
-/** Lo que puede ocupar lo que cuenta de una página. */
-const maxOutput = 16 * 1024 ** 2;
 
 const videoSchema = z.object({
   url: z.url({ protocol: /^https?$/ }),
@@ -36,14 +33,21 @@ export const createYtDlp =
     const args = [
       // La configuración del Usuario podría pedirle que guarde o ejecute algo.
       ...["--ignore-config", "--no-plugin-dirs", "--no-cache-dir", "--no-playlist"],
-      ...["--no-js-runtimes", "--no-warnings", "--socket-timeout", "15", "--referer", referer],
+      ...[
+        "--no-js-runtimes",
+        "--no-warnings",
+        "--socket-timeout",
+        String(ytDlpSocketTimeoutSeconds),
+        "--referer",
+        referer,
+      ],
       ...["--format", "b", "--dump-single-json", "--", playerUrl],
     ];
     try {
       const { stdout } = await promisify(execFile)(ytDlp, args, {
         signal,
-        timeout: timeoutMs,
-        maxBuffer: maxOutput,
+        timeout: ytDlpTimeoutMs,
+        maxBuffer: maxYtDlpOutputBytes,
         windowsHide: true,
       });
       const video = outputSchema.parse(JSON.parse(stdout));

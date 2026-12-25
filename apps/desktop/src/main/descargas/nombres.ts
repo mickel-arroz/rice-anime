@@ -1,3 +1,5 @@
+import { maxCarpetaLength } from "@rice-anime/shared";
+
 /*
  * Cómo se llaman las carpetas y los archivos de las Descargas, y cómo se reconocen los que ya
  * estaban. Son funciones puras: el disco lo toca solo `file-guard.ts`.
@@ -8,9 +10,6 @@ export interface AnimeNames {
   slug: string;
   title: string;
 }
-
-/** Deja margen para los límites de Windows: 255 por nombre y 260 por ruta. */
-export const maxCarpetaLength = 80;
 
 /** Con lo que se comparan dos nombres. Solo quedan letras, sin acentos y en minúsculas, y números. */
 export const nameKey = (name: string) =>

@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
+import { descargaProgressMs, maxFfmpegErrorLength } from "@rice-anime/shared";
 import type { Resolution } from "../../shared/descargas.ts";
 
 /** Lo que se sabe de un video sin bajarlo. */
@@ -11,9 +12,6 @@ export interface Medidas {
 /** Solo hablan con el relevo, que ya comprobó qué es cada cosa: aquí sobran las extensiones. */
 const network = ["-protocol_whitelist", "http,tcp,crypto"];
 const hlsInput = ["-f", "hls", "-extension_picky", "0", "-allowed_segment_extensions", "ALL"];
-
-/** Lo que se guarda de sus errores. */
-const maxErrorLength = 2000;
 
 /** ffmpeg no terminó bien. */
 export class FfmpegError extends Error {
@@ -42,7 +40,7 @@ export async function joinHls(ffmpeg: string, { inputs, fd, signal, onProgress }
   const audio = inputs.length > 1 ? "1:a:0" : "0:a:0?";
   const args = [
     ...["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error"],
-    ...["-progress", "pipe:2", "-stats_period", "0.5"],
+    ...["-progress", "pipe:2", "-stats_period", String(descargaProgressMs / 1000)],
     ...inputs.flatMap((url) => [...network, ...hlsInput, "-i", url]),
     ...["-map", "0:v:0", "-map", audio, "-c", "copy", "-f", "mp4", "fd:"],
   ];
@@ -60,7 +58,7 @@ export async function joinHls(ffmpeg: string, { inputs, fd, signal, onProgress }
     rest = lines.pop() ?? "";
     for (const line of lines) {
       const [, key, value = ""] = /^([a-z_0-9]+)=\s*(.*)$/.exec(line) ?? [];
-      if (!key) errors = `${errors}${line}\n`.slice(-maxErrorLength);
+      if (!key) errors = `${errors}${line}\n`.slice(-maxFfmpegErrorLength);
       else progress.set(key, value);
       if (key === "progress") onProgress(Number(progress.get("total_size")) || 0);
     }

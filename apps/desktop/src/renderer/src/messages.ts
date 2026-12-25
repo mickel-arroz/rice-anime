@@ -1,11 +1,14 @@
-import type { SolicitudKind } from "@rice-anime/shared";
+import { revisionCheckMs, type SolicitudKind } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaProblem } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
 import type { LoginError } from "../../shared/ipc.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
+import { durationText } from "./dates.ts";
 
 export const apiUnavailable =
   "No se pudo conectar con la API. Revisa tu conexión a internet o inténtalo más tarde.";
+
+const triesAgain = `Lo intentaremos otra vez en unos ${durationText(revisionCheckMs)}`;
 
 /** Lo que dice la franja de estado, de más a menos urgente. */
 export const stripNotices = {
@@ -23,12 +26,12 @@ export const stripNotices = {
   missedVerification: {
     tone: "problem",
     title: "La Revisión se canceló: faltó pasar la verificación",
-    detail: "Lo intentaremos otra vez en unos 15 min, o pásala ahora.",
+    detail: `${triesAgain}, o pásala ahora.`,
   },
   unresponsive: {
     tone: "problem",
     title: "jkanime no responde",
-    detail: "Lo intentaremos otra vez en unos 15 min. Lo que sigues está guardado.",
+    detail: `${triesAgain}. Lo que sigues está guardado.`,
   },
   changed: {
     tone: "problem",
