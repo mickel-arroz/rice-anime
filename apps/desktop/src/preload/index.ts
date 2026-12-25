@@ -51,6 +51,7 @@ const api: DesktopApi = {
   getSitiosState: request("getSitiosState"),
   openVerification: request("openVerification"),
   getRevision: request("getRevision"),
+  reviseNow: request("reviseNow"),
   getCarpetaRaiz: request("getCarpetaRaiz"),
   chooseCarpetaRaiz: request("chooseCarpetaRaiz"),
   setDownloads: request("setDownloads"),

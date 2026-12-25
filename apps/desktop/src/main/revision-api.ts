@@ -7,6 +7,7 @@ import {
   revisionFichaPath,
   revisionLock,
   revisionLockPath,
+  revisionManualLockPath,
   revisionPath,
   revisionStatus,
   revisionUltimosAgregadosPath,
@@ -20,9 +21,14 @@ import type { Session } from "./session.ts";
 export function createRevisionApi(request: Session["request"]) {
   return {
     getStatus: async () => readJson(await request(revisionPath), revisionStatus),
-    /** Intenta tomar el candado. Si se concede, trae las Fichas que hay que revisar. */
-    takeLock: async () =>
-      readJson(await request(revisionLockPath, { method: "POST" }), revisionLock),
+    /**
+     * Intenta tomar el candado. Si se concede, trae las Fichas que hay que revisar. Con `isManual` la
+     * pide el Usuario, y no hace falta que toque.
+     */
+    takeLock: async (isManual: boolean) => {
+      const path = isManual ? revisionManualLockPath : revisionLockPath;
+      return readJson(await request(path, { method: "POST" }), revisionLock);
+    },
     /** Sube lo leído de una Ficha, y con eso renueva el candado. */
     saveFicha: (ficha: FichaRef, leido: FichaUpload) =>
       uploadFicha(request, revisionFichaPath(ficha), leido),

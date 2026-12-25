@@ -418,6 +418,7 @@ async function openApp(): Promise<OpenedApp> {
     getSitiosState: async () => sitios.getState(),
     openVerification: async (sitio) => sitios.openVerification(sitio),
     getRevision: async () => delUsuario.current()?.revision.getState() ?? null,
+    reviseNow: async () => (await delUsuario.current()?.revision.reviseNow()) ?? false,
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,
     setDownloads: ajustes.setDownloads,

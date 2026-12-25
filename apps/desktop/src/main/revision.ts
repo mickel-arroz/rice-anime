@@ -53,6 +53,12 @@ class RevisionStopped extends Error {
   }
 }
 
+/** Lo que dijo la API al pedirle el candado. `failed`: no lo dijo. */
+type LockAnswer = "granted" | "denied" | "failed";
+
+/** Una ejecución. `answered` cuenta lo que dijo la API del candado. Devuelve si hay que repetirla ya. */
+type Execution = (signal: AbortSignal, answered: (answer: LockAnswer) => void) => Promise<boolean>;
+
 /** ¿Falló el Sitio, y no la API ni quien la detuvo? */
 const isSitioFailure = (error: unknown): error is RevisionStopped =>
   error instanceof RevisionStopped && error.reason !== "stopped";
@@ -73,8 +79,8 @@ interface FichasReading {
 }
 
 /**
- * La Revisión automática: con la app abierta comprueba si toca y, si este Dispositivo consigue el
- * candado, lee los Últimos agregados y cada Ficha seguida, y sube lo nuevo. Va primero el Sitio
+ * La Revisión: con la app abierta comprueba si toca, o la pide el Usuario, y si este Dispositivo consigue
+ * el candado, lee los Últimos agregados y cada Ficha seguida, y sube lo nuevo. Va primero el Sitio
  * principal, y si falla se cancela. Del de respaldo solo se leen las Fichas suyas que alguien sigue, y su
  * fallo no la cancela. Nunca hay dos ejecuciones a la vez.
  */
@@ -93,7 +99,13 @@ export function createRevision(options: RevisionOptions) {
   let stopped = false;
   /** Salió el Usuario: lo que termine después ya no se muestra ni se avisa. */
   let isDisposed = false;
-  let current: { controller: AbortController; ended: Promise<void> } | null = null;
+  let current: {
+    controller: AbortController;
+    lock: Promise<LockAnswer>;
+    ended: Promise<void>;
+  } | null = null;
+  /** La última la pidió el Usuario, y se cortó: al retomarla tampoco se espera a que toque. */
+  let isManual = false;
   /** La última ejecución se cortó porque falló la API. */
   let apiFailed = false;
   /** Lo que la última no pudo leer del Sitio de respaldo por su verificación: se lee al pasarla. */
@@ -117,6 +129,7 @@ export function createRevision(options: RevisionOptions) {
     setState({
       lastCompletedAt: toLocal(status.lastCompletedAt),
       nextAt: toLocal(status.nextAt),
+      manualAt: toLocal(status.manualAt),
       running: here ?? (status.running === "elsewhere" ? { by: "elsewhere" } : null),
       cancelledBy,
     });
@@ -141,12 +154,16 @@ export function createRevision(options: RevisionOptions) {
     if (isRevised || hasUltimos) onRevisedElsewhere();
   }
 
-  /** ¿Puede haber una Revisión? Antes nadie puede empezarla, así que no hay nada que preguntar. */
+  /** ¿Toca una Revisión? Antes solo puede pedirla el Usuario, así que no hay nada que preguntar. */
   const isDue = () => !state?.nextAt || Date.parse(state.nextAt) <= Date.now();
 
-  /** Comprueba si toca y, si toca, revisa. Si ya hay una ejecución no empieza otra. */
-  function check() {
-    start(run, (retry) => {
+  /**
+   * Pide el candado y, si se concede, revisa. Si ya hay una ejecución no empieza otra. Sin decir si la
+   * pide el Usuario, retoma la última.
+   */
+  function check(manual = isManual) {
+    isManual = manual;
+    return start(run, (retry) => {
       checkedAt = Date.now();
       if (retry) check();
       // Pudo pasarse la verificación mientras esta terminaba.
@@ -159,14 +176,18 @@ export function createRevision(options: RevisionOptions) {
     if (missed.length > 0 && !needsVerification(sitioRespaldo.id)) start(readMissed);
   }
 
-  /** Empieza una ejecución, si no hay otra. `onEnd` recibe si hay que repetirla ya. */
-  function start(
-    execute: (signal: AbortSignal) => Promise<boolean>,
+  /**
+   * Empieza una ejecución, si no hay otra. `onEnd` recibe si hay que repetirla ya. Devuelve lo que diga la
+   * API del candado.
+   */
+  async function start(
+    execute: Execution,
     onEnd: (retry: boolean) => void = () => {},
-  ) {
-    if (offline === null || stopped || current) return;
+  ): Promise<LockAnswer> {
+    if (offline === null || stopped || current) return "failed";
     const controller = new AbortController();
-    const ended = execute(controller.signal)
+    const { promise: lock, resolve: answered } = Promise.withResolvers<LockAnswer>();
+    const ended = execute(controller.signal, answered)
       .catch((error: unknown) => {
         if (!(error instanceof RevisionStopped)) {
           console.error("No se pudo comprobar la Revisión:", error);
@@ -177,29 +198,37 @@ export function createRevision(options: RevisionOptions) {
         return false;
       })
       .then((retry) => {
+        // Si ya lo dijo, esto no lo cambia.
+        answered("failed");
         current = null;
         onEnd(retry);
       });
-    current = { controller, ended };
+    current = { controller, lock, ended };
+    return lock;
   }
 
   /** Una Revisión, si se consigue el candado. Devuelve si hay que repetirla ya. */
-  async function run(signal: AbortSignal): Promise<boolean> {
+  const run: Execution = async (signal, answered) => {
     apiFailed = false;
-    let { status, fichas } = await api.takeLock();
+    let { status, fichas } = await api.takeLock(isManual);
     if (!fichas && status.running === "here") {
       // Quedó tomado de una ejecución que se cortó, por ejemplo porque se apagó la computadora.
       await api.end("cancelled");
-      ({ status, fichas } = await api.takeLock());
+      ({ status, fichas } = await api.takeLock(isManual));
     }
     if (!fichas) {
+      isManual = false;
       if (!signal.aborted) showOthers(status);
+      answered("denied");
       return false;
     }
 
     let reason: StopReason | "completed" | "failed" = "completed";
     try {
-      await review(fichas, status, signal);
+      const reviewed = review(fichas, status, signal);
+      // Ya se ve que está revisando.
+      answered("granted");
+      await reviewed;
     } catch (error) {
       reason = error instanceof RevisionStopped ? error.reason : "failed";
       if (reason === "failed") console.error("La Revisión se interrumpió:", error);
@@ -213,7 +242,10 @@ export function createRevision(options: RevisionOptions) {
     try {
       const ended = await api.end(reason === "completed" ? "completed" : "cancelled");
       show(ended, cancelledByAfter(reason));
-      if (reason === "completed") onCompleted();
+      if (reason === "completed") {
+        isManual = false;
+        onCompleted();
+      }
     } catch (error) {
       // No se sabe cómo quedó en la API, pero sí por qué se canceló: si faltó la verificación, al
       // pasarla hay que reintentarla igual.
@@ -226,7 +258,7 @@ export function createRevision(options: RevisionOptions) {
     }
     // La verificación pudo resolverse mientras se cancelaba.
     return isMissed && !needsVerification(sitioPrincipal.id);
-  }
+  };
 
   /** Lee en los Sitios los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
   async function review(fichas: RevisionFicha[], status: RevisionStatus, signal: AbortSignal) {
@@ -356,7 +388,7 @@ export function createRevision(options: RevisionOptions) {
 
   const timer = setInterval(() => {
     if (offline === null || stopped || current) return;
-    if (isDue() && Date.now() - checkedAt >= revisionCheckMs) check();
+    if (isDue() && Date.now() - checkedAt >= revisionCheckMs) check(false);
     else if (state?.running && Date.now() - followedAt >= revisionFollowMs) follow();
   }, revisionTickMs);
 
@@ -396,6 +428,22 @@ export function createRevision(options: RevisionOptions) {
     },
 
     isRunning: () => current !== null,
+
+    /**
+     * El Usuario pide una sin esperar a que toque. Si otra está en curso, aquí o en otro Dispositivo, no
+     * empieza. Termina cuando la API responde si puede, que es lo que muestra el estado, y devuelve si
+     * respondió.
+     */
+    async reviseNow(): Promise<boolean> {
+      while (current) {
+        if (state?.running || (await current.lock) === "granted") return true;
+        await current?.ended;
+      }
+      if ((await check(true)) !== "failed") return true;
+      // Se le dice que lo intente otra vez: no empieza sola cuando la API vuelva.
+      isManual = false;
+      return false;
+    },
 
     /**
      * Detiene la Revisión en curso y suelta el candado, si la API responde pronto. Después no

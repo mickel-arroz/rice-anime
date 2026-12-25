@@ -66,13 +66,19 @@ const reasons: Record<string, string> = {
   "jkanime-verification": "sitio-verification",
 };
 
-/** Una respuesta de F5 como tiene que ser ahora: dice de qué Sitio es, y sus motivos no lo nombran. */
+/** Desde cuándo se puede "Revisar ahora": 15 minutos después de la última de la base. */
+const manualAt = "2026-12-23T08:10:00.000Z";
+
+/**
+ * Una respuesta de F5 como tiene que ser ahora: dice de qué Sitio es, sus motivos no lo nombran, y el
+ * estado de la Revisión dice desde cuándo se puede pedir otra.
+ */
 const asNow = (respuesta: unknown): unknown =>
   JSON.parse(JSON.stringify(respuesta), (key, value) => {
     if (key === "reason") return reasons[value] ?? value;
-    return value && typeof value === "object" && "slug" in value
-      ? { sitio: "jkanime", ...value }
-      : value;
+    if (!value || typeof value !== "object") return value;
+    if ("nextAt" in value) return { ...value, manualAt };
+    return "slug" in value ? { sitio: "jkanime", ...value } : value;
   });
 
 /** La ruta de ahora para una de F5. */
