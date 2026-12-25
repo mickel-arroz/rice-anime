@@ -185,7 +185,8 @@ test("mientras AnimeAV1 funcione no se visita jkanime, aunque antes los trajera 
   api.porLeer = [enAnimeav1("grotesqqque")];
   await advance(9 * hour);
   expect(api.ends).toEqual(["completed", "completed", "completed"]);
-  expect(api.nuevos.slice(1).flat().every(({ sitio }) => sitio === "animeav1")).toBe(true);
+  const despues = api.nuevos.slice(1).flat();
+  expect(despues.every(({ sitio }) => sitio === "animeav1")).toBe(true);
   expect(jkanime.visits).toHaveLength(length);
   expect(jkanime.notifications).toBe(0);
 });

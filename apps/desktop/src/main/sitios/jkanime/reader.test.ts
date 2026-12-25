@@ -1,12 +1,6 @@
 import { expect, test } from "vitest";
 import { PageChangedError } from "../adapter.ts";
-import {
-  readAnime,
-  readEpisodioPage,
-  readInicio,
-  readSearch,
-  readServidores,
-} from "./reader.ts";
+import { readAnime, readEpisodioPage, readInicio, readSearch, readServidores } from "./reader.ts";
 import { fixture } from "./testing.ts";
 
 const readUltimosAgregados = (html: string) => readInicio(html).ultimos;
