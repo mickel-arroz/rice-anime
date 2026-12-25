@@ -63,7 +63,7 @@ function Group({ group, listTitle, onOpenAnime, onChoose }: GroupProps) {
   return (
     <li ref={item} className={styles.group}>
       <div className={styles.text}>
-        <h3>{group.title}</h3>
+        <h3 className="plain-title">{group.title}</h3>
         <p>{group.text}</p>
         <ul className={styles.animes}>
           {group.animes.map((anime) => (

@@ -33,7 +33,7 @@ export function DescargasBoard({ rows, context, onOpenAnime }: DescargasBoardPro
           return (
             <li key={fichaKey(row)} className={styles.row}>
               <div>
-                <h3>
+                <h3 className="plain-title">
                   <Button variant="plain" onClick={() => onOpenAnime(row)}>
                     <ShortTitle>{title}</ShortTitle>
                   </Button>

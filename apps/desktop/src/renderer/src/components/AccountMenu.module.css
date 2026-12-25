@@ -22,5 +22,5 @@
 }
 
 .popover > * {
-  box-shadow: 0 16px 40px rgb(5 8 30 / 35%);
+  box-shadow: 0 16px 40px var(--shadow);
 }
