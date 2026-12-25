@@ -17,6 +17,7 @@ import {
 } from "../../shared/descargas.ts";
 import { sizeText } from "../../shared/sizes.ts";
 import { durationText } from "./dates.ts";
+import { principalText } from "./sitios-mirados.ts";
 
 /** Lo que el Usuario puede hacer con la Descarga en curso. */
 export type EnCursoAction = "cancel" | "recheck" | "change-folder";
@@ -163,7 +164,7 @@ function retryingInfo(
     warning,
     isProblem: true,
     stage,
-    text: `${percent === null ? "" : `Seguirá desde el ${percent} %. `}No tienes que hacer nada.`,
+    text: `${principalText(fallo.sitios)}${percent === null ? "" : `Seguirá desde el ${percent} %. `}No tienes que hacer nada.`,
     short: `${warning}. ${stage}`,
     announcement: `${warning}. ${which}`,
     percent: percent ?? 0,

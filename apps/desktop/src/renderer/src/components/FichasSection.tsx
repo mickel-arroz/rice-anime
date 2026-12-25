@@ -155,6 +155,14 @@ function FichaRow({ one, canRemove, offline, onChoose, onRemove }: FichaRowProps
         <h4>{name}</h4>
         {ficha && <p className={styles.title}>{ficha.title}</p>}
         <p>{fichaText(one)}</p>
+        {ficha && (
+          <Button
+            variant="link"
+            onClick={() => window.riceAnime.openEnSitio({ sitio, slug: ficha.slug }, null)}
+          >
+            Ver en {name}
+          </Button>
+        )}
       </div>
       {(!ficha || canRemove) && (
         <div className={styles.actions}>

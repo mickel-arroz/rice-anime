@@ -73,6 +73,7 @@ const api: DesktopApi = {
   checkActualizaciones: request("checkActualizaciones"),
   restartToUpdate: request("restartToUpdate"),
   openReleasePage: request("openReleasePage"),
+  openEnSitio: request("openEnSitio"),
   onSessionChange: subscribe("onSessionChange"),
   onSitiosStateChange: subscribe("onSitiosStateChange"),
   onAnimeDetailChange: subscribe("onAnimeDetailChange"),

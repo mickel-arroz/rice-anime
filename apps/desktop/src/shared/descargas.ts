@@ -213,6 +213,12 @@ export function principalIn(emparejados: FichaRef[][]) {
     principales.get(fichaKey({ sitio, slug })) ?? { sitio, slug };
 }
 
+/** Las Fichas del Anime de una, con la principal primero. Solo ella, si no tiene más. */
+export const fichasIn = (emparejados: FichaRef[][], { sitio, slug }: FichaRef): FichaRef[] =>
+  emparejados.find((fichas) => fichas.some((one) => one.sitio === sitio && one.slug === slug)) ?? [
+    { sitio, slug },
+  ];
+
 export const noDescargas: DescargasState = {
   cola: null,
   apartados: [],

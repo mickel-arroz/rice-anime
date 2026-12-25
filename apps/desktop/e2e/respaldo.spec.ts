@@ -92,6 +92,21 @@ test("un Episodio espera la verificación de jkanime mientras otro termina de ba
   await expect(inspection(window)).toContainText("de jkanime con VOE.");
   await casillas(window).last().click();
   await expect(inspection(window)).toContainText("de AnimeAV1 con MP4Upload.");
+
+  // Y lleva a su página en los dos Sitios, con el nombre que tiene en cada uno.
+  await app.evaluate(({ shell }) => {
+    const urls: string[] = [];
+    Object.assign(globalThis, { urls });
+    shell.openExternal = async (url) => {
+      urls.push(url);
+    };
+  });
+  for (const sitio of ["AnimeAV1", "jkanime"]) {
+    await button(window, `Ver el Episodio 12 en ${sitio}, en el navegador`).click();
+  }
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { urls: string[] }).urls))
+    .toEqual(["https://animeav1.com/media/one-piece/12", "https://jkanime.net/one-piece/12/"]);
 });
 
 test("si no está claro cuál es en jkanime no se baja nada, y al elegir la Ficha siguen sus Episodios", async ({

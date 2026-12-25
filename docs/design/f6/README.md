@@ -139,6 +139,8 @@ La Descarga en curso ya nunca espera una verificación: ese estado de F3 se quit
 | Solo está doblado | "Solo está doblado" "AnimeAV1 lo tiene doblado y jkanime no lo tiene. La app solo baja la versión subtitulada." Botón: Reintentar | `26` |
 | Ningún enlace | "Ningún Servidor de video dio un enlace" "Probamos 2 en AnimeAV1 y 5 en jkanime." Botón: Reintentar | `23` |
 | Falló el respaldo | "jkanime no respondió" "AnimeAV1 no tiene este Episodio, y jkanime puede estar caído." Botón: Reintentar | |
+| Un Servidor de video falla, quizá solo por ahora | "Falló la conexión con el Servidor de video" "Reintento 2 de 3 en 40 s" "AnimeAV1 solo tiene este Episodio doblado. No tienes que hacer nada." Sin más reintentos, "Pasó en los 4 intentos." Sustituye a "Se cortó la conexión", de F3, que parecía culpar al internet del Usuario | |
+| Cualquier Episodio: en la que baja, en Fallidas y bajo las casillas, también en el Detalle | "Ver en AnimeAV1 o en jkanime": un enlace por cada Sitio donde se conoce su Anime. Abre la página de ese Episodio en el navegador (pedido el 2026-12-25) | |
 
 Si el video cabe en los 10 GB pero no en el disco, sigue el texto de F3.
 

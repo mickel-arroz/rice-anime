@@ -7,6 +7,7 @@ import {
   conocidaText,
   episodiosDeAnime,
   fichaAddress,
+  fichasCon,
   fichasIntro,
   fichaText,
   quitadasOffer,
@@ -54,6 +55,15 @@ test.each([
   [sin("none"), "Dijiste que no está aquí."],
 ])("lo que se dice de cada Ficha: %#", (one, text) => {
   expect(fichaText(one)).toBe(text);
+});
+
+test("un Episodio está en las Fichas que llegan hasta él, o de las que no se sabe", () => {
+  const sitios = [fila("own", av1, episodios(1, 11)), fila("paired", jk)];
+  expect(fichasCon(11, { sitios })).toEqual([av1, jk]);
+  expect(fichasCon(12, { sitios })).toEqual([jk]);
+  expect(fichasCon(11, { sitios: [fila("own", av1), sin("missing")] })).toEqual([av1]);
+  const unlisted = [fila("own", av1), fila("paired", jk, episodios(12, 12), false)];
+  expect(fichasCon(3, { sitios: unlisted })).toEqual([av1, jk]);
 });
 
 test("bajo el título se dice qué se puede hacer con ellas", () => {

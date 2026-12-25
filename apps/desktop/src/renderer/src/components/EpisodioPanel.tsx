@@ -9,6 +9,7 @@ import { isDownloadedIn, type OtroDispositivo } from "../otros-dispositivos.ts";
 import { useNow } from "../useNow.ts";
 import { CasillaButton, CasillaLegend, CasillaOption, type CasillaState } from "./Casilla.tsx";
 import type { DescargasContext } from "./DescargaButton.tsx";
+import { EpisodioLinks } from "./EpisodioLinks.tsx";
 import styles from "./EpisodioPanel.module.css";
 import { EnEstaPcInspection, Inspection } from "./Inspection.tsx";
 import { LosQueFaltan } from "./LosQueFaltan.tsx";
@@ -62,13 +63,14 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   const known = episodios.flatMap(({ number }) => enPc.get(number) ?? []);
   const stateOf = (number: number): CasillaState =>
     enPc.get(number)?.state ?? (isSpecial(number) ? "special" : "off");
-  // Sin nada elegido, se abre en lo que pide atención.
-  const isShown = (one: number | null) => shown.some(({ number }) => number === one);
+  // Sin nada elegido, se abre en lo que pide atención o, si no hay, en el último.
+  const isShown = (one: number) => shown.some(({ number }) => number === one);
   const attention = firstOf(
     known.filter(({ number }) => isShown(number)),
     ["apart", "failed", "downloading", "missing", "changed"],
   );
-  const selected = isShown(chosen) ? chosen : (attention?.number ?? null);
+  const selected =
+    chosen !== null && isShown(chosen) ? chosen : (attention ?? shown.at(-1))?.number;
   const tally = tallyText(known);
   const cannotAsk = context.offline || context.isAsking;
   const isElsewhere = (number: number) => otros.some((otro) => isDownloadedIn(otro, number));
@@ -77,17 +79,8 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       id: otro.id,
       isFilled: otro.episodios.status === "known" ? isDownloadedIn(otro, number) : null,
     }));
-  // De un Anime que no sigue, solo si hay algo que contar.
-  const hasInspection =
-    shown.length > 0 &&
-    (start !== undefined ||
-      known.length > 0 ||
-      episodios.some(({ number }) => isElsewhere(number)));
 
-  const inspection = () => {
-    if (selected === null) {
-      return <Inspection title="Pulsa un Episodio">Verás qué pasó con él en esta PC.</Inspection>;
-    }
+  const inspection = (selected: number) => {
     const episodio = enPc.get(selected);
     if (episodio) {
       return (
@@ -99,9 +92,11 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
         />
       );
     }
+    const links = <EpisodioLinks fichas={context.fichasDe(ficha, selected)} number={selected} />;
     if (isElsewhere(selected)) {
       return (
         <Inspection
+          links={links}
           title={`Episodio ${selected}. No está en esta PC`}
           action={
             <SteadyButton
@@ -121,7 +116,11 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       );
     }
     const { title, text } = sinDescargaInfo(selected, { start, isDownloading, isColaKnown });
-    return <Inspection title={`Episodio ${selected}. ${title}`}>{text}</Inspection>;
+    return (
+      <Inspection title={`Episodio ${selected}. ${title}`} links={links}>
+        {text}
+      </Inspection>
+    );
   };
 
   return (
@@ -157,8 +156,8 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       {otros.some(({ episodios }) => episodios.status === "known") && (
         <MarcasLegend otros={otros} />
       )}
-      {hasInspection && <div tabIndex={-1}>{inspection()}</div>}
-      {hasInspection && selected !== null && otros.length > 0 && (
+      {selected !== undefined && <div tabIndex={-1}>{inspection(selected)}</div>}
+      {selected !== undefined && otros.length > 0 && (
         <OtrosDispositivosList otros={otros} number={selected} />
       )}
     </Panel>

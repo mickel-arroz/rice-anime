@@ -10,6 +10,7 @@ import type { Fallida, SitioMirado } from "../../shared/descargas.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import { durationText } from "./dates.ts";
 import { savedPercent } from "./descarga-en-curso.ts";
+import { principalText, whyNotIn } from "./sitios-mirados.ts";
 
 export interface FalloInfo {
   title: string;
@@ -37,7 +38,7 @@ export function falloInfo(
     case "network": {
       const percent = savedPercent(fallo.saved);
       const next = percent === null ? "" : ` La próxima vez sigue desde el ${percent} %.`;
-      return retry(`Pasó en los ${attempts} intentos.${next}`);
+      return retry(`${principalText(sitios)}Pasó en los ${attempts} intentos.${next}`);
     }
     case sitioReasons.unresponsive:
       return retry(unresponsiveText(sitios, sitioDelFallo(fallo)));
@@ -100,14 +101,6 @@ function dubbedText(sitios: SitioMirado[]) {
   return `${names(dubbed)} lo tiene doblado${rest}. `;
 }
 
-const whyNotIn: Record<SitioMirado["found"], string> = {
-  missing: "no tiene este Episodio",
-  "dubbed-only": "solo tiene este Episodio doblado",
-  servidores: "no dio un enlace",
-  verification: "pidió otra vez la verificación",
-  changed: "cambió su página",
-  unresponsive: "tampoco respondió",
-};
 /** Qué pasó en el otro Sitio, si se miró. */
 function unresponsiveText(sitios: SitioMirado[], sitio: SitioId | null) {
   const other = sitios.find((one) => one.sitio !== sitio);

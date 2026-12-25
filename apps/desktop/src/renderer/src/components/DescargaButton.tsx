@@ -17,6 +17,8 @@ export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask" | "
   system: string;
   /** Devuelve si quedó elegida otra Carpeta raíz. */
   chooseFolder: () => Promise<boolean>;
+  /** Las Fichas del Anime de esa donde puede estar ese Episodio, con la principal primero. */
+  fichasDe: (ficha: FichaRef, number: number) => FichaRef[];
   /** Abre la elección de la Ficha de ese Anime. */
   onChooseFicha: (anime: FichaPorElegir) => void;
 }

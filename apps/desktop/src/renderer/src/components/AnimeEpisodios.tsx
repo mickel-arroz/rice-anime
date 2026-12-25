@@ -1,10 +1,11 @@
 import { type FichaRef, type FichasDeAnime, type SitioId, sitioRespaldo } from "@rice-anime/shared";
+import { fichasIn } from "../../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { atrasoNotice } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { enEstaPc, faltanEnEstaPc } from "../en-esta-pc.ts";
-import { availableIn, quitadasOffer } from "../fichas.ts";
+import { availableIn, fichasCon, quitadasOffer } from "../fichas.ts";
 import type { OtroDispositivo } from "../otros-dispositivos.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./AnimeEpisodios.module.css";
@@ -87,6 +88,8 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
         context={{
           ...descargas,
           ...{ enCurso, offline, system, chooseFolder },
+          fichasDe: (ficha, number) =>
+            fichas ? fichasCon(number, fichas) : fichasIn(descargas.emparejados, ficha),
           onChooseFicha: ({ en }) => onElegir(en),
         }}
       />

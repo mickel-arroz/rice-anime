@@ -43,7 +43,8 @@ export function falloTitle(fallo: Fallo, system: string) {
     case "dubbed-only":
       return "Solo está doblado";
     case "network":
-      return "Se cortó la conexión";
+      // También es que no respondió. No es el internet del Usuario: eso para la cola.
+      return "Falló la conexión con el Servidor de video";
     case sitioReasons.unresponsive:
       return `${sitio} no respondió`;
     case sitioReasons.changed:

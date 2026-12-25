@@ -94,6 +94,16 @@ export function availableIn(episodios: Pick<EpisodioVisto, "number">[], areFicha
   return (number: number) => !areFichasKnown || numbers.has(number);
 }
 
+/** Las que tienen ese Episodio, o puede que lo tengan, en el orden de sus Sitios. */
+export const fichasCon = (number: number, { sitios }: Pick<FichasDeAnime, "sitios">): FichaRef[] =>
+  sitios.flatMap(({ sitio, ficha }) => {
+    if (!ficha) return [];
+    const { slug, isListed, episodios } = ficha;
+    // De una lista que nunca se leyó no se sabe hasta dónde llega.
+    const isOut = !episodios || number < episodios.first || number > episodios.last;
+    return isListed && isOut ? [] : { sitio, slug };
+  });
+
 /** Lo que se dice bajo el título "Fichas". */
 export function fichasIntro(sitios: FichaDeAnime[]) {
   const conFicha = sitios.filter(({ ficha }) => ficha);

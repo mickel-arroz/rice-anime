@@ -6,6 +6,7 @@ import { useRevision } from "../revision.ts";
 import { useNow } from "../useNow.ts";
 import { Casilla } from "./Casilla.tsx";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
+import { EpisodioLinks } from "./EpisodioLinks.tsx";
 import styles from "./FallidasList.module.css";
 
 interface FallidasListProps {
@@ -35,10 +36,13 @@ export function FallidasList({ fallidas, isFollowed, context }: FallidasListProp
                 isStart={number === startEpisodio}
                 className={styles.cell}
               />
-              <p>
-                <strong>{title}</strong>
-                <b>{info.title}.</b> {info.text}
-              </p>
+              <div>
+                <p>
+                  <strong>{title}</strong>
+                  <b>{info.title}.</b> {info.text}
+                </p>
+                <EpisodioLinks fichas={context.fichasDe(fallida, number)} number={number} />
+              </div>
               <DescargaButton
                 ficha={fallida}
                 episodio={{ number, state: "failed", last }}

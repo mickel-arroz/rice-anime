@@ -3,12 +3,14 @@ import type { ReactNode } from "react";
 import type { Exitosa } from "../../../shared/descargas.ts";
 import { apartadoInfo } from "../apartados.ts";
 import { momentInline } from "../dates.ts";
+import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
 import { origenText } from "../origen.ts";
 import { useNow } from "../useNow.ts";
 import { casillaNames } from "./Casilla.tsx";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
+import { EpisodioLinks } from "./EpisodioLinks.tsx";
 import styles from "./Inspection.module.css";
 
 interface InspectionProps {
@@ -18,11 +20,13 @@ interface InspectionProps {
   children?: ReactNode;
   /** Cómo va la que baja. */
   progress?: string | undefined;
+  /** A dónde ir a verlo. */
+  links?: ReactNode;
   action?: ReactNode;
 }
 
 /** Qué es del Episodio elegido, bajo sus casillas. */
-export function Inspection({ title, tone, children, progress, action }: InspectionProps) {
+export function Inspection({ title, tone, children, progress, links, action }: InspectionProps) {
   return (
     <div className={styles.inspect}>
       <div>
@@ -31,6 +35,7 @@ export function Inspection({ title, tone, children, progress, action }: Inspecti
         </p>
         {/* Fuera del aviso: los lectores de pantalla dirían cada porcentaje. */}
         {progress && <p>{progress}</p>}
+        {links}
       </div>
       {action}
     </div>
@@ -86,13 +91,18 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
     <Inspection
       title={`Episodio ${number}. ${warning ?? apartado?.title ?? casillaNames[state]}`}
       tone={apartado ? "action" : isProblem ? "warning" : undefined}
-      progress={enCurso?.stage}
+      progress={enCurso ? progressText(enCurso) : undefined}
+      links={<EpisodioLinks fichas={context.fichasDe(ficha, number)} number={number} />}
       action={<DescargaButton {...{ ficha, episodio, context, onAct }} />}
     >
       {text()}
     </Inspection>
   );
 }
+
+/** Con un problema, también qué se sabe de él: en el Detalle no se ve en otra parte. */
+const progressText = ({ stage, text, isProblem }: EnCursoInfo) =>
+  isProblem ? `${stage}. ${text}` : stage;
 
 function Downloaded({ exitosa }: { exitosa: Exitosa }) {
   const now = useNow();

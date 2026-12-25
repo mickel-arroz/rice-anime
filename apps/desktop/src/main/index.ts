@@ -1,6 +1,16 @@
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { porSitio, type Sitio, type SitioId, sitioOf, sitioPrincipal } from "@rice-anime/shared";
+import {
+  episodioNumber,
+  episodioUrl,
+  fichaRef,
+  fichaUrl,
+  porSitio,
+  type Sitio,
+  type SitioId,
+  sitioOf,
+  sitioPrincipal,
+} from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { esperanVerificacionText, systemName } from "../shared/avisos-descargas.ts";
 import { type FichaPorElegir, noDescargas } from "../shared/descargas.ts";
@@ -181,6 +191,13 @@ function createUpdater(): Updater | null {
 interface OpenedApp {
   session: Session;
   showWindow(): void;
+}
+
+/** La abre en el navegador del Usuario. */
+function openPage(url: string) {
+  shell.openExternal(url).catch((error: unknown) => {
+    console.error("No se pudo abrir la página en el navegador:", error);
+  });
 }
 
 async function openApp(): Promise<OpenedApp> {
@@ -475,10 +492,11 @@ async function openApp(): Promise<OpenedApp> {
     getActualizaciones: async () => actualizaciones.getState(),
     checkActualizaciones: actualizaciones.check,
     restartToUpdate: async () => actualizaciones.restart(),
-    openReleasePage: async () => {
-      shell.openExternal(releasePage).catch((error: unknown) => {
-        console.error("No se pudo abrir la página de descarga:", error);
-      });
+    openReleasePage: async () => openPage(releasePage),
+    // La dirección sale siempre de la de un Sitio: la ventana no la elige.
+    openEnSitio: async (ficha, number) => {
+      const ref = fichaRef.parse(ficha);
+      openPage(number === null ? fichaUrl(ref) : episodioUrl(ref, episodioNumber.parse(number)));
     },
   };
   registerIpcHandlers(handlers, (sender) => sender === mainWindow.get()?.webContents);

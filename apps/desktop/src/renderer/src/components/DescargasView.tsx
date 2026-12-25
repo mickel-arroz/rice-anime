@@ -1,6 +1,6 @@
 import type { FichaRef } from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
-import type { FichaPorElegir } from "../../../shared/descargas.ts";
+import { type FichaPorElegir, fichasIn } from "../../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
 import { sizeText } from "../../../shared/sizes.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
@@ -98,7 +98,8 @@ function Content(props: ContentProps) {
     return apartados.length > 0 ? `${order} Los que te esperan no la detienen.` : order;
   };
 
-  const context: DescargasContext = { ...props, chooseFolder };
+  const fichasDe = (ficha: FichaRef) => fichasIn(props.emparejados, ficha);
+  const context: DescargasContext = { ...props, chooseFolder, fichasDe };
 
   return (
     <>
@@ -116,6 +117,7 @@ function Content(props: ContentProps) {
         <DescargaEnCursoCard
           current={current}
           info={enCurso}
+          fichas={fichasDe(current)}
           action={
             <DescargaButton
               ficha={current}

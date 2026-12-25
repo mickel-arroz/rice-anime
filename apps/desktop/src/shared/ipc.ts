@@ -221,6 +221,8 @@ export interface DesktopRequests {
   restartToUpdate(): Promise<void>;
   /** Abre en el navegador la página de descarga. Siempre la misma: la ventana no elige dirección. */
   openReleasePage(): Promise<void>;
+  /** Abre en el navegador la página de una Ficha en su Sitio, o la de ese Episodio suyo. */
+  openEnSitio(ficha: FichaRef, number: number | null): Promise<void>;
 }
 
 /** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */

@@ -100,12 +100,12 @@ test("entre intentos dice por qué, cuál reintento es y desde dónde seguirá",
     at: "2026-12-24T20:00:40.000Z",
   };
   expect(infoOf(stage)).toMatchObject({
-    warning: "Se cortó la conexión",
+    warning: "Falló la conexión con el Servidor de video",
     stage: "Reintento 2 de 3 en 40 s",
     text: "Seguirá desde el 46 %. No tienes que hacer nada.",
-    short: "Se cortó la conexión. Reintento 2 de 3 en 40 s",
+    short: "Falló la conexión con el Servidor de video. Reintento 2 de 3 en 40 s",
     // Sin los segundos: los lectores de pantalla los dirían todos.
-    announcement: "Se cortó la conexión. Reintento 2 de 3",
+    announcement: "Falló la conexión con el Servidor de video. Reintento 2 de 3",
     percent: 46,
     action: "cancel",
     isColaStopped: false,
@@ -115,6 +115,11 @@ test("entre intentos dice por qué, cuál reintento es y desde dónde seguirá",
   );
   expect(infoOf({ ...stage, fallo: { ...stage.fallo, saved: null } }).text).toBe(
     "No tienes que hacer nada.",
+  );
+  // Por qué no baja del Sitio principal, si allí no está como hace falta.
+  const sitios = [{ sitio: "animeav1" as const, found: "dubbed-only" as const, servidores: 0 }];
+  expect(infoOf({ ...stage, fallo: { ...stage.fallo, sitios, saved: null } }).text).toBe(
+    "AnimeAV1 solo tiene este Episodio doblado. No tienes que hacer nada.",
   );
 });
 

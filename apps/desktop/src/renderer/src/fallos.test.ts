@@ -70,10 +70,15 @@ test.each<[Partial<Fallo> & Pick<Fallo, "reason">, string, string]>([
   ],
   [
     { reason: "network", saved: { receivedBytes: 71, totalBytes: 100 } },
-    "Se cortó la conexión",
+    "Falló la conexión con el Servidor de video",
     "Pasó en los 4 intentos. La próxima vez sigue desde el 71 %.",
   ],
-  [{ reason: "network" }, "Se cortó la conexión", "Pasó en los 4 intentos."],
+  [{ reason: "network" }, "Falló la conexión con el Servidor de video", "Pasó en los 4 intentos."],
+  [
+    { reason: "network", sitios: [sin("animeav1", "dubbed-only"), conServidores("jkanime", 5)] },
+    "Falló la conexión con el Servidor de video",
+    "AnimeAV1 solo tiene este Episodio doblado. Pasó en los 4 intentos.",
+  ],
   [
     { reason: "sitio-verification", sitios: [sin("jkanime", "verification")] },
     "jkanime pidió otra vez la verificación",
