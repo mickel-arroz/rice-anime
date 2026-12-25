@@ -11,6 +11,7 @@ import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
 import { type Ajustes, createAjustes } from "./ajustes.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
+import { appId } from "./app-id.ts";
 import {
   canReceiveAppLinks,
   receiveAppLinks,
@@ -23,7 +24,7 @@ import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
 import { createComprobar } from "./descargas/comprobacion.ts";
 import { createDescargar, type OpenRoot } from "./descargas/descargar.ts";
-import { findHerramientas } from "./descargas/herramientas.ts";
+import { findHerramientas, preparedDir } from "./descargas/herramientas.ts";
 import { createDescargasNotifier } from "./descargas/notification.ts";
 import { createParciales } from "./descargas/parciales.ts";
 import { createPlayers } from "./descargas/reproductores.ts";
@@ -67,9 +68,9 @@ const onlineUrl = app.isPackaged ? undefined : process.env.RICE_ANIME_ONLINE_URL
 const devSessionToken = app.isPackaged ? undefined : process.env.RICE_ANIME_SESSION_TOKEN;
 /**
  * Los tests abren la app sin cambiar qué programa atiende `rice-anime://` en el sistema, y le
- * entregan ellos mismos los enlaces.
+ * entregan ellos mismos los enlaces. También vale empaquetada, para probarla sin tocar el sistema.
  */
-const skipProtocol = !app.isPackaged && process.env.RICE_ANIME_SKIP_PROTOCOL === "1";
+const skipProtocol = process.env.RICE_ANIME_SKIP_PROTOCOL === "1";
 
 /** Los tests deciden si hay bandeja, para probar también un escritorio sin ella. */
 const testTray = app.isPackaged ? undefined : process.env.RICE_ANIME_TRAY;
@@ -88,7 +89,12 @@ interface DescargadorOptions {
 
 /** Con qué se bajan los Episodios en esta PC, sea de quien sea la sesión. */
 function createDescargador({ ajustes, guard, jkanime, jkanimeSession }: DescargadorOptions) {
-  const herramientas = findHerramientas(join(import.meta.dirname, "../../tools"));
+  const herramientas = findHerramientas(
+    // Instalada, la app solo trae los de su sistema.
+    app.isPackaged
+      ? join(process.resourcesPath, "tools")
+      : preparedDir(join(import.meta.dirname, "../../tools")),
+  );
   if (!herramientas) {
     console.error("Faltan ffmpeg y yt-dlp: no se bajan listas HLS ni se comparan calidades");
   }
@@ -379,6 +385,10 @@ async function openApp(): Promise<OpenedApp> {
   await lifecycle.start({ isHidden: autostart.isHiddenStart() });
   return { session, showWindow: lifecycle.showWindow };
 }
+
+// El mismo que el instalador pone en los accesos: sin él, Windows no reconoce como suyas las
+// notificaciones ni agrupa la ventana con su acceso.
+if (app.isPackaged && process.platform === "win32") app.setAppUserModelId(appId);
 
 // Una sola instancia: el enlace que abre una segunda le llega a la primera.
 if (app.requestSingleInstanceLock()) {

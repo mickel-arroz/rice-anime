@@ -19,9 +19,12 @@ export function herramientasIn(dir: string, platform: NodeJS.Platform): Herramie
   };
 }
 
-/** Los programas de esta computadora, o `null` si falta preparar alguno. */
-export function findHerramientas(toolsDir: string): Herramientas | null {
-  const { platform, arch } = process;
-  const found = herramientasIn(join(toolsDir, `${platform}-${arch}`), platform);
+/** Dónde deja `scripts/prepare-tools.ts` los de cada sistema y arquitectura. */
+export const preparedDir = (toolsDir: string, arch: string = process.arch) =>
+  join(toolsDir, `${process.platform}-${arch}`);
+
+/** Los programas de esa carpeta, o `null` si falta alguno. */
+export function findHerramientas(dir: string): Herramientas | null {
+  const found = herramientasIn(dir, process.platform);
   return Object.values(found).every((path) => existsSync(path)) ? found : null;
 }

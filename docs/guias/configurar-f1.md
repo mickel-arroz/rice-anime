@@ -405,7 +405,7 @@ pnpm db:migrate:production
 
 ### B8. Compilar y abrir la app de producción
 
-**Qué es:** la dirección de la API queda fija dentro de la app al compilarla. Los instaladores llegan en F5; por ahora se compila y se abre desde el repo.
+**Qué es:** la dirección de la API queda fija dentro de la app al compilarla. Aquí se compila y se abre desde el repo; el instalador se hace con `pnpm package:desktop` ([README](../../README.md#instaladores)).
 
 1. Cierra la app de desarrollo si está abierta. Usan los mismos datos y no pueden estar abiertas a la vez.
 2. Escribe:
