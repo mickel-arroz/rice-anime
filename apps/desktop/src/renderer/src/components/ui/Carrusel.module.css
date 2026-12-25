@@ -27,6 +27,7 @@
 /* A la derecha de las flechas, aunque con el teclado se llegue antes. */
 .skip {
   order: 1;
+  margin-left: 6px;
 }
 
 /* Solo sirve a quien va con el teclado. */
