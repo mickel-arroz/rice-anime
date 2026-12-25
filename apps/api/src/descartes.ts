@@ -1,18 +1,18 @@
-import { descartePath, type FichaRef } from "@rice-anime/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { descarteRequest, descartesPath, type FichaRef } from "@rice-anime/shared";
+import { and, eq, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { type AnyUsuario, isOfAnime } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
-import { fichaParams, readFichaRef } from "./catalogo.ts";
+import { readBody } from "./body.ts";
 import type { Db } from "./db/db.ts";
-import { type FichaColumns, isOfFicha, isOfSome } from "./db/de-ficha.ts";
+import { type FichaColumns, isOfSome } from "./db/de-ficha.ts";
 import { animeDescartado, ficha } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
 /*
- * Los Animes nuevos que un Usuario descartó. Cada uno se guarda por la Ficha que vio, y vale para todas las
- * del Anime. Un descarte deshecho no se borra: se queda con la fecha `restored`, para que sus otros
+ * Los Animes nuevos que un Usuario descartó. Cada uno se guarda por las Fichas que se le conocían, y vale
+ * para todas las del Anime. Un descarte deshecho no se borra: se queda con la fecha `restored`, para que sus otros
  * Dispositivos sepan que ya lo conoce y no le avisen.
  */
 
@@ -20,32 +20,42 @@ const restored = new Date(0);
 
 export function descartesRoutes({ db, auth }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
-  const path = descartePath(fichaParams);
 
-  routes.put(path, requireSession({ db, auth }), async (c) => {
-    const ref = readFichaRef(c);
-    const [found] = await db.select({ slug: ficha.slug }).from(ficha).where(isOfFicha(ficha, ref));
-    if (!found) throw new HTTPException(404);
-    const discardedAt = new Date();
-    await db
-      .insert(animeDescartado)
-      .values({ userId: c.var.user.id, ...ref, discardedAt })
-      .onConflictDoUpdate({ target: key, set: { discardedAt } });
-    return c.body(null, 204);
-  });
-
-  routes.delete(path, requireSession({ db, auth }), async (c) => {
-    const ref = readFichaRef(c);
+  routes.put(descartesPath, requireSession({ db, auth }), async (c) => {
+    const { fichas, isDiscarded } = await readBody(c, descarteRequest);
     const userId = c.var.user.id;
-    await db
-      .update(animeDescartado)
-      .set({ discardedAt: restored })
-      .where(and(eq(animeDescartado.userId, userId), isOfAnime(animeDescartado, userId, ref)));
+    if (!isDiscarded) await restore(db, userId, fichas);
+    else if (!(await discard(db, userId, fichas))) throw new HTTPException(404);
     return c.body(null, 204);
   });
 
   return routes;
 }
+
+/** Se guarda por cada Ficha que está en el Catálogo. Devuelve si había alguna. */
+async function discard(db: Db, userId: string, fichas: FichaRef[]) {
+  const saved = await db
+    .insert(animeDescartado)
+    .select(
+      sql`select ${userId}, ${ficha.sitio}, ${ficha.slug}, ${Date.now()} from ${ficha}
+        where ${isOfSome(ficha, fichas)}`,
+    )
+    .onConflictDoUpdate({ target: key, set: { discardedAt: sql`excluded.discarded_at` } })
+    .returning({ slug: animeDescartado.slug });
+  return saved.length > 0;
+}
+
+/** También el que se guardó por otra Ficha que ahora va con alguna de esas. */
+const restore = (db: Db, userId: string, fichas: FichaRef[]) =>
+  db
+    .update(animeDescartado)
+    .set({ discardedAt: restored })
+    .where(
+      and(
+        eq(animeDescartado.userId, userId),
+        or(...fichas.map((one) => isOfAnime(animeDescartado, userId, one))),
+      ),
+    );
 
 const key = [animeDescartado.userId, animeDescartado.sitio, animeDescartado.slug];
 const lastDiscardedAt = sql<number | null>`max(${animeDescartado.discardedAt})`;

@@ -4,8 +4,9 @@ HTML y respuestas reales de jkanime, para probar el lector sin conectarse al sit
 
 | Archivo                                                           | Origen                                                                                                                  |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `inicio.html`                                                     | `/`, con los Últimos agregados                                                                                          |
+| `inicio.html`                                                     | `/`, con los Últimos agregados: 3 Animes estrenan su Episodio 1, uno con sus 12 de golpe                               |
 | `inicio-con-especial.derivada.html`                               | **Derivada** de la anterior: el Episodio 12 de Juuou Mujin Dandivine, el segundo de la lista, pasa a ser el 6.5 en su enlace, su etiqueta y el texto de su imagen. La muestra no tenía ningún Episodio especial, así que es un supuesto que jkanime lo enlace así |
+| `inicio-sin-episodio-1.derivada.html`                             | **Derivada** de `inicio.html`, sin el Episodio 1 de Zhen Hun Jie 5th Season, Luo Xiaohei Zhanji: Xueqian Pian y Jian Wangchao 2; los demás suyos se quedan. **No comprobado** con una página real: la muestra siempre tenía alguno, y conseguir otra exige pasar la verificación |
 | `busqueda.html`                                                   | `/buscar/one%20piece/`, 22 resultados                                                                                   |
 | `busqueda-aproximada.html`                                        | `/buscar/zzqxwv/`: nada se llama así, y jkanime sugiere 2 Animes parecidos                                              |
 | `busqueda-sin-resultados.derivada.html`                           | **Derivada** de la anterior, sin las 2 sugerencias                                                                      |

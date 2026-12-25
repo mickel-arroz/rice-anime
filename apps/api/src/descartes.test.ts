@@ -1,42 +1,38 @@
-import type { AnimeNuevo } from "@rice-anime/shared";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { FichaRef, SitioId } from "@rice-anime/shared";
+import { expect, test } from "vitest";
 import { createTestApi } from "./testing.ts";
-import { fichasSeguidas, open as openPc, type TestApi } from "./testing-fichas.ts";
+import {
+  ago,
+  agregado,
+  minute,
+  open as openPc,
+  prepareClock,
+  ultimo,
+  waitToRevise,
+} from "./testing-animes-nuevos.ts";
+import { fichasSeguidas, type TestApi } from "./testing-fichas.ts";
 
-const start = Date.parse("2026-12-24T10:00Z");
-beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: start }));
-afterEach(() => void vi.useRealTimers());
+prepareClock();
 
 /** Un Dispositivo, con lo que se puede hacer con un Anime nuevo. Una Ficha es "jkanime/karin". */
 async function open(api: TestApi, email?: string) {
   const pc = await openPc(api, email);
-  const nuevos = () => pc.read<AnimeNuevo[]>("/animes-nuevos");
-  const change = async (method: "PUT" | "DELETE", ficha: string) =>
-    (await pc.send(method, `/animes-nuevos/descartados/${ficha}`)).status;
-  return {
-    ...pc,
-    nuevos,
-    slugs: async () => (await nuevos()).map(({ slug }) => slug),
-    discard: (ficha: string) => change("PUT", ficha),
-    restore: (ficha: string) => change("DELETE", ficha),
+  const refOf = (ficha: string): FichaRef => {
+    const [sitio, slug = ""] = ficha.split("/");
+    return { sitio: sitio as SitioId, slug };
   };
+  const change = (isDiscarded: boolean) => async (ficha: string) =>
+    (await pc.send("PUT", path, { fichas: [refOf(ficha)], isDiscarded })).status;
+  return { ...pc, discard: change(true), restore: change(false) };
 }
 
+const path = "/animes-nuevos/descartes";
+
 /** Una Revisión trajo esos Animes de AnimeAV1, el primero el más nuevo, y cada uno tiene un Episodio. */
-async function revise(api: TestApi, ...slugs: string[]) {
-  const pc = await openPc(api);
-  await pc.send("POST", "/revision/lock/manual");
-  const ficha = (slug: string) => ({ sitio: "animeav1", slug, title: slug.toUpperCase() });
-  const response = await pc.send("PUT", "/revision/ultimos-agregados", {
-    ultimos: slugs.map((slug) => ({ ...ficha(slug), number: 1, imageUrl: null })),
-    nuevos: slugs.map((slug, index) => ({
-      ...{ ...ficha(slug), imageUrl: null },
-      addedAt: new Date(start - (index + 1) * 60_000).toISOString(),
-    })),
-  });
-  expect(response.status).toBe(204);
-  await pc.send("POST", "/revision/end", { result: "completed" });
-}
+const revise = async (api: TestApi, ...slugs: string[]) =>
+  (await openPc(api)).revise(
+    slugs.map((slug, index) => agregado(slug, { addedAt: ago((index + 1) * minute) })),
+  );
 
 test("descartar lo quita en todos los Dispositivos del Usuario y no en los de otro, y deshacerlo lo devuelve a su lugar", async () => {
   const api = await createTestApi();
@@ -144,10 +140,41 @@ test("al quitar una Ficha, un descarte deshecho sigue deshecho", async () => {
   expect(await pc.nuevos()).toMatchObject([{ slug: "karin", isRestored: true }]);
 });
 
+test("vale también para las Fichas que se juntan sin estar emparejadas", async () => {
+  const api = await createTestApi();
+  const pc = await open(api);
+  // Con AnimeAV1 caído, solo se conoce el de jkanime.
+  await pc.take();
+  const enJkanime = { sitio: "jkanime", title: "Karin" } as const;
+  await pc.upload(
+    [agregado("karin-tv", { ...enJkanime, imageUrl: null, addedAt: ago(0) })],
+    [ultimo("karin-tv", 1, enJkanime)],
+  );
+  await pc.end();
+  expect(await pc.discard("jkanime/karin-tv")).toBe(204);
+
+  // Vuelve AnimeAV1, donde se llama igual.
+  waitToRevise();
+  await pc.revise([agregado("karin", { title: "Karin" })]);
+  expect(await pc.nuevos()).toEqual([]);
+
+  // Otro Dispositivo que todavía lo tenía a la vista lo descarta por las dos, y lo deshace.
+  const fichas = [
+    { sitio: "animeav1", slug: "karin" },
+    { sitio: "jkanime", slug: "karin-tv" },
+  ];
+  await pc.send("PUT", path, { fichas, isDiscarded: true });
+  expect(await pc.nuevos()).toEqual([]);
+  await pc.send("PUT", path, { fichas, isDiscarded: false });
+  expect(await pc.nuevos()).toMatchObject([{ slug: "karin", fichas, isRestored: true }]);
+});
+
 test("un Anime descartado sigue en los Últimos agregados, y se puede seguir", async () => {
   const api = await createTestApi();
-  await revise(api, "karin");
   const pc = await open(api);
+  await pc.take();
+  await pc.upload([agregado("karin")], [ultimo("karin", 1)]);
+  await pc.end();
   await pc.discard("animeav1/karin");
 
   expect(await pc.read("/ultimos-agregados")).toMatchObject([{ slug: "karin", number: 1 }]);
@@ -164,8 +191,6 @@ test("solo se descarta un Anime del Catálogo, de un Sitio conocido y con sesió
   expect(await pc.discard("animeav1/no-existe")).toBe(404);
   expect(await pc.restore("animeav1/no-existe")).toBe(204);
   expect(await pc.discard("otro/karin")).toBe(400);
-  const path = "/animes-nuevos/descartados/animeav1/karin";
-  for (const method of ["PUT", "DELETE"]) {
-    expect((await api.app.request(path, { method })).status).toBe(401);
-  }
+  expect((await pc.send("PUT", path, { fichas: [], isDiscarded: true })).status).toBe(400);
+  expect((await api.app.request(path, { method: "PUT" })).status).toBe(401);
 });

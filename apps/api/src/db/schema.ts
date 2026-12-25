@@ -315,7 +315,7 @@ export const animeNuevo = sqliteTable(
   "anime_nuevo",
   {
     ...fichaColumns(),
-    /** Cuándo lo añadió su Sitio o, si no lo dice, cuándo se vio por primera vez. No cambia. */
+    /** Cuándo lo añadió su Sitio o, si no lo dice, cuándo se detectó su primer Episodio. No cambia. */
     addedAt: integer("added_at", { mode: "timestamp_ms" }).notNull(),
     /** Cuándo se subió la última lista en la que estaba. */
     listedAt: integer("listed_at", { mode: "timestamp_ms" }).notNull(),
@@ -332,7 +332,7 @@ export const animeNuevo = sqliteTable(
 );
 
 /**
- * Los Animes nuevos que un Usuario descartó, por la Ficha que vio. Valen para todas las del Anime. Uno que
+ * Los Animes nuevos que un Usuario descartó, por las Fichas que tenían. Valen para todas las del Anime. Uno que
  * deshizo se queda, con la fecha 0 (`descartes.ts`).
  */
 export const animeDescartado = sqliteTable(

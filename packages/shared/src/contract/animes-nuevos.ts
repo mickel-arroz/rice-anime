@@ -1,14 +1,6 @@
 import { z } from "zod";
 import { maxTitleLength } from "../constants/catalogo.ts";
-import {
-  type FichaParams,
-  fichaKey,
-  fichaParamsPath,
-  fichaRef,
-  foreignImage,
-  hasOwnImage,
-  imageUrl,
-} from "./catalogo.ts";
+import { fichaKey, fichaRef, foreignImage, hasOwnImage, imageUrl } from "./catalogo.ts";
 import { fichaPorRevisar, revisionPath } from "./revision.ts";
 
 /**
@@ -17,11 +9,10 @@ import { fichaPorRevisar, revisionPath } from "./revision.ts";
  */
 export const animesNuevosPath = "/animes-nuevos";
 /**
- * `PUT`: descarta el Anime de esa Ficha, que deja de salir entre los nuevos del Usuario. `DELETE`: lo deshace.
- * Vale para todas las Fichas del Anime, y repetirlos no es un error.
+ * `PUT`: descarta un Anime, que deja de salir entre los nuevos del Usuario, o lo deshace. Repetirlo no es un
+ * error.
  */
-export const descartePath = (ficha: FichaParams) =>
-  `${animesNuevosPath}/descartados/${fichaParamsPath(ficha)}`;
+export const descartesPath = `${animesNuevosPath}/descartes`;
 /**
  * `GET`: las Fichas de los que falta saber algo para mostrarlos: sus Episodios, su carátula o desde cuándo
  * son nuevos. Son de los que trajo la Revisión en curso, o de alguno que ya no está en la lista. Se pide después de leer las seguidas, y solo puede el Dispositivo que tiene el candado.
@@ -34,7 +25,7 @@ export const animeAgregado = fichaRef
     title: z.string().trim().min(1).max(maxTitleLength),
     /** Su carátula, si el Sitio la da ahí. */
     imageUrl: imageUrl.nullable(),
-    /** Cuándo lo añadió su Sitio. Sin ella, cuenta desde que se vio. */
+    /** Cuándo lo añadió su Sitio. Sin ella, cuenta desde que se detectó. */
     addedAt: z.iso.datetime().optional(),
   })
   .refine(hasOwnImage, foreignImage);
@@ -48,7 +39,10 @@ export const animesAgregadosUpload = z
 
 /** Uno por Anime, con el título y la carátula de su Ficha del primer Sitio que lo tiene. */
 export const animeNuevo = fichaRef.extend({
-  /** Todas las del Anime, en el orden de los Sitios: la primera es la de arriba. */
+  /**
+   * Todas las del Anime, en el orden de los Sitios: la primera es la de arriba. También las que se llaman igual
+   * y todavía no están emparejadas.
+   */
   fichas: z.array(fichaRef).min(1),
   title: z.string(),
   imageUrl: z.string().nullable(),
@@ -62,3 +56,11 @@ export const animesNuevos = z.array(animeNuevo);
 
 /** Las que falta leer. */
 export const animesNuevosPorLeer = z.array(fichaPorRevisar);
+
+export const descarteRequest = z.object({
+  /** Las que se le conocen al Anime. Vale también para las que tenga emparejadas, ahora o después. */
+  fichas: z.array(fichaRef).min(1).max(20),
+  /** `false` lo deshace. */
+  isDiscarded: z.boolean(),
+});
+export type DescarteRequest = z.infer<typeof descarteRequest>;
