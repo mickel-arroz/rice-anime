@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,3 +86,31 @@ test("si no se puede escribir, lo anota y la app abre igual", async () => {
   expect(open("/a.AppImage")).toBeNull();
   expect(error).toHaveBeenCalledOnce();
 });
+
+test.runIf(process.platform === "linux")(
+  "se vuelve a abrir cuando la anterior ya salió, aunque nadie recoja su proceso",
+  async () => {
+    const [file, log] = [join(home, "rice anime.AppImage"), join(home, "log")];
+    await writeFile(file, `#!/bin/sh\nprintf 'abre <%s>\\n' "$@" >> '${log}'\n`, { mode: 0o755 });
+    const old = `
+      import { appendFileSync } from "node:fs";
+      import { reopenAppImage } from ${JSON.stringify(join(import.meta.dirname, "appimage.ts"))};
+      reopenAppImage(${JSON.stringify(file)}, ["--flag", "con espacios"]);
+      setTimeout(() => appendFileSync(${JSON.stringify(log)}, "sale\\n"), 1_000);
+    `;
+    // `sleep` ocupa el sitio de quien la abrió, y no recoge a sus hijos: queda como zombi.
+    const opener = spawn("sh", [
+      "-c",
+      '"$0" --input-type=module -e "$1" & exec sleep 60',
+      process.execPath,
+      old,
+    ]);
+    try {
+      await expect
+        .poll(() => readFile(log, "utf8").catch(() => ""))
+        .toBe("sale\nabre <--flag>\nabre <con espacios>\n");
+    } finally {
+      opener.kill();
+    }
+  },
+);

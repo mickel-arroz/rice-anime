@@ -83,7 +83,7 @@ El icono de la app, los de la bandeja y el favicon salen de `apps/desktop/brand/
 La app vive en la bandeja del sistema: cerrar la ventana la oculta, y la Revisión, la Sincronización, las Descargas y las notificaciones siguen. Lo decide `apps/desktop/src/main/lifecycle.ts`, que no conoce Electron; la ventana (`main-window.ts`) y el icono (`tray.ts`) son adaptadores.
 
 - Salir es siempre lo mismo, venga del menú de la bandeja, de Cmd+Q, del Dock o de apagar la computadora: se detienen la Sincronización, la Revisión, que suelta su candado, y la Descarga en curso, que sigue la próxima vez. Si algo tarda más de 3 segundos, la app se cierra igual. Windows no espera a nadie al apagarse: puede que el candado no llegue a soltarse, y entonces caduca solo.
-- Si se abre la app mientras se detiene, termina de salir y se vuelve a abrir (`app.relaunch`).
+- Si se abre la app mientras se detiene, termina de salir y se vuelve a abrir (`app.relaunch`). Una AppImage lo hace de otra forma (`reopenAppImage`, en `appimage.ts`): lo que abre `app.relaunch` no puede montarla.
 - En Linux no todos los escritorios muestran iconos de bandeja. La app se lo pregunta por D-Bus (`tray-support.ts`), con `gdbus` o `dbus-send`, al abrir y cada vez que se cierra la ventana. Si no los hay, o no se puede saber, la ventana se minimiza y Ajustes lo explica.
 - En los tests el icono nunca sale en la bandeja real (`e2e/tray.cjs`), y `RICE_ANIME_TRAY` decide si la hay. Una app instalada la ignora.
 

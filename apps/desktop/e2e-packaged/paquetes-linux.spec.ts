@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   renameSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -141,22 +142,51 @@ test.describe("la AppImage", () => {
     mkdirSync(dir, { recursive: true });
     copyFileSync(join(testVersionDir(before), name(before)), old);
     chmodSync(old, 0o755);
-    /** Los procesos principales de la app que corren desde esa AppImage. */
-    const running = async (file: string) => {
-      const { stdout } = await run("sh", [
-        "-c",
-        `grep -lzxF "APPIMAGE=${file}" /proc/[0-9]*/environ 2>/dev/null || true`,
-      ]);
-      return stdout
+    /** Las AppImage montadas: el nombre del archivo y su carpeta. */
+    const mounts = () =>
+      readFileSync("/proc/mounts", "utf8")
         .split("\n")
-        .filter(Boolean)
-        .map((path) => join(dirname(path), "cmdline"))
-        .filter((path) => {
-          const [program = "", ...args] = existsSync(path)
-            ? readFileSync(path, "utf8").split("\0")
-            : [];
-          return program.endsWith("/rice-anime") && !args.some((arg) => arg.startsWith("--type="));
-        });
+        .map((line) => line.split(" "))
+        .filter(([, folder]) => folder?.includes("/.mount_"));
+    /**
+     * Los procesos principales de la app que corren desde esa AppImage. Se reconocen por su ejecutable:
+     * al terminar de arrancar, la app reescribe sus argumentos y deja en blanco sus variables.
+     */
+    const running = (name: string) => {
+      const programs = mounts()
+        .filter(([source]) => source === name)
+        .map(([, folder]) => `${folder}/rice-anime`);
+      return readdirSync("/proc").filter((pid) => {
+        try {
+          return (
+            programs.includes(readlinkSync(`/proc/${pid}/exe`)) &&
+            !readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("--type=")
+          );
+        } catch {
+          // No es un proceso, es de otro usuario o acaba de terminar.
+          return false;
+        }
+      });
+    };
+
+    /** Espera a que haya tantas abiertas. Si no, dice qué hay en su lugar. */
+    const expectRunning = async (name: string, count: number) => {
+      try {
+        await expect.poll(() => running(name), { timeout: 60_000 }).toHaveLength(count);
+      } catch (error) {
+        const { stdout } = await run("ps", ["-eo", "pid,ppid,stat,etimes,args"]);
+        const processes = stdout.split("\n").filter((line) => /rice-anime|AppImage/.test(line));
+        throw new Error(
+          [
+            `Se esperaban ${count} apps abiertas desde ${name}`,
+            `En ${dir}:`,
+            ...readdirSync(dir),
+            "Procesos:",
+            ...processes.map((line) => line.slice(0, 300)),
+          ].join("\n"),
+          { cause: error },
+        );
+      }
     };
 
     const unpublish = await publishTestVersion(version);
@@ -176,13 +206,15 @@ test.describe("la AppImage", () => {
     }
 
     // Ocupa el sitio de la anterior, con el nombre de la suya, y se abre sola una vez.
-    await expect.poll(() => running(updated), { timeout: 60_000 }).toHaveLength(1);
+    await expectRunning(name(version), 1);
     expect(readdirSync(dir)).toEqual([name(version)]);
+    // Montada, la anterior seguiría ocupando su sitio en el disco.
+    await expect.poll(() => mounts().map(([source]) => source)).toEqual([name(version)]);
     const entryLines = () => readFileSync(entry, "utf8");
     await expect.poll(entryLines).toContain(name(version));
 
-    for (const path of await running(updated)) process.kill(Number(path.split("/")[2]));
-    await expect.poll(() => running(updated)).toHaveLength(0);
+    for (const pid of running(name(version))) process.kill(Number(pid));
+    await expectRunning(name(version), 0);
     app = await launch(updated);
     expect((await callApi(app, "getActualizaciones")).version).toBe(version);
   });

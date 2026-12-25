@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { accessSync, constants, statfsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { appProtocol } from "@rice-anime/shared";
@@ -44,6 +45,32 @@ export function canReplaceAppImage(file: string, downloaded: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Espera a que termine el proceso `$0`, aunque nadie lo recoja, y abre lo demás. Una AppImage sigue
+ * montada, y ocupando su sitio en el disco, mientras quede abierto un descriptor que heredan sus
+ * procesos: es de los primeros, y `sh` solo sabe cerrar los de una cifra.
+ */
+const openAfterExit = `
+  exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
+  while kill -0 "$0" && ! grep -q "^State:.Z" "/proc/$0/status"; do sleep 0.1; done
+  exec "$@"
+`;
+
+/**
+ * Vuelve a abrir una AppImage cuando esta app termine de salir: antes, se cerraría por ser la segunda.
+ *
+ * `app.relaunch` no sirve. Lo que abre queda sin permiso para ganar privilegios (`no_new_privs`), y una
+ * AppImage necesita `fusermount`, que es setuid, para montarse: no llegaría a abrirse.
+ */
+export function reopenAppImage(file: string, args: string[]) {
+  spawn("/bin/sh", ["-c", openAfterExit, String(process.pid), file, ...args], {
+    detached: true,
+    stdio: "ignore",
+  })
+    .on("error", (error) => console.error("No se pudo volver a abrir la AppImage:", error))
+    .unref();
 }
 
 /**
