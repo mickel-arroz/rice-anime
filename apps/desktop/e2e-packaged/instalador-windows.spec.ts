@@ -3,6 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { type ElectronApplication, expect, test } from "@playwright/test";
+import { leerFirma } from "../scripts/firma/certificado-de-prueba.ts";
+import { powershell } from "../scripts/powershell.ts";
 import { packageVersion } from "../scripts/version.ts";
 import { distDir, expectLogin, launch } from "./packaged-app.ts";
 
@@ -17,16 +19,6 @@ test.describe.configure({ mode: "serial" });
 const folder = join(process.env.LOCALAPPDATA ?? "", "Programs", "rice-anime");
 const program = join(folder, "rice-anime.exe");
 const dataFolder = join(process.env.APPDATA ?? "", "rice-anime");
-
-async function powershell(script: string) {
-  const { stdout } = await run("powershell.exe", [
-    "-NoProfile",
-    "-NonInteractive",
-    "-Command",
-    `$ErrorActionPreference = "Stop"; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ${script}`,
-  ]);
-  return stdout.trim();
-}
 
 const installer = () => {
   const name = `rice-anime-${packageVersion(process.env)}-win-x64.exe`;
@@ -75,6 +67,12 @@ test("se instala solo para el Usuario, sin pedir permisos de administrador", asy
     );
   expect(await installed("HKCU")).toBe("1");
   expect(await installed("HKLM")).toBe("0");
+});
+
+test("el desinstalador lleva la misma firma que la app", async () => {
+  expect(await leerFirma(join(folder, "Uninstall rice-anime.exe"))).toEqual(
+    await leerFirma(program),
+  );
 });
 
 for (const [place, special] of [

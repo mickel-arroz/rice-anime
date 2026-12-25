@@ -8,6 +8,14 @@ on:
         description: URL pública de la API a la que apunta la app. No es un secreto.
         type: string
         required: true
+    # Los dos juntos, o ninguno: docs/guias/firma-windows.md
+    secrets:
+      WIN_CSC_LINK:
+        description: Certificado con el que se firma en Windows, en base64. Sin él no se firma.
+        required: false
+      WIN_CSC_KEY_PASSWORD:
+        description: Contraseña de ese certificado
+        required: false
 
 permissions:
   contents: read
@@ -25,11 +33,26 @@ jobs:
             os: windows-latest
     env:
       MAIN_VITE_API_URL: ${{ inputs.api-url }}
+      # Solo si hay certificado, y no cuál. La prueba de la app empaquetada comprueba que se cumple.
+      FIRMADO: ${{ secrets.WIN_CSC_LINK != '' }}
     steps:
+      - name: Avisar si Windows sale sin firmar
+        if: runner.os == 'Windows' && env.FIRMADO != 'true'
+        shell: bash
+        run: echo "::warning title=Windows sin firmar::No se recibió el certificado (WIN_CSC_LINK). Ver docs/guias/firma-windows.md"
       - uses: actions/checkout@v7
       - uses: ./.github/actions/preparar
       # La versión sale del tag; sin tag, es una de desarrollo (apps/desktop/scripts/version.ts).
-      - run: pnpm package:desktop
+      - name: Empaquetar
+        if: runner.os != 'Windows'
+        run: pnpm package:desktop
+      # Los secretos llegan solo a este paso.
+      - name: Empaquetar y firmar
+        if: runner.os == 'Windows'
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: pnpm package:desktop
       # En Windows también instala la app en el runner.
       - run: pnpm smoke:packaged
       - uses: actions/upload-artifact@v7
