@@ -70,7 +70,7 @@ test("el tema oscuro es un negro apagado, sin azul; en claro, los paneles siguen
   const window = await (await openApp(offlineApi)).firstWindow();
   const panel = window.getByRole("region", { name: "Tus episodios" });
   const caption = panel.getByText("Cada casilla es un Episodio.");
-  const legend = panel.getByText("Aún no sale");
+  const legend = panel.getByText("Aún no sale", { exact: true });
   const colors = () =>
     Promise.all([
       window.locator("html").evaluate((html) => getComputedStyle(html).backgroundColor),
@@ -83,6 +83,7 @@ test("el tema oscuro es un negro apagado, sin azul; en claro, los paneles siguen
     if (await toggleFrom(window, from).isVisible()) await toggleFrom(window, from).click();
   };
 
+  await expect(window.getByRole("button", { name: /^Cambiar a tema/ })).toBeVisible();
   await change("claro");
   await expect(toggleFrom(window, "oscuro")).toBeVisible();
   for (const color of await colors()) {
