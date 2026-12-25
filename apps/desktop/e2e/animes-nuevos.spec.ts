@@ -1,8 +1,17 @@
 import { expect, type Page } from "@playwright/test";
 import { activateDownloads, skipToNextCheck, test } from "./anime-fixtures.ts";
+import { coverUrl } from "./fake-animeav1.ts";
 import { openAccountMenu } from "./fixtures.ts";
 import { button, search } from "./pantalla.ts";
-import { agregar, cards, nombres, revisar, seccion, titulos } from "./seccion-animes-nuevos.ts";
+import {
+  agregar,
+  cards,
+  inicioLeido,
+  nombres,
+  revisar,
+  seccion,
+  titulos,
+} from "./seccion-animes-nuevos.ts";
 
 // La primera Revisión espera a que AnimeAV1 tenga lo que dice cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -32,10 +41,7 @@ test("tras una Revisión salen los de los últimos 7 días que ya tienen Episodi
   await revisar(opened);
 
   await expect(nombres(window)).toHaveText([gravedad.title, sastre.title]);
-  await expect(cards(window).first().locator("img")).toHaveAttribute(
-    "src",
-    "https://cdn.animeav1.com/covers/9001.jpg",
-  );
+  await expect(cards(window).first().locator("img")).toHaveAttribute("src", coverUrl(gravedad.id));
   // Todo salió de una sola visita al inicio.
   expect(animeav1.homeVisits).toBe(1);
 
@@ -140,20 +146,13 @@ test("se pone al día con lo que hizo otro Dispositivo: los suyos aparecen, y el
   let restoreClock = await skipToNextCheck(app);
   await expect(window.getByText("Otro Dispositivo está revisando").first()).toBeVisible();
   await restoreClock();
-  const { slug, title, daysAgo } = gravedad;
-  const imageUrl = "https://cdn.animeav1.com/covers/9001.jpg";
-  const addedAt = new Date(Date.now() - daysAgo * 86_400_000).toISOString();
-  const ficha = { sitio: "animeav1", slug, title };
-  await otherDispositivo("PUT", "/revision/inicio", {
-    ultimos: [{ ...ficha, number: 1, imageUrl: null }],
-    nuevos: [{ ...ficha, imageUrl, addedAt }],
-  });
+  await otherDispositivo("PUT", "/revision/inicio", inicioLeido([gravedad]));
   await otherDispositivo("POST", "/revision/end", { result: "completed" });
   restoreClock = await skipToNextCheck(app, 2);
-  await expect(nombres(window)).toHaveText([title]);
+  await expect(nombres(window)).toHaveText([gravedad.title]);
   await restoreClock();
 
-  await otherDispositivo("PUT", `/seguimientos/animeav1/${slug}`, { startEpisodio: 1 });
+  await otherDispositivo("PUT", `/seguimientos/animeav1/${gravedad.slug}`, { startEpisodio: 1 });
   restoreClock = await skipToNextCheck(app, 3);
   await expect(seccion(window)).toHaveCount(0);
   await restoreClock();
@@ -192,7 +191,7 @@ test("la fila se desplaza de lado sin mover la página, y sin carátula queda el
   opened,
 }) => {
   const { window } = opened;
-  await window.route("https://cdn.animeav1.com/covers/9100.jpg", (route) => route.abort());
+  await window.route(coverUrl(9100), (route) => route.abort());
   const varios = Array.from({ length: 6 }, (_, index) => ({
     ...{ id: 9100 + index, slug: `nuevo-${index}`, title: `Nuevo ${index}` },
     daysAgo: 1 + index / 10,

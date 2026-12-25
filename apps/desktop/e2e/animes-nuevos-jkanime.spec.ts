@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { minuteMs } from "@rice-anime/shared";
 import { backdateRevision, skipToNextCheck, test } from "./anime-fixtures.ts";
+import { coverUrl } from "./fake-animeav1.ts";
 import { catchNotifications, notifications, setFocused, verificationPage } from "./fixtures.ts";
 import { button } from "./pantalla.ts";
 import { agregar, cards, nombres, revisar, seccion } from "./seccion-animes-nuevos.ts";
@@ -44,10 +45,7 @@ test("con AnimeAV1 caído salen los de jkanime, y al volver no se repiten ni se 
   const later = await reopen();
   await button(later, "Revisar ahora").click();
   await expect(nombres(later)).toHaveText([luo, zhen, jian, otro.title], { timeout: 30_000 });
-  await expect(cards(later).nth(2).locator("img")).toHaveAttribute(
-    "src",
-    "https://cdn.animeav1.com/covers/9301.jpg",
-  );
+  await expect(cards(later).nth(2).locator("img")).toHaveAttribute("src", coverUrl(9301));
   expect(visited()).toEqual(["/"]);
 });
 

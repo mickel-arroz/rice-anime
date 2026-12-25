@@ -18,7 +18,7 @@ import {
   visibleWindows,
 } from "./fixtures.ts";
 import { button, results, search } from "./pantalla.ts";
-import { agregar, cards, nombres, seccion } from "./seccion-animes-nuevos.ts";
+import { agregar, cards, inicioLeido, nombres, seccion } from "./seccion-animes-nuevos.ts";
 
 // La primera Revisión espera a que AnimeAV1 tenga lo que dice cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -86,18 +86,7 @@ function revisiones(opened: Opened) {
     ) {
       backdateRevision(5 * hourMs);
       await otherDispositivo("POST", "/revision/lock");
-      const list = animes.map(({ id, slug, title, daysAgo }) => ({
-        ...{ sitio: "animeav1", slug, title },
-        imageUrl: `https://cdn.animeav1.com/covers/${id}.jpg`,
-        addedAt: new Date(Date.now() - daysAgo * 24 * hourMs).toISOString(),
-      }));
-      await otherDispositivo("PUT", "/revision/inicio", {
-        ultimos: list.map(({ sitio, slug, title }) => ({
-          ...{ sitio, slug, title },
-          ...{ number: 1, imageUrl: null },
-        })),
-        nuevos: list,
-      });
+      await otherDispositivo("PUT", "/revision/inicio", inicioLeido(animes));
       await otherDispositivo("POST", "/revision/end", { result: "completed" });
       await then();
       const [asked, known] = [requests("POST /revision/lock"), await revisionOf(app)];

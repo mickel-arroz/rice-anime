@@ -1,15 +1,13 @@
 import { expect } from "@playwright/test";
 import type { EstadoDeAnime, TipoDeAnime } from "@rice-anime/shared";
 import { activateDownloads, type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
-import { type Abierta, capture, coverUrl, prepareWindow } from "./capturas.ts";
-import { type Alta, busqueda, paginaDe } from "./fake-animeav1.ts";
+import { type Abierta, capture, prepareWindow } from "./capturas.ts";
+import { type Alta, busqueda, coverUrl, paginaDe } from "./fake-animeav1.ts";
 import { button, results, search } from "./pantalla.ts";
-import { cards, deshacer, noMeInteresa } from "./seccion-animes-nuevos.ts";
+import { cards, deshacer, inicioLeido, noMeInteresa } from "./seccion-animes-nuevos.ts";
 
 // Los números y los nombres son los de `docs/design/f7/capturas/`.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
-
-const dayMs = 24 * 60 * 60_000;
 
 const titles = [
   "Cero Gravedad",
@@ -99,10 +97,9 @@ async function prepare(opened: Opened, own: Alta[], siguiendo = seguidos): Promi
   });
   await otherDispositivo("PUT", "/revision/inicio", {
     ultimos: [...seguidos.map((one) => ultimo(one, one.last)), ...own.map((one) => ultimo(one, 1))],
-    nuevos: own.map(({ id, slug, title, daysAgo }) => ({
-      ...{ sitio: "animeav1", slug, title, imageUrl: coverUrl(id) },
-      tipo: tipos[id - 9000],
-      addedAt: new Date(Date.now() - daysAgo * dayMs).toISOString(),
+    nuevos: inicioLeido(own).nuevos.map((one, index) => ({
+      ...one,
+      tipo: tipos[(own[index]?.id ?? 0) - 9000],
     })),
   });
   await otherDispositivo("POST", "/revision/end", { result: "completed" });
@@ -168,7 +165,17 @@ test("quitados, y lo que no se pudo guardar", async ({ opened }) => {
   api.failing = descartes;
   await noMeInteresa(window, sastre.title).click();
   await expect(alert).toContainText("No pudimos quitar");
-  await capture(abierta, "12-no-se-pudo-quitar", { estrecha: true });
+  await capture(abierta, "12-no-se-pudo-quitar", {
+    estrecha: true,
+    // Falla otra vez en cada tamaño: así se ve dónde queda la página al salir el aviso.
+    before: async () => {
+      const before = saved();
+      await noMeInteresa(window, sastre.title).click();
+      await expect.poll(saved).toBe(before + 1);
+      await expect(alert).toContainText("No pudimos quitar");
+      await window.mouse.move(0, 0);
+    },
+  });
 
   api.failing = null;
   const before = saved();

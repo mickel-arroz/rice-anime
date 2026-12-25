@@ -1,4 +1,5 @@
 import type { RequestListener } from "node:http";
+import { dayMs } from "@rice-anime/shared";
 import { animePage, fixture, upTo } from "../src/main/sitios/animeav1/testing.ts";
 import { askVerification, isVerified, solveVerification } from "./fake-verificacion.ts";
 
@@ -87,8 +88,6 @@ export const onePiece = (last: number, { isFinished = false, category = 1 }: EnS
     .replace("category:{id:1,", `category:{id:${category},`),
 });
 
-const dayMs = 24 * 60 * 60_000;
-
 export interface Alta {
   /** Su carátula tiene este número. */
   id: number;
@@ -98,6 +97,8 @@ export interface Alta {
   /** El número de su categoría. Sin él, la de una serie. */
   category?: number;
 }
+
+export const coverUrl = (id: number) => `https://cdn.animeav1.com/covers/${id}.jpg`;
 
 /** Un Episodio que acaba de publicar. */
 export interface Publicado {

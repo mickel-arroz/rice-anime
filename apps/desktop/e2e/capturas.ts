@@ -19,8 +19,6 @@ function paisaje(id: number) {
   </svg>`;
 }
 
-export const coverUrl = (id: number) => `https://cdn.animeav1.com/covers/${id}.jpg`;
-
 export type Abierta = Pick<Opened, "app" | "window">;
 
 /** Sin nada que cambie de una captura a otra, y con carátulas inventadas. `withoutCover`: las que no cargan. */
