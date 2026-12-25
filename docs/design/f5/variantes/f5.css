@@ -1,0 +1,59 @@
+
+/* ===================== F5 ===================== */
+.set .now5 { color: var(--ink); font-size: 14px; font-weight: 500; }
+.set .now5.warn, .pfoot .warn { color: var(--alert); }
+.set p + p.now5 { margin-top: 0; }
+.acts5 { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Los colores de la Descarga en curso: lo que se llena, está bajando. */
+.bar5 { display: block; height: 10px; border: 1px solid var(--episodio-queued); border-radius: 3px; overflow: hidden; }
+.bar5 i { display: block; width: var(--p); height: 100%; background: var(--episodio-queued); }
+
+/* A: en la franja */
+.strip.update .mark { border-color: var(--accent); background: var(--accent); }
+.strip.update strong { color: var(--ink); font-weight: 700; }
+.strip.update button { border-color: var(--accent); color: var(--accent); }
+.strip.busy .mark { border-color: var(--accent); background: var(--accent); animation: glow 1.2s ease-in-out infinite alternate; }
+.strip.busy strong { color: var(--ink); }
+
+/* B: marca en el avatar, y la versión como casillas */
+.avatar { position: relative; }
+.avatar .badge { position: absolute; right: -3px; bottom: -3px; width: 17px; height: 17px; border: 3px solid var(--background); border-radius: 6px; background: var(--accent); }
+.popover .up5 { display: flex; flex-direction: column; gap: 10px; }
+.vers { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+.vers ol { display: flex; gap: 8px; }
+.vers li { display: flex; flex-direction: column; gap: 6px; width: 92px; color: var(--ink-secondary); font-size: 12px; text-align: center; }
+.vers .c { min-height: 60px; border-radius: 6px; font-size: 18px; font-weight: 700; }
+.vers .c.downloading::after { border-radius: 6px; }
+.vers > div { flex: 1 1 280px; min-width: 0; }
+.ask5 { display: flex; flex-direction: column; gap: 14px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ask5 h4 { margin: 0; font-size: 15px; }
+
+/* C: aviso en la columna y pie de Ajustes */
+.main > .notice { margin-bottom: 12px; }
+.main > .notice > p { flex-basis: 200px; }
+.notice .acts5 { flex: 0 1 auto; }
+.pfoot .foot5 { display: block; flex: 1 1 200px; font-size: 13px; line-height: 1.5; }
+.pfoot .foot5 strong { display: block; }
+.pfoot > .bar5 { flex: 1 1 100%; }
+.pfoot > .acts5 { flex: 1 1 auto; justify-content: flex-start; }
+.pfoot > .foot5 + .acts5 { flex: 0 1 auto; }
+.pfoot > p:has(+ .ver5) { flex: 1 1 300px; }
+.pfoot .ver5 { align-self: flex-start; font-size: 13px; font-weight: 700; line-height: 1.5; }
+.gap5 { flex: 1; }
+.pfoot > p strong { display: block; }
+
+/* Barra del prototipo */
+.bar { top: 5px; max-width: calc(100vw - 12px); white-space: nowrap; }
+.bar select { max-width: 270px; }
+.bar .txt { width: auto; padding: 0 9px; border-radius: 6px; font-size: 13px; }
+.bar .txt[aria-pressed="true"] { background: #1a1a00; color: #ffe14d; }
+.bar hr { width: 1px; height: 20px; margin: 0 4px; border: none; background: #1a1a00; }
+@media (max-width: 860px) {
+  .bar .long { display: none; }
+  .bar select { max-width: 150px; }
+}
+@media (prefers-reduced-motion: reduce) { .strip.busy .mark { animation: none; } }
+
+/* Con la ventana estrecha la cabecera se parte: el avatar sigue a la derecha, y su menú, dentro. */
+.account { margin-left: auto; }
+@media (max-width: 560px) { .set[aria-labelledby="up5"] .setrow { flex-wrap: wrap; } .set[aria-labelledby="up5"] .setrow > div { flex: 1 0 auto; } }
