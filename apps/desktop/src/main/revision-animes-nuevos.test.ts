@@ -132,8 +132,10 @@ test("si AnimeAV1 pide la verificación con ellos no la espera, y al pasarla los
   expect(onPendienteRead).toHaveBeenCalledTimes(1);
 });
 
-test("si AnimeAV1 no trae ninguno, los Últimos agregados se guardan igual y no pregunta nada", async () => {
-  const { api } = await open({ slugs: [] }, ({ site }) => {
+test("si AnimeAV1 no trae ninguno, los Últimos agregados se guardan igual y lee los que ya faltaban", async () => {
+  const { api } = await open({ slugs: [] }, ({ api, site }) => {
+    // De una lista anterior: hace falta para saber desde cuándo es nuevo.
+    api.porLeer = [enAnimeav1("grotesqqque")];
     site.respond = (name) => {
       const { html } = site.normal(name);
       return { status: 200, html: html.replace("latestMedia:", "otra:") };
@@ -143,7 +145,7 @@ test("si AnimeAV1 no trae ninguno, los Últimos agregados se guardan igual y no 
 
   expect(api.ultimos[0]).toHaveLength(20);
   expect(api.nuevos).toEqual([[]]);
-  expect(api.names()).not.toContain("GET /revision/animes-nuevos");
+  expect(api.uploads.map(([slug]) => slug)).toEqual(["grotesqqque"]);
   expect(api.ends).toEqual(["completed"]);
 });
 

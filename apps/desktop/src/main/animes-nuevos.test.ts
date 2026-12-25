@@ -28,7 +28,11 @@ function setUp() {
     },
     avisos: {
       file: join(import.meta.dirname, "no-existe", "avisos.json"),
-      ...{ ajuste: { isEnabled: () => true, enabledAt: () => null }, isInFront: () => true, notify: () => {} },
+      ...{
+        ajuste: { isEnabled: () => true, enabledAt: () => null },
+        isInFront: () => true,
+        notify: () => {},
+      },
     },
     ...{ onChange, onFailure },
   });

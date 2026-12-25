@@ -324,7 +324,7 @@ export const animeNuevo = sqliteTable(
     addedAt: integer("added_at", { mode: "timestamp_ms" }).notNull(),
     /** Cuándo se subió la última lista en la que estaba. */
     listedAt: integer("listed_at", { mode: "timestamp_ms" }).notNull(),
-    /** Cuándo una Revisión leyó su Ficha y no tenía ningún Episodio; `null` si nunca pasó. */
+    /** Cuándo se leyó su Ficha y no tenía ningún Episodio; `null` si nunca pasó. */
     emptyAt: integer("empty_at", { mode: "timestamp_ms" }),
   },
   (table) => [

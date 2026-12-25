@@ -3,7 +3,6 @@ import {
   type AnimeNuevo,
   animeNuevoMs,
   animesNuevosPath,
-  type FichaRef,
   fichaKey,
   type SitioId,
   sitios,
@@ -35,7 +34,7 @@ import {
   twinOf,
 } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
-import { publishedMs } from "./catalogo.ts";
+import { hasNoEpisodios, publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./db/de-ficha.ts";
 import { animeNuevo, episodio, ficha, seguimiento } from "./db/schema.ts";
@@ -56,10 +55,6 @@ export function animesNuevosRoutes({ db, auth }: RouteDependencies) {
 
   return routes;
 }
-
-/** No se conoce ningún Episodio de esa Ficha. */
-const hasNoEpisodios = (ref: FichaRef | FichaColumns) =>
-  sql`not exists (select 1 from ${episodio} where ${isOfFicha(episodio, ref)})`;
 
 /** `ficha` y `anime_nuevo`, con su nombre o con otro. */
 type FichaTable = FichaColumns & Record<"listedCount", SQLWrapper>;
@@ -272,16 +267,6 @@ export function animesAgregadosStatements(db: Db, agregados: AnimeAgregado[], no
       }),
   ] as const;
 }
-
-/**
- * Anota que una Revisión leyó esa Ficha y su lista estaba vacía. Si ya se le conoce algún Episodio no se vio
- * sin ellos: es la lista, que todavía no lo trae.
- */
-export const markEmpty = (db: Db, ref: FichaRef) =>
-  db
-    .update(animeNuevo)
-    .set({ emptyAt: new Date() })
-    .where(and(isOfFicha(animeNuevo, ref), isNull(animeNuevo.emptyAt), hasNoEpisodios(ref)));
 
 /**
  * Las Fichas que hay que leer: de los que se subieron desde esa hora, las que no tienen ningún Episodio y las

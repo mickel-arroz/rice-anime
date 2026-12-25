@@ -204,6 +204,19 @@ test("si no se sabe si el de los Últimos agregados es el primero, se lee su Fic
   expect(await pc.porLeer()).toEqual([]);
 });
 
+test("también cuenta como verlo sin Episodios leerlo tarde, sin el candado", async () => {
+  const pc = await open(await createTestApi());
+  await pc.take();
+  await pc.upload([agregado("anunciado", { addedAt: ago(30 * day) })]);
+  await pc.end();
+  // AnimeAV1 pedía la verificación: su Ficha se lee al pasarla.
+  await pc.publish("animeav1/anunciado", []);
+
+  wait(day);
+  await pc.publish("animeav1/anunciado", [1]);
+  expect(await pc.nuevos()).toMatchObject([{ slug: "anunciado", since: ago(0) }]);
+});
+
 test("una lectura que falla o que no llegó al final no cuenta como verlo sin Episodios", async () => {
   const pc = await open(await createTestApi());
   const nuevos = [agregado("sin-leer"), agregado("a-medias")].map((one) => ({
