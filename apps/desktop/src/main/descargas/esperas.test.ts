@@ -138,7 +138,7 @@ describe("la mejor calidad, aunque falle", () => {
     const other = await serveResumable();
     const enlaces = { Mp4upload: enlace(servidor.url), VOE: enlace(other.url) };
     const api = karin();
-    const first = setUp({ api, enlaces, heights: { Mp4upload: 1080, VOE: 480 } });
+    const first = setUp({ api, enlaces, heights: { Mp4upload: 720, VOE: 480 } });
     await first.sync();
     expect(api.reports).toMatchObject([{ result: "failed" }]);
     expect(await files("Karin")).toEqual(["01.part"]);
@@ -147,7 +147,7 @@ describe("la mejor calidad, aunque falle", () => {
 
     // También si la siguiente ronda es tras reabrir la app.
     api.cola = [enCola("karin", "Karin", 1)];
-    const { sync, tried } = setUp({ api, enlaces, heights: { Mp4upload: 1080, VOE: 480 } });
+    const { sync, tried } = setUp({ api, enlaces, heights: { Mp4upload: 720, VOE: 480 } });
     await sync();
     expect(tried.slice(0, 2)).toEqual(["Mp4upload", "VOE"]);
     // Primero insiste con el mejor, desde donde quedó.

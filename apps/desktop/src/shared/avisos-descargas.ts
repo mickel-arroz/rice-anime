@@ -25,6 +25,8 @@ export function falloTitle(reason: FalloReason, { system, sitio }: AvisoNames) {
   switch (reason) {
     case "no-link":
       return "Ningún Servidor de video dio un enlace";
+    case "dubbed-only":
+      return "Solo está doblado";
     case "network":
       return "Se cortó la conexión";
     case sitioReasons.unresponsive:

@@ -9,6 +9,7 @@ const adapter = createAnimeav1Adapter();
 const upTo = (last: number) => Array.from({ length: last }, (_, index) => index + 1);
 const covers = "https://cdn.animeav1.com/covers";
 const short = fixture("anime-corto.html");
+const subtitled = fixture("episodio-subtitulado.html");
 const home = fixture("inicio.html");
 const horario = fixture("horario.html");
 
@@ -109,8 +110,28 @@ testAdapter(adapter, {
       "con código en los datos": short.replace("waitDays:7", "waitDays:alert(1)"),
     },
   },
-  // Los lee #48.
-  servidores: null,
+  servidores: {
+    // Sin los que no se usan, "HLS" y Byse, ni los doblados.
+    found: {
+      "un Episodio subtitulado": { html: subtitled, names: ["Voe", "MP4Upload"] },
+      "un Episodio con los dos idiomas": {
+        html: fixture("episodio-dos-idiomas.html"),
+        names: ["UPNShare", "Voe", "YourUpload", "MP4Upload", "VidHide", "StreamTape"],
+      },
+      "un Episodio especial, con los doblados primero": {
+        html: fixture("episodio-especial.html"),
+        names: ["UPNShare", "Voe", "MP4Upload"],
+      },
+    },
+    none: subtitled.replace(/embeds:\{.*?\]\}/s, "embeds:{}"),
+    dubbedOnly: fixture("episodio-solo-doblado.html"),
+    changed: {
+      "no trae sus datos": subtitled.replace(/<script>.*<\/script>/s, ""),
+      "es la de un Anime": short,
+      "trae los Servidores con otra forma": subtitled.replaceAll("server:", "name:"),
+      "los trae sin la URL de su reproductor": subtitled.replaceAll('url:"https://', 'url:"//'),
+    },
+  },
   missing: { status: 404, html: fixture("no-encontrada.html") },
   verification: verificationPage,
 });
@@ -161,6 +182,50 @@ test("con los Episodios que ya se conocen, solo trae los que van después", asyn
     episodios: [{ number: 27 }, { number: 28 }],
     listed: { count: 28, last: 28 },
   });
+});
+
+const readServidores = async (html: string) => {
+  const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
+  return adapter.servidores({ slug: "sousou-no-frieren", number: 1 }).read(page);
+};
+
+test.each([
+  [11, "/media/karin/11"],
+  [14.5, "/media/karin/14.5"],
+])("la página del Episodio %d es %s", (number, path) => {
+  expect(adapter.servidores({ slug: "karin", number }).path).toBe(path);
+});
+
+test("de cada Servidor de video da el reproductor subtitulado, con el fragmento de su dirección", async () => {
+  expect(await readServidores(fixture("episodio-dos-idiomas.html"))).toMatchObject([
+    // Lo que va detrás de la almohadilla es de qué video se trata.
+    { name: "UPNShare", playerUrl: "https://animeav1.uns.bio/#prueba02" },
+    { name: "Voe", playerUrl: "https://voe.sx/e/prueba03" },
+    { name: "YourUpload" },
+    {
+      name: "MP4Upload",
+      playerUrl: "https://www.mp4upload.com/embed-prueba06.html",
+      // AnimeAV1 no lo dice, y todos son de otras webs.
+      ...{ sizeBytes: null, tab: null },
+    },
+    { name: "VidHide" },
+    { name: "StreamTape" },
+  ]);
+});
+
+test("los que no se usan se reconocen los escriba como los escriba", async () => {
+  const html = subtitled.replace('"HLS"', '"hls"').replace('"Byse"', '"BYSE"');
+
+  expect(await readServidores(html)).toMatchObject([{ name: "Voe" }, { name: "MP4Upload" }]);
+});
+
+test("si el único subtitulado es uno que no se usa, no es que solo esté doblado", async () => {
+  const html = fixture("episodio-dos-idiomas.html").replace(
+    /SUB:\[(\{.*?\}),.*?\]/s,
+    (_all, hls: string) => `SUB:[${hls}]`,
+  );
+
+  expect(await readServidores(html)).toEqual([]);
 });
 
 test("de los Últimos agregados deja fuera el que no se entiende, y no repite ninguno", async () => {

@@ -115,7 +115,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     status: "apart",
     cause: { name: "verification", sitio },
     async untilSolved(signal) {
-      await dependencies.passVerification(url, signal);
+      await dependencies.sitios[sitio].passVerification(url, signal);
       if (url !== null) memoria.hasVerified = true;
     },
   });

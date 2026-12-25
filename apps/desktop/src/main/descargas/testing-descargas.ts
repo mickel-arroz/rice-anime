@@ -9,21 +9,22 @@ import {
   type DescargaRegistrada,
   type DescargaReport,
   type FaltanRequest,
-  type FichaRef,
   isSameFicha,
+  type SitioId,
   type Solicitud,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import type { DescargaStage, DescargasState, EpisodioRef } from "../../shared/descargas.ts";
 import type { SitioReading } from "../../shared/sitios.ts";
 import { createFileGuard } from "../file-guard.ts";
-import type { Servidor } from "../sitios/adapter.ts";
+import type { Servidor, ServidoresLeidos } from "../sitios/adapter.ts";
 import { enJkanime, signedIn } from "../testing.ts";
 import { createCarpetas } from "./carpetas.ts";
 import { createComprobar } from "./comprobacion.ts";
 import { createDescargar, type OpenedRoot } from "./descargar.ts";
 import { createDescargas } from "./descargas.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
+import type { SitioDeDescargas } from "./intento.ts";
 import { createParciales } from "./parciales.ts";
 import { createFileTransport, type Transport } from "./transporte.ts";
 
@@ -189,8 +190,6 @@ export interface SetUp {
   /** Por defecto, casi no espera entre un intento y otro. */
   retryMs?: number[];
   hls?: Transport;
-  /** Por defecto, de cualquier Sitio. */
-  canDescargar?: (ficha: FichaRef) => boolean;
 }
 
 export function setUp({
@@ -200,7 +199,6 @@ export function setUp({
   stallMs = 10_000,
   retryMs = [1, 1, 1],
   heights = {},
-  canDescargar = () => true,
   ...more
 }: SetUp) {
   const names: Partial<Servidor>[] =
@@ -214,7 +212,7 @@ export function setUp({
   const tested = {
     /** Páginas de Episodio que se leyeron. */
     pages: [] as string[],
-    page: async (_episodio: EpisodioRef): Promise<SitioReading<Servidor[]>> => ({
+    page: async (_episodio: EpisodioRef): Promise<SitioReading<ServidoresLeidos>> => ({
       status: "read",
       value: servidores,
     }),
@@ -237,6 +235,8 @@ export function setUp({
     endedAttempts: 0,
     /** Las verificaciones que esperó cada Descarga: la página que la pide, o `null` si es todo el Sitio. */
     verified: [] as (string | null)[],
+    /** De qué Sitio era cada una. */
+    verifiedIn: [] as SitioId[],
     /** Espera a que el Usuario la pase. Sin más, la pasa enseguida. */
     passVerification: async (_url: string | null, _signal: AbortSignal) => {},
   };
@@ -249,18 +249,27 @@ export function setUp({
     const { freeBytes } = tested;
     return opened.ok ? { ok: true, root: { ...opened.root, freeBytes } } : opened;
   };
-  const descargar = createDescargar({
-    ...disk,
-    openRoot,
+  const sitio = (id: SitioId): SitioDeDescargas => ({
     readServidores: async (episodio) => {
+      expect(episodio.sitio).toBe(id);
       tested.pages.push(`${episodio.slug}/${episodio.number}`);
       return tested.page(episodio);
+    },
+    passVerification: (url, signal) => {
+      tested.verified.push(url);
+      tested.verifiedIn.push(id);
+      return tested.passVerification(url, signal);
     },
     resolve: (_episodio, servidores) =>
       servidores.map((servidor) => {
         tested.tried.push(servidor.name);
         return tested.resolve(servidor);
       }),
+  });
+  const descargar = createDescargar({
+    ...disk,
+    openRoot,
+    sitios: { animeav1: sitio("animeav1"), jkanime: sitio("jkanime") },
     measure: async ({ url }) => {
       const name = Object.keys(enlaces).find((name) => enlaces[name]?.url === url) ?? "";
       const height = heights[name];
@@ -271,10 +280,6 @@ export function setUp({
       tested.internetChecks++;
       return tested.online;
     },
-    passVerification: (url, signal) => {
-      tested.verified.push(url);
-      return tested.passVerification(url, signal);
-    },
     transports: {
       file: createFileTransport({ fetch, stallMs }),
       ...(more.hls && { hls: more.hls }),
@@ -283,7 +288,6 @@ export function setUp({
   const descargas: ReturnType<typeof createDescargas> = createDescargas({
     request: api.request,
     ensureSaved: ({ slug }) => tested.ensureSaved(slug),
-    canDescargar,
     comprobar: createComprobar({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),

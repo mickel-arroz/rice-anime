@@ -1,7 +1,13 @@
 import { animeav1, maxSearchLength } from "@rice-anime/shared";
 import type { SitioAdapter } from "../adapter.ts";
 import { isCloudflareChallenge } from "../cloudflare.ts";
-import { readAnime, readHorario, readSearch, readUltimosAgregados } from "./reader.ts";
+import {
+  readAnime,
+  readHorario,
+  readSearch,
+  readServidores,
+  readUltimosAgregados,
+} from "./reader.ts";
 
 export const createAnimeav1Adapter = (): SitioAdapter => ({
   sitio: animeav1,
@@ -19,12 +25,7 @@ export const createAnimeav1Adapter = (): SitioAdapter => ({
     path: `/media/${slug}`,
     read: (page) => readAnime(page, { slug, known, horario }),
   }),
-  // Lo que todavía no lee. Nadie se lo pide: las Descargas dejan fuera las Fichas de AnimeAV1 mientras
-  // `sitioDeDescargas` sea jkanime.
-  servidores: () => notReadYet("los Servidores de video", "#48"),
+  servidores: ({ slug, number }) => ({ path: `/media/${slug}/${number}`, read: readServidores }),
+  // El suyo es "HLS", que no se usa.
   ownPlayers: null,
 });
-
-function notReadYet(what: string, ticket: string): never {
-  throw new Error(`AnimeAV1 todavía no lee ${what} (${ticket})`);
-}

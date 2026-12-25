@@ -1,4 +1,4 @@
-import { maxDefective, minSizeRatio, sitioReasons } from "@rice-anime/shared";
+import { maxDefective, minSizeRatio, type SitioId, sitioReasons } from "@rice-anime/shared";
 import type {
   DescargaStage,
   EpisodioDescarga,
@@ -8,7 +8,7 @@ import type {
 } from "../../shared/descargas.ts";
 import type { SitioReading } from "../../shared/sitios.ts";
 import { DiskError, type DiskFile, type PartialFile, type Root } from "../file-guard.ts";
-import { type Servidor, servidorKey } from "../sitios/adapter.ts";
+import { type Servidor, type ServidoresLeidos, servidorKey } from "../sitios/adapter.ts";
 import type { Measure } from "./calidad.ts";
 import type { Carpetas } from "./carpetas.ts";
 import {
@@ -29,16 +29,24 @@ export interface EpisodioPorBajar extends EpisodioDescarga {
   isAgain: boolean;
 }
 
-export interface IntentoDependencies {
-  carpetas: Carpetas;
-  parciales: Parciales;
-  readServidores(episodio: EpisodioRef, signal: AbortSignal): Promise<SitioReading<Servidor[]>>;
+/** Lo que hace falta de un Sitio para bajar sus Episodios. */
+export interface SitioDeDescargas {
+  readServidores(
+    episodio: EpisodioRef,
+    signal: AbortSignal,
+  ): Promise<SitioReading<ServidoresLeidos>>;
   /**
    * Espera a que el Usuario pase la Verificación anti-bots que pide esa página del Sitio, o todo él si es
    * `null`. Solo falla si se detiene `signal`.
    */
   passVerification(url: string | null, signal: AbortSignal): Promise<void>;
   resolve: ResolveEnlaces;
+}
+
+export interface IntentoDependencies {
+  carpetas: Carpetas;
+  parciales: Parciales;
+  sitios: Record<SitioId, SitioDeDescargas>;
   measure: Measure;
   /** Cómo se baja cada tipo de enlace. Los de un tipo que no está no se usan. */
   transports: Partial<Record<EnlaceDirecto["kind"], Transport>>;
@@ -106,7 +114,8 @@ export function createIntento(
   memoria: Memoria,
   { signal, onStage, isLast, waitForInternet }: IntentoOptions,
 ) {
-  const { carpetas, parciales, readServidores, resolve, measure, transports } = dependencies;
+  const { carpetas, parciales, measure, transports } = dependencies;
+  const { readServidores, resolve } = dependencies.sitios[episodio.sitio];
   const progreso: Progreso = {
     folder: null,
     servidores: null,
@@ -133,7 +142,10 @@ export function createIntento(
   async function readPage() {
     const reading = await readServidores(episodio, signal);
     signal.throwIfAborted();
-    if (reading.status === "read") return reading.value;
+    if (reading.status === "read") {
+      if (reading.value === "dubbed-only") throw new DescargaError("dubbed-only");
+      return reading.value;
+    }
     if (reading.status === "verification") throw new VerificationNeededError(null);
     throw new DescargaError(
       reading.status === "changed" ? sitioReasons.changed : sitioReasons.unresponsive,
@@ -251,6 +263,7 @@ export function createIntento(
     const search = searchEnlaces(
       servidores.filter((servidor) => !isDiscarded(servidor)),
       {
+        sitio: episodio.sitio,
         resolve: (group, stopped) => resolve(episodio, group, stopped).map(skipIfAsks),
         measure,
         canUse: ({ kind }) => transports[kind] !== undefined,
