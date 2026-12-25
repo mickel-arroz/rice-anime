@@ -73,6 +73,9 @@ export type SessionState =
  */
 export type TokenProtection = "encrypted" | "weak" | "not-stored";
 
+/** Las vistas que abre una notificación. */
+export type RequestedView = "viendo" | "descargas";
+
 /** Lo que la ventana puede pedirle al proceso principal. Cada función va por un canal con su nombre. */
 export interface DesktopRequests {
   getApiStatus(): Promise<ApiStatus>;
@@ -147,8 +150,8 @@ export interface DesktopRequests {
   cancelDescarga(episodio: EpisodioRef): Promise<void>;
   /** Con la cola parada, mira ya si puede seguir. */
   resumeDescargas(): Promise<void>;
-  /** Si se pidió abrir Descargas, pulsando una notificación. Solo lo dice una vez. */
-  takeDescargasRequest(): Promise<boolean>;
+  /** La vista que se pidió abrir, pulsando una notificación, o `null`. Solo lo dice una vez. */
+  takeViewRequest(): Promise<RequestedView | null>;
   /** El Anime del que se pidió elegir la Ficha, pulsando una notificación, o `null`. Solo lo dice una vez. */
   takeElegirRequest(): Promise<FichaPorElegir | null>;
   /** Vuelve a comprobar la conexión y a cargar los Seguimientos y los Últimos agregados. */
@@ -216,6 +219,10 @@ export interface DesktopRequests {
   getAutostart(): Promise<boolean>;
   /** Activa o desactiva "Iniciar con el sistema". */
   setAutostart(enabled: boolean): Promise<AutostartChange>;
+  /** Si este Dispositivo avisa de los Animes nuevos con una notificación. */
+  getAvisosNuevos(): Promise<boolean>;
+  /** Activa o desactiva "Avisar de Animes nuevos". */
+  setAvisosNuevos(enabled: boolean): Promise<void>;
   /** La versión de la app, y si hay otra. Los cambios llegan por `onActualizacionesChange`. */
   getActualizaciones(): Promise<ActualizacionesState>;
   /** Busca una versión nueva y, si esta copia se actualiza sola, la baja. */
@@ -243,8 +250,8 @@ export interface DesktopEvents {
   onDispositivosChange: DispositivosState;
   /** Cuánto lleva la que está bajando. Va aparte de lo demás porque llega dos veces por segundo. */
   onDescargaProgress: DescargaEnCurso;
-  /** Hay un `takeDescargasRequest`. */
-  onDescargasRequested: undefined;
+  /** Hay un `takeViewRequest`. */
+  onViewRequested: undefined;
   /** Hay un `takeElegirRequest`. */
   onElegirRequested: undefined;
   onRevisionChange: RevisionState | null;

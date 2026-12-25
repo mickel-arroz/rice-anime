@@ -4,7 +4,7 @@ import type { CarpetaChoice, CarpetaRaiz } from "../../../shared/ajustes.ts";
 import { externalDiskHint, systemName } from "../../../shared/avisos-descargas.ts";
 import { bandejaName } from "../../../shared/bandeja.ts";
 import { sizeText } from "../../../shared/sizes.ts";
-import { useAjustes, useAutostart, useBandeja } from "../ajustes.ts";
+import { useAjustes, useAutostart, useAvisosNuevos, useBandeja } from "../ajustes.ts";
 import { sinceText } from "../dates.ts";
 import { useFocusAfter } from "../focus.ts";
 import {
@@ -34,7 +34,7 @@ interface AjustesPanelProps {
   onClose: () => void;
 }
 
-/** Ajustes: en qué carpeta descarga, si esta PC descarga, si la app arranca sola y su versión. */
+/** Ajustes: en qué carpeta descarga, si esta PC descarga, si la app arranca sola, si avisa de los Animes nuevos y su versión. */
 export function AjustesPanel(props: AjustesPanelProps) {
   const { dispositivo, offline, rejected, seDetiene, onClose } = props;
   const { carpeta, failure, choice, isSaving, choose, toggle, isDownloading } = useAjustes(
@@ -43,6 +43,7 @@ export function AjustesPanel(props: AjustesPanelProps) {
   );
   const { bandeja, dismissNotice } = useBandeja();
   const autostart = useAutostart();
+  const avisosNuevos = useAvisosNuevos();
   const system = systemName(dispositivo.os);
   const now = useNow();
   const switchButton = useRef<HTMLButtonElement>(null);
@@ -156,6 +157,30 @@ export function AjustesPanel(props: AjustesPanelProps) {
               {bandeja.isSupported
                 ? `rice-anime arranca sola al encender la computadora, sin abrir la ventana. La encuentras en ${bandejaName(system)}.`
                 : "rice-anime arranca con la ventana minimizada al encender la computadora."}
+            </p>
+          )}
+        </Card>
+        <Card aria-labelledby="avisar-de-animes-nuevos">
+          <div className={styles.row}>
+            <h3 id="avisar-de-animes-nuevos">Avisar de Animes nuevos</h3>
+            {avisosNuevos.isEnabled === null ? (
+              <Skeleton width={150} height={30} />
+            ) : (
+              <Switch
+                labelledBy="avisar-de-animes-nuevos"
+                isOn={avisosNuevos.isEnabled}
+                isSaving={false}
+                onToggle={avisosNuevos.toggle}
+              />
+            )}
+          </div>
+          {avisosNuevos.isEnabled === null ? (
+            <Skeleton height={18} />
+          ) : (
+            <p className={styles.text}>
+              {avisosNuevos.isEnabled
+                ? "Cuando salga alguno y la app esté en segundo plano, te lo dice una notificación. Solo vale para esta PC."
+                : "Los sigues viendo en el Inicio. Si lo activas, avisará de los que salgan desde ese momento."}
             </p>
           )}
         </Card>

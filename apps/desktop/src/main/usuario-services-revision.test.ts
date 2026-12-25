@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import {
+  type AnimeNuevo,
   type FichaPorEmparejar,
   hourMs,
   minuteMs,
@@ -44,6 +45,9 @@ async function openWhileOtherRevises() {
     running: "elsewhere" as RevisionStatus["running"],
     /** Las veces que se pidieron los Animes nuevos. */
     nuevos: 0,
+    /** Los que da la API, y los avisos que salieron. */
+    animesNuevos: [] as AnimeNuevo[],
+    avisos: [] as string[],
     /** Las veces que se intentó bajar el Episodio. */
     attempts: 0,
     /** Lo que falta buscar en AnimeAV1, y las Fichas que se visitaron ahí. */
@@ -64,7 +68,7 @@ async function openWhileOtherRevises() {
     "GET /descargas": () => [enCola("karin", "Karin", 1)],
     "GET /animes-nuevos": () => {
       world.nuevos++;
-      return [];
+      return world.animesNuevos;
     },
     "GET /emparejamientos/faltan/animeav1": () => world.faltan,
     "PUT /seguimientos/jkanime/bleach": () => {
@@ -114,7 +118,14 @@ async function openWhileOtherRevises() {
     catalogo: { ensureSaved: async () => {} },
     seguimientos: { onFailure: ignore, onChange: ignore },
     ultimosAgregados: { onChange: ignore },
-    animesNuevos: { onChange: ignore },
+    animesNuevos: {
+      avisos: {
+        file: join(dir, "animes-nuevos.json"),
+        ...{ isEnabled: () => true, isInFront: () => false },
+        notify: (_title, body) => world.avisos.push(body),
+      },
+      onChange: ignore,
+    },
     dispositivos: { checkSession: async () => {}, onChange: ignore },
     revision: { sitios, onEpisodiosSaved: ignore, onChange: ignore },
     emparejador: {
@@ -204,5 +215,46 @@ test("también al seguir uno", async () => {
   await settle();
 
   expect(world.nuevos).toBe(loaded + 1);
+  services.dispose();
+});
+
+test("de los Animes nuevos se avisa cuando otro completa la Revisión, no cuando sube la lista", async () => {
+  const { world, services } = await openWhileOtherRevises();
+  const nuevo = (slug: string): AnimeNuevo => ({
+    ...{ ...enJkanime(slug), fichas: [enJkanime(slug)], title: slug },
+    ...{ imageUrl: null, since: new Date().toISOString() },
+  });
+  // La primera desde que se usa la app: ya estaban.
+  world.animesNuevos = [nuevo("karin")];
+  world.last = Date.now();
+  await advance(2 * minuteMs);
+  expect(world.avisos).toEqual([]);
+
+  world.animesNuevos = [nuevo("trigun"), nuevo("karin")];
+  world.ultimosAt = Date.now();
+  await advance(2 * minuteMs);
+  expect(world.avisos).toEqual([]);
+
+  Object.assign(world, { last: Date.now(), running: null });
+  await advance(2 * minuteMs);
+  expect(world.avisos).toEqual(["trigun"]);
+  services.dispose();
+});
+
+test("no se avisa de un Anime que vuelve a ser nuevo porque se dejó de seguir en otro Dispositivo", async () => {
+  const { world, services } = await openWhileOtherRevises();
+  world.last = Date.now();
+  await advance(2 * minuteMs);
+  await services.seguimientos.follow(enJkanime("bleach"), 1);
+
+  world.animesNuevos = [
+    {
+      ...{ ...enJkanime("bleach"), fichas: [enJkanime("bleach")], title: "Bleach" },
+      ...{ imageUrl: null, since: new Date().toISOString() },
+    },
+  ];
+  Object.assign(world, { last: Date.now(), running: null });
+  await advance(2 * minuteMs);
+  expect(world.avisos).toEqual([]);
   services.dispose();
 });

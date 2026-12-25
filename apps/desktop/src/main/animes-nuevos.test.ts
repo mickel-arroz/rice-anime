@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { AnimeNuevo } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createAnimesNuevos } from "./animes-nuevos.ts";
@@ -22,6 +23,10 @@ function setUp() {
     request: async (path, init) => {
       api.requests.push(`${init?.method ?? "GET"} ${path}`);
       return api.respond();
+    },
+    avisos: {
+      file: join(import.meta.dirname, "no-existe", "avisos.json"),
+      ...{ isEnabled: () => true, isInFront: () => true, notify: () => {} },
     },
     onChange,
   });

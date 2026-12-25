@@ -45,16 +45,20 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
     isLoading: () => loading !== null,
     cancel,
 
-    /** Carga los datos. Una vez desechado, no hace nada. */
+    /**
+     * Carga los datos. Una vez desechado, no hace nada. Devuelve si los trajo: no si falló, ni si otra carga
+     * la reemplazó.
+     */
     async load() {
-      if (isDisposed) return;
+      if (isDisposed) return false;
       if (state.failed) setState({ ...state, failed: false });
       const current = readOrFail();
       loading = current;
       const next = await current;
-      if (loading !== current) return;
+      if (loading !== current) return false;
       loading = null;
       setState(next);
+      return !next.failed;
     },
 
     /** Espera a la carga en curso, si la hay, y a las que la reemplacen. */
