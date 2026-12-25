@@ -187,7 +187,10 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
     /** La ruta de una carpeta suya que existe, sin que un enlace la saque de la Carpeta raíz. */
     const findFolder = async (name: string) => {
       const path = childOf(root, name, maxWindowsPath.folder);
-      const real = await realpath(path);
+      const real = await realpath(path).catch((error: NodeJS.ErrnoException) => {
+        // Windows responde así si la carpeta se está borrando en ese momento.
+        throw error.code === "EBADF" ? new DiskError("missing", path, error) : error;
+      });
       if (real === root || !isInside(root, real)) throw new DiskError("foreign-file", path);
       return path;
     };
