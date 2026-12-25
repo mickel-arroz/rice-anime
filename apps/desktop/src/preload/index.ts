@@ -20,6 +20,7 @@ const subscribe =
 const api: DesktopApi = {
   getApiStatus: request("getApiStatus"),
   setTheme: request("setTheme"),
+  isWindowShown: request("isWindowShown"),
   getSession: request("getSession"),
   retrySession: request("retrySession"),
   signIn: request("signIn"),
@@ -78,6 +79,7 @@ const api: DesktopApi = {
   openReleasePage: request("openReleasePage"),
   openEnSitio: request("openEnSitio"),
   showVideo: request("showVideo"),
+  onWindowShownChange: subscribe("onWindowShownChange"),
   onSessionChange: subscribe("onSessionChange"),
   onSitiosStateChange: subscribe("onSitiosStateChange"),
   onAnimeDetailChange: subscribe("onAnimeDetailChange"),
