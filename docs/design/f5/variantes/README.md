@@ -16,7 +16,7 @@
 
 ## Igual en las tres
 
-- **Nunca reinicia sola.** "Reiniciar para actualizar" ya es el permiso; si hay una Descarga en curso, antes se explica que se detiene y sigue desde ahí, y hay que confirmar. El foco empieza en "Ahora no" y Escape cancela.
+- **Nunca reinicia sola.** "Reiniciar para actualizar" ya es el permiso; si hay una Descarga en curso, antes se explica que se detiene y se retoma al abrir, quizá desde cero, y hay que confirmar. El foco empieza en "Ahora no" y Escape cancela.
 - **Fuera de Ajustes solo se avisa** de "lista", "versión nueva" y "reiniciando". Buscar, descargar, estar al día y los errores se ven solo en Ajustes.
 - Se dice "buscar" y no "revisar", porque **Revisión** es otra cosa en el glosario.
 - "Buscar actualizaciones" se desactiva mientras busca, descarga o reinicia, y en la app sin instalar.
@@ -27,7 +27,7 @@
 | Buscando | "Buscando actualizaciones" |
 | Descargando | "Descargando la versión 1.4.0" "46 % de 112 MB. Puedes seguir usando la app." |
 | Lista | "La versión 1.4.0 está lista" "Reinicia la app para usarla." + "Reiniciar para actualizar" |
-| Con una Descarga en curso | "¿Reiniciar ahora?" "Está bajando Faro de Sal, Episodio 11, y va por el 46 %. Se detiene al cerrar la app y sigue desde ahí cuando vuelva a abrirse." + "Ahora no", "Reiniciar ahora" |
+| Con una Descarga en curso | "¿Reiniciar ahora?" "Está bajando Faro de Sal, Episodio 11, y va por el 46 %. Se detiene al cerrar la app y se retoma cuando vuelva a abrirse, aunque puede que empiece de cero." + "Ahora no", "Reiniciar ahora" |
 | Reiniciando | "Reiniciando para actualizar" "La app se cierra y vuelve a abrirse sola en la versión 1.4.0." |
 | Nueva, macOS | "Hay una versión nueva: 1.4.0" "En macOS se instala a mano: bájala de la página de descarga y reemplaza la app." + "Abrir página de descarga" |
 | Nueva, `.deb` | Lo mismo, y "El paquete .deb se instala a mano: bájalo de la página de descarga y ábrelo." |
@@ -37,11 +37,11 @@
 
 **Notificación del sistema (propuesta, no está en el spec):** una por versión, y solo con la ventana cerrada o detrás de otra. Al pulsarla se abre la app; no reinicia.
 
-- "rice-anime 1.4.0 está lista" "Reinicia la app cuando quieras. Las Descargas siguen después."
+- "rice-anime 1.4.0 está lista" "Reinicia la app cuando quieras. Las Descargas se retoman después."
 - "Hay una versión nueva: rice-anime 1.4.0" "Bájala de la página de descarga."
 
 ## Cómo se genera
 
 `node build.mjs`, sobre el prototipo aprobado de F4 (`docs/design/f4/prototipo.html`), con `f5.css` y `f5.js`.
 
-**Veredicto:** pendiente.
+**Veredicto (2026-12-24):** A, con la notificación del sistema. El diseño final está en `docs/design/f5/` de la rama `feat/f5-distribucion`.

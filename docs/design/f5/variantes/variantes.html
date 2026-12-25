@@ -1184,7 +1184,7 @@ const act5 = (kind = "outline") => S.up === "lista" ? button("Reiniciar para act
 const check = (kind = "") => button("Buscar actualizaciones", "check", kind, ["buscando", "bajando", "reiniciando", "dev"].includes(S.up) ? "disabled" : "");
 const progress = () => (S.up === "bajando" ? `<span class="bar5" role="progressbar" aria-label="Descargando la versión ${NEW}" aria-valuenow="${S.upp}" style="--p:${S.upp}%"><i></i></span>` : "");
 const ASK = "¿Reiniciar ahora?";
-const askText = () => S.now ? `Está bajando ${animes[S.now.slug].title}, Episodio ${S.now.n}, y va por el <span data-askp>${S.now.p}</span>&nbsp;%. Se detiene al cerrar la app y sigue desde ahí cuando vuelva a abrirse.` : "No hay ninguna Descarga en curso.";
+const askText = () => S.now ? `Está bajando ${animes[S.now.slug].title}, Episodio ${S.now.n}, y va por el <span data-askp>${S.now.p}</span>&nbsp;%. Se detiene al cerrar la app y se retoma cuando vuelva a abrirse, aunque puede que empiece de cero.` : "No hay ninguna Descarga en curso.";
 const askButtons = () => `${button("Ahora no", "noask")}${button("Reiniciar ahora", "dorestart", "outline")}`;
 
 /* ---------- Ajustes ---------- */
@@ -1253,7 +1253,7 @@ function noticeC() {
   if (S.ask && !S.ajustes) return `<div class="notice" role="alertdialog" aria-label="${ASK}"><p><strong>${ASK}</strong>${askText()}</p><div class="acts5">${askButtons()}</div></div>`;
   return `<div class="notice"><p role="status"><strong>${title}</strong>${text}</p>${act5() ? `<div class="acts5">${button("Más tarde", "later", "quiet")}${act5()}</div>` : ""}</div>`;
 }
-const toast5 = () => `<div class="desktop"><p>Prototipo: así avisa el sistema. Una vez por versión, y solo con la ventana cerrada o detrás de otra.<br>Al pulsarla se abre la app; nunca reinicia sola. La primera es de Windows y AppImage; la segunda, de macOS y .deb.</p>${[[`rice-anime ${NEW} está lista`, "Reinicia la app cuando quieras. Las Descargas siguen después."], [`Hay una versión nueva: rice-anime ${NEW}`, "Bájala de la página de descarga."]].map(([t, d], i) => `<button type="button" class="toast" data-a="fromtoast5:${i}">${logo}<span><small>rice-anime</small><strong>${t}</strong>${d}</span></button>`).join("")}</div>`;
+const toast5 = () => `<div class="desktop"><p>Prototipo: así avisa el sistema. Una vez por versión, y solo con la ventana cerrada o detrás de otra.<br>Al pulsarla se abre la app; nunca reinicia sola. La primera es de Windows y AppImage; la segunda, de macOS y .deb.</p>${[[`rice-anime ${NEW} está lista`, "Reinicia la app cuando quieras. Las Descargas se retoman después."], [`Hay una versión nueva: rice-anime ${NEW}`, "Bájala de la página de descarga."]].map(([t, d], i) => `<button type="button" class="toast" data-a="fromtoast5:${i}">${logo}<span><small>rice-anime</small><strong>${t}</strong>${d}</span></button>`).join("")}</div>`;
 
 /* ---------- Pintar ---------- */
 function render() {
