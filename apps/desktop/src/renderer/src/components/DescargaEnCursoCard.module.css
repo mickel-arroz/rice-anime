@@ -37,6 +37,10 @@
   inset: -2px;
 }
 
+.card > button {
+  border-color: var(--panel-control);
+}
+
 .text {
   display: flex;
   flex: 1;
