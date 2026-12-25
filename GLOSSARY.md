@@ -27,6 +27,10 @@ _Avoid_: categoría, formato, género
 Si se espera otro **Episodio** de un **Anime** según su **Sitio**: En emisión o Finalizado. Uno sin ningún **Episodio** no tiene estado. Uno finalizado se sigue revisando, y su **Seguimiento** no cambia.
 _Avoid_: terminado, concluido, completo, status
 
+**Relacionado**:
+Un **Anime** que el **Sitio** de otro nombra en su página, y qué es para él: su precuela, su secuela, un resumen… Solo los directos: la tercera temporada puede no nombrar a la primera. En el Detalle van en una línea de tiempo.
+_Avoid_: saga, franquicia, temporadas, recomendado
+
 **Ficha**:
 Lo que un **Sitio** publica de un **Anime**, identificada por su slug en ese **Sitio** (no por su título).
 _Avoid_: entrada, publicación

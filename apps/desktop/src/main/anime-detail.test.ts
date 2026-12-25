@@ -1,8 +1,9 @@
 import { type EstadoDeAnime, type Ficha, type FichaUpload, fichaUpload } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
-import type { AnimeDetail, SitioReading } from "../shared/sitios.ts";
+import type { AnimeDetail, AnimeEncontrado, SitioReading } from "../shared/sitios.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createCatalogo } from "./catalogo.ts";
+import type { RelacionadoLeido } from "./sitios/adapter.ts";
 import type { SitioReader } from "./sitios/sitio-reader.ts";
 import { enJkanime } from "./testing.ts";
 
@@ -29,6 +30,9 @@ function setUp({ saved }: { saved?: number[] } = {}) {
       value: { ...metadata, episodios: episodios(1, 2, 6.5), listed: { count: 3, last: 6.5 } },
     }),
     details: [] as AnimeDetail[],
+    /** Lo que se buscó en el Sitio, y lo que responde. */
+    searches: [] as string[],
+    search: async (): Promise<SitioReading<AnimeEncontrado[]>> => ({ status: "read", value: [] }),
   };
   /** La API, que valida lo que recibe con el contrato real. */
   const request = async (_path: string, init?: RequestInit) => {
@@ -60,6 +64,10 @@ function setUp({ saved }: { saved?: number[] } = {}) {
       readAnime: (_ficha, options) => {
         world.reads.push(options);
         return world.read(options);
+      },
+      readComplemento: (sitio, text) => {
+        world.searches.push(`${sitio}: ${text}`);
+        return world.search();
       },
     },
     onChange: (state) => world.details.push(state),
@@ -104,8 +112,11 @@ test("mientras lee un Anime sin guardar, cuenta sus datos y por dónde va", asyn
   await detail.open(enJkanime("karin"));
 
   expect(world.details).toEqual([
-    { ficha: enJkanime("karin"), anime: null, progress, reading: "pending" },
-    { ficha: enJkanime("karin"), anime: null, progress: null, reading: "unresponsive" },
+    { ficha: enJkanime("karin"), anime: null, progress, reading: "pending", relacionados: null },
+    {
+      ficha: enJkanime("karin"),
+      ...{ anime: null, progress: null, reading: "unresponsive", relacionados: null },
+    },
   ]);
 });
 
@@ -184,7 +195,10 @@ test("si jkanime no tiene el Anime, lo dice sin tratarlo como un fallo", async (
   await detail.open(enJkanime("karin"));
 
   expect(world.details).toEqual([
-    { ficha: enJkanime("karin"), anime: null, progress: null, reading: "missing" },
+    {
+      ficha: enJkanime("karin"),
+      ...{ anime: null, progress: null, reading: "missing", relacionados: null },
+    },
   ]);
 });
 
@@ -354,4 +368,127 @@ test("lo guardado en otra parte no reemplaza una lista ya leída por otra incomp
 
   expect(world.details.at(-1)).toMatchObject({ reading: "read", anime: { complete: true } });
   expect(listOf(world.details.at(-1) as AnimeDetail)).toHaveLength(3);
+});
+
+const relacionado = (slug: string, startDate: string | null, own?: Partial<RelacionadoLeido>) => ({
+  ...{ sitio: "animeav1" as const, slug, title: `Karin ${slug}`, imageUrl: null },
+  ...{ relacion: null, startDate, ...own },
+});
+
+/** Un Anime de AnimeAV1 cuya página trae esos relacionados. */
+function setUpRelacionados(...animes: RelacionadoLeido[]) {
+  const test = setUp();
+  test.world.read = async ({ onRelacionados }) => {
+    onRelacionados?.({ startDate: "2010-01-01", animes });
+    return { status: "read", value: { ...metadata, tipo: "series", episodios: episodios(1) } };
+  };
+  const open = (slug = "karin") => test.detail.open({ sitio: "animeav1", slug });
+  const last = () => test.world.details.at(-1)?.relacionados;
+  return { ...test, open, last };
+}
+const encontrado = (slug: string, tipo: AnimeEncontrado["tipo"]): AnimeEncontrado => ({
+  ...{ sitio: "animeav1", slug, title: slug, imageUrl: null },
+  ...(tipo !== undefined && { tipo }),
+});
+
+test("muestra sus relacionados al terminar de leerlo, y no los sube", async () => {
+  const { world, open } = setUpRelacionados(
+    relacionado("dos", "2012-01-01", { tipo: "movie" }),
+    relacionado("cero", "2008-01-01", { tipo: "ova", relacion: "Precuela" }),
+  );
+
+  await open();
+
+  expect(world.details[0]?.relacionados).toMatchObject({
+    anteriores: [{ slug: "cero", year: 2008, relacion: "Precuela", tipo: "ova" }],
+    abierto: { year: 2010, tipo: "series" },
+    posteriores: [{ slug: "dos", year: 2012 }],
+  });
+  expect(JSON.stringify(world.uploads)).not.toContain("cero");
+  // Siguen ahí cuando la API pone las fechas de los Episodios.
+  expect(world.details.at(-1)?.anime?.episodios[0]?.detectedAt).toBe(now);
+  expect(world.details.at(-1)?.relacionados).toEqual(world.details[0]?.relacionados);
+  expect(world.searches).toEqual([]);
+});
+
+test("busca de una vez el tipo de los que no lo dicen, sin que lo demás lo espere", async () => {
+  const { world, open, last } = setUpRelacionados(
+    relacionado("uno", "2012-01-01"),
+    relacionado("dos", "2013-01-01"),
+    relacionado("tres", "2014-01-01"),
+  );
+  const search = Promise.withResolvers<SitioReading<AnimeEncontrado[]>>();
+  world.search = () => search.promise;
+
+  const opened = open();
+  await expect.poll(() => world.details.at(-1)?.anime?.episodios[0]?.detectedAt).toBe(now);
+  expect(world.details.at(-1)?.reading).toBe("read");
+  expect(last()?.posteriores).toHaveLength(3);
+  expect(world.searches).toEqual(["animeav1: Karin"]);
+
+  search.resolve({
+    status: "read",
+    value: [encontrado("dos", "movie"), encontrado("uno", "ova"), encontrado("otro", "ona")],
+  });
+  await opened;
+  expect(last()?.posteriores.map(({ slug, tipo }) => [slug, tipo])).toEqual([
+    ["uno", "ova"],
+    ["dos", "movie"],
+    ["tres", null],
+  ]);
+  expect(world.details.at(-1)?.anime?.episodios[0]?.detectedAt).toBe(now);
+});
+
+test("al volver a uno no busca otra vez los tipos que ya buscó", async () => {
+  const { world, open, last } = setUpRelacionados(
+    relacionado("uno", "2012-01-01"),
+    relacionado("dos", "2013-01-01"),
+  );
+  world.search = async () => ({ status: "read", value: [encontrado("uno", "ova")] });
+
+  await open();
+  await open();
+
+  expect(world.searches).toHaveLength(1);
+  expect(last()?.posteriores.map(({ tipo }) => tipo)).toEqual(["ova", null]);
+});
+
+test.each(["unresponsive", "changed", "verification"] as const)(
+  "si no se pueden buscar los tipos (%s), los relacionados se ven sin él y no hay ningún fallo",
+  async (status) => {
+    const { world, open, last } = setUpRelacionados(relacionado("uno", "2012-01-01"));
+    world.search = async () => ({ status });
+
+    await open();
+
+    expect(world.details.at(-1)?.reading).toBe("read");
+    expect(last()?.posteriores).toMatchObject([{ slug: "uno", year: 2012 }]);
+  },
+);
+
+test("al cerrar mientras busca los tipos, no avisa nada más", async () => {
+  const { world, detail, open } = setUpRelacionados(relacionado("uno", "2012-01-01"));
+  const search = Promise.withResolvers<SitioReading<AnimeEncontrado[]>>();
+  world.search = () => search.promise;
+  const opened = open();
+  await expect.poll(() => world.details.at(-1)?.anime?.episodios[0]?.detectedAt).toBe(now);
+  const shown = world.details.length;
+
+  detail.close();
+  search.resolve({ status: "read", value: [encontrado("uno", "ova")] });
+  await opened;
+
+  expect(world.details).toHaveLength(shown);
+});
+
+test("si la lectura falla no hay relacionados, aunque la página los trajera", async () => {
+  const { world, open, last } = setUpRelacionados();
+  world.read = async ({ onRelacionados }) => {
+    onRelacionados?.({ startDate: null, animes: [relacionado("uno", "2012-01-01")] });
+    return { status: "unresponsive" };
+  };
+
+  await open();
+
+  expect(last()).toBeNull();
 });

@@ -46,9 +46,15 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
      */
     readAnime: (
       { slug }: FichaRef,
-      { known, horario = null, onProgress = () => {}, ...options }: AnimeReadOptions,
+      {
+        known,
+        horario = null,
+        onProgress = () => {},
+        onRelacionados = () => {},
+        ...options
+      }: AnimeReadOptions,
     ): Promise<SitioReading<FichaUpload | null>> =>
-      run(adapter.anime(slug, { known, horario, onProgress }), options),
+      run(adapter.anime(slug, { known, horario, onProgress, onRelacionados }), options),
 
     /**
      * Lee los Servidores de video de un Episodio. Si el Sitio pide la Verificación anti-bots no la espera ni

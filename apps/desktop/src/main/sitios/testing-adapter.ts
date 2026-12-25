@@ -90,7 +90,12 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
   const readAnime = (
     { slug, page, answer }: Pick<AnimeCase, "slug" | "page" | "answer">,
     known: FichaUpload["listed"] | null = null,
-  ) => read(adapter.anime(slug, { known, horario: null, onProgress: () => {} }), page, answer);
+  ) =>
+    read(
+      adapter.anime(slug, { known, horario: null, onProgress: () => {}, onRelacionados: () => {} }),
+      page,
+      answer,
+    );
   const episodio = { slug: anime.short.slug, number: 1 };
   const readServidores = (page: Page) => read(adapter.servidores(episodio), page);
   const numbersOf = (leido: FichaUpload | null) => leido?.episodios.map(({ number }) => number);

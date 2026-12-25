@@ -13,7 +13,13 @@ import {
 import { type CheerioAPI, load } from "cheerio/slim";
 import { z } from "zod";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
-import { type Page, PageChangedError, type Servidor, servidorKey } from "../adapter.ts";
+import {
+  type Page,
+  PageChangedError,
+  type RelacionadosLeidos,
+  type Servidor,
+  servidorKey,
+} from "../adapter.ts";
 import { createLinks } from "../links.ts";
 
 const links = createLinks(jkanime);
@@ -132,6 +138,7 @@ export interface AnimePage {
   description: string | null;
   tipo: TipoDeAnime | null;
   estado: EstadoDeAnime | null;
+  relacionados: RelacionadosLeidos;
   /** Lo que pide jkanime para dar la lista de Episodios. */
   list: { id: string; token: string };
 }
@@ -146,6 +153,39 @@ function readDatos($: CheerioAPI) {
   const estado = datos.find(".enemision");
   const [, found = null] = Object.entries(estados).find(([name]) => estado.hasClass(name)) ?? [];
   return { tipo: readTipo(tipo), estado: found };
+}
+
+/** Las relaciones que jkanime escribe sin su acento. */
+const relaciones = new Map([["versionalternativa", "Versión alternativa"]]);
+/** Más largo no es una relación, sino otra cosa. */
+const maxRelacionLength = 40;
+
+/**
+ * Sus "Temporadas y relacionados": un título con la relación, que repite siempre el mismo `id`, y después los
+ * enlaces, como "Nombre (OVA)". jkanime no da ni su carátula ni ninguna fecha.
+ */
+function readRelacionados($: CheerioAPI): RelacionadosLeidos {
+  const groups = $('h5[id="aditional"]').toArray();
+  const animes = groups.flatMap((group) => {
+    const name = $(group).text().trim();
+    const relacion = relaciones.get(nameKey(name)) ?? name;
+    return $(group)
+      .nextUntil("h5", "a")
+      .toArray()
+      .flatMap((link) => {
+        const slug = animeSlug($(link).attr("href"));
+        const text = $(link).text().trim();
+        if (!slug || !text) return [];
+        const [, named = "", tipoName = ""] = /^(.*\S)\s*\(([^()]*)\)$/s.exec(text) ?? [];
+        const tipo = readTipo(tipoName);
+        return {
+          ...{ sitio: jkanime.id, slug, title: (tipo ? named : text).slice(0, maxTitleLength) },
+          ...{ imageUrl: null, startDate: null, tipo },
+          relacion: relacion && relacion.length <= maxRelacionLength ? relacion : null,
+        };
+      });
+  });
+  return { startDate: null, animes };
 }
 
 /** Lee la página de un Anime. `null` es que jkanime no lo tiene. */
@@ -165,6 +205,7 @@ export function readAnime({ status, html }: Page): AnimePage | null {
     imageUrl: links.ownImage($('meta[property="og:image"]').attr("content")),
     description: info.find("p.scroll").text().trim().slice(0, maxDescriptionLength) || null,
     ...readDatos($),
+    relacionados: readRelacionados($),
     list: { id, token },
   };
 }

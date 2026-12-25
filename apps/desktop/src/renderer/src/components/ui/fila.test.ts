@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { firstWhole, nextPosition, standIn } from "./fila.ts";
+import { firstWhole, nextPosition, positionShowing, standIn } from "./fila.ts";
 
 describe("la card que ocupa el lugar de otra", () => {
   const before = ["a", "b", "c", "d"];
@@ -50,6 +50,27 @@ describe("adónde lleva cada flecha", () => {
     const narrow = { step: 312, gap: 12, margin: 32, width: 400, end: 1836 };
     expect(nextPosition(187, 1, narrow)).toBe(312);
     expect(nextPosition(437, -1, narrow)).toBe(312);
+  });
+});
+
+describe("la card que está a la vista al principio", () => {
+  const medidas = { step: 160, gap: 12, margin: 32, width: 680, end: 4000 };
+
+  test("si se ve desde el principio con un trozo de la siguiente, la fila no se mueve", () => {
+    expect(positionShowing(0, medidas)).toBe(0);
+    expect(positionShowing(2, medidas)).toBe(0);
+  });
+
+  test("si no, queda en el centro", () => {
+    // Su mitad está a 32 + 10 × 160 + 74, y la de la fila, a 340.
+    expect(positionShowing(10, medidas)).toBe(1706 - 340);
+    expect(positionShowing(3, medidas)).toBe(586 - 340);
+  });
+
+  test("la fila no pasa de su final", () => {
+    expect(positionShowing(27, medidas)).toBe(4000);
+    // Caben todas.
+    expect(positionShowing(3, { ...medidas, end: 0 })).toBe(0);
   });
 });
 

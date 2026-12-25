@@ -8,8 +8,8 @@ import {
   type ExpectedEpisodio,
   episodioNumber,
   type FichaUpload,
+  fichaSlug,
   type InicioUpload,
-  type ListedEpisodios,
   maxDescriptionLength,
   maxTitleLength,
   type TipoDeAnime,
@@ -20,9 +20,11 @@ import { type CheerioAPI, load } from "cheerio/slim";
 import { z } from "zod";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
 import {
+  type AnimeOptions,
   type Horario,
   type Page,
   PageChangedError,
+  type RelacionadosLeidos,
   type Servidor,
   type ServidoresLeidos,
   servidorKey,
@@ -61,6 +63,7 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   return {
     ...{ sitio: animeav1.id, slug, title },
     imageUrl: links.ownImage($(item).find("img").first().attr("src")),
+    tipo: tiposByName.get($(item).find("figure + div").first().text().trim()) ?? null,
   };
 }
 
@@ -74,6 +77,15 @@ const tipos = new Map<number, TipoDeAnime>([
   [3, "ova"],
   [4, "special"],
   [5, "ona"],
+]);
+
+/** Los mismos, como los escribe en los resultados de una búsqueda. */
+const tiposByName = new Map<string, TipoDeAnime>([
+  ["TV Anime", "series"],
+  ["Película", "movie"],
+  ["OVA", "ova"],
+  ["Especial", "special"],
+  ["ONA", "ona"],
 ]);
 
 /** La categoría de un Anime, como su tipo. `null` si falta o no se conoce: lo demás sigue sirviendo. */
@@ -219,10 +231,49 @@ const animePage = z.object({
   }),
 });
 
-interface ReadAnimeOptions {
+/** Qué es un relacionado para el Anime de la página, por su número. Los nombres son los de AnimeAV1. */
+const relaciones = new Map<unknown, string>([
+  [1, "Precuela"],
+  [2, "Secuela"],
+  [3, "Ambientación alternativa"],
+  [4, "Versión alternativa"],
+  [5, "Historia paralela"],
+  [6, "Resumen"],
+  [7, "Historia completa"],
+  [8, "Historia principal"],
+  [9, "Spin-off"],
+  [10, "Otro"],
+]);
+
+const startDate = z.iso.date().nullable().catch(null);
+
+const relation = z.object({
+  type: z.unknown(),
+  destination: z.object({
+    id: z.int().positive(),
+    slug: fichaSlug,
+    title: z.string().trim().min(1),
+    startDate,
+  }),
+});
+
+/** Los relacionados de la página de un Anime. Si cambian, lo demás sigue sirviendo. */
+function readRelacionados(media: Record<string, unknown>): RelacionadosLeidos {
+  const items = Array.isArray(media.relations) ? media.relations : [];
+  const animes = items.flatMap((item) => {
+    const { data } = relation.safeParse(item);
+    if (!data) return [];
+    const { id, slug, title, startDate } = data.destination;
+    return {
+      ...{ sitio: animeav1.id, slug, title: title.slice(0, maxTitleLength) },
+      ...{ imageUrl: coverUrl(id), relacion: relaciones.get(data.type) ?? null, startDate },
+    };
+  });
+  return { startDate: startDate.parse(media.startDate), animes };
+}
+
+interface ReadAnimeOptions extends Pick<AnimeOptions, "known" | "horario" | "onRelacionados"> {
   slug: string;
-  known: ListedEpisodios | null;
-  horario: Horario | null;
 }
 
 /**
@@ -231,10 +282,11 @@ interface ReadAnimeOptions {
  */
 export function readAnime(
   { status, html }: Page,
-  { slug, known, horario }: ReadAnimeOptions,
+  { slug, known, horario, onRelacionados }: ReadAnimeOptions,
 ): FichaUpload | null {
   if (status === 404) return null;
   const { media } = readPageData(load(html), animePage);
+  onRelacionados(readRelacionados(media));
   const all = new Set(media.episodes.map(({ number }) => number));
   const numbers = [...all].sort((a, b) => a - b);
   // `episodesCount` no cuenta los especiales: la lista es lo que vale.

@@ -7,9 +7,12 @@ import { Tag } from "./Tag.tsx";
 /**
  * `row`: a lo ancho, con sitio para más datos. `cover`: la imagen la llena, con el título encima.
  * `compact`: baja, para una columna estrecha. `poster`: llena su hueco, con la imagen de arriba abajo y sitio
- * para un botón bajo el título.
+ * para un botón bajo el título. `portrait`: la imagen arriba y el texto debajo, con `detail` antes del título.
+ * `plain`: igual, sin imagen.
  */
-type AnimeCardLayout = "row" | "cover" | "compact" | "poster";
+type AnimeCardLayout = "row" | "cover" | "compact" | "poster" | "portrait" | "plain";
+/** En una fila de muchas, el nombre de cada una es solo el título, y lo demás se lee después. */
+const inRowOfMany: AnimeCardLayout[] = ["poster", "portrait", "plain"];
 
 /** Algo que se dice de él en pocas letras. */
 export interface AnimeTag {
@@ -22,35 +25,43 @@ interface AnimeCardProps {
   layout: AnimeCardLayout;
   title: string;
   imageUrl: string | null;
-  /** En `row`, bajo el título; en `poster`, en la esquina de abajo. */
+  /** En `poster`, en la esquina de abajo; en las demás, bajo el título. */
   tags?: AnimeTag[];
   /** Una línea con letra pequeña, bajo el título. */
   detail?: ReactNode;
+  /** El `id` de algo de fuera que también lo describe. */
+  describedBy?: string | undefined;
   /** Lo demás, tras el título: debajo o, en `compact`, a su derecha. */
   children?: ReactNode;
-  onOpen: () => void;
+  /** Sin él no se puede pulsar: es el que ya está abierto. */
+  onOpen?: (() => void) | undefined;
 }
 
 /** Un Anime en una lista. Pulsarla lo abre: por dentro solo puede llevar texto y dibujos. */
 export function AnimeCard(props: AnimeCardProps) {
-  const { layout, title, imageUrl, tags = [], detail, children, onOpen } = props;
+  const { layout, title, imageUrl, tags = [], detail, describedBy, children, onOpen } = props;
   const id = useId();
-  // En una fila de muchas su nombre es solo el título, y las etiquetas se leen después.
-  const label = layout === "poster" && {
+  const description = [
+    detail && `${id}-detail`,
+    describedBy,
+    tags.length > 0 && `${id}-tags`,
+  ].filter(Boolean);
+  const label = inRowOfMany.includes(layout) && {
     "aria-labelledby": `${id}-title`,
-    ...(tags.length > 0 && { "aria-describedby": `${id}-tags` }),
+    ...(description.length > 0 && { "aria-describedby": description.join(" ") }),
   };
-  return (
-    <button
-      type="button"
-      className={`${styles.card} ${styles[layout]}`}
-      onClick={onOpen}
-      {...label}
-    >
-      <span className={styles.image}>
-        <AnimeImage url={imageUrl} />
-      </span>
+  const line = detail && <small id={`${id}-detail`}> {detail}</small>;
+  const isLineFirst = layout === "portrait" || layout === "plain";
+  const className = `${styles.card} ${styles[layout]}`;
+  const content = (
+    <>
+      {layout !== "plain" && (
+        <span className={styles.image}>
+          <AnimeImage url={imageUrl} />
+        </span>
+      )}
       <span className={styles.text}>
+        {isLineFirst && line}
         {/* Si no cabe se corta: entero queda al pasar el ratón, y en el Detalle. */}
         <span id={`${id}-title`} className={styles.title} title={title}>
           {title}
@@ -65,15 +76,31 @@ export function AnimeCard(props: AnimeCardProps) {
             ))}
           </span>
         )}
-        {detail && <small> {detail}</small>}
+        {!isLineFirst && line}
         {children}
       </span>
+    </>
+  );
+  if (!onOpen) {
+    return (
+      <div className={className} aria-current="true">
+        {content}
+      </div>
+    );
+  }
+  return (
+    <button type="button" className={className} onClick={onOpen} {...label}>
+      {content}
     </button>
   );
 }
 
 /** El hueco de una mientras carga. */
-export function AnimeCardSkeleton({ layout }: { layout: Exclude<AnimeCardLayout, "poster"> }) {
+export function AnimeCardSkeleton({
+  layout,
+}: {
+  layout: Exclude<AnimeCardLayout, "poster" | "portrait" | "plain">;
+}) {
   switch (layout) {
     case "row":
       return (

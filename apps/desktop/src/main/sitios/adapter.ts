@@ -1,6 +1,6 @@
 import type { FichaUpload, InicioUpload, ListedEpisodios, Sitio } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
-import type { AnimeEncontrado, AnimeProgress } from "../../shared/sitios.ts";
+import type { AnimeEncontrado, AnimeProgress, Relacionado } from "../../shared/sitios.ts";
 
 /**
  * Lo que hay que saber de un Sitio: qué páginas tiene, cómo se leen y qué tiene de particular. No abre
@@ -53,6 +53,19 @@ export interface AnimeOptions {
   horario: Horario | null;
   /** Solo hace falta si la lista llega por partes. */
   onProgress(progress: AnimeProgress): void;
+  /** Los que trae la página. Van aparte de lo leído, que se guarda en el Catálogo. */
+  onRelacionados(relacionados: RelacionadosLeidos): void;
+}
+
+/** Los Animes que la página de otro dice que están relacionados con él, en su orden. */
+export interface RelacionadosLeidos {
+  /** Cuándo se estrenó el de la página, como "2014-07-05". `null` si el Sitio no lo dice. */
+  startDate: string | null;
+  animes: RelacionadoLeido[];
+}
+
+export interface RelacionadoLeido extends Omit<Relacionado, "year"> {
+  startDate: string | null;
 }
 
 /** Por el slug de cada Anime. */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { OpenPage } from "../adapter.ts";
+import type { OpenPage, RelacionadosLeidos } from "../adapter.ts";
 import { verificationPage } from "../jkanime/testing.ts";
 import { testAdapter } from "../testing-adapter.ts";
 import { createAnimeav1Adapter } from "./adapter.ts";
@@ -24,6 +24,7 @@ testAdapter(adapter, {
         slug: "one-piece",
         title: "One Piece",
         imageUrl: `${covers}/197.jpg`,
+        tipo: "series",
       },
     },
     none: fixture("busqueda-sin-resultados.html"),
@@ -153,7 +154,7 @@ test.each([
 
 const readAnime = (html: string) => {
   const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
-  const options = { known: null, horario: null, onProgress: () => {} };
+  const options = { known: null, horario: null, onProgress: () => {}, onRelacionados: () => {} };
   return adapter.anime("sousou-no-frieren", options).read(page);
 };
 
@@ -217,6 +218,7 @@ test("con los Episodios que ya se conocen, solo trae los que van después", asyn
     known: { count: 26, last: 26 },
     horario: null,
     onProgress: () => {},
+    onRelacionados: () => {},
   });
   const page: OpenPage = { status: 200, html: short, post: () => Promise.reject(new Error()) };
 
@@ -378,7 +380,12 @@ describe("la fecha prevista del siguiente Episodio", () => {
 
   const readExpected = async (html = airing, published: typeof inHorario | null = inHorario) => {
     const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
-    const options = { known: null, horario: published, onProgress: () => {} };
+    const options = {
+      known: null,
+      horario: published,
+      onProgress: () => {},
+      onRelacionados: () => {},
+    };
     return (await adapter.anime("hotaru-no-yomeiri", options).read(page))?.expected;
   };
 
@@ -391,7 +398,12 @@ describe("la fecha prevista del siguiente Episodio", () => {
       ...{ status: 200, html: airing },
       post: () => Promise.reject(new Error("Sin uso")),
     };
-    const options = { known: null, horario: inHorario, onProgress: () => {} };
+    const options = {
+      known: null,
+      horario: inHorario,
+      onProgress: () => {},
+      onRelacionados: () => {},
+    };
     const { episodios = [] } = (await adapter.anime("hotaru-no-yomeiri", options).read(page)) ?? {};
     expect(episodios.at(-1)).toEqual({ number: 11, publishedAt: "2026-12-18T16:13:55.571Z" });
     expect(episodios.slice(0, -1).every((one) => one.publishedAt === undefined)).toBe(true);
@@ -436,4 +448,93 @@ describe("la fecha prevista del siguiente Episodio", () => {
   test("sin haber leído el horario no se sabe, que no es lo mismo que no haberla", async () => {
     expect(await readExpected(airing, null)).toBeUndefined();
   });
+});
+
+describe("los Animes relacionados", () => {
+  const readRelacionados = async (html: string) => {
+    let found: RelacionadosLeidos | null = null;
+    const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
+    const lectura = adapter.anime("sword-art-online-ii", {
+      ...{ known: null, horario: null, onProgress: () => {} },
+      onRelacionados: (relacionados) => {
+        found = relacionados;
+      },
+    });
+    await lectura.read(page);
+    return found as RelacionadosLeidos | null;
+  };
+  const sao = fixture("anime-con-especial.html");
+
+  test("salen de la página del Anime, con su relación, su fecha y su carátula", async () => {
+    const found = await readRelacionados(sao);
+
+    expect(found?.startDate).toBe("2014-07-05");
+    expect(found?.animes).toEqual([
+      {
+        ...{ sitio: "animeav1", slug: "sword-art-online", title: "Sword Art Online" },
+        ...{ imageUrl: `${covers}/215.jpg`, relacion: "Precuela", startDate: "2012-07-08" },
+      },
+      expect.objectContaining({
+        slug: "sword-art-online-extra-edition",
+        ...{ relacion: "Precuela", startDate: "2013-12-31" },
+      }),
+      expect.objectContaining({
+        slug: "sword-art-online-movie-ordinal-scale",
+        ...{ relacion: "Secuela", startDate: "2017-02-18" },
+      }),
+      expect.objectContaining({
+        slug: "sword-art-online-alternative-gun-gale-online-ii",
+        ...{ relacion: "Ambientación alternativa", startDate: "2024-10-05" },
+      }),
+    ]);
+  });
+
+  test("de One Piece los da todos, y de uno sin ninguno, una lista vacía", async () => {
+    const onePiece = await readRelacionados(fixture("anime-largo.html"));
+    const relaciones = new Set(onePiece?.animes.map(({ relacion }) => relacion));
+
+    expect(onePiece?.animes).toHaveLength(29);
+    expect([...relaciones]).toEqual(
+      expect.arrayContaining(["Otro", "Versión alternativa", "Resumen"]),
+    );
+    expect((await readRelacionados(fixture("anime-en-emision.html")))?.animes).toEqual([]);
+  });
+
+  test.each([
+    ["falta", (html: string) => html.replace("relations:[", "otra:[")],
+    ["no es una lista", (html: string) => html.replace(/relations:\[.*?\]\}/s, "relations:3}")],
+    ["tiene otra forma", (html: string) => html.replaceAll("destination:", "otro:")],
+  ])("si su lista %s, el Anime se lee igual y no hay ninguno", async (_case, change) => {
+    const html = change(sao);
+    expect(html).not.toBe(sao);
+
+    expect((await readRelacionados(html))?.animes).toEqual([]);
+  });
+
+  test("lo que no se entiende de uno no se dice, y el que no se puede abrir no sale", async () => {
+    const html = sao
+      .replace("type:1,destination:{id:215,", "type:99,destination:{id:215,")
+      .replace('startDate:"2013-12-31"', "startDate:null")
+      .replace('startDate:"2017-02-18"', 'startDate:"2017"')
+      .replace('slug:"sword-art-online-alternative-gun-gale-online-ii"', 'slug:"../otro"');
+
+    expect((await readRelacionados(html))?.animes).toMatchObject([
+      { slug: "sword-art-online", relacion: null, startDate: "2012-07-08" },
+      { slug: "sword-art-online-extra-edition", relacion: "Precuela", startDate: null },
+      { slug: "sword-art-online-movie-ordinal-scale", relacion: "Secuela", startDate: null },
+    ]);
+  });
+});
+
+test("los resultados de una búsqueda dicen qué es cada Anime, si se conoce", async () => {
+  const html = fixture("busqueda.html").replace(">Especial</div>", ">Musical</div>");
+  const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
+
+  const animes = await adapter.search("one piece")?.read(page);
+
+  expect(animes?.slice(0, 2)).toMatchObject([
+    { slug: "one-piece", tipo: "series" },
+    { slug: "one-piece-heroines", tipo: null },
+  ]);
+  expect(new Set(animes?.map(({ tipo }) => tipo))).toContain("movie");
 });
