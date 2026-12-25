@@ -81,6 +81,8 @@ const maybeOffline: readonly FalloReason[] = [
 
 export function createDescargar({ openRoot, ...dependencies }: DescargarDependencies): Descargar {
   const { hasInternet } = dependencies;
+  /** El último intento, de cualquier Usuario. */
+  let last: Promise<unknown> = Promise.resolve();
 
   const noFolder = ({ path, problem }: ClosedRoot): WaitCause => ({
     name: "no-folder",
@@ -155,7 +157,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     const memoria = newMemoria();
     /** Cuánto llevaba la última vez que se supo. */
     let seen: SavedVideo | null = null;
-    return async ({ onStage, untilFixed, ...more }) => {
+    const intentar: Intentar = async ({ onStage, untilFixed, ...more }) => {
       const options: IntentoOptions = {
         ...more,
         waitForInternet: async (signal) => {
@@ -198,6 +200,12 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
         if (outcome.status === "failed" && options.isLast) dependencies.parciales.exhaust(episodio);
         return outcome;
       }
+    };
+    return (options) => {
+      // Al cambiar de Usuario, el del anterior puede estar soltando el mismo archivo.
+      const outcome = last.then(() => intentar(options));
+      last = outcome.catch(() => {});
+      return outcome;
     };
   };
 }

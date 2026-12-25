@@ -190,6 +190,10 @@ export interface SetUp {
   /** Por defecto, casi no espera entre un intento y otro. */
   retryMs?: number[];
   hls?: Transport;
+  /** Lo que pide cada conexión de una vez. Por defecto, más de lo que pesa un video de prueba. */
+  tramoBytes?: number;
+  /** Cada cuánto se guarda qué hay ya de un MP4. */
+  saveMs?: number;
 }
 
 export function setUp({
@@ -199,6 +203,8 @@ export function setUp({
   stallMs = 10_000,
   retryMs = [1, 1, 1],
   heights = {},
+  tramoBytes,
+  saveMs,
   ...more
 }: SetUp) {
   const names: Partial<Servidor>[] =
@@ -281,7 +287,11 @@ export function setUp({
       return tested.online;
     },
     transports: {
-      file: createFileTransport({ fetch, stallMs }),
+      file: createFileTransport({
+        ...{ fetch, stallMs, retryMs: 20 },
+        ...(tramoBytes && { tramoBytes }),
+        ...(saveMs && { saveMs }),
+      }),
       ...(more.hls && { hls: more.hls }),
     },
   });

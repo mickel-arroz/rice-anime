@@ -21,6 +21,7 @@ import {
 import { episodioFileName, episodioOfFile } from "./nombres.ts";
 import { isServidorOf, type Parcial, type Parciales } from "./parciales.ts";
 import { DefectiveVideoError, TransientEnlaceError, UnusableEnlaceError } from "./servidor-http.ts";
+import { areValid, bytesOf, type Tramo } from "./tramos.ts";
 import type { LeftVideo, Transport, VideoIdentity } from "./transporte.ts";
 
 /** Un Episodio que toca bajar. */
@@ -131,12 +132,13 @@ export function createIntento(
   }
 
   /** Lo que quedó a medias de ese Episodio, si se sabe de qué video es. */
-  async function findLeft(root: Root): Promise<(LeftVideo & Parcial) | null> {
+  async function findLeft(root: Root): Promise<(Parcial & LeftVideo) | null> {
     const parcial = parciales.find(episodio);
     const folder = parcial && (await carpetas.find(root, episodio));
     const file = folder && (await root.findPartial(folder, partialName));
-    if (!file || file.sizeBytes === 0 || file.sizeBytes > parcial.totalBytes) return null;
-    return { ...parcial, ...file };
+    if (!file) return null;
+    const tramos = tramosOf(parcial, file.sizeBytes);
+    return tramos && { ...parcial, read: file.read, open: file.open, tramos };
   }
 
   async function readPage() {
@@ -204,22 +206,26 @@ export function createIntento(
       waitForInternet,
       left: left && {
         ...left,
-        append: async () => {
-          assertSpace(root, left.totalBytes - left.sizeBytes);
-          const file = await left.append();
-          resumed = { fromBytes: left.sizeBytes, sinceClose: parciales.isFromBefore(episodio) };
+        open: async () => {
+          const fromBytes = bytesOf(left.tramos);
+          assertSpace(root, left.totalBytes - fromBytes);
+          const file = await left.open();
+          resumed = { fromBytes, sinceClose: parciales.isFromBefore(episodio) };
           parciales.touch(episodio);
           return file;
         },
       },
       openFile: async (totalBytes, identity) => {
         if (totalBytes !== null) assertSize(totalBytes);
+        // Lo que había resultó ser de otro video.
+        resumed = null;
         return openEmpty(root, servidor, totalBytes, identity);
       },
       onProgress: (receivedBytes, totalBytes) => {
         progreso.neededBytes = totalBytes && totalBytes - receivedBytes;
         onStage({ name: "downloading", receivedBytes, totalBytes, bytesPerSecond: null, resumed });
       },
+      onSaved: (tramos) => parciales.setTramos(episodio, tramos),
     });
 
     onStage({ name: "verifying" });
@@ -238,7 +244,7 @@ export function createIntento(
   }
 
   /** Busca el mejor enlace que quede y lo baja. */
-  async function download(root: Root, left: (LeftVideo & Parcial) | null): Promise<VideoGuardado> {
+  async function download(root: Root, left: (Parcial & LeftVideo) | null): Promise<VideoGuardado> {
     const servidores = await readPage();
     progreso.servidores = servidores.length;
     const { best } = memoria;
@@ -306,7 +312,7 @@ export function createIntento(
     /** Lo que hay a medias en el disco, y se podrá seguir. */
     async findSaved(root: Root): Promise<SavedVideo | null> {
       const left = await findLeft(root).catch(() => null);
-      return left && { receivedBytes: left.sizeBytes, totalBytes: left.totalBytes };
+      return left && { receivedBytes: bytesOf(left.tramos), totalBytes: left.totalBytes };
     },
 
     async run(root: Root): Promise<VideoGuardado> {
@@ -322,6 +328,18 @@ export function createIntento(
       return download(root, await findLeft(root));
     },
   };
+}
+
+/**
+ * Lo que ya se bajó de un video a medias, si su archivo pesa lo que debe. Con el tamaño reservado y sin sus
+ * tramos no se sabe qué son ceros: se empieza de cero.
+ */
+function tramosOf({ tramos, totalBytes }: Parcial, sizeBytes: number): readonly Tramo[] | null {
+  if (!tramos) {
+    return sizeBytes > 0 && sizeBytes < totalBytes ? [{ start: 0, end: sizeBytes }] : null;
+  }
+  const isUsable = tramos.length > 0 && sizeBytes === totalBytes && areValid(tramos, totalBytes);
+  return isUsable ? tramos : null;
 }
 
 /** Antes de bajar nada, comprueba que lo que ya hay se pueda reemplazar: que lo creara la app. */
