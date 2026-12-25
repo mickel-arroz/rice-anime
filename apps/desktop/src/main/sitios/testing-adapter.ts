@@ -28,23 +28,25 @@ export interface AdapterFixtures {
     /** Páginas que no son una búsqueda, o ya no se entienden. */
     changed: Record<string, string>;
   };
+  /** `null` mientras su adaptador no los lea. */
   ultimosAgregados: {
     found: { html: string; count: number; first: UltimoAgregado };
     /** Trae un Episodio especial, con ese número. */
     special: { html: string; number: number };
     changed: Record<string, string>;
-  };
+  } | null;
   anime: {
     short: AnimeCase;
     long: AnimeCase;
     special: AnimeCase;
     changed: Record<string, string>;
   };
+  /** `null` mientras su adaptador no los lea. */
   servidores: {
     found: { html: string; names: string[] };
     none: string;
     changed: Record<string, string>;
-  };
+  } | null;
   /** La de algo que el Sitio no tiene. */
   missing: Page;
   verification: Page;
@@ -79,6 +81,61 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
   const numbersOf = (leido: FichaUpload | null) => leido?.episodios.map(({ number }) => number);
   const isOwnImage = (url: string | null) => url === null || url.startsWith(sitio.imagesUrl);
 
+  function testUltimosAgregados({
+    found,
+    special,
+    changed,
+  }: NonNullable<AdapterFixtures["ultimosAgregados"]>) {
+    test("lee los Últimos agregados en el orden de la página, como los admite la API", async () => {
+      const { html, count, first } = found;
+      const ultimos = await readUltimos(html);
+
+      expect(ultimos).toHaveLength(count);
+      expect(ultimos[0]).toEqual(first);
+      expect(ultimosAgregadosUpload.parse(ultimos)).toEqual(ultimos);
+    });
+
+    test("lee un Episodio especial entre los Últimos agregados", async () => {
+      const { html, number } = special;
+
+      expect((await readUltimos(html)).map((one) => one.number)).toContain(number);
+    });
+
+    test.each(Object.entries(changed))(
+      "no confunde con unos Últimos agregados vacíos %s",
+      async (_case, html) => {
+        await expect(readUltimos(html)).rejects.toThrow(PageChangedError);
+      },
+    );
+  }
+
+  function testServidores({ found, none, changed }: NonNullable<AdapterFixtures["servidores"]>) {
+    test("lee los Servidores de video de un Episodio en el orden de la página", async () => {
+      const leidos = await readServidores(ok(found.html));
+
+      expect(leidos.map(({ name }) => name)).toEqual(found.names);
+      expect(leidos.filter(({ playerUrl }) => !/^https?:\/\//.test(playerUrl))).toEqual([]);
+    });
+
+    test("un Episodio sin Servidores de video da una lista vacía, y también uno que no existe", async () => {
+      expect(await readServidores(ok(none))).toEqual([]);
+      expect(await readServidores(missing)).toEqual([]);
+    });
+
+    test.each(Object.entries(changed))(
+      "avisa que el Sitio cambió si la página de un Episodio %s",
+      async (_case, html) => {
+        await expect(readServidores(ok(html))).rejects.toThrow(PageChangedError);
+      },
+    );
+
+    test("los reproductores propios se pueden abrir, si tiene alguno", async () => {
+      const leidos = await readServidores(ok(found.html));
+
+      expect(leidos.some(({ tab }) => tab !== null)).toBe(adapter.ownPlayers !== null);
+    });
+  }
+
   describe(`el adaptador de ${sitio.name}`, () => {
     test("es de un Sitio de la lista", () => {
       expect(sitios).toContain(sitio);
@@ -109,27 +166,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
       },
     );
 
-    test("lee los Últimos agregados en el orden de la página, como los admite la API", async () => {
-      const { html, count, first } = ultimosAgregados.found;
-      const ultimos = await readUltimos(html);
-
-      expect(ultimos).toHaveLength(count);
-      expect(ultimos[0]).toEqual(first);
-      expect(ultimosAgregadosUpload.parse(ultimos)).toEqual(ultimos);
-    });
-
-    test("lee un Episodio especial entre los Últimos agregados", async () => {
-      const { html, number } = ultimosAgregados.special;
-
-      expect((await readUltimos(html)).map((one) => one.number)).toContain(number);
-    });
-
-    test.each(Object.entries(ultimosAgregados.changed))(
-      "no confunde con unos Últimos agregados vacíos %s",
-      async (_case, html) => {
-        await expect(readUltimos(html)).rejects.toThrow(PageChangedError);
-      },
-    );
+    if (ultimosAgregados) testUltimosAgregados(ultimosAgregados);
 
     test.each([
       ["corto", anime.short],
@@ -174,42 +211,21 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
       },
     );
 
-    test("lee los Servidores de video de un Episodio en el orden de la página", async () => {
-      const found = await readServidores(ok(servidores.found.html));
-
-      expect(found.map(({ name }) => name)).toEqual(servidores.found.names);
-      expect(found.filter(({ playerUrl }) => !/^https?:\/\//.test(playerUrl))).toEqual([]);
-    });
-
-    test("un Episodio sin Servidores de video da una lista vacía, y también uno que no existe", async () => {
-      expect(await readServidores(ok(servidores.none))).toEqual([]);
-      expect(await readServidores(missing)).toEqual([]);
-    });
-
-    test.each(Object.entries(servidores.changed))(
-      "avisa que el Sitio cambió si la página de un Episodio %s",
-      async (_case, html) => {
-        await expect(readServidores(ok(html))).rejects.toThrow(PageChangedError);
-      },
-    );
-
-    test("los reproductores propios se pueden abrir, si tiene alguno", async () => {
-      const found = await readServidores(ok(servidores.found.html));
-
-      expect(found.some(({ tab }) => tab !== null)).toBe(adapter.ownPlayers !== null);
-    });
+    if (servidores) testServidores(servidores);
 
     test("reconoce la página de su Verificación anti-bots", () => {
       expect(adapter.isVerificationPage(verification)).toBe(true);
     });
 
     test.each<[string, Page]>([
-      ["el inicio", ok(ultimosAgregados.found.html)],
+      ...(ultimosAgregados
+        ? [["el inicio", ok(ultimosAgregados.found.html)] as [string, Page]]
+        : []),
       ["una búsqueda", ok(search.found.html)],
       ["una búsqueda sin Animes", ok(search.none)],
       ["un Anime corto", anime.short.page],
       ["un Anime largo", anime.long.page],
-      ["un Episodio", ok(servidores.found.html)],
+      ...(servidores ? [["un Episodio", ok(servidores.found.html)] as [string, Page]] : []),
       ["lo que no existe", missing],
     ])("no confunde %s con la Verificación anti-bots", (_case, page) => {
       expect(adapter.isVerificationPage(page)).toBe(false);

@@ -9,6 +9,7 @@ import {
   type DescargaRegistrada,
   type DescargaReport,
   type FaltanRequest,
+  type FichaRef,
   isSameFicha,
   type Solicitud,
 } from "@rice-anime/shared";
@@ -188,6 +189,8 @@ export interface SetUp {
   /** Por defecto, casi no espera entre un intento y otro. */
   retryMs?: number[];
   hls?: Transport;
+  /** Por defecto, de cualquier Sitio. */
+  canDescargar?: (ficha: FichaRef) => boolean;
 }
 
 export function setUp({
@@ -197,6 +200,7 @@ export function setUp({
   stallMs = 10_000,
   retryMs = [1, 1, 1],
   heights = {},
+  canDescargar = () => true,
   ...more
 }: SetUp) {
   const names: Partial<Servidor>[] =
@@ -279,6 +283,7 @@ export function setUp({
   const descargas: ReturnType<typeof createDescargas> = createDescargas({
     request: api.request,
     ensureSaved: ({ slug }) => tested.ensureSaved(slug),
+    canDescargar,
     comprobar: createComprobar({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),

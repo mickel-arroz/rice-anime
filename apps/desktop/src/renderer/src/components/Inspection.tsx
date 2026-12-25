@@ -49,7 +49,7 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
   const { number, state } = episodio;
   const names = { system: context.system, sitio: sitioOf(ficha.sitio).name };
   const enCurso = state === "downloading" ? context.enCurso : null;
-  const apartado = state === "apart" ? apartadoInfo(episodio.cause, names.sitio) : null;
+  const apartado = state === "apart" ? apartadoInfo(episodio.cause) : null;
   const warning =
     enCurso?.warning ?? (state === "failed" ? falloInfo(episodio.last, names).title : undefined);
   const text = () => {

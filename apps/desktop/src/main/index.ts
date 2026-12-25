@@ -1,6 +1,12 @@
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { type Sitio, sitioPrincipal } from "@rice-anime/shared";
+import {
+  type Sitio,
+  type SitioId,
+  sitioDeDescargas,
+  sitioDeRevision,
+  sitioOf,
+} from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { esperanVerificacionText, systemName } from "../shared/avisos-descargas.ts";
 import { noDescargas } from "../shared/descargas.ts";
@@ -56,6 +62,7 @@ import { createSession, type Session, type SignedInSession } from "./session.ts"
 import { watchSession } from "./session-watch.ts";
 import { adapters } from "./sitios/adapters.ts";
 import { openSitio, type SitioAbierto } from "./sitios/open-sitio.ts";
+import { createSitios } from "./sitios/sitios.ts";
 import { createThemeSetting } from "./theme.ts";
 import { createTokenStorage } from "./token-storage.ts";
 import { createTray } from "./tray.ts";
@@ -197,25 +204,32 @@ async function openApp(): Promise<OpenedApp> {
       delUsuario.sessionChanged(state);
     },
   });
-  const sitio = openSitio({
-    adapter: adapters[sitioPrincipal.id],
-    siteUrl: connectionUrl(sitioPrincipal),
-    getEsperan: () => {
-      const descargas = delUsuario.current()?.descargas.getState();
-      return descargas ? esperanVerificacionText(descargas) : null;
-    },
-    onStateChange: (state) => {
-      sendToWindow("onSitioStateChange")(state);
-      delUsuario.current()?.revision.verificationChanged();
-      lifecycle.activityChanged();
-    },
-  });
+  const open = (id: SitioId) =>
+    openSitio({
+      adapter: adapters[id],
+      siteUrl: connectionUrl(sitioOf(id)),
+      getEsperan: () => {
+        const descargas = delUsuario.current()?.descargas.getState();
+        return descargas ? esperanVerificacionText(descargas, id) : null;
+      },
+      onStateChange: () => {
+        sendToWindow("onSitiosStateChange")(sitios.getState());
+        if (id === sitioDeRevision.id) delUsuario.current()?.revision.verificationChanged();
+        lifecycle.activityChanged();
+      },
+    });
+  const abiertos: Record<SitioId, SitioAbierto> = {
+    animeav1: open("animeav1"),
+    jkanime: open("jkanime"),
+  };
+  const sitios = createSitios(abiertos);
+  const deRevision = abiertos[sitioDeRevision.id];
   const catalogo = createCatalogo({
     request: session.request,
     onEpisodiosSaved: (ficha) => delUsuario.current()?.episodiosSaved(ficha),
   });
   const animeDetail = createAnimeDetail({
-    reader: sitio.reader,
+    reader: sitios,
     catalogo,
     onChange: sendToWindow("onAnimeDetailChange"),
   });
@@ -236,7 +250,10 @@ async function openApp(): Promise<OpenedApp> {
       if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
     },
   });
-  const { descargar, comprobar } = createDescargador({ ajustes, guard, sitio });
+  const { descargar, comprobar } = createDescargador({
+    ...{ ajustes, guard },
+    sitio: abiertos[sitioDeDescargas.id],
+  });
   /** Se pulsó una notificación, y la ventana todavía no abrió Descargas. */
   let isDescargasRequested = false;
   const openDescargas = () => {
@@ -261,6 +278,7 @@ async function openApp(): Promise<OpenedApp> {
           onChange: sendToWindow("onSeguimientosChange"),
         },
         descargas: {
+          canDescargar: ({ sitio }) => sitio === sitioDeDescargas.id,
           descargar,
           comprobar,
           registroFile: fileOf("descargas", signedIn),
@@ -278,8 +296,8 @@ async function openApp(): Promise<OpenedApp> {
         },
         ultimosAgregados: { onChange: sendToWindow("onUltimosAgregadosChange") },
         revision: {
-          reader: sitio.reader,
-          needsVerification: () => sitio.browser.getState().needsVerification,
+          reader: deRevision.reader,
+          needsVerification: () => deRevision.browser.getState().needsVerification,
           onEpisodiosSaved: (ficha) => {
             delUsuario.current()?.episodiosSaved(ficha);
             animeDetail.refresh(ficha);
@@ -315,7 +333,7 @@ async function openApp(): Promise<OpenedApp> {
     system,
     notify,
     getActivity: () => ({
-      sitioToVerify: sitio.browser.getState().needsVerification ? sitio.adapter.sitio.name : null,
+      sitioToVerify: sitios.getToVerify()?.name ?? null,
       current: delUsuario.current()?.descargas.getState().current ?? null,
     }),
     sync,
@@ -373,8 +391,8 @@ async function openApp(): Promise<OpenedApp> {
       return photoUrl && downloadPhoto(photoUrl, fetch);
     },
     getTokenProtection: sessionFile.getProtection,
-    searchAnimes: sitio.reader.search,
-    cancelSearch: async () => sitio.reader.cancelSearch(),
+    searchAnimes: async (sitio, text) => sitios.search(sitio, text),
+    cancelSearch: async () => sitios.cancelSearch(),
     openAnime: animeDetail.open,
     closeAnime: async () => animeDetail.close(),
     getSeguimientos: async () => delUsuario.current()?.seguimientos.getState() ?? noSeguimientos,
@@ -405,8 +423,8 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.seguimientos.follow(...args)) ?? false,
     unfollowAnime: async (ficha) =>
       (await delUsuario.current()?.seguimientos.unfollow(ficha)) ?? false,
-    getSitioState: async () => sitio.browser.getState(),
-    openVerification: async () => sitio.browser.openVerification(),
+    getSitiosState: async () => sitios.getState(),
+    openVerification: async (sitio) => sitios.openVerification(sitio),
     getRevision: async () => delUsuario.current()?.revision.getState() ?? null,
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,

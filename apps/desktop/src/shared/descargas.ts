@@ -1,4 +1,10 @@
-import { type AnimeEnCola, type DescargaReason, type FichaRef, fichaKey } from "@rice-anime/shared";
+import {
+  type AnimeEnCola,
+  type DescargaReason,
+  type FichaRef,
+  fichaKey,
+  type SitioId,
+} from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
 
 /** Lo que ya bajó de un video, y que no habrá que repetir. */
@@ -45,8 +51,8 @@ export type WaitCause =
  * lo esperan.
  */
 export type ApartadoCause =
-  /** Pasar la Verificación anti-bots del Sitio. Con una vez basta para todos. */
-  { name: "verification" };
+  /** Pasar la Verificación anti-bots de ese Sitio. Con una vez basta para todos los que la esperan. */
+  { name: "verification"; sitio: SitioId };
 
 /** Las medidas de un video, en píxeles. */
 export interface Resolution {

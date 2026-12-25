@@ -8,6 +8,7 @@ import {
   revisionStopMs,
   revisionTickMs,
   revisionVerificationMs,
+  sitioDeRevision,
 } from "@rice-anime/shared";
 import type { RevisionRunning, RevisionState } from "../shared/revision.ts";
 import type { SitioReading } from "../shared/sitios.ts";
@@ -186,7 +187,9 @@ export function createRevision(options: RevisionOptions) {
   }
 
   /** Lee en el Sitio los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
-  async function review(fichas: RevisionFicha[], status: RevisionStatus, signal: AbortSignal) {
+  async function review(all: RevisionFicha[], status: RevisionStatus, signal: AbortSignal) {
+    // Las de otro Sitio las conserva la API, pero aquí todavía no se leen.
+    const fichas = all.filter(({ sitio }) => sitio === sitioDeRevision.id);
     // El Usuario ya sabe que falta la verificación: solo se prueba si el Sitio la sigue pidiendo,
     // sin retener el candado, que otro Dispositivo puede aprovechar.
     const isProbe = cancelledBy() === "verification";

@@ -33,5 +33,12 @@ const byId: Record<SitioId, Sitio> = { animeav1, jkanime };
 /** El Sitio con ese identificador. */
 export const sitioOf = (id: SitioId) => byId[id];
 
-/** El que la app usa para todo mientras funcione. Será el primero cuando tenga su adaptador (#43). */
-export const sitioPrincipal = jkanime;
+/** El que se usa primero. */
+export const sitioPrincipal = animeav1;
+/** El que tiene lo que al principal le falta. */
+export const sitioRespaldo = jkanime;
+
+/** El único que lee la Revisión, hasta que lea también AnimeAV1 (#44). */
+export const sitioDeRevision = jkanime;
+/** El único del que se descarga, hasta que se pueda también de AnimeAV1 (#48). */
+export const sitioDeDescargas = jkanime;

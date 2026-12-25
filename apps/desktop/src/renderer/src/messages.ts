@@ -1,4 +1,4 @@
-import { revisionCheckMs, type SolicitudKind } from "@rice-anime/shared";
+import { revisionCheckMs, type SitioId, type SolicitudKind } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaProblem } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
 import type { LoginError } from "../../shared/ipc.ts";
@@ -10,18 +10,26 @@ export const apiUnavailable =
 
 const triesAgain = `Lo intentaremos otra vez en unos ${durationText(revisionCheckMs)}`;
 
-/** Lo que dice la franja de estado, de más a menos urgente. `sitio` es el nombre del que se lee. */
+/** Lo que dice la franja mientras un Sitio pide la verificación. `sitio` es su nombre. */
+export const verificationNotice = (sitio: string, detail: string): StripNotice => ({
+  tone: "action",
+  title: `${sitio} pide una verificación`,
+  detail,
+});
+
+/** Para qué hace falta la de cada uno, si no la espera ningún Episodio. */
+export const verificationNeeds: Record<SitioId, string> = {
+  animeav1: "Sin ella no podemos buscar ni abrir sus Animes.",
+  jkanime: "Sin ella no podemos revisar ni descargar.",
+};
+
+/** Lo demás que dice, de más a menos urgente. `sitio` es el nombre del que lee la Revisión. */
 export const stripNotices = (sitio: string) =>
   ({
     offline: {
       tone: "problem",
       title: "Se perdió la conexión con la API",
       detail: "Ves lo último que cargó. La app se reconectará sola.",
-    },
-    verification: {
-      tone: "action",
-      title: `${sitio} pide una verificación`,
-      detail: "Sin ella no podemos buscar, revisar ni descargar.",
     },
     /** Se canceló por ella, y nadie la ha pasado todavía. */
     missedVerification: {
@@ -58,7 +66,7 @@ export const sitioProblems = (
   },
   unresponsive: {
     title: `${sitio} no respondió`,
-    text: "El sitio puede estar caído o tu conexión puede estar fallando. Lo que sigues está guardado y no se pierde.",
+    text: "El Sitio puede estar caído o tu conexión puede estar fallando. Lo que sigues está guardado y no se pierde.",
   },
   changed: {
     title: `No pudimos leer la página de ${sitio}`,

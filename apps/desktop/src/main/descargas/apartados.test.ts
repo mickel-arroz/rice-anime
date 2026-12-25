@@ -57,7 +57,7 @@ test("el que espera la verificación no detiene a los demás, ni falla, ni gasta
     {
       ...enJkanime("karin"),
       ...{ title: "Karin", number: 1, startEpisodio: 1 },
-      cause: { name: "verification" },
+      cause: { name: "verification", sitio: "jkanime" },
     },
   ]);
   // No está en cola, ni terminó.

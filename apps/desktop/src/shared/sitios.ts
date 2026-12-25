@@ -1,4 +1,4 @@
-import type { Episodio, FichaRef, FichaUpload } from "@rice-anime/shared";
+import type { Episodio, FichaRef, FichaUpload, SitioId } from "@rice-anime/shared";
 
 /** Un Anime en los resultados de una búsqueda. */
 export interface AnimeEncontrado extends FichaRef {
@@ -25,6 +25,9 @@ export interface SitioState {
   /** Falta que el Usuario pase la Verificación anti-bots; lo pendiente sigue solo al pasarla. */
   needsVerification: boolean;
 }
+
+/** Lo de cada uno. */
+export type SitiosState = Record<SitioId, SitioState>;
 
 type AnimeMetadata = Omit<FichaUpload, "episodios" | "listed">;
 

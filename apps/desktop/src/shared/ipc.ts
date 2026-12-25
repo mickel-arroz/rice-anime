@@ -3,6 +3,7 @@ import type {
   Dispositivo,
   FichaRef,
   LoginLinkError,
+  SitioId,
   SolicitudKind,
   Usuario,
 } from "@rice-anime/shared";
@@ -14,7 +15,7 @@ import type { DescargaEnCurso, DescargasState, EpisodioRef } from "./descargas.t
 import type { DispositivosState } from "./dispositivos.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
-import type { AnimeDetail, AnimeEncontrado, SitioReading, SitioState } from "./sitios.ts";
+import type { AnimeDetail, AnimeEncontrado, SitioReading, SitiosState } from "./sitios.ts";
 import type { UltimosAgregadosState } from "./ultimos-agregados.ts";
 
 export type ApiStatus = "ok" | "unavailable";
@@ -79,10 +80,10 @@ export interface DesktopRequests {
   getPhoto(): Promise<string | null>;
   getTokenProtection(): Promise<TokenProtection>;
   /**
-   * Busca Animes en el Sitio. Si falta la Verificación anti-bots no termina hasta que el Usuario la
-   * pase; mientras tanto lo dice `SitioState`. Una búsqueda nueva cancela la anterior.
+   * Busca Animes en un Sitio, y en ningún otro. Si falta su Verificación anti-bots no termina hasta que
+   * el Usuario la pase; mientras tanto lo dice `SitiosState`. Una búsqueda nueva cancela la anterior.
    */
-  searchAnimes(text: string): Promise<SitioReading<AnimeEncontrado[]>>;
+  searchAnimes(sitio: SitioId, text: string): Promise<SitioReading<AnimeEncontrado[]>>;
   cancelSearch(): Promise<void>;
   /**
    * Abre el detalle de un Anime: lo guardado y, después, lo que se lee en vivo de su Sitio. Llega
@@ -136,10 +137,10 @@ export interface DesktopRequests {
   followAnime(ficha: FichaRef, startEpisodio: number): Promise<boolean>;
   /** Deja de seguir un Anime. Devuelve si se pudo guardar. */
   unfollowAnime(ficha: FichaRef): Promise<boolean>;
-  /** Estado actual de la lectura del Sitio. Los cambios llegan por `onSitioStateChange`. */
-  getSitioState(): Promise<SitioState>;
-  /** Abre la ventana de la Verificación anti-bots, o la trae al frente. */
-  openVerification(): Promise<void>;
+  /** Cómo va la lectura de cada Sitio. Los cambios llegan por `onSitiosStateChange`. */
+  getSitiosState(): Promise<SitiosState>;
+  /** Abre la ventana de la Verificación anti-bots de un Sitio, o la trae al frente. */
+  openVerification(sitio: SitioId): Promise<void>;
   /** Cómo va la Revisión, o `null` si aún no se sabe. Los cambios llegan por `onRevisionChange`. */
   getRevision(): Promise<RevisionState | null>;
   /**
@@ -172,7 +173,7 @@ export interface DesktopRequests {
 /** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */
 export interface DesktopEvents {
   onSessionChange: SessionState;
-  onSitioStateChange: SitioState;
+  onSitiosStateChange: SitiosState;
   /** El detalle abierto. */
   onAnimeDetailChange: AnimeDetail;
   onSeguimientosChange: SeguimientosState;

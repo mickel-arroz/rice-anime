@@ -1,4 +1,4 @@
-import { type FichaRef, isSameFicha, sitioOf } from "@rice-anime/shared";
+import { type FichaRef, isSameFicha, type Sitio, sitioOf } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import type { AnimeDetail, AnimeVisto } from "../../../shared/sitios.ts";
@@ -20,11 +20,15 @@ import { Button } from "./ui/Button.tsx";
 import { Notice } from "./ui/Notice.tsx";
 import { SidePanel } from "./ui/SidePanel.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
+import { Tag } from "./ui/Tag.tsx";
 
 interface AnimePanelProps {
   ficha: FichaRef;
   /** El que ya se conocía, para nombrar el panel mientras carga. */
   title: string;
+  /** Se buscó en AnimeAV1 y no está. */
+  isSoloEnRespaldo: boolean;
+  /** Su Sitio pide la verificación. */
   needsVerification: boolean;
   seguimientos: Seguimientos;
   /** Sin conexión con la API no se puede seguir ni dejar de ver. */
@@ -48,6 +52,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const { sitio, slug } = props.ficha;
   const ficha = { sitio, slug };
   const { name: sitioName } = sitioOf(sitio);
+  const tag = props.isSoloEnRespaldo ? `Solo en ${sitioName}` : null;
   const { descargas, enCurso, isColaPending, isDownloading, system } = props;
   const { detail, retry } = useAnimeDetail(ficha);
   const { anime = null, progress = null, reading = "pending" } = detail ?? {};
@@ -104,8 +109,8 @@ export function AnimePanel(props: AnimePanelProps) {
     if (anime?.complete) {
       return (
         <>
-          <Header {...anime} />
-          <SavedNotice sitio={sitioName} problem={problem} />
+          <Header {...anime} tag={tag} />
+          <SavedNotice sitio={sitioOf(sitio)} problem={problem} />
           {plan && plan.last !== null && (
             <p className={styles.question}>¿Desde qué Episodio lo descargamos? Pulsa su casilla.</p>
           )}
@@ -131,11 +136,11 @@ export function AnimePanel(props: AnimePanelProps) {
     if (problem !== "pending" && problem !== "read") {
       return (
         <>
-          {anime && <Header {...anime} />}
+          {anime && <Header {...anime} tag={tag} />}
           {problem === "missing" ? (
             <Notice>{sitioName} ya no tiene este Anime.</Notice>
           ) : (
-            <SitioNotice sitio={sitioName} problem={problem} onRetry={retry} />
+            <SitioNotice sitio={sitioOf(sitio)} problem={problem} onRetry={retry} />
           )}
           {anime && episodioPanel(anime, { isPartial: true })}
         </>
@@ -144,7 +149,7 @@ export function AnimePanel(props: AnimePanelProps) {
     if (!progress) return <LoadingAnime sitio={sitioName} />;
     return (
       <>
-        <Header {...progress} />
+        <Header {...progress} tag={tag} />
         <EpisodioPanelLoading read={progress.read} total={progress.total} />
       </>
     );
@@ -181,7 +186,11 @@ export function AnimePanel(props: AnimePanelProps) {
   );
 }
 
-function Header({ title, imageUrl, description }: Omit<AnimeVisto, "episodios" | "complete">) {
+interface HeaderProps extends Omit<AnimeVisto, "episodios" | "complete"> {
+  tag: string | null;
+}
+
+function Header({ title, imageUrl, description, tag }: HeaderProps) {
   return (
     <div className={styles.head}>
       <span className={styles.cover}>
@@ -189,6 +198,7 @@ function Header({ title, imageUrl, description }: Omit<AnimeVisto, "episodios" |
       </span>
       <div className={styles.headText}>
         <h2>{title}</h2>
+        {tag && <Tag>{tag}</Tag>}
         {description && <p>{description}</p>}
       </div>
     </div>
@@ -196,20 +206,20 @@ function Header({ title, imageUrl, description }: Omit<AnimeVisto, "episodios" |
 }
 
 /** Lo guardado está a la vista, pero no se pudo comprobar en su Sitio. */
-function SavedNotice({ sitio, problem }: { sitio: string; problem: AnimeDetail["reading"] }) {
+function SavedNotice({ sitio, problem }: { sitio: Sitio; problem: AnimeDetail["reading"] }) {
   if (problem === "pending" || problem === "read") return null;
   if (problem === "missing") {
-    return <Notice>Ves los Episodios guardados. {sitio} ya no tiene este Anime.</Notice>;
+    return <Notice>Ves los Episodios guardados. {sitio.name} ya no tiene este Anime.</Notice>;
   }
   // La franja, que tiene el mismo botón, queda detrás del panel.
   const action = problem === "verification" && (
-    <Button variant="outline" onClick={() => window.riceAnime.openVerification()}>
+    <Button variant="outline" onClick={() => window.riceAnime.openVerification(sitio.id)}>
       Pasar verificación
     </Button>
   );
   return (
     <Notice failure action={action}>
-      {savedAnimeNotice(sitio)}
+      {savedAnimeNotice(sitio.name)}
     </Notice>
   );
 }

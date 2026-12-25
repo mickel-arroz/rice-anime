@@ -3,11 +3,12 @@ import type { RequestListener } from "node:http";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { fixture } from "../src/main/sitios/jkanime/testing.ts";
 import type { DesktopRequests } from "../src/shared/ipc.ts";
+import { fakeAnimeav1 } from "./fake-animeav1.ts";
 import {
   answerImages,
   fakeJkanime,
   results,
-  search,
+  searchInJkanime,
   setFocused,
   verificationPage,
   visibleWindows,
@@ -42,39 +43,45 @@ const api: RequestListener = (request, response) => {
   );
 };
 
-/** La app con sesión y un jkanime falso. Las imágenes las responde el test. */
+/** La app con sesión, un jkanime falso y un AnimeAV1 sin Animes. Las imágenes las responde el test. */
 async function openWith(
   { openApp, startApi }: Pick<Parameters<Parameters<typeof test>[2]>[0], "openApp" | "startApi">,
   site: ReturnType<typeof fakeJkanime>,
 ) {
   const jkanimeUrl = `${await startApi(site.listener)}/`;
-  const app = await openApp(await startApi(api), { sessionToken: "t", jkanimeUrl });
+  const animeav1Url = `${await startApi(fakeAnimeav1().listener)}/`;
+  const urls = { animeav1Url, jkanimeUrl };
+  const app = await openApp(await startApi(api), { sessionToken: "t", ...urls });
   const window = await app.firstWindow();
   await answerImages(window);
   await expect(home(window)).toBeVisible();
-  return { app, window, jkanimeUrl };
+  return { app, window, urls, jkanimeUrl };
 }
 
 /** El de la búsqueda: con la API falsa, los Últimos agregados también fallan, en su columna. */
 const problem = (window: Page) => window.getByRole("main").getByRole("alert");
 const strip = (window: Page) => window.getByRole("status").first();
 
-test("busca al enviar, no al escribir, y muestra imagen y título de cada Anime", async ({
+test("busca al pedirlo, no al escribir ni al buscar en AnimeAV1, y muestra imagen y título de cada Anime", async ({
   openApp,
   startApi,
 }) => {
   const site = fakeJkanime();
   const { app, window } = await openWith({ openApp, startApi }, site);
 
-  const box = window.getByRole("searchbox", { name: "Buscar un Anime en jkanime" });
+  const box = window.getByRole("searchbox", { name: "Buscar un Anime" });
   await box.pressSequentially("one piece", { delay: 20 });
   await window.waitForTimeout(500);
   expect(site.searches).toEqual([]);
   await box.press("Enter");
+  const inJkanime = window.getByRole("button", { name: "Buscar en jkanime" });
+  await expect(inJkanime).toBeVisible();
+  expect(site.requests).toEqual([]);
+  await inJkanime.click();
 
   await expect(window.getByRole("heading", { name: "Resultados de “one piece”" })).toBeVisible();
   await expect(results(window)).toHaveCount(22);
-  await expect(results(window).first()).toHaveText("One Piece");
+  await expect(results(window).first()).toHaveText("One Piece Solo en jkanime");
   const image = results(window).first().locator("img");
   await expect(image).toHaveAttribute(
     "src",
@@ -105,7 +112,8 @@ test("muestra Skeletons mientras busca, y dice si no hay resultados", async ({
   site.result.html = fixture("busqueda-sin-resultados.derivada.html");
   const { window } = await openWith({ openApp, startApi }, site);
 
-  await search(window, "zzz");
+  await searchInJkanime(window, "zzz");
+  await expect(window.getByText("Buscando en jkanime")).toBeAttached();
   await expect(window.locator("[aria-busy=true]")).toBeVisible();
   release();
 
@@ -121,14 +129,14 @@ test("si jkanime pide la verificación abre una ventana y, al resolverla, la bú
 }) => {
   const site = fakeJkanime();
   site.protected = true;
-  const { app, window, jkanimeUrl } = await openWith({ openApp, startApi }, site);
+  const { app, window, urls, jkanimeUrl } = await openWith({ openApp, startApi }, site);
   await setFocused(app, true);
 
-  await search(window, "one piece");
+  await searchInJkanime(window, "one piece");
   const verification = await verificationPage(app, jkanimeUrl);
   await expect(problem(window)).toContainText("jkanime pide una verificación");
   await expect(problem(window).getByRole("button", { name: "Pasar verificación" })).toBeVisible();
-  await expect(strip(window)).toContainText("Sin ella no podemos buscar");
+  await expect(strip(window)).toContainText("Sin ella no podemos revisar ni descargar");
   await expect(window.getByRole("button", { name: "Pasar verificación" })).toHaveCount(2);
 
   // El Usuario la cierra sin resolverla: nada se pierde, y el botón la vuelve a abrir.
@@ -145,7 +153,7 @@ test("si jkanime pide la verificación abre una ventana y, al resolverla, la bú
   expect(site.searches).toHaveLength(2);
 
   // La sesión se reutiliza en la siguiente búsqueda, y también al reabrir la app.
-  await search(window, "toriko");
+  await searchInJkanime(window, "toriko");
   await expect(window.getByRole("heading", { name: "Resultados de “toriko”" })).toBeVisible();
   await expect(results(window)).toHaveCount(22);
   expect(site.searches).toHaveLength(3);
@@ -155,10 +163,10 @@ test("si jkanime pide la verificación abre una ventana y, al resolverla, la bú
   );
   await app.close();
 
-  const reopened = await openApp(await startApi(api), { sessionToken: "t", jkanimeUrl });
+  const reopened = await openApp(await startApi(api), { sessionToken: "t", ...urls });
   const newWindow = await reopened.firstWindow();
   await expect(home(newWindow)).toBeVisible();
-  await search(newWindow, "karin");
+  await searchInJkanime(newWindow, "karin");
   await expect(results(newWindow)).toHaveCount(22);
   expect(site.searches).toHaveLength(4);
 });
@@ -189,7 +197,7 @@ test("con la app minimizada notifica, y al pulsar la notificación se abre la ve
 
   await window.evaluate(() => {
     const { riceAnime } = globalThis as unknown as { riceAnime: DesktopRequests };
-    void riceAnime.searchAnimes("one piece");
+    void riceAnime.searchAnimes("jkanime", "one piece");
   });
   await expect.poll(notifications).toEqual(["Hay que pasar la verificación de jkanime"]);
   expect(await trayText(app)).toBe("jkanime pide una verificación");
@@ -212,7 +220,7 @@ test("distingue que jkanime no responda de que haya cambiado su página", async 
   const { window } = await openWith({ openApp, startApi }, site);
 
   site.result = { status: 503, html: "<h1>Service Unavailable</h1>" };
-  await search(window, "one piece");
+  await searchInJkanime(window, "one piece");
   await expect(problem(window)).toContainText("jkanime no respondió");
 
   site.result = { status: 200, html: "<h1>Un rediseño</h1>" };
@@ -224,7 +232,7 @@ test("distingue que jkanime no responda de que haya cambiado su página", async 
   await expect(strip(window)).toBeEmpty();
 
   site.result = { status: 200, html: fixture("busqueda.html") };
-  await search(window, "one piece");
+  await searchInJkanime(window, "one piece");
   await expect(results(window)).toHaveCount(22);
 });
 
@@ -237,7 +245,7 @@ test("las ventanas de jkanime están aisladas y no salen del sitio", async ({
   const other = await startApi((_request, response) => response.end("Otro sitio"));
   const { app, window, jkanimeUrl } = await openWith({ openApp, startApi }, site);
   await setFocused(app, true);
-  await search(window, "one piece");
+  await searchInJkanime(window, "one piece");
   const verification = await verificationPage(app, jkanimeUrl);
 
   const jkanimeWindow = await app.evaluate(({ BrowserWindow }) => {
@@ -318,7 +326,7 @@ test("en la PC de quien corre los tests, ninguna ventana sale a la vista ni toma
     Object.assign(globalThis, { seen, opened });
   });
 
-  await search(window, "one piece");
+  await searchInJkanime(window, "one piece");
   const verification = await verificationPage(app, jkanimeUrl);
   await verification.getByText("Verifique que es un ser humano").click();
   await expect(results(window)).toHaveCount(22);
@@ -327,8 +335,9 @@ test("en la PC de quien corre los tests, ninguna ventana sale a la vista ni toma
     () => globalThis as unknown as { seen: string[]; opened: boolean[] },
   );
   expect(seen).toEqual([]);
-  // La oculta que encontró el reto, la de verificación y la oculta que volvió a buscar.
-  expect(opened).toHaveLength(3);
+  // La oculta de AnimeAV1 y, de jkanime, la oculta que encontró el reto, la de verificación y la oculta
+  // que volvió a buscar.
+  expect(opened).toHaveLength(4);
 });
 
 const openWindows = (app: ElectronApplication) =>
@@ -366,7 +375,7 @@ test("al salir de la app no queda nada abierto, aunque una página de jkanime no
   site.protected = true;
   const { app, window, jkanimeUrl } = await openWith({ openApp, startApi }, site);
   await setFocused(app, true);
-  await search(window, "one piece");
+  await searchInJkanime(window, "one piece");
   const verification = await verificationPage(app, jkanimeUrl);
   await verification.evaluate(() => {
     globalThis.addEventListener("beforeunload", (event) => event.preventDefault());

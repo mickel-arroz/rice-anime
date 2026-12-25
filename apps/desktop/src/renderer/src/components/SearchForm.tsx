@@ -1,4 +1,4 @@
-import { maxSearchLength, sitioPrincipal } from "@rice-anime/shared";
+import { maxSearchLength } from "@rice-anime/shared";
 import type { FormEvent } from "react";
 import styles from "./SearchForm.module.css";
 import { Button } from "./ui/Button.tsx";
@@ -10,9 +10,10 @@ interface SearchFormProps {
   onSearch: (text: string) => void;
 }
 
+const label = "Buscar un Anime";
+
 /** El buscador de la cabecera. Solo busca al enviarlo, para visitar el Sitio lo mínimo. */
 export function SearchForm({ text, onChange, onSearch }: SearchFormProps) {
-  const label = `Buscar un Anime en ${sitioPrincipal.name}`;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (text.trim()) onSearch(text.trim());

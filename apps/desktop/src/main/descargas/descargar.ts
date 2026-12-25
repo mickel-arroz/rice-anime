@@ -107,9 +107,13 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     recheck: checkFolder,
   });
 
-  const waitForVerification = ({ url }: VerificationNeededError, memoria: Memoria): Apartada => ({
+  const waitForVerification = (
+    { url }: VerificationNeededError,
+    { sitio }: EpisodioPorBajar,
+    memoria: Memoria,
+  ): Apartada => ({
     status: "apart",
-    cause: { name: "verification" },
+    cause: { name: "verification", sitio },
     async untilSolved(signal) {
       await dependencies.passVerification(url, signal);
       if (url !== null) memoria.hasVerified = true;
@@ -187,7 +191,8 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
         return { status: "completed", ...(await intento.run(root)) };
       } catch (error) {
         if (options.signal.aborted) return { status: "cancelled" };
-        if (error instanceof VerificationNeededError) return waitForVerification(error, memoria);
+        if (error instanceof VerificationNeededError)
+          return waitForVerification(error, episodio, memoria);
         console.error(`No se descargó ${keyOf(episodio)}:`, error);
         const outcome = await explain(error, intento, seen);
         if (outcome.status === "failed" && options.isLast) dependencies.parciales.exhaust(episodio);
