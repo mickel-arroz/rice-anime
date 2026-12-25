@@ -45,7 +45,8 @@ export async function saveUltimosAgregados(db: Db, ultimos: UltimoAgregado[]) {
     db
       .insert(ficha)
       .select(
-        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', null, null, ${now}, null, null, null
+        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', null, null, ${now},
+            null, null, null, null, null
           from ${rows} where true`,
       )
       .onConflictDoNothing(),

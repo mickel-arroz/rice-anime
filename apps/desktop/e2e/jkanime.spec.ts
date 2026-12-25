@@ -136,7 +136,7 @@ test("si jkanime pide la verificación abre una ventana y, al resolverla, la bú
   const verification = await verificationPage(app, jkanimeUrl);
   await expect(problem(window)).toContainText("jkanime pide una verificación");
   await expect(problem(window).getByRole("button", { name: "Pasar verificación" })).toBeVisible();
-  await expect(strip(window)).toContainText("Sin ella no podemos revisar ni descargar");
+  await expect(strip(window)).toContainText("Hace falta para lo que solo está en jkanime");
   await expect(window.getByRole("button", { name: "Pasar verificación" })).toHaveCount(2);
 
   // El Usuario la cierra sin resolverla: nada se pierde, y el botón la vuelve a abrir.

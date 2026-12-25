@@ -1,5 +1,5 @@
 import type { RequestListener } from "node:http";
-import { fixture } from "../src/main/sitios/animeav1/testing.ts";
+import { animePage, fixture, upTo } from "../src/main/sitios/animeav1/testing.ts";
 import { askVerification, isVerified, solveVerification } from "./fake-verificacion.ts";
 
 /**
@@ -14,9 +14,15 @@ export function fakeAnimeav1() {
     searches: [] as string[],
     result: { status: 200, html: fixture("busqueda-sin-resultados.html") },
     anime: { status: 200, html: fixture("anime-largo.html") },
+    /** Retiene la página del Anime hasta que se cumpla. */
+    heldAnime: Promise.resolve(),
+    /** Las veces que se pidió la página de inicio, con los Últimos agregados. */
+    homeVisits: 0,
+    home: { status: 200, html: fixture("inicio.html") },
+    horario: { status: 200, html: fixture("horario.html") },
     /** Todo lo que se le pidió. */
     requests: [] as string[],
-    listener: ((request, response) => {
+    listener: (async (request, response) => {
       const url = new URL(request.url ?? "/", "http://animeav1");
       site.requests.push(url.pathname + url.search);
       response.setHeader("content-type", "text/html; charset=utf-8");
@@ -26,13 +32,26 @@ export function fakeAnimeav1() {
       if (site.protected && !isVerified(request)) return askVerification(response);
       const missing = { status: 404, html: fixture("no-encontrada.html") };
       const isAnime = /^\/media\/[\w-]+$/.test(url.pathname);
-      const page = isSearch ? site.result : isAnime ? site.anime : missing;
+      if (url.pathname === "/") site.homeVisits++;
+      if (isAnime) await site.heldAnime;
+      const pages: Record<string, typeof missing> = {
+        "/": site.home,
+        "/horario": site.horario,
+        "/catalogo": site.result,
+      };
+      const page = isAnime ? site.anime : (pages[url.pathname] ?? missing);
       response.statusCode = page.status;
       response.end(page.html);
     }) satisfies RequestListener,
   };
   return site;
 }
+
+/** La página de One Piece, con los Episodios del 1 a ese. */
+export const onePiece = (last: number) => ({
+  status: 200,
+  html: animePage(upTo(last), "anime-largo.html"),
+});
 
 /** Los primeros resultados de buscar "one piece". Trae 20, la página llena. */
 export function busqueda(count = 20) {

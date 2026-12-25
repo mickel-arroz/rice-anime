@@ -24,7 +24,7 @@ export const ultimoAgregado = fichaRef
     /** El título del Anime. */
     title: z.string().trim().min(1).max(maxTitleLength),
     number: episodioNumber,
-    /** La del Episodio que trae la página de inicio, no la portada del Anime. */
+    /** La que trae la página de inicio, que no es la portada del Anime. */
     imageUrl: imageUrl.nullable(),
   })
   .refine(hasOwnImage, foreignImage);

@@ -154,7 +154,7 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 La app lee AnimeAV1 y jkanime en ventanas ocultas. Cada uno tiene su propia sesión y su propia Verificación anti-bots: pasar una no pasa la otra. Cuando un Sitio la pide la Verificación anti-bots, abre una ventana para que la resuelvas a mano y después sigue sola. El porqué está en el [ADR 0002](docs/adr/0002-la-revision-corre-en-el-escritorio.md).
 
 - Se busca en AnimeAV1. jkanime solo se visita al pulsar "Buscar en jkanime", y sus resultados llevan "Solo en jkanime" si la misma búsqueda en AnimeAV1 no dio ninguno con esa dirección ni ese nombre. Si dio la página llena (20), puede haber más y no se dice.
-- La Revisión y las Descargas todavía usan solo jkanime (`sitioDeRevision` y `sitioDeDescargas`, en `packages/shared/src/constants/sitios.ts`). Un Anime seguido en AnimeAV1 se guarda, pero no se revisa ni se descarga hasta que lo hagan #44 y #48.
+- Las Descargas todavía usan solo jkanime (`sitioDeDescargas`, en `packages/shared/src/constants/sitios.ts`). Un Anime seguido en AnimeAV1 se guarda y se revisa, pero no se descarga hasta que lo haga #48.
 - Los datos de AnimeAV1 vienen en un script, como un literal de JavaScript. `animeav1/literal.ts` lo lee sin ejecutarlo.
 
 Si un Sitio cambia su página, lo que hay que arreglar es su `reader.ts`, en `apps/desktop/src/main/sitios/`: funciones puras que se prueban con su HTML real ([AnimeAV1](apps/desktop/src/main/sitios/animeav1/fixtures/README.md), [jkanime](apps/desktop/src/main/sitios/jkanime/fixtures/README.md)). Ningún test se conecta a ellos: los de la app compilada usan Sitios falsos, con `RICE_ANIME_ANIMEAV1_URL` y `RICE_ANIME_JKANIME_URL`, y tampoco preguntan a sitios reales si hay internet (`RICE_ANIME_ONLINE_URL`). Una app instalada ignora las tres.
@@ -172,13 +172,13 @@ Lo leído de los Sitios se guarda en la API, una sola vez para todos los Usuario
 
 ### Últimos agregados
 
-La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee cada Revisión en la página de inicio, antes que los Animes seguidos, y reemplaza entera a la anterior.
+La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee cada Revisión en la página de inicio de AnimeAV1, antes que los Animes seguidos, y reemplaza entera a la anterior.
 
 - La app la pide al entrar y cuando una Revisión la cambia. El estado de la Revisión dice cuándo se guardó la última, así que también se entera de la que dejó otro Dispositivo antes de cancelar.
-- Van en el orden de la página, pestaña por pestaña (Animes, Donghuas y Ovas), sin los Episodios que se repiten ni los de otros sitios.
-- jkanime siempre tiene alguno: si no se encuentra ninguno es que cambió su página, y la Revisión se cancela sin tocar la lista guardada.
-- Lo que el Catálogo no tenía se añade, pero lo que ya tenía no se toca. Del inicio solo se conoce un Episodio de cada Anime: ni su portada (la imagen es la del Episodio), ni su descripción, ni hasta dónde llega su lista.
-- De un Anime que solo se conoce así, el detalle dice "Solo conocemos 1 Episodio" si jkanime falla, y no deja seguirlo hasta leer su lista.
+- Van en el orden de la página, sin los Episodios que se repiten.
+- AnimeAV1 siempre tiene alguno: si no se encuentra ninguno es que cambió su página, y la Revisión se cancela sin tocar la lista guardada.
+- Lo que el Catálogo no tenía se añade, pero lo que ya tenía no se toca. Del inicio solo se conoce un Episodio de cada Anime: ni su portada (la imagen es una miniatura), ni su descripción, ni hasta dónde llega su lista.
+- De un Anime que solo se conoce así, el detalle dice "Solo conocemos 1 Episodio" si el Sitio falla, y no deja seguirlo hasta leer su lista.
 
 ### Seguimientos
 
@@ -228,13 +228,15 @@ La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee 
 
 Una sola cada 4 horas para todo el sistema. La API guarda la última y un candado de 30 minutos (`apps/api/src/revision.ts`), y la hace el primer Dispositivo que lo tome (`apps/desktop/src/main/revision.ts`).
 
-- La app pregunta al abrir y, cuando ya toca una, cada 15 minutos hasta que alguien la completa. Antes no pregunta: nadie puede empezarla. Con el candado, lee los Últimos agregados y después los Animes seguidos, uno por uno, con 4 segundos de pausa. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
+- La app pregunta al abrir y, cuando ya toca una, cada 15 minutos hasta que alguien la completa. Antes no pregunta: nadie puede empezarla. Con el candado, lee en AnimeAV1 los Últimos agregados, el horario y los Animes seguidos, uno por uno, con 4 segundos de pausa. Después lee en jkanime los que solo se siguen ahí. Si no hay ninguno, no lo visita. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
 - Cada parte que se sube renueva el candado: una Revisión larga no lo pierde, y si la computadora se apaga queda libre 30 minutos después de lo último que subió. Subir o terminar sin tenerlo responde 409, y la app se detiene.
-- Solo una Revisión completada mueve la fecha, y la API no la acepta como completada si no subió los Últimos agregados. Si jkanime falla, si nadie pasa la verificación en 10 minutos, o al cerrar la sesión o la app, se cancela y suelta el candado.
+- Solo una Revisión completada mueve la fecha, y la API no la acepta como completada si no subió los Últimos agregados. Si AnimeAV1 falla, si nadie pasa su verificación en 10 minutos, o al cerrar la sesión o la app, se cancela y suelta el candado.
+- jkanime no la cancela. Si falla, lo suyo queda para la siguiente. Si pide la verificación, la Revisión se completa sin esperarla, y al pasarla se lee lo que faltó, ya sin el candado. Eso no se recuerda al cerrar la app: lo lee la siguiente.
+- Con cada Ficha de AnimeAV1 se guarda la fecha prevista de su siguiente Episodio: la del último, que sale en `/horario`, más los días que AnimeAV1 deja entre uno y otro. Si el horario no se puede leer, la Revisión sigue y la fecha guardada no cambia.
 - Lo que alcanzó a leer una Revisión cancelada no se vuelve a leer durante una hora, la retome quien la retome. Los Animes llegan en orden al azar, para que uno que falle siempre no deje sin leer a los demás.
 - La primera vez que una Revisión espera la verificación, notifica si la app no está en primer plano, aunque ya la hubiera pedido una búsqueda.
-- Si jkanime la canceló, la franja lo dice hasta que una Revisión sale bien, aquí o en otro Dispositivo. El fallo de una búsqueda o de un detalle se dice en su sitio y no llega a la franja.
-- Si la verificación se pasa después de cancelar, la Revisión se reintenta en ese momento. Hasta entonces, cada 15 minutos la app solo prueba si jkanime la sigue pidiendo.
+- Si AnimeAV1 la canceló, la franja lo dice hasta que una Revisión sale bien, aquí o en otro Dispositivo. El fallo de una búsqueda o de un detalle se dice en su sitio y no llega a la franja.
+- Si la verificación se pasa después de cancelar, la Revisión se reintenta en ese momento. Hasta entonces, cada 15 minutos la app solo prueba si AnimeAV1 la sigue pidiendo.
 - Las horas son las de la API. La app las traduce a su reloj, que puede estar mal.
 
 ## Producción
