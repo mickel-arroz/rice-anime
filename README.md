@@ -168,7 +168,7 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 ### Cómo se mantiene la sesión
 
 - El token se guarda cifrado en la carpeta de datos de la app (`session.bin`). En Linux, si ningún llavero responde, Electron cifra con una clave fija y pública: la app avisa que el cifrado es débil.
-- Con la app abierta, también en la bandeja, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son cuatro peticiones, la de la sesión, la de los Seguimientos, la de los Dispositivos y la de lo que le toca a ese Dispositivo, aunque no descargue solo: con la app siempre abierta, unas 400 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
+- Con la app abierta, también en la bandeja, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son cinco peticiones, la de la sesión, la de los Seguimientos, la de los Animes nuevos, la de los Dispositivos y la de lo que le toca a ese Dispositivo, aunque no descargue solo: con la app siempre abierta, unas 500 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
 - Si cierras sesión sin conexión, el token pasa, dentro del mismo archivo, a la lista de sesiones cerradas. No sirve para entrar: la app solo lo usa para revocar esa sesión en la API en cuanto puede.
 - Si al cerrar sesión no se puede escribir el archivo, la app lo borra y sigue intentando escribirlo mientras esté abierta. Con el disco fallando y la API sin responder hasta que cierras la app, quedan dos límites: si el archivo se borró, esa sesión ya no se revoca sola; si tampoco se pudo borrar, al reabrir la app sigue iniciada.
 - Un archivo dañado, o de un formato anterior, lleva al login.
@@ -218,16 +218,16 @@ La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee
 - La app la pide al entrar y cuando una Revisión la cambia. El estado de la Revisión dice cuándo se guardó la última, así que también se entera de la que dejó otro Dispositivo antes de cancelar.
 - Van en el orden de la página, sin los Episodios que se repiten.
 - AnimeAV1 siempre tiene alguno: si no se encuentra ninguno es que cambió su página, y la lista se lee en jkanime.
-- Lo que el Catálogo no tenía se añade, pero lo que ya tenía no se toca. Del inicio solo se conoce un Episodio de cada Anime: ni su portada (la imagen es una miniatura), ni su descripción, ni hasta dónde llega su lista.
+- Lo que el Catálogo no tenía se añade. De lo que ya tenía solo se completa lo que faltaba, como la fecha en que se publicó un Episodio, y se pone al día el tipo. Del inicio solo se conoce un Episodio de cada Anime: ni su portada (la imagen es una miniatura), ni su descripción, ni hasta dónde llega su lista.
 - De un Anime que solo se conoce así, el detalle dice "Solo conocemos 1 Episodio" si el Sitio falla, y no deja seguirlo hasta leer su lista.
 
 ### Animes nuevos
 
-La sección de arriba sale de la API y nunca visita un Sitio: la Revisión lee los Animes recién añadidos en la misma página de inicio de AnimeAV1 que los Últimos agregados, y los sube con ellos.
+La sección de arriba sale de la API y nunca visita un Sitio: la Revisión lee las Altas en la misma página de inicio que los Últimos agregados, y las sube con ellos (`PUT /revision/inicio`). AnimeAV1 tiene una lista con la fecha de cada una. jkanime no: mientras lleva la Revisión, son los que publican su Episodio 1.
 
-- Un Anime es nuevo durante 7 días (`animeNuevoMs`) desde que su Sitio lo añadió, con el reloj de la API: una fecha futura cuenta como la de ese momento. La regla está solo en `apps/api/src/animes-nuevos.ts`. Una Revisión suma los suyos a los que ya había, sin cambiarles la fecha, y abrir el Detalle de un Anime antiguo no lo hace nuevo.
-- Hasta que no tiene algún Episodio no sale. Para saberlo, la Revisión lee al final, después de lo que alguien sigue, las Fichas que la API le pide (`GET /revision/animes-nuevos`): las de la lista que no tienen ninguno, y las que saldrían sin carátula. La primera puede leer hasta 20. Si una falla, la Revisión se completa y lo prueba la siguiente.
-- Que AnimeAV1 deje de traer esa lista no es una caída: se registra, y la Revisión sigue. Tampoco se entera de ninguno mientras la lleva jkanime.
+- Un Anime es nuevo durante 7 días (`animeNuevoMs`) con el reloj de la API: una fecha futura cuenta como la de ese momento. Cuentan desde que su Sitio lo añadió o, si lo anunció antes de tener Episodios, desde que tuvo el primero. Si no dice cuándo, desde que se detectó. La regla está solo en `apps/api/src/animes-nuevos.ts`. Una Revisión suma los suyos a los que ya había, sin cambiarles la fecha, y abrir el Detalle de un Anime antiguo no lo hace nuevo.
+- Hasta que no tiene algún Episodio no sale. Para saberlo, la Revisión lee al final, después de lo que alguien sigue, las Fichas que la API le pide (`GET /revision/animes-nuevos`): las de la lista que no tienen ninguno, las que saldrían sin carátula o sin tipo y, aunque ya no estén en la lista, las que hacen falta para saber desde cuándo son nuevas. La primera puede leer hasta 20. Si una falla, la Revisión se completa y lo prueba la siguiente.
+- Que AnimeAV1 deje de traer esa lista no es una caída: se registra, y la Revisión sigue.
 - La app los pide en cada Sincronización, cuando una Revisión los cambia y al cambiar un Seguimiento. Los que sigue el Usuario no salen: el que empieza a seguir desaparece al pulsar, y vuelve si no se pudo guardar.
 
 La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con la lista que se carga tras completarse una Revisión, la haga quien la haga: como máximo una por Revisión. Si esa carga falla, espera a la siguiente que salga bien. Lo que llega sin que se complete ninguna se queda para la próxima.
