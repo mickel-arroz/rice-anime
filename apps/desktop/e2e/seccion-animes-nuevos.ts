@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { type Opened, skipToNextCheck } from "./anime-fixtures.ts";
-import { type AnimeAgregado, inicio, type Publicado, paginaDe } from "./fake-animeav1.ts";
+import { type Alta, inicio, type Publicado, paginaDe } from "./fake-animeav1.ts";
 import { button } from "./pantalla.ts";
 
 /* La sección Animes nuevos del Inicio, y cómo llegan a ella. */
@@ -20,7 +20,7 @@ export const deshacer = (window: Page, title: string) => button(window, `Deshace
 /** AnimeAV1 los añadió, y cada uno tiene ya tantos Episodios. `ultimos`: los que acaba de publicar. */
 export function agregar(
   { animeav1 }: Pick<Opened, "animeav1">,
-  animes: [AnimeAgregado, number][],
+  animes: [Alta, number][],
   ultimos: Publicado[] = [],
 ) {
   animeav1.home = inicio(
@@ -43,10 +43,10 @@ export async function revisar({ api, app }: Pick<Opened, "api" | "app">) {
 /** Otro Dispositivo completó una Revisión en la que AnimeAV1 tenía esos, cada uno con su Episodio 1. */
 export async function revisarEnOtro(
   { otherDispositivo }: Pick<Opened, "otherDispositivo">,
-  animes: AnimeAgregado[],
+  animes: Alta[],
 ) {
   await otherDispositivo("POST", "/revision/lock/manual");
-  await otherDispositivo("PUT", "/revision/ultimos-agregados", {
+  await otherDispositivo("PUT", "/revision/inicio", {
     ultimos: animes.map(({ slug, title }) => ({
       ...{ sitio: "animeav1", slug, title, number: 1, imageUrl: null },
     })),

@@ -102,7 +102,7 @@ test("el que se guardó sin saber de cuándo era espera si los Últimos agregado
     { ...ultimo, slug: "toriko" },
   ];
   const subida = { ultimos, nuevos: [] };
-  expect((await pc.send("PUT", "/revision/ultimos-agregados", subida)).status).toBe(204);
+  expect((await pc.send("PUT", "/revision/inicio", subida)).status).toBe(204);
   expect(await readyTimes(pc)).toEqual([
     [1, inMinutes(20)],
     [1, null],
@@ -113,7 +113,7 @@ test("el que se conoce por los Últimos agregados también espera", async () => 
   const pc = await open(await createTestApi());
   const ultimo = { sitio: "animeav1", title: "Karin", imageUrl: null, number: 5 };
   expect((await pc.send("POST", "/revision/lock")).status).toBe(200);
-  await pc.send("PUT", "/revision/ultimos-agregados", {
+  await pc.send("PUT", "/revision/inicio", {
     ultimos: [
       { ...ultimo, slug: "karin", publishedAt: inMinutes(-10) },
       { ...ultimo, slug: "toriko" },

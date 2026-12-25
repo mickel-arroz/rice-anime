@@ -89,7 +89,7 @@ export const onePiece = (last: number, { isFinished = false, category = 1 }: EnS
 
 const dayMs = 24 * 60 * 60_000;
 
-export interface AnimeAgregado {
+export interface Alta {
   /** Su carátula tiene este número. */
   id: number;
   slug: string;
@@ -101,13 +101,13 @@ export interface AnimeAgregado {
 
 /** Un Episodio que acaba de publicar. */
 export interface Publicado {
-  anime: AnimeAgregado;
+  anime: Alta;
   number: number;
   hoursAgo: number;
 }
 
 /** El segundo de los Últimos agregados, así que ya se sabe que tiene Episodios. Del primero no se da su portada. */
-const viejo: AnimeAgregado = {
+const viejo: Alta = {
   ...{ id: 4486, slug: "tetsuryou-meet-with-tetsudou-musume" },
   ...{ title: "Tetsuryou! Meet with Tetsudou Musume", daysAgo: 60 },
 };
@@ -123,10 +123,10 @@ const createdAt = (daysAgo: number) => {
  * Episodios. Las fechas del fixture son fijas: sin cambiarlas, lo que es nuevo dependería del día en que
  * corren los tests. Sus Episodios pasan a ser de hace un mes.
  */
-export function inicio(agregados: AnimeAgregado[], publicados: Publicado[] = []) {
-  const media = ({ id, slug, title }: AnimeAgregado) =>
+export function inicio(altas: Alta[], publicados: Publicado[] = []) {
+  const media = ({ id, slug, title }: Alta) =>
     `id:${id},slug:"${slug}",title:${JSON.stringify(title)}`;
-  const nuevos = agregados.map(
+  const nuevos = altas.map(
     (anime) => `{${media(anime)},${createdAt(anime.daysAgo)},category:{id:${anime.category ?? 1}}}`,
   );
   const ultimos = publicados.map(
@@ -143,7 +143,7 @@ export function inicio(agregados: AnimeAgregado[], publicados: Publicado[] = [])
 }
 
 /** La página de uno de ellos, con los Episodios del 1 a ese. */
-export const paginaDe = ({ id, title, category }: AnimeAgregado, last: number) => ({
+export const paginaDe = ({ id, title, category }: Alta, last: number) => ({
   status: 200,
   html: onePiece(last, { category })
     .html.replace(

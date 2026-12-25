@@ -144,7 +144,7 @@ test("se pone al día con lo que hizo otro Dispositivo: los suyos aparecen, y el
   const imageUrl = "https://cdn.animeav1.com/covers/9001.jpg";
   const addedAt = new Date(Date.now() - daysAgo * 86_400_000).toISOString();
   const ficha = { sitio: "animeav1", slug, title };
-  await otherDispositivo("PUT", "/revision/ultimos-agregados", {
+  await otherDispositivo("PUT", "/revision/inicio", {
     ultimos: [{ ...ficha, number: 1, imageUrl: null }],
     nuevos: [{ ...ficha, imageUrl, addedAt }],
   });

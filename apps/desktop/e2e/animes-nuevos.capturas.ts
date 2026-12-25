@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import type { EstadoDeAnime, TipoDeAnime } from "@rice-anime/shared";
 import { activateDownloads, type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { type Abierta, capture, coverUrl, prepareWindow } from "./capturas.ts";
-import { type AnimeAgregado, busqueda, paginaDe } from "./fake-animeav1.ts";
+import { type Alta, busqueda, paginaDe } from "./fake-animeav1.ts";
 import { button, results, search } from "./pantalla.ts";
 import { cards, deshacer, noMeInteresa } from "./seccion-animes-nuevos.ts";
 
@@ -20,15 +20,15 @@ const titles = [
   "Órbita Baja",
   "Cartas desde el Invernadero",
 ];
-const nuevos: AnimeAgregado[] = titles.map((title, index) => ({
+const nuevos: Alta[] = titles.map((title, index) => ({
   ...{ id: 9000 + index, slug: `nuevo-${index}`, title },
   daysAgo: 0.5 + index / 2,
 }));
 /** El de cada uno, en su orden. */
 const tipos: TipoDeAnime[] = ["series", "movie", "series", "special", "ova", "ona", "series"];
 const [gravedad, sastre, farero, , lluvia, orbita] = nuevos as [
-  ...[AnimeAgregado, AnimeAgregado, AnimeAgregado],
-  ...[AnimeAgregado, AnimeAgregado, AnimeAgregado],
+  ...[Alta, Alta, Alta],
+  ...[Alta, Alta, Alta],
 ];
 interface Seguido {
   id: number;
@@ -76,11 +76,7 @@ const deVariosTipos: Seguido[] = [
  * Otro Dispositivo ya siguió unos cuantos y completó una Revisión, con esos Animes nuevos. Devuelve la app,
  * que se abre después.
  */
-async function prepare(
-  opened: Opened,
-  own: AnimeAgregado[],
-  siguiendo = seguidos,
-): Promise<Abierta> {
+async function prepare(opened: Opened, own: Alta[], siguiendo = seguidos): Promise<Abierta> {
   const { animeav1, api, otherDispositivo, reopenApp } = opened;
   const upTo = (last: number) =>
     Array.from({ length: last }, (_, index) => ({ number: index + 1 }));
@@ -97,11 +93,11 @@ async function prepare(
     await otherDispositivo("PUT", `/emparejamientos/${sitio}/${slug}/animeav1`, { found: "none" });
   }
   await otherDispositivo("POST", "/revision/lock/manual");
-  const ultimo = ({ id, slug, title }: Omit<AnimeAgregado, "daysAgo">, number: number) => ({
+  const ultimo = ({ id, slug, title }: Omit<Alta, "daysAgo">, number: number) => ({
     ...{ sitio: "animeav1", slug, title, number },
     imageUrl: `https://cdn.animeav1.com/thumbnails/${id}.jpg`,
   });
-  await otherDispositivo("PUT", "/revision/ultimos-agregados", {
+  await otherDispositivo("PUT", "/revision/inicio", {
     ultimos: [...seguidos.map((one) => ultimo(one, one.last)), ...own.map((one) => ultimo(one, 1))],
     nuevos: own.map(({ id, slug, title, daysAgo }) => ({
       ...{ sitio: "animeav1", slug, title, imageUrl: coverUrl(id) },

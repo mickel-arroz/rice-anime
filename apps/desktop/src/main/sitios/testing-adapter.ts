@@ -1,5 +1,5 @@
 import {
-  animesAgregadosUpload,
+  altasUpload,
   type FichaUpload,
   fichaUpload,
   sitios,
@@ -111,7 +111,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
     test("los Animes recién añadidos salen de la misma página, como los admite la API", async () => {
       const { nuevos } = await readInicio(found.html);
 
-      expect(animesAgregadosUpload.parse(nuevos)).toEqual(nuevos);
+      expect(altasUpload.parse(nuevos)).toEqual(nuevos);
     });
 
     test("lee un Episodio especial entre los Últimos agregados", async () => {

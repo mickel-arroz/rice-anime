@@ -151,11 +151,15 @@ test("si AnimeAV1 no trae ninguno, los Últimos agregados se guardan igual y lee
 
 const down = { status: 503, html: "" };
 const enJkanime = (slug: string) => ({ sitio: "jkanime" as const, slug });
-/** Los que estrenan su Episodio 1 en el inicio de jkanime. */
-const estrenos = ["zhen-hun-jie-5th-season", "luo-xiaohei-zhanji-xueqian-pian", "jian-wangchao-2"];
+/** Los que publican su Episodio 1 en el inicio de jkanime. */
+const nuevosDeJkanime = [
+  "zhen-hun-jie-5th-season",
+  "luo-xiaohei-zhanji-xueqian-pian",
+  "jian-wangchao-2",
+];
 const slugsOf = (nuevos: { slug: string }[] = []) => nuevos.map(({ slug }) => slug);
 
-test("con AnimeAV1 caído son los que estrenan en jkanime, y solo se leen los que pide la API", async () => {
+test("con AnimeAV1 caído son los que publican ahí su Episodio 1, y solo se leen los que pide la API", async () => {
   const { api, visited } = await open(
     { slugs: ["bleach"], enLosDos: ["bleach"] },
     ({ api, site }) => {
@@ -167,7 +171,7 @@ test("con AnimeAV1 caído son los que estrenan en jkanime, y solo se leen los qu
 
   expect(api.nuevos).toHaveLength(1);
   expect(api.nuevos[0]?.every(({ sitio }) => sitio === "jkanime")).toBe(true);
-  expect(slugsOf(api.nuevos[0])).toEqual(estrenos);
+  expect(slugsOf(api.nuevos[0])).toEqual(nuevosDeJkanime);
   // Al final, después de los que alguien sigue.
   expect(visited).toEqual([
     ...[`AnimeAV1: ${home}`, `jkanime: ${home}`, "jkanime: bleach", "jkanime: jian-wangchao-2"],
@@ -180,7 +184,7 @@ test("mientras AnimeAV1 funcione no se visita jkanime, aunque antes los trajera 
     site.respond = () => down;
   });
   await advance(minute);
-  expect(slugsOf(api.nuevos[0])).toEqual(estrenos);
+  expect(slugsOf(api.nuevos[0])).toEqual(nuevosDeJkanime);
   const { length } = jkanime.visits;
 
   site.respond = site.normal;
@@ -205,7 +209,7 @@ test("si jkanime pide la verificación se espera la de siempre, con un solo avis
 
   jkanime.solve();
   await advance(minute);
-  expect(slugsOf(api.nuevos[0])).toEqual(estrenos);
+  expect(slugsOf(api.nuevos[0])).toEqual(nuevosDeJkanime);
   expect(api.uploads.map(([slug]) => slug)).toEqual(["jian-wangchao-2"]);
   expect(api.ends).toEqual(["completed"]);
   expect(jkanime.notifications).toBe(1);
@@ -223,7 +227,7 @@ test("si nadie la pasa los trae la siguiente Revisión que se pueda hacer, sin v
 
   jkanime.solve();
   await advance(minute);
-  expect(slugsOf(api.nuevos[0])).toEqual(estrenos);
+  expect(slugsOf(api.nuevos[0])).toEqual(nuevosDeJkanime);
   expect(api.ends.at(-1)).toBe("completed");
   expect(jkanime.notifications).toBe(1);
 });
@@ -243,7 +247,7 @@ test.each([
       },
     );
     await advance(minute);
-    expect(slugsOf(api.nuevos[0])).toEqual(estrenos);
+    expect(slugsOf(api.nuevos[0])).toEqual(nuevosDeJkanime);
     expect(api.ends).toEqual(["completed"]);
     expect(api.uploads).toEqual([]);
     expect({ animeav1: site.notifications, jkanime: jkanime.notifications }).toEqual(notifications);

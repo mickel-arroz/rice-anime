@@ -22,7 +22,8 @@ import {
 /*
  * Un Anime es una Ficha y las que tiene emparejadas (ADR 0009). Todo lo que se pregunta de un Anime, y
  * no de una sola Ficha, pasa por aquí: es el único sitio que sabe qué Fichas van juntas. Quién escribe los
- * emparejamientos y cómo quedó cada búsqueda está en `emparejamiento.ts` y `correccion.ts`. Cada Usuario puede tener los suyos, así que siempre se dice de quién es.
+ * emparejamientos y cómo quedó cada búsqueda está en `emparejamiento.ts` y `correccion.ts`. Cada Usuario puede
+ * tener los suyos, así que siempre se dice de quién es.
  */
 
 type AnyFicha = FichaRef | FichaColumns;

@@ -13,6 +13,7 @@ import {
   revisionEnd,
   revisionEndPath,
   revisionFichaPath,
+  revisionInicioPath,
   revisionIntervalMs,
   revisionLockMs,
   revisionLockPath,
@@ -20,7 +21,6 @@ import {
   revisionManualMs,
   revisionPath,
   revisionResumeMs,
-  revisionUltimosAgregadosPath,
   sitioPrincipal,
   sitioRespaldo,
   type UltimoAgregado,
@@ -116,7 +116,7 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     return c.body(null, 204);
   });
 
-  routes.put(revisionUltimosAgregadosPath, requireLock, uploadLimit, async (c) => {
+  routes.put(revisionInicioPath, requireLock, uploadLimit, async (c) => {
     await saveInicio(db, await readBody(c, inicioUpload));
     // Después de guardarla: quien vea la hora nueva ya encuentra la lista nueva.
     const now = new Date();

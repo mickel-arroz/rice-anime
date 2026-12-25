@@ -1,6 +1,6 @@
 import {
-  type AnimeAgregado,
-  animeAgregado,
+  type Alta,
+  alta,
   animeav1,
   animeav1UnusedServidores,
   dayMs,
@@ -112,7 +112,7 @@ export function readInicio(html: string): InicioUpload {
   const { latestEpisodes, latestMedia } = readPageData(load(html), homePage);
   return {
     ultimos: readUltimosAgregados(latestEpisodes),
-    nuevos: readAnimesAgregados(latestMedia),
+    nuevos: readAltas(latestMedia),
   };
 }
 
@@ -170,19 +170,19 @@ const homeAnime = z.object({
 });
 
 /** Los Animes que AnimeAV1 añadió hace menos, del más nuevo al más viejo. Aún pueden no tener Episodios. */
-function readAnimesAgregados(latestMedia: unknown[]): AnimeAgregado[] {
-  const bySlug = new Map<string, AnimeAgregado>();
+function readAltas(latestMedia: unknown[]): Alta[] {
+  const bySlug = new Map<string, Alta>();
   for (const item of latestMedia) {
-    const one = readAnimeAgregado(item);
+    const one = readAlta(item);
     if (one && !bySlug.has(one.slug)) bySlug.set(one.slug, one);
   }
   return [...bySlug.values()];
 }
 
-function readAnimeAgregado(item: unknown): AnimeAgregado | null {
+function readAlta(item: unknown): Alta | null {
   const { data } = homeAnime.safeParse(item);
   if (!data) return null;
-  const parsed = animeAgregado.safeParse({
+  const parsed = alta.safeParse({
     ...{ sitio: animeav1.id, slug: data.slug },
     title: data.title.slice(0, maxTitleLength),
     imageUrl: coverUrl(data.id),
