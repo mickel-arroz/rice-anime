@@ -6,6 +6,8 @@ import { dayMs, minuteMs, secondMs } from "./unidades.ts";
  * sesión y las Descargas están en su módulo.
  */
 
+/** Lo que la API de una PC espera a que otro proceso termine de escribir en la misma base, como la siembra. */
+export const dbBusyTimeoutMs = 5 * secondMs;
 /** Lo que se espera una respuesta de la API. */
 export const apiTimeoutMs = 5 * secondMs;
 /** Lo que se espera la foto del Usuario. */

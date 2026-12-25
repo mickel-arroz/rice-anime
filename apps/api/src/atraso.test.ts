@@ -29,7 +29,13 @@ async function setUp({
   await pc.follow("animeav1/karin", start);
   return {
     ...{ api, pc, at, publish },
-    atrasados: () => pc.read<AnimeAtrasado[]>("/revision/atrasados"),
+    /** Los pregunta quien tiene el candado, como la Revisión. */
+    atrasados: async () => {
+      await pc.send("POST", "/revision/lock");
+      const atrasados = await pc.read<AnimeAtrasado[]>("/revision/atrasados");
+      await pc.send("POST", "/revision/end", { result: "cancelled" });
+      return atrasados;
+    },
     atraso: async () => (await pc.read<FichasDeAnime>("/fichas/animeav1/karin/anime")).atraso,
   };
 }
@@ -104,6 +110,26 @@ test("lo que ya se buscó sin encontrarlo no se busca otra vez, ni lo que decidi
     { respaldos: [{ sitio: "jkanime", slug: "karin-tv" }], needsSearch: false },
   ]);
   expect(JSON.stringify(await atrasados())).not.toContain(pc.email);
+});
+
+test("solo los ve quien tiene el candado: dicen qué Animes sigue alguien", async () => {
+  const { api, pc } = await setUp();
+  wait(3 * day);
+  const otro = await open(api);
+  await pc.send("POST", "/revision/lock");
+
+  expect((await otro.send("GET", "/revision/atrasados")).status).toBe(409);
+  expect((await pc.send("GET", "/revision/atrasados")).status).toBe(200);
+});
+
+test("lo que se buscó sin encontrarlo se busca otra vez a los 7 días", async () => {
+  const { pc, atrasados } = await setUp();
+  wait(3 * day);
+  await pc.send("PUT", "/emparejamientos/animeav1/karin/jkanime", { found: "none" });
+  wait(7 * day - 1);
+  expect(await atrasados()).toMatchObject([{ needsSearch: false }]);
+  wait(1);
+  expect(await atrasados()).toMatchObject([{ needsSearch: true }]);
 });
 
 test("un Anime que solo está en jkanime no va atrasado: no hay otro Sitio en el que buscarlo", async () => {
