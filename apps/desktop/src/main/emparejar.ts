@@ -72,7 +72,7 @@ export async function emparejar(
     // Con la página llena puede haber más en la siguiente, que no se lee.
     const isFull = results.value.length >= searchPageSize;
     if (!candidate) return { found: isFull ? "unclear" : "none" };
-    if (others.length > 0) return { found: "unclear" };
+    if (others.length > 0 || isFull) return { found: "unclear" };
     const proposed = await propose(candidate.slug);
     return proposed === "missing" ? { found: "unclear" } : proposed;
   }

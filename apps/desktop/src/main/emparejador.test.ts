@@ -181,17 +181,24 @@ test("busca uno a uno, con pausas, primero por el mismo slug y después por el t
 });
 
 test("con más de un candidato, o si puede haber más en otra página, no propone ninguno", async () => {
-  const { world, open } = createWorld("Karin", "Bleach");
-  world.fichas = { a: leida("Karin"), b: leida("Karin") };
+  const { world, open } = createWorld("Karin", "Bleach", "Naruto");
+  world.fichas = { a: leida("Karin"), b: leida("Karin"), n0: leida("Naruto") };
+  const llena = (slug: string, title: string) =>
+    Array.from({ length: 20 }, (_, index) => encontrado(`${slug}${index}`, `${title} ${index}`));
   world.results = {
     Karin: [encontrado("a", "Karin"), encontrado("b", "karin")],
-    Bleach: Array.from({ length: 20 }, (_, index) => encontrado(`b${index}`, `Bleach ${index}`)),
+    Bleach: llena("b", "Bleach"),
+    // Hay uno que se llama igual, y quizá otro en la siguiente.
+    Naruto: [encontrado("n0", "Naruto"), ...llena("n", "Naruto").slice(1)],
   };
 
   await open();
   await advance(minute);
 
-  expect(world.searched).toEqual({ "jkanime/karin": "unclear", "jkanime/bleach": "unclear" });
+  expect(world.searched).toEqual({
+    ...{ "jkanime/karin": "unclear", "jkanime/bleach": "unclear" },
+    "jkanime/naruto": "unclear",
+  });
   expect(world.saved).toEqual([]);
 });
 
