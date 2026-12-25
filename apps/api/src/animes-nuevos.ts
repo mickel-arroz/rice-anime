@@ -26,11 +26,12 @@ import { publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { type FichaColumns, isOfFicha } from "./db/de-ficha.ts";
 import { animeNuevo, episodio, ficha, seguimiento } from "./db/schema.ts";
+import { descarteOf } from "./descartes.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
 /*
  * Los Animes nuevos: los que un Sitio añadió hace poco y ya tienen algún Episodio. Los escribe la Revisión
- * para todos, y cada Usuario ve los que no sigue.
+ * para todos, y cada Usuario ve los que no sigue ni descartó.
  */
 
 export function animesNuevosRoutes({ db, auth }: RouteDependencies) {
@@ -107,17 +108,21 @@ async function findAnimesNuevos(db: Db, userId: string): Promise<AnimeNuevo[]> {
     .select({
       ...{ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title, imageUrl: ficha.imageUrl },
       fichas: fichasJson(userId, animeNuevo),
+      descarte: descarteOf(userId, animeNuevo),
       since,
     })
     .from(animeNuevo)
     .innerJoin(ficha, isOfFicha(ficha, animeNuevo))
     .where(and(isStillNew(since), hasEpisodio, not(isFollowed)))
     .orderBy(desc(since), asc(ficha.slug));
-  return rows.map((row) => ({
-    ...row,
-    fichas: readFichas(row.fichas),
-    since: row.since.toISOString(),
-  }));
+  return rows
+    .filter(({ descarte }) => descarte !== "discarded")
+    .map(({ descarte, ...row }) => ({
+      ...row,
+      fichas: readFichas(row.fichas),
+      since: row.since.toISOString(),
+      ...(descarte === "restored" && { isRestored: true }),
+    }));
 }
 
 /**

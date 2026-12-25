@@ -1,13 +1,27 @@
 import { z } from "zod";
 import { maxTitleLength } from "../constants/catalogo.ts";
-import { fichaKey, fichaRef, foreignImage, hasOwnImage, imageUrl } from "./catalogo.ts";
+import {
+  type FichaParams,
+  fichaKey,
+  fichaParamsPath,
+  fichaRef,
+  foreignImage,
+  hasOwnImage,
+  imageUrl,
+} from "./catalogo.ts";
 import { fichaPorRevisar, revisionPath } from "./revision.ts";
 
 /**
  * `GET`: los Animes nuevos del Usuario de la sesión, del más nuevo al más antiguo. Solo los que ya tienen
- * algún Episodio y no sigue.
+ * algún Episodio, no sigue ni descartó.
  */
 export const animesNuevosPath = "/animes-nuevos";
+/**
+ * `PUT`: descarta el Anime de esa Ficha, que deja de salir entre los nuevos del Usuario. `DELETE`: lo deshace.
+ * Vale para todas las Fichas del Anime, y repetirlos no es un error.
+ */
+export const descartePath = (ficha: FichaParams) =>
+  `${animesNuevosPath}/descartados/${fichaParamsPath(ficha)}`;
 /**
  * `GET`: las Fichas de los que falta saber algo para mostrarlos: sus Episodios, su carátula o desde cuándo
  * son nuevos. Son de los que trajo la Revisión en curso, o de alguno que ya no está en la lista. Se pide después de leer las seguidas, y solo puede el Dispositivo que tiene el candado.
@@ -40,6 +54,8 @@ export const animeNuevo = fichaRef.extend({
   imageUrl: z.string().nullable(),
   /** Desde cuándo es nuevo, según el reloj de la API. */
   since: z.iso.datetime(),
+  /** El Usuario lo descartó y lo deshizo: ya lo conoce, aunque fuera en otro Dispositivo. */
+  isRestored: z.boolean().optional(),
 });
 export type AnimeNuevo = z.infer<typeof animeNuevo>;
 export const animesNuevos = z.array(animeNuevo);

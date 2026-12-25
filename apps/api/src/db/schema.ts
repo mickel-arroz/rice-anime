@@ -331,7 +331,10 @@ export const animeNuevo = sqliteTable(
   ],
 );
 
-/** Los Animes nuevos que un Usuario descartó, por la Ficha que vio. Valen para todas las del Anime. */
+/**
+ * Los Animes nuevos que un Usuario descartó, por la Ficha que vio. Valen para todas las del Anime. Uno que
+ * deshizo se queda, con la fecha 0 (`descartes.ts`).
+ */
 export const animeDescartado = sqliteTable(
   "anime_descartado",
   {
