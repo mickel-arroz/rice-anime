@@ -1,3 +1,4 @@
+import type { SitioId } from "./sitios.ts";
 import { gib, kib, mib, minuteMs, secondMs } from "./unidades.ts";
 
 /* La cola. */
@@ -26,13 +27,42 @@ export const maxCarpetaLength = 80;
 
 /* La elección del Servidor de video. */
 
+/** Unos Servidores de video de un Sitio, que se prueban a la vez. */
+export interface DescargaPaso {
+  sitio: SitioId;
+  /**
+   * Por su nombre, sin distinguir mayúsculas: cada Sitio los escribe a su manera. `others` son los que no
+   * nombra ningún otro paso de ese Sitio, uno a uno y en el orden de la página.
+   */
+  servidores: readonly string[] | "others";
+  /** También los reproductores propios del Sitio, detrás de los que nombra. */
+  hasOwn?: boolean;
+  /**
+   * Dan un enlace pocas veces: solo se prueban si ningún paso anterior dio uno que sirva, y no se comparan
+   * con nadie.
+   */
+  isLastResort?: boolean;
+}
+
 /**
- * El orden global de los Servidores de video, por su nombre, sin distinguir mayúsculas: cada Sitio los
- * escribe a su manera. Los que no están van después, en el orden de la página. Es la única configuración
- * que hay de esto. Entre estos y los propios del Sitio se baja el de más resolución, y el orden solo
- * desempata; los demás casi nunca dan un enlace, y se prueban si ninguno de aquellos sirve.
+ * De dónde se baja un Episodio, en orden. Es la única configuración que hay de esto. Con un video a 1080p
+ * no se sigue mirando; con menos, gana el de más resolución de los pasos que se comparan, y el orden solo
+ * desempata. Hoy cada Episodio usa solo los pasos del Sitio de su Ficha: pasar de uno a otro es del #49.
  */
-export const servidorOrder: readonly string[] = ["Mp4upload", "VOE", "Streamwish"];
+export const descargaPasos: readonly DescargaPaso[] = [
+  { sitio: "animeav1", servidores: ["MP4Upload"] },
+  { sitio: "jkanime", servidores: ["Mp4upload"] },
+  { sitio: "jkanime", servidores: ["VOE", "Streamwish"], hasOwn: true },
+  { sitio: "jkanime", servidores: "others", isLastResort: true },
+  { sitio: "animeav1", servidores: ["Voe"], isLastResort: true },
+  { sitio: "animeav1", servidores: "others", isLastResort: true },
+];
+
+/**
+ * Los de AnimeAV1 que no se usan. "HLS", su reproductor propio, rechaza que otro baje el video, y Byse
+ * pide demostrar que hay una persona. No se intenta saltar ninguna de las dos cosas.
+ */
+export const animeav1UnusedServidores: readonly string[] = ["HLS", "Byse"];
 
 /** Lo que se espera a medir un video. Con una conexión de 0,2 MB/s se tarda hasta 16 s. */
 export const measureTimeoutMs = minuteMs;
@@ -46,7 +76,7 @@ export const remeasureMs = 5 * secondMs;
 /** Desde qué medidas un video ya es bueno. Vale una de las dos: el de cine es menos alto. */
 export const goodResolution = { width: 1920, height: 1080 };
 /**
- * Lo que se espera a los demás cuando uno ya es bueno: solo pueden ganarle por el orden global. Con
+ * Lo que se espera a los demás cuando uno ya es bueno: solo pueden ganarle por el orden. Con
  * una conexión de 0,2 MB/s, las medidas de un Episodio llegan con hasta 9 s entre la primera y la última.
  */
 export const goodMarginMs = 10 * secondMs;

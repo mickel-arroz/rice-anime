@@ -79,19 +79,24 @@ test("una que falla no cambia la del otro Sitio", async () => {
   ]);
 });
 
-test("los de un Sitio del que todavía no se descarga no están en la cola, ni se leen", async () => {
-  const api = fakeApi(enAnimeAV1("karin", "Karin", 1), enCola("bleach", "Bleach", 1));
-  const { sync, pages, states, descargas } = setUp({
-    api,
-    enlaces: { Uno: enlace(await serveVideo()) },
-    canDescargar: ({ sitio }) => sitio === "jkanime",
-  });
+test("un Episodio solo doblado falla a la primera con su motivo, y la cola sigue", async () => {
+  const api = fakeApi(enAnimeAV1("digimon-adventure", "Digimon Adventure", 1, 2));
+  const { sync, tested, descargas } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
+  const { page } = tested;
+  tested.page = async (episodio) =>
+    episodio.number === 1 ? { status: "read", value: "dubbed-only" } : page(episodio);
   await sync();
-  await vi.waitFor(() => expect(api.reports).toMatchObject([{ slug: "bleach" }]));
+  await vi.waitFor(() => expect(api.reports).toHaveLength(2));
 
-  expect(pages).toEqual(["bleach/1"]);
-  expect(states.flatMap(({ cola }) => cola ?? []).map(({ slug }) => slug)).not.toContain("karin");
-  expect(descargas.getState().cola).toEqual([]);
+  expect(api.reports).toMatchObject([
+    { number: 1, result: "failed", reason: "dubbed-only", attempts: 1, videoServer: null },
+    { number: 2, result: "completed", reason: null },
+  ]);
+  expect(tested.pages).toEqual(["digimon-adventure/1", "digimon-adventure/2"]);
+  expect(descargas.getState().terminadas).toMatchObject([
+    { number: 2, last: null },
+    { number: 1, exitosa: null, last: { status: "failed", fallo: { reason: "dubbed-only" } } },
+  ]);
 });
 
 test("cada Episodio apartado espera la verificación de su Sitio", async () => {
@@ -107,4 +112,5 @@ test("cada Episodio apartado espera la verificación de su Sitio", async () => {
       { name: "verification", sitio: "jkanime" },
     ]),
   );
+  expect(tested.verifiedIn).toEqual(["animeav1", "jkanime"]);
 });

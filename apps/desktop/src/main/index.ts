@@ -1,6 +1,6 @@
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { type Sitio, type SitioId, sitioDeDescargas, sitioOf } from "@rice-anime/shared";
+import { type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { esperanVerificacionText, systemName } from "../shared/avisos-descargas.ts";
 import { noDescargas } from "../shared/descargas.ts";
@@ -34,6 +34,7 @@ import { createCarpetas } from "./descargas/carpetas.ts";
 import { createComprobar } from "./descargas/comprobacion.ts";
 import { createDescargar, type OpenRoot } from "./descargas/descargar.ts";
 import { findHerramientas, preparedDir } from "./descargas/herramientas.ts";
+import type { SitioDeDescargas } from "./descargas/intento.ts";
 import { createDescargasNotifier } from "./descargas/notification.ts";
 import { createParciales } from "./descargas/parciales.ts";
 import { createPlayers } from "./descargas/reproductores.ts";
@@ -90,11 +91,11 @@ const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
 interface DescargadorOptions {
   ajustes: Ajustes;
   guard: FileGuard;
-  sitio: SitioAbierto;
+  sitios: Record<SitioId, SitioAbierto>;
 }
 
 /** Con qué se bajan los Episodios en esta PC, sea de quien sea la sesión. */
-function createDescargador({ ajustes, guard, sitio }: DescargadorOptions) {
+function createDescargador({ ajustes, guard, sitios }: DescargadorOptions) {
   const herramientas = findHerramientas(
     // Instalada, la app solo trae los de su sistema.
     app.isPackaged
@@ -111,6 +112,16 @@ function createDescargador({ ajustes, guard, sitio }: DescargadorOptions) {
     return opened.ok ? opened : { ...opened, path: carpeta.path };
   };
   const carpetas = createCarpetas(dataFile("carpetas.json"));
+  const deDescargas = (sitio: SitioAbierto): SitioDeDescargas => ({
+    readServidores: sitio.reader.readServidores,
+    passVerification: sitio.browser.waitVerification,
+    resolve: createResolvedor({
+      players: createPlayers(sitio),
+      askYtDlp:
+        herramientas &&
+        createYtDlp({ ytDlp: herramientas.ytDlp, referer: new URL("/", sitio.siteUrl).href }),
+    }),
+  });
   const descargar = createDescargar({
     openRoot,
     carpetas,
@@ -120,14 +131,7 @@ function createDescargador({ ajustes, guard, sitio }: DescargadorOptions) {
       isConnected: () => onlineUrl !== undefined || net.isOnline(),
       fetch,
     }),
-    passVerification: sitio.browser.waitVerification,
-    readServidores: sitio.reader.readServidores,
-    resolve: createResolvedor({
-      players: createPlayers(sitio),
-      askYtDlp:
-        herramientas &&
-        createYtDlp({ ytDlp: herramientas.ytDlp, referer: new URL("/", sitio.siteUrl).href }),
-    }),
+    sitios: { animeav1: deDescargas(sitios.animeav1), jkanime: deDescargas(sitios.jkanime) },
     measure: herramientas
       ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
       : async () => null,
@@ -243,10 +247,7 @@ async function openApp(): Promise<OpenedApp> {
       if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
     },
   });
-  const { descargar, comprobar } = createDescargador({
-    ...{ ajustes, guard },
-    sitio: abiertos[sitioDeDescargas.id],
-  });
+  const { descargar, comprobar } = createDescargador({ ajustes, guard, sitios: abiertos });
   /** Se pulsó una notificación, y la ventana todavía no abrió Descargas. */
   let isDescargasRequested = false;
   const openDescargas = () => {
@@ -271,7 +272,6 @@ async function openApp(): Promise<OpenedApp> {
           onChange: sendToWindow("onSeguimientosChange"),
         },
         descargas: {
-          canDescargar: ({ sitio }) => sitio === sitioDeDescargas.id,
           descargar,
           comprobar,
           registroFile: fileOf("descargas", signedIn),

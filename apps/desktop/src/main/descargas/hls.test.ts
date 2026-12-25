@@ -9,6 +9,7 @@ import { enJkanime } from "../testing.ts";
 import { createMeasure } from "./calidad.ts";
 import { createDescargar } from "./descargar.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
+import type { SitioDeDescargas } from "./intento.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import { bmp, herramientas, inspect, sampleHls, sampleMp4, withPrograms } from "./testing.ts";
 import { dir, folder, openDisk, openServer, prepareDescargas } from "./testing-descargas.ts";
@@ -73,8 +74,7 @@ async function download(
   const stages: DescargaStage[] = [];
   const pauses: WaitCause[] = [];
   const controller = new AbortController();
-  const descargar = createDescargar({
-    ...openDisk(),
+  const sitio: SitioDeDescargas = {
     readServidores: async () => ({
       status: "read",
       value: enlaces.map(({ url }, index) => ({
@@ -87,9 +87,13 @@ async function download(
     }),
     resolve: (_episodio, servidores) =>
       servidores.map(async ({ playerUrl }) => enlaces.find(({ url }) => url === playerUrl) ?? null),
+    passVerification: async () => {},
+  };
+  const descargar = createDescargar({
+    ...openDisk(),
+    sitios: { animeav1: sitio, jkanime: sitio },
     measure: createMeasure({ fetch, ffprobe, stallMs, retryMs: 10 }),
     hasInternet: async () => isOnline(),
-    passVerification: async () => {},
     transports: {
       file: createFileTransport({ fetch, stallMs }),
       hls: createHlsTransport({ fetch, ffmpeg, stallMs, retryMs: 10, patienceMs }),

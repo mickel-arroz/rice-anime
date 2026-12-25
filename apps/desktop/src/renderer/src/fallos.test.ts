@@ -21,6 +21,11 @@ test.each<[Partial<Fallo> & Pick<Fallo, "reason">, string, string]>([
     "jkanime todavía no tiene ninguno para este Episodio.",
   ],
   [
+    { reason: "dubbed-only" },
+    "Solo está doblado",
+    "jkanime lo tiene doblado. La app solo baja la versión subtitulada.",
+  ],
+  [
     { reason: "network", saved: { receivedBytes: 71, totalBytes: 100 } },
     "Se cortó la conexión",
     "Pasó en los 4 intentos. La próxima vez sigue desde el 71 %.",

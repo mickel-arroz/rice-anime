@@ -37,6 +37,3 @@ export const sitioOf = (id: SitioId) => byId[id];
 export const sitioPrincipal = animeav1;
 /** El que tiene lo que al principal le falta. */
 export const sitioRespaldo = jkanime;
-
-/** El único del que se descarga, hasta que se pueda también de AnimeAV1 (#48). */
-export const sitioDeDescargas = jkanime;

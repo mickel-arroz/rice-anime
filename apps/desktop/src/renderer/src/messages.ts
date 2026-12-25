@@ -25,7 +25,7 @@ export const verificationNotice = (sitio: string, detail: string): StripNotice =
 
 /** Para qué hace falta la de cada uno, si no la espera ningún Episodio. */
 export const verificationNeeds: Record<SitioId, string> = {
-  animeav1: "Sin ella no podemos buscar, abrir sus Animes ni revisar.",
+  animeav1: "Sin ella no podemos buscar, revisar ni descargar.",
   jkanime: `Hace falta para lo que solo está en ${jkanime.name}. Lo demás sigue con ${animeav1.name}.`,
 };
 

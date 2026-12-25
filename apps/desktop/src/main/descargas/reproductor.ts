@@ -68,6 +68,11 @@ export function personCheck(frames: FrameContent[]): "asks" | "doubt" | "clear" 
   return frames.length > 0 && frames.every(isClear) ? "clear" : "doubt";
 }
 
+/** Si la página dice, en su título, que el video ya no está. MP4Upload lo dice con un 200, y no con un 404. */
+export function isRemoved([main]: FrameContent[]) {
+  return Boolean(main && /^video removed$/im.test(main.text) && !/<video\b/i.test(main.html));
+}
+
 /** Lo demás lo pone quien descarga, o delata que no es el navegador. */
 const forwarded = ["user-agent", "accept-language", "referer", "origin"];
 
