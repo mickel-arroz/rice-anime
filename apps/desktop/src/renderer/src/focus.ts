@@ -17,17 +17,17 @@ export function useFocusAfter(isDoing: boolean, target: Target) {
 }
 
 /**
- * Si se quita con el foco, lo recibe lo más cercano que lo rodea y lo admite: lo que lleva
- * `tabIndex={-1}`.
+ * Si se quita con el foco dentro, lo recibe `next`, que tiene que seguir ahí. Sin él, lo más cercano que
+ * lo rodea y lo admite: lo que lleva `tabIndex={-1}`.
  */
-export function useFocusOnRemoval(target: Target) {
+export function useFocusOnRemoval(target: Target, next?: Target) {
   useLayoutEffect(() => {
     const element = target.current;
     // React limpia esto antes de quitarlo de la página: todavía tiene el foco.
     return () => {
-      if (!element || document.activeElement !== element) return;
-      const around = element.parentElement?.closest<HTMLElement>("[tabindex]");
-      around?.focus({ preventScroll: true });
+      if (!element?.contains(document.activeElement)) return;
+      const receiver = next?.current ?? element.parentElement?.closest<HTMLElement>("[tabindex]");
+      receiver?.focus({ preventScroll: true });
     };
-  }, [target]);
+  }, [target, next]);
 }

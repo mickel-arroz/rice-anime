@@ -12,6 +12,11 @@ export interface ReadOptions {
    * límite. Con 0 es un sondeo: anota que hace falta, sin pedírsela al Usuario.
    */
   verificationMs?: number;
+  /**
+   * No la espera: se la pide al Usuario, si nadie lo había hecho, y termina. Si ya la pedían todas las
+   * páginas, ni siquiera carga esta.
+   */
+  askOnly?: boolean;
   /** Con la app en segundo plano, notifica también una verificación que ya hacía falta. */
   notifyAgain?: boolean;
 }
@@ -75,17 +80,22 @@ export function createSitioBrowser({
   async function readVerified<T>(
     url: string,
     parse: Parse<T>,
-    { signal, verificationMs, notifyAgain = false }: ReadOptions,
+    { signal, verificationMs, askOnly = false, notifyAgain = false }: ReadOptions,
   ): Promise<SitioReading<T>> {
+    if (askOnly && verification.isNeededEverywhere()) return { status: "verification" };
     for (let attempt = 0; ; attempt++) {
       const reading = await untilAborted(readOnce(url, parse, signal), signal);
       if (reading.status !== "verification") return reading;
       // Si la vuelve a pedir recién resuelta, abrir otra ventana sería un bucle.
-      const prompt = attempt === 0 && verificationMs !== 0;
+      const isAskedAgain = attempt > 0 || (askOnly && verification.isJustPassed());
+      const prompt = !isAskedAgain && verificationMs !== 0;
       const solved = verification.wait({ prompt, notifyAgain: prompt && notifyAgain });
-      if (!(await isSolvedWithin(solved, verificationMs, signal))) return reading;
+      if (askOnly || !(await isSolvedWithin(solved, verificationMs, signal))) return reading;
     }
   }
+
+  /** Las Descargas que esperan la de un reproductor. */
+  let waitingPlayers = 0;
 
   return {
     /**
@@ -106,15 +116,18 @@ export function createSitioBrowser({
 
     /**
      * Espera a que el Usuario pase la verificación que pide una página abierta en otra ventana, como la
-     * de un reproductor.
+     * de un reproductor, y se la pide. Con `null`, la que ya le pidió una lectura, si aún hace falta.
      */
-    async waitVerification(url: string, signal: AbortSignal): Promise<void> {
-      const solved = verification.wait({ prompt: true, notifyAgain: false, url });
+    async waitVerification(url: string | null, signal: AbortSignal): Promise<void> {
+      if (url === null && !verification.isNeeded()) return;
+      const solved = verification.wait({ prompt: url !== null, notifyAgain: false, url });
+      if (url === null) return untilAborted(solved, signal);
+      waitingPlayers++;
       try {
         await untilAborted(solved, signal);
-      } catch (error) {
-        verification.drop(url);
-        throw error;
+      } finally {
+        waitingPlayers--;
+        if (waitingPlayers === 0) verification.drop();
       }
     },
     /** Abre la ventana de verificación, o la trae al frente. No hace nada si no hace falta. */

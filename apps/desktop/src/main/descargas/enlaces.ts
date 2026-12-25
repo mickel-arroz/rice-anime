@@ -24,14 +24,14 @@ export interface EnlaceDirecto {
   headers: Record<string, string>;
 }
 
-/** El Sitio pide la Verificación anti-bots para enseñar sus reproductores. */
+/** Hace falta la Verificación anti-bots del Sitio. */
 export class VerificationNeededError extends Error {
   override name = "VerificationNeededError";
-  /** La página que la pide. */
-  readonly url: string;
+  /** La página que la pide, como la de un reproductor. `null` si es todo el Sitio. */
+  readonly url: string | null;
 
-  constructor(url: string) {
-    super("El Sitio pide la verificación en sus reproductores");
+  constructor(url: string | null) {
+    super("El Sitio pide la verificación");
     this.url = url;
   }
 }

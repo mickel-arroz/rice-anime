@@ -1,6 +1,6 @@
 import { fichaKey, isSpecial, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
 import { momentText } from "../dates.ts";
-import { type EnEstaPc, enEstaPcByAnime, type Fuentes } from "../en-esta-pc.ts";
+import { countOf, countText, type EnEstaPc, enEstaPcByAnime, type Fuentes } from "../en-esta-pc.ts";
 import { useNow } from "../useNow.ts";
 import { Casilla } from "./Casilla.tsx";
 import { EmptyEpisodioGrid } from "./EpisodioGrid.tsx";
@@ -23,27 +23,32 @@ export function SeguimientoList(props: SeguimientoListProps) {
   const ofAnime = enEstaPcByAnime(descargas);
   return (
     <ul className={styles.list}>
-      {seguimientos.map((seguimiento) => (
-        <li key={fichaKey(seguimiento)}>
-          <AnimeCard
-            layout="row"
-            title={seguimiento.title}
-            imageUrl={seguimiento.imageUrl}
-            detail={
-              <>
-                Desde el {seguimiento.startEpisodio}. {lastText(seguimiento, now)}
-              </>
-            }
-            onOpen={() => onOpen(seguimiento)}
-          >
-            <RecentEpisodios
-              seguimiento={seguimiento}
-              enPc={ofAnime(seguimiento)}
-              percent={percent}
-            />
-          </AnimeCard>
-        </li>
-      ))}
+      {seguimientos.map((seguimiento) => {
+        const enPc = ofAnime(seguimiento);
+        const apartados = countOf([...enPc.values()], "apart");
+        return (
+          <li key={fichaKey(seguimiento)}>
+            <AnimeCard
+              layout="row"
+              title={seguimiento.title}
+              imageUrl={seguimiento.imageUrl}
+              detail={
+                <>
+                  Desde el {seguimiento.startEpisodio}. {lastText(seguimiento, now)}
+                  {apartados > 0 && (
+                    <>
+                      . <span className={styles.apart}>{countText("apart", apartados)}</span>
+                    </>
+                  )}
+                </>
+              }
+              onOpen={() => onOpen(seguimiento)}
+            >
+              <RecentEpisodios seguimiento={seguimiento} enPc={enPc} percent={percent} />
+            </AnimeCard>
+          </li>
+        );
+      })}
     </ul>
   );
 }

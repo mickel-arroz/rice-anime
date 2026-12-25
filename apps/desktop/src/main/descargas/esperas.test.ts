@@ -192,7 +192,8 @@ describe("la verificación de los reproductores de jkanime", () => {
       ...Object.keys(other).map((name) => ({ name })),
     ];
     const heights = { Desu: 1080, VOE: 480 };
-    const setup = setUp({ api: karin(), enlaces, servidores, heights });
+    const api = karin();
+    const setup = { ...setUp({ api, enlaces, servidores, heights }), api };
     const { resolve } = setup.tested;
     let asked = 0;
     setup.tested.resolve = async (servidor) => {
@@ -202,20 +203,20 @@ describe("la verificación de los reproductores de jkanime", () => {
     return setup;
   }
 
-  test("la espera y sigue con ellos, sin gastar ningún intento", async () => {
-    const { sync, tested, states, descargas } = await openPlayers(1, {
+  test("se aparta, y al pasarla sigue con ellos sin gastar ningún intento", async () => {
+    const { sync, tested, states, descargas, api } = await openPlayers(1, {
       VOE: enlace(await serveVideo()),
     });
     await sync();
 
     expect(tested.verified).toEqual([playerUrl]);
     expect(await finalFile()).toEqual(video(6000));
-    // Así la tarjeta y el pie pueden decir que la espera.
-    expect(stagesOf(states, "resolving").at(-1)).not.toEqual({ name: "resolving", servidor: null });
-    expect(
-      stagesOf(states, "resolving").filter(({ servidor }) => servidor === null).length,
-    ).toBeGreaterThan(1);
+    const apartado = { number: 1, cause: { name: "verification" } };
+    expect(states.filter(({ apartados }) => apartados.length > 0)).toMatchObject([
+      { current: null, apartados: [apartado] },
+    ]);
     expect(descargas.getState().terminadas).toMatchObject([{ last: null }]);
+    await vi.waitFor(() => expect(api.reports).toMatchObject([{ attempts: 1 }]));
   });
 
   test("si la vuelven a pedir sigue sin ellos, y no la pide otra vez", async () => {

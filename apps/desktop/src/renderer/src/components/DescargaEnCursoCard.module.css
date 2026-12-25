@@ -18,10 +18,6 @@
   color-scheme: dark;
 }
 
-.action {
-  border-color: var(--episodio-downloading);
-}
-
 /* El borde es del panel, que no hereda los colores oscuros de su contenido. */
 .problem {
   border-color: var(--panel-alert);
@@ -65,8 +61,4 @@
 .text .warning {
   color: var(--alert);
   font-weight: 700;
-}
-
-.action .warning {
-  color: var(--episodio-downloading);
 }

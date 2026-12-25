@@ -23,6 +23,23 @@
   color: var(--episodio-queued);
 }
 
+/* Te espera: el borde de "en cola", con un cuadro lleno como el de la franja. */
+.apart {
+  border-color: var(--episodio-queued);
+  color: var(--episodio-queued);
+}
+
+.apart::before {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
+  content: "";
+}
+
 /* Bajando: el borde de "en cola", que se llena de izquierda a derecha. */
 .downloading {
   border-color: var(--episodio-queued);
@@ -238,4 +255,9 @@ label.cell:has(.radio:not(:disabled):hover) {
 .legend .swatch::before {
   width: 8px;
   height: 8px;
+}
+
+.legend .swatch.apart::before {
+  top: 3px;
+  right: 3px;
 }

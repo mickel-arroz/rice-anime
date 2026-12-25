@@ -177,8 +177,8 @@ describe("los reintentos y la reanudación", () => {
     // La primera vez baja un mega; las demás, jkanime no contesta.
     servidor.cutAfter = MB;
     const { page } = tested;
-    tested.page = async () =>
-      servidor.ranges.length === 0 ? page() : ({ status: "unresponsive" } as const);
+    tested.page = async (episodio) =>
+      servidor.ranges.length === 0 ? page(episodio) : ({ status: "unresponsive" } as const);
     await sync();
 
     const saved = { receivedBytes: MB, totalBytes: 3 * MB };
@@ -383,7 +383,9 @@ describe("los reintentos y la reanudación", () => {
     own.ranges.length = 0;
     await leaveHalfway();
     const last = start();
-    const { value } = (await last.tested.page()) as { value: Servidor[] };
+    const { value } = (await last.tested.page({ ...enJkanime("karin"), number: 1 })) as {
+      value: Servidor[];
+    };
     last.tested.page = async () => ({ status: "read", value: value.slice(0, 1) });
     await last.sync();
     expect(other.ranges).toEqual([undefined]);

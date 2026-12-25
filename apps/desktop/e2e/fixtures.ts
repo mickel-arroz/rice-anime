@@ -99,6 +99,10 @@ export const setFreeBytes = (app: ElectronApplication, freeBytes: number) =>
     Object.assign((globalThis as unknown as { disk: object }).disk, { freeBytes });
   }, freeBytes);
 
+/** Las veces que la app miró el espacio libre. */
+export const freeBytesReads = (app: ElectronApplication) =>
+  app.evaluate(() => (globalThis as unknown as { disk: { reads: number } }).disk.reads);
+
 type FakeTray = EventEmitter & { text: string; menu: Electron.Menu; image: Electron.NativeImage };
 type Trays = { trays: FakeTray[] };
 

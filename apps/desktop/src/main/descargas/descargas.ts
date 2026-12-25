@@ -101,14 +101,21 @@ export function createDescargas(options: DescargasOptions) {
     const current = gestor.getCurrent();
     const isCurrent = (episodio: EpisodioRef) =>
       current !== null && isSameEpisodio(episodio, current);
+    const apartados = gestor.getApartados();
+    const apart = new Set(apartados.map(keyOf));
     const state = cola.getState();
-    const left = withoutEpisodios(pending(), isCurrent);
+    const left = withoutEpisodios(
+      pending(),
+      (episodio) => isCurrent(episodio) || apart.has(keyOf(episodio)),
+    );
     const queued = new Set(left.flatMap(toEpisodios).map(keyOf));
     /** No volvió a la cola. */
-    const isStill = (episodio: EpisodioRef) => !isCurrent(episodio) && !queued.has(keyOf(episodio));
+    const isStill = (episodio: EpisodioRef) =>
+      !isCurrent(episodio) && !apart.has(keyOf(episodio)) && !queued.has(keyOf(episodio));
     return {
       ...state,
       cola: state.cola && left,
+      apartados,
       current,
       terminadas: registro.getTerminadas().filter(isStill),
     };

@@ -66,7 +66,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   const isShown = (one: number | null) => shown.some(({ number }) => number === one);
   const attention = firstOf(
     known.filter(({ number }) => isShown(number)),
-    ["failed", "downloading", "missing", "changed"],
+    ["apart", "failed", "downloading", "missing", "changed"],
   );
   const selected = isShown(chosen) ? chosen : (attention?.number ?? null);
   const tally = tallyText(known);

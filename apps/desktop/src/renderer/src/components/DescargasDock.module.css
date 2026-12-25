@@ -44,6 +44,11 @@
   color: var(--ink-secondary);
 }
 
+.dock > .apart {
+  color: var(--accent);
+  font-weight: 500;
+}
+
 .dock > .failed,
 .problem strong,
 .problem .stage {

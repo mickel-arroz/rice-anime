@@ -40,6 +40,14 @@ export type WaitCause =
   /** Esta PC no tiene internet. */
   | { name: "no-internet" };
 
+/**
+ * Lo que un Episodio necesita del Usuario. Mientras tanto está apartado: sigue en la cola, y los demás no
+ * lo esperan.
+ */
+export type ApartadoCause =
+  /** Pasar la Verificación anti-bots del Sitio. Con una vez basta para todos. */
+  { name: "verification" };
+
 /** Las medidas de un video, en píxeles. */
 export interface Resolution {
   width: number;
@@ -50,7 +58,7 @@ export interface Resolution {
 export type DescargaStage =
   /**
    * Busca el Enlace directo. `servidor` es el que prueba, desde el 1; `null` mientras lee la página del
-   * Episodio, que puede quedarse esperando la Verificación anti-bots.
+   * Episodio.
    */
   | { name: "resolving"; servidor: { position: number; total: number } | null }
   | {
@@ -77,6 +85,11 @@ export interface EpisodioDescarga extends EpisodioRef {
 
 export interface DescargaEnCurso extends EpisodioDescarga {
   stage: DescargaStage;
+}
+
+/** Un Episodio de la cola que espera algo del Usuario, mientras los demás siguen. */
+export interface EpisodioApartado extends EpisodioDescarga {
+  cause: ApartadoCause;
 }
 
 /** Qué le pasó a un archivo después de bajar bien: ya no está, o no pesa lo mismo. */
@@ -117,10 +130,12 @@ export interface Terminada extends EpisodioDescarga {
 /** Las Descargas de esta PC. */
 export interface DescargasState {
   /**
-   * Lo que le toca, en orden, sin la que está en curso. `null` si no se sabe todavía. Si esta PC no
-   * descarga sola, es solo lo que se le pidió a mano.
+   * Lo que le toca, en orden, sin la que está en curso ni los apartados. `null` si no se sabe todavía. Si
+   * esta PC no descarga sola, es solo lo que se le pidió a mano.
    */
   cola: AnimeEnCola[] | null;
+  /** Los que esperan algo del Usuario, en el orden de la cola. */
+  apartados: EpisodioApartado[];
   /** Cuándo fue la última Sincronización que salió bien, según el reloj de esta PC. */
   syncedAt: string | null;
   /** La última Sincronización falló: puede haber Episodios nuevos que aquí no se ven. */
@@ -132,6 +147,7 @@ export interface DescargasState {
 
 export const noDescargas: DescargasState = {
   cola: null,
+  apartados: [],
   syncedAt: null,
   failed: false,
   current: null,

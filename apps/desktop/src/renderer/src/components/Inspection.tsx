@@ -1,6 +1,7 @@
 import { type FichaRef, sitioOf } from "@rice-anime/shared";
 import type { ReactNode } from "react";
 import type { Exitosa } from "../../../shared/descargas.ts";
+import { apartadoInfo } from "../apartados.ts";
 import { momentInline } from "../dates.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
@@ -11,8 +12,8 @@ import styles from "./Inspection.module.css";
 
 interface InspectionProps {
   title: string;
-  /** El título avisa de un problema. */
-  isWarning?: boolean;
+  /** `warning`: el título avisa de un problema. `action`: espera algo del Usuario. */
+  tone?: "warning" | "action" | undefined;
   children?: ReactNode;
   /** Cómo va la que baja. */
   progress?: string | undefined;
@@ -20,12 +21,12 @@ interface InspectionProps {
 }
 
 /** Qué es del Episodio elegido, bajo sus casillas. */
-export function Inspection({ title, isWarning, children, progress, action }: InspectionProps) {
+export function Inspection({ title, tone, children, progress, action }: InspectionProps) {
   return (
     <div className={styles.inspect}>
       <div>
         <p role="status">
-          <strong className={isWarning ? styles.warning : undefined}>{title}</strong> {children}
+          <strong className={tone && styles[tone]}>{title}</strong> {children}
         </p>
         {/* Fuera del aviso: los lectores de pantalla dirían cada porcentaje. */}
         {progress && <p>{progress}</p>}
@@ -48,12 +49,15 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
   const { number, state } = episodio;
   const names = { system: context.system, sitio: sitioOf(ficha.sitio).name };
   const enCurso = state === "downloading" ? context.enCurso : null;
+  const apartado = state === "apart" ? apartadoInfo(episodio.cause, names.sitio) : null;
   const warning =
     enCurso?.warning ?? (state === "failed" ? falloInfo(episodio.last, names).title : undefined);
   const text = () => {
     switch (episodio.state) {
       case "downloading":
         return null;
+      case "apart":
+        return apartado?.text;
       case "queued":
         return "Baja en cuanto terminen los anteriores.";
       case "cancelled":
@@ -76,11 +80,11 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
       }
     }
   };
-  const isProblem = state === "missing" || state === "changed";
+  const isProblem = state === "missing" || state === "changed" || warning !== undefined;
   return (
     <Inspection
-      title={`Episodio ${number}. ${warning ?? casillaNames[state]}`}
-      isWarning={isProblem || (warning !== undefined && enCurso?.tone !== "action")}
+      title={`Episodio ${number}. ${warning ?? apartado?.title ?? casillaNames[state]}`}
+      tone={apartado ? "action" : isProblem ? "warning" : undefined}
       progress={enCurso?.stage}
       action={<DescargaButton {...{ ficha, episodio, context, onAct }} />}
     >

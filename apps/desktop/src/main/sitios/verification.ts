@@ -32,6 +32,11 @@ interface WaitOptions {
   url?: string | null;
 }
 
+interface Pending extends PromiseWithResolvers<void> {
+  /** La única página que la pide, o `null` si es todo el Sitio. */
+  url: string | null;
+}
+
 /**
  * La Verificación anti-bots, una sola para todas las lecturas. Nunca intenta resolverla: le muestra
  * el reto al Usuario y espera.
@@ -46,7 +51,9 @@ export function createVerification(
   onChange: () => void,
 ) {
   /** Mientras hace falta la verificación, lo que esperan las lecturas pendientes. */
-  let pending: (PromiseWithResolvers<void> & { url: string | null }) | null = null;
+  let pending: Pending | null = null;
+  /** Se acaba de pasar, y ninguna página se ha leído todavía: si la piden otra vez, no sirvió. */
+  let isJustPassed = false;
   let window: VerificationWindow | null = null;
 
   const close = () => window?.close();
@@ -75,12 +82,16 @@ export function createVerification(
     if (!pending) return;
     const { resolve } = pending;
     pending = null;
+    isJustPassed = true;
     onChange();
     resolve();
   };
 
   return {
     isNeeded: () => pending !== null,
+    /** La piden todas las páginas, y no solo una. */
+    isNeededEverywhere: () => pending !== null && pending.url === null,
+    isJustPassed: () => isJustPassed,
     /**
      * Anota que hace falta y devuelve la espera. Con `prompt`, la primera lectura que la encuentra
      * abre la ventana o, si la app está en segundo plano, notifica. Si ya hacía falta, el Usuario
@@ -105,11 +116,14 @@ export function createVerification(
     open,
     /** Una página se leyó bien. No dice nada de otra que la pida por su cuenta. */
     pageRead: () => {
-      if (!pending?.url) finish();
+      if (!pending) isJustPassed = false;
+      else if (pending.url === null) finish();
     },
-    /** Ya nadie espera la de esa página. */
-    drop: (url: string) => {
-      if (pending?.url === url) finish();
+    /** Ya nadie espera la de una página concreta. */
+    drop: () => {
+      if (!pending?.url) return;
+      finish();
+      isJustPassed = false;
     },
   };
 }
