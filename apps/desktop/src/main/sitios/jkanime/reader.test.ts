@@ -3,11 +3,13 @@ import { PageChangedError } from "../adapter.ts";
 import {
   readAnime,
   readEpisodioPage,
+  readInicio,
   readSearch,
   readServidores,
-  readUltimosAgregados,
 } from "./reader.ts";
 import { fixture } from "./testing.ts";
+
+const readUltimosAgregados = (html: string) => readInicio(html).ultimos;
 
 /* Lo que es solo de jkanime. Lo que se le pide a cualquier Sitio está en `adapter.test.ts`. */
 
@@ -99,6 +101,50 @@ test("lee un Episodio especial entre los Últimos agregados", () => {
 
   expect(ultimos).toHaveLength(70);
   expect(ultimos[1]).toMatchObject({ slug: "juuou-mujin-dandivine", number: 6.5 });
+});
+
+test("los Animes nuevos son los que publican su Episodio 1, también con la temporada entera de golpe", () => {
+  const { ultimos, nuevos } = readInicio(fixture("inicio.html"));
+
+  const cover = "https://cdn.jkdesa.com/assets/images/animes/image";
+  // Sin fecha: jkanime no dice cuándo los añadió.
+  expect(nuevos).toEqual([
+    {
+      ...{ sitio: "jkanime", slug: "zhen-hun-jie-5th-season", title: "Zhen Hun Jie 5th Season" },
+      imageUrl: `${cover}/zhen-hun-jie-5th-season.jpg`,
+    },
+    {
+      ...{ sitio: "jkanime", slug: "luo-xiaohei-zhanji-xueqian-pian" },
+      title: "Luo Xiaohei Zhanji: Xueqian Pian",
+      imageUrl: `${cover}/luo-xiaohei-zhanji-xueqian-pian.jpg`,
+    },
+    {
+      ...{ sitio: "jkanime", slug: "jian-wangchao-2", title: "Jian Wangchao 2" },
+      imageUrl: `${cover}/jian-wangchao-2.jpg`,
+    },
+  ]);
+  const numbers = ultimos.filter(({ slug }) => slug === "jian-wangchao-2").map((one) => one.number);
+  expect(numbers.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+});
+
+test("un inicio sin ningún Episodio 1 no trae Animes nuevos, aunque tenga el 10 o el 12", () => {
+  const { ultimos, nuevos } = readInicio(fixture("inicio-sin-episodio-1.derivada.html"));
+
+  expect(nuevos).toEqual([]);
+  expect(ultimos).toHaveLength(67);
+  expect(ultimos).toContainEqual(expect.objectContaining({ slug: "jian-wangchao-2", number: 10 }));
+});
+
+test("un Anime nuevo sin carátula, o con una que no es de jkanime, se lee igual", () => {
+  const html = fixture("inicio.html")
+    .replace(/ data-animepic="[^"]*zhen-hun-jie-5th-season[^"]*"/g, "")
+    .replace(/(data-animepic=")[^"]*(\/jian-wangchao-2)/g, "$1https://otro.example$2");
+
+  expect(readInicio(html).nuevos.map(({ imageUrl }) => imageUrl)).toEqual([
+    null,
+    expect.stringMatching(/luo-xiaohei/),
+    null,
+  ]);
 });
 
 test("lee los metadatos de un Anime del cuerpo de su página, no del título para buscadores", () => {
