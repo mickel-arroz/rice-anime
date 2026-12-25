@@ -51,6 +51,11 @@
   --caption: #10132a;
   --on-caption: #e8eaf6;
 
+  /* Los pétalos del fondo oscuro, de la base a la punta. Detrás de un texto son de un solo color, más apagado. */
+  --petalo-base: #a8667c;
+  --petalo-punta: #e3a5b9;
+  --petalo-tras-texto: #583141;
+
   --radius-cell: 4px;
   --radius-control: 8px;
   --radius-card: 12px;

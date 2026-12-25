@@ -1,0 +1,13 @@
+/* Detrás de todo, pero delante del color de fondo, que es del `html`. Fijo: no ocupa sitio ni da desplazamiento. */
+.petalos {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.petalos canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

@@ -207,6 +207,7 @@ async function openApp(): Promise<OpenedApp> {
   const mainWindow = createMainWindow({
     onClose: (event) => lifecycle.windowClosing(event),
     onSessionEnd: (event) => lifecycle.shuttingDown(event),
+    onShownChange: (isShown) => sendToWindow("onWindowShownChange")(isShown),
   });
   /** Le avisa de algo a la ventana, si está abierta. */
   const sendToWindow =
@@ -417,6 +418,7 @@ async function openApp(): Promise<OpenedApp> {
   const handlers: DesktopRequests = {
     getApiStatus: apiClient.getStatus,
     setTheme: themeSetting.setTheme,
+    isWindowShown: async () => mainWindow.isShown(),
     getSession: session.getState,
     retrySession: session.retry,
     signIn: session.signIn,

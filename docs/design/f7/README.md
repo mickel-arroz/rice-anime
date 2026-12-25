@@ -6,7 +6,7 @@ Diseño para el spec F7 (#57) y su ticket (#58), elegido el 2026-12-25. El dueñ
 - **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-claro` son el tema claro; en `-completa`, con la ventana más alta (1100 × 1180); en `-estrecha`, a 700 × 600.
 - **`implementado/`**: los estados que ya están en la app, con el mismo número y datos de prueba: 01 a 03, 05, 06, 14, 15, 19, 20 y 22. Todavía sin flechas (#60) ni "No me interesa" (#61). Las hace `apps/desktop/playwright.capturas.config.ts`.
 
-Es referencia visual: la app lo implementa en React con los componentes que ya tiene. Los tokens y las reglas de [`f1`](../f1/README.md) a [`f6`](../f6/README.md) siguen vigentes. **No hay tokens nuevos.**
+Es referencia visual: la app lo implementa en React con los componentes que ya tiene. Los tokens y las reglas de [`f1`](../f1/README.md) a [`f6`](../f6/README.md) siguen vigentes. **No hay tokens nuevos**, salvo los de [los pétalos](#pétalos-de-cerezo).
 
 ## Cómo se eligió
 
@@ -175,6 +175,28 @@ Captura: `27`. Solo con la app en segundo plano. Una por Revisión como máximo.
 ## Ventana estrecha
 
 Capturas: `01`, `06`, `09`, `11`, `12`, `15`, `16` y `26`, con `-estrecha`. La sección no cambia de forma: caben menos cards y las flechas avanzan menos. Por debajo de 680 px, el texto de sin conexión pasa a una línea propia, bajo el título. La card solo se estrecha si la ventana mide menos de 364 px.
+
+## Pétalos de cerezo
+
+Los pidió el dueño el 2026-12-25 (#67): "un background animado en movimiento que haga como diminutas hojas de sakura, del árbol de cerezo, cayendo, pero detrás de todo el contenido […] que sean pequeñas y que no llamen mucho la atención". No están en el prototipo ni en las capturas: nunca caen igual, así que `playwright.capturas.config.ts` los apaga.
+
+- **Dónde:** tras iniciar sesión, en todas las vistas, fijos detrás de todo. No en el login ni mientras carga la sesión. **Solo en el tema oscuro**, y con "reducir movimiento" no hay ninguno.
+- **Cuántos:** uno por cada 28.000 px² de ventana, 28 en la inicial, y 60 como mucho. Entre 6 y 14 px de largo: los lejanos son más pequeños, tenues y lentos.
+- **Cómo caen:** una brisa constante hacia la derecha, y cada 8 a 20 segundos una ráfaga que entra por la izquierda y los va alcanzando. Cada uno se mece, gira y se vuelca a su ritmo: de frente planea, de canto cae.
+- **Detrás de un texto o un icono se apagan** hasta un rosa oscuro, en 36 px, y al alejarse se vuelven a encender. Con el rosa de siempre, el texto secundario bajaría a 1,2:1. Cada cuarto de segundo se mira dónde hay textos sobre el fondo; los de las cards no cuentan, porque su relleno ya los tapa.
+
+| Token | Color | |
+|---|---|---|
+| `--petalo-base`, `--petalo-punta` | `#A8667C`, `#E3A5B9` | Degradado del pétalo, entre el 20 % y el 80 % de opacidad según lo lejos que esté |
+| `--petalo-tras-texto` | `#583141` | Opaco. Contraste encima: tinta 9,3:1, conectado 6,0:1, acento 4,9:1, tinta secundaria 4,6:1 |
+
+**Por qué un lienzo.** Se compararon tres formas de moverlos, con los mismos pétalos: un `<canvas>`, un elemento con `transform` por pétalo y animaciones de CSS. Las de CSS no admiten ráfagas ni apagarse tras un texto, se repiten, y van a la frecuencia de la pantalla: a 144 Hz gastaban el doble. Con un elemento por pétalo, la página gastaba casi el doble que con el lienzo. El lienzo se limita a 30 imágenes por segundo, que a esta velocidad no se nota.
+
+@@CONSUMO@@
+
+**Con la ventana oculta, minimizada o en la bandeja no se mueve nada**, y al volver siguen donde estaban. No basta con `document.visibilityState`: Chromium dice que se ve si la app arrancó oculta y, a veces, minimizada. Lo dice el proceso principal (`isWindowShown`).
+
+El código está en `components/Petalos.tsx` y `petalos/`.
 
 ## Qué se reutiliza
 

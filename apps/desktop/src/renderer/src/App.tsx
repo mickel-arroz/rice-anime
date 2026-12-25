@@ -1,3 +1,4 @@
+import { Petalos } from "./components/Petalos.tsx";
 import { HomeLoadingScreen } from "./screens/HomeLoadingScreen.tsx";
 import { HomeScreen } from "./screens/HomeScreen.tsx";
 import { LoginScreen } from "./screens/LoginScreen.tsx";
@@ -16,11 +17,14 @@ export function App() {
       return <HomeLoadingScreen />;
     case "signed-in":
       return (
-        <HomeScreen
-          usuario={session.usuario}
-          dispositivo={session.dispositivo}
-          offline={session.offline}
-        />
+        <>
+          <Petalos />
+          <HomeScreen
+            usuario={session.usuario}
+            dispositivo={session.dispositivo}
+            offline={session.offline}
+          />
+        </>
       );
     case "signing-in":
       return <SigningInScreen />;

@@ -78,6 +78,11 @@ export interface DesktopRequests {
   getApiStatus(): Promise<ApiStatus>;
   /** Cambia el tema de la ventana y lo recuerda para la próxima vez que se abra la app. */
   setTheme(theme: Theme): Promise<void>;
+  /**
+   * Si la ventana está abierta y sin minimizar. Los cambios llegan por `onWindowShownChange`. Hace falta
+   * además de `document.visibilityState`, que dice que se ve si arrancó oculta y, a veces, minimizada.
+   */
+  isWindowShown(): Promise<boolean>;
   /** Estado actual de la sesión. Los cambios posteriores llegan por `onSessionChange`. */
   getSession(): Promise<SessionState>;
   /** Vuelve a comprobar con la API la sesión guardada. */
@@ -232,6 +237,7 @@ export interface DesktopRequests {
 
 /** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */
 export interface DesktopEvents {
+  onWindowShownChange: boolean;
   onSessionChange: SessionState;
   onSitiosStateChange: SitiosState;
   /** El detalle abierto. */
