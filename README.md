@@ -98,10 +98,13 @@ La app vive en la bandeja del sistema: cerrar la ventana la oculta, y la Revisi�
 | macOS y `.deb` | `releases.ts`, en la API de GitHub | Ofrece la página de descarga, que es siempre fija |
 
 - **Nunca reinicia ni instala sin permiso, tampoco al salir.** `autoInstallOnAppQuit` está apagado: instalaría algo que nadie pidió, y un apagado de la computadora podría cortar la instalación a medias.
-- Con permiso, primero se hace el cierre ordenado de siempre (`lifecycle.ts`), que detiene la Descarga en curso y la deja en la cola, y solo entonces se instala. Si el instalador no arranca, se vuelve a abrir la versión que había. Si mientras tanto se apaga la computadora, no se instala.
+- Con permiso, primero se hace el cierre ordenado de siempre (`lifecycle.ts`), que detiene la Descarga en curso y la deja en la cola, y solo entonces se instala. Si el instalador ya no está o no arranca, se vuelve a abrir la versión que había. Si arranca y falla después, la app ya está cerrada y hay que abrirla a mano. Si mientras tanto se apaga la computadora, no se instala.
 - Las 24 horas se cuentan con el reloj, desde el último intento. Que no haya ningún Release publicado no es un fallo: es estar al día.
 - Una AppImage en una carpeta en la que no puede escribir solo avisa. Al actualizarse, si el nombre del archivo lleva la versión, cambia a la nueva: un acceso directo hecho a mano deja de servir.
-- `actualizaciones.json`, en la carpeta de datos, recuerda cuándo se buscó y de qué versión se notificó, para hacerlo una sola vez.
+- Si al volver a abrirse sigue en la versión de antes, la instalación falló: lo dice y ofrece la página de descarga. Esa versión no la vuelve a instalar sola, que acabaría igual; la siguiente, sí.
+- Una búsqueda sin respuesta se corta al minuto, y una descarga, a los dos minutos sin recibir nada. electron-updater no pone ningún límite.
+- El aviso sale también antes de entrar, en las pantallas de login: si una versión no dejara iniciar sesión, no habría otra forma de instalar la que lo arregla.
+- `actualizaciones.json`, en la carpeta de datos, recuerda cuándo se buscó, de qué versión se notificó, para hacerlo una sola vez, y cuál se quiso instalar.
 
 ### Iniciar con el sistema
 
@@ -111,13 +114,24 @@ El interruptor de Ajustes hace que la app arranque al iniciar sesión en la comp
 - **macOS:** el mismo ajuste, que ahí no admite argumentos; la app sabe que la arrancó el sistema por `wasOpenedAtLogin`. Si macOS pide permiso, Ajustes lo dice. Solo funciona instalada, y Electron pide que esté firmada y notarizada: sin instalar, macOS arrancaría Electron sin la app, así que no se registra.
 - **Linux:** crea `rice-anime.desktop` en `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart`), y al apagarlo lo borra. No toca ningún otro archivo de esa carpeta. Lleva `TryExec`: si la app ya no está, el escritorio lo ignora.
 
-La app solo escribe en la Carpeta raíz y en su propia carpeta de datos, con **dos excepciones, las dos en Linux**: ese archivo y, si es una AppImage, el que le hace llegar los [enlaces `rice-anime://`](#linux). No pasan por FileGuard, que solo gobierna las Descargas. Además, al asociarse a los enlaces, el sistema lo anota en `~/.config/mimeapps.list`.
-
 El interruptor sale encendido si el sistema arranca la app, aunque sea con una ruta de antes. Al abrirla, si está encendido y cambió de sitio, se corrige; si está apagado no se toca nada. En Windows, Electron solo enseña lo anotado con la ruta por la que se le pregunta, así que la app recuerda la última en `inicio.json`. macOS anota la app, y no su ruta.
 
 Arrancada así, solo sale el icono de la bandeja. En Linux el escritorio puede tardar en tenerla lista: se le pregunta cada segundo, unas 30 veces, y si no aparece la ventana queda minimizada. Volver a abrir la app a mano siempre muestra la ventana.
 
 Sin instalar, se anota aparte (`rice-anime-dev`) y arranca lo último que se compiló con `pnpm build:desktop`, sin las variables de tu terminal. Los tests nunca tocan el inicio real: usan un doble (`e2e/login-items.cjs`) y, en Linux, una carpeta temporal.
+
+### Dónde escribe la app
+
+En la Carpeta raíz y en su propia carpeta de datos, con estas excepciones, que no pasan por FileGuard porque solo gobierna las Descargas:
+
+| Qué                                     | Dónde                                                                                    | Quién              |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------ |
+| Inicio con el sistema                   | `$XDG_CONFIG_HOME/autostart/rice-anime.desktop`                                          | Los dos de Linux   |
+| [Enlaces `rice-anime://`](#linux)       | `$XDG_DATA_HOME/applications/rice-anime-appimage.desktop`                                | AppImage           |
+| La versión nueva, mientras se actualiza | `%LOCALAPPDATA%\rice-anime-updater`, o `$XDG_CACHE_HOME/rice-anime-updater` (`~/.cache`) | Windows y AppImage |
+| El propio programa, al actualizarse     | La carpeta del programa, o el archivo de la AppImage                                     | Windows y AppImage |
+
+Además, al asociarse a los enlaces, el sistema lo anota: en el registro en Windows, y en `~/.config/mimeapps.list` en Linux.
 
 ### Iniciar sesión con Google
 
@@ -269,7 +283,7 @@ Conviene ensayar con una versión de prueba, como `v0.0.1-test`. Después se bor
 
 - **Un fallo pasajero**, como una descarga cortada: en la página de la ejecución, _Re-run failed jobs_. Pasados tres días ya no están los instaladores, y hay que usar _Re-run all jobs_.
 - **Un fallo del código:** arréglalo y publica con un tag nuevo.
-- **Repetir una ejecución** reemplaza el borrador de esa versión. Las notas que tuviera quedan en el resumen de la ejecución. Una versión ya publicada nunca se toca: la ejecución falla y lo dice. Tampoco se publica si el tag cambió de commit entretanto.
+- **Repetir una ejecución** reemplaza el borrador de esa versión. Antes de borrarlo, las notas que tuviera se guardan en el resumen de la ejecución. Una versión ya publicada nunca se toca: la ejecución falla y lo dice. Tampoco se publica si el tag cambió de commit entretanto.
 
 La lógica está en `apps/desktop/scripts/publicacion/`, y cada PR ensaya con sus instaladores todo menos crear el borrador (trabajo "Ensayo de la publicación" de CI): que estén todos, que `latest.yml` y `latest-linux.yml` correspondan a ellos, los checksums y las notas. Los archivos se publican tal como salieron de electron-builder. Solo el último trabajo de `release.yml` puede escribir en el repo.
 
@@ -332,7 +346,7 @@ Desinstalar nunca toca la Carpeta raíz: los Episodios se quedan, y también los
 | Windows        | Configuración → Aplicaciones | La carpeta de datos, salvo que respondas que sí al borrarla          |
 | macOS (`.dmg`) | Mover la app a la Papelera   | La carpeta de datos y, si estaba encendido, el inicio con el sistema |
 | `.deb`         | `sudo apt remove rice-anime` | La carpeta de datos y, si estaba encendido, el inicio con el sistema |
-| AppImage       | Borrar el archivo            | Lo mismo, y el `.desktop` de los enlaces `rice-anime://`             |
+| AppImage       | Borrar el archivo            | Lo mismo, el `.desktop` de los enlaces y las actualizaciones bajadas |
 
 Los datos son la sesión, los ajustes y la cola de Descargas. Quien los conserva sigue con la sesión iniciada al volver a instalar la app.
 
@@ -341,7 +355,8 @@ Los datos son la sesión, los ajustes y la cola de Descargas. Quien los conserva
 - **Inicio con el sistema.** En Linux, `~/.config/autostart/rice-anime.desktop`. En macOS, en Ajustes del Sistema → General → Ítems de inicio.
 - **Enlaces `rice-anime://` de la AppImage.** `~/.local/share/applications/rice-anime-appimage.desktop`. El `.deb` se lleva el suyo.
 - **La línea de esos enlaces en `~/.config/mimeapps.list`**, la que empieza por `x-scheme-handler/rice-anime`, con los dos paquetes de Linux. Si la dejas, no hace nada.
-- **Datos.** `%APPDATA%\rice-anime` en Windows, `~/Library/Application Support/rice-anime` en macOS y `~/.config/rice-anime` en Linux. Si definiste `XDG_CONFIG_HOME` o `XDG_DATA_HOME`, están ahí en lugar de en `~/.config` y `~/.local/share`.
+- **Actualizaciones descargadas de la AppImage.** `~/.cache/rice-anime-updater`.
+- **Datos.** `%APPDATA%\rice-anime` en Windows, `~/Library/Application Support/rice-anime` en macOS y `~/.config/rice-anime` en Linux. Si definiste `XDG_CONFIG_HOME`, `XDG_DATA_HOME` o `XDG_CACHE_HOME`, están ahí en lugar de en `~/.config`, `~/.local/share` y `~/.cache`.
 
 En Windows, el desinstalador cierra la app, y con ella la Descarga en curso. Quita los accesos, el inicio con el sistema, los enlaces `rice-anime://` y las actualizaciones descargadas, y pregunta si se borran también los datos.
 

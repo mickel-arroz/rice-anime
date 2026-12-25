@@ -56,6 +56,29 @@ En la cabecera queda solo el icono del tema actual, sin texto, en un círculo de
 
 "Buscar actualizaciones" está siempre en la tarjeta. Se desactiva mientras busca, descarga o reinicia, y en la app sin instalar.
 
+## Añadidos después de aprobar el diseño
+
+### En las pantallas de entrada
+
+El dueño aprobó añadirlo el 2026-12-25, y falta que vea las capturas. Si una versión no dejara iniciar sesión, la franja no se vería y no habría forma de instalar la que lo arregla.
+
+- Sale en el login, mientras se inicia sesión y cuando la API no responde, con el aviso que esas pantallas ya tienen y los mismos textos y botones que la franja.
+- Va al final, debajo de lo que hace falta para entrar. Su botón es el secundario.
+- Al reiniciar no se pregunta nada más: sin una sesión no hay Descargas en curso.
+- El botón va debajo del texto: al lado lo estrecharía demasiado.
+
+Capturas, en `implementado/`: `21-login-lista`, `22-login-reiniciando`, `23-login-nueva-macos`, `24-login-con-error` (con el error de la API a la vez), `25-iniciando-sesion` y `26-sin-conexion-lista`.
+
+### Textos nuevos
+
+Pendientes de que el dueño los vea.
+
+| Situación | Texto | Botón | Captura |
+|---|---|---|---|
+| Se cerró para instalarla y al volver sigue la de antes | "Hay una versión nueva: 1.4.0" "No pudimos instalarla al reiniciar: bájala de la página de descarga e instálala a mano." | Abrir página de descarga | `27` |
+| No se pudo buscar, con una versión lista de antes | Lo mismo que "Lista", y debajo "No pudimos buscar actualizaciones. Revisa tu conexión a internet." | Reiniciar para actualizar | `28` |
+| Elegir como Carpeta raíz una de la app | "Es una carpeta de la propia app, que puede borrarse entera al actualizarla o desinstalarla. Elige otra." Antes se decía que era del sistema | | `29` |
+
 ## Notificación del sistema
 
 Captura: `19`. No estaba en el spec; se aprobó con el diseño. Sale una vez por versión, y solo con la ventana cerrada o detrás de otra. Al pulsarla se abre la app, con el aviso en la franja: **no reinicia**.
