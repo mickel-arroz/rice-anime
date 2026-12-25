@@ -3,7 +3,10 @@ import { type FichaParams, fichaParamsPath, fichaRef } from "./catalogo.ts";
 
 /** `GET`: los Seguimientos del Usuario de la sesión, del más reciente al más antiguo. */
 export const seguimientosPath = "/seguimientos";
-/** `PUT`: sigue el Anime de esa Ficha, o cambia su Episodio de inicio. `DELETE`: deja de seguirlo. */
+/**
+ * `PUT`: sigue el Anime de esa Ficha, o cambia su Episodio de inicio. `DELETE`: deja de seguirlo. Vale
+ * para todas las Fichas del Anime.
+ */
 export const seguimientoPath = (ficha: FichaParams) =>
   `${seguimientosPath}/${fichaParamsPath(ficha)}`;
 
@@ -19,8 +22,15 @@ export const seguimientoRequest = z.object({
 });
 export type SeguimientoRequest = z.infer<typeof seguimientoRequest>;
 
-/** Con la Ficha que se sigue. Lo que sale del Catálogo es de ella. */
+/**
+ * Uno por Anime. La Ficha, el título y la imagen son los del primer Sitio que lo tiene, aunque se
+ * siguiera desde otro; los Episodios, los de todas sus Fichas.
+ */
 export const seguimiento = fichaRef.extend({
+  /** Todas las del Anime, en el orden de los Sitios: la primera es la de arriba. */
+  fichas: z.array(fichaRef).min(1),
+  /** Ya se buscó en el Sitio principal, y ahí no está. */
+  isSoloEnRespaldo: z.boolean(),
   title: z.string(),
   imageUrl: z.string().nullable(),
   startEpisodio: z.number(),

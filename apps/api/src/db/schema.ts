@@ -1,4 +1,9 @@
-import type { DescargaReason, DescargaResult, SitioId } from "@rice-anime/shared";
+import type {
+  DescargaReason,
+  DescargaResult,
+  EmparejamientoResult,
+  SitioId,
+} from "@rice-anime/shared";
 import { sql } from "drizzle-orm";
 import {
   foreignKey,
@@ -188,6 +193,39 @@ export const episodio = sqliteTable(
   ],
 );
 
+/**
+ * Lo que se sabe de una Ficha en otro Sitio, para todos los Usuarios. Si están emparejadas hay dos filas,
+ * una desde cada Ficha: por la clave, ninguna de las dos se puede emparejar con otra de ese Sitio. Nada de
+ * lo ya registrado de una Ficha cambia por estar emparejada, así que se puede deshacer (ADR 0009).
+ */
+export const emparejamiento = sqliteTable(
+  "emparejamiento",
+  {
+    ...fichaColumns(),
+    otroSitio: text("otro_sitio").$type<SitioId>().notNull(),
+    /** Su Ficha allí. `null` si no se emparejó. */
+    otroSlug: text("otro_slug"),
+    result: text("result").$type<EmparejamientoResult>().notNull(),
+    /**
+     * El último Episodio de su lista al buscarla. Si no se emparejó y cambia, se busca otra vez: puede que
+     * ya esté, o que ya cuadre.
+     */
+    listedLast: real("listed_last"),
+    searchedAt: integer("searched_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.sitio, table.slug, table.otroSitio] }),
+    foreignKey({
+      columns: [table.sitio, table.slug],
+      foreignColumns: [ficha.sitio, ficha.slug],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.otroSitio, table.otroSlug],
+      foreignColumns: [ficha.sitio, ficha.slug],
+    }).onDelete("cascade"),
+  ],
+);
+
 /** Los Últimos agregados que leyó la última Revisión. Cada lista reemplaza entera a la anterior. */
 export const ultimoAgregado = sqliteTable(
   "ultimo_agregado",
@@ -209,7 +247,8 @@ export const ultimoAgregado = sqliteTable(
 
 /**
  * Un Usuario está viendo el Anime de esa Ficha. La clave garantiza uno solo por Usuario y Ficha, y toda
- * consulta filtra por Usuario.
+ * consulta filtra por Usuario. Si siguió dos Fichas que después se emparejaron, solo cuenta el más
+ * antiguo (`seguimientoDe`).
  */
 export const seguimiento = sqliteTable(
   "seguimiento",

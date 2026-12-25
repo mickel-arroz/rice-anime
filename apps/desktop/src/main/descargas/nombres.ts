@@ -1,4 +1,4 @@
-import { type FichaRef, maxCarpetaLength } from "@rice-anime/shared";
+import { type FichaRef, maxCarpetaLength, nameKey } from "@rice-anime/shared";
 
 /*
  * Cómo se llaman las carpetas y los archivos de las Descargas, y cómo se reconocen los que ya
@@ -9,13 +9,6 @@ import { type FichaRef, maxCarpetaLength } from "@rice-anime/shared";
 export interface AnimeNames extends FichaRef {
   title: string;
 }
-
-/** Con lo que se comparan dos nombres. Solo quedan letras, sin acentos y en minúsculas, y números. */
-export const nameKey = (name: string) =>
-  name
-    .normalize("NFKD")
-    .replace(/[^\p{L}\p{N}]/gu, "")
-    .toLowerCase();
 
 /** Nombres que Windows reserva para dispositivos, también con una extensión. */
 const reservedName = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i;
