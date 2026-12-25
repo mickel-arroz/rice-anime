@@ -26,7 +26,7 @@ export default {
     name,
     productName: name,
     version: packageVersion(process.env),
-    description: "Sigue tus Animes de jkanime y descarga sus Episodios nuevos",
+    description: "Sigue tus Animes de AnimeAV1 y jkanime y descarga sus Episodios nuevos",
     homepage: `https://github.com/${owner}/${name}`,
     author: owner,
     // Con ese nombre lo instala el `.deb`, y así reconoce el escritorio la ventana.
