@@ -50,6 +50,14 @@ Descarga: ${url}
 Código fuente: https://github.com/yt-dlp/yt-dlp/tree/${version}`;
 }
 
+/** De dónde sale cada programa externo, con qué licencia y dónde está su código. Cada aviso, una vez. */
+export function programNotices(builds: Sources[]): string[] {
+  return [
+    ...new Set(builds.map(({ ffmpeg: [first] }) => ffmpegNotice(first?.url ?? "ffmpeg"))),
+    ...new Set(builds.map((build) => ytDlpNotice(build["yt-dlp"].url))),
+  ];
+}
+
 /**
  * Los avisos de los programas externos que acompañan a la app en un sistema. Son de varias
  * compilaciones si el paquete sirve para varias arquitecturas, como el de macOS.
@@ -64,8 +72,7 @@ export function externalNotices(...builds: Sources[]): string {
 van unidas en un solo archivo (con lipo), sin cambiar ninguna.`,
         ]
       : []),
-    ...builds.map(({ ffmpeg: [first] }) => ffmpegNotice(first?.url ?? "ffmpeg")),
-    ...new Set(builds.map((build) => ytDlpNotice(build["yt-dlp"].url))),
+    ...programNotices(builds),
     `La app está hecha con Electron y Chromium, cuyas licencias acompañan al programa, y con las
 bibliotecas de bibliotecas.txt.`,
   ];

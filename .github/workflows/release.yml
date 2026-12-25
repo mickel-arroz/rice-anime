@@ -1,0 +1,69 @@
+# Un tag `v1.2.0` compila esa versión y deja el Release en borrador. Lo publica el dueño del repo a
+# mano. Ver "Publicar una versión" en el README.
+name: Publicar
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Lo que haría inútil la versión se sabe en un minuto, antes de compilar nada.
+  requisitos:
+    name: Requisitos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      api-url: ${{ steps.requisitos.outputs.api-url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/preparar
+        with:
+          herramientas: "false"
+      - id: requisitos
+        run: node apps/desktop/scripts/publicacion/requisitos.ts
+        env:
+          MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  check:
+    name: Comprobar
+    needs: requisitos
+    uses: ./.github/workflows/comprobar.yml
+
+  build:
+    name: Empaquetar
+    needs: requisitos
+    uses: ./.github/workflows/build.yml
+    with:
+      api-url: ${{ needs.requisitos.outputs.api-url }}
+    secrets:
+      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+
+  # Solo si todo lo anterior salió bien. Es el único que puede escribir en el repo. El ensayo de
+  # `ci.yml` hace lo mismo en cada PR, sin crear nada.
+  borrador:
+    name: Borrador del Release
+    needs: [requisitos, check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/reunir-publicacion
+      - run: node apps/desktop/scripts/publicacion/borrador.ts publicacion notas.md

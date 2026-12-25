@@ -1,6 +1,11 @@
 name: Preparar el repo
 description: Instala Node, pnpm y las dependencias, y deja listos ffmpeg y yt-dlp
 
+inputs:
+  herramientas:
+    description: Si hacen falta ffmpeg y yt-dlp
+    default: "true"
+
 runs:
   using: composite
   steps:
@@ -12,9 +17,11 @@ runs:
     - run: pnpm install --frozen-lockfile
       shell: bash
     # ffmpeg y yt-dlp, para los tests de las Descargas y para empaquetar la app.
-    - uses: actions/cache@v6
+    - if: inputs.herramientas == 'true'
+      uses: actions/cache@v6
       with:
         path: apps/desktop/tools
         key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/scripts/herramientas.json', 'apps/desktop/scripts/prepare-tools.ts') }}
-    - run: pnpm tools
+    - if: inputs.herramientas == 'true'
+      run: pnpm tools
       shell: bash

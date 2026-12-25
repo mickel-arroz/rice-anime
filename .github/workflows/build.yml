@@ -95,6 +95,8 @@ jobs:
             apps/desktop/dist/rice-anime-*
             apps/desktop/dist/latest*.yml
           if-no-files-found: error
+          # Al repetir la ejecución, los de este intento reemplazan a los del anterior.
+          overwrite: true
           retention-days: 3
 
   # El DMG se compila en Apple Silicon: aquí se instala y se abre en un Mac Intel.

@@ -2,6 +2,41 @@
 
 App de escritorio que sigue los Animes que estás viendo en jkanime y descarga sus Episodios nuevos. El vocabulario está en [`GLOSSARY.md`](GLOSSARY.md) y las decisiones en [`docs/adr/`](docs/adr/).
 
+## Instalar la app
+
+Baja el archivo de tu sistema de la [página de Releases](https://github.com/mickel-arroz/rice-anime/releases/latest), y de ningún otro sitio:
+
+| Sistema                      | Archivo                                      | La primera vez                                  |
+| ---------------------------- | -------------------------------------------- | ----------------------------------------------- |
+| Windows 10 y 11 (x64)        | `rice-anime-<versión>-win-x64.exe`           | [Pasar la advertencia de SmartScreen](#windows) |
+| macOS, Intel y Apple Silicon | `rice-anime-<versión>-mac-universal.dmg`     | [Abrirla aunque no esté notarizada](#macos)     |
+| Debian y Ubuntu (x64)        | `rice-anime-<versión>-linux-amd64.deb`       | [Instalarlo con `apt`](#linux)                  |
+| Otros Linux (x64)            | `rice-anime-<versión>-linux-x86_64.AppImage` | [Darle permiso de ejecución](#linux)            |
+
+Los demás archivos de la página (`latest.yml`, `latest-linux.yml` y `.blockmap`) los usa la app para actualizarse.
+
+### Windows
+
+La app no lleva una firma de pago, así que SmartScreen puede mostrar **"Windows protegió su PC"**. Pulsa **Más información** y después **Ejecutar de todas formas**. Si no sale esa opción, o el navegador se queja del archivo, lo explica [`docs/guias/firma-windows.md`](docs/guias/firma-windows.md#cómo-pasar-la-advertencia-de-smartscreen).
+
+### Verificar la descarga
+
+`SHA256SUMS`, en la misma página, lleva el SHA-256 de cada archivo. Bájalo a la misma carpeta que el instalador, y ahí:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS      # Linux
+shasum -a 256 --check --ignore-missing SHA256SUMS  # macOS
+```
+
+Tiene que decir `OK` junto al nombre del archivo. En Windows, con PowerShell, compara a ojo el resultado con la línea de `SHA256SUMS`, sin importar las mayúsculas:
+
+```powershell
+Get-FileHash .\rice-anime-*-win-x64.exe
+Select-String win-x64.exe .\SHA256SUMS
+```
+
+Si no coinciden, no lo abras: bórralo y bájalo otra vez.
+
 ## Estructura
 
 - `apps/desktop`: app de escritorio (Electron, React y Vite).
@@ -176,6 +211,49 @@ pnpm start:desktop          # la compila y la abre
 ```
 
 Los dos primeros leen `apps/api/.env.production`. La URL de la API queda fija al compilar: es `MAIN_VITE_API_URL`, en `apps/desktop/.env.production`, y sin ella la compilación falla. Los dos archivos tienen un `.example` y no se versionan.
+
+## Publicar una versión
+
+Empujar un tag `v*` compila la app para los tres sistemas y deja un Release **en borrador**. Nadie lo ve hasta que el dueño del repo lo publica.
+
+### Antes de la primera
+
+Son pasos del dueño del repo, y se hacen una vez:
+
+1. Pon la API en producción, con la parte B de [`docs/guias/configurar-f1.md`](docs/guias/configurar-f1.md).
+2. Guarda su dirección en GitHub, la misma de `apps/desktop/.env.production`. No es un secreto. Sin ella no se publica nada, porque una app instalada no puede cambiar de API:
+
+   ```bash
+   gh variable set MAIN_VITE_API_URL --body https://rice-anime-api.<tu-subdominio>.workers.dev
+   ```
+
+3. Crea el certificado de Windows con [`docs/guias/firma-windows.md`](docs/guias/firma-windows.md#crear-el-certificado-dueño-del-repo). Sin él se publica igual, con el instalador sin firmar, y lo dicen la ejecución y las notas.
+4. Comprueba que el repo sigue siendo público: las actualizaciones se leen de sus Releases sin ninguna cuenta.
+
+Conviene ensayar con una versión de prueba, como `v0.0.1-test`. Después se borran a la vez el borrador y el tag con `gh release delete v0.0.1-test --cleanup-tag`.
+
+### Cada vez
+
+1. Desde el commit que se publica:
+
+   ```bash
+   git tag v1.2.0
+   git push origin v1.2.0
+   ```
+
+   La versión de la app sale del tag. Con un guion (`v1.2.0-beta.1`) es de prueba, y sale marcada como _pre-release_.
+
+2. Espera a que termine **Publicar** en la pestaña Actions. Pasa los tests, prueba la app empaquetada en cada sistema y solo entonces crea el borrador. Si algo falla, no lo crea.
+3. En [Releases](https://github.com/mickel-arroz/rice-anime/releases), abre el borrador y revisa las notas. Las novedades son los commits `feat` y `fix` desde la última versión publicada, sin los de la API: reescríbelas para quien usa la app. Baja al menos un instalador y pruébalo.
+4. Pulsa **Publish release**, con _Set as the latest release_ marcado: es la versión a la que se actualizan las copias instaladas.
+
+### Si algo falla
+
+- **Un fallo pasajero**, como una descarga cortada: en la página de la ejecución, _Re-run failed jobs_. Pasados tres días ya no están los instaladores, y hay que usar _Re-run all jobs_.
+- **Un fallo del código:** arréglalo y publica con un tag nuevo.
+- **Repetir una ejecución** reemplaza el borrador de esa versión. Las notas que tuviera quedan en el resumen de la ejecución. Una versión ya publicada nunca se toca: la ejecución falla y lo dice. Tampoco se publica si el tag cambió de commit entretanto.
+
+La lógica está en `apps/desktop/scripts/publicacion/`, y cada PR ensaya con sus instaladores todo menos crear el borrador (trabajo "Ensayo de la publicación" de CI): que estén todos, que `latest.yml` y `latest-linux.yml` correspondan a ellos, los checksums y las notas. Los archivos se publican tal como salieron de electron-builder. Solo el último trabajo de `release.yml` puede escribir en el repo.
 
 ## Instaladores
 

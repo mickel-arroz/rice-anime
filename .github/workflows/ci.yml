@@ -14,43 +14,17 @@ concurrency:
 
 jobs:
   check:
-    name: Tipos, lint y tests (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/preparar
-      - run: pnpm check
-      - name: Empaquetar el Worker sin desplegarlo
-        run: pnpm --filter @rice-anime/api build
+    name: Comprobar
+    uses: ./.github/workflows/comprobar.yml
 
-  smoke:
-    name: Smoke test de Electron (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
+  # `release.yml` solo se ejecuta con un tag: un error en él no se vería hasta publicar.
+  workflows:
+    name: Workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/preparar
-      # Ubuntu 24.04 restringe los espacios de nombres que usa el sandbox de Chromium. Se
-      # permiten en el runner para probar la app con el sandbox activo, sin --no-sandbox.
-      - if: runner.os == 'Linux'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # Sin un gestor de ventanas, en Xvfb ninguna ventana llega a minimizarse.
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends openbox
-          xvfb-run --auto-servernum sh -c 'openbox & pnpm smoke'
-      - if: runner.os == 'Windows'
-        run: pnpm smoke
+      - run: docker run --rm -v "$PWD:/repo:ro" --workdir /repo rhysd/actionlint:1.7.12 -color
 
   # Se guardan unos días como artefactos de la ejecución. Apuntan a una dirección que nunca existe
   # (RFC 2606): solo sirven para comprobar que se empaquetan, no para usar la app.
@@ -59,6 +33,23 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       api-url: https://sin-api.invalid
+
+  # Lo mismo que hace `release.yml` con esos instaladores, salvo crear el borrador.
+  publicacion:
+    name: Ensayo de la publicación
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Las notas salen de los commits desde la versión anterior.
+          fetch-depth: 0
+      - uses: ./.github/actions/reunir-publicacion
+      - run: node apps/desktop/scripts/publicacion/borrador.ts publicacion notas.md --ensayo
 
   # Los instaladores de arriba salen sin firmar: el certificado del dueño del repo solo se usa al
   # publicar una versión. Aquí se firma con uno de usar y tirar.
