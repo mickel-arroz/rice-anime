@@ -22,8 +22,8 @@ export interface SitioAdapter {
   inicio(): Lectura<InicioUpload>;
   /** El último Episodio que publicó de cada Anime en emisión. `null` si el Sitio no lo dice. */
   horario(): Lectura<Horario> | null;
-  /** Un Anime con sus Episodios, de menor a mayor. `null` si el Sitio no lo tiene. */
-  anime(slug: string, options: AnimeOptions): Lectura<FichaUpload | null>;
+  /** Lo que dice la página de un Anime. `null` si el Sitio no lo tiene. */
+  anime(slug: string, options: AnimeOptions): Lectura<AnimeLeido | null>;
   /**
    * Los Servidores de video de un Episodio, en el orden de la página. Solo los que la app puede usar, y
    * nunca los de una versión doblada: los demás los descarta el adaptador. Sin ninguno, o sin el Episodio,
@@ -53,8 +53,13 @@ export interface AnimeOptions {
   horario: Horario | null;
   /** Solo hace falta si la lista llega por partes. */
   onProgress(progress: AnimeProgress): void;
-  /** Los que trae la página. Van aparte de lo leído, que se guarda en el Catálogo. */
-  onRelacionados(relacionados: RelacionadosLeidos): void;
+}
+
+export interface AnimeLeido {
+  /** Lo que se guarda en el Catálogo, con sus Episodios de menor a mayor. */
+  ficha: FichaUpload;
+  /** Solo se muestran. */
+  relacionados: RelacionadosLeidos;
 }
 
 /** Los Animes que la página de otro dice que están relacionados con él, en su orden. */
@@ -66,6 +71,8 @@ export interface RelacionadosLeidos {
 
 export interface RelacionadoLeido extends Omit<Relacionado, "year"> {
   startDate: string | null;
+  /** El de la página lo continúa. `relacion` lo dice como lo escribe el Sitio, que es para leerlo. */
+  isPrecuela: boolean;
 }
 
 /** Por el slug de cada Anime. */

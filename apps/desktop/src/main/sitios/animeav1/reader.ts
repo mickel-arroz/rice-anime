@@ -7,7 +7,6 @@ import {
   type EstadoDeAnime,
   type ExpectedEpisodio,
   episodioNumber,
-  type FichaUpload,
   fichaSlug,
   type InicioUpload,
   maxDescriptionLength,
@@ -20,6 +19,7 @@ import { type CheerioAPI, load } from "cheerio/slim";
 import { z } from "zod";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
 import {
+  type AnimeLeido,
   type AnimeOptions,
   type Horario,
   type Page,
@@ -176,10 +176,6 @@ function readAnimesAgregados(latestMedia: unknown[]): AnimeAgregado[] {
     const one = readAnimeAgregado(item);
     if (one && !bySlug.has(one.slug)) bySlug.set(one.slug, one);
   }
-  // Siempre hay alguno. Si no se entiende ninguno cambió esa lista, que no es motivo para dejar de usar el Sitio.
-  if (bySlug.size === 0) {
-    console.error(`El inicio de ${animeav1.name} no trae los Animes recién añadidos`);
-  }
   return [...bySlug.values()];
 }
 
@@ -231,9 +227,10 @@ const animePage = z.object({
   }),
 });
 
+const precuela = 1;
 /** Qué es un relacionado para el Anime de la página, por su número. Los nombres son los de AnimeAV1. */
 const relaciones = new Map<unknown, string>([
-  [1, "Precuela"],
+  [precuela, "Precuela"],
   [2, "Secuela"],
   [3, "Ambientación alternativa"],
   [4, "Versión alternativa"],
@@ -267,12 +264,13 @@ function readRelacionados(media: Record<string, unknown>): RelacionadosLeidos {
     return {
       ...{ sitio: animeav1.id, slug, title: title.slice(0, maxTitleLength) },
       ...{ imageUrl: coverUrl(id), relacion: relaciones.get(data.type) ?? null, startDate },
+      isPrecuela: data.type === precuela,
     };
   });
   return { startDate: startDate.parse(media.startDate), animes };
 }
 
-interface ReadAnimeOptions extends Pick<AnimeOptions, "known" | "horario" | "onRelacionados"> {
+interface ReadAnimeOptions extends Pick<AnimeOptions, "known" | "horario"> {
   slug: string;
 }
 
@@ -282,11 +280,10 @@ interface ReadAnimeOptions extends Pick<AnimeOptions, "known" | "horario" | "onR
  */
 export function readAnime(
   { status, html }: Page,
-  { slug, known, horario, onRelacionados }: ReadAnimeOptions,
-): FichaUpload | null {
+  { slug, known, horario }: ReadAnimeOptions,
+): AnimeLeido | null {
   if (status === 404) return null;
   const { media } = readPageData(load(html), animePage);
-  onRelacionados(readRelacionados(media));
   const all = new Set(media.episodes.map(({ number }) => number));
   const numbers = [...all].sort((a, b) => a - b);
   // `episodesCount` no cuenta los especiales: la lista es lo que vale.
@@ -294,7 +291,7 @@ export function readAnime(
   const published = horario?.get(slug);
   const expected = expectedEpisodio(media, horario && { last: published });
   const isPrefix = known !== null && (numbers[known.count - 1] ?? null) === known.last;
-  return {
+  const ficha = {
     title: media.title.slice(0, maxTitleLength),
     imageUrl: coverUrl(media.id),
     description: media.synopsis?.trim().slice(0, maxDescriptionLength) || null,
@@ -307,6 +304,7 @@ export function readAnime(
     })),
     listed,
   };
+  return { ficha, relacionados: readRelacionados(media) };
 }
 
 /** Un Anime que todavía va a sacar Episodios, cada tantos días. */

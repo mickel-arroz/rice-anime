@@ -339,6 +339,7 @@ describe("los Animes relacionados", () => {
           ...{ sitio: "jkanime", slug: "kikansha-no-mahou-wa-tokubetsu-desu" },
           title: "Kikansha no Mahou wa Tokubetsu desu",
           ...{ imageUrl: null, relacion: "Precuela", startDate: null, tipo: "series" },
+          isPrecuela: true,
         },
       ],
     });
@@ -350,7 +351,7 @@ describe("los Animes relacionados", () => {
     expect(animes).toHaveLength(21);
     expect(animes[0]).toMatchObject({
       title: "One Piece: Taose! Kaizoku Ganzack",
-      ...{ relacion: "Adicional", tipo: "ova" },
+      ...{ relacion: "Adicional", isPrecuela: false, tipo: "ova" },
     });
     expect(animes[3]).toMatchObject({ title: "One Piece Film Z", tipo: "movie" });
     expect(animes.slice(13).map(({ slug, relacion }) => [slug, relacion])).toEqual([

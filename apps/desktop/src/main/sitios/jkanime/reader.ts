@@ -4,6 +4,7 @@ import {
   type InicioUpload,
   jkanime,
   maxDescriptionLength,
+  maxRelacionLength,
   maxTitleLength,
   nameKey,
   type TipoDeAnime,
@@ -157,8 +158,6 @@ function readDatos($: CheerioAPI) {
 
 /** Las relaciones que jkanime escribe sin su acento. */
 const relaciones = new Map([["versionalternativa", "Versión alternativa"]]);
-/** Más largo no es una relación, sino otra cosa. */
-const maxRelacionLength = 40;
 
 /**
  * Sus "Temporadas y relacionados": un título con la relación, que repite siempre el mismo `id`, y después los
@@ -182,6 +181,7 @@ function readRelacionados($: CheerioAPI): RelacionadosLeidos {
           ...{ sitio: jkanime.id, slug, title: (tipo ? named : text).slice(0, maxTitleLength) },
           ...{ imageUrl: null, startDate: null, tipo },
           relacion: relacion && relacion.length <= maxRelacionLength ? relacion : null,
+          isPrecuela: nameKey(name) === "precuela",
         };
       });
   });

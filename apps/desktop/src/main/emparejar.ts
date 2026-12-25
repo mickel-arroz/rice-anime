@@ -56,7 +56,7 @@ export async function emparejar(
     const read = await visit((options) => reader.readAnime(candidata, { known: null, ...options }));
     if (!read) return null;
     if (!read.value) return "missing";
-    await uploadFicha(request, fichaPath(candidata), read.value);
+    await uploadFicha(request, fichaPath(candidata), read.value.ficha);
     return { found: "one", slug };
   }
 

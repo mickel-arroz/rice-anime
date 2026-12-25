@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PasoState } from "../shared/emparejador.ts";
 import type { AnimeEncontrado, SitioReading } from "../shared/sitios.ts";
 import { createEmparejador } from "./emparejador.ts";
-import { enJkanime } from "./testing.ts";
+import { animeLeido, enJkanime } from "./testing.ts";
 
 const second = 1000;
 const minute = 60 * second;
@@ -132,7 +132,10 @@ function createWorld(...titles: string[]) {
     const emparejador = createEmparejador({
       request,
       reader: {
-        readAnime: ({ slug }) => visit(slug, world.fichas[slug] ?? null),
+        readAnime: ({ slug }) => {
+          const ficha = world.fichas[slug];
+          return visit(slug, ficha ? animeLeido(ficha) : null);
+        },
         readBusqueda: (_sitio, text) => visit(`¿${text}?`, world.results[text] ?? []),
         readInicio: () => visit(inicio, { ultimos: [], nuevos: [] }),
       },

@@ -2,6 +2,8 @@ import { kib } from "./unidades.ts";
 
 export const maxTitleLength = 300;
 export const maxDescriptionLength = 5000;
+/** Qué es un Anime relacionado, como lo escribe su Sitio. Más largo no es una relación, sino otra cosa. */
+export const maxRelacionLength = 40;
 /** Episodios por petición. Un Anime más largo se sube por partes. */
 export const maxEpisodiosPerUpload = 200;
 /** De sobra para una parte llena de Episodios, o para los Últimos agregados. */

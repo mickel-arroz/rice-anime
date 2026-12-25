@@ -301,8 +301,8 @@ export function createLectura(options: LecturaOptions) {
         );
         // El Sitio puede haber quitado un Anime: no es un fallo, y los demás siguen.
         if (leido) {
-          await save(ficha, leido);
-          if (leido.episodios.length > 0) onEpisodiosSaved(ficha);
+          await save(ficha, leido.ficha);
+          if (leido.ficha.episodios.length > 0) onEpisodiosSaved(ficha);
         }
       } catch (error) {
         if (!isSitioFailure(error) || !(await isOnlyThatPage(sitio, error, visit))) throw error;

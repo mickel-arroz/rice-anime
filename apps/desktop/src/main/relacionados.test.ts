@@ -11,6 +11,7 @@ const relacionado = (
   relacion: string | null = null,
 ): RelacionadoLeido => ({
   ...{ sitio: "animeav1", slug, title: slug, imageUrl: null, startDate, relacion },
+  isPrecuela: relacion === "Precuela",
 });
 const linea = (startDate: string | null, ...animes: RelacionadoLeido[]) =>
   lineaDeTiempo(abierto, { startDate, animes }, today);
