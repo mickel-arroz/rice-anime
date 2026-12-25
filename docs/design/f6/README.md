@@ -4,6 +4,7 @@ Diseño para el spec F6 (#37) y su ticket (#38), elegido el 2026-12-25. Ese día
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic. La barra amarilla cambia de escenario y no es parte del diseño. Los datos son inventados.
 - **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-claro` son el tema claro; en `-completa`, con la ventana más alta (1100 × 1180); en `-estrecha`, a 700 × 600.
+- **`implementado/`**: los estados principales en la app, con el mismo número y datos de prueba: 01, 08, 09, 13 a 16, 19, 23, 27, 31, 33 y 37. Las terminaciones significan lo mismo que en `capturas/`.
 
 Es referencia visual: la app lo implementa en React con los componentes que ya tiene. Los tokens y las reglas de [`f1`](../f1/README.md), [`f2`](../f2/README.md), [`f3`](../f3/README.md), [`f4`](../f4/README.md) y [`f5`](../f5/README.md) siguen vigentes, salvo lo que aquí se cambia.
 
