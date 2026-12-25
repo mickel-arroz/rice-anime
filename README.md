@@ -39,6 +39,30 @@ Select-String win-x64.exe .\SHA256SUMS
 
 Si no coinciden, no lo abras: bórralo y bájalo otra vez.
 
+## De dónde salen los Episodios
+
+La app usa dos Sitios, y elige sola cuál. No hay nada que configurar.
+
+| Para                     | Se usa AnimeAV1                | Se usa jkanime                                                                         |
+| ------------------------ | ------------------------------ | -------------------------------------------------------------------------------------- |
+| Buscar un Anime          | Siempre primero                | Si pulsas "Buscar en jkanime"                                                          |
+| Encontrar lo nuevo       | En cada Revisión, cada 4 horas | Con los Animes que solo están ahí, y con los que AnimeAV1 lleva 2 días atrasados       |
+| Bajar un Episodio        | Si da 1080p o más              | Si AnimeAV1 no lo tiene, su video no sirve o da menos de 1080p. Gana el de más calidad |
+| Todo, si AnimeAV1 se cae | La app lo vuelve a probar sola | Mientras tanto                                                                         |
+
+jkanime suele pedir una verificación para comprobar que eres una persona. La app te avisa y solo tú puedes pasarla, con "Pasar verificación". Mientras tanto, los Episodios que la necesitan esperan y los demás siguen bajando.
+
+### Si un video no se reproduce bien
+
+Los videos de AnimeAV1 pueden usar el códec AV1. Ocupan menos, pero no todos los reproductores lo traen, y sin una tarjeta gráfica que lo decodifique le cuestan más a la computadora. Si se oye sin imagen, da un error de códec o va a tirones:
+
+- **Cualquier sistema:** ábrelo con [VLC](https://www.videolan.org/vlc/) o [mpv](https://mpv.io), al día. Traen AV1 y no hay que instalar nada más.
+- **Windows, con su propio reproductor:** instala gratis "AV1 Video Extension" desde Microsoft Store.
+- **macOS:** QuickTime solo lo reproduce en los Mac que lo decodifican por hardware (M3 y posteriores). En los demás, usa VLC.
+- **Si va a tirones también en VLC,** la computadora no puede con él, y a algunas TV les pasa lo mismo: míralo en otra, o conviértelo a H.264, por ejemplo con [HandBrake](https://handbrake.fr). En la app no se puede elegir la calidad ni el códec.
+
+El archivo no está dañado: "Volver a descargar" baja otro igual.
+
 ## Estructura
 
 - `apps/desktop`: app de escritorio (Electron, React y Vite).
@@ -151,7 +175,7 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 
 ### Lectura de los Sitios
 
-La app lee AnimeAV1 y jkanime en ventanas ocultas. Cada uno tiene su propia sesión y su propia Verificación anti-bots: pasar una no pasa la otra. Cuando un Sitio la pide la Verificación anti-bots, abre una ventana para que la resuelvas a mano y después sigue sola. El porqué está en el [ADR 0002](docs/adr/0002-la-revision-corre-en-el-escritorio.md).
+La app lee AnimeAV1 y jkanime en ventanas ocultas. Cada uno tiene su propia sesión y su propia Verificación anti-bots: pasar una no pasa la otra. Cuando un Sitio la pide, se abre una ventana para que la resuelvas a mano y después sigue sola. El porqué está en el [ADR 0002](docs/adr/0002-la-revision-corre-en-el-escritorio.md).
 
 - Se busca en AnimeAV1. jkanime solo se visita al pulsar "Buscar en jkanime", y sus resultados llevan "Solo en jkanime" si la misma búsqueda en AnimeAV1 no dio ninguno con esa dirección ni ese nombre. Si dio la página llena (20), puede haber más y no se dice.
 - Los datos de AnimeAV1 vienen en un script, como un literal de JavaScript. `animeav1/literal.ts` lo lee sin ejecutarlo.
@@ -202,7 +226,7 @@ La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee
 - Son de cada Usuario, y la clave de la tabla permite uno solo por Usuario y Anime. Seguir otra vez un Anime ya seguido cambia su Episodio de inicio.
 - "Solo nuevos" guarda el último Episodio no especial más uno; en un Anime sin Episodios es el 1. La API no acepta un inicio posterior a ese.
 - La app los vuelve a cargar cada vez que comprueba la sesión, así que lo cambiado en otro Dispositivo aparece al volver a la ventana o, como mucho, a los 15 minutos.
-- Mientras no se sepa cuál es el último Episodio en jkanime, la app no sugiere ninguno: hay que pulsar una casilla.
+- Mientras no se sepa cuál es el último Episodio del Sitio, la app no sugiere ninguno: hay que pulsar una casilla.
 
 ### Dispositivos
 
@@ -217,7 +241,7 @@ La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee
 
 - Qué le toca a cada Dispositivo lo calcula la API (`apps/api/src/descargas.ts`): los Episodios atrasados, si es un Dispositivo descargador, y sus Solicitudes, como los define el [glosario](GLOSSARY.md). De los atrasados, los de un Anime que ya seguías cuentan solo si se detectaron después de activar "Esta PC descarga episodios"; los de uno que empiezas a seguir después, desde su Episodio de inicio.
 - Bajar el Episodio de inicio de un Anime que ya seguías no añade los Episodios detectados antes de activar la descarga: el Seguimiento sigue siendo anterior. Para pedirlos, deja de seguirlo y síguelo otra vez.
-- La Sincronización va con la comprobación de la sesión: al abrir, cada 15 minutos, al volver a la ventana y con "Actualizar". También se repite al seguir o dejar de ver un Anime y cuando una lectura de jkanime trae Episodios nuevos. Nunca consulta jkanime.
+- La Sincronización va con la comprobación de la sesión: al abrir, cada 15 minutos, al volver a la ventana y con "Actualizar". También se repite al seguir o dejar de ver un Anime y cuando una lectura de un Sitio trae Episodios nuevos. Nunca consulta un Sitio.
 - El registro de Descargas es de cada Usuario y Dispositivo, y no depende del Seguimiento: dejar de seguir un Anime no lo borra ([ADR 0004](docs/adr/0004-registro-de-descargas-por-dispositivo.md)).
 - Cada Dispositivo baja lo suyo de uno en uno (`apps/desktop/src/main/descargas/`). `gestor.ts` lleva la cola y los estados, `intento.ts` hace cada intento, `resolvedor.ts` saca el Enlace directo escuchando la red del reproductor en una ventana oculta, y `transporte.ts` lo baja.
 - Cada video se baja con hasta 4 conexiones a la vez con su Servidor (`maxConexiones`; no se cambia desde Ajustes). De un MP4, cada una pide un tramo de 8 MB y lo escribe en su sitio (`transporte-tramos.ts`); de una lista HLS, un segmento por adelantado, y ffmpeg los recibe en orden. Si el Servidor responde 429 o 503, no da el tramo que se le pide o corta una conexión habiendo otras, se usa una menos y se sigue, sin gastar un reintento; en ese intento no se vuelve a subir, salvo que lo que faltara fuera internet. Solo si falla la única que queda es un fallo pasajero como los demás. Un Servidor que no admite rangos, o que no dice cuánto pesa el video, se baja con una.
