@@ -22,7 +22,15 @@ import {
   test,
 } from "./anime-fixtures.ts";
 import { episodioPage, fakeServidor, search, verificationPage } from "./fake-jkanime.ts";
-import { closeWindow, focusLater, home, quitFromTray, trayImage, trayText } from "./fixtures.ts";
+import {
+  closeWindow,
+  focusLater,
+  home,
+  quitFromTray,
+  setFreeBytes,
+  trayImage,
+  trayText,
+} from "./fixtures.ts";
 
 const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
 const title = (window: Page) => window.getByRole("heading", { name: "Descargas", exact: true });
@@ -483,6 +491,39 @@ test("sin internet la cola espera sin fallar ni avisar, y sigue sola cuando vuel
   ]);
   expect(readdirSync(files)).toEqual(["11.mp4", "12.mp4"]);
   expect(await notifications(app)).toHaveLength(2);
+});
+
+test("con menos de 10 GB libres la cola espera, avisa una vez y dice cuánto falta, y sigue sola", async ({
+  opened,
+  startApi,
+}) => {
+  const { site, app, window } = opened;
+  const servidor = fakeServidor();
+  site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
+  await catchNotifications(app);
+  await setFreeBytes(app, 6.2 * 1024 ** 3);
+  const folder = await activateDownloads(app, window);
+  await follow(window, 12);
+
+  // En Windows dice de qué disco se trata.
+  const drive = /^[a-z]:/i.exec(folder)?.[0] ?? "el disco";
+  const missing = "Faltan 3,8 GB para llegar a 10 GB libres";
+  await expect(dock(window)).toContainText(`Queda poco espacio en ${drive}`);
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText(missing);
+  await enCurso(window).getByRole("button", { name: "Comprobar de nuevo" }).click();
+  await expect(enCurso(window)).toContainText(missing);
+  expect(site.requests).not.toContain("/one-piece/12/");
+  expect(readdirSync(folder)).toEqual([]);
+
+  await setFreeBytes(app, 10 * 1024 ** 3);
+  await enCurso(window).getByRole("button", { name: "Comprobar de nuevo" }).click();
+  await expect(casillas(window)).toHaveText([/^Episodio 12, Descargado/]);
+  expect(readdirSync(join(folder, "One Piece"))).toEqual(["12.mp4"]);
+  expect(await notifications(app)).toEqual([
+    [`Queda poco espacio en ${drive}`, `${missing}. La cola sigue sola cuando los haya.`],
+    ["Episodio descargado", "One Piece, Episodio 12"],
+  ]);
 });
 
 test("si jkanime pide la verificación, la Descarga la espera y sigue sola", async ({

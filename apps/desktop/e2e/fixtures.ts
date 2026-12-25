@@ -27,7 +27,7 @@ const electronPath = createRequire(import.meta.url)("electron") as string;
 const offscreen = process.env.CI ? [] : ["-r", resolve(import.meta.dirname, "offscreen.cjs")];
 
 const preloaded = [
-  ...["uncaught.cjs", "tray.cjs", "login-items.cjs"].flatMap((file) => [
+  ...["uncaught.cjs", "tray.cjs", "login-items.cjs", "disk-space.cjs"].flatMap((file) => [
     "-r",
     resolve(import.meta.dirname, file),
   ]),
@@ -92,6 +92,12 @@ export const mainWindow = async (app: ElectronApplication) =>
 /** Lo que hace el Usuario con la "X". `page.close()` la quitaría sin preguntarle a la app. */
 export const closeWindow = async (app: ElectronApplication) =>
   (await mainWindow(app)).evaluate((own) => own.close());
+
+/** Cambia el espacio libre que ve la app. */
+export const setFreeBytes = (app: ElectronApplication, freeBytes: number) =>
+  app.evaluate((_electron, freeBytes) => {
+    Object.assign((globalThis as unknown as { disk: object }).disk, { freeBytes });
+  }, freeBytes);
 
 type FakeTray = EventEmitter & { text: string; menu: Electron.Menu; image: Electron.NativeImage };
 type Trays = { trays: FakeTray[] };

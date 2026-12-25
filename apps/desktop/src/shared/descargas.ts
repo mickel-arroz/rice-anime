@@ -29,8 +29,12 @@ export interface Fallo {
 
 /** Lo que tiene parada a la cola. No es culpa de ningún Episodio, y sigue sola cuando se arregla. */
 export type WaitCause =
-  /** `path` es la Carpeta raíz. `missingBytes`, lo que falta liberar, si se sabe. */
-  | { name: "no-space"; path: string; missingBytes: number | null }
+  /**
+   * `path` es la Carpeta raíz. `rule`, lo que no se cumple: el mínimo libre para empezar, o que quepa
+   * el video. `missingBytes`, lo que falta liberar, si se sabe.
+   */
+  | { name: "no-space"; path: string; rule: "minimum"; missingBytes: number }
+  | { name: "no-space"; path: string; rule: "video"; missingBytes: number | null }
   /** No está la Carpeta raíz, o no se puede usar. `path` es `null` si no hay ninguna elegida. */
   | { name: "no-folder"; path: string | null; problem: CarpetaProblem }
   /** Esta PC no tiene internet. */

@@ -1,12 +1,12 @@
 import type { FichaRef } from "@rice-anime/shared";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
+import { sizeText } from "../../../shared/sizes.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { type Fuentes, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
-import { sizeText } from "../sizes.ts";
 import { tableroRows } from "../tablero.ts";
 import { useNow } from "../useNow.ts";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";

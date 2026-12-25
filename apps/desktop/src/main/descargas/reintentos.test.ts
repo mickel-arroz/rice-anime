@@ -1,7 +1,6 @@
 import { appendFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { DiskError } from "../file-guard.ts";
 import type { Servidor } from "../sitios/adapter.ts";
 import { enJkanime, signedIn } from "../testing.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
@@ -347,53 +346,6 @@ describe("los reintentos y la reanudación", () => {
     expect(pages).toHaveLength(1);
   });
 
-  test("sin espacio la cola espera, avisa una vez y dice cuánto falta; sigue sola al liberarlo", async () => {
-    const servidor = await serveResumable();
-    const { descargas, tested, notified, api } = open(servidor.url);
-    tested.freeBytes = MB;
-    descargas.sessionChecked(downloading);
-    const waiting = (missingBytes: number) =>
-      vi.waitFor(() =>
-        expect(descargas.getState().current?.stage).toMatchObject({
-          name: "waiting",
-          cause: { name: "no-space", path: folder, missingBytes },
-        }),
-      );
-    await waiting(2 * MB);
-    // Libera algo, pero no alcanza.
-    tested.freeBytes = 2 * MB;
-    descargas.resume();
-    await waiting(MB);
-    expect(notified).toEqual(["Espera: no-space"]);
-    expect(api.reports).toEqual([]);
-    expect(await files()).toEqual([]);
-
-    tested.freeBytes = 3 * MB;
-    await vi.waitFor(() => expect(api.reports).toMatchObject([{ attempts: 1 }]));
-    expect(await finalFile()).toEqual(servidor.bytes);
-  });
-
-  test("para seguir una a medias solo hace falta el espacio que le falta", async () => {
-    const servidor = await serveResumable();
-    servidor.cutAfter = 2 * MB;
-    const { sync, tested, notified } = open(servidor.url);
-    const { page } = tested;
-    tested.page = async () => {
-      if (servidor.ranges.length > 0) tested.freeBytes = MB;
-      return page();
-    };
-    // Lo libre se mira al empezar cada intento.
-    tested.freeBytes = 3 * MB;
-    tested.resolve = async () => {
-      if (servidor.ranges.length > 0) servidor.cutAfter = null;
-      return enlace(servidor.url);
-    };
-    await sync();
-
-    expect(notified).toEqual(["Karin, Episodio 1"]);
-    expect(await finalFile()).toEqual(servidor.bytes);
-  });
-
   test("con dos Servidores del mismo nombre, sigue con el suyo; si ya no está, empieza de cero", async () => {
     const [first, second] = ["https://a.example/", "https://b.example/"];
     const servidores = [first, second].map((playerUrl) => ({ name: "VOE", playerUrl }));
@@ -464,9 +416,9 @@ describe("los reintentos y la reanudación", () => {
     expect(await finalFile()).toEqual(servidor.bytes);
   });
 
-  test("una lista HLS cortada se reintenta de cero, y sin espacio la cola espera", async () => {
-    const problems = [new TransientEnlaceError("Se cortó"), new DiskError("no-space", "el MP4")];
-    const { descargas, states, notified, api, tested } = open("", {
+  test("una lista HLS cortada se reintenta de cero", async () => {
+    const problems = [new TransientEnlaceError("Se cortó")];
+    const { sync, states, api, tested } = open("", {
       hls: async (_enlace, { openFile, onProgress }) => {
         const file = await openFile(null);
         await file.write(video(1000));
@@ -480,24 +432,14 @@ describe("los reintentos y la reanudación", () => {
       },
     });
     tested.resolve = async () => enlace("https://uno.example/v.m3u8", { kind: "hls" });
-    tested.freeBytes = 10 * MB;
-    descargas.sessionChecked(downloading);
-    await vi.waitFor(() =>
-      expect(descargas.getState().current?.stage).toEqual({
-        name: "waiting",
-        cause: { name: "no-space", path: folder, missingBytes: null },
-        saved: null,
-      }),
-    );
+    await sync();
+
     expect(stagesOf(states, "retrying").map(({ fallo }) => fallo)).toEqual([
       { reason: "network", servidores: 1, path: null, saved: null },
     ]);
-    tested.freeBytes = 1024 * MB;
-
     await vi.waitFor(() =>
       expect(api.reports).toMatchObject([{ result: "completed", attempts: 2, sizeBytes: 1000 }]),
     );
     expect(await finalFile()).toEqual(video(1000));
-    expect(notified).toEqual(["Espera: no-space", "Karin, Episodio 1"]);
   });
 });

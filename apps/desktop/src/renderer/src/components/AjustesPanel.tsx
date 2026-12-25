@@ -3,6 +3,7 @@ import { useRef } from "react";
 import type { CarpetaChoice, CarpetaRaiz } from "../../../shared/ajustes.ts";
 import { externalDiskHint, systemName } from "../../../shared/avisos-descargas.ts";
 import { bandejaName } from "../../../shared/bandeja.ts";
+import { sizeText } from "../../../shared/sizes.ts";
 import { useAjustes, useAutostart, useBandeja } from "../ajustes.ts";
 import { sinceText } from "../dates.ts";
 import { useFocusAfter } from "../focus.ts";
@@ -12,7 +13,6 @@ import {
   choiceRejection,
   downloadsFailures,
 } from "../messages.ts";
-import { sizeText } from "../sizes.ts";
 import { useNow } from "../useNow.ts";
 import { ActualizacionesCard } from "./ActualizacionesCard.tsx";
 import styles from "./AjustesPanel.module.css";
