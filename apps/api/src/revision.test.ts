@@ -63,6 +63,8 @@ async function open(
     detail: async (slug: string) => read<Ficha>(await send("GET", `/fichas/jkanime/${slug}`)),
     status: async () => read<RevisionStatus>(await send("GET", "/revision")),
     take: async () => read<RevisionLock>(await send("POST", "/revision/lock")),
+    /** Lo que hace "Revisar ahora". */
+    takeNow: async () => read<RevisionLock>(await send("POST", "/revision/lock/manual")),
     upload: async (slug: string, numbers: number[], listed?: ListedEpisodios) =>
       (await send("PUT", `/revision/fichas/jkanime/${slug}`, anime(slug, numbers, listed))).status,
     uploadUltimos,
@@ -83,6 +85,7 @@ test("sin ninguna Revisión previa se puede revisar ya, y completarla mueve la f
     now: at(0),
     lastCompletedAt: null,
     nextAt: null,
+    manualAt: null,
     ultimosAt: null,
     running: null,
   };
@@ -98,6 +101,7 @@ test("sin ninguna Revisión previa se puede revisar ya, y completarla mueve la f
     now: at(5 * minute),
     lastCompletedAt: at(5 * minute),
     nextAt: at(4 * hour + 5 * minute),
+    manualAt: at(20 * minute),
     ultimosAt: at(5 * minute),
     running: null,
   };
@@ -118,6 +122,79 @@ test("tras una Revisión completada, nadie toma el candado hasta que pasan 4 hor
   expect((await beto.take()).fichas).toEqual([]);
 });
 
+test("a mano se puede antes de las 4 horas, si pasaron 15 minutos desde la última de cualquiera", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  await ana.take();
+  await ana.complete();
+
+  wait(15 * minute - 1);
+  expect(await beto.takeNow()).toMatchObject({
+    status: { manualAt: at(15 * minute), running: null },
+    fichas: null,
+  });
+  expect((await ana.takeNow()).fichas).toBeNull();
+  wait(1);
+  // Las automáticas siguen esperando.
+  expect((await beto.take()).fichas).toBeNull();
+  expect((await beto.takeNow()).fichas).toEqual([]);
+});
+
+test("la primera de todas también se puede pedir a mano", async () => {
+  const pc = await open(await createTestApi());
+
+  expect((await pc.takeNow()).fichas).toEqual([]);
+});
+
+test("completar una pedida a mano reinicia las 4 horas y los 15 minutos, y cancelarla no", async () => {
+  const pc = await open(await createTestApi());
+  await pc.take();
+  await pc.complete();
+  wait(hour);
+
+  await pc.takeNow();
+  const cancelled = await (await pc.end("cancelled")).json();
+  expect(cancelled).toMatchObject({ lastCompletedAt: at(0), nextAt: at(4 * hour) });
+  // No hay que esperar otra vez los 15 minutos.
+  expect((await pc.takeNow()).fichas).toEqual([]);
+  const completed = await (await pc.complete()).json();
+
+  expect(completed).toMatchObject({
+    lastCompletedAt: at(hour),
+    nextAt: at(5 * hour),
+    manualAt: at(hour + 15 * minute),
+  });
+});
+
+test("a mano tampoco se puede mientras otro Dispositivo revisa, y lo dice", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  await ana.takeNow();
+
+  expect(await beto.takeNow()).toMatchObject({ status: { running: "elsewhere" }, fichas: null });
+  expect((await ana.status()).running).toBe("here");
+});
+
+test("a mano se leen también los Animes que leyó hace poco una Revisión completada", async () => {
+  const api = await createTestApi();
+  const pc = await open(api);
+  for (const slug of ["bleach", "karin"]) await pc.follow(slug);
+  const revised = async () =>
+    (await pc.takeNow()).fichas
+      ?.filter(({ alreadyRevised }) => alreadyRevised)
+      .map(({ slug }) => slug);
+  await pc.take();
+  for (const slug of ["bleach", "karin"]) await pc.upload(slug, [], { count: 1, last: 1 });
+  await pc.complete();
+  wait(15 * minute);
+
+  expect(await revised()).toEqual([]);
+  // Si se cancela, la que la retoma no repite lo que esta ya leyó.
+  await pc.upload("karin", [], { count: 1, last: 1 });
+  await pc.end("cancelled");
+  expect(await revised()).toEqual(["karin"]);
+});
+
 test("mientras un Dispositivo revisa, a los demás se les niega, sin decir cuál es", async () => {
   const api = await createTestApi();
   const [ana, beto] = [await open(api), await open(api)];
@@ -131,6 +208,7 @@ test("mientras un Dispositivo revisa, a los demás se les niega, sin decir cuál
       now: at(0),
       lastCompletedAt: null,
       nextAt: null,
+      manualAt: null,
       ultimosAt: null,
       running: "elsewhere",
     },
@@ -226,6 +304,7 @@ test("cancelar suelta el candado sin mover la fecha, y otro puede revisar ensegu
     now: at(5 * hour),
     lastCompletedAt: at(0),
     nextAt: at(4 * hour),
+    manualAt: at(15 * minute),
     ultimosAt: at(0),
     running: null,
   });
@@ -557,6 +636,7 @@ test.each<[string, string, unknown]>([
 const routes = [
   ["GET", "/revision"],
   ["POST", "/revision/lock"],
+  ["POST", "/revision/lock/manual"],
   ["PUT", "/revision/fichas/jkanime/karin"],
   ["PUT", "/revision/ultimos-agregados"],
   ["POST", "/revision/end"],

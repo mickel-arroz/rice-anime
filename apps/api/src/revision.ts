@@ -8,13 +8,15 @@ import {
   revisionIntervalMs,
   revisionLockMs,
   revisionLockPath,
+  revisionManualLockPath,
+  revisionManualMs,
   revisionPath,
   revisionResumeMs,
   revisionUltimosAgregadosPath,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
 import { and, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { isOfAnyAnime, isPrincipalOf } from "./anime.ts";
@@ -78,15 +80,20 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     return c.json<RevisionStatus>(statusFor(c.var.owner, row));
   });
 
-  routes.post(revisionLockPath, async (c) => {
+  /** Responde a quien pide el candado, si pasó ese tiempo desde la última Revisión completada. */
+  const answerLock = (intervalMs: number) => async (c: Context<RevisionEnv>) => {
     const { owner } = c.var;
-    const taken = await takeLock(db, owner);
+    const taken = await takeLock(db, owner, intervalMs);
     const [row] = taken ? [taken] : await db.select().from(revision);
     return c.json<RevisionLock>({
       status: statusFor(owner, row),
-      fichas: taken ? await findFollowed(db) : null,
+      fichas: taken ? await findFollowed(db, taken) : null,
     });
-  });
+  };
+
+  routes.post(revisionLockPath, answerLock(revisionIntervalMs));
+
+  routes.post(revisionManualLockPath, answerLock(revisionManualMs));
 
   routes.put(revisionFichaPath(fichaParams), requireLock, uploadLimit, async (c) => {
     const { ref, upload } = await readFichaUpload(c);
@@ -133,10 +140,10 @@ const isHeldBy = (owner: Owner, now: Date) => and(isLockOf(owner), gt(revision.l
 const hasUltimos = gte(revision.ultimosAt, revision.lockTakenAt);
 
 /**
- * Toma el candado si ya toca y está libre. Se decide y se escribe en una sola sentencia: de dos
+ * Toma el candado si está libre y pasó ese tiempo desde la última Revisión completada. Se decide y se escribe en una sola sentencia: de dos
  * Dispositivos que lo pidan a la vez, lo toma uno.
  */
-async function takeLock(db: Db, { userId, dispositivoId }: Owner) {
+async function takeLock(db: Db, { userId, dispositivoId }: Owner, intervalMs: number) {
   const now = new Date();
   const lock = {
     lockUserId: userId,
@@ -146,7 +153,7 @@ async function takeLock(db: Db, { userId, dispositivoId }: Owner) {
   };
   const isDue = or(
     isNull(revision.lastCompletedAt),
-    lte(revision.lastCompletedAt, new Date(now.getTime() - revisionIntervalMs)),
+    lte(revision.lastCompletedAt, new Date(now.getTime() - intervalMs)),
   );
   const isFree = or(isNull(revision.lockExpiresAt), lte(revision.lockExpiresAt, now));
   const [taken] = await db
@@ -172,11 +179,13 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
   const isRunning = lockExpiresAt !== null && lockExpiresAt > now;
   const isOwner =
     row?.lockUserId === owner.userId && row?.lockDispositivoId === owner.dispositivoId;
+  const afterLast = (ms: number) =>
+    lastCompletedAt && new Date(lastCompletedAt.getTime() + ms).toISOString();
   return {
     now: now.toISOString(),
     lastCompletedAt: lastCompletedAt?.toISOString() ?? null,
-    nextAt:
-      lastCompletedAt && new Date(lastCompletedAt.getTime() + revisionIntervalMs).toISOString(),
+    nextAt: afterLast(revisionIntervalMs),
+    manualAt: afterLast(revisionManualMs),
     ultimosAt: ultimosAt?.toISOString() ?? null,
     running: isRunning ? (isOwner ? "here" : "elsewhere") : null,
   };
@@ -186,7 +195,10 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
  * De cada Anime con algún Seguimiento, la Ficha del primer Sitio que lo tiene, sin decir de quién es. No
  * hace falta leer las demás: el Anime se muestra y se descarga con esa.
  */
-async function findFollowed(db: Db): Promise<RevisionFicha[]> {
+async function findFollowed(
+  db: Db,
+  { lastCompletedAt }: Pick<RevisionRow, "lastCompletedAt">,
+): Promise<RevisionFicha[]> {
   const rows = await db
     .select({
       sitio: ficha.sitio,
@@ -210,7 +222,8 @@ async function findFollowed(db: Db): Promise<RevisionFicha[]> {
     // Al azar: si una Revisión se cancela siempre en la misma Ficha, las siguientes empiezan por
     // otras, y entre todas acaban leyendo las demás.
     .orderBy(sql`random()`);
-  const staleAt = Date.now() - revisionResumeMs;
+  // Lo que leyó una Revisión completada no cuenta: "Revisar ahora" puede venir poco después.
+  const staleAt = Math.max(Date.now() - revisionResumeMs, lastCompletedAt?.getTime() ?? 0);
   return rows.map(({ sitio, slug, revisedAt, ...row }) => ({
     sitio,
     slug,

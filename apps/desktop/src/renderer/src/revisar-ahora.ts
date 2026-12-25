@@ -1,0 +1,40 @@
+import { minuteMs, sitioPrincipal } from "@rice-anime/shared";
+import type { RevisionState } from "../../shared/revision.ts";
+import type { SitiosState } from "../../shared/sitios.ts";
+import { timeText } from "./dates.ts";
+
+interface RevisarAhoraInput {
+  /** La API dejó de responder. */
+  offline: boolean;
+  /** Se pulsó, y la API todavía no dijo si se puede. */
+  isStarting: boolean;
+  sitios: SitiosState;
+  revision: RevisionState | null;
+  now: Date;
+}
+
+export interface RevisarAhoraState {
+  /** Una Revisión de este Dispositivo está en curso: lo dice el botón. */
+  isRevising: boolean;
+  disabled: boolean;
+  /** Por qué no se puede, si no lo dice ya la franja. */
+  reason: string | null;
+}
+
+/** Cómo está el botón "Revisar ahora". Sin saber cómo va la Revisión se puede pulsar: decide la API. */
+export function revisarAhoraFor(input: RevisarAhoraInput): RevisarAhoraState {
+  const { offline, isStarting, sitios, revision, now } = input;
+  const because = (reason: string) => ({ isRevising: false, disabled: true, reason });
+  if (offline) return because("Sin conexión no se puede revisar");
+  if (isStarting || revision?.running?.by === "here") {
+    return { isRevising: true, disabled: true, reason: null };
+  }
+  if (revision?.running) return because("Ya revisa otro Dispositivo");
+  // La Revisión empieza por él. La del Sitio de respaldo no la impide.
+  if (sitios[sitioPrincipal.id].needsVerification) return because("Antes, pasa la verificación");
+  const from = revision?.manualAt ? Date.parse(revision.manualAt) : 0;
+  if (from <= now.getTime()) return { isRevising: false, disabled: false, reason: null };
+  // Hacia arriba: en el minuto que se dice, ya se puede.
+  const time = new Date(Math.ceil(from / minuteMs) * minuteMs);
+  return because(`Podrás revisar desde las ${timeText(time)}`);
+}

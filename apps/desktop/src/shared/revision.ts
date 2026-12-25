@@ -6,6 +6,8 @@ export interface RevisionState {
   lastCompletedAt: string | null;
   /** Desde cuándo toca la siguiente. `null` es que ya. */
   nextAt: string | null;
+  /** Desde cuándo se puede "Revisar ahora". `null` es que ya. */
+  manualAt: string | null;
   running: RevisionRunning | null;
   /**
    * Por qué canceló el Sitio principal la última que intentó este Dispositivo: nadie pasó la

@@ -149,6 +149,11 @@ export interface DesktopRequests {
   /** El Usuario ya leyó cómo terminó el paso: no se le dice más. */
   dismissPaso(): Promise<void>;
   /**
+   * "Revisar ahora". Termina cuando se sabe si empezó, que lo dice `onRevisionChange`. Devuelve si la API
+   * respondió.
+   */
+  reviseNow(): Promise<boolean>;
+  /**
    * La Carpeta raíz, recién comprobada en el disco, o `null` si no se ha elegido. Los cambios llegan
    * por `onCarpetaRaizChange`.
    */

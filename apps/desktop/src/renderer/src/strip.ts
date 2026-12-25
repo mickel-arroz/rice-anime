@@ -1,4 +1,11 @@
-import { type SitioId, sitioOf, sitioPrincipal, sitioRespaldo, sitios } from "@rice-anime/shared";
+import {
+  revisionDoneMs,
+  type SitioId,
+  sitioOf,
+  sitioPrincipal,
+  sitioRespaldo,
+  sitios,
+} from "@rice-anime/shared";
 import type { ActualizacionStatus, VersionNueva } from "../../shared/actualizaciones.ts";
 import { esperanVerificacionText } from "../../shared/avisos-descargas.ts";
 import type { DescargasState } from "../../shared/descargas.ts";
@@ -7,7 +14,6 @@ import type { RevisionRunning, RevisionState } from "../../shared/revision.ts";
 import type { SitiosState } from "../../shared/sitios.ts";
 import { actualizacionNews } from "./actualizaciones.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
-import { durationText } from "./dates.ts";
 import { stripNotices, verificationNeeds, verificationNotice } from "./messages.ts";
 import { pasoRunning } from "./paso.ts";
 
@@ -20,6 +26,8 @@ interface StripInput {
   revision: RevisionState | null;
   /** El de los Animes al Sitio principal. */
   paso: PasoState;
+  /** "Revisar ahora" no llegó a la API. */
+  startFailed: boolean;
   /** `null` mientras no se sabe. */
   actualizacion: ActualizacionStatus | null;
   now: Date;
@@ -35,12 +43,12 @@ const only = (notice: StripNotice | null): Strip => ({ notice, action: null });
 
 /**
  * Lo que dice la franja: un aviso a la vez, el más urgente. Reiniciando, sin API, la verificación de
- * AnimeAV1, la de jkanime, fallo del Sitio principal, Revisión en curso, paso de Animes, versión nueva y
- * próxima Revisión.
+ * AnimeAV1, la de jkanime, "Revisar ahora" que no empezó, Revisión en curso, fallo del Sitio principal,
+ * paso de Animes, versión nueva, y la última Revisión o la próxima.
  */
 export function stripFor(input: StripInput): Strip {
-  const { offline, revision, paso, actualizacion, now } = input;
-  const notices = stripNotices(sitioPrincipal.name);
+  const { offline, revision, paso, startFailed, actualizacion, now } = input;
+  const notices = noticesFor(revision, now);
   const news = actualizacion && actualizacionNews(actualizacion);
   if (news?.name === "restarting") return only({ tone: "busy", ...news.notice });
   if (offline) return only(notices.offline);
@@ -51,19 +59,26 @@ export function stripFor(input: StripInput): Strip {
       action: { name: "verify", sitio: toVerify.id },
     };
   }
+  if (startFailed) return only(notices.startFailed);
+  if (revision?.running?.by === "elsewhere") return only(notices.revisingElsewhere);
+  if (revision?.running) return only(revisingNotice(revision.running));
   // Una búsqueda o un detalle que falla lo dice en su sitio: aquí, solo lo que canceló la Revisión.
   const cancelledBy = revision?.cancelledBy ?? "verification";
   if (cancelledBy !== "verification") return only(notices[cancelledBy]);
-  if (revision?.running) return only(revisionNotice(revision, now));
   if (paso?.status === "running") return only(pasoRunning(paso));
-  if (news) {
-    return { notice: { tone: "update", ...news.notice }, action: { name: news.name } };
-  }
-  return only(revision && revisionNotice(revision, now));
+  if (news) return { notice: { tone: "update", ...news.notice }, action: { name: news.name } };
+  return only(revision && restingNotice(revision, now));
 }
 
+/** Lo que falta para la próxima Revisión. Si ya toca, 0 o menos. */
+const leftFor = (revision: RevisionState | null, now: Date) =>
+  revision?.nextAt ? Date.parse(revision.nextAt) - now.getTime() : 0;
+
+const noticesFor = (revision: RevisionState | null, now: Date) =>
+  stripNotices(sitioPrincipal.name, leftFor(revision, now));
+
 /** Lo que se dice de la verificación de ese Sitio. */
-function verificationFor(sitio: SitioId, { sitios, descargas, revision }: StripInput) {
+function verificationFor(sitio: SitioId, { sitios, descargas, revision, now }: StripInput) {
   const verification = (detail: string) => verificationNotice(sitioOf(sitio).name, detail);
   if (sitio === sitioPrincipal.id && sitios[sitioRespaldo.id].needsVerification) {
     return verification(`${sitioRespaldo.name} también. Pasa primero esta.`);
@@ -75,18 +90,17 @@ function verificationFor(sitio: SitioId, { sitios, descargas, revision }: StripI
     sitio === sitioPrincipal.id &&
     revision?.cancelledBy === "verification" &&
     revision.running?.by !== "elsewhere";
-  if (isMissed) return stripNotices(sitioPrincipal.name).missedVerification;
+  if (isMissed) return noticesFor(revision, now).missedVerification;
   return verification(verificationNeeds[sitio]);
 }
 
-function revisionNotice({ running, lastCompletedAt, nextAt }: RevisionState, now: Date) {
-  const notices = stripNotices(sitioPrincipal.name);
-  if (running?.by === "elsewhere") return notices.revisingElsewhere;
-  if (running) return revisingNotice(running);
-  if (!lastCompletedAt) return notices.firstRevision;
-  const left = nextAt ? Date.parse(nextAt) - now.getTime() : 0;
-  if (left <= 0) return notices.revisionDue;
-  return { tone: "quiet", title: `Próxima Revisión en ${durationText(left)}` } as const;
+/** Sin ninguna en curso, y sin nada que haya fallado. */
+function restingNotice(revision: RevisionState, now: Date) {
+  const notices = noticesFor(revision, now);
+  if (!revision.lastCompletedAt) return notices.firstRevision;
+  if (leftFor(revision, now) <= 0) return notices.revisionDue;
+  const isDone = now.getTime() - Date.parse(revision.lastCompletedAt) < revisionDoneMs;
+  return isDone ? notices.revisionDone : notices.nextRevision;
 }
 
 function revisingNotice({

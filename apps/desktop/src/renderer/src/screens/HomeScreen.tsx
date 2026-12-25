@@ -7,7 +7,7 @@ import {
   sitioPrincipal,
   type Usuario,
 } from "@rice-anime/shared";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
@@ -22,6 +22,7 @@ import { DescargasView } from "../components/DescargasView.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
 import { DispositivosView } from "../components/DispositivosView.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
+import { RevisarAhora } from "../components/RevisarAhora.tsx";
 import { SearchForm } from "../components/SearchForm.tsx";
 import { SearchResults } from "../components/SearchResults.tsx";
 import { SeguimientoList, SeguimientoListLoading } from "../components/SeguimientoList.tsx";
@@ -37,12 +38,13 @@ import { useDispositivos } from "../dispositivos.ts";
 import { type Fuentes, fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { closedChangeFailures } from "../messages.ts";
 import { pasoFinished, usePaso } from "../paso.ts";
-import { useRevision } from "../revision.ts";
+import { revisarAhoraFor } from "../revisar-ahora.ts";
+import { useReviseNow, useRevision } from "../revision.ts";
 import { type Seguimientos, useSeguimientos } from "../seguimientos.ts";
 import { useAnimeSearch, useSitiosState } from "../sitio.ts";
 import { stripFor } from "../strip.ts";
 import { useUltimosAgregados } from "../ultimos-agregados.ts";
-import { useNow } from "../useNow.ts";
+import { useNow, useWakeAt } from "../useNow.ts";
 import styles from "./HomeScreen.module.css";
 
 const protectionWarnings: Partial<Record<TokenProtection, string>> = {
@@ -297,11 +299,14 @@ interface HomeStripProps {
   seDetiene: DescargaQueSeDetiene;
 }
 
-/** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión. */
+/** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión y "Revisar ahora". */
 function HomeStrip({ offline, sitios, descargas, paso, seDetiene }: HomeStripProps) {
   const revision = useRevision();
+  const { isStarting, startFailed, reviseNow } = useReviseNow(revision);
+  const reviseButton = useRef<HTMLButtonElement>(null);
   const actualizacion = useActualizaciones()?.status ?? null;
   useNow();
+  useWakeAt(revision?.manualAt ?? null);
   // La de ahora mismo: con la del último aviso, a una Revisión recién hecha le faltaría de más.
   const now = new Date();
   const { notice, action } = stripFor({
@@ -310,6 +315,7 @@ function HomeStrip({ offline, sitios, descargas, paso, seDetiene }: HomeStripPro
     descargas,
     revision,
     paso,
+    startFailed,
     actualizacion,
     now,
   });
@@ -327,7 +333,21 @@ function HomeStrip({ offline, sitios, descargas, paso, seDetiene }: HomeStripPro
     ) : (
       action && <UpdateAction name={action.name} seDetiene={seDetiene} button={StripButton} />
     );
-  return <StatusStrip notice={notice} action={actionButton} aside={lastText()} />;
+  return (
+    <StatusStrip
+      notice={notice}
+      action={action && { name: action.name, button: actionButton }}
+      asideRef={reviseButton}
+      aside={
+        <RevisarAhora
+          {...revisarAhoraFor({ offline, isStarting, sitios, revision, now })}
+          last={lastText()}
+          buttonRef={reviseButton}
+          onClick={reviseNow}
+        />
+      }
+    />
+  );
 }
 
 /** Cómo terminó el paso de sus Animes, hasta que lo lee. */

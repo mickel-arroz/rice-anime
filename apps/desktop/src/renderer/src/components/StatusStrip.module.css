@@ -21,7 +21,7 @@
 
 .text {
   display: flex;
-  flex: 1 1 420px;
+  flex: 1 1 300px;
   flex-wrap: wrap;
   gap: 0 14px;
 }
@@ -30,8 +30,17 @@
   font-weight: 500;
 }
 
+/* En una ventana estrecha baja entero a otra línea, a la derecha. */
 .aside {
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+
+.aside > button {
+  border-color: var(--line);
+  color: var(--ink);
 }
 
 .busy strong,
@@ -90,15 +99,26 @@
 }
 
 /* Solo el suyo: la pregunta antes de reiniciar también está dentro. */
-.update > button {
+.update .main > button {
   color: var(--accent);
 }
 
-.problem > button {
+.problem .main > button {
   color: var(--ink);
 }
 
+/* Dos botones sobre el fondo de acento: el que se pide va relleno. */
+.action .main > button {
+  background: var(--on-accent);
+  color: var(--accent);
+}
+
+.action .aside > button {
+  border-color: currentColor;
+  color: inherit;
+}
+
 /* El contorno de siempre no se distingue sobre el fondo de acento. */
-.action > button:focus-visible {
-  outline-color: currentColor;
+.action button:focus-visible {
+  outline-color: var(--on-accent);
 }

@@ -428,6 +428,7 @@ async function openApp(): Promise<OpenedApp> {
     getRevision: async () => delUsuario.current()?.revision.getState() ?? null,
     getPaso: async () => delUsuario.current()?.emparejador.getState() ?? null,
     dismissPaso: async () => delUsuario.current()?.emparejador.dismiss(),
+    reviseNow: async () => (await delUsuario.current()?.revision.reviseNow()) ?? false,
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,
     setDownloads: ajustes.setDownloads,
