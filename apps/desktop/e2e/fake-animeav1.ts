@@ -73,10 +73,18 @@ export const dubbedEpisodio = () => ({
   html: fixture("episodio-solo-doblado.html"),
 });
 
-/** La página de One Piece, con los Episodios del 1 a ese. */
-export const onePiece = (last: number) => ({
+interface EnSuFicha {
+  isFinished?: boolean;
+  /** El número de su categoría: el 1 es una serie. */
+  category?: number | undefined;
+}
+
+/** La página de One Piece, con los Episodios del 1 a ese. Sin más, es una serie en emisión. */
+export const onePiece = (last: number, { isFinished = false, category = 1 }: EnSuFicha = {}) => ({
   status: 200,
-  html: animePage(upTo(last), "anime-largo.html"),
+  html: animePage(upTo(last), "anime-largo.html")
+    .replace("status:2,", `status:${isFinished ? 0 : 2},`)
+    .replace("category:{id:1,", `category:{id:${category},`),
 });
 
 const dayMs = 24 * 60 * 60_000;
@@ -87,6 +95,8 @@ export interface AnimeAgregado {
   slug: string;
   title: string;
   daysAgo: number;
+  /** El número de su categoría. Sin él, la de una serie. */
+  category?: number;
 }
 
 /** Un Episodio que acaba de publicar. */
@@ -116,7 +126,9 @@ const createdAt = (daysAgo: number) => {
 export function inicio(agregados: AnimeAgregado[], publicados: Publicado[] = []) {
   const media = ({ id, slug, title }: AnimeAgregado) =>
     `id:${id},slug:"${slug}",title:${JSON.stringify(title)}`;
-  const nuevos = agregados.map((anime) => `{${media(anime)},${createdAt(anime.daysAgo)}}`);
+  const nuevos = agregados.map(
+    (anime) => `{${media(anime)},${createdAt(anime.daysAgo)},category:{id:${anime.category ?? 1}}}`,
+  );
   const ultimos = publicados.map(
     ({ anime, number, hoursAgo }) =>
       `{${createdAt(hoursAgo / 24)},media:{${media(anime)}},number:${number}},`,
@@ -131,10 +143,10 @@ export function inicio(agregados: AnimeAgregado[], publicados: Publicado[] = [])
 }
 
 /** La página de uno de ellos, con los Episodios del 1 a ese. */
-export const paginaDe = ({ id, title }: AnimeAgregado, last: number) => ({
+export const paginaDe = ({ id, title, category }: AnimeAgregado, last: number) => ({
   status: 200,
-  html: animePage(upTo(last), "anime-largo.html")
-    .replace(
+  html: onePiece(last, { category })
+    .html.replace(
       'media:{id:197,categoryId:1,title:"One Piece"',
       () => `media:{id:${id},categoryId:1,title:${JSON.stringify(title)}`,
     )

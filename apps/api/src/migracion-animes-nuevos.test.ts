@@ -1,3 +1,4 @@
+import type { Seguimiento } from "@rice-anime/shared";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { openFileDb } from "./db/file-db.ts";
@@ -32,7 +33,7 @@ test.each([
   },
 );
 
-test("la migración solo añade: ninguna tabla de F6 pierde ni cambia una fila", async () => {
+test("las migraciones solo añaden: ninguna tabla de F6 pierde ni cambia una fila", async () => {
   const { file, db } = await createOldDb(f6);
   const namesOf = async (from: typeof db) =>
     (
@@ -58,7 +59,12 @@ test("la migración solo añade: ninguna tabla de F6 pierde ni cambia una fila",
 
   const updated = await openFileDb(file);
 
-  expect(await readAll(updated, tables)).toEqual(before);
+  // De ninguna Ficha se sabía el tipo ni el estado.
+  const sinDecir = { tipo: null, estado: null };
+  expect(await readAll(updated, tables)).toEqual({
+    ...before,
+    ficha: before.ficha?.map((row: object) => ({ ...row, ...sinDecir })),
+  });
   expect((await namesOf(updated)).filter((name) => !tables.includes(name))).toEqual([
     "anime_descartado",
     "anime_nuevo",
@@ -71,4 +77,19 @@ test("nada de lo que ya había es un Anime nuevo", async () => {
   const { open } = await openUpdated(f6);
   const { get } = await open("ana@example.com", pc);
   expect(await get("/animes-nuevos")).toEqual([]);
+});
+
+test("lo que ya se seguía dice su tipo y su estado en cuanto se vuelve a leer", async () => {
+  const { open } = await openUpdated(f6);
+  const { send, get } = await open("ana@example.com", pc);
+  const karin = async () =>
+    ((await get("/seguimientos")) as Seguimiento[]).find(({ slug }) => slug === "karin");
+  const before = await karin();
+  expect(before?.estado).toBeUndefined();
+
+  const dicho = { tipo: "series", estado: "finished" };
+  const upload = { title: "Karin", imageUrl: null, description: null, episodios: [], ...dicho };
+  expect((await send("PUT", "/fichas/animeav1/karin", upload)).status).toBe(204);
+
+  expect(await karin()).toEqual({ ...before, ...dicho });
 });

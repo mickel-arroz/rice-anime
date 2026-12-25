@@ -11,6 +11,11 @@
   white-space: nowrap;
 }
 
+.quiet {
+  border-color: var(--line);
+  color: var(--ink-secondary);
+}
+
 .onImage {
   color: var(--episodio-downloading);
 }

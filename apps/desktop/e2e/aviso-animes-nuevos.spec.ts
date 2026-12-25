@@ -18,7 +18,7 @@ import {
   visibleWindows,
 } from "./fixtures.ts";
 import { button, results, search } from "./pantalla.ts";
-import { agregar, cards, seccion, titulos } from "./seccion-animes-nuevos.ts";
+import { agregar, cards, nombres, seccion } from "./seccion-animes-nuevos.ts";
 
 // La primera Revisi贸n espera a que AnimeAV1 tenga lo que dice cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -123,7 +123,7 @@ test("en la bandeja avisa una vez por Revisi贸n, y pulsarlo deja el Inicio en 鈥
   await setFocused(app, false);
   // La primera vez en esta PC: ya estaba.
   await revisar.aqui(app, [sastre]);
-  await expect(titulos(window)).toHaveText([sastre.title]);
+  await expect(nombres(window)).toHaveText([sastre.title]);
 
   animeav1.result = busqueda(1);
   await search(window, "one piece");
@@ -146,7 +146,7 @@ test("en la bandeja avisa una vez por Revisi贸n, y pulsarlo deja el Inicio en 鈥
   await expect(window.getByRole("dialog")).toHaveCount(0);
   await expect(home(window)).toBeVisible();
   await expect(window.getByRole("searchbox")).toHaveValue("");
-  await expect(titulos(window)).toHaveText([gravedad.title, sastre.title]);
+  await expect(nombres(window)).toHaveText([gravedad.title, sastre.title]);
 
   // Reabierta como la arranca el sistema, los conoce. Su ventana todav铆a no la abri贸 nadie.
   const reopened = await reopenApp({ isHiddenStart: true });
@@ -211,7 +211,7 @@ test("en primer plano no avisa, y los que se vieron ah铆 no se avisan despu茅s",
   await revisar.aqui(app, [sastre]);
   await setFocused(app, true);
   await revisar.enOtro(app, [gravedad]);
-  await expect(titulos(window)).toHaveText([gravedad.title, sastre.title]);
+  await expect(nombres(window)).toHaveText([gravedad.title, sastre.title]);
 
   await setFocused(app, false);
   await revisar.enOtro(app, [orbita]);
@@ -273,7 +273,7 @@ test("se apaga en Ajustes, sin carpeta ni conexi贸n, y al encenderlo no avisa de
   await expect(home(hidden)).toBeVisible();
   await sabeDeAlguna(hidden);
   await revisar.enOtro(reopened, [gravedad]);
-  await expect(titulos(hidden)).toHaveText([gravedad.title, sastre.title]);
+  await expect(nombres(hidden)).toHaveText([gravedad.title, sastre.title]);
 
   await openAjustes(hidden);
   await expect(interruptor(hidden)).not.toBeChecked();

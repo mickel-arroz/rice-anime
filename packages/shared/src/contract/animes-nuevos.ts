@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { maxTitleLength } from "../constants/catalogo.ts";
-import { fichaKey, fichaRef, foreignImage, hasOwnImage, imageUrl } from "./catalogo.ts";
+import {
+  fichaKey,
+  fichaRef,
+  foreignImage,
+  hasOwnImage,
+  imageUrl,
+  suTipo,
+  tipoDeAnime,
+} from "./catalogo.ts";
 import { fichaPorRevisar, revisionPath } from "./revision.ts";
 
 /**
@@ -14,8 +22,8 @@ export const animesNuevosPath = "/animes-nuevos";
  */
 export const descartesPath = `${animesNuevosPath}/descartes`;
 /**
- * `GET`: las Fichas de los que falta saber algo para mostrarlos: sus Episodios, su carátula o desde cuándo
- * son nuevos. Son de los que trajo la Revisión en curso, o de alguno que ya no está en la lista. Se pide después de leer las seguidas, y solo puede el Dispositivo que tiene el candado.
+ * `GET`: las Fichas de los que falta saber algo para mostrarlos: sus Episodios, su carátula, su tipo o desde
+ * cuándo son nuevos. Son de los que trajo la Revisión en curso, o de alguno que ya no está en la lista. Se pide después de leer las seguidas, y solo puede el Dispositivo que tiene el candado.
  */
 export const revisionAnimesNuevosPath = `${revisionPath}${animesNuevosPath}`;
 
@@ -25,6 +33,8 @@ export const animeAgregado = fichaRef
     title: z.string().trim().min(1).max(maxTitleLength),
     /** Su carátula, si el Sitio la da ahí. */
     imageUrl: imageUrl.nullable(),
+    /** Si el Sitio lo dice ahí. Sin él, se conserva el que ya se supiera. */
+    tipo: tipoDeAnime.optional(),
     /** Cuándo lo añadió su Sitio. Sin ella, cuenta desde que se detectó. */
     addedAt: z.iso.datetime().optional(),
   })
@@ -46,6 +56,7 @@ export const animeNuevo = fichaRef.extend({
   fichas: z.array(fichaRef).min(1),
   title: z.string(),
   imageUrl: z.string().nullable(),
+  tipo: suTipo,
   /** Desde cuándo es nuevo, según el reloj de la API. */
   since: z.iso.datetime(),
   /** El Usuario lo descartó y lo deshizo: ya lo conoce, aunque fuera en otro Dispositivo. */

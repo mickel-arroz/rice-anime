@@ -16,7 +16,14 @@ import { and, asc, eq, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { anterioresJson, detectedAtOf, fichasJson, readAnteriores, readFichas } from "./anime.ts";
+import {
+  anterioresJson,
+  detectedAtOf,
+  estadoOf,
+  fichasJson,
+  readAnteriores,
+  readFichas,
+} from "./anime.ts";
 import { findAtraso } from "./atraso.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
@@ -86,7 +93,7 @@ async function findFichasDeAnime(
 ): Promise<FichasDeAnime | null> {
   const fichas = await findFichas(db, userId, ref);
   if (!fichas) return null;
-  const [vistas, detectados, manuales, buscadas, [quitadas]] = await db.batch([
+  const [vistas, detectados, manuales, buscadas, [deAnime]] = await db.batch([
     db
       .select({
         ...{ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title, imageUrl: ficha.imageUrl },
@@ -118,7 +125,7 @@ async function findFichasDeAnime(
       .innerJoin(ficha, isOfFicha(ficha, emparejamiento))
       .where(isOfFicha(emparejamiento, ref)),
     db
-      .select({ anteriores: anterioresJson(userId, ref) })
+      .select({ anteriores: anterioresJson(userId, ref), estado: estadoOf(userId, ref) })
       .from(ficha)
       .where(isOfFicha(ficha, ref)),
   ]);
@@ -153,7 +160,8 @@ async function findFichasDeAnime(
       number,
       detectedAt: detectedAt.toISOString(),
     })),
-    anteriores: readAnteriores(quitadas?.anteriores ?? "[]"),
+    estado: deAnime?.estado ?? undefined,
+    anteriores: readAnteriores(deAnime?.anteriores ?? "[]"),
     atraso: await findAtraso(db, userId, ref),
   };
 }

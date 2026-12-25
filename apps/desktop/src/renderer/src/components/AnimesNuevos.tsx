@@ -1,6 +1,7 @@
 import { type AnimeNuevo, fichaKey } from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
 import type { useAnimesNuevos } from "../animes-nuevos.ts";
+import { etiquetasDe } from "../etiquetas.ts";
 import { useFocusHandOver } from "../focus.ts";
 import { offlineAnimesNuevos } from "../messages.ts";
 import styles from "./AnimesNuevos.module.css";
@@ -80,7 +81,13 @@ function Nuevo({ anime, isGap, offline, onOpen, onDiscard, onRestore }: NuevoPro
         </div>
       ) : (
         <>
-          <AnimeCard layout="poster" title={title} imageUrl={anime.imageUrl} onOpen={onOpen} />
+          <AnimeCard
+            layout="poster"
+            title={title}
+            tags={etiquetasDe({ tipo: anime.tipo })}
+            imageUrl={anime.imageUrl}
+            onOpen={onOpen}
+          />
           <span className={styles.discard}>
             <Button
               ref={handOver}

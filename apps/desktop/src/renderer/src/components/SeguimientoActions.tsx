@@ -84,6 +84,8 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
         const { plan } = mode;
         const { start } = plan;
         const onlyNew = isOnlyNew(plan);
+        const follow =
+          onlyNew && plan.isFinished ? "Seguir solo los nuevos" : `Seguir desde el ${start}`;
         return (
           <>
             {plan.last !== null && (
@@ -101,7 +103,7 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
               disabled={isDisabled || start === null}
               onClick={() => start !== null && props.onFollow(start)}
             >
-              {start === null ? "Elige un Episodio" : `Seguir desde el ${start}`}
+              {start === null ? "Elige un Episodio" : follow}
             </Button>
           </>
         );

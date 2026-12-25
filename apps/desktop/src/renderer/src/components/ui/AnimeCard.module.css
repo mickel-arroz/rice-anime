@@ -49,15 +49,13 @@ button.row:hover {
   white-space: nowrap;
 }
 
-.head {
+.tags {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.head > :last-child {
-  flex: none;
+.tags > span {
   margin-top: 0;
 }
 
@@ -144,6 +142,7 @@ button.row:hover {
 }
 
 .poster {
+  position: relative;
   display: flex;
   height: 100%;
   border: 1px solid var(--line);
@@ -176,6 +175,18 @@ button.row:hover {
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+/* Abajo a la derecha, junto al botón que la card pueda llevar encima. No le quita sitio al título. */
+.poster .tags {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+}
+
+.poster .tags > span {
+  padding: 1px 7px;
+  font-size: 11px;
 }
 
 .compact:hover .title {

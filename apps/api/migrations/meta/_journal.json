@@ -141,6 +141,13 @@
       "when": 1798223617098,
       "tag": "0019_animes_nuevos",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798232290362,
+      "tag": "0020_estado_y_tipo",
+      "breakpoints": true
     }
   ]
 }

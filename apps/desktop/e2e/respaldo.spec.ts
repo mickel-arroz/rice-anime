@@ -177,7 +177,7 @@ test("lo que AnimeAV1 lleva 2 días sin publicar lo trae la Revisión de jkanime
 
   // El Detalle es el de AnimeAV1, que no lo tiene, y también lo muestra.
   await button(window, "Volver a Estoy viendo").click();
-  await window.getByRole("button", { name: /^One Piece Desde el 12/ }).click();
+  await window.getByRole("button", { name: /^One Piece En emisión Serie Desde el 12/ }).click();
   await expect(panel(window)).toContainText("AnimeAV1");
   await expect(
     panel(window).getByRole("button", { name: /^Episodio 12, Descargado/ }),

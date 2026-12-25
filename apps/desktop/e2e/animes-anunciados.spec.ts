@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { minuteMs } from "@rice-anime/shared";
 import { backdateRevision, test } from "./anime-fixtures.ts";
 import { button } from "./pantalla.ts";
-import { agregar, revisar, seccion, titulos } from "./seccion-animes-nuevos.ts";
+import { agregar, nombres, revisar, seccion } from "./seccion-animes-nuevos.ts";
 
 /* Los Animes que AnimeAV1 añade semanas antes de que tengan su primer Episodio. */
 
@@ -31,7 +31,7 @@ test("uno anunciado hace semanas sale cuando tiene su primer Episodio, siga o no
   backdateRevision(30 * minuteMs);
   const later = await reopen();
   await button(later, "Revisar ahora").click();
-  await expect(titulos(later)).toHaveText([glaciar.title, orquesta.title], { timeout: 30_000 });
+  await expect(nombres(later)).toHaveText([glaciar.title, orquesta.title], { timeout: 30_000 });
 
   await button(later, glaciar.title).click();
   await expect(later.getByRole("dialog", { name: glaciar.title })).toContainText("1 Episodio");
@@ -54,7 +54,7 @@ test("visto por primera vez con su primer Episodio recién publicado sale, y uno
   );
   await revisar(opened);
 
-  await expect(titulos(window)).toHaveText([glaciar.title]);
+  await expect(nombres(window)).toHaveText([glaciar.title]);
   // Del 9 no se sabe si es el primero hasta leer su Ficha. Del 1, sí.
   expect(animeav1.requests).toContain("/media/veterano");
   expect(animeav1.requests).not.toContain("/media/glaciar");

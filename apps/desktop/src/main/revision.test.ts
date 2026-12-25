@@ -34,6 +34,8 @@ test("al abrir revisa los Animes uno por uno, con pausas, y sube lo que falta de
   const upload = api.uploads[0]?.[1];
   expect(upload?.episodios.map(({ number }) => number)).toEqual([13, 14]);
   expect(upload?.listed).toEqual({ count: 14, last: 14 });
+  // De la misma página sale también que terminó, y qué es.
+  expect(upload).toMatchObject({ tipo: "series", estado: "finished" });
   expect(api.uploads.map(([slug]) => slug)).toEqual(["bleach", "karin", "toriko"]);
   expect(api.ends).toEqual(["completed"]);
   expect(saved).toEqual(["bleach", "karin", "toriko"]);
