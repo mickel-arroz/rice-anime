@@ -84,7 +84,7 @@ export function createDescargas(options: DescargasOptions) {
       if (final.status === "failed") {
         options.notifyFailed(episodio, final.fallo.reason);
         // Pudo fallar por lo que hay ahora en la carpeta: el archivo de una anterior quizá ya no está.
-        check(episodio.slug);
+        check(episodio);
       }
     },
   });
