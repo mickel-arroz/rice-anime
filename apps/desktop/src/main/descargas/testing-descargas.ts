@@ -46,12 +46,22 @@ export const enCola = (slug: string, title: string, ...episodios: number[]): Ani
   fichas: [enJkanime(slug)],
   title,
   startEpisodio: 1,
-  episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: false })),
+  episodios: episodios.map((number) => ({
+    number,
+    isAgain: false,
+    isRequested: false,
+    readyAt: null,
+  })),
 });
 /** Lo mismo, pedido a mano. */
 export const pedido = (slug: string, title: string, ...episodios: number[]): AnimeEnCola => ({
   ...enCola(slug, title),
-  episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: true })),
+  episodios: episodios.map((number) => ({
+    number,
+    isAgain: false,
+    isRequested: true,
+    readyAt: null,
+  })),
 });
 
 /** Una carpeta temporal, nueva en cada test. */
@@ -120,7 +130,12 @@ export function fakeApi(...cola: AnimeEnCola[]) {
         const wanted = JSON.parse(String(init?.body)) as Solicitud;
         api.solicitudes.push(wanted);
         const { slug, number, kind } = wanted;
-        const episodio = { number, isAgain: kind === "redownload", isRequested: true };
+        const episodio = {
+          number,
+          isAgain: kind === "redownload",
+          isRequested: true,
+          readyAt: null,
+        };
         api.cola = [...api.cola, { ...enCola(slug, "Karin"), episodios: [episodio] }];
         return new Response(null, { status: 204 });
       }

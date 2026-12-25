@@ -200,7 +200,11 @@ test("con Episodios que la esperan, dice cuántos y si lo demás sigue", () => {
     enPrincipal: "no-episodio" as const,
   });
   const enCola = [
-    { ...karin, fichas: [], episodios: [{ number: 4, isAgain: false, isRequested: false }] },
+    {
+      ...karin,
+      fichas: [],
+      episodios: [{ number: 4, isAgain: false, isRequested: false, readyAt: null }],
+    },
   ];
   const said = (descargas: Partial<DescargasState>) => text({ verifying: ["jkanime"], descargas });
 

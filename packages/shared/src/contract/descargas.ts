@@ -22,6 +22,11 @@ export const episodioEnCola = z.object({
   isAgain: z.boolean(),
   /** Se pidió a mano: toca aunque el Dispositivo no sea descargador. */
   isRequested: z.boolean(),
+  /**
+   * Desde cuándo se puede bajar, si acaba de publicarse. `null` es que ya, y siempre lo es en lo que se pidió a
+   * mano. Una cola guardada por una versión anterior no lo trae.
+   */
+  readyAt: z.iso.datetime().nullable().default(null),
 });
 export type EpisodioEnCola = z.infer<typeof episodioEnCola>;
 

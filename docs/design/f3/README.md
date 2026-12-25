@@ -24,7 +24,7 @@ Sigue siendo una sola pantalla, la "Mesa única" de F2, con tres piezas nuevas:
 |---|---|---|
 | Pie de Descargas | Abajo, fijo, siempre a la vista | La Descarga en curso, cuántas hay en cola, cuántas fallaron y "Ver Descargas" |
 | Descargas | En la columna principal, en lugar de "Estoy viendo", como los resultados de una búsqueda | La Descarga en curso, las fallidas y un tablero por Anime |
-| Ajustes | Panel derecho, el mismo del Detalle | "Esta PC descarga episodios" y Carpeta raíz |
+| Ajustes | Panel derecho, el mismo del Detalle | Carpeta raíz, arriba, y "Esta PC descarga episodios" |
 
 - **Llegar a Descargas:** con "Ver Descargas" en el pie o pulsando una notificación. Dentro de Descargas el pie no sale, porque repetiría lo mismo.
 - **Llegar a Ajustes:** desde el menú del avatar, desde "Ajustes" en Descargas y desde "Activar" cuando esta PC no descarga.
@@ -154,6 +154,7 @@ Desde F4, lo que se pidió a mano de un Anime que no sigues tampoco vuelve solo:
 
 | Situación | Texto | Captura |
 |---|---|---|
+| Sin carpeta | "Sin elegir", con "Elegir carpeta" como botón principal. El interruptor está desactivado: "Para activarlo, elige antes la Carpeta raíz." La carpeta va antes que el interruptor (pedido el 2026-12-25; las capturas muestran el orden anterior) | |
 | Desactivado | "Baja lo que salga desde que lo actives, no lo anterior" | `20` |
 | Activado | Desde cuándo, y qué pasa al desactivarlo | `21` |
 | Carpeta del sistema | "No se puede usar C:\Program Files\Anime. Es una carpeta de Windows y la app no escribe en ellas" | `22` |

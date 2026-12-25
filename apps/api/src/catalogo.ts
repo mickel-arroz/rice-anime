@@ -76,6 +76,16 @@ export async function saveFicha(
   { isRevision = false } = {},
 ) {
   const now = new Date();
+  const [before] = await db
+    .select({ listedLast: ficha.listedLast })
+    .from(ficha)
+    .where(isOfFicha(ficha, ref));
+  /** Los que van después de la lista que ya se conocía. De una que nunca se leyó no se sabe cuáles son. */
+  const isNew = (number: number) => number > (before?.listedLast ?? Number.POSITIVE_INFINITY);
+  const vistos = episodios.map(({ number, publishedAt }) => ({
+    number,
+    publishedAt: publishedAt ?? (isNew(number) ? now.toISOString() : undefined),
+  }));
   // Solo la última parte la trae: hasta entonces, la lista no está completa.
   const completed = listed && {
     listedCount: listed.count,
@@ -103,7 +113,7 @@ export async function saveFicha(
           updatedAt: now,
         },
       }),
-    insertEpisodios(db, ref, episodios, now),
+    insertEpisodios(db, ref, vistos, now),
   ]);
 }
 
@@ -121,18 +131,27 @@ export const expectedFrom = (
     ? null
     : { number: row.expectedNumber, at: row.expectedAt.toISOString() };
 
+/** Como va en la base. Nunca después de ahora: el reloj de un Sitio puede ir adelantado. */
+export const publishedMs = (publishedAt: string | undefined, now: Date) =>
+  publishedAt === undefined ? null : Math.min(Date.parse(publishedAt), now.getTime());
+
 /**
  * Los Episodios van y vienen de la base como un solo JSON, no como un parámetro o una fila por
  * dato: SQLite limita los parámetros, y el plan gratuito de Workers da 10 ms de CPU por petición.
- * El Episodio que ya estaba no se toca: conserva su primera detección.
+ * El Episodio que ya estaba no se toca: conserva su primera detección, y cuándo se publicó.
  */
 export const insertEpisodios = (db: Db, ref: FichaRef, episodios: EpisodioUpload[], now: Date) => {
-  const rows = episodios.map(({ number }) => ({ number, url: episodioUrl(ref, number) }));
+  const rows = episodios.map(({ number, publishedAt }) => ({
+    number,
+    url: episodioUrl(ref, number),
+    publishedAt: publishedMs(publishedAt, now),
+  }));
   return db
     .insert(episodio)
     .select(
       // Las columnas, en el orden de la tabla. `where true` separa el `on` de `on conflict`.
-      sql`select ${ref.sitio}, ${ref.slug}, value ->> 'number', value ->> 'url', ${now.getTime()}
+      sql`select ${ref.sitio}, ${ref.slug}, value ->> 'number', value ->> 'url', ${now.getTime()},
+          value ->> 'publishedAt'
         from json_each(${JSON.stringify(rows)}) where true`,
     )
     .onConflictDoNothing();

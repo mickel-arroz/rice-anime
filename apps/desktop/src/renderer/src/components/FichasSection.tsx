@@ -152,17 +152,21 @@ function FichaRow({ one, canRemove, offline, onChoose, onRemove }: FichaRowProps
     <li>
       <FichaCover ficha={ficha} />
       <div className={styles.text}>
-        <h4>{name}</h4>
+        <h4>
+          {ficha ? (
+            <Button
+              variant="link"
+              aria-label={`${name}: ver el Anime y sus Episodios, en el navegador`}
+              onClick={() => window.riceAnime.openEnSitio({ sitio, slug: ficha.slug }, null)}
+            >
+              {name}
+            </Button>
+          ) : (
+            name
+          )}
+        </h4>
         {ficha && <p className={styles.title}>{ficha.title}</p>}
         <p>{fichaText(one)}</p>
-        {ficha && (
-          <Button
-            variant="link"
-            onClick={() => window.riceAnime.openEnSitio({ sitio, slug: ficha.slug }, null)}
-          >
-            Ver en {name}
-          </Button>
-        )}
       </div>
       {(!ficha || canRemove) && (
         <div className={styles.actions}>

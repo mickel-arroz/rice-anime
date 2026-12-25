@@ -112,7 +112,12 @@ async function openWhileOtherRevises() {
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
     descargas: {
-      ...{ descargar, shareCarpeta: ignore, releaseCarpeta: ignore, comprobar: async () => null },
+      ...{
+        descargar,
+        shareCarpeta: () => false,
+        releaseCarpeta: ignore,
+        comprobar: async () => null,
+      },
       ...{ registroFile: join(dir, "registro.json"), colaFile: join(dir, "cola.json") },
       ...{ notifyDownloaded: ignore, notifyFailed: ignore, notifyChoose: ignore },
       ...{ notifyWaiting: ignore, onChange: ignore, onProgress: ignore },

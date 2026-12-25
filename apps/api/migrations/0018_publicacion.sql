@@ -1,0 +1,1 @@
+ALTER TABLE `episodio` ADD `published_at` integer;

@@ -7,11 +7,13 @@ import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
 import { origenText } from "../origen.ts";
+import { useEspera } from "../useEspera.ts";
 import { useNow } from "../useNow.ts";
 import { casillaNames } from "./Casilla.tsx";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
 import { EpisodioLinks } from "./EpisodioLinks.tsx";
 import styles from "./Inspection.module.css";
+import { Button } from "./ui/Button.tsx";
 
 interface InspectionProps {
   title: string;
@@ -65,7 +67,7 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
       case "apart":
         return apartado?.text;
       case "queued":
-        return "Baja en cuanto terminen los anteriores.";
+        return <Queued readyAt={episodio.readyAt} />;
       case "cancelled":
         return "La cancelaste. No se baja sola otra vez.";
       case "missing":
@@ -92,7 +94,24 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
       title={`Episodio ${number}. ${warning ?? apartado?.title ?? casillaNames[state]}`}
       tone={apartado ? "action" : isProblem ? "warning" : undefined}
       progress={enCurso ? progressText(enCurso) : undefined}
-      links={<EpisodioLinks fichas={context.fichasDe(ficha, number)} number={number} />}
+      links={
+        <>
+          {episodio.state === "downloaded" && episodio.exitosa.path && (
+            <p>
+              <Button
+                variant="link"
+                aria-label={`Abrir la carpeta del Episodio ${number}: ${episodio.exitosa.path}`}
+                onClick={() =>
+                  window.riceAnime.showVideo({ sitio: ficha.sitio, slug: ficha.slug, number })
+                }
+              >
+                {episodio.exitosa.path}
+              </Button>
+            </p>
+          )}
+          <EpisodioLinks fichas={context.fichasDe(ficha, number)} number={number} />
+        </>
+      }
       action={<DescargaButton {...{ ficha, episodio, context, onAct }} />}
     >
       {text()}
@@ -104,10 +123,16 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
 const progressText = ({ stage, text, isProblem }: EnCursoInfo) =>
   isProblem ? `${stage}. ${text}` : stage;
 
+function Queued({ readyAt }: { readyAt: string | null }) {
+  const at = useEspera(readyAt);
+  return at
+    ? `Acaba de salir. Bajará solo a partir de las ${at}, para dar tiempo a que estén todos sus reproductores.`
+    : "Baja en cuanto terminen los anteriores.";
+}
+
 function Downloaded({ exitosa }: { exitosa: Exitosa }) {
   const now = useNow();
-  const text = exitosa.alreadyOnDisk
-    ? "Ya estaba en el disco"
-    : `Bajó ${momentInline(new Date(exitosa.finishedAt), now)}, ${origenText(exitosa.origen)}`;
-  return `${text}.${exitosa.path ? ` ${exitosa.path}` : ""}`;
+  return exitosa.alreadyOnDisk
+    ? "Ya estaba en el disco."
+    : `Bajó ${momentInline(new Date(exitosa.finishedAt), now)}, ${origenText(exitosa.origen)}.`;
 }

@@ -207,3 +207,57 @@ test("al abrir el Anime se completa el historial con lo que registró la API de 
     { ...jk, title, number: 1, exitosa: { problem: "missing" } },
   ]);
 });
+
+test("el primero que baja del Sitio de respaldo sigue en su sitio: las dos Fichas usan esa carpeta", async () => {
+  const api = fakeApi(emparejado(1));
+  const { sync, descargas } = setUp({
+    api,
+    porSitio: { jkanime: ["Desu"] },
+    enlaces: { Desu: enlace(await serveVideo()) },
+  });
+  await sync();
+  await vi.waitFor(() => expect(api.reports).toMatchObject([{ ...jk, result: "completed" }]));
+  await descargas.checkAnime(av1, title);
+
+  expect(await files(title)).toEqual(["01.mp4"]);
+  // Se sabe dónde está, se pregunte por la Ficha que se pregunte.
+  for (const ficha of fichas) {
+    expect(descargas.pathOf({ ...ficha, number: 1 })).toBe(join(folder, title, "01.mp4"));
+  }
+  expect(descargas.pathOf({ ...av1, number: 2 })).toBeNull();
+  expect(descargas.getState().terminadas).toMatchObject([{ exitosa: { problem: null } }]);
+});
+
+test("al reabrir la app se encuentra el video cuya carpeta solo se anotó para la otra Ficha", async () => {
+  const api = fakeApi(emparejado(1));
+  const { sync, descargas } = setUp({
+    api,
+    porSitio: { jkanime: ["Desu"] },
+    enlaces: { Desu: enlace(await serveVideo()) },
+  });
+  await sync();
+  await vi.waitFor(() => expect(api.reports).toHaveLength(1));
+  descargas.dispose();
+  // Como la dejaba la versión anterior.
+  await writeFile(
+    join(dir, "carpetas.json"),
+    JSON.stringify({ [`${av1.sitio}/${av1.slug}`]: title }),
+  );
+
+  api.cola = [];
+  const reopened = setUp({ api });
+  await reopened.sync();
+  await vi.waitFor(() =>
+    expect(reopened.descargas.getState().terminadas).toMatchObject([
+      { exitosa: { problem: "missing" } },
+    ]),
+  );
+  // La lista de Seguimientos dice que las dos son el mismo Anime.
+  reopened.descargas.learn([{ fichas, title }]);
+
+  await vi.waitFor(() =>
+    expect(reopened.descargas.getState().terminadas).toMatchObject([
+      { exitosa: { problem: null } },
+    ]),
+  );
+});

@@ -68,6 +68,13 @@ test("reconoce que MP4Upload ya no tiene el video, aunque responda que todo va b
   };
   expect(isRemoved([frame(removed)])).toBe(true);
   expect(isRemoved([frame(), frame(removed)])).toBe(false);
+  for (const text of [
+    "File is no longer available as it expired or has been deleted.",
+    "Loading...\nThis video is not available",
+    "File Not Found",
+  ]) {
+    expect(isRemoved([frame({ ...removed, text })])).toBe(true);
+  }
   expect(isRemoved([frame({ text: "Karin 01\nThe video removed from his life" })])).toBe(false);
   // Un video puede llamarse como sea.
   expect(isRemoved([frame({ ...removed, html: '<video src="/v.mp4"></video>' })])).toBe(false);

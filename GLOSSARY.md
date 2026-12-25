@@ -108,7 +108,7 @@ Una **Descarga** que el **Usuario** detuvo; ese **Episodio** no se vuelve a desc
 _Avoid_: abortada, detenida
 
 **Cola**:
-Las **Descargas** que le tocan a un **Dispositivo** y todavía no terminan, en orden: sus **Episodios atrasados**, si es un **Dispositivo descargador**, y sus **Solicitudes**. Se hacen de una en una.
+Las **Descargas** que le tocan a un **Dispositivo** y todavía no terminan, en orden: sus **Episodios atrasados**, si es un **Dispositivo descargador**, y sus **Solicitudes**. Se hacen de una en una. Un **Episodio atrasado** que acaba de publicarse espera en ella 30 minutos desde que salió o, si su **Sitio** no dice cuándo, desde que se detectó: los **Sitios** lo publican antes de tener todos sus reproductores. Una **Solicitud** no espera.
 _Avoid_: lista de pendientes, backlog
 
 **Episodio apartado**:

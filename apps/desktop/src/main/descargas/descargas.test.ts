@@ -492,3 +492,24 @@ describe("la cola", () => {
     descargas.stop();
   });
 });
+
+test("uno que acaba de salir espera en la cola, deja pasar a los demás y empieza solo", async () => {
+  const [anime] = [enCola("karin", "Karin", 1, 2)];
+  const readyAt = new Date(Date.now() + 1500).toISOString();
+  const api = fakeApi({
+    ...anime,
+    episodios: anime.episodios.map((one) => (one.number === 1 ? { ...one, readyAt } : one)),
+  });
+  const { descargas, pages } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
+  descargas.sessionChecked(downloading);
+  await vi.waitFor(() => expect(api.reports).toMatchObject([{ number: 2 }]));
+
+  expect(pages).toEqual(["karin/2"]);
+  expect(descargas.getState()).toMatchObject({
+    current: null,
+    cola: [{ episodios: [{ number: 1, readyAt }] }],
+  });
+  await vi.waitFor(() => expect(api.reports).toMatchObject([{ number: 2 }, { number: 1 }]), 5000);
+  expect(Date.now()).toBeGreaterThanOrEqual(Date.parse(readyAt));
+  await descargas.stop();
+});

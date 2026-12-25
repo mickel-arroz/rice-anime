@@ -69,8 +69,8 @@ test("con menos de 10 GB libres la cola espera, avisa una vez y dice cuánto fal
 });
 
 test.each([
-  ["Volver a descargar", { isAgain: true, isRequested: true }],
-  ["Descargar también aquí", { isAgain: false, isRequested: true }],
+  ["Volver a descargar", { isAgain: true, isRequested: true, readyAt: null }],
+  ["Descargar también aquí", { isAgain: false, isRequested: true, readyAt: null }],
 ])("tampoco empieza lo que se pidió con «%s»", async (_button, asked) => {
   const api = fakeApi({ ...enCola("karin", "Karin"), episodios: [{ number: 1, ...asked }] });
   const { tested, pages, start, waitsFor } = open(await serveVideo(), { api });

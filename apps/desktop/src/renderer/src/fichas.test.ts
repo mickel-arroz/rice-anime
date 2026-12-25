@@ -184,7 +184,12 @@ const offer = (
     cola: [
       {
         ...{ ...av1, title: "Faro de Sal", startEpisodio: 1, fichas: [av1] },
-        episodios: enCola.map((number) => ({ number, isAgain: true, isRequested: true })),
+        episodios: enCola.map((number) => ({
+          number,
+          isAgain: true,
+          isRequested: true,
+          readyAt: null,
+        })),
       },
     ],
   });

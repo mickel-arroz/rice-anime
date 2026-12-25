@@ -74,6 +74,7 @@ const api: DesktopApi = {
   restartToUpdate: request("restartToUpdate"),
   openReleasePage: request("openReleasePage"),
   openEnSitio: request("openEnSitio"),
+  showVideo: request("showVideo"),
   onSessionChange: subscribe("onSessionChange"),
   onSitiosStateChange: subscribe("onSitiosStateChange"),
   onAnimeDetailChange: subscribe("onAnimeDetailChange"),

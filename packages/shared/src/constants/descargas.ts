@@ -7,6 +7,8 @@ import { gib, kib, mib, minuteMs, secondMs } from "./unidades.ts";
 export const descargaRetryMs: readonly number[] = [10 * secondMs, 40 * secondMs, 2 * minuteMs];
 /** Los que puede gastar una Descarga entre todos sus Servidores: ninguna detiene la cola sin fin. */
 export const maxDescargaRetries = 9;
+/** Los de un Servidor cuya página carga y no da ningún video: casi siempre es que ya no lo tiene. */
+export const maxSilentRetries = 1;
 /** Con la cola parada, cada cuánto se mira si ya se arregló. */
 export const colaRecheckMs = 30 * secondMs;
 /** Cada cuánto se cuenta el avance. */
@@ -15,6 +17,12 @@ export const descargaProgressMs = 500;
 export const descargaSpeedWindowMs = 5 * secondMs;
 /** Cuántos ya descargados se ven de cada Anime en el tablero. El resto está en su Detalle. */
 export const tableroDownloadedCount = 8;
+
+/**
+ * Lo que se espera desde que se publica un Episodio hasta bajarlo solo: los Sitios lo publican antes de tener
+ * todos sus reproductores.
+ */
+export const episodioGraceMs = 30 * minuteMs;
 
 /* El disco. */
 

@@ -7,6 +7,7 @@ import {
   type DescargaReport,
   descargaReport,
   descargasPath,
+  episodioGraceMs,
   type FichaRef,
   faltanPath,
   faltanRequest,
@@ -386,6 +387,14 @@ const isFirstFicha = sql`not exists (
 )`;
 
 /**
+ * Cuándo se publicó un Episodio de un Anime: la fecha más antigua entre sus Fichas. Vale 0 si en alguna ya
+ * estaba, sin saberse desde cuándo.
+ */
+const publishedAtOf = (userId: SQLWrapper, { sitio, slug, number }: typeof episodio) =>
+  sql`(select min(coalesce(${otroEpisodio.publishedAt}, 0)) from ${episodio} as ${otroEpisodio}
+    where ${and(isOfAnime(otroEpisodio, userId, { sitio, slug }), eq(otroEpisodio.number, number))})`;
+
+/**
  * Qué es de un Episodio en un Dispositivo. Son condiciones para una consulta que una a los dos con su
  * Seguimiento y su solicitud.
  */
@@ -442,6 +451,8 @@ function colaConditions(db: Db) {
  */
 async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<AnimeEnCola[]> {
   const { hadCompleted, isPending } = colaConditions(db);
+  /** Lo publicado después todavía espera. */
+  const graceStart = Date.now() - episodioGraceMs;
   const followed = db
     .select({ sitio: seguimiento.sitio, slug: seguimiento.slug })
     .from(seguimiento)
@@ -461,7 +472,9 @@ async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<Anime
       startEpisodio: seguimiento.startEpisodio,
       episodios: sql<string>`json_group_array(json_object(
         'number', ${episodio.number}, 'isAgain', ${hadCompleted},
-        'isRequested', ${solicitud.requestedAt} is not null
+        'isRequested', ${solicitud.requestedAt} is not null,
+        'publishedAt', case when ${solicitud.requestedAt} is null and ${episodio.publishedAt} > ${graceStart}
+          then ${publishedAtOf(dispositivo.userId, episodio)} end
       ))`,
     })
     .from(dispositivo)
@@ -479,17 +492,21 @@ async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<Anime
     .orderBy(asc(principal.slug), asc(principal.sitio), sitioOrder(ficha.sitio));
 
   // SQLite no tiene booleanos: son 0 o 1.
-  type Row = { number: number; isAgain: number; isRequested: number };
+  type Row = { number: number; isAgain: number; isRequested: number; publishedAt: number | null };
   return rows.map(({ fichas, anteriores, episodios, ...row }) => ({
     ...row,
     fichas: readFichas(fichas),
     anteriores: readAnteriores(anteriores),
     episodios: (JSON.parse(episodios) as Row[])
       .sort((a, b) => a.number - b.number)
-      .map(({ number, isAgain, isRequested }) => ({
+      .map(({ number, isAgain, isRequested, publishedAt }) => ({
         number,
         isAgain: isAgain === 1,
         isRequested: isRequested === 1,
+        readyAt:
+          publishedAt !== null && publishedAt > graceStart
+            ? new Date(publishedAt + episodioGraceMs).toISOString()
+            : null,
       })),
   }));
 }

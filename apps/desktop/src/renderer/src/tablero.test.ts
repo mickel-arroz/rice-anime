@@ -29,7 +29,7 @@ const failed: Fallida = {
 const sinExito = (slug: string, number: number, last: Terminada["last"]): Terminada => ({
   ...{ ...anime(slug), number, exitosa: null, last },
 });
-const enCola = (number: number) => ({ number, isAgain: false, isRequested: false });
+const enCola = (number: number) => ({ number, isAgain: false, isRequested: false, readyAt: null });
 const deCola = (slug: string, ...numbers: number[]) => ({
   ...{ ...anime(slug), fichas: [{ sitio: "jkanime" as const, slug }] },
   episodios: numbers.map(enCola),
@@ -68,7 +68,7 @@ test("una que vuelve a tocar sale una sola vez, en cola", () => {
   const cola = [{ ...deCola("a"), episodios: [{ ...enCola(1), isAgain: true }] }];
   const [row] = tableroRows({ ...nothing, cola, terminadas: [exitosa("a", 1)] });
 
-  expect(row?.cells).toEqual([{ number: 1, state: "queued" }]);
+  expect(row?.cells).toEqual([{ number: 1, state: "queued", readyAt: null }]);
 });
 
 test("cuenta las que fallaron y las canceladas, y ordena por lo último que pasó", () => {

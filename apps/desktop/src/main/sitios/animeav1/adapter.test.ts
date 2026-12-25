@@ -48,6 +48,7 @@ testAdapter(adapter, {
         title: "Hyouken no Majutsushi ga Sekai wo Suberu II",
         number: 12,
         imageUrl: "https://cdn.animeav1.com/thumbnails/4487.jpg",
+        publishedAt: "2026-12-24T18:14:53.231Z",
       },
     },
     special: { html: home.replace("number:3,", "number:3.5,"), number: 3.5 },
@@ -263,6 +264,17 @@ describe("la fecha prevista del siguiente Episodio", () => {
 
   test("es la del último publicado, más los días que pasan entre uno y otro", async () => {
     expect(await readExpected()).toEqual({ number: 12, at: "2026-12-25T16:13:55.571Z" });
+  });
+
+  test("el último de la lista lleva cuándo salió, que está en el horario", async () => {
+    const page: OpenPage = {
+      ...{ status: 200, html: airing },
+      post: () => Promise.reject(new Error("Sin uso")),
+    };
+    const options = { known: null, horario: inHorario, onProgress: () => {} };
+    const { episodios = [] } = (await adapter.anime("hotaru-no-yomeiri", options).read(page)) ?? {};
+    expect(episodios.at(-1)).toEqual({ number: 11, publishedAt: "2026-12-18T16:13:55.571Z" });
+    expect(episodios.slice(0, -1).every((one) => one.publishedAt === undefined)).toBe(true);
   });
 
   test("después de un Episodio especial se espera el siguiente número entero", async () => {

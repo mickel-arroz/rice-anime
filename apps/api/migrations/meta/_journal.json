@@ -127,6 +127,13 @@
       "when": 1798193798380,
       "tag": "0017_fichas_a_mano",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798217586941,
+      "tag": "0018_publicacion",
+      "breakpoints": true
     }
   ]
 }

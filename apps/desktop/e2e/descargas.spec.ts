@@ -257,7 +257,17 @@ test("baja sola lo que le toca, avisa, y no lo vuelve a bajar aunque se borre", 
   await expect(board(window)).toContainText("Al día");
   await casillas(window).first().click();
   await expect(board(window).getByRole("status")).toContainText("Episodio 11. Descargado Bajó");
-  await expect(board(window).getByRole("status")).toContainText(join(files, "11.mp4"));
+  // Su dirección abre la carpeta, con el video seleccionado.
+  await app.evaluate(({ shell }) => {
+    const shown: string[] = [];
+    Object.assign(globalThis, { shown });
+    shell.showItemInFolder = (path) => void shown.push(path);
+  });
+  const path = join(files, "11.mp4");
+  await button(window, `Abrir la carpeta del Episodio 11: ${path}`).click();
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { shown: string[] }).shown))
+    .toEqual([path]);
 
   rmSync(join(files, "11.mp4"));
   const reopened = await reopen();

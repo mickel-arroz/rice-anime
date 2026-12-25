@@ -12,7 +12,9 @@ import { descargasFailure } from "./messages.ts";
 
 /** Qué hay de un Episodio en esta PC. */
 export type EnEstaPc = { number: number } & (
-  | { state: "downloading" | "queued" | "missing" | "changed" | "cancelled" }
+  | { state: "downloading" | "missing" | "changed" | "cancelled" }
+  /** Con `readyAt`, acaba de publicarse y no empieza hasta entonces. */
+  | { state: "queued"; readyAt: string | null }
   /** Con `last`, su archivo está bien y lo que no se pudo fue volver a descargarlo. */
   | { state: "downloaded"; exitosa: Exitosa; last: Fallida | Cancelada | null }
   | { state: "failed"; last: Fallida }
@@ -61,7 +63,7 @@ export function enEstaPc(ficha: FichaRef, fuentes: Fuentes) {
   if (current && isOfAnime(current)) add({ number: current.number, state: "downloading" });
   for (const anime of cola ?? []) {
     if (!isOfAnime(anime)) continue;
-    for (const { number } of anime.episodios) add({ number, state: "queued" });
+    for (const { number, readyAt } of anime.episodios) add({ number, state: "queued", readyAt });
   }
   for (const one of apartados) {
     if (isOfAnime(one)) add({ number: one.number, state: "apart", apartado: one });

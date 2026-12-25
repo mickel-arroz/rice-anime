@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -497,6 +498,13 @@ async function openApp(): Promise<OpenedApp> {
     openEnSitio: async (ficha, number) => {
       const ref = fichaRef.parse(ficha);
       openPage(number === null ? fichaUrl(ref) : episodioUrl(ref, episodioNumber.parse(number)));
+    },
+    // Lo mismo: la ventana dice qué Episodio, no qué archivo.
+    showVideo: async (episodio) => {
+      const path = delUsuario.current()?.descargas.pathOf(episodio);
+      if (!path) return;
+      if (existsSync(path)) shell.showItemInFolder(path);
+      else await shell.openPath(dirname(path));
     },
   };
   registerIpcHandlers(handlers, (sender) => sender === mainWindow.get()?.webContents);

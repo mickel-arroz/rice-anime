@@ -6,6 +6,7 @@ import { busqueda, enEmision, episodioWith, onePiece } from "./fake-animeav1.ts"
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor, goodVideo } from "./fake-servidor.ts";
 import {
+  catchLinks,
   catchNotifications,
   clickNotification,
   notifications,
@@ -94,18 +95,12 @@ test("un Episodio espera la verificación de jkanime mientras otro termina de ba
   await expect(inspection(window)).toContainText("de AnimeAV1 con MP4Upload.");
 
   // Y lleva a su página en los dos Sitios, con el nombre que tiene en cada uno.
-  await app.evaluate(({ shell }) => {
-    const urls: string[] = [];
-    Object.assign(globalThis, { urls });
-    shell.openExternal = async (url) => {
-      urls.push(url);
-    };
-  });
+  const urls = await catchLinks(app);
   for (const sitio of ["AnimeAV1", "jkanime"]) {
     await button(window, `Ver el Episodio 12 en ${sitio}, en el navegador`).click();
   }
   await expect
-    .poll(() => app.evaluate(() => (globalThis as unknown as { urls: string[] }).urls))
+    .poll(urls)
     .toEqual(["https://animeav1.com/media/one-piece/12", "https://jkanime.net/one-piece/12/"]);
 });
 

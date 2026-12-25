@@ -1,7 +1,7 @@
 // Abre la app de F6 con los Sitios de verdad y datos de prueba propios, para la comprobación del dueño.
 // Uso, desde la raíz del repo: node apps/desktop/scripts/probar-f6.mjs. Todo queda en la carpeta prueba-f6 de tu usuario.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, openSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -46,6 +46,7 @@ const apiUrl = await new Promise((resolve, reject) => {
 });
 console.log(`\nAbriendo la app. Elige como carpeta: ${join(prueba, "Anime")}`);
 console.log("Para terminar: icono de rice-anime junto al reloj, clic derecho, Salir.\n");
+const log = openSync(join(prueba, "registro.txt"), "a");
 const preload = process.env.PRUEBA_PRELOAD ? ["-r", process.env.PRUEBA_PRELOAD] : [];
 const app = spawn(
   createRequire(join(desktop, "package.json"))("electron"),
@@ -57,7 +58,8 @@ const app = spawn(
       RICE_ANIME_SESSION_TOKEN: token,
       RICE_ANIME_SKIP_PROTOCOL: "1",
     },
-    stdio: "ignore",
+    // Lo que cuenta la app, para saber después por qué falló algo.
+    stdio: ["ignore", log, log],
   },
 );
 app.on("exit", () => {

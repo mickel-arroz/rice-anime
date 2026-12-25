@@ -3,6 +3,7 @@ import {
   type AnimeEnCola,
   animeDescargas,
   animeDescargasPath,
+  episodioGraceMs,
   type FichaRef,
   faltanPath,
   faltanRequest,
@@ -26,7 +27,7 @@ import type { AnimeConTitulo } from "../../shared/sitios.ts";
 import { json, readJson } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
 import { type AnimeConocido, createAnimes } from "./animes.ts";
-import { createCola, withoutEpisodios } from "./cola.ts";
+import { createCola, filterEpisodios, withoutEpisodios } from "./cola.ts";
 import type { Comprobar } from "./comprobacion.ts";
 import type { Descargar } from "./descargar.ts";
 import type { FindFicha } from "./episodio-en-sitios.ts";
@@ -40,7 +41,8 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   descargar: Descargar;
   findFicha: FindFicha;
   /** Esas Fichas son del mismo Anime: usan la carpeta que ya tuviera cualquiera. */
-  shareCarpeta(fichas: FichaRef[]): void;
+  /** Devuelve si alguna usa ahora la carpeta de otra. */
+  shareCarpeta(fichas: FichaRef[]): boolean;
   /** Esa Ficha ya no es del Anime de las demás: deja de usar su carpeta. */
   releaseCarpeta(quitada: FichaRef, siguen: FichaRef[]): void;
   comprobar: Comprobar;
@@ -98,6 +100,8 @@ export function createDescargas(options: DescargasOptions) {
     onProgress: options.onProgress,
     onWaiting: options.notifyWaiting,
     onFinished: (episodio, final, { startedAt, attempts }) => {
+      // Su carpeta pudo crearse ahora, y el video, salir de otra de sus Fichas.
+      options.shareCarpeta(animes.fichasOf(episodio));
       const comun = {
         ...{ ...episodio, attempts, startedAt: startedAt.toISOString() },
         finishedAt: new Date().toISOString(),
@@ -129,7 +133,10 @@ export function createDescargas(options: DescargasOptions) {
   function learn(conocidos: AnimeConocido[]) {
     if (!animes.learn(conocidos)) return false;
     registro.animesChanged();
-    for (const fichas of animes.getEmparejados()) options.shareCarpeta(fichas);
+    for (const fichas of animes.getEmparejados()) {
+      // Sus videos se buscaron antes de saberse cuál era su carpeta.
+      if (options.shareCarpeta(fichas)) check(fichas[0]);
+    }
     for (const { quitada, siguen } of animes.getQuitadas()) {
       const [ficha] = siguen;
       // Sus archivos están en la carpeta del Anime, que quizá solo se conoce por ella.
@@ -143,12 +150,35 @@ export function createDescargas(options: DescargasOptions) {
   const pending = () => withoutEpisodios(cola.getState().cola ?? [], registro.isUnsent);
   const isSame = (a: EpisodioRef, b: EpisodioRef) => animes.keyOf(a) === animes.keyOf(b);
 
+  /** Hasta que se pueda bajar el siguiente de los que acaban de publicarse. */
+  let untilReady: NodeJS.Timeout | undefined;
+  /** Sin los que acaban de publicarse, que ya se ven en la cola. Cuando le toque a alguno, sigue sola. */
+  function onlyReady(cola: AnimeEnCola[], current: DescargaEnCurso | null) {
+    const waits: number[] = [];
+    const ready = filterEpisodios(cola, ({ readyAt, ...episodio }) => {
+      const left = readyAt === null ? 0 : Date.parse(readyAt) - Date.now();
+      if (left <= 0 || (current && isSame(episodio, current))) return true;
+      waits.push(left);
+      return false;
+    });
+    clearTimeout(untilReady);
+    if (waits.length > 0) {
+      const next = () => {
+        updateQueue();
+        emit();
+      };
+      // Con el reloj de esta PC atrasado sería más: la API ya dirá que se puede.
+      untilReady = setTimeout(next, Math.min(...waits, episodioGraceMs));
+    }
+    return ready;
+  }
+
   function updateQueue() {
     const current = gestor.getCurrent();
     // La que está bajando sigue, aunque ahora toque desde otra Ficha: es el mismo Episodio.
     const keepCurrent = (one: EpisodioPorBajar): EpisodioPorBajar =>
       current && isSame(one, current) ? { ...one, sitio: current.sitio, slug: current.slug } : one;
-    gestor.setQueue(pending().flatMap(toEpisodios).map(keepCurrent));
+    gestor.setQueue(onlyReady(pending(), current).flatMap(toEpisodios).map(keepCurrent));
     // La Ficha que faltaba elegir pudo elegirse en otro Dispositivo.
     gestor.retryApartados((one) =>
       animes.fichasOf(one).some(({ sitio }) => sitio === one.porElegir),
@@ -241,6 +271,10 @@ export function createDescargas(options: DescargasOptions) {
       updateQueue();
       emit();
     },
+
+    /** Dónde quedó el video de un Episodio que bajó, o `null` si no se sabe. */
+    pathOf: (episodio: EpisodioRef) =>
+      registro.getTerminadas().find((one) => isSame(one, episodio))?.exitosa?.path ?? null,
 
     /** Todas las Fichas de su Anime, según lo último que se supo. */
     fichasOf: animes.fichasOf,
@@ -339,6 +373,7 @@ export function createDescargas(options: DescargasOptions) {
     dispose() {
       registro.dispose();
       cola.dispose();
+      clearTimeout(untilReady);
       gestor.setQueue([]);
       isDisposed = true;
       onChange(noDescargas);

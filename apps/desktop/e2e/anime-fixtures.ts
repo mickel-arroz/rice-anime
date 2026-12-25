@@ -166,6 +166,7 @@ export async function activateDownloads(app: ElectronApplication, window: Page) 
   await window.getByRole("button", { name: "Activar", exact: true }).click();
   const ajustes = window.getByRole("dialog", { name: "Ajustes" });
   const downloads = ajustes.getByRole("switch", { name: "Esta PC descarga episodios" });
+  await ajustes.getByRole("button", { name: "Elegir carpeta" }).click();
   await downloads.click();
   await expect(downloads).toBeChecked();
   await ajustes.getByRole("button", { name: "Cerrar" }).click();

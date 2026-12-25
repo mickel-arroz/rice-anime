@@ -223,6 +223,8 @@ export interface DesktopRequests {
   openReleasePage(): Promise<void>;
   /** Abre en el navegador la página de una Ficha en su Sitio, o la de ese Episodio suyo. */
   openEnSitio(ficha: FichaRef, number: number | null): Promise<void>;
+  /** Abre la carpeta de un Episodio que bajó, con su video seleccionado. Si ya no está, solo la carpeta. */
+  showVideo(episodio: EpisodioRef): Promise<void>;
 }
 
 /** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */

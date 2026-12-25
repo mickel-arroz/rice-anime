@@ -374,3 +374,15 @@ export const clickNotification = (app: ElectronApplication, title: string) =>
     const { shownNotifications } = globalThis as unknown as Shown;
     shownNotifications.find((one) => one.title === title)?.emit("click");
   }, title);
+
+/** Lo que se abriría en el navegador, que en las pruebas no se abre. Devuelve cómo leerlo. */
+export async function catchLinks(app: ElectronApplication) {
+  await app.evaluate(({ shell }) => {
+    const urls: string[] = [];
+    Object.assign(globalThis, { urls });
+    shell.openExternal = async (url) => {
+      urls.push(url);
+    };
+  });
+  return () => app.evaluate(() => (globalThis as unknown as { urls: string[] }).urls);
+}

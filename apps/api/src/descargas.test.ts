@@ -23,6 +23,7 @@ const enCola = (number: number, { again = false, requested = false } = {}) => ({
   number,
   isAgain: again,
   isRequested: requested,
+  readyAt: null,
 });
 
 type TestApi = Awaited<ReturnType<typeof createTestApi>>;

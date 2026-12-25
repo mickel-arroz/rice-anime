@@ -68,9 +68,13 @@ export function personCheck(frames: FrameContent[]): "asks" | "doubt" | "clear" 
   return frames.length > 0 && frames.every(isClear) ? "clear" : "doubt";
 }
 
-/** Si la página dice, en su título, que el video ya no está. MP4Upload lo dice con un 200, y no con un 404. */
+/** Cómo dicen los Servidores que ya no tienen un video. Es lo primero de su línea, no parte de un título. */
+const removedText =
+  /^(?:video removed$|(?:the |this )?(?:file|video) (?:(?:is|was) )?(?:no longer available|not available|not found|unavailable|deleted|removed)\b)/im;
+
+/** Si la página dice que el video ya no está. Muchos lo dicen con un 200, y no con un 404. */
 export function isRemoved([main]: FrameContent[]) {
-  return Boolean(main && /^video removed$/im.test(main.text) && !/<video\b/i.test(main.html));
+  return Boolean(main && removedText.test(main.text) && !/<video\b/i.test(main.html));
 }
 
 /** Lo demás lo pone quien descarga, o delata que no es el navegador. */

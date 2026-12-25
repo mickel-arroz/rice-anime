@@ -127,7 +127,7 @@ const isSame = (a: AnimeEnCola[] | null, b: AnimeEnCola[] | null) =>
   JSON.stringify(a) === JSON.stringify(b);
 
 /** La cola con solo los Episodios que cumplen `isIn`, y sin los Animes que se quedan sin ninguno. */
-const filterEpisodios = (
+export const filterEpisodios = (
   cola: AnimeEnCola[],
   isIn: (episodio: EpisodioEnCola & EpisodioRef) => boolean,
 ) =>

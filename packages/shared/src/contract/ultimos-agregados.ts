@@ -30,6 +30,8 @@ export const ultimoAgregado = fichaRef
     number: episodioNumber,
     /** La que trae la página de inicio, que no es la portada del Anime. */
     imageUrl: imageUrl.nullable(),
+    /** Cuándo lo publicó su Sitio, si se sabe. Solo va al subirla. */
+    publishedAt: z.iso.datetime().optional(),
   })
   .refine(hasOwnImage, foreignImage);
 export type UltimoAgregado = z.infer<typeof ultimoAgregado>;

@@ -41,14 +41,15 @@ export function createCarpetas(file: string) {
         return used === folder && parsed.success ? [parsed.data] : [];
       }),
 
-    /** Son del mismo Anime: la que no tenga carpeta usa la que ya tenía otra. */
-    share(fichas: FichaRef[]) {
+    /** Son del mismo Anime: la que no tenga carpeta usa la que ya tenía otra. Devuelve si alguna la usa ahora. */
+    share(fichas: FichaRef[]): boolean {
       const known = saved.get();
       const folder = fichas.map((ficha) => known[fichaKey(ficha)]).find((one) => one !== undefined);
       const missing = fichas.filter((ficha) => known[fichaKey(ficha)] === undefined);
-      if (folder === undefined || missing.length === 0) return;
+      if (folder === undefined || missing.length === 0) return false;
       const added = missing.map((ficha) => [fichaKey(ficha), folder]);
       saved.set({ ...known, ...Object.fromEntries(added) });
+      return true;
     },
 
     /** Una ya no es del Anime de las demás: si usaba su carpeta, la próxima vez tendrá la suya. */

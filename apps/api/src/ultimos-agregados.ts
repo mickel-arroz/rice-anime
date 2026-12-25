@@ -2,6 +2,7 @@ import { episodioUrl, type UltimoAgregado, ultimosAgregadosPath } from "@rice-an
 import { asc, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { RouteDependencies } from "./auth.ts";
+import { publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { episodio, ficha, ultimoAgregado } from "./db/schema.ts";
@@ -34,10 +35,15 @@ export function ultimosAgregadosRoutes({ db, auth }: RouteDependencies) {
  * solo se conoce un Episodio de cada Ficha, ni su portada, ni su descripción, ni su lista completa.
  */
 export async function saveUltimosAgregados(db: Db, ultimos: UltimoAgregado[]) {
-  const now = Date.now();
+  const now = new Date();
   // Como un solo JSON, por lo mismo que los Episodios de una Ficha.
   const rows = sql`json_each(${JSON.stringify(
-    ultimos.map((one) => ({ ...one, url: episodioUrl(one, one.number) })),
+    ultimos.map((one) => ({
+      ...one,
+      url: episodioUrl(one, one.number),
+      // Está en la lista porque acaba de salir: si su Sitio no dice cuándo, cuenta desde ahora.
+      publishedAt: publishedMs(one.publishedAt, now) ?? now.getTime(),
+    })),
   )})`;
   // En una sola transacción: nadie ve la lista a medias, y un fallo deja la anterior.
   // Las columnas van en el orden de su tabla. `where true` separa el `from` de `on conflict`.
@@ -45,7 +51,7 @@ export async function saveUltimosAgregados(db: Db, ultimos: UltimoAgregado[]) {
     db
       .insert(ficha)
       .select(
-        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', null, null, ${now},
+        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', null, null, ${now.getTime()},
             null, null, null, null, null
           from ${rows} where true`,
       )
@@ -53,7 +59,8 @@ export async function saveUltimosAgregados(db: Db, ultimos: UltimoAgregado[]) {
     db
       .insert(episodio)
       .select(
-        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'number', value ->> 'url', ${now}
+        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'number', value ->> 'url', ${now.getTime()},
+            value ->> 'publishedAt'
           from ${rows} where true`,
       )
       .onConflictDoNothing(),

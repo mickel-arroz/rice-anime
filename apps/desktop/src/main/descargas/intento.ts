@@ -1,4 +1,10 @@
-import { type FichaRef, minSizeRatio, type SitioId, sitioPrincipal } from "@rice-anime/shared";
+import {
+  type FichaRef,
+  maxSilentRetries,
+  minSizeRatio,
+  type SitioId,
+  sitioPrincipal,
+} from "@rice-anime/shared";
 import type {
   DescargaStage,
   EpisodioDescarga,
@@ -258,7 +264,11 @@ export function createIntento(
         onStage({ name: "resolving", probando: { sitio, servidores, principal } });
       },
       resume,
-      hasRetries: (fuente) => memoria.reintentos.isLeft(fuente, maxRetries),
+      hasRetries: (fuente, isSilent = false) =>
+        memoria.reintentos.isLeft(
+          fuente,
+          isSilent ? Math.min(maxSilentRetries, maxRetries) : maxRetries,
+        ),
       onRetry: (fuentes) => {
         fallaron = fuentes;
       },

@@ -1,4 +1,4 @@
-import type { FichaRef } from "@rice-anime/shared";
+import { episodioGraceMs, type FichaRef, minuteMs } from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
 import { type FichaPorElegir, fichasIn } from "../../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
@@ -10,6 +10,7 @@ import type { Descargas } from "../descargas.ts";
 import { type Fuentes, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
 import { tableroRows } from "../tablero.ts";
+import { isWaiting } from "../useEspera.ts";
 import { useNow } from "../useNow.ts";
 import { ApartadosList } from "./ApartadosList.tsx";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
@@ -81,7 +82,7 @@ function Content(props: ContentProps) {
   if (!isDownloading && !hasDescargas(props)) {
     return (
       <Empty title={downloadsOff} action={activate}>
-        Actívalo, elige una carpeta y los Episodios nuevos de lo que sigues bajarán solos a esta
+        Elige una carpeta, actívalo y los Episodios nuevos de lo que sigues bajarán solos a esta
         computadora.
       </Empty>
     );
@@ -94,6 +95,11 @@ function Content(props: ContentProps) {
   const boardText = () => {
     if (!isPending) return "Pulsa un Episodio para ver qué pasó con él.";
     if (enCurso?.isColaStopped) return "La cola espera a la Descarga en curso.";
+    if (
+      !current &&
+      cola?.every(({ episodios }) => episodios.every((one) => isWaiting(one.readyAt)))
+    )
+      return `Lo que acaba de salir espera ${episodioGraceMs / minuteMs} minutos, para dar tiempo a que estén todos sus reproductores.`;
     const order = "La cola baja de uno en uno, del más antiguo al más nuevo.";
     return apartados.length > 0 ? `${order} Los que te esperan no la detienen.` : order;
   };

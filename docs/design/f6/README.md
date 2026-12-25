@@ -135,12 +135,13 @@ La Descarga en curso ya nunca espera una verificación: ese estado de F3 se quit
 | Buscando en el respaldo | "Buscando el enlace del video" "AnimeAV1 no lo dio. Probamos MP4Upload en jkanime. Cada Servidor de video puede tardar hasta 25 segundos." | `25` |
 | Bajando | "143 MB de 310 MB. Quedan unos 35 s. De AnimeAV1, con MP4Upload." | `23` |
 | Menos de 10 GB libres | "Queda poco espacio en D:" "Faltan 3,8 GB para llegar a 10 GB libres" "Con menos no empezamos otra Descarga, para no llenarte el disco. Libera espacio y la cola sigue sola." Botón: Comprobar de nuevo | `27` |
-| Descargado, en el Detalle | "Bajó hoy, 20:44, de AnimeAV1 con MP4Upload." Las de antes de F6, si no se sabe el Servidor: "de jkanime" | `28` |
+| Descargado, también en el Detalle | "Bajó hoy, 20:44, de AnimeAV1 con MP4Upload." Debajo, la dirección del video es un enlace: abre su carpeta con el video seleccionado (pedido el 2026-12-25). Las de antes de F6, si no se sabe el Servidor: "de jkanime" | `28` |
 | Solo está doblado | "Solo está doblado" "AnimeAV1 lo tiene doblado y jkanime no lo tiene. La app solo baja la versión subtitulada." Botón: Reintentar | `26` |
 | Ningún enlace | "Ningún Servidor de video dio un enlace" "Probamos 2 en AnimeAV1 y 5 en jkanime." Botón: Reintentar | `23` |
 | Falló el respaldo | "jkanime no respondió" "AnimeAV1 no tiene este Episodio, y jkanime puede estar caído." Botón: Reintentar | |
 | Un Servidor de video falla, quizá solo por ahora | "Falló la conexión con el Servidor de video" "Reintento 2 de 3 en 40 s" "AnimeAV1 solo tiene este Episodio doblado. No tienes que hacer nada." Sin más reintentos, "Pasó en los 4 intentos." Sustituye a "Se cortó la conexión", de F3, que parecía culpar al internet del Usuario | |
-| Cualquier Episodio: en la que baja, en Fallidas y bajo las casillas, también en el Detalle | "Ver en AnimeAV1 o en jkanime": un enlace por cada Sitio donde se conoce su Anime. Abre la página de ese Episodio en el navegador (pedido el 2026-12-25) | |
+| Cualquier Episodio: en la que baja, en Fallidas y bajo las casillas, también en el Detalle de un Anime que no sigue | "Ver en AnimeAV1 o en jkanime": un enlace por cada Sitio donde se conoce su Anime. Abre la página de ese Episodio en el navegador (pedido el 2026-12-25) | |
+| Acaba de publicarse | "En cola" "Acaba de salir. Bajará solo a partir de las 13:20, para dar tiempo a que estén todos sus reproductores." Son 30 minutos. En el pie: "Acaba de salir. Bajará a partir de las 13:20". Si no hay nada más en cola, sobre el tablero: "Lo que acaba de salir espera 30 minutos, para dar tiempo a que estén todos sus reproductores." (pedido el 2026-12-25) | |
 
 Si el video cabe en los 10 GB pero no en el disco, sigue el texto de F3.
 
@@ -174,7 +175,7 @@ Si el video cabe en los 10 GB pero no en el disco, sigue el texto de F3.
 
 Capturas: `30`, `33`, `34`, `35`. Bajo el título, "Lo que publica cada Sitio de este Anime." y, si hay dos, "Si una es de otro, cámbiala o quítala."; si solo está la de jkanime, "El nombre y la portada salen de jkanime."
 
-Una fila por Sitio, en el orden de la lista de Sitios, con portada, nombre del Sitio, título en ese Sitio y una línea:
+Una fila por Sitio, en el orden de la lista de Sitios, con portada, nombre del Sitio, título en ese Sitio y una línea. El nombre del Sitio es un enlace: abre en el navegador la página del Anime, donde está su lista de Episodios (pedido el 2026-12-25). Sin Ficha es texto.
 
 | Estado | Línea | Botones |
 |---|---|---|

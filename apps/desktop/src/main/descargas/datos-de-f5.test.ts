@@ -106,7 +106,7 @@ test("sin conexión sigue con la cola que guardó F5", async () => {
       slug: "karin",
       title: "Karin",
       startEpisodio: 1,
-      episodios: [{ number: 1, isAgain: false, isRequested: false }],
+      episodios: [{ number: 1, isAgain: false, isRequested: false, readyAt: null }],
     },
   ]);
   const { sync } = setUp({

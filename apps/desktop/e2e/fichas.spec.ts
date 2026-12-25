@@ -5,7 +5,7 @@ import { activateDownloads, card, episodios, panel, test } from "./anime-fixture
 import { busqueda, episodioWith, onePiece } from "./fake-animeav1.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
-import { home } from "./fixtures.ts";
+import { catchLinks, home } from "./fixtures.ts";
 import { button, search, searchInJkanime } from "./pantalla.ts";
 
 // Las Fichas solo cambian a mano: la app no llega a saber qué hay que emparejar.
@@ -23,7 +23,7 @@ const usar = (window: Page) => button(window, "Usar esta Ficha");
 const offline = "hace falta conexión con la API.";
 
 test("elige la Ficha de jkanime aunque numere distinto, y antes de guardarla elige otra vez el inicio", async ({
-  opened: { animeav1, site, api, window },
+  opened: { animeav1, site, api, app, window },
 }) => {
   animeav1.result = busqueda(1);
   animeav1.anime = onePiece(30);
@@ -32,7 +32,17 @@ test("elige la Ficha de jkanime aunque numere distinto, y antes de guardarla eli
   await expect(fila(window, "AnimeAV1")).toContainText("Episodios del 1 al 30.");
   await expect(fila(window, "jkanime")).toContainText("Todavía no ha hecho falta.");
   // Con una sola no se puede cambiar ni quitar.
-  await expect(fila(window, "AnimeAV1").getByRole("button")).toHaveCount(0);
+  await expect(
+    fila(window, "AnimeAV1").getByRole("button", { name: /Cambiar|Quitar|Elegir/ }),
+  ).toHaveCount(0);
+  // Aunque no lo siga, lleva a su página, y a la de cada Episodio, donde se conoce.
+  const urls = await catchLinks(app);
+  await button(window, "AnimeAV1: ver el Anime y sus Episodios, en el navegador").click();
+  await button(window, "Ver el Episodio 30 en AnimeAV1, en el navegador").click();
+  await expect
+    .poll(urls)
+    .toEqual(["https://animeav1.com/media/one-piece", "https://animeav1.com/media/one-piece/30"]);
+  await expect(fila(window, "jkanime").getByRole("button", { name: /navegador/ })).toHaveCount(0);
   await button(window, "Estoy viendo").click();
   await button(window, "Seguir desde el 30").click();
   await expect(button(window, "Dejar de ver")).toBeVisible();

@@ -78,7 +78,11 @@ export const episodioPaths: Record<SitioId, (slug: string, number: number) => st
 export const episodioUrl = ({ sitio, slug }: FichaRef, number: number) =>
   sitioOf(sitio).url + episodioPaths[sitio](slug, number);
 
-export const episodioUpload = z.object({ number: episodioNumber });
+export const episodioUpload = z.object({
+  number: episodioNumber,
+  /** Cuándo lo publicó su Sitio, si se sabe. */
+  publishedAt: z.iso.datetime().optional(),
+});
 export type EpisodioUpload = z.infer<typeof episodioUpload>;
 
 /** Solo de su Sitio: quien la usa lo comprueba con `hasOwnImage`. */

@@ -12,7 +12,7 @@ import {
   skipToNextCheck,
   test,
 } from "./anime-fixtures.ts";
-import { busqueda, episodioWith, onePiece } from "./fake-animeav1.ts";
+import { busqueda, enEmision, episodioWith, onePiece } from "./fake-animeav1.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import {
   focusLater,
@@ -22,7 +22,7 @@ import {
   setFocused,
   verificationPage,
 } from "./fixtures.ts";
-import { search, searchInJkanime, strip } from "./pantalla.ts";
+import { board, button, casillas, dock, search, searchInJkanime, strip } from "./pantalla.ts";
 
 // Al abrir la app no hay nada que seguir: sin esto, la primera Revisión terminaría en ese momento
 // y la siguiente no tocaría hasta 4 horas después.
@@ -260,7 +260,8 @@ test("“Revisar ahora” no espera las 4 horas, y al terminar lo nuevo empieza 
   await expect(strip(later)).toHaveText(/^Próxima Revisión en 3 h (29|30) min$/);
   const { promise, resolve } = Promise.withResolvers<void>();
   animeav1.heldAnime = promise;
-  animeav1.anime = onePiece(13);
+  // Salió hace una hora: ya no tiene que esperar.
+  Object.assign(animeav1, enEmision(13, 1 / 24));
   await reviseNow(later).click();
 
   await expect(strip(later)).toHaveText("Revisando AnimeAV1 0 de 1 Anime");
@@ -276,6 +277,33 @@ test("“Revisar ahora” no espera las 4 horas, y al terminar lo nuevo empieza 
   await expect(reviseNow(later)).toBeFocused();
   // Con la Sincronización de después, sin pulsar nada más.
   await expect.poll(downloaded).toEqual(["12.mp4", "13.mp4"]);
+});
+
+test("lo que acaba de salir espera media hora en la cola, y lo dice", async ({
+  opened: { animeav1, api, app, window },
+  startApi,
+}) => {
+  const player = await startApi(fakeServidor().listener);
+  animeav1.episodio = episodioWith({ MP4Upload: `${player}/directo` });
+  const folder = await activateDownloads(app, window);
+  await follow({ animeav1, window });
+  await expect(dock(window)).toContainText("Lo último");
+  Object.assign(animeav1, enEmision(13, 0));
+  api.failing = null;
+  await reviseNow(window).click();
+
+  await expect(dock(window)).toContainText(
+    /Acaba de salir\. Bajará a partir de las \d\d:\d\d/,
+    afterPause,
+  );
+  await expect(dock(window)).toContainText("1 en cola");
+  await expect(strip(window)).toContainText("Revisión terminada", afterPause);
+  await button(window, "Ver Descargas").click();
+  await expect(board(window)).toContainText(
+    "Lo que acaba de salir espera 30 minutos, para dar tiempo a que estén todos sus reproductores.",
+  );
+  await expect(casillas(window)).toHaveText([/^Episodio 12, Descargado/, /^Episodio 13, En cola/]);
+  expect(readdirSync(join(folder, "One Piece"))).toEqual(["12.mp4"]);
 });
 
 test("si “Revisar ahora” no llega a la API lo dice, y se puede volver a pulsar", async ({

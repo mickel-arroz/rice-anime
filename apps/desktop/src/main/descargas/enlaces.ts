@@ -107,8 +107,8 @@ interface EnlaceSearchOptions {
    * compararlo con los demás.
    */
   resume: { sitio: SitioId; isIt(servidor: Servidor): boolean } | null;
-  /** Si le quedan reintentos. Sin ellos se sigue con los demás. */
-  hasRetries(fuente: ServidorDeSitio | SitioId): boolean;
+  /** Si le quedan reintentos. Sin ellos se sigue con los demás. `isSilent`: cargó, y no dio ningún video. */
+  hasRetries(fuente: ServidorDeSitio | SitioId, isSilent?: boolean): boolean;
   /** La búsqueda falla para volver a probar esos después. Ninguno, si ya no les quedan reintentos. */
   onRetry(fuentes: (ServidorDeSitio | SitioId)[]): void;
   hasInternet(): Promise<boolean>;
@@ -175,7 +175,7 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     const [first] = fallos;
     if (!first) return;
     const awaited = fallos.filter(
-      ({ error, fuente }) => !error.isHostMissing && hasRetries(fuente),
+      ({ error, fuente }) => !error.isHostMissing && hasRetries(fuente, error.isSilent),
     );
     if (awaited[0]) {
       onRetry(awaited.map(({ fuente }) => fuente));
@@ -378,7 +378,7 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     }
     yield* settleComparison();
     if (!lastFailure) return;
-    onRetry(noted.map(({ fuente }) => fuente).filter(hasRetries));
+    onRetry(noted.map(({ fuente }) => fuente).filter((fuente) => hasRetries(fuente)));
     throw lastFailure;
   }
 

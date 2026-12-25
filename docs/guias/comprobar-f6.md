@@ -13,33 +13,32 @@ Son unos 30 minutos, más una espera de 15 en medio. Usa datos de prueba: no toc
    ```
 
    La primera vez puede tardar varios minutos, porque descarga los programas de video. Después abre la app, ya con la sesión iniciada. No cierres PowerShell mientras la usas.
-2. Pulsa **Activar**, elige la carpeta `Anime`, dentro de `prueba-f6`, en tu carpeta de usuario y enciende **Esta PC descarga episodios**.
+2. Pulsa **Activar** y **Elegir carpeta**, elige la carpeta `Anime`, dentro de `prueba-f6`, en tu carpeta de usuario y enciende **Esta PC descarga episodios**.
 
 Para salir: icono de rice-anime junto al reloj, clic derecho, **Salir**. El mismo comando la vuelve a abrir como estaba.
 
 ## Las comprobaciones
 
-Apunta el número de lo que no salga como dice.
+Apunta el número de lo que no salga como dice. Solo bajan dos videos.
 
-**1. Un Episodio que AnimeAV1 no puede dar.** Busca `digimon adventure`, abre **Digimon Adventure** y síguelo desde el **52**. Haz lo mismo con `yami shibai 16`, desde el **13**.
-   - Los de Digimon quedan como "Te espera". AnimeAV1 solo los tiene doblados (se miró el 54; se supone que el 52 y el 53 también).
-   - Yami Shibai baja mientras tanto, sin esperar a los otros.
+**1. Un Episodio que AnimeAV1 no puede dar.** Busca `digimon adventure`, abre **Digimon Adventure** y síguelo desde el **54**, que en AnimeAV1 solo está doblado.
+   - Queda como "Te espera", y sale el aviso de que jkanime pide una verificación.
 
-**2. Pasar la verificación una sola vez.** Se abre una ventana de jkanime. Si no, pulsa **Ver Descargas** y **Pasar verificación**. Resuélvela.
-   - La ventana se cierra sola y los tres de Digimon siguen, sin pulsar nada más.
-   - Si la app pregunta qué Anime es en jkanime, elígelo: también es algo que hay que probar.
-   - Al terminar, pulsa cada Episodio en **Ver Descargas**: dice que salió de jkanime y con qué Servidor.
+**2. Pasar la verificación una sola vez.** Pulsa **Ver Descargas** y **Pasar verificación**, y resuélvela.
+   - La ventana se cierra sola y el 54 sigue, sin pulsar nada más.
+   - Al terminar, en **Ver Descargas** dice que salió de jkanime y con qué Servidor.
+   - Pulsa **jkanime** en "Ver en AnimeAV1 o en jkanime": se abre la página de ese Episodio.
 
-**3. Que se vean.** Abre los videos desde la carpeta y salta al principio, a la mitad y al final. Los de Digimon deben estar en japonés con subtítulos. El de Yami Shibai usa el códec AV1: pruébalo también en la TV, si los ves ahí.
+**3. Que se vea.** Abre el video desde la carpeta y salta al principio, a la mitad y al final. Debe estar en japonés con subtítulos.
 
-**4. Buscar y seguir en jkanime.** Busca `koupen`, pulsa **Buscar en jkanime**, abre **Koupen-chan** y síguelo desde el último.
+**4. Buscar y seguir en jkanime.** Busca `umayuru`, pulsa **Buscar en jkanime**, abre **Umayuru: Full Gate!** y síguelo desde el último.
    - Lleva la marca "Solo en jkanime", muestra sus Episodios y baja el último.
 
 **5. Elegir la Ficha a mano.** Busca `cheat fuyo majutsushi`, pulsa **Buscar en jkanime**, abre el que empieza por "Tsuihou sareta Cheat Fuyo Majutsushi" y síguelo con **Solo nuevos**. Abajo, en **Fichas**, junto a AnimeAV1, pulsa **Elegir** y busca `chii fuyo`.
-   - Aparece, y al guardarla el Anime pasa a usar AnimeAV1. Es el único de los 44 medidos que está en los dos Sitios y la app no une sola.
+   - Aparece, y al guardarla el Anime pasa a usar AnimeAV1. El nombre de cada Sitio abre ahí la página del Anime.
 
 **6. Revisar ahora.** Cuando el botón se active, 15 minutos después de la última Revisión, púlsalo.
-   - Dice "Revisando", después "Revisión terminada", y no falla con Koupen-chan, que solo está en jkanime.
+   - Dice "Revisando", después "Revisión terminada", y no falla con Umayuru, que solo está en jkanime. Si sale un Episodio nuevo, espera 30 minutos en la cola antes de bajar.
 
 **7. No la pide otra vez.** Sal de la app, ábrela con el mismo comando y busca algo en jkanime.
    - No vuelve a pedir la verificación, si no han pasado muchas horas.
@@ -48,16 +47,15 @@ Apunta el número de lo que no salga como dice.
 
 ## Después, dile a Claude
 
-- Qué números no salieron bien, y qué Servidor puso en cada Episodio de jkanime. Falta ver al menos uno que no sea Mp4upload (VOE, Streamwish, Desu o Magi), porque se bajan de otra forma.
+- Qué números no salieron bien, y qué Servidor puso en cada Episodio de jkanime. Lo que cuenta la app queda en `registro.txt`, dentro de `prueba-f6`: Claude puede leerlo.
 - **"Ya pasé la verificación, mide lo que falta".** Hazlo el mismo día, porque caduca. Con tu sesión de prueba puede comprobar Animes antiguos, películas y versiones con el mismo título, que es donde sería más fácil unir dos Animes distintos.
 
 Cuando acabe todo, borra la carpeta `prueba-f6` de tu carpeta de usuario.
 
 ## Más adelante, al publicar (después de F7)
 
-1. Haz una copia de seguridad de la base en Turso antes de aplicar los cambios de F6. Solo se probaron con datos de prueba en esta PC.
-2. Publica primero la API y enseguida la app: la app de F5 no entiende la API de F6.
-3. Instala F6 encima de una copia instalada de F5. Se probó abriendo una versión después de la otra con los mismos datos, sin perder nada, pero no con el instalador.
+1. Publica primero la API y enseguida la app: la app de F5 no entiende la API de F6. La base de Turso nace vacía, así que no hay nada que copiar antes.
+2. Instala F6 encima de una copia instalada de F5. Se probó abriendo una versión después de la otra con los mismos datos, sin perder nada, pero no con el instalador.
 
 ## Una decisión tuya
 

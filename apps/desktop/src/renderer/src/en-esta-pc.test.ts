@@ -50,7 +50,9 @@ const never = (number: number, last: Terminada["last"]): Terminada => ({
 test("de cada Episodio manda lo pendiente; después, el archivo que está bien, y si no, lo último", () => {
   const found = enEstaPc(karin, {
     current: { ...karin, number: 1, stage: { name: "verifying" } },
-    cola: [{ ...solo, episodios: [{ number: 2, isAgain: true, isRequested: true }] }],
+    cola: [
+      { ...solo, episodios: [{ number: 2, isAgain: true, isRequested: true, readyAt: null }] },
+    ],
     apartados: [apartado(11), { ...apartado(12), slug: "bleach" }],
     emparejados: [],
     terminadas: [
@@ -90,7 +92,7 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
 test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni están en cola", () => {
   const enCola = (slug: string, number: number) => ({
     ...{ ...solo, slug },
-    episodios: [{ number, isAgain: false, isRequested: false }],
+    episodios: [{ number, isAgain: false, isRequested: false, readyAt: null }],
   });
   const fuentes = {
     current: { ...karin, number: 3, stage: { name: "verifying" } } as const,
@@ -115,7 +117,10 @@ test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni 
 
 test("hay algo pendiente si algo baja, está en cola o espera al Usuario", () => {
   const current = { ...karin, number: 3, stage: { name: "verifying" } } as const;
-  const enCola = { ...solo, episodios: [{ number: 4, isAgain: false, isRequested: false }] };
+  const enCola = {
+    ...solo,
+    episodios: [{ number: 4, isAgain: false, isRequested: false, readyAt: null }],
+  };
 
   const nothing = { current: null, cola: [], apartados: [] };
   expect(hasPendientes({ ...nothing, current, cola: null })).toBe(true);
@@ -206,7 +211,7 @@ test("lo de un Anime con dos Fichas es de las dos, y cada uno conserva su fallo"
     cola: [
       {
         ...{ ...solo, ...enAnimeAV1, fichas: lasDos },
-        episodios: [{ number: 5, isAgain: false, isRequested: false }],
+        episodios: [{ number: 5, isAgain: false, isRequested: false, readyAt: null }],
       },
     ],
     apartados: [apartado(3)],

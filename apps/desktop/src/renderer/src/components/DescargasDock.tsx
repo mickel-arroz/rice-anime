@@ -2,6 +2,7 @@ import type { DescargasState } from "../../../shared/descargas.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import { countText, isFallida, lastDownloaded } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
+import { isWaiting, useEspera } from "../useEspera.ts";
 import { Casilla } from "./Casilla.tsx";
 import styles from "./DescargasDock.module.css";
 import { Button } from "./ui/Button.tsx";
@@ -18,12 +19,16 @@ interface DescargasDockProps extends DescargasState {
 /** El pie de Descargas, siempre a la vista: qué baja o qué sigue, y cuánto hay en cola. */
 export function DescargasDock(props: DescargasDockProps) {
   const { current, cola, apartados, terminadas, enCurso: info, isColaPending, onOpen } = props;
+  const queued = cola?.flatMap(({ episodios, ...anime }) =>
+    episodios.map((episodio) => ({ ...anime, ...episodio })),
+  );
+  // Uno que acaba de salir deja pasar a los demás.
+  const next = queued?.find(({ readyAt }) => !isWaiting(readyAt)) ?? queued?.[0];
+  const startsAt = useEspera(next?.readyAt);
   if (isColaPending) return <DescargasDockLoading />;
-  const next = cola?.[0];
   const last = lastDownloaded(terminadas);
   const failedCount = terminadas.filter(isFallida).length;
-  const count = cola?.reduce((sum, { episodios }) => sum + episodios.length, 0) ?? 0;
-  const number = next?.episodios[0]?.number;
+  const count = queued?.length ?? 0;
   const [apartado] = apartados;
   /** Ya lo dice el pie entero. */
   const isOnlyApartados = !current && !next && apartado !== undefined;
@@ -57,17 +62,19 @@ export function DescargasDock(props: DescargasDockProps) {
             {info.announcement}
           </span>
         </>
-      ) : next && number !== undefined ? (
+      ) : next ? (
         <>
           <Casilla
-            number={number}
+            number={next.number}
             state="queued"
-            isStart={number === next.startEpisodio}
+            isStart={next.number === next.startEpisodio}
             className={styles.cell}
           />
           <p>
             <strong>{next.title}</strong>
-            <span className={styles.stage}>En cola</span>
+            <span className={styles.stage}>
+              {startsAt ? `Acaba de salir. Bajará a partir de las ${startsAt}` : "En cola"}
+            </span>
           </p>
         </>
       ) : apartado ? (

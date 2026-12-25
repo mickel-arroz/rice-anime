@@ -34,7 +34,7 @@ interface AjustesPanelProps {
   onClose: () => void;
 }
 
-/** Ajustes: si esta PC descarga, si la app arranca sola, en qué carpeta descarga y su versión. */
+/** Ajustes: en qué carpeta descarga, si esta PC descarga, si la app arranca sola y su versión. */
 export function AjustesPanel(props: AjustesPanelProps) {
   const { dispositivo, offline, rejected, seDetiene, onClose } = props;
   const { carpeta, failure, choice, isSaving, choose, toggle, isDownloading } = useAjustes(
@@ -49,14 +49,17 @@ export function AjustesPanel(props: AjustesPanelProps) {
   // "Reintentar" desaparece con su aviso.
   useFocusAfter(failure !== null, switchButton);
 
+  /** Falta elegir dónde: hasta entonces no se puede activar la descarga. */
+  const isFolderPending = carpeta === null && !isDownloading;
+
   const downloadsText = () => {
     if (offline) return "Sin conexión con la API no se puede cambiar.";
     if (dispositivo.downloadsSince !== null) {
       const since = sinceText(new Date(dispositivo.downloadsSince), now);
       return `Baja lo que salga desde que lo activaste, ${since}. Si lo desactivas, la Descarga en curso se detiene, salvo que la pidieras a mano, y al volver a activarlo cuenta desde ese momento.`;
     }
-    const folderHint = carpeta === null ? " Al activarlo te pedimos la carpeta." : "";
-    return `Baja lo que salga desde que lo actives, no lo anterior.${folderHint}`;
+    if (isFolderPending) return "Para activarlo, elige antes la Carpeta raíz.";
+    return "Baja lo que salga desde que lo actives, no lo anterior.";
   };
 
   return (
@@ -101,6 +104,23 @@ export function AjustesPanel(props: AjustesPanelProps) {
             la extensión AppIndicator para tener el icono.
           </Notice>
         )}
+        <Card aria-labelledby="carpeta-raiz">
+          <div className={styles.row}>
+            <div>
+              <h3 id="carpeta-raiz">Carpeta raíz</h3>
+              <CarpetaText carpeta={carpeta} system={system} />
+            </div>
+            <Button variant={isFolderPending ? "primary" : "secondary"} onClick={choose}>
+              {carpeta ? "Cambiar carpeta" : "Elegir carpeta"}
+            </Button>
+          </div>
+          <ChoiceNotice choice={choice} current={carpeta} system={system} />
+          <p className={styles.text}>
+            La app crea una carpeta por Anime y nombra cada archivo con su número. Solo escribe aquí
+            dentro y nunca borra nada.
+          </p>
+          <pre className={styles.tree}>{treeText(carpeta?.path ?? "Tu carpeta")}</pre>
+        </Card>
         <Card aria-labelledby="esta-pc-descarga">
           <div className={styles.row}>
             <h3 id="esta-pc-descarga">Esta PC descarga episodios</h3>
@@ -109,7 +129,7 @@ export function AjustesPanel(props: AjustesPanelProps) {
               labelledBy="esta-pc-descarga"
               isOn={isDownloading}
               isSaving={isSaving}
-              disabled={offline}
+              disabled={offline || isFolderPending}
               onToggle={toggle}
             />
           </div>
@@ -138,23 +158,6 @@ export function AjustesPanel(props: AjustesPanelProps) {
                 : "rice-anime arranca con la ventana minimizada al encender la computadora."}
             </p>
           )}
-        </Card>
-        <Card aria-labelledby="carpeta-raiz">
-          <div className={styles.row}>
-            <div>
-              <h3 id="carpeta-raiz">Carpeta raíz</h3>
-              <CarpetaText carpeta={carpeta} system={system} />
-            </div>
-            <Button variant="secondary" onClick={choose}>
-              {carpeta ? "Cambiar carpeta" : "Elegir carpeta"}
-            </Button>
-          </div>
-          <ChoiceNotice choice={choice} current={carpeta} system={system} />
-          <p className={styles.text}>
-            La app crea una carpeta por Anime y nombra cada archivo con su número. Solo escribe aquí
-            dentro y nunca borra nada.
-          </p>
-          <pre className={styles.tree}>{treeText(carpeta?.path ?? "Tu carpeta")}</pre>
         </Card>
         <ActualizacionesCard seDetiene={seDetiene} />
       </SidePanelContent>

@@ -77,7 +77,7 @@ const videoServers: Record<keyof typeof respuestas, Record<string, string>> = {
 const addedTo = (
   name: keyof typeof respuestas,
   path: string,
-  one: { slug: string; number: number; result: string },
+  one: { slug: string; number: number; result: string; episodios: object[] },
 ) => {
   const historial = /^\/descargas\/([^/]+)$/.exec(path)?.[1];
   if (historial) {
@@ -86,7 +86,9 @@ const addedTo = (
   }
   const fichas = [{ sitio: "jkanime", slug: one.slug }];
   if (path === "/seguimientos") return { fichas, isSoloEnRespaldo: false };
-  return path === "/descargas" ? { fichas } : {};
+  if (path !== "/descargas") return {};
+  // Nada de aquello acaba de salir.
+  return { fichas, episodios: one.episodios.map((episodio) => ({ ...episodio, readyAt: null })) };
 };
 
 /** Desde cuándo se puede "Revisar ahora": 15 minutos después de la última de la base. */

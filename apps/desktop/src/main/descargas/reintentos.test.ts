@@ -34,6 +34,28 @@ const sitios = [
 ];
 
 describe("los reintentos y la reanudación", () => {
+  test("uno caído se reintenta una vez, y después se baja de los que sí funcionan", async () => {
+    const api = karin();
+    const { sync, tested, tried } = setUp({
+      api,
+      enlaces: { Mp4upload: null, VOE: null, Streamwish: enlace(await serveVideo()) },
+    });
+    const { resolve } = tested;
+    tested.resolve = async (servidor, sitio) => {
+      if (servidor.name === "Streamwish") return resolve(servidor, sitio);
+      throw new TransientEnlaceError("No dio ningún video", { isSilent: true });
+    };
+    await sync();
+
+    expect(tried).toEqual([
+      ...["Mp4upload", "Mp4upload", "VOE", "Streamwish"],
+      ...["Mp4upload", "VOE", "Streamwish"],
+    ]);
+    await vi.waitFor(() =>
+      expect(api.reports).toMatchObject([{ result: "completed", videoServer: "Streamwish" }]),
+    );
+  });
+
   test("si se corta, dice por qué y cuándo reintenta, y sigue desde donde se quedó", async () => {
     const servidor = await serveResumable();
     servidor.cutAfter = 2 * MB;

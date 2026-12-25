@@ -183,6 +183,11 @@ export const episodio = sqliteTable(
     url: text("url").notNull(),
     /** Cuándo se detectó por primera vez: hace de fecha de publicación, que no todos los Sitios dan. */
     detectedAt: integer("detected_at", { mode: "timestamp_ms" }).notNull(),
+    /**
+     * Cuándo lo publicó su Sitio o, si no lo dice, cuándo se vio aparecer. `null` si ya estaba la primera
+     * vez que se leyó su lista: no se sabe, y no es nuevo.
+     */
+    publishedAt: integer("published_at", { mode: "timestamp_ms" }),
     /** Episodio especial: su número no es entero. */
     special: integer("special", { mode: "boolean" })
       .notNull()

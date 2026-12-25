@@ -61,8 +61,17 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
 
 const homePage = z.object({ latestEpisodes: z.array(z.unknown()) });
 
+/** Una hora como la escribe AnimeAV1: "2026-12-24 18:14:53.231209+00", o con la forma normal. */
+const sitioTime = z
+  .string()
+  .transform((time) => time.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00"))
+  .pipe(z.iso.datetime({ offset: true }))
+  .transform((time) => new Date(time).toISOString());
+
 const homeEpisodio = z.object({
   number: z.number(),
+  // Si cambia, la lista sigue sirviendo.
+  createdAt: sitioTime.optional().catch(undefined),
   media: z.object({ id: z.int().positive(), slug: z.string(), title: z.string() }),
 });
 
@@ -86,12 +95,13 @@ export function readUltimosAgregados(html: string): UltimoAgregado[] {
 function readUltimoAgregado(item: unknown): UltimoAgregado | null {
   const { data } = homeEpisodio.safeParse(item);
   if (!data) return null;
-  const { number, media } = data;
+  const { number, createdAt, media } = data;
   const parsed = ultimoAgregado.safeParse({
     ...{ sitio: animeav1.id, slug: media.slug, number },
     title: media.title.slice(0, maxTitleLength),
     // La que usa el inicio: es del Anime, y no de cada Episodio.
     imageUrl: `${animeav1.imagesUrl}thumbnails/${media.id}.jpg`,
+    publishedAt: createdAt,
   });
   return parsed.data ?? null;
 }
@@ -102,7 +112,7 @@ const horarioItem = z.object({
   slug: z.string(),
   latestEpisode: z.object({
     number: episodioNumber,
-    createdAt: z.iso.datetime({ offset: true }).transform((time) => new Date(time).toISOString()),
+    createdAt: sitioTime,
   }),
 });
 
@@ -150,7 +160,8 @@ export function readAnime(
   const numbers = [...all].sort((a, b) => a - b);
   // `episodesCount` no cuenta los especiales: la lista es lo que vale.
   const listed = { count: numbers.length, last: numbers.at(-1) ?? null };
-  const expected = expectedEpisodio(media, horario && { last: horario.get(slug) });
+  const published = horario?.get(slug);
+  const expected = expectedEpisodio(media, horario && { last: published });
   const isPrefix = known !== null && (numbers[known.count - 1] ?? null) === known.last;
   return {
     title: media.title.slice(0, maxTitleLength),
@@ -158,7 +169,10 @@ export function readAnime(
     imageUrl: `${animeav1.imagesUrl}covers/${media.id}.jpg`,
     description: media.synopsis?.trim().slice(0, maxDescriptionLength) || null,
     ...(expected !== undefined && { expected }),
-    episodios: numbers.slice(isPrefix ? known.count : 0).map((number) => ({ number })),
+    episodios: numbers.slice(isPrefix ? known.count : 0).map((number) => ({
+      number,
+      ...(number === published?.number && { publishedAt: published.publishedAt }),
+    })),
     listed,
   };
 }

@@ -565,7 +565,9 @@ test("volver a descargar uno desde otro Sitio reemplaza al anterior", async () =
   await first.sync();
   await vi.waitFor(() => expect(first.api.reports).toHaveLength(1));
   const again = enLosDos(1);
-  first.api.cola = [{ ...again, episodios: [{ number: 1, isAgain: true, isRequested: true }] }];
+  first.api.cola = [
+    { ...again, episodios: [{ number: 1, isAgain: true, isRequested: true, readyAt: null }] },
+  ];
   first.tested.resolve = async (_servidor, sitio) =>
     sitio === "jkanime" ? enlace(await serveVideo(6000)) : null;
   await first.sync();
