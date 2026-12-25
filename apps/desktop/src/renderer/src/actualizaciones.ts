@@ -15,8 +15,6 @@ import { useMainState } from "./useMainState.ts";
 export const useActualizaciones = () =>
   useMainState(window.riceAnime.onActualizacionesChange, window.riceAnime.getActualizaciones, null);
 
-export const releasePageLabel = "Abrir página de descarga";
-
 const searchesAlone = "La app busca sola al abrirse y cada 24 horas.";
 const retriesAlone =
   "Revisa tu conexión a internet. La app lo intenta otra vez al abrirse, o en 24 horas.";

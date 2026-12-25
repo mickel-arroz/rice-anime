@@ -4,7 +4,7 @@ import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeEncontrado, JkanimeState } from "../../../shared/jkanime.ts";
-import { releasePageLabel, useActualizaciones } from "../actualizaciones.ts";
+import { useActualizaciones } from "../actualizaciones.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AjustesPanel } from "../components/AjustesPanel.tsx";
 import { AnimePanel } from "../components/AnimePanel.tsx";
@@ -15,13 +15,13 @@ import { DeskLayout } from "../components/DeskLayout.tsx";
 import { DispositivosView } from "../components/DispositivosView.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
-import { type DescargaQueSeDetiene, RestartToUpdate } from "../components/RestartToUpdate.tsx";
 import { SearchForm } from "../components/SearchForm.tsx";
 import { SearchResults } from "../components/SearchResults.tsx";
 import { SeguimientoList, SeguimientoListLoading } from "../components/SeguimientoList.tsx";
 import { StatusDot } from "../components/StatusDot.tsx";
 import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
 import { UltimosAgregados } from "../components/UltimosAgregados.tsx";
+import { type DescargaQueSeDetiene, UpdateAction } from "../components/UpdateAction.tsx";
 import { momentText } from "../dates.ts";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
@@ -283,20 +283,15 @@ function HomeStrip({ offline, jkanime, seDetiene }: HomeStripProps) {
     if (!lastCompletedAt) return "Sin Revisiones todavía";
     return `Última Revisión: ${momentText(new Date(lastCompletedAt), now)}`;
   };
-  const actions = {
-    verify: () => (
+  const actionButton =
+    action === "verify" ? (
       <StripButton onClick={() => window.riceAnime.openVerification()}>
         Pasar verificación
       </StripButton>
-    ),
-    restart: () => <RestartToUpdate seDetiene={seDetiene} button={StripButton} />,
-    "release-page": () => (
-      <StripButton onClick={() => window.riceAnime.openReleasePage()}>
-        {releasePageLabel}
-      </StripButton>
-    ),
-  };
-  return <StatusStrip notice={notice} action={action && actions[action]()} aside={lastText()} />;
+    ) : (
+      action && <UpdateAction name={action} seDetiene={seDetiene} button={StripButton} />
+    );
+  return <StatusStrip notice={notice} action={actionButton} aside={lastText()} />;
 }
 
 interface MisSeguimientosProps {

@@ -1,7 +1,7 @@
-import { actualizacionNews, releasePageLabel, useActualizaciones } from "../actualizaciones.ts";
+import { actualizacionNews, useActualizaciones } from "../actualizaciones.ts";
 import { Notice } from "./Notice.tsx";
-import { RestartToUpdate } from "./RestartToUpdate.tsx";
 import { SteadyButton } from "./SteadyButton.tsx";
+import { UpdateAction } from "./UpdateAction.tsx";
 
 /** Sin una sesión no se baja nada: al reiniciar no hay nada que explicar. */
 const nothing = { current: null, percent: null };
@@ -14,19 +14,18 @@ export function UpdateNotice() {
   const state = useActualizaciones();
   const news = state && actualizacionNews(state.status);
   if (!news) return null;
-  const { title, detail } = news.notice;
-  const actions = {
-    ready: <RestartToUpdate seDetiene={nothing} button={NoticeButton} />,
-    available: (
-      <NoticeButton onClick={() => window.riceAnime.openReleasePage()}>
-        {releasePageLabel}
-      </NoticeButton>
-    ),
-    restarting: null,
-  };
+  const { name, notice } = news;
   return (
-    <Notice title={title} waiting={news.name === "restarting"} action={actions[news.name]}>
-      {detail}
+    <Notice
+      title={notice.title}
+      waiting={name === "restarting"}
+      action={
+        name !== "restarting" && (
+          <UpdateAction name={name} seDetiene={nothing} button={NoticeButton} />
+        )
+      }
+    >
+      {notice.detail}
     </Notice>
   );
 }
