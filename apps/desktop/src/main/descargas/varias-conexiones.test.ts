@@ -539,7 +539,7 @@ test("solo da por guardado lo que ya no se pierde con un apagón", async () => {
   const disk = Buffer.alloc(bytes.length);
   /** Lo que quedaría si la computadora se apagara ahora. */
   let durable = Buffer.alloc(bytes.length);
-  const saved: number[] = [];
+  const saved: { sizeBytes: number; isDurable: boolean }[] = [];
   const file: PartialFile = {
     fd: -1,
     write: async (data, position) => void disk.set(data, position),
@@ -559,14 +559,15 @@ test("solo da por guardado lo que ya no se pierde con un apagón", async () => {
     openFile: async () => file,
     onProgress: () => {},
     onSaved: (tramos) => {
-      saved.push(bytesOf(tramos));
-      for (const { start, end } of tramos) {
-        expect(durable.subarray(start, end).equals(bytes.subarray(start, end))).toBe(true);
-      }
+      const isDurable = tramos.every(({ start, end }) =>
+        durable.subarray(start, end).equals(bytes.subarray(start, end)),
+      );
+      saved.push({ sizeBytes: bytesOf(tramos), isDurable });
     },
     waitForInternet: async () => false,
   });
 
   expect(saved.length).toBeGreaterThan(3);
-  expect(saved.at(-1)).toBe(bytes.length);
+  expect(saved.every(({ isDurable }) => isDurable)).toBe(true);
+  expect(saved.at(-1)?.sizeBytes).toBe(bytes.length);
 });
