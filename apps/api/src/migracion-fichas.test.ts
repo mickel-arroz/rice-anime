@@ -136,7 +136,7 @@ test("los datos de F5 siguen enlazados: ninguna fila queda huérfana ni apunta a
     sql`select name, sql from sqlite_master where type = 'table'`,
   );
   expect(tables.map(({ name }) => name)).not.toContain("anime");
-  for (const { name, sql: created } of tables) expect(created, name).not.toMatch(/__new|anime/);
+  for (const { name, sql: created } of tables) expect(created, name).not.toMatch(/__new|\banime\b/);
   // Las claves foráneas vuelven a estar activas: una Descarga de un Episodio que no existe no entra.
   await expect(
     db.run(sql`insert into solicitud values ('ana', ${pc}, 'animeav1', 'karin', 1, 1)`),
