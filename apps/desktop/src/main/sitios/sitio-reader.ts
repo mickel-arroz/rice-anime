@@ -1,7 +1,7 @@
 import type { FichaRef, FichaUpload, UltimoAgregado } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { AnimeEncontrado, SitioReading } from "../../shared/sitios.ts";
-import type { AnimeOptions, Lectura, Servidor, SitioAdapter } from "./adapter.ts";
+import type { AnimeOptions, Horario, Lectura, Servidor, SitioAdapter } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 
 interface SitioReaderOptions {
@@ -48,15 +48,21 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
     readUltimosAgregados: (options: ReadOptions): Promise<SitioReading<UltimoAgregado[]>> =>
       run(adapter.ultimosAgregados(), options),
 
+    /** Lee el último Episodio de cada Anime en emisión. `null` es que el Sitio no lo publica. */
+    async readHorario(options: ReadOptions): Promise<SitioReading<Horario | null>> {
+      const lectura = adapter.horario();
+      return lectura ? run(lectura, options) : { status: "read", value: null };
+    },
+
     /**
      * Lee una Ficha. Si se dijo qué se conocía, puede traer solo los Episodios que faltaban. `null` es que
      * el Sitio no la tiene.
      */
     readAnime: (
       { slug }: FichaRef,
-      { known, onProgress = () => {}, ...options }: AnimeReadOptions,
+      { known, horario = null, onProgress = () => {}, ...options }: AnimeReadOptions,
     ): Promise<SitioReading<FichaUpload | null>> =>
-      run(adapter.anime(slug, { known, onProgress }), options),
+      run(adapter.anime(slug, { known, horario, onProgress }), options),
 
     /**
      * Lee los Servidores de video de un Episodio. Si el Sitio pide la Verificación anti-bots no la espera, y

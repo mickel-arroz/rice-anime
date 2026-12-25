@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "51671d71-7448-4e1c-9c34-5e09b6157a7b",
+  "id": "d5d69961-b4d9-4af8-88f2-b1cec43d8fcc",
   "prevId": "5282d2f5-df94-4ee0-928a-095f68a7c6c2",
   "tables": {
     "account": {
@@ -416,105 +416,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "emparejamiento": {
-      "name": "emparejamiento",
-      "columns": {
-        "sitio": {
-          "name": "sitio",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "slug": {
-          "name": "slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "otro_sitio": {
-          "name": "otro_sitio",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "otro_slug": {
-          "name": "otro_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "result": {
-          "name": "result",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "listed_last": {
-          "name": "listed_last",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "searched_at": {
-          "name": "searched_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "emparejamiento_sitio_slug_ficha_sitio_slug_fk": {
-          "name": "emparejamiento_sitio_slug_ficha_sitio_slug_fk",
-          "tableFrom": "emparejamiento",
-          "tableTo": "ficha",
-          "columnsFrom": [
-            "sitio",
-            "slug"
-          ],
-          "columnsTo": [
-            "sitio",
-            "slug"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "emparejamiento_otro_sitio_otro_slug_ficha_sitio_slug_fk": {
-          "name": "emparejamiento_otro_sitio_otro_slug_ficha_sitio_slug_fk",
-          "tableFrom": "emparejamiento",
-          "tableTo": "ficha",
-          "columnsFrom": [
-            "otro_sitio",
-            "otro_slug"
-          ],
-          "columnsTo": [
-            "sitio",
-            "slug"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "emparejamiento_sitio_slug_otro_sitio_pk": {
-          "columns": [
-            "sitio",
-            "slug",
-            "otro_sitio"
-          ],
-          "name": "emparejamiento_sitio_slug_otro_sitio_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "episodio": {
       "name": "episodio",
       "columns": {
@@ -657,6 +558,20 @@
         },
         "revised_at": {
           "name": "revised_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "expected_number": {
+          "name": "expected_number",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "expected_at": {
+          "name": "expected_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

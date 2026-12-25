@@ -1,7 +1,7 @@
 import { animeav1, maxSearchLength } from "@rice-anime/shared";
 import type { SitioAdapter } from "../adapter.ts";
 import { isCloudflareChallenge } from "../cloudflare.ts";
-import { readAnime, readSearch } from "./reader.ts";
+import { readAnime, readHorario, readSearch, readUltimosAgregados } from "./reader.ts";
 
 export const createAnimeav1Adapter = (): SitioAdapter => ({
   sitio: animeav1,
@@ -13,13 +13,14 @@ export const createAnimeav1Adapter = (): SitioAdapter => ({
     const path = `/catalogo?${new URLSearchParams({ search })}`;
     return { path, read: ({ html }) => readSearch(html) };
   },
-  anime: (slug, { known }) => ({
+  ultimosAgregados: () => ({ path: "/", read: ({ html }) => readUltimosAgregados(html) }),
+  horario: () => ({ path: "/horario", read: ({ html }) => readHorario(html) }),
+  anime: (slug, { known, horario }) => ({
     path: `/media/${slug}`,
-    read: (page) => readAnime(page, known),
+    read: (page) => readAnime(page, { slug, known, horario }),
   }),
-  // Lo que todavía no lee. Nadie se lo pide: la Revisión y las Descargas dejan fuera las Fichas de
-  // AnimeAV1 mientras `sitioDeRevision` y `sitioDeDescargas` sean jkanime.
-  ultimosAgregados: () => notReadYet("los Últimos agregados", "#44"),
+  // Lo que todavía no lee. Nadie se lo pide: las Descargas dejan fuera las Fichas de AnimeAV1 mientras
+  // `sitioDeDescargas` sea jkanime.
   servidores: () => notReadYet("los Servidores de video", "#48"),
   ownPlayers: null,
 });

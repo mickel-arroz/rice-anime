@@ -87,6 +87,10 @@ export const listedEpisodios = z.object({
 });
 export type ListedEpisodios = z.infer<typeof listedEpisodios>;
 
+/** El siguiente Episodio de un Anime en emisión, y cuándo debería publicarlo su Sitio. */
+export const expectedEpisodio = z.object({ number: episodioNumber, at: z.iso.datetime() });
+export type ExpectedEpisodio = z.infer<typeof expectedEpisodio>;
+
 const upload = z.object({
   title: z.string().trim().min(1).max(maxTitleLength),
   imageUrl: imageUrl.nullable(),
@@ -96,6 +100,8 @@ const upload = z.object({
     .max(maxDescriptionLength)
     .transform((text) => text || null)
     .nullable(),
+  /** `null` es que no se espera ninguno. Sin él no se sabe, y se conserva el guardado. */
+  expected: expectedEpisodio.nullable().optional(),
   episodios: z.array(episodioUpload).max(maxEpisodiosPerUpload),
   /** Solo con la última parte: dice que la lista ya está completa en el Catálogo. */
   listed: listedEpisodios.optional(),

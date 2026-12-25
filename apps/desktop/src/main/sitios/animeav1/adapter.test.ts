@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { OpenPage } from "../adapter.ts";
 import { verificationPage } from "../jkanime/testing.ts";
 import { testAdapter } from "../testing-adapter.ts";
@@ -9,6 +9,8 @@ const adapter = createAnimeav1Adapter();
 const upTo = (last: number) => Array.from({ length: last }, (_, index) => index + 1);
 const covers = "https://cdn.animeav1.com/covers";
 const short = fixture("anime-corto.html");
+const home = fixture("inicio.html");
+const horario = fixture("horario.html");
 
 testAdapter(adapter, {
   search: {
@@ -35,8 +37,49 @@ testAdapter(adapter, {
       "una página vacía": "",
     },
   },
-  // Los lee #44.
-  ultimosAgregados: null,
+  ultimosAgregados: {
+    found: {
+      html: home,
+      count: 20,
+      first: {
+        sitio: "animeav1",
+        slug: "hyouken-no-majutsushi-ga-sekai-wo-suberu-ii",
+        title: "Hyouken no Majutsushi ga Sekai wo Suberu II",
+        number: 12,
+        imageUrl: "https://cdn.animeav1.com/thumbnails/4487.jpg",
+      },
+    },
+    special: { html: home.replace("number:3,", "number:3.5,"), number: 3.5 },
+    changed: {
+      "otra página": short,
+      "la página de lo que no existe": fixture("no-encontrada.html"),
+      "una página vacía": "",
+      "la lista vacía": home.replace(
+        /latestEpisodes:.*latestMedia/,
+        "latestEpisodes:[],latestMedia",
+      ),
+      "los Animes sin su slug": home.replace(/latestEpisodes:.*latestMedia/, (list) =>
+        list.replaceAll("slug:", "otro:"),
+      ),
+    },
+  },
+  horario: {
+    found: {
+      html: horario,
+      count: 26,
+      one: {
+        slug: "hotaru-no-yomeiri",
+        last: { number: 11, publishedAt: "2026-12-18T16:13:55.571Z" },
+      },
+    },
+    changed: {
+      "otra página": short,
+      "la página de lo que no existe": fixture("no-encontrada.html"),
+      "una página vacía": "",
+      "la lista vacía": horario.replace(/media:\[.*\]\},uses/, "media:[]},uses"),
+      "los Animes sin su último Episodio": horario.replaceAll("latestEpisode:", "otro:"),
+    },
+  },
   anime: {
     short: {
       slug: "sousou-no-frieren",
@@ -82,7 +125,8 @@ test.each([
 
 const readAnime = (html: string) => {
   const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
-  return adapter.anime("sousou-no-frieren", { known: null, onProgress: () => {} }).read(page);
+  const options = { known: null, horario: null, onProgress: () => {} };
+  return adapter.anime("sousou-no-frieren", options).read(page);
 };
 
 test("conserva los párrafos de la descripción", async () => {
@@ -108,6 +152,7 @@ test("un Anime sin descripción ni Episodios también se lee", async () => {
 test("con los Episodios que ya se conocen, solo trae los que van después", async () => {
   const lectura = adapter.anime("sousou-no-frieren", {
     known: { count: 26, last: 26 },
+    horario: null,
     onProgress: () => {},
   });
   const page: OpenPage = { status: 200, html: short, post: () => Promise.reject(new Error()) };
@@ -115,5 +160,80 @@ test("con los Episodios que ya se conocen, solo trae los que van después", asyn
   expect(await lectura.read(page)).toMatchObject({
     episodios: [{ number: 27 }, { number: 28 }],
     listed: { count: 28, last: 28 },
+  });
+});
+
+test("de los Últimos agregados deja fuera el que no se entiende, y no repite ninguno", async () => {
+  const html = home
+    .replace('slug:"tetsuryou-meet-with-tetsudou-musume"', 'slug:"../otro"')
+    .replace("number:2,", "number:3,");
+  const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
+
+  const ultimos = await adapter.ultimosAgregados().read(page);
+
+  // Sin el de Tetsuryou, y con un solo Episodio 3 de Grotesqqque.
+  expect(ultimos).toHaveLength(18);
+  expect(ultimos.slice(0, 3).map(({ slug, number }) => `${slug}/${number}`)).toEqual([
+    "hyouken-no-majutsushi-ga-sekai-wo-suberu-ii/12",
+    "grotesqqque/3",
+    "grotesqqque/1",
+  ]);
+});
+
+describe("la fecha prevista del siguiente Episodio", () => {
+  // La página no la da: `nextDate` es la del estreno. Hotaru publicó el 11 el 18 de diciembre, a las
+  // 16:13 UTC, saca uno cada 7 días y termina el 25.
+  const airing = fixture("anime-en-emision.html");
+  const inHorario = new Map([
+    ["hotaru-no-yomeiri", { number: 11, publishedAt: "2026-12-18T16:13:55.571Z" }],
+  ]);
+  beforeEach(() => void vi.useFakeTimers({ now: Date.parse("2026-12-20T10:00:00.000Z") }));
+  afterEach(() => void vi.useRealTimers());
+
+  const readExpected = async (html = airing, published: typeof inHorario | null = inHorario) => {
+    const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
+    const options = { known: null, horario: published, onProgress: () => {} };
+    return (await adapter.anime("hotaru-no-yomeiri", options).read(page))?.expected;
+  };
+
+  test("es la del último publicado, más los días que pasan entre uno y otro", async () => {
+    expect(await readExpected()).toEqual({ number: 12, at: "2026-12-25T16:13:55.571Z" });
+  });
+
+  test("después de un Episodio especial se espera el siguiente número entero", async () => {
+    const last = { number: 11.5, publishedAt: "2026-12-19T00:00:00.000Z" };
+
+    expect(await readExpected(airing, new Map([["hotaru-no-yomeiri", last]]))).toEqual({
+      number: 12,
+      at: "2026-12-26T00:00:00.000Z",
+    });
+  });
+
+  test.each([
+    ["ya terminó", airing.replace("status:2", "status:0")],
+    ["no tiene la del siguiente", airing.replace('nextDate:"2026-10-09"', "nextDate:null")],
+    ["no dice cada cuánto sale", airing.replace("waitDays:7", "waitDays:null")],
+  ])("no hay si el Anime %s", async (_case, html) => {
+    expect(await readExpected(html)).toBeNull();
+    // Para eso no hace falta el horario.
+    expect(await readExpected(html, null)).toBeNull();
+  });
+
+  test("no hay si el Anime no está en el horario", async () => {
+    expect(await readExpected(airing, new Map())).toBeNull();
+  });
+
+  test("no hay pasado el día en que termina, ni falta si no se sabe cuál es", async () => {
+    vi.setSystemTime(Date.parse("2026-12-25T23:59:59.999Z"));
+    expect(await readExpected()).not.toBeNull();
+    vi.setSystemTime(Date.parse("2026-12-26T00:00:00.000Z"));
+    expect(await readExpected()).toBeNull();
+    expect(
+      await readExpected(airing.replace('endDate:"2026-12-25"', "endDate:null")),
+    ).not.toBeNull();
+  });
+
+  test("sin haber leído el horario no se sabe, que no es lo mismo que no haberla", async () => {
+    expect(await readExpected(airing, null)).toBeUndefined();
   });
 });

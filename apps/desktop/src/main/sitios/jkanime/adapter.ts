@@ -26,6 +26,7 @@ export const createJkanimeAdapter = ({
     return path === null ? null : { path, read: ({ html }) => readSearch(html) };
   },
   ultimosAgregados: () => ({ path: "/", read: ({ html }) => readUltimosAgregados(html) }),
+  horario: () => null,
   anime: (slug, options) => ({
     path: `/${slug}/`,
     read: (page) => readAnimeWithEpisodios(page, { ...options, pause }),

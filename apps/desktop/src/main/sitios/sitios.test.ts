@@ -13,6 +13,14 @@ function setUp() {
         calls.push(`${id}: busca ${text}`);
         return { status: "read", value: [] };
       },
+      readUltimosAgregados: async () => {
+        calls.push(`${id}: lee los Últimos agregados`);
+        return { status: "read" as const, value: [] };
+      },
+      readHorario: async () => {
+        calls.push(`${id}: lee el horario`);
+        return { status: "read" as const, value: null };
+      },
       cancelSearch: () => void calls.push(`${id}: cancela`),
       readAnime: async ({ slug }: { slug: string }) => {
         calls.push(`${id}: lee ${slug}`);
@@ -36,6 +44,20 @@ test("busca solo en el Sitio que se le pide, y deja de buscar en los demás", as
 
   await sitios.search("jkanime", "karin");
   expect(calls).toEqual(["animeav1: cancela", "jkanime: cancela", "jkanime: busca karin"]);
+});
+
+test("los Últimos agregados y el horario son del Sitio que se le pide", async () => {
+  const { calls, sitios } = setUp();
+  const options = { signal: new AbortController().signal };
+
+  await sitios.readUltimosAgregados("animeav1", options);
+  await sitios.readHorario("animeav1", options);
+  await sitios.readUltimosAgregados("jkanime", options);
+  expect(calls).toEqual([
+    "animeav1: lee los Últimos agregados",
+    "animeav1: lee el horario",
+    "jkanime: lee los Últimos agregados",
+  ]);
 });
 
 test("cada Ficha se lee en su Sitio", async () => {

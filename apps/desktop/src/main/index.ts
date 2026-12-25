@@ -4,7 +4,6 @@ import {
   type Sitio,
   type SitioId,
   sitioDeDescargas,
-  sitioDeRevision,
   sitioOf,
   sitioPrincipal,
 } from "@rice-anime/shared";
@@ -219,7 +218,7 @@ async function openApp(): Promise<OpenedApp> {
       },
       onStateChange: () => {
         sendToWindow("onSitiosStateChange")(sitios.getState());
-        if (id === sitioDeRevision.id) delUsuario.current()?.revision.verificationChanged();
+        delUsuario.current()?.revision.verificationChanged();
         lifecycle.activityChanged();
       },
     });
@@ -228,7 +227,6 @@ async function openApp(): Promise<OpenedApp> {
     jkanime: open("jkanime"),
   };
   const sitios = createSitios(abiertos);
-  const deRevision = abiertos[sitioDeRevision.id];
   const catalogo = createCatalogo({
     request: session.request,
     onEpisodiosSaved: (ficha) => delUsuario.current()?.episodiosSaved(ficha),
@@ -300,8 +298,7 @@ async function openApp(): Promise<OpenedApp> {
         },
         ultimosAgregados: { onChange: sendToWindow("onUltimosAgregadosChange") },
         revision: {
-          reader: deRevision.reader,
-          needsVerification: () => deRevision.browser.getState().needsVerification,
+          sitios,
           onEpisodiosSaved: (ficha) => {
             delUsuario.current()?.episodiosSaved(ficha);
             animeDetail.refresh(ficha);

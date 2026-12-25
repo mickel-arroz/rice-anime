@@ -1,21 +1,30 @@
 import { expect, type Page } from "@playwright/test";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
-import { card, panel, skipToNextCheck, test } from "./anime-fixtures.ts";
-import { setFocused, verificationPage } from "./fake-jkanime.ts";
+import { card, type Opened, panel, skipToNextCheck, test } from "./anime-fixtures.ts";
+import { busqueda, onePiece } from "./fake-animeav1.ts";
+import { search, searchInJkanime, setFocused, verificationPage } from "./fake-jkanime.ts";
 import { home, loginButton, openAccountMenu } from "./fixtures.ts";
 
 // Al abrir la app no hay nada que seguir: sin esto, la primera Revisión terminaría en ese momento
 // y la siguiente no tocaría hasta 4 horas después.
-test.use({ failingAtOpen: "POST /revision/lock" });
+test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 
-/** Entre los Últimos agregados y el primer Anime, la Revisión hace una pausa de 4 segundos. */
+/** La Revisión hace pausas de 4 segundos: tras los Últimos agregados, y tras el horario. */
 const afterPause = { timeout: 15_000 };
 
 const strip = (window: Page) => window.getByRole("status").first();
 const row = (window: Page) => home(window).getByRole("button", { name: /^One Piece/ });
 
-/** Sigue One Piece, que tiene 12 Episodios. */
-async function follow(window: Page) {
+/** Sigue One Piece, que tiene 12 Episodios, en AnimeAV1. */
+async function follow({ animeav1, window }: Pick<Opened, "animeav1" | "window">) {
+  animeav1.result = busqueda(1);
+  animeav1.anime = onePiece(12);
+  await search(window, "one piece");
+  await followFound(window);
+}
+
+/** Sigue el One Piece de los resultados. */
+async function followFound(window: Page) {
   await card(window).click();
   const button = (name: string) => panel(window).getByRole("button", { name, exact: true });
   await button("Estoy viendo").click();
@@ -27,43 +36,47 @@ async function follow(window: Page) {
 }
 
 test("al abrir revisa los Animes seguidos, y la lista se pone al día sola", async ({
-  opened: { site, api, window, reopen },
+  opened: { animeav1, site, api, window, reopen },
 }) => {
-  await follow(window);
+  await follow({ animeav1, window });
   const { promise, resolve } = Promise.withResolvers<void>();
-  site.heldAnime = promise;
-  site.episodios = episodiosUpTo(13);
+  animeav1.heldAnime = promise;
+  animeav1.anime = onePiece(13);
   api.failing = null;
 
   const reopened = await reopen();
-  await expect(strip(reopened)).toHaveText("Revisando jkanime 0 de 1 Anime");
+  await expect(strip(reopened)).toHaveText("Revisando AnimeAV1 0 de 1 Anime");
   await expect(row(reopened)).toContainText("Último conocido: 12");
   resolve();
 
   await expect(row(reopened)).toContainText("Último conocido: 13, ahora", afterPause);
   await expect(strip(reopened)).toHaveText("Próxima Revisión en 4 h");
   await expect(reopened.getByText("Última Revisión: Ahora")).toBeVisible();
+  // Nadie sigue un Anime que solo esté en jkanime.
+  expect(site.requests).toEqual([]);
 });
 
-test("si revisa otro Dispositivo lo dice, y este no visita jkanime", async ({
-  opened: { site, api, window, reopen, otherDispositivo },
+test("si revisa otro Dispositivo lo dice, y este no visita ningún Sitio", async ({
+  opened: { animeav1, site, api, window, reopen, otherDispositivo },
 }) => {
-  await follow(window);
+  await follow({ animeav1, window });
   expect((await otherDispositivo("POST", "/revision/lock")).fichas).toHaveLength(1);
-  site.episodioPages = [];
+  animeav1.requests = [];
   api.failing = null;
 
   const reopened = await reopen();
 
-  await expect(strip(reopened)).toHaveText("Otro Dispositivo está revisando jkanime");
+  await expect(strip(reopened)).toHaveText(
+    "Otro Dispositivo está revisando Cuando termine verás aquí lo nuevo.",
+  );
   await expect(row(reopened)).toBeVisible();
-  expect(site.episodioPages).toEqual([]);
+  expect([...animeav1.requests, ...site.requests]).toEqual([]);
 });
 
-test("si nadie pasa la verificación la Revisión se cancela, y al pasarla se reintenta sola", async ({
-  opened: { site, api, app, window, jkanimeUrl, otherDispositivo },
+test("si nadie pasa la de AnimeAV1 la Revisión se cancela, y al pasarla se reintenta sola", async ({
+  opened: { animeav1, api, app, window, animeav1Url, otherDispositivo },
 }) => {
-  await follow(window);
+  await follow({ animeav1, window });
   await setFocused(app, false);
   await app.evaluate(({ Notification }) => {
     Notification.prototype.show = () => {};
@@ -78,12 +91,12 @@ test("si nadie pasa la verificación la Revisión se cancela, y al pasarla se re
     };
     Object.assign(globalThis, { setTimeout: shorter });
   });
-  site.protected = true;
-  site.episodios = episodiosUpTo(13);
+  animeav1.protected = true;
+  animeav1.anime = onePiece(13);
   api.failing = null;
   const restoreClock = await skipToNextCheck(app);
 
-  await expect(strip(window)).toContainText("jkanime pide una verificación", { timeout: 20_000 });
+  await expect(strip(window)).toContainText("AnimeAV1 pide una verificación", { timeout: 20_000 });
   await restoreClock();
   await expect(strip(window)).toHaveText(
     "La Revisión se canceló: faltó pasar la verificación Lo intentaremos otra vez en unos 15 min, o pásala ahora.",
@@ -95,24 +108,24 @@ test("si nadie pasa la verificación la Revisión se cancela, y al pasarla se re
   });
 
   await window.getByRole("button", { name: "Pasar verificación" }).click();
-  const verification = await verificationPage(app, jkanimeUrl);
+  const verification = await verificationPage(app, animeav1Url);
   await verification.getByText("Verifique que es un ser humano").click();
 
   await expect(row(window)).toContainText("Último conocido: 13", afterPause);
   await expect(strip(window)).toHaveText("Próxima Revisión en 4 h");
 });
 
-test("si jkanime no responde la Revisión se cancela, y lo guardado sigue a la vista", async ({
-  opened: { site, api, window, reopen, otherDispositivo },
+test("si AnimeAV1 no responde la Revisión se cancela, y lo guardado sigue a la vista", async ({
+  opened: { animeav1, api, window, reopen, otherDispositivo },
 }) => {
-  await follow(window);
-  site.anime = { status: 503, html: "" };
+  await follow({ animeav1, window });
+  animeav1.anime = { status: 503, html: "" };
   api.failing = null;
 
   const reopened = await reopen();
 
   await expect(strip(reopened)).toHaveText(
-    "jkanime no responde Lo intentaremos otra vez en unos 15 min. Lo que sigues está guardado.",
+    "AnimeAV1 no responde Lo intentaremos otra vez en unos 15 min. Lo que sigues está guardado.",
     afterPause,
   );
   await expect(row(reopened)).toContainText("Último conocido: 12");
@@ -121,12 +134,49 @@ test("si jkanime no responde la Revisión se cancela, y lo guardado sigue a la v
     .toMatchObject({ running: null, lastCompletedAt: null });
 });
 
+test("si es jkanime quien la pide, la Revisión se completa, y al pasarla lee lo que faltó", async ({
+  opened: { animeav1, site, api, app, window, jkanimeUrl, otherDispositivo },
+}) => {
+  animeav1.result = busqueda(1);
+  await searchInJkanime(window, "one piece");
+  await followFound(window);
+  await setFocused(app, false);
+  await app.evaluate(({ Notification }) => {
+    Notification.prototype.show = () => {};
+  });
+  site.protected = true;
+  site.episodios = episodiosUpTo(13);
+  api.failing = null;
+  const restoreClock = await skipToNextCheck(app);
+
+  await expect(strip(window)).toHaveText(
+    "jkanime pide una verificación Hace falta para lo que solo está en jkanime. Lo demás sigue con AnimeAV1.",
+    { timeout: 20_000 },
+  );
+  await restoreClock();
+  const completed = await otherDispositivo("GET", "/revision");
+  expect(completed).toMatchObject({ running: null, lastCompletedAt: expect.any(String) });
+  await expect(window.getByRole("complementary").getByRole("listitem")).toHaveCount(20);
+  await expect(row(window)).toContainText("Último conocido: 12");
+
+  await window.getByRole("button", { name: "Pasar verificación" }).click();
+  const verification = await verificationPage(app, jkanimeUrl);
+  await verification.getByText("Verifique que es un ser humano").click();
+
+  await expect(row(window)).toContainText("Último conocido: 13", afterPause);
+  await expect(strip(window)).toHaveText(/^Próxima Revisión en/);
+  // No fue otra Revisión.
+  expect(await otherDispositivo("GET", "/revision")).toMatchObject({
+    lastCompletedAt: completed.lastCompletedAt,
+  });
+});
+
 test("al cerrar la sesión o la app a mitad de una Revisión, suelta el candado", async ({
-  opened: { site, api, app, window, reopen, otherDispositivo },
+  opened: { animeav1, api, app, window, reopen, otherDispositivo },
 }) => {
   const running = async () => (await otherDispositivo("GET", "/revision")).running;
-  await follow(window);
-  site.heldAnime = new Promise(() => {});
+  await follow({ animeav1, window });
+  animeav1.heldAnime = new Promise(() => {});
   api.failing = null;
   const restoreClock = await skipToNextCheck(app);
   await expect.poll(running, { timeout: 20_000 }).toBe("elsewhere");
@@ -139,7 +189,7 @@ test("al cerrar la sesión o la app a mitad de una Revisión, suelta el candado"
   await closed;
   expect(locks).toEqual([null]);
 
-  await expect(strip(reopened)).toHaveText("Revisando jkanime 0 de 1 Anime");
+  await expect(strip(reopened)).toHaveText("Revisando AnimeAV1 0 de 1 Anime");
   await openAccountMenu(reopened);
   await reopened.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(loginButton(reopened)).toBeVisible();

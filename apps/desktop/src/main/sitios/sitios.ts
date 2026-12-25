@@ -1,12 +1,17 @@
 import { type FichaRef, type Sitio, type SitioId, sitioId, sitios } from "@rice-anime/shared";
 import type { SitiosState } from "../../shared/sitios.ts";
-import type { SitioBrowser } from "./browser.ts";
+import type { ReadOptions, SitioBrowser } from "./browser.ts";
 import type { SitioReader } from "./sitio-reader.ts";
 
 interface Abierto {
-  reader: Pick<SitioReader, "search" | "cancelSearch" | "readAnime">;
+  reader: Pick<
+    SitioReader,
+    "search" | "cancelSearch" | "readUltimosAgregados" | "readHorario" | "readAnime"
+  >;
   browser: Pick<SitioBrowser, "getState" | "openVerification">;
 }
+
+export type Sitios = ReturnType<typeof createSitios>;
 
 /** Todos los Sitios abiertos. Cada uno tiene su sesión y su propia Verificación anti-bots. */
 export function createSitios(abiertos: Record<SitioId, Abierto>) {
@@ -30,6 +35,9 @@ export function createSitios(abiertos: Record<SitioId, Abierto>) {
     },
     cancelSearch,
 
+    readUltimosAgregados: (id: SitioId, options: ReadOptions) =>
+      find(id).reader.readUltimosAgregados(options),
+    readHorario: (id: SitioId, options: ReadOptions) => find(id).reader.readHorario(options),
     /** Lee una Ficha en su Sitio. */
     readAnime: (ficha: FichaRef, options: Parameters<SitioReader["readAnime"]>[1]) =>
       find(ficha.sitio).reader.readAnime(ficha, options),
