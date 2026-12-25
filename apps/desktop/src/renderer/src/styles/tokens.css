@@ -1,4 +1,21 @@
 /* Tokens de docs/design/f1/README.md, f2/README.md y f3/README.md. `light-dark()` sigue al tema que fija el proceso principal. */
+/* Los pétalos se dibujan en un lienzo: declarados como colores, al leerlos ya son los del tema. */
+@property --petalo-base {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --petalo-punta {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --petalo-tras-texto {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
 :root {
   color-scheme: light dark;
 
@@ -50,6 +67,11 @@
   /* Título sobre la imagen de un Anime. */
   --caption: #10132a;
   --on-caption: #e8eaf6;
+
+  /* Los pétalos del fondo, de la base a la punta. Detrás de un texto son de un solo color, más cerca del fondo. */
+  --petalo-base: light-dark(#d9839d, #a8667c);
+  --petalo-punta: light-dark(#f0a9be, #e3a5b9);
+  --petalo-tras-texto: light-dark(#f4d2dc, #583141);
 
   --radius-cell: 4px;
   --radius-control: 8px;

@@ -83,6 +83,8 @@ async function prepare(opened: Opened, own: AnimeAgregado[]): Promise<Abierta> {
   api.failing = null;
   const app = await reopenApp();
   const window = await app.firstWindow();
+  // Sin los pétalos del fondo, que nunca caen igual: así dos capturas de lo mismo no se diferencian.
+  await window.emulateMedia({ reducedMotion: "reduce" });
   await window.route(/^https:\/\/cdn\.animeav1\.com\//, (route) => {
     const id = Number(/(\d+)\.jpg$/.exec(route.request().url())?.[1]);
     if (id === lluvia.id) return route.abort();
