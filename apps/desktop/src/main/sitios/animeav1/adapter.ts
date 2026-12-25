@@ -1,7 +1,7 @@
 import { animeav1, maxSearchLength } from "@rice-anime/shared";
 import type { SitioAdapter } from "../adapter.ts";
 import { isCloudflareChallenge } from "../cloudflare.ts";
-import { readAnime, readSearch } from "./reader.ts";
+import { readAnime, readSearch, readServidores } from "./reader.ts";
 
 export const createAnimeav1Adapter = (): SitioAdapter => ({
   sitio: animeav1,
@@ -17,10 +17,11 @@ export const createAnimeav1Adapter = (): SitioAdapter => ({
     path: `/media/${slug}`,
     read: (page) => readAnime(page, known),
   }),
-  // Lo que todavía no lee. Nadie se lo pide: la Revisión y las Descargas dejan fuera las Fichas de
-  // AnimeAV1 mientras `sitioDeRevision` y `sitioDeDescargas` sean jkanime.
+  // Lo que todavía no lee. Nadie se lo pide: la Revisión deja fuera las Fichas de AnimeAV1 mientras
+  // `sitioDeRevision` sea jkanime.
   ultimosAgregados: () => notReadYet("los Últimos agregados", "#44"),
-  servidores: () => notReadYet("los Servidores de video", "#48"),
+  servidores: ({ slug, number }) => ({ path: `/media/${slug}/${number}`, read: readServidores }),
+  // El suyo es "HLS", que no se usa.
   ownPlayers: null,
 });
 

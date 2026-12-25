@@ -49,6 +49,8 @@ export const descargaReason = z.enum([
   "already-on-disk",
   /** Ningún Servidor de video dio un Enlace directo que sirva. */
   "no-link",
+  /** El Sitio lo tiene, pero solo doblado, y esa versión nunca se baja. */
+  "dubbed-only",
   "network",
   sitioReasons.unresponsive,
   sitioReasons.changed,

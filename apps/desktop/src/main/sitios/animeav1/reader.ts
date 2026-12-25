@@ -1,5 +1,6 @@
 import {
   animeav1,
+  animeav1UnusedServidores,
   episodioNumber,
   type FichaUpload,
   hasOwnImage,
@@ -11,7 +12,13 @@ import {
 import { type CheerioAPI, load } from "cheerio/slim";
 import { z } from "zod";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
-import { type Page, PageChangedError } from "../adapter.ts";
+import {
+  type Page,
+  PageChangedError,
+  type Servidor,
+  type ServidoresLeidos,
+  servidorKey,
+} from "../adapter.ts";
 import { readLiteral } from "./literal.ts";
 
 /**
@@ -77,6 +84,33 @@ export function readAnime(
     episodios: numbers.slice(isPrefix ? known.count : 0).map((number) => ({ number })),
     listed,
   };
+}
+
+const embeds = z.array(z.object({ server: z.string().trim().min(1), url: z.string() })).nullish();
+const episodioPage = z.object({ embeds: z.object({ SUB: embeds, DUB: embeds }) });
+const unused = new Set(animeav1UnusedServidores.map(servidorKey));
+
+/**
+ * Los Servidores de video subtitulados de la página de un Episodio, en su orden. Van por idioma, y el que
+ * falta no está: ni siquiera como una lista vacía.
+ */
+export function readServidores({ status, html }: Page): ServidoresLeidos {
+  if (status === 404) return [];
+  const { SUB, DUB } = readPageData(load(html), episodioPage).embeds;
+  if (!SUB?.length) return DUB?.length ? "dubbed-only" : [];
+  const byUrl = new Map<string, Servidor>();
+  for (const { server, url } of SUB) {
+    const playerUrl = URL.parse(url);
+    if (!playerUrl || !/^https?:$/.test(playerUrl.protocol)) continue;
+    const { href } = playerUrl;
+    if (!byUrl.has(href)) {
+      byUrl.set(href, { name: server, playerUrl: href, sizeBytes: null, tab: null });
+    }
+  }
+  if (byUrl.size === 0) {
+    throw new PageChangedError("Los Servidores de video no traen la URL de su reproductor");
+  }
+  return [...byUrl.values()].filter(({ name }) => !unused.has(servidorKey(name)));
 }
 
 const kitData = z.object({

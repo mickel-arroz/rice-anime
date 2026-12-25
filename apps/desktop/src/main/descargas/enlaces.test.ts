@@ -1,4 +1,7 @@
+import type { SitioId } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
+import { readServidores as readAnimeav1 } from "../sitios/animeav1/reader.ts";
+import { fixture as animeav1Fixture } from "../sitios/animeav1/testing.ts";
 import { readServidores } from "../sitios/jkanime/reader.ts";
 import { fixture } from "../sitios/jkanime/testing.ts";
 import type { Measure } from "./calidad.ts";
@@ -15,15 +18,26 @@ const enlaceOf = (name: string, kind: EnlaceDirecto["kind"] = "file"): EnlaceDir
 /** La altura del video de cada Servidor que da enlace. `null`, si no se puede medir. */
 type Heights = Record<string, number | null>;
 
+const servidoresOf: Record<SitioId, (page: string) => ReturnType<typeof readAnimeav1>> = {
+  animeav1: (page) => readAnimeav1({ status: 200, html: animeav1Fixture(page) }),
+  jkanime: (page) => readServidores({ status: 200, html: fixture(page) }),
+};
+
 /** Busca en los Servidores de un Episodio real. Solo dan enlace los que se diga. */
-function setUp(page: string, heights: Heights = {}, resumeWith?: string) {
+function setUp(
+  page: string,
+  heights: Heights = {},
+  { resumeWith, sitio = "jkanime" }: { resumeWith?: string; sitio?: SitioId } = {},
+) {
   /** Los nombres que se resolvieron a la vez, cada vez. */
   const groups: string[] = [];
   const positions: string[] = [];
   const signals: AbortSignal[] = [];
-  const servidores = readServidores({ status: 200, html: fixture(page) });
+  const servidores = servidoresOf[sitio](page);
+  if (servidores === "dubbed-only") throw new Error("Solo está doblado");
   const left = servidores.find(({ name }) => name === resumeWith);
   const search = searchEnlaces(servidores, {
+    sitio,
     resolve: (group, signal) => {
       groups.push(group.map(({ name }) => name).join(", "));
       signals.push(signal);
@@ -54,11 +68,12 @@ function setUp(page: string, heights: Heights = {}, resumeWith?: string) {
   return { search, all, groups, positions, signals };
 }
 
-test("compara los Servidores que suelen dar enlace, y los demás uno a uno si ninguno sirve", async () => {
+test("en jkanime prueba Mp4upload, compara los que suelen dar enlace, y los demás uno a uno", async () => {
   const reciente = setUp("episodio-reciente.html");
   expect(await reciente.search.best()).toBeNull();
   expect(reciente.groups).toEqual([
-    "Mp4upload, VOE, Streamwish, Desu, Magi",
+    "Mp4upload",
+    "VOE, Streamwish, Desu, Magi",
     "Mega",
     "Filemoon",
     "Mixdrop",
@@ -72,9 +87,40 @@ test("compara los Servidores que suelen dar enlace, y los demás uno a uno si ni
   // Con otros dominios y con nombres repetidos, que conservan su orden.
   const antiguo = setUp("episodio-antiguo.html");
   await antiguo.search.best();
-  expect(antiguo.groups[0]).toBe(
-    "Mp4upload, VOE, Streamwish, Tengu, Desu, Magi, Desu, Magi, Desuka",
+  expect(antiguo.groups[1]).toBe("VOE, Streamwish, Tengu, Desu, Magi, Desu, Magi, Desuka");
+});
+
+test("en AnimeAV1 prueba MP4Upload, después Voe y después los demás, en el orden de la página", async () => {
+  const { all, groups, positions } = setUp(
+    "episodio-dos-idiomas.html",
+    { Voe: 720, StreamTape: 1080 },
+    { sitio: "animeav1" },
   );
+  // Que Voe dé menos de 1080p no es motivo para probar los que casi nunca dan un enlace.
+  expect(await all()).toEqual(["Voe 720", "StreamTape 1080"]);
+  expect(groups).toEqual(["MP4Upload", "Voe", "UPNShare", "YourUpload", "VidHide", "StreamTape"]);
+  expect(positions.at(0)).toBe("1 de 6");
+  expect(positions.at(-1)).toBe("6 de 6");
+});
+
+test.each([
+  ["animeav1", "episodio-dos-idiomas.html", "MP4Upload"],
+  ["jkanime", "episodio-reciente.html", "Mp4upload"],
+] as const)("con 1080p en el primero de %s no se prueba ningún otro", async (sitio, page, name) => {
+  const heights = { Voe: 2160, VOE: 2160, [name]: 1080 };
+  const { search, groups } = setUp(page, heights, { sitio });
+  expect(await search.best()).toMatchObject({ servidor: { name }, resolution: { height: 1080 } });
+  expect(groups).toEqual([name]);
+});
+
+test("con menos de 1080p en MP4Upload, AnimeAV1 no tiene otro con el que valga la pena compararlo", async () => {
+  const { search, groups } = setUp(
+    "episodio-dos-idiomas.html",
+    { MP4Upload: 720, Voe: 1080 },
+    { sitio: "animeav1" },
+  );
+  expect(await search.best()).toMatchObject({ servidor: { name: "MP4Upload" } });
+  expect(groups).toEqual(["MP4Upload"]);
 });
 
 test("gana el de más resolución, sin probar los demás", async () => {
@@ -89,8 +135,8 @@ test("gana el de más resolución, sin probar los demás", async () => {
     enlace: enlaceOf("Magi"),
     resolution: { width: 1920, height: 1080 },
   });
-  expect(groups).toHaveLength(1);
-  expect(signals[0]?.aborted).toBe(true);
+  expect(groups).toHaveLength(2);
+  expect(signals.map(({ aborted }) => aborted)).toEqual([true, true]);
 });
 
 test("a igual resolución gana el orden global, y si uno no sirve sigue el siguiente mejor", async () => {
@@ -124,22 +170,27 @@ test("no cuenta con los que no se saben descargar", async () => {
 
 test("una Descarga a medias vuelve a su Servidor sin comparar, y si ya no sirve compara los demás", async () => {
   const heights = { Mp4upload: 1080, Streamwish: 720, VOE: 480 };
-  const { search, groups } = setUp("episodio-reciente.html", heights, "Streamwish");
+  const { search, groups } = setUp("episodio-reciente.html", heights, {
+    resumeWith: "Streamwish",
+  });
   expect(await search.best()).toMatchObject({ servidor: { name: "Streamwish" } });
   expect(groups).toEqual(["Streamwish"]);
   expect(await search.best()).toMatchObject({ servidor: { name: "Mp4upload" } });
-  expect(groups[1]).toBe("Mp4upload, VOE, Desu, Magi");
+  expect(await search.best()).toMatchObject({ servidor: { name: "VOE" } });
+  expect(groups).toEqual(["Streamwish", "Mp4upload", "VOE, Desu, Magi"]);
 });
 
 test("si se pierde la ventana de uno, detiene a los demás", async () => {
   const signals: AbortSignal[] = [];
   const servidores = readServidores({ status: 200, html: fixture("episodio-reciente.html") });
   const search = searchEnlaces(servidores, {
+    sitio: "jkanime",
     resolve: (group, signal) => {
       signals.push(signal);
-      return group.map((_, index) =>
-        index === 1 ? Promise.reject(new Error("Se cerró")) : new Promise(() => {}),
-      );
+      return group.map(({ name }) => {
+        if (name === "Mp4upload") return Promise.resolve(null);
+        return name === "VOE" ? Promise.reject(new Error("Se cerró")) : new Promise(() => {});
+      });
     },
     measure: async () => null,
     ...{ resume: null, isLast: true, hasInternet: async () => true },
@@ -148,7 +199,7 @@ test("si se pierde la ventana de uno, detiene a los demás", async () => {
     onTry: () => {},
   });
   await expect(search.best()).rejects.toThrow("Se cerró");
-  expect(signals[0]?.aborted).toBe(true);
+  expect(signals.at(-1)?.aborted).toBe(true);
 });
 
 test("cuando uno detiene la comparación, los que terminan después ya no cuentan", async () => {
@@ -157,6 +208,7 @@ test("cuando uno detiene la comparación, los que terminan después ya no cuenta
   const [servidor] = readServidores({ status: 200, html: fixture("episodio-reciente.html") });
   if (!servidor) throw new Error("La página no trae ningún Servidor");
   const search = searchEnlaces([servidor, { ...servidor }, { ...servidor }], {
+    sitio: "jkanime",
     resolve: () => [
       Promise.resolve(enlaceOf("medido")),
       Promise.reject(new VerificationNeededError("https://jkanime.net/jkplayer/um")),
@@ -199,10 +251,12 @@ function searchIn(
   },
 ) {
   const servidores = names.map((name) => {
-    return { name, playerUrl: `https://${name}.example/`, sizeBytes, tab: null };
+    const tab = name === "Desu" ? "1" : null;
+    return { name, playerUrl: `https://${name}.example/`, sizeBytes, tab };
   });
   const servidor = servidores.find(({ name }) => name === left);
   return searchEnlaces(servidores, {
+    sitio: "jkanime",
     resolve: (group) =>
       group.map(async ({ name }) => {
         if (failing[name]) throw failing[name];
@@ -259,6 +313,19 @@ test("no se conforma sin saber qué daba uno que falló quizá solo por ahora", 
   await expect(searchIn(names, { ...last, hasInternet: false }).best()).rejects.toBe(later);
 });
 
+test("un fallo pasajero del primero se reintenta con él, y en el último intento se pasa a los siguientes", async () => {
+  const options = { failing: { Mp4upload: later }, measured: { VOE: full } };
+  await expect(searchIn(["Mp4upload", "VOE"], options).best()).rejects.toBe(later);
+  const last = searchIn(["Mp4upload", "VOE"], { ...options, isLast: true });
+  expect(await last.best()).toMatchObject({ servidor: { name: "VOE" } });
+});
+
+test("el primero sin medir se compara con los siguientes, y no se reintenta si uno da 1080p", async () => {
+  const measured = { Mp4upload: later, VOE: lower, Streamwish: full };
+  const search = searchIn(["Mp4upload", "VOE", "Streamwish"], { measured });
+  expect(await search.best()).toMatchObject({ servidor: { name: "Streamwish" } });
+});
+
 test("el que da un enlace que falla también se espera, salvo en el último intento", async () => {
   const names = ["Mp4upload", "VOE"];
   const waited = searchIn(names, {});
@@ -298,9 +365,9 @@ test("con uno a 1080p, el colgado no lo retrasa más que un margen corto, y se d
   vi.useFakeTimers();
   try {
     let isStopped = false;
-    const search = searchIn(["Mp4upload", "VOE"], {
+    const search = searchIn(["VOE", "Streamwish"], {
       measure: async ({ url }, { signal }) => {
-        if (url.includes("VOE")) return medidasOf(1080);
+        if (url.includes("Streamwish")) return medidasOf(1080);
         return hang(signal).finally(() => {
           isStopped = true;
         });
@@ -313,7 +380,7 @@ test("con uno a 1080p, el colgado no lo retrasa más que un margen corto, y se d
     await vi.advanceTimersByTimeAsync(9000);
     expect(found).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(found).toMatchObject({ servidor: { name: "VOE" } });
+    expect(found).toMatchObject({ servidor: { name: "Streamwish" } });
     expect(isStopped).toBe(true);
   } finally {
     vi.useRealTimers();
@@ -324,45 +391,46 @@ test("dentro del margen, a igual resolución gana el orden global aunque llegue 
   vi.useFakeTimers();
   try {
     const after = (ms: number) =>
-      searchIn(["Mp4upload", "VOE"], {
+      searchIn(["VOE", "Streamwish"], {
         measure: async ({ url }) => {
-          if (url.includes("Mp4upload")) await new Promise((done) => setTimeout(done, ms));
+          if (url.includes("VOE")) await new Promise((done) => setTimeout(done, ms));
           return medidasOf(1080);
         },
       }).best();
     const inTime = after(8000);
     await vi.advanceTimersByTimeAsync(8000);
-    expect(await inTime).toMatchObject({ servidor: { name: "Mp4upload" } });
+    expect(await inTime).toMatchObject({ servidor: { name: "VOE" } });
     const tooLate = after(12_000);
     await vi.advanceTimersByTimeAsync(12_000);
-    expect(await tooLate).toMatchObject({ servidor: { name: "VOE" } });
+    expect(await tooLate).toMatchObject({ servidor: { name: "Streamwish" } });
   } finally {
     vi.useRealTimers();
   }
 });
 
 test("con uno a 1080p, los que fallan no gastan un intento", async () => {
-  const names = ["Mp4upload", "VOE"];
-  const unmeasured = { measured: { Mp4upload: later, VOE: full } };
-  expect(await searchIn(names, unmeasured).best()).toMatchObject({ servidor: { name: "VOE" } });
-  const unresolved = { failing: { Mp4upload: later }, measured: { VOE: full } };
-  expect(await searchIn(names, unresolved).best()).toMatchObject({ servidor: { name: "VOE" } });
+  const names = ["VOE", "Streamwish"];
+  const best = { servidor: { name: "Streamwish" } };
+  const unmeasured = { measured: { VOE: later, Streamwish: full } };
+  expect(await searchIn(names, unmeasured).best()).toMatchObject(best);
+  const unresolved = { failing: { VOE: later }, measured: { Streamwish: full } };
+  expect(await searchIn(names, unresolved).best()).toMatchObject(best);
 });
 
 test("si el de 1080p no sirve, se vuelve a los que se dejaron antes de bajar uno de menos", async () => {
   let isReady = false;
-  const search = searchIn(["Mp4upload", "VOE", "Streamwish"], {
+  const search = searchIn(["VOE", "Streamwish", "Desu"], {
     measure: async ({ url }) => {
-      if (url.includes("Mp4upload")) return medidasOf(1080);
-      if (url.includes("VOE")) return medidasOf(720);
+      if (url.includes("VOE")) return medidasOf(1080);
+      if (url.includes("Streamwish")) return medidasOf(720);
       if (!isReady) throw later;
       return medidasOf(1080);
     },
   });
-  expect(await search.best()).toMatchObject({ servidor: { name: "Mp4upload" } });
-  isReady = true;
-  expect(await search.best()).toMatchObject({ servidor: { name: "Streamwish" } });
   expect(await search.best()).toMatchObject({ servidor: { name: "VOE" } });
+  isReady = true;
+  expect(await search.best()).toMatchObject({ servidor: { name: "Desu" } });
+  expect(await search.best()).toMatchObject({ servidor: { name: "Streamwish" } });
 });
 
 test("con uno a 720p se espera al lento, que puede dar 1080p", async () => {

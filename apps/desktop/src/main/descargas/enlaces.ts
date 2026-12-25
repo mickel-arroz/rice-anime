@@ -1,11 +1,13 @@
 import {
+  type DescargaPaso,
+  descargaPasos,
   goodMarginMs,
   goodResolution,
   lastMeasureTimeoutMs,
   maxAdSeconds,
   measureTimeoutMs,
   remeasureMs,
-  servidorOrder,
+  type SitioId,
 } from "@rice-anime/shared";
 import type { EpisodioRef, Resolution } from "../../shared/descargas.ts";
 import { type Servidor, servidorKey } from "../sitios/adapter.ts";
@@ -55,6 +57,8 @@ export interface FoundEnlace {
 }
 
 interface EnlaceSearchOptions {
+  /** De qué Sitio son: cada uno tiene sus pasos. */
+  sitio: SitioId;
   resolve(servidores: Servidor[], signal: AbortSignal): Promise<EnlaceDirecto | null>[];
   measure: Measure;
   /** Si se sabe descargar. */
@@ -91,13 +95,21 @@ interface Candidate {
 const isAd = ({ sizeBytes }: Servidor, medidas: Medidas | null) =>
   sizeBytes === null && (medidas?.durationSeconds ?? Number.POSITIVE_INFINITY) <= maxAdSeconds;
 
-/** Busca el Enlace directo de un Episodio entre sus Servidores de video. */
+const isEpisodio = ({ servidor, medidas }: Candidate) => !isAd(servidor, medidas);
+const isGoodOne = (one: Candidate | null): one is Candidate =>
+  one !== null && isEpisodio(one) && isGood(one.medidas?.resolution);
+
+/** Busca el Enlace directo de un Episodio entre sus Servidores de video, paso a paso. */
 export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptions) {
-  const { resolve, measure, canUse, signal, onTry, resume, isLast, hasInternet } = options;
+  const { sitio, resolve, measure, canUse, signal, onTry, resume, isLast, hasInternet } = options;
   const total = servidores.length;
   let tried = 0;
   /** El último que falló quizá solo por ahora: sin ningún otro, es la explicación. */
   let lastFailure: TransientEnlaceError | null = null;
+  const noteFailures = (failures: TransientEnlaceError[]) => {
+    lastFailure =
+      failures.find(({ isHostMissing, isSilent }) => !isHostMissing && !isSilent) ?? lastFailure;
+  };
 
   /**
    * Unos Servidores fallaron, quizá solo por ahora, y cualquiera podía ser el mejor. Falla con ese
@@ -128,31 +140,33 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
     }
   }
 
-  /** Los enlaces de esos Servidores, del de más resolución al de menos. */
-  async function compare({ servidores: group, isLastResort }: Group): Promise<FoundEnlace[]> {
+  /** Lo que dé, o `null` si falla quizá solo por ahora, y lo anota. */
+  async function orNull<T>(
+    promise: Promise<T> | undefined,
+    onFailed: (error: TransientEnlaceError) => void,
+  ) {
+    try {
+      return (await promise) ?? null;
+    } catch (error) {
+      if (!(error instanceof TransientEnlaceError) || signal.aborted) throw error;
+      onFailed(error);
+      return null;
+    }
+  }
+  async function measureInto(candidate: Candidate, measuring: Promise<Medidas | null>) {
+    candidate.failure = null;
+    candidate.medidas = await orNull(measuring, (error) => {
+      candidate.failure = error;
+    });
+  }
+
+  /**
+   * Los enlaces de esos Servidores que ya se pueden usar, del de más resolución al de menos. De los que se
+   * comparan, solo los de 1080p: los demás quedan en `lower`, hasta ver qué dan los siguientes.
+   */
+  async function tryGroup(current: Group): Promise<FoundEnlace[]> {
+    const { servidores: group, isCompared, isAwaited } = current;
     const unresolved: TransientEnlaceError[] = [];
-    /** Lo que dé, o `null` si falla quizá solo por ahora, y lo anota. */
-    const orNull = async <T>(
-      promise: Promise<T> | undefined,
-      onFailed: (error: TransientEnlaceError) => void,
-    ) => {
-      try {
-        return (await promise) ?? null;
-      } catch (error) {
-        if (!(error instanceof TransientEnlaceError) || signal.aborted) throw error;
-        onFailed(error);
-        return null;
-      }
-    };
-    const measureInto = async (candidate: Candidate, measuring: Promise<Medidas | null>) => {
-      candidate.failure = null;
-      candidate.medidas = await orNull(measuring, (error) => {
-        candidate.failure = error;
-      });
-    };
-    const isEpisodio = ({ servidor, medidas }: Candidate) => !isAd(servidor, medidas);
-    const isGoodOne = (one: Candidate | null): one is Candidate =>
-      one !== null && isEpisodio(one) && isGood(one.medidas?.resolution);
     const found: (Candidate | null)[] = group.map(() => null);
     /** Los que ya dijeron, sin fallar, si tienen el video y cómo es. */
     const known = new Set<Servidor>();
@@ -199,32 +213,49 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
       if (good.length > 0 && known.size < group.length) {
         // Los demás, solo si estos no sirven: antes de conformarse con menos hay que saber qué daban.
         const rest = group.filter((servidor) => !good.some((one) => one.servidor === servidor));
-        groups.unshift({ servidores: rest, isLastResort });
+        groups.unshift({ ...current, servidores: rest });
         tried -= answered - good.length;
         return rank(good);
       }
       const candidates = found.filter((one) => one !== null).filter(isEpisodio);
-      // Con uno solo no hay nada que comparar.
-      const pending = candidates.length > 1 ? candidates.filter(({ failure }) => failure) : [];
-      if (isLast) {
-        await Promise.all(
-          pending.map((one) => measureInto(one, measurePatiently(one.enlace, stopped))),
-        );
-      }
-      const unmeasured = pending.map(({ failure }) => failure).filter((one) => one !== null);
-      const failures = [...unresolved, ...unmeasured];
-      lastFailure =
-        failures.find(({ isHostMissing, isSilent }) => !isHostMissing && !isSilent) ?? lastFailure;
+      noteFailures(unresolved);
       const hasLeft = resume?.hasLeft === true && group.includes(resume.servidor);
-      if (!isLastResort) await settle(failures, hasLeft);
-      return rank(candidates.filter(isEpisodio));
+      if (isAwaited) await settle(unresolved, hasLeft);
+      if (!isCompared) return rank(candidates);
+      lower.push(...candidates.filter((one) => !good.includes(one)));
+      return rank(good);
     } finally {
       // Si uno falla, los demás no siguen abiertos.
       stop.abort();
     }
   }
 
-  const groups = groupServidores(servidores, resume?.servidor);
+  /** Ninguno de los que se comparan dio 1080p: los que dieron menos, y los que no se pudieron medir. */
+  async function settleForLower(): Promise<FoundEnlace[]> {
+    const candidates = lower.splice(0);
+    // Con uno solo no hay nada que comparar.
+    const pending = candidates.length > 1 ? candidates.filter(({ failure }) => failure) : [];
+    if (isLast) {
+      const stop = new AbortController();
+      const stopped = AbortSignal.any([signal, stop.signal]);
+      try {
+        await Promise.all(
+          pending.map((one) => measureInto(one, measurePatiently(one.enlace, stopped))),
+        );
+      } finally {
+        // Si uno falla, los demás no siguen abiertos.
+        stop.abort();
+      }
+    }
+    const failures = pending.map(({ failure }) => failure).filter((one) => one !== null);
+    noteFailures(failures);
+    await settle(failures, false);
+    return rank(candidates.filter(isEpisodio));
+  }
+
+  const groups = groupServidores(sitio, servidores, resume?.servidor);
+  /** Los de los pasos que se comparan que no dieron 1080p. */
+  const lower: Candidate[] = [];
   let ranked: FoundEnlace[] = [];
   return {
     /** El último que dio falló, quizá solo por ahora. Falla si toca esperarlo en vez de seguir con otro. */
@@ -240,17 +271,21 @@ export function searchEnlaces(servidores: Servidor[], options: EnlaceSearchOptio
      */
     async best(): Promise<FoundEnlace | null> {
       while (ranked.length === 0) {
+        if (lower.length > 0 && !groups[0]?.isCompared) {
+          ranked = await settleForLower();
+          continue;
+        }
         const group = groups.shift();
         if (!group && lastFailure) throw lastFailure;
         if (!group) return null;
-        ranked = await compare(group);
+        ranked = await tryGroup(group);
       }
       return ranked.shift() ?? null;
     },
   };
 }
 
-/** Del de más resolución al de menos. Sin medidas valen 0, y a igual resolución queda el orden global. */
+/** Del de más resolución al de menos. Sin medidas valen 0, y a igual resolución queda el orden de los pasos. */
 const rank = (candidates: Candidate[]): FoundEnlace[] =>
   candidates
     .map(({ servidor, enlace, medidas }) => ({
@@ -259,26 +294,45 @@ const rank = (candidates: Candidate[]): FoundEnlace[] =>
     }))
     .toSorted((a, b) => pixels(b.resolution) - pixels(a.resolution));
 
-/** Unos Servidores que se comparan entre sí. */
+/** Unos Servidores que se prueban a la vez. */
 interface Group {
   servidores: Servidor[];
-  /** Casi nunca dan un enlace: que uno falle no es motivo para esperarlo. */
-  isLastResort: boolean;
+  /** Con menos de 1080p no basta: hay que ver qué dan los siguientes que también se comparan. */
+  isCompared: boolean;
+  /** Si no da su enlace, quizá solo por ahora, toca esperarlo antes que seguir. */
+  isAwaited: boolean;
 }
 
-/** El lugar de cada Servidor en el orden global. */
-const orderOf = new Map(servidorOrder.map((name, index) => [servidorKey(name), index]));
+/** Los Servidores de un Episodio, repartidos en los pasos de su Sitio. El que se retoma va antes. */
+function groupServidores(
+  sitio: SitioId,
+  servidores: Servidor[],
+  resumeWith: Servidor | undefined,
+): Group[] {
+  const pasos = descargaPasos.filter((paso) => paso.sitio === sitio);
+  const others = servidores.filter((servidor) => servidor !== resumeWith);
+  /** Los que nombra algún paso. */
+  const named = new Set(pasos.flatMap((paso) => servidoresOf(paso, others)));
+  const groups = pasos.flatMap((paso): Group[] => {
+    const { isLastResort = false } = paso;
+    const kind = { isCompared: !isLastResort, isAwaited: !isLastResort };
+    return paso.servidores === "others"
+      ? others.filter((one) => !named.has(one)).map((one) => ({ servidores: [one], ...kind }))
+      : [{ servidores: servidoresOf(paso, others), ...kind }];
+  });
+  const resumed = resumeWith ? [resumeWith] : [];
+  return [{ servidores: resumed, isCompared: false, isAwaited: true }, ...groups].filter(
+    (group) => group.servidores.length > 0,
+  );
+}
 
-/** Los Servidores en el orden global, agrupados. */
-function groupServidores(servidores: Servidor[], resumeWith: Servidor | undefined): Group[] {
-  const position = ({ name }: Servidor) => orderOf.get(servidorKey(name)) ?? servidorOrder.length;
-  const sorted = servidores.toSorted((a, b) => position(a) - position(b));
-  const others = sorted.filter((servidor) => servidor !== resumeWith);
-  const isCompared = ({ name, tab }: Servidor) => tab !== null || orderOf.has(servidorKey(name));
-  const lastResort = others.filter((servidor) => !isCompared(servidor));
-  return [
-    { servidores: resumeWith ? [resumeWith] : [], isLastResort: false },
-    { servidores: others.filter(isCompared), isLastResort: false },
-    ...lastResort.map((servidor) => ({ servidores: [servidor], isLastResort: true })),
-  ].filter((group) => group.servidores.length > 0);
+/** Los que nombra un paso, en su orden, y después los propios del Sitio, si también son suyos. */
+function servidoresOf({ servidores: names, hasOwn = false }: DescargaPaso, all: Servidor[]) {
+  if (names === "others") return [];
+  const named = names.flatMap((name) =>
+    all.filter((one) => servidorKey(one.name) === servidorKey(name)),
+  );
+  return hasOwn
+    ? [...named, ...all.filter((one) => one.tab !== null && !named.includes(one))]
+    : named;
 }

@@ -4,7 +4,7 @@ import { askVerification, isVerified, solveVerification } from "./fake-verificac
 
 /**
  * AnimeAV1 falso, con el HTML real de los fixtures. Sin más, no tiene ningún Anime: lo que se busca
- * solo está en jkanime. La página de cualquier Anime es la de One Piece.
+ * solo está en jkanime. La página de cualquier Anime es la de One Piece, y la de cualquier Episodio, `episodio`.
  */
 export function fakeAnimeav1() {
   const site = {
@@ -14,6 +14,7 @@ export function fakeAnimeav1() {
     searches: [] as string[],
     result: { status: 200, html: fixture("busqueda-sin-resultados.html") },
     anime: { status: 200, html: fixture("anime-largo.html") },
+    episodio: { status: 200, html: fixture("episodio-subtitulado.html") },
     /** Todo lo que se le pidió. */
     requests: [] as string[],
     listener: ((request, response) => {
@@ -26,13 +27,35 @@ export function fakeAnimeav1() {
       if (site.protected && !isVerified(request)) return askVerification(response);
       const missing = { status: 404, html: fixture("no-encontrada.html") };
       const isAnime = /^\/media\/[\w-]+$/.test(url.pathname);
-      const page = isSearch ? site.result : isAnime ? site.anime : missing;
+      const isEpisodio = /^\/media\/[\w-]+\/[\d.]+$/.test(url.pathname);
+      const page = isSearch
+        ? site.result
+        : isAnime
+          ? site.anime
+          : isEpisodio
+            ? site.episodio
+            : missing;
       response.statusCode = page.status;
       response.end(page.html);
     }) satisfies RequestListener,
   };
   return site;
 }
+
+/** Un Episodio subtitulado, con esa página como reproductor de MP4Upload. */
+export const episodioWith = (playerUrl: string) => ({
+  status: 200,
+  html: fixture("episodio-subtitulado.html").replace(
+    /https:\/\/www\.mp4upload\.com\/embed-\w+\.html/,
+    () => playerUrl,
+  ),
+});
+
+/** Uno que solo está doblado. */
+export const dubbedEpisodio = () => ({
+  status: 200,
+  html: fixture("episodio-solo-doblado.html"),
+});
 
 /** Los primeros resultados de buscar "one piece". Trae 20, la página llena. */
 export function busqueda(count = 20) {

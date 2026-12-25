@@ -91,14 +91,17 @@ testAdapter(createJkanimeAdapter({ pause: async () => {} }), {
   },
   servidores: {
     found: {
-      html: fixture("episodio-reciente.html"),
-      // Mediafire y 1Fichier también están en la lista de jkanime, pero sin reproductor.
-      names: [
-        ...["Desu", "Magi", "Mega", "Streamwish", "VOE", "Filemoon", "Mixdrop", "Mp4upload"],
-        ...["Streamtape", "Doodstream", "SaveFiles"],
-      ],
+      "un Episodio": {
+        html: fixture("episodio-reciente.html"),
+        // Mediafire y 1Fichier también están en la lista de jkanime, pero sin reproductor.
+        names: [
+          ...["Desu", "Magi", "Mega", "Streamwish", "VOE", "Filemoon", "Mixdrop", "Mp4upload"],
+          ...["Streamtape", "Doodstream", "SaveFiles"],
+        ],
+      },
     },
     none: "<script>var video = []; var servers = [];</script>",
+    dubbedOnly: null,
     changed: {
       "no trae la lista": fixture("anime-corto.html"),
       "la trae con otra forma": '<script>var servers = [{"nombre":"VOE"}];</script>',

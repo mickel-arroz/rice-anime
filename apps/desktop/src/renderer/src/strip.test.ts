@@ -174,7 +174,7 @@ test("cada Sitio tiene su propia verificación, y la de AnimeAV1 va antes", () =
   expect(animeav1.notice).toEqual({
     tone: "action",
     title: "AnimeAV1 pide una verificación",
-    detail: "Sin ella no podemos buscar ni abrir sus Animes.",
+    detail: "Sin ella no podemos buscar ni descargar.",
   });
   expect(animeav1.action).toEqual({ name: "verify", sitio: "animeav1" });
 
@@ -192,7 +192,7 @@ test("cada Sitio tiene su propia verificación, y la de AnimeAV1 va antes", () =
 
 test("la verificación de AnimeAV1 no canceló la Revisión, que solo lee jkanime", () => {
   expect(text({ verifying: ["animeav1"], revision: { cancelledBy: "verification" } })).toBe(
-    "AnimeAV1 pide una verificación | Sin ella no podemos buscar ni abrir sus Animes.",
+    "AnimeAV1 pide una verificación | Sin ella no podemos buscar ni descargar.",
   );
 });
 

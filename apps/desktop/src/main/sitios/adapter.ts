@@ -19,10 +19,11 @@ export interface SitioAdapter {
   /** Un Anime con sus Episodios, de menor a mayor. `null` si el Sitio no lo tiene. */
   anime(slug: string, options: AnimeOptions): Lectura<FichaUpload | null>;
   /**
-   * Los Servidores de video de un Episodio, en el orden de la página. Solo los que la app puede usar: los
-   * demás los descarta el adaptador. Sin ninguno, o sin el Episodio, es una lista vacía.
+   * Los Servidores de video de un Episodio, en el orden de la página. Solo los que la app puede usar, y
+   * nunca los de una versión doblada: los demás los descarta el adaptador. Sin ninguno, o sin el Episodio,
+   * es una lista vacía.
    */
-  servidores(episodio: Omit<EpisodioRef, "sitio">): Lectura<Servidor[]>;
+  servidores(episodio: Omit<EpisodioRef, "sitio">): Lectura<ServidoresLeidos>;
 
   /** Cómo se abren sus propios reproductores, los que traen `tab`. `null` si no tiene. */
   ownPlayers: OwnPlayers | null;
@@ -64,6 +65,9 @@ export interface OpenPage extends Page {
 export class PageChangedError extends Error {
   override name = "PageChangedError";
 }
+
+/** Los Servidores de video de un Episodio, o `dubbed-only` si el Sitio lo tiene, pero solo doblado. */
+export type ServidoresLeidos = Servidor[] | "dubbed-only";
 
 /** Un Servidor de video de un Episodio, con su reproductor. */
 export interface Servidor {

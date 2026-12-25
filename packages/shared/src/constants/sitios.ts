@@ -40,5 +40,3 @@ export const sitioRespaldo = jkanime;
 
 /** El único que lee la Revisión, hasta que lea también AnimeAV1 (#44). */
 export const sitioDeRevision = jkanime;
-/** El único del que se descarga, hasta que se pueda también de AnimeAV1 (#48). */
-export const sitioDeDescargas = jkanime;

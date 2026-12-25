@@ -43,8 +43,11 @@ export interface AdapterFixtures {
   };
   /** `null` mientras su adaptador no los lea. */
   servidores: {
-    found: { html: string; names: string[] };
+    /** Varios Episodios, con los nombres de los que se pueden usar. */
+    found: Record<string, { html: string; names: string[] }>;
     none: string;
+    /** El de uno sin versión subtitulada. `null` si el Sitio no separa los idiomas. */
+    dubbedOnly: string | null;
     changed: Record<string, string>;
   } | null;
   /** La de algo que el Sitio no tiene. */
@@ -109,13 +112,33 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
     );
   }
 
-  function testServidores({ found, none, changed }: NonNullable<AdapterFixtures["servidores"]>) {
-    test("lee los Servidores de video de un Episodio en el orden de la página", async () => {
-      const leidos = await readServidores(ok(found.html));
+  function testServidores({
+    found,
+    none,
+    dubbedOnly,
+    changed,
+  }: NonNullable<AdapterFixtures["servidores"]>) {
+    const readUsable = async (html: string) => {
+      const leidos = await readServidores(ok(html));
+      if (leidos === "dubbed-only") throw new Error("Solo está doblado");
+      return leidos;
+    };
 
-      expect(leidos.map(({ name }) => name)).toEqual(found.names);
-      expect(leidos.filter(({ playerUrl }) => !/^https?:\/\//.test(playerUrl))).toEqual([]);
-    });
+    test.each(Object.entries(found))(
+      "lee los Servidores de video de %s en el orden de la página",
+      async (_case, { html, names }) => {
+        const leidos = await readUsable(html);
+
+        expect(leidos.map(({ name }) => name)).toEqual(names);
+        expect(leidos.filter(({ playerUrl }) => !/^https?:\/\//.test(playerUrl))).toEqual([]);
+      },
+    );
+
+    if (dubbedOnly !== null) {
+      test("un Episodio sin versión subtitulada no es uno sin Servidores de video", async () => {
+        expect(await readServidores(ok(dubbedOnly))).toBe("dubbed-only");
+      });
+    }
 
     test("un Episodio sin Servidores de video da una lista vacía, y también uno que no existe", async () => {
       expect(await readServidores(ok(none))).toEqual([]);
@@ -130,7 +153,9 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
     );
 
     test("los reproductores propios se pueden abrir, si tiene alguno", async () => {
-      const leidos = await readServidores(ok(found.html));
+      const leidos = (
+        await Promise.all(Object.values(found).map(({ html }) => readUsable(html)))
+      ).flat();
 
       expect(leidos.some(({ tab }) => tab !== null)).toBe(adapter.ownPlayers !== null);
     });
@@ -225,7 +250,10 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
       ["una búsqueda sin Animes", ok(search.none)],
       ["un Anime corto", anime.short.page],
       ["un Anime largo", anime.long.page],
-      ...(servidores ? [["un Episodio", ok(servidores.found.html)] as [string, Page]] : []),
+      ...Object.entries(servidores?.found ?? {}).map(([name, { html }]): [string, Page] => [
+        name,
+        ok(html),
+      ]),
       ["lo que no existe", missing],
     ])("no confunde %s con la Verificación anti-bots", (_case, page) => {
       expect(adapter.isVerificationPage(page)).toBe(false);

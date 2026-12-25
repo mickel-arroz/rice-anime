@@ -35,8 +35,6 @@ import { createRegistro } from "./registro.ts";
 export interface DescargasOptions extends Pick<Session, "request"> {
   /** Espera a que lo leído de una Ficha esté en el Catálogo. Rechaza si no se pudo. */
   ensureSaved(ficha: FichaRef): Promise<void>;
-  /** Si la app ya sabe bajar los Episodios de esa Ficha. Los demás no entran en la cola. */
-  canDescargar(ficha: FichaRef): boolean;
   descargar: Descargar;
   comprobar: Comprobar;
   esperas?: Esperas;
@@ -97,8 +95,7 @@ export function createDescargas(options: DescargasOptions) {
   let isDisposed = false;
 
   /** Lo que toca y todavía no terminó. */
-  const pending = () =>
-    withoutEpisodios((cola.getState().cola ?? []).filter(options.canDescargar), registro.isUnsent);
+  const pending = () => withoutEpisodios(cola.getState().cola ?? [], registro.isUnsent);
 
   function getState(): DescargasState {
     const current = gestor.getCurrent();
