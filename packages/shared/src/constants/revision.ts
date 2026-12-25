@@ -2,6 +2,8 @@ import { hourMs, minuteMs, secondMs } from "./unidades.ts";
 
 /** Lo que tiene que pasar desde la última Revisión completada. */
 export const revisionIntervalMs = 4 * hourMs;
+/** Lo mismo, para la que pide el Usuario con "Revisar ahora". */
+export const revisionManualMs = 15 * minuteMs;
 /** Lo que leyó una Revisión cancelada vale un rato: la que la retome no vuelve a visitarlo. */
 export const revisionResumeMs = hourMs;
 /** Lo que dura el candado sin subir nada: si el Dispositivo se apaga, otro puede seguir después. */
