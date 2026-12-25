@@ -11,16 +11,21 @@ import { esperanVerificacionText } from "../../shared/avisos-descargas.ts";
 import type { DescargasState } from "../../shared/descargas.ts";
 import type { PasoState } from "../../shared/emparejador.ts";
 import type { RevisionRunning, RevisionState } from "../../shared/revision.ts";
-import type { SitiosState } from "../../shared/sitios.ts";
+import type { Caida, SitiosState } from "../../shared/sitios.ts";
 import { actualizacionNews } from "./actualizaciones.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
-import { stripNotices, verificationNeeds, verificationNotice } from "./messages.ts";
+import {
+  ningunSitio,
+  principalCaido,
+  stripNotices,
+  verificationDetails,
+  verificationNotice,
+} from "./messages.ts";
 import { pasoRunning } from "./paso.ts";
 
 interface StripInput {
   /** La API dejó de responder. */
   offline: boolean;
-  /** Lo que le falta a cada uno. */
   sitios: SitiosState;
   descargas: Pick<DescargasState, "current" | "cola" | "apartados">;
   revision: RevisionState | null;
@@ -43,7 +48,7 @@ const only = (notice: StripNotice | null): Strip => ({ notice, action: null });
 
 /**
  * Lo que dice la franja: un aviso a la vez, el más urgente. Reiniciando, sin API, la verificación de
- * AnimeAV1, la de jkanime, "Revisar ahora" que no empezó, Revisión en curso, fallo del Sitio principal,
+ * AnimeAV1, la de jkanime, "Revisar ahora" que no empezó, Revisión en curso, Sitios que no se pueden leer,
  * paso de Animes, versión nueva, y la última Revisión o la próxima.
  */
 export function stripFor(input: StripInput): Strip {
@@ -54,17 +59,20 @@ export function stripFor(input: StripInput): Strip {
   if (offline) return only(notices.offline);
   const toVerify = sitios.find(({ id }) => input.sitios[id].needsVerification);
   if (toVerify) {
+    const detail = verificationDetail(toVerify.id, input);
     return {
-      notice: verificationFor(toVerify.id, input),
+      notice: verificationNotice(toVerify.name, detail),
       action: { name: "verify", sitio: toVerify.id },
     };
   }
   if (startFailed) return only(notices.startFailed);
   if (revision?.running?.by === "elsewhere") return only(notices.revisingElsewhere);
   if (revision?.running) return only(revisingNotice(revision.running));
-  // Una búsqueda o un detalle que falla lo dice en su sitio: aquí, solo lo que canceló la Revisión.
-  const cancelledBy = revision?.cancelledBy ?? "verification";
-  if (cancelledBy !== "verification") return only(notices[cancelledBy]);
+  const { caida } = input.sitios[sitioPrincipal.id];
+  // Con una versión nueva se ofrece esa: puede ser lo que lo arregle.
+  if (caida && !(caida.cause === "changed" && news)) {
+    return only(caidaNotice(caida, input.sitios[sitioRespaldo.id].caida, now));
+  }
   if (paso?.status === "running") return only(pasoRunning(paso));
   if (news) return { notice: { tone: "update", ...news.notice }, action: { name: news.name } };
   return only(revision && restingNotice(revision, now));
@@ -75,23 +83,25 @@ const leftFor = (revision: RevisionState | null, now: Date) =>
   revision?.nextAt ? Date.parse(revision.nextAt) - now.getTime() : 0;
 
 const noticesFor = (revision: RevisionState | null, now: Date) =>
-  stripNotices(sitioPrincipal.name, leftFor(revision, now));
+  stripNotices(leftFor(revision, now));
 
-/** Lo que se dice de la verificación de ese Sitio. */
-function verificationFor(sitio: SitioId, { sitios, descargas, revision, now }: StripInput) {
-  const verification = (detail: string) => verificationNotice(sitioOf(sitio).name, detail);
-  if (sitio === sitioPrincipal.id && sitios[sitioRespaldo.id].needsVerification) {
-    return verification(`${sitioRespaldo.name} también. Pasa primero esta.`);
-  }
+/** Para qué hace falta la verificación de ese Sitio. */
+function verificationDetail(sitio: SitioId, { sitios, descargas }: StripInput) {
+  const isPrincipal = sitio === sitioPrincipal.id;
+  const otro = isPrincipal ? sitioRespaldo : sitioPrincipal;
+  const { needsVerification, caida } = sitios[otro.id];
+  if (needsVerification) return verificationDetails.both;
+  if (caida) return verificationDetails.only(otro.name, caida.cause);
   const esperan = esperanVerificacionText(descargas, sitio);
-  if (esperan) return verification(esperan);
-  // Con otro Dispositivo revisando, la que se canceló aquí ya no importa.
-  const isMissed =
-    sitio === sitioPrincipal.id &&
-    revision?.cancelledBy === "verification" &&
-    revision.running?.by !== "elsewhere";
-  if (isMissed) return noticesFor(revision, now).missedVerification;
-  return verification(verificationNeeds[sitio]);
+  return esperan ?? verificationDetails[isPrincipal ? "principal" : "respaldo"];
+}
+
+/** El Sitio principal no se puede leer, y puede que el de respaldo tampoco. */
+function caidaNotice(delPrincipal: Caida, delRespaldo: Caida | null, now: Date) {
+  const left = ({ retryAt }: Caida) => Date.parse(retryAt) - now.getTime();
+  if (!delRespaldo) return principalCaido(delPrincipal.cause, left(delPrincipal));
+  const next = Math.min(left(delPrincipal), left(delRespaldo));
+  return ningunSitio(delPrincipal.cause, delRespaldo.cause, next);
 }
 
 /** Sin ninguna en curso, y sin nada que haya fallado. */

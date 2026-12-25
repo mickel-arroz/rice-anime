@@ -24,15 +24,21 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
     browser.read(new URL(lectura.path, siteUrl).href, lectura.read, options);
 
   return {
-    /** Busca Animes por nombre. Hay una sola búsqueda a la vez: la nueva cancela la anterior. */
-    async search(text: string): Promise<SitioReading<AnimeEncontrado[]>> {
+    /**
+     * Busca Animes por nombre. Hay una sola búsqueda a la vez: la nueva cancela la anterior. Espera la
+     * verificación, salvo con `askOnly`.
+     */
+    async search(
+      text: string,
+      { askOnly = false }: Pick<ReadOptions, "askOnly"> = {},
+    ): Promise<SitioReading<AnimeEncontrado[]>> {
       // Llega por IPC: el tipo no garantiza el valor.
       if (typeof text !== "string") throw new TypeError("La búsqueda no es un texto");
       cancelSearch();
       const lectura = adapter.search(text);
       if (!lectura) return { status: "read", value: [] };
       searching = new AbortController();
-      return run(lectura, { signal: searching.signal });
+      return run(lectura, { askOnly, signal: searching.signal });
     },
     cancelSearch,
 

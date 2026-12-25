@@ -7,8 +7,14 @@ import {
   sitioRespaldo,
 } from "@rice-anime/shared";
 import { type RefObject, useEffect, useRef } from "react";
-import type { AnimeEncontrado, SitiosState } from "../../../shared/sitios.ts";
+import {
+  type AnimeEncontrado,
+  type NoDisponible,
+  noDisponible,
+  type SitiosState,
+} from "../../../shared/sitios.ts";
 import { focusIfLost, useFocusOnRemoval } from "../focus.ts";
+import { becauseNoDisponible } from "../messages.ts";
 import type { AnimeSearch } from "../sitio.ts";
 import { isSoloEnRespaldo, isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
 import { PageTitle } from "./PageTitle.tsx";
@@ -36,7 +42,7 @@ interface SearchResultsProps {
 
 /** Los resultados de una búsqueda, en el lugar de "Estoy viendo". Son siempre de un solo Sitio. */
 export function SearchResults(props: SearchResultsProps) {
-  const { search, onBackToPrincipal, onSearchRespaldo, onClose } = props;
+  const { search, sitios, onBackToPrincipal, onSearchRespaldo, onClose } = props;
   const title = useRef<HTMLHeadingElement>(null);
   const { principal, respaldo } = search;
   return (
@@ -47,7 +53,13 @@ export function SearchResults(props: SearchResultsProps) {
           Volver a Estoy viendo
         </Button>
       </div>
-      {respaldo && <DeRespaldo pageTitle={title} onBack={onBackToPrincipal} />}
+      {respaldo && (
+        <DeRespaldo
+          because={respaldo.isAutomatic ? noDisponible(sitios[sitioPrincipal.id]) : null}
+          pageTitle={title}
+          onBack={onBackToPrincipal}
+        />
+      )}
       <Content {...props} />
       {!respaldo && principal?.status === "read" && (
         <BuscarEnRespaldo isEmpty={principal.value.length === 0} onSearch={onSearchRespaldo} />
@@ -57,22 +69,30 @@ export function SearchResults(props: SearchResultsProps) {
 }
 
 interface DeRespaldoProps {
+  /** Por qué no pueden ser de AnimeAV1. `null` si se puede volver a los suyos. */
+  because: NoDisponible | null;
   /** Recibe el foco al volver a los de AnimeAV1. */
   pageTitle: RefObject<HTMLHeadingElement | null>;
   onBack: () => void;
 }
 
 /** De qué Sitio son, cuando no son del principal. Recibe el foco del botón que los pidió. */
-function DeRespaldo({ pageTitle, onBack }: DeRespaldoProps) {
+function DeRespaldo({ because, pageTitle, onBack }: DeRespaldoProps) {
   const text = useRef<HTMLParagraphElement>(null);
   useEffect(() => focusIfLost(text), []);
   useFocusOnRemoval(text, pageTitle);
   return (
     <p ref={text} tabIndex={-1} className={styles.origin}>
-      Son de {sitioRespaldo.name}.{" "}
-      <Button variant="link" onClick={onBack}>
-        Volver a los de {sitioPrincipal.name}
-      </Button>
+      {because ? (
+        `Son de ${sitioRespaldo.name}, ${becauseNoDisponible[because]}.`
+      ) : (
+        <>
+          Son de {sitioRespaldo.name}.{" "}
+          <Button variant="link" onClick={onBack}>
+            Volver a los de {sitioPrincipal.name}
+          </Button>
+        </>
+      )}
     </p>
   );
 }
@@ -104,7 +124,8 @@ function Content(props: SearchResultsProps) {
   const reading = respaldo ? respaldo.reading : principal;
   // Una búsqueda cancelada ya no se muestra: si llega aquí, es que otra ocupa su lugar.
   if (!reading || reading.status === "cancelled") {
-    if (sitios[sitio.id].needsVerification)
+    // La de AnimeAV1 no se espera: se sigue en jkanime.
+    if (respaldo && sitios[sitio.id].needsVerification)
       return <SitioNotice sitio={sitio} problem="verification" onRetry={onRetry} />;
     return <LoadingResults sitio={sitio} />;
   }

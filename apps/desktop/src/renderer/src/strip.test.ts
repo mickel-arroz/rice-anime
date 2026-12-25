@@ -4,6 +4,7 @@ import type { ActualizacionStatus } from "../../shared/actualizaciones.ts";
 import { type DescargasState, noDescargas } from "../../shared/descargas.ts";
 import type { PasoState } from "../../shared/emparejador.ts";
 import type { RevisionState } from "../../shared/revision.ts";
+import type { Caida } from "../../shared/sitios.ts";
 import { stripFor } from "./strip.ts";
 
 const now = new Date("2026-12-23T16:30:00.000Z");
@@ -14,11 +15,13 @@ const revised: RevisionState = {
   nextAt: minutes(110),
   manualAt: minutes(-115),
   running: null,
-  cancelledBy: null,
 };
+/** Un Sitio que no se puede leer, y que se prueba otra vez en esos minutos. */
+const caida = (cause: Caida["cause"], left = 12): Caida => ({ cause, retryAt: minutes(left) });
 const strip = ({
   offline = false,
   verifying = [],
+  caidas = {},
   descargas,
   revision,
   paso = null,
@@ -28,6 +31,8 @@ const strip = ({
   offline?: boolean;
   /** Los que piden la verificación. */
   verifying?: readonly SitioId[];
+  /** Los que no se pueden leer. */
+  caidas?: Partial<Record<SitioId, Caida>>;
   descargas?: Partial<DescargasState>;
   revision?: Partial<RevisionState> | null;
   paso?: PasoState;
@@ -38,8 +43,11 @@ const strip = ({
   stripFor({
     offline,
     sitios: {
-      animeav1: { needsVerification: verifying.includes("animeav1") },
-      jkanime: { needsVerification: verifying.includes("jkanime") },
+      animeav1: {
+        needsVerification: verifying.includes("animeav1"),
+        caida: caidas.animeav1 ?? null,
+      },
+      jkanime: { needsVerification: verifying.includes("jkanime"), caida: caidas.jkanime ?? null },
     },
     descargas: { ...noDescargas, ...descargas },
     revision: revision === null ? null : { ...revised, ...revision },
@@ -91,36 +99,71 @@ test("distingue la Revisión de este Dispositivo de la de otro", () => {
 
 test("de varios avisos sale solo el más urgente", () => {
   const running = { by: "here", sitio: "animeav1", read: 2, total: 5 } as const;
-  const revision = { running, cancelledBy: "unresponsive", nextAt: minutes(-5) } as const;
+  const revision = { running, nextAt: minutes(-5) } as const;
+  const caidas = { animeav1: caida("unresponsive") };
   const everything = {
-    ...{ offline: true, startFailed: true, revision },
-    verifying: ["jkanime"],
+    ...{ offline: true, startFailed: true, revision, caidas },
+    verifying: ["animeav1"],
   } as const;
 
   expect(text(everything)).toBe(
     "Se perdió la conexión con la API | Ves lo último que cargó. La app se reconectará sola.",
   );
   expect(text({ ...everything, offline: false })).toBe(
-    "jkanime pide una verificación | Hace falta para lo que solo está en jkanime. Lo demás sigue con AnimeAV1.",
+    "AnimeAV1 pide una verificación | Mientras no la pases, usamos jkanime.",
   );
-  expect(text({ startFailed: true, revision })).toBe(
+  expect(text({ startFailed: true, revision, caidas })).toBe(
     "No pudimos empezar la Revisión | La API no respondió. Inténtalo de nuevo.",
   );
-  expect(text({ revision })).toBe("Revisando AnimeAV1 | 2 de 5 Animes");
-  expect(text({ revision: { ...revision, running: null } })).toBe(
-    "AnimeAV1 no responde | Lo intentaremos otra vez en unos 15 min. Lo que sigues está guardado.",
-  );
-  expect(text({ revision: { cancelledBy: "changed" } })).toBe(
-    "AnimeAV1 cambió su página y la app no puede leerla | Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
+  expect(text({ revision, caidas })).toBe("Revisando AnimeAV1 | 2 de 5 Animes");
+  expect(text({ revision: { ...revision, running: null }, caidas })).toBe(
+    "AnimeAV1 no responde: usamos jkanime | Volvemos a probar en 12 min. No tienes que hacer nada.",
   );
 });
 
-test("si se canceló una pedida a mano, dice cuándo toca la siguiente", () => {
-  expect(text({ revision: { cancelledBy: "unresponsive" } })).toBe(
-    "AnimeAV1 no responde | Lo intentaremos otra vez en 1 h 50 min. Lo que sigues está guardado.",
-  );
-  expect(text({ verifying: ["animeav1"], revision: { cancelledBy: "verification" } })).toBe(
-    "La Revisión se canceló: faltó pasar la verificación | Lo intentaremos otra vez en 1 h 50 min, o pásala ahora.",
+const guardado = "Lo que sigues está guardado.";
+
+test.each<[Partial<Record<SitioId, Caida>>, string]>([
+  [
+    { animeav1: caida("unresponsive", 3.2) },
+    "AnimeAV1 no responde: usamos jkanime | Volvemos a probar en 4 min. No tienes que hacer nada.",
+  ],
+  // Se está probando en este momento.
+  [
+    { animeav1: caida("unresponsive", 0) },
+    "AnimeAV1 no responde: usamos jkanime | Volvemos a probar en 1 min. No tienes que hacer nada.",
+  ],
+  [
+    { animeav1: caida("changed") },
+    "AnimeAV1 cambió su página: usamos jkanime | Hace falta una versión nueva de rice-anime para volver a leerlo.",
+  ],
+  [
+    { animeav1: caida("unresponsive", 15), jkanime: caida("unresponsive", 16) },
+    `AnimeAV1 y jkanime no responden | Lo intentaremos otra vez en unos 15 min. ${guardado}`,
+  ],
+  [
+    { animeav1: caida("changed", 15), jkanime: caida("unresponsive", 15) },
+    `AnimeAV1 cambió su página y jkanime no responde | Lo intentaremos otra vez en unos 15 min. ${guardado}`,
+  ],
+  [
+    { animeav1: caida("changed", 15), jkanime: caida("changed", 15) },
+    `AnimeAV1 y jkanime cambiaron su página | Lo intentaremos otra vez en unos 15 min. ${guardado}`,
+  ],
+])("dice qué Sitios no se pueden leer, y qué se hace mientras: %j", (caidas, said) => {
+  expect(text({ caidas })).toBe(said);
+  expect(strip({ caidas })).toMatchObject({ notice: { tone: "problem" }, action: null });
+});
+
+test("de jkanime, si AnimeAV1 funciona, no se dice nada", () => {
+  expect(text({ caidas: { jkanime: caida("unresponsive") } })).toBe(text());
+});
+
+test("una versión nueva sale en lugar de “AnimeAV1 cambió su página”: puede ser lo que lo arregle", () => {
+  const said = "La versión 1.4.0 está lista | Reinicia la app para usarla.";
+  const changed = caida("changed");
+  expect(text({ caidas: { animeav1: changed }, actualizacion: ready })).toBe(said);
+  expect(text({ caidas: { animeav1: changed, jkanime: changed }, actualizacion: ready })).toBe(
+    said,
   );
 });
 
@@ -141,37 +184,6 @@ test("recién terminada lo dice durante un minuto, y después cuánto falta para
   );
 });
 
-test("si otro Dispositivo está revisando, la verificación que falta aquí no canceló nada", () => {
-  const revision = { cancelledBy: "verification", running: { by: "elsewhere" } } as const;
-
-  expect(text({ verifying: ["animeav1"], revision })).toBe(
-    "AnimeAV1 pide una verificación | Sin ella no podemos buscar, revisar ni descargar.",
-  );
-  expect(text({ revision })).toBe(
-    "Otro Dispositivo está revisando | Cuando termine verás aquí lo nuevo.",
-  );
-});
-
-test("si la Revisión se canceló por la verificación lo explica, y deja pasarla", () => {
-  const cancelled = strip({
-    verifying: ["animeav1"],
-    revision: { cancelledBy: "verification", nextAt: minutes(-5) },
-  });
-
-  expect(cancelled.notice).toEqual({
-    tone: "problem",
-    title: "La Revisión se canceló: faltó pasar la verificación",
-    detail: "Lo intentaremos otra vez en unos 15 min, o pásala ahora.",
-  });
-  expect(cancelled.action).toEqual({ name: "verify", sitio: "animeav1" });
-  expect(strip({ verifying: ["animeav1"] }).action).toEqual(cancelled.action);
-  // Recién pasada, ya no hay nada que pedir.
-  expect(strip({ revision: { cancelledBy: "verification" } })).toMatchObject({
-    notice: { tone: "quiet" },
-    action: null,
-  });
-});
-
 test("con Episodios que la esperan, dice cuántos y si lo demás sigue", () => {
   const karin = {
     ...{ sitio: "jkanime" as const, slug: "karin" },
@@ -184,8 +196,7 @@ test("con Episodios que la esperan, dice cuántos y si lo demás sigue", () => {
   const enCola = [
     { ...karin, fichas: [], episodios: [{ number: 4, isAgain: false, isRequested: false }] },
   ];
-  const said = (descargas: Partial<DescargasState>, revision?: Partial<RevisionState>) =>
-    text({ verifying: ["jkanime"], descargas, ...(revision && { revision }) });
+  const said = (descargas: Partial<DescargasState>) => text({ verifying: ["jkanime"], descargas });
 
   expect(said({ apartados: [apartado(1)] })).toBe(
     "jkanime pide una verificación | 1 Episodio la espera.",
@@ -200,8 +211,12 @@ test("con Episodios que la esperan, dice cuántos y si lo demás sigue", () => {
   expect(said({ apartados: three, cola: enCola, current: { ...current, stage: waiting } })).toBe(
     "jkanime pide una verificación | 3 Episodios la esperan.",
   );
-  // Importa más que la Revisión que se canceló por lo mismo.
-  expect(said({ apartados: three, cola: enCola }, { cancelledBy: "verification" })).toBe(more);
+  // Sin AnimeAV1 hace falta para todo.
+  const verifying = ["jkanime"] as const;
+  const caidas = { animeav1: caida("unresponsive") };
+  expect(text({ verifying, caidas, descargas: { apartados: three, cola: enCola } })).toBe(
+    "jkanime pide una verificación | AnimeAV1 no responde, así que sin ella no podemos buscar, revisar ni descargar.",
+  );
 });
 
 test("cada Sitio tiene su propia verificación, y la de AnimeAV1 va antes", () => {
@@ -217,14 +232,14 @@ test("cada Sitio tiene su propia verificación, y la de AnimeAV1 va antes", () =
   expect(animeav1.notice).toEqual({
     tone: "action",
     title: "AnimeAV1 pide una verificación",
-    detail: "Sin ella no podemos buscar, revisar ni descargar.",
+    detail: "Mientras no la pases, usamos jkanime.",
   });
   expect(animeav1.action).toEqual({ name: "verify", sitio: "animeav1" });
 
   const both = strip({ verifying: ["animeav1", "jkanime"], descargas: { apartados } });
   expect(both.notice).toMatchObject({
     title: "AnimeAV1 pide una verificación",
-    detail: "jkanime también. Pasa primero esta.",
+    detail: "jkanime también. Pasa primero esta: con ella casi nunca hace falta la otra.",
   });
   expect(both.action).toEqual({ name: "verify", sitio: "animeav1" });
 
@@ -233,9 +248,15 @@ test("cada Sitio tiene su propia verificación, y la de AnimeAV1 va antes", () =
   expect(jkanime.action).toEqual({ name: "verify", sitio: "jkanime" });
 });
 
-test("la verificación de jkanime no canceló la Revisión: es la de AnimeAV1 la que hace falta", () => {
-  expect(text({ verifying: ["jkanime"], revision: { cancelledBy: "verification" } })).toBe(
+test("la verificación de un Sitio importa más si el otro no se puede leer", () => {
+  expect(text({ verifying: ["jkanime"] })).toBe(
     "jkanime pide una verificación | Hace falta para lo que solo está en jkanime. Lo demás sigue con AnimeAV1.",
+  );
+  expect(text({ verifying: ["jkanime"], caidas: { animeav1: caida("changed") } })).toBe(
+    "jkanime pide una verificación | AnimeAV1 cambió su página, así que sin ella no podemos buscar, revisar ni descargar.",
+  );
+  expect(text({ verifying: ["animeav1"], caidas: { jkanime: caida("unresponsive") } })).toBe(
+    "AnimeAV1 pide una verificación | jkanime no responde, así que sin ella no podemos buscar, revisar ni descargar.",
   );
 });
 
@@ -272,7 +293,7 @@ test("la versión nueva cede ante todo lo demás, y al reiniciar gana a todo", (
     { offline: true },
     { verifying: ["jkanime"] },
     { startFailed: true },
-    { revision: { cancelledBy: "unresponsive" } },
+    { caidas: { animeav1: caida("unresponsive") } },
     { revision: { running } },
     { revision: { running: { by: "elsewhere" } } },
   ] as const;
@@ -305,7 +326,7 @@ test("el paso a AnimeAV1 cede ante lo que falla y la Revisión, y va antes que l
   const others = [
     { offline: true },
     { verifying: ["animeav1"] },
-    { revision: { cancelledBy: "unresponsive" } },
+    { caidas: { animeav1: caida("unresponsive") } },
     { revision: { running: { by: "here", sitio: "animeav1", read: 2, total: 5 } } },
     { revision: { running: { by: "elsewhere" } } },
   ] as const;

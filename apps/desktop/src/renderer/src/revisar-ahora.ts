@@ -1,6 +1,6 @@
-import { minuteMs, sitioPrincipal } from "@rice-anime/shared";
+import { minuteMs, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
 import type { RevisionState } from "../../shared/revision.ts";
-import type { SitiosState } from "../../shared/sitios.ts";
+import { noDisponible, type SitiosState } from "../../shared/sitios.ts";
 import { timeText } from "./dates.ts";
 
 interface RevisarAhoraInput {
@@ -30,8 +30,10 @@ export function revisarAhoraFor(input: RevisarAhoraInput): RevisarAhoraState {
     return { isRevising: true, disabled: true, reason: null };
   }
   if (revision?.running) return because("Ya revisa otro Dispositivo");
-  // La Revisión empieza por él. La del Sitio de respaldo no la impide.
-  if (sitios[sitioPrincipal.id].needsVerification) return because("Antes, pasa la verificación");
+  // Basta con que se pueda leer uno de los dos.
+  if (noDisponible(sitios[sitioPrincipal.id]) && sitios[sitioRespaldo.id].needsVerification) {
+    return because("Antes, pasa la verificación");
+  }
   const from = revision?.manualAt ? Date.parse(revision.manualAt) : 0;
   if (from <= now.getTime()) return { isRevising: false, disabled: false, reason: null };
   // Hacia arriba: en el minuto que se dice, ya se puede.

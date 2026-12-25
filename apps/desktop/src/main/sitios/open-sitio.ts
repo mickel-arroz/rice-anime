@@ -1,5 +1,4 @@
 import { BrowserWindow } from "electron";
-import type { SitioState } from "../../shared/sitios.ts";
 import type { SitioAdapter } from "./adapter.ts";
 import { createSitioBrowser, type SitioBrowser } from "./browser.ts";
 import { createVerificationNotifier } from "./notification.ts";
@@ -12,7 +11,8 @@ interface OpenSitioOptions {
   siteUrl: string;
   /** Las Descargas que esperan la verificación, como las dice su notificación, o `null` si no hay. */
   getEsperan(): string | null;
-  onStateChange(state: SitioState): void;
+  /** Cambió si hace falta la verificación. */
+  onStateChange(): void;
 }
 
 export type SitioAbierto = ReturnType<typeof openSitio>;
