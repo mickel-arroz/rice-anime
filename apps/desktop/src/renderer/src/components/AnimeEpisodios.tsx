@@ -1,0 +1,95 @@
+import { type FichaRef, type FichasDeAnime, type SitioId, sitioRespaldo } from "@rice-anime/shared";
+import type { EpisodioVisto } from "../../../shared/sitios.ts";
+import { atrasoNotice } from "../atraso.ts";
+import type { EnCursoInfo } from "../descarga-en-curso.ts";
+import type { Descargas } from "../descargas.ts";
+import { enEstaPc, faltanEnEstaPc } from "../en-esta-pc.ts";
+import { availableIn, quitadasOffer } from "../fichas.ts";
+import type { OtroDispositivo } from "../otros-dispositivos.ts";
+import { useNow } from "../useNow.ts";
+import styles from "./AnimeEpisodios.module.css";
+import { EpisodioPanel } from "./EpisodioPanel.tsx";
+import { QuitadasNotice } from "./QuitadasNotice.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Notice } from "./ui/Notice.tsx";
+
+interface AnimeEpisodiosProps {
+  ficha: FichaRef;
+  /** `null` si todavía no se saben. */
+  fichas: FichasDeAnime | null;
+  /** Los de todas sus Fichas. */
+  episodios: EpisodioVisto[];
+  /** Todavía se leen en el Sitio. */
+  isUpdating?: boolean;
+  /** Son solo los que se conocen: la lista del Sitio nunca se ha leído completa. */
+  isPartial?: boolean;
+  /** El Episodio de inicio, si el Usuario sigue el Anime. */
+  start: number | undefined;
+  descargas: Descargas;
+  /** Lo que se dice de la que está en curso. */
+  enCurso: EnCursoInfo | null;
+  /** Todavía se pregunta qué le toca a esta PC. */
+  isColaPending: boolean;
+  isDownloading: boolean;
+  offline: boolean;
+  /** El nombre del sistema: "Windows". */
+  system: string;
+  otros: OtroDispositivo[];
+  /** Devuelve si quedó elegida otra Carpeta raíz. */
+  chooseFolder: () => Promise<boolean>;
+  /** Abre la elección de su Ficha en ese Sitio. */
+  onElegir: (sitio: SitioId) => void;
+}
+
+/** Los Episodios de un Anime y qué es de cada uno, con lo que haya que decir antes de ellos. */
+export function AnimeEpisodios(props: AnimeEpisodiosProps) {
+  const { ficha, fichas, episodios, start, otros, onElegir } = props;
+  const { isUpdating = false, isPartial = false } = props;
+  const { descargas, enCurso, isColaPending, isDownloading, offline, system, chooseFolder } = props;
+  const now = useNow();
+  const isAvailable = availableIn(episodios, fichas !== null);
+  const offer = quitadasOffer(ficha, isAvailable, descargas);
+  const atraso = fichas && atrasoNotice(fichas, isAvailable, now);
+  const numbers = episodios.map(({ number }) => number);
+  return (
+    <div className={styles.episodios} tabIndex={-1}>
+      {atraso && (
+        <Notice
+          title={atraso.title}
+          action={
+            atraso.canChoose && (
+              <Button
+                variant="outline"
+                disabled={offline}
+                onClick={() => onElegir(sitioRespaldo.id)}
+              >
+                Elegir Ficha
+              </Button>
+            )
+          }
+        >
+          {atraso.text}
+        </Notice>
+      )}
+      {offer && (
+        <QuitadasNotice
+          offer={offer}
+          cannotAsk={offline || descargas.isAsking}
+          onKeep={() => descargas.keepQuitadas(ficha)}
+          onRedownload={(numbers) => descargas.redownloadQuitadas(ficha, numbers)}
+        />
+      )}
+      <EpisodioPanel
+        {...{ isUpdating, isPartial, ficha, episodios, start, isDownloading, otros }}
+        enPc={isColaPending ? null : enEstaPc(ficha, descargas)}
+        isColaKnown={descargas.cola !== null}
+        faltan={faltanEnEstaPc(ficha, numbers, start, descargas)}
+        context={{
+          ...descargas,
+          ...{ enCurso, offline, system, chooseFolder },
+          onChooseFicha: ({ en }) => onElegir(en),
+        }}
+      />
+    </div>
+  );
+}

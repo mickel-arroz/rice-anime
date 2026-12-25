@@ -60,13 +60,16 @@ interface HomeScreenProps {
 }
 
 /** Lo que hace falta de un Anime para abrir su detalle. */
-interface AnimeAbierto extends AnimeConTitulo {
-  /** Se abrió por otra Ficha, que ya no es la principal: el panel sigue siendo el mismo. */
-  panel?: string;
+interface AnimePorAbrir extends AnimeConTitulo {
   /** Se abre eligiendo su Ficha en ese Sitio. */
   elegirEn?: SitioId;
   /** Se buscó en AnimeAV1 y no está. */
   isSoloEnRespaldo?: boolean;
+}
+
+interface AnimeAbierto extends AnimePorAbrir {
+  /** Cada vez que se abre es uno nuevo, y sigue siendo el mismo si la Ficha principal pasa a ser otra. */
+  panel: string;
 }
 
 /** Lo que ocupa la columna principal, si no hay una búsqueda. */
@@ -87,13 +90,11 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const system = systemName(dispositivo.os);
   const seguimientos = useSeguimientos();
   /** El que sigue se abre siempre por su Ficha principal, venga de donde venga. */
-  const openAnime = (anime: AnimeAbierto) => {
+  const openAnime = (anime: AnimePorAbrir) => {
     const { sitio, slug, title } = seguimientos.find(anime) ?? anime;
-    setOpened({ ...anime, sitio, slug, title });
+    setOpened({ ...anime, sitio, slug, title, panel: crypto.randomUUID() });
   };
-  /** Siempre en un panel nuevo: el Anime podía estar abierto. */
-  const openElegir = ({ en, ...anime }: FichaPorElegir) =>
-    openAnime({ ...anime, elegirEn: en, panel: crypto.randomUUID() });
+  const openElegir = ({ en, ...anime }: FichaPorElegir) => openAnime({ ...anime, elegirEn: en });
   const allDescargas = useDescargas((rejected) => setAjustes({ rejected }));
   const descargas = {
     ...allDescargas,
@@ -275,7 +276,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       {column()}
       {opened && (
         <AnimePanel
-          key={opened.panel ?? fichaKey(opened)}
+          key={opened.panel}
           ficha={opened}
           title={opened.title}
           isSoloEnRespaldo={opened.isSoloEnRespaldo === true}
@@ -291,7 +292,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           dispositivos={dispositivos}
           onFichaChange={(ficha) => {
             seguimientos.dismissFailure(opened);
-            setOpened({ ...ficha, panel: opened.panel ?? fichaKey(opened) });
+            setOpened({ ...ficha, panel: opened.panel });
           }}
           onClose={() => {
             seguimientos.dismissFailure(opened);
@@ -392,7 +393,7 @@ interface MisSeguimientosProps {
   percent: number | null;
   offline: boolean;
   paso: PasoState;
-  onOpen: (anime: AnimeAbierto) => void;
+  onOpen: (anime: AnimeConTitulo) => void;
 }
 
 function MisSeguimientos({

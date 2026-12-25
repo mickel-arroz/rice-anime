@@ -85,10 +85,13 @@ export function episodiosDeAnime(aLaVista: EpisodioVisto[], fichas: FichasDeAnim
   return [...aLaVista, ...deOtras].sort((a, b) => a.number - b.number);
 }
 
-/** Dice si alguna de las Fichas de un Anime tiene ese Episodio. Mientras no se saben, sí. */
-export function availableIn(aLaVista: EpisodioVisto[], fichas: FichasDeAnime | null) {
-  const numbers = new Set(episodiosDeAnime(aLaVista, fichas).map(({ number }) => number));
-  return (number: number) => !fichas || numbers.has(number);
+/**
+ * Dice si alguna de las Fichas de un Anime tiene ese Episodio. `episodios` son los de todas ellas; mientras no
+ * se saben cuáles son, sí.
+ */
+export function availableIn(episodios: Pick<EpisodioVisto, "number">[], areFichasKnown: boolean) {
+  const numbers = new Set(episodios.map(({ number }) => number));
+  return (number: number) => !areFichasKnown || numbers.has(number);
 }
 
 /** Lo que se dice bajo el título "Fichas". */
