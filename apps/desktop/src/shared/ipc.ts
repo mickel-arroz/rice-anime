@@ -5,6 +5,7 @@ import type {
   SolicitudKind,
   Usuario,
 } from "@rice-anime/shared";
+import type { ActualizacionesState } from "./actualizaciones.ts";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
 import type { AutostartChange } from "./autostart.ts";
 import type { BandejaState } from "./bandeja.ts";
@@ -157,6 +158,14 @@ export interface DesktopRequests {
   getAutostart(): Promise<boolean>;
   /** Activa o desactiva "Iniciar con el sistema". */
   setAutostart(enabled: boolean): Promise<AutostartChange>;
+  /** La versión de la app, y si hay otra. Los cambios llegan por `onActualizacionesChange`. */
+  getActualizaciones(): Promise<ActualizacionesState>;
+  /** Busca una versión nueva y, si esta copia se actualiza sola, la baja. */
+  checkActualizaciones(): Promise<void>;
+  /** Cierra la app en orden, instala la versión que ya bajó y la vuelve a abrir. */
+  restartToUpdate(): Promise<void>;
+  /** Abre en el navegador la página de descarga. Siempre la misma: la ventana no elige dirección. */
+  openReleasePage(): Promise<void>;
 }
 
 /** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */
@@ -175,6 +184,7 @@ export interface DesktopEvents {
   onDescargasRequested: undefined;
   onRevisionChange: RevisionState | null;
   onCarpetaRaizChange: CarpetaRaiz | null;
+  onActualizacionesChange: ActualizacionesState;
 }
 
 /** Escucha un aviso. Devuelve la función para dejar de escuchar. */

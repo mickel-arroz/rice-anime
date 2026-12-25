@@ -1,10 +1,26 @@
 import { execFile } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { type ElectronApplication, expect, test } from "@playwright/test";
+import { testVersionDir, testVersions } from "../scripts/actualizacion-de-prueba.ts";
 import { packageVersion } from "../scripts/version.ts";
+import {
+  actualizaciones,
+  canUpdate,
+  expectReady,
+  publishTestVersion,
+  restartToUpdate,
+} from "./feed-de-prueba.ts";
 import { distDir, expectLink, expectLogin, launch } from "./packaged-app.ts";
 
 const run = promisify(execFile);
@@ -122,5 +138,62 @@ test.describe("la AppImage", () => {
     await run("desktop-file-validate", [entry]);
     // Como lo abren GNOME y los navegadores.
     await expectLink(app, (link) => run("gio", ["open", link]));
+  });
+
+  test("se actualiza sola a la versión publicada, y solo cuando se le permite", async () => {
+    test.skip(!canUpdate, "No se empaquetaron otras versiones");
+    test.setTimeout(300_000);
+    await closeApp();
+    const [before, version] = testVersions;
+    const name = (version: string) => `rice-anime-${version}-linux-x86_64.AppImage`;
+    const dir = join(homedir(), "Actualizable");
+    const [old, updated] = [join(dir, name(before)), join(dir, name(version))];
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(join(testVersionDir(before), name(before)), old);
+    chmodSync(old, 0o755);
+    /** Los procesos principales de la app que corren desde esa AppImage. */
+    const running = async (file: string) => {
+      const { stdout } = await run("sh", [
+        "-c",
+        `grep -lzxF "APPIMAGE=${file}" /proc/[0-9]*/environ 2>/dev/null || true`,
+      ]);
+      return stdout
+        .split("\n")
+        .filter(Boolean)
+        .map((path) => join(dirname(path), "cmdline"))
+        .filter((path) => {
+          const [program = "", ...args] = existsSync(path)
+            ? readFileSync(path, "utf8").split("\0")
+            : [];
+          return program.endsWith("/rice-anime") && !args.some((arg) => arg.startsWith("--type="));
+        });
+    };
+
+    const unpublish = await publishTestVersion(version);
+    try {
+      app = await launch(old);
+      await expectReady(app, version);
+      // Salir no la instala.
+      await closeApp();
+      expect(readdirSync(dir)).toEqual([name(before)]);
+
+      app = await launch(old);
+      await expectReady(app, version);
+      await restartToUpdate(app);
+      app = undefined;
+    } finally {
+      unpublish();
+    }
+
+    // Ocupa el sitio de la anterior, con el nombre de la suya, y se abre sola una vez.
+    await expect.poll(() => running(updated), { timeout: 60_000 }).toHaveLength(1);
+    expect(readdirSync(dir)).toEqual([name(version)]);
+    const entryLines = () => readFileSync(entry, "utf8");
+    await expect.poll(entryLines).toContain(name(version));
+
+    for (const path of await running(updated)) process.kill(Number(path.split("/")[2]));
+    await expect.poll(() => running(updated)).toHaveLength(0);
+    app = await launch(updated);
+    expect((await actualizaciones(app)).version).toBe(version);
   });
 });

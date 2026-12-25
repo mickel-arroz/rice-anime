@@ -83,7 +83,9 @@ test("rechaza las carpetas del sistema y la raíz de un disco, sin quitar la que
   await pickFolder(app, newFolder("Series"));
   await button(window, "Cambiar carpeta").click();
   await expect(alert).toHaveCount(0);
-  await expect(ajustes(window).getByRole("status")).toContainText(
+  await expect(
+    ajustes(window).getByRole("status").filter({ hasText: "Carpeta raíz" }),
+  ).toContainText(
     `Carpeta raíz cambiada Lo que ya bajaste sigue en ${folder}: la app no mueve archivos.`,
   );
 });

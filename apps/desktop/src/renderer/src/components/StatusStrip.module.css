@@ -34,13 +34,18 @@
   font-size: 12px;
 }
 
-.busy strong {
+.busy strong,
+.update strong {
   color: var(--ink);
 }
 
-.busy .mark {
+.busy .mark,
+.update .mark {
   border-color: var(--accent);
   background: var(--accent);
+}
+
+.busy .mark {
   animation: pulse 1.2s ease-in-out infinite alternate;
 }
 
@@ -61,6 +66,7 @@
 }
 
 .problem strong,
+.update strong,
 .action strong {
   font-weight: 700;
 }
@@ -91,6 +97,10 @@
   background: transparent;
   color: inherit;
   font-weight: 500;
+}
+
+.update .button {
+  color: var(--accent);
 }
 
 .problem .button {

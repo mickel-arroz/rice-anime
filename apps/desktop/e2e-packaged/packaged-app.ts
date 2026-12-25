@@ -27,6 +27,9 @@ interface LaunchOptions {
   env?: Record<string, string>;
 }
 
+/** La app instalada busca actualizaciones al abrirse: en las pruebas, solo llega a esta máquina. */
+const offline = "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1";
+
 /**
  * Abre una app empaquetada. No admite los dobles de `e2e`: ignora `-r` y casi todas las variables
  * de los tests.
@@ -37,7 +40,7 @@ export async function launch(
 ): Promise<ElectronApplication> {
   const app = await _electron.launch({
     executablePath,
-    args,
+    args: [offline, ...args],
     env: { ...(process.env as Record<string, string>), ...env },
     colorScheme: null,
     // Si no, en Linux Playwright añade --no-sandbox, y no se probaría lo que abre el Usuario.

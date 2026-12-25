@@ -1,0 +1,74 @@
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.head > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.head > button {
+  flex: none;
+}
+
+@media (max-width: 560px) {
+  .head {
+    flex-wrap: wrap;
+  }
+
+  .head > div {
+    flex: 1 0 100%;
+  }
+}
+
+.version {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.status {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.failure {
+  color: var(--alert);
+}
+
+.text {
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Los colores de la Descarga en curso: lo que se llena, está bajando. */
+.bar {
+  display: block;
+  height: 10px;
+  border: 1px solid var(--episodio-queued);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--episodio-queued);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -3,10 +3,9 @@ import { Arch, type Configuration } from "electron-builder";
 import { firmar } from "./scripts/firma/firmar.ts";
 import { prepareArch } from "./scripts/prepare-tools.ts";
 import { packageVersion } from "./scripts/version.ts";
-import { appId } from "./src/main/app-id.ts";
+import { appId, repo } from "./src/main/app-id.ts";
 
-const name = "rice-anime";
-const owner = "mickel-arroz";
+const { owner, name } = repo;
 
 /** Un nombre con espacios cambiaría al subirlo a GitHub, y la actualización no lo encontraría. */
 const artifactName = (system: string) => `${name}-\${version}-${system}-\${arch}.\${ext}`;

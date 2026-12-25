@@ -14,10 +14,12 @@ import {
 } from "../messages.ts";
 import { sizeText } from "../sizes.ts";
 import { useNow } from "../useNow.ts";
+import { ActualizacionesCard } from "./ActualizacionesCard.tsx";
 import styles from "./AjustesPanel.module.css";
 import { Button } from "./Button.tsx";
 import { Card } from "./Card.tsx";
 import { Notice } from "./Notice.tsx";
+import type { EnCursoAhora } from "./RestartToUpdate.tsx";
 import { SidePanel } from "./SidePanel.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 import { Switch } from "./Switch.tsx";
@@ -28,11 +30,13 @@ interface AjustesPanelProps {
   offline: boolean;
   /** Una Carpeta raíz que se acaba de elegir fuera de aquí, y no sirve. */
   rejected: CarpetaChoice | null;
+  enCurso: EnCursoAhora;
   onClose: () => void;
 }
 
-/** Ajustes: si esta PC descarga, si la app arranca sola y en qué carpeta descarga. */
-export function AjustesPanel({ dispositivo, offline, rejected, onClose }: AjustesPanelProps) {
+/** Ajustes: si esta PC descarga, si la app arranca sola, en qué carpeta descarga y su versión. */
+export function AjustesPanel(props: AjustesPanelProps) {
+  const { dispositivo, offline, rejected, enCurso, onClose } = props;
   const { carpeta, failure, choice, isSaving, choose, toggle, isDownloading } = useAjustes(
     dispositivo,
     rejected,
@@ -151,6 +155,7 @@ export function AjustesPanel({ dispositivo, offline, rejected, onClose }: Ajuste
         </p>
         <pre className={styles.tree}>{treeText(carpeta?.path ?? "Tu carpeta")}</pre>
       </Card>
+      <ActualizacionesCard enCurso={enCurso} />
     </SidePanel>
   );
 }

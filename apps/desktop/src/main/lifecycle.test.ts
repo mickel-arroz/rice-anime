@@ -74,7 +74,8 @@ async function openApp({ system = "Windows", hasTray = true, isHiddenStart = fal
       await opened.stopping;
       opened.log.push("detenido");
     },
-    exit: ({ reopen }) => opened.log.push(reopen ? "sale y se vuelve a abrir" : "sale"),
+    exit: ({ reopen, install }) =>
+      opened.log.push(install ? "sale e instala" : reopen ? "sale y se vuelve a abrir" : "sale"),
   });
   await lifecycle.start({ isHidden: isHiddenStart });
   /** Un evento del sistema, que se puede impedir. Devuelve si se impidió. */
@@ -88,6 +89,7 @@ async function openApp({ system = "Windows", hasTray = true, isHiddenStart = fal
     opened,
     closeWindow: () => send(lifecycle.windowClosing),
     quit: () => send(lifecycle.quitting),
+    shutDown: () => send(lifecycle.shuttingDown),
   };
 }
 
@@ -264,6 +266,48 @@ test("si se abre la app mientras se detiene, termina de salir y se vuelve a abri
   resolve();
 
   await vi.waitFor(() => expect(opened.log.at(-1)).toBe("sale y se vuelve a abrir"));
+});
+
+test("para actualizar, primero se detiene todo y solo entonces se instala, una vez", async () => {
+  const { opened, quitAndInstall, quit, closeWindow } = await openApp();
+  opened.current = bajando();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  opened.stopping = promise;
+  opened.log = [];
+
+  quitAndInstall();
+  quitAndInstall();
+  await closeWindow();
+  await vi.waitFor(() => expect(opened.log).toEqual(["se detiene"]));
+  resolve();
+  await vi.waitFor(() => expect(opened.log.at(-1)).toBe("sale e instala"));
+
+  quitAndInstall();
+  // El instalador ya espera: nada impide que la app termine.
+  expect(await quit()).toBe(false);
+  expect(opened.log).toEqual(["se detiene", "detenido", "sale e instala"]);
+  expect(opened.tray).toBeNull();
+});
+
+test("si se pidió actualizar cuando ya se estaba saliendo, también se instala", async () => {
+  const { opened, quit, quitAndInstall } = await openApp();
+  await quit();
+
+  quitAndInstall();
+
+  await vi.waitFor(() => expect(opened.log.at(-1)).toBe("sale e instala"));
+});
+
+test("salir no instala nada, y apagar la computadora tampoco, aunque se acabe de pedir", async () => {
+  const closed = await openApp();
+  await closed.quit();
+  await vi.waitFor(() => expect(closed.opened.log.at(-1)).toBe("sale"));
+
+  // El apagado cortaría la instalación a medias.
+  const { opened, quitAndInstall, shutDown } = await openApp();
+  quitAndInstall();
+  expect(await shutDown()).toBe(true);
+  await vi.waitFor(() => expect(opened.log.at(-1)).toBe("sale"));
 });
 
 test("pulsar el Dock abre la ventana si no se ve, aunque se vea otra, y si se ve no la toca", async () => {
