@@ -59,3 +59,19 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       api-url: https://sin-api.invalid
+
+  # Los instaladores de arriba salen sin firmar: el certificado del dueño del repo solo se usa al
+  # publicar una versión. Aquí se firma con uno de usar y tirar.
+  firma:
+    name: Firma de Windows con un certificado de prueba
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      MAIN_VITE_API_URL: https://sin-api.invalid
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/preparar
+      - run: pnpm --filter @rice-anime/desktop package:firma-de-prueba
+      - run: pnpm smoke:packaged
+        env:
+          FIRMADO: "true"

@@ -11,6 +11,8 @@ import {
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { type ElectronApplication, expect, test } from "@playwright/test";
+import { leerFirma } from "../scripts/firma/certificado-de-prueba.ts";
+import { powershell } from "../scripts/powershell.ts";
 import { packageVersion } from "../scripts/version.ts";
 import { distDir, expectLogin, launch } from "./packaged-app.ts";
 
@@ -22,20 +24,14 @@ const isDisposable = process.env.GITHUB_ACTIONS === "true" && process.platform =
 test.skip(!isDisposable, "El instalador solo se prueba en un Windows de GitHub Actions");
 test.describe.configure({ mode: "serial" });
 
+// La consola de GitHub Actions es PowerShell 7, y con sus módulos falla el de Windows, que el desinstalador
+// usa para cerrar los programas de la app. Quien la usa la abre desde el Explorador, sin esto.
+delete process.env.PSModulePath;
+
 const folder = join(process.env.LOCALAPPDATA ?? "", "Programs", "rice-anime");
 const program = join(folder, "rice-anime.exe");
 const dataFolder = join(process.env.APPDATA ?? "", "rice-anime");
 const updaterCache = join(process.env.LOCALAPPDATA ?? "", "rice-anime-updater");
-
-async function powershell(script: string) {
-  const { stdout } = await run("powershell.exe", [
-    "-NoProfile",
-    "-NonInteractive",
-    "-Command",
-    `$ErrorActionPreference = "Stop"; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ${script}`,
-  ]);
-  return stdout.trim();
-}
 
 const installer = () => {
   const name = `rice-anime-${packageVersion(process.env)}-win-x64.exe`;
@@ -86,6 +82,12 @@ test("se instala solo para el Usuario, sin pedir permisos de administrador", asy
   const installed = (hive: string) => powershell(`${uninstallEntriesIn(hive)}.Count`);
   expect(await installed("HKCU")).toBe("1");
   expect(await installed("HKLM")).toBe("0");
+});
+
+test("el desinstalador lleva la misma firma que la app", async () => {
+  expect(await leerFirma(join(folder, "Uninstall rice-anime.exe"))).toEqual(
+    await leerFirma(program),
+  );
 });
 
 for (const [place, special] of [
@@ -215,14 +217,12 @@ const expectUninstalled = async () => {
   expect(existsSync(folder)).toBe(false);
 };
 
-const buttons = { ok: "1", onlyOk: "2", yes: "6", no: "7" };
+const buttons = { ok: 1, onlyOk: 2, yes: 6, no: 7 };
 /** Responde al cuadro de Windows que contiene ese texto. Falla si no aparece. */
 const answer = (text: string, button: keyof typeof buttons) =>
-  run("powershell.exe", [
-    ...["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"],
-    ...["-File", join(import.meta.dirname, "answer-dialog.ps1")],
-    ...["-Text", text, "-Button", buttons[button]],
-  ]);
+  powershell(
+    `& '${join(import.meta.dirname, "answer-dialog.ps1")}' -Text '${text}' -Button ${buttons[button]}`,
+  );
 
 test.describe("al actualizar y desinstalar", () => {
   test.beforeEach(() => test.setTimeout(300_000));

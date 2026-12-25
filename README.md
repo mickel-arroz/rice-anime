@@ -219,7 +219,15 @@ En Windows, el desinstalador cierra la app, y con ella la Descarga en curso. Qui
 - `RMDir /r` de NSIS entra en los enlaces a otras carpetas y borra lo que hay allí. Antes de borrar una carpeta, el desinstalador quita sus enlaces sin tocar adónde llevan. Si dentro hay un `.mp4` o un `.part`, no la borra: si es la de datos, lo dice y termina; si es la del programa, no desinstala. Tampoco borra la de datos si ella misma es un enlace.
 - La app no acepta una Carpeta raíz dentro de su carpeta de datos ni de la del programa, tampoco a través de un enlace (`file-guard.ts`).
 
-CI prueba en su Windows desinstalar y actualizar, también las dos respuestas: `e2e-packaged/answer-dialog.ps1` pulsa los botones. No lo pruebes en tu PC: abre cuadros y suenan. Queda por ver a mano cómo se leen al desinstalar desde Configuración.
+CI prueba en su Windows desinstalar y actualizar, también las dos respuestas: `e2e-packaged/answer-dialog.ps1` pulsa los botones. Queda por ver a mano cómo se leen al desinstalar desde Configuración.
+
+### Firma de Windows
+
+El instalador, el desinstalador y la app se firman con un certificado autofirmado ([ADR 0006](docs/adr/0006-firma-gratuita.md)). **No quita la advertencia de SmartScreen:** en "Windows protegió su PC", pulsa "Más información" y después "Ejecutar de todas formas". La guía [`docs/guias/firma-windows.md`](docs/guias/firma-windows.md) explica qué asegura esa firma, cómo crea el dueño del repo el certificado y cómo solicitar SignPath Foundation.
+
+- El certificado y su contraseña solo existen como secretos de GitHub (`WIN_CSC_LINK` y `WIN_CSC_KEY_PASSWORD`). Sin ellos, la app se empaqueta sin firmar y lo avisa.
+- Firma `scripts/firma/firmar.ts`, y no electron-builder, que pondría la contraseña en la línea de comandos. ffmpeg y yt-dlp conservan los archivos originales.
+- Los PR nunca usan ese certificado. CI prueba la firma con uno de usar y tirar (`package:firma-de-prueba`).
 
 ### Licencias de lo que se incluye
 
