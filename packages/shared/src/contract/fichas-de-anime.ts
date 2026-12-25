@@ -62,6 +62,14 @@ export const fichasDeAnime = z.object({
   sitios: z.array(fichaDeAnime),
   /** Las que el Usuario quitó de él, si quitó alguna. */
   anteriores: z.array(fichaAnterior).optional(),
+  /** El Episodio que el Sitio principal ya debería tener y no tiene, si el Usuario sigue el Anime. */
+  atraso: z
+    .object({
+      number: z.number(),
+      /** Para cuándo se esperaba. `null` si se lo saltó: ya tiene el siguiente. */
+      expectedAt: z.iso.datetime().nullable(),
+    })
+    .optional(),
 });
 export type FichasDeAnime = z.infer<typeof fichasDeAnime>;
 

@@ -18,6 +18,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { anterioresJson, detectedAtOf, fichasJson, readAnteriores, readFichas } from "./anime.ts";
+import { findAtraso } from "./atraso.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, isOfFicha, isOfSome, readFichaRef } from "./catalogo.ts";
@@ -138,7 +139,11 @@ async function findFichasDeAnime(
       },
     };
   });
-  return { sitios: deSitios, anteriores: readAnteriores(quitadas?.anteriores ?? "[]") };
+  return {
+    sitios: deSitios,
+    anteriores: readAnteriores(quitadas?.anteriores ?? "[]"),
+    atraso: await findAtraso(db, userId, ref),
+  };
 }
 
 /** Cómo quedó la búsqueda automática de una Ficha que el Anime no tiene. */

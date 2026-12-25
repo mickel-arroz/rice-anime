@@ -1,9 +1,11 @@
 import {
+  type AnimeAtrasado,
   fichaKey,
   isSameFicha,
   type RevisionFicha,
   type RevisionLock,
   type RevisionStatus,
+  revisionAtrasadosPath,
   revisionEnd,
   revisionEndPath,
   revisionFichaPath,
@@ -24,6 +26,7 @@ import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { isOfAnime, isPrincipalOf } from "./anime.ts";
+import { findAtrasados } from "./atraso.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import {
@@ -111,6 +114,19 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     const now = new Date();
     await db.update(revision).set({ ultimosAt: now }).where(isHeldBy(c.var.owner, now));
     return c.body(null, 204);
+  });
+
+  routes.get(revisionAtrasadosPath, async (c) => {
+    const atrasados = await findAtrasados(db);
+    if (atrasados.length === 0) return c.json<AnimeAtrasado[]>([]);
+    const [row] = await db.select().from(revision);
+    const followed = await findFollowed(db, row ?? { lastCompletedAt: null });
+    return c.json<AnimeAtrasado[]>(
+      atrasados.map((anime) => {
+        const found = followed.find((one) => isSameFicha(one, anime));
+        return { ...anime, respaldos: found?.respaldos ?? [] };
+      }),
+    );
   });
 
   routes.post(revisionEndPath, async (c) => {

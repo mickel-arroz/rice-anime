@@ -266,11 +266,11 @@ describe("la fecha prevista del siguiente Episodio", () => {
   });
 
   test("después de un Episodio especial se espera el siguiente número entero", async () => {
-    const last = { number: 11.5, publishedAt: "2026-12-19T00:00:00.000Z" };
+    const last = { number: 11.5, publishedAt: "2026-12-18T20:00:00.000Z" };
 
     expect(await readExpected(airing, new Map([["hotaru-no-yomeiri", last]]))).toEqual({
       number: 12,
-      at: "2026-12-26T00:00:00.000Z",
+      at: "2026-12-25T20:00:00.000Z",
     });
   });
 
@@ -288,14 +288,17 @@ describe("la fecha prevista del siguiente Episodio", () => {
     expect(await readExpected(airing, new Map())).toBeNull();
   });
 
-  test("no hay pasado el día en que termina, ni falta si no se sabe cuál es", async () => {
-    vi.setSystemTime(Date.parse("2026-12-25T23:59:59.999Z"));
-    expect(await readExpected()).not.toBeNull();
-    vi.setSystemTime(Date.parse("2026-12-26T00:00:00.000Z"));
-    expect(await readExpected()).toBeNull();
-    expect(
-      await readExpected(airing.replace('endDate:"2026-12-25"', "endDate:null")),
-    ).not.toBeNull();
+  test("no hay si caería después del día en que termina", async () => {
+    const last = { number: 12, publishedAt: "2026-12-25T16:13:55.571Z" };
+    const published = new Map([["hotaru-no-yomeiri", last]]);
+    expect(await readExpected(airing, published)).toBeNull();
+    const endless = airing.replace('endDate:"2026-12-25"', "endDate:null");
+    expect(await readExpected(endless, published)).toMatchObject({ number: 13 });
+  });
+
+  test("la del último Episodio se conserva aunque ya haya pasado el día en que termina", async () => {
+    vi.setSystemTime(Date.parse("2026-12-28T00:00:00.000Z"));
+    expect(await readExpected()).toEqual({ number: 12, at: "2026-12-25T16:13:55.571Z" });
   });
 
   test("sin haber leído el horario no se sabe, que no es lo mismo que no haberla", async () => {

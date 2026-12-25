@@ -1,4 +1,9 @@
-import { type FichaRef, isSameFicha, type Seguimiento } from "@rice-anime/shared";
+import {
+  type EmparejamientoResult,
+  type FichaRef,
+  isSameFicha,
+  type Seguimiento,
+} from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createDescargas, type Descargas, type DescargasOptions } from "./descargas/descargas.ts";
@@ -73,7 +78,7 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
   dispositivos: Omit<DispositivosOptions, "request">;
   revision: Omit<
     RevisionOptions,
-    "request" | "onUltimosSaved" | "onCompleted" | "onRevisedElsewhere"
+    "request" | "onUltimosSaved" | "onSearched" | "onCompleted" | "onRevisedElsewhere"
   >;
   emparejador: Omit<EmparejadorOptions, "request" | "isBusy" | "onSearched">;
   catalogo: Pick<Catalogo, "ensureSaved">;
@@ -127,9 +132,16 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     ultimosAgregados.reload();
     reloadFollowed();
   };
+  /** Se buscó un Anime en otro Sitio, y la API ya sabe cómo quedó. */
+  const onSearched = (result: EmparejamientoResult) => {
+    seguimientos.reload();
+    // Lo que toca se baja ahora de otra Ficha.
+    if (result === "paired") descargas.reload();
+  };
   const revision = createRevision({
     ...options.revision,
     request,
+    onSearched,
     onUltimosSaved: reloadFromRevision,
     onCompleted() {
       // Las fallidas vuelven a tocar, y las que esperan al Usuario quizá ya no lo necesitan.
@@ -144,11 +156,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     ...options.emparejador,
     request,
     isBusy: revision.isRunning,
-    onSearched(result) {
-      seguimientos.reload();
-      // Lo que toca se baja ahora de otra Ficha.
-      if (result === "paired") descargas.reload();
-    },
+    onSearched,
   });
   // El último: la primera Revisión va antes que buscar los Animes.
   const all: Disposable[] = [

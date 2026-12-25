@@ -5,11 +5,13 @@ import {
   type Sitio,
   type SitioId,
   sitioOf,
+  sitioRespaldo,
 } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import type { AnimeDetail, AnimeVisto, SitiosState } from "../../../shared/sitios.ts";
 import { useFolderChoice } from "../ajustes.ts";
+import { atrasoNotice } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { enEstaPc, faltanEnEstaPc } from "../en-esta-pc.ts";
@@ -137,8 +139,27 @@ export function AnimePanel(props: AnimePanelProps) {
   /** Los Episodios y qué es de cada uno. */
   const episodioPanel = ({ episodios }: AnimeVisto, state: object) => {
     const offer = quitadasOffer(ficha, isAvailable, descargas);
+    const atraso = fichas && atrasoNotice(fichas, isAvailable, new Date());
     return (
       <div className={styles.episodios} tabIndex={-1}>
+        {atraso && (
+          <Notice
+            title={atraso.title}
+            action={
+              atraso.canChoose && (
+                <Button
+                  variant="outline"
+                  disabled={offline}
+                  onClick={() => setElegirEn(sitioRespaldo.id)}
+                >
+                  Elegir Ficha
+                </Button>
+              )
+            }
+          >
+            {atraso.text}
+          </Notice>
+        )}
         {offer && (
           <QuitadasNotice
             offer={offer}

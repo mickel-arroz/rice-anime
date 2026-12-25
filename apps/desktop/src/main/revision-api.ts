@@ -1,8 +1,11 @@
 import {
+  type AnimeAtrasado,
+  animesAtrasados,
   type FichaRef,
   type FichaUpload,
   fichaPath,
   type RevisionEnd,
+  revisionAtrasadosPath,
   revisionEndPath,
   revisionFichaPath,
   revisionLock,
@@ -29,6 +32,9 @@ export function createRevisionApi(request: Session["request"]) {
       const path = isManual ? revisionManualLockPath : revisionLockPath;
       return readJson(await request(path, { method: "POST" }), revisionLock);
     },
+    /** Los que el Sitio principal lleva atrasados, después de subir lo leído en él. */
+    getAtrasados: async (): Promise<AnimeAtrasado[]> =>
+      readJson(await request(revisionAtrasadosPath), animesAtrasados),
     /** Sube lo leído de una Ficha, y con eso renueva el candado. */
     saveFicha: (ficha: FichaRef, leido: FichaUpload) =>
       uploadFicha(request, revisionFichaPath(ficha), leido),
