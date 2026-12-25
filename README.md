@@ -68,9 +68,9 @@ Sin instalar, se anota aparte (`rice-anime-dev`) y arranca lo último que se com
 
 El login se abre en el navegador del sistema y vuelve a la app por un enlace `rice-anime://`. Para probarlo con Google de verdad, sigue la [parte A de la guía](docs/guias/configurar-f1.md#parte-a-probar-el-inicio-de-sesión-en-tu-pc). Sin esas credenciales la API lo avisa al arrancar, y la app dice que faltan.
 
-En desarrollo, el enlace de vuelta **solo funciona en Windows**: macOS y Linux entregan los enlaces `rice-anime://` a una app instalada, y los instaladores llegan en F5. Mientras tanto, en esos sistemas la app lo explica en vez de abrir el navegador; entra con la sesión de prueba de `pnpm db:seed`.
+En desarrollo, el enlace de vuelta **solo funciona en Windows**: macOS y Linux entregan los enlaces `rice-anime://` a una app instalada, y sus instaladores todavía no están. Mientras tanto, en esos sistemas la app lo explica en vez de abrir el navegador; entra con la sesión de prueba de `pnpm db:seed`.
 
-En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que arranca, así que queda asociada la última copia del repo que corriste. `RICE_ANIME_SKIP_PROTOCOL=1` lo evita, pero entonces el enlace solo llega si se lo entregas tú; los tests lo usan así.
+En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que arranca, así que queda asociada la última copia del repo que corriste. `RICE_ANIME_SKIP_PROTOCOL=1` lo evita, pero entonces el enlace solo llega si se lo entregas tú; los tests lo usan así. Es la única variable de los tests que también atiende una app empaquetada: solo evita ese registro.
 
 ### Cómo se mantiene la sesión
 
@@ -175,6 +175,36 @@ pnpm start:desktop          # la compila y la abre
 
 Los dos primeros leen `apps/api/.env.production`. La URL de la API queda fija al compilar: es `MAIN_VITE_API_URL`, en `apps/desktop/.env.production`, y sin ella la compilación falla. Los dos archivos tienen un `.example` y no se versionan.
 
+## Instaladores
+
+```bash
+pnpm package:desktop        # compila la app y su instalador en apps/desktop/dist
+pnpm package:desktop --dir  # solo la app empaquetada, sin instalador: tarda menos
+pnpm smoke:packaged         # prueba esa app empaquetada
+```
+
+Como `pnpm build:desktop`, necesita `MAIN_VITE_API_URL`. Para solo probar el empaquetado vale `https://sin-api.invalid`, que nunca responde. La configuración es `apps/desktop/electron-builder.ts`. Por ahora solo hay instalador para Windows.
+
+- **Versión:** sale del tag de Git (`v1.2.0` → `1.2.0`), y un tag que no sea una versión hace fallar el empaquetado. Sin tag es `0.0.0-dev`, con el número de la ejecución en CI (`0.0.0-dev.57`). Ningún `package.json` la lleva.
+- **Identidad:** `appId` (`src/main/app-id.ts`) no se puede cambiar una vez publicada la primera versión. La app instalada se llama `rice-anime` y guarda sus datos en `%APPDATA%\rice-anime`, aparte de los de la copia sin instalar.
+- **ffmpeg y yt-dlp** van en la carpeta `tools` de los recursos de la app, sin el sistema ni la arquitectura en la ruta. `node scripts/prepare-tools.ts x64 arm64` (en `apps/desktop`) prepara varias arquitecturas; las ajenas no se ejecutan para comprobarlas.
+
+En **Windows** es un instalador NSIS de unos 220 MB, por usuario y para x64. No pide permisos de administrador: instala en `%LOCALAPPDATA%\Programs\rice-anime`. Crea el acceso del menú Inicio, pregunta si se quiere también el del escritorio y asocia los enlaces `rice-anime://`, que la app vuelve a asociar cada vez que se abre. Con `/S` instala sin mostrar nada y deja los dos accesos (`--no-desktop-shortcut` evita el del escritorio). Lo que añade a la plantilla de electron-builder está en `build/installer.nsh`.
+
+En cada PR, CI compila el instalador, prueba la app empaquetada, la instala en el runner y guarda el instalador tres días como artefacto. Ese no sirve para usar la app: apunta a `https://sin-api.invalid`. La prueba del instalador cambia el registro, los accesos y el inicio con el sistema, así que fuera de GitHub Actions se omite.
+
+### Licencias de lo que se incluye
+
+La app redistribuye sin modificar, como programas aparte:
+
+| Programa                                                         | Compilación                                                    | Licencia                                                   |
+| ---------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| [FFmpeg](https://ffmpeg.org) (ffmpeg y ffprobe), Windows y Linux | [BtbN](https://github.com/BtbN/FFmpeg-Builds), variante `lgpl` | LGPL v3 o posterior                                        |
+| FFmpeg, macOS                                                    | [martin-riedl.de](https://ffmpeg.martin-riedl.de)              | GPL v3 o posterior, porque incluye x264 y x265             |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp)                       | la oficial                                                     | GPL v3 o posterior; su propio código es de dominio público |
+
+`scripts/prepare-licencias.ts` deja en la carpeta `licencias` de los recursos los textos (`build/licencias/`), un `AVISOS.txt` con las versiones exactas y dónde está su código fuente, y las licencias de las bibliotecas de JavaScript, que Vite anota al compilar. Si se cambia el origen de ffmpeg o yt-dlp por uno del que no sabe la licencia, el empaquetado falla.
+
 ## Comprobaciones
 
 ```bash
@@ -184,4 +214,4 @@ pnpm build   # compila la app (necesita MAIN_VITE_API_URL) y empaqueta el Worker
 pnpm format  # aplica el formato y los arreglos de Biome
 ```
 
-Los tests de Vitest van junto al código, en `src/**/*.test.ts`, y los de los scripts de la app, en `apps/desktop/scripts`. Los de la app compilada van en `apps/desktop/e2e`.
+Los tests de Vitest van junto al código, en `src/**/*.test.ts`, y los de los scripts de la app, en `apps/desktop/scripts`. Los de la app compilada van en `apps/desktop/e2e`, y los de la empaquetada, en `apps/desktop/e2e-packaged`.

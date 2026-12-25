@@ -16,6 +16,7 @@
     "deploy:api": "pnpm --filter @rice-anime/api run deploy",
     "build": "pnpm -r run build",
     "build:desktop": "pnpm --filter @rice-anime/desktop build",
+    "package:desktop": "pnpm --filter @rice-anime/desktop package",
     "start:desktop": "pnpm --filter @rice-anime/desktop start",
     "tools": "pnpm --filter @rice-anime/desktop tools",
     "typecheck": "pnpm -r run typecheck",
@@ -23,7 +24,8 @@
     "format": "biome check --write .",
     "test": "vitest run",
     "check": "pnpm run \"/^(lint|typecheck|test)$/\"",
-    "smoke": "pnpm --filter @rice-anime/desktop smoke"
+    "smoke": "pnpm --filter @rice-anime/desktop smoke",
+    "smoke:packaged": "pnpm --filter @rice-anime/desktop smoke:packaged"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

@@ -1,0 +1,42 @@
+# Compila los instaladores y prueba la app empaquetada. No publica nada: lo llama quien los necesite.
+name: Instaladores
+
+on:
+  workflow_call:
+    inputs:
+      api-url:
+        description: URL pública de la API a la que apunta la app. No es un secreto.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Instalador (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+    env:
+      MAIN_VITE_API_URL: ${{ inputs.api-url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/preparar
+      # La versión sale del tag; sin tag, es una de desarrollo (apps/desktop/scripts/version.ts).
+      - run: pnpm package:desktop
+      # En Windows también instala la app en el runner.
+      - run: pnpm smoke:packaged
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rice-anime-${{ matrix.name }}
+          path: |
+            apps/desktop/dist/rice-anime-*
+            apps/desktop/dist/latest*.yml
+          if-no-files-found: error
+          retention-days: 3

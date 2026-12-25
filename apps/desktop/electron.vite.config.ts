@@ -51,19 +51,24 @@ function requireProductionApiUrl(): Plugin {
   };
 }
 
+/** Las bibliotecas que acaban dentro de la app. `scripts/prepare-licencias.ts` las reúne. */
+const license = { fileName: "licencias.json" };
+
 export default defineConfig({
   main: {
     plugins: [requireProductionApiUrl()],
     // El paquete compartido se publica como TypeScript, así que va dentro del bundle.
-    build: { externalizeDeps: { exclude: ["@rice-anime/shared"] } },
+    build: { license, externalizeDeps: { exclude: ["@rice-anime/shared"] } },
   },
   preload: {
     build: {
+      license,
       // Un preload con sandbox solo puede ser CommonJS.
       rollupOptions: { output: { format: "cjs", entryFileNames: "[name].cjs" } },
     },
   },
   renderer: {
     plugins: [react(), contentSecurityPolicy()],
+    build: { license },
   },
 });

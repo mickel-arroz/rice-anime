@@ -1,0 +1,84 @@
+import { execFile } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+import { type ElectronApplication, expect, test } from "@playwright/test";
+import { packageVersion } from "../scripts/version.ts";
+import { expectLogin, launch, unpackedProgram } from "./packaged-app.ts";
+
+const run = promisify(execFile);
+const exe = process.platform === "win32" ? ".exe" : "";
+
+let app: ElectronApplication;
+let resources: string;
+
+test.beforeAll(async ({ browserName: _ }, testInfo) => {
+  app = await launch(unpackedProgram(), {
+    args: [
+      `--user-data-dir=${testInfo.outputPath("user-data")}`,
+      // En la PC de quien corre los tests, la ventana no se muestra.
+      ...(process.env.CI ? [] : ["--hidden"]),
+    ],
+    // Solo la app instalada debe quedar asociada a los enlaces del sistema.
+    env: { RICE_ANIME_SKIP_PROTOCOL: "1" },
+  });
+  resources = await app.evaluate(() => process.resourcesPath);
+});
+test.afterAll(() => app?.close());
+
+test("la app empaquetada abre en el login", async () => {
+  await expectLogin(app);
+  expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
+});
+
+test("lleva el nombre y la versión que se pidieron al empaquetar", async () => {
+  const about = await app.evaluate(({ app }) => ({ name: app.name, version: app.getVersion() }));
+  expect(about).toEqual({ name: "rice-anime", version: packageVersion(process.env) });
+});
+
+for (const [name, path, flag, answer] of [
+  ["ffmpeg", `ffmpeg${exe}`, "-version", /^ffmpeg version /],
+  ["ffprobe", `ffprobe${exe}`, "-version", /^ffprobe version /],
+  ["yt-dlp", `yt-dlp/yt-dlp${exe}`, "--version", /^\d{4}\.\d{2}\.\d{2}/],
+] as const) {
+  test(`${name} responde desde los recursos de la app`, async () => {
+    const { stdout } = await run(join(resources, "tools", path), [flag], { windowsHide: true });
+    expect(stdout).toMatch(answer);
+  });
+}
+
+test("trae las licencias de lo que redistribuye", () => {
+  const licencias = join(resources, "licencias");
+  const notices = readFileSync(join(licencias, "AVISOS.txt"), "utf8");
+  expect(notices).toContain("ffmpeg y ffprobe");
+  expect(notices).toContain("yt-dlp");
+  // Cada archivo que nombran los avisos está al lado.
+  const named = [...new Set(notices.match(/[\w.-]+\.txt/g))].filter(
+    (name) => name !== "THIRD_PARTY_LICENSES.txt",
+  );
+  expect(named.length).toBeGreaterThan(2);
+  expect(named.filter((name) => !existsSync(join(licencias, name)))).toEqual([]);
+  expect(existsSync(join(resources, "tools/yt-dlp/_internal/THIRD_PARTY_LICENSES.txt"))).toBe(true);
+  if (process.platform === "darwin") return;
+  for (const name of ["LICENSE.electron.txt", "LICENSES.chromium.html"]) {
+    expect(existsSync(join(dirname(unpackedProgram()), name)), name).toBe(true);
+  }
+});
+
+test("solo conoce la API que se fijó al compilar, y ningún secreto", () => {
+  // El paquete no va comprimido: se puede leer tal cual.
+  const code = readFileSync(join(resources, "app.asar"), "latin1");
+  const apiUrl = process.env.MAIN_VITE_API_URL;
+  if (process.env.CI) expect(apiUrl, "falta MAIN_VITE_API_URL").toBeTruthy();
+  if (apiUrl) expect(code).toContain(apiUrl);
+  for (const text of [
+    "http://localhost:8787",
+    // Entre comillas: así empieza el nombre de un archivo en el índice del paquete.
+    '".env',
+    "BETTER_AUTH_SECRET",
+    "GOOGLE_CLIENT_SECRET",
+    "TURSO_AUTH_TOKEN",
+  ]) {
+    expect(code.includes(text), text).toBe(false);
+  }
+});

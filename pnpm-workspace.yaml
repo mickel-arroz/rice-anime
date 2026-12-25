@@ -2,8 +2,10 @@ packages:
   - apps/*
   - packages/*
 
-# Los binarios de ambos llegan como dependencias opcionales; sus scripts no hacen falta.
+# Los binarios de esbuild y workerd llegan como dependencias opcionales, y electron-winstaller solo
+# sirve para instaladores Squirrel: sus scripts no hacen falta.
 allowBuilds:
+  electron-winstaller: false
   esbuild: false
   workerd: false
 
