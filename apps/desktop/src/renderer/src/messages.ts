@@ -1,4 +1,10 @@
-import { revisionCheckMs, type SitioId, type SolicitudKind } from "@rice-anime/shared";
+import {
+  animeav1,
+  jkanime,
+  revisionCheckMs,
+  type SitioId,
+  type SolicitudKind,
+} from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaProblem } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
 import type { LoginError } from "../../shared/ipc.ts";
@@ -19,11 +25,11 @@ export const verificationNotice = (sitio: string, detail: string): StripNotice =
 
 /** Para qué hace falta la de cada uno, si no la espera ningún Episodio. */
 export const verificationNeeds: Record<SitioId, string> = {
-  animeav1: "Sin ella no podemos buscar ni abrir sus Animes.",
-  jkanime: "Sin ella no podemos revisar ni descargar.",
+  animeav1: "Sin ella no podemos buscar, abrir sus Animes ni revisar.",
+  jkanime: `Hace falta para lo que solo está en ${jkanime.name}. Lo demás sigue con ${animeav1.name}.`,
 };
 
-/** Lo demás que dice, de más a menos urgente. `sitio` es el nombre del que lee la Revisión. */
+/** Lo demás que dice, de más a menos urgente. `sitio` es el nombre del que canceló la Revisión. */
 export const stripNotices = (sitio: string) =>
   ({
     offline: {
@@ -47,7 +53,11 @@ export const stripNotices = (sitio: string) =>
       title: `${sitio} cambió su página y la app no puede leerla`,
       detail: "Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
     },
-    revisingElsewhere: { tone: "busy", title: `Otro Dispositivo está revisando ${sitio}` },
+    revisingElsewhere: {
+      tone: "busy",
+      title: "Otro Dispositivo está revisando",
+      detail: "Cuando termine verás aquí lo nuevo.",
+    },
     firstRevision: { tone: "quiet", title: "La primera Revisión empieza en unos minutos" },
     /** Ya toca, y empieza en la siguiente comprobación. */
     revisionDue: { tone: "quiet", title: "La próxima Revisión empieza en unos minutos" },

@@ -1,15 +1,8 @@
-import {
-  type SitioId,
-  sitioDeRevision,
-  sitioOf,
-  sitioPrincipal,
-  sitioRespaldo,
-  sitios,
-} from "@rice-anime/shared";
+import { type SitioId, sitioOf, sitioPrincipal, sitioRespaldo, sitios } from "@rice-anime/shared";
 import type { ActualizacionStatus, VersionNueva } from "../../shared/actualizaciones.ts";
 import { esperanVerificacionText } from "../../shared/avisos-descargas.ts";
 import type { DescargasState } from "../../shared/descargas.ts";
-import type { RevisionState } from "../../shared/revision.ts";
+import type { RevisionRunning, RevisionState } from "../../shared/revision.ts";
 import type { SitiosState } from "../../shared/sitios.ts";
 import { actualizacionNews } from "./actualizaciones.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
@@ -38,11 +31,11 @@ const only = (notice: StripNotice | null): Strip => ({ notice, action: null });
 
 /**
  * Lo que dice la franja: un aviso a la vez, el más urgente. Reiniciando, sin API, la verificación de
- * AnimeAV1, la de jkanime, fallo del Sitio, Revisión en curso, versión nueva y próxima Revisión.
+ * AnimeAV1, la de jkanime, fallo del Sitio principal, Revisión en curso, versión nueva y próxima Revisión.
  */
 export function stripFor(input: StripInput): Strip {
   const { offline, revision, actualizacion, now } = input;
-  const notices = stripNotices(sitioDeRevision.name);
+  const notices = stripNotices(sitioPrincipal.name);
   const news = actualizacion && actualizacionNews(actualizacion);
   if (news?.name === "restarting") return only({ tone: "busy", ...news.notice });
   if (offline) return only(notices.offline);
@@ -72,15 +65,15 @@ function verificationFor(sitio: SitioId, { sitios, descargas, revision }: StripI
   if (esperan) return verification(esperan);
   // Con otro Dispositivo revisando, la que se canceló aquí ya no importa.
   const isMissed =
-    sitio === sitioDeRevision.id &&
+    sitio === sitioPrincipal.id &&
     revision?.cancelledBy === "verification" &&
     revision.running?.by !== "elsewhere";
-  if (isMissed) return stripNotices(sitioDeRevision.name).missedVerification;
+  if (isMissed) return stripNotices(sitioPrincipal.name).missedVerification;
   return verification(verificationNeeds[sitio]);
 }
 
 function revisionNotice({ running, lastCompletedAt, nextAt }: RevisionState, now: Date) {
-  const notices = stripNotices(sitioDeRevision.name);
+  const notices = stripNotices(sitioPrincipal.name);
   if (running?.by === "elsewhere") return notices.revisingElsewhere;
   if (running) return revisingNotice(running);
   if (!lastCompletedAt) return notices.firstRevision;
@@ -89,8 +82,12 @@ function revisionNotice({ running, lastCompletedAt, nextAt }: RevisionState, now
   return { tone: "quiet", title: `Próxima Revisión en ${durationText(left)}` } as const;
 }
 
-function revisingNotice({ read, total }: { read: number; total: number }): StripNotice {
-  const notice = { tone: "busy", title: `Revisando ${sitioDeRevision.name}` } as const;
+function revisingNotice({
+  sitio,
+  read,
+  total,
+}: Extract<RevisionRunning, { by: "here" }>): StripNotice {
+  const notice = { tone: "busy", title: `Revisando ${sitioOf(sitio).name}` } as const;
   if (total === 0) return notice;
   return { ...notice, detail: `${read} de ${total} ${total === 1 ? "Anime" : "Animes"}` };
 }

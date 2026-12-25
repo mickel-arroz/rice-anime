@@ -135,7 +135,7 @@ test("Actualizar y la Sincronización periódica refrescan la cola sin abrir jka
   await follow(window, 12);
   await button(window, "Ver Descargas").click();
   await expect(casillas(window)).toHaveCount(1);
-  // La Revisión que empieza al abrir también lee jkanime: que termine antes de contar.
+  // La Revisión que empieza al abrir puede leer jkanime: que termine antes de contar.
   await expect.poll(() => api.requests).toContain("POST /revision/end");
   // Las páginas de Episodio son de las Descargas, no de la Sincronización.
   const visits = () => site.requests.filter((url) => !/\/\d[\d.]*\/$/.test(url)).length;

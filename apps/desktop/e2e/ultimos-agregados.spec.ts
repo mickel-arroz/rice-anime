@@ -8,53 +8,53 @@ test.use({ failingAtOpen: "POST /revision/lock" });
 const column = (window: Page) => window.getByRole("complementary");
 const items = (window: Page) => column(window).getByRole("listitem");
 const strip = (window: Page) => window.getByRole("status").first();
-const firstTitle = "Kikansha no Mahou wa Tokubetsu desu 2nd Season";
-const image = (id: string) =>
-  `https://cdn.jkdesa.com/assets/images/animes/video/image/jkvideo_${id}.jpg`;
+const firstTitle = "Hyouken no Majutsushi ga Sekai wo Suberu II";
 
 test("antes de la primera Revisión lo explica, y al hacerla muestra la lista en orden", async ({
-  opened: { site, api, app, window, reopen },
+  opened: { animeav1, site, api, app, window, reopen },
 }) => {
   await expect(column(window)).toContainText("Esta lista se llena con la primera Revisión");
-  // Mirar la columna no consulta jkanime.
-  expect(site.homeVisits).toBe(0);
+  // Mirar la columna no consulta ningún Sitio.
+  expect(animeav1.homeVisits).toBe(0);
 
   api.failing = null;
   const restoreClock = await skipToNextCheck(app);
-  await expect(items(window)).toHaveCount(70, { timeout: 20_000 });
+  await expect(items(window)).toHaveCount(20, { timeout: 20_000 });
   await restoreClock();
 
   await expect(items(window).first().getByRole("button")).toHaveAccessibleName(
     `${firstTitle} , Episodio 12`,
   );
-  await expect(items(window).nth(1)).toContainText("Juuou Mujin Dandivine");
+  await expect(items(window).nth(1)).toContainText("Tetsuryou! Meet with Tetsudou Musume");
   await expect(items(window).first().locator("img")).toHaveAttribute(
     "src",
-    image("f4cf5aea12df557d8b8556d63edfc6e1"),
+    "https://cdn.animeav1.com/thumbnails/4487.jpg",
   );
   // También durante una búsqueda, que ocupa la columna principal.
   await expect(window.getByRole("heading", { name: /^Resultados de/ })).toBeVisible();
 
-  // Al volver a abrir sale de la API, aunque jkanime falle.
-  site.home = { status: 503, html: "" };
+  // Al volver a abrir sale de la API, aunque AnimeAV1 falle.
+  animeav1.home = { status: 503, html: "" };
   const reopened = await reopen();
-  await expect(items(reopened)).toHaveCount(70);
-  expect(site.homeVisits).toBe(1);
+  await expect(items(reopened)).toHaveCount(20);
+  expect(animeav1.homeVisits).toBe(1);
+  // La lista es solo de AnimeAV1.
+  expect(site.homeVisits).toBe(0);
 });
 
 test("pulsar uno abre su Anime, sin hacer pasar un Episodio suelto por su lista", async ({
-  opened: { site, api, app, window },
+  opened: { animeav1, api, app, window },
 }) => {
   api.failing = null;
   const restoreClock = await skipToNextCheck(app);
-  await expect(items(window)).toHaveCount(70, { timeout: 20_000 });
+  await expect(items(window)).toHaveCount(20, { timeout: 20_000 });
   await restoreClock();
-  const normal = site.anime;
-  site.anime = { status: 503, html: "" };
+  const normal = animeav1.anime;
+  animeav1.anime = { status: 503, html: "" };
 
   await items(window).first().getByRole("button").click();
   const detail = window.getByRole("dialog", { name: firstTitle });
-  await expect(detail.getByRole("alert")).toContainText("jkanime no respondió");
+  await expect(detail.getByRole("alert")).toContainText("AnimeAV1 no respondió");
   await expect(detail).toContainText("Solo conocemos 1 Episodio");
   await expect(detail).not.toContainText("detectado");
   // Sin su lista no se puede sugerir desde dónde seguirlo.
@@ -62,28 +62,28 @@ test("pulsar uno abre su Anime, sin hacer pasar un Episodio suelto por su lista"
   // La imagen de la lista es la de un Episodio, no su portada.
   await expect(detail.locator("img")).toHaveCount(0);
 
-  // El jkanime falso responde a todo con One Piece y sus 12 Episodios.
+  // El AnimeAV1 falso responde a todo con One Piece y sus 1180 Episodios.
   const { promise, resolve } = Promise.withResolvers<void>();
-  site.anime = normal;
-  site.held = promise;
+  animeav1.anime = normal;
+  animeav1.heldAnime = promise;
   await detail.getByRole("button", { name: "Reintentar" }).click();
-  await expect(detail).toContainText("Leyendo Episodios");
+  await expect(detail).toContainText("Leyendo el Anime en AnimeAV1");
   await expect(detail.getByRole("listitem")).toHaveCount(0);
   resolve();
-  await expect(panel(window)).toContainText("12 Episodios, el último detectado");
+  await expect(panel(window)).toContainText("1180 Episodios, el último detectado");
   await panel(window).getByRole("button", { name: "Estoy viendo" }).click();
-  await expect(panel(window).getByRole("button", { name: "Seguir desde el 12" })).toBeEnabled();
+  await expect(panel(window).getByRole("button", { name: "Seguir desde el 1180" })).toBeEnabled();
 });
 
 test("se pone al día cuando otro Dispositivo completa una Revisión", async ({
-  opened: { site, api, app, window, otherDispositivo },
+  opened: { animeav1, api, app, window, otherDispositivo },
 }) => {
   await expect(column(window)).toContainText("Esta lista se llena");
   // La app tiene que conocer cómo estaba antes de que el otro revise.
   await otherDispositivo("POST", "/revision/lock");
   api.failing = null;
   let restoreClock = await skipToNextCheck(app);
-  await expect(strip(window)).toHaveText("Otro Dispositivo está revisando jkanime", {
+  await expect(strip(window)).toContainText("Otro Dispositivo está revisando", {
     timeout: 20_000,
   });
   await expect(window.getByText("Sin Revisiones todavía")).toBeVisible();
@@ -96,7 +96,7 @@ test("se pone al día cuando otro Dispositivo completa una Revisión", async ({
   await expect(items(window)).toHaveCount(1, { timeout: 20_000 });
   await expect(items(window)).toContainText("6.5");
   await restoreClock();
-  expect(site.homeVisits).toBe(0);
+  expect(animeav1.homeVisits).toBe(0);
 });
 
 test("muestra Skeletons mientras carga, y si la API falla se puede reintentar", async ({

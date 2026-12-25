@@ -39,8 +39,6 @@ async function follow(window: Page) {
 test("busca y sigue un Anime en cada Sitio, y jkanime solo se visita si se le pide", async ({
   opened: { animeav1, site, window },
 }) => {
-  /** Sin la portada, que lee la Revisión. */
-  const askedToJkanime = () => site.requests.filter((url) => url !== "/");
   animeav1.result = busqueda(3);
   await search(window, "one piece");
   await expect(results(window)).toHaveCount(3);
@@ -52,7 +50,7 @@ test("busca y sigue un Anime en cada Sitio, y jkanime solo se visita si se le pi
   await follow(window);
   expect(animeav1.searches).toEqual(["one piece"]);
   expect(animeav1.requests).toContain("/media/one-piece");
-  expect(askedToJkanime()).toEqual([]);
+  expect(site.requests).toEqual([]);
 
   await button(window, "Buscar en jkanime").click();
   await expect(results(window)).toHaveCount(22);
