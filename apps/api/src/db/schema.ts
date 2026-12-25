@@ -315,7 +315,7 @@ export const animeNuevo = sqliteTable(
   "anime_nuevo",
   {
     ...fichaColumns(),
-    /** Cuándo lo añadió su Sitio o, si no lo dice, cuándo se vio por primera vez. No cambia. */
+    /** Cuándo lo añadió su Sitio o, si no lo dice, cuándo se detectó su primer Episodio. No cambia. */
     addedAt: integer("added_at", { mode: "timestamp_ms" }).notNull(),
     /** Cuándo se subió la última lista en la que estaba. */
     listedAt: integer("listed_at", { mode: "timestamp_ms" }).notNull(),

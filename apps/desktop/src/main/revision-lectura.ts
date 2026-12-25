@@ -131,8 +131,12 @@ export function createLectura(options: LecturaOptions) {
   /** Lee en los Sitios los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
   async function review(fichas: RevisionFicha[], ejecucion: EjecucionDeRevision) {
     const { lote, hasNuevos } = await readSeguidas(fichas, ejecucion);
-    if (hasNuevos) await readNuevos(lote);
+    if (hasNuevos) await readNuevos(lote, ejecucion);
   }
+
+  /** El Usuario ya sabe que hace falta alguna verificación: no se le pide también la del Sitio de respaldo. */
+  const isAskedAny = ({ isAlreadyAsked }: Pick<EjecucionDeRevision, "isAlreadyAsked">) =>
+    isAlreadyAsked() || isBlocked(sitioPrincipal.id);
 
   /** Lee el inicio y las Fichas que sigue algún Usuario. */
   async function readSeguidas(fichas: RevisionFicha[], ejecucion: EjecucionDeRevision) {
@@ -153,10 +157,10 @@ export function createLectura(options: LecturaOptions) {
     onStart(progress.at((isUnavailable(sitioPrincipal.id) ? sitioRespaldo : sitioPrincipal).id));
     /**
      * Cómo se lee el Sitio de respaldo cuando el principal no está disponible. Su verificación se espera,
-     * salvo que el Usuario ya sepa que hace falta alguna: entonces solo se prueba.
+     * salvo que ya se haya pedido alguna: entonces solo se prueba.
      */
     const respaldoOptions = (): Partial<ReadOptions> =>
-      isAlreadyAsked() || isBlocked(sitioPrincipal.id) ? { whenAsked: "probe" } : {};
+      isAskedAny(ejecucion) ? { whenAsked: "probe" } : {};
 
     // Lo primero: si la Revisión se cancela después, la lista ya quedó al día.
     const { lead, inicio } = await readInicio(lote, { respaldoOptions, isAlreadyAsked });
@@ -203,7 +207,7 @@ export function createLectura(options: LecturaOptions) {
   }
 
   /** Lee las Fichas que faltan de los Animes nuevos: de cada uno hay que saber si ya tiene Episodios. */
-  async function readNuevos(lote: Lote) {
+  async function readNuevos(lote: Lote, ejecucion: EjecucionDeRevision) {
     const { progress } = lote;
     const yaPendientes = new Set(pendiente.fichas.map(fichaKey));
     const porLeer = (await api.getNuevosPorLeer()).filter(
@@ -217,7 +221,8 @@ export function createLectura(options: LecturaOptions) {
       const suyas = legibles.filter((one) => one.sitio === sitio.id);
       if (suyas.length === 0) continue;
       progress.show(sitio.id);
-      pendiente.fichas.push(...(await readAside(sitio, suyas, lote, askOnly)));
+      const isOther = sitio === sitioRespaldo && isAskedAny(ejecucion);
+      pendiente.fichas.push(...(await readAside(sitio, suyas, lote, isOther ? silent : askOnly)));
     }
   }
 

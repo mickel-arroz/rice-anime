@@ -1,77 +1,21 @@
-import type { AnimeAgregado, AnimeNuevo, FichaPorRevisar, RevisionLock } from "@rice-anime/shared";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { FichaPorRevisar } from "@rice-anime/shared";
+import { expect, test } from "vitest";
 import { createTestApi } from "./testing.ts";
-import { open as openPc, type TestApi, upTo, wait } from "./testing-fichas.ts";
+import {
+  ago,
+  agregado,
+  day,
+  hour,
+  minute,
+  open,
+  openAfter,
+  prepareClock,
+  ultimo,
+  waitToRevise,
+} from "./testing-animes-nuevos.ts";
+import { upTo, wait } from "./testing-fichas.ts";
 
-const minute = 60_000;
-const hour = 60 * minute;
-const day = 24 * hour;
-
-beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-24T10:00Z") }));
-afterEach(() => void vi.useRealTimers());
-
-const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-
-/** Un Anime de la lista de recién añadidos de AnimeAV1, que se añadió hace un día. */
-const agregado = (slug: string, changes: Partial<AnimeAgregado> = {}): AnimeAgregado => ({
-  ...{ sitio: "animeav1", slug, title: slug.toUpperCase(), addedAt: ago(day) },
-  imageUrl: `https://cdn.animeav1.com/covers/${slug}.jpg`,
-  ...changes,
-});
-
-/** Pasa lo que tiene que pasar entre dos Revisiones que pide el Usuario. */
-const waitToRevise = () => wait(15 * minute);
-
-/** Un Dispositivo, con lo que hace una Revisión. */
-async function open(api: TestApi, email?: string) {
-  const pc = await openPc(api, email);
-  const upload = async (nuevos: unknown, ultimos: unknown = [ultimo("toriko", 9)]) =>
-    (await pc.send("PUT", "/revision/ultimos-agregados", { ultimos, nuevos })).status;
-  /** La Revisión lee esa Ficha entera. */
-  const read = (slug: string, numbers: number[], imageUrl: string | null = null) =>
-    pc.send("PUT", `/revision/fichas/animeav1/${slug}`, {
-      ...{ title: slug.toUpperCase(), imageUrl, description: null },
-      episodios: numbers.map((number) => ({ number })),
-      listed: { count: numbers.length, last: numbers.at(-1) ?? null },
-    });
-  return {
-    ...pc,
-    upload,
-    readFicha: read,
-    take: async () => {
-      const { fichas } = (await (
-        await pc.send("POST", "/revision/lock/manual")
-      ).json()) as RevisionLock;
-      expect(fichas).not.toBeNull();
-    },
-    end: async (result: "completed" | "cancelled" = "completed") =>
-      expect((await pc.send("POST", "/revision/end", { result })).status).toBe(200),
-    /** Una Revisión entera que ve esos Animes recién añadidos, cada uno con sus Episodios. */
-    async revise(nuevos: AnimeAgregado[], episodios: number[] = [1]) {
-      await pc.send("POST", "/revision/lock/manual");
-      expect(await upload(nuevos)).toBe(204);
-      for (const { slug } of nuevos) expect((await read(slug, episodios)).status).toBe(204);
-      await pc.send("POST", "/revision/end", { result: "completed" });
-    },
-    nuevos: () => pc.read<AnimeNuevo[]>("/animes-nuevos"),
-    slugs: async () => (await pc.read<AnimeNuevo[]>("/animes-nuevos")).map(({ slug }) => slug),
-    /** Las Fichas que falta leer, por su slug. */
-    porLeer: async () =>
-      (await pc.read<FichaPorRevisar[]>("/revision/animes-nuevos")).map(({ slug }) => slug),
-  };
-}
-
-/** Un Dispositivo de otro Usuario, cuando ya pasó ese tiempo: en varios días la sesión del primero caduca. */
-async function openAfter(api: TestApi, ms: number) {
-  // Abrirlo ya tarda una hora.
-  wait(ms - hour);
-  return open(api);
-}
-
-const ultimo = (slug: string, number: number, changes: object = {}) => ({
-  ...{ sitio: "animeav1", slug, number, title: slug.toUpperCase(), imageUrl: null },
-  ...changes,
-});
+prepareClock();
 
 test("los Animes que un Sitio acaba de añadir los ve cualquier Usuario, del más nuevo al más antiguo", async () => {
   const api = await createTestApi();

@@ -47,6 +47,8 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  /* Recibe el foco, pero no se puede pulsar. */
+  outline: none;
 }
 
 .aside {
