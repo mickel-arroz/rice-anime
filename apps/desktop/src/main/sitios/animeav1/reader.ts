@@ -1,5 +1,7 @@
 import {
   animeav1,
+  dayMs,
+  type ExpectedEpisodio,
   episodioNumber,
   type FichaUpload,
   hasOwnImage,
@@ -7,11 +9,13 @@ import {
   type ListedEpisodios,
   maxDescriptionLength,
   maxTitleLength,
+  type UltimoAgregado,
+  ultimoAgregado,
 } from "@rice-anime/shared";
 import { type CheerioAPI, load } from "cheerio/slim";
 import { z } from "zod";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
-import { type Page, PageChangedError } from "../adapter.ts";
+import { type Horario, type Page, PageChangedError, type UltimoPublicado } from "../adapter.ts";
 import { readLiteral } from "./literal.ts";
 
 /**
@@ -45,8 +49,70 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   };
 }
 
+const homePage = z.object({ latestEpisodes: z.array(z.unknown()) });
+
+const homeEpisodio = z.object({
+  number: z.number(),
+  media: z.object({ id: z.int().positive(), slug: z.string(), title: z.string() }),
+});
+
+/** Los Últimos agregados, que son los primeros Episodios del inicio, del más nuevo al más viejo. */
+export function readUltimosAgregados(html: string): UltimoAgregado[] {
+  const { latestEpisodes } = readPageData(load(html), homePage);
+  const seen = new Set<string>();
+  const ultimos = latestEpisodes.flatMap((item) => {
+    const one = readUltimoAgregado(item);
+    const key = one && `${one.slug}/${one.number}`;
+    if (!key || seen.has(key)) return [];
+    seen.add(key);
+    return one;
+  });
+  if (ultimos.length === 0) {
+    throw new PageChangedError("El inicio no trae los Últimos agregados");
+  }
+  return ultimos;
+}
+
+function readUltimoAgregado(item: unknown): UltimoAgregado | null {
+  const { data } = homeEpisodio.safeParse(item);
+  if (!data) return null;
+  const { number, media } = data;
+  const parsed = ultimoAgregado.safeParse({
+    ...{ sitio: animeav1.id, slug: media.slug, number },
+    title: media.title.slice(0, maxTitleLength),
+    // La que usa el inicio: es del Anime, y no de cada Episodio.
+    imageUrl: `${animeav1.imagesUrl}thumbnails/${media.id}.jpg`,
+  });
+  return parsed.data ?? null;
+}
+
+const horarioPage = z.object({ media: z.array(z.unknown()) });
+
+const horarioItem = z.object({
+  slug: z.string(),
+  latestEpisode: z.object({
+    number: episodioNumber,
+    createdAt: z.iso.datetime({ offset: true }).transform((time) => new Date(time).toISOString()),
+  }),
+});
+
+/** El horario, que trae todos los Animes en emisión. Fuera quedan los que aún no tienen Episodios. */
+export function readHorario(html: string): Horario {
+  const { media } = readPageData(load(html), horarioPage);
+  const horario = new Map<string, UltimoPublicado>();
+  for (const item of media) {
+    const { data } = horarioItem.safeParse(item);
+    if (!data) continue;
+    const { number, createdAt } = data.latestEpisode;
+    horario.set(data.slug, { number, publishedAt: createdAt });
+  }
+  if (horario.size === 0) throw new PageChangedError("El horario no trae ningún Anime");
+  return horario;
+}
+
 const animePage = z.object({
-  media: z.object({
+  // Suelto: lo demás que trae solo hace falta para la fecha prevista.
+  media: z.looseObject({
     id: z.int().positive(),
     title: z.string().trim().min(1),
     synopsis: z.string().nullish(),
@@ -54,13 +120,19 @@ const animePage = z.object({
   }),
 });
 
+interface ReadAnimeOptions {
+  slug: string;
+  known: ListedEpisodios | null;
+  horario: Horario | null;
+}
+
 /**
  * Lee la página de un Anime, que trae todos sus Episodios. `null` es que AnimeAV1 no lo tiene. Con
  * `known`, solo trae los que van después, si la lista cuadra.
  */
 export function readAnime(
   { status, html }: Page,
-  known: ListedEpisodios | null,
+  { slug, known, horario }: ReadAnimeOptions,
 ): FichaUpload | null {
   if (status === 404) return null;
   const { media } = readPageData(load(html), animePage);
@@ -68,15 +140,44 @@ export function readAnime(
   const numbers = [...all].sort((a, b) => a - b);
   // `episodesCount` no cuenta los especiales: la lista es lo que vale.
   const listed = { count: numbers.length, last: numbers.at(-1) ?? null };
+  const expected = expectedEpisodio(media, horario && { last: horario.get(slug) });
   const isPrefix = known !== null && (numbers[known.count - 1] ?? null) === known.last;
   return {
     title: media.title.slice(0, maxTitleLength),
     // `poster` llega siempre vacío: la portada tiene el número del Anime.
     imageUrl: `${animeav1.imagesUrl}covers/${media.id}.jpg`,
     description: media.synopsis?.trim().slice(0, maxDescriptionLength) || null,
+    ...(expected !== undefined && { expected }),
     episodios: numbers.slice(isPrefix ? known.count : 0).map((number) => ({ number })),
     listed,
   };
+}
+
+/** Un Anime que todavía va a sacar Episodios, cada tantos días. */
+const airingAnime = z.object({
+  /** En emisión. */
+  status: z.literal(2),
+  // Pese a su nombre es la del estreno, y no cambia. Sin ella no se sabe cuándo sale el siguiente.
+  nextDate: z.string(),
+  endDate: z.iso.date().nullable(),
+  waitDays: z.int().positive(),
+});
+
+/**
+ * El siguiente Episodio, que la página no dice: se cuenta desde el último publicado, que está en el
+ * horario. `null` es que no se espera ninguno, y `undefined`, que falta leer el horario para saberlo.
+ */
+function expectedEpisodio(
+  media: unknown,
+  published: { last: UltimoPublicado | undefined } | null,
+): ExpectedEpisodio | null | undefined {
+  const { data } = airingAnime.safeParse(media);
+  if (!data || (data.endDate && Date.now() >= Date.parse(data.endDate) + dayMs)) return null;
+  if (!published) return undefined;
+  if (!published.last) return null;
+  const { number, publishedAt } = published.last;
+  const at = new Date(Date.parse(publishedAt) + data.waitDays * dayMs);
+  return { number: Math.floor(number) + 1, at: at.toISOString() };
 }
 
 const kitData = z.object({

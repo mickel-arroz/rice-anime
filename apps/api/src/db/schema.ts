@@ -161,6 +161,9 @@ export const ficha = sqliteTable(
     listedLast: real("listed_last"),
     /** Cuándo la leyó completa una Revisión. */
     revisedAt: integer("revised_at", { mode: "timestamp_ms" }),
+    /** El siguiente Episodio que debería publicar su Sitio, y cuándo; `null` si no se espera ninguno. */
+    expectedNumber: real("expected_number"),
+    expectedAt: integer("expected_at", { mode: "timestamp_ms" }),
   },
   (table) => [primaryKey({ columns: [table.sitio, table.slug] })],
 );
