@@ -22,7 +22,7 @@ export function pasoFinished({ passed, siguen }: Omit<Paso<"finished">, "status"
   const isOne = siguen.length === 1;
   const conLoSuyo = "con su Episodio de inicio y su historial.";
   const names = others.length > 0 ? `${first} y ${others.length} más` : first;
-  const choose = `Si ${isOne ? "" : "alguno "}sí está en ${sitioPrincipal.name}, ábrelo y elige su Ficha.`;
+  const choose = `Si ${isOne ? "" : "alguno sí "}está en ${sitioPrincipal.name}, ábrelo y elige su Ficha.`;
   if (passed === 0) {
     const cuales = isOne ? "cuál es" : "cuáles son";
     const siguenIgual = isOne ? "sigue" : "siguen";
