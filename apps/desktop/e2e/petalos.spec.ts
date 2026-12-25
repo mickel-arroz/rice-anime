@@ -179,7 +179,7 @@ test.describe("con la sesión iniciada", () => {
     };
     /** El contraste, en el peor punto, del texto secundario: es el más apagado de los que van sobre el fondo. */
     const contrast = async () => (0.3916 + 0.05) / ((await brightest()) + 0.05);
-    expect(await contrast()).toBeLessThan(4.5);
+    await expect.poll(contrast).toBeLessThan(4.5);
 
     // La ventana entera, llena de texto.
     await window.evaluate(() => {

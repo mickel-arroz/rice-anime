@@ -192,7 +192,15 @@ Los pidió el dueño el 2026-12-25 (#67): "un background animado en movimiento q
 
 **Por qué un lienzo.** Se compararon tres formas de moverlos, con los mismos pétalos: un `<canvas>`, un elemento con `transform` por pétalo y animaciones de CSS. Las de CSS no admiten ráfagas ni apagarse tras un texto, se repiten, y van a la frecuencia de la pantalla: a 144 Hz gastaban el doble. Con un elemento por pétalo, la página gastaba casi el doble que con el lienzo. El lienzo se limita a 30 imágenes por segundo, que a esta velocidad no se nota.
 
-@@CONSUMO@@
+**Lo que gastan**, medido en la app el 2026-12-25, con la ventana fuera de la vista, en un Ryzen 5 7535HS (12 hilos) con su gráfica integrada y a 144 Hz. Dos vueltas de 15 segundos cada una; entre ellas cambió menos de un punto:
+
+| Ventana | | CPU, sobre un hilo | CPU, sobre toda la PC | Gráfica |
+|---|---|---|---|---|
+| 1100 × 720 | Sin pétalos | menos del 1 % | 0 % | 0 % |
+| | Con pétalos | 22 % | 1,9 % | 3 % |
+| 1920 × 1080 | Sin pétalos | menos del 1 % | 0 % | 0 % |
+| | Con pétalos | 26 % | 2,1 % | 5 % |
+| Oculta o minimizada | Con pétalos | menos del 1 % | 0 % | 0 % |
 
 **Con la ventana oculta, minimizada o en la bandeja no se mueve nada**, y al volver siguen donde estaban. No basta con `document.visibilityState`: Chromium dice que se ve si la app arrancó oculta y, a veces, minimizada. Lo dice el proceso principal (`isWindowShown`).
 
