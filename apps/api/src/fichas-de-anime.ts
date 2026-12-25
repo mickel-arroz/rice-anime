@@ -3,6 +3,7 @@ import {
   type FichaDeAnime,
   type FichaEstado,
   type FichaRef,
+  type FichasDeAnime,
   fichaDeAnimePath,
   fichaElegida,
   fichasDeAnimePath,
@@ -16,7 +17,7 @@ import { and, asc, eq, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { detectedAtOf, fichasJson, readFichas } from "./anime.ts";
+import { anterioresJson, detectedAtOf, fichasJson, readAnteriores, readFichas } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, isOfFicha, isOfSome, readFichaRef } from "./catalogo.ts";
@@ -32,7 +33,7 @@ export function fichasDeAnimeRoutes({ db, auth }: RouteDependencies) {
   routes.get(fichasDeAnimePath(fichaParams), requireSession({ db, auth }), async (c) => {
     const found = await findFichasDeAnime(db, c.var.user.id, readFichaRef(c));
     if (!found) throw new HTTPException(404);
-    return c.json<FichaDeAnime[]>(found);
+    return c.json<FichasDeAnime>(found);
   });
 
   routes.put(fichaDeAnimePath(fichaParams, ":otro"), requireSession({ db, auth }), async (c) => {
@@ -48,9 +49,9 @@ export function fichasDeAnimeRoutes({ db, auth }: RouteDependencies) {
     const [first, ...rest] = correccionStatements(db, correccion, startEpisodio);
     if (first) await db.batch([first, ...rest]);
     // Desde una de las que siguen: la de la ruta puede ser la que se quitó.
-    return c.json<FichaDeAnime[]>(
-      (await findFichasDeAnime(db, userId, correccion.siguen[0])) ?? [],
-    );
+    const saved = await findFichasDeAnime(db, userId, correccion.siguen[0]);
+    if (!saved) throw new HTTPException(404);
+    return c.json<FichasDeAnime>(saved);
   });
 
   return routes;
@@ -81,10 +82,10 @@ async function findFichasDeAnime(
   db: Db,
   userId: string,
   ref: FichaRef,
-): Promise<FichaDeAnime[] | null> {
+): Promise<FichasDeAnime | null> {
   const fichas = await findFichas(db, userId, ref);
   if (!fichas) return null;
-  const [vistas, manuales, buscadas] = await db.batch([
+  const [vistas, manuales, buscadas, [quitadas]] = await db.batch([
     db
       .select({
         ...{ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title, imageUrl: ficha.imageUrl },
@@ -100,9 +101,13 @@ async function findFichasDeAnime(
       .select({ sitio: emparejamiento.otroSitio, result: emparejamiento.result })
       .from(emparejamiento)
       .where(isOfFicha(emparejamiento, ref)),
+    db
+      .select({ anteriores: anterioresJson(userId, ref) })
+      .from(ficha)
+      .where(isOfFicha(ficha, ref)),
   ]);
 
-  return sitios.map(({ id }) => {
+  const deSitios = sitios.map(({ id }): FichaDeAnime => {
     const vista = vistas.find(({ sitio }) => sitio === id);
     const decided = manuales.filter(({ otroSitio }) => otroSitio === id);
     if (!vista) {
@@ -118,6 +123,7 @@ async function findFichasDeAnime(
       ficha: { ...row, episodios: episodios === null ? null : readEpisodios(episodios) },
     };
   });
+  return { sitios: deSitios, anteriores: readAnteriores(quitadas?.anteriores ?? "[]") };
 }
 
 /** Cómo quedó la búsqueda automática de una Ficha que el Anime no tiene. */

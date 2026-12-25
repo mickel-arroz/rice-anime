@@ -42,6 +42,13 @@ export function createCarpetas(file: string) {
       saved.set({ ...known, ...Object.fromEntries(added) });
     },
 
+    /** Una ya no es del Anime de las demás: si usaba su carpeta, la próxima vez tendrá la suya. */
+    release(quitada: FichaRef, siguen: FichaRef[]) {
+      const { [fichaKey(quitada)]: folder, ...rest } = saved.get();
+      if (folder === undefined || !siguen.some((one) => rest[fichaKey(one)] === folder)) return;
+      saved.set(rest);
+    },
+
     /** La que ya tiene ese Anime, aunque su nombre no sea idéntico, o `null`. */
     async find(root: Root, anime: AnimeNames): Promise<string | null> {
       const folders = await root.listFolders();

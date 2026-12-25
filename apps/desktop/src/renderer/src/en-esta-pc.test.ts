@@ -29,7 +29,13 @@ const downloaded = (
   last: Terminada["last"] = null,
 ): Terminada => ({
   ...{ ...karin, number, last },
-  exitosa: { path: `D:\\Anime\\Karin\\${number}.mp4`, problem, alreadyOnDisk: false, finishedAt },
+  exitosa: {
+    path: `D:\\Anime\\Karin\\${number}.mp4`,
+    problem,
+    alreadyOnDisk: false,
+    finishedAt,
+    quitada: null,
+  },
 });
 const apartado = (number: number) => ({
   ...{ ...karin, number },

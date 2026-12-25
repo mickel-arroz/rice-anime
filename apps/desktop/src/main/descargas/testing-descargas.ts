@@ -290,6 +290,7 @@ export function setUp({
     request: api.request,
     ensureSaved: ({ slug }) => tested.ensureSaved(slug),
     shareCarpeta: carpetas.share,
+    releaseCarpeta: carpetas.release,
     comprobar: createComprobar({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),

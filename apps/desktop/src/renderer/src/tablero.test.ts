@@ -13,7 +13,13 @@ const exitosa = (
   problem: "missing" | "changed" | null = null,
 ): Terminada => ({
   ...{ ...anime(slug), number, last: null },
-  exitosa: { path: `D:\\Anime\\${slug}\\${number}.mp4`, problem, alreadyOnDisk: false, finishedAt },
+  exitosa: {
+    path: `D:\\Anime\\${slug}\\${number}.mp4`,
+    problem,
+    alreadyOnDisk: false,
+    finishedAt,
+    quitada: null,
+  },
 });
 const failed: Fallida = {
   ...{ status: "failed", attempts: 4, finishedAt },

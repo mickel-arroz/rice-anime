@@ -21,6 +21,10 @@ function setUp() {
         calls.push(`${id}: lee el horario`);
         return { status: "read" as const, value: null };
       },
+      readBusqueda: async (text: string) => {
+        calls.push(`${id}: busca aparte ${text}`);
+        return { status: "read" as const, value: [] };
+      },
       cancelSearch: () => void calls.push(`${id}: cancela`),
       readAnime: async ({ slug }: { slug: string }) => {
         calls.push(`${id}: lee ${slug}`);
@@ -44,6 +48,13 @@ test("busca solo en el Sitio que se le pide, y deja de buscar en los demás", as
 
   await sitios.search("jkanime", "karin");
   expect(calls).toEqual(["animeav1: cancela", "jkanime: cancela", "jkanime: busca karin"]);
+});
+
+test("buscar aparte no cancela la búsqueda que hay en marcha", async () => {
+  const { calls, sitios } = setUp();
+
+  await sitios.readBusqueda("jkanime", "karin", { signal: new AbortController().signal });
+  expect(calls).toEqual(["jkanime: busca aparte karin"]);
 });
 
 test("los Últimos agregados y el horario son del Sitio que se le pide", async () => {

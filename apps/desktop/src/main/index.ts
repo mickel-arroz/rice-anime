@@ -28,6 +28,7 @@ import {
   reopenAppImage,
 } from "./appimage.ts";
 import { createAutostart } from "./autostart.ts";
+import { createCandidatas } from "./candidatas.ts";
 import { createCatalogo } from "./catalogo.ts";
 import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
@@ -144,6 +145,7 @@ function createDescargador({ ajustes, guard, sitios }: DescargadorOptions) {
     descargar,
     comprobar: createComprobar({ openRoot, carpetas }),
     shareCarpeta: carpetas.share,
+    releaseCarpeta: carpetas.release,
   };
 }
 
@@ -234,6 +236,7 @@ async function openApp(): Promise<OpenedApp> {
     catalogo,
     onChange: sendToWindow("onAnimeDetailChange"),
   });
+  const candidatas = createCandidatas({ sitios, catalogo });
   const guard = createFileGuard({
     platform: process.platform,
     home: homedir(),
@@ -423,6 +426,16 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.seguimientos.follow(...args)) ?? false,
     unfollowAnime: async (ficha) =>
       (await delUsuario.current()?.seguimientos.unfollow(ficha)) ?? false,
+    getFichasDeAnime: async (ficha) =>
+      (await delUsuario.current()?.fichasDeAnime.get(ficha)) ?? null,
+    chooseFicha: async (...args) =>
+      (await delUsuario.current()?.fichasDeAnime.choose(...args)) ?? null,
+    searchCandidatas: candidatas.search,
+    readCandidata: candidatas.read,
+    cancelCandidatas: async () => candidatas.cancel(),
+    redownloadQuitadas: async (...args) =>
+      (await delUsuario.current()?.descargas.redownloadQuitadas(...args)) ?? false,
+    keepQuitadas: async (ficha) => delUsuario.current()?.descargas.keepQuitadas(ficha),
     getSitiosState: async () => sitios.getState(),
     openVerification: async (sitio) => sitios.openVerification(sitio),
     getRevision: async () => delUsuario.current()?.revision.getState() ?? null,

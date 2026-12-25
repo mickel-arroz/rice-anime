@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import type {
   AnimeEnCola,
   DescargaResult,
-  FichaDeAnime,
   FichaPorEmparejar,
+  FichasDeAnime,
   Seguimiento,
   SitioId,
   SolicitudKind,
@@ -85,7 +85,7 @@ export async function open(api: TestApi, email = `${randomUUID()}@example.com`) 
       return (await send("PUT", path, { slug, startEpisodio })).status;
     },
     /** Qué hay de su Anime en cada Sitio. */
-    fichas: (ficha: string) => read<FichaDeAnime[]>(`/fichas/${ficha}/anime`),
+    fichas: async (ficha: string) => (await read<FichasDeAnime>(`/fichas/${ficha}/anime`)).sitios,
     /** La cola en corto: "jkanime/karin 1, 2". */
     cola: async () =>
       (await read<AnimeEnCola[]>("/descargas")).map(

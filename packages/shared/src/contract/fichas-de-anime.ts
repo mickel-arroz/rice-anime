@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type FichaParams, fichaPath, fichaSlug, sitioId } from "./catalogo.ts";
+import { type FichaParams, fichaAnterior, fichaPath, fichaSlug, sitioId } from "./catalogo.ts";
 import { seguimientoRequest } from "./seguimiento.ts";
 
 /*
@@ -50,8 +50,13 @@ export const fichaDeAnime = z.object({
 });
 export type FichaDeAnime = z.infer<typeof fichaDeAnime>;
 
-/** Una por Sitio, en su orden. */
-export const fichasDeAnime = z.array(fichaDeAnime);
+export const fichasDeAnime = z.object({
+  /** Uno por Sitio, en su orden. */
+  sitios: z.array(fichaDeAnime),
+  /** Las que el Usuario quitó de él, si quitó alguna. */
+  anteriores: z.array(fichaAnterior).optional(),
+});
+export type FichasDeAnime = z.infer<typeof fichasDeAnime>;
 
 export const fichaElegida = z.object({
   /** `null`: el Anime no está en ese Sitio. */

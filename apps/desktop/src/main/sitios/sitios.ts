@@ -6,7 +6,12 @@ import type { SitioReader } from "./sitio-reader.ts";
 interface Abierto {
   reader: Pick<
     SitioReader,
-    "search" | "cancelSearch" | "readUltimosAgregados" | "readHorario" | "readAnime"
+    | "search"
+    | "cancelSearch"
+    | "readBusqueda"
+    | "readUltimosAgregados"
+    | "readHorario"
+    | "readAnime"
   >;
   browser: Pick<SitioBrowser, "getState" | "openVerification">;
 }
@@ -34,6 +39,9 @@ export function createSitios(abiertos: Record<SitioId, Abierto>) {
       return reader.search(text);
     },
     cancelSearch,
+    /** Busca en uno, aparte de la búsqueda de Inicio: ninguna cancela a la otra. */
+    readBusqueda: (id: SitioId, text: string, options: ReadOptions) =>
+      find(id).reader.readBusqueda(text, options),
 
     readUltimosAgregados: (id: SitioId, options: ReadOptions) =>
       find(id).reader.readUltimosAgregados(options),
