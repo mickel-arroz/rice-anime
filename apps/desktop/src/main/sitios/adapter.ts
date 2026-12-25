@@ -1,4 +1,4 @@
-import type { FichaUpload, ListedEpisodios, Sitio, UltimoAgregado } from "@rice-anime/shared";
+import type { FichaUpload, InicioUpload, ListedEpisodios, Sitio } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { AnimeEncontrado, AnimeProgress } from "../../shared/sitios.ts";
 
@@ -14,8 +14,12 @@ export interface SitioAdapter {
 
   /** Los Animes con ese nombre; ninguno es una lista vacía. `null` si el texto no tiene nada que buscar. */
   search(text: string): Lectura<AnimeEncontrado[]> | null;
-  /** En su orden y sin repetir ninguno. Nunca es una lista vacía. */
-  ultimosAgregados(): Lectura<UltimoAgregado[]>;
+  /**
+   * Lo que dice su página de inicio: los Últimos agregados, en su orden y sin repetir ninguno, que nunca son
+   * una lista vacía, y los Animes nuevos que se saben con ella. Que no traiga estos no es un fallo del
+   * Sitio: se registra, y es una lista vacía.
+   */
+  inicio(): Lectura<InicioUpload>;
   /** El último Episodio que publicó de cada Anime en emisión. `null` si el Sitio no lo dice. */
   horario(): Lectura<Horario> | null;
   /** Un Anime con sus Episodios, de menor a mayor. `null` si el Sitio no lo tiene. */

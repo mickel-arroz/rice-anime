@@ -235,7 +235,7 @@ test("de los Últimos agregados deja fuera el que no se entiende, y no repite ni
     .replace("number:2,", "number:3,");
   const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
 
-  const ultimos = await adapter.ultimosAgregados().read(page);
+  const { ultimos } = await adapter.inicio().read(page);
 
   // Sin el de Tetsuryou, y con un solo Episodio 3 de Grotesqqque.
   expect(ultimos).toHaveLength(18);
@@ -244,6 +244,75 @@ test("de los Últimos agregados deja fuera el que no se entiende, y no repite ni
     "grotesqqque/3",
     "grotesqqque/1",
   ]);
+});
+
+describe("los Animes recién añadidos", () => {
+  const readInicio = (html: string) => {
+    const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
+    return adapter.inicio().read(page);
+  };
+  let logged: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => void vi.restoreAllMocks());
+
+  test("trae todos los de la lista, sean del tipo que sean, con su carátula y su fecha", async () => {
+    const { nuevos } = await readInicio(home);
+
+    expect(nuevos).toHaveLength(20);
+    // Una película, que es el más nuevo.
+    expect(nuevos[0]).toEqual({
+      ...{ sitio: "animeav1", slug: "grotesqqque", title: "Grotesqqque" },
+      imageUrl: `${covers}/4502.jpg`,
+      addedAt: "2026-12-24T17:30:30.583Z",
+    });
+    expect(nuevos.at(-1)).toMatchObject({
+      slug: "magic-knight-rayearth-2026",
+      addedAt: "2026-10-07T12:34:28.884Z",
+    });
+    // Tres ONA, un especial y una serie.
+    expect(nuevos.map(({ slug }) => slug)).toEqual(
+      expect.arrayContaining([
+        ...["fool-night", "demons-crest", "cyberpunk-edgerunners-2"],
+        ...["watashi-no-shiawase-na-kekkon-special", "juuou-mujin-dandivine"],
+      ]),
+    );
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["no está", home.replace("latestMedia:", "otra:")],
+    ["está vacía", home.replace(/latestMedia:\[.*\],latestTop/s, "latestMedia:[],latestTop")],
+    ["tiene otra forma", home.replace(/latestMedia:\[.*\],latestTop/s, "latestMedia:3,latestTop")],
+    [
+      "no dice cuándo se añadieron",
+      home.replace(/latestMedia:.*/s, (list) => list.replaceAll("createdAt:", "otra:")),
+    ],
+  ])("si su lista %s, siguen estando los Últimos agregados y queda dicho", async (_case, html) => {
+    expect(html).not.toBe(home);
+
+    const { ultimos, nuevos } = await readInicio(html);
+
+    expect(ultimos).toHaveLength(20);
+    expect(nuevos).toEqual([]);
+    expect(logged).toHaveBeenCalledTimes(1);
+  });
+
+  test("deja fuera el que no se entiende, y no repite ninguno", async () => {
+    const html = home.replace(/latestMedia:.*/s, (list) =>
+      list
+        .replace('slug:"juuou-mujin-dandivine"', 'slug:"../otro"')
+        .replace('slug:"magic-knight-rayearth-2026"', 'slug:"fool-night"')
+        // Sin su fecha no se sabe si es nuevo.
+        .replace('createdAt:"2026-12-24 17:30:30.58329+00"', 'createdAt:"hoy"'),
+    );
+
+    const slugs = (await readInicio(html)).nuevos.map(({ slug }) => slug);
+
+    expect(slugs).toHaveLength(17);
+    expect(slugs).not.toContain("juuou-mujin-dandivine");
+  });
 });
 
 describe("la fecha prevista del siguiente Episodio", () => {

@@ -11,6 +11,7 @@ import type {
 } from "@rice-anime/shared";
 import type { ActualizacionesState } from "./actualizaciones.ts";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
+import type { AnimesNuevosState } from "./animes-nuevos.ts";
 import type { AutostartChange } from "./autostart.ts";
 import type { BandejaState } from "./bandeja.ts";
 import type { DescargaEnCurso, DescargasState, EpisodioRef, FichaPorElegir } from "./descargas.ts";
@@ -110,6 +111,8 @@ export interface DesktopRequests {
   getSeguimientos(): Promise<SeguimientosState>;
   /** Los Últimos agregados. Los cambios llegan por `onUltimosAgregadosChange`. */
   getUltimosAgregados(): Promise<UltimosAgregadosState>;
+  /** Los Animes nuevos. Los cambios llegan por `onAnimesNuevosChange`. */
+  getAnimesNuevos(): Promise<AnimesNuevosState>;
   /** Las Descargas de esta PC. Los cambios llegan por `onDescargasChange`. */
   getDescargas(): Promise<DescargasState>;
   /**
@@ -235,6 +238,7 @@ export interface DesktopEvents {
   onAnimeDetailChange: AnimeDetail;
   onSeguimientosChange: SeguimientosState;
   onUltimosAgregadosChange: UltimosAgregadosState;
+  onAnimesNuevosChange: AnimesNuevosState;
   onDescargasChange: DescargasState;
   onDispositivosChange: DispositivosState;
   /** Cuánto lleva la que está bajando. Va aparte de lo demás porque llega dos veces por segundo. */

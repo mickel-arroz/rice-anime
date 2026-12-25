@@ -1,10 +1,13 @@
 import {
+  type AnimeAgregado,
+  animeAgregado,
   animeav1,
   animeav1UnusedServidores,
   dayMs,
   type ExpectedEpisodio,
   episodioNumber,
   type FichaUpload,
+  type InicioUpload,
   type ListedEpisodios,
   maxDescriptionLength,
   maxTitleLength,
@@ -59,7 +62,23 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   };
 }
 
-const homePage = z.object({ latestEpisodes: z.array(z.unknown()) });
+/** La portada de un Anime tiene su número. `poster`, donde debería venir, llega siempre vacío. */
+const coverUrl = (id: number) => `${animeav1.imagesUrl}covers/${id}.jpg`;
+
+const homePage = z.object({
+  latestEpisodes: z.array(z.unknown()),
+  // Si falta o cambia, lo demás sigue sirviendo.
+  latestMedia: z.array(z.unknown()).catch([]),
+});
+
+/** El inicio, que trae los Últimos agregados y los Animes recién añadidos. */
+export function readInicio(html: string): InicioUpload {
+  const { latestEpisodes, latestMedia } = readPageData(load(html), homePage);
+  return {
+    ultimos: readUltimosAgregados(latestEpisodes),
+    nuevos: readAnimesAgregados(latestMedia),
+  };
+}
 
 /** Una hora como la escribe AnimeAV1: "2026-12-24 18:14:53.231209+00", o con la forma normal. */
 const sitioTime = z
@@ -76,8 +95,7 @@ const homeEpisodio = z.object({
 });
 
 /** Los Últimos agregados, que son los primeros Episodios del inicio, del más nuevo al más viejo. */
-export function readUltimosAgregados(html: string): UltimoAgregado[] {
-  const { latestEpisodes } = readPageData(load(html), homePage);
+function readUltimosAgregados(latestEpisodes: unknown[]): UltimoAgregado[] {
   const seen = new Set<string>();
   const ultimos = latestEpisodes.flatMap((item) => {
     const one = readUltimoAgregado(item);
@@ -102,6 +120,40 @@ function readUltimoAgregado(item: unknown): UltimoAgregado | null {
     // La que usa el inicio: es del Anime, y no de cada Episodio.
     imageUrl: `${animeav1.imagesUrl}thumbnails/${media.id}.jpg`,
     publishedAt: createdAt,
+  });
+  return parsed.data ?? null;
+}
+
+/** Sin su fecha no se sabe si es nuevo, así que no vale. */
+const homeAnime = z.object({
+  id: z.int().positive(),
+  slug: z.string(),
+  title: z.string(),
+  createdAt: sitioTime,
+});
+
+/** Los Animes que AnimeAV1 añadió hace menos, del más nuevo al más viejo. Aún pueden no tener Episodios. */
+function readAnimesAgregados(latestMedia: unknown[]): AnimeAgregado[] {
+  const bySlug = new Map<string, AnimeAgregado>();
+  for (const item of latestMedia) {
+    const one = readAnimeAgregado(item);
+    if (one && !bySlug.has(one.slug)) bySlug.set(one.slug, one);
+  }
+  // Siempre hay alguno. Si no se entiende ninguno cambió esa lista, que no es motivo para dejar de usar el Sitio.
+  if (bySlug.size === 0) {
+    console.error(`El inicio de ${animeav1.name} no trae los Animes recién añadidos`);
+  }
+  return [...bySlug.values()];
+}
+
+function readAnimeAgregado(item: unknown): AnimeAgregado | null {
+  const { data } = homeAnime.safeParse(item);
+  if (!data) return null;
+  const parsed = animeAgregado.safeParse({
+    ...{ sitio: animeav1.id, slug: data.slug },
+    title: data.title.slice(0, maxTitleLength),
+    imageUrl: coverUrl(data.id),
+    addedAt: data.createdAt,
   });
   return parsed.data ?? null;
 }
@@ -165,8 +217,7 @@ export function readAnime(
   const isPrefix = known !== null && (numbers[known.count - 1] ?? null) === known.last;
   return {
     title: media.title.slice(0, maxTitleLength),
-    // `poster` llega siempre vacío: la portada tiene el número del Anime.
-    imageUrl: `${animeav1.imagesUrl}covers/${media.id}.jpg`,
+    imageUrl: coverUrl(media.id),
     description: media.synopsis?.trim().slice(0, maxDescriptionLength) || null,
     ...(expected !== undefined && { expected }),
     episodios: numbers.slice(isPrefix ? known.count : 0).map((number) => ({
