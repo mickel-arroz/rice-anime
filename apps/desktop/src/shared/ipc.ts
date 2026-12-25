@@ -1,7 +1,9 @@
 import type {
   AnimeEnDispositivo,
   Dispositivo,
+  FichaElegida,
   FichaRef,
+  FichasDeAnime,
   LoginLinkError,
   SitioId,
   SolicitudKind,
@@ -19,6 +21,7 @@ import type { SeguimientosState } from "./seguimientos.ts";
 import type {
   AnimeDetail,
   AnimeEncontrado,
+  AnimeVisto,
   SitioReading,
   SitiosState,
   WhenAsked,
@@ -149,6 +152,33 @@ export interface DesktopRequests {
   followAnime(ficha: FichaRef, startEpisodio: number): Promise<boolean>;
   /** Deja de seguir un Anime. Devuelve si se pudo guardar. */
   unfollowAnime(ficha: FichaRef): Promise<boolean>;
+  /** Qué hay de un Anime en cada Sitio, para el Usuario. `null` si la API no responde. */
+  getFichasDeAnime(ficha: FichaRef): Promise<FichasDeAnime | null>;
+  /**
+   * El Usuario dice cuál es la Ficha de un Anime en un Sitio, o que no hay ninguna. Devuelve cómo queda, o
+   * `null` si no se pudo guardar.
+   */
+  chooseFicha(
+    ficha: FichaRef,
+    sitio: SitioId,
+    elegida: FichaElegida,
+  ): Promise<FichasDeAnime | null>;
+  /**
+   * Busca en un Sitio las Fichas entre las que elegir, aparte de la búsqueda de Inicio. Como ella, espera a
+   * que el Usuario pase la verificación si hace falta. Buscar otra vez cancela la anterior.
+   */
+  searchCandidatas(sitio: SitioId, text: string): Promise<SitioReading<AnimeEncontrado[]>>;
+  /** Lee una de ellas, y deja de leer la anterior. `null` es que su Sitio no la tiene. */
+  readCandidata(ficha: FichaRef): Promise<SitioReading<AnimeVisto | null>>;
+  /** Deja de buscar y de leer candidatas. */
+  cancelCandidatas(): Promise<void>;
+  /**
+   * Pide volver a descargar esos Episodios de un Anime, que salieron de una Ficha que el Usuario quitó.
+   * Devuelve si se pudieron pedir todos.
+   */
+  redownloadQuitadas(ficha: FichaRef, numbers: number[]): Promise<boolean>;
+  /** Deja así lo que bajó de una Ficha que quitó de ese Anime: no se le ofrece más. */
+  keepQuitadas(ficha: FichaRef): Promise<void>;
   /** Cómo va la lectura de cada Sitio. Los cambios llegan por `onSitiosStateChange`. */
   getSitiosState(): Promise<SitiosState>;
   /** Abre la ventana de la Verificación anti-bots de un Sitio, o la trae al frente. */

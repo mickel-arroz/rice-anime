@@ -63,6 +63,8 @@ interface HomeScreenProps {
 /** Lo que hace falta de un Anime para abrir su detalle. */
 type AnimeAbierto = FichaRef &
   Pick<AnimeEncontrado, "title"> & {
+    /** Se abrió por otra Ficha, que ya no es la principal: el panel sigue siendo el mismo. */
+    panel?: string;
     /** Se buscó en AnimeAV1 y no está. */
     isSoloEnRespaldo?: boolean;
   };
@@ -212,6 +214,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       onHome={() => openView("viendo")}
       search={
         <SearchForm
+          label="Buscar un Anime"
           text={text}
           onChange={setText}
           onSearch={(text) => {
@@ -258,11 +261,11 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       {column()}
       {opened && (
         <AnimePanel
-          key={fichaKey(opened)}
+          key={opened.panel ?? fichaKey(opened)}
           ficha={opened}
           title={opened.title}
           isSoloEnRespaldo={opened.isSoloEnRespaldo === true}
-          needsVerification={sitios[opened.sitio].needsVerification}
+          sitios={sitios}
           seguimientos={seguimientos}
           offline={offline}
           isDownloading={isDownloading}
@@ -271,6 +274,10 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           isColaPending={isColaPending}
           system={system}
           dispositivos={dispositivos}
+          onFichaChange={(ficha) => {
+            seguimientos.dismissFailure(opened);
+            setOpened({ ...ficha, panel: opened.panel ?? fichaKey(opened) });
+          }}
           onClose={() => {
             seguimientos.dismissFailure(opened);
             setOpened(null);

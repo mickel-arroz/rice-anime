@@ -322,7 +322,7 @@ test("al tomarlo llegan los Animes con algún Seguimiento, una vez cada uno y si
 
   const lock = await carla.take();
 
-  const pending = { listed: null, expected: null, respaldo: null, alreadyRevised: false };
+  const pending = { listed: null, expected: null, respaldos: [], alreadyRevised: false };
   expect(lock.fichas?.sort((a, b) => a.slug.localeCompare(b.slug))).toEqual([
     { sitio: "jkanime", slug: "bleach", ...pending },
     { sitio: "jkanime", slug: "karin", ...pending },
@@ -350,7 +350,7 @@ test("lo que se sube llega al Catálogo de todos, y la siguiente Revisión sabe 
   expect((await beto.take()).fichas).toEqual([
     {
       ...{ sitio: "jkanime", slug: "karin", listed: { count: 3, last: 4 } },
-      ...{ expected: null, alreadyRevised: false, respaldo: null },
+      ...{ expected: null, alreadyRevised: false, respaldos: [] },
     },
   ]);
 });
@@ -504,7 +504,7 @@ test("los Últimos agregados no estropean un Anime que ya se había leído", asy
       slug: "karin",
       listed,
       expected: null,
-      respaldo: null,
+      respaldos: [],
       alreadyRevised: false,
     },
   ]);

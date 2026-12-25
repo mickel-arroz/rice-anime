@@ -1,10 +1,12 @@
-import { type FichaRef, fichaKey } from "@rice-anime/shared";
+import { type FichaAnterior, type FichaRef, fichaKey, isSameFicha } from "@rice-anime/shared";
 import { type EpisodioRef, keyOf } from "../../shared/descargas.ts";
 
 /** Lo que dice la API de un Anime: sus Fichas, en el orden de los Sitios, y su título. */
 export interface AnimeConocido {
   fichas: FichaRef[];
   title: string;
+  /** Las que el Usuario quitó de él, si quitó alguna. */
+  anteriores?: FichaAnterior[] | undefined;
 }
 
 export type Animes = ReturnType<typeof createAnimes>;
@@ -21,8 +23,9 @@ export function createAnimes() {
     /** Se queda con lo nuevo, que manda sobre lo anterior. Devuelve si cambió algo. */
     learn(animes: AnimeConocido[]): boolean {
       let hasChanged = false;
-      for (const { fichas, title } of animes) {
-        const next = JSON.stringify({ fichas, title });
+      for (const { fichas, title, anteriores } of animes) {
+        const anime = { fichas, title, anteriores };
+        const next = JSON.stringify(anime);
         for (const ficha of fichas) {
           const previous = known.get(fichaKey(ficha));
           if (previous && JSON.stringify(previous) === next) continue;
@@ -30,12 +33,37 @@ export function createAnimes() {
           for (const one of previous?.fichas ?? []) known.delete(fichaKey(one));
           hasChanged = true;
         }
-        for (const ficha of fichas) known.set(fichaKey(ficha), { fichas, title });
+        for (const ficha of fichas) known.set(fichaKey(ficha), anime);
       }
       return hasChanged;
     },
 
     fichasOf,
+
+    /**
+     * La Ficha para cuyo Anime cuenta una Descarga: la suya o, si el Usuario la quitó de su Anime después de
+     * que empezara, la primera de las que siguen.
+     */
+    cuentaPara({ startedAt, ...one }: FichaRef & { startedAt: string }): FichaRef {
+      const own = { sitio: one.sitio, slug: one.slug };
+      const at = Date.parse(startedAt);
+      const [found] = [...new Set(known.values())]
+        .flatMap(({ fichas, anteriores = [] }) =>
+          anteriores
+            .filter((other) => isSameFicha(other, own))
+            .map(({ removedAt }) => ({ removedAt: Date.parse(removedAt), ficha: fichas[0] })),
+        )
+        .filter(({ removedAt }) => removedAt >= at)
+        .sort((a, b) => a.removedAt - b.removedAt);
+      return found?.ficha ?? own;
+    },
+
+    /** Las que se quitaron de cada Anime, con las que siguen en él. */
+    getQuitadas: () =>
+      [...new Set(known.values())].flatMap(({ fichas, anteriores = [] }) =>
+        anteriores.map((quitada) => ({ quitada, siguen: fichas })),
+      ),
+
     titleOf: (ficha: FichaRef) => known.get(fichaKey(ficha))?.title ?? null,
 
     /** Un Episodio en un solo texto, el mismo desde cualquiera de las Fichas de su Anime. */

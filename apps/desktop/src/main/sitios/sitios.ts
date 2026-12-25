@@ -97,8 +97,7 @@ export function createSitios(
       return read(id, general, (reader) => reader.search(text, whenAsked));
     },
     cancelSearch,
-
-    /** Busca sin que lo haya pedido el Usuario. */
+    /** Busca aparte de la búsqueda de Inicio: ninguna cancela a la otra. */
     readBusqueda: (id: SitioId, text: string, options: ReadOptions) =>
       read(id, general, (reader) => reader.readBusqueda(text, options)),
     readUltimosAgregados: (id: SitioId, options: ReadOptions) =>

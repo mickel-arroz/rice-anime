@@ -79,6 +79,13 @@ test("busca solo en el Sitio que se le pide, y deja de buscar en los demás", as
   expect(calls).toEqual(["animeav1: cancela", "jkanime: cancela", "jkanime: busca karin"]);
 });
 
+test("buscar aparte no cancela la búsqueda que hay en marcha", async () => {
+  const { calls, sitios } = setUp();
+
+  await sitios.readBusqueda("jkanime", "karin", { signal: new AbortController().signal });
+  expect(calls).toEqual(["jkanime: busca karin sin que se lo pidan"]);
+});
+
 test("los Últimos agregados y el horario son del Sitio que se le pide", async () => {
   const { calls, sitios } = setUp();
   const options = { signal: new AbortController().signal };

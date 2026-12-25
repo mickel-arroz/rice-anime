@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { episodioNumber, type FichaParams, fichaParamsPath, fichaRef } from "./catalogo.ts";
+import {
+  episodioNumber,
+  type FichaParams,
+  fichaAnterior,
+  fichaParamsPath,
+  fichaRef,
+} from "./catalogo.ts";
 import { dispositivoId } from "./dispositivo.ts";
 
 /**
@@ -23,6 +29,8 @@ export type EpisodioEnCola = z.infer<typeof episodioEnCola>;
 export const animeEnCola = fichaRef.extend({
   /** Todas las de su Anime, en el orden de los Sitios. */
   fichas: z.array(fichaRef).min(1),
+  /** Las que el Usuario quitó de él, si quitó alguna. */
+  anteriores: z.array(fichaAnterior).optional(),
   /** El del Anime: el de la primera de esas Fichas. */
   title: z.string(),
   /** `null` si ya no lo sigue, y solo toca lo que se pidió a mano. */
@@ -120,7 +128,7 @@ export const animeDescargasPath = (ficha: FichaParams) =>
 
 export const descargaRegistrada = descargaReport
   .pick({
-    // De qué Ficha salió: puede ser de cualquiera de las de su Anime.
+    // De qué Ficha salió: puede ser de cualquiera de las de su Anime, también de una que se quitó.
     sitio: true,
     slug: true,
     number: true,

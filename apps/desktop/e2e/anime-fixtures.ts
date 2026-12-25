@@ -126,7 +126,10 @@ export const test = base.extend<{
 export const card = (window: Page) =>
   window.getByRole("button", { name: "One Piece", exact: true });
 export const panel = (window: Page) => window.getByRole("dialog", { name: "One Piece" });
-export const episodios = (window: Page) => panel(window).getByRole("listitem");
+/** El tablero de Episodios del Detalle, sin sus Fichas. */
+export const tablero = (window: Page) =>
+  panel(window).getByRole("region", { name: "Episodios", exact: true });
+export const episodios = (window: Page) => tablero(window).getByRole("listitem");
 
 /** Adelanta el reloj de la app hasta la siguiente comprobación. Devuelve cómo dejarlo en hora. */
 export async function skipToNextCheck(app: ElectronApplication) {

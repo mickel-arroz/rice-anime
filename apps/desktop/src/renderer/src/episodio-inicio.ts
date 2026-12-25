@@ -49,3 +49,12 @@ export function startText(plan: StartPlan, sitio: string) {
   const count = isComplete ? published : `al menos ${published}`;
   return `Descarga ${count} ya publicados y los que salgan después`;
 }
+
+/** Lo mismo al elegirlo otra vez, porque la Ficha elegida no llega al que tenía. La lista está completa. */
+export function restartText(plan: StartPlan) {
+  const { start, last, published } = plan;
+  if (last === null) return `Todavía no hay Episodios: empieza en el ${start}, cuando salga.`;
+  if (isOnlyNew(plan)) return `Solo nuevos: nada de lo publicado, empieza en el ${start}.`;
+  const count = published === 1 ? "1 ya publicado" : `${published} ya publicados`;
+  return `Descarga ${count} y los que salgan después. Lo que ya tienes no se repite.`;
+}

@@ -5,6 +5,7 @@ import { createDescargas, type DescargasOptions } from "./descargas/descargas.ts
 import { createDispositivos, type DispositivosOptions } from "./dispositivos.ts";
 import { createEmparejador, type EmparejadorOptions } from "./emparejador.ts";
 import { createEnDispositivos } from "./en-dispositivos.ts";
+import { createFichasDeAnime } from "./fichas-de-anime.ts";
 import { createRevision, type RevisionOptions } from "./revision.ts";
 import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
 import type { Session, SignedInSession } from "./session.ts";
@@ -92,6 +93,15 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
       options.seguimientos.onChange(state);
     },
   });
+  const fichasDeAnime = createFichasDeAnime({
+    request,
+    ensureSaved,
+    onRead: (anime) => descargas.learn([anime]),
+    async onSaved() {
+      await Promise.all([seguimientos.reload(), descargas.reload()]);
+    },
+    onFailure: options.seguimientos.onFailure,
+  });
   const ultimosAgregados = createUltimosAgregados({ ...options.ultimosAgregados, request });
   const dispositivos = createDispositivos({ ...options.dispositivos, request });
   const enDispositivos = createEnDispositivos({ request });
@@ -134,6 +144,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
 
   return {
     seguimientos,
+    fichasDeAnime,
     ultimosAgregados,
     descargas,
     dispositivos,

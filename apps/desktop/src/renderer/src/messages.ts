@@ -127,9 +127,9 @@ export const sitioProblems = (
 export const savedAnimeNotice = (sitio: string) =>
   `Ves los Episodios guardados. No pudimos comprobar si hay más en ${sitio}.`;
 
-/** Por qué no se puede seguir ni dejar de ver. */
+/** Por qué no se puede cambiar nada de un Anime. */
 export const offlineSeguimiento =
-  "Para seguir, dejar de ver o pedir una Descarga hace falta conexión con la API.";
+  "Para seguir, dejar de ver, cambiar una Ficha o pedir una Descarga hace falta conexión con la API.";
 
 /** Lo que se dice en el detalle cuando un cambio no se pudo guardar. */
 export const changeFailures = {
@@ -155,11 +155,12 @@ export const downloadsManual = "Esta PC no descarga sola. Puedes pedirle Episodi
 export const descargasFailure = "No pudimos comprobar qué le toca a esta PC.";
 
 /** Lo que se dice cuando algo que se pidió a mano no llegó a la API. */
-export const askFailures: Record<SolicitudKind | "faltan", string> = {
+export const askFailures: Record<SolicitudKind | "faltan" | "quitadas", string> = {
   retry: "No pudimos ponerla otra vez en la cola. Inténtalo de nuevo.",
   redownload: "No pudimos ponerla otra vez en la cola. Inténtalo de nuevo.",
   download: "No pudimos ponerla en la cola. Inténtalo de nuevo.",
   faltan: "No pudimos poner en la cola los que faltan. Inténtalo de nuevo.",
+  quitadas: "No pudimos ponerlos todos otra vez en la cola. Inténtalo de nuevo.",
 };
 
 /** Lo que se dice cuando no se pudo activar, o desactivar, la descarga. */

@@ -109,6 +109,11 @@ export interface Exitosa {
   /** Ya estaba en el disco, así que no se bajó. */
   alreadyOnDisk: boolean;
   finishedAt: string;
+  /**
+   * La Ficha de la que salió, si el Usuario la quitó del Anime y todavía no ha dicho si vuelve a
+   * descargarlo o lo deja así.
+   */
+  quitada: FichaRef | null;
 }
 
 /** Una que falló en todos sus intentos. */

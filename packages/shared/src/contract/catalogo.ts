@@ -31,6 +31,13 @@ export const isSameFicha = (a: FichaRef, b: FichaRef) => a.sitio === b.sitio && 
 export const hasFicha = ({ fichas }: { fichas: FichaRef[] }, ficha: FichaRef) =>
   fichas.some((one) => isSameFicha(one, ficha));
 
+/**
+ * Una Ficha que el Usuario quitó de un Anime, según el reloj de la API. Las Descargas que salieron de ella
+ * hasta entonces siguen siendo de ese Anime.
+ */
+export const fichaAnterior = fichaRef.extend({ removedAt: z.iso.datetime() });
+export type FichaAnterior = z.infer<typeof fichaAnterior>;
+
 /** Lo que dice de qué Ficha es una ruta. En la API son los nombres de sus parámetros. */
 export type FichaParams = Record<keyof FichaRef, string>;
 /** El final de las rutas que son de una Ficha. */
@@ -48,6 +55,15 @@ export const episodioNumber = z
 
 /** Episodio especial: su número no es entero. */
 export const isSpecial = (number: number) => !Number.isInteger(number);
+
+/** La forma que le da cada Sitio a la página de una Ficha. */
+const fichaPaths: Record<SitioId, (slug: string) => string> = {
+  animeav1: (slug) => `media/${slug}`,
+  jkanime: (slug) => `${slug}/`,
+};
+
+/** La página de una Ficha en su Sitio. */
+export const fichaUrl = ({ sitio, slug }: FichaRef) => sitioOf(sitio).url + fichaPaths[sitio](slug);
 
 /** La forma que le da cada Sitio a la página de un Episodio. */
 const episodioPaths: Record<SitioId, (slug: string, number: number) => string> = {

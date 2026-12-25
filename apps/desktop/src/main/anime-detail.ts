@@ -99,11 +99,11 @@ interface DetailView {
   show(detail: Pick<AnimeDetail, "reading"> & Partial<AnimeDetail>): void;
 }
 
-const visto = (saved: Ficha | null): AnimeVisto | null =>
+export const visto = (saved: Ficha | null): AnimeVisto | null =>
   saved && { ...saved, complete: saved.listed !== null };
 
 /** Lo guardado con lo recién leído, que son solo los Episodios que faltaban. */
-function merge(saved: Ficha | null, { episodios, ...metadata }: FichaUpload): AnimeVisto {
+export function merge(saved: Ficha | null, { episodios, ...metadata }: FichaUpload): AnimeVisto {
   const added = episodios.map(({ number }) => ({ number, detectedAt: null }));
   return {
     title: metadata.title,

@@ -20,7 +20,7 @@ import type { DescargaQueSeDetiene } from "./UpdateAction.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Card } from "./ui/Card.tsx";
 import { Notice } from "./ui/Notice.tsx";
-import { SidePanel } from "./ui/SidePanel.tsx";
+import { SidePanel, SidePanelContent } from "./ui/SidePanel.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
 import { Switch } from "./ui/Switch.tsx";
 
@@ -60,102 +60,104 @@ export function AjustesPanel(props: AjustesPanelProps) {
   };
 
   return (
-    <SidePanel label="Ajustes" onClose={onClose} footer={(closeButton) => closeButton}>
-      <h2 className={styles.title}>Ajustes</h2>
-      {failure && (
-        <Notice
-          failure
-          title="No pudimos guardar el cambio"
-          action={
-            <Button variant="outline" disabled={offline || isSaving} onClick={toggle}>
-              Reintentar
-            </Button>
-          }
-        >
-          {downloadsFailures[failure]}
-        </Notice>
-      )}
-      {autostart.problem && (
-        <Notice failure title="No pudimos cambiar el inicio con el sistema">
-          {autostartFailure(autostart.problem, system)}
-        </Notice>
-      )}
-      {bandeja?.isNoticePending && (
-        <Notice
-          title="Tu escritorio no muestra iconos de bandeja"
-          action={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                dismissNotice();
-                // El botón desaparece y soltaría el foco.
-                switchButton.current?.focus();
-              }}
-            >
-              Entendido
-            </Button>
-          }
-        >
-          Al cerrar la ventana, la app se minimiza y sigue descargando. En GNOME puedes instalar la
-          extensión AppIndicator para tener el icono.
-        </Notice>
-      )}
-      <Card aria-labelledby="esta-pc-descarga">
-        <div className={styles.row}>
-          <h3 id="esta-pc-descarga">Esta PC descarga episodios</h3>
-          <Switch
-            ref={switchButton}
-            labelledBy="esta-pc-descarga"
-            isOn={isDownloading}
-            isSaving={isSaving}
-            disabled={offline}
-            onToggle={toggle}
-          />
-        </div>
-        <p className={styles.text}>{downloadsText()}</p>
-      </Card>
-      <Card aria-labelledby="iniciar-con-el-sistema">
-        <div className={styles.row}>
-          <h3 id="iniciar-con-el-sistema">Iniciar con el sistema</h3>
-          {autostart.isEnabled === null ? (
-            <Skeleton width={150} height={30} />
-          ) : (
-            <Switch
-              labelledBy="iniciar-con-el-sistema"
-              isOn={autostart.isEnabled}
-              isSaving={autostart.isSaving}
-              onToggle={autostart.toggle}
-            />
-          )}
-        </div>
-        {bandeja === null ? (
-          <Skeleton height={18} />
-        ) : (
-          <p className={styles.text}>
-            {bandeja.isSupported
-              ? `rice-anime arranca sola al encender la computadora, sin abrir la ventana. La encuentras en ${bandejaName(system)}.`
-              : "rice-anime arranca con la ventana minimizada al encender la computadora."}
-          </p>
+    <SidePanel label="Ajustes" onClose={onClose}>
+      <SidePanelContent footer={(closeButton) => closeButton}>
+        <h2 className={styles.title}>Ajustes</h2>
+        {failure && (
+          <Notice
+            failure
+            title="No pudimos guardar el cambio"
+            action={
+              <Button variant="outline" disabled={offline || isSaving} onClick={toggle}>
+                Reintentar
+              </Button>
+            }
+          >
+            {downloadsFailures[failure]}
+          </Notice>
         )}
-      </Card>
-      <Card aria-labelledby="carpeta-raiz">
-        <div className={styles.row}>
-          <div>
-            <h3 id="carpeta-raiz">Carpeta raíz</h3>
-            <CarpetaText carpeta={carpeta} system={system} />
+        {autostart.problem && (
+          <Notice failure title="No pudimos cambiar el inicio con el sistema">
+            {autostartFailure(autostart.problem, system)}
+          </Notice>
+        )}
+        {bandeja?.isNoticePending && (
+          <Notice
+            title="Tu escritorio no muestra iconos de bandeja"
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  dismissNotice();
+                  // El botón desaparece y soltaría el foco.
+                  switchButton.current?.focus();
+                }}
+              >
+                Entendido
+              </Button>
+            }
+          >
+            Al cerrar la ventana, la app se minimiza y sigue descargando. En GNOME puedes instalar
+            la extensión AppIndicator para tener el icono.
+          </Notice>
+        )}
+        <Card aria-labelledby="esta-pc-descarga">
+          <div className={styles.row}>
+            <h3 id="esta-pc-descarga">Esta PC descarga episodios</h3>
+            <Switch
+              ref={switchButton}
+              labelledBy="esta-pc-descarga"
+              isOn={isDownloading}
+              isSaving={isSaving}
+              disabled={offline}
+              onToggle={toggle}
+            />
           </div>
-          <Button variant="secondary" onClick={choose}>
-            {carpeta ? "Cambiar carpeta" : "Elegir carpeta"}
-          </Button>
-        </div>
-        <ChoiceNotice choice={choice} current={carpeta} system={system} />
-        <p className={styles.text}>
-          La app crea una carpeta por Anime y nombra cada archivo con su número. Solo escribe aquí
-          dentro y nunca borra nada.
-        </p>
-        <pre className={styles.tree}>{treeText(carpeta?.path ?? "Tu carpeta")}</pre>
-      </Card>
-      <ActualizacionesCard seDetiene={seDetiene} />
+          <p className={styles.text}>{downloadsText()}</p>
+        </Card>
+        <Card aria-labelledby="iniciar-con-el-sistema">
+          <div className={styles.row}>
+            <h3 id="iniciar-con-el-sistema">Iniciar con el sistema</h3>
+            {autostart.isEnabled === null ? (
+              <Skeleton width={150} height={30} />
+            ) : (
+              <Switch
+                labelledBy="iniciar-con-el-sistema"
+                isOn={autostart.isEnabled}
+                isSaving={autostart.isSaving}
+                onToggle={autostart.toggle}
+              />
+            )}
+          </div>
+          {bandeja === null ? (
+            <Skeleton height={18} />
+          ) : (
+            <p className={styles.text}>
+              {bandeja.isSupported
+                ? `rice-anime arranca sola al encender la computadora, sin abrir la ventana. La encuentras en ${bandejaName(system)}.`
+                : "rice-anime arranca con la ventana minimizada al encender la computadora."}
+            </p>
+          )}
+        </Card>
+        <Card aria-labelledby="carpeta-raiz">
+          <div className={styles.row}>
+            <div>
+              <h3 id="carpeta-raiz">Carpeta raíz</h3>
+              <CarpetaText carpeta={carpeta} system={system} />
+            </div>
+            <Button variant="secondary" onClick={choose}>
+              {carpeta ? "Cambiar carpeta" : "Elegir carpeta"}
+            </Button>
+          </div>
+          <ChoiceNotice choice={choice} current={carpeta} system={system} />
+          <p className={styles.text}>
+            La app crea una carpeta por Anime y nombra cada archivo con su número. Solo escribe aquí
+            dentro y nunca borra nada.
+          </p>
+          <pre className={styles.tree}>{treeText(carpeta?.path ?? "Tu carpeta")}</pre>
+        </Card>
+        <ActualizacionesCard seDetiene={seDetiene} />
+      </SidePanelContent>
     </SidePanel>
   );
 }

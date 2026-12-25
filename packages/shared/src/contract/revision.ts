@@ -57,8 +57,11 @@ export type FichaPorRevisar = z.infer<typeof fichaPorRevisar>;
 
 /** Un Anime con algún Seguimiento, por su Ficha del primer Sitio que lo tiene. */
 export const revisionFicha = fichaPorRevisar.extend({
-  /** La que tiene además en el Sitio de respaldo. Solo hace falta si el principal no se puede leer. */
-  respaldo: fichaPorRevisar.nullable(),
+  /**
+   * Las que tiene además en el Sitio de respaldo: una, o varias si cada Usuario la corrigió a su manera. Solo
+   * hacen falta si el principal no se puede leer.
+   */
+  respaldos: z.array(fichaPorRevisar),
 });
 export type RevisionFicha = z.infer<typeof revisionFicha>;
 

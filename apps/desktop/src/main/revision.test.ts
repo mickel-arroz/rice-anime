@@ -145,7 +145,7 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
         });
         const fichas = api.fichas.map((ficha) => {
           const otra = api.enRespaldo.find(({ slug }) => slug === ficha.slug);
-          return { ...porRevisar(ficha), respaldo: otra ? porRevisar(otra) : null };
+          return { ...porRevisar(ficha), respaldos: otra ? [porRevisar(otra)] : [] };
         });
         return Response.json({ status: status(), fichas });
       }

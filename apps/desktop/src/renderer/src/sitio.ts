@@ -146,7 +146,8 @@ export function useAnimeDetail({ sitio, slug }: FichaRef) {
   }, [sitio, slug]);
 
   return {
-    detail,
+    // Al cambiar de Ficha, el de la anterior ya no vale.
+    detail: detail && isSameFicha(detail.ficha, { sitio, slug }) ? detail : null,
     retry() {
       setDetail(null);
       window.riceAnime.openAnime({ sitio, slug });

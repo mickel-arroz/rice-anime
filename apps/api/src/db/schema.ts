@@ -229,6 +229,67 @@ export const emparejamiento = sqliteTable(
   ],
 );
 
+/**
+ * Lo que un Usuario decidió a mano de una Ficha en otro Sitio. Solo vale para él, y manda sobre lo que se
+ * emparejó solo. Como en `emparejamiento`, si las dos van juntas hay una fila desde cada una.
+ */
+export const emparejamientoManual = sqliteTable(
+  "emparejamiento_manual",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    ...fichaColumns(),
+    otroSitio: text("otro_sitio").$type<SitioId>().notNull(),
+    /** Su Ficha allí. `null` si el Usuario dijo que no hay ninguna. */
+    otroSlug: text("otro_slug"),
+    /** Esa otra es la que eligió. En la fila de vuelta es `false`: el Anime ya tenía la suya. */
+    chosen: integer("chosen", { mode: "boolean" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.sitio, table.slug, table.otroSitio] }),
+    foreignKey({
+      columns: [table.sitio, table.slug],
+      foreignColumns: [ficha.sitio, ficha.slug],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.otroSitio, table.otroSlug],
+      foreignColumns: [ficha.sitio, ficha.slug],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * Las Fichas que un Usuario quitó de un Anime, desde cada una de las que siguen en él. Lo que pasó con
+ * ellas hasta entonces sigue siendo de ese Anime: ni se repite una Descarga, ni es nuevo un Episodio que
+ * ya se conocía.
+ */
+export const fichaAnterior = sqliteTable(
+  "ficha_anterior",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    ...fichaColumns(),
+    otroSitio: text("otro_sitio").$type<SitioId>().notNull(),
+    otroSlug: text("otro_slug").notNull(),
+    removedAt: integer("removed_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.sitio, table.slug, table.otroSitio, table.otroSlug],
+    }),
+    foreignKey({
+      columns: [table.sitio, table.slug],
+      foreignColumns: [ficha.sitio, ficha.slug],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.otroSitio, table.otroSlug],
+      foreignColumns: [ficha.sitio, ficha.slug],
+    }).onDelete("cascade"),
+  ],
+);
+
 /** Los Últimos agregados que leyó la última Revisión. Cada lista reemplaza entera a la anterior. */
 export const ultimoAgregado = sqliteTable(
   "ultimo_agregado",
@@ -281,6 +342,15 @@ export const descarga = sqliteTable(
     userId: text("user_id").notNull(),
     dispositivoId: text("dispositivo_id").notNull(),
     ...fichaColumns(),
+    /**
+     * La Ficha para cuyo Anime cuenta. Es la de arriba, salvo que el Usuario la quitara de él: entonces,
+     * una de las que siguen. El valor por defecto es solo de la migración que las añadió.
+     */
+    cuentaSitio: text("cuenta_sitio")
+      .$type<SitioId>()
+      .notNull()
+      .default("" as SitioId),
+    cuentaSlug: text("cuenta_slug").notNull().default(""),
     number: real("number").notNull(),
     result: text("result").$type<DescargaResult>().notNull(),
     /** Por qué terminó así, si hay algo que decir. */
@@ -310,6 +380,13 @@ export const descarga = sqliteTable(
       table.slug,
       table.number,
       table.startedAt,
+    ),
+    index("descarga_cuenta_idx").on(
+      table.userId,
+      table.dispositivoId,
+      table.cuentaSitio,
+      table.cuentaSlug,
+      table.number,
     ),
   ],
 );

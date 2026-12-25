@@ -304,10 +304,13 @@ export function createRevision(options: RevisionOptions) {
       return;
     }
     // Las del principal que quedan se leen por su otra Ficha, si la tienen, y ellas mismas cuando vuelva.
-    const enRespaldo = delPrincipal.flatMap(({ respaldo }) =>
-      respaldo && !respaldo.alreadyRevised ? [respaldo] : [],
+    const enRespaldo = delPrincipal.flatMap(({ respaldos }) =>
+      respaldos.filter(({ alreadyRevised }) => !alreadyRevised),
     );
-    const todas = [...enRespaldo, ...soloEnRespaldo];
+    // La misma puede ser la única del Anime para un Usuario, y la otra para el resto.
+    const todas = [
+      ...new Map([...enRespaldo, ...soloEnRespaldo].map((one) => [fichaKey(one), one])).values(),
+    ];
     count.total = count.read + todas.length;
     show(sitioRespaldo.id);
     await readFichas(todas, { ...reading, visit: withOptions(visit, respaldoOptions()) });

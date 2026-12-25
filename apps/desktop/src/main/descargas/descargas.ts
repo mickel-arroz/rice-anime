@@ -37,6 +37,8 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   descargar: Descargar;
   /** Esas Fichas son del mismo Anime: usan la carpeta que ya tuviera cualquiera. */
   shareCarpeta(fichas: FichaRef[]): void;
+  /** Esa Ficha ya no es del Anime de las demás: deja de usar su carpeta. */
+  releaseCarpeta(quitada: FichaRef, siguen: FichaRef[]): void;
   comprobar: Comprobar;
   esperas?: Esperas;
   /** Donde se guarda el registro de este Usuario. */
@@ -108,6 +110,12 @@ export function createDescargas(options: DescargasOptions) {
     if (!animes.learn(conocidos)) return false;
     registro.animesChanged();
     for (const fichas of animes.getEmparejados()) options.shareCarpeta(fichas);
+    for (const { quitada, siguen } of animes.getQuitadas()) {
+      const [ficha] = siguen;
+      // Sus archivos están en la carpeta del Anime, que quizá solo se conoce por ella.
+      if (ficha && registro.hasFrom(quitada, ficha)) options.shareCarpeta([...siguen, quitada]);
+      options.releaseCarpeta(quitada, siguen);
+    }
     return true;
   }
 
@@ -157,11 +165,10 @@ export function createDescargas(options: DescargasOptions) {
 
   /** Comprueba que los archivos de las exitosas, o solo las de un Anime, sigan en su sitio. */
   async function check(ficha?: FichaRef) {
-    for (const exitosas of registro.getExitosas(ficha)) {
-      const last = exitosas.at(-1);
-      if (!last || isDisposed) return;
+    for (const { anime, exitosas } of registro.getExitosas(ficha)) {
+      if (isDisposed) return;
       const vistos = await comprobar(
-        last,
+        anime,
         exitosas.map(({ path, number, sizeBytes }) => ({
           number,
           name: path && basename(path),
@@ -184,7 +191,7 @@ export function createDescargas(options: DescargasOptions) {
       const response = await request(animeDescargasPath(anime));
       const registradas = await readJson(response, animeDescargas);
       if (isDisposed) return;
-      registro.restore(anime.title, registradas);
+      registro.restore(anime, registradas);
       await check(anime);
     } catch (error) {
       // Se vuelve a intentar la próxima vez que se abra.
@@ -242,6 +249,33 @@ export function createDescargas(options: DescargasOptions) {
       await registro.flush();
       if (registro.isUnsent(wanted)) return false;
       return post(solicitudesPath, wanted);
+    },
+
+    /**
+     * "Volver a descargar" esos Episodios de un Anime, que salieron de una Ficha que ya no es suya. Devuelve
+     * si se pudieron pedir todos a la API.
+     */
+    async redownloadQuitadas(wanted: FichaRef, numbers: number[]): Promise<boolean> {
+      const ficha = fichaRef.parse(wanted);
+      const solicitudes = numbers.map((number) =>
+        solicitud.parse({ ...ficha, number, kind: "redownload" }),
+      );
+      await registro.flush();
+      const asked = new Set<number>();
+      for (const one of solicitudes) {
+        if (registro.isUnsent(one)) continue;
+        const response = await request(solicitudesPath, json("POST", one)).catch(() => null);
+        if (response?.ok) asked.add(one.number);
+      }
+      registro.answer(ficha, (number) => asked.has(number));
+      await cola.reload();
+      return asked.size === solicitudes.length;
+    },
+
+    /** El Usuario deja así lo que bajó de una Ficha que quitó de ese Anime. */
+    keepQuitadas(wanted: FichaRef) {
+      registro.answer(fichaRef.parse(wanted));
+      emit();
     },
 
     /** "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo pedir a la API. */

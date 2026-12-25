@@ -40,7 +40,7 @@ function animeKeyIn({ emparejados }: Pick<Fuentes, "emparejados">) {
 }
 
 /** Si algo es del mismo Anime que esa Ficha. */
-function isSameAnimeIn(fuentes: Pick<Fuentes, "emparejados">, ficha: FichaRef) {
+export function isSameAnimeIn(fuentes: Pick<Fuentes, "emparejados">, ficha: FichaRef) {
   const animeKey = animeKeyIn(fuentes);
   const wanted = animeKey(ficha);
   return (one: FichaRef) => animeKey(one) === wanted;
