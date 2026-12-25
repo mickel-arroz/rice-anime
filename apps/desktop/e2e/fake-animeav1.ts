@@ -89,10 +89,10 @@ export interface AnimeAgregado {
   daysAgo: number;
 }
 
-/** Está también en los Últimos agregados, así que ya se sabe que tiene Episodios. */
+/** El segundo de los Últimos agregados, así que ya se sabe que tiene Episodios. Del primero no se da su portada. */
 const viejo: AnimeAgregado = {
-  ...{ id: 4487, slug: "hyouken-no-majutsushi-ga-sekai-wo-suberu-ii" },
-  ...{ title: "Hyouken no Majutsushi ga Sekai wo Suberu II", daysAgo: 60 },
+  ...{ id: 4486, slug: "tetsuryou-meet-with-tetsudou-musume" },
+  ...{ title: "Tetsuryou! Meet with Tetsudou Musume", daysAgo: 60 },
 };
 
 /**
