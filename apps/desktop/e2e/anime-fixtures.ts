@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import type { RequestListener } from "node:http";
+import { DatabaseSync } from "node:sqlite";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { busqueda, fakeAnimeav1 } from "./fake-animeav1.ts";
@@ -144,6 +145,15 @@ export async function skipToNextCheck(app: ElectronApplication, checks = 1) {
   }, checks);
   return () =>
     app.evaluate(() => (globalThis as unknown as { restoreClock(): void }).restoreClock());
+}
+
+/** Como si la última Revisión hubiera sido ese tiempo antes, con lo que leyó: el reloj de la API no se toca. */
+export function backdateRevision(ms: number) {
+  // La API puede estar escribiendo: se espera a que termine.
+  const db = new DatabaseSync(base.info().outputPath("api.db"), { timeout: 5000 });
+  db.prepare("update revision set last_completed_at = last_completed_at - ?").run(ms);
+  db.prepare("update ficha set revised_at = revised_at - ?").run(ms);
+  db.close();
 }
 
 /** Lo que el Usuario elige en el selector del sistema. Sin carpeta, lo cancela. */

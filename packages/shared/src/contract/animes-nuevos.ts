@@ -9,8 +9,8 @@ import { fichaPorRevisar, revisionPath } from "./revision.ts";
  */
 export const animesNuevosPath = "/animes-nuevos";
 /**
- * `GET`: las Fichas de los que trajo la Revisión en curso y de los que falta saber sus Episodios o su
- * carátula. Se pide después de leer las seguidas, y solo puede el Dispositivo que tiene el candado.
+ * `GET`: las Fichas de los que falta saber algo para mostrarlos: sus Episodios, su carátula o desde cuándo
+ * son nuevos. Son de los que trajo la Revisión en curso, o de alguno que ya no está en la lista. Se pide después de leer las seguidas, y solo puede el Dispositivo que tiene el candado.
  */
 export const revisionAnimesNuevosPath = `${revisionPath}${animesNuevosPath}`;
 

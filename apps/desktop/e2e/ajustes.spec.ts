@@ -28,6 +28,7 @@ test("la descarga no se activa hasta elegir la carpeta, y todo sigue igual al re
     "Carpeta raíz",
     "Esta PC descarga episodios",
     "Iniciar con el sistema",
+    "Avisar de Animes nuevos",
     /./,
   ]);
 
