@@ -14,6 +14,7 @@ import {
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { RevisionState } from "../shared/revision.ts";
+import { noDisponible } from "../shared/sitios.ts";
 import { createRevision, type Revision } from "./revision.ts";
 import type { Page, SitioAdapter } from "./sitios/adapter.ts";
 import { createAnimeav1Adapter } from "./sitios/animeav1/adapter.ts";
@@ -80,6 +81,9 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
     lateUploads: [] as [string, FichaUpload][],
     /** Cada lista de Últimos agregados que llegó. */
     ultimos: [] as UltimoAgregado[][],
+    /** Las que llegaron sin el candado. No las acepta si la suya ya es de AnimeAV1. */
+    lateUltimos: [] as UltimoAgregado[][],
+    keepsUltimos: false,
     ends: [] as string[],
     /** Los Animes de AnimeAV1 que van atrasados. */
     atrasados: [] as Pick<AnimeAtrasado, "slug" | "needsSearch">[],
@@ -140,7 +144,12 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
       return Response.json({ result: api.result });
     }
     switch (name) {
+      case "PUT /ultimos-agregados":
+        if (api.keepsUltimos || lockNow()) return conflict();
+        api.lateUltimos.push(ultimosAgregadosUpload.parse(JSON.parse(String(init?.body))));
+        return new Response(null, { status: 204 });
       case "GET /revision/atrasados":
+        if (lockNow() !== "here") return conflict();
         return Response.json(
           api.atrasados.map(({ slug, needsSearch }) => ({
             ...{ sitio: "animeav1", slug, title: slug, respaldos: respaldosOf(slug), needsSearch },
@@ -343,6 +352,8 @@ function setUp({
     site: principal.site,
     browser: abiertos.animeav1.browser,
     jkanime: deRespaldo.site,
+    jkanimeBrowser: abiertos.jkanime.browser,
+    sitios,
     internet,
     /** Los dos Sitios piden la verificación, o responden lo que se diga. */
     bothRespond(page: Page) {
@@ -780,7 +791,7 @@ test("mientras otro revisa lo dice, lo sigue de cerca y avisa cuando termina", a
   await advance(minute + 10 * second);
 
   expect(revision.getState()).toMatchObject({ running: null, lastCompletedAt: at(2 * minute) });
-  expect(onRevisedElsewhere).toHaveBeenCalledTimes(1);
+  expect(onRevisedElsewhere.mock.calls).toEqual([[{ isCompleted: true }]]);
   expect(site.visits).toEqual([]);
   // Ya no hay nada que seguir: vuelve al ritmo de siempre.
   const asked = api.requests.length;
@@ -794,7 +805,7 @@ test("avisa de los Últimos agregados que subió otro, aunque al final cancelara
   });
   api.ultimosAt = Date.now();
   await advance(minute + 10 * second);
-  expect(onRevisedElsewhere).toHaveBeenCalledTimes(1);
+  expect(onRevisedElsewhere.mock.calls).toEqual([[{ isCompleted: false }]]);
 
   api.lock = null;
   await advance(5 * minute);
@@ -1266,6 +1277,79 @@ test("si jkanime falla con lo atrasado la Revisión se completa, y lo prueba la 
   expect(api.busquedas).toHaveLength(1);
 });
 
+test("si uno de los atrasados falla en jkanime, los demás se buscan igual", async () => {
+  const { api, jkanime } = await open({}, ({ api, jkanime }) => {
+    api.atrasados = [
+      { slug: "bleach", needsSearch: true },
+      { slug: "karin", needsSearch: true },
+    ];
+    jkanime.respond = (name) =>
+      name === "bleach" ? { status: 500, html: "" } : jkanime.normal(name);
+  });
+  await advance(2 * minute);
+
+  expect(jkanime.slugs()).toEqual(["bleach", home, "karin"]);
+  expect(api.busquedas.map(([slug]) => slug)).toEqual(["karin"]);
+  expect(api.ends).toEqual(["completed"]);
+});
+
+test("la verificación que solo pide un reproductor de jkanime no lo deja como no disponible", async () => {
+  const world = setUp({ slugs: ["bleach"], enLosDos: ["bleach"], respaldo: ["karin"] });
+  const { api, site, jkanime, revision } = world;
+  const waiting = new AbortController();
+  world.jkanimeBrowser
+    .waitVerification("https://jkanime.net/jkplayer/um?x", waiting.signal)
+    .catch(() => {});
+  // Con AnimeAV1 caído solo queda jkanime.
+  site.respond = () => ({ status: 503, html: "" });
+  jkanime.focused = true;
+  revision.sessionChecked({ offline: false });
+  await advance(5 * minute);
+  expect(api.ends).toEqual(["completed"]);
+
+  // Vuelve AnimeAV1 y falla; lo de jkanime se sigue pudiendo leer, y "Revisar ahora" también.
+  const state = world.sitios.getState().jkanime;
+  expect(state).toMatchObject({ needsVerification: true, isBlocked: false });
+  expect(noDisponible(state)).toBeNull();
+  waiting.abort();
+});
+
+test("si la lista se leyó en jkanime, al volver AnimeAV1 se cambia por la suya", async () => {
+  const { api, site, onUltimosSaved } = await open(
+    { slugs: ["bleach"], enLosDos: ["bleach"] },
+    ({ site }) => {
+      site.respond = () => ({ status: 503, html: "" });
+    },
+  );
+  await advance(2 * minute);
+  expect(api.ends).toEqual(["completed"]);
+  expect(api.ultimos.map(([one]) => one?.sitio)).toEqual(["jkanime"]);
+  onUltimosSaved.mockClear();
+
+  site.respond = site.normal;
+  await advance(17 * minute);
+
+  expect(api.lateUltimos.map(([one]) => one?.sitio)).toEqual(["animeav1"]);
+  expect(onUltimosSaved).toHaveBeenCalledTimes(1);
+  // Una vez basta.
+  await advance(hour);
+  expect(api.lateUltimos).toHaveLength(1);
+  expect(api.ends).toEqual(["completed"]);
+});
+
+test("si otro ya cambió la lista por la de AnimeAV1, no insiste", async () => {
+  const { api, site } = await open({ slugs: ["bleach"] }, ({ api, site }) => {
+    api.keepsUltimos = true;
+    site.respond = () => ({ status: 503, html: "" });
+  });
+  await advance(2 * minute);
+  site.respond = site.normal;
+  await advance(hour);
+
+  expect(api.names().filter((name) => name === "PUT /ultimos-agregados")).toHaveLength(1);
+  expect(api.lateUploads.map(([slug]) => slug)).toEqual(["bleach"]);
+});
+
 /** Con una Revisión completada hace una hora: la siguiente toca dentro de 3. */
 const openRevised = (prepare: (world: World) => void = () => {}) =>
   open({}, (world) => {
@@ -1503,11 +1587,13 @@ test.each([
     const probe = page === verificationPage ? [] : [`AnimeAV1: ${home}`];
     expect(visited.slice(shown)).toEqual([
       ...probe,
+      `AnimeAV1: ${home}`,
       ...[horario, "bleach", "karin", "toriko"].map((name) => `AnimeAV1: ${name}`),
     ]);
-    expect(api.names().slice(asked)).toEqual(
-      ["bleach", "karin", "toriko"].map((slug) => `PUT /fichas/animeav1/${slug}`),
-    );
+    expect(api.names().slice(asked)).toEqual([
+      "PUT /ultimos-agregados",
+      ...["bleach", "karin", "toriko"].map((slug) => `PUT /fichas/animeav1/${slug}`),
+    ]);
     expect(api.ends).toEqual(["completed"]);
   },
 );

@@ -40,8 +40,8 @@ export interface RevisionOptions extends Pick<Session, "request"> {
   onSearched(result: EmparejamientoResult): void;
   /** Este Dispositivo completó una Revisión. */
   onCompleted(): void;
-  /** Otro Dispositivo completó una Revisión, o subió los Últimos agregados de una. */
-  onRevisedElsewhere(): void;
+  /** Otro Dispositivo completó una Revisión (`isCompleted`), o solo subió otros Últimos agregados. */
+  onRevisedElsewhere(change: { isCompleted: boolean }): void;
   /** `null` mientras no se sepa. */
   onChange(state: RevisionState | null): void;
 }
@@ -108,7 +108,7 @@ interface FichasReading {
  */
 export function createRevision(options: RevisionOptions) {
   const { request, sitios } = options;
-  const needsVerification = (id: SitioId) => sitios.getState()[id].needsVerification;
+  const isBlocked = (id: SitioId) => sitios.getState()[id].isBlocked;
   const isUnavailable = (id: SitioId) => noDisponible(sitios.getState()[id]) !== null;
   const canRead = () => !isUnavailable(sitioPrincipal.id) || !isUnavailable(sitioRespaldo.id);
   const {
@@ -148,6 +148,8 @@ export function createRevision(options: RevisionOptions) {
   let missed: FichaPorRevisar[] = [];
   /** Los atrasados que no pudo buscar en el Sitio de respaldo por su verificación. */
   let sinBuscar: FichaPorEmparejar[] = [];
+  /** Los Últimos agregados son los del Sitio de respaldo: al volver el principal se cambian por los suyos. */
+  let missesUltimos = false;
   let checkedAt = 0;
   let followedAt = 0;
 
@@ -178,7 +180,7 @@ export function createRevision(options: RevisionOptions) {
     const hasUltimos = known !== null && known.ultimosAt !== status.ultimosAt;
     if (isRevised) cancelledBy = null;
     show(status, here);
-    if (isRevised || hasUltimos) onRevisedElsewhere();
+    if (isRevised || hasUltimos) onRevisedElsewhere({ isCompleted: isRevised });
   }
 
   /** ¿Toca una Revisión? Antes solo puede pedirla el Usuario, así que no hay nada que preguntar. */
@@ -201,7 +203,9 @@ export function createRevision(options: RevisionOptions) {
   /** Lee lo que faltó, si ya se puede. */
   function checkMissed() {
     const canSearch = sinBuscar.length > 0 && !isUnavailable(sitioRespaldo.id);
-    if (!canSearch && !missed.some(({ sitio }) => !isUnavailable(sitio))) return;
+    const canReadUltimos = missesUltimos && !isUnavailable(sitioPrincipal.id);
+    const canReadFicha = missed.some(({ sitio }) => !isUnavailable(sitio));
+    if (!canSearch && !canReadUltimos && !canReadFicha) return;
     // El otro Sitio pudo volver mientras tanto.
     start(readMissed, (finished) => finished && checkMissed());
   }
@@ -311,6 +315,7 @@ export function createRevision(options: RevisionOptions) {
     if (signal.aborted) throw new RevisionStopped("stopped");
     missed = [];
     sinBuscar = [];
+    missesUltimos = false;
     showOthers(
       status,
       progress((isUnavailable(sitioPrincipal.id) ? sitioRespaldo : sitioPrincipal).id),
@@ -347,6 +352,7 @@ export function createRevision(options: RevisionOptions) {
     show(sitioRespaldo.id);
     await readFichas(todas, { ...reading, visit: withOptions(visit, respaldoOptions()) });
     missed = delPrincipal;
+    missesUltimos = lead === sitioRespaldo.id;
   }
 
   /**
@@ -361,13 +367,13 @@ export function createRevision(options: RevisionOptions) {
       );
       return { lead: sitio, ultimos };
     };
-    const wasAsked = needsVerification(sitioPrincipal.id);
+    const wasAsked = isBlocked(sitioPrincipal.id);
     try {
       return await readFrom(sitioPrincipal.id, askOnly);
     } catch (error) {
       if (!isSitioFailure(error) || !isUnavailable(sitioPrincipal.id)) throw error;
     }
-    const isAsking = needsVerification(sitioPrincipal.id);
+    const isAsking = isBlocked(sitioPrincipal.id);
     show(sitioRespaldo.id);
     try {
       return await readFrom(sitioRespaldo.id, respaldoOptions());
@@ -386,9 +392,7 @@ export function createRevision(options: RevisionOptions) {
    * salvo que el Usuario ya sepa que hace falta alguna: entonces solo se prueba.
    */
   const respaldoOptions = (): Partial<ReadOptions> =>
-    cancelledBy === "verification" || needsVerification(sitioPrincipal.id)
-      ? { verificationMs: 0 }
-      : {};
+    cancelledBy === "verification" || isBlocked(sitioPrincipal.id) ? { verificationMs: 0 } : {};
 
   /** Lee Fichas del Sitio principal. `false` si dejó de estar disponible: quedan las que faltan. */
   async function readPrincipal(fichas: FichaPorRevisar[], reading: FichasReading) {
@@ -436,7 +440,7 @@ export function createRevision(options: RevisionOptions) {
           if (leido.episodios.length > 0) onEpisodiosSaved(ficha);
         }
       } catch (error) {
-        if (!isSitioFailure(error) || !(await isOnlyThatFicha(sitio, error, visit))) throw error;
+        if (!isSitioFailure(error) || !(await isOnlyThatPage(sitio, error, visit))) throw error;
         console.error(`No se pudo leer ${fichaKey(ficha)}: ${error.reason}`);
       }
       fichas.shift();
@@ -444,8 +448,8 @@ export function createRevision(options: RevisionOptions) {
     }
   }
 
-  /** ¿Falló esa Ficha, y no el Sitio? Lo dice su inicio. */
-  async function isOnlyThatFicha(sitio: SitioId, { reason }: RevisionStopped, visit: Visit) {
+  /** ¿Falló esa página, y no el Sitio? Lo dice su inicio. */
+  async function isOnlyThatPage(sitio: SitioId, { reason }: RevisionStopped, visit: Visit) {
     if (reason === "verification") return false;
     try {
       await visit((options) => sitios.readUltimosAgregados(sitio, options), { verificationMs: 0 });
@@ -481,11 +485,14 @@ export function createRevision(options: RevisionOptions) {
    */
   async function searchAside(animes: FichaPorEmparejar[], { visit, onRead }: FichasReading) {
     const { id, name } = sitioRespaldo;
+    const visitSilent = withOptions(visit, silent);
     const visitar: Visitar = async (read) => {
       try {
-        return { value: await visit(read, silent) };
+        return { value: await visitSilent(read) };
       } catch (error) {
-        if (isSitioFailure(error) && error.reason === "changed") return null;
+        if (!isSitioFailure(error)) throw error;
+        if (error.reason === "changed" || (await isOnlyThatPage(id, error, visitSilent)))
+          return null;
         throw error;
       }
     };
@@ -494,7 +501,7 @@ export function createRevision(options: RevisionOptions) {
       for (let next = pending[0]; next; next = pending[0]) {
         const found = await emparejar(next, id, { request, reader: sitios, visit: visitar });
         if (found) onSearched(found.result);
-        else console.error(`No se entendió ${name} al buscar ${fichaKey(next)}`);
+        else console.error(`No se pudo leer ${name} al buscar ${fichaKey(next)}`);
         pending.shift();
         onRead(id);
       }
@@ -528,7 +535,8 @@ export function createRevision(options: RevisionOptions) {
         show(sitio);
       },
     };
-    // Si falla la API, `missed` se queda como estaba.
+    // Si falla la API, lo que faltaba se queda como estaba.
+    if (missesUltimos && !isUnavailable(sitioPrincipal.id)) await readLateUltimos(reading.visit);
     if (delPrincipal.length > 0) show(sitioPrincipal.id);
     const isWhole = await readPrincipal(delPrincipal, reading);
     if (delRespaldo.length + porBuscar.length > 0) show(sitioRespaldo.id);
@@ -538,6 +546,22 @@ export function createRevision(options: RevisionOptions) {
     showRunning(before, signal);
     return true;
   };
+
+  /** Cambia los Últimos agregados por los del Sitio principal, que volvió. */
+  async function readLateUltimos(visit: Visit) {
+    try {
+      const ultimos = await visit(
+        (options) => sitios.readUltimosAgregados(sitioPrincipal.id, options),
+        silent,
+      );
+      await api.saveLateUltimosAgregados(ultimos);
+      missesUltimos = false;
+      onUltimosSaved();
+    } catch (error) {
+      // Quedan para cuando vuelva otra vez.
+      if (!isSitioFailure(error)) throw error;
+    }
+  }
 
   /** Por dónde va una ejecución de aquí. */
   function showRunning(running: RevisionRunning | null, signal: AbortSignal) {

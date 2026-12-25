@@ -15,6 +15,7 @@ import {
   revisionStatus,
   revisionUltimosAgregadosPath,
   type UltimoAgregado,
+  ultimosAgregadosPath,
 } from "@rice-anime/shared";
 import { ApiError, json, readJson } from "./api-client.ts";
 import { uploadFicha } from "./catalogo.ts";
@@ -45,6 +46,11 @@ export function createRevisionApi(request: Session["request"]) {
     saveUltimosAgregados: async (ultimos: UltimoAgregado[]) => {
       const response = await request(revisionUltimosAgregadosPath, json("PUT", ultimos));
       if (!response.ok) throw new ApiError(response.status);
+    },
+    /** Pone la lista del Sitio principal en lugar de la del de respaldo. No hace nada si ya la cambió otro. */
+    saveLateUltimosAgregados: async (ultimos: UltimoAgregado[]) => {
+      const response = await request(ultimosAgregadosPath, json("PUT", ultimos));
+      if (!response.ok && response.status !== 409) throw new ApiError(response.status);
     },
     /** Termina la Revisión y suelta el candado. */
     end: async (result: RevisionEnd["result"]) => {
