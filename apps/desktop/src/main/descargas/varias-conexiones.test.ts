@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
+import type { PartialFile } from "../file-guard.ts";
 import { enJkanime } from "../testing.ts";
 import { createDescargar } from "./descargar.ts";
 import type { SitioDeDescargas } from "./intento.ts";
@@ -530,4 +531,42 @@ test("un intento no empieza hasta que el anterior soltó el archivo, aunque sea 
   expect(await first).toEqual({ status: "cancelled" });
   expect(await second).toMatchObject({ status: "completed" });
   await expectSaved(servidor);
+});
+
+test("solo da por guardado lo que ya no se pierde con un apagón", async () => {
+  const servidor = await serveSlowly();
+  const { bytes } = servidor;
+  const disk = Buffer.alloc(bytes.length);
+  /** Lo que quedaría si la computadora se apagara ahora. */
+  let durable = Buffer.alloc(bytes.length);
+  const saved: number[] = [];
+  const file: PartialFile = {
+    fd: -1,
+    write: async (data, position) => void disk.set(data, position),
+    reserve: async () => {},
+    sync: async () => {
+      const now = Buffer.from(disk);
+      await new Promise((done) => setTimeout(done, 40));
+      durable = now;
+    },
+    read: async (position, length) => disk.subarray(position, position + length),
+    close: async () => {},
+    finish: async () => null,
+  };
+
+  await createFileTransport({ fetch, tramoBytes: MB, saveMs: 10 })(enlace(servidor.url), {
+    signal: new AbortController().signal,
+    openFile: async () => file,
+    onProgress: () => {},
+    onSaved: (tramos) => {
+      saved.push(bytesOf(tramos));
+      for (const { start, end } of tramos) {
+        expect(durable.subarray(start, end).equals(bytes.subarray(start, end))).toBe(true);
+      }
+    },
+    waitForInternet: async () => false,
+  });
+
+  expect(saved.length).toBeGreaterThan(3);
+  expect(saved.at(-1)).toBe(bytes.length);
 });
