@@ -1,0 +1,1852 @@
+{
+  "ana pc": {
+    "/seguimientos": [
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "isSoloEnRespaldo": true,
+        "title": "Bleach",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "bleach"
+          }
+        ],
+        "createdAt": "2026-12-23T05:50:00.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "isSoloEnRespaldo": false,
+        "title": "Karin",
+        "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+        "startEpisodio": 2,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "createdAt": "2026-12-11T14:40:00.100Z",
+        "lastEpisodio": {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4]
+      }
+    ],
+    "/descargas": [
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "title": "Bleach",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "bleach"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 3,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 2,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 2,
+            "isAgain": true,
+            "isRequested": true,
+            "readyAt": null
+          },
+          {
+            "number": 4,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": "2026-12-23T10:11:40.000Z"
+          }
+        ]
+      }
+    ],
+    "/dispositivos": [
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "name": "PC",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:00:00.000Z",
+        "downloadsSince": "2026-12-23T04:26:40.000Z",
+        "active": true,
+        "current": true
+      },
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "name": "Laptop",
+        "os": "Linux",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:00:00.000Z",
+        "downloadsSince": null,
+        "active": true,
+        "current": false
+      }
+    ],
+    "/ultimos-agregados": [
+      {
+        "sitio": "animeav1",
+        "slug": "toriko",
+        "title": "Toriko",
+        "number": 147,
+        "imageUrl": "https://cdn.animeav1.com/thumbnails/2.jpg"
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "number": 4,
+        "imageUrl": null
+      }
+    ],
+    "/revision": {
+      "now": "2026-12-23T10:00:00.000Z",
+      "lastCompletedAt": "2026-12-23T07:55:00.000Z",
+      "nextAt": "2026-12-23T11:55:00.000Z",
+      "manualAt": "2026-12-23T08:10:00.000Z",
+      "ultimosAt": "2026-12-23T07:53:20.000Z",
+      "running": null
+    },
+    "/emparejamientos/faltan/animeav1": [],
+    "/emparejamientos/faltan/jkanime": [],
+    "/fichas/animeav1/karin": {
+      "sitio": "animeav1",
+      "slug": "karin",
+      "title": "Karin",
+      "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+      "description": "Una vampira que produce sangre.",
+      "listed": {
+        "count": 5,
+        "last": 4
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    },
+    "/fichas/animeav1/karin/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    },
+    "/descargas/animeav1/karin": [
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "number": 2,
+        "result": "completed",
+        "reason": null,
+        "videoServer": "MP4Upload",
+        "attempts": 1,
+        "sizeBytes": 123456789,
+        "finishedAt": "2026-12-23T05:01:40.000Z"
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "number": 3,
+        "result": "failed",
+        "reason": "sitio-unresponsive",
+        "videoServer": null,
+        "attempts": 4,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T08:21:40.000Z"
+      }
+    ],
+    "/descargas/animeav1/karin/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 2,
+            "result": "completed",
+            "finishedAt": "2026-12-23T05:01:40.000Z"
+          },
+          {
+            "number": 3,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:21:40.000Z"
+          }
+        ]
+      },
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:20:00.500Z"
+          }
+        ]
+      }
+    ],
+    "/fichas/jkanime/karin": {
+      "sitio": "jkanime",
+      "slug": "karin",
+      "title": "Karin",
+      "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+      "description": "Una vampira.",
+      "listed": {
+        "count": 4,
+        "last": 4
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    },
+    "/fichas/jkanime/karin/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    },
+    "/descargas/jkanime/karin": [
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "number": 2,
+        "result": "completed",
+        "reason": null,
+        "videoServer": "MP4Upload",
+        "attempts": 1,
+        "sizeBytes": 123456789,
+        "finishedAt": "2026-12-23T05:01:40.000Z"
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "number": 3,
+        "result": "failed",
+        "reason": "sitio-unresponsive",
+        "videoServer": null,
+        "attempts": 4,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T08:21:40.000Z"
+      }
+    ],
+    "/descargas/jkanime/karin/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 2,
+            "result": "completed",
+            "finishedAt": "2026-12-23T05:01:40.000Z"
+          },
+          {
+            "number": 3,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:21:40.000Z"
+          }
+        ]
+      },
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:20:00.500Z"
+          }
+        ]
+      }
+    ],
+    "/fichas/jkanime/karin-tv": {
+      "sitio": "jkanime",
+      "slug": "karin-tv",
+      "title": "Karin (TV)",
+      "imageUrl": null,
+      "description": null,
+      "listed": {
+        "count": 3,
+        "last": 3
+      },
+      "updatedAt": "2026-12-23T07:30:00.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.003Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.004Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        }
+      ]
+    },
+    "/fichas/jkanime/karin-tv/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "pending",
+          "ficha": null
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "own",
+          "ficha": {
+            "slug": "karin-tv",
+            "title": "Karin (TV)",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-11T14:40:00.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.003Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.004Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        }
+      ]
+    },
+    "/descargas/jkanime/karin-tv": [],
+    "/descargas/jkanime/karin-tv/dispositivos": [],
+    "/fichas/jkanime/bleach": {
+      "sitio": "jkanime",
+      "slug": "bleach",
+      "title": "Bleach",
+      "imageUrl": null,
+      "description": null,
+      "listed": {
+        "count": 3,
+        "last": 3
+      },
+      "updatedAt": "2026-12-23T07:30:00.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.006Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.007Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        }
+      ]
+    },
+    "/fichas/jkanime/bleach/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "missing",
+          "ficha": null
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "own",
+          "ficha": {
+            "slug": "bleach",
+            "title": "Bleach",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-23T07:30:00.008Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.006Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.007Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        }
+      ]
+    },
+    "/descargas/jkanime/bleach": [
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "number": 1,
+        "result": "completed",
+        "reason": "already-on-disk",
+        "videoServer": null,
+        "attempts": 1,
+        "sizeBytes": 5000,
+        "finishedAt": "2026-12-23T06:06:40.001Z"
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "number": 2,
+        "result": "cancelled",
+        "reason": null,
+        "videoServer": "VOE",
+        "attempts": 2,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T06:25:00.000Z"
+      }
+    ],
+    "/descargas/jkanime/bleach/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "completed",
+            "finishedAt": "2026-12-23T06:06:40.001Z"
+          },
+          {
+            "number": 2,
+            "result": "cancelled",
+            "finishedAt": "2026-12-23T06:25:00.000Z"
+          }
+        ]
+      }
+    ],
+    "/fichas/animeav1/toriko": {
+      "sitio": "animeav1",
+      "slug": "toriko",
+      "title": "Toriko",
+      "imageUrl": null,
+      "description": null,
+      "listed": null,
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 147,
+          "detectedAt": "2026-12-23T07:46:40.009Z"
+        }
+      ]
+    },
+    "/fichas/animeav1/toriko/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "toriko",
+            "title": "Toriko",
+            "imageUrl": null,
+            "isListed": false,
+            "episodios": {
+              "first": 147,
+              "last": 147,
+              "lastDetectedAt": "2026-12-23T07:46:40.009Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "pending",
+          "ficha": null
+        }
+      ],
+      "episodios": [
+        {
+          "number": 147,
+          "detectedAt": "2026-12-23T07:46:40.009Z"
+        }
+      ]
+    },
+    "/descargas/animeav1/toriko": [],
+    "/descargas/animeav1/toriko/dispositivos": [],
+    "/fichas/animeav1/monster": {
+      "sitio": "animeav1",
+      "slug": "monster",
+      "title": "Monster",
+      "imageUrl": "https://cdn.animeav1.com/covers/3.jpg",
+      "description": null,
+      "listed": {
+        "count": 0,
+        "last": null
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": []
+    },
+    "/fichas/animeav1/monster/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "monster",
+            "title": "Monster",
+            "imageUrl": "https://cdn.animeav1.com/covers/3.jpg",
+            "isListed": true,
+            "episodios": null
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "pending",
+          "ficha": null
+        }
+      ],
+      "episodios": []
+    },
+    "/descargas/animeav1/monster": [],
+    "/descargas/animeav1/monster/dispositivos": []
+  },
+  "ana laptop": {
+    "/seguimientos": [
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "isSoloEnRespaldo": true,
+        "title": "Bleach",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "bleach"
+          }
+        ],
+        "createdAt": "2026-12-23T05:50:00.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "isSoloEnRespaldo": false,
+        "title": "Karin",
+        "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+        "startEpisodio": 2,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "createdAt": "2026-12-11T14:40:00.100Z",
+        "lastEpisodio": {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4]
+      }
+    ],
+    "/descargas": [
+      {
+        "sitio": "animeav1",
+        "slug": "toriko",
+        "title": "Toriko",
+        "startEpisodio": null,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "toriko"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 147,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      }
+    ],
+    "/dispositivos": [
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "name": "Laptop",
+        "os": "Linux",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:00:00.000Z",
+        "downloadsSince": null,
+        "active": true,
+        "current": true
+      },
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "name": "PC",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:00:00.000Z",
+        "downloadsSince": "2026-12-23T04:26:40.000Z",
+        "active": true,
+        "current": false
+      }
+    ],
+    "/ultimos-agregados": [
+      {
+        "sitio": "animeav1",
+        "slug": "toriko",
+        "title": "Toriko",
+        "number": 147,
+        "imageUrl": "https://cdn.animeav1.com/thumbnails/2.jpg"
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "number": 4,
+        "imageUrl": null
+      }
+    ],
+    "/revision": {
+      "now": "2026-12-23T10:00:00.000Z",
+      "lastCompletedAt": "2026-12-23T07:55:00.000Z",
+      "nextAt": "2026-12-23T11:55:00.000Z",
+      "manualAt": "2026-12-23T08:10:00.000Z",
+      "ultimosAt": "2026-12-23T07:53:20.000Z",
+      "running": null
+    },
+    "/emparejamientos/faltan/animeav1": [],
+    "/emparejamientos/faltan/jkanime": [],
+    "/fichas/animeav1/karin": {
+      "sitio": "animeav1",
+      "slug": "karin",
+      "title": "Karin",
+      "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+      "description": "Una vampira que produce sangre.",
+      "listed": {
+        "count": 5,
+        "last": 4
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    },
+    "/fichas/animeav1/karin/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    },
+    "/descargas/animeav1/karin": [
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "number": 1,
+        "result": "failed",
+        "reason": "no-link",
+        "videoServer": "Mega",
+        "attempts": 4,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T08:20:00.500Z"
+      }
+    ],
+    "/descargas/animeav1/karin/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 2,
+            "result": "completed",
+            "finishedAt": "2026-12-23T05:01:40.000Z"
+          },
+          {
+            "number": 3,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:21:40.000Z"
+          }
+        ]
+      },
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:20:00.500Z"
+          }
+        ]
+      }
+    ],
+    "/fichas/jkanime/karin": {
+      "sitio": "jkanime",
+      "slug": "karin",
+      "title": "Karin",
+      "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+      "description": "Una vampira.",
+      "listed": {
+        "count": 4,
+        "last": 4
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    },
+    "/fichas/jkanime/karin/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    },
+    "/descargas/jkanime/karin": [
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "number": 1,
+        "result": "failed",
+        "reason": "no-link",
+        "videoServer": "Mega",
+        "attempts": 4,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T08:20:00.500Z"
+      }
+    ],
+    "/descargas/jkanime/karin/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 2,
+            "result": "completed",
+            "finishedAt": "2026-12-23T05:01:40.000Z"
+          },
+          {
+            "number": 3,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:21:40.000Z"
+          }
+        ]
+      },
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:20:00.500Z"
+          }
+        ]
+      }
+    ],
+    "/fichas/jkanime/karin-tv": {
+      "sitio": "jkanime",
+      "slug": "karin-tv",
+      "title": "Karin (TV)",
+      "imageUrl": null,
+      "description": null,
+      "listed": {
+        "count": 3,
+        "last": 3
+      },
+      "updatedAt": "2026-12-23T07:30:00.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.003Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.004Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        }
+      ]
+    },
+    "/fichas/jkanime/karin-tv/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "pending",
+          "ficha": null
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "own",
+          "ficha": {
+            "slug": "karin-tv",
+            "title": "Karin (TV)",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-11T14:40:00.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.003Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.004Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        }
+      ]
+    },
+    "/descargas/jkanime/karin-tv": [],
+    "/descargas/jkanime/karin-tv/dispositivos": [],
+    "/fichas/jkanime/bleach": {
+      "sitio": "jkanime",
+      "slug": "bleach",
+      "title": "Bleach",
+      "imageUrl": null,
+      "description": null,
+      "listed": {
+        "count": 3,
+        "last": 3
+      },
+      "updatedAt": "2026-12-23T07:30:00.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.006Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.007Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        }
+      ]
+    },
+    "/fichas/jkanime/bleach/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "missing",
+          "ficha": null
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "own",
+          "ficha": {
+            "slug": "bleach",
+            "title": "Bleach",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-23T07:30:00.008Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.006Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.007Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        }
+      ]
+    },
+    "/descargas/jkanime/bleach": [],
+    "/descargas/jkanime/bleach/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "completed",
+            "finishedAt": "2026-12-23T06:06:40.001Z"
+          },
+          {
+            "number": 2,
+            "result": "cancelled",
+            "finishedAt": "2026-12-23T06:25:00.000Z"
+          }
+        ]
+      }
+    ],
+    "/fichas/animeav1/toriko": {
+      "sitio": "animeav1",
+      "slug": "toriko",
+      "title": "Toriko",
+      "imageUrl": null,
+      "description": null,
+      "listed": null,
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 147,
+          "detectedAt": "2026-12-23T07:46:40.009Z"
+        }
+      ]
+    },
+    "/fichas/animeav1/toriko/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "toriko",
+            "title": "Toriko",
+            "imageUrl": null,
+            "isListed": false,
+            "episodios": {
+              "first": 147,
+              "last": 147,
+              "lastDetectedAt": "2026-12-23T07:46:40.009Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "pending",
+          "ficha": null
+        }
+      ],
+      "episodios": [
+        {
+          "number": 147,
+          "detectedAt": "2026-12-23T07:46:40.009Z"
+        }
+      ]
+    },
+    "/descargas/animeav1/toriko": [],
+    "/descargas/animeav1/toriko/dispositivos": [],
+    "/fichas/animeav1/monster": {
+      "sitio": "animeav1",
+      "slug": "monster",
+      "title": "Monster",
+      "imageUrl": "https://cdn.animeav1.com/covers/3.jpg",
+      "description": null,
+      "listed": {
+        "count": 0,
+        "last": null
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": []
+    },
+    "/fichas/animeav1/monster/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "monster",
+            "title": "Monster",
+            "imageUrl": "https://cdn.animeav1.com/covers/3.jpg",
+            "isListed": true,
+            "episodios": null
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "pending",
+          "ficha": null
+        }
+      ],
+      "episodios": []
+    },
+    "/descargas/animeav1/monster": [],
+    "/descargas/animeav1/monster/dispositivos": []
+  },
+  "beto pc": {
+    "/seguimientos": [
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "isSoloEnRespaldo": false,
+        "title": "Karin",
+        "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin-tv"
+          }
+        ],
+        "anteriores": [
+          {
+            "sitio": "jkanime",
+            "slug": "karin",
+            "removedAt": "2026-12-23T08:03:20.000Z"
+          }
+        ],
+        "createdAt": "2026-12-11T14:40:00.200Z",
+        "lastEpisodio": {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4]
+      }
+    ],
+    "/descargas": [
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin-tv"
+          }
+        ],
+        "anteriores": [
+          {
+            "sitio": "jkanime",
+            "slug": "karin",
+            "removedAt": "2026-12-23T08:03:20.000Z"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 4,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": "2026-12-23T10:11:40.000Z"
+          }
+        ]
+      }
+    ],
+    "/dispositivos": [
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "name": "PC",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:00:00.000Z",
+        "downloadsSince": "2026-12-23T07:13:20.000Z",
+        "active": true,
+        "current": true
+      }
+    ],
+    "/ultimos-agregados": [
+      {
+        "sitio": "animeav1",
+        "slug": "toriko",
+        "title": "Toriko",
+        "number": 147,
+        "imageUrl": "https://cdn.animeav1.com/thumbnails/2.jpg"
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "number": 4,
+        "imageUrl": null
+      }
+    ],
+    "/revision": {
+      "now": "2026-12-23T10:00:00.000Z",
+      "lastCompletedAt": "2026-12-23T07:55:00.000Z",
+      "nextAt": "2026-12-23T11:55:00.000Z",
+      "manualAt": "2026-12-23T08:10:00.000Z",
+      "ultimosAt": "2026-12-23T07:53:20.000Z",
+      "running": null
+    },
+    "/emparejamientos/faltan/animeav1": [],
+    "/emparejamientos/faltan/jkanime": [],
+    "/fichas/animeav1/karin": {
+      "sitio": "animeav1",
+      "slug": "karin",
+      "title": "Karin",
+      "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+      "description": "Una vampira que produce sangre.",
+      "listed": {
+        "count": 5,
+        "last": 4
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.004Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    },
+    "/fichas/animeav1/karin/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "chosen",
+          "ficha": {
+            "slug": "karin-tv",
+            "title": "Karin (TV)",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-11T14:40:00.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.004Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ],
+      "anteriores": [
+        {
+          "sitio": "jkanime",
+          "slug": "karin",
+          "removedAt": "2026-12-23T08:03:20.000Z"
+        }
+      ]
+    },
+    "/descargas/animeav1/karin": [
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "number": 1,
+        "result": "completed",
+        "reason": null,
+        "videoServer": "Mp4upload",
+        "attempts": 1,
+        "sizeBytes": 777,
+        "finishedAt": "2026-12-23T07:48:20.000Z"
+      }
+    ],
+    "/descargas/animeav1/karin/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "completed",
+            "finishedAt": "2026-12-23T07:48:20.000Z"
+          }
+        ]
+      }
+    ],
+    "/fichas/jkanime/karin": {
+      "sitio": "jkanime",
+      "slug": "karin",
+      "title": "Karin",
+      "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+      "description": "Una vampira.",
+      "listed": {
+        "count": 4,
+        "last": 4
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:33:20.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:51:40.005Z"
+        }
+      ]
+    },
+    "/fichas/jkanime/karin/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "unclear",
+          "ficha": null
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "own",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:51:40.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:33:20.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:51:40.005Z"
+        }
+      ]
+    },
+    "/descargas/jkanime/karin": [],
+    "/descargas/jkanime/karin/dispositivos": [],
+    "/fichas/jkanime/karin-tv": {
+      "sitio": "jkanime",
+      "slug": "karin-tv",
+      "title": "Karin (TV)",
+      "imageUrl": null,
+      "description": null,
+      "listed": {
+        "count": 3,
+        "last": 3
+      },
+      "updatedAt": "2026-12-23T07:30:00.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.004Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        }
+      ]
+    },
+    "/fichas/jkanime/karin-tv/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "chosen",
+          "ficha": {
+            "slug": "karin-tv",
+            "title": "Karin (TV)",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-11T14:40:00.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.004Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ],
+      "anteriores": [
+        {
+          "sitio": "jkanime",
+          "slug": "karin",
+          "removedAt": "2026-12-23T08:03:20.000Z"
+        }
+      ]
+    },
+    "/descargas/jkanime/karin-tv": [
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "number": 1,
+        "result": "completed",
+        "reason": null,
+        "videoServer": "Mp4upload",
+        "attempts": 1,
+        "sizeBytes": 777,
+        "finishedAt": "2026-12-23T07:48:20.000Z"
+      }
+    ],
+    "/descargas/jkanime/karin-tv/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "completed",
+            "finishedAt": "2026-12-23T07:48:20.000Z"
+          }
+        ]
+      }
+    ],
+    "/fichas/jkanime/bleach": {
+      "sitio": "jkanime",
+      "slug": "bleach",
+      "title": "Bleach",
+      "imageUrl": null,
+      "description": null,
+      "listed": {
+        "count": 3,
+        "last": 3
+      },
+      "updatedAt": "2026-12-23T07:30:00.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.006Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.007Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        }
+      ]
+    },
+    "/fichas/jkanime/bleach/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "missing",
+          "ficha": null
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "own",
+          "ficha": {
+            "slug": "bleach",
+            "title": "Bleach",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-23T07:30:00.008Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.006Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.007Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        }
+      ]
+    },
+    "/descargas/jkanime/bleach": [],
+    "/descargas/jkanime/bleach/dispositivos": [],
+    "/fichas/animeav1/toriko": {
+      "sitio": "animeav1",
+      "slug": "toriko",
+      "title": "Toriko",
+      "imageUrl": null,
+      "description": null,
+      "listed": null,
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 147,
+          "detectedAt": "2026-12-23T07:46:40.009Z"
+        }
+      ]
+    },
+    "/fichas/animeav1/toriko/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "toriko",
+            "title": "Toriko",
+            "imageUrl": null,
+            "isListed": false,
+            "episodios": {
+              "first": 147,
+              "last": 147,
+              "lastDetectedAt": "2026-12-23T07:46:40.009Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "pending",
+          "ficha": null
+        }
+      ],
+      "episodios": [
+        {
+          "number": 147,
+          "detectedAt": "2026-12-23T07:46:40.009Z"
+        }
+      ]
+    },
+    "/descargas/animeav1/toriko": [],
+    "/descargas/animeav1/toriko/dispositivos": [],
+    "/fichas/animeav1/monster": {
+      "sitio": "animeav1",
+      "slug": "monster",
+      "title": "Monster",
+      "imageUrl": "https://cdn.animeav1.com/covers/3.jpg",
+      "description": null,
+      "listed": {
+        "count": 0,
+        "last": null
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": []
+    },
+    "/fichas/animeav1/monster/anime": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "monster",
+            "title": "Monster",
+            "imageUrl": "https://cdn.animeav1.com/covers/3.jpg",
+            "isListed": true,
+            "episodios": null
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "pending",
+          "ficha": null
+        }
+      ],
+      "episodios": []
+    },
+    "/descargas/animeav1/monster": [],
+    "/descargas/animeav1/monster/dispositivos": []
+  }
+}

@@ -87,10 +87,13 @@ test("el que se conoce por los Últimos agregados también espera", async () => 
   const pc = await open(await createTestApi());
   const ultimo = { sitio: "animeav1", title: "Karin", imageUrl: null, number: 5 };
   expect((await pc.send("POST", "/revision/lock")).status).toBe(200);
-  await pc.send("PUT", "/revision/ultimos-agregados", [
-    { ...ultimo, slug: "karin", publishedAt: inMinutes(-10) },
-    { ...ultimo, slug: "toriko" },
-  ]);
+  await pc.send("PUT", "/revision/ultimos-agregados", {
+    ultimos: [
+      { ...ultimo, slug: "karin", publishedAt: inMinutes(-10) },
+      { ...ultimo, slug: "toriko" },
+    ],
+    nuevos: [],
+  });
   await pc.follow("animeav1/karin", 5);
   await pc.follow("animeav1/toriko", 5);
   expect(await readyTimes(pc)).toEqual([
