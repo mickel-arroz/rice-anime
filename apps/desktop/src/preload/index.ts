@@ -34,6 +34,7 @@ const api: DesktopApi = {
   getSeguimientos: request("getSeguimientos"),
   getUltimosAgregados: request("getUltimosAgregados"),
   getAnimesNuevos: request("getAnimesNuevos"),
+  setDescartado: request("setDescartado"),
   getDescargas: request("getDescargas"),
   sync: request("sync"),
   getDispositivos: request("getDispositivos"),

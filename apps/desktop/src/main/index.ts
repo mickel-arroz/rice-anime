@@ -308,6 +308,8 @@ async function openApp(): Promise<OpenedApp> {
   /** Un archivo con datos de un solo Usuario en un solo Dispositivo: uno nuevo empieza de cero. */
   const fileOf = (name: string, { usuario, dispositivo }: SignedInSession) =>
     dataFile(`${name}-${encodeURIComponent(usuario.id)}-${dispositivo.id}.json`);
+  /** Algo no se pudo guardar. Si no hay conexión, la app lo dice; si la hay, sus listas se ponen al día. */
+  const checkSession = () => void session.refresh().catch(() => {});
   const delUsuario = createPerUsuario({
     request: session.request,
     create: (request, signedIn) =>
@@ -315,8 +317,7 @@ async function openApp(): Promise<OpenedApp> {
         request,
         catalogo,
         seguimientos: {
-          // Si no hay conexión, la app lo dice; si la hay, la lista se pone al día.
-          onFailure: () => void session.refresh().catch(() => {}),
+          onFailure: checkSession,
           onChange: sendToWindow("onSeguimientosChange"),
         },
         descargas: {
@@ -331,7 +332,7 @@ async function openApp(): Promise<OpenedApp> {
           onProgress: sendToWindow("onDescargaProgress"),
         },
         dispositivos: {
-          checkSession: () => void session.refresh().catch(() => {}),
+          checkSession,
           onChange: sendToWindow("onDispositivosChange"),
         },
         ultimosAgregados: { onChange: sendToWindow("onUltimosAgregadosChange") },
@@ -342,6 +343,7 @@ async function openApp(): Promise<OpenedApp> {
             isInFront: mainWindow.isInFront,
             notify: (title, body) => notify(title, body, openView("viendo")),
           },
+          onFailure: checkSession,
           onChange: sendToWindow("onAnimesNuevosChange"),
         },
         revision: {
@@ -453,6 +455,8 @@ async function openApp(): Promise<OpenedApp> {
     getUltimosAgregados: async () =>
       delUsuario.current()?.ultimosAgregados.getState() ?? noUltimosAgregados,
     getAnimesNuevos: async () => delUsuario.current()?.animesNuevos.getState() ?? noAnimesNuevos,
+    setDescartado: async (...args) =>
+      (await delUsuario.current()?.animesNuevos.setDescartado(...args)) ?? false,
     getDescargas: async () => delUsuario.current()?.descargas.getState() ?? noDescargas,
     sync,
     getDispositivos: async () => delUsuario.current()?.dispositivos.getState() ?? noDispositivos,

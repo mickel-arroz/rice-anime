@@ -1,5 +1,6 @@
 import type {
   AnimeEnDispositivo,
+  AnimeNuevo,
   Dispositivo,
   FichaElegida,
   FichaRef,
@@ -116,6 +117,11 @@ export interface DesktopRequests {
   getUltimosAgregados(): Promise<UltimosAgregadosState>;
   /** Los Animes nuevos. Los cambios llegan por `onAnimesNuevosChange`. */
   getAnimesNuevos(): Promise<AnimesNuevosState>;
+  /**
+   * Descarta un Anime nuevo, o lo deshace, en todos los Dispositivos del Usuario. Devuelve si se pudo guardar;
+   * la lista ya cambió.
+   */
+  setDescartado(anime: AnimeNuevo, isDiscarded: boolean): Promise<boolean>;
   /** Las Descargas de esta PC. Los cambios llegan por `onDescargasChange`. */
   getDescargas(): Promise<DescargasState>;
   /**
