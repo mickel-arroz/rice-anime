@@ -21,9 +21,9 @@ const detalle = (window: Page, index: number) =>
   window.getByRole("dialog", { name: titleOf(index) });
 
 const titleOf = (index: number) => `Nuevo ${index}`;
-/** Cuanto mayor el número, más antiguo. */
+/** Van en el orden de su número: su primer Episodio sale a la vez en todos, y entonces cuenta el slug. */
 const animeOf = (index: number) => ({
-  ...{ id: 9100 + index, slug: `nuevo-${index}`, title: titleOf(index) },
+  ...{ id: 9100 + index, slug: `nuevo-${String(index).padStart(2, "0")}`, title: titleOf(index) },
   daysAgo: 2 + index / 10,
 });
 
