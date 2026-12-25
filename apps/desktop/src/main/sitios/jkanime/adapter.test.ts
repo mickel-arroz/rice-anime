@@ -110,3 +110,8 @@ testAdapter(createJkanimeAdapter({ pause: async () => {} }), {
 test("su sesión es la de siempre: la verificación pasada en una versión anterior sigue valiendo", () => {
   expect(partitionOf(jkanime)).toBe("persist:jkanime");
 });
+
+test("no confunde una búsqueda que solo trae parecidos con la Verificación anti-bots", () => {
+  const page = { status: 200, html: fixture("busqueda-aproximada.html") };
+  expect(createJkanimeAdapter().isVerificationPage(page)).toBe(false);
+});
