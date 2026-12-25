@@ -1,5 +1,5 @@
 import { isSpecial, nextEpisodio } from "@rice-anime/shared";
-import type { EpisodioVisto } from "../../shared/jkanime.ts";
+import type { EpisodioVisto } from "../../shared/sitios.ts";
 
 /** Lo que eligió el Usuario: el último publicado (lo sugerido), solo nuevos, o una casilla. */
 export type StartChoice = "last" | "new" | number;
@@ -11,7 +11,7 @@ export interface StartPlan {
   last: number | null;
   /** Cuántos de la lista se descargarán. Los especiales no se descargan solos. */
   published: number;
-  /** Si la lista llega hasta el último de jkanime. */
+  /** Si la lista llega hasta el último del Sitio. */
   isComplete: boolean;
 }
 
@@ -35,12 +35,13 @@ export function planStart(
 /** Si empieza después de todo lo publicado. */
 export const isOnlyNew = ({ start, published }: StartPlan) => start !== null && published === 0;
 
-export function startText(plan: StartPlan) {
+/** `sitio` es el nombre del que tiene el Anime. */
+export function startText(plan: StartPlan, sitio: string) {
   const { start, last, published, isComplete } = plan;
   if (start === null) {
     return last === null
-      ? "Todavía no sabemos qué Episodios tiene en jkanime."
-      : "Pulsa una casilla. Todavía no sabemos cuál es el último Episodio en jkanime.";
+      ? `Todavía no sabemos qué Episodios tiene en ${sitio}.`
+      : `Pulsa una casilla. Todavía no sabemos cuál es el último Episodio en ${sitio}.`;
   }
   if (last === null) return `Todavía no hay Episodios: empieza en el ${start}, cuando salga`;
   if (isOnlyNew(plan)) return `Solo nuevos: nada de lo publicado, empieza en el ${start}`;

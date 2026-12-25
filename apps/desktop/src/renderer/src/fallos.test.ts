@@ -5,7 +5,7 @@ import { falloInfo, nextTryText } from "./fallos.ts";
 const infoOf = (fallo: Partial<Fallo> & Pick<Fallo, "reason">) =>
   falloInfo(
     { attempts: 4, fallo: { servidores: null, path: null, saved: null, ...fallo } },
-    "Windows",
+    { system: "Windows", sitio: "jkanime" },
   );
 
 test.each<[Partial<Fallo> & Pick<Fallo, "reason">, string, string]>([

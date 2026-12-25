@@ -1,4 +1,4 @@
-import type { AnimeEncontrado } from "../../../shared/jkanime.ts";
+import type { AnimeEncontrado } from "../../../shared/sitios.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";

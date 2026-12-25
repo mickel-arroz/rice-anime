@@ -1,40 +1,16 @@
 import {
   episodioNumber,
   imageUrl as imageUrlSchema,
+  jkanime,
   maxDescriptionLength,
   maxTitleLength,
-  jkanimeUrl as siteUrl,
   type UltimoAgregado,
   ultimoAgregado,
 } from "@rice-anime/shared";
 import { type CheerioAPI, load } from "cheerio/slim";
 import { z } from "zod";
-import type { AnimeEncontrado } from "../../shared/jkanime.ts";
-
-/** Una página de jkanime tal como llegó. Es contenido no confiable. */
-export interface Page {
-  status: number;
-  html: string;
-  /** Cloudflare marcó la respuesta como un reto. Hace falta en las que no son una página. */
-  isVerification?: boolean;
-}
-
-/** jkanime cambió su página y este lector ya no la entiende: hace falta una versión nueva. */
-export class PageChangedError extends Error {
-  override name = "PageChangedError";
-}
-
-/**
- * ¿Es el reto de Cloudflare? No basta con ver scripts de Cloudflare, que también cargan las páginas
- * normales: estas dos marcas solo están en la página del reto, que nunca llega con un 200.
- */
-export function isVerificationPage({ status, html, isVerification = false }: Page) {
-  if (isVerification) return true;
-  return (
-    status >= 400 &&
-    /window\._cf_chl_opt\s*=|\/cdn-cgi\/challenge-platform\/[^"'\s]*\/orchestrate\//.test(html)
-  );
-}
+import type { AnimeEncontrado } from "../../../shared/sitios.ts";
+import { type Page, PageChangedError, type Servidor, servidorKey } from "../adapter.ts";
 
 /** Los Animes de una página de búsqueda. Una lista vacía es que jkanime no encontró ninguno. */
 export function readSearch(html: string): AnimeEncontrado[] {
@@ -165,20 +141,6 @@ export function readEpisodioPage(json: string): EpisodioPage {
   };
 }
 
-/** Un Servidor de video de un Episodio, con su reproductor. */
-export interface Servidor {
-  /** Como lo llama jkanime. Puede repetirse en un mismo Episodio, con otra URL. */
-  name: string;
-  playerUrl: string;
-  /** Lo que pesa el Episodio, más o menos, si jkanime lo dice. */
-  sizeBytes: number | null;
-  /**
-   * El `data-id` de su botón, si el reproductor es de jkanime: solo funciona dentro de la página del
-   * Episodio. `null` en los de otros sitios.
-   */
-  tab: string | null;
-}
-
 /** El botón de cada Servidor de video en la página de un Episodio. */
 const servidorTabs = "a.servers[data-id]";
 /** El del reproductor de jkanime con ese `data-id`. */
@@ -207,15 +169,15 @@ export function readServidores({ status, html }: Page): Servidor[] {
   // Los propios de jkanime: cada uno es un iframe, y su nombre está en el botón que lo abre.
   const own = [...script.matchAll(/\bvideo\[(\d+)\]\s*=\s*'(<iframe[^\n]*)';/g)];
   const found = own.map(([, id = null, iframe = ""]) => ({
-    name: tabs.get(id ?? "") || "jkanime",
+    name: tabs.get(id ?? "") || jkanime.name,
     tab: id,
     url: parseUrl(load(iframe)("iframe").attr("src")),
   }));
   for (const [, id] of own) tabs.delete(id ?? "");
-  const withPlayer = new Set(tabs.values());
+  const withPlayer = new Set([...tabs.values()].map(servidorKey));
   const external = readExternal(script);
   for (const { server, remote } of external) {
-    if (!withPlayer.has(server)) continue;
+    if (!withPlayer.has(servidorKey(server))) continue;
     const url = URL.parse(Buffer.from(remote, "base64").toString("utf8").trim());
     found.push({ name: server, tab: null, url });
   }
@@ -268,7 +230,7 @@ function animeSlug(href: string | undefined) {
 /** Un enlace, solo si lleva a jkanime. */
 function jkanimeUrl(href: string | undefined) {
   const url = parseUrl(href);
-  return url?.origin === new URL(siteUrl).origin ? url : null;
+  return url?.origin === new URL(jkanime.url).origin ? url : null;
 }
 
 /** La URL de una imagen, solo si es de los sitios que la ventana puede cargar. */
@@ -277,5 +239,5 @@ function imageUrl(src: string | undefined) {
 }
 
 function parseUrl(href: string | undefined) {
-  return href ? URL.parse(href, siteUrl) : null;
+  return href ? URL.parse(href, jkanime.url) : null;
 }

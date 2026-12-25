@@ -14,7 +14,7 @@ Con el prototipo de `prototype/jkanime-spike` (Electron 45, Windows) y una perso
 - **Una petición HTTP directa no sirve.** `session.fetch`, con esas mismas cookies, recibe un 403. Las páginas de jkanime se leen siempre con un `BrowserWindow`.
 - **Un navegador automatizado no pasa el reto.** El navegador integrado de Claude, controlado por CDP, no lo pasó. La app no usa `webContents.debugger` en las ventanas de jkanime ni cambia el user agent, y nunca intenta resolver ni evitar la verificación.
 
-Por eso el Navegador de jkanime (`apps/desktop/src/main/jkanime`) carga cada página en una ventana oculta y, si aparece el reto, espera a que el Usuario lo resuelva en una sola ventana visible.
+Por eso el Navegador de jkanime (`apps/desktop/src/main/sitios`) carga cada página en una ventana oculta y, si aparece el reto, espera a que el Usuario lo resuelva en una sola ventana visible.
 
 ## Excepción: los reproductores de jkanime
 

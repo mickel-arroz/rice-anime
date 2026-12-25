@@ -1,3 +1,4 @@
+import { sitioPrincipal } from "@rice-anime/shared";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
@@ -82,7 +83,7 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
     case "downloading":
       return enCursoButton();
     case "failed": {
-      const { action } = falloInfo(episodio.last, system);
+      const { action } = falloInfo(episodio.last, { system, sitio: sitioPrincipal.name });
       if (action === "retry") return askButton("Reintentar", retry);
       if (action !== "change-folder") return null;
       return askButton("Cambiar carpeta", async () => {

@@ -1,8 +1,9 @@
-import type { AnimeEncontrado } from "../../../shared/jkanime.ts";
-import type { AnimeSearch } from "../jkanime.ts";
-import { JkanimeNotice } from "./JkanimeNotice.tsx";
+import { sitioPrincipal } from "@rice-anime/shared";
+import type { AnimeEncontrado } from "../../../shared/sitios.ts";
+import type { AnimeSearch } from "../sitio.ts";
 import { PageTitle } from "./PageTitle.tsx";
 import styles from "./SearchResults.module.css";
+import { SitioNotice } from "./SitioNotice.tsx";
 import { AnimeCard, AnimeCardSkeleton } from "./ui/AnimeCard.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Notice } from "./ui/Notice.tsx";
@@ -36,13 +37,16 @@ function Content(props: SearchResultsProps) {
   const { text, reading } = search;
   // Una búsqueda cancelada ya no se muestra: si llega aquí, es que otra ocupa su lugar.
   if (!reading || reading.status === "cancelled") {
-    if (needsVerification) return <JkanimeNotice problem="verification" onRetry={onRetry} />;
+    if (needsVerification) return <SitioNotice problem="verification" onRetry={onRetry} />;
     return <LoadingResults />;
   }
-  if (reading.status !== "read")
-    return <JkanimeNotice problem={reading.status} onRetry={onRetry} />;
+  if (reading.status !== "read") return <SitioNotice problem={reading.status} onRetry={onRetry} />;
   if (reading.value.length === 0) {
-    return <Notice>jkanime no tiene ningún Anime con “{text}”. Prueba con menos palabras.</Notice>;
+    return (
+      <Notice>
+        {sitioPrincipal.name} no tiene ningún Anime con “{text}”. Prueba con menos palabras.
+      </Notice>
+    );
   }
   return <Results animes={reading.value} isFollowed={isFollowed} onOpen={onOpen} />;
 }
@@ -53,7 +57,7 @@ function LoadingResults() {
   return (
     <div className={styles.results} aria-busy="true">
       <p role="status" className="visually-hidden">
-        Buscando en jkanime
+        Buscando en {sitioPrincipal.name}
       </p>
       {skeletons.map((index) => (
         <AnimeCardSkeleton key={index} layout="cover" />

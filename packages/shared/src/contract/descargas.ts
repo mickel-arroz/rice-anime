@@ -37,16 +37,26 @@ export const cola = z.array(animeEnCola);
 export const descargaResult = z.enum(["completed", "failed", "cancelled"]);
 export type DescargaResult = z.infer<typeof descargaResult>;
 
+/**
+ * Los motivos que son cosa del Sitio. Su valor queda guardado, y nombra al único que había: quien los usa
+ * no lo repite.
+ */
+export const sitioReasons = {
+  unresponsive: "jkanime-unresponsive",
+  changed: "jkanime-changed",
+  /** Siguió pidiendo la Verificación anti-bots en sus reproductores, y los demás no sirvieron. */
+  verification: "jkanime-verification",
+} as const;
+
 /** Por qué terminó así. El primero es de una exitosa que no hizo falta bajar; los demás, fallos. */
 export const descargaReason = z.enum([
   "already-on-disk",
   /** Ningún Servidor de video dio un Enlace directo que sirva. */
   "no-link",
   "network",
-  "jkanime-unresponsive",
-  "jkanime-changed",
-  /** jkanime siguió pidiendo la Verificación anti-bots en sus reproductores, y los demás no sirvieron. */
-  "jkanime-verification",
+  sitioReasons.unresponsive,
+  sitioReasons.changed,
+  sitioReasons.verification,
   /** El archivo no pesa lo que anunció el Servidor de video. */
   "incomplete",
   "not-writable",

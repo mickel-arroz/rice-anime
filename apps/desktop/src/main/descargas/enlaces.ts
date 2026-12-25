@@ -8,7 +8,7 @@ import {
   servidorOrder,
 } from "@rice-anime/shared";
 import type { EpisodioRef, Resolution } from "../../shared/descargas.ts";
-import type { Servidor } from "../jkanime/reader.ts";
+import { type Servidor, servidorKey } from "../sitios/adapter.ts";
 import type { Measure } from "./calidad.ts";
 import type { Medidas } from "./ffmpeg.ts";
 import { pixels } from "./lista-hls.ts";
@@ -24,14 +24,14 @@ export interface EnlaceDirecto {
   headers: Record<string, string>;
 }
 
-/** jkanime pide la Verificación anti-bots para enseñar sus reproductores. */
+/** El Sitio pide la Verificación anti-bots para enseñar sus reproductores. */
 export class VerificationNeededError extends Error {
   override name = "VerificationNeededError";
   /** La página que la pide. */
   readonly url: string;
 
   constructor(url: string) {
-    super("jkanime pide la verificación en sus reproductores");
+    super("El Sitio pide la verificación en sus reproductores");
     this.url = url;
   }
 }
@@ -39,7 +39,7 @@ export class VerificationNeededError extends Error {
 /**
  * Saca los Enlaces directos de unos Servidores de video de un Episodio, a la vez: una promesa por cada
  * uno, en su orden, con `null` si no lo da. Falla con `TransientEnlaceError` si es solo por ahora, y con
- * `VerificationNeededError` si jkanime la pide.
+ * `VerificationNeededError` si el Sitio la pide.
  */
 export type ResolveEnlaces = (
   episodio: EpisodioRef,
@@ -87,7 +87,7 @@ interface Candidate {
   failure: TransientEnlaceError | null;
 }
 
-/** Un anuncio en lugar del Episodio. Si jkanime dice cuánto pesa, eso lo descarta mejor. */
+/** Un anuncio en lugar del Episodio. Si el Sitio dice cuánto pesa, eso lo descarta mejor. */
 const isAd = ({ sizeBytes }: Servidor, medidas: Medidas | null) =>
   sizeBytes === null && (medidas?.durationSeconds ?? Number.POSITIVE_INFINITY) <= maxAdSeconds;
 
@@ -266,15 +266,15 @@ interface Group {
   isLastResort: boolean;
 }
 
+/** El lugar de cada Servidor en el orden global. */
+const orderOf = new Map(servidorOrder.map((name, index) => [servidorKey(name), index]));
+
 /** Los Servidores en el orden global, agrupados. */
 function groupServidores(servidores: Servidor[], resumeWith: Servidor | undefined): Group[] {
-  const position = ({ name }: Servidor) => {
-    const index = servidorOrder.indexOf(name);
-    return index === -1 ? servidorOrder.length : index;
-  };
+  const position = ({ name }: Servidor) => orderOf.get(servidorKey(name)) ?? servidorOrder.length;
   const sorted = servidores.toSorted((a, b) => position(a) - position(b));
   const others = sorted.filter((servidor) => servidor !== resumeWith);
-  const isCompared = ({ name, tab }: Servidor) => tab !== null || servidorOrder.includes(name);
+  const isCompared = ({ name, tab }: Servidor) => tab !== null || orderOf.has(servidorKey(name));
   const lastResort = others.filter((servidor) => !isCompared(servidor));
   return [
     { servidores: resumeWith ? [resumeWith] : [], isLastResort: false },

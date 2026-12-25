@@ -1,7 +1,7 @@
 import type { RequestListener } from "node:http";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import { episodioPageJson, episodiosUpTo, fixture } from "../src/main/jkanime/testing.ts";
+import { episodioPageJson, episodiosUpTo, fixture } from "../src/main/sitios/jkanime/testing.ts";
 import { mainWindow } from "./fixtures.ts";
 
 /**

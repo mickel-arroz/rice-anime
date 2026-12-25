@@ -11,9 +11,9 @@ import type { AutostartChange } from "./autostart.ts";
 import type { BandejaState } from "./bandeja.ts";
 import type { DescargaEnCurso, DescargasState } from "./descargas.ts";
 import type { DispositivosState } from "./dispositivos.ts";
-import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
+import type { AnimeDetail, AnimeEncontrado, SitioReading, SitioState } from "./sitios.ts";
 import type { UltimosAgregadosState } from "./ultimos-agregados.ts";
 
 export type ApiStatus = "ok" | "unavailable";
@@ -78,13 +78,13 @@ export interface DesktopRequests {
   getPhoto(): Promise<string | null>;
   getTokenProtection(): Promise<TokenProtection>;
   /**
-   * Busca Animes en jkanime. Si falta la Verificación anti-bots no termina hasta que el Usuario la
-   * pase; mientras tanto lo dice `JkanimeState`. Una búsqueda nueva cancela la anterior.
+   * Busca Animes en el Sitio. Si falta la Verificación anti-bots no termina hasta que el Usuario la
+   * pase; mientras tanto lo dice `SitioState`. Una búsqueda nueva cancela la anterior.
    */
-  searchAnimes(text: string): Promise<JkanimeReading<AnimeEncontrado[]>>;
+  searchAnimes(text: string): Promise<SitioReading<AnimeEncontrado[]>>;
   cancelSearch(): Promise<void>;
   /**
-   * Abre el detalle de un Anime: lo guardado y, después, lo que se lee en vivo de jkanime. Llega
+   * Abre el detalle de un Anime: lo guardado y, después, lo que se lee en vivo de su Sitio. Llega
    * por `onAnimeDetailChange`. Abrir otro cancela la lectura del anterior.
    */
   openAnime(slug: string): Promise<void>;
@@ -135,8 +135,8 @@ export interface DesktopRequests {
   followAnime(slug: string, startEpisodio: number): Promise<boolean>;
   /** Deja de seguir un Anime. Devuelve si se pudo guardar. */
   unfollowAnime(slug: string): Promise<boolean>;
-  /** Estado actual de la lectura de jkanime. Los cambios llegan por `onJkanimeStateChange`. */
-  getJkanimeState(): Promise<JkanimeState>;
+  /** Estado actual de la lectura del Sitio. Los cambios llegan por `onSitioStateChange`. */
+  getSitioState(): Promise<SitioState>;
   /** Abre la ventana de la Verificación anti-bots, o la trae al frente. */
   openVerification(): Promise<void>;
   /** Cómo va la Revisión, o `null` si aún no se sabe. Los cambios llegan por `onRevisionChange`. */
@@ -171,7 +171,7 @@ export interface DesktopRequests {
 /** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */
 export interface DesktopEvents {
   onSessionChange: SessionState;
-  onJkanimeStateChange: JkanimeState;
+  onSitioStateChange: SitioState;
   /** El detalle abierto. */
   onAnimeDetailChange: AnimeDetail;
   onSeguimientosChange: SeguimientosState;

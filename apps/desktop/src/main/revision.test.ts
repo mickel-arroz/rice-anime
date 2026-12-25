@@ -9,16 +9,21 @@ import {
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { RevisionState } from "../shared/revision.ts";
-import { createAnimeReader } from "./jkanime/anime.ts";
-import {
-  createJkanimeBrowser,
-  type JkanimeBrowser,
-  type VerificationWindowEvents,
-} from "./jkanime/browser.ts";
-import type { Page } from "./jkanime/reader.ts";
-import { episodioPageJson, episodiosUpTo, fixture, verificationPage } from "./jkanime/testing.ts";
-import { createUltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
 import { createRevision, type Revision } from "./revision.ts";
+import type { Page } from "./sitios/adapter.ts";
+import {
+  createSitioBrowser,
+  type SitioBrowser,
+  type VerificationWindowEvents,
+} from "./sitios/browser.ts";
+import { createJkanimeAdapter } from "./sitios/jkanime/adapter.ts";
+import {
+  episodioPageJson,
+  episodiosUpTo,
+  fixture,
+  verificationPage,
+} from "./sitios/jkanime/testing.ts";
+import { createSitioReader } from "./sitios/sitio-reader.ts";
 
 const second = 1000;
 const minute = 60 * second;
@@ -144,6 +149,8 @@ const normalPage = (slug: string): Page => ({
   html: fixture(slug === home ? "inicio.html" : "anime-largo.html"),
 });
 
+const adapter = createJkanimeAdapter({ pause: async () => {} });
+
 /** Un jkanime falso, detrás del Navegador de verdad. */
 function fakeSite() {
   const site = {
@@ -169,7 +176,8 @@ function fakeSite() {
     },
   };
   const connect = (onStateChange: () => void) =>
-    createJkanimeBrowser({
+    createSitioBrowser({
+      isVerificationPage: adapter.isVerificationPage,
       withPage: async (url, _signal, use) => {
         const slug = new URL(url).pathname.slice(1, -1) || home;
         site.visits.push([(Date.now() - start) / second, slug]);
@@ -212,11 +220,10 @@ function setUp({ slugs = ["bleach", "karin", "toriko"] } = {}) {
   const onRevisedElsewhere = vi.fn();
   const onCompleted = vi.fn<() => void>();
   let revision: Revision | undefined;
-  const browser: JkanimeBrowser = connect(() => revision?.verificationChanged());
+  const browser: SitioBrowser = connect(() => revision?.verificationChanged());
   revision = createRevision({
     request: api.request,
-    reader: createAnimeReader({ browser, siteUrl: "https://jkanime.net/", pause: async () => {} }),
-    ultimosReader: createUltimosAgregadosReader({ browser, siteUrl: "https://jkanime.net/" }),
+    reader: createSitioReader({ adapter, browser, siteUrl: "https://jkanime.net/" }),
     needsVerification: () => browser.getState().needsVerification,
     onEpisodiosSaved: (slug) => saved.push(slug),
     onUltimosSaved,

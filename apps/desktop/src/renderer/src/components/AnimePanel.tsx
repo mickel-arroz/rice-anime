@@ -1,19 +1,20 @@
+import { sitioPrincipal } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
-import type { AnimeDetail, AnimeVisto } from "../../../shared/jkanime.ts";
+import type { AnimeDetail, AnimeVisto } from "../../../shared/sitios.ts";
 import { useFolderChoice } from "../ajustes.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { enEstaPc, faltanEnEstaPc } from "../en-esta-pc.ts";
 import { planStart, type StartChoice } from "../episodio-inicio.ts";
-import { useAnimeDetail } from "../jkanime.ts";
 import { savedAnimeNotice } from "../messages.ts";
 import { useOtrosDispositivos } from "../otros-dispositivos.ts";
 import type { Seguimientos } from "../seguimientos.ts";
+import { useAnimeDetail } from "../sitio.ts";
 import styles from "./AnimePanel.module.css";
 import { EpisodioPanel, EpisodioPanelLoading, StartPanel } from "./EpisodioPanel.tsx";
-import { JkanimeNotice } from "./JkanimeNotice.tsx";
 import { type FollowMode, SeguimientoActions } from "./SeguimientoActions.tsx";
+import { SitioNotice } from "./SitioNotice.tsx";
 import { AnimeImage } from "./ui/AnimeImage.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Notice } from "./ui/Notice.tsx";
@@ -126,9 +127,9 @@ export function AnimePanel(props: AnimePanelProps) {
         <>
           {anime && <Header {...anime} />}
           {problem === "missing" ? (
-            <Notice>jkanime ya no tiene este Anime.</Notice>
+            <Notice>{sitioPrincipal.name} ya no tiene este Anime.</Notice>
           ) : (
-            <JkanimeNotice problem={problem} onRetry={retry} />
+            <SitioNotice problem={problem} onRetry={retry} />
           )}
           {anime && episodioPanel(anime, { isPartial: true })}
         </>
@@ -187,11 +188,13 @@ function Header({ title, imageUrl, description }: Omit<AnimeVisto, "episodios" |
   );
 }
 
-/** Lo guardado está a la vista, pero no se pudo comprobar en jkanime. */
+/** Lo guardado está a la vista, pero no se pudo comprobar en su Sitio. */
 function SavedNotice({ problem }: { problem: AnimeDetail["reading"] }) {
   if (problem === "pending" || problem === "read") return null;
   if (problem === "missing") {
-    return <Notice>Ves los Episodios guardados. jkanime ya no tiene este Anime.</Notice>;
+    return (
+      <Notice>Ves los Episodios guardados. {sitioPrincipal.name} ya no tiene este Anime.</Notice>
+    );
   }
   // La franja, que tiene el mismo botón, queda detrás del panel.
   const action = problem === "verification" && (
@@ -201,7 +204,7 @@ function SavedNotice({ problem }: { problem: AnimeDetail["reading"] }) {
   );
   return (
     <Notice failure action={action}>
-      {savedAnimeNotice}
+      {savedAnimeNotice(sitioPrincipal.name)}
     </Notice>
   );
 }
@@ -210,7 +213,7 @@ function LoadingAnime() {
   return (
     <div className={styles.loading} aria-busy="true">
       <p role="status" className="visually-hidden">
-        Leyendo el Anime en jkanime
+        Leyendo el Anime en {sitioPrincipal.name}
       </p>
       <div className={styles.head}>
         <Skeleton width={104} height={148} borderRadius={8} />

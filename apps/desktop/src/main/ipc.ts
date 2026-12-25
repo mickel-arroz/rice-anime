@@ -3,7 +3,7 @@ import type { DesktopRequests } from "../shared/ipc.ts";
 
 /**
  * Atiende cada función de la ventana en un canal con su mismo nombre. Solo responde a la ventana de
- * la app: las de jkanime muestran un sitio ajeno.
+ * la app: las de un Sitio muestran una web ajena.
  */
 export function registerIpcHandlers(
   handlers: DesktopRequests,

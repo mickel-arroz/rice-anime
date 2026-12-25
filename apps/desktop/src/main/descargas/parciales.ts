@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { type EpisodioRef, keyOf } from "../../shared/descargas.ts";
-import type { Servidor } from "../jkanime/reader.ts";
 import { createJsonFile } from "../json-file.ts";
+import { type Servidor, servidorKey } from "../sitios/adapter.ts";
 
 const parcialSchema = z.object({
   /** El nombre del Servidor de video del que venía. */
   servidor: z.string(),
-  /** Su reproductor: jkanime puede dar dos con el mismo nombre. */
+  /** Su reproductor: un Sitio puede dar dos con el mismo nombre. */
   playerUrl: z.string(),
   totalBytes: z.number(),
   etag: z.string().nullable(),
@@ -22,7 +22,7 @@ export type Parcial = z.infer<typeof parcialSchema>;
 export const isServidorOf = (
   { name, playerUrl }: Pick<Servidor, "name" | "playerUrl">,
   parcial: Parcial,
-) => name === parcial.servidor && playerUrl === parcial.playerUrl;
+) => servidorKey(name) === servidorKey(parcial.servidor) && playerUrl === parcial.playerUrl;
 
 export type Parciales = ReturnType<typeof createParciales>;
 

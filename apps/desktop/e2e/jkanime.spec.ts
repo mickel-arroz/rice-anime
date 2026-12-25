@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import type { RequestListener } from "node:http";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import { fixture } from "../src/main/jkanime/testing.ts";
+import { fixture } from "../src/main/sitios/jkanime/testing.ts";
 import type { DesktopRequests } from "../src/shared/ipc.ts";
 import {
   answerImages,

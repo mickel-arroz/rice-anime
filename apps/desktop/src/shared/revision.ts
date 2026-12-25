@@ -6,7 +6,7 @@ export interface RevisionState {
   nextAt: string | null;
   running: RevisionRunning | null;
   /**
-   * Por qué canceló jkanime la última que intentó este Dispositivo: nadie pasó la verificación, no
+   * Por qué canceló el Sitio la última que intentó este Dispositivo: nadie pasó la verificación, no
    * respondió, o cambió su página. `null` si desde entonces alguna salió bien, aquí o en otro.
    */
   cancelledBy: "verification" | "unresponsive" | "changed" | null;

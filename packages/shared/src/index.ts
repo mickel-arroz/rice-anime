@@ -3,6 +3,7 @@ export * from "./constants/catalogo.ts";
 export * from "./constants/descargas.ts";
 export * from "./constants/revision.ts";
 export * from "./constants/sesion.ts";
+export * from "./constants/sitios.ts";
 export * from "./constants/tiempos.ts";
 export * from "./constants/unidades.ts";
 export * from "./contract/catalogo.ts";

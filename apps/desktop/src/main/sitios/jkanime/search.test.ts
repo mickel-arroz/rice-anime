@@ -1,14 +1,17 @@
 import { expect, test } from "vitest";
-import { createJkanimeBrowser } from "./browser.ts";
-import type { Page } from "./reader.ts";
-import { createAnimeSearch } from "./search.ts";
+import type { Page } from "../adapter.ts";
+import { createSitioBrowser } from "../browser.ts";
+import { createSitioReader } from "../sitio-reader.ts";
+import { createJkanimeAdapter } from "./adapter.ts";
 import { fixture } from "./testing.ts";
 
 const html = fixture("busqueda-aproximada.html");
 
 function setUp(respond: () => Promise<Page> = async () => ({ status: 200, html })) {
   const loads: string[] = [];
-  const browser = createJkanimeBrowser({
+  const adapter = createJkanimeAdapter();
+  const browser = createSitioBrowser({
+    isVerificationPage: adapter.isVerificationPage,
     withPage: async (url, _signal, use) => {
       loads.push(url);
       return use({ ...(await respond()), post: () => Promise.reject(new Error("Sin uso")) });
@@ -18,7 +21,10 @@ function setUp(respond: () => Promise<Page> = async () => ({ status: 200, html }
     notifyVerification: () => {},
     onStateChange: () => {},
   });
-  return { loads, search: createAnimeSearch({ browser, siteUrl: "https://jkanime.net/" }) };
+  return {
+    loads,
+    search: createSitioReader({ adapter, browser, siteUrl: "https://jkanime.net/" }),
+  };
 }
 
 test("busca en jkanime y entrega los Animes", async () => {
@@ -66,10 +72,10 @@ test("una búsqueda nueva cancela la anterior", async () => {
 
 test("cancelar sin buscar nada no falla, y cancela la búsqueda en curso", async () => {
   const { search } = setUp(() => new Promise(() => {}));
-  search.cancel();
+  search.cancelSearch();
 
   const pending = search.search("karin");
-  search.cancel();
+  search.cancelSearch();
 
   expect(await pending).toEqual({ status: "cancelled" });
 });

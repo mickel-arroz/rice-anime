@@ -1,3 +1,4 @@
+import { sitioPrincipal } from "@rice-anime/shared";
 import type { TerminadaFallida } from "../en-esta-pc.ts";
 import { falloInfo, nextTryText } from "../fallos.ts";
 import { useRevision } from "../revision.ts";
@@ -24,7 +25,7 @@ export function FallidasList({ fallidas, isFollowed, context }: FallidasListProp
       <ul>
         {fallidas.map((fallida) => {
           const { slug, title, number, startEpisodio, last } = fallida;
-          const info = falloInfo(last, context.system);
+          const info = falloInfo(last, { system: context.system, sitio: sitioPrincipal.name });
           return (
             <li key={`${slug}/${number}`}>
               <Casilla

@@ -1,9 +1,9 @@
-import type { Dispositivo, Usuario } from "@rice-anime/shared";
+import { type Dispositivo, sitioPrincipal, type Usuario } from "@rice-anime/shared";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
-import type { AnimeEncontrado, JkanimeState } from "../../../shared/jkanime.ts";
+import type { AnimeEncontrado } from "../../../shared/sitios.ts";
 import { useActualizaciones } from "../actualizaciones.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AjustesPanel } from "../components/AjustesPanel.tsx";
@@ -26,10 +26,10 @@ import { momentText } from "../dates.ts";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
 import { type Fuentes, fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
-import { useAnimeSearch, useJkanimeState } from "../jkanime.ts";
 import { closedChangeFailures } from "../messages.ts";
 import { useRevision } from "../revision.ts";
 import { type Seguimientos, useSeguimientos } from "../seguimientos.ts";
+import { useAnimeSearch, useSitioState } from "../sitio.ts";
 import { stripFor } from "../strip.ts";
 import { useUltimosAgregados } from "../ultimos-agregados.ts";
 import { useNow } from "../useNow.ts";
@@ -58,7 +58,7 @@ type View = "viendo" | "descargas" | "dispositivos";
 export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [text, setText] = useState("");
   const { search, start, close } = useAnimeSearch();
-  const jkanime = useJkanimeState();
+  const { needsVerification } = useSitioState();
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
   const [view, setView] = useState<View>("viendo");
   /** Con la Carpeta raíz que se acaba de elegir y no sirve, si se abrieron por eso. */
@@ -73,8 +73,9 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     terminadas: fallidasAtendidas(allDescargas.terminadas, seguimientos.seguimientos),
   };
   const enCurso = useEnCursoInfo(descargas.current, {
-    needsVerification: jkanime.needsVerification,
+    needsVerification,
     system,
+    sitio: sitioPrincipal.name,
   });
   /** Lo que se detendría al reiniciar para actualizar. */
   const seDetiene = { current: descargas.current, percent: enCurso?.percent ?? null };
@@ -132,7 +133,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       return (
         <SearchResults
           search={search}
-          needsVerification={jkanime.needsVerification}
+          needsVerification={needsVerification}
           isFollowed={(slug) => seguimientos.find(slug) !== undefined}
           onRetry={() => start(search.text)}
           onOpen={setOpened}
@@ -208,7 +209,9 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           onOpenDispositivos={() => openView("dispositivos")}
         />
       }
-      strip={<HomeStrip offline={offline} jkanime={jkanime} seDetiene={seDetiene} />}
+      strip={
+        <HomeStrip offline={offline} needsVerification={needsVerification} seDetiene={seDetiene} />
+      }
       aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
       dock={dock()}
     >
@@ -234,7 +237,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           key={opened.slug}
           slug={opened.slug}
           title={opened.title}
-          needsVerification={jkanime.needsVerification}
+          needsVerification={needsVerification}
           seguimientos={seguimientos}
           offline={offline}
           isDownloading={isDownloading}
@@ -265,18 +268,24 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
 
 interface HomeStripProps {
   offline: boolean;
-  jkanime: JkanimeState;
+  needsVerification: boolean;
   seDetiene: DescargaQueSeDetiene;
 }
 
 /** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión. */
-function HomeStrip({ offline, jkanime, seDetiene }: HomeStripProps) {
+function HomeStrip({ offline, needsVerification, seDetiene }: HomeStripProps) {
   const revision = useRevision();
   const actualizacion = useActualizaciones()?.status ?? null;
   useNow();
   // La de ahora mismo: con la del último aviso, a una Revisión recién hecha le faltaría de más.
   const now = new Date();
-  const { notice, action } = stripFor({ offline, jkanime, revision, actualizacion, now });
+  const { notice, action } = stripFor({
+    offline,
+    sitio: { name: sitioPrincipal.name, needsVerification },
+    revision,
+    actualizacion,
+    now,
+  });
   const lastText = () => {
     if (!revision) return null;
     const { lastCompletedAt } = revision;

@@ -1,5 +1,5 @@
 import { episodioRangeSize } from "@rice-anime/shared";
-import type { EpisodioVisto } from "../../shared/jkanime.ts";
+import type { EpisodioVisto } from "../../shared/sitios.ts";
 
 export interface EpisodioRange {
   /** "1101 a 1124". */

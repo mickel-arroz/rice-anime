@@ -56,7 +56,11 @@ interface LifecycleOptions {
   system: string;
   notify(title: string, body: string, onClick: () => void): void;
   /** Lo que se está haciendo. Sus cambios van a `activityChanged`. */
-  getActivity(): { needsVerification: boolean; current: DescargaEnCurso | null };
+  getActivity(): {
+    /** El nombre del Sitio que pide la Verificación anti-bots, si alguno la pide. */
+    sitioToVerify: string | null;
+    current: DescargaEnCurso | null;
+  };
   /** Hace una Sincronización. */
   sync(): Promise<unknown>;
   /** Detiene la Revisión, la Sincronización y las Descargas, para seguir la próxima vez. */
@@ -243,10 +247,12 @@ export function createLifecycle(options: LifecycleOptions) {
 
 /** Lo que muestra el icono. Con la cola parada no se está bajando nada. */
 function statusOf({
-  needsVerification,
+  sitioToVerify,
   current,
 }: ReturnType<LifecycleOptions["getActivity"]>): TrayStatus {
-  if (needsVerification) return { icon: "verification", text: "jkanime pide una verificación" };
+  if (sitioToVerify) {
+    return { icon: "verification", text: `${sitioToVerify} pide una verificación` };
+  }
   if (current && current.stage.name !== "waiting") {
     return { icon: "downloading", text: `Bajando ${episodioName(current)}` };
   }

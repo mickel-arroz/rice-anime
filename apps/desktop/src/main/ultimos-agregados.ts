@@ -8,7 +8,7 @@ export interface UltimosAgregadosOptions extends Pick<Session, "request"> {
   onChange(state: UltimosAgregadosState): void;
 }
 
-/** Los Últimos agregados que guarda la API. Nunca visita jkanime: eso lo hace la Revisión. */
+/** Los Últimos agregados que guarda la API. Nunca visita un Sitio: eso lo hace la Revisión. */
 export function createUltimosAgregados({ request, onChange }: UltimosAgregadosOptions) {
   const loader = createLoader({
     nothing: noUltimosAgregados,

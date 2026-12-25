@@ -1,4 +1,4 @@
-import { maxSearchLength } from "@rice-anime/shared";
+import { maxSearchLength, sitioPrincipal } from "@rice-anime/shared";
 import type { FormEvent } from "react";
 import styles from "./SearchForm.module.css";
 import { Button } from "./ui/Button.tsx";
@@ -10,8 +10,9 @@ interface SearchFormProps {
   onSearch: (text: string) => void;
 }
 
-/** El buscador de la cabecera. Solo busca al enviarlo, para visitar jkanime lo mínimo. */
+/** El buscador de la cabecera. Solo busca al enviarlo, para visitar el Sitio lo mínimo. */
 export function SearchForm({ text, onChange, onSearch }: SearchFormProps) {
+  const label = `Buscar un Anime en ${sitioPrincipal.name}`;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (text.trim()) onSearch(text.trim());
@@ -22,8 +23,8 @@ export function SearchForm({ text, onChange, onSearch }: SearchFormProps) {
       <Input
         variant="field"
         type="search"
-        aria-label="Buscar un Anime en jkanime"
-        placeholder="Buscar un Anime en jkanime"
+        aria-label={label}
+        placeholder={label}
         maxLength={maxSearchLength}
         value={text}
         onChange={(event) => onChange(event.target.value)}

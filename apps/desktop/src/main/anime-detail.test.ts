@@ -1,16 +1,16 @@
 import { type Anime, type AnimeUpload, animeUpload } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
-import type { AnimeDetail, JkanimeReading } from "../shared/jkanime.ts";
+import type { AnimeDetail, SitioReading } from "../shared/sitios.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createCatalogo } from "./catalogo.ts";
-import type { AnimeReader } from "./jkanime/anime.ts";
+import type { SitioReader } from "./sitios/sitio-reader.ts";
 
 const longAgo = "2026-01-01T00:00:00.000Z";
 const now = "2026-12-23T10:00:00.000Z";
 const metadata = { title: "Karin", imageUrl: null, description: "Una vampira." };
 const episodios = (...numbers: number[]) => numbers.map((number) => ({ number }));
 
-type ReadOptions = Parameters<AnimeReader["read"]>[1];
+type ReadOptions = Parameters<SitioReader["readAnime"]>[1];
 
 /** Una API y un lector de jkanime falsos, con el Catálogo de verdad entre ellos. */
 function setUp({ saved }: { saved?: number[] } = {}) {
@@ -22,7 +22,7 @@ function setUp({ saved }: { saved?: number[] } = {}) {
     uploads: [] as AnimeUpload[],
     /** Lo que se le pidió al lector. */
     reads: [] as ReadOptions[],
-    read: async (_options: ReadOptions): Promise<JkanimeReading<AnimeUpload | null>> => ({
+    read: async (_options: ReadOptions): Promise<SitioReading<AnimeUpload | null>> => ({
       status: "read",
       value: { ...metadata, episodios: episodios(1, 2, 6.5), listed: { count: 3, last: 6.5 } },
     }),
@@ -54,7 +54,7 @@ function setUp({ saved }: { saved?: number[] } = {}) {
   const detail = createAnimeDetail({
     catalogo: createCatalogo({ request, onEpisodiosSaved: () => {} }),
     reader: {
-      read: (_slug, options) => {
+      readAnime: (_slug, options) => {
         world.reads.push(options);
         return world.read(options);
       },
@@ -108,7 +108,7 @@ test("mientras lee un Anime sin guardar, cuenta sus datos y por dónde va", asyn
 
 test("un Anime guardado se ve enseguida, y solo se piden y se suben los Episodios que faltan", async () => {
   const { world, detail } = setUp({ saved: [1, 2] });
-  const reading = Promise.withResolvers<JkanimeReading<AnimeUpload>>();
+  const reading = Promise.withResolvers<SitioReading<AnimeUpload>>();
   world.read = () => reading.promise;
 
   const opened = detail.open("karin");
@@ -264,7 +264,7 @@ test("si la Revisión guarda Episodios del detalle abierto, los muestra", async 
 
 test("si los guarda mientras el detalle se está leyendo, no se pierden aunque la lectura falle", async () => {
   const { world, detail } = setUp({ saved: [1, 2] });
-  const reading = Promise.withResolvers<JkanimeReading<AnimeUpload>>();
+  const reading = Promise.withResolvers<SitioReading<AnimeUpload>>();
   world.read = () => reading.promise;
   const opened = detail.open("karin");
   await new Promise((resolve) => setImmediate(resolve));

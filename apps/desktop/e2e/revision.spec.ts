@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { episodiosUpTo } from "../src/main/jkanime/testing.ts";
+import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import { card, panel, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { setFocused, verificationPage } from "./fake-jkanime.ts";
 import { home, loginButton, openAccountMenu } from "./fixtures.ts";

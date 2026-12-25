@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
-import { createAnimeReader } from "./anime.ts";
-import { createJkanimeBrowser, type OpenPage } from "./browser.ts";
-import type { Page } from "./reader.ts";
+import type { OpenPage, Page } from "../adapter.ts";
+import { createSitioBrowser } from "../browser.ts";
+import { createSitioReader, type SitioReader } from "../sitio-reader.ts";
+import { createJkanimeAdapter } from "./adapter.ts";
 import { episodioPageJson, episodiosUpTo, fixture, verificationPage } from "./testing.ts";
 
 const signal = new AbortController().signal;
@@ -24,7 +25,11 @@ function setUp({ html = fixture("anime-largo.html"), episodios = episodiosUpTo(1
     world.requests.push(`${path} ${fields._token}`);
     return world.answer(Number(path.split("/").at(-1)));
   };
-  const browser = createJkanimeBrowser({
+  const adapter = createJkanimeAdapter({
+    pause: async () => void world.requests.push("pausa"),
+  });
+  const browser = createSitioBrowser({
+    isVerificationPage: adapter.isVerificationPage,
     withPage: (url, _signal, use) => {
       world.requests.push(url);
       return use({ ...world.page, post });
@@ -37,11 +42,7 @@ function setUp({ html = fixture("anime-largo.html"), episodios = episodiosUpTo(1
     notifyVerification: () => {},
     onStateChange: () => {},
   });
-  const reader = createAnimeReader({
-    browser,
-    siteUrl: "https://jkanime.net/",
-    pause: async () => void world.requests.push("pausa"),
-  });
+  const reader = createSitioReader({ adapter, browser, siteUrl: "https://jkanime.net/" });
   /** Las páginas de Episodios que se pidieron. */
   const pages = () =>
     world.requests.flatMap((request) => {
@@ -51,7 +52,7 @@ function setUp({ html = fixture("anime-largo.html"), episodios = episodiosUpTo(1
   return { world, reader, pages };
 }
 
-const numbers = (reading: Awaited<ReturnType<ReturnType<typeof createAnimeReader>["read"]>>) =>
+const numbers = (reading: Awaited<ReturnType<SitioReader["readAnime"]>>) =>
   reading.status === "read" ? reading.value?.episodios.map(({ number }) => number) : reading;
 
 test("lee un Anime con todos sus Episodios", async () => {
@@ -59,7 +60,7 @@ test("lee un Anime con todos sus Episodios", async () => {
   world.answer = () => ({ status: 200, html: fixture("episodios-con-especial.derivada.json") });
   const slug = "kikansha-no-mahou-wa-tokubetsu-desu-2nd-season";
 
-  const reading = await reader.read(slug, { known: null, signal });
+  const reading = await reader.readAnime(slug, { known: null, signal });
 
   expect(reading).toMatchObject({
     status: "read",
@@ -79,7 +80,7 @@ test("una lista repartida en páginas sale completa, pidiéndolas una tras otra 
   const { world, reader, pages } = setUp({ episodios: episodiosUpTo(40) });
   const progress: unknown[] = [];
 
-  const reading = await reader.read("one-piece", {
+  const reading = await reader.readAnime("one-piece", {
     known: null,
     signal,
     onProgress: ({ title, read, total }) => progress.push([title, read, total]),
@@ -105,7 +106,7 @@ test("una lista repartida en páginas sale completa, pidiéndolas una tras otra 
 test("un Anime sin Episodios se lee con la lista vacía", async () => {
   const { reader } = setUp({ episodios: [] });
 
-  expect(numbers(await reader.read("one-piece", { known: null, signal }))).toEqual([]);
+  expect(numbers(await reader.readAnime("one-piece", { known: null, signal }))).toEqual([]);
 });
 
 test.each([
@@ -116,7 +117,7 @@ test.each([
 ])("con lo guardado pide solo lo que falta: %s", async (_case, count, total, asked, found) => {
   const { reader, pages } = setUp({ episodios: episodiosUpTo(total) });
 
-  const reading = await reader.read("one-piece", { known: { count, last: count }, signal });
+  const reading = await reader.readAnime("one-piece", { known: { count, last: count }, signal });
 
   expect(numbers(reading)).toEqual(found);
   expect(pages()).toEqual(asked);
@@ -138,7 +139,7 @@ test.each([
 ])("si %s, lee la lista completa", async (_case, episodios, known) => {
   const { reader, pages } = setUp({ episodios });
 
-  const reading = await reader.read("one-piece", { known, signal });
+  const reading = await reader.readAnime("one-piece", { known, signal });
 
   expect(numbers(reading)).toEqual(episodios.map(({ number }) => number).sort((a, b) => a - b));
   expect(pages()).toEqual([2, 1, 2]);
@@ -147,7 +148,7 @@ test.each([
 test("dice hasta dónde llega la lista de jkanime, se haya leído entera o solo el final", async () => {
   const { world, reader } = setUp({ episodios: [...episodiosUpTo(12), { id: 9000, number: 6.5 }] });
   const listed = async (known: { count: number; last: number } | null) => {
-    const reading = await reader.read("one-piece", { known, signal });
+    const reading = await reader.readAnime("one-piece", { known, signal });
     return reading.status === "read" && reading.value?.listed;
   };
 
@@ -164,11 +165,11 @@ test("si jkanime quitó un Episodio, lee la lista completa esa vez y las siguien
   const { world, reader, pages } = setUp({ episodios: episodiosUpTo(1180) });
   world.episodios = world.episodios.filter(({ number }) => number !== 700);
 
-  const first = await reader.read("one-piece", { known: { count: 1180, last: 1180 }, signal });
+  const first = await reader.readAnime("one-piece", { known: { count: 1180, last: 1180 }, signal });
   expect(pages()).toHaveLength(75);
   const known = (first.status === "read" && first.value?.listed) || null;
   world.requests.length = 0;
-  const second = await reader.read("one-piece", { known, signal });
+  const second = await reader.readAnime("one-piece", { known, signal });
 
   expect(numbers(second)).toEqual([]);
   expect(pages()).toEqual([74]);
@@ -182,7 +183,7 @@ test("si sale un Episodio a mitad de la lectura, empieza de nuevo y no se lo sal
     return answer(page);
   };
 
-  const reading = await reader.read("one-piece", { known: null, signal });
+  const reading = await reader.readAnime("one-piece", { known: null, signal });
 
   expect(numbers(reading)).toHaveLength(33);
   expect(pages()).toEqual([1, 2, 1, 2, 3]);
@@ -209,7 +210,9 @@ test.each<[string, (page: number) => string]>([
     const { world, reader } = setUp();
     world.answer = (page) => ({ status: 200, html: json(page) });
 
-    expect(await reader.read("one-piece", { known: null, signal })).toEqual({ status: "changed" });
+    expect(await reader.readAnime("one-piece", { known: null, signal })).toEqual({
+      status: "changed",
+    });
   },
 );
 
@@ -218,7 +221,7 @@ test("si jkanime deja de responder a mitad de la lista, no entrega lo leído", a
   const { answer } = world;
   world.answer = (page) => (page === 3 ? { status: 503, html: "" } : answer(page));
 
-  expect(await reader.read("one-piece", { known: null, signal })).toEqual({
+  expect(await reader.readAnime("one-piece", { known: null, signal })).toEqual({
     status: "unresponsive",
   });
 });
@@ -228,7 +231,7 @@ test("si pide la verificación a mitad de la lista, al pasarla la lee completa",
   const { answer } = world;
   world.answer = (page) => (page === 2 ? verificationPage : answer(page));
 
-  const pending = reader.read("one-piece", { known: null, signal });
+  const pending = reader.readAnime("one-piece", { known: null, signal });
   await new Promise((resolve) => setImmediate(resolve));
   world.answer = answer;
   world.solve();
@@ -240,7 +243,7 @@ test("un Anime que jkanime no tiene se lee como `null`", async () => {
   const { world, reader } = setUp();
   world.page = { status: 404, html: fixture("no-encontrada.html") };
 
-  expect(await reader.read("no-existe", { known: null, signal })).toEqual({
+  expect(await reader.readAnime("no-existe", { known: null, signal })).toEqual({
     status: "read",
     value: null,
   });

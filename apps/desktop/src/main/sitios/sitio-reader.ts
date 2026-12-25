@@ -1,0 +1,62 @@
+import type { AnimeUpload, UltimoAgregado } from "@rice-anime/shared";
+import type { EpisodioRef } from "../../shared/descargas.ts";
+import type { AnimeEncontrado, SitioReading } from "../../shared/sitios.ts";
+import type { AnimeOptions, Lectura, Servidor, SitioAdapter } from "./adapter.ts";
+import type { ReadOptions, SitioBrowser } from "./browser.ts";
+
+interface SitioReaderOptions {
+  adapter: SitioAdapter;
+  browser: Pick<SitioBrowser, "read">;
+  /** A dónde se conecta. Es la dirección del Sitio, salvo en los tests. */
+  siteUrl: string;
+}
+
+type AnimeReadOptions = ReadOptions & Pick<AnimeOptions, "known"> & Partial<AnimeOptions>;
+
+export type SitioReader = ReturnType<typeof createSitioReader>;
+
+/** Todo lo que la app lee en vivo de un Sitio, con su Navegador. */
+export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOptions) {
+  let searching = new AbortController();
+  const cancelSearch = () => searching.abort();
+
+  const run = <T>(lectura: Lectura<T>, options: ReadOptions): Promise<SitioReading<T>> =>
+    browser.read(new URL(lectura.path, siteUrl).href, lectura.read, options);
+
+  return {
+    /** Busca Animes por nombre. Hay una sola búsqueda a la vez: la nueva cancela la anterior. */
+    async search(text: string): Promise<SitioReading<AnimeEncontrado[]>> {
+      // Llega por IPC: el tipo no garantiza el valor.
+      if (typeof text !== "string") throw new TypeError("La búsqueda no es un texto");
+      cancelSearch();
+      const lectura = adapter.search(text);
+      if (!lectura) return { status: "read", value: [] };
+      searching = new AbortController();
+      return run(lectura, { signal: searching.signal });
+    },
+    cancelSearch,
+
+    readUltimosAgregados: (options: ReadOptions): Promise<SitioReading<UltimoAgregado[]>> =>
+      run(adapter.ultimosAgregados(), options),
+
+    /**
+     * Lee un Anime. Si se dijo qué se conocía, puede traer solo los Episodios que faltaban. `null` es que
+     * el Sitio no lo tiene.
+     */
+    readAnime: (
+      slug: string,
+      { known, onProgress = () => {}, ...options }: AnimeReadOptions,
+    ): Promise<SitioReading<AnimeUpload | null>> =>
+      run(adapter.anime(slug, { known, onProgress }), options),
+
+    /**
+     * Lee los Servidores de video de un Episodio. Si el Sitio pide la Verificación anti-bots, espera lo que
+     * haga falta a que el Usuario la pase. Solo se le notifica cuando empieza a hacer falta, y no por cada
+     * Episodio que la encuentra pendiente.
+     */
+    readServidores: (
+      episodio: EpisodioRef,
+      signal: AbortSignal,
+    ): Promise<SitioReading<Servidor[]>> => run(adapter.servidores(episodio), { signal }),
+  };
+}
