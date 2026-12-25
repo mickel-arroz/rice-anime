@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { type ElectronApplication, expect, test } from "@playwright/test";
 import { packageVersion } from "../scripts/version.ts";
-import { expectLogin, launch, unpackedProgram } from "./packaged-app.ts";
+import { architectures, binaries } from "./binarios.ts";
+import { expectLogin, launch, packageDir, unpackedProgram } from "./packaged-app.ts";
 
 const run = promisify(execFile);
 const exe = process.platform === "win32" ? ".exe" : "";
@@ -47,6 +48,30 @@ for (const [name, path, flag, answer] of [
   });
 }
 
+test("ffmpeg se compiló con la licencia que dicen los avisos", async () => {
+  const { stdout } = await run(join(resources, "tools", `ffmpeg${exe}`), ["-hide_banner", "-L"], {
+    windowsHide: true,
+  });
+  const notices = readFileSync(join(resources, "licencias/AVISOS.txt"), "utf8");
+  const license = process.platform === "darwin" ? "GPL" : "LGPL";
+  expect(notices).toContain(`Licencia: GNU ${license}, versión 3 o posterior`);
+  const text = stdout.replace(/\s+/g, " ");
+  expect(text).toContain(
+    `GNU ${license === "LGPL" ? "Lesser General" : "General"} Public License as published by the Free Software Foundation; either version 3`,
+  );
+});
+
+test("todos los ejecutables y bibliotecas son para la arquitectura del paquete", () => {
+  const expected = process.platform === "darwin" ? ["arm64", "x64"] : ["x64"];
+  const found = binaries(packageDir());
+  // Al menos la app, ffmpeg, ffprobe y yt-dlp con sus bibliotecas.
+  expect(found.length).toBeGreaterThan(10);
+  const wrong = found
+    .map((file) => `${file}: ${architectures(join(packageDir(), file))}`)
+    .filter((line) => !line.endsWith(`: ${expected}`));
+  expect(wrong).toEqual([]);
+});
+
 test("trae las licencias de lo que redistribuye", () => {
   const licencias = join(resources, "licencias");
   const notices = readFileSync(join(licencias, "AVISOS.txt"), "utf8");
@@ -59,9 +84,10 @@ test("trae las licencias de lo que redistribuye", () => {
   expect(named.length).toBeGreaterThan(2);
   expect(named.filter((name) => !existsSync(join(licencias, name)))).toEqual([]);
   expect(existsSync(join(resources, "tools/yt-dlp/_internal/THIRD_PARTY_LICENSES.txt"))).toBe(true);
-  if (process.platform === "darwin") return;
+  // En macOS, junto al programa quedarían fuera de la app.
+  const folder = process.platform === "darwin" ? resources : dirname(unpackedProgram());
   for (const name of ["LICENSE.electron.txt", "LICENSES.chromium.html"]) {
-    expect(existsSync(join(dirname(unpackedProgram()), name)), name).toBe(true);
+    expect(existsSync(join(folder, name)), name).toBe(true);
   }
 });
 

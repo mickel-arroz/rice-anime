@@ -30,6 +30,18 @@ test.each(Object.keys(versions) as (keyof typeof versions)[])(
   },
 );
 
+test("el paquete universal de macOS dice que une las dos versiones de ffmpeg; los demás, no", () => {
+  expect(externalNotices(versions["linux-x64"])).not.toContain("unidas");
+
+  const text = externalNotices(versions["darwin-x64"], versions["darwin-arm64"]);
+
+  expect(text).toContain("unidas en un solo archivo");
+  // Son dos compilaciones de ffmpeg, y una sola de yt-dlp.
+  expect(text).toContain("https://ffmpeg.martin-riedl.de/download/macos/amd64/");
+  expect(text).toContain("https://ffmpeg.martin-riedl.de/download/macos/arm64/");
+  expect(text.match(/yt-dlp_macos\.zip/g)).toHaveLength(1);
+});
+
 test("falla si ffmpeg cambia a un origen del que no se sabe la licencia", () => {
   const tools = { ...versions["win32-x64"], ffmpeg: [{ url: "https://example.com/ffmpeg.zip" }] };
   expect(() => externalNotices(tools)).toThrow("https://example.com/ffmpeg.zip");

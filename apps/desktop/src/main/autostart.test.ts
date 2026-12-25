@@ -258,6 +258,8 @@ test("en Linux crea el .desktop al encenderlo y lo borra al apagarlo", async () 
     /^\[Desktop Entry\]\nType=Application\n(.+\n)*Name=rice-anime\n/,
   );
   expect(await execLine()).toBe('Exec="/opt/rice-anime/rice-anime" "--hidden"');
+  // Desinstalada, el escritorio la ignora en vez de fallar.
+  expect(await readFile(desktopFile(), "utf8")).toContain("\nTryExec=/opt/rice-anime/rice-anime\n");
 
   expect(await autostart.setEnabled(false)).toBe("saved");
   expect(await autostart.isEnabled()).toBe(false);

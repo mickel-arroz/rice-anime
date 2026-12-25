@@ -50,13 +50,22 @@ Descarga: ${url}
 Código fuente: https://github.com/yt-dlp/yt-dlp/tree/${version}`;
 }
 
-/** Los avisos de los programas externos que acompañan a la app en un sistema. */
-export function externalNotices(tools: Sources): string {
+/**
+ * Los avisos de los programas externos que acompañan a la app en un sistema. Son de varias
+ * compilaciones si el paquete sirve para varias arquitecturas, como el de macOS.
+ */
+export function externalNotices(...builds: Sources[]): string {
   const notices = [
     `rice-anime incluye estos programas, sin modificar. La app los ejecuta aparte: están en la carpeta
 "tools" de sus recursos y se pueden reemplazar por otra versión.`,
-    ffmpegNotice(tools.ffmpeg[0]?.url ?? "ffmpeg"),
-    ytDlpNotice(tools["yt-dlp"].url),
+    ...(builds.length > 1
+      ? [
+          `ffmpeg y ffprobe se compilan por separado para Intel y para Apple Silicon. Aquí las dos versiones
+van unidas en un solo archivo (con lipo), sin cambiar ninguna.`,
+        ]
+      : []),
+    ...builds.map(({ ffmpeg: [first] }) => ffmpegNotice(first?.url ?? "ffmpeg")),
+    ...new Set(builds.map((build) => ytDlpNotice(build["yt-dlp"].url))),
     `La app está hecha con Electron y Chromium, cuyas licencias acompañan al programa, y con las
 bibliotecas de bibliotecas.txt.`,
   ];
@@ -79,9 +88,14 @@ export function javascriptNotices(libraries: Library[]): string {
 
 if (import.meta.main) {
   const appDir = resolve(import.meta.dirname, "..");
-  const key = `${process.platform}-${process.arch}`;
-  const tools = (versions as Record<string, Sources>)[key];
-  if (!tools) throw new Error(`No hay ffmpeg ni yt-dlp fijados para ${key}`);
+  // El paquete de macOS es universal.
+  const archs = process.platform === "darwin" ? ["x64", "arm64"] : [process.arch];
+  const builds = archs.map((arch) => {
+    const key = `${process.platform}-${arch}`;
+    const tools = (versions as Record<string, Sources>)[key];
+    if (!tools) throw new Error(`No hay ffmpeg ni yt-dlp fijados para ${key}`);
+    return tools;
+  });
   const libraries = await Promise.all(
     ["main", "preload", "renderer"].map(async (part): Promise<Library[]> => {
       const file = join(appDir, "out", part, "licencias.json");
@@ -93,6 +107,6 @@ if (import.meta.main) {
   await rm(target, { recursive: true, force: true });
   await mkdir(target, { recursive: true });
   await cp(join(appDir, "build/licencias"), target, { recursive: true });
-  await writeFile(join(target, "AVISOS.txt"), externalNotices(tools));
+  await writeFile(join(target, "AVISOS.txt"), externalNotices(...builds));
   await writeFile(join(target, "bibliotecas.txt"), javascriptNotices(libraries.flat()));
 }

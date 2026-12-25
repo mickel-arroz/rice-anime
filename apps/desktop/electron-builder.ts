@@ -1,5 +1,6 @@
 import { appProtocol } from "@rice-anime/shared";
-import type { Configuration } from "electron-builder";
+import { Arch, type Configuration } from "electron-builder";
+import { prepareArch } from "./scripts/prepare-tools.ts";
 import { packageVersion } from "./scripts/version.ts";
 import { appId } from "./src/main/app-id.ts";
 
@@ -8,6 +9,9 @@ const owner = "mickel-arroz";
 
 /** Un nombre con espacios cambiaría al subirlo a GitHub, y la actualización no lo encontraría. */
 const artifactName = (system: string) => `${name}-\${version}-${system}-\${arch}.\${ext}`;
+
+/** Con cualquier otro, Chromium usa el inglés. Los nombres valen en los tres sistemas. */
+const electronLanguages = ["es", "es-419", "en-US"];
 
 export default {
   appId,
@@ -21,11 +25,17 @@ export default {
     description: "Sigue tus Animes de jkanime y descarga sus Episodios nuevos",
     homepage: `https://github.com/${owner}/${name}`,
     author: owner,
+    // Con ese nombre lo instala el `.deb`, y así reconoce el escritorio la ventana.
+    desktopName: `${name}.desktop`,
   },
   directories: { output: "dist", buildResources: "build" },
   // Todo va dentro del bundle: no hay `node_modules` que copiar.
   files: ["out/{main,preload,renderer}/**", "!out/*/licencias.json", "package.json"],
   npmRebuild: false,
+  // Una vez por arquitectura: el paquete universal de macOS lleva las dos.
+  beforePack: async ({ arch }) => {
+    await prepareArch(Arch[arch]);
+  },
   extraResources: [
     {
       from: `tools/\${platform}-\${arch}`,
@@ -57,4 +67,49 @@ export default {
     include: "build/installer.nsh",
     artifactName: artifactName("win"),
   },
+  mac: {
+    target: [{ target: "dmg", arch: ["universal"] }],
+    category: "public.app-category.video",
+    electronLanguages,
+    // Firma ad-hoc, sin certificado (ADR 0006): Apple Silicon no ejecuta nada sin firmar. El runtime
+    // reforzado solo sirve para notarizar, y con esta firma impediría cargar las bibliotecas.
+    identity: "-",
+    hardenedRuntime: false,
+    notarize: false,
+    // ffmpeg y yt-dlp ya vienen firmados. Volver a hacerlo no aporta nada, y el `Python.framework` de
+    // yt-dlp no tiene la forma que espera `codesign`.
+    signIgnore: "/Contents/Resources/tools/",
+    artifactName: artifactName("mac"),
+  },
+  // En macOS la app no se actualiza sola.
+  dmg: { writeUpdateInfo: false },
+  linux: {
+    target: [
+      { target: "AppImage", arch: ["x64"] },
+      { target: "deb", arch: ["x64"] },
+    ],
+    category: "AudioVideo;Video",
+    electronLanguages,
+    maintainer: `${owner} <111148461+${owner}@users.noreply.github.com>`,
+    artifactName: artifactName("linux"),
+  },
+  deb: {
+    // Las de electron-builder y dos que olvida, sin las que Electron no arranca: `libgbm1` y la de
+    // sonido, que cambió de nombre en Ubuntu 24.04 y Debian 13.
+    depends: [
+      "libgtk-3-0",
+      "libnotify4",
+      "libnss3",
+      "libxss1",
+      "libxtst6",
+      "xdg-utils",
+      "libatspi2.0-0",
+      "libuuid1",
+      "libsecret-1-0",
+      "libgbm1",
+      "libasound2t64 | libasound2",
+    ],
+  },
+  // La que trae por defecto necesita libfuse2, que Ubuntu ya no instala.
+  toolsets: { appimage: "1.0.3" },
 } satisfies Configuration;

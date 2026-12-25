@@ -16,6 +16,12 @@ export function unpackedProgram() {
   return join(distDir, program);
 }
 
+/** La carpeta con todo lo que se distribuye. En macOS, la app entera. */
+export const packageDir = () =>
+  process.platform === "darwin"
+    ? resolve(unpackedProgram(), "../../..")
+    : resolve(unpackedProgram(), "..");
+
 interface LaunchOptions {
   args?: string[];
   env?: Record<string, string>;
@@ -34,6 +40,8 @@ export async function launch(
     args,
     env: { ...(process.env as Record<string, string>), ...env },
     colorScheme: null,
+    // Si no, en Linux Playwright añade --no-sandbox, y no se probaría lo que abre el Usuario.
+    chromiumSandbox: true,
     timeout: 60_000,
   });
   // Con alguien escuchando, Electron no abre un diálogo, que detendría la app.
@@ -47,4 +55,31 @@ export async function expectLogin(app: ElectronApplication) {
   const window = await app.firstWindow();
   await expect(window.getByRole("button", { name: "Iniciar sesión con Google" })).toBeVisible();
   return window;
+}
+
+/**
+ * Hace que el sistema abra un enlace `rice-anime://`, y espera a que le llegue a esa app, que ya está
+ * abierta.
+ */
+export async function expectLink(
+  app: ElectronApplication,
+  open: (link: string) => Promise<unknown>,
+) {
+  await app.evaluate(({ app }) => {
+    Object.assign(globalThis, {
+      openedLink: new Promise((resolve) => {
+        const received = (values: string[]) =>
+          resolve(values.find((value) => value.startsWith("rice-anime://")));
+        app.once("second-instance", (_event, argv) => received(argv));
+        app.once("open-url", (_event, url) => received([url]));
+      }),
+    });
+  });
+  const link = "rice-anime://prueba?desde=sistema";
+  await open(link);
+  const received = await app.evaluate(
+    () => (globalThis as unknown as { openedLink: Promise<string | undefined> }).openedLink,
+  );
+  // Al pasar por el sistema puede ganar una barra.
+  expect(received?.replace("prueba/?", "prueba?")).toBe(link);
 }
