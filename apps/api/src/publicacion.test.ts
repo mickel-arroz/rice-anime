@@ -83,6 +83,32 @@ test("lo que se pide a mano no espera", async () => {
   expect(await readyTimes(pc)).toEqual([[1, null]]);
 });
 
+test("el que se guardó sin saber de cuándo era espera si los Últimos agregados lo dicen", async () => {
+  const pc = await open(await createTestApi());
+  for (const slug of ["karin", "toriko"]) {
+    await pc.publish(`animeav1/${slug}`, [1]);
+    await pc.follow(`animeav1/${slug}`);
+  }
+  expect(await readyTimes(pc)).toEqual([
+    [1, null],
+    [1, null],
+  ]);
+
+  const ultimo = { sitio: "animeav1", title: "Karin", imageUrl: null, number: 1 };
+  await pc.send("POST", "/revision/lock");
+  const ultimos = [
+    { ...ultimo, slug: "karin", publishedAt: inMinutes(-10) },
+    // Su Sitio no lo dice: puede estar en la lista desde hace horas.
+    { ...ultimo, slug: "toriko" },
+  ];
+  const subida = { ultimos, nuevos: [] };
+  expect((await pc.send("PUT", "/revision/ultimos-agregados", subida)).status).toBe(204);
+  expect(await readyTimes(pc)).toEqual([
+    [1, inMinutes(20)],
+    [1, null],
+  ]);
+});
+
 test("el que se conoce por los Últimos agregados también espera", async () => {
   const pc = await open(await createTestApi());
   const ultimo = { sitio: "animeav1", title: "Karin", imageUrl: null, number: 5 };

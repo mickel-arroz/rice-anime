@@ -1,15 +1,12 @@
 import { expect, type Page } from "@playwright/test";
-import { activateDownloads, type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
-import { type AnimeAgregado, inicio, paginaDe } from "./fake-animeav1.ts";
+import { activateDownloads, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { openAccountMenu } from "./fixtures.ts";
 import { button, search } from "./pantalla.ts";
+import { agregar, cards, revisar, seccion } from "./seccion-animes-nuevos.ts";
 
 // La primera Revisión espera a que AnimeAV1 tenga lo que dice cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 
-const seccion = (window: Page) => window.getByRole("region", { name: "Animes nuevos" });
-const cards = (window: Page) =>
-  window.getByRole("list", { name: "Animes nuevos" }).getByRole("listitem");
 const detalle = (window: Page, title: string) => window.getByRole("dialog", { name: title });
 
 const gravedad = { id: 9001, slug: "cero-gravedad", title: "Cero Gravedad", daysAgo: 1 };
@@ -20,22 +17,6 @@ const farero = {
 };
 const anunciado = { id: 9004, slug: "anunciado", title: "Todavía sin Episodios", daysAgo: 0.5 };
 const antiguo = { id: 9005, slug: "antiguo", title: "De hace dos meses", daysAgo: 60 };
-
-/** AnimeAV1 los añadió, y cada uno tiene ya tantos Episodios. */
-function agregar({ animeav1 }: Opened, animes: [AnimeAgregado, number][]) {
-  animeav1.home = inicio(animes.map(([anime]) => anime));
-  for (const [anime, last] of animes) animeav1.otherAnimes[anime.slug] = paginaDe(anime, last);
-}
-
-/** La app hace una Revisión entera. */
-async function revisar({ api, app }: Opened) {
-  const ends = () => api.requests.filter((one) => one === "POST /revision/end").length;
-  const before = ends();
-  api.failing = null;
-  const restoreClock = await skipToNextCheck(app);
-  await expect.poll(ends, { timeout: 60_000 }).toBe(before + 1);
-  await restoreClock();
-}
 
 test("tras una Revisión salen los de los últimos 7 días que ya tienen Episodios, y abren su Detalle", async ({
   opened,
