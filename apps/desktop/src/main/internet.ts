@@ -26,6 +26,9 @@ export const createInternetCheck =
         urls.map(async (url) => {
           // Una red que pide entrar en su página manda a otra dirección.
           const response = await fetch(url, { signal, redirect: "manual", cache: "no-store" });
+          // Solo importa que contestó. Con el cuerpo a medias, cancelar después una dirección `data:`, como la
+          // de los tests, lanza una excepción que nadie captura.
+          await response.body?.cancel();
           if (!response.ok) throw new Error(`${url} respondió ${response.status}`);
         }),
       );

@@ -53,7 +53,7 @@ export function SearchResults(props: SearchResultsProps) {
           Volver a Estoy viendo
         </Button>
       </div>
-      {respaldo && (
+      {respaldo && !hasFailedAlone(respaldo) && (
         <DeRespaldo
           because={respaldo.isAutomatic ? noDisponible(sitios[sitioPrincipal.id]) : null}
           pageTitle={title}
@@ -67,6 +67,16 @@ export function SearchResults(props: SearchResultsProps) {
     </>
   );
 }
+
+/** Se buscó ahí sin que el Usuario lo pidiera, y no hay nada de lo que decir de dónde es. */
+const hasFailedAlone = ({ isAutomatic, reading }: NonNullable<AnimeSearch["respaldo"]>) =>
+  isAutomatic && reading !== null && reading.status !== "read";
+
+/** Los dos piden la verificación. Primero la de AnimeAV1: al pasarla se busca ahí. */
+const isWaitingPrincipal = ({ search: { respaldo }, sitios }: SearchResultsProps) =>
+  respaldo?.isAutomatic === true &&
+  respaldo.reading?.status === "verification" &&
+  sitios[sitioPrincipal.id].needsVerification;
 
 interface DeRespaldoProps {
   /** Por qué no pueden ser de AnimeAV1. `null` si se puede volver a los suyos. */
@@ -120,6 +130,8 @@ function BuscarEnRespaldo({ isEmpty, onSearch }: { isEmpty: boolean; onSearch: (
 function Content(props: SearchResultsProps) {
   const { search, sitios, seguimientoOf, onRetry, onOpen } = props;
   const { text, principal, respaldo } = search;
+  if (isWaitingPrincipal(props))
+    return <SitioNotice sitio={sitioPrincipal} problem="verification" onRetry={onRetry} />;
   const sitio = respaldo ? sitioRespaldo : sitioPrincipal;
   const reading = respaldo ? respaldo.reading : principal;
   // Una búsqueda cancelada ya no se muestra: si llega aquí, es que otra ocupa su lugar.

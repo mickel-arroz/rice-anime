@@ -28,6 +28,12 @@ export interface SitioState {
   caida: Caida | null;
 }
 
+/**
+ * Qué hace una búsqueda si falta la verificación: pedirla y esperarla, pedirla y terminar, o solo terminar,
+ * porque antes hace falta la de otro Sitio.
+ */
+export type WhenAsked = "wait" | "ask" | "skip";
+
 /** Un Sitio que no se puede leer. */
 export interface Caida {
   /** No responde, o cambió su página y hace falta una versión nueva. */

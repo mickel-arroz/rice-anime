@@ -6,6 +6,7 @@ import {
   noDisponible,
   type SitioReading,
   type SitiosState,
+  type WhenAsked,
 } from "../../shared/sitios.ts";
 import { useMainState } from "./useMainState.ts";
 
@@ -60,21 +61,27 @@ export function useAnimeSearch(sitios: SitiosState) {
     const started: AnimeSearch = { text, principal: null, respaldo: null };
     show(started);
     const { searchAnimes, getSitiosState } = window.riceAnime;
-    const principal = await searchAnimes(sitioPrincipal.id, text, { askOnly: true });
-    const isDown =
-      principal.status !== "read" &&
-      noDisponible((await getSitiosState())[sitioPrincipal.id]) !== null;
+    const principal = await searchAnimes(sitioPrincipal.id, text, "ask");
+    const state = principal.status === "read" ? null : (await getSitiosState())[sitioPrincipal.id];
     if (latest.current !== started) return;
-    if (isDown) await searchRespaldo({ ...started, principal }, true);
+    if (state && noDisponible(state)) {
+      // Con la de AnimeAV1 casi nunca hace falta la otra: no se piden las dos a la vez.
+      const whenAsked = state.needsVerification ? "skip" : "wait";
+      await searchRespaldo({ ...started, principal }, true, whenAsked);
+    }
     // La pasó justo ahora.
     else if (principal.status === "verification") await start(text);
     else show({ ...started, principal });
   }
 
-  async function searchRespaldo(search: AnimeSearch, isAutomatic: boolean) {
+  async function searchRespaldo(
+    search: AnimeSearch,
+    isAutomatic: boolean,
+    whenAsked: WhenAsked = "wait",
+  ) {
     const started: AnimeSearch = { ...search, respaldo: { reading: null, isAutomatic } };
     show(started);
-    const reading = await window.riceAnime.searchAnimes(sitioRespaldo.id, search.text);
+    const reading = await window.riceAnime.searchAnimes(sitioRespaldo.id, search.text, whenAsked);
     if (latest.current === started) show({ ...started, respaldo: { reading, isAutomatic } });
   }
 
@@ -87,6 +94,16 @@ export function useAnimeSearch(sitios: SitiosState) {
   useEffect(() => {
     if (!isPrincipalDown) principalIsBack();
   }, [isPrincipalDown]);
+
+  /** Se pasó la de jkanime, y la búsqueda no la había esperado. */
+  const respaldoIsVerified = useEffectEvent(() => {
+    if (!search?.respaldo?.isAutomatic) return;
+    if (search.respaldo.reading?.status === "verification") start(search.text);
+  });
+  const { needsVerification } = sitios[sitioRespaldo.id];
+  useEffect(() => {
+    if (!needsVerification) respaldoIsVerified();
+  }, [needsVerification]);
 
   return {
     search,

@@ -6,7 +6,7 @@ import {
   sitioPrincipal,
   sitios,
 } from "@rice-anime/shared";
-import type { SitioReading, SitioState, SitiosState } from "../../shared/sitios.ts";
+import type { SitioReading, SitioState, SitiosState, WhenAsked } from "../../shared/sitios.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 import { createDisponibilidad, type Disponibilidad } from "./disponibilidad.ts";
 import type { SitioReader } from "./sitio-reader.ts";
@@ -90,14 +90,11 @@ export function createSitios(
   return {
     getState: (): SitiosState => ({ animeav1: stateOf("animeav1"), jkanime: stateOf("jkanime") }),
 
-    /**
-     * Busca Animes en uno. Hay una sola búsqueda a la vez, sea del Sitio que sea. Con `askOnly` no espera la
-     * verificación: se la pide al Usuario, y termina.
-     */
-    search(id: SitioId, text: string, options?: Pick<ReadOptions, "askOnly">) {
+    /** Busca Animes en uno. Hay una sola búsqueda a la vez, sea del Sitio que sea. */
+    search(id: SitioId, text: string, whenAsked?: WhenAsked) {
       parse(id);
       cancelSearch();
-      return read(id, general, (reader) => reader.search(text, options));
+      return read(id, general, (reader) => reader.search(text, whenAsked));
     },
     cancelSearch,
 
