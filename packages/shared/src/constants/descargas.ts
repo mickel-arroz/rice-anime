@@ -1,4 +1,4 @@
-import { kib, mib, minuteMs, secondMs } from "./unidades.ts";
+import { gib, kib, mib, minuteMs, secondMs } from "./unidades.ts";
 
 /* La cola. */
 
@@ -15,8 +15,8 @@ export const tableroDownloadedCount = 8;
 
 /* El disco. */
 
-/** Lo que hay que tener libre para un video que no dice cuánto pesa. */
-export const usualVideoBytes = 300 * mib;
+/** Con menos espacio libre en el disco de la Carpeta raíz no empieza ni se reanuda ninguna Descarga. */
+export const minFreeBytes = 10 * gib;
 /** Lo que admite Windows en una ruta, contando el carácter que la termina. */
 export const windowsPathLimit = 260;
 /** Lo que puede medir la ruta de un archivo, y la de una carpeta, que le guarda sitio a un nombre corto. */

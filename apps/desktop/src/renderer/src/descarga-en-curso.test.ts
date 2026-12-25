@@ -109,12 +109,28 @@ test("entre intentos dice por qué, cuál reintento es y desde dónde seguirá",
 test("parada, dice qué hace falta para que siga", () => {
   const waiting = (cause: WaitCause) => infoOf({ name: "waiting", cause, saved: null });
   const path = "D:\\Anime";
-  expect(waiting({ name: "no-space", path, missingBytes: 26 * MB })).toMatchObject({
+  const missingBytes = 3.8 * 1024 * MB;
+  expect(waiting({ name: "no-space", path, rule: "minimum", missingBytes })).toMatchObject({
+    warning: "Queda poco espacio en D:",
+    stage: "Faltan 3,8 GB para llegar a 10 GB libres",
+    text: "Con menos no empezamos otra Descarga, para no llenarte el disco. Libera espacio y la cola sigue sola.",
+    short: "Queda poco espacio en D:",
+    action: "recheck",
+    isColaStopped: true,
+    percent: 0,
+  });
+  // Hay más de 10 GB libres, y el video pesa todavía más.
+  expect(waiting({ name: "no-space", path, rule: "video", missingBytes: 26 * MB })).toMatchObject({
     warning: "No queda espacio en D:",
     stage: "Faltan 26 MB para este Episodio",
     text: "Libera espacio y la cola sigue sola. La app nunca borra archivos.",
     action: "recheck",
     isColaStopped: true,
+  });
+  const unknown = { name: "no-space", path: "/anime", rule: "video", missingBytes: null } as const;
+  expect(waiting(unknown)).toMatchObject({
+    warning: "No queda espacio en el disco",
+    stage: "No cabe este Episodio",
   });
   expect(waiting({ name: "no-folder", path, problem: "missing" })).toMatchObject({
     warning: "No encontramos la Carpeta raíz",

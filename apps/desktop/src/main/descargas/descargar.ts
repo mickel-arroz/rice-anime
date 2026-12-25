@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { usualVideoBytes } from "@rice-anime/shared";
+import { minFreeBytes } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
 import type { Fallo, FalloReason, SavedVideo, WaitCause } from "../../shared/descargas.ts";
 import { DiskError, type Root } from "../file-guard.ts";
@@ -78,11 +78,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
   async function checkSpace(neededBytes: number | null): Promise<WaitCause | null> {
     const opened = await openRoot();
     // Lo que pase con la Carpeta raíz ya lo dirá el siguiente intento.
-    if (!opened.ok) return null;
-    const { freeBytes, path } = opened.root;
-    const missing = (neededBytes ?? usualVideoBytes) - (freeBytes ?? Number.POSITIVE_INFINITY);
-    if (missing <= 0) return null;
-    return { name: "no-space", path, missingBytes: neededBytes === null ? null : missing };
+    return opened.ok ? findNoSpace(opened.root, neededBytes) : null;
   }
 
   /** Sin el disco no se puede mirar lo que hay a medias: vale lo último que se vio. */
@@ -107,7 +103,9 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     const saved = await intento.findSaved(root);
     if (error instanceof DiskError && error.problem === "no-space") {
       const recheck = () => checkSpace(neededBytes);
-      const cause = (await recheck()) ?? { name: "no-space", path: root.path, missingBytes: null };
+      const { path } = root;
+      const unknown: WaitCause = { name: "no-space", path, rule: "video", missingBytes: null };
+      const cause = findNoSpace(root, neededBytes) ?? unknown;
       return { status: "waiting", cause, saved, recheck };
     }
     const reason = reasonOf(error);
@@ -152,7 +150,14 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
       try {
         const opened = await openRoot();
         if (!opened.ok) return waitForFolder(opened, seen);
-        return { status: "completed", ...(await intento.run(opened.root)) };
+        const { root } = opened;
+        // Solo aquí: la que ya está bajando termina, aunque mientras tanto quede menos.
+        const cause = findNoSpace(root, null);
+        if (cause) {
+          const saved = await intento.findSaved(root);
+          return { status: "waiting", cause, saved, recheck: () => checkSpace(null) };
+        }
+        return { status: "completed", ...(await intento.run(root)) };
       } catch (error) {
         if (options.signal.aborted) return { status: "cancelled" };
         console.error(`No se descargó ${episodio.slug}/${episodio.number}:`, error);
@@ -162,6 +167,22 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
       }
     };
   };
+}
+
+/**
+ * Lo que falta para tener libre el mínimo y para lo que queda del video, si se sabe cuánto es: manda la
+ * regla que más pide. `null` si hay sitio, o si el sistema no dice cuánto queda.
+ */
+function findNoSpace(
+  { path, freeBytes }: Pick<Root, "path" | "freeBytes">,
+  neededBytes: number | null,
+): WaitCause | null {
+  if (freeBytes === null) return null;
+  const videoBytes = neededBytes ?? 0;
+  const missingBytes = Math.max(minFreeBytes, videoBytes) - freeBytes;
+  if (missingBytes <= 0) return null;
+  const rule = videoBytes > minFreeBytes ? "video" : "minimum";
+  return { name: "no-space", path, rule, missingBytes };
 }
 
 function reasonOf(error: unknown): FalloReason {
