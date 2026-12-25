@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import {
+  inicioOf,
   planStart,
   restartText,
   type StartPlan,
-  sigueSoloNuevos,
   startText as startTextOf,
 } from "./episodio-inicio.ts";
 
@@ -107,6 +107,6 @@ test.each([
   "con estado %s, inicio %d y último %d: sigue solo lo que no se espera, %s",
   (estado, startEpisodio, number, expected) => {
     const lastEpisodio = { number, detectedAt: "2026-12-25T10:00:00.000Z" };
-    expect(sigueSoloNuevos({ estado, startEpisodio, lastEpisodio })).toBe(expected);
+    expect(inicioOf({ estado, startEpisodio, lastEpisodio }).isSoloNuevos).toBe(expected);
   },
 );

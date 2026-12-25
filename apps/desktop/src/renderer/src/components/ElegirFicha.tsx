@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AnimeEncontrado, AnimeVisto, SitioReading } from "../../../shared/sitios.ts";
 import { useCandidatas } from "../candidatas.ts";
 import { momentInline } from "../dates.ts";
-import { planStart, type StartChoice, sigueSoloNuevos } from "../episodio-inicio.ts";
+import { inicioOf, planStart, type StartChoice } from "../episodio-inicio.ts";
 import { comparedText, conocidaText, fichaAddress, startWith } from "../fichas.ts";
 import { focusIfLost } from "../focus.ts";
 import { offlineSeguimiento } from "../messages.ts";
@@ -92,8 +92,9 @@ export function ElegirFicha(props: ElegirFichaProps) {
         ficha={picked}
         anime={visto}
         plan={planStart(visto.episodios, true, restart, estado)}
-        start={start}
-        isSoloNuevos={own?.startEpisodio === start && sigueSoloNuevos(own)}
+        inicio={
+          own?.startEpisodio === start ? inicioOf(own) : { number: start, isSoloNuevos: false }
+        }
         failure={failure}
         isDownloading={isDownloading}
         isSaving={isSaving}
