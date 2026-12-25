@@ -23,6 +23,11 @@ export interface FileGuardOptions {
   env: Readonly<Record<string, string | undefined>>;
   /** Donde se recuerda qué archivos creó la app: solo esos se pueden volver a escribir. */
   createdFile: string;
+  /**
+   * La de los datos de la app y la del programa. Desinstalar o actualizar la app las borra enteras: la
+   * Carpeta raíz no puede estar dentro.
+   */
+  appFolders: string[];
 }
 
 export type RootCheck =
@@ -115,9 +120,15 @@ const maxWindowsPath = { file: 259, folder: 247 };
  * El único módulo que toca el disco del Usuario: todo lo que las Descargas leen o escriben pasa por
  * aquí. No tiene, ni debe tener, ninguna operación de borrar.
  */
-export function createFileGuard({ platform, home, env, createdFile }: FileGuardOptions) {
+export function createFileGuard({
+  platform,
+  home,
+  env,
+  createdFile,
+  appFolders,
+}: FileGuardOptions) {
   const paths = platform === "win32" ? win32 : posix;
-  const systemFolders = findSystemFolders({ platform, home, env });
+  const reservedFolders = [...findSystemFolders({ platform, home, env }), ...appFolders];
   const created = createJsonFile(createdFile, createdSchema, {});
 
   const isInside = (folder: string, path: string) => {
@@ -339,16 +350,16 @@ export function createFileGuard({ platform, home, env, createdFile }: FileGuardO
       const reject = (problem: CarpetaProblem): RootCheck => ({ ok: false, problem });
       if (!paths.isAbsolute(folder)) return reject("missing");
       const asked = paths.resolve(folder);
-      const forbidden = forbiddenProblem(asked, systemFolders);
+      const forbidden = forbiddenProblem(asked, reservedFolders);
       if (forbidden) return reject(forbidden);
 
       try {
-        // Un enlace puede llevar a una carpeta del sistema, o ser una de ellas.
+        // Un enlace puede llevar a una carpeta prohibida, o ser una de ellas.
         const path = paths.resolve(await realpath(asked));
         const realFolders = await Promise.all(
-          systemFolders.map((one) => realpath(one).catch(() => one)),
+          reservedFolders.map((one) => realpath(one).catch(() => one)),
         );
-        const realForbidden = forbiddenProblem(path, [...systemFolders, ...realFolders]);
+        const realForbidden = forbiddenProblem(path, [...reservedFolders, ...realFolders]);
         if (realForbidden) return reject(realForbidden);
         if (!(await stat(path)).isDirectory()) return reject("missing");
         await assertWritable(path, platform);
@@ -402,7 +413,11 @@ const diskProblems: Partial<Record<string, DiskProblem>> = {
 };
 
 /** Las carpetas en las que la app no escribe nunca, ni en lo que tienen dentro. */
-function findSystemFolders({ platform, home, env }: Omit<FileGuardOptions, "createdFile">) {
+function findSystemFolders({
+  platform,
+  home,
+  env,
+}: Pick<FileGuardOptions, "platform" | "home" | "env">) {
   if (platform === "darwin") {
     return ["/System", "/Library", "/Applications", posix.join(home, "Library")];
   }

@@ -189,9 +189,37 @@ Como `pnpm build:desktop`, necesita `MAIN_VITE_API_URL`. Para solo probar el emp
 - **Identidad:** `appId` (`src/main/app-id.ts`) no se puede cambiar una vez publicada la primera versión. La app instalada se llama `rice-anime` y guarda sus datos en `%APPDATA%\rice-anime`, aparte de los de la copia sin instalar.
 - **ffmpeg y yt-dlp** van en la carpeta `tools` de los recursos de la app, sin el sistema ni la arquitectura en la ruta. `node scripts/prepare-tools.ts x64 arm64` (en `apps/desktop`) prepara varias arquitecturas; las ajenas no se ejecutan para comprobarlas.
 
-En **Windows** es un instalador NSIS de unos 220 MB, por usuario y para x64. No pide permisos de administrador: instala en `%LOCALAPPDATA%\Programs\rice-anime`. Crea el acceso del menú Inicio, pregunta si se quiere también el del escritorio y asocia los enlaces `rice-anime://`, que la app vuelve a asociar cada vez que se abre. Con `/S` instala sin mostrar nada y deja los dos accesos (`--no-desktop-shortcut` evita el del escritorio). Lo que añade a la plantilla de electron-builder está en `build/installer.nsh`.
+En **Windows** es un instalador NSIS de unos 220 MB, por usuario y para x64. No pide permisos de administrador: instala en `%LOCALAPPDATA%\Programs\rice-anime`. Crea el acceso del menú Inicio, pregunta si se quiere también el del escritorio y asocia los enlaces `rice-anime://`, que la app vuelve a asociar cada vez que se abre. Con `/S` instala sin mostrar nada y deja los dos accesos (`--no-desktop-shortcut` evita el del escritorio). Con `/D=` se instala en otra carpeta, que tiene que estar vacía, porque desinstalar la borra entera. Lo que añade a la plantilla de electron-builder está en `build/installer.nsh`.
 
 En cada PR, CI compila el instalador, prueba la app empaquetada, la instala en el runner y guarda el instalador tres días como artefacto. Ese no sirve para usar la app: apunta a `https://sin-api.invalid`. La prueba del instalador cambia el registro, los accesos y el inicio con el sistema, así que fuera de GitHub Actions se omite.
+
+### Desinstalar
+
+Desinstalar nunca toca la Carpeta raíz: los Episodios se quedan, y también los que estaban a medias (`.part`). Si no quieres conservarlos, bórralos tú.
+
+| Instalada con  | Cómo se quita                | Qué se queda                                                         |
+| -------------- | ---------------------------- | -------------------------------------------------------------------- |
+| Windows        | Configuración → Aplicaciones | La carpeta de datos, salvo que respondas que sí al borrarla          |
+| macOS (`.dmg`) | Mover la app a la Papelera   | La carpeta de datos y, si estaba encendido, el inicio con el sistema |
+| `.deb`         | `sudo apt remove rice-anime` | La carpeta de datos y, si estaba encendido, el inicio con el sistema |
+| AppImage       | Borrar el archivo            | Lo mismo, y el `.desktop` de los enlaces `rice-anime://`             |
+
+Los datos son la sesión, los ajustes y la cola de Descargas. Quien los conserva sigue con la sesión iniciada al volver a instalar la app.
+
+**Antes de quitarla en macOS o Linux, apaga "Iniciar con el sistema" en Ajustes.** Si ya la quitaste, borra a mano lo que quede:
+
+- **Inicio con el sistema.** En Linux, `~/.config/autostart/rice-anime.desktop`. En macOS, en Ajustes del Sistema → General → Ítems de inicio.
+- **Enlaces `rice-anime://` de la AppImage.** El `.desktop` que la app deja en `~/.local/share/applications`. El `.deb` se lleva el suyo.
+- **Datos.** `%APPDATA%\rice-anime` en Windows, `~/Library/Application Support/rice-anime` en macOS y `~/.config/rice-anime` en Linux. Si definiste `XDG_CONFIG_HOME` o `XDG_DATA_HOME`, están ahí en lugar de en `~/.config` y `~/.local/share`.
+
+En Windows, el desinstalador cierra la app, y con ella la Descarga en curso. Quita los accesos, el inicio con el sistema, los enlaces `rice-anime://` y las actualizaciones descargadas, y pregunta si se borran también los datos.
+
+- Con `/S` no pregunta, y los conserva. `--delete-app-data`, que la plantilla de electron-builder trae para borrarlos sin preguntar, no hace nada: el desinstalador termina con el código 2.
+- **Actualizar también ejecuta el desinstalador**, el de la versión anterior, con `--updated`. Entonces solo cambia el programa.
+- `RMDir /r` de NSIS entra en los enlaces a otras carpetas y borra lo que hay allí. Antes de borrar una carpeta, el desinstalador quita sus enlaces sin tocar adónde llevan. Si dentro hay un `.mp4` o un `.part`, no la borra: si es la de datos, lo dice y termina; si es la del programa, no desinstala. Tampoco borra la de datos si ella misma es un enlace.
+- La app no acepta una Carpeta raíz dentro de su carpeta de datos ni de la del programa, tampoco a través de un enlace (`file-guard.ts`).
+
+CI prueba en su Windows desinstalar y actualizar, también las dos respuestas: `e2e-packaged/answer-dialog.ps1` pulsa los botones. Queda por ver a mano cómo se leen al desinstalar desde Configuración.
 
 ### Firma de Windows
 

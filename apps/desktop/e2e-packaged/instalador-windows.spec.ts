@@ -1,5 +1,13 @@
 import { execFile, spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { type ElectronApplication, expect, test } from "@playwright/test";
@@ -16,15 +24,25 @@ const isDisposable = process.env.GITHUB_ACTIONS === "true" && process.platform =
 test.skip(!isDisposable, "El instalador solo se prueba en un Windows de GitHub Actions");
 test.describe.configure({ mode: "serial" });
 
+// La consola de GitHub Actions es PowerShell 7, y con sus módulos falla el de Windows, que el desinstalador
+// usa para cerrar los programas de la app. Quien la usa la abre desde el Explorador, sin esto.
+delete process.env.PSModulePath;
+
 const folder = join(process.env.LOCALAPPDATA ?? "", "Programs", "rice-anime");
 const program = join(folder, "rice-anime.exe");
 const dataFolder = join(process.env.APPDATA ?? "", "rice-anime");
+const updaterCache = join(process.env.LOCALAPPDATA ?? "", "rice-anime-updater");
 
 const installer = () => {
   const name = `rice-anime-${packageVersion(process.env)}-win-x64.exe`;
   expect(readdirSync(distDir)).toContain(name);
   return join(distDir, name);
 };
+
+/** Lo que Windows muestra para desinstalar la app, en PowerShell. */
+const uninstallEntriesIn = (hive: string) =>
+  `@(Get-ItemProperty '${hive}:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like 'rice-anime*' })`;
+const uninstallEntries = uninstallEntriesIn("HKCU");
 
 /** Cuántas ventanas de la app se ven. */
 const visibleWindows = async () =>
@@ -61,10 +79,7 @@ test("se instala solo para el Usuario, sin pedir permisos de administrador", asy
   await run(file, ["/S"]);
 
   expect(existsSync(program)).toBe(true);
-  const installed = (hive: string) =>
-    powershell(
-      `@(Get-ItemProperty '${hive}:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like 'rice-anime*' }).Count`,
-    );
+  const installed = (hive: string) => powershell(`${uninstallEntriesIn(hive)}.Count`);
   expect(await installed("HKCU")).toBe("1");
   expect(await installed("HKLM")).toBe("0");
 });
@@ -146,4 +161,175 @@ test("«Iniciar con el sistema» arranca la app instalada sin mostrar la ventana
   // Al abrirla a mano sí se ve: la comprobación de antes no pasaba por no saber mirar.
   runCommand(`"${program}"`);
   await expect.poll(visibleWindows).toBe(1);
+});
+
+/** Una Carpeta raíz con un Episodio, uno a medias y algo del Usuario. */
+const carpetaRaiz = join(process.env.USERPROFILE ?? "", "Videos", "Anime de prueba");
+const suyos = ["Faro de Sal/01.mp4", "Faro de Sal/02.part", "Faro de Sal/notas.txt"];
+
+const write = (path: string, content: string) => {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, content);
+};
+const expectCarpetaRaizIntacta = () => {
+  for (const name of suyos) expect(readFileSync(join(carpetaRaiz, name), "utf8")).toBe(name);
+};
+
+const runKey = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+const approvedKey =
+  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+
+/** Lo que la app deja en Windows fuera de sus carpetas, y sigue ahí. */
+const leftInWindows = async () =>
+  JSON.parse(
+    await powershell(`
+      $found = @()
+      foreach ($special in 'Programs', 'Desktop') {
+        if (Test-Path "$([Environment]::GetFolderPath($special))\\rice-anime.lnk") { $found += $special }
+      }
+      if ((Get-Item '${runKey}').GetValue('rice-anime')) { $found += 'inicio' }
+      if ((Test-Path '${approvedKey}') -and (Get-Item '${approvedKey}').GetValue('rice-anime')) { $found += 'inicio permitido' }
+      if (Test-Path 'HKCU:\\Software\\Classes\\rice-anime') { $found += 'enlaces' }
+      if (${uninstallEntries}.Count) { $found += 'desinstalador' }
+      ConvertTo-Json -Compress $found
+    `),
+  ) as string[];
+const everything = [
+  "Programs",
+  "Desktop",
+  "inicio",
+  "inicio permitido",
+  "enlaces",
+  "desinstalador",
+];
+
+/** Desinstala como lo hace Windows: con lo que anotó el instalador. */
+const startUninstall = async (value: "UninstallString" | "QuietUninstallString") =>
+  runCommand(await powershell(`${uninstallEntries}[0].${value}`));
+
+/** NSIS lee `/D=` y `_?=` hasta el final de la línea, y no admite comillas. */
+const runRaw = (file: string, args: string[]) =>
+  run(file, args, { windowsVerbatimArguments: true });
+
+/** El desinstalador sigue desde una copia suya: que termine el que se llamó no dice nada. */
+const expectUninstalled = async () => {
+  await expect.poll(leftInWindows, { timeout: 90_000 }).toEqual([]);
+  expect(existsSync(folder)).toBe(false);
+};
+
+const buttons = { ok: 1, onlyOk: 2, yes: 6, no: 7 };
+/** Responde al cuadro de Windows que contiene ese texto. Falla si no aparece. */
+const answer = (text: string, button: keyof typeof buttons) =>
+  powershell(
+    `& '${join(import.meta.dirname, "answer-dialog.ps1")}' -Text '${text}' -Button ${buttons[button]}`,
+  );
+
+test.describe("al actualizar y desinstalar", () => {
+  test.beforeEach(() => test.setTimeout(300_000));
+
+  test("actualizar conserva el inicio, los enlaces, los accesos y los datos", async () => {
+    for (const name of suyos) write(join(carpetaRaiz, name), name);
+    write(join(dataFolder, "marca.txt"), "datos");
+    write(join(updaterCache, "pending", "marca.txt"), "descargada");
+    // Un enlace que alguien dejó en la carpeta del programa.
+    symlinkSync(carpetaRaiz, join(folder, "enlace"), "junction");
+    // Lo que anota Windows al permitirlo en el Administrador de tareas.
+    await powershell(`
+      if (-not (Test-Path '${approvedKey}')) { New-Item -Force '${approvedKey}' | Out-Null }
+      New-ItemProperty -Force -Path '${approvedKey}' -Name rice-anime -PropertyType Binary -Value ([byte[]](2,0,0,0,0,0,0,0,0,0,0,0)) | Out-Null
+    `);
+    expect(await leftInWindows()).toEqual(everything);
+    expect(await runningCommands()).not.toBe("");
+
+    // Con la app abierta, y con los argumentos de electron-updater.
+    await run(installer(), ["--updated", "/S"]);
+
+    expect(existsSync(program)).toBe(true);
+    expect(await leftInWindows()).toEqual(everything);
+    expect(readFileSync(join(dataFolder, "marca.txt"), "utf8")).toBe("datos");
+    expect(existsSync(join(updaterCache, "pending", "marca.txt"))).toBe(true);
+    expectCarpetaRaizIntacta();
+  });
+
+  test("no se instala en una carpeta que ya tiene archivos", async () => {
+    await expect(runRaw(installer(), ["/S", `/D=${carpetaRaiz}`])).rejects.toMatchObject({
+      code: 2,
+    });
+    expect(existsSync(program)).toBe(true);
+    expect(readdirSync(carpetaRaiz)).toEqual(["Faro de Sal"]);
+    expectCarpetaRaizIntacta();
+  });
+
+  test("desinstalar en silencio, con la app abierta y bajando algo, conserva los datos", async () => {
+    runCommand(`"${program}" --hidden`);
+    await expect.poll(runningCommands).toContain("--hidden");
+    const ffmpeg = spawn(
+      join(folder, "resources", "tools", "ffmpeg.exe"),
+      "-loglevel quiet -re -f lavfi -i testsrc -f null -".split(" "),
+      { stdio: "ignore" },
+    );
+    const stopped = new Promise((resolve) => ffmpeg.once("exit", () => resolve(true)));
+    expect(ffmpeg.exitCode).toBeNull();
+
+    await startUninstall("QuietUninstallString");
+
+    await expectUninstalled();
+    await stopped;
+    expect(await runningCommands()).toBe("");
+    expect(existsSync(updaterCache)).toBe(false);
+    expect(readFileSync(join(dataFolder, "marca.txt"), "utf8")).toBe("datos");
+    expectCarpetaRaizIntacta();
+  });
+
+  test("ninguna opción borra los datos sin preguntar", async () => {
+    await run(installer(), ["/S"]);
+    const uninstaller = join(folder, "Uninstall rice-anime.exe");
+    // Con `_?=` no se copia a otro sitio, y se puede esperar a que termine.
+    const args = ["/S", "--delete-app-data", `_?=${folder}`];
+    await expect(runRaw(uninstaller, args)).rejects.toMatchObject({ code: 2 });
+    expect(existsSync(program)).toBe(true);
+    expect(existsSync(join(dataFolder, "marca.txt"))).toBe(true);
+  });
+
+  test("a quien responde que no, le conserva los datos", async () => {
+    await startUninstall("UninstallString");
+    await answer("¿Seguro que quieres desinstalar", "ok");
+    await answer("¿Borrar también los datos", "no");
+
+    await expectUninstalled();
+    expect(readFileSync(join(dataFolder, "marca.txt"), "utf8")).toBe("datos");
+    expectCarpetaRaizIntacta();
+  });
+
+  test("no borra los datos si entre ellos hay un Episodio", async () => {
+    await run(installer(), ["/S"]);
+    const episodio = join(dataFolder, "Videos", "01.mp4");
+    write(episodio, "video");
+
+    await startUninstall("UninstallString");
+    await answer("¿Seguro que quieres desinstalar", "ok");
+    await answer("¿Borrar también los datos", "yes");
+    await answer("No se borraron todos los datos", "onlyOk");
+
+    await expectUninstalled();
+    expect(readFileSync(episodio, "utf8")).toBe("video");
+    rmSync(episodio);
+  });
+
+  test("a quien responde que sí, le borra solo los datos de la app", async () => {
+    await run(installer(), ["/S"]);
+    // Al lado, y a través de un enlace.
+    const vecina = `${dataFolder}-videos`;
+    write(join(vecina, "01.mp4"), "video");
+    symlinkSync(carpetaRaiz, join(dataFolder, "enlace"), "junction");
+
+    await startUninstall("UninstallString");
+    await answer("¿Seguro que quieres desinstalar", "ok");
+    await answer("¿Borrar también los datos", "yes");
+
+    await expectUninstalled();
+    await expect.poll(() => existsSync(dataFolder)).toBe(false);
+    expect(readFileSync(join(vecina, "01.mp4"), "utf8")).toBe("video");
+    expectCarpetaRaizIntacta();
+  });
 });
