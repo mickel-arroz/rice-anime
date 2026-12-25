@@ -67,7 +67,7 @@ El archivo no está dañado: "Volver a descargar" baja otro igual.
 
 - `apps/desktop`: app de escritorio (Electron, React y Vite).
 - `apps/api`: API (Hono sobre Cloudflare Workers).
-- `packages/shared`: lo que comparten las dos: el contrato de la API (`src/contract`) y las constantes, por temas (`src/constants`). Los tiempos, los límites y los órdenes de la API y del escritorio van ahí, aunque los use un solo módulo.
+- `packages/shared`: lo que comparten las dos: el contrato de la API (`src/contract`) y las constantes, por temas (`src/constants`). Los tiempos, los límites y los órdenes de la API y del escritorio van ahí, aunque los use un solo módulo. Lo que solo cambia cómo se ve algo, como los fotogramas de una animación, se queda junto a su dibujo.
 
 ## Desarrollo
 
