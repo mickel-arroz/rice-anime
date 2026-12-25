@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -17,14 +18,13 @@ import { powershell } from "../scripts/powershell.ts";
 import { installers } from "../scripts/publicacion/archivos.ts";
 import { packageVersion } from "../scripts/version.ts";
 import {
-  actualizaciones,
   canUpdate,
   expectReady,
   publishTestVersion,
   restartToUpdate,
   searchInTestFeed,
 } from "./feed-de-prueba.ts";
-import { distDir, expectLink, expectLogin, launch } from "./packaged-app.ts";
+import { callApi, distDir, expectLink, expectLogin, launch } from "./packaged-app.ts";
 
 const run = promisify(execFile);
 
@@ -144,13 +144,7 @@ test("un enlace rice-anime:// que abre Windows le llega a la app", async () => {
 
 test("«Iniciar con el sistema» arranca la app instalada sin mostrar la ventana", async () => {
   if (!app) throw new Error("La app no está abierta");
-  const window = await app.firstWindow();
-  const change = await window.evaluate(() =>
-    (
-      globalThis as unknown as { riceAnime: { setAutostart(on: boolean): Promise<string> } }
-    ).riceAnime.setAutostart(true),
-  );
-  expect(change).toBe("saved");
+  expect(await callApi(app, "setAutostart", true)).toBe("saved");
   const command = await powershell(
     "(Get-Item 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run').GetValue('rice-anime')",
   );
@@ -299,7 +293,7 @@ test.describe("al actualizar y desinstalar", () => {
     await powershell("Stop-Process -Name rice-anime -Force -ErrorAction Ignore; exit 0");
     await expect.poll(runningCommands).toBe("");
     app = await launch(program);
-    expect((await actualizaciones(app)).version).toBe(version);
+    expect((await callApi(app, "getActualizaciones")).version).toBe(version);
     await app.close();
     app = undefined;
   });
@@ -352,6 +346,21 @@ test.describe("al actualizar y desinstalar", () => {
     await expectUninstalled();
     expect(readFileSync(join(dataFolder, "marca.txt"), "utf8")).toBe("datos");
     expectCarpetaRaizIntacta();
+  });
+
+  test("si la carpeta de las actualizaciones es un enlace, no toca lo que hay allí", async () => {
+    await install();
+    const otra = `${updaterCache}-de-verdad`;
+    write(join(otra, "pending", "marca.txt"), "ajena");
+    rmSync(updaterCache, { recursive: true, force: true });
+    symlinkSync(otra, updaterCache, "junction");
+
+    await startUninstall("QuietUninstallString");
+
+    await expectUninstalled();
+    expect(readFileSync(join(otra, "pending", "marca.txt"), "utf8")).toBe("ajena");
+    expect(lstatSync(updaterCache).isSymbolicLink()).toBe(true);
+    rmSync(updaterCache);
   });
 
   test("no borra los datos si entre ellos hay un Episodio", async () => {

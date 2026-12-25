@@ -126,22 +126,22 @@ test("si la Revisión se canceló por la verificación lo explica, y deja pasarl
 const ready = { name: "ready", version: "1.4.0" } as const;
 
 test.each<[ActualizacionStatus, string, string | null]>([
-  [ready, "La versión 1.4.0 está lista | Reinicia la app para usarla.", "restart"],
+  [ready, "La versión 1.4.0 está lista | Reinicia la app para usarla.", "ready"],
   // Mientras se busca otra vez, sigue.
   [
     { name: "checking", known: ready },
     "La versión 1.4.0 está lista | Reinicia la app para usarla.",
-    "restart",
+    "ready",
   ],
   [
     { name: "available", version: "1.4.0", install: "macos" },
     "Hay una versión nueva: 1.4.0 | En macOS se instala a mano: bájala de la página de descarga y reemplaza la app.",
-    "release-page",
+    "available",
   ],
   [
     { name: "available", version: "1.4.0", install: "deb" },
     "Hay una versión nueva: 1.4.0 | El paquete .deb se instala a mano: bájalo de la página de descarga y ábrelo.",
-    "release-page",
+    "available",
   ],
 ])("una versión nueva sale en lugar de la próxima Revisión: %j", (actualizacion, said, action) => {
   expect(text({ actualizacion })).toBe(said);

@@ -19,10 +19,10 @@ import styles from "./AjustesPanel.module.css";
 import { Button } from "./Button.tsx";
 import { Card } from "./Card.tsx";
 import { Notice } from "./Notice.tsx";
-import type { DescargaQueSeDetiene } from "./RestartToUpdate.tsx";
 import { SidePanel } from "./SidePanel.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 import { Switch } from "./Switch.tsx";
+import type { DescargaQueSeDetiene } from "./UpdateAction.tsx";
 
 interface AjustesPanelProps {
   dispositivo: Dispositivo;

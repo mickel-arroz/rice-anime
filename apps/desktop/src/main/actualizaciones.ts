@@ -31,15 +31,23 @@ export interface UpdateProgress {
   totalBytes: number;
 }
 
+/** Para una copia que se actualiza sola. */
+export interface SelfUpdater {
+  install: "automatic";
+  /** La versión nueva, o `null` si no la hay. Falla si no se pudo saber. */
+  check(signal: AbortSignal): Promise<string | null>;
+  /** Baja la que encontró `check`, y la deja lista para instalar. */
+  download(onProgress: (progress: UpdateProgress) => void, signal: AbortSignal): Promise<void>;
+  /**
+   * Instala la que ya bajó. Con todo detenido y justo antes de cerrar la app. Devuelve el programa que
+   * hay que volver a abrir, o `null` si lo abre el instalador.
+   */
+  installReady(): Promise<string | null>;
+}
+
 /** Cómo se entera esta copia de que hay otra versión, y qué puede hacer con ella. */
 export type Updater =
-  | {
-      install: "automatic";
-      /** La versión nueva, o `null` si no la hay. Falla si no se pudo saber. */
-      check(signal: AbortSignal): Promise<string | null>;
-      /** Baja la que encontró `check`, y la deja lista para instalar. */
-      download(onProgress: (progress: UpdateProgress) => void, signal: AbortSignal): Promise<void>;
-    }
+  | SelfUpdater
   | {
       install: Exclude<ManualInstall, "failed">;
       check(signal: AbortSignal): Promise<string | null>;
@@ -148,10 +156,7 @@ export function createActualizaciones(options: ActualizacionesOptions) {
     else announce({ name: "available", version: found, install: updater.install });
   }
 
-  async function download(
-    found: string,
-    start: Extract<Updater, { install: "automatic" }>["download"],
-  ) {
+  async function download(found: string, start: SelfUpdater["download"]) {
     const downloading = { name: "downloading", version: found } as const;
     setStatus({ ...downloading, percent: 0, totalBytes: null });
     try {
@@ -196,9 +201,14 @@ export function createActualizaciones(options: ActualizacionesOptions) {
       options.restart();
     },
 
-    /** Con todo detenido y justo antes de instalarla. Si se apaga la computadora, no se llega aquí. */
-    installing() {
-      if (status.name === "restarting") save({ tried: { version: status.version, from: version } });
+    /**
+     * Instala la versión para la que se pidió reiniciar, como `SelfUpdater.installReady`. Antes anota que
+     * lo intenta, para saber al volver a abrirse si falló. Si se apaga la computadora, no se llega aquí.
+     */
+    async installReady() {
+      if (status.name !== "restarting" || updater?.install !== "automatic") return null;
+      save({ tried: { version: status.version, from: version } });
+      return updater.installReady();
     },
   };
 }

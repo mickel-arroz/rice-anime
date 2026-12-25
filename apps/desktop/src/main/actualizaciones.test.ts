@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,7 +59,10 @@ function openApp(
       signal: AbortSignal;
     },
     downloads: 0,
+    /** Lo que había en el disco cada vez que se instaló. */
+    savedAtInstall: [] as unknown[],
   };
+  const file = join(dir, "actualizaciones.json");
   const check = createReleasesFeed({
     version,
     fetch: async () => {
@@ -75,10 +79,17 @@ function openApp(
     opened.downloads++;
     return promise;
   };
+  const installReady = async () => {
+    opened.savedAtInstall.push(JSON.parse(readFileSync(file, "utf8")));
+    return "/opt/rice-anime";
+  };
   const actualizaciones = createActualizaciones({
     version,
-    updater: install === "automatic" ? { install, check, download } : install && { install, check },
-    file: join(dir, "actualizaciones.json"),
+    updater:
+      install === "automatic"
+        ? { install, check, download, installReady }
+        : install && { install, check },
+    file,
     isInFront: () => opened.isInFront,
     notify: (title, body, onClick) => opened.notifications.push({ title, body, onClick }),
     showWindow: () => opened.log.push("abre la ventana"),
@@ -337,11 +348,23 @@ test("pulsar dos veces reiniciar, o buscar mientras tanto, solo pide un cierre",
   expect(github.requests).toBe(requests);
 });
 
-test("si al volver a abrirse sigue en la misma versión, dice que no pudo y manda a la página", async () => {
-  const { github, restart, stop, installing } = await openReady();
+test("al instalarla ya está anotado que se intentó, y dice qué programa hay que volver a abrir", async () => {
+  const { opened, restart, stop, installReady } = await openReady();
+  // Sin permiso para reiniciar, no la instala.
+  expect(await installReady()).toBeNull();
+  expect(opened.savedAtInstall).toEqual([]);
+
   restart();
   stop();
-  installing();
+  expect(await installReady()).toBe("/opt/rice-anime");
+  expect(opened.savedAtInstall).toMatchObject([{ tried: { version: "1.4.0", from: "1.3.0" } }]);
+});
+
+test("si al volver a abrirse sigue en la misma versión, dice que no pudo y manda a la página", async () => {
+  const { github, restart, stop, installReady } = await openReady();
+  restart();
+  stop();
+  await installReady();
 
   // También sin red: se sabe sin preguntar a nadie.
   github.isDown = true;
@@ -379,10 +402,10 @@ test("si se apagó la computadora antes de instalarla, la vuelve a ofrecer", asy
 });
 
 test("si la versión nueva se instaló, no dice que falló", async () => {
-  const { github, restart, stop, installing } = await openReady();
+  const { github, restart, stop, installReady } = await openReady();
   restart();
   stop();
-  installing();
+  await installReady();
 
   const { status } = openApp(github, "automatic", { version: "1.4.0" });
   await settle();

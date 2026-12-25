@@ -1,4 +1,4 @@
-import type { ActualizacionStatus } from "../../shared/actualizaciones.ts";
+import type { ActualizacionStatus, VersionNueva } from "../../shared/actualizaciones.ts";
 import type { JkanimeState } from "../../shared/jkanime.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import { actualizacionNews } from "./actualizaciones.ts";
@@ -18,8 +18,8 @@ interface StripInput {
 
 interface Strip {
   notice: StripNotice | null;
-  /** Lo que se ofrece: pasar la verificación, reiniciar para actualizar o la página de descarga. */
-  action: "verify" | "restart" | "release-page" | null;
+  /** Lo que se ofrece: pasar la verificación, o lo que se pueda hacer con la versión nueva. */
+  action: "verify" | VersionNueva["name"] | null;
 }
 
 const only = (notice: StripNotice | null): Strip => ({ notice, action: null });
@@ -43,10 +43,7 @@ export function stripFor({ offline, jkanime, revision, actualizacion, now }: Str
   const cancelledBy = revision?.cancelledBy ?? "verification";
   if (cancelledBy !== "verification") return only(stripNotices[cancelledBy]);
   if (news && !revision?.running) {
-    return {
-      notice: { tone: "update", ...news.notice },
-      action: news.name === "ready" ? "restart" : "release-page",
-    };
+    return { notice: { tone: "update", ...news.notice }, action: news.name };
   }
   return only(revision && revisionNotice(revision, now));
 }

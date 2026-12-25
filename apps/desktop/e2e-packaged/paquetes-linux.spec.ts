@@ -15,14 +15,8 @@ import { type ElectronApplication, expect, test } from "@playwright/test";
 import { testVersionDir, testVersions } from "../scripts/actualizacion-de-prueba.ts";
 import { installers } from "../scripts/publicacion/archivos.ts";
 import { packageVersion } from "../scripts/version.ts";
-import {
-  actualizaciones,
-  canUpdate,
-  expectReady,
-  publishTestVersion,
-  restartToUpdate,
-} from "./feed-de-prueba.ts";
-import { distDir, expectLink, expectLogin, launch } from "./packaged-app.ts";
+import { canUpdate, expectReady, publishTestVersion, restartToUpdate } from "./feed-de-prueba.ts";
+import { callApi, distDir, expectLink, expectLogin, launch } from "./packaged-app.ts";
 
 const run = promisify(execFile);
 
@@ -82,12 +76,7 @@ test.describe("el .deb", () => {
 
   test("al desinstalarlo se van la app y su .desktop, y el autoarranque queda sin efecto", async () => {
     if (!app) throw new Error("La app no está abierta");
-    const window = await app.firstWindow();
-    await window.evaluate(() =>
-      (
-        globalThis as unknown as { riceAnime: { setAutostart(on: boolean): Promise<string> } }
-      ).riceAnime.setAutostart(true),
-    );
+    await callApi(app, "setAutostart", true);
     expect(readFileSync(autostart, "utf8").split("\n")).toContain(`TryExec=${program}`);
     await closeApp();
 
@@ -195,6 +184,6 @@ test.describe("la AppImage", () => {
     for (const path of await running(updated)) process.kill(Number(path.split("/")[2]));
     await expect.poll(() => running(updated)).toHaveLength(0);
     app = await launch(updated);
-    expect((await actualizaciones(app)).version).toBe(version);
+    expect((await callApi(app, "getActualizaciones")).version).toBe(version);
   });
 });

@@ -1,4 +1,5 @@
 import { type ComponentType, useState } from "react";
+import type { VersionNueva } from "../../../shared/actualizaciones.ts";
 import type { DescargaEnCurso } from "../../../shared/descargas.ts";
 import { restartText } from "../actualizaciones.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
@@ -15,11 +16,26 @@ interface RestartToUpdateProps {
   button: ComponentType<{ children: string; onClick: () => void }>;
 }
 
+interface UpdateActionProps extends RestartToUpdateProps {
+  name: VersionNueva["name"];
+}
+
+/** Lo que el Usuario puede hacer con una versión nueva: reiniciar si está lista, o ir a bajarla. */
+export function UpdateAction({ name, ...restart }: UpdateActionProps) {
+  if (name === "ready") return <RestartToUpdate {...restart} />;
+  const { button: ActionButton } = restart;
+  return (
+    <ActionButton onClick={() => window.riceAnime.openReleasePage()}>
+      Abrir página de descarga
+    </ActionButton>
+  );
+}
+
 /**
  * "Reiniciar para actualizar". Pulsarlo ya es dar permiso; con una Descarga en curso se explica antes
  * qué le pasa, y hay que confirmarlo.
  */
-export function RestartToUpdate({ seDetiene, button: ActionButton }: RestartToUpdateProps) {
+function RestartToUpdate({ seDetiene, button: ActionButton }: RestartToUpdateProps) {
   const [isAsking, setAsking] = useState(false);
   const restart = () => {
     setAsking(false);

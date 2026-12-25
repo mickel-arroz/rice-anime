@@ -3,14 +3,14 @@ import {
   isUpdating,
   versionNueva,
 } from "../../../shared/actualizaciones.ts";
-import { actualizacionText, releasePageLabel, useActualizaciones } from "../actualizaciones.ts";
+import { actualizacionText, useActualizaciones } from "../actualizaciones.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./ActualizacionesCard.module.css";
 import { Button } from "./Button.tsx";
 import { Card } from "./Card.tsx";
-import { type DescargaQueSeDetiene, RestartToUpdate } from "./RestartToUpdate.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 import { SteadyButton } from "./SteadyButton.tsx";
+import { type DescargaQueSeDetiene, UpdateAction } from "./UpdateAction.tsx";
 
 /** En Ajustes: la versión de la app, "Buscar actualizaciones" y en qué va la siguiente. */
 export function ActualizacionesCard({ seDetiene }: { seDetiene: DescargaQueSeDetiene }) {
@@ -42,26 +42,16 @@ export function ActualizacionesCard({ seDetiene }: { seDetiene: DescargaQueSeDet
         </Button>
       </div>
       {state && <Status state={state} />}
-      {news === "ready" && <RestartToUpdate seDetiene={seDetiene} button={CardButton} />}
-      {news === "available" && (
-        <CardButton onClick={() => window.riceAnime.openReleasePage()}>
-          {releasePageLabel}
-        </CardButton>
-      )}
+      {news && <UpdateAction name={news} seDetiene={seDetiene} button={CardButton} />}
     </Card>
   );
 }
 
 function Status({ state }: { state: ActualizacionesState }) {
-  const now = useNow();
+  useNow();
+  // La de ahora mismo: la del último aviso puede ir por detrás de la búsqueda que acaba de terminar.
+  const { title, text, isFailure, warning } = actualizacionText(state, new Date());
   const { status } = state;
-  // La de ahora mismo: "ahora mismo" no puede ir por detrás de la búsqueda que acaba de terminar.
-  const { title, text, warning } = actualizacionText(
-    state,
-    status.name === "up-to-date" ? new Date() : now,
-  );
-  const isFailure =
-    status.name === "download-failed" || (status.name === "check-failed" && !status.known);
   return (
     <>
       <p

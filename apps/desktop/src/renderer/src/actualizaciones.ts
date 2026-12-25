@@ -15,8 +15,6 @@ import { useMainState } from "./useMainState.ts";
 export const useActualizaciones = () =>
   useMainState(window.riceAnime.onActualizacionesChange, window.riceAnime.getActualizaciones, null);
 
-export const releasePageLabel = "Abrir página de descarga";
-
 const searchesAlone = "La app busca sola al abrirse y cada 24 horas.";
 const retriesAlone =
   "Revisa tu conexión a internet. La app lo intenta otra vez al abrirse, o en 24 horas.";
@@ -63,6 +61,8 @@ export function actualizacionNews(status: ActualizacionStatus) {
 interface CardText {
   title: string;
   text: string;
+  /** Lo que dice es un fallo. */
+  isFailure?: true;
   /** Lo que además falló. */
   warning?: string;
 }
@@ -107,9 +107,13 @@ export function actualizacionText(state: ActualizacionesState, now: Date): CardT
             ...newsText(status.known),
             warning: "No pudimos buscar actualizaciones. Revisa tu conexión a internet.",
           }
-        : { title: "No pudimos buscar actualizaciones", text: retriesAlone };
+        : { title: "No pudimos buscar actualizaciones", text: retriesAlone, isFailure: true };
     case "download-failed":
-      return { title: `No pudimos descargar la versión ${status.version}`, text: retriesAlone };
+      return {
+        title: `No pudimos descargar la versión ${status.version}`,
+        text: retriesAlone,
+        isFailure: true,
+      };
   }
 }
 
