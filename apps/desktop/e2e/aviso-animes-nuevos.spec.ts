@@ -17,7 +17,7 @@ import {
   visibleWindows,
 } from "./fixtures.ts";
 import { button, results, search } from "./pantalla.ts";
-import { agregar, cards, seccion } from "./seccion-animes-nuevos.ts";
+import { agregar, cards, seccion, titulos } from "./seccion-animes-nuevos.ts";
 
 // La primera Revisi贸n espera a que AnimeAV1 tenga lo que dice cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -64,7 +64,12 @@ function revisiones(opened: Opened) {
       await restoreClock();
     },
     /** La hizo otro Dispositivo, y la app se entera cuando le toca comprobar. Antes tiene que saber de alguna. */
-    async enOtro(app: ElectronApplication, animes: AnimeAgregado[]) {
+    async enOtro(
+      app: ElectronApplication,
+      animes: AnimeAgregado[],
+      /** Lo que hace despu茅s, antes de que la app se entere. */
+      then = async () => {},
+    ) {
       backdateRevision(5 * hourMs);
       await otherDispositivo("POST", "/revision/lock");
       const list = animes.map(({ id, slug, title, daysAgo }) => ({
@@ -80,6 +85,7 @@ function revisiones(opened: Opened) {
         nuevos: list,
       });
       await otherDispositivo("POST", "/revision/end", { result: "completed" });
+      await then();
       const [asked, loaded] = [requests("POST /revision/lock"), requests("GET /animes-nuevos")];
       const restoreClock = await later(app);
       await expect.poll(() => requests("POST /revision/lock")).toBeGreaterThan(asked);
@@ -98,7 +104,7 @@ test("en la bandeja avisa una vez por Revisi贸n, y pulsarlo deja el Inicio en 鈥
   await setFocused(app, false);
   // La primera vez en esta PC: ya estaba.
   await revisar.aqui(app, [sastre]);
-  await expect(cards(window)).toHaveText([sastre.title]);
+  await expect(titulos(window)).toHaveText([sastre.title]);
 
   animeav1.result = busqueda(1);
   await search(window, "one piece");
@@ -121,7 +127,7 @@ test("en la bandeja avisa una vez por Revisi贸n, y pulsarlo deja el Inicio en 鈥
   await expect(window.getByRole("dialog")).toHaveCount(0);
   await expect(home(window)).toBeVisible();
   await expect(window.getByRole("searchbox")).toHaveValue("");
-  await expect(cards(window)).toHaveText([gravedad.title, sastre.title]);
+  await expect(titulos(window)).toHaveText([gravedad.title, sastre.title]);
 
   // Reabierta como la arranca el sistema, los conoce. Su ventana todav铆a no la abri贸 nadie.
   const reopened = await reopenApp({ isHiddenStart: true });
@@ -185,11 +191,35 @@ test("en primer plano no avisa, y los que se vieron ah铆 no se avisan despu茅s",
   await revisar.aqui(app, [sastre]);
   await setFocused(app, true);
   await revisar.enOtro(app, [gravedad]);
-  await expect(cards(window)).toHaveText([gravedad.title, sastre.title]);
+  await expect(titulos(window)).toHaveText([gravedad.title, sastre.title]);
 
   await setFocused(app, false);
   await revisar.enOtro(app, [orbita]);
   await expect.poll(() => notifications(app)).toEqual([["Anime nuevo", orbita.title]]);
+});
+
+test("no avisa de los que se descartaron en otro Dispositivo, tampoco si all铆 se deshizo", async ({
+  opened,
+}) => {
+  const { app, window, otherDispositivo } = opened;
+  const revisar = revisiones(opened);
+  await catchNotifications(app);
+  await setFocused(app, false);
+  await revisar.aqui(app, [sastre]);
+  /** Antes de que esta PC sepa que existen. */
+  const descartar = async ({ slug }: AnimeAgregado, isDiscarded: boolean) =>
+    otherDispositivo("PUT", "/animes-nuevos/descartes", {
+      ...{ fichas: [{ sitio: "animeav1", slug }], isDiscarded },
+    });
+  await revisar.enOtro(app, [orbita, gravedad, farero], async () => {
+    await descartar(orbita, true);
+    await descartar(gravedad, true);
+    await descartar(gravedad, false);
+  });
+
+  await expect(cards(window)).toHaveCount(3);
+  await expect.poll(() => notifications(app)).toEqual([["Anime nuevo", farero.title]]);
+  await expect(button(window, orbita.title)).toHaveCount(0);
 });
 
 test("se apaga en Ajustes, sin carpeta ni conexi贸n, y al encenderlo no avisa de los que llegaron", async ({
@@ -222,7 +252,7 @@ test("se apaga en Ajustes, sin carpeta ni conexi贸n, y al encenderlo no avisa de
   await catchNotifications(reopened);
   await expect(home(hidden)).toBeVisible();
   await revisar.enOtro(reopened, [gravedad]);
-  await expect(cards(hidden)).toHaveText([gravedad.title, sastre.title]);
+  await expect(titulos(hidden)).toHaveText([gravedad.title, sastre.title]);
 
   await openAjustes(hidden);
   await expect(interruptor(hidden)).not.toBeChecked();
