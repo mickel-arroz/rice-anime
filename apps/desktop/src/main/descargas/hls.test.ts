@@ -638,8 +638,17 @@ video.m3u8
   test("sin internet a la mitad espera a que vuelva, y sigue donde iba", async () => {
     files = sampleHls(dir, "v", long);
     let isOnline = true;
-    intercept = ({ url, socket }) => {
-      if (url === "/v-9.ts" && timesAsked("/v-9.ts") === 1) isOnline = false;
+    // Se piden varios a la vez, y pueden llegar en otro orden: el 8 tiene que estar entregado antes del corte.
+    const delivered = Promise.withResolvers<void>();
+    intercept = ({ url, socket }, response) => {
+      if (url === "/v-8.ts") response.once("finish", delivered.resolve);
+      if (url === "/v-9.ts" && timesAsked("/v-9.ts") === 1) {
+        delivered.promise.then(() => {
+          isOnline = false;
+          socket.destroy();
+        });
+        return true;
+      }
       if (isOnline) return false;
       socket.destroy();
       return true;
