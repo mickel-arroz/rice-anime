@@ -1,4 +1,14 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import {
+  descargaStallMs,
+  maxDisguiseBytes,
+  maxHlsListBytes,
+  maxSegmentBytes,
+  maxSegmentDamaged,
+  maxSegmentRetries,
+  maxSegmentRetryMs,
+  segmentRetryMs,
+} from "@rice-anime/shared";
 import type { Resolution } from "../../shared/descargas.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { type MediaList, type Part, readMaster, readMedia } from "./lista-hls.ts";
@@ -20,16 +30,6 @@ export interface HlsOptions {
   retryMs?: number;
 }
 
-/** Las veces que se vuelve a pedir un segmento. */
-const maxRetries = 3;
-/** Las veces que un segmento puede llegar dañado antes de creer que el Servidor lo tiene así. */
-const maxDamaged = 3;
-/** Lo que se espera, como mucho, entre una vez y otra. */
-const maxRetryMs = 30_000;
-/** Lo que se guarda en memoria de una respuesta: un segmento de 10 s no llega a 20 MB. */
-const maxPartBytes = 64 * 1024 ** 2;
-const maxListBytes = 8 * 1024 ** 2;
-
 /** Con la bajada empezada, lo que se aguanta sin que llegue un segmento: perderlo sería empezar de cero. */
 export interface Patience {
   /** El tiempo que se insiste habiendo internet. */
@@ -50,7 +50,7 @@ export interface HlsVideo {
 export function createHlsClient(
   enlace: EnlaceDirecto,
   signal: AbortSignal,
-  { fetch, stallMs = 30_000, retryMs = 1000 }: HlsOptions,
+  { fetch, stallMs = descargaStallMs, retryMs = segmentRetryMs }: HlsOptions,
 ) {
   const { cookie: _, ...withoutCookie } = enlace.headers;
   const { origin } = new URL(enlace.url);
@@ -97,12 +97,12 @@ export function createHlsClient(
     let damaged: Buffer | null = null;
     let count = 0;
     return async () => {
-      const { bytes } = await requestOnce(part, maxPartBytes);
+      const { bytes } = await requestOnce(part, maxSegmentBytes);
       if (part.kind !== "segment") return bytes;
       const segment = inspectSegment(bytes);
       if (segment.state === "whole") return segment.bytes;
       // Si vuelve a llegar igual, es como lo tiene el Servidor.
-      const isFinal = damaged?.equals(bytes) || ++count === maxDamaged;
+      const isFinal = damaged?.equals(bytes) || ++count === maxSegmentDamaged;
       damaged = bytes;
       if (!isFinal) throw new TransientEnlaceError("Un segmento llegó dañado");
       if (segment.state === "odd") return segment.bytes;
@@ -117,7 +117,7 @@ export function createHlsClient(
         return await requestIt();
       } catch (error) {
         signal.throwIfAborted();
-        if (error instanceof UnusableEnlaceError || attempt === maxRetries) throw error;
+        if (error instanceof UnusableEnlaceError || attempt === maxSegmentRetries) throw error;
         await sleep(retryMs * 2 ** attempt, undefined, { signal });
       }
     }
@@ -143,7 +143,7 @@ export function createHlsClient(
           attempt = -1;
           continue;
         }
-        await sleep(Math.min(retryMs * 2 ** attempt, maxRetryMs), undefined, { signal });
+        await sleep(Math.min(retryMs * 2 ** attempt, maxSegmentRetryMs), undefined, { signal });
         onlineMs += performance.now() - startedAt;
         if (onlineMs >= limitMs) throw error;
       }
@@ -152,7 +152,7 @@ export function createHlsClient(
 
   async function readList(url: string) {
     const { bytes, url: finalUrl } = await request(() =>
-      requestOnce({ url, range: null }, maxListBytes),
+      requestOnce({ url, range: null }, maxHlsListBytes),
     );
     return { text: bytes.toString("utf8"), url: finalUrl };
   }
@@ -229,8 +229,6 @@ export function serveList(
 
 const tsPacket = 188;
 const tsSync = 0x47;
-/** Lo que puede ocupar la imagen que va delante. */
-const maxDisguise = 64 * 1024;
 
 /**
  * El segmento sin lo que lo disfraza, y si está bien: algunos Servidores lo entregan detrás de una imagen
@@ -250,7 +248,7 @@ function inspectSegment(bytes: Buffer): { state: "whole" | "odd" | "bad"; bytes:
   const isSync = (at: number) => at >= bytes.length || bytes[at] === tsSync;
   const isStart = (at: number) =>
     bytes[at] === tsSync && isSync(at + tsPacket) && isSync(at + 2 * tsPacket);
-  const last = Math.min(maxDisguise, bytes.length - tsPacket);
+  const last = Math.min(maxDisguiseBytes, bytes.length - tsPacket);
   for (let at = 0; at <= last; at++) {
     if (isStart(at)) {
       const packets = bytes.subarray(at);

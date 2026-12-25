@@ -1,3 +1,4 @@
+import { durationTolerance, maxGapSeconds, segmentPatienceMs } from "@rice-anime/shared";
 import { DiskError, type PartialFile } from "../file-guard.ts";
 import { FfmpegError, joinHls } from "./ffmpeg.ts";
 import { createHlsClient, type HlsOptions, serveList } from "./hls.ts";
@@ -5,18 +6,6 @@ import { readMp4 } from "./mp4.ts";
 import { openRelevo } from "./relevo.ts";
 import { DefectiveVideoError, TransientEnlaceError, UnusableEnlaceError } from "./servidor-http.ts";
 import type { Transport } from "./transporte.ts";
-
-/** Lo que puede durar de menos una pista respecto a lo que anuncia su lista, que redondea. */
-const durationTolerance = { ratio: 0.01, seconds: 2 };
-
-/** El hueco más largo que puede tener una pista. Un segmento dura más. */
-const maxGapSeconds = 3;
-
-/**
- * Lo que se insiste con un segmento habiendo internet. Rendirse es empezar de cero, y un Episodio puede
- * tardar media hora; más allá, el Servidor no va a volver y la cola espera por él.
- */
-const usualPatienceMs = 10 * 60_000;
 
 interface HlsTransportOptions extends HlsOptions {
   ffmpeg: string;
@@ -28,7 +17,7 @@ interface HlsTransportOptions extends HlsOptions {
  * que sigue pidiendo el segmento. No se reanuda: si se detiene, empieza de nuevo.
  */
 export const createHlsTransport =
-  ({ ffmpeg, patienceMs = usualPatienceMs, ...hlsOptions }: HlsTransportOptions): Transport =>
+  ({ ffmpeg, patienceMs = segmentPatienceMs, ...hlsOptions }: HlsTransportOptions): Transport =>
   async (enlace, { signal, openFile, onProgress, waitForInternet }) => {
     // Lo primero que falla detiene lo demás. Con un segmento perdido, ffmpeg seguiría sin quejarse.
     const failed = new AbortController();

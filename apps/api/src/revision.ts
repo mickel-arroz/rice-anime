@@ -5,8 +5,11 @@ import {
   revisionAnimePath,
   revisionEnd,
   revisionEndPath,
+  revisionIntervalMs,
+  revisionLockMs,
   revisionLockPath,
   revisionPath,
+  revisionResumeMs,
   revisionUltimosAgregadosPath,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
@@ -24,13 +27,6 @@ import { requireSession, type SessionEnv } from "./session.ts";
 import { saveUltimosAgregados } from "./ultimos-agregados.ts";
 import type { Owner } from "./vinculo.ts";
 
-const minute = 60_000;
-/** Lo que tiene que pasar desde la última Revisión completada. */
-const intervalMs = 4 * 60 * minute;
-/** Lo que leyó una Revisión cancelada vale un rato: la que la retome no vuelve a visitarlo. */
-const resumeMs = 60 * minute;
-/** Lo que dura el candado sin subir nada: si el Dispositivo se apaga, otro puede seguir después. */
-const lockMs = 30 * minute;
 /** Hay una sola Revisión en todo el sistema. */
 const onlyId = 1;
 
@@ -59,7 +55,7 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     const now = new Date();
     const [renewed] = await db
       .update(revision)
-      .set({ lockExpiresAt: new Date(now.getTime() + lockMs) })
+      .set({ lockExpiresAt: new Date(now.getTime() + revisionLockMs) })
       .where(isHeldBy(c.var.owner, now))
       .returning();
     if (!renewed) throw new HTTPException(409);
@@ -138,11 +134,11 @@ async function takeLock(db: Db, { userId, dispositivoId }: Owner) {
     lockUserId: userId,
     lockDispositivoId: dispositivoId,
     lockTakenAt: now,
-    lockExpiresAt: new Date(now.getTime() + lockMs),
+    lockExpiresAt: new Date(now.getTime() + revisionLockMs),
   };
   const isDue = or(
     isNull(revision.lastCompletedAt),
-    lte(revision.lastCompletedAt, new Date(now.getTime() - intervalMs)),
+    lte(revision.lastCompletedAt, new Date(now.getTime() - revisionIntervalMs)),
   );
   const isFree = or(isNull(revision.lockExpiresAt), lte(revision.lockExpiresAt, now));
   const [taken] = await db
@@ -171,7 +167,8 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
   return {
     now: now.toISOString(),
     lastCompletedAt: lastCompletedAt?.toISOString() ?? null,
-    nextAt: lastCompletedAt && new Date(lastCompletedAt.getTime() + intervalMs).toISOString(),
+    nextAt:
+      lastCompletedAt && new Date(lastCompletedAt.getTime() + revisionIntervalMs).toISOString(),
     ultimosAt: ultimosAt?.toISOString() ?? null,
     running: isRunning ? (isOwner ? "here" : "elsewhere") : null,
   };
@@ -191,7 +188,7 @@ async function findFollowed(db: Db): Promise<RevisionAnime[]> {
     // Al azar: si una Revisión se cancela siempre en el mismo Anime, las siguientes empiezan por
     // otros, y entre todas acaban leyendo los demás.
     .orderBy(sql`random()`);
-  const staleAt = Date.now() - resumeMs;
+  const staleAt = Date.now() - revisionResumeMs;
   return rows.map(({ slug, revisedAt, ...listed }) => ({
     slug,
     listed: listedFrom(listed),

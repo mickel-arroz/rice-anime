@@ -1,0 +1,21 @@
+import { hourMs, minuteMs, secondMs } from "./unidades.ts";
+
+/** Lo que tiene que pasar desde la última Revisión completada. */
+export const revisionIntervalMs = 4 * hourMs;
+/** Lo que leyó una Revisión cancelada vale un rato: la que la retome no vuelve a visitarlo. */
+export const revisionResumeMs = hourMs;
+/** Lo que dura el candado sin subir nada: si el Dispositivo se apaga, otro puede seguir después. */
+export const revisionLockMs = 30 * minuteMs;
+/** Lo que se espera a que el Usuario pase la verificación. Mientras, nada renueva el candado. */
+export const revisionVerificationMs = revisionLockMs / 3;
+
+/** Cuando ya toca una Revisión, cada cuánto se intenta. */
+export const revisionCheckMs = 15 * minuteMs;
+/** Con otro Dispositivo revisando, cada cuánto se mira si ya terminó. */
+export const revisionFollowMs = minuteMs;
+/** Cada cuánto se mira si ya toca alguna de las dos. No gasta peticiones. */
+export const revisionTickMs = 10 * secondMs;
+/** Entre una página de jkanime y la siguiente. */
+export const revisionPauseMs = 4 * secondMs;
+/** Lo que puede retrasar cerrar la sesión o la app para soltar el candado. */
+export const revisionStopMs = 2 * secondMs;

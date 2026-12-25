@@ -1,3 +1,4 @@
+import { maxSearchLength } from "@rice-anime/shared";
 import type { FormEvent } from "react";
 import styles from "./SearchForm.module.css";
 import { Button } from "./ui/Button.tsx";
@@ -23,7 +24,7 @@ export function SearchForm({ text, onChange, onSearch }: SearchFormProps) {
         type="search"
         aria-label="Buscar un Anime en jkanime"
         placeholder="Buscar un Anime en jkanime"
-        maxLength={100}
+        maxLength={maxSearchLength}
         value={text}
         onChange={(event) => onChange(event.target.value)}
       />

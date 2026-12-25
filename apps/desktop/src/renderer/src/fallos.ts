@@ -1,3 +1,4 @@
+import { windowsPathLimit } from "@rice-anime/shared";
 import { falloTitle } from "../../shared/avisos-descargas.ts";
 import type { Fallida } from "../../shared/descargas.ts";
 import type { RevisionState } from "../../shared/revision.ts";
@@ -46,7 +47,7 @@ export function falloInfo(
         `Es ${path} y no lo vamos a sobrescribir. Muévelo o cámbiale el nombre, y reintenta.`,
       );
     case "path-too-long": {
-      const limit = system === "Windows" ? "Pasa de 260 caracteres. " : "";
+      const limit = system === "Windows" ? `Pasa de ${windowsPathLimit} caracteres. ` : "";
       const text = `${limit}Elige una Carpeta raíz más corta.`;
       return { title, text, action: "change-folder" };
     }

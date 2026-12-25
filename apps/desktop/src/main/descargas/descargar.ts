@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { usualVideoBytes } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
 import type { Fallo, FalloReason, SavedVideo, WaitCause } from "../../shared/descargas.ts";
 import { DiskError, type Root } from "../file-guard.ts";
@@ -52,9 +53,6 @@ interface DescargarDependencies extends IntentoDependencies {
   openRoot: OpenRoot;
 }
 
-/** Lo que hay que tener libre para un video que no dice cuánto pesa. */
-const usualBytes = 300 * 1024 ** 2;
-
 /** Lo que también pasa si esta PC se queda sin internet. */
 const maybeOffline: readonly FalloReason[] = [
   "network",
@@ -82,7 +80,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     // Lo que pase con la Carpeta raíz ya lo dirá el siguiente intento.
     if (!opened.ok) return null;
     const { freeBytes, path } = opened.root;
-    const missing = (neededBytes ?? usualBytes) - (freeBytes ?? Number.POSITIVE_INFINITY);
+    const missing = (neededBytes ?? usualVideoBytes) - (freeBytes ?? Number.POSITIVE_INFINITY);
     if (missing <= 0) return null;
     return { name: "no-space", path, missingBytes: neededBytes === null ? null : missing };
   }

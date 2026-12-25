@@ -1,3 +1,5 @@
+import { internetTimeoutMs } from "@rice-anime/shared";
+
 /** Dos sitios sin relación entre sí ni con las Descargas, hechos para esta pregunta: casi no pesan. */
 export const connectivityUrls = [
   "https://www.gstatic.com/generate_204",
@@ -14,7 +16,7 @@ interface InternetCheckOptions {
 
 /** Comprueba si esta PC tiene internet. */
 export const createInternetCheck =
-  ({ urls, isConnected, fetch, timeoutMs = 8000 }: InternetCheckOptions) =>
+  ({ urls, isConnected, fetch, timeoutMs = internetTimeoutMs }: InternetCheckOptions) =>
   async (): Promise<boolean> => {
     if (!isConnected()) return false;
     const done = new AbortController();

@@ -1,8 +1,7 @@
+import { maxSearchLength } from "@rice-anime/shared";
 import type { AnimeEncontrado, JkanimeReading } from "../../shared/jkanime.ts";
 import type { JkanimeBrowser } from "./browser.ts";
 import { readSearch } from "./reader.ts";
-
-const maxLength = 100;
 
 interface AnimeSearchOptions {
   browser: Pick<JkanimeBrowser, "read">;
@@ -36,7 +35,7 @@ function searchPath(text: string) {
   const words = text
     .replace(/[\\/\s]+/g, " ")
     .trim()
-    .slice(0, maxLength)
+    .slice(0, maxSearchLength)
     .trim();
   return /^[.\s]*$/.test(words) ? null : `/buscar/${encodeURIComponent(words.toWellFormed())}/`;
 }

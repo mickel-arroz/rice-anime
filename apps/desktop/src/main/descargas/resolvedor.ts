@@ -1,11 +1,9 @@
+import { maxPlayerWindows } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { Servidor } from "../jkanime/reader.ts";
 import { type EnlaceDirecto, type ResolveEnlaces, VerificationNeededError } from "./enlaces.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import type { AskYtDlp } from "./yt-dlp.ts";
-
-/** Ventanas ocultas abiertas a la vez: cada una es un reproductor con sus anuncios. */
-const maxWindows = 3;
 
 /** Lo que se sacó de un reproductor. */
 export interface Watched {
@@ -44,7 +42,7 @@ interface ResolvedorOptions {
 
 /** Saca Enlaces directos de varios Servidores de video a la vez, sin abrir demasiadas ventanas. */
 export function createResolvedor({ players, askYtDlp }: ResolvedorOptions): ResolveEnlaces {
-  const inWindow = createLimit(maxWindows);
+  const inWindow = createLimit(maxPlayerWindows);
 
   async function resolveExternal({ playerUrl }: Servidor, signal: AbortSignal) {
     const { enlace, isClear } = await inWindow(() => {

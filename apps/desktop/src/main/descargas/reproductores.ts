@@ -1,6 +1,13 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import {
+  doubtfulPlayerTimeoutMs,
+  enlaceTimeoutMs,
+  frameTimeoutMs,
+  playerCheckMs,
+  playerClickAfterMs,
+  playerTabCheckMs,
+} from "@rice-anime/shared";
 import type { BrowserWindow, Session, WebFrameMain } from "electron";
-import { enlaceTimeoutMs } from "../../shared/descargas.ts";
 import { isVerificationPage, playersPath, playerTab } from "../jkanime/reader.ts";
 import {
   createForeignWindow,
@@ -13,17 +20,6 @@ import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
 import { enlaceKind, type FrameContent, headersOf, loadError, personCheck } from "./reproductor.ts";
 import type { Players, Watched } from "./resolvedor.ts";
 import { isTransientStatus, statusError, TransientEnlaceError } from "./servidor-http.ts";
-
-/** Lo que se espera, ya cargado, a uno en el que no se puede pulsar: pocos empiezan solos, y lo hacen pronto. */
-const doubtfulTimeoutMs = 10_000;
-const checkMs = 2000;
-/** Un marco que no contesta en este tiempo cuenta como ilegible. */
-const frameTimeoutMs = 1500;
-/** Antes, el reproductor puede no estar listo. */
-const clickAfterMs = 8000;
-
-/** Entre un intento y otro con un reproductor de jkanime. */
-const tabCheckMs = 2000;
 
 /** Lo que hay que saber de la red de una ventana. */
 interface NetworkListener {
@@ -158,7 +154,7 @@ export function createPlayers(siteUrl: string, session: Session): Players {
       for (const startedAt = Date.now(); Date.now() - startedAt < enlaceTimeoutMs; ) {
         // La página puede no estar lista para el primer clic.
         if (!isOpen) await clickTab(webContents, tab);
-        await sleep(tabCheckMs, undefined, { signal: stopped });
+        await sleep(playerTabCheckMs, undefined, { signal: stopped });
         const frames = webContents.mainFrame.framesInSubtree.filter(isPlayer);
         const check = personCheck(await Promise.all(frames.map(readFrame)));
         if (check === "asks") return result.resolve(null);
@@ -206,7 +202,7 @@ async function startPlayer(window: BrowserWindow, signal: AbortSignal) {
   let loadedAt = startedAt;
   let isClicked = false;
   while (true) {
-    await sleep(checkMs, undefined, { signal });
+    await sleep(playerCheckMs, undefined, { signal });
     const frames = webContents.mainFrame.framesInSubtree;
     const check = personCheck(await Promise.all(frames.map(readFrame)));
     signal.throwIfAborted();
@@ -222,11 +218,11 @@ async function startPlayer(window: BrowserWindow, signal: AbortSignal) {
       return check === "clear";
     }
     // A medio cargar, la duda puede ser solo lentitud.
-    if (check === "doubt" && now - loadedAt > doubtfulTimeoutMs) return false;
+    if (check === "doubt" && now - loadedAt > doubtfulPlayerTimeoutMs) return false;
     // Mientras carga, sus marcos cambian: lo que se leyó ya no dice qué hay en la ventana.
     if (check === "doubt" || webContents.isLoadingMainFrame()) continue;
     for (const frame of frames) runInFrame(frame, playVideos).catch(() => {});
-    if (elapsed < clickAfterMs || isClicked) continue;
+    if (elapsed < playerClickAfterMs || isClicked) continue;
     isClicked = true;
     // Desde aquí, si la página quiere ir a otro sitio es por un anuncio.
     webContents.on("will-navigate", (event) => event.preventDefault());

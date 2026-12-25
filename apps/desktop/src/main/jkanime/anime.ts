@@ -1,5 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { AnimeUpload, ListedEpisodios } from "@rice-anime/shared";
+import {
+  type AnimeUpload,
+  jkanimeListPageSize,
+  jkanimeListPauseMs,
+  type ListedEpisodios,
+} from "@rice-anime/shared";
 import type { AnimeProgress, JkanimeReading } from "../../shared/jkanime.ts";
 import type { JkanimeBrowser, OpenPage, ReadOptions } from "./browser.ts";
 import {
@@ -9,11 +14,6 @@ import {
   readAnime,
   readEpisodioPage,
 } from "./reader.ts";
-
-/** Lo que tarda en pedir la siguiente página de Episodios, para no cargar a jkanime. */
-const pauseMs = 300;
-/** Cuántos trae cada página. Si jkanime lo cambia, se nota y se lee la lista completa. */
-const pageSize = 16;
 
 interface AnimeReadOptions extends ReadOptions {
   /** La lista que ya está en el Catálogo, para pedir solo los Episodios que faltan. */
@@ -33,7 +33,7 @@ export type AnimeReader = ReturnType<typeof createAnimeReader>;
 export function createAnimeReader({
   browser,
   siteUrl,
-  pause = () => sleep(pauseMs),
+  pause = () => sleep(jkanimeListPauseMs),
 }: AnimeReaderOptions) {
   return {
     /**
@@ -107,11 +107,11 @@ async function readMissing(
   { count, last }: ListedEpisodios,
   onRead: OnRead,
 ): Promise<ListEnd | null> {
-  const firstPage = Math.ceil(count / pageSize);
-  const lastIndex = count - 1 - (firstPage - 1) * pageSize;
+  const firstPage = Math.ceil(count / jkanimeListPageSize);
+  const lastIndex = count - 1 - (firstPage - 1) * jkanimeListPageSize;
   const found = await readFrom(loadPage, firstPage, onRead, (page) => {
     // Si se añadió o quitó alguno antes, el último conocido ya no está en su sitio.
-    return page.perPage === pageSize && page.episodios[lastIndex]?.number === last;
+    return page.perPage === jkanimeListPageSize && page.episodios[lastIndex]?.number === last;
   }).catch((error: unknown) => {
     // Puede que esa página ya no exista. Si jkanime cambió de verdad, fallará también la primera.
     if (error instanceof PageChangedError) return null;

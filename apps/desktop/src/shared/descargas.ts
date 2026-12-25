@@ -28,12 +28,6 @@ export interface Fallo {
   saved: SavedVideo | null;
 }
 
-/**
- * Lo que se espera, como mucho, a que un Servidor de video dé su enlace. Con una conexión de 0,2 MB/s
- * tardan hasta 27 s, y uno que se deja por lento puede ser el de más calidad.
- */
-export const enlaceTimeoutMs = 60_000;
-
 /** Lo que tiene parada a la cola. No es culpa de ningún Episodio, y sigue sola cuando se arregla. */
 export type WaitCause =
   /** `path` es la Carpeta raíz. `missingBytes`, lo que falta liberar, si se sabe. */

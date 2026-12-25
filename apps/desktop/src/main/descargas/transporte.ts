@@ -1,3 +1,4 @@
+import { descargaStallMs, resumeOverlapBytes, videoSignatureBytes } from "@rice-anime/shared";
 import type { LeftPartial, PartialFile } from "../file-guard.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { readMp4 } from "./mp4.ts";
@@ -49,14 +50,6 @@ interface FileTransportOptions {
   stallMs?: number;
 }
 
-/** Lo que hace falta para reconocer un video por su comienzo. */
-const signatureLength = 64;
-/**
- * Al seguir un video se vuelve a pedir este final de lo que ya hay, y tiene que ser igual. Descarta
- * otro video del mismo tamaño, y lo que se perdió si se apagó la computadora.
- */
-const overlapLength = 1024 ** 2;
-
 /** Un video que está llegando: lo que falta por escribir, y dónde. */
 interface Incoming {
   connection: Connection;
@@ -71,7 +64,7 @@ interface Incoming {
 
 /** Baja por HTTP un archivo de video entero, o lo que falte de uno que quedó a medias. */
 export const createFileTransport =
-  ({ fetch, stallMs = 30_000 }: FileTransportOptions): Transport =>
+  ({ fetch, stallMs = descargaStallMs }: FileTransportOptions): Transport =>
   async ({ url, headers }, { signal, openFile, onProgress, left }) => {
     const connect = (more?: Record<string, string>) =>
       openConnection(fetch, url, { headers: { ...headers, ...more }, signal, stallMs });
@@ -109,7 +102,7 @@ async function start(openFile: TransportOptions["openFile"], connect: Connect): 
   try {
     const { response } = connection;
     if (!response.ok) throw statusError(response.status);
-    const first = await readAtLeast(connection, signatureLength);
+    const first = await readAtLeast(connection, videoSignatureBytes);
     const extension = videoExtension(first);
     if (!extension) throw new UnusableEnlaceError("Lo que llegó no es un video");
     const totalBytes = announcedSize(response.headers);
@@ -128,7 +121,7 @@ async function start(openFile: TransportOptions["openFile"], connect: Connect): 
 /** Sigue donde se quedó, o devuelve `null` si lo que ofrece el Servidor no es ese mismo video. */
 async function resume(left: LeftVideo, connect: Connect): Promise<Incoming | null> {
   const { sizeBytes, totalBytes, extension } = left;
-  const overlap = Math.min(sizeBytes, overlapLength);
+  const overlap = Math.min(sizeBytes, resumeOverlapBytes);
   const from = sizeBytes - overlap;
   const connection = await connect({ range: `bytes=${from}-` });
   let file: PartialFile | null = null;

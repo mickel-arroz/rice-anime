@@ -1,3 +1,4 @@
+import { maxDefective, minSizeRatio } from "@rice-anime/shared";
 import type {
   DescargaStage,
   EpisodioDescarga,
@@ -42,9 +43,6 @@ export interface IntentoDependencies {
   hasInternet(): Promise<boolean>;
 }
 
-/** Las veces que un Servidor puede dar un video con un trozo de menos: la primera pudo ser esta PC. */
-const maxDefective = 2;
-
 /** Lo que una Descarga recuerda de un intento a otro. */
 export interface Memoria {
   /** El mejor Servidor, que falló quizá solo por ahora: se vuelve a él antes que a ninguno. */
@@ -64,9 +62,6 @@ export interface IntentoOptions {
   /** Si no hay internet, lo dice y espera a que vuelva. Devuelve si hizo falta. */
   waitForInternet(signal: AbortSignal): Promise<boolean>;
 }
-
-/** El reproductor puede enseñar antes un anuncio, que pesa muchísimo menos que el Episodio. */
-const minSizeRatio = 0.1;
 
 export class DescargaError extends Error {
   override name = "DescargaError";

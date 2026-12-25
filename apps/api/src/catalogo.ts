@@ -7,6 +7,7 @@ import {
   type EpisodioUpload,
   episodioUrl,
   type ListedEpisodios,
+  maxUploadBytes,
 } from "@rice-anime/shared";
 import { eq, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
@@ -18,8 +19,7 @@ import type { Db } from "./db/db.ts";
 import { anime, episodio } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
-/** De sobra para una parte llena de Episodios, o para los Últimos agregados. */
-export const uploadLimit = bodyLimit({ maxSize: 256 * 1024 });
+export const uploadLimit = bodyLimit({ maxSize: maxUploadBytes });
 
 export function catalogoRoutes({ db, auth }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();

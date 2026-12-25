@@ -1,3 +1,5 @@
+import { maxMp4IndexBytes } from "@rice-anime/shared";
+
 /** Lo que dura una pista. */
 export interface Track {
   kind: "video" | "audio";
@@ -12,9 +14,6 @@ interface Box {
   /** Con su cabecera. */
   sizeBytes: number;
 }
-
-/** Lo que puede ocupar el índice de un video: el de un Episodio pesa cerca de 1 MB. */
-const maxIndexBytes = 64 * 1024 ** 2;
 
 /** La caja que empieza ahí, o `null` si no hay ninguna. `leftBytes` es lo que queda de archivo. */
 function readBox(header: Buffer, leftBytes: number): Box | null {
@@ -99,7 +98,7 @@ export async function readMp4(
     const box = readBox(await readBuffer(at, 16), sizeBytes - at);
     if (!box) return { isWhole: hasAll(), tracks };
     if (at + box.sizeBytes > sizeBytes) return { isWhole: false, tracks };
-    if (box.type === "moov" && box.sizeBytes <= maxIndexBytes) {
+    if (box.type === "moov" && box.sizeBytes <= maxMp4IndexBytes) {
       tracks = tracksOf(await readBuffer(at + box.headerBytes, box.sizeBytes - box.headerBytes));
     }
     seen.add(box.type);

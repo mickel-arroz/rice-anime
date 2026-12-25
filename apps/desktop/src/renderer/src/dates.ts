@@ -1,3 +1,5 @@
+import { hourMs, minuteMs } from "@rice-anime/shared";
+
 const dayFormat = new Intl.DateTimeFormat("es", { dateStyle: "medium" });
 const timeFormat = new Intl.DateTimeFormat("es", { hour: "2-digit", minute: "2-digit" });
 
@@ -18,10 +20,13 @@ export function sinceText(date: Date, now: Date) {
 
 /** Cuánto falta, en minutos completos hacia arriba: "1 h 50 min", "4 h" o "45 min". */
 export function durationText(ms: number) {
-  const total = Math.ceil(ms / 60_000);
+  const total = Math.ceil(ms / minuteMs);
   const [hours, minutes] = [Math.floor(total / 60), total % 60];
   return [hours > 0 && `${hours} h`, minutes > 0 && `${minutes} min`].filter(Boolean).join(" ");
 }
+
+/** Un plazo de horas exactas, en una frase: "24 horas". */
+export const hoursText = (ms: number) => `${ms / hourMs} horas`;
 
 /** Lo mismo que `momentText`, a mitad de una frase: "hoy, 20:39". */
 export function momentInline(date: Date, now: Date) {
@@ -32,13 +37,13 @@ export function momentInline(date: Date, now: Date) {
 /** Un momento pasado: "Ahora" durante el primer minuto, y después el día y la hora. */
 export function momentText(date: Date, now: Date) {
   // La hora de la API puede ir un poco adelantada a la de la computadora.
-  if (now.getTime() - date.getTime() < 60_000) return "Ahora";
+  if (now.getTime() - date.getTime() < minuteMs) return "Ahora";
   return `${dayText(date, now)}, ${timeFormat.format(date)}`;
 }
 
 /** Cuánto hace de un momento, a mitad de una frase: "ahora", "hace 4 min" o "hace 2 h". */
 export function agoText(date: Date, now: Date) {
-  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
+  const minutes = Math.floor((now.getTime() - date.getTime()) / minuteMs);
   if (minutes < 1) return "ahora";
   return minutes < 60 ? `hace ${minutes} min` : `hace ${Math.floor(minutes / 60)} h`;
 }

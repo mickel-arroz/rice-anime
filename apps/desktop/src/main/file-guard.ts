@@ -12,6 +12,7 @@ import {
   statfs,
 } from "node:fs/promises";
 import { posix, win32 } from "node:path";
+import { maxWindowsPath } from "@rice-anime/shared";
 import { z } from "zod";
 import type { CarpetaProblem } from "../shared/ajustes.ts";
 import { createJsonFile } from "./json-file.ts";
@@ -118,9 +119,6 @@ export type FileGuard = ReturnType<typeof createFileGuard>;
 
 /** Ruta y huella de cada archivo que creó la app. */
 const createdSchema = z.record(z.string(), z.object({ ino: z.string(), born: z.string() }));
-
-/** Lo que admite Windows en una ruta, y en la de una carpeta, que le guarda sitio a un nombre corto. */
-const maxWindowsPath = { file: 259, folder: 247 };
 
 /**
  * El único módulo que toca el disco del Usuario: todo lo que las Descargas leen o escriben pasa por
