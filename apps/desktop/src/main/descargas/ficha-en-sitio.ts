@@ -12,7 +12,7 @@ import { emparejar, type LectorDeFichas, type Visitar } from "../emparejar.ts";
 import type { Session } from "../session.ts";
 import { sleep } from "../sleep.ts";
 import { VerificationNeededError } from "./enlaces.ts";
-import { type FindFicha, SitioUnresponsiveError } from "./intento.ts";
+import { type FindFicha, SitioUnresponsiveError } from "./episodio-en-sitios.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 
 interface FindFichaOptions extends Pick<Session, "request"> {

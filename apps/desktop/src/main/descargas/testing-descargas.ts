@@ -24,7 +24,7 @@ import { createComprobar } from "./comprobacion.ts";
 import { createDescargar, type OpenedRoot } from "./descargar.ts";
 import { createDescargas } from "./descargas.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
-import type { FichaEnSitio, FindFicha, SitioDeDescargas } from "./intento.ts";
+import type { FichaEnSitio, FindFicha, SitioDeDescargas } from "./episodio-en-sitios.ts";
 import { createParciales } from "./parciales.ts";
 import { createFileTransport, type Transport } from "./transporte.ts";
 

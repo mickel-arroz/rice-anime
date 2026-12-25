@@ -34,7 +34,10 @@ const openOnly =
   (sitio: SitioId, servidores: Servidor[]) =>
   async (id: SitioId): Promise<Apertura> =>
     id === sitio
-      ? { status: "open", servidores: servidores.map((servidor) => ({ ...servidor, sitio })) }
+      ? {
+          status: "open",
+          servidores: servidores.map((servidor) => ({ ...servidor, sitio, slug: "karin" })),
+        }
       : { status: "closed" };
 
 /** Busca en los Servidores de un Episodio real. Solo dan enlace los que se diga. */

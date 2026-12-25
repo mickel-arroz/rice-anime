@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { falloTitle } from "../../shared/avisos-descargas.ts";
 import type { SitioReading } from "../../shared/sitios.ts";
 import type { ServidoresLeidos } from "../sitios/adapter.ts";
-import { SitioUnresponsiveError } from "./intento.ts";
+import { SitioUnresponsiveError } from "./episodio-en-sitios.ts";
 import {
   downloading,
   enCola,

@@ -1,6 +1,7 @@
 import {
   type DescargaPaso,
   descargaPasos,
+  type FichaRef,
   goodMarginMs,
   goodResolution,
   lastMeasureTimeoutMs,
@@ -39,10 +40,8 @@ export class VerificationNeededError extends Error {
   }
 }
 
-/** Un Servidor de video de un Episodio, y en qué Sitio está. */
-export interface ServidorDeSitio extends Servidor {
-  sitio: SitioId;
-}
+/** Un Servidor de video de un Episodio, y en qué Ficha está. */
+export interface ServidorDeSitio extends Servidor, FichaRef {}
 
 /** Lo que le toca hacer al Usuario. */
 export interface Espera {

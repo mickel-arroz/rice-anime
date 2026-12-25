@@ -2,8 +2,8 @@ import { type FichaDeAnime, type FichaRef, revisionPauseMs } from "@rice-anime/s
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SitioReading } from "../../shared/sitios.ts";
 import type { ReadOptions } from "../sitios/browser.ts";
+import { SitioUnresponsiveError } from "./episodio-en-sitios.ts";
 import { createFindFicha } from "./ficha-en-sitio.ts";
-import { SitioUnresponsiveError } from "./intento.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 
 beforeEach(() => void vi.useFakeTimers());

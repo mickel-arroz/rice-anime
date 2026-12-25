@@ -9,7 +9,7 @@ import { enJkanime } from "../testing.ts";
 import { createMeasure } from "./calidad.ts";
 import { createDescargar } from "./descargar.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
-import type { SitioDeDescargas } from "./intento.ts";
+import type { SitioDeDescargas } from "./episodio-en-sitios.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import { bmp, herramientas, inspect, sampleHls, sampleMp4, withPrograms } from "./testing.ts";
 import {
