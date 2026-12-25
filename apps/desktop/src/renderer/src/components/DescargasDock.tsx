@@ -2,10 +2,10 @@ import type { DescargasState } from "../../../shared/descargas.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import { countText, isFallida, lastDownloaded } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
-import { Button } from "./Button.tsx";
 import { Casilla } from "./Casilla.tsx";
 import styles from "./DescargasDock.module.css";
-import { Skeleton } from "./Skeleton.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
 
 interface DescargasDockProps extends DescargasState {
   /** Lo que se dice de la que está en curso. */

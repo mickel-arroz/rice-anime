@@ -1,12 +1,14 @@
 import type { ComponentProps } from "react";
 import styles from "./Button.module.css";
 
-interface ButtonProps extends ComponentProps<"button"> {
+interface ButtonProps extends Omit<ComponentProps<"button">, "className"> {
   /**
    * `primary` es la acción principal de la pantalla; `secondary`, todas las demás. `outline` y
-   * `quiet` son la acción sugerida y la de salida mientras se espera algo.
+   * `quiet` son la acción sugerida y la de salida mientras se espera algo. `inherit` toma el color y
+   * la letra de donde está. `icon` es redondo, para un dibujo solo. `link` va dentro de un texto.
+   * `plain` no tiene aspecto propio: es lo que lleva dentro, que se puede pulsar.
    */
-  variant: "primary" | "secondary" | "outline" | "quiet";
+  variant: "primary" | "secondary" | "outline" | "quiet" | "inherit" | "icon" | "link" | "plain";
 }
 
 /**

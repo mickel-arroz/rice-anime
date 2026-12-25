@@ -13,20 +13,17 @@
 }
 
 .brand {
+  display: flex;
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
-.home {
+.brand button {
   min-height: 44px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
 }
 
-.home:hover {
+.brand button:hover {
   color: var(--accent);
 }
 

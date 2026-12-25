@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import styles from "./StatusStrip.module.css";
+import { Button } from "./ui/Button.tsx";
 
 export interface StripNotice {
   /**
@@ -50,8 +51,8 @@ export function StatusStrip({ notice, action, aside }: StatusStripProps) {
 /** El botón de la franja: toma el color del aviso. */
 export function StripButton({ children, onClick }: { children: string; onClick: () => void }) {
   return (
-    <button type="button" className={styles.button} onClick={onClick}>
+    <Button variant="inherit" onClick={onClick}>
       {children}
-    </button>
+    </Button>
   );
 }

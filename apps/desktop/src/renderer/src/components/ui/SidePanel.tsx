@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { useModal } from "../useModal.ts";
 import { Button } from "./Button.tsx";
 import styles from "./SidePanel.module.css";
+import { useModal } from "./useModal.ts";
 
 interface SidePanelProps {
   label: string;

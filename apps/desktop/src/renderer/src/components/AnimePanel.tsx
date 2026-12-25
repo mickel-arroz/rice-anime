@@ -10,15 +10,15 @@ import { useAnimeDetail } from "../jkanime.ts";
 import { savedAnimeNotice } from "../messages.ts";
 import { useOtrosDispositivos } from "../otros-dispositivos.ts";
 import type { Seguimientos } from "../seguimientos.ts";
-import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./AnimePanel.module.css";
-import { Button } from "./Button.tsx";
 import { EpisodioPanel, EpisodioPanelLoading, StartPanel } from "./EpisodioPanel.tsx";
 import { JkanimeNotice } from "./JkanimeNotice.tsx";
-import { Notice } from "./Notice.tsx";
 import { type FollowMode, SeguimientoActions } from "./SeguimientoActions.tsx";
-import { SidePanel } from "./SidePanel.tsx";
-import { Skeleton } from "./Skeleton.tsx";
+import { AnimeImage } from "./ui/AnimeImage.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Notice } from "./ui/Notice.tsx";
+import { SidePanel } from "./ui/SidePanel.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
 
 interface AnimePanelProps {
   slug: string;

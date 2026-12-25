@@ -2,8 +2,8 @@ import type { Usuario } from "@rice-anime/shared";
 import { useState } from "react";
 import styles from "./AccountCard.module.css";
 import { Avatar } from "./Avatar.tsx";
-import { Button } from "./Button.tsx";
-import { Card } from "./Card.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Card } from "./ui/Card.tsx";
 
 /** "Tu cuenta": el Usuario con sesión, y cómo cerrarla. */
 export function AccountCard({ usuario, photo }: { usuario: Usuario; photo: string | null }) {

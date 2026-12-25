@@ -3,8 +3,8 @@ import { isOnlyNew, type StartChoice, type StartPlan, startText } from "../episo
 import { focusIfLost } from "../focus.ts";
 import { changeFailures, offlineSeguimiento } from "../messages.ts";
 import type { SeguimientoChange } from "../seguimientos.ts";
-import { Button } from "./Button.tsx";
 import styles from "./SeguimientoActions.module.css";
+import { Button } from "./ui/Button.tsx";
 
 export type FollowMode =
   /** Todavía no se sabe si el Usuario lo sigue. */

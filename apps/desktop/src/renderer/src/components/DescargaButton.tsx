@@ -2,7 +2,7 @@ import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
-import { SteadyButton } from "./SteadyButton.tsx";
+import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 /** Con qué se dice qué es de cada Episodio, y qué se puede hacer con él. */
 export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask" | "askFaltan"> {

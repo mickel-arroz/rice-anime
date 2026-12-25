@@ -1,5 +1,5 @@
 import { useTheme } from "../theme.ts";
-import styles from "./ThemeToggle.module.css";
+import { Button } from "./ui/Button.tsx";
 
 const icons = {
   light: (
@@ -20,9 +20,8 @@ export function ThemeToggle() {
   const action = `Cambiar a tema ${names[other]}`;
 
   return (
-    <button
-      type="button"
-      className={styles.toggle}
+    <Button
+      variant="icon"
       aria-label={action}
       title={action}
       onClick={() => window.riceAnime.setTheme(other)}
@@ -38,6 +37,6 @@ export function ThemeToggle() {
       >
         {icons[theme]}
       </svg>
-    </button>
+    </Button>
   );
 }

@@ -1,10 +1,9 @@
 import type { UltimoAgregado } from "@rice-anime/shared";
 import type { UltimosAgregadosState } from "../../../shared/ultimos-agregados.ts";
 import { episodioLabel } from "../episodios.ts";
-import { AnimeImage } from "./AnimeImage.tsx";
-import { Button } from "./Button.tsx";
-import { Skeleton } from "./Skeleton.tsx";
 import styles from "./UltimosAgregados.module.css";
+import { AnimeCard, AnimeCardSkeleton } from "./ui/AnimeCard.tsx";
+import { Button } from "./ui/Button.tsx";
 
 interface UltimosAgregadosProps extends UltimosAgregadosState {
   /** Sin conexión con la API se ve lo último que cargó. */
@@ -46,16 +45,17 @@ export function UltimosAgregados(props: UltimosAgregadosProps) {
         <ol aria-label="Últimos agregados">
           {ultimos.map((ultimo) => (
             <li key={`${ultimo.slug}/${ultimo.number}`}>
-              <button type="button" className={styles.item} onClick={() => onOpen(ultimo)}>
-                <span className={styles.thumb}>
-                  <AnimeImage url={ultimo.imageUrl} />
-                </span>
-                <span className={styles.title}>{ultimo.title}</span>
+              <AnimeCard
+                layout="compact"
+                title={ultimo.title}
+                imageUrl={ultimo.imageUrl}
+                onOpen={() => onOpen(ultimo)}
+              >
                 <strong>
                   <span className="visually-hidden">, Episodio </span>
                   {episodioLabel(ultimo.number)}
                 </strong>
-              </button>
+              </AnimeCard>
             </li>
           ))}
         </ol>
@@ -73,11 +73,10 @@ export function UltimosAgregadosLoading() {
   return (
     <div className={styles.column}>
       <Heading />
-      <ol aria-hidden="true">
+      <ol className={styles.loading} aria-hidden="true">
         {skeletons.map((index) => (
-          <li key={index} className={styles.item}>
-            <Skeleton width={72} height={44} />
-            <Skeleton width={130} height={14} />
+          <li key={index}>
+            <AnimeCardSkeleton layout="compact" />
           </li>
         ))}
       </ol>

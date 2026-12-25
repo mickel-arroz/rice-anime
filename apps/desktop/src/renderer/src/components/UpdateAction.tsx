@@ -2,7 +2,7 @@ import { type ComponentType, useState } from "react";
 import type { VersionNueva } from "../../../shared/actualizaciones.ts";
 import type { DescargaEnCurso } from "../../../shared/descargas.ts";
 import { restartText } from "../actualizaciones.ts";
-import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { ConfirmDialog } from "./ui/ConfirmDialog.tsx";
 
 /** La Descarga en curso, si la hay, y cuánto lleva, si se sabe: reiniciar la detiene. */
 export interface DescargaQueSeDetiene {

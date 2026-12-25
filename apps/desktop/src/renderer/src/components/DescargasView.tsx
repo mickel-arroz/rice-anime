@@ -8,15 +8,15 @@ import { descargasFailure, downloadsOff } from "../messages.ts";
 import { sizeText } from "../sizes.ts";
 import { tableroRows } from "../tablero.ts";
 import { useNow } from "../useNow.ts";
-import { Button } from "./Button.tsx";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
 import { DescargaEnCursoCard } from "./DescargaEnCursoCard.tsx";
 import { DescargasBoard } from "./DescargasBoard.tsx";
 import styles from "./DescargasView.module.css";
 import { Empty } from "./Empty.tsx";
 import { FallidasList } from "./FallidasList.tsx";
-import { Notice } from "./Notice.tsx";
-import { Skeleton } from "./Skeleton.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Notice } from "./ui/Notice.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
 import { ViewHead } from "./ViewHead.tsx";
 
 interface DescargasViewProps extends Descargas {
@@ -159,9 +159,9 @@ function Summary({ syncedAt, failed, isSyncing, offline, onOpenAjustes }: Descar
       {carpeta && carpeta.freeBytes !== null && `, ${sizeText(carpeta.freeBytes)} libres`}
       {carpeta && ". "}
       <span role="status">{syncText()}</span>.{" "}
-      <button type="button" onClick={onOpenAjustes}>
+      <Button variant="link" onClick={onOpenAjustes}>
         Ajustes
-      </button>
+      </Button>
     </p>
   );
 }
