@@ -27,6 +27,11 @@ const parcialSchema = z.object({
     .array(z.object({ start: z.number(), end: z.number() }))
     .readonly()
     .optional(),
+  /**
+   * Ya llegó entero, y solo falta darle su nombre: no hay nada que pedir al Servidor. `slug` es el de la
+   * Ficha de la que bajó.
+   */
+  completo: z.object({ slug: z.string() }).optional(),
 });
 /** De qué video es un archivo parcial: solo se sigue con ese mismo. */
 export type Parcial = z.infer<typeof parcialSchema>;

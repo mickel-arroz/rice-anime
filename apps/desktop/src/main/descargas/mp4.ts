@@ -85,9 +85,69 @@ function tracksOf(index: Buffer): Track[] {
   });
 }
 
+type Read = (position: number, length: number) => Promise<Uint8Array>;
+
+/** Dónde está una muestra: una imagen, o un trozo de sonido. */
+export interface Sample {
+  position: number;
+  sizeBytes: number;
+}
+
+/**
+ * Las muestras de las pistas de video AV1, o `null` si no hay ninguna. En un MP4 hecho de fragmentos no
+ * están en el índice, y no salen.
+ */
+export async function findAv1Samples(read: Read, sizeBytes: number) {
+  for (let at = 0; at < sizeBytes; ) {
+    const box = readBox(Buffer.from(await read(at, 16)), sizeBytes - at);
+    if (!box) return null;
+    if (box.type === "moov") {
+      if (box.sizeBytes > maxMp4IndexBytes) return null;
+      const index = await read(at + box.headerBytes, box.sizeBytes - box.headerBytes);
+      const tables = childrenOf(Buffer.from(index), "trak").flatMap((track) => {
+        const [media = Buffer.of()] = childrenOf(track, "mdia");
+        const [info = Buffer.of()] = childrenOf(media, "minf");
+        const [table = Buffer.of()] = childrenOf(info, "stbl");
+        const [formats = Buffer.of()] = childrenOf(table, "stsd");
+        return childrenOf(formats.subarray(8), "av01").length > 0 ? [table] : [];
+      });
+      return tables.length > 0 ? tables.map(samplesOf) : null;
+    }
+    at += box.sizeBytes;
+  }
+  return null;
+}
+
+/** Las muestras de una pista: el índice dice dónde empieza cada grupo, y cuántas van seguidas en él. */
+function* samplesOf(table: Buffer): Generator<Sample> {
+  const [sizes] = childrenOf(table, "stsz");
+  const [groups] = childrenOf(table, "stsc");
+  const [long] = childrenOf(table, "co64");
+  const offsets = long ?? childrenOf(table, "stco")[0];
+  if (!sizes || !groups || !offsets) return;
+  const commonBytes = sizes.readUInt32BE(4);
+  const count = sizes.readUInt32BE(8);
+  const lastRun = groups.readUInt32BE(4) - 1;
+  let sample = 0;
+  let run = 0;
+  for (let group = 0; group < offsets.readUInt32BE(4) && sample < count; group++) {
+    // Cada tanda dice desde qué grupo vale, contando desde el 1.
+    while (run < lastRun && groups.readUInt32BE(8 + 12 * (run + 1)) <= group + 1) run++;
+    let position = long
+      ? Number(long.readBigUInt64BE(8 + 8 * group))
+      : offsets.readUInt32BE(8 + 4 * group);
+    for (let left = groups.readUInt32BE(12 + 12 * run); left > 0 && sample < count; left--) {
+      const sizeBytes = commonBytes || sizes.readUInt32BE(12 + 4 * sample);
+      yield { position, sizeBytes };
+      position += sizeBytes;
+      sample++;
+    }
+  }
+}
+
 /** Si un MP4 está entero, y sus pistas. No lo decodifica: solo lee su índice. */
 export async function readMp4(
-  read: (position: number, length: number) => Promise<Uint8Array>,
+  read: Read,
   sizeBytes: number,
 ): Promise<{ isWhole: boolean; tracks: Track[] }> {
   const readBuffer = async (at: number, length: number) => Buffer.from(await read(at, length));
