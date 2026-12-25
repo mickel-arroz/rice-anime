@@ -8,6 +8,7 @@ import { ApartadoButton } from "./ApartadoButton.tsx";
 import styles from "./ApartadosList.module.css";
 import { Casilla } from "./Casilla.tsx";
 import { Button } from "./ui/Button.tsx";
+import { ShortTitle } from "./ui/ShortTitle.tsx";
 
 type TitleRef = RefObject<HTMLHeadingElement | null>;
 type OnOpenAnime = (anime: AnimeConTitulo) => void;
@@ -79,7 +80,7 @@ function Group({ group, listTitle, onOpenAnime, onChoose }: GroupProps) {
                 ))}
               </span>
               <Button variant="plain" onClick={() => onOpenAnime(anime)}>
-                {anime.title}
+                <ShortTitle>{anime.title}</ShortTitle>
               </Button>
             </li>
           ))}

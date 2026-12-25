@@ -26,7 +26,12 @@ interface AnimeCardProps {
 /** Un Anime en una lista. Pulsarla lo abre: por dentro solo puede llevar texto y dibujos. */
 export function AnimeCard(props: AnimeCardProps) {
   const { layout, title, imageUrl, tag, detail, children, onOpen } = props;
-  const name = <span className={styles.title}>{title}</span>;
+  // Si no cabe se corta: entero queda al pasar el ratón, y en el Detalle.
+  const name = (
+    <span className={styles.title} title={title}>
+      {title}
+    </span>
+  );
   return (
     <button type="button" className={`${styles.card} ${styles[layout]}`} onClick={onOpen}>
       <span className={styles.image}>

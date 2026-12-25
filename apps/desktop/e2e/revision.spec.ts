@@ -220,12 +220,14 @@ test("al cerrar la sesión o la app a mitad de una Revisión, suelta el candado"
   await expect.poll(running, { timeout: 20_000 }).toBe("elsewhere");
   await restoreClock();
 
-  // `reopen` cierra la app antes de volver a abrirla. La Revisión empieza otra vez enseguida.
-  const locks: unknown[] = [];
-  const closed = app.waitForEvent("close").then(async () => locks.push(await running()));
+  // `reopen` cierra la app antes de volver a abrirla. La Revisión empieza otra vez enseguida: lo último
+  // que pidió la que se cerró se mira en ese momento.
+  const lastRequests: (string | undefined)[] = [];
+  app.once("close", () => {
+    lastRequests.push(api.requests.findLast((one) => one.startsWith("POST /revision/")));
+  });
   const reopened = await reopen();
-  await closed;
-  expect(locks).toEqual([null]);
+  expect(lastRequests).toEqual(["POST /revision/end"]);
 
   await expect(strip(reopened)).toHaveText("Revisando AnimeAV1 0 de 1 Anime");
   await openAccountMenu(reopened);

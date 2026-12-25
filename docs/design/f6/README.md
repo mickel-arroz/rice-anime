@@ -171,6 +171,10 @@ Si el video cabe en los 10 GB pero no en el disco, sigue el texto de F3.
 - Con un Episodio: "1 Episodio salió de la Ficha que quitaste" "El 9 puede ser de otro Anime. Al volver a descargarlo, el archivo se reemplaza cuando el nuevo está entero." y "Volver a descargarlo". Con más de tres: "Del 9 al 14". Si no son seguidos, se nombran todos.
 - La oferta sigue al cerrar y abrir el Detalle, hasta que se responda. Cuenta solo las Descargas exitosas de este Dispositivo. Nada se baja sin pulsar.
 
+### Títulos largos
+
+Un título ocupa 3 líneas como máximo sobre su imagen, en los resultados, y 2 en las demás listas. Entero sale al pasar el ratón y arriba del Detalle (pedido el 2026-12-25: uno de 230 letras tapaba la imagen).
+
 ### Fichas
 
 Capturas: `30`, `33`, `34`, `35`. Bajo el título, "Lo que publica cada Sitio de este Anime." y, si hay dos, "Si una es de otro, cámbiala o quítala."; si solo está la de jkanime, "El nombre y la portada salen de jkanime."

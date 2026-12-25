@@ -8,6 +8,7 @@ import { Casilla } from "./Casilla.tsx";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
 import { EpisodioLinks } from "./EpisodioLinks.tsx";
 import styles from "./FallidasList.module.css";
+import { ShortTitle } from "./ui/ShortTitle.tsx";
 
 interface FallidasListProps {
   fallidas: TerminadaFallida[];
@@ -38,7 +39,9 @@ export function FallidasList({ fallidas, isFollowed, context }: FallidasListProp
               />
               <div>
                 <p>
-                  <strong>{title}</strong>
+                  <strong>
+                    <ShortTitle>{title}</ShortTitle>
+                  </strong>
                   <b>{info.title}.</b> {info.text}
                 </p>
                 <EpisodioLinks fichas={context.fichasDe(fallida, number)} number={number} />

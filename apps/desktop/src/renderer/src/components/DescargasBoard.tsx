@@ -8,6 +8,7 @@ import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./DescargasBoard.module.css";
 import { EnEstaPcInspection } from "./Inspection.tsx";
 import { Button } from "./ui/Button.tsx";
+import { ShortTitle } from "./ui/ShortTitle.tsx";
 
 interface DescargasBoardProps {
   rows: TableroRow[];
@@ -34,7 +35,7 @@ export function DescargasBoard({ rows, context, onOpenAnime }: DescargasBoardPro
               <div>
                 <h3>
                   <Button variant="plain" onClick={() => onOpenAnime(row)}>
-                    {title}
+                    <ShortTitle>{title}</ShortTitle>
                   </Button>
                 </h3>
                 {summary}

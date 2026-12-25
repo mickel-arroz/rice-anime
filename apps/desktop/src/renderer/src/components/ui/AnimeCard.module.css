@@ -93,6 +93,14 @@ button.row:hover {
   overflow-wrap: anywhere;
 }
 
+/* Sin un máximo, un título largo taparía la imagen. */
+.cover .title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .cover small {
   display: block;
   margin-top: 4px;

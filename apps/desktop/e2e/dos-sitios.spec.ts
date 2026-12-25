@@ -30,6 +30,29 @@ async function follow(window: Page) {
   await panel(window).getByRole("button", { name: "Cerrar" }).click();
 }
 
+test("un título muy largo se corta y deja ver la imagen; entero sale en el Detalle", async ({
+  opened: { animeav1, window },
+}) => {
+  const long = `One Piece ${"y un nombre que no se acaba nunca ".repeat(8)}`.trim();
+  const rename = ({ html, ...page }: typeof animeav1.result) => ({
+    ...page,
+    html: html
+      .replace(/>One Piece</g, `>${long}<`)
+      .replace(/title:"One Piece"/g, `title:"${long}"`),
+  });
+  animeav1.result = rename(busqueda(1));
+  animeav1.anime = rename(onePiece(12));
+  await search(window, "one piece");
+
+  const found = window.getByRole("button", { name: long });
+  const caption = found.getByText(long);
+  await expect(caption).toHaveAttribute("title", long);
+  const [cardBox, captionBox] = [await found.boundingBox(), await caption.boundingBox()];
+  expect(captionBox?.height).toBeLessThan((cardBox?.height ?? 0) / 3);
+  await found.click();
+  await expect(panel(window).getByRole("heading", { name: long })).toBeVisible();
+});
+
 test("busca y sigue un Anime en cada Sitio, y jkanime solo se visita si se le pide", async ({
   opened: { animeav1, site, window },
 }) => {

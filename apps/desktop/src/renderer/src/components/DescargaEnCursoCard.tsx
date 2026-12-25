@@ -5,6 +5,7 @@ import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import { Casilla } from "./Casilla.tsx";
 import styles from "./DescargaEnCursoCard.module.css";
 import { EpisodioLinks } from "./EpisodioLinks.tsx";
+import { ShortTitle } from "./ui/ShortTitle.tsx";
 
 interface DescargaEnCursoCardProps {
   current: DescargaEnCurso;
@@ -29,7 +30,9 @@ export function DescargaEnCursoCard({ current, info, fichas, action }: DescargaE
         className={styles.cell}
       />
       <div className={styles.text}>
-        <h2>{current.title}</h2>
+        <h2>
+          <ShortTitle>{current.title}</ShortTitle>
+        </h2>
         {info.warning && <p className={styles.warning}>{info.warning}</p>}
         <p className={styles.stage}>{info.stage}</p>
         <p>{info.text}</p>
