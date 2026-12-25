@@ -69,6 +69,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
   const paso = usePaso();
   const [view, setView] = useState<View>("viendo");
+  /** Las veces que una notificación abrió el Inicio: cada una estrena la fila de Animes nuevos. */
+  const [inicios, setInicios] = useState(0);
   /** Con la Carpeta raíz que se acaba de elegir y no sirve, si se abrieron por eso. */
   const [ajustes, setAjustes] = useState<{ rejected: CarpetaChoice | null } | null>(null);
   const openAjustes = () => setAjustes({ rejected: null });
@@ -110,10 +112,13 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const openDescargas = () => openView("descargas");
   /** Pulsaron una notificación, quizá con la ventana todavía cerrada. */
   const openIfRequested = useEffectEvent(async () => {
-    if (!(await window.riceAnime.takeDescargasRequest())) return;
+    const requested = await window.riceAnime.takeViewRequest();
+    if (!requested) return;
     setOpened(null);
     setAjustes(null);
-    openDescargas();
+    // Así la fila empieza por el principio, aunque se hubiera desplazado.
+    if (requested === "viendo") setInicios((count) => count + 1);
+    openView(requested);
   });
   const elegirIfRequested = useEffectEvent(async () => {
     const anime = await window.riceAnime.takeElegirRequest();
@@ -125,7 +130,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     openIfRequested();
     elegirIfRequested();
     const stops = [
-      window.riceAnime.onDescargasRequested(() => openIfRequested()),
+      window.riceAnime.onViewRequested(() => openIfRequested()),
       window.riceAnime.onElegirRequested(() => elegirIfRequested()),
     ];
     return () => {
@@ -244,7 +249,9 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       strip={<HomeStrip {...{ offline, sitios, descargas, paso, seDetiene }} />}
       wide={
         view === "viendo" &&
-        !search && <AnimesNuevos animes={animesNuevos} after={main} onOpen={openAnime} />
+        !search && (
+          <AnimesNuevos key={inicios} animes={animesNuevos} after={main} onOpen={openAnime} />
+        )
       }
       main={main}
       aside={<UltimosAgregados {...ultimosAgregados} {...{ offline, sitios }} onOpen={openAnime} />}

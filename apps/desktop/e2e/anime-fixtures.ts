@@ -149,7 +149,8 @@ export async function skipToNextCheck(app: ElectronApplication, checks = 1) {
 
 /** Como si la última Revisión hubiera sido ese tiempo antes, con lo que leyó: el reloj de la API no se toca. */
 export function backdateRevision(ms: number) {
-  const db = new DatabaseSync(base.info().outputPath("api.db"));
+  // La API puede estar escribiendo: se espera a que termine.
+  const db = new DatabaseSync(base.info().outputPath("api.db"), { timeout: 5000 });
   db.prepare("update revision set last_completed_at = last_completed_at - ?").run(ms);
   db.prepare("update ficha set revised_at = revised_at - ?").run(ms);
   db.close();

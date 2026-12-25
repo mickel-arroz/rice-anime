@@ -114,6 +114,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     },
     onChange(state) {
       descargas.learn(state.seguimientos ?? []);
+      animesNuevos.followed(state.seguimientos ?? []);
       options.seguimientos.onChange(state);
     },
   });
@@ -151,6 +152,8 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
   };
   /** Se completó una Revisión, aquí o en otro Dispositivo. */
   const revisionCompleted = () => {
+    // Vale para la carga que acaba de empezar.
+    animesNuevos.revisionCompleted();
     // Las que esperan al Usuario quizá ya no lo necesitan.
     descargas.retryApartados();
     emparejador.revisionCompleted();
