@@ -151,35 +151,79 @@ test("anunciado en AnimeAV1 sin Episodios, cuenta desde que estrena en jkanime",
   expect(await pc.nuevos()).toMatchObject(expected);
 });
 
-test("emparejar, cambiar o quitar una Ficha después no lo duplica ni reinicia su fecha", async () => {
+test("emparejarlas después no lo duplica ni reinicia su fecha", async () => {
   const pc = await open(await createTestApi());
   const since = ago(0);
   await pc.reviseEnJkanime({ slug: "karin" });
   wait(day);
   await pc.revise([agregado("karin", { addedAt: ago(0) })]);
   await pc.publish("jkanime/karin", [1], "KARIN");
-  await pc.publish("jkanime/otro", [1], "Otro");
-  const both = [
+  const fichas = [
     { sitio: "animeav1", slug: "karin" },
     { sitio: "jkanime", slug: "karin" },
   ];
-  const [enAnimeav1, enJkanime] = both;
-  const expected = [{ ...enAnimeav1, since, fichas: both }];
+  const expected = [{ ...fichas[0], since, fichas }];
   expect(await pc.nuevos()).toMatchObject(expected);
 
   wait(hour);
   expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
   expect(await pc.nuevos()).toMatchObject(expected);
+});
 
-  // Quitada o cambiada, se sigue llamando igual: no sale aparte.
+test("las que un Usuario separa a mano son dos Animes para él, aunque se llamen igual, y uno para los demás", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  await ana.reviseEnJkanime({ slug: "karin" });
+  waitToRevise();
+  await ana.revise([agregado("karin")]);
+  await ana.publish("jkanime/karin", [1], "KARIN");
+  await ana.publish("jkanime/otro", [1], "Otro");
+  expect(await ana.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
+  const juntas = ["animeav1/karin + jkanime/karin"];
+  const separadas = ["jkanime/karin", "animeav1/karin"];
+
+  // La quita.
+  expect(await ana.choose("animeav1/karin", "jkanime")).toBe(200);
+  expect(await ana.animes()).toEqual(separadas);
+  expect(await beto.animes()).toEqual(juntas);
+  // La cambia por otra.
+  expect(await ana.choose("animeav1/karin", "jkanime/otro")).toBe(200);
+  expect(await ana.animes()).toEqual(["jkanime/karin", "animeav1/karin + jkanime/otro"]);
+  expect(await beto.animes()).toEqual(juntas);
+  // La vuelve a poner.
+  expect(await ana.choose("animeav1/karin", "jkanime/karin")).toBe(200);
+  expect(await ana.animes()).toEqual(juntas);
+  // Y la quita desde la otra.
+  expect(await ana.choose("jkanime/karin", "animeav1")).toBe(200);
+  expect(await ana.animes()).toEqual(separadas);
+});
+
+test("lo que un Usuario hace con una de las que separó no vale para la otra", async () => {
+  const pc = await open(await createTestApi());
+  await pc.reviseEnJkanime({ slug: "karin" });
+  waitToRevise();
+  await pc.revise([agregado("karin")]);
+  // Nunca se emparejaron: solo se llaman igual, y dice que ahí no está.
   expect(await pc.choose("animeav1/karin", "jkanime")).toBe(200);
-  expect(await pc.nuevos()).toMatchObject(expected);
 
-  await pc.choose("animeav1/karin", "jkanime/karin");
-  expect(await pc.choose("animeav1/karin", "jkanime/otro")).toBe(200);
-  expect(await pc.nuevos()).toMatchObject([
-    { ...enAnimeav1, since, fichas: [enAnimeav1, { sitio: "jkanime", slug: "otro" }, enJkanime] },
-  ]);
+  await pc.follow("jkanime/karin");
+  expect(await pc.animes()).toEqual(["animeav1/karin"]);
+  await pc.unfollow("jkanime/karin");
+  const fichas = [{ sitio: "jkanime", slug: "karin" }];
+  await pc.send("PUT", "/animes-nuevos/descartes", { fichas, isDiscarded: true });
+  expect(await pc.animes()).toEqual(["animeav1/karin"]);
+});
+
+test("el que ya estaba no le quita lo nuevo al que un Usuario separó de él", async () => {
+  const api = await createTestApi();
+  await (await open(api)).publish("jkanime/karin", [1], "Karin");
+  const pc = await openAfter(api, 20 * day);
+  await pc.revise([agregado("karin")]);
+  expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
+  expect(await pc.animes()).toEqual([]);
+
+  expect(await pc.choose("animeav1/karin", "jkanime")).toBe(200);
+  expect(await pc.animes()).toEqual(["animeav1/karin"]);
 });
 
 test("seguirlo por cualquiera de sus Fichas lo quita, estén emparejadas o no", async () => {

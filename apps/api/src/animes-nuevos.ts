@@ -5,8 +5,7 @@ import {
   animesNuevosPath,
   type FichaRef,
   fichaKey,
-  isSameFicha,
-  nameKey,
+  type SitioId,
   sitios,
 } from "@rice-anime/shared";
 import {
@@ -25,14 +24,15 @@ import {
 import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import {
-  anterioresJson,
   bySitio,
   fichasJson,
   isOfAnime,
   isPrincipalOf,
-  readAnteriores,
   readFichas,
+  seasonKey,
+  sitiosDecididosJson,
   tipoOf,
+  twinOf,
 } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { publishedMs } from "./catalogo.ts";
@@ -133,16 +133,6 @@ const isUndecided = (table: AnimeNuevoTable, suya: FichaTable) =>
     isStillNew(firstPublishedAt(table)),
   );
 
-/**
- * Con lo que se compara un título para saber si es el mismo Anime: también los signos con los que termina,
- * que es lo único que cambia entre algunas temporadas ("K-On!" y "K-On!!"). `null` si no tiene ninguna letra.
- */
-function seasonKey(title: string) {
-  const key = nameKey(title);
-  const [marks = ""] = /[^\p{L}\p{N}]*$/u.exec(title.normalize("NFKD")) ?? [];
-  return key === "" ? null : `${key} ${marks.replace(/\s/g, "")}`;
-}
-
 const principal = alias(ficha, "principal");
 /** Los Animes de un Usuario que tienen alguna Ficha que cumpla `isWanted`, cada uno una vez. */
 async function findAnimes(db: Db, userId: string, isWanted: SQL | undefined) {
@@ -153,7 +143,7 @@ async function findAnimes(db: Db, userId: string, isWanted: SQL | undefined) {
       ...{ sitio: principal.sitio, slug: principal.slug },
       ...{ title: principal.title, imageUrl: principal.imageUrl },
       fichas: fichasJson(userId, principal),
-      anteriores: anterioresJson(userId, principal),
+      decididos: sitiosDecididosJson(userId, principal),
       tipo: tipoOf(userId, principal),
       since: sinceOf(userId, principal),
       isFollowed,
@@ -163,12 +153,12 @@ async function findAnimes(db: Db, userId: string, isWanted: SQL | undefined) {
     .innerJoin(principal, isPrincipalOf(principal, userId, ficha))
     .where(isWanted)
     .groupBy(principal.sitio, principal.slug);
-  return rows.map(({ fichas, anteriores, isFollowed, ...row }) => ({
+  return rows.map(({ fichas, decididos, isFollowed, ...row }) => ({
     ...row,
     name: seasonKey(row.title),
     isFollowed: isFollowed === 1,
     fichas: readFichas(fichas),
-    anteriores: readAnteriores(anteriores) ?? [],
+    decididos: JSON.parse(decididos) as SitioId[],
   }));
 }
 
@@ -201,27 +191,6 @@ const isNamedLike = (animes: Anime[]) =>
       );
     }),
   );
-
-/** ¿Pueden ser el mismo Anime? Un Sitio no lo tiene dos veces, salvo que el Usuario cambiara una por otra. */
-const canBeSame = (a: Anime, b: Anime) => {
-  const wasOf = (one: Anime, other: Anime) =>
-    one.anteriores.some((ficha) => other.fichas.some((suya) => isSameFicha(ficha, suya)));
-  const isShared = a.fichas.some(({ sitio }) => b.fichas.some((suya) => suya.sitio === sitio));
-  return !isShared || wasOf(a, b) || wasOf(b, a);
-};
-
-/** El que es el mismo Anime sin estar emparejado: el del mismo slug o, si no hay, el único con su título. */
-function twinOf(one: Anime, animes: Anime[]) {
-  const find = (anime: Anime) => {
-    const posibles = animes.filter((other) => other !== anime && canBeSame(anime, other));
-    const sameSlug = posibles.find(({ slug }) => slug === anime.slug);
-    if (sameSlug) return sameSlug;
-    const [first, ...rest] = posibles.filter(({ name }) => name !== null && name === anime.name);
-    return rest.length === 0 ? first : undefined;
-  };
-  const twin = find(one);
-  return twin && find(twin) === one ? twin : undefined;
-}
 
 /** Los que ve un Usuario, del más nuevo al más antiguo. */
 async function findAnimesNuevos(db: Db, userId: string): Promise<AnimeNuevo[]> {

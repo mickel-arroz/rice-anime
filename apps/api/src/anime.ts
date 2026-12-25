@@ -2,6 +2,7 @@ import {
   type EstadoDeAnime,
   type FichaAnterior,
   type FichaRef,
+  nameKey,
   type SitioId,
   sitios,
   type TipoDeAnime,
@@ -84,6 +85,11 @@ const isManualIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
 /** ¿El Usuario ya decidió a mano qué Ficha tiene ese Anime en ese Sitio, o que ninguna? */
 export const isDecidedIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
   sql`exists (select 1 from ${manual} where ${isManualIn(sitio, userId, ref)})`;
+
+/** Los Sitios en los que ya lo decidió, como un JSON. */
+export const sitiosDecididosJson = (userId: AnyUsuario, ref: AnyFicha) =>
+  sql<string>`(select json_group_array(${manual.otroSitio}) from ${manual}
+    where ${and(eq(manual.userId, userId), isOfAnime(manual, userId, ref))})`;
 
 /** ¿El Anime no está en ese Sitio? Lo dijo el Usuario o, si no dijo nada, se buscó y no estaba. */
 export const isMissingIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
@@ -197,3 +203,45 @@ export const bySitio = (a: Pick<FichaRef, "sitio">, b: Pick<FichaRef, "sitio">) 
   orderOf(a.sitio) - orderOf(b.sitio);
 /** En el orden de los Sitios. */
 export const readFichas = (json: string) => (JSON.parse(json) as FichaRef[]).sort(bySitio);
+
+/**
+ * Con lo que se compara un título para saber si es el mismo Anime: también los signos con los que termina,
+ * que es lo único que cambia entre algunas temporadas ("K-On!" y "K-On!!"). `null` si no tiene ninguna letra.
+ */
+export function seasonKey(title: string) {
+  const key = nameKey(title);
+  const [marks = ""] = /[^\p{L}\p{N}]*$/u.exec(title.normalize("NFKD")) ?? [];
+  return key === "" ? null : `${key} ${marks.replace(/\s/g, "")}`;
+}
+
+interface AnimeVisto {
+  slug: string;
+  /** Su título, como `seasonKey`. */
+  name: string | null;
+  fichas: FichaRef[];
+  /** Los Sitios de `sitiosDecididosJson`. */
+  decididos: SitioId[];
+}
+
+/**
+ * El Anime que parece el mismo que otro, aunque no estén emparejados: el de su slug o, si no hay, el único
+ * con su título. Es solo para no enseñarlo dos veces: no mira la numeración, que de uno recién añadido puede
+ * no saberse, y no empareja nada (ADR 0009). Un Sitio no tiene dos veces el mismo, y lo que el Usuario
+ * decidió a mano manda.
+ */
+export function twinOf<T extends AnimeVisto>(one: T, animes: T[]) {
+  const isFree = (anime: T, other: T) =>
+    other.fichas.every(
+      ({ sitio }) =>
+        !anime.decididos.includes(sitio) && anime.fichas.every((own) => own.sitio !== sitio),
+    );
+  const find = (anime: T) => {
+    const posibles = animes.filter((other) => isFree(anime, other) && isFree(other, anime));
+    const sameSlug = posibles.find(({ slug }) => slug === anime.slug);
+    if (sameSlug) return sameSlug;
+    const [first, ...rest] = posibles.filter(({ name }) => name !== null && name === anime.name);
+    return rest.length === 0 ? first : undefined;
+  };
+  const twin = find(one);
+  return twin && find(twin) === one ? twin : undefined;
+}

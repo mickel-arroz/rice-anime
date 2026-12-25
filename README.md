@@ -199,7 +199,7 @@ Lo que se seguía en jkanime pasa a AnimeAV1 cuando está claro que es el mismo 
 
 - La app visita AnimeAV1 de uno en uno, con las pausas de la Revisión y sin coincidir con ella: primero el mismo slug y, si no está, busca el título. No le pide la verificación al Usuario. La API recuerda cada resultado, así que lo interrumpido sigue donde quedó y nadie repite lo que otro ya buscó.
 - La API solo empareja si coincide el slug o el título, sin otro candidato, y si la numeración cuadra: las dos Fichas empiezan en el mismo número y sus últimos Episodios no se separan más de 2 (`packages/shared/src/constants/emparejamiento.ts`). Lo que no empareja se busca otra vez si su lista de Episodios cambia, o a los 7 días (`busquedaValidMs`). Una Ficha que no se puede leer se salta, y se prueba tras la siguiente Revisión.
-- `apps/api/src/anime.ts` es el único lugar que sabe qué Fichas van juntas. Un Anime se muestra, se revisa y se descarga con la de AnimeAV1, y el mismo número es el mismo Episodio en las dos. Nada de lo registrado cambia de Ficha: si dos Seguimientos resultan ser del mismo Anime, se ve el más antiguo.
+- `apps/api/src/anime.ts` es el único lugar que sabe qué Fichas van juntas, también las que en los Animes nuevos se juntan solo por llamarse igual. Un Anime se muestra, se revisa y se descarga con la de AnimeAV1, y el mismo número es el mismo Episodio en las dos. Nada de lo registrado cambia de Ficha: si dos Seguimientos resultan ser del mismo Anime, se ve el más antiguo.
 
 ### AnimeAV1 no disponible
 
