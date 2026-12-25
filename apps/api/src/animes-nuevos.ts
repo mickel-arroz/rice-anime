@@ -3,14 +3,28 @@ import {
   type AnimeNuevo,
   animeNuevoMs,
   animesNuevosPath,
+  type FichaRef,
 } from "@rice-anime/shared";
-import { and, asc, desc, eq, gte, isNull, not, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  isNull,
+  not,
+  or,
+  type SQL,
+  type SQLWrapper,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { fichasJson, isOfAnime, readFichas } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
-import { isOfFicha } from "./db/de-ficha.ts";
+import { type FichaColumns, isOfFicha } from "./db/de-ficha.ts";
 import { animeNuevo, episodio, ficha, seguimiento } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
@@ -29,16 +43,62 @@ export function animesNuevosRoutes({ db, auth }: RouteDependencies) {
   return routes;
 }
 
-/** Desde cuándo es nuevo el Anime de una fila de `anime_nuevo`. La regla está solo aquí. */
-const sinceOf = (table: typeof animeNuevo) => sql`${table.addedAt}`.mapWith(table.addedAt);
+/** No se conoce ningún Episodio de esa Ficha. */
+const hasNoEpisodios = (ref: FichaRef | FichaColumns) =>
+  sql`not exists (select 1 from ${episodio} where ${isOfFicha(episodio, ref)})`;
 
-/** Todavía es nuevo, con el reloj de la API. */
-const isStillNew = (table: typeof animeNuevo) =>
-  sql`${sinceOf(table)} >= ${Date.now() - animeNuevoMs}`;
+const suyo = alias(episodio, "suyo");
+/** Un dato de todos los Episodios que se conocen de la Ficha de una fila. */
+const ofEpisodios = (table: FichaColumns, value: SQL) =>
+  sql`(select ${value} from ${episodio} as ${suyo} where ${isOfFicha(suyo, table)})`;
+
+/**
+ * Cuándo se publicó el primero que se conoce. `null` si no se sabe, porque ya estaba al leer su lista. Uno
+ * con un número menor que se publica después, como un especial, no la cambia.
+ */
+const firstPublishedAt = (table: FichaColumns) =>
+  ofEpisodios(
+    table,
+    sql`case when min(${suyo.number}) = min(case when ${suyo.publishedAt} is not null then ${suyo.number} end)
+      then min(${suyo.publishedAt}) end`,
+  );
+
+/**
+ * El primero que se conoce es el primero que tiene. En los Últimos agregados sale uno cualquiera: si no es
+ * el 1, hay que haber leído su lista.
+ */
+const isFirstKnown = (table: typeof ficha) =>
+  sql`(coalesce(${table.listedCount}, 0) > 0 or ${ofEpisodios(table, sql`min(${suyo.number})`)} <= 1)`;
+
+/**
+ * Desde cuándo es nuevo el Anime de una fila de `anime_nuevo`, con su Ficha. La regla está solo aquí. Cuenta
+ * desde que su Sitio lo añadió, salvo que lo anunciara antes de tener Episodios: si una Revisión lo vio sin
+ * ninguno, desde que se detectó el primero; si no, desde que se publicó.
+ */
+const sinceOf = (table: typeof animeNuevo, suya: typeof ficha) =>
+  sql`case
+      when ${table.emptyAt} is not null
+        then coalesce(${ofEpisodios(table, sql`min(${suyo.detectedAt})`)}, ${table.addedAt})
+      when ${isFirstKnown(suya)}
+        then max(${table.addedAt}, coalesce(${firstPublishedAt(table)}, 0))
+      else ${table.addedAt}
+    end`.mapWith(table.addedAt);
+
+/** Todavía es nuevo el que cuenta desde esa hora, con el reloj de la API. */
+const isStillNew = (since: SQLWrapper) => sql`${since} >= ${Date.now() - animeNuevoMs}`;
+
+/** Sin leer su lista no se sabe si es nuevo, o desde cuándo: lo sería si el primero que se conoce lo es. */
+const isUndecided = (table: typeof animeNuevo, suya: typeof ficha) =>
+  and(
+    isNull(table.emptyAt),
+    not(isFirstKnown(suya)),
+    sql`${firstPublishedAt(table)} > ${table.addedAt}`,
+    isStillNew(firstPublishedAt(table)),
+  );
 
 /** Los que ve un Usuario, del más nuevo al más antiguo. */
 async function findAnimesNuevos(db: Db, userId: string): Promise<AnimeNuevo[]> {
-  const since = sinceOf(animeNuevo);
+  const since = sinceOf(animeNuevo, ficha);
   const hasEpisodio = sql`exists (select 1 from ${episodio}
     where ${isOfAnime(episodio, userId, animeNuevo)})`;
   const isFollowed = sql`exists (select 1 from ${seguimiento}
@@ -51,7 +111,7 @@ async function findAnimesNuevos(db: Db, userId: string): Promise<AnimeNuevo[]> {
     })
     .from(animeNuevo)
     .innerJoin(ficha, isOfFicha(ficha, animeNuevo))
-    .where(and(isStillNew(animeNuevo), hasEpisodio, not(isFollowed)))
+    .where(and(isStillNew(since), hasEpisodio, not(isFollowed)))
     .orderBy(desc(since), asc(ficha.slug));
   return rows.map((row) => ({
     ...row,
@@ -99,8 +159,19 @@ export function animesAgregadosStatements(db: Db, agregados: AnimeAgregado[], no
 }
 
 /**
- * De los que se subieron desde esa hora, las Fichas que hay que leer: las que no tienen ningún Episodio, y
- * las de los que se van a mostrar sin su carátula.
+ * Anota que una Revisión leyó esa Ficha y su lista estaba vacía. Si ya se le conoce algún Episodio no se vio
+ * sin ellos: es la lista, que todavía no lo trae.
+ */
+export const markEmpty = (db: Db, ref: FichaRef) =>
+  db
+    .update(animeNuevo)
+    .set({ emptyAt: new Date() })
+    .where(and(isOfFicha(animeNuevo, ref), isNull(animeNuevo.emptyAt), hasNoEpisodios(ref)));
+
+/**
+ * Las Fichas que hay que leer: de los que se subieron desde esa hora, las que no tienen ningún Episodio y las
+ * de los que se van a mostrar sin su carátula; de cualquiera, también si ya no está en la lista, las que hacen
+ * falta para saber desde cuándo es nuevo.
  */
 export const findPorLeer = (db: Db, listedSince: Date) =>
   db
@@ -113,12 +184,15 @@ export const findPorLeer = (db: Db, listedSince: Date) =>
     .from(animeNuevo)
     .innerJoin(ficha, isOfFicha(ficha, animeNuevo))
     .where(
-      and(
-        gte(animeNuevo.listedAt, listedSince),
-        or(
-          sql`not exists (select 1 from ${episodio} where ${isOfFicha(episodio, animeNuevo)})`,
-          and(isStillNew(animeNuevo), isNull(ficha.imageUrl)),
+      or(
+        and(
+          gte(animeNuevo.listedAt, listedSince),
+          or(
+            hasNoEpisodios(animeNuevo),
+            and(isStillNew(sinceOf(animeNuevo, ficha)), isNull(ficha.imageUrl)),
+          ),
         ),
+        isUndecided(animeNuevo, ficha),
       ),
     )
     // Si se corta, que falten los menos nuevos.

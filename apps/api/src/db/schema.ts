@@ -185,7 +185,7 @@ export const episodio = sqliteTable(
     detectedAt: integer("detected_at", { mode: "timestamp_ms" }).notNull(),
     /**
      * Cuándo lo publicó su Sitio o, si no lo dice, cuándo se vio aparecer. `null` si ya estaba la primera
-     * vez que se leyó su lista: no se sabe, y no es nuevo.
+     * vez que se leyó su lista: no se sabe, y no es nuevo, salvo que después lo digan los Últimos agregados.
      */
     publishedAt: integer("published_at", { mode: "timestamp_ms" }),
     /** Episodio especial: su número no es entero. */

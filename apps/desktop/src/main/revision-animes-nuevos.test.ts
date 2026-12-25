@@ -65,6 +65,25 @@ test("no repite el que ya leyó la Revisión que se retoma", async () => {
   expect(api.ends).toEqual(["completed"]);
 });
 
+test("el que no tiene Episodios se vuelve a mirar en la siguiente Revisión, hasta que los tenga", async () => {
+  const { api, site, saved } = await open({ slugs: [] }, ({ api, site }) => {
+    api.porLeer = [enAnimeav1("grotesqqque")];
+    site.episodios = [];
+  });
+  await advance(minute);
+  // La API sabe que la lista se leyó entera, y que estaba vacía.
+  const vacia = { episodios: [], listed: { count: 0, last: null } };
+  expect(api.uploads).toEqual([["grotesqqque", expect.objectContaining(vacia)]]);
+  expect(saved).toEqual([]);
+
+  site.episodios = [1];
+  await advance(4 * hour);
+  expect(site.slugs()).toEqual([home, "grotesqqque", home, "grotesqqque"]);
+  expect(api.uploads.at(-1)?.[1]).toMatchObject({ listed: { count: 1, last: 1 } });
+  expect(saved).toEqual(["grotesqqque"]);
+  expect(api.ends).toEqual(["completed", "completed"]);
+});
+
 test("si uno falla sigue con los demás, y la Revisión se completa", async () => {
   const { api, site } = await open({ slugs: [] }, ({ api, site }) => {
     api.porLeer = [enAnimeav1("grotesqqque"), enAnimeav1("fool-night")];
