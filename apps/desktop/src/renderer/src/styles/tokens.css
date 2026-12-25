@@ -3,23 +3,25 @@
   color-scheme: light dark;
 
   --font: "Geist Mono Variable", ui-monospace, monospace;
+  /* Los títulos. Los signos que no tiene salen en la otra. */
+  --font-display: "Geist Pixel Variable", var(--font);
 
-  --background: light-dark(#eef0f4, #10132a);
-  --surface: light-dark(#ffffff, #181c38);
+  --background: light-dark(#eef0f4, #141414);
+  --surface: light-dark(#ffffff, #1e1e1e);
   --ink: light-dark(#161a33, #e8eaf6);
   --ink-secondary: light-dark(#4f5570, #a3a9c7);
   --line: light-dark(#c9cddb, #343a66);
   --accent: light-dark(#3346c8, #9aa8ff);
-  --on-accent: light-dark(#ffffff, #10132a);
+  --on-accent: light-dark(#ffffff, #141414);
   --focus: #9aa8ff;
   --connected: light-dark(#1f8a57, #6fd3a0);
   --alert: light-dark(#8a5200, #f2c063);
-  --avatar: light-dark(#dde2fa, #262d5c);
-  --on-avatar: light-dark(#26338f, #c9d0ff);
+  --avatar: light-dark(#dde2fa, #363636);
+  --on-avatar: light-dark(#26338f, #dedede);
   /* El diseño solo define el Skeleton oscuro; el claro es una propuesta. */
   --skeleton: light-dark(#d5d9e6, #262b52);
 
-  --panel: light-dark(#1b2150, #0b0e22);
+  --panel: light-dark(#1b2150, #0d0d0d);
   --on-panel: #b9c0e6;
   /* El borde de los controles de un panel. */
   --panel-control: #4a5390;
@@ -43,6 +45,7 @@
 
   /* Sobre lo que queda detrás de un panel. */
   --veil: rgb(5 8 30 / 55%);
+  --shadow: rgb(5 8 30 / 35%);
 
   /* Título sobre la imagen de un Anime. */
   --caption: #10132a;
@@ -52,4 +55,31 @@
   --radius-control: 8px;
   --radius-card: 12px;
   --radius-pill: 999px;
+}
+
+/*
+ * El tema oscuro es gris neutro sobre un negro apagado: el azul queda para el acento y las casillas. Estos
+ * no caben en el `light-dark()` de arriba: ahí, su color oscuro es el de los paneles del tema claro, que
+ * siguen siendo azules.
+ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #ededed;
+    --ink-secondary: #a8a8a8;
+    --line: #3d3d3d;
+    --skeleton: #2e2e2e;
+
+    --on-panel: #bdbdbd;
+    --panel-control: #666666;
+    --panel-options: #1e1e1e;
+    --on-episodio-downloading: #141414;
+    --episodio-off: rgb(255 255 255 / 10%);
+    --episodio-faint: #8c8c8c;
+
+    --veil: rgb(0 0 0 / 60%);
+    --shadow: rgb(0 0 0 / 50%);
+
+    --caption: #141414;
+    --on-caption: #ededed;
+  }
 }

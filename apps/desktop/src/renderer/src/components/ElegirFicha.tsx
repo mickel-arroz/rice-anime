@@ -190,7 +190,7 @@ function Conocida({ conocida }: { conocida: FichaDeAnime | null }) {
     <div className={styles.conocida}>
       <FichaCover ficha={ficha} />
       <div>
-        <h3>{ficha.title}</h3>
+        <h3 className="plain-title">{ficha.title}</h3>
         <p>{conocidaText(conocida, (iso) => momentInline(new Date(iso), now))}</p>
       </div>
     </div>

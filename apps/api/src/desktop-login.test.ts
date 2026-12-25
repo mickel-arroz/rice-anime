@@ -215,7 +215,11 @@ test("sin un state conocido, el navegador lo explica y no abre la app", async ()
 
   for (const page of pages) {
     expect(page.status).toBe(400);
-    expect(await page.text()).toContain("Vuelve a rice-anime");
+    const html = await page.text();
+    expect(html).toContain("Vuelve a rice-anime");
+    // Con la fuente de la app, que va en la página: no se pide a ningún sitio.
+    expect(html).toContain('body { font-family: "Geist Mono"');
+    expect(html).not.toMatch(/https?:/);
   }
 });
 

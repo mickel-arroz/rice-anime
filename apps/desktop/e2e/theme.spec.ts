@@ -1,6 +1,8 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { palette } from "../src/shared/palette.ts";
-import { mainWindow, test } from "./fixtures.ts";
+import { test as animeTest, card } from "./anime-fixtures.ts";
+import { loginButton, mainWindow, test } from "./fixtures.ts";
+import { button } from "./pantalla.ts";
 
 const offlineApi = "http://127.0.0.1:1";
 const background = { claro: palette.background.light, oscuro: palette.background.dark };
@@ -62,19 +64,94 @@ test("el interruptor cambia el tema y la elección sobrevive a reiniciar la app"
   }
 });
 
-test("Geist Mono va incluida en la app y es la tipografía principal", async ({ openApp }) => {
+test("el tema oscuro es un negro apagado, sin azul; en claro, los paneles siguen azules", async ({
+  openApp,
+}) => {
   const window = await (await openApp(offlineApi)).firstWindow();
-  await expect(window.getByRole("heading", { name: "rice-anime" })).toBeVisible();
+  const panel = window.getByRole("region", { name: "Tus episodios" });
+  const caption = panel.getByText("Cada casilla es un Episodio.");
+  const legend = panel.getByText("Aún no sale", { exact: true });
+  const colors = () =>
+    Promise.all([
+      window.locator("html").evaluate((html) => getComputedStyle(html).backgroundColor),
+      window.locator("html").evaluate((html) => getComputedStyle(html).color),
+      panel.evaluate((element) => getComputedStyle(element).backgroundColor),
+      caption.evaluate((element) => getComputedStyle(element).color),
+      legend.evaluate((element) => getComputedStyle(element).color),
+    ]);
+  const change = async (from: "claro" | "oscuro") => {
+    if (await toggleFrom(window, from).isVisible()) await toggleFrom(window, from).click();
+  };
 
-  const font = await window.evaluate(async () => {
-    await document.fonts.ready;
-    return {
-      family: getComputedStyle(document.body).fontFamily,
-      loaded: [...document.fonts].some(
-        (face) => face.family.includes("Geist Mono") && face.status === "loaded",
-      ),
-    };
-  });
-  expect(font.family).toMatch(/^"Geist Mono/);
-  expect(font.loaded).toBe(true);
+  await expect(window.getByRole("button", { name: /^Cambiar a tema/ })).toBeVisible();
+  await change("claro");
+  await expect(toggleFrom(window, "oscuro")).toBeVisible();
+  for (const color of await colors()) {
+    const [red, green, blue] = color.match(/\d+/g) ?? [];
+    expect([green, blue], color).toEqual([red, red]);
+    expect(Number(red), color).toBeGreaterThan(0);
+  }
+
+  await change("oscuro");
+  await expect(toggleFrom(window, "claro")).toBeVisible();
+  expect((await colors()).slice(2)).toEqual([
+    "rgb(27, 33, 80)",
+    "rgb(185, 192, 230)",
+    "rgb(185, 192, 230)",
+  ]);
 });
+
+/** Las fuentes con las que se dibuja de verdad ese texto, sin las que el CSS pide y no están. */
+async function drawnWith(text: Locator) {
+  const page = text.page();
+  await page.evaluate(() => document.fonts.ready);
+  const cdp = await page.context().newCDPSession(page);
+  const mark = "data-medido";
+  await text.evaluate((element, mark) => element.setAttribute(mark, ""), mark);
+  await cdp.send("DOM.enable");
+  await cdp.send("CSS.enable");
+  const { root } = await cdp.send("DOM.getDocument");
+  const selector = `[${mark}]`;
+  const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+  const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
+  await text.evaluate((element, mark) => element.removeAttribute(mark), mark);
+  await cdp.detach();
+  // `isCustomFont`: viene con la app, no es la que tenga instalada el sistema.
+  return fonts.map(({ familyName, isCustomFont }) => (isCustomFont ? familyName : "del sistema"));
+}
+const mono = [expect.stringMatching(/^Geist Mono/)];
+const pixel = [expect.stringMatching(/^Geist Pixel/)];
+
+test("las dos fuentes van incluidas: Geist Pixel en los títulos y Geist Mono en lo demás", async ({
+  openApp,
+}) => {
+  const window = await (await openApp(offlineApi)).firstWindow();
+  const brand = window.getByRole("heading", { name: "rice-anime" });
+  await expect(brand).toBeVisible();
+
+  expect(await drawnWith(brand)).toEqual(pixel);
+  expect(await drawnWith(loginButton(window))).toEqual(mono);
+  expect(await drawnWith(window.getByText("Cada casilla es un Episodio."))).toEqual(mono);
+  // Geist Pixel no tiene negrita, y el navegador la fingiría.
+  await expect(brand).toHaveCSS("font-synthesis", "none");
+  const loaded = await window.evaluate(() =>
+    [...document.fonts].filter(({ status }) => status === "loaded").map(({ family }) => family),
+  );
+  expect(new Set(loaded.map((family) => family.replaceAll('"', "")))).toEqual(
+    new Set(["Geist Mono Variable", "Geist Pixel Variable"]),
+  );
+});
+
+animeTest(
+  "los nombres de Anime van en Geist Mono, también donde son un título",
+  async ({ opened: { window } }) => {
+    const heading = (name: string) => window.getByRole("heading", { name, exact: true });
+    expect(await drawnWith(button(window, "rice-anime, ir a Estoy viendo"))).toEqual(pixel);
+    expect(await drawnWith(heading("Resultados de “one piece”"))).toEqual(pixel);
+    await card(window).click();
+    await expect(heading("Fichas")).toBeVisible();
+
+    expect(await drawnWith(heading("One Piece"))).toEqual(mono);
+    expect(await drawnWith(heading("Fichas"))).toEqual(pixel);
+  },
+);
