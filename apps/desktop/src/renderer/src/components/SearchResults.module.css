@@ -16,6 +16,7 @@
 }
 
 .origin {
+  margin-bottom: 12px;
   color: var(--ink-secondary);
   font-size: 13px;
 }

@@ -13,7 +13,7 @@ test.each([
   [
     { passed: 1, siguen: ["Karin"] },
     "Tus Animes ya usan AnimeAV1",
-    "Pasó 1 de 2, con su Episodio de inicio y su historial. Sigue con jkanime, como antes: Karin. Si sí está en AnimeAV1, ábrelo y elige su Ficha.",
+    "Pasó 1 de 2, con su Episodio de inicio y su historial. Sigue con jkanime, como antes: Karin. Si está en AnimeAV1, ábrelo y elige su Ficha.",
   ],
   [
     { passed: 12, siguen: [] },

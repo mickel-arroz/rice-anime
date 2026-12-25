@@ -96,8 +96,9 @@ button.row:hover {
 .cover small {
   display: block;
   margin-top: 4px;
-  color: var(--episodio-downloading);
+  color: var(--on-panel);
   font-size: 12px;
+  font-weight: 400;
 }
 
 .compact {
