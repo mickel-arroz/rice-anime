@@ -16,6 +16,7 @@ import { DiskError, type DiskFile, type PartialFile, type Root } from "../file-g
 import type { Servidor } from "../sitios/adapter.ts";
 import type { Measure } from "./calidad.ts";
 import type { Carpetas } from "./carpetas.ts";
+import { removeBadTimecodes } from "./codigos-de-tiempo.ts";
 import {
   type EnlaceDirecto,
   type FoundEnlace,
@@ -35,7 +36,7 @@ import { isServidorOf, type Parcial, type ParcialDeArchivo, type Parciales } fro
 import { createReintentos, type Fuente, type Reintentos } from "./reintentos.ts";
 import { DefectiveVideoError, TransientEnlaceError, UnusableEnlaceError } from "./servidor-http.ts";
 import { areValid, bytesOf, type Tramo } from "./tramos.ts";
-import type { LeftVideo, Transport, VideoIdentity } from "./transporte.ts";
+import type { LeftVideo, Transport, Transported, VideoIdentity } from "./transporte.ts";
 
 /** Un Episodio que toca bajar. */
 export interface EpisodioPorBajar extends EpisodioDescarga {
@@ -197,7 +198,7 @@ export function createIntento(
     let resumed: Extract<DescargaStage, { name: "downloading" }>["resumed"] = null;
     const origen: Origen = { sitio: servidor.sitio, videoServer: servidor.name };
 
-    const { file, sizeBytes, extension } = await transport(enlace, {
+    const video = await transport(enlace, {
       signal,
       waitForInternet,
       left: left && {
@@ -225,10 +226,33 @@ export function createIntento(
       onSaved: (tramos) => archivo?.setTramos(tramos),
     });
 
+    return finish(video, {
+      check: () => assertSize(video.sizeBytes),
+      onSafe() {
+        const { sizeBytes: totalBytes, extension } = video;
+        const { sitio, name, playerUrl, slug } = servidor;
+        archivo?.set({
+          ...{ sitio, servidor: name, playerUrl, totalBytes, extension },
+          ...{ etag: null, lastModified: null, isExhausted: false },
+          tramos: [{ start: 0, end: totalBytes }],
+          completo: { slug },
+        });
+      },
+    });
+  }
+
+  /** Comprueba un video que ya llegó entero, lo arregla si hace falta, y le da su nombre definitivo. */
+  async function finish(
+    { file, sizeBytes, extension }: Transported,
+    { check, onSafe }: { check?(): void; onSafe?(): void } = {},
+  ) {
     onStage({ name: "verifying" });
     try {
-      assertSize(sizeBytes);
+      check?.();
       signal.throwIfAborted();
+      if (extension === "mp4") {
+        await removeBadTimecodes(file, sizeBytes, { signal, onSafe: () => onSafe?.() });
+      }
     } catch (error) {
       await file.close();
       throw error;
@@ -238,6 +262,16 @@ export function createIntento(
     archivo?.forget();
     if (saved?.sizeBytes !== sizeBytes) throw new DescargaError("incomplete");
     return saved;
+  }
+
+  /** Termina uno que ya había llegado entero cuando se cerró la app: sin pedir nada a nadie. */
+  async function finishLeft(
+    { open, totalBytes: sizeBytes, extension, sitio, servidor }: Parcial & LeftVideo,
+    slug: string,
+  ): Promise<VideoGuardado> {
+    progreso.videoServer = servidor;
+    const saved = await finish({ file: await open(), sizeBytes, extension });
+    return { ...saved, desde: { sitio, slug, videoServer: servidor } };
   }
 
   /** Busca el mejor enlace que quede y lo baja. */
@@ -331,7 +365,8 @@ export function createIntento(
         const { path, sizeBytes } = existing;
         return { path, sizeBytes, desde: null };
       }
-      return download(root, await findLeft(root));
+      const left = await findLeft(root);
+      return left?.completo ? finishLeft(left, left.completo.slug) : download(root, left);
     },
   };
 }
