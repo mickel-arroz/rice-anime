@@ -6,7 +6,9 @@
 /* El alto de sus botones, también sin ellos: nada salta al quitarlos. */
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px 14px;
   min-height: 44px;
   padding: 0 32px;
 }
@@ -14,6 +16,27 @@
 .header h2 {
   font-size: 16px;
   font-weight: 700;
+}
+
+.controls {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* A la derecha de las flechas, aunque con el teclado se llegue antes. */
+.skip {
+  order: 1;
+}
+
+/* Solo sirve a quien va con el teclado. */
+.skip:not(:has(:focus-visible)) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* El relleno de arriba y abajo deja sitio al contorno del foco. */
@@ -33,4 +56,10 @@
   flex: none;
   width: min(300px, 100%);
   height: 100px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row {
+    scroll-behavior: smooth;
+  }
 }

@@ -139,11 +139,11 @@ test("con muchos", async ({ opened }) => {
   await capture(abierta, "01-inicio", { estrecha: true });
 
   const row = window.getByRole("list", { name: "Animes nuevos" });
-  await row.evaluate((row) => row.scrollTo({ left: 350 }));
+  await row.evaluate((row) => row.scrollTo({ left: 350, behavior: "instant" }));
   await capture(abierta, "02-en-medio");
-  await row.evaluate((row) => row.scrollTo({ left: row.scrollWidth }));
+  await row.evaluate((row) => row.scrollTo({ left: row.scrollWidth, behavior: "instant" }));
   await capture(abierta, "03-al-final");
-  await row.evaluate((row) => row.scrollTo({ left: 0 }));
+  await row.evaluate((row) => row.scrollTo({ left: 0, behavior: "instant" }));
 
   animeav1.result = busqueda(4);
   await search(window, "one piece");
