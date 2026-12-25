@@ -93,13 +93,18 @@ export async function prepareTools(tools: Tools, target: string) {
   await writeFile(versionFile, version);
 }
 
-/** Deja listos los de una arquitectura de este sistema, y devuelve su carpeta. */
-export async function prepareArch(arch: string) {
+/** Los que se fijaron en el repo para una arquitectura de este sistema. */
+export function pinnedTools(arch: string) {
   const key = `${platform}-${arch}`;
   const tools = (versions as Record<string, Tools>)[key];
   if (!tools) throw new Error(`No hay ffmpeg ni yt-dlp fijados para ${key}`);
+  return tools;
+}
+
+/** Deja listos los de una arquitectura de este sistema, y devuelve su carpeta. */
+export async function prepareArch(arch: string) {
   const target = preparedDir(join(import.meta.dirname, "../tools"), arch);
-  await prepareTools(tools, target);
+  await prepareTools(pinnedTools(arch), target);
   return target;
 }
 

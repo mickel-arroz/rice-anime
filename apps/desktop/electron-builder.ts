@@ -3,14 +3,18 @@ import { Arch, type Configuration } from "electron-builder";
 import { firmar } from "./scripts/firma/firmar.ts";
 import { prepareArch } from "./scripts/prepare-tools.ts";
 import { packageVersion } from "./scripts/version.ts";
-import { appId, repo } from "./src/main/app-id.ts";
+import { appId } from "./src/main/app-id.ts";
+import { repo } from "./src/main/repo.ts";
 
 const { owner, name } = repo;
 
 /** Un nombre con espacios cambiaría al subirlo a GitHub, y la actualización no lo encontraría. */
 const artifactName = (system: string) => `${name}-\${version}-${system}-\${arch}.\${ext}`;
 
-/** Con cualquier otro, Chromium usa el inglés. Los nombres valen en los tres sistemas. */
+/**
+ * Los nombres son los de Chromium, y electron-builder los adapta a cada sistema. Con cualquier otro
+ * idioma, Chromium usa el inglés.
+ */
 const electronLanguages = ["es", "es-419", "en-US"];
 
 export default {
@@ -49,8 +53,7 @@ export default {
   publish: { provider: "github", owner, repo: name },
   win: {
     target: [{ target: "nsis", arch: ["x64"] }],
-    // Cada sistema llama a los idiomas de una forma. Con cualquier otro, Chromium usa el inglés.
-    electronLanguages: ["es", "es-419", "en-US"],
+    electronLanguages,
     // La app instalada rechazaría toda actualización firmada con un certificado autofirmado, y una
     // versión posterior no podría arreglarlo (ADR 0006).
     verifyUpdateCodeSignature: false,

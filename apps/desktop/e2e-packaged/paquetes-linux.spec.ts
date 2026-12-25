@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { type ElectronApplication, expect, test } from "@playwright/test";
 import { testVersionDir, testVersions } from "../scripts/actualizacion-de-prueba.ts";
+import { installers } from "../scripts/publicacion/archivos.ts";
 import { packageVersion } from "../scripts/version.ts";
 import {
   actualizaciones,
@@ -31,8 +32,8 @@ const isDisposable = process.env.GITHUB_ACTIONS === "true" && process.platform =
 test.skip(!isDisposable, "Los paquetes de Linux solo se prueban en GitHub Actions");
 test.describe.configure({ mode: "serial" });
 
-const artifact = (name: string) =>
-  join(distDir, `rice-anime-${packageVersion(process.env)}-linux-${name}`);
+const artifact = (kind: "deb" | "appImage") =>
+  join(distDir, installers(packageVersion(process.env))[kind]);
 const handler = async () =>
   (await run("xdg-mime", ["query", "default", "x-scheme-handler/rice-anime"])).stdout.trim();
 const xdgOpen = (link: string) => run("xdg-open", [link]);
@@ -51,7 +52,7 @@ test.describe("el .deb", () => {
 
   test("se instala con sus dependencias, y deja la app en el menú y en la terminal", async () => {
     test.setTimeout(300_000);
-    await run("sudo", ["apt-get", "install", "-y", artifact("amd64.deb")], {
+    await run("sudo", ["apt-get", "install", "-y", artifact("deb")], {
       maxBuffer: 64 * 1024 * 1024,
     });
 
@@ -106,7 +107,7 @@ test.describe("la AppImage", () => {
 
   test("abre en el login sin instalar nada", async () => {
     mkdirSync(dirname(file), { recursive: true });
-    copyFileSync(artifact("x86_64.AppImage"), file);
+    copyFileSync(artifact("appImage"), file);
     chmodSync(file, 0o755);
 
     app = await launch(file);
@@ -145,7 +146,7 @@ test.describe("la AppImage", () => {
     test.setTimeout(300_000);
     await closeApp();
     const [before, version] = testVersions;
-    const name = (version: string) => `rice-anime-${version}-linux-x86_64.AppImage`;
+    const name = (version: string) => installers(version).appImage;
     const dir = join(homedir(), "Actualizable");
     const [old, updated] = [join(dir, name(before)), join(dir, name(version))];
     mkdirSync(dir, { recursive: true });

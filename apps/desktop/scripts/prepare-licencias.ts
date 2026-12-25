@@ -1,6 +1,6 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import versions from "./herramientas.json" with { type: "json" };
+import { pinnedTools } from "./prepare-tools.ts";
 
 /** Lo que se necesita de `herramientas.json` para saber de dónde sale cada programa. */
 interface Sources {
@@ -97,12 +97,7 @@ if (import.meta.main) {
   const appDir = resolve(import.meta.dirname, "..");
   // El paquete de macOS es universal.
   const archs = process.platform === "darwin" ? ["x64", "arm64"] : [process.arch];
-  const builds = archs.map((arch) => {
-    const key = `${process.platform}-${arch}`;
-    const tools = (versions as Record<string, Sources>)[key];
-    if (!tools) throw new Error(`No hay ffmpeg ni yt-dlp fijados para ${key}`);
-    return tools;
-  });
+  const builds = archs.map(pinnedTools);
   const libraries = await Promise.all(
     ["main", "preload", "renderer"].map(async (part): Promise<Library[]> => {
       const file = join(appDir, "out", part, "licencias.json");
