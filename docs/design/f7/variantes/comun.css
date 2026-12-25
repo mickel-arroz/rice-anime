@@ -1,0 +1,48 @@
+
+/* ===================== F7 ===================== */
+/* Lo que F6 cambió después de aprobar su diseño. */
+.ltitle { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.columns { padding-bottom: 96px; }
+@media (min-width: 701px) and (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr) clamp(240px, 30vw, 320px); } }
+
+.blank7 { display: block; width: 100%; height: 100%; background: var(--skeleton); }
+
+/* La sección: una banda a todo el ancho, como la franja. */
+.new7 { border-bottom: 1px solid var(--line); padding: 12px 0; }
+.new7 h2 { font-size: 16px; font-weight: 700; }
+.head7 { display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 0 32px; }
+.head7 h2 { flex: none; }
+.head7 .why7 { flex: 1; min-width: 0; color: var(--ink-secondary); font-size: 13px; line-height: 1.5; }
+.head7 .arrows7 { margin-left: auto; }
+/* Donde no cabe al lado del título, pasa debajo entero. */
+@media (max-width: 680px) { .head7 { flex-wrap: wrap; } .head7 .why7 { order: 3; flex-basis: 100%; } }
+.arrows7 { display: flex; gap: 8px; }
+.arrow7 { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); }
+.arrow7[hidden], .skip7[hidden] { display: none; }
+.arrow7[aria-disabled="true"], .b[aria-disabled="true"] { cursor: not-allowed; opacity: 0.6; }
+/* Solo se ve con el foco del teclado. */
+.skip7 { order: 1; min-height: 44px; }
+.skip7:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* La fila, de borde a borde de la ventana. El relleno deja sitio al contorno del foco. */
+.row7 { display: flex; gap: 12px; padding: 6px 32px; overflow-x: auto; scroll-padding-inline: 32px; scrollbar-width: none; }
+.row7 > li { position: relative; flex: none; }
+.title7 { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* A: la card, baja, con la carátula a la izquierda */
+.card7 { width: min(300px, 100%); height: 100px; }
+.card7 > .open7 { display: flex; width: 100%; height: 100%; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: inherit; overflow: hidden; text-align: left; }
+.card7 > .open7:hover { border-color: var(--accent); }
+.card7 .image7 { flex: none; width: 68px; height: 100%; }
+.image7 svg { display: block; width: 100%; height: 100%; }
+.card7 .open7 > .text7 { flex: 1; min-width: 0; padding: 11px 14px 0; font-size: 14px; font-weight: 500; line-height: 1.4; }
+.card7 > .no7 { position: absolute; bottom: 1px; left: 65px; min-height: 44px; padding: 0 18px; border: none; border-radius: 8px; background: none; color: var(--ink-secondary); font-size: 14px; }
+.card7 > .no7:focus-visible { outline-offset: -6px; }
+.card7 > .no7[aria-disabled="true"] { cursor: not-allowed; opacity: 0.6; }
+/* El hueco del que se quitó, con "Deshacer" */
+.gone7 { display: flex; align-items: center; gap: 12px; width: min(300px, 100%); height: 100px; padding: 0 14px; border: 1px dashed var(--line); border-radius: 12px; }
+.gone7 p { flex: 1; min-width: 0; color: var(--ink-secondary); font-size: 13px; line-height: 1.5; }
+.gone7 .title7 { color: var(--ink); }
+
+.toast .many7 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+@media (prefers-reduced-motion: no-preference) { .row7 { scroll-behavior: smooth; } }
