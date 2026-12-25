@@ -1,5 +1,6 @@
 import {
   episodioNumber,
+  type InicioUpload,
   jkanime,
   maxDescriptionLength,
   maxTitleLength,
@@ -39,41 +40,54 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   };
 }
 
-/**
- * Los Últimos agregados de la página de inicio, en su orden. Nunca es una lista vacía: jkanime
- * siempre tiene alguno, así que no encontrar ninguno es que cambió su página.
- */
-export function readUltimosAgregados(html: string): UltimoAgregado[] {
+/** El inicio: los Últimos agregados y, entre ellos, los Animes nuevos. */
+export function readInicio(html: string): InicioUpload {
   const $ = load(html);
-  const found = $(".trending__anime .tab-content .card > a")
-    .toArray()
-    .flatMap((link) => readUltimoAgregado($, link) ?? []);
+  // Un mismo Episodio puede estar en dos pestañas: cuenta la primera.
+  const byEpisodio = new Map<string, HomeEpisodio>();
+  for (const link of $(".trending__anime .tab-content .card > a").toArray()) {
+    const one = readHomeEpisodio($, link);
+    const key = one && `${one.ultimo.slug}/${one.ultimo.number}`;
+    if (key && !byEpisodio.has(key)) byEpisodio.set(key, one);
+  }
+  const found = [...byEpisodio.values()];
+  // jkanime siempre tiene alguno: no encontrar ninguno es que cambió su página.
   if (found.length === 0) {
     throw new PageChangedError("El inicio no trae los Últimos agregados");
   }
-  // Un mismo Episodio puede estar en dos pestañas: cuenta la primera.
-  const byEpisodio = new Map<string, UltimoAgregado>();
-  for (const one of found) {
-    const key = `${one.slug}/${one.number}`;
-    if (!byEpisodio.has(key)) byEpisodio.set(key, one);
-  }
-  return [...byEpisodio.values()];
+  return {
+    ultimos: found.map(({ ultimo }) => ultimo),
+    // No publica una lista de Animes recién añadidos, ni cuándo los añadió: es nuevo el que estrena.
+    nuevos: found
+      .filter(({ ultimo }) => ultimo.number === 1)
+      .map(({ ultimo: { sitio, slug, title }, coverUrl }) => ({
+        ...{ sitio, slug, title },
+        imageUrl: coverUrl,
+      })),
+  };
+}
+
+/** Un Episodio del inicio, con la portada de su Anime. */
+interface HomeEpisodio {
+  ultimo: UltimoAgregado;
+  coverUrl: string | null;
 }
 
 /** `null` si no es un Episodio de jkanime: el inicio también enlaza los de otro sitio. */
-function readUltimoAgregado($: CheerioAPI, link: Parameters<CheerioAPI>[0]): UltimoAgregado | null {
+function readHomeEpisodio($: CheerioAPI, link: Parameters<CheerioAPI>[0]): HomeEpisodio | null {
   const url = links.ownUrl($(link).attr("href"));
   const [, slug, number] = /^\/([\w-]+)\/(\d+(?:\.\d+)?)\/?$/.exec(url?.pathname ?? "") ?? [];
   const title = $(link).find(".card-title").text().trim();
-  const parsed = ultimoAgregado.safeParse({
+  const image = $(link).find("img");
+  const { data } = ultimoAgregado.safeParse({
     sitio: jkanime.id,
     slug,
     number: Number(number),
     // Algunas pestañas le añaden el número del Episodio.
     title: withoutSuffix(title, ` - ${number}`).slice(0, maxTitleLength),
-    imageUrl: links.ownImage($(link).find("img").attr("src")),
+    imageUrl: links.ownImage(image.attr("src")),
   });
-  return parsed.data ?? null;
+  return data ? { ultimo: data, coverUrl: links.ownImage(image.attr("data-animepic")) } : null;
 }
 
 const withoutSuffix = (text: string, suffix: string) =>

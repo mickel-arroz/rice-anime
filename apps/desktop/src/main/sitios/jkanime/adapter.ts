@@ -9,13 +9,7 @@ import {
 import type { SitioAdapter } from "../adapter.ts";
 import { isCloudflareChallenge } from "../cloudflare.ts";
 import { readAnimeWithEpisodios } from "./anime.ts";
-import {
-  playersPath,
-  playerTab,
-  readSearch,
-  readServidores,
-  readUltimosAgregados,
-} from "./reader.ts";
+import { playersPath, playerTab, readInicio, readSearch, readServidores } from "./reader.ts";
 
 interface JkanimeOptions {
   /** Entre una página de la lista de Episodios y la siguiente. */
@@ -31,11 +25,7 @@ export const createJkanimeAdapter = ({
     const path = searchPath(text);
     return path === null ? null : { path, read: ({ html }) => readSearch(html) };
   },
-  // No publica una lista de Animes recién añadidos.
-  inicio: () => ({
-    path: "/",
-    read: ({ html }) => ({ ultimos: readUltimosAgregados(html), nuevos: [] }),
-  }),
+  inicio: () => ({ path: "/", read: ({ html }) => readInicio(html) }),
   horario: () => null,
   anime: (slug, options) => ({
     path: `/${fichaPaths.jkanime(slug)}`,

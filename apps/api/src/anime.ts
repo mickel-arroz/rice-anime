@@ -170,6 +170,8 @@ export function readAnteriores(json: string): FichaAnterior[] | undefined {
 }
 
 const orderOf = (sitio: SitioId) => sitios.findIndex(({ id }) => id === sitio);
+/** El orden de los Sitios. */
+export const bySitio = (a: Pick<FichaRef, "sitio">, b: Pick<FichaRef, "sitio">) =>
+  orderOf(a.sitio) - orderOf(b.sitio);
 /** En el orden de los Sitios. */
-export const readFichas = (json: string) =>
-  (JSON.parse(json) as FichaRef[]).sort((a, b) => orderOf(a.sitio) - orderOf(b.sitio));
+export const readFichas = (json: string) => (JSON.parse(json) as FichaRef[]).sort(bySitio);
