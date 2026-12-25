@@ -1,5 +1,5 @@
 import { homedir, hostname } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { systemName } from "../shared/avisos-descargas.ts";
@@ -198,6 +198,7 @@ async function openApp(): Promise<OpenedApp> {
     home: homedir(),
     env: process.env,
     createdFile: dataFile("archivos-creados.json"),
+    appFolders: [app.getPath("userData"), dirname(process.execPath)],
   });
   const ajustes = createAjustes({
     file: dataFile("carpeta-raiz.json"),

@@ -19,8 +19,14 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { createFileGuard as create, type FileGuardOptions } from "./file-guard.ts";
 
 /** Comprobar una carpeta no guarda nada: ese archivo no se llega a crear. */
-const createFileGuard = (system: Omit<FileGuardOptions, "createdFile">) =>
-  create({ createdFile: join(tmpdir(), "rice-anime-no-se-crea.json"), ...system });
+const createFileGuard = (
+  system: Omit<FileGuardOptions, "createdFile" | "appFolders"> & { appFolders?: string[] },
+) =>
+  create({
+    createdFile: join(tmpdir(), "rice-anime-no-se-crea.json"),
+    appFolders: [],
+    ...system,
+  });
 
 const windows = {
   platform: "win32",
@@ -180,6 +186,22 @@ describe("con carpetas de verdad", () => {
     });
   });
 
+  test("rechaza las carpetas de la propia app, aunque estén en otro sitio por un enlace", async () => {
+    await mkdir(join(dir, "Otro disco", "Anime"), { recursive: true });
+    await link(join(dir, "Otro disco"), join(dir, "datos"));
+    const guard = createFileGuard({
+      platform: process.platform,
+      home: join(dir, "Ana"),
+      env: {},
+      appFolders: [join(dir, "datos")],
+    });
+
+    for (const folder of [join(dir, "datos", "Anime"), join(dir, "Otro disco", "Anime")]) {
+      expect(await guard.checkRoot(folder)).toEqual({ ok: false, problem: "system" });
+    }
+    expect(await guard.checkRoot(dir)).toMatchObject({ ok: true });
+  });
+
   test("rechaza lo que no está, o no es una carpeta", async () => {
     await writeFile(join(dir, "archivo"), "");
 
@@ -214,7 +236,7 @@ describe("con carpetas de verdad", () => {
       const env = { SystemRoot: system };
       const home = join(dir, "Ana");
       const createdFile = join(dir, "creados.json");
-      return open(create({ platform: process.platform, home, env, createdFile }));
+      return open(create({ platform: process.platform, home, env, createdFile, appFolders: [] }));
     };
     const bytes = (text: string) => new TextEncoder().encode(text);
 

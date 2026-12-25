@@ -153,6 +153,7 @@ export function openDisk() {
     home: join(dir, "Ana"),
     env: {},
     createdFile: join(dir, "creados.json"),
+    appFolders: [],
   });
   return {
     openRoot: async (): Promise<OpenedRoot> => {

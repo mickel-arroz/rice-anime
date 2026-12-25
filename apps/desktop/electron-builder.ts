@@ -1,5 +1,6 @@
 import { appProtocol } from "@rice-anime/shared";
 import { Arch, type Configuration } from "electron-builder";
+import { firmar } from "./scripts/firma/firmar.ts";
 import { prepareArch } from "./scripts/prepare-tools.ts";
 import { packageVersion } from "./scripts/version.ts";
 import { appId } from "./src/main/app-id.ts";
@@ -54,6 +55,10 @@ export default {
     // La app instalada rechazaría toda actualización firmada con un certificado autofirmado, y una
     // versión posterior no podría arreglarlo (ADR 0006).
     verifyUpdateCodeSignature: false,
+    // Sin `WIN_CSC_LINK` el paquete sale sin firmar.
+    signtoolOptions: { signingHashAlgorithms: ["sha256"], sign: firmar },
+    // La firma dice quién hizo un programa: los que no son nuestros van tal como se publicaron.
+    signExts: ["!ffmpeg.exe", "!ffprobe.exe", "!yt-dlp.exe"],
   },
   nsis: {
     // Por usuario y sin preguntar para quién: nunca pide permisos de administrador.
