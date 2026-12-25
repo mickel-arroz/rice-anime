@@ -63,13 +63,15 @@ const appArgs = (testInfo: TestInfo) => [
 const apiDir = resolve(import.meta.dirname, "../../api/src");
 const googleStub = pathToFileURL(resolve(import.meta.dirname, "google-stub.ts")).href;
 
-async function freePort() {
-  const server = createServer().listen(0, "localhost");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, "close");
-  return port;
+/** Espera a que la API local diga su dirección. Si termina antes, el test falla ahí y no más tarde. */
+async function apiUrlFrom(output: AsyncIterable<unknown>) {
+  let text = "";
+  for await (const chunk of output) {
+    text += String(chunk);
+    const url = /API local en (\S+)\s/.exec(text)?.[1];
+    if (url) return url;
+  }
+  throw new Error(`La API local terminó sin escuchar:\n${text}`);
 }
 
 const localDb = (testInfo: TestInfo) => ({ LOCAL_DB_PATH: testInfo.outputPath("api.db") });
@@ -258,20 +260,19 @@ export const test = base.extend<Fixtures>({
   startRealApi: async ({ openApp: _ }, use, testInfo) => {
     const started: ReturnType<typeof spawn>[] = [];
     await use(async ({ google = true } = {}) => {
-      const port = await freePort();
       const api = spawn(process.execPath, ["--import", googleStub, resolve(apiDir, "local.ts")], {
         env: {
           ...process.env,
           ...localDb(testInfo),
-          PORT: String(port),
+          // Lo elige el sistema al escuchar. Buscar antes uno libre deja que otro test se lo quede.
+          PORT: "0",
           GOOGLE_CLIENT_ID: google ? "cliente-de-prueba" : "",
           GOOGLE_CLIENT_SECRET: google ? "secreto-de-prueba" : "",
         },
         stdio: ["ignore", "pipe", "inherit"],
       });
       started.push(api);
-      for await (const line of api.stdout) if (String(line).includes("API local en")) break;
-      return `http://localhost:${port}`;
+      return await apiUrlFrom(api.stdout);
     });
     for (const api of started) {
       if (api.exitCode !== null) continue;

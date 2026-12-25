@@ -29,11 +29,23 @@ async function tell(app: ElectronApplication, status: ActualizacionStatus) {
   );
 }
 
-const tellDescargas = async (app: ElectronApplication, state: DescargasState) =>
-  (await mainWindow(app)).evaluate(
-    (own, state) => own.webContents.send("onDescargasChange", state),
-    state,
-  );
+/**
+ * Desde aquí la ventana solo sabe esto de las Descargas. La app sigue avisando de las suyas, como al
+ * terminar la Sincronización de la apertura, y con la PC cargada puede hacerlo después.
+ */
+async function tellDescargas(app: ElectronApplication, state: DescargasState) {
+  await app.evaluate(({ ipcMain }, state) => {
+    ipcMain.removeHandler("getDescargas");
+    ipcMain.handle("getDescargas", () => state);
+  }, state);
+  await (await mainWindow(app)).evaluate(({ webContents }, state) => {
+    const send = webContents.send.bind(webContents);
+    webContents.send = (channel: string, ...args: unknown[]) => {
+      if (channel !== "onDescargasChange") send(channel, ...args);
+    };
+    send("onDescargasChange", state);
+  }, state);
+}
 
 /** Anota lo que la ventana pide sobre las actualizaciones, en lugar de hacerlo. */
 const catchRequests = (app: ElectronApplication) =>
@@ -223,6 +235,10 @@ test("con una Descarga en curso explica qué le pasa, y solo reinicia si se conf
       },
     },
   });
+  // Una Sincronización de verdad que termina ahora no cambia lo que se finge.
+  await window.evaluate(() =>
+    (globalThis as unknown as { riceAnime: { sync(): Promise<void> } }).riceAnime.sync(),
+  );
   await tell(app, ready);
   await openAjustes(window);
 
