@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import type { DesktopApi, Theme } from "../src/shared/ipc.ts";
 import { fakeApi } from "./fake-api.ts";
@@ -161,20 +162,34 @@ test.describe("con la sesión iniciada", () => {
   });
 
   test("al cambiar de tema son los mismos, donde estaban, con otros colores", async () => {
-    await expect.poll(async () => (await readPetalos(window)).points.length).toBeGreaterThan(100);
     // Se paran, para poder compararlos.
     await window.evaluate(() => {
       globalThis.requestAnimationFrame = () => 0;
     });
-    await window.waitForTimeout(200);
-    const inDark = await readPetalos(window);
-    const positions = ({ points }: typeof inDark) => points.map(([x, y]) => [x, y]);
+    let last = await readPetalos(window);
+    /** Cambia el tema y espera a que se vuelvan a dibujar. */
+    const repaint = async (theme: Theme) => {
+      const before = last;
+      await setTheme(window, theme);
+      await expect
+        .poll(async () => {
+          last = await readPetalos(window);
+          return isDeepStrictEqual(last, before);
+        })
+        .toBe(false);
+      return last;
+    };
+    // Tras leer el lienzo varias veces, Chromium lo dibuja de otra forma y los bordes cambian un poco: se
+    // compara lo dibujado después.
+    await repaint("light");
+    await repaint("dark");
 
-    await setTheme(window, "light");
-    await expect.poll(async () => (await readPetalos(window)).points).not.toEqual(inDark.points);
-    expect(positions(await readPetalos(window))).toEqual(positions(inDark));
-    await setTheme(window, "dark");
-    await expect.poll(() => readPetalos(window)).toEqual(inDark);
+    const inLight = await repaint("light");
+    const inDark = await repaint("dark");
+    const positions = ({ points }: typeof last) => points.map(([x, y]) => [x, y]);
+    expect(inDark.points.length).toBeGreaterThan(100);
+    expect(positions(inLight)).toEqual(positions(inDark));
+    expect(await repaint("light")).toEqual(inLight);
   });
 
   for (const theme of ["light", "dark"] as const) {
