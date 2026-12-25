@@ -1,23 +1,43 @@
-import { descargaStallMs, resumeOverlapBytes, videoSignatureBytes } from "@rice-anime/shared";
+import {
+  descargaStallMs,
+  segmentRetryMs,
+  tramosSaveMs,
+  tramoBytes as usualTramoBytes,
+  videoSignatureBytes,
+} from "@rice-anime/shared";
 import type { LeftPartial, PartialFile } from "../file-guard.ts";
+import { createConexiones } from "./conexiones.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { readMp4 } from "./mp4.ts";
 import type { Parcial } from "./parciales.ts";
 import {
   announcedSize,
-  type Connection,
-  isTransientStatus,
   openConnection,
   statusError,
   TransientEnlaceError,
   UnusableEnlaceError,
 } from "./servidor-http.ts";
+import { createTramos, type Tramo } from "./tramos.ts";
+import {
+  bringInTramos,
+  type Connect,
+  type Incoming,
+  OtherVideoError,
+  openTramo,
+  RangeIgnoredError,
+  readAtLeast,
+  type StartedInTramos,
+  validatorsOf,
+} from "./transporte-tramos.ts";
 
 /** Lo que distingue a un video de otro, si el Servidor deja seguirlo cuando se corta. */
-export type VideoIdentity = Omit<Parcial, "servidor" | "playerUrl" | "isExhausted">;
+export type VideoIdentity = Omit<Parcial, "servidor" | "playerUrl" | "isExhausted" | "tramos">;
 
 /** Un video a medias en el disco. */
-export interface LeftVideo extends VideoIdentity, LeftPartial {}
+export interface LeftVideo extends VideoIdentity, Pick<LeftPartial, "read" | "open"> {
+  /** Lo que ya se bajó de él: al menos uno. */
+  tramos: readonly Tramo[];
+}
 
 export interface TransportOptions {
   signal: AbortSignal;
@@ -28,6 +48,8 @@ export interface TransportOptions {
    */
   openFile(totalBytes: number | null, identity?: VideoIdentity): Promise<PartialFile>;
   onProgress(receivedBytes: number, totalBytes: number | null): void;
+  /** Eso ya está en el disco, y no se pierde: es desde donde se podrá seguir. */
+  onSaved(tramos: readonly Tramo[]): void;
   /** Si no hay internet, lo dice y espera a que vuelva o a que se detenga `signal`. Devuelve si hizo falta. */
   waitForInternet(signal: AbortSignal): Promise<boolean>;
   /** Lo que quedó a medias de este Servidor. Quien no sepa seguirlo empieza de cero. */
@@ -48,56 +70,82 @@ interface FileTransportOptions {
   fetch: typeof fetch;
   /** Cuánto puede pasar sin que llegue nada. */
   stallMs?: number;
+  /** Lo que se espera a quedarse con una sola conexión cuando fallan todas. */
+  retryMs?: number;
+  /** Lo que pide cada conexión de una vez. */
+  tramoBytes?: number;
+  /** Cada cuánto se guarda qué tramos ya están en el disco. */
+  saveMs?: number;
 }
 
-/** Un video que está llegando: lo que falta por escribir, y dónde. */
-interface Incoming {
-  connection: Connection;
+/** El primer trozo de un video, y dónde va. */
+interface Started extends Incoming {
   file: PartialFile;
-  /** Lo que ya está escrito. */
-  sizeBytes: number;
-  totalBytes: number | null;
   extension: string;
-  /** Lo que ya se leyó, sin escribir. */
-  first: Uint8Array;
+  totalBytes: number | null;
 }
 
 /** Baja por HTTP un archivo de video entero, o lo que falte de uno que quedó a medias. */
 export const createFileTransport =
-  ({ fetch, stallMs = descargaStallMs }: FileTransportOptions): Transport =>
-  async ({ url, headers }, { signal, openFile, onProgress, left }) => {
-    const connect = (more?: Record<string, string>) =>
-      openConnection(fetch, url, { headers: { ...headers, ...more }, signal, stallMs });
-    const incoming = (left && (await resume(left, connect))) ?? (await start(openFile, connect));
-    const { connection, file, totalBytes, extension } = incoming;
-    let { sizeBytes } = incoming;
+  ({
+    fetch,
+    stallMs = descargaStallMs,
+    retryMs = segmentRetryMs,
+    tramoBytes = usualTramoBytes,
+    saveMs = tramosSaveMs,
+  }: FileTransportOptions): Transport =>
+  async ({ url, headers }, options) => {
+    const { signal, left } = options;
+    async function bring(from: LeftVideo | null, max?: number): Promise<Transported> {
+      // Al terminar, bien o mal, no queda ninguna conexión abierta.
+      const ended = new AbortController();
+      const stopped = AbortSignal.any([signal, ended.signal]);
+      const connect: Connect = (more) =>
+        openConnection(fetch, url, {
+          headers: { ...headers, ...more },
+          signal: stopped,
+          stallMs,
+        });
+      try {
+        const started =
+          (from && (await resume(from, connect, tramoBytes))) ??
+          (await start(options, connect, tramoBytes));
+        if (!isInTramos(started)) return await bringWhole(started, options);
+        const conexiones = createConexiones(max);
+        const more = {
+          connect,
+          conexiones,
+          stopped,
+          stop: () => ended.abort(),
+          retryMs,
+          tramoBytes,
+          saveMs,
+        };
+        return await bringInTramos(started, { ...options, ...more });
+      } finally {
+        ended.abort();
+      }
+    }
     try {
-      for (let chunk: Uint8Array | null = incoming.first; chunk; chunk = await connection.read()) {
-        await file.write(chunk);
-        sizeBytes += chunk.length;
-        onProgress(sizeBytes, totalBytes);
-      }
-      if (totalBytes !== null && sizeBytes < totalBytes) {
-        throw new TransientEnlaceError(`Llegaron ${sizeBytes} de ${totalBytes} bytes`);
-      }
-      // Sin saber cuánto pesa, un corte parece el final.
-      if (totalBytes === null && extension === "mp4") {
-        const { isWhole } = await readMp4(file.read, sizeBytes);
-        if (!isWhole) throw new TransientEnlaceError("El video llegó cortado");
-      }
-      return { file, sizeBytes, extension };
+      return await bring(left ?? null);
     } catch (error) {
-      await file.close().catch(() => {});
-      throw error;
-    } finally {
-      connection.close();
+      const isRangeIgnored = error instanceof RangeIgnoredError;
+      if (!isRangeIgnored && !(error instanceof OtherVideoError)) throw error;
+      console.warn(`Se empieza de cero: ${error.message}`);
+      // A quien no da los trozos que se le piden, se le pide entero.
+      return bring(null, isRangeIgnored ? 1 : undefined);
     }
   };
 
-type Connect = (headers?: Record<string, string>) => Promise<Connection>;
+const isInTramos = (started: Started | StartedInTramos): started is StartedInTramos =>
+  "tramos" in started;
 
 /** Empieza de cero. */
-async function start(openFile: TransportOptions["openFile"], connect: Connect): Promise<Incoming> {
+async function start(
+  { openFile }: Pick<TransportOptions, "openFile">,
+  connect: Connect,
+  tramoBytes: number,
+): Promise<Started | StartedInTramos> {
   const connection = await connect();
   try {
     const { response } = connection;
@@ -106,12 +154,15 @@ async function start(openFile: TransportOptions["openFile"], connect: Connect): 
     const extension = videoExtension(first);
     if (!extension) throw new UnusableEnlaceError("Lo que llegó no es un video");
     const totalBytes = announcedSize(response.headers);
-    const canResume = totalBytes !== null && response.headers.get("accept-ranges") === "bytes";
-    const identity = canResume
-      ? { totalBytes, extension, ...validatorsOf(response.headers) }
-      : undefined;
+    if (totalBytes === null || response.headers.get("accept-ranges") !== "bytes") {
+      return { connection, first, extension, totalBytes, file: await openFile(totalBytes) };
+    }
+    const identity = { totalBytes, extension, ...validatorsOf(response.headers) };
+    const tramos = createTramos(totalBytes);
+    const tramo = tramos.take(tramoBytes) ?? { start: 0, end: 0 };
     const file = await openFile(totalBytes, identity);
-    return { connection, file, sizeBytes: 0, totalBytes, extension, first };
+    const leftEnds = new Map<number, Tramo>();
+    return { connection, first, file, identity, tramos, tramo, leftEnds };
   } catch (error) {
     connection.close();
     throw error;
@@ -119,57 +170,67 @@ async function start(openFile: TransportOptions["openFile"], connect: Connect): 
 }
 
 /** Sigue donde se quedó, o devuelve `null` si lo que ofrece el Servidor no es ese mismo video. */
-async function resume(left: LeftVideo, connect: Connect): Promise<Incoming | null> {
-  const { sizeBytes, totalBytes, extension } = left;
-  const overlap = Math.min(sizeBytes, resumeOverlapBytes);
-  const from = sizeBytes - overlap;
-  const connection = await connect({ range: `bytes=${from}-` });
-  let file: PartialFile | null = null;
+async function resume(
+  left: LeftVideo,
+  connect: Connect,
+  tramoBytes: number,
+): Promise<StartedInTramos | null> {
+  const { totalBytes, extension, etag, lastModified } = left;
+  const identity = { totalBytes, extension, etag, lastModified };
+  const leftEnds = new Map(left.tramos.map((tramo) => [tramo.end, tramo]));
+  const tramos = createTramos(totalBytes, left.tramos);
+  // Por el último: si llega al final del video no tiene nada detrás, y nadie más lo comprobaría.
+  const end = left.tramos.at(-1)?.end ?? 0;
+  const tramo = tramos.take(tramoBytes, end) ?? { start: end, end };
+  let incoming: Incoming;
   try {
-    // Lo que ya bajó no se toca: después puede seguir.
-    if (isTransientStatus(connection.response.status))
-      throw statusError(connection.response.status);
-    if (!isSameVideo(connection.response, left, from)) return null;
-    const start = await readAtLeast(connection, overlap);
-    const tail = await left.readTail(overlap);
-    if (Buffer.compare(start.subarray(0, overlap), tail) !== 0) return null;
-    file = await left.append();
-    const first = start.subarray(overlap);
-    return { connection, file, sizeBytes, totalBytes, extension, first };
+    incoming = await openTramo(tramo, { connect, identity, leftEnds, read: left.read });
+  } catch (error) {
+    // Con un fallo pasajero, lo que ya bajó no se toca: después puede seguir.
+    const isOther =
+      error instanceof RangeIgnoredError ||
+      error instanceof OtherVideoError ||
+      error instanceof UnusableEnlaceError;
+    if (isOther) return null;
+    throw error;
+  }
+  try {
+    const file = await left.open();
+    return { ...incoming, file, identity, tramos, tramo, leftEnds };
+  } catch (error) {
+    incoming.connection.close();
+    throw error;
+  }
+}
+
+/** Lo baja todo seguido: no se sabe cuánto pesa, o el Servidor no admite rangos. */
+async function bringWhole(
+  { connection, file, totalBytes, extension, first }: Started,
+  { onProgress }: TransportOptions,
+): Promise<Transported> {
+  let sizeBytes = 0;
+  try {
+    for (let chunk: Uint8Array | null = first; chunk; chunk = await connection.read()) {
+      await file.write(chunk, sizeBytes);
+      sizeBytes += chunk.length;
+      onProgress(sizeBytes, totalBytes);
+    }
+    if (totalBytes !== null && sizeBytes < totalBytes) {
+      throw new TransientEnlaceError(`Llegaron ${sizeBytes} de ${totalBytes} bytes`);
+    }
+    // Sin saber cuánto pesa, un corte parece el final.
+    if (totalBytes === null && extension === "mp4") {
+      const { isWhole } = await readMp4(file.read, sizeBytes);
+      if (!isWhole) throw new TransientEnlaceError("El video llegó cortado");
+    }
+    return { file, sizeBytes, extension };
+  } catch (error) {
+    await file.close().catch(() => {});
+    throw error;
   } finally {
-    if (!file) connection.close();
+    connection.close();
   }
 }
-
-/** ¿Responde desde ese byte, y con el video que quedó a medias? */
-function isSameVideo({ status, headers }: Response, left: LeftVideo, from: number) {
-  const { etag, lastModified } = validatorsOf(headers);
-  const isSame = (now: string | null, before: string | null) =>
-    now === null || before === null || now === before;
-  return (
-    status === 206 &&
-    headers.get("content-range") === `bytes ${from}-${left.totalBytes - 1}/${left.totalBytes}` &&
-    isSame(etag, left.etag) &&
-    isSame(lastModified, left.lastModified)
-  );
-}
-
-/** El comienzo de lo que llega: al menos eso, o todo si es menos. */
-async function readAtLeast(connection: Connection, length: number) {
-  const chunks: Uint8Array[] = [];
-  for (let received = 0; received < length; ) {
-    const chunk = await connection.read();
-    if (!chunk) break;
-    chunks.push(chunk);
-    received += chunk.length;
-  }
-  return Buffer.concat(chunks);
-}
-
-const validatorsOf = (headers: Headers) => ({
-  etag: headers.get("etag"),
-  lastModified: headers.get("last-modified"),
-});
 
 /**
  * La extensión de un video, por sus primeros bytes, o `null` si no lo es. El tipo y el nombre que dice

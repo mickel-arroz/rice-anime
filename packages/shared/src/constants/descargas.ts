@@ -125,6 +125,18 @@ export const videoSignatureBytes = 64;
  * otro video del mismo tamaño, y lo que se perdió si se apagó la computadora.
  */
 export const resumeOverlapBytes = mib;
+/**
+ * Las conexiones que se abren a la vez con el Servidor de un video. Con una lenta e inestable, 4 bajan entre
+ * 1,5 y 2,8 veces lo que baja una. Hay Servidores que rechazan más.
+ */
+export const maxConexiones = 4;
+/**
+ * Lo que pide cada conexión de un MP4 de una vez. Más pequeño, serían muchas peticiones; más grande, al
+ * final se esperaría por una sola, y habría que escribir muy lejos de lo que ya hay.
+ */
+export const tramoBytes = 8 * mib;
+/** Cada cuánto se guarda qué tramos ya están en el disco. Si la app se corta, se pierde lo de este rato. */
+export const tramosSaveMs = 5 * secondMs;
 /** Lo que puede ocupar el índice de un video: el de un Episodio pesa cerca de 1 MB. */
 export const maxMp4IndexBytes = 64 * mib;
 
@@ -144,6 +156,13 @@ export const segmentPatienceMs = 10 * minuteMs;
 /** Lo que se guarda en memoria de una respuesta: un segmento de 10 s no llega a 20 MB. */
 export const maxSegmentBytes = 64 * mib;
 export const maxHlsListBytes = 8 * mib;
+/**
+ * Los segmentos que se bajan antes de que ffmpeg los pida, entre todas las listas de un video. Son más que
+ * las conexiones: así las otras siguen mientras se espera por uno lento.
+ */
+export const maxAheadSegments = 8;
+/** Uno que pese más no se adelanta: se baja cuando toca. Lo adelantado no pasa de 128 MB en memoria. */
+export const maxAheadSegmentBytes = 16 * mib;
 /** Lo que puede ocupar la imagen que va delante de un segmento disfrazado. */
 export const maxDisguiseBytes = 64 * kib;
 

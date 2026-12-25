@@ -1,11 +1,12 @@
 import type { Sitio } from "@rice-anime/shared";
-import { type SitioProblem, sitioProblems } from "../messages.ts";
+import type { NoDisponible } from "../../../shared/sitios.ts";
+import { sitioProblems } from "../messages.ts";
 import styles from "./SitioNotice.module.css";
 import { Button } from "./ui/Button.tsx";
 
 interface SitioNoticeProps {
   sitio: Sitio;
-  problem: SitioProblem;
+  problem: NoDisponible;
   /** Repite lo que falló. Solo se ofrece si el Sitio no respondió. */
   onRetry: () => void;
 }

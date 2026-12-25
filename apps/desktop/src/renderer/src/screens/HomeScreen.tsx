@@ -75,8 +75,8 @@ type View = "viendo" | "descargas" | "dispositivos";
 /** La "Mesa única": todo lo de la app a la vista, en una sola pantalla. */
 export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [text, setText] = useState("");
-  const { search, start, retry, searchRespaldo, backToPrincipal, close } = useAnimeSearch();
   const sitios = useSitiosState();
+  const { search, start, retry, searchRespaldo, backToPrincipal, close } = useAnimeSearch(sitios);
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
   const paso = usePaso();
   const [view, setView] = useState<View>("viendo");
@@ -239,7 +239,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       }
       strip={<HomeStrip {...{ offline, sitios, descargas, paso, seDetiene }} />}
-      aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={openAnime} />}
+      aside={<UltimosAgregados {...ultimosAgregados} {...{ offline, sitios }} onOpen={openAnime} />}
       dock={dock()}
     >
       {seguimientos.failures

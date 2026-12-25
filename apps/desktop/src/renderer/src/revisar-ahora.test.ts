@@ -12,25 +12,30 @@ const revised: RevisionState = {
   nextAt: local(24, 41),
   manualAt: local(20, 56),
   running: null,
-  cancelledBy: null,
 };
 const button = ({
   offline = false,
   isStarting = false,
   verifying = [],
+  isPrincipalDown = false,
   revision = {},
 }: {
   offline?: boolean;
   isStarting?: boolean;
   verifying?: readonly SitioId[];
+  /** AnimeAV1 no responde. */
+  isPrincipalDown?: boolean;
   revision?: Partial<RevisionState> | null;
 } = {}) =>
   revisarAhoraFor({
     offline,
     isStarting,
     sitios: {
-      animeav1: { needsVerification: verifying.includes("animeav1") },
-      jkanime: { needsVerification: verifying.includes("jkanime") },
+      animeav1: {
+        needsVerification: verifying.includes("animeav1"),
+        caida: isPrincipalDown ? { cause: "unresponsive", retryAt: now.toISOString() } : null,
+      },
+      jkanime: { needsVerification: verifying.includes("jkanime"), caida: null },
     },
     revision: revision && { ...revised, ...revision },
     now,
@@ -79,10 +84,11 @@ test("si revisa otro Dispositivo, o no hay conexión, lo dice", () => {
   );
 });
 
-test("la verificación de jkanime no lo impide, y la de AnimeAV1 sí", () => {
+test("la verificación de un Sitio solo lo impide si el otro tampoco se puede leer", () => {
+  const needed = disabled("Antes, pasa la verificación");
   expect(button({ verifying: ["jkanime"] })).toEqual(available);
-  expect(button({ verifying: ["animeav1"] })).toEqual(disabled("Antes, pasa la verificación"));
-  expect(button({ verifying: ["animeav1", "jkanime"] })).toEqual(
-    disabled("Antes, pasa la verificación"),
-  );
+  expect(button({ verifying: ["animeav1"] })).toEqual(available);
+  expect(button({ isPrincipalDown: true })).toEqual(available);
+  expect(button({ verifying: ["animeav1", "jkanime"] })).toEqual(needed);
+  expect(button({ verifying: ["jkanime"], isPrincipalDown: true })).toEqual(needed);
 });

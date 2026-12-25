@@ -66,7 +66,12 @@ export interface PartialFile {
    * vacío y al principio, y el programa puede saltar dentro de él.
    */
   fd: number;
-  write(data: Uint8Array): Promise<void>;
+  /** Lo escribe entero desde ese byte. Se pueden escribir varios trozos a la vez. */
+  write(data: Uint8Array, position: number): Promise<void>;
+  /** Le da ese tamaño: lo que falte por escribir son ceros, y si no cabe falla antes de bajar nada. */
+  reserve(sizeBytes: number): Promise<void>;
+  /** Termina cuando lo escrito ya no se pierde aunque se apague la computadora. */
+  sync(): Promise<void>;
   /** Lo que hay escrito desde ahí: esos bytes, o menos si se acaba. */
   read(position: number, length: number): Promise<Uint8Array>;
   /** Lo deja a medias. */
@@ -81,10 +86,10 @@ export interface PartialFile {
 /** Un archivo parcial que la app dejó a medias. */
 export interface LeftPartial {
   sizeBytes: number;
-  /** Sus últimos bytes: esos, o todos si tiene menos. */
-  readTail(length: number): Promise<Uint8Array>;
-  /** Lo abre para seguir escribiendo por el final. */
-  append(): Promise<PartialFile>;
+  /** Lo que hay desde ese byte: esos, o menos si se acaba. */
+  read(position: number, length: number): Promise<Uint8Array>;
+  /** Lo abre como está, para seguir escribiendo en él. */
+  open(): Promise<PartialFile>;
 }
 
 /**
@@ -242,7 +247,17 @@ export function createFileGuard({
       const close = () => onDisk(path, () => handle.close());
       return {
         fd: handle.fd,
-        write: (data) => onDisk(path, () => handle.appendFile(data)),
+        write: (data, position) =>
+          onDisk(path, async () => {
+            // El sistema puede escribir menos de lo que se le pide.
+            for (let done = 0; done < data.length; ) {
+              const left = data.length - done;
+              const { bytesWritten } = await handle.write(data, done, left, position + done);
+              done += bytesWritten;
+            }
+          }),
+        reserve: (sizeBytes) => onDisk(path, () => handle.truncate(sizeBytes)),
+        sync: () => onDisk(path, () => handle.sync()),
         read: (position, length) =>
           onDisk(path, async () => {
             const { buffer, bytesRead } = await handle.read({
@@ -343,18 +358,16 @@ export function createFileGuard({
           const sizeBytes = file.size;
           return {
             sizeBytes,
-            readTail: (length) =>
+            read: (position, length) =>
               onDisk(path, async () => {
                 const handle = await openChecked(folder, path, "r");
-                const start = Math.max(0, sizeBytes - length);
-                return readFrom(handle, start).finally(() => handle.close());
+                return readFrom(handle, position, length).finally(() => handle.close());
               }),
-            append: () =>
-              onDisk(path, async () => {
-                // Solo escribe al final, y no lo crea si ya no está.
-                const flags = constants.O_WRONLY | constants.O_APPEND;
-                return toPartial(folder, path, await openChecked(folder, path, flags));
-              }),
+            // Así no lo crea si ya no está.
+            open: () =>
+              onDisk(path, async () =>
+                toPartial(folder, path, await openChecked(folder, path, "r+")),
+              ),
           };
         }),
     };
@@ -400,10 +413,12 @@ export function createFileGuard({
   return guard;
 }
 
-/** Lo que hay en un archivo desde ese byte. */
-async function readFrom(handle: FileHandle, start: number): Promise<Uint8Array> {
+/** Lo que hay en un archivo desde ese byte: esos, o menos si se acaba. */
+async function readFrom(handle: FileHandle, start: number, length: number): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
-  for await (const chunk of handle.createReadStream({ start, autoClose: false }))
+  if (length === 0) return new Uint8Array();
+  const range = { start, end: start + length - 1 };
+  for await (const chunk of handle.createReadStream({ ...range, autoClose: false }))
     chunks.push(chunk);
   return new Uint8Array(Buffer.concat(chunks));
 }

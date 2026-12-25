@@ -9,12 +9,6 @@ export interface RevisionState {
   /** Desde cuándo se puede "Revisar ahora". `null` es que ya. */
   manualAt: string | null;
   running: RevisionRunning | null;
-  /**
-   * Por qué canceló el Sitio principal la última que intentó este Dispositivo: nadie pasó la
-   * verificación, no respondió, o cambió su página. `null` si desde entonces alguna salió bien, aquí o en
-   * otro. El de respaldo no cancela ninguna.
-   */
-  cancelledBy: "verification" | "unresponsive" | "changed" | null;
 }
 
 /** Quién revisa ahora. De otro Dispositivo no se sabe cuál es, ni por dónde va. */

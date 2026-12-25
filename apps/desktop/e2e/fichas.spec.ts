@@ -41,9 +41,9 @@ test("elige la Ficha de jkanime aunque numere distinto, y antes de guardarla eli
     window.getByRole("heading", { name: "¿Cuál es este Anime en jkanime?" }),
   ).toBeFocused();
   await expect(elegir(window, "jkanime")).toContainText("En AnimeAV1 hay Episodios del 1 al 30.");
-  await expect(
-    window.getByRole("searchbox", { name: "Buscar este Anime en jkanime" }),
-  ).toHaveValue("One Piece");
+  await expect(window.getByRole("searchbox", { name: "Buscar este Anime en jkanime" })).toHaveValue(
+    "One Piece",
+  );
   await expect(candidatas(window)).toHaveCount(22);
   expect(site.searches).toEqual(["/buscar/One Piece/"]);
   // Ninguna viene elegida.

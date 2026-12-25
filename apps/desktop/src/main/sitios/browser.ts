@@ -27,7 +27,8 @@ interface SitioBrowserOptions extends VerificationOptions {
    * Falla si el Sitio no responde a tiempo, o si la ventana se pierde.
    */
   withPage<T>(url: string, signal: AbortSignal, use: (page: OpenPage) => Promise<T>): Promise<T>;
-  onStateChange(state: SitioState): void;
+  /** Cambió si hace falta la verificación. */
+  onStateChange(): void;
 }
 
 export type SitioBrowser = ReturnType<typeof createSitioBrowser>;
@@ -42,8 +43,10 @@ export function createSitioBrowser({
   ...verificationOptions
 }: SitioBrowserOptions) {
   const { isVerificationPage } = verificationOptions;
-  const getState = (): SitioState => ({ needsVerification: verification.isNeeded() });
-  const verification = createVerification(verificationOptions, () => onStateChange(getState()));
+  const getState = (): Pick<SitioState, "needsVerification"> => ({
+    needsVerification: verification.isNeeded(),
+  });
+  const verification = createVerification(verificationOptions, onStateChange);
 
   /** Por qué el Sitio no entregó lo que se le pidió, o `null` si lo entregó. */
   function blockOf(page: Page): Block | null {

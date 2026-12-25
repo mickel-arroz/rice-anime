@@ -24,6 +24,7 @@ import type {
   AnimeVisto,
   SitioReading,
   SitiosState,
+  WhenAsked,
 } from "./sitios.ts";
 import type { UltimosAgregadosState } from "./ultimos-agregados.ts";
 
@@ -90,9 +91,14 @@ export interface DesktopRequests {
   getTokenProtection(): Promise<TokenProtection>;
   /**
    * Busca Animes en un Sitio, y en ningún otro. Si falta su Verificación anti-bots no termina hasta que
-   * el Usuario la pase; mientras tanto lo dice `SitiosState`. Una búsqueda nueva cancela la anterior.
+   * el Usuario la pase, a no ser que `whenAsked` diga otra cosa; mientras tanto lo dice `SitiosState`. Una
+   * búsqueda nueva cancela la anterior.
    */
-  searchAnimes(sitio: SitioId, text: string): Promise<SitioReading<AnimeEncontrado[]>>;
+  searchAnimes(
+    sitio: SitioId,
+    text: string,
+    whenAsked?: WhenAsked,
+  ): Promise<SitioReading<AnimeEncontrado[]>>;
   cancelSearch(): Promise<void>;
   /**
    * Abre el detalle de un Anime: lo guardado y, después, lo que se lee en vivo de su Sitio. Llega

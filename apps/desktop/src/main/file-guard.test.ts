@@ -270,7 +270,7 @@ describe("con carpetas de verdad", () => {
       const root = await openAgain();
       await root.createFolder("Karin");
       const partial = await root.openPartial("Karin", "07.part");
-      await partial.write(bytes(text));
+      await partial.write(bytes(text), 0);
       const saved = await partial.finish(name, bytes(text).length);
       if (!saved) throw new Error("No quedó entero");
       return saved;
@@ -280,8 +280,8 @@ describe("con carpetas de verdad", () => {
       const root = await openAgain();
       expect(await root.createFolder("Karin")).toBe(true);
       const partial = await root.openPartial("Karin", "07.part");
-      await partial.write(bytes("vi"));
-      await partial.write(bytes("deo"));
+      await partial.write(bytes("vi"), 0);
+      await partial.write(bytes("deo"), 2);
       expect(await readdir(join(folder, "Karin"))).toEqual(["07.part"]);
 
       const path = join(folder, "Karin", "07.mp4");
@@ -324,7 +324,7 @@ describe("con carpetas de verdad", () => {
       const root = await openAgain();
       await root.createFolder("Karin");
       const partial = await root.openPartial("Karin", "07.part");
-      await partial.write(bytes("a medias"));
+      await partial.write(bytes("a medias"), 0);
       await partial.close();
 
       const { path } = await save("07.mp4", "video");
@@ -364,22 +364,42 @@ describe("con carpetas de verdad", () => {
       expect(await root.isOwn("Karin", "07.mp4")).toBe(false);
     });
 
-    test("encuentra lo que dejó a medias y lo sigue por el final, también después de reabrir la app", async () => {
+    test("encuentra lo que dejó a medias y lo sigue donde iba, también después de reabrir la app", async () => {
       const root = await openAgain();
       await root.createFolder("Karin");
       expect(await root.findPartial("Karin", "07.part")).toBeNull();
       const partial = await root.openPartial("Karin", "07.part");
-      await partial.write(bytes("a medias"));
+      await partial.write(bytes("a medias"), 0);
       await partial.close();
 
       const left = await (await openAgain()).findPartial("Karin", "07.part");
       expect(left?.sizeBytes).toBe(8);
-      expect(await left?.readTail(6)).toEqual(bytes("medias"));
-      const appended = await left?.append();
-      await appended?.write(bytes(" y entero"));
+      expect(await left?.read(2, 6)).toEqual(bytes("medias"));
+      expect(await left?.read(2, 100)).toEqual(bytes("medias"));
+      expect(await left?.read(2, 3)).toEqual(bytes("med"));
+      const opened = await left?.open();
+      await opened?.write(bytes(" y entero"), 8);
       const path = join(folder, "Karin", "07.mp4");
-      expect(await appended?.finish("07.mp4", 17)).toEqual({ path, sizeBytes: 17 });
+      expect(await opened?.finish("07.mp4", 17)).toEqual({ path, sizeBytes: 17 });
       expect(await readFile(path, "utf8")).toBe("a medias y entero");
+    });
+
+    test("reserva el tamaño del archivo y escribe cada trozo en su sitio, en cualquier orden", async () => {
+      const root = await openAgain();
+      await root.createFolder("Karin");
+      const partial = await root.openPartial("Karin", "07.part");
+      await partial.reserve(9);
+      const left = await root.findPartial("Karin", "07.part");
+      expect(left?.sizeBytes).toBe(9);
+      await Promise.all([
+        partial.write(bytes("ulo"), 6),
+        partial.write(bytes("Epi"), 0),
+        partial.write(bytes("tít"), 2),
+      ]);
+      await partial.write(bytes("Capít"), 0);
+      await partial.sync();
+      expect(await partial.finish("07.mp4", 9)).toMatchObject({ sizeBytes: 9 });
+      expect(await readFile(join(folder, "Karin", "07.mp4"), "utf8")).toBe("Capítulo");
     });
 
     test("no sigue un parcial que no creó", async () => {
@@ -397,7 +417,7 @@ describe("con carpetas de verdad", () => {
         const root = await openAgain();
         await root.createFolder("Karin");
         const partial = await root.openPartial("Karin", "07.part");
-        await partial.write(bytes("a medias"));
+        await partial.write(bytes("a medias"), 0);
         await partial.close();
         const left = await root.findPartial("Karin", "07.part");
         if (!left) throw new Error("No quedó a medias");
@@ -421,8 +441,8 @@ describe("con carpetas de verdad", () => {
         const { left } = await leaveHalf();
         await moveOutside();
 
-        await expect(left.readTail(6)).rejects.toMatchObject({ problem: "foreign-file" });
-        await expect(left.append()).rejects.toMatchObject({ problem: "foreign-file" });
+        await expect(left.read(2, 6)).rejects.toMatchObject({ problem: "foreign-file" });
+        await expect(left.open()).rejects.toMatchObject({ problem: "foreign-file" });
         expect(await readFile(join(outside(), "07.part"), "utf8")).toBe("a medias");
       });
 
@@ -441,8 +461,8 @@ describe("con carpetas de verdad", () => {
         const path = await swapPartial();
 
         const foreign = { problem: "foreign-file" };
-        await expect(left.readTail(6)).rejects.toMatchObject(foreign);
-        await expect(left.append()).rejects.toMatchObject(foreign);
+        await expect(left.read(2, 6)).rejects.toMatchObject(foreign);
+        await expect(left.open()).rejects.toMatchObject(foreign);
         await expect(root.openPartial("Karin", "07.part")).rejects.toMatchObject(foreign);
         await expect(partial.finish("07.mp4", 8)).rejects.toMatchObject(foreign);
         expect(await readFile(path, "utf8")).toBe("de otro.");
@@ -454,7 +474,7 @@ describe("con carpetas de verdad", () => {
       const root = await openAgain();
       await root.createFolder("Karin");
       const partial = await root.openPartial("Karin", "07.part");
-      await partial.write(bytes("vid"));
+      await partial.write(bytes("vid"), 0);
 
       expect(await partial.finish("07.mp4", 5)).toBeNull();
       expect(await readdir(join(folder, "Karin"))).toEqual(["07.part"]);

@@ -1,4 +1,6 @@
 import {
+  fichaKey,
+  isSameFicha,
   type RevisionFicha,
   type RevisionLock,
   type RevisionStatus,
@@ -13,6 +15,7 @@ import {
   revisionPath,
   revisionResumeMs,
   revisionUltimosAgregadosPath,
+  sitioRespaldo,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
 import { and, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
@@ -20,13 +23,12 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
-import { isPrincipalOf } from "./anime.ts";
+import { isOfAnime, isPrincipalOf } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import {
   expectedFrom,
   fichaParams,
-  isOfAnyFicha,
   listedFrom,
   readFichaUpload,
   saveFicha,
@@ -194,8 +196,9 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
 }
 
 /**
- * De cada Anime con algún Seguimiento, la Ficha del primer Sitio que lo tiene, sin decir de quién es. No
- * hace falta leer las demás: el Anime se muestra y se descarga con esa.
+ * De cada Anime con algún Seguimiento, la Ficha del primer Sitio que lo tiene, sin decir de quién es. El
+ * Anime se muestra y se descarga con esa; las del Sitio de respaldo van con ella, por si hacen falta. Son
+ * varias si no todos los Usuarios la tienen emparejada con la misma.
  */
 async function findFollowed(
   db: Db,
@@ -211,28 +214,26 @@ async function findFollowed(
       expectedNumber: ficha.expectedNumber,
       expectedAt: ficha.expectedAt,
       revisedAt: ficha.revisedAt,
+      principal: { sitio: principal.sitio, slug: principal.slug },
     })
-    .from(ficha)
-    .where(
-      // Cada Usuario puede ver otras Fichas en el mismo Anime: las de todos.
-      isOfAnyFicha(
-        ficha,
-        db
-          .select({ sitio: principal.sitio, slug: principal.slug })
-          .from(seguimiento)
-          .innerJoin(principal, isPrincipalOf(principal, seguimiento.userId, seguimiento)),
-      ),
-    )
+    .from(seguimiento)
+    .innerJoin(principal, isPrincipalOf(principal, seguimiento.userId, seguimiento))
+    .innerJoin(ficha, isOfAnime(ficha, seguimiento.userId, seguimiento))
+    .groupBy(principal.sitio, principal.slug, ficha.sitio, ficha.slug)
     // Al azar: si una Revisión se cancela siempre en la misma Ficha, las siguientes empiezan por
     // otras, y entre todas acaban leyendo las demás.
     .orderBy(sql`random()`);
   // Lo que leyó una Revisión completada no cuenta: "Revisar ahora" puede venir poco después.
   const staleAt = Math.max(Date.now() - revisionResumeMs, lastCompletedAt?.getTime() ?? 0);
-  return rows.map(({ sitio, slug, revisedAt, ...row }) => ({
-    sitio,
-    slug,
+  const porRevisar = ({ sitio, slug, revisedAt, ...row }: (typeof rows)[number]) => ({
+    ...{ sitio, slug },
     listed: listedFrom(row),
     expected: expectedFrom(row),
     alreadyRevised: revisedAt !== null && revisedAt.getTime() > staleAt,
-  }));
+  });
+  return [...Map.groupBy(rows, (row) => fichaKey(row.principal)).values()].flatMap((deAnime) => {
+    const own = deAnime.find((row) => isSameFicha(row, row.principal));
+    const respaldos = deAnime.filter((row) => row !== own && row.sitio === sitioRespaldo.id);
+    return own ? [{ ...porRevisar(own), respaldos: respaldos.map(porRevisar) }] : [];
+  });
 }

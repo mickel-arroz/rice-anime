@@ -1,22 +1,15 @@
-import {
-  animeav1,
-  jkanime,
-  revisionCheckMs,
-  type SitioId,
-  type SolicitudKind,
-} from "@rice-anime/shared";
+import { minuteMs, type SolicitudKind, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaProblem } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
 import type { LoginError } from "../../shared/ipc.ts";
+import type { Caida, NoDisponible } from "../../shared/sitios.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
 import { durationText } from "./dates.ts";
 
 export const apiUnavailable =
   "No se pudo conectar con la API. Revisa tu conexión a internet o inténtalo más tarde.";
 
-/** `leftMs` es lo que falta para la próxima Revisión: si ya toca, se intenta en cada comprobación. */
-const triesAgain = (leftMs: number) =>
-  `Lo intentaremos otra vez en ${leftMs > 0 ? durationText(leftMs) : `unos ${durationText(revisionCheckMs)}`}`;
+const [principal, respaldo] = [sitioPrincipal.name, sitioRespaldo.name];
 
 /** Lo que dice la franja mientras un Sitio pide la verificación. `sitio` es su nombre. */
 export const verificationNotice = (sitio: string, detail: string): StripNotice => ({
@@ -25,38 +18,69 @@ export const verificationNotice = (sitio: string, detail: string): StripNotice =
   detail,
 });
 
-/** Para qué hace falta la de cada uno, si no la espera ningún Episodio. */
-export const verificationNeeds: Record<SitioId, string> = {
-  animeav1: "Sin ella no podemos buscar, revisar ni descargar.",
-  jkanime: `Hace falta para lo que solo está en ${jkanime.name}. Lo demás sigue con ${animeav1.name}.`,
+/** Qué le pasa a un Sitio que no se puede leer, detrás de su nombre. */
+const caidaText: Record<Caida["cause"], string> = {
+  unresponsive: "no responde",
+  changed: "cambió su página",
 };
 
-/**
- * Lo demás que dice. `sitio` es el nombre del que canceló la Revisión, y `leftMs`, lo que falta para la
- * próxima.
- */
-export const stripNotices = (sitio: string, leftMs: number) =>
+/** Lo que se dice de una verificación, si no la espera ningún Episodio. */
+export const verificationDetails = {
+  principal: `Mientras no la pases, usamos ${respaldo}.`,
+  both: `${respaldo} también. Pasa primero esta: con ella casi nunca hace falta la otra.`,
+  respaldo: `Hace falta para lo que solo está en ${respaldo}. Lo demás sigue con ${principal}.`,
+  /** El otro Sitio, que es `sitio`, no se puede leer. */
+  only: (sitio: string, cause: Caida["cause"]) =>
+    `${sitio} ${caidaText[cause]}, así que sin ella no podemos buscar, revisar ni descargar.`,
+};
+
+/** Cuánto falta para probar un Sitio otra vez. Si ya toca, se prueba en un momento. */
+const retryText = (leftMs: number) => durationText(Math.max(leftMs, minuteMs));
+
+/** El Sitio principal no se puede leer. `leftMs` es lo que falta para probarlo otra vez. */
+export const principalCaido = (cause: Caida["cause"], leftMs: number): StripNotice => ({
+  tone: "problem",
+  title: `${principal} ${caidaText[cause]}: usamos ${respaldo}`,
+  detail:
+    cause === "changed"
+      ? "Hace falta una versión nueva de rice-anime para volver a leerlo."
+      : `Volvemos a probar en ${retryText(leftMs)}. No tienes que hacer nada.`,
+});
+
+/** No se puede leer ninguno, cada uno por lo suyo. `leftMs` es lo que falta para probar otra vez. */
+export const ningunSitio = (
+  delPrincipal: Caida["cause"],
+  delRespaldo: Caida["cause"],
+  leftMs: number,
+): StripNotice => {
+  const both = { unresponsive: "no responden", changed: "cambiaron su página" };
+  return {
+    tone: "problem",
+    title:
+      delPrincipal === delRespaldo
+        ? `${principal} y ${respaldo} ${both[delPrincipal]}`
+        : `${principal} ${caidaText[delPrincipal]} y ${respaldo} ${caidaText[delRespaldo]}`,
+    detail: `Lo intentaremos otra vez en unos ${retryText(leftMs)}. Lo que sigues está guardado.`,
+  };
+};
+
+/** Por qué unos resultados son del Sitio de respaldo sin que el Usuario lo pidiera. */
+export const becauseNoDisponible: Record<NoDisponible, string> = {
+  unresponsive: `porque ${principal} ${caidaText.unresponsive}`,
+  changed: `porque ${principal} ${caidaText.changed}`,
+  verification: `porque ${principal} pide una verificación que falta pasar`,
+};
+
+/** De dónde salen los Últimos agregados mientras no se puede leer el Sitio principal. */
+export const ultimosDeRespaldo = `De ${respaldo}, mientras ${principal} no está disponible.`;
+
+/** Lo demás que dice. `leftMs` es lo que falta para la próxima Revisión. */
+export const stripNotices = (leftMs: number) =>
   ({
     offline: {
       tone: "problem",
       title: "Se perdió la conexión con la API",
       detail: "Ves lo último que cargó. La app se reconectará sola.",
-    },
-    /** Se canceló por ella, y nadie la ha pasado todavía. */
-    missedVerification: {
-      tone: "problem",
-      title: "La Revisión se canceló: faltó pasar la verificación",
-      detail: `${triesAgain(leftMs)}, o pásala ahora.`,
-    },
-    unresponsive: {
-      tone: "problem",
-      title: `${sitio} no responde`,
-      detail: `${triesAgain(leftMs)}. Lo que sigues está guardado.`,
-    },
-    changed: {
-      tone: "problem",
-      title: `${sitio} cambió su página y la app no puede leerla`,
-      detail: "Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
     },
     /** "Revisar ahora" no llegó a la API. */
     startFailed: {
@@ -81,13 +105,10 @@ export const stripNotices = (sitio: string, leftMs: number) =>
     nextRevision: { tone: "quiet", title: `Próxima Revisión en ${durationText(leftMs)}` },
   }) satisfies Record<string, StripNotice>;
 
-/** Por qué no se ve lo que se pidió en vivo a un Sitio. */
-export type SitioProblem = "verification" | "unresponsive" | "changed";
-
 /** Lo que se dice en el lugar de una búsqueda o un detalle que no se pudo leer. */
 export const sitioProblems = (
   sitio: string,
-): Record<SitioProblem, { title: string; text: string }> => ({
+): Record<NoDisponible, { title: string; text: string }> => ({
   verification: {
     title: `${sitio} pide una verificación`,
     text: "Ábrela, resuélvela y volvemos aquí solos, sin que tengas que repetir nada.",

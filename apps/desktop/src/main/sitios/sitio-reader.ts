@@ -1,6 +1,6 @@
 import type { FichaRef, FichaUpload, UltimoAgregado } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
-import type { AnimeEncontrado, SitioReading } from "../../shared/sitios.ts";
+import type { AnimeEncontrado, SitioReading, WhenAsked } from "../../shared/sitios.ts";
 import type { AnimeOptions, Horario, Lectura, ServidoresLeidos, SitioAdapter } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 
@@ -25,14 +25,17 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
 
   return {
     /** Busca Animes por nombre. Hay una sola búsqueda a la vez: la nueva cancela la anterior. */
-    async search(text: string): Promise<SitioReading<AnimeEncontrado[]>> {
+    async search(
+      text: string,
+      whenAsked: WhenAsked = "wait",
+    ): Promise<SitioReading<AnimeEncontrado[]>> {
       // Llega por IPC: el tipo no garantiza el valor.
       if (typeof text !== "string") throw new TypeError("La búsqueda no es un texto");
       cancelSearch();
       const lectura = adapter.search(text);
       if (!lectura) return { status: "read", value: [] };
       searching = new AbortController();
-      return run(lectura, { signal: searching.signal });
+      return run(lectura, { ...whenAskedOptions[whenAsked], signal: searching.signal });
     },
     cancelSearch,
 
@@ -76,3 +79,9 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
       run(adapter.servidores(episodio), { signal, askOnly: true }),
   };
 }
+
+const whenAskedOptions: Record<WhenAsked, Pick<ReadOptions, "askOnly" | "verificationMs">> = {
+  wait: {},
+  ask: { askOnly: true },
+  skip: { verificationMs: 0 },
+};

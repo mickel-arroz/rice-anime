@@ -29,7 +29,7 @@ function setUp({ focused = true } = {}) {
       events: VerificationWindowEvents;
     }[],
     notifications: [] as (() => void)[],
-    states: [] as SitioState[],
+    states: [] as Pick<SitioState, "needsVerification">[],
   };
   const browser = createSitioBrowser({
     isVerificationPage: isCloudflareChallenge,
@@ -50,7 +50,7 @@ function setUp({ focused = true } = {}) {
     },
     isAppFocused: () => world.focused,
     notifyVerification: (onClick) => void world.notifications.push(onClick),
-    onStateChange: (state) => void world.states.push(state),
+    onStateChange: () => void world.states.push(browser.getState()),
   });
   /** El Usuario resuelve el reto en la última ventana, y jkanime ya responde bien a todas. */
   const solve = (page = ok("Inicio")) => {

@@ -288,3 +288,18 @@ test("el Seguimiento dice qué Fichas se quitaron y cuándo, hasta que se vuelve
     "karin-tv",
   ]);
 });
+
+test("con AnimeAV1 caído, la Revisión tiene la Ficha de jkanime de cada Usuario", async () => {
+  const { api, pc } = await setUp();
+  const otro = await open(api);
+  await otro.follow("animeav1/karin");
+  await pc.publish("jkanime/karin-tv", upTo(12));
+  await pc.choose("animeav1/karin", "jkanime/karin-tv");
+
+  const response = await pc.send("POST", "/revision/lock");
+
+  const { fichas } = (await response.json()) as RevisionLock;
+  expect(fichas).toHaveLength(1);
+  expect(fichas?.[0]).toMatchObject({ sitio: "animeav1", slug: "karin" });
+  expect(fichas?.[0]?.respaldos.map(({ slug }) => slug).sort()).toEqual(["karin", "karin-tv"]);
+});

@@ -177,13 +177,23 @@ Lo que se seguía en jkanime pasa a AnimeAV1 cuando está claro que es el mismo 
 - La API solo empareja si coincide el slug o el título, sin otro candidato, y si la numeración cuadra: las dos Fichas empiezan en el mismo número y sus últimos Episodios no se separan más de 2 (`packages/shared/src/constants/emparejamiento.ts`). Lo que no empareja se busca otra vez solo si su lista de Episodios cambia.
 - `apps/api/src/anime.ts` es el único lugar que sabe qué Fichas van juntas. Un Anime se muestra, se revisa y se descarga con la de AnimeAV1, y el mismo número es el mismo Episodio en las dos. Nada de lo registrado cambia de Ficha: si dos Seguimientos resultan ser del mismo Anime, se ve el más antiguo.
 
+### AnimeAV1 no disponible
+
+Si AnimeAV1 no responde, cambió su página o pide una verificación sin pasar, la app sigue con jkanime. Lo decide un solo lugar, `apps/desktop/src/main/sitios/sitios.ts`, por el que pasan las lecturas de los dos Sitios; quien quiera saberlo usa `noDisponible(sitios.getState().animeav1)`.
+
+- Solo cuentan el inicio y la búsqueda. Que falle una Ficha, un Episodio o el horario no es una caída, ni tampoco no tener internet: se comprueba antes de darlo por caído.
+- Tras un fallo no se visita en 15 minutos (`sitioRetryMs`): lo que se le pida termina enseguida con el mismo fallo. Después la app lo prueba sola leyendo su inicio, y sin pedir la verificación.
+- La búsqueda sigue en jkanime sin preguntar. Si los dos piden la verificación, solo se pide la de AnimeAV1.
+- La Revisión lee de jkanime los Últimos agregados y las Fichas que cada Anime tenga ahí. Al volver AnimeAV1 lee en él los Animes que faltaron, ya sin el candado.
+- jkanime nunca se prueba solo: se usa siempre que haga falta, y su fallo se olvida a los 15 minutos.
+
 ### Últimos agregados
 
-La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee cada Revisión en la página de inicio de AnimeAV1, antes que los Animes seguidos, y reemplaza entera a la anterior.
+La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee cada Revisión en la página de inicio de AnimeAV1, o de jkanime si AnimeAV1 no está disponible, antes que los Animes seguidos, y reemplaza entera a la anterior.
 
 - La app la pide al entrar y cuando una Revisión la cambia. El estado de la Revisión dice cuándo se guardó la última, así que también se entera de la que dejó otro Dispositivo antes de cancelar.
 - Van en el orden de la página, sin los Episodios que se repiten.
-- AnimeAV1 siempre tiene alguno: si no se encuentra ninguno es que cambió su página, y la Revisión se cancela sin tocar la lista guardada.
+- AnimeAV1 siempre tiene alguno: si no se encuentra ninguno es que cambió su página, y la lista se lee en jkanime.
 - Lo que el Catálogo no tenía se añade, pero lo que ya tenía no se toca. Del inicio solo se conoce un Episodio de cada Anime: ni su portada (la imagen es una miniatura), ni su descripción, ni hasta dónde llega su lista.
 - De un Anime que solo se conoce así, el detalle dice "Solo conocemos 1 Episodio" si el Sitio falla, y no deja seguirlo hasta leer su lista.
 
@@ -210,6 +220,8 @@ La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee
 - La Sincronización va con la comprobación de la sesión: al abrir, cada 15 minutos, al volver a la ventana y con "Actualizar". También se repite al seguir o dejar de ver un Anime y cuando una lectura de jkanime trae Episodios nuevos. Nunca consulta jkanime.
 - El registro de Descargas es de cada Usuario y Dispositivo, y no depende del Seguimiento: dejar de seguir un Anime no lo borra ([ADR 0004](docs/adr/0004-registro-de-descargas-por-dispositivo.md)).
 - Cada Dispositivo baja lo suyo de uno en uno (`apps/desktop/src/main/descargas/`). `gestor.ts` lleva la cola y los estados, `intento.ts` hace cada intento, `resolvedor.ts` saca el Enlace directo escuchando la red del reproductor en una ventana oculta, y `transporte.ts` lo baja.
+- Cada video se baja con hasta 4 conexiones a la vez con su Servidor (`maxConexiones`; no se cambia desde Ajustes). De un MP4, cada una pide un tramo de 8 MB y lo escribe en su sitio (`transporte-tramos.ts`); de una lista HLS, un segmento por adelantado, y ffmpeg los recibe en orden. Si el Servidor responde 429 o 503, no da el tramo que se le pide o corta una conexión habiendo otras, se usa una menos y se sigue, sin gastar un reintento; en ese intento no se vuelve a subir, salvo que lo que faltara fuera internet. Solo si falla la única que queda es un fallo pasajero como los demás. Un Servidor que no admite rangos, o que no dice cuánto pesa el video, se baja con una.
+- De HLS se adelantan como mucho 8 segmentos entre todas sus listas, y de 16 MB cada uno: lo adelantado nunca pasa de 128 MB en memoria. Uno que pese más se baja cuando ffmpeg lo pide.
 - Cada Episodio se baja del Sitio de su Ficha. En qué orden se prueban los Servidores de los dos Sitios está en un solo lugar: `descargaPasos`, en `packages/shared/src/constants/descargas.ts`. Primero va MP4Upload; si da 1080p o más, no se prueba ningún otro. En jkanime siguen, a la vez, VOE, Streamwish y los propios, y si nadie llega a 1080p gana el de más resolución. En AnimeAV1, Voe y los demás solo se prueban si MP4Upload no sirve. Pasar de un Sitio al otro es del #49.
 - De AnimeAV1 no se usan su reproductor propio ("HLS") ni Byse (`animeav1UnusedServidores`), ni nunca la versión doblada. Un Episodio que solo está doblado falla a la primera y lo dice.
 - `enlaces.ts` recorre esos pasos y `calidad.ts` mide la resolución real; a igual resolución, el orden de los pasos desempata. Uno que no se puede medir va detrás de los medidos. Cada uno tiene 60 s para dar el enlace y otros 60 s para medirse: con 0,2 MB/s llegan a tardar 48 s (contando su turno) y 16 s. En cuanto uno da 1080p o más, los que faltan tienen 10 s, solo para que cuente ese orden; pasado ese margen se baja el mejor, y que otro tarde o falle no gasta un reintento. Si luego ese no sirve, se vuelve a preguntar a los que se dejaron. Los que casi nunca dan un enlace se prueban uno a uno, si ninguno de aquellos sirve.
@@ -230,6 +242,7 @@ La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee
 - "Volver a descargar" es otra solicitud, para uno que ya bajó: reemplaza el archivo cuando el nuevo está entero, y solo si lo creó la app. Si falla o se cancela, la Descarga exitosa y su archivo siguen como estaban. Si falla por un archivo ajeno no vuelve sola a la cola; hay que pedirlo otra vez. Al dejar de seguir un Anime se retiran sus solicitudes, las de todos los Dispositivos del Usuario.
 - En cada Sincronización, y al abrir el Detalle, se comprueba que los archivos de las exitosas sigan en su sitio y pesen lo mismo (`comprobacion.ts`). Solo se dice: nada se vuelve a bajar por eso.
 - Un archivo a medias (`.part`) solo se sigue con el mismo Servidor, si admite rangos, pesa lo mismo, no cambió su ETag ni su fecha, y el último mega coincide byte a byte. Si no, empieza de cero. De qué video es cada uno se guarda en `descargas-a-medias.json`.
+- Con varias conexiones, un `.part` tiene huecos, y desde el principio pesa lo que el video entero: su tamaño no dice cuánto se bajó. Por eso ahí se guardan también los tramos que ya tiene, cada 5 s y al detenerse, siempre después de asegurar en el disco lo que cuentan. Al seguirlo se compara el último mega de cada tramo. Uno sin tramos lo dejó una versión anterior, que escribía seguido: vale lo que pesa, salvo que ya pese lo que el video entero; en la duda, empieza de cero.
 - La cola se guarda en el Dispositivo: si al abrir la app la sesión responde pero la cola no, sigue con la última que se supo. Si la API no responde nada, no hay sesión y las Descargas esperan a que vuelva.
 - Solo `file-guard.ts` escribe en la Carpeta raíz. No borra nada, y solo sobrescribe archivos que creó la app. Antes de seguir un archivo a medias o de darle su nombre comprueba otra vez que la carpeta no lleve fuera y que el archivo sea el suyo. Node no sabe renombrar dentro de una carpeta ya abierta, así que queda un instante sin cubrir entre la última comprobación y el cambio de nombre.
 
@@ -240,13 +253,14 @@ Una sola cada 4 horas para todo el sistema, o antes si alguien pulsa "Revisar ah
 - La app pregunta al abrir y, cuando ya toca una, cada 15 minutos hasta que alguien la completa. Antes no pregunta: solo puede pedirla el Usuario. Con el candado, lee en AnimeAV1 los Últimos agregados, el horario y los Animes seguidos, uno por uno, con 4 segundos de pausa. Después lee en jkanime los que solo se siguen ahí. Si no hay ninguno, no lo visita. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
 - "Revisar ahora", en la franja, pide el candado por otra ruta, que lo concede si pasaron 15 minutos desde la última completada. El límite es de la API y vale para todos los Dispositivos: el estado de la Revisión dice desde cuándo se puede (`manualAt`). Es una Revisión como cualquier otra, y al completarse reinicia las 4 horas. Si se corta por la conexión o por la verificación, se retoma igual, aunque todavía no toque una.
 - Cada parte que se sube renueva el candado: una Revisión larga no lo pierde, y si la computadora se apaga queda libre 30 minutos después de lo último que subió. Subir o terminar sin tenerlo responde 409, y la app se detiene.
-- Solo una Revisión completada mueve la fecha, y la API no la acepta como completada si no subió los Últimos agregados. Si AnimeAV1 falla, si nadie pasa su verificación en 10 minutos, o al cerrar la sesión o la app, se cancela y suelta el candado.
-- jkanime no la cancela. Si falla, lo suyo queda para la siguiente. Si pide la verificación, la Revisión se completa sin esperarla, y al pasarla se lee lo que faltó, ya sin el candado. Eso no se recuerda al cerrar la app: lo lee la siguiente.
+- Solo una Revisión completada mueve la fecha, y la API no la acepta como completada si no subió los Últimos agregados. Si no se puede leer ninguno de los dos Sitios, si nadie pasa la verificación en 10 minutos, o al cerrar la sesión o la app, se cancela y suelta el candado.
+- Con AnimeAV1 disponible, jkanime no la cancela. Si falla, lo suyo queda para la siguiente. Si pide la verificación, la Revisión se completa sin esperarla, y al pasarla se lee lo que faltó, ya sin el candado. Eso no se recuerda al cerrar la app: lo lee la siguiente.
 - Con cada Ficha de AnimeAV1 se guarda la fecha prevista de su siguiente Episodio: la del último, que sale en `/horario`, más los días que AnimeAV1 deja entre uno y otro. Si el horario no se puede leer, la Revisión sigue y la fecha guardada no cambia.
 - Lo que alcanzó a leer una Revisión cancelada no se vuelve a leer durante una hora, la retome quien la retome. Lo que leyó una completada sí: "Revisar ahora" lee todos los Animes seguidos. Los Animes llegan en orden al azar, para que uno que falle siempre no deje sin leer a los demás.
 - La primera vez que una Revisión espera la verificación, notifica si la app no está en primer plano, aunque ya la hubiera pedido una búsqueda.
-- Si AnimeAV1 la canceló, la franja lo dice hasta que una Revisión sale bien, aquí o en otro Dispositivo. El fallo de una búsqueda o de un detalle se dice en su sitio y no llega a la franja.
-- Si la verificación se pasa después de cancelar, la Revisión se reintenta en ese momento. Hasta entonces, cada 15 minutos la app solo prueba si AnimeAV1 la sigue pidiendo.
+- Si falla una sola Ficha la salta, y queda para la siguiente. Para saber si falló ella o el Sitio, lee otra vez el inicio.
+- La franja dice cómo están los Sitios, no cómo terminó la Revisión.
+- Si uno de los dos Sitios se puede leer después de cancelar, la Revisión se reintenta en ese momento. Hasta entonces, cada 15 minutos la app solo prueba.
 - Las horas son las de la API. La app las traduce a su reloj, que puede estar mal.
 
 ## Producción

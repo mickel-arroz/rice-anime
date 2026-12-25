@@ -46,13 +46,22 @@ export const revisionStatus = z.object({
 });
 export type RevisionStatus = z.infer<typeof revisionStatus>;
 
-/** Una Ficha con algún Seguimiento. */
-export const revisionFicha = fichaRef.extend({
+const fichaPorRevisar = fichaRef.extend({
   listed: listedEpisodios.nullable(),
   /** El siguiente que debería publicar su Sitio. `null` si no se espera ninguno, o no se sabe. */
   expected: expectedEpisodio.nullable(),
   /** Lo leyó hace menos de una hora una Revisión que se canceló: no hace falta repetirlo. */
   alreadyRevised: z.boolean(),
+});
+export type FichaPorRevisar = z.infer<typeof fichaPorRevisar>;
+
+/** Un Anime con algún Seguimiento, por su Ficha del primer Sitio que lo tiene. */
+export const revisionFicha = fichaPorRevisar.extend({
+  /**
+   * Las que tiene además en el Sitio de respaldo: una, o varias si cada Usuario la corrigió a su manera. Solo
+   * hacen falta si el principal no se puede leer.
+   */
+  respaldos: z.array(fichaPorRevisar),
 });
 export type RevisionFicha = z.infer<typeof revisionFicha>;
 
