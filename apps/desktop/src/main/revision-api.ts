@@ -21,6 +21,8 @@ import { ApiError, json, readJson } from "./api-client.ts";
 import { uploadFicha } from "./catalogo.ts";
 import type { Session } from "./session.ts";
 
+export type RevisionApi = ReturnType<typeof createRevisionApi>;
+
 /** La Revisión global, que lleva la API. Todo falla si la API no responde. */
 export function createRevisionApi(request: Session["request"]) {
   return {
