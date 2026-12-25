@@ -183,6 +183,8 @@ test("el tipo de uno nuevo sale de los Animes recientes, y el de la pestaña Ova
 });
 
 test.each([
+  ["Serie", "series"],
+  ["Animes", "series"],
   ["Pelicula", "movie"],
   ["Película", "movie"],
   ["OVA", "ova"],

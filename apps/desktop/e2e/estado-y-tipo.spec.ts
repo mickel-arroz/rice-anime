@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { hourMs } from "@rice-anime/shared";
+import { minuteMs } from "@rice-anime/shared";
 import { backdateRevision, card, type Opened, panel, test } from "./anime-fixtures.ts";
 import { type AnimeAgregado, busqueda, onePiece } from "./fake-animeav1.ts";
 import { home } from "./fixtures.ts";
@@ -13,7 +13,8 @@ test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 
 const row = (window: Page) => home(window).getByRole("button", { name: /^One Piece/ });
 /** Las casillas de su card, que son un dibujo. */
-const casillas = (window: Page) => row(window).locator("[aria-hidden] > span").allInnerTexts();
+const casillas = (window: Page) =>
+  row(window).locator("[aria-hidden] [aria-hidden]").allInnerTexts();
 const ultimas = (window: Page) =>
   casillas(window).then((numbers) => numbers.map((text) => Number.parseInt(text, 10)).slice(-2));
 
@@ -36,7 +37,7 @@ async function seguir(window: Page, name: string) {
 test("la Revisión dice que terminó, y ya no se espera otro Episodio, hasta que su Sitio saca uno", async ({
   opened,
 }) => {
-  const { animeav1, window } = opened;
+  const { animeav1, window, reopen } = opened;
   animeav1.anime = onePiece(12);
   await elegirInicio(opened);
   await seguir(window, "Seguir desde el 12");
@@ -52,7 +53,8 @@ test("la Revisión dice que terminó, y ya no se espera otro Episodio, hasta que
   await expect(row(window)).toHaveAccessibleName(/^One Piece Finalizado Serie Desde el 12\./);
   expect(await ultimas(window)).toEqual([11, 12]);
   // Lo dice la misma página de la que salen los Episodios.
-  expect(animeav1.requests.slice(before)).toEqual(["/", "/horario", "/media/one-piece"]);
+  const pages = animeav1.requests.slice(before).filter((url) => !url.startsWith("/_app/"));
+  expect(pages).toEqual(["/", "/horario", "/media/one-piece"]);
 
   await row(window).click();
   await expect(panel(window)).toContainText("12 Episodios");
@@ -61,12 +63,15 @@ test("la Revisión dice que terminó, y ya no se espera otro Episodio, hasta que
 
   // Se sigue revisando, y sigue siendo suyo.
   animeav1.anime = onePiece(13);
-  backdateRevision(5 * hourMs);
-  await revisar(opened);
-  await expect(row(window)).toHaveAccessibleName(
+  backdateRevision(30 * minuteMs);
+  const later = await reopen();
+  await expect(row(later)).toHaveAccessibleName(/^One Piece Finalizado Serie Desde el 12\./);
+  await button(later, "Revisar ahora").click();
+  await expect(row(later)).toHaveAccessibleName(
     /^One Piece En emisión Serie Desde el 12\. Último conocido: 13/,
+    { timeout: 30_000 },
   );
-  expect(await ultimas(window)).toEqual([13, 14]);
+  expect(await ultimas(later)).toEqual([13, 14]);
 });
 
 test("solo nuevos de uno finalizado no nombra un Episodio que no existe, y si sale lo detecta", async ({

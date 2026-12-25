@@ -7,7 +7,8 @@ const estadoNames: Record<EstadoDeAnime, string> = {
   finished: "Finalizado",
 };
 
-const tipoNames: Record<TipoDeAnime, string> = {
+/** Los mismos para todos los Sitios, y en singular. */
+export const tipoNames: Record<TipoDeAnime, string> = {
   series: "Serie",
   movie: "Película",
   ova: "OVA",

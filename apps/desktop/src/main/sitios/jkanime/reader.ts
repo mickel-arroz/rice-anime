@@ -43,9 +43,10 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   };
 }
 
-/** Cómo llama a cada tipo, en la página de un Anime y en las insignias del inicio. */
+/** Cómo llama a cada tipo. A las series, "Serie" en la página de un Anime y "Animes" en el directorio. */
 const tipos = new Map<string, TipoDeAnime>([
   ["serie", "series"],
+  ["animes", "series"],
   ["pelicula", "movie"],
   ["ova", "ova"],
   ["ona", "ona"],

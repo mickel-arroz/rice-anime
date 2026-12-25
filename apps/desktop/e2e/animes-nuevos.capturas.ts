@@ -65,7 +65,7 @@ const deVariosTipos: Seguido[] = [
     ...{ start: 2, tipo: "special", estado: "finished" },
   },
   {
-    ...{ id: 8005, sitio: "jkanime", slug: "ova", title: titles[2] as string, last: 1180 },
+    ...{ id: 8005, sitio: "jkanime", slug: "ova", title: `${titles[2]}: OVA`, last: 1180 },
     ...{ start: 1175, tipo: "ova", estado: "airing" },
   },
   {
@@ -184,13 +184,13 @@ async function capture({ window }: Abierta, name: string, options: CaptureOption
       theme,
     );
   await setTheme("light");
-  if (completa) await shoot(1100, 1280, "-completa-claro");
+  if (completa) await shoot(1100, 1620, "-completa-claro");
   else await shoot(1100, 720, "-claro");
-  if (completa) await shoot(700, 1280, "-completa-estrecha-claro");
+  if (completa) await shoot(700, 1620, "-completa-estrecha-claro");
   await setTheme("dark");
   if (estrecha) await shoot(700, 600, "-estrecha");
-  if (completa) await shoot(700, 1280, "-completa-estrecha");
-  await shoot(1100, completa ? 1280 : 720, completa ? "-completa" : "");
+  if (completa) await shoot(700, 1620, "-completa-estrecha");
+  await shoot(1100, completa ? 1620 : 720, completa ? "-completa" : "");
 }
 
 test("con muchos", async ({ opened }) => {
