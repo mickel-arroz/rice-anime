@@ -6,14 +6,13 @@ import {
   maxSearchLength,
   type Seguimiento,
   type Sitio,
-  sitioOf,
 } from "@rice-anime/shared";
 import { useEffect, useRef, useState } from "react";
 import type { AnimeEncontrado, AnimeVisto, SitioReading } from "../../../shared/sitios.ts";
 import { useCandidatas } from "../candidatas.ts";
 import { momentInline } from "../dates.ts";
 import { planStart, type StartChoice } from "../episodio-inicio.ts";
-import { comparedText, fichaAddress, fichaText, startWith } from "../fichas.ts";
+import { comparedText, conocidaText, fichaAddress, startWith } from "../fichas.ts";
 import { focusIfLost } from "../focus.ts";
 import { offlineSeguimiento } from "../messages.ts";
 import { useNow } from "../useNow.ts";
@@ -186,19 +185,13 @@ function SaveFailure() {
 function Conocida({ conocida }: { conocida: FichaDeAnime | null }) {
   const now = useNow();
   if (!conocida?.ficha) return <Skeleton height={100} borderRadius={12} />;
-  const { sitio, ficha } = conocida;
-  const { name } = sitioOf(sitio);
-  // "Episodios del 1 al 12.", sin decir por qué es esa.
-  const known = fichaText({ ...conocida, estado: "own" });
-  const text = ficha.episodios
-    ? `En ${name} hay ${known} El último se detectó ${momentInline(new Date(ficha.episodios.lastDetectedAt), now)}.`
-    : `En ${name} todavía no tiene Episodios.`;
+  const { ficha } = conocida;
   return (
     <div className={styles.conocida}>
       <FichaCover ficha={ficha} />
       <div>
         <h3>{ficha.title}</h3>
-        <p>{text}</p>
+        <p>{conocidaText(conocida, (iso) => momentInline(new Date(iso), now))}</p>
       </div>
     </div>
   );

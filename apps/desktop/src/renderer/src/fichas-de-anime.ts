@@ -8,8 +8,11 @@ import {
 import { useEffect, useState } from "react";
 
 interface FichasDeAnimeOptions {
-  /** Ya está en el Catálogo: antes, la API no sabe nada de él. */
-  isReady: boolean;
+  /**
+   * Lo que se conoce de la Ficha a la vista; `null` si todavía nada, y la API tampoco. Si cambia, se vuelven a
+   * pedir.
+   */
+  known: string | null;
   offline: boolean;
   /** Las que tiene su Seguimiento. Si cambian, se vuelven a pedir. */
   followed: FichaRef[] | undefined;
@@ -22,15 +25,15 @@ export const refsOf = ({ sitios }: FichasDeAnime): FichaRef[] =>
 /** Qué hay de un Anime en cada Sitio, y cómo se corrige. */
 export function useFichasDeAnime(ficha: FichaRef, options: FichasDeAnimeOptions) {
   const { sitio, slug } = ficha;
-  const { isReady, offline } = options;
+  const { known, offline } = options;
   const followed = JSON.stringify(options.followed ?? []);
   const [last, setLast] = useState<FichasDeAnime | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: se piden otra vez al reintentar, al volver la conexión y si se emparejan.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se piden otra vez al reintentar, al volver la conexión, al leer más y si se emparejan.
   useEffect(() => {
-    if (!isReady) return;
+    if (known === null) return;
     let isCurrent = true;
     setFailed(false);
     window.riceAnime
@@ -45,7 +48,7 @@ export function useFichasDeAnime(ficha: FichaRef, options: FichasDeAnimeOptions)
     return () => {
       isCurrent = false;
     };
-  }, [sitio, slug, isReady, offline, followed, attempt]);
+  }, [sitio, slug, known, offline, followed, attempt]);
 
   return {
     /** `null` si todavía no se saben. */

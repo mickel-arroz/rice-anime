@@ -85,7 +85,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const seguimiento = seguimientos.find(ficha);
   const tag = isSoloEnRespaldoSeguido(seguimiento, props.isSoloEnRespaldo) ? soloEnRespaldo : null;
   const deAnime = useFichasDeAnime(ficha, {
-    isReady: anime !== null,
+    known: anime && `${anime.complete} ${anime.episodios.length}`,
     offline,
     followed: seguimiento?.fichas,
   });

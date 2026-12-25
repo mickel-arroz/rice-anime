@@ -8,7 +8,7 @@ const av1: FichaRef = { sitio: "animeav1", slug: "chibi-vampire" };
 const removedAt = "2026-12-24T20:00:00.000Z";
 const fila = ({ sitio, slug }: FichaRef, title: string): FichaDeAnime => ({
   ...{ sitio, estado: "chosen" },
-  ficha: { slug, title, imageUrl: null, episodios: null },
+  ficha: { slug, title, imageUrl: null, isListed: true, episodios: null },
 });
 const respuesta: FichasDeAnime = {
   sitios: [fila(av1, "Chibi Vampire"), { sitio: "jkanime", estado: "none", ficha: null }],

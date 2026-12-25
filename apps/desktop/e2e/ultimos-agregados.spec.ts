@@ -68,9 +68,14 @@ test("pulsar uno abre su Anime, sin hacer pasar un Episodio suelto por su lista"
   animeav1.heldAnime = promise;
   await detail.getByRole("button", { name: "Reintentar" }).click();
   await expect(detail).toContainText("Leyendo el Anime en AnimeAV1");
-  await expect(detail.getByRole("listitem")).toHaveCount(0);
+  const tablero = detail.getByRole("region", { name: "Episodios", exact: true });
+  await expect(tablero.getByRole("listitem")).toHaveCount(0);
+  await expect(detail.getByRole("region", { name: "Fichas" })).toContainText(
+    /Solo conocemos el Episodio \d+/,
+  );
   resolve();
   await expect(panel(window)).toContainText("1180 Episodios, el último detectado");
+  await expect(panel(window)).toContainText("Episodios del 1 al 1180.");
   await panel(window).getByRole("button", { name: "Estoy viendo" }).click();
   await expect(panel(window).getByRole("button", { name: "Seguir desde el 1180" })).toBeEnabled();
 });

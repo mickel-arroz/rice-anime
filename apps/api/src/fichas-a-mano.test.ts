@@ -169,6 +169,7 @@ test("cada Sitio dice qué Ficha hay y por qué, o por qué no hay ninguna", asy
     ficha: {
       ...{ slug: "karin-tv", title: "Karin TV", imageUrl: null },
       episodios: { first: 1, last: 24, lastDetectedAt: "2026-12-24T13:00:00.000Z" },
+      isListed: true,
     },
   });
   expect((await pc.send("GET", "/fichas/jkanime/no-existe/anime")).status).toBe(404);
@@ -287,6 +288,16 @@ test("el Seguimiento dice qué Fichas se quitaron y cuándo, hasta que se vuelve
     "karin",
     "karin-tv",
   ]);
+});
+
+test("de una Ficha cuya lista nunca se leyó, lo dice: sus Episodios son sueltos", async () => {
+  const pc = await open(await createTestApi());
+  const suelto = { title: "Karin", imageUrl: null, description: null, episodios: [{ number: 12 }] };
+  await pc.send("PUT", "/fichas/animeav1/karin", suelto);
+
+  const [enAnimeAV1] = await pc.fichas("animeav1/karin");
+
+  expect(enAnimeAV1?.ficha).toMatchObject({ isListed: false, episodios: { first: 12, last: 12 } });
 });
 
 test("con AnimeAV1 caído, la Revisión tiene la Ficha de jkanime de cada Usuario", async () => {

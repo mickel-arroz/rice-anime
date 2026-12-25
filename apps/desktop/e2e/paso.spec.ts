@@ -73,7 +73,10 @@ test("pasa a AnimeAV1 los que están claros, y cuenta cuáles no", async ({ open
   await expect(results(window)).toHaveCount(22);
   await expect(results(window).first()).toHaveText("One Piece Estoy viendo");
   await results(window).first().getByRole("button").click();
-  await expect(panel(window).locator("img")).toHaveAttribute("src", /^https:\/\/cdn\.animeav1\./);
+  await expect(panel(window).locator("img").first()).toHaveAttribute(
+    "src",
+    /^https:\/\/cdn\.animeav1\./,
+  );
   await button(window, "Dejar de ver").click();
   await expect(button(window, "Dejar de ver")).toHaveCount(0);
   await panel(window).getByRole("button", { name: "Cerrar" }).click();

@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type { Terminada } from "../../shared/descargas.ts";
 import {
   comparedText,
+  conocidaText,
   fichaAddress,
   fichasIntro,
   fichaText,
@@ -19,9 +20,10 @@ const fila = (
   estado: FichaDeAnime["estado"],
   { sitio, slug }: FichaRef = jk,
   range: ReturnType<typeof episodios> | null = episodios(1, 12),
+  isListed = true,
 ): FichaDeAnime => ({
   ...{ sitio, estado },
-  ficha: { slug, title: "Faro de Sal", imageUrl: null, episodios: range },
+  ficha: { slug, title: "Faro de Sal", imageUrl: null, episodios: range, isListed },
 });
 const sin = (estado: FichaDeAnime["estado"], { sitio }: FichaRef = jk): FichaDeAnime => ({
   ...{ sitio, estado, ficha: null },
@@ -32,6 +34,12 @@ test.each([
   [fila("chosen"), "Episodios del 1 al 12. La elegiste tú."],
   [fila("own"), "Episodios del 1 al 12."],
   [fila("paired", jk, episodios(1, 1)), "Solo el Episodio 1. Emparejada sola."],
+  [fila("own", jk, episodios(12, 12), false), "Solo conocemos el Episodio 12."],
+  [
+    fila("paired", jk, episodios(11, 12), false),
+    "Solo conocemos algunos Episodios, hasta el 12. Emparejada sola.",
+  ],
+  [fila("own", jk, null, false), "Todavía no conocemos sus Episodios."],
   [fila("chosen", jk, null), "Todavía no tiene Episodios. La elegiste tú."],
   [
     sin("pending"),
@@ -73,6 +81,28 @@ test.each([
     text,
     isFar,
   });
+});
+
+test("con una lista que nunca se leyó no se compara: no se sabe hasta dónde llega", () => {
+  expect(comparedText(episodios(1, 24), fila("own", av1, episodios(12, 12), false))).toEqual({
+    text: "Episodios del 1 al 24.",
+    isFar: false,
+  });
+});
+
+const detected = "El último se detectó hoy, 20:51.";
+test.each([
+  [fila("own", av1), `En AnimeAV1 hay Episodios del 1 al 12. ${detected}`],
+  [fila("paired", av1, episodios(1, 1)), `En AnimeAV1 solo está el Episodio 1. ${detected}`],
+  [fila("own", av1, episodios(12, 12), false), "De AnimeAV1 solo conocemos el Episodio 12."],
+  [
+    fila("own", av1, episodios(11, 12), false),
+    "De AnimeAV1 solo conocemos algunos Episodios, hasta el 12.",
+  ],
+  [fila("own", av1, null), "En AnimeAV1 todavía no tiene Episodios."],
+  [fila("own", av1, null, false), "De AnimeAV1 todavía no conocemos sus Episodios."],
+])("la que ya hay, al elegir la otra: %#", (conocida, text) => {
+  expect(conocidaText(conocida, () => "hoy, 20:51")).toBe(text);
 });
 
 test("sin Episodios en una de las dos no hay nada que comparar", () => {

@@ -41,7 +41,9 @@ export const fichaDeAnime = z.object({
       slug: fichaSlug,
       title: z.string(),
       imageUrl: z.string().nullable(),
-      /** El menor y el mayor de sus Episodios, y cuándo se detectó el mayor. `null` si no tiene. */
+      /** Su lista se leyó hasta el final alguna vez. Si no, solo se conocen Episodios sueltos. */
+      isListed: z.boolean(),
+      /** El menor y el mayor de los que se conocen, y cuándo se detectó el mayor. `null` si ninguno. */
       episodios: z
         .object({ first: z.number(), last: z.number(), lastDetectedAt: z.iso.datetime() })
         .nullable(),

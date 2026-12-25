@@ -28,13 +28,38 @@ const tramoText = ({ first, last }: Tramo) =>
 
 const sinEpisodios = "Todavía no tiene Episodios";
 
+/** Lo que se sabe de una Ficha cuya lista nunca se leyó: los Episodios que trajeron los Últimos agregados. */
+const sueltosText = ({ first, last }: Tramo) =>
+  first === last
+    ? `conocemos el Episodio ${last}`
+    : `conocemos algunos Episodios, hasta el ${last}`;
+
+/** Hasta dónde llega una Ficha, sin punto final. */
+function knownText({ isListed, episodios }: NonNullable<FichaDeAnime["ficha"]>) {
+  if (isListed) return episodios ? tramoText(episodios) : sinEpisodios;
+  return episodios ? `Solo ${sueltosText(episodios)}` : "Todavía no conocemos sus Episodios";
+}
+
+/** La Ficha que el Anime ya tiene, al elegir la del otro Sitio. `momentOf` dice cuándo fue algo. */
+export function conocidaText({ sitio, ficha }: FichaDeAnime, momentOf: (iso: string) => string) {
+  const { name } = sitioOf(sitio);
+  const { isListed = false, episodios = null } = ficha ?? {};
+  if (!isListed)
+    return episodios
+      ? `De ${name} solo ${sueltosText(episodios)}.`
+      : `De ${name} todavía no conocemos sus Episodios.`;
+  if (!episodios) return `En ${name} todavía no tiene Episodios.`;
+  const isOne = episodios.first === episodios.last;
+  const known = isOne ? `solo está el Episodio ${episodios.last}` : `hay ${tramoText(episodios)}`;
+  return `En ${name} ${known}. El último se detectó ${momentOf(episodios.lastDetectedAt)}.`;
+}
+
 /** Qué se dice de una Ficha: hasta dónde llega y por qué es esa, o por qué no hay ninguna. */
 export function fichaText({ sitio, estado, ficha }: FichaDeAnime) {
   const otro = otroSitio(sitio).name;
   if (ficha) {
     const why = { paired: " Emparejada sola.", chosen: " La elegiste tú." };
-    const known = ficha.episodios ? tramoText(ficha.episodios) : sinEpisodios;
-    return `${known}.${estado === "paired" || estado === "chosen" ? why[estado] : ""}`;
+    return `${knownText(ficha)}.${estado === "paired" || estado === "chosen" ? why[estado] : ""}`;
   }
   switch (estado) {
     case "unclear":
@@ -72,9 +97,10 @@ export const fichaAddress = (ficha: FichaRef) =>
  * otro Anime.
  */
 export function comparedText(candidata: Tramo | null, conocida: FichaDeAnime | null) {
-  const known = conocida?.ficha?.episodios;
+  // De una lista que nunca se leyó no se sabe hasta dónde llega.
+  const known = conocida?.ficha?.isListed ? conocida.ficha.episodios : null;
   const text = candidata ? tramoText(candidata) : sinEpisodios;
-  if (!known) return { text: `${text}.`, isFar: false };
+  if (!conocida || !known) return { text: `${text}.`, isFar: false };
   const { name } = sitioOf(conocida.sitio);
   if (candidata?.last === known.last)
     return { text: `${text}, igual que en ${name}.`, isFar: false };

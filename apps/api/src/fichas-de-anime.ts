@@ -89,6 +89,7 @@ async function findFichasDeAnime(
     db
       .select({
         ...{ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title, imageUrl: ficha.imageUrl },
+        listedCount: ficha.listedCount,
         episodios: episodiosJson(userId),
       })
       .from(ficha)
@@ -116,11 +117,15 @@ async function findFichasDeAnime(
     }
     const isChosen = decided.some(({ chosen }) => chosen);
     const isPaired = fichas.length > 1 && decided.length === 0;
-    const { sitio, episodios, ...row } = vista;
+    const { sitio, episodios, listedCount, ...row } = vista;
     return {
       sitio,
       estado: isChosen ? "chosen" : isPaired ? "paired" : "own",
-      ficha: { ...row, episodios: episodios === null ? null : readEpisodios(episodios) },
+      ficha: {
+        ...row,
+        isListed: listedCount !== null,
+        episodios: episodios === null ? null : readEpisodios(episodios),
+      },
     };
   });
   return { sitios: deSitios, anteriores: readAnteriores(quitadas?.anteriores ?? "[]") };
