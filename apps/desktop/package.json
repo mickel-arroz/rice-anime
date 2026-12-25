@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "tools": "node scripts/prepare-tools.ts",
     "icons": "node scripts/generate-icons.ts",
-    "package": "pnpm tools && electron-vite build && node scripts/prepare-licencias.ts && electron-builder --publish never",
+    "package": "electron-vite build && node scripts/prepare-licencias.ts && electron-builder --publish never",
     "package:firma-de-prueba": "node scripts/firma/empaquetar-de-prueba.ts",
     "smoke:packaged": "playwright test --config playwright.packaged.config.ts",
     "smoke": "install-electron && pnpm tools && electron-vite build --mode smoke && playwright test"

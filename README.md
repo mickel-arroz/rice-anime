@@ -56,7 +56,9 @@ El interruptor de Ajustes hace que la app arranque al iniciar sesión en la comp
 
 - **Windows:** `app.setLoginItemSettings`, que escribe en `HKCU\...\Run`, con el argumento `--hidden`.
 - **macOS:** el mismo ajuste, que ahí no admite argumentos; la app sabe que la arrancó el sistema por `wasOpenedAtLogin`. Si macOS pide permiso, Ajustes lo dice. Solo funciona instalada, y Electron pide que esté firmada y notarizada: sin instalar, macOS arrancaría Electron sin la app, así que no se registra.
-- **Linux:** crea `rice-anime.desktop` en `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart`), y al apagarlo lo borra. **Es la única excepción a que la app solo escribe en la Carpeta raíz y en su propia carpeta de datos.** La hace este módulo, y no FileGuard, que solo gobierna las Descargas. No toca ningún otro archivo de esa carpeta.
+- **Linux:** crea `rice-anime.desktop` en `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart`), y al apagarlo lo borra. No toca ningún otro archivo de esa carpeta. Lleva `TryExec`: si la app ya no está, el escritorio lo ignora.
+
+La app solo escribe en la Carpeta raíz y en su propia carpeta de datos, con **dos excepciones, las dos en Linux**: ese archivo y, si es una AppImage, el que le hace llegar los [enlaces `rice-anime://`](#linux). No pasan por FileGuard, que solo gobierna las Descargas. Además, al asociarse a los enlaces, el sistema lo anota en `~/.config/mimeapps.list`.
 
 El interruptor sale encendido si el sistema arranca la app, aunque sea con una ruta de antes. Al abrirla, si está encendido y cambió de sitio, se corrige; si está apagado no se toca nada. En Windows, Electron solo enseña lo anotado con la ruta por la que se le pregunta, así que la app recuerda la última en `inicio.json`. macOS anota la app, y no su ruta.
 
@@ -68,7 +70,7 @@ Sin instalar, se anota aparte (`rice-anime-dev`) y arranca lo último que se com
 
 El login se abre en el navegador del sistema y vuelve a la app por un enlace `rice-anime://`. Para probarlo con Google de verdad, sigue la [parte A de la guía](docs/guias/configurar-f1.md#parte-a-probar-el-inicio-de-sesión-en-tu-pc). Sin esas credenciales la API lo avisa al arrancar, y la app dice que faltan.
 
-En desarrollo, el enlace de vuelta **solo funciona en Windows**: macOS y Linux entregan los enlaces `rice-anime://` a una app instalada, y sus instaladores todavía no están. Mientras tanto, en esos sistemas la app lo explica en vez de abrir el navegador; entra con la sesión de prueba de `pnpm db:seed`.
+En desarrollo, el enlace de vuelta **solo funciona en Windows**: macOS y Linux solo entregan los enlaces `rice-anime://` a una app instalada. En esos sistemas, sin instalar, la app lo explica en vez de abrir el navegador; entra con la sesión de prueba de `pnpm db:seed`.
 
 En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que arranca, así que queda asociada la última copia del repo que corriste. `RICE_ANIME_SKIP_PROTOCOL=1` lo evita, pero entonces el enlace solo llega si se lo entregas tú; los tests lo usan así. Es la única variable de los tests que también atiende una app empaquetada: solo evita ese registro.
 
@@ -178,20 +180,50 @@ Los dos primeros leen `apps/api/.env.production`. La URL de la API queda fija al
 ## Instaladores
 
 ```bash
-pnpm package:desktop        # compila la app y su instalador en apps/desktop/dist
+pnpm package:desktop        # compila la app y los instaladores de este sistema en apps/desktop/dist
 pnpm package:desktop --dir  # solo la app empaquetada, sin instalador: tarda menos
 pnpm smoke:packaged         # prueba esa app empaquetada
 ```
 
-Como `pnpm build:desktop`, necesita `MAIN_VITE_API_URL`. Para solo probar el empaquetado vale `https://sin-api.invalid`, que nunca responde. La configuración es `apps/desktop/electron-builder.ts`. Por ahora solo hay instalador para Windows.
+Como `pnpm build:desktop`, necesita `MAIN_VITE_API_URL`. Para solo probar el empaquetado vale `https://sin-api.invalid`, que nunca responde. La configuración es `apps/desktop/electron-builder.ts`. Cada sistema compila los suyos: el DMG necesita un Mac, y los de Linux, un Linux.
 
 - **Versión:** sale del tag de Git (`v1.2.0` → `1.2.0`), y un tag que no sea una versión hace fallar el empaquetado. Sin tag es `0.0.0-dev`, con el número de la ejecución en CI (`0.0.0-dev.57`). Ningún `package.json` la lleva.
 - **Identidad:** `appId` (`src/main/app-id.ts`) no se puede cambiar una vez publicada la primera versión. La app instalada se llama `rice-anime` y guarda sus datos en `%APPDATA%\rice-anime`, aparte de los de la copia sin instalar.
-- **ffmpeg y yt-dlp** van en la carpeta `tools` de los recursos de la app, sin el sistema ni la arquitectura en la ruta. `node scripts/prepare-tools.ts x64 arm64` (en `apps/desktop`) prepara varias arquitecturas; las ajenas no se ejecutan para comprobarlas.
+- **ffmpeg y yt-dlp** van en la carpeta `tools` de los recursos de la app, sin el sistema ni la arquitectura en la ruta. El empaquetado baja los de cada arquitectura que compila.
 
 En **Windows** es un instalador NSIS de unos 220 MB, por usuario y para x64. No pide permisos de administrador: instala en `%LOCALAPPDATA%\Programs\rice-anime`. Crea el acceso del menú Inicio, pregunta si se quiere también el del escritorio y asocia los enlaces `rice-anime://`, que la app vuelve a asociar cada vez que se abre. Con `/S` instala sin mostrar nada y deja los dos accesos (`--no-desktop-shortcut` evita el del escritorio). Con `/D=` se instala en otra carpeta, que tiene que estar vacía, porque desinstalar la borra entera. Lo que añade a la plantilla de electron-builder está en `build/installer.nsh`.
 
-En cada PR, CI compila el instalador, prueba la app empaquetada, la instala en el runner y guarda el instalador tres días como artefacto. Ese no sirve para usar la app: apunta a `https://sin-api.invalid`. La prueba del instalador cambia el registro, los accesos y el inicio con el sistema, así que fuera de GitHub Actions se omite.
+En cada PR, CI compila los instaladores de los tres sistemas, prueba la app empaquetada, la instala en el runner y guarda los instaladores tres días como artefactos. Esos no sirven para usar la app: apuntan a `https://sin-api.invalid`. Las pruebas que instalan cambian la configuración del sistema, así que fuera de GitHub Actions se omiten.
+
+### macOS
+
+Un DMG universal, para Mac Intel y Apple Silicon. Se abre y se arrastra rice-anime a Aplicaciones.
+
+**La primera vez, macOS no deja abrirla**, porque la app no está notarizada por Apple ([ADR 0006](docs/adr/0006-firma-gratuita.md)). Desde macOS 15 ya no basta con clic derecho → Abrir:
+
+1. Abre rice-anime desde Aplicaciones y cierra el aviso, sin moverla a la papelera.
+2. Ve a Ajustes del Sistema → Privacidad y seguridad y baja hasta Seguridad.
+3. Junto al aviso sobre rice-anime, pulsa **Abrir igualmente** (_Open Anyway_). Solo sale durante una hora, más o menos, después de intentar abrirla.
+4. Confirma con tu contraseña del Mac.
+
+En macOS 14 y anteriores también vale clic derecho sobre la app → Abrir → Abrir. En cualquier versión, desde la Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/rice-anime.app
+```
+
+Hazlo solo con un DMG bajado de las Releases de este repo. Hay que repetirlo con cada versión nueva.
+
+La firma es ad-hoc, sin certificado: Apple Silicon no ejecuta nada sin firmar. ffmpeg y yt-dlp conservan la firma con la que se publican. electron-builder no firma en los PR salvo que `CSC_FOR_PULL_REQUEST` valga `true`; CI lo define, y no expone ningún secreto.
+
+### Linux
+
+Para x64. En Ubuntu y Debian conviene el `.deb`: la AppImage también funciona, pero en Ubuntu 23.10 y posteriores corre sin el sandbox de Chromium, porque el sistema solo se lo permite a los programas instalados.
+
+- **`.deb`:** `sudo apt install ./rice-anime-*.deb` lo instala en `/opt/rice-anime`, con sus dependencias, y asocia los enlaces `rice-anime://`.
+- **AppImage:** no se instala. Se le da permiso de ejecución (`chmod +x`) y se abre. No necesita `libfuse2`.
+
+Nadie instala una AppImage, así que ella misma se asocia a los enlaces `rice-anime://` cada vez que se abre: escribe `rice-anime-appimage.desktop` en `$XDG_DATA_HOME/applications` (`~/.local/share/applications`), que no sale en el menú (`apps/desktop/src/main/appimage.ts`). Si se mueve el archivo, hay que abrirla una vez para que los enlaces la sigan. Se llama distinto del que instala el `.deb` para no taparlo.
 
 ### Desinstalar
 
@@ -231,7 +263,7 @@ El instalador, el desinstalador y la app se firman con un certificado autofirmad
 
 ### Licencias de lo que se incluye
 
-La app redistribuye sin modificar, como programas aparte:
+La app redistribuye sin modificar, como programas aparte (en macOS, las dos arquitecturas de ffmpeg van unidas en un archivo):
 
 | Programa                                                         | Compilación                                                    | Licencia                                                   |
 | ---------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------- |

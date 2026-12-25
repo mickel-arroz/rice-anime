@@ -31,6 +31,11 @@ jobs:
         include:
           - name: windows
             os: windows-latest
+          - name: linux
+            os: ubuntu-24.04
+          # Apple Silicon. Compila también la mitad de Intel.
+          - name: mac
+            os: macos-26
     env:
       MAIN_VITE_API_URL: ${{ inputs.api-url }}
       # Solo si hay certificado, y no cuál. La prueba de la app empaquetada comprueba que se cumple.
@@ -46,6 +51,10 @@ jobs:
       - name: Empaquetar
         if: runner.os != 'Windows'
         run: pnpm package:desktop
+        env:
+          # En un PR, electron-builder no firma, y Apple Silicon no ejecuta nada sin firmar. La firma
+          # de macOS es ad-hoc: no usa ningún secreto.
+          CSC_FOR_PULL_REQUEST: ${{ runner.os == 'macOS' }}
       # Los secretos llegan solo a este paso.
       - name: Empaquetar y firmar
         if: runner.os == 'Windows'
@@ -53,8 +62,32 @@ jobs:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: pnpm package:desktop
-      # En Windows también instala la app en el runner.
-      - run: pnpm smoke:packaged
+      # En Windows y macOS también instala la app en el runner.
+      - if: runner.os != 'Linux'
+        run: pnpm smoke:packaged
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends openbox xvfb xdg-utils desktop-file-utils libglib2.0-bin
+      # El runner ya trae casi todas las bibliotecas: aquí se ve si el `.deb` pide todas las suyas.
+      - name: Instalar el .deb en un Debian y un Ubuntu limpios
+        if: runner.os == 'Linux'
+        run: |
+          for image in debian:12 debian:13 ubuntu:24.04; do
+            docker run --rm -v "$PWD/apps/desktop/dist:/dist:ro" "$image" sh -c '
+              set -e
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends /dist/*.deb > /dev/null
+              ! ldd /opt/rice-anime/rice-anime | grep "not found"'
+          done
+      # Con el Ubuntu tal como viene: restringe el sandbox de Chromium, y tienen que funcionar igual.
+      - if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum sh -c 'openbox & pnpm smoke:packaged paquetes-linux'
+      # Sin instalar, nada le da permiso para usar el sandbox (ver ci.yml).
+      - if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run --auto-servernum sh -c 'openbox & pnpm smoke:packaged smoke.spec'
       - uses: actions/upload-artifact@v7
         with:
           name: rice-anime-${{ matrix.name }}
@@ -63,3 +96,26 @@ jobs:
             apps/desktop/dist/latest*.yml
           if-no-files-found: error
           retention-days: 3
+
+  # El DMG se compila en Apple Silicon: aquí se instala y se abre en un Mac Intel.
+  mac-intel:
+    name: DMG en Mac Intel
+    needs: package
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      MAIN_VITE_API_URL: ${{ inputs.api-url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/preparar
+      - uses: actions/download-artifact@v8
+        with:
+          name: rice-anime-mac
+          path: apps/desktop/dist
+      - name: Sacar la app del DMG
+        working-directory: apps/desktop/dist
+        run: |
+          hdiutil attach rice-anime-*-mac-universal.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg"
+          ditto "$RUNNER_TEMP/dmg/rice-anime.app" mac-universal/rice-anime.app
+          hdiutil detach "$RUNNER_TEMP/dmg"
+      - run: pnpm smoke:packaged

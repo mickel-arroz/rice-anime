@@ -18,7 +18,8 @@ import {
   registerAppProtocol,
   reopenArgs,
 } from "./app-links.ts";
-import { createAutostart, linuxProgram } from "./autostart.ts";
+import { installAppImageLinks, linuxProgram } from "./appimage.ts";
+import { createAutostart } from "./autostart.ts";
 import { createCatalogo } from "./catalogo.ts";
 import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
@@ -393,7 +394,13 @@ if (app.isPackaged && process.platform === "win32") app.setAppUserModelId(appId)
 
 // Una sola instancia: el enlace que abre una segunda le llega a la primera.
 if (app.requestSingleInstanceLock()) {
-  if (!skipProtocol) registerAppProtocol(app, process.platform);
+  if (!skipProtocol) {
+    const { execPath, env } = process;
+    const desktopName = installAppImageLinks({ execPath, env, home: homedir() });
+    // Con ese nombre asocia Electron los enlaces, y reconoce el escritorio la ventana.
+    if (desktopName) app.setDesktopName(desktopName);
+    registerAppProtocol(app, process.platform);
+  }
   const opened = app.whenReady().then(openApp);
   receiveAppLinks({
     app,

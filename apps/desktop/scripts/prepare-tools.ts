@@ -93,17 +93,23 @@ export async function prepareTools(tools: Tools, target: string) {
   await writeFile(versionFile, version);
 }
 
+/** Deja listos los de una arquitectura de este sistema, y devuelve su carpeta. */
+export async function prepareArch(arch: string) {
+  const key = `${platform}-${arch}`;
+  const tools = (versions as Record<string, Tools>)[key];
+  if (!tools) throw new Error(`No hay ffmpeg ni yt-dlp fijados para ${key}`);
+  const target = preparedDir(join(import.meta.dirname, "../tools"), arch);
+  await prepareTools(tools, target);
+  return target;
+}
+
 /** Las de esta computadora, o las de las arquitecturas que se pidan: `prepare-tools.ts x64 arm64`. */
 if (import.meta.main) {
   const requested = process.argv.slice(2);
   for (const arch of requested.length > 0 ? requested : [process.arch]) {
-    const key = `${platform}-${arch}`;
-    const tools = (versions as Record<string, Tools>)[key];
-    if (!tools) throw new Error(`No hay ffmpeg ni yt-dlp fijados para ${key}`);
-    const target = preparedDir(join(import.meta.dirname, "../tools"), arch);
-    await prepareTools(tools, target);
+    const target = await prepareArch(arch);
     if (arch !== process.arch) {
-      console.log(`${key}: preparado. No se ejecuta, porque es de otra arquitectura`);
+      console.log(`${platform}-${arch}: preparado. No se ejecuta, porque es de otra arquitectura`);
       continue;
     }
     const { ffmpeg, ytDlp } = herramientasIn(target, platform);
