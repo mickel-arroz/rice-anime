@@ -224,11 +224,11 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
   }
 
   /**
-   * Los enlaces de esos Servidores que ya se pueden usar, del de más resolución al de menos. De los que se
-   * comparan, solo los de 1080p: los demás quedan en `lower`, hasta ver qué dan los siguientes.
+   * Los enlaces de esos Servidores que ya se pueden usar, del de más resolución al de menos, y los que
+   * quedan por probar si ninguno sirve. De los que se comparan, solo los de 1080p: los demás quedan en
+   * `lower`, hasta ver qué dan los siguientes.
    */
-  async function tryGroup(current: Group): Promise<FoundEnlace[]> {
-    const { servidores: group, isCompared, isAwaited } = current;
+  async function tryGroup({ servidores: group, isCompared, isAwaited }: Group) {
     const unresolved: Fallo[] = [];
     const found: (Candidate | null)[] = group.map(() => null);
     /** Los que ya dijeron, sin fallar, si tienen el video y cómo es. */
@@ -272,15 +272,14 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
       if (good.length > 0 && known.size < group.length) {
         // Los demás, solo si estos no sirven: antes de conformarse con menos hay que saber qué daban.
         const rest = group.filter((servidor) => !good.some((one) => one.servidor === servidor));
-        groups.unshift({ ...current, servidores: rest });
-        return rank(good);
+        return { found: rank(good), rest };
       }
       const candidates = found.filter((one) => one !== null).filter(isEpisodio);
       noteFailures(unresolved);
       if (isAwaited) await settle(unresolved);
-      if (!isCompared) return rank(candidates);
+      if (!isCompared) return { found: rank(candidates), rest: [] };
       lower.push(...candidates.filter((one) => !good.includes(one)));
-      return rank(good);
+      return { found: rank(good), rest: [] };
     } finally {
       // Si uno falla, los demás no siguen abiertos.
       stop.abort();
@@ -333,59 +332,58 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     return apertura;
   }
 
-  /** El que se retoma, si sigue ahí. Los pasos ya no lo repiten. */
-  let resumed: ServidorDeSitio | undefined;
-  let isResumeTried = resume === null;
-  async function tryResumed(): Promise<FoundEnlace[]> {
-    isResumeTried = true;
-    if (!resume) return [];
-    const apertura = await openOnce(resume.sitio);
-    if (apertura.status === "open") resumed = apertura.servidores.find(resume.isIt);
-    return resumed ? tryGroup({ servidores: [resumed], isCompared: false, isAwaited: true }) : [];
-  }
-
-  /** Los que faltan, en orden. Un paso se convierte en grupos al abrir su Sitio. */
-  const pasos = [...descargaPasos];
-  const groups: Group[] = [];
   /** Los de los pasos que se comparan que no dieron 1080p. */
   const lower: Candidate[] = [];
   /** Un reproductor pidió la verificación. */
   let asked: Espera | null = null;
-  /** Lo que le falta por hacer al Usuario en cada Sitio, en el orden en que se usan. */
-  const esperas = new Map<SitioId, Espera>();
 
-  /** Lo que da lo siguiente que toca probar, que puede ser nada, o `null` si no queda nada. */
-  async function next(): Promise<FoundEnlace[] | null> {
-    if (!isResumeTried) return tryResumed();
-    const [group] = groups;
-    const [paso] = pasos;
-    if (!(group?.isCompared ?? (paso && !paso.isLastResort))) {
-      if (lower.length > 0) return settleForLower();
-      if (asked) throw new ApartadoError([asked]);
-    }
-    if (group) {
-      groups.shift();
-      return tryGroup(group);
-    }
-    if (!paso) return null;
-
-    const { sitio } = paso;
-    const apertura = await openOnce(sitio);
-    if (apertura.status === "blocked") {
-      if (lower.length > 0) return settleForLower();
-      esperas.set(sitio, apertura.espera);
-      const hasRespaldo = pasos.some((other) => other.sitio !== sitio);
-      if (sitio !== sitioPrincipal.id || !hasRespaldo)
-        throw new ApartadoError([...esperas.values()]);
-    }
-    pasos.shift();
-    if (apertura.status === "open") {
-      groups.push(...groupsOf(paso, apertura.servidores, resumed));
-    }
-    return [];
+  /** Los de un grupo, hasta que no quede ninguno por probar. */
+  async function* tryAll(group: Group): AsyncGenerator<FoundEnlace, void> {
+    // Los que no se comparan van detrás de lo que ya se sabe.
+    if (!group.isCompared) yield* settleComparison();
+    const { found, rest } = await tryGroup(group);
+    yield* found;
+    if (rest.length > 0) yield* tryAll({ ...group, servidores: rest });
   }
 
-  let ranked: FoundEnlace[] = [];
+  /** Ya no queda nada que comparar: lo que dio menos y, si nada sirvió, el Usuario. */
+  async function* settleComparison() {
+    yield* await settleForLower();
+    if (asked) throw new ApartadoError([asked]);
+  }
+
+  /** Todo lo que se puede bajar, en el orden en que conviene. Lo siguiente no se busca hasta que se pide. */
+  async function* findAll(): AsyncGenerator<FoundEnlace, void> {
+    /** El que se retoma, si sigue ahí. Los pasos ya no lo repiten. */
+    let resumed: ServidorDeSitio | undefined;
+    if (resume) {
+      const apertura = await openOnce(resume.sitio);
+      if (apertura.status === "open") resumed = apertura.servidores.find(resume.isIt);
+      if (resumed) yield* tryAll({ servidores: [resumed], isCompared: false, isAwaited: true });
+    }
+    /** Lo que le falta por hacer al Usuario en cada Sitio, en el orden en que se usan. */
+    const esperas = new Map<SitioId, Espera>();
+    for (const [index, paso] of descargaPasos.entries()) {
+      const { sitio, isLastResort } = paso;
+      if (isLastResort) yield* settleComparison();
+      const apertura = await openOnce(sitio);
+      if (apertura.status === "blocked") {
+        yield* await settleForLower();
+        esperas.set(sitio, apertura.espera);
+        const hasRespaldo = descargaPasos.slice(index).some((other) => other.sitio !== sitio);
+        if (sitio !== sitioPrincipal.id || !hasRespaldo)
+          throw new ApartadoError([...esperas.values()]);
+      }
+      if (apertura.status !== "open") continue;
+      for (const group of groupsOf(paso, apertura.servidores, resumed)) yield* tryAll(group);
+    }
+    yield* settleComparison();
+    if (!lastFailure) return;
+    onRetry(noted.map(({ fuente }) => fuente).filter(hasRetries));
+    throw lastFailure;
+  }
+
+  const all = findAll();
   let given: FoundEnlace | null = null;
   return {
     /** El último que dio falló, quizá solo por ahora. Falla si toca esperarlo en vez de seguir con otro. */
@@ -402,16 +400,7 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
      * Volver a pedirlo descarta el anterior, que no sirvió.
      */
     async best(): Promise<FoundEnlace | null> {
-      while (ranked.length === 0) {
-        const found = await next();
-        if (!found && lastFailure) {
-          onRetry(noted.map(({ fuente }) => fuente).filter(hasRetries));
-          throw lastFailure;
-        }
-        if (!found) return null;
-        ranked = found;
-      }
-      given = ranked.shift() ?? null;
+      given = (await all.next()).value ?? null;
       return given;
     },
   };
