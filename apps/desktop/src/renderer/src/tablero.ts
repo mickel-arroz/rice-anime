@@ -1,8 +1,6 @@
+import { tableroDownloadedCount } from "@rice-anime/shared";
 import type { EpisodioDescarga } from "../../shared/descargas.ts";
 import { attentionText, type EnEstaPc, enEstaPcByAnime, type Fuentes } from "./en-esta-pc.ts";
-
-/** Cuántos ya descargados se ven de cada Anime. El resto está en su Detalle. */
-const downloadedCount = 8;
 
 export interface TableroRow {
   slug: string;
@@ -34,7 +32,7 @@ export function tableroRows(fuentes: Fuentes): TableroRow[] {
     const downloaded = all.filter(
       (one) => one.state === "downloaded" && one.last?.status !== "failed",
     );
-    const hidden = new Set(downloaded.slice(0, -downloadedCount));
+    const hidden = new Set(downloaded.slice(0, -tableroDownloadedCount));
     return {
       ...anime,
       cells: all.filter((one) => !hidden.has(one)),

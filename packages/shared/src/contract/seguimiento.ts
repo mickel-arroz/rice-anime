@@ -6,9 +6,6 @@ export const seguimientosPath = "/seguimientos";
 /** `PUT`: sigue ese Anime, o cambia su Episodio de inicio. `DELETE`: deja de seguirlo. */
 export const seguimientoPath = (slug: string) => `${seguimientosPath}/${slug}`;
 
-/** Cuántos Episodios recientes trae cada Seguimiento de la lista. */
-export const recentEpisodiosCount = 9;
-
 /**
  * El Episodio de inicio de "solo nuevos": el que sigue al último no especial publicado. Si el Anime
  * todavía no tiene ninguno, el 1.

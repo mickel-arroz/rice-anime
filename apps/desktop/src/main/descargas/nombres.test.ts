@@ -1,5 +1,6 @@
+import { maxCarpetaLength } from "@rice-anime/shared";
 import { describe, expect, test } from "vitest";
-import { carpetaName, episodioOfFile, isCarpetaOf, maxCarpetaLength } from "./nombres.ts";
+import { carpetaName, episodioOfFile, isCarpetaOf } from "./nombres.ts";
 
 const anime = (title: string, slug = "slug-del-anime") => ({ title, slug });
 

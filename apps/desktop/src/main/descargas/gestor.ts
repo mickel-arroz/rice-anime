@@ -1,3 +1,9 @@
+import {
+  colaRecheckMs,
+  descargaProgressMs,
+  descargaRetryMs,
+  descargaSpeedWindowMs,
+} from "@rice-anime/shared";
 import type {
   DescargaEnCurso,
   DescargaStage,
@@ -12,18 +18,13 @@ import type { DescargaOutcome, Descargar, Waiting } from "./descargar.ts";
 import type { EpisodioPorBajar } from "./intento.ts";
 import { sleep } from "./sleep.ts";
 
-/** Cada cuánto se cuenta el avance. */
-const progressMs = 500;
-/** La velocidad es la de este último rato. */
-const speedWindowMs = 5000;
-
 export interface Esperas {
   /** Lo que se espera antes de cada reintento automático. Son tantos como esperas. */
   retryMs: readonly number[];
   /** Con la cola parada, cada cuánto se mira si ya se arregló. */
   recheckMs: number;
 }
-const usualEsperas: Esperas = { retryMs: [10_000, 40_000, 120_000], recheckMs: 30_000 };
+const usualEsperas: Esperas = { retryMs: descargaRetryMs, recheckMs: colaRecheckMs };
 
 /** Los que no cambian por esperar unos segundos: hace falta que el Usuario haga algo. */
 const lasting: readonly FalloReason[] = ["foreign-file", "path-too-long"];
@@ -243,7 +244,7 @@ function createStageReporter(onStage: (stage: DescargaStage) => void) {
   function reportProgress(stage: Extract<DescargaStage, { name: "downloading" }>) {
     const at = performance.now();
     reportedAt = at;
-    samples = samples.filter((sample) => at - sample.at <= speedWindowMs);
+    samples = samples.filter((sample) => at - sample.at <= descargaSpeedWindowMs);
     samples.push({ at, bytes: stage.receivedBytes });
     const [first] = samples;
     const bytesPerSecond =
@@ -257,7 +258,7 @@ function createStageReporter(onStage: (stage: DescargaStage) => void) {
     report(stage: DescargaStage) {
       clearTimeout(pending);
       if (stage.name === "downloading") {
-        const wait = reportedAt + progressMs - performance.now();
+        const wait = reportedAt + descargaProgressMs - performance.now();
         if (wait <= 0) reportProgress(stage);
         else pending = setTimeout(reportProgress, wait, stage);
         return;

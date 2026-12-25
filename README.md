@@ -43,7 +43,7 @@ Si no coinciden, no lo abras: bórralo y bájalo otra vez.
 
 - `apps/desktop`: app de escritorio (Electron, React y Vite).
 - `apps/api`: API (Hono sobre Cloudflare Workers).
-- `packages/shared`: contrato de la API, compartido por las dos.
+- `packages/shared`: lo que comparten las dos: el contrato de la API (`src/contract`) y las constantes, por temas (`src/constants`). Los tiempos, los límites y los órdenes de la API y del escritorio van ahí, aunque los use un solo módulo.
 
 ## Desarrollo
 

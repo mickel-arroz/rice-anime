@@ -1,13 +1,8 @@
+import { maxCarpetaLength } from "@rice-anime/shared";
 import { z } from "zod";
 import { DiskError, type Root } from "../file-guard.ts";
 import { createJsonFile } from "../json-file.ts";
-import {
-  type AnimeNames,
-  carpetaName,
-  isCarpetaOf,
-  maxCarpetaLength,
-  safeName,
-} from "./nombres.ts";
+import { type AnimeNames, carpetaName, isCarpetaOf, safeName } from "./nombres.ts";
 
 const carpetasSchema = z.record(z.string(), z.string());
 

@@ -1,7 +1,5 @@
+import { episodioRangeSize } from "@rice-anime/shared";
 import type { EpisodioVisto } from "../../shared/jkanime.ts";
-
-/** Cuántos Episodios muestra la cuadrícula a la vez. */
-const rangeSize = 100;
 
 export interface EpisodioRange {
   /** "1101 a 1124". */
@@ -14,10 +12,10 @@ export interface EpisodioRange {
  * caben en uno, no se reparten.
  */
 export function episodioRanges(episodios: EpisodioVisto[]): EpisodioRange[] {
-  if (episodios.length <= rangeSize) return [{ label: "", episodios }];
+  if (episodios.length <= episodioRangeSize) return [{ label: "", episodios }];
   const groups = Map.groupBy(episodios, ({ number }) =>
     // El 0 va con los primeros, y el 100.5 con el 100.
-    Math.max(0, Math.floor((Math.floor(number) - 1) / rangeSize)),
+    Math.max(0, Math.floor((Math.floor(number) - 1) / episodioRangeSize)),
   );
   return [...groups.values()].map((group) => {
     const [first, last] = [group.at(0), group.at(-1)].map((e) => Math.floor(e?.number ?? 0));

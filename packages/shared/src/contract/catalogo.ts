@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  maxDescriptionLength,
+  maxEpisodiosPerUpload,
+  maxTitleLength,
+} from "../constants/catalogo.ts";
 
 /*
  * El Catálogo lo comparten todos los Usuarios y cualquiera puede escribir en él, así que lo que se
@@ -8,11 +13,6 @@ import { z } from "zod";
 export const jkanimeUrl = "https://jkanime.net/";
 /** De dónde salen las imágenes de jkanime. */
 export const jkanimeImagesUrl = "https://cdn.jkdesa.com/";
-
-export const maxTitleLength = 300;
-export const maxDescriptionLength = 5000;
-/** Episodios por petición. Un Anime más largo se sube por partes. */
-export const maxEpisodiosPerUpload = 200;
 
 /** `GET`: el Anime con sus Episodios. `PUT`: sube lo que se leyó de él en jkanime. */
 export const animePath = (slug: string) => `/animes/${slug}`;

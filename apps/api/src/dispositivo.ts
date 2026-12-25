@@ -3,6 +3,7 @@ import {
   currentDownloadsPath,
   type Dispositivo,
   type DispositivoVinculado,
+  dispositivoActiveMs,
   dispositivoId,
   dispositivoIdHeader,
   dispositivoPath,
@@ -19,8 +20,6 @@ import { readBody } from "./body.ts";
 import { dispositivo, session } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 import { isLinked, type Owner, rejectUnlinked } from "./vinculo.ts";
-
-const activeMs = 24 * 60 * 60_000;
 
 /** El id del Dispositivo que hace la petición. Responde 400 si falta o no es válido. */
 export const readDispositivoId = (c: Context) =>
@@ -139,6 +138,6 @@ const toVinculado = (
   currentId: string,
 ): DispositivoVinculado => ({
   ...toContract(row),
-  active: Date.now() - row.lastSeenAt.getTime() < activeMs,
+  active: Date.now() - row.lastSeenAt.getTime() < dispositivoActiveMs,
   current: row.id === currentId,
 });

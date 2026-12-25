@@ -7,6 +7,7 @@ import {
   desktopTokenRequest,
   type LoginLinkError,
   type LoginLinkQuery,
+  loginCodeLifetimeMs,
   loginLink,
 } from "@rice-anime/shared";
 import { and, eq, gt, lte } from "drizzle-orm";
@@ -18,7 +19,6 @@ import type { LogError } from "./log.ts";
 const callbackPath = "/desktop/callback";
 /** A donde Better Auth manda el navegador cuando el login falla. */
 export const desktopErrorPath = "/desktop/error";
-const codeLifetimeMs = 60_000;
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("base64url");
 
@@ -82,7 +82,7 @@ function browserRoutes({ db, auth, logError, canUseGoogle }: DesktopLoginOptions
         codeHash: sha256(code),
         userId: current.user.id,
         codeChallenge: query.data.code_challenge,
-        expiresAt: new Date(now + codeLifetimeMs),
+        expiresAt: new Date(now + loginCodeLifetimeMs),
       }),
       // La sesión es para la app: la que Better Auth abrió en el navegador ya no hace falta.
       db.delete(session).where(eq(session.id, current.session.id)),

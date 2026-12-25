@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { animeSlug, episodioNumber, imageUrl, maxTitleLength } from "./catalogo.ts";
+import { maxTitleLength } from "../constants/catalogo.ts";
+import { animeSlug, episodioNumber, imageUrl } from "./catalogo.ts";
 import { revisionPath } from "./revision.ts";
 
 /** `GET`: la lista que leyó la última Revisión, en el orden de jkanime. Vacía si no hubo ninguna. */

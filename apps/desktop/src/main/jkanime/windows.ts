@@ -1,13 +1,10 @@
+import { lostPostTimeoutMs, pageTimeoutMs, postTimeoutMs } from "@rice-anime/shared";
 import { BrowserWindow, type Session, session } from "electron";
 import { windowIcon } from "../icon.ts";
 import type { OpenPage } from "./browser.ts";
 import type { Page } from "./reader.ts";
 import type { VerificationWindow, VerificationWindowEvents } from "./verification.ts";
 
-/** Una página larga, con sus anuncios, tarda unos 7 s; su HTML llega bastante antes. */
-const timeoutMs = 30_000;
-/** Para cada dato que pide una página ya abierta. */
-const postTimeoutMs = 15_000;
 /** Mundo de JavaScript aparte: la página no puede cambiar lo que se lee de ella. */
 const isolatedWorldId = 1000;
 /** Chromium la da cuando una navegación reemplaza a otra; no es un fallo del sitio. */
@@ -70,7 +67,7 @@ export async function withForeignWindow<T>(
 export async function loadPage(window: BrowserWindow, url: string): Promise<Page> {
   const loaded = Promise.withResolvers<Page>();
   const fail = (reason: string) => loaded.reject(new Error(`${url}: ${reason}`));
-  const timer = setTimeout(() => fail("no respondió a tiempo"), timeoutMs);
+  const timer = setTimeout(() => fail("no respondió a tiempo"), pageTimeoutMs);
   watchPages(window, { onPage: loaded.resolve, onFailed: () => fail("no cargó") });
   // Los fallos ya llegan por `watchPages`.
   window.loadURL(url).catch(() => {});
@@ -214,10 +211,9 @@ async function postForm(
     };
   })()`;
   const timeout = Promise.withResolvers<never>();
-  // Además del límite de la página, por si navegó y su respuesta ya no va a llegar.
   const timer = setTimeout(
     () => timeout.reject(new Error(`${url}: no respondió a tiempo`)),
-    postTimeoutMs + 1000,
+    lostPostTimeoutMs,
   );
   try {
     return await Promise.race([timeout.promise, runIsolated(webContents, send) as Promise<Page>]);

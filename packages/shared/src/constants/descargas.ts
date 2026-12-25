@@ -1,0 +1,126 @@
+import { kib, mib, minuteMs, secondMs } from "./unidades.ts";
+
+/* La cola. */
+
+/** Lo que se espera antes de cada reintento automático. Son tantos como esperas. */
+export const descargaRetryMs: readonly number[] = [10 * secondMs, 40 * secondMs, 2 * minuteMs];
+/** Con la cola parada, cada cuánto se mira si ya se arregló. */
+export const colaRecheckMs = 30 * secondMs;
+/** Cada cuánto se cuenta el avance. */
+export const descargaProgressMs = 500;
+/** La velocidad es la de este último rato. */
+export const descargaSpeedWindowMs = 5 * secondMs;
+/** Cuántos ya descargados se ven de cada Anime en el tablero. El resto está en su Detalle. */
+export const tableroDownloadedCount = 8;
+
+/* El disco. */
+
+/** Lo que hay que tener libre para un video que no dice cuánto pesa. */
+export const usualVideoBytes = 300 * mib;
+/** Lo que admite Windows en una ruta, contando el carácter que la termina. */
+export const windowsPathLimit = 260;
+/** Lo que puede medir la ruta de un archivo, y la de una carpeta, que le guarda sitio a un nombre corto. */
+export const maxWindowsPath = { file: windowsPathLimit - 1, folder: windowsPathLimit - 13 };
+/** Deja margen para los límites de Windows: 255 por nombre, y el de la ruta. */
+export const maxCarpetaLength = 80;
+
+/* La elección del Servidor de video. */
+
+/**
+ * El orden global de los Servidores de video, por el nombre que les da jkanime. Los que no están van
+ * después, en el orden de la página. Es la única configuración que hay de esto. Entre estos y los propios
+ * de jkanime se baja el de más resolución, y el orden solo desempata; los demás casi nunca dan un
+ * enlace, y se prueban si ninguno de aquellos sirve.
+ */
+export const servidorOrder: readonly string[] = ["Mp4upload", "VOE", "Streamwish"];
+
+/** Lo que se espera a medir un video. Con una conexión de 0,2 MB/s se tarda hasta 16 s. */
+export const measureTimeoutMs = minuteMs;
+/**
+ * Lo que se espera en el último intento a los que faltan: ahí, uno sin medir pierde contra cualquiera. Es
+ * mucho más de lo que tarda el más lento, y uno colgado no detiene la cola para siempre.
+ */
+export const lastMeasureTimeoutMs = 5 * minuteMs;
+/** Lo que se espera antes de volver a medir uno que falló. */
+export const remeasureMs = 5 * secondMs;
+/** Desde qué medidas un video ya es bueno. Vale una de las dos: el de cine es menos alto. */
+export const goodResolution = { width: 1920, height: 1080 };
+/**
+ * Lo que se espera a los demás cuando uno ya es bueno: solo pueden ganarle por el orden global. Con
+ * una conexión de 0,2 MB/s, las medidas de un Episodio llegan con hasta 9 s entre la primera y la última.
+ */
+export const goodMarginMs = 10 * secondMs;
+/** Lo que dura, como mucho, el anuncio de un reproductor. */
+export const maxAdSeconds = 60;
+/** El reproductor puede enseñar antes un anuncio, que pesa muchísimo menos que el Episodio. */
+export const minSizeRatio = 0.1;
+/** Las veces que un Servidor puede dar un video con un trozo de menos: la primera pudo ser esta PC. */
+export const maxDefective = 2;
+
+/* Los reproductores. */
+
+/**
+ * Lo que se espera, como mucho, a que un Servidor de video dé su enlace. Con una conexión de 0,2 MB/s
+ * tardan hasta 27 s, y uno que se deja por lento puede ser el de más calidad.
+ */
+export const enlaceTimeoutMs = minuteMs;
+/** Ventanas ocultas abiertas a la vez: cada una es un reproductor con sus anuncios. */
+export const maxPlayerWindows = 3;
+/** Cada cuánto se mira cómo va un reproductor. */
+export const playerCheckMs = 2 * secondMs;
+/** Lo que se espera, ya cargado, a uno en el que no se puede pulsar: pocos empiezan solos, y lo hacen pronto. */
+export const doubtfulPlayerTimeoutMs = 10 * secondMs;
+/** Un marco que no contesta en este tiempo cuenta como ilegible. */
+export const frameTimeoutMs = 1.5 * secondMs;
+/** Antes, el reproductor puede no estar listo. */
+export const playerClickAfterMs = 8 * secondMs;
+/** Entre un intento y otro con un reproductor de jkanime. */
+export const playerTabCheckMs = 2 * secondMs;
+
+/** Lo que se espera a que yt-dlp encuentre el enlace. */
+export const ytDlpTimeoutMs = minuteMs;
+/** Lo que yt-dlp espera cada respuesta. */
+export const ytDlpSocketTimeoutSeconds = 15;
+/** Lo que puede ocupar lo que cuenta de una página. */
+export const maxYtDlpOutputBytes = 16 * mib;
+
+/* La bajada. */
+
+/** Cuánto puede pasar sin que llegue nada. */
+export const descargaStallMs = 30 * secondMs;
+/** Lo que hace falta para reconocer un video por su comienzo. */
+export const videoSignatureBytes = 64;
+/**
+ * Al seguir un video se vuelve a pedir este final de lo que ya hay, y tiene que ser igual. Descarta
+ * otro video del mismo tamaño, y lo que se perdió si se apagó la computadora.
+ */
+export const resumeOverlapBytes = mib;
+/** Lo que puede ocupar el índice de un video: el de un Episodio pesa cerca de 1 MB. */
+export const maxMp4IndexBytes = 64 * mib;
+
+/** Las veces que se vuelve a pedir un segmento. */
+export const maxSegmentRetries = 3;
+/** Las veces que un segmento puede llegar dañado antes de creer que el Servidor lo tiene así. */
+export const maxSegmentDamaged = 3;
+/** Lo que se espera antes de volver a pedir algo. Cada vez, el doble. */
+export const segmentRetryMs = secondMs;
+/** Lo que se espera, como mucho, entre una vez y otra. */
+export const maxSegmentRetryMs = 30 * secondMs;
+/**
+ * Lo que se insiste con un segmento habiendo internet. Rendirse es empezar de cero, y un Episodio puede
+ * tardar media hora; más allá, el Servidor no va a volver y la cola espera por él.
+ */
+export const segmentPatienceMs = 10 * minuteMs;
+/** Lo que se guarda en memoria de una respuesta: un segmento de 10 s no llega a 20 MB. */
+export const maxSegmentBytes = 64 * mib;
+export const maxHlsListBytes = 8 * mib;
+/** Lo que puede ocupar la imagen que va delante de un segmento disfrazado. */
+export const maxDisguiseBytes = 64 * kib;
+
+/** Lo que puede durar de menos una pista respecto a lo que anuncia su lista, que redondea. */
+export const durationTolerance = { ratio: 0.01, seconds: 2 };
+/** El hueco más largo que puede tener una pista. Un segmento dura más. */
+export const maxGapSeconds = 3;
+
+/** Lo que se guarda de los errores de ffmpeg. */
+export const maxFfmpegErrorLength = 2000;

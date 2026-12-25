@@ -1,15 +1,9 @@
+import { quitTimeoutMs, trayRetryMs, trayTries } from "@rice-anime/shared";
 import { z } from "zod";
 import { episodioName } from "../shared/avisos-descargas.ts";
 import { type BandejaState, bandejaName } from "../shared/bandeja.ts";
 import type { DescargaEnCurso } from "../shared/descargas.ts";
 import { createJsonFile } from "./json-file.ts";
-
-/** Lo que se espera, como mucho, a que todo se detenga al salir. */
-const stopMs = 3000;
-
-/** Al iniciar la sesión en Linux, el escritorio puede tardar en tener lista la bandeja. */
-const trayTries = 30;
-const trayRetryMs = 1000;
 
 const noticesSchema = z.object({
   /** Ya se avisó de que, al cerrar la ventana, la app sigue en la bandeja. */
@@ -152,7 +146,7 @@ export function createLifecycle(options: LifecycleOptions) {
     if (phase !== "running") return;
     phase = "stopping";
     const { promise: tooLate, resolve } = Promise.withResolvers<void>();
-    const timer = setTimeout(resolve, stopMs);
+    const timer = setTimeout(resolve, quitTimeoutMs);
     try {
       await Promise.race([options.stop(), tooLate]);
     } catch (error) {

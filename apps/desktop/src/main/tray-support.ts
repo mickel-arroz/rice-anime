@@ -1,8 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-
-/** Lo que se espera a que el escritorio responda. */
-const timeoutMs = 2000;
+import { trayTimeoutMs } from "@rice-anime/shared";
 
 const watcher = "org.kde.StatusNotifierWatcher";
 const path = "/StatusNotifierWatcher";
@@ -30,7 +28,7 @@ const questions: [program: string, args: string[]][] = [
 type Run = (program: string, args: string[]) => Promise<string>;
 
 const run: Run = async (program, args) =>
-  (await promisify(execFile)(program, args, { timeout: timeoutMs })).stdout;
+  (await promisify(execFile)(program, args, { timeout: trayTimeoutMs })).stdout;
 
 /**
  * Si el escritorio muestra iconos de bandeja. En Linux depende de cuál sea: GNOME no los muestra sin
