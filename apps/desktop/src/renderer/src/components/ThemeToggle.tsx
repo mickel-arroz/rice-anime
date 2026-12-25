@@ -13,16 +13,18 @@ const icons = {
 
 const names = { light: "claro", dark: "oscuro" };
 
-/** Interruptor entre tema claro y oscuro. Muestra el actual y, al pulsarlo, pasa al otro. */
+/** Interruptor entre tema claro y oscuro. Su icono es el del actual y, al pulsarlo, pasa al otro. */
 export function ThemeToggle() {
   const theme = useTheme();
   const other = theme === "light" ? "dark" : "light";
+  const action = `Cambiar a tema ${names[other]}`;
 
   return (
     <button
       type="button"
       className={styles.toggle}
-      aria-label={`Cambiar a tema ${names[other]}`}
+      aria-label={action}
+      title={action}
       onClick={() => window.riceAnime.setTheme(other)}
     >
       <svg
@@ -36,7 +38,6 @@ export function ThemeToggle() {
       >
         {icons[theme]}
       </svg>
-      Tema {names[theme]}
     </button>
   );
 }
