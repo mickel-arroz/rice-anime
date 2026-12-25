@@ -1,6 +1,6 @@
 import { type FichaRef, fichaRef, type SitioId, sitioId } from "@rice-anime/shared";
 import type { AnimeEncontrado, AnimeVisto, SitioReading } from "../shared/sitios.ts";
-import { merge, visto } from "./anime-detail.ts";
+import { merge, onlyNew, visto } from "./anime-detail.ts";
 import type { Catalogo } from "./catalogo.ts";
 import type { Sitios } from "./sitios/sitios.ts";
 
@@ -41,9 +41,7 @@ export function createCandidatas({ sitios, catalogo }: CandidatasOptions) {
         return canUseSaved ? { status: "read", value: visto(saved) } : reading;
       }
       if (!reading.value) return { status: "read", value: null };
-      const savedNumbers = new Set(saved?.episodios.map(({ number }) => number));
-      const episodios = reading.value.episodios.filter(({ number }) => !savedNumbers.has(number));
-      const nuevo = { ...reading.value, episodios };
+      const nuevo = onlyNew(saved, reading.value);
       await catalogo.saveFicha(ficha, nuevo);
       return { status: "read", value: merge(saved, nuevo) };
     },

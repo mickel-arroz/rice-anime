@@ -5,8 +5,6 @@ import {
   type ExpectedEpisodio,
   episodioNumber,
   type FichaUpload,
-  hasOwnImage,
-  imageUrl as imageUrlSchema,
   type ListedEpisodios,
   maxDescriptionLength,
   maxTitleLength,
@@ -25,7 +23,10 @@ import {
   servidorKey,
   type UltimoPublicado,
 } from "../adapter.ts";
+import { createLinks } from "../links.ts";
 import { readLiteral } from "./literal.ts";
+
+const links = createLinks(animeav1);
 
 /**
  * Los Animes de una página de búsqueda. Salen del HTML, porque con resultados los datos de la página
@@ -54,7 +55,7 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   if (!slug || !title) return null;
   return {
     ...{ sitio: animeav1.id, slug, title },
-    imageUrl: imageUrl($(item).find("img").first().attr("src")),
+    imageUrl: links.ownImage($(item).find("img").first().attr("src")),
   };
 }
 
@@ -244,15 +245,5 @@ function readPageData<T>($: CheerioAPI, shape: z.ZodType<T>): T {
 
 /** El slug de un enlace a la página de un Anime, o `null` si lleva a otra cosa. */
 function animeSlug(href: string | undefined) {
-  const url = parseUrl(href);
-  if (url?.origin !== new URL(animeav1.url).origin) return null;
-  return /^\/media\/([\w-]+)\/?$/.exec(url.pathname)?.[1] ?? null;
+  return /^\/media\/([\w-]+)\/?$/.exec(links.ownUrl(href)?.pathname ?? "")?.[1] ?? null;
 }
-
-/** La URL de una imagen, solo si es de las de AnimeAV1. */
-function imageUrl(src: string | undefined) {
-  const url = imageUrlSchema.safeParse(parseUrl(src)?.href).data ?? null;
-  return hasOwnImage({ sitio: animeav1.id, imageUrl: url }) ? url : null;
-}
-
-const parseUrl = (href: string | undefined) => (href ? URL.parse(href, animeav1.url) : null);

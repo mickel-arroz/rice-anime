@@ -3,9 +3,10 @@ import {
   type FichaRef,
   type FichasDeAnime,
   fichaUrl,
-  isSameFicha,
+  hasFicha,
   isSpecial,
   maxEpisodiosApart,
+  otroSitio,
   type Seguimiento,
   type SitioId,
   sitioOf,
@@ -16,29 +17,25 @@ import type { EpisodioVisto } from "../../shared/sitios.ts";
 import { type Fuentes, isSameAnimeIn } from "./en-esta-pc.ts";
 
 /** El menor y el mayor de los Episodios de una Ficha. */
-interface Tramo {
+interface RangoDeEpisodios {
   first: number;
   last: number;
 }
 
-/** El Sitio que no es ese. */
-export const otroSitio = (sitio: SitioId) =>
-  sitio === sitioPrincipal.id ? sitioRespaldo : sitioPrincipal;
-
-const tramoText = ({ first, last }: Tramo) =>
+const rangoText = ({ first, last }: RangoDeEpisodios) =>
   first === last ? `Solo el Episodio ${last}` : `Episodios del ${first} al ${last}`;
 
 const sinEpisodios = "Todavía no tiene Episodios";
 
 /** Lo que se sabe de una Ficha cuya lista nunca se leyó: los Episodios que trajeron los Últimos agregados. */
-const sueltosText = ({ first, last }: Tramo) =>
+const sueltosText = ({ first, last }: RangoDeEpisodios) =>
   first === last
     ? `conocemos el Episodio ${last}`
     : `conocemos algunos Episodios, hasta el ${last}`;
 
 /** Hasta dónde llega una Ficha, sin punto final. */
 function knownText({ isListed, episodios }: NonNullable<FichaDeAnime["ficha"]>) {
-  if (isListed) return episodios ? tramoText(episodios) : sinEpisodios;
+  if (isListed) return episodios ? rangoText(episodios) : sinEpisodios;
   return episodios ? `Solo ${sueltosText(episodios)}` : "Todavía no conocemos sus Episodios";
 }
 
@@ -52,7 +49,7 @@ export function conocidaText({ sitio, ficha }: FichaDeAnime, momentOf: (iso: str
       : `De ${name} todavía no conocemos sus Episodios.`;
   if (!episodios) return `En ${name} todavía no tiene Episodios.`;
   const isOne = episodios.first === episodios.last;
-  const known = isOne ? `solo está el Episodio ${episodios.last}` : `hay ${tramoText(episodios)}`;
+  const known = isOne ? `solo está el Episodio ${episodios.last}` : `hay ${rangoText(episodios)}`;
   return `En ${name} ${known}. El último se detectó ${momentOf(episodios.lastDetectedAt)}.`;
 }
 
@@ -115,10 +112,10 @@ export const fichaAddress = (ficha: FichaRef) =>
  * Hasta dónde llega una candidata, frente a la Ficha que el Anime ya tiene. `isFar`: tanto que puede ser de
  * otro Anime.
  */
-export function comparedText(candidata: Tramo | null, conocida: FichaDeAnime | null) {
+export function comparedText(candidata: RangoDeEpisodios | null, conocida: FichaDeAnime | null) {
   // De una lista que nunca se leyó no se sabe hasta dónde llega.
   const known = conocida?.ficha?.isListed ? conocida.ficha.episodios : null;
-  const text = candidata ? tramoText(candidata) : sinEpisodios;
+  const text = candidata ? rangoText(candidata) : sinEpisodios;
   if (!conocida || !known) return { text: `${text}.`, isFar: false };
   const { name } = sitioOf(conocida.sitio);
   if (candidata?.last === known.last)
@@ -184,7 +181,7 @@ export function quitadasOffer(
   const [available, gone] = [true, false].map((wanted) =>
     numbers.filter((number) => isAvailable(number) === wanted),
   ) as [number[], number[]];
-  const fichas = emparejados.find((all) => all.some((one) => isSameFicha(one, ficha))) ?? [ficha];
+  const fichas = emparejados.find((fichas) => hasFicha({ fichas }, ficha)) ?? [ficha];
   // En cada Sitio de donde salieron hay ahora otra.
   const isChanged = found.every(({ sitio }) => fichas.some((one) => one.sitio === sitio));
   const isOne = numbers.length === 1;

@@ -1,4 +1,5 @@
 import {
+  otroSitio,
   revisionDoneMs,
   type SitioId,
   sitioOf,
@@ -88,7 +89,7 @@ const noticesFor = (revision: RevisionState | null, now: Date) =>
 /** Para qué hace falta la verificación de ese Sitio. */
 function verificationDetail(sitio: SitioId, { sitios, descargas }: StripInput) {
   const isPrincipal = sitio === sitioPrincipal.id;
-  const otro = isPrincipal ? sitioRespaldo : sitioPrincipal;
+  const otro = otroSitio(sitio);
   const { needsVerification, caida } = sitios[otro.id];
   if (needsVerification) return verificationDetails.both;
   if (caida) return verificationDetails.only(otro.name, caida.cause);

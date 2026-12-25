@@ -188,7 +188,7 @@ test("un sondeo anota que hace falta la verificación, sin esperarla ni pedírse
     const { world, browser, read } = setUp({ focused });
     world.respond = () => verificationPage;
 
-    expect(await read(undefined, { verificationMs: 0 })).toEqual({ status: "verification" });
+    expect(await read(undefined, { whenAsked: "probe" })).toEqual({ status: "verification" });
 
     expect(browser.getState().needsVerification).toBe(true);
     expect(world.windows).toHaveLength(0);
@@ -434,7 +434,7 @@ test("si una de las que la esperaban se cancela, la de las demás sigue haciendo
 });
 
 describe("una lectura que no espera la verificación", () => {
-  const askOnly = { askOnly: true };
+  const askOnly = { whenAsked: "ask" } as const;
 
   test("se la pide al Usuario, termina, y se puede esperar aparte", async () => {
     const { world, browser, read, solve } = setUp({ focused: false });

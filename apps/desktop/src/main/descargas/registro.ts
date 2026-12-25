@@ -6,6 +6,7 @@ import {
   descargasPath,
   type FichaRef,
   fichaKey,
+  hasFicha,
   isSameFicha,
   sitioId,
 } from "@rice-anime/shared";
@@ -17,6 +18,7 @@ import {
   keyOf,
   type Terminada,
 } from "../../shared/descargas.ts";
+import type { AnimeConTitulo } from "../../shared/sitios.ts";
 import { ApiError, json } from "../api-client.ts";
 import { conFichaDeF5, conMotivoDeF5 } from "../datos-de-f5.ts";
 import { createJsonFile } from "../json-file.ts";
@@ -112,7 +114,7 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
   };
   const isOfAnime = (one: Registrada, ficha: FichaRef) => {
     const cuenta = animes.cuentaPara(one);
-    return animes.fichasOf(ficha).some((other) => isSameFicha(other, cuenta));
+    return hasFicha({ fichas: animes.fichasOf(ficha) }, cuenta);
   };
   const isOf = (episodio: EpisodioRef) => (one: Registrada) => isSameEpisodio(one, episodio);
 
@@ -227,7 +229,7 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
     },
 
     /** Añade las que registró la API de un Anime y aquí no están; por ejemplo, porque se dañó el archivo. */
-    restore({ title, ...ficha }: FichaRef & { title: string }, registradas: DescargaRegistrada[]) {
+    restore({ title, ...ficha }: AnimeConTitulo, registradas: DescargaRegistrada[]) {
       const missing = registradas.filter(({ result, ...episodio }) => {
         const known = saved.get().filter((one) => isOf(episodio)(one) && isOfAnime(one, ficha));
         return known.length === 0 || (result === "completed" && !known.some(isExitosa));

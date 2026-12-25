@@ -1,4 +1,10 @@
-import { type FichaRef, isSameFicha, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
+import {
+  type FichaRef,
+  isSameFicha,
+  porSitio,
+  sitioPrincipal,
+  sitioRespaldo,
+} from "@rice-anime/shared";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   type AnimeDetail,
@@ -10,10 +16,9 @@ import {
 } from "../../shared/sitios.ts";
 import { useMainState } from "./useMainState.ts";
 
-const nothingNeeded: SitiosState = {
-  animeav1: { needsVerification: false, isBlocked: false, caida: null },
-  jkanime: { needsVerification: false, isBlocked: false, caida: null },
-};
+const nothingNeeded: SitiosState = porSitio(() => ({
+  ...{ needsVerification: false, isBlocked: false, caida: null },
+}));
 
 /** Cómo está cada Sitio, al día. */
 export const useSitiosState = () =>
@@ -66,7 +71,7 @@ export function useAnimeSearch(sitios: SitiosState) {
     if (latest.current !== started) return;
     if (state && noDisponible(state)) {
       // Con la de AnimeAV1 casi nunca hace falta la otra: no se piden las dos a la vez.
-      const whenAsked = state.isBlocked ? "skip" : "wait";
+      const whenAsked = state.isBlocked ? "probe" : "wait";
       await searchRespaldo({ ...started, principal }, true, whenAsked);
     }
     // La pasó justo ahora.

@@ -19,12 +19,12 @@ import { z } from "zod";
 import type { PasoState } from "../shared/emparejador.ts";
 import type { SitioReading } from "../shared/sitios.ts";
 import { readJson } from "./api-client.ts";
-import { sleep } from "./descargas/sleep.ts";
 import { emparejar, type LectorDeFichas, type Visitar } from "./emparejar.ts";
 import { createJsonFile } from "./json-file.ts";
 import type { Session, SignedInSession } from "./session.ts";
 import type { ReadOptions } from "./sitios/browser.ts";
 import type { Sitios } from "./sitios/sitios.ts";
+import { sleep } from "./sleep.ts";
 
 export interface EmparejadorOptions extends Pick<Session, "request"> {
   reader: LectorDeFichas & Pick<Sitios, "readUltimosAgregados">;
@@ -99,7 +99,7 @@ export function createEmparejador(options: EmparejadorOptions) {
       if (signal.aborted) throw new SearchStopped("Se cerró la app o la sesión");
       if (!isAvailable()) throw new SearchStopped(`${sitioPrincipal.name} no está disponible`);
       // Nadie lo pidió ahora: no le pide la verificación al Usuario.
-      return read({ signal, verificationMs: 0 });
+      return read({ signal, whenAsked: "probe" });
     };
     return async (read) => {
       const reading = await visit(read);

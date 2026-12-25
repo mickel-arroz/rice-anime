@@ -1,6 +1,5 @@
 import {
   type Dispositivo,
-  type FichaRef,
   fichaKey,
   isSameFicha,
   type SitioId,
@@ -12,7 +11,7 @@ import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { FichaPorElegir } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
-import type { AnimeEncontrado, SitiosState } from "../../../shared/sitios.ts";
+import type { AnimeConTitulo, SitiosState } from "../../../shared/sitios.ts";
 import { useActualizaciones } from "../actualizaciones.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AjustesPanel } from "../components/AjustesPanel.tsx";
@@ -61,15 +60,14 @@ interface HomeScreenProps {
 }
 
 /** Lo que hace falta de un Anime para abrir su detalle. */
-type AnimeAbierto = FichaRef &
-  Pick<AnimeEncontrado, "title"> & {
-    /** Se abrió por otra Ficha, que ya no es la principal: el panel sigue siendo el mismo. */
-    panel?: string;
-    /** Se abre eligiendo su Ficha en ese Sitio. */
-    elegirEn?: SitioId;
-    /** Se buscó en AnimeAV1 y no está. */
-    isSoloEnRespaldo?: boolean;
-  };
+interface AnimeAbierto extends AnimeConTitulo {
+  /** Se abrió por otra Ficha, que ya no es la principal: el panel sigue siendo el mismo. */
+  panel?: string;
+  /** Se abre eligiendo su Ficha en ese Sitio. */
+  elegirEn?: SitioId;
+  /** Se buscó en AnimeAV1 y no está. */
+  isSoloEnRespaldo?: boolean;
+}
 
 /** Lo que ocupa la columna principal, si no hay una búsqueda. */
 type View = "viendo" | "descargas" | "dispositivos";

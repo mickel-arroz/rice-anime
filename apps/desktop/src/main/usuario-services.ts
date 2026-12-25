@@ -1,9 +1,4 @@
-import {
-  type EmparejamientoResult,
-  type FichaRef,
-  isSameFicha,
-  type Seguimiento,
-} from "@rice-anime/shared";
+import { type EmparejamientoResult, type FichaRef, hasFicha } from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createDescargas, type Descargas, type DescargasOptions } from "./descargas/descargas.ts";
@@ -191,8 +186,8 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
 
     /** El Catálogo tiene Episodios nuevos de esa Ficha, que el Usuario puede seguir o no. */
     episodiosSaved(ficha: FichaRef) {
-      const isFollowed = ({ fichas }: Seguimiento) => fichas.some((one) => isSameFicha(one, ficha));
-      if (seguimientos.getState().seguimientos?.some(isFollowed)) reloadFollowed();
+      const { seguimientos: seguidos } = seguimientos.getState();
+      if (seguidos?.some((one) => hasFicha(one, ficha))) reloadFollowed();
     },
 
     sessionChecked(session: SignedInSession) {

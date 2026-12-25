@@ -10,10 +10,10 @@ import {
 } from "@rice-anime/shared";
 import { emparejar, type LectorDeFichas, type Visitar } from "../emparejar.ts";
 import type { Session } from "../session.ts";
+import { sleep } from "../sleep.ts";
 import { VerificationNeededError } from "./enlaces.ts";
 import { type FindFicha, SitioUnresponsiveError } from "./intento.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
-import { sleep } from "./sleep.ts";
 
 interface FindFichaOptions extends Pick<Session, "request"> {
   reader: LectorDeFichas;
@@ -41,7 +41,7 @@ export function createFindFicha(options: FindFichaOptions): FindFicha {
       isFirst = false;
       signal.throwIfAborted();
       // Si pide la verificación, de decírselo al Usuario se ocupa quien aparta el Episodio.
-      const reading = await read({ signal, askOnly: true, verificationMs: 0 });
+      const reading = await read({ signal, whenAsked: "skip" });
       signal.throwIfAborted();
       if (reading.status === "read") return { value: reading.value };
       if (reading.status === "changed") return null;

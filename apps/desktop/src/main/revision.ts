@@ -25,6 +25,7 @@ import type { Session, SignedInSession } from "./session.ts";
 import type { Horario } from "./sitios/adapter.ts";
 import type { ReadOptions } from "./sitios/browser.ts";
 import type { Sitios } from "./sitios/sitios.ts";
+import { sleep } from "./sleep.ts";
 
 export interface RevisionOptions extends Pick<Session, "request"> {
   /** Los cambios de su estado van a `sitiosChanged`. */
@@ -64,8 +65,11 @@ class RevisionStopped extends Error {
 /** Lo que dijo la API al pedirle el candado. `failed`: no lo dijo. */
 type LockAnswer = "granted" | "denied" | "failed";
 
-/** Una ejecución. `answered` cuenta lo que dijo la API del candado. Lo que devuelve lo recibe quien la empezó. */
-type Execution = (signal: AbortSignal, answered: (answer: LockAnswer) => void) => Promise<boolean>;
+/** Cómo terminó una ejecución: hay que mirar otra vez si queda algo que hacer (`again`), o ya no. */
+type Ended = "again" | "done";
+
+/** Una ejecución. `answered` cuenta lo que dijo la API del candado. */
+type Execution = (signal: AbortSignal, answered: (answer: LockAnswer) => void) => Promise<Ended>;
 
 /** ¿Falló el Sitio, y no la API ni quien la detuvo? */
 const isSitioFailure = (error: unknown): error is RevisionStopped =>
@@ -84,10 +88,10 @@ const withOptions =
     visit(read, { ...options, ...changes });
 
 /** Hay otra cosa que hacer mientras: si el Sitio pide la verificación, no la espera. */
-const askOnly: Partial<ReadOptions> = { askOnly: true, notifyAgain: false };
+const askOnly: Partial<ReadOptions> = { whenAsked: "ask", notifyAgain: false };
 
 /** Nadie la necesita ya: si el Sitio pide la verificación, solo se anota. */
-const silent: Partial<ReadOptions> = { ...askOnly, verificationMs: 0 };
+const silent: Partial<ReadOptions> = { whenAsked: "skip", notifyAgain: false };
 
 /** Cómo se leen unas Fichas. */
 interface FichasReading {
@@ -192,9 +196,9 @@ export function createRevision(options: RevisionOptions) {
    */
   function check(manual = isManual) {
     isManual = manual;
-    return start(run, (retry) => {
+    return start(run, (ended) => {
       checkedAt = Date.now();
-      if (retry) check();
+      if (ended === "again") check();
       // Pudo volver un Sitio mientras esta terminaba.
       else checkMissed();
     });
@@ -207,14 +211,14 @@ export function createRevision(options: RevisionOptions) {
     const canReadFicha = missed.some(({ sitio }) => !isUnavailable(sitio));
     if (!canSearch && !canReadUltimos && !canReadFicha) return;
     // El otro Sitio pudo volver mientras tanto.
-    start(readMissed, (finished) => finished && checkMissed());
+    start(readMissed, (ended) => ended === "again" && checkMissed());
   }
 
   /**
-   * Empieza una ejecución, si no hay otra. `onEnd` recibe lo que devolvió, o `false` si falló. Devuelve lo
+   * Empieza una ejecución, si no hay otra. `onEnd` recibe cómo terminó: si falló, `done`. Devuelve lo
    * que diga la API del candado.
    */
-  async function start(execute: Execution, onEnd: (result: boolean) => void): Promise<LockAnswer> {
+  async function start(execute: Execution, onEnd: (ended: Ended) => void): Promise<LockAnswer> {
     if (offline === null || stopped || current) return "failed";
     const controller = new AbortController();
     const { promise: lock, resolve: answered } = Promise.withResolvers<LockAnswer>();
@@ -226,7 +230,7 @@ export function createRevision(options: RevisionOptions) {
         }
         // No se sabe cómo quedó en la API, pero aquí ya no se está revisando.
         if (state?.running?.by === "here") setState({ ...state, running: null });
-        return false;
+        return "done" as const;
       })
       .then((result) => {
         // Si ya lo dijo, esto no lo cambia.
@@ -238,7 +242,7 @@ export function createRevision(options: RevisionOptions) {
     return lock;
   }
 
-  /** Una Revisión, si se consigue el candado. Devuelve si hay que repetirla ya. */
+  /** Una Revisión, si se consigue el candado. `again` si hay que repetirla ya. */
   const run: Execution = async (signal, answered) => {
     apiFailed = false;
     let { status, fichas } = await api.takeLock(isManual);
@@ -251,7 +255,7 @@ export function createRevision(options: RevisionOptions) {
       isManual = false;
       if (!signal.aborted) showOthers(status);
       answered("denied");
-      return false;
+      return "done";
     }
 
     let reason: StopReason | "completed" | "failed" = "completed";
@@ -265,7 +269,7 @@ export function createRevision(options: RevisionOptions) {
       if (reason === "failed") console.error("La Revisión se interrumpió:", error);
       if (isLockLost(error)) {
         showOthers(await api.getStatus());
-        return false;
+        return "done";
       }
     }
     apiFailed = reason === "failed";
@@ -289,7 +293,7 @@ export function createRevision(options: RevisionOptions) {
     // La verificación pudo resolverse mientras se cancelaba.
     const isSolved = reason === "verification" && canRead();
     if (isSolved) cancelledBy = null;
-    return isSolved;
+    return isSolved ? "again" : "done";
   };
 
   /** Lee en los Sitios los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
@@ -392,7 +396,7 @@ export function createRevision(options: RevisionOptions) {
    * salvo que el Usuario ya sepa que hace falta alguna: entonces solo se prueba.
    */
   const respaldoOptions = (): Partial<ReadOptions> =>
-    cancelledBy === "verification" || isBlocked(sitioPrincipal.id) ? { verificationMs: 0 } : {};
+    cancelledBy === "verification" || isBlocked(sitioPrincipal.id) ? { whenAsked: "probe" } : {};
 
   /** Lee Fichas del Sitio principal. `false` si dejó de estar disponible: quedan las que faltan. */
   async function readPrincipal(fichas: FichaPorRevisar[], reading: FichasReading) {
@@ -452,7 +456,7 @@ export function createRevision(options: RevisionOptions) {
   async function isOnlyThatPage(sitio: SitioId, { reason }: RevisionStopped, visit: Visit) {
     if (reason === "verification") return false;
     try {
-      await visit((options) => sitios.readUltimosAgregados(sitio, options), { verificationMs: 0 });
+      await visit((options) => sitios.readUltimosAgregados(sitio, options), { whenAsked: "probe" });
       return true;
     } catch (error) {
       if (!isSitioFailure(error)) throw error;
@@ -544,7 +548,7 @@ export function createRevision(options: RevisionOptions) {
     missed = [...waiting, ...(isWhole ? [] : delPrincipal), ...left];
     if (porBuscar.length > 0) sinBuscar = await searchAside(porBuscar, reading);
     showRunning(before, signal);
-    return true;
+    return "again";
   };
 
   /** Cambia los Últimos agregados por los del Sitio principal, que volvió. */
@@ -666,17 +670,4 @@ function createVisits(signal: AbortSignal): Visit {
     if (reading.status === "read") return reading.value;
     throw new RevisionStopped(reading.status === "cancelled" ? "stopped" : reading.status);
   };
-}
-
-/** Espera ese tiempo, o hasta que se cancele. */
-function sleep(ms: number, signal?: AbortSignal) {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  const timer = setTimeout(resolve, ms);
-  const onAbort = () => resolve();
-  if (signal?.aborted) onAbort();
-  signal?.addEventListener("abort", onAbort, { once: true });
-  return promise.finally(() => {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", onAbort);
-  });
 }

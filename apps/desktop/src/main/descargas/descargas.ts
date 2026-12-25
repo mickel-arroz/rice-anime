@@ -8,7 +8,7 @@ import {
   faltanRequest,
   fichaKey,
   fichaRef,
-  isSameFicha,
+  hasFicha,
   type SolicitudKind,
   solicitud,
   solicitudesPath,
@@ -22,6 +22,7 @@ import {
   type Fallo,
   noDescargas,
 } from "../../shared/descargas.ts";
+import type { AnimeConTitulo } from "../../shared/sitios.ts";
 import { json, readJson } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
 import { type AnimeConocido, createAnimes } from "./animes.ts";
@@ -30,7 +31,6 @@ import type { Comprobar } from "./comprobacion.ts";
 import type { Descargar } from "./descargar.ts";
 import { createGestor, type Esperas, type NoticedCause } from "./gestor.ts";
 import type { EpisodioPorBajar, FindFicha } from "./intento.ts";
-import type { AnimeNames } from "./nombres.ts";
 import { createRegistro } from "./registro.ts";
 
 export interface DescargasOptions extends Pick<Session, "request"> {
@@ -206,7 +206,7 @@ export function createDescargas(options: DescargasOptions) {
   }
 
   /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. */
-  async function restore(anime: AnimeNames) {
+  async function restore(anime: AnimeConTitulo) {
     const key = fichaKey(anime);
     if (restored.has(key)) return;
     restored.add(key);
@@ -250,9 +250,8 @@ export function createDescargas(options: DescargasOptions) {
     /** El Usuario dijo cuál es la Ficha de ese Anime: sigue lo que esperaba por eso. */
     fichaChosen(ficha: FichaRef) {
       const fichas = animes.fichasOf(ficha);
-      const isOfAnime = (one: FichaRef) => fichas.some((other) => isSameFicha(one, other));
       for (const one of fichas) askedToChoose.delete(fichaKey(one));
-      gestor.retryApartados((one) => one.porElegir !== null && isOfAnime(one));
+      gestor.retryApartados((one) => one.porElegir !== null && hasFicha({ fichas }, one));
     },
 
     reload: cola.reload,

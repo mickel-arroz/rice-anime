@@ -1,6 +1,6 @@
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { type Sitio, type SitioId, sitioOf, sitioPrincipal } from "@rice-anime/shared";
+import { porSitio, type Sitio, type SitioId, sitioOf, sitioPrincipal } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { esperanVerificacionText, systemName } from "../shared/avisos-descargas.ts";
 import { type FichaPorElegir, noDescargas } from "../shared/descargas.ts";
@@ -139,7 +139,7 @@ function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOpti
     carpetas,
     parciales: createParciales(dataFile("descargas-a-medias.json")),
     hasInternet,
-    sitios: { animeav1: deDescargas("animeav1"), jkanime: deDescargas("jkanime") },
+    sitios: porSitio(deDescargas),
     measure: herramientas
       ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
       : async () => null,
@@ -225,10 +225,7 @@ async function openApp(): Promise<OpenedApp> {
       },
       onStateChange: () => sitios.verificationChanged(id),
     });
-  const abiertos: Record<SitioId, SitioAbierto> = {
-    animeav1: open("animeav1"),
-    jkanime: open("jkanime"),
-  };
+  const abiertos: Record<SitioId, SitioAbierto> = porSitio(open);
   const sitios = createSitios(abiertos, {
     hasInternet,
     onChange: () => {

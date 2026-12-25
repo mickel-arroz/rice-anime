@@ -1,8 +1,12 @@
 import type { Episodio, FichaRef, FichaUpload, SitioId } from "@rice-anime/shared";
 
-/** Un Anime en los resultados de una búsqueda. */
-export interface AnimeEncontrado extends FichaRef {
+/** Un Anime, por una de sus Fichas, y cómo se llama. */
+export interface AnimeConTitulo extends FichaRef {
   title: string;
+}
+
+/** Un Anime en los resultados de una búsqueda. */
+export interface AnimeEncontrado extends AnimeConTitulo {
   imageUrl: string | null;
 }
 
@@ -31,10 +35,13 @@ export interface SitioState {
 }
 
 /**
- * Qué hace una búsqueda si falta la verificación: pedirla y esperarla, pedirla y terminar, o solo terminar,
- * porque antes hace falta la de otro Sitio.
+ * Qué hace una lectura si el Sitio pide la verificación. Las que no la esperan terminan con `verification`.
+ * - `wait`: se la pide al Usuario y espera a que la pase.
+ * - `ask`: se la pide, si nadie lo había hecho. Si ya la piden todas las páginas, ni siquiera carga esta.
+ * - `skip`: igual, pero solo anota que hace falta.
+ * - `probe`: también solo lo anota, y carga la página en todo caso: quizá ya no la pida.
  */
-export type WhenAsked = "wait" | "ask" | "skip";
+export type WhenAsked = "wait" | "ask" | "skip" | "probe";
 
 /** Un Sitio que no se puede leer. */
 export interface Caida {

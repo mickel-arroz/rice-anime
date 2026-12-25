@@ -10,7 +10,7 @@ import {
 } from "@rice-anime/shared";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
-import type { AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
+import type { AnimeConTitulo, AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
 import { useFolderChoice } from "../ajustes.ts";
 import { atrasoNotice } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
@@ -62,7 +62,7 @@ interface AnimePanelProps {
   system: string;
   dispositivos: DispositivosState;
   /** Al corregir sus Fichas, la principal pasó a ser otra: es la que se ve desde entonces. */
-  onFichaChange: (ficha: FichaRef & { title: string }) => void;
+  onFichaChange: (ficha: AnimeConTitulo) => void;
   onClose: () => void;
 }
 

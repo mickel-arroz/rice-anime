@@ -1,5 +1,6 @@
 import {
   type FichaRef,
+  porSitio,
   type Sitio,
   type SitioId,
   sitioConfirmMs,
@@ -59,10 +60,7 @@ export function createSitios(
       probe: id === sitioPrincipal.id ? () => probe(id) : null,
       onChange,
     });
-  const disponibilidad: Record<SitioId, Disponibilidad> = {
-    animeav1: watchOf("animeav1"),
-    jkanime: watchOf("jkanime"),
-  };
+  const disponibilidad = porSitio(watchOf);
 
   /** Llega por IPC: el tipo no garantiza el valor. */
   const parse = (id: SitioId) => sitioId.parse(id);
@@ -100,7 +98,7 @@ export function createSitios(
     const { signal } = controller;
     const { status } = await abiertos[id].reader.readUltimosAgregados({
       signal,
-      verificationMs: 0,
+      whenAsked: "probe",
     });
     clearTimeout(timer || undefined);
     await disponibilidad[id].report(status === "cancelled" ? "unresponsive" : status, general);
@@ -125,7 +123,7 @@ export function createSitios(
   }
 
   return {
-    getState: (): SitiosState => ({ animeav1: stateOf("animeav1"), jkanime: stateOf("jkanime") }),
+    getState: (): SitiosState => porSitio(stateOf),
 
     /** Busca Animes en uno. Hay una sola búsqueda a la vez, sea del Sitio que sea. */
     search(id: SitioId, text: string, whenAsked?: WhenAsked) {

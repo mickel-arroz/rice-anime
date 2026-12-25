@@ -97,7 +97,7 @@ test("en jkanime se busca la primera vez que hace falta, sin pedir la verificaci
     ficha: { sitio: "jkanime", slug: "karin" },
   });
   expect(world.visits).toEqual(["karin"]);
-  expect(world.options).toMatchObject([{ askOnly: true, verificationMs: 0 }]);
+  expect(world.options).toMatchObject([{ whenAsked: "skip" }]);
   expect(world.onSearched).toHaveBeenCalledWith("paired");
 });
 

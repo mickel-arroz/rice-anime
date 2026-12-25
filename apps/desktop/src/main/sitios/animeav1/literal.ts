@@ -1,7 +1,5 @@
+import { maxLiteralDepth } from "@rice-anime/shared";
 import { PageChangedError } from "../adapter.ts";
-
-/** Más que de sobra para los datos de una página, y lejos de llenar la pila. */
-const maxDepth = 100;
 
 const spaces = /\s*/y;
 const string = /"(?:[^"\\\p{Cc}]|\\.)*"/uy;
@@ -61,7 +59,7 @@ export function readLiteral(text: string): unknown {
     return skip(":") ? [key, readValue(depth)] : fail();
   }
   function readValue(depth: number): unknown {
-    if (depth > maxDepth) fail();
+    if (depth > maxLiteralDepth) fail();
     // `fromEntries` y no una asignación: con `__proto__` cambiaría el objeto.
     if (skip("{")) return Object.fromEntries(readUntil("}", () => readField(depth + 1)));
     if (skip("[")) return readUntil("]", () => readValue(depth + 1));

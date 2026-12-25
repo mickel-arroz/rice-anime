@@ -12,11 +12,11 @@ import {
 } from "@rice-anime/shared";
 import type { ApartadoCause, EpisodioRef, Resolution } from "../../shared/descargas.ts";
 import { type Servidor, servidorKey } from "../sitios/adapter.ts";
+import { sleep } from "../sleep.ts";
 import type { Measure } from "./calidad.ts";
 import type { Medidas } from "./ffmpeg.ts";
 import { pixels } from "./lista-hls.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
-import { sleep } from "./sleep.ts";
 
 /** El video de un Episodio, fuera del reproductor. No se guarda ni se registra: caduca, y puede llevar tokens. */
 export interface EnlaceDirecto {
