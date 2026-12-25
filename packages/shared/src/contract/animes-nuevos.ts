@@ -20,7 +20,7 @@ export const animeAgregado = fichaRef
     title: z.string().trim().min(1).max(maxTitleLength),
     /** Su carátula, si el Sitio la da ahí. */
     imageUrl: imageUrl.nullable(),
-    /** Cuándo lo añadió su Sitio. Sin ella, cuenta desde que se vio. */
+    /** Cuándo lo añadió su Sitio. Sin ella, cuenta desde que se detectó. */
     addedAt: z.iso.datetime().optional(),
   })
   .refine(hasOwnImage, foreignImage);
@@ -34,7 +34,10 @@ export const animesAgregadosUpload = z
 
 /** Uno por Anime, con el título y la carátula de su Ficha del primer Sitio que lo tiene. */
 export const animeNuevo = fichaRef.extend({
-  /** Todas las del Anime, en el orden de los Sitios: la primera es la de arriba. */
+  /**
+   * Todas las del Anime, en el orden de los Sitios: la primera es la de arriba. También las que se llaman igual
+   * y todavía no están emparejadas.
+   */
   fichas: z.array(fichaRef).min(1),
   title: z.string(),
   imageUrl: z.string().nullable(),
