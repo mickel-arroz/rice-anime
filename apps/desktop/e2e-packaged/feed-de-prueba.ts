@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { basename, join } from "node:path";
 import { type ElectronApplication, expect } from "@playwright/test";
 import { testFeedPort, testFeedUrl, testVersionDir } from "../scripts/actualizacion-de-prueba.ts";
-import type { ActualizacionesState } from "../src/shared/actualizaciones.ts";
+import { callApi } from "./packaged-app.ts";
 
 /** Si se empaquetó otra versión a la que actualizarse (`scripts/empaquetar-actualizacion.ts`). */
 export const canUpdate = process.env.CON_ACTUALIZACION === "true";
@@ -32,17 +32,10 @@ export async function publishTestVersion(version: string) {
   };
 }
 
-type Api = { riceAnime: Record<string, () => Promise<unknown>> };
-
-export const actualizaciones = async (app: ElectronApplication) =>
-  (await app.firstWindow()).evaluate(() =>
-    (globalThis as unknown as Api).riceAnime.getActualizaciones?.(),
-  ) as Promise<ActualizacionesState>;
-
 /** Espera a que la app haya bajado sola esa versión, y a que siga en la suya. */
 export async function expectReady(app: ElectronApplication, version: string) {
   await expect
-    .poll(async () => (await actualizaciones(app)).status, { timeout: 120_000 })
+    .poll(async () => (await callApi(app, "getActualizaciones")).status, { timeout: 120_000 })
     .toEqual({ name: "ready", version });
   expect(await app.evaluate(({ app }) => app.getVersion())).not.toBe(version);
 }

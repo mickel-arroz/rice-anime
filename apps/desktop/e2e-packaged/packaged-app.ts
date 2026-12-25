@@ -1,5 +1,6 @@
 import { join, resolve } from "node:path";
 import { _electron, type ElectronApplication, expect } from "@playwright/test";
+import type { DesktopRequests } from "../src/shared/ipc.ts";
 
 export const distDir = resolve(import.meta.dirname, "../dist");
 
@@ -58,6 +59,25 @@ export async function expectLogin(app: ElectronApplication) {
   const window = await app.firstWindow();
   await expect(window.getByRole("button", { name: "Iniciar sesión con Google" })).toBeVisible();
   return window;
+}
+
+/** Le pide algo al proceso principal, como lo hace la ventana. */
+export async function callApi<Name extends keyof DesktopRequests>(
+  app: ElectronApplication,
+  name: Name,
+  ...args: Parameters<DesktopRequests[Name]>
+) {
+  const window = await app.firstWindow();
+  const answer = await window.evaluate(
+    ({ name, args }) => {
+      const { riceAnime } = globalThis as unknown as {
+        riceAnime: Record<keyof DesktopRequests, (...args: unknown[]) => Promise<unknown>>;
+      };
+      return riceAnime[name](...args);
+    },
+    { name, args },
+  );
+  return answer as Awaited<ReturnType<DesktopRequests[Name]>>;
 }
 
 /**
