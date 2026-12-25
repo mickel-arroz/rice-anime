@@ -73,12 +73,18 @@ function fakeGitHub(
   return { gh, calls, releases };
 }
 
-const options = (tag = "v1.2.0") => ({ tag, commit, dir, notesFile: join(dir, "../notas.md") });
+const options = (tag = "v1.2.0") => ({
+  tag,
+  commit,
+  dir,
+  notesFile: join(dir, "../notas.md"),
+  keepNotes: async () => {},
+});
 
 test("crea un borrador con todos los archivos", async () => {
   const github = fakeGitHub([]);
 
-  const { url } = await createDraft(github.gh, options());
+  const url = await createDraft(github.gh, options());
 
   expect(url).toBe("https://github.com/x/y/releases/tag/untagged-1");
   expect(github.releases).toMatchObject([{ tag_name: "v1.2.0", draft: true, prerelease: false }]);
@@ -110,14 +116,31 @@ test("aunque además haya un borrador de esa versión", async () => {
   expect(github.releases).toHaveLength(2);
 });
 
-test("al repetirla reemplaza su borrador, y solo ese, y devuelve las notas que tenía", async () => {
+test("al repetirla reemplaza su borrador, y solo ese, y antes guarda las notas que tenía", async () => {
   const other = release({ id: 3, tag_name: "v1.1.0", draft: true });
   const github = fakeGitHub([other, release({ id: 2, draft: true, body: "Notas a mano" })]);
 
-  const { replacedNotes } = await createDraft(github.gh, options());
+  const kept: string[] = [];
 
-  expect(replacedNotes).toEqual(["Notas a mano"]);
+  await createDraft(github.gh, {
+    ...options(),
+    keepNotes: async (notes) => {
+      expect(github.releases.map(({ id }) => id)).toEqual([3, 2]);
+      kept.push(...notes);
+    },
+  });
+
+  expect(kept).toEqual(["Notas a mano"]);
   expect(github.releases.map(({ id }) => id)).toEqual([3, 99]);
+});
+
+test("si no se pueden guardar las notas, no borra el borrador que las tiene", async () => {
+  const github = fakeGitHub([release({ id: 2, draft: true, body: "Notas a mano" })]);
+  const keepNotes = () => Promise.reject(new Error("disco lleno"));
+
+  await expect(createDraft(github.gh, { ...options(), keepNotes })).rejects.toThrow("disco lleno");
+
+  expect(github.releases.map(({ id }) => id)).toEqual([2]);
 });
 
 test("si la subida se corta, no deja un borrador a medias", async () => {
