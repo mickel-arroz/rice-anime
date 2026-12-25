@@ -5,7 +5,6 @@ import {
   descargaSpeedWindowMs,
 } from "@rice-anime/shared";
 import type {
-  ApartadoCause,
   DescargaEnCurso,
   DescargaStage,
   EpisodioApartado,
@@ -98,7 +97,7 @@ export function createGestor(options: GestorOptions) {
   /** Los de la cola que esperan al Usuario, y cómo dejar de esperarlo. */
   const apartados = new Map<
     string,
-    Pick<EpisodioApartado, "cause" | "enPrincipal"> & { controller: AbortController }
+    Omit<Apartada, "status" | "untilSolved"> & { controller: AbortController }
   >();
   /** De qué causas ya se avisó. */
   const warned = new Set<WaitCause["name"]>();
@@ -157,11 +156,11 @@ export function createGestor(options: GestorOptions) {
   }
 
   /** Deja a un Episodio esperando al Usuario. Cuando ya puede seguir, le llega otra vez su turno. */
-  function setApart(episodio: EpisodioRef, { cause, enPrincipal, untilSolved }: Apartada) {
+  function setApart(episodio: EpisodioRef, { untilSolved, ...apartada }: Apartada) {
     const key = keyOf(episodio);
     const controller = new AbortController();
     const { signal } = controller;
-    apartados.set(key, { cause, enPrincipal, controller });
+    apartados.set(key, { ...apartada, controller });
     untilSolved(signal).then(
       () => {
         if (signal.aborted) return;
@@ -283,15 +282,18 @@ export function createGestor(options: GestorOptions) {
      * haga falta. No les gasta ningún intento.
      */
     retryApartados(
-      isWanted: (apartado: EpisodioDescarga & { cause: ApartadoCause }) => boolean = () => true,
+      isWanted: (apartado: EpisodioDescarga & Pick<Apartada, "porElegir">) => boolean = () => true,
     ) {
+      let isAny = false;
       for (const { isAgain: _, ...episodio } of queue) {
         const key = keyOf(episodio);
         const apartado = apartados.get(key);
-        if (!apartado || !isWanted({ ...episodio, cause: apartado.cause })) continue;
+        if (!apartado || !isWanted({ ...episodio, porElegir: apartado.porElegir })) continue;
+        isAny = true;
         apartados.delete(key);
         apartado.controller.abort();
       }
+      if (!isAny) return;
       onChange();
       work();
     },

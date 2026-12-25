@@ -96,6 +96,7 @@ async function openWhileOtherRevises() {
       status: "apart",
       cause: { name: "verification", sitio: "jkanime" },
       enPrincipal: "no-episodio",
+      porElegir: null,
       untilSolved: () => new Promise(ignore),
     };
   };

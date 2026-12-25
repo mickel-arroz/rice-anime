@@ -45,7 +45,12 @@ interface ReadOptions {
   /** Lo que puede pesar. Con más, no sirve. */
   maxBytes?: number;
   /** Si alguien la espera ya: pasa delante de las que se adelantan. */
-  isUrgent?(): boolean;
+  isUrgent?: (() => boolean) | undefined;
+}
+
+interface OnTurn extends Pick<ReadOptions, "isUrgent"> {
+  /** Le tocó una conexión. */
+  onStart?: (() => void) | undefined;
 }
 
 /** Una lista HLS, ya con la mejor calidad elegida. */
@@ -71,7 +76,7 @@ export function createHlsClient(
   async function requestOnce(
     part: Pick<Part, "url" | "range">,
     maxBytes: number,
-    { isUrgent, onStart }: Pick<ReadOptions, "isUrgent"> & { onStart?: () => void } = {},
+    { isUrgent, onStart }: OnTurn = {},
   ) {
     const conexion = await conexiones.wait(signal, isUrgent);
     onStart?.();

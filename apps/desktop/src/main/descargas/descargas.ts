@@ -148,6 +148,10 @@ export function createDescargas(options: DescargasOptions) {
     const keepCurrent = (one: EpisodioPorBajar): EpisodioPorBajar =>
       current && isSame(one, current) ? { ...one, sitio: current.sitio, slug: current.slug } : one;
     gestor.setQueue(pending().flatMap(toEpisodios).map(keepCurrent));
+    // La Ficha que faltaba elegir pudo elegirse en otro Dispositivo.
+    gestor.retryApartados((one) =>
+      animes.fichasOf(one).some(({ sitio }) => sitio === one.porElegir),
+    );
   }
 
   function getState(): DescargasState {
@@ -248,7 +252,7 @@ export function createDescargas(options: DescargasOptions) {
       const fichas = animes.fichasOf(ficha);
       const isOfAnime = (one: FichaRef) => fichas.some((other) => isSameFicha(one, other));
       for (const one of fichas) askedToChoose.delete(fichaKey(one));
-      gestor.retryApartados((one) => one.cause.name === "choose" && isOfAnime(one));
+      gestor.retryApartados((one) => one.porElegir !== null && isOfAnime(one));
     },
 
     reload: cola.reload,

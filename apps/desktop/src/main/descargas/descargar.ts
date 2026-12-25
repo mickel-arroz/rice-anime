@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { minFreeBytes, sitioPrincipal, sitioReasons } from "@rice-anime/shared";
+import { minFreeBytes, type SitioId, sitioPrincipal, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
 import {
   type ApartadoCause,
@@ -52,6 +52,8 @@ export interface Apartada {
   status: "apart";
   cause: ApartadoCause;
   enPrincipal: EpisodioApartado["enPrincipal"];
+  /** El Sitio en el que falta elegir la Ficha de su Anime, aunque lo que conviene primero sea otra cosa. */
+  porElegir: SitioId | null;
   /** Termina cuando ya se puede volver a intentar. Solo falla si se detiene `signal`. */
   untilSolved(signal: AbortSignal): Promise<void>;
 }
@@ -139,6 +141,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     return {
       status: "apart",
       cause: first.cause,
+      porElegir: esperas.find(({ cause }) => cause.name === "choose")?.cause.sitio ?? null,
       enPrincipal: !isMissing ? "failed" : intento.hasFichaIn(id) ? "no-episodio" : "no-anime",
       // Con cualquiera ya se puede seguir.
       untilSolved: (signal) =>

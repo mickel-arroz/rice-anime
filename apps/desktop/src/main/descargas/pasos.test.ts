@@ -467,6 +467,46 @@ test("si la coincidencia en jkanime no es clara no se baja nada: se pide elegir 
   );
 });
 
+test("si la Ficha se eligió en otro Dispositivo, sigue al sincronizar", async () => {
+  const setup = await conEnlaces(
+    { "jkanime/Mp4upload": 1080 },
+    { api: fakeApi(soloEnAnimeAV1(1)) },
+  );
+  const { tested, descargas, api } = setup;
+  tested.findFicha = async () => ({ status: "unclear" });
+  await setup.sync();
+  expect(descargas.getState().apartados).toHaveLength(1);
+
+  api.cola = [enLosDos(1)];
+  await descargas.reload();
+  await vi.waitFor(() =>
+    expect(api.reports).toMatchObject([{ sitio: "jkanime", slug: "karin-tv", attempts: 1 }]),
+  );
+  expect(descargas.getState().apartados).toEqual([]);
+});
+
+test("elegir la Ficha también suelta al que esperaba antes la verificación de AnimeAV1", async () => {
+  const setup = await conEnlaces(
+    { "jkanime/Mp4upload": 1080 },
+    { api: fakeApi(soloEnAnimeAV1(1)) },
+  );
+  const { tested, descargas, api } = setup;
+  onPage(setup, "animeav1", () => ({ status: "verification" }));
+  tested.passVerification = () => new Promise(() => {});
+  tested.findFicha = async () => ({ status: "unclear" });
+  await setup.sync();
+  expect(descargas.getState().apartados).toMatchObject([
+    { cause: { name: "verification", sitio: "animeav1" } },
+  ]);
+
+  api.cola = [enLosDos(1)];
+  await descargas.reload();
+  descargas.fichaChosen({ sitio: "animeav1", slug: "karin" });
+  await vi.waitFor(() =>
+    expect(api.reports).toMatchObject([{ sitio: "jkanime", slug: "karin-tv", attempts: 1 }]),
+  );
+});
+
 test("si el Usuario dice que no está en jkanime, se prueba lo que queda de AnimeAV1", async () => {
   const setup = await conEnlaces({ "animeav1/Voe": 1080 }, { api: fakeApi(soloEnAnimeAV1(1)) });
   const { tested, descargas, api } = setup;
