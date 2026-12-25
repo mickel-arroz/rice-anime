@@ -1,6 +1,6 @@
 import {
-  type AnimeUpload,
-  animeUpload,
+  type FichaUpload,
+  fichaUpload,
   sitios,
   type UltimoAgregado,
   ultimosAgregadosUpload,
@@ -16,7 +16,7 @@ interface AnimeCase {
   /** Lo que el Sitio responde a su página, si le pide algo más. */
   answer?: ((path: string) => Page) | undefined;
   /** Lo que se lee, salvo sus Episodios. */
-  expected: Partial<AnimeUpload>;
+  expected: Partial<FichaUpload>;
   numbers: number[];
 }
 
@@ -72,11 +72,11 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
   const readUltimos = (html: string) => read(adapter.ultimosAgregados(), ok(html));
   const readAnime = (
     { slug, page, answer }: Pick<AnimeCase, "slug" | "page" | "answer">,
-    known: AnimeUpload["listed"] | null = null,
+    known: FichaUpload["listed"] | null = null,
   ) => read(adapter.anime(slug, { known, onProgress: () => {} }), page, answer);
   const episodio = { slug: anime.short.slug, number: 1 };
   const readServidores = (page: Page) => read(adapter.servidores(episodio), page);
-  const numbersOf = (leido: AnimeUpload | null) => leido?.episodios.map(({ number }) => number);
+  const numbersOf = (leido: FichaUpload | null) => leido?.episodios.map(({ number }) => number);
   const isOwnImage = (url: string | null) => url === null || url.startsWith(sitio.imagesUrl);
 
   describe(`el adaptador de ${sitio.name}`, () => {
@@ -143,7 +143,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
       expect(leido?.listed?.count).toBe(one.numbers.length);
       // La subida reparte los Episodios en partes: aquí basta con una.
       const part = { ...leido, episodios: leido?.episodios.slice(-10) };
-      expect(animeUpload.parse(part)).toEqual(part);
+      expect(fichaUpload(sitio.id).parse(part)).toEqual(part);
       expect(isOwnImage(leido?.imageUrl ?? null)).toBe(true);
     });
 

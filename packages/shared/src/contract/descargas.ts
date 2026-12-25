@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { animeSlug, episodioNumber } from "./catalogo.ts";
+import { episodioNumber, type FichaParams, fichaParamsPath, fichaRef } from "./catalogo.ts";
 import { dispositivoId } from "./dispositivo.ts";
 
 /**
@@ -20,8 +20,7 @@ export const episodioEnCola = z.object({
 export type EpisodioEnCola = z.infer<typeof episodioEnCola>;
 
 /** Los Episodios de un Anime que un Dispositivo tiene que descargar. */
-export const animeEnCola = z.object({
-  slug: animeSlug,
+export const animeEnCola = fichaRef.extend({
   title: z.string(),
   /** `null` si ya no lo sigue, y solo toca lo que se pidió a mano. */
   startEpisodio: z.number().nullable(),
@@ -37,15 +36,12 @@ export const cola = z.array(animeEnCola);
 export const descargaResult = z.enum(["completed", "failed", "cancelled"]);
 export type DescargaResult = z.infer<typeof descargaResult>;
 
-/**
- * Los motivos que son cosa del Sitio. Su valor queda guardado, y nombra al único que había: quien los usa
- * no lo repite.
- */
+/** Los motivos que son cosa del Sitio: el de la Ficha de esa Descarga. Su valor queda guardado. */
 export const sitioReasons = {
-  unresponsive: "jkanime-unresponsive",
-  changed: "jkanime-changed",
+  unresponsive: "sitio-unresponsive",
+  changed: "sitio-changed",
   /** Siguió pidiendo la Verificación anti-bots en sus reproductores, y los demás no sirvieron. */
-  verification: "jkanime-verification",
+  verification: "sitio-verification",
 } as const;
 
 /** Por qué terminó así. El primero es de una exitosa que no hizo falta bajar; los demás, fallos. */
@@ -78,8 +74,7 @@ export const solicitudesPath = `${descargasPath}/solicitudes`;
 export const solicitudKind = z.enum(["retry", "redownload", "download"]);
 export type SolicitudKind = z.infer<typeof solicitudKind>;
 
-export const solicitud = z.object({
-  slug: animeSlug,
+export const solicitud = fichaRef.extend({
   number: episodioNumber,
   kind: solicitudKind,
 });
@@ -90,12 +85,11 @@ export type Solicitud = z.infer<typeof solicitud>;
  * sigue, desde el de inicio, que en ese Dispositivo no tienen una Descarga exitosa ni están en la cola.
  */
 export const faltanPath = `${solicitudesPath}/faltan`;
-export const faltanRequest = z.object({ slug: animeSlug });
+export const faltanRequest = fichaRef;
 export type FaltanRequest = z.infer<typeof faltanRequest>;
 
-/** Una Descarga que terminó, como la cuenta su Dispositivo. */
-export const descargaReport = z.object({
-  slug: animeSlug,
+/** Una Descarga que terminó, como la cuenta su Dispositivo. La Ficha es de la que salió. */
+export const descargaReport = fichaRef.extend({
   number: episodioNumber,
   result: descargaResult,
   reason: descargaReason.nullable(),
@@ -113,7 +107,8 @@ export type DescargaReport = z.infer<typeof descargaReport>;
  * `GET`: cómo terminó la última Descarga de cada Episodio de un Anime en ese Dispositivo. Si no fue
  * exitosa pero antes hubo una, van las dos.
  */
-export const animeDescargasPath = (slug: string) => `${descargasPath}/${slug}`;
+export const animeDescargasPath = (ficha: FichaParams) =>
+  `${descargasPath}/${fichaParamsPath(ficha)}`;
 
 export const descargaRegistrada = descargaReport
   .pick({ number: true, result: true, reason: true, attempts: true, sizeBytes: true })
@@ -127,7 +122,8 @@ export type DescargaRegistrada = z.infer<typeof descargaRegistrada>;
 export const animeDescargas = z.array(descargaRegistrada);
 
 /** `GET`: qué pasó con cada Episodio de un Anime en cada Dispositivo vinculado del Usuario. */
-export const animeEnDispositivosPath = (slug: string) => `${animeDescargasPath(slug)}/dispositivos`;
+export const animeEnDispositivosPath = (ficha: FichaParams) =>
+  `${animeDescargasPath(ficha)}/dispositivos`;
 
 /** Lo de un Anime en un Dispositivo. */
 export const animeEnDispositivo = z.object({

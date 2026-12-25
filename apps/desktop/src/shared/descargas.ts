@@ -1,4 +1,4 @@
-import type { AnimeEnCola, DescargaReason } from "@rice-anime/shared";
+import { type AnimeEnCola, type DescargaReason, type FichaRef, fichaKey } from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
 
 /** Lo que ya bajó de un video, y que no habrá que repetir. */
@@ -7,14 +7,13 @@ export interface SavedVideo {
   totalBytes: number;
 }
 
-/** De qué Episodio se habla. */
-export interface EpisodioRef {
-  slug: string;
+/** De qué Episodio se habla, y de qué Ficha es. */
+export interface EpisodioRef extends FichaRef {
   number: number;
 }
-export const keyOf = ({ slug, number }: EpisodioRef) => `${slug}/${number}`;
-export const isSameEpisodio = (a: EpisodioRef, b: EpisodioRef) =>
-  a.slug === b.slug && a.number === b.number;
+/** Un Episodio en un solo texto. Queda en los datos guardados: no se cambia. */
+export const keyOf = (episodio: EpisodioRef) => `${fichaKey(episodio)}/${episodio.number}`;
+export const isSameEpisodio = (a: EpisodioRef, b: EpisodioRef) => keyOf(a) === keyOf(b);
 
 export type FalloReason = Exclude<DescargaReason, "already-on-disk">;
 

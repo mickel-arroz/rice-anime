@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import { enJkanime } from "../testing.ts";
 import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import {
@@ -124,7 +125,7 @@ describe("la mejor calidad, aunque falle", () => {
 
     servidor.failsRange = 1;
     servidor.cutAfter = null;
-    expect(await descargas.ask("karin", 1, "retry")).toBe(true);
+    expect(await descargas.ask({ ...enJkanime("karin"), number: 1 }, "retry")).toBe(true);
     await vi.waitFor(() => expect(api.reports).toHaveLength(2));
     expect(await finalFile()).toEqual(servidor.bytes);
     expect(servidor.ranges.slice(4)).toEqual(Array(2).fill(`bytes=${MB}-`));
@@ -174,7 +175,7 @@ describe("la mejor calidad, aunque falle", () => {
     expect(await files("Karin")).toEqual(["01.part"]);
 
     enlaces.VOE = enlace(better.url);
-    expect(await descargas.ask("karin", 1, "retry")).toBe(true);
+    expect(await descargas.ask({ ...enJkanime("karin"), number: 1 }, "retry")).toBe(true);
     await vi.waitFor(() => expect(api.reports).toHaveLength(2));
     expect(better.ranges).toEqual([undefined]);
     expect(await finalFile()).toEqual(better.bytes);
@@ -245,7 +246,7 @@ describe("la verificación de los reproductores de jkanime", () => {
     await sync();
     expect(tested.verified).toEqual([playerUrl]);
     expect(descargas.getState().terminadas).toMatchObject([
-      { last: { attempts: 4, fallo: { reason: "jkanime-verification" } } },
+      { last: { attempts: 4, fallo: { reason: "sitio-verification" } } },
     ]);
   });
 });

@@ -1,4 +1,4 @@
-import type { AnimeUpload, ListedEpisodios, Sitio, UltimoAgregado } from "@rice-anime/shared";
+import type { FichaUpload, ListedEpisodios, Sitio, UltimoAgregado } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { AnimeEncontrado, AnimeProgress } from "../../shared/sitios.ts";
 
@@ -17,12 +17,12 @@ export interface SitioAdapter {
   /** En su orden y sin repetir ninguno. Nunca es una lista vacía. */
   ultimosAgregados(): Lectura<UltimoAgregado[]>;
   /** Un Anime con sus Episodios, de menor a mayor. `null` si el Sitio no lo tiene. */
-  anime(slug: string, options: AnimeOptions): Lectura<AnimeUpload | null>;
+  anime(slug: string, options: AnimeOptions): Lectura<FichaUpload | null>;
   /**
    * Los Servidores de video de un Episodio, en el orden de la página. Solo los que la app puede usar: los
    * demás los descarta el adaptador. Sin ninguno, o sin el Episodio, es una lista vacía.
    */
-  servidores(episodio: EpisodioRef): Lectura<Servidor[]>;
+  servidores(episodio: Omit<EpisodioRef, "sitio">): Lectura<Servidor[]>;
 
   /** Cómo se abren sus propios reproductores, los que traen `tab`. `null` si no tiene. */
   ownPlayers: OwnPlayers | null;

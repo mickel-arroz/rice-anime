@@ -1,4 +1,4 @@
-import type { DescargaReason, DescargaResult } from "@rice-anime/shared";
+import type { DescargaReason, DescargaResult, SitioId } from "@rice-anime/shared";
 import { sql } from "drizzle-orm";
 import {
   foreignKey,
@@ -136,64 +136,80 @@ export const unlinkedSession = sqliteTable("unlinked_session", {
 });
 
 /*
- * El Catálogo: lo que se leyó de jkanime, guardado una sola vez para todos los Usuarios (ADR 0007).
+ * El Catálogo: lo que se leyó de los Sitios, guardado una sola vez para todos los Usuarios (ADR 0007). Un
+ * Anime no tiene tabla: es el conjunto de sus Fichas (ADR 0009). Lo demás, también lo de cada Usuario,
+ * dice siempre de qué Ficha es.
  */
 
-export const anime = sqliteTable("anime", {
-  slug: text("slug").primaryKey(),
-  title: text("title").notNull(),
-  imageUrl: text("image_url"),
-  description: text("description"),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
-  /** Cuántos Episodios tenía la lista de jkanime al leerla completa; `null` si nunca se leyó así. */
-  listedCount: integer("listed_count"),
-  /** El último de esa lista. */
-  listedLast: real("listed_last"),
-  /** Cuándo lo leyó completo una Revisión. */
-  revisedAt: integer("revised_at", { mode: "timestamp_ms" }),
+/** Lo que dice de qué Ficha es una fila. El mismo slug en dos Sitios son dos Fichas. */
+const fichaColumns = () => ({
+  sitio: text("sitio").$type<SitioId>().notNull(),
+  slug: text("slug").notNull(),
 });
+
+export const ficha = sqliteTable(
+  "ficha",
+  {
+    ...fichaColumns(),
+    title: text("title").notNull(),
+    imageUrl: text("image_url"),
+    description: text("description"),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    /** Cuántos Episodios tenía la lista de su Sitio al leerla completa; `null` si nunca se leyó así. */
+    listedCount: integer("listed_count"),
+    /** El último de esa lista. */
+    listedLast: real("listed_last"),
+    /** Cuándo la leyó completa una Revisión. */
+    revisedAt: integer("revised_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [primaryKey({ columns: [table.sitio, table.slug] })],
+);
 
 export const episodio = sqliteTable(
   "episodio",
   {
-    animeSlug: text("anime_slug")
-      .notNull()
-      .references(() => anime.slug, { onDelete: "cascade" }),
-    /** Tal como lo publica jkanime; puede tener decimales. */
+    ...fichaColumns(),
+    /** Tal como lo publica su Sitio; puede tener decimales. */
     number: real("number").notNull(),
     url: text("url").notNull(),
-    /** Cuándo se detectó por primera vez: hace de fecha de publicación, que jkanime no da. */
+    /** Cuándo se detectó por primera vez: hace de fecha de publicación, que no todos los Sitios dan. */
     detectedAt: integer("detected_at", { mode: "timestamp_ms" }).notNull(),
     /** Episodio especial: su número no es entero. */
     special: integer("special", { mode: "boolean" })
       .notNull()
       .generatedAlwaysAs(sql`"number" <> cast("number" as integer)`, { mode: "virtual" }),
   },
-  (table) => [primaryKey({ columns: [table.animeSlug, table.number] })],
+  (table) => [
+    primaryKey({ columns: [table.sitio, table.slug, table.number] }),
+    foreignKey({
+      columns: [table.sitio, table.slug],
+      foreignColumns: [ficha.sitio, ficha.slug],
+    }).onDelete("cascade"),
+  ],
 );
 
 /** Los Últimos agregados que leyó la última Revisión. Cada lista reemplaza entera a la anterior. */
 export const ultimoAgregado = sqliteTable(
   "ultimo_agregado",
   {
-    /** Su lugar en la lista de jkanime, desde el 0. */
+    /** Su lugar en la lista de su Sitio, desde el 0. */
     position: integer("position").primaryKey(),
-    animeSlug: text("anime_slug").notNull(),
+    ...fichaColumns(),
     number: real("number").notNull(),
     /** La del Episodio en la página de inicio. No es la portada del Anime. */
     imageUrl: text("image_url"),
   },
   (table) => [
     foreignKey({
-      columns: [table.animeSlug, table.number],
-      foreignColumns: [episodio.animeSlug, episodio.number],
+      columns: [table.sitio, table.slug, table.number],
+      foreignColumns: [episodio.sitio, episodio.slug, episodio.number],
     }).onDelete("cascade"),
   ],
 );
 
 /**
- * Un Usuario está viendo un Anime. La clave garantiza uno solo por Usuario y Anime, y toda consulta
- * filtra por Usuario.
+ * Un Usuario está viendo el Anime de esa Ficha. La clave garantiza uno solo por Usuario y Ficha, y toda
+ * consulta filtra por Usuario.
  */
 export const seguimiento = sqliteTable(
   "seguimiento",
@@ -201,19 +217,20 @@ export const seguimiento = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    animeSlug: text("anime_slug")
-      .notNull()
-      .references(() => anime.slug),
+    ...fichaColumns(),
     /** Entero: un Episodio especial no puede ser el de inicio. */
     startEpisodio: integer("start_episodio").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.animeSlug] })],
+  (table) => [
+    primaryKey({ columns: [table.userId, table.sitio, table.slug] }),
+    foreignKey({ columns: [table.sitio, table.slug], foreignColumns: [ficha.sitio, ficha.slug] }),
+  ],
 );
 
 /**
- * El registro de Descargas: una fila por cada una que terminó en un Dispositivo (ADR 0004). No
- * depende del Seguimiento: se conserva aunque el Usuario deje de seguir el Anime.
+ * El registro de Descargas: una fila por cada una que terminó en un Dispositivo (ADR 0004), con la Ficha
+ * de la que salió. No depende del Seguimiento: se conserva aunque el Usuario deje de seguir el Anime.
  */
 export const descarga = sqliteTable(
   "descarga",
@@ -221,7 +238,7 @@ export const descarga = sqliteTable(
     id: integer("id").primaryKey({ autoIncrement: true }),
     userId: text("user_id").notNull(),
     dispositivoId: text("dispositivo_id").notNull(),
-    animeSlug: text("anime_slug").notNull(),
+    ...fichaColumns(),
     number: real("number").notNull(),
     result: text("result").$type<DescargaResult>().notNull(),
     /** Por qué terminó así, si hay algo que decir. */
@@ -240,14 +257,15 @@ export const descarga = sqliteTable(
       foreignColumns: [dispositivo.userId, dispositivo.id],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.animeSlug, table.number],
-      foreignColumns: [episodio.animeSlug, episodio.number],
+      columns: [table.sitio, table.slug, table.number],
+      foreignColumns: [episodio.sitio, episodio.slug, episodio.number],
     }).onDelete("cascade"),
     // Con su comienzo, para que el Dispositivo pueda repetir un registro sin duplicarlo.
     uniqueIndex("descarga_episodio_idx").on(
       table.userId,
       table.dispositivoId,
-      table.animeSlug,
+      table.sitio,
+      table.slug,
       table.number,
       table.startedAt,
     ),
@@ -263,19 +281,21 @@ export const solicitud = sqliteTable(
   {
     userId: text("user_id").notNull(),
     dispositivoId: text("dispositivo_id").notNull(),
-    animeSlug: text("anime_slug").notNull(),
+    ...fichaColumns(),
     number: real("number").notNull(),
     requestedAt: integer("requested_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.userId, table.dispositivoId, table.animeSlug, table.number] }),
+    primaryKey({
+      columns: [table.userId, table.dispositivoId, table.sitio, table.slug, table.number],
+    }),
     foreignKey({
       columns: [table.userId, table.dispositivoId],
       foreignColumns: [dispositivo.userId, dispositivo.id],
     }).onDelete("cascade"),
     foreignKey({
-      columns: [table.animeSlug, table.number],
-      foreignColumns: [episodio.animeSlug, episodio.number],
+      columns: [table.sitio, table.slug, table.number],
+      foreignColumns: [episodio.sitio, episodio.slug, episodio.number],
     }).onDelete("cascade"),
   ],
 );

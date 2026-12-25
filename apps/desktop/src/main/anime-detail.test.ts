@@ -1,9 +1,10 @@
-import { type Anime, type AnimeUpload, animeUpload } from "@rice-anime/shared";
+import { type Ficha, type FichaUpload, fichaUpload } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import type { AnimeDetail, SitioReading } from "../shared/sitios.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createCatalogo } from "./catalogo.ts";
 import type { SitioReader } from "./sitios/sitio-reader.ts";
+import { enJkanime } from "./testing.ts";
 
 const longAgo = "2026-01-01T00:00:00.000Z";
 const now = "2026-12-23T10:00:00.000Z";
@@ -16,13 +17,13 @@ type ReadOptions = Parameters<SitioReader["readAnime"]>[1];
 function setUp({ saved }: { saved?: number[] } = {}) {
   const world = {
     saved: new Map<number, string>(saved?.map((number) => [number, longAgo])),
-    metadata: (saved ? metadata : null) as Omit<AnimeUpload, "episodios"> | null,
+    metadata: (saved ? metadata : null) as Omit<FichaUpload, "episodios"> | null,
     listed: saved ? { count: saved.length, last: saved.at(-1) ?? null } : null,
     offline: false,
-    uploads: [] as AnimeUpload[],
+    uploads: [] as FichaUpload[],
     /** Lo que se le pidió al lector. */
     reads: [] as ReadOptions[],
-    read: async (_options: ReadOptions): Promise<SitioReading<AnimeUpload | null>> => ({
+    read: async (_options: ReadOptions): Promise<SitioReading<FichaUpload | null>> => ({
       status: "read",
       value: { ...metadata, episodios: episodios(1, 2, 6.5), listed: { count: 3, last: 6.5 } },
     }),
@@ -32,7 +33,7 @@ function setUp({ saved }: { saved?: number[] } = {}) {
   const request = async (_path: string, init?: RequestInit) => {
     if (world.offline) throw new Error("Sin conexión");
     if (init?.method === "PUT") {
-      const { listed, ...upload } = animeUpload.parse(JSON.parse(String(init.body)));
+      const { listed, ...upload } = fichaUpload("jkanime").parse(JSON.parse(String(init.body)));
       world.uploads.push(upload);
       world.listed = listed ?? world.listed;
       world.metadata = metadata;
@@ -44,17 +45,17 @@ function setUp({ saved }: { saved?: number[] } = {}) {
     if (!world.metadata) return new Response(null, { status: 404 });
     const saved = [...world.saved].sort(([a], [b]) => a - b);
     return Response.json({
-      slug: "karin",
+      ...enJkanime("karin"),
       ...world.metadata,
       updatedAt: now,
       listed: world.listed,
       episodios: saved.map(([number, detectedAt]) => ({ number, detectedAt })),
-    } satisfies Anime);
+    } satisfies Ficha);
   };
   const detail = createAnimeDetail({
     catalogo: createCatalogo({ request, onEpisodiosSaved: () => {} }),
     reader: {
-      readAnime: (_slug, options) => {
+      readAnime: (_ficha, options) => {
         world.reads.push(options);
         return world.read(options);
       },
@@ -70,7 +71,7 @@ const listOf = ({ anime }: AnimeDetail) =>
 test("un Anime sin guardar se lee completo, se muestra y se sube", async () => {
   const { world, detail } = setUp();
 
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
 
   expect(world.reads).toMatchObject([{ known: null }]);
   expect(world.uploads).toEqual([{ ...metadata, episodios: episodios(1, 2, 6.5) }]);
@@ -98,20 +99,20 @@ test("mientras lee un Anime sin guardar, cuenta sus datos y por dónde va", asyn
     return { status: "unresponsive" };
   };
 
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
 
   expect(world.details).toEqual([
-    { slug: "karin", anime: null, progress, reading: "pending" },
-    { slug: "karin", anime: null, progress: null, reading: "unresponsive" },
+    { ficha: enJkanime("karin"), anime: null, progress, reading: "pending" },
+    { ficha: enJkanime("karin"), anime: null, progress: null, reading: "unresponsive" },
   ]);
 });
 
 test("un Anime guardado se ve enseguida, y solo se piden y se suben los Episodios que faltan", async () => {
   const { world, detail } = setUp({ saved: [1, 2] });
-  const reading = Promise.withResolvers<SitioReading<AnimeUpload>>();
+  const reading = Promise.withResolvers<SitioReading<FichaUpload>>();
   world.read = () => reading.promise;
 
-  const opened = detail.open("karin");
+  const opened = detail.open(enJkanime("karin"));
   await new Promise((resolve) => setImmediate(resolve));
   expect(world.details).toMatchObject([{ reading: "pending", anime: { title: "Karin" } }]);
   expect(world.reads).toMatchObject([{ known: { count: 2, last: 2 } }]);
@@ -130,7 +131,7 @@ test("un Anime guardado se ve enseguida, y solo se piden y se suben los Episodio
 test("si hubo que leer la lista completa, no vuelve a subir lo guardado", async () => {
   const { world, detail } = setUp({ saved: [1, 2] });
 
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
 
   expect(world.uploads.map((upload) => upload.episodios)).toEqual([episodios(6.5)]);
 });
@@ -142,7 +143,7 @@ test("una lectura sin imagen ni descripción conserva las guardadas", async () =
     value: { title: "Karin", imageUrl: null, description: null, episodios: [] },
   });
 
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
 
   expect(world.details.at(-1)?.anime?.description).toBe("Una vampira.");
 });
@@ -153,7 +154,7 @@ test.each(["unresponsive", "changed"] as const)(
     const { world, detail } = setUp({ saved: [1, 2] });
     world.read = async () => ({ status });
 
-    await detail.open("karin");
+    await detail.open(enJkanime("karin"));
 
     expect(world.details.at(-1)).toMatchObject({ reading: status, anime: { title: "Karin" } });
     expect(world.uploads).toEqual([]);
@@ -164,10 +165,10 @@ test("si jkanime no tiene el Anime, lo dice sin tratarlo como un fallo", async (
   const { world, detail } = setUp();
   world.read = async () => ({ status: "read", value: null });
 
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
 
   expect(world.details).toEqual([
-    { slug: "karin", anime: null, progress: null, reading: "missing" },
+    { ficha: enJkanime("karin"), anime: null, progress: null, reading: "missing" },
   ]);
 });
 
@@ -175,7 +176,7 @@ test("sin conexión con la API, se lee y se muestra igual", async () => {
   const { world, detail } = setUp();
   world.offline = true;
 
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
 
   expect(world.reads).toMatchObject([{ known: null }]);
   expect(listOf(world.details.at(-1) as AnimeDetail)).toHaveLength(3);
@@ -189,7 +190,7 @@ test("cerrar cancela la lectura y no avisa nada más", async () => {
       signal.addEventListener("abort", () => resolve({ status: "cancelled" })),
     );
 
-  const opened = detail.open("karin");
+  const opened = detail.open(enJkanime("karin"));
   await new Promise((resolve) => setImmediate(resolve));
   detail.close();
   await opened;
@@ -201,7 +202,7 @@ test("cerrar cancela la lectura y no avisa nada más", async () => {
 test("cerrar antes de saber qué hay guardado no llega a visitar jkanime", async () => {
   const { world, detail } = setUp();
 
-  const opened = detail.open("karin");
+  const opened = detail.open(enJkanime("karin"));
   detail.close();
   await opened;
 
@@ -211,10 +212,10 @@ test("cerrar antes de saber qué hay guardado no llega a visitar jkanime", async
 test("lo ya leído se termina de subir aunque se cierre, y reabrir espera a que esté", async () => {
   const { world, detail } = setUp();
 
-  const first = detail.open("karin");
+  const first = detail.open(enJkanime("karin"));
   await expect.poll(() => world.details.length).toBeGreaterThan(0);
   detail.close();
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
   await first;
 
   expect(world.uploads[0]?.episodios).toHaveLength(3);
@@ -224,7 +225,7 @@ test("lo ya leído se termina de subir aunque se cierre, y reabrir espera a que 
 test.each(["../me", "", null])("no acepta el slug %j", async (slug) => {
   const { world, detail } = setUp();
 
-  await expect(detail.open(slug as string)).rejects.toThrow();
+  await expect(detail.open(enJkanime(slug as string))).rejects.toThrow();
   expect(world.reads).toEqual([]);
 });
 
@@ -232,7 +233,7 @@ test("si jkanime tiene menos Episodios que el Catálogo, se le pide a partir de 
   const { world, detail } = setUp({ saved: [1, 2, 3] });
   world.listed = { count: 2, last: 3 };
 
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
 
   expect(world.reads).toMatchObject([{ known: { count: 2, last: 3 } }]);
 });
@@ -243,13 +244,13 @@ const saveElsewhere = (world: ReturnType<typeof setUp>["world"], number: number)
 
 test("si la Revisión guarda Episodios del detalle abierto, los muestra", async () => {
   const { world, detail } = setUp({ saved: [1, 2, 6.5] });
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
   saveElsewhere(world, 7);
   const shown = world.details.length;
 
-  await detail.refresh("bleach");
+  await detail.refresh(enJkanime("bleach"));
   expect(world.details).toHaveLength(shown);
-  await detail.refresh("karin");
+  await detail.refresh(enJkanime("karin"));
 
   expect(world.details).toHaveLength(shown + 1);
   expect(world.details.at(-1)?.reading).toBe("read");
@@ -258,19 +259,19 @@ test("si la Revisión guarda Episodios del detalle abierto, los muestra", async 
   ]);
 
   detail.close();
-  await detail.refresh("karin");
+  await detail.refresh(enJkanime("karin"));
   expect(world.details).toHaveLength(shown + 1);
 });
 
 test("si los guarda mientras el detalle se está leyendo, no se pierden aunque la lectura falle", async () => {
   const { world, detail } = setUp({ saved: [1, 2] });
-  const reading = Promise.withResolvers<SitioReading<AnimeUpload>>();
+  const reading = Promise.withResolvers<SitioReading<FichaUpload>>();
   world.read = () => reading.promise;
-  const opened = detail.open("karin");
+  const opened = detail.open(enJkanime("karin"));
   await new Promise((resolve) => setImmediate(resolve));
   saveElsewhere(world, 3);
 
-  await detail.refresh("karin");
+  await detail.refresh(enJkanime("karin"));
   expect(world.details.at(-1)).toMatchObject({ reading: "pending" });
   reading.resolve({ status: "unresponsive" });
   await opened;
@@ -295,7 +296,7 @@ test("de un Anime conocido por los Últimos agregados dice que su lista no está
     return { status: "unresponsive" };
   };
 
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
 
   // Se lee desde el principio, y se cuenta por dónde va como si no hubiera nada.
   expect(world.reads).toMatchObject([{ known: null }]);
@@ -314,7 +315,7 @@ test("al leer su lista ya está completa, y el Episodio que se conocía conserva
     value: { ...metadata, episodios: episodios(11, 12), listed: { count: 2, last: 12 } },
   });
 
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
 
   expect(world.uploads.map((upload) => upload.episodios)).toEqual([episodios(11)]);
   expect(world.details.at(-1)).toMatchObject({ reading: "read", anime: { complete: true } });
@@ -328,12 +329,12 @@ test("lo guardado en otra parte no reemplaza una lista ya leída por otra incomp
   vi.spyOn(console, "error").mockImplementation(() => {});
   const { world, detail } = setUp();
   world.offline = true;
-  await detail.open("karin");
+  await detail.open(enJkanime("karin"));
   world.offline = false;
   world.metadata = metadata;
   saveElsewhere(world, 12);
 
-  await detail.refresh("karin");
+  await detail.refresh(enJkanime("karin"));
 
   expect(world.details.at(-1)).toMatchObject({ reading: "read", anime: { complete: true } });
   expect(listOf(world.details.at(-1) as AnimeDetail)).toHaveLength(3);

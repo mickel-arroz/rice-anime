@@ -1,8 +1,7 @@
-import type { AnimeUpload, Episodio } from "@rice-anime/shared";
+import type { Episodio, FichaRef, FichaUpload } from "@rice-anime/shared";
 
 /** Un Anime en los resultados de una búsqueda. */
-export interface AnimeEncontrado {
-  slug: string;
+export interface AnimeEncontrado extends FichaRef {
   title: string;
   imageUrl: string | null;
 }
@@ -27,7 +26,7 @@ export interface SitioState {
   needsVerification: boolean;
 }
 
-type AnimeMetadata = Omit<AnimeUpload, "episodios" | "listed">;
+type AnimeMetadata = Omit<FichaUpload, "episodios" | "listed">;
 
 /** Cómo va la lectura de un Anime: sus datos llegan antes que sus Episodios. */
 export interface AnimeProgress extends AnimeMetadata {
@@ -51,7 +50,8 @@ export type EpisodioVisto = Omit<Episodio, "detectedAt"> & { detectedAt: string 
 
 /** El detalle de un Anime, que se va completando. */
 export interface AnimeDetail {
-  slug: string;
+  /** La que se abrió. */
+  ficha: FichaRef;
   /** Primero lo guardado en el Catálogo y después lo leído. `null` si aún no hay nada. */
   anime: AnimeVisto | null;
   /** Lo que se sabe de un Anime sin una lista completa mientras se leen sus Episodios. */

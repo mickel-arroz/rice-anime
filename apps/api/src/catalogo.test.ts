@@ -1,6 +1,6 @@
-import type { Anime, AnimeUpload } from "@rice-anime/shared";
+import type { Ficha, FichaUpload } from "@rice-anime/shared";
 import { expect, test } from "vitest";
-import { anime as animeTable, episodio as episodioTable } from "./db/schema.ts";
+import { episodio as episodioTable, ficha as fichaTable } from "./db/schema.ts";
 import { createTestApi } from "./testing.ts";
 
 const longAgo = new Date("2026-01-01T00:00:00.000Z");
@@ -10,7 +10,7 @@ type TestApi = Awaited<ReturnType<typeof createTestApi>>;
 
 const episodios = (...numbers: number[]) => numbers.map((number) => ({ number }));
 
-const karin = (changes: Partial<AnimeUpload> = {}): AnimeUpload => ({
+const karin = (changes: Partial<FichaUpload> = {}): FichaUpload => ({
   title: "Karin",
   imageUrl,
   description: "Una vampira que produce sangre.",
@@ -24,23 +24,23 @@ async function setUp() {
   return {
     api,
     upload: (body: unknown, slug = "karin") =>
-      api.requestAs(token, `/animes/${slug}`, {
+      api.requestAs(token, `/fichas/jkanime/${slug}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       }),
     async detail(slug = "karin") {
-      const response = await api.requestAs(token, `/animes/${slug}`);
+      const response = await api.requestAs(token, `/fichas/jkanime/${slug}`);
       expect(response.status).toBe(200);
-      return (await response.json()) as Anime;
+      return (await response.json()) as Ficha;
     },
-    get: (slug: string) => api.requestAs(token, `/animes/${slug}`),
+    get: (slug: string) => api.requestAs(token, `/fichas/jkanime/${slug}`),
   };
 }
 
 /** Deja todo el Catálogo como leído hace mucho. */
 async function makeOld({ db }: TestApi) {
-  await db.update(animeTable).set({ updatedAt: longAgo });
+  await db.update(fichaTable).set({ updatedAt: longAgo });
   await db.update(episodioTable).set({ detectedAt: longAgo });
 }
 
@@ -53,6 +53,7 @@ test("guarda un Anime con sus Episodios y devuelve su detalle, en orden y con lo
   const { updatedAt, ...rest } = await detail();
   const detectedAt = expect.any(String);
   expect(rest).toEqual({
+    sitio: "jkanime",
     slug: "karin",
     title: "Karin",
     imageUrl,
@@ -84,7 +85,7 @@ test("leer dos veces el mismo Anime no duplica nada y conserva la primera detecc
   expect(after.episodios[0]?.detectedAt).toBe(longAgo.toISOString());
   expect(after.episodios[1]?.detectedAt).toBe(longAgo.toISOString());
   expect(Date.parse(after.episodios[2]?.detectedAt ?? "")).toBeGreaterThan(longAgo.getTime());
-  expect(await api.db.select().from(animeTable)).toHaveLength(1);
+  expect(await api.db.select().from(fichaTable)).toHaveLength(1);
 });
 
 test("dos subidas a la vez del mismo Anime dejan uno solo, con un Episodio por número", async () => {
@@ -165,9 +166,9 @@ test("lo que sube un Usuario lo ven los demás", async () => {
   await upload(karin());
   const beto = await api.seedSession({ email: "beto@example.com" });
 
-  const response = await api.requestAs(beto.token, "/animes/karin");
+  const response = await api.requestAs(beto.token, "/fichas/jkanime/karin");
 
-  expect(await response.json()).toMatchObject({ slug: "karin", title: "Karin" });
+  expect(await response.json()).toMatchObject({ sitio: "jkanime", slug: "karin", title: "Karin" });
 });
 
 test("la fecha de detección la pone la API, aunque el cliente mande otra", async () => {
@@ -185,8 +186,8 @@ test("sin sesión responde 401 y no guarda nada", async () => {
   const { api, get } = await setUp();
   const init = { method: "PUT", body: JSON.stringify(karin()) };
 
-  expect((await api.app.request("/animes/karin", init)).status).toBe(401);
-  expect((await api.app.request("/animes/karin")).status).toBe(401);
+  expect((await api.app.request("/fichas/jkanime/karin", init)).status).toBe(401);
+  expect((await api.app.request("/fichas/jkanime/karin")).status).toBe(401);
   expect((await get("karin")).status).toBe(404);
 });
 

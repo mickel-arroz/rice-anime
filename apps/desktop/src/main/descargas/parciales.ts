@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type EpisodioRef, keyOf } from "../../shared/descargas.ts";
+import { conEpisodiosDeF5 } from "../datos-de-f5.ts";
 import { createJsonFile } from "../json-file.ts";
 import { type Servidor, servidorKey } from "../sitios/adapter.ts";
 
@@ -28,7 +29,7 @@ export type Parciales = ReturnType<typeof createParciales>;
 
 /** De qué video es cada archivo que quedó a medias. Es de la computadora, como el disco. */
 export function createParciales(file: string) {
-  const saved = createJsonFile(file, z.record(z.string(), parcialSchema), {});
+  const saved = createJsonFile(file, conEpisodiosDeF5(z.record(z.string(), parcialSchema)), {});
   /** Los de esta vez que se abrió la app. */
   const fresh = new Set<string>();
 

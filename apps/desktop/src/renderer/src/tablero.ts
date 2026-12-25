@@ -1,9 +1,8 @@
-import { tableroDownloadedCount } from "@rice-anime/shared";
+import { type FichaRef, fichaKey, tableroDownloadedCount } from "@rice-anime/shared";
 import type { EpisodioDescarga } from "../../shared/descargas.ts";
 import { attentionText, type EnEstaPc, enEstaPcByAnime, type Fuentes } from "./en-esta-pc.ts";
 
-export interface TableroRow {
-  slug: string;
+export interface TableroRow extends FichaRef {
   title: string;
   startEpisodio: number | null;
   /** De menor a mayor. */
@@ -19,16 +18,17 @@ export interface TableroRow {
 export function tableroRows(fuentes: Fuentes): TableroRow[] {
   const { current, cola, terminadas } = fuentes;
   const ofAnime = enEstaPcByAnime(fuentes);
-  const animes = new Map<string, Pick<EpisodioDescarga, "slug" | "title" | "startEpisodio">>();
-  for (const { slug, title, startEpisodio } of [
+  const animes = new Map<string, FichaRef & Pick<EpisodioDescarga, "title" | "startEpisodio">>();
+  for (const { sitio, slug, title, startEpisodio } of [
     ...(current ? [current] : []),
     ...(cola ?? []),
     ...terminadas,
   ]) {
-    if (!animes.has(slug)) animes.set(slug, { slug, title, startEpisodio });
+    const key = fichaKey({ sitio, slug });
+    if (!animes.has(key)) animes.set(key, { sitio, slug, title, startEpisodio });
   }
   return [...animes.values()].map((anime) => {
-    const all = [...ofAnime(anime.slug).values()].sort((a, b) => a.number - b.number);
+    const all = [...ofAnime(anime).values()].sort((a, b) => a.number - b.number);
     const downloaded = all.filter(
       (one) => one.state === "downloaded" && one.last?.status !== "failed",
     );

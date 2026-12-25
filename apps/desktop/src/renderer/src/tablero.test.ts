@@ -2,7 +2,10 @@ import { expect, test } from "vitest";
 import type { Fallida, Terminada } from "../../shared/descargas.ts";
 import { tableroRows } from "./tablero.ts";
 
-const anime = (slug: string) => ({ slug, title: slug.toUpperCase(), startEpisodio: 1 });
+const anime = (slug: string) => ({
+  ...{ sitio: "jkanime" as const, slug },
+  ...{ title: slug.toUpperCase(), startEpisodio: 1 },
+});
 const finishedAt = "2026-12-24T20:44:00.000Z";
 const exitosa = (
   slug: string,

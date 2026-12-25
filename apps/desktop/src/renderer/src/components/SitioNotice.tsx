@@ -1,17 +1,18 @@
-import { sitioPrincipal } from "@rice-anime/shared";
 import { type SitioProblem, sitioProblems } from "../messages.ts";
 import styles from "./SitioNotice.module.css";
 import { Button } from "./ui/Button.tsx";
 
 interface SitioNoticeProps {
+  /** Su nombre. */
+  sitio: string;
   problem: SitioProblem;
   /** Repite lo que falló. Solo se ofrece si el Sitio no respondió. */
   onRetry: () => void;
 }
 
 /** Ocupa el lugar de lo que no se pudo leer en vivo de un Sitio: una búsqueda o un detalle. */
-export function SitioNotice({ problem, onRetry }: SitioNoticeProps) {
-  const { title, text } = sitioProblems(sitioPrincipal.name)[problem];
+export function SitioNotice({ sitio, problem, onRetry }: SitioNoticeProps) {
+  const { title, text } = sitioProblems(sitio)[problem];
   const needsAction = problem === "verification";
   return (
     <section

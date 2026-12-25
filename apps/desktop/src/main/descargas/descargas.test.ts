@@ -41,6 +41,7 @@ describe("una Descarga", () => {
     expect(stages.find(({ name }) => name === "downloading")).toMatchObject({ totalBytes: 5000 });
     await vi.waitFor(() => expect(api.reports).toHaveLength(1));
     expect(api.reports[0]).toEqual({
+      sitio: "jkanime",
       slug: "re-zero",
       number: 7,
       result: "completed",

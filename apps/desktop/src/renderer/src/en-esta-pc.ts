@@ -1,4 +1,4 @@
-import { isSpecial, type Seguimiento } from "@rice-anime/shared";
+import { type FichaRef, fichaKey, isSameFicha, isSpecial } from "@rice-anime/shared";
 import type {
   Cancelada,
   DescargasState,
@@ -24,30 +24,30 @@ export const hasPendientes = ({ current, cola }: Pick<Fuentes, "current" | "cola
   current !== null || (cola?.length ?? 0) > 0;
 
 /**
- * Todo lo que hay de un Anime en esta PC, por número: manda lo que está por bajar; después, el archivo
+ * Todo lo que hay de una Ficha en esta PC, por número: manda lo que está por bajar; después, el archivo
  * que sigue bien, y si no, lo último que pasó.
  */
-export function enEstaPc(slug: string, { current, cola, terminadas }: Fuentes) {
+export function enEstaPc(ficha: FichaRef, { current, cola, terminadas }: Fuentes) {
   const found = new Map<number, EnEstaPc>();
   const add = (one: EnEstaPc) => {
     if (!found.has(one.number)) found.set(one.number, one);
   };
-  if (current?.slug === slug) add({ number: current.number, state: "downloading" });
+  if (current && isSameFicha(current, ficha)) add({ number: current.number, state: "downloading" });
   for (const anime of cola ?? []) {
-    if (anime.slug !== slug) continue;
+    if (!isSameFicha(anime, ficha)) continue;
     for (const { number } of anime.episodios) add({ number, state: "queued" });
   }
-  for (const one of terminadas) if (one.slug === slug) add(terminadaEnEstaPc(one));
+  for (const one of terminadas) if (isSameFicha(one, ficha)) add(terminadaEnEstaPc(one));
   return found;
 }
 
 /**
- * Los que le faltan de un Anime a esta PC, en su orden: los no especiales desde el Episodio de inicio, sin
+ * Los que le faltan de una Ficha a esta PC, en su orden: los no especiales desde el Episodio de inicio, sin
  * Descarga exitosa aquí y que no estén ya en cola. Ninguno si no lo sigue, o si no se sabe qué está en
  * cola.
  */
 export function faltanEnEstaPc(
-  slug: string,
+  ficha: FichaRef,
   numbers: number[],
   start: number | undefined,
   { current, cola, terminadas }: Fuentes,
@@ -55,18 +55,19 @@ export function faltanEnEstaPc(
   if (start === undefined || !cola) return [];
   const out = new Set(
     cola
-      .filter((one) => one.slug === slug)
+      .filter((one) => isSameFicha(one, ficha))
       .flatMap(({ episodios }) => episodios.map(({ number }) => number)),
   );
-  if (current?.slug === slug) out.add(current.number);
-  for (const one of terminadas) if (one.slug === slug && one.exitosa) out.add(one.number);
+  if (current && isSameFicha(current, ficha)) out.add(current.number);
+  for (const one of terminadas) if (one.exitosa && isSameFicha(one, ficha)) out.add(one.number);
   return numbers.filter((number) => number >= start && !isSpecial(number) && !out.has(number));
 }
 
 /** Todo lo que hay en esta PC de muchos Animes: cada uno mira solo lo suyo, porque en total pueden ser miles. */
 export function enEstaPcByAnime({ terminadas, ...pendientes }: Fuentes) {
-  const bySlug = Map.groupBy(terminadas, ({ slug }) => slug);
-  return (slug: string) => enEstaPc(slug, { ...pendientes, terminadas: bySlug.get(slug) ?? [] });
+  const byFicha = Map.groupBy(terminadas, fichaKey);
+  return (ficha: FichaRef) =>
+    enEstaPc(ficha, { ...pendientes, terminadas: byFicha.get(fichaKey(ficha)) ?? [] });
 }
 
 function terminadaEnEstaPc({ number, exitosa, last }: Terminada): EnEstaPc {
@@ -81,12 +82,12 @@ function terminadaEnEstaPc({ number, exitosa, last }: Terminada): EnEstaPc {
  */
 export function fallidasAtendidas(
   terminadas: Terminada[],
-  seguimientos: Pick<Seguimiento, "slug">[] | null,
+  seguimientos: FichaRef[] | null,
 ): Terminada[] {
   if (!seguimientos) return terminadas;
-  const followed = new Set(seguimientos.map(({ slug }) => slug));
+  const followed = new Set(seguimientos.map(fichaKey));
   return terminadas.flatMap((one) => {
-    if (!isFallida(one) || one.startEpisodio === null || followed.has(one.slug)) return one;
+    if (!isFallida(one) || one.startEpisodio === null || followed.has(fichaKey(one))) return one;
     // Su archivo, si lo hay, sigue en el disco.
     return one.exitosa ? { ...one, last: null } : [];
   });

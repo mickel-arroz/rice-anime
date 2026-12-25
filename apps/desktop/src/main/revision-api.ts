@@ -1,8 +1,9 @@
 import {
-  type AnimeUpload,
+  type FichaRef,
+  type FichaUpload,
   type RevisionEnd,
-  revisionAnimePath,
   revisionEndPath,
+  revisionFichaPath,
   revisionLock,
   revisionLockPath,
   revisionPath,
@@ -11,19 +12,19 @@ import {
   type UltimoAgregado,
 } from "@rice-anime/shared";
 import { ApiError, json, readJson } from "./api-client.ts";
-import { uploadAnime } from "./catalogo.ts";
+import { uploadFicha } from "./catalogo.ts";
 import type { Session } from "./session.ts";
 
 /** La Revisión global, que lleva la API. Todo falla si la API no responde. */
 export function createRevisionApi(request: Session["request"]) {
   return {
     getStatus: async () => readJson(await request(revisionPath), revisionStatus),
-    /** Intenta tomar el candado. Si se concede, trae los Animes que hay que revisar. */
+    /** Intenta tomar el candado. Si se concede, trae las Fichas que hay que revisar. */
     takeLock: async () =>
       readJson(await request(revisionLockPath, { method: "POST" }), revisionLock),
-    /** Sube lo leído de un Anime, y con eso renueva el candado. */
-    saveAnime: (slug: string, leido: AnimeUpload) =>
-      uploadAnime(request, revisionAnimePath(slug), leido),
+    /** Sube lo leído de una Ficha, y con eso renueva el candado. */
+    saveFicha: (ficha: FichaRef, leido: FichaUpload) =>
+      uploadFicha(request, revisionFichaPath(ficha), leido),
     /** Reemplaza los Últimos agregados por los que se leyeron. También renueva el candado. */
     saveUltimosAgregados: async (ultimos: UltimoAgregado[]) => {
       const response = await request(revisionUltimosAgregadosPath, json("PUT", ultimos));

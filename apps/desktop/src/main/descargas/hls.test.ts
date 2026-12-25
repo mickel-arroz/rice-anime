@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { DescargaStage, WaitCause } from "../../shared/descargas.ts";
+import { enJkanime } from "../testing.ts";
 import { createMeasure } from "./calidad.ts";
 import { createDescargar } from "./descargar.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
@@ -15,7 +16,13 @@ import { createFileTransport } from "./transporte.ts";
 import { createHlsTransport } from "./transporte-hls.ts";
 
 const { ffmpeg = "", ffprobe = "" } = herramientas ?? {};
-const episodio = { slug: "karin", title: "Karin", number: 7, startEpisodio: 1, isAgain: false };
+const episodio = {
+  ...enJkanime("karin"),
+  title: "Karin",
+  number: 7,
+  startEpisodio: 1,
+  isAgain: false,
+};
 
 let server: Server;
 let origin: string;

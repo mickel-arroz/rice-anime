@@ -17,6 +17,7 @@ afterEach(async () => {
 });
 
 const bajando = (stage: DescargaStage = { name: "verifying" }): DescargaEnCurso => ({
+  sitio: "jkanime",
   slug: "faro-de-sal",
   title: "Faro de Sal",
   number: 11,

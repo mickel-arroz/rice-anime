@@ -25,6 +25,7 @@ const finishThere = (
   result: "completed" | "failed",
 ) =>
   otherDispositivo("POST", "/descargas", {
+    sitio: "jkanime",
     slug: "one-piece",
     ...{ number, result, reason: null, videoServer: null, attempts: 1, sizeBytes: null },
     startedAt: new Date().toISOString(),
@@ -240,7 +241,7 @@ test("al pedir una Descarga con el teclado, el foco no se pierde", async ({ open
 });
 
 test.describe("sin poder saber qué tienen los demás", () => {
-  test.use({ failingAtOpen: "GET /descargas/one-piece/dispositivos" });
+  test.use({ failingAtOpen: "GET /descargas/jkanime/one-piece/dispositivos" });
 
   test("lo dice, en vez de decir que no lo tienen", async ({ opened }) => {
     const { app, window, otherDispositivo } = opened;

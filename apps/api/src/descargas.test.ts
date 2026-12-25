@@ -28,6 +28,7 @@ const enCola = (number: number, { again = false, requested = false } = {}) => ({
 type TestApi = Awaited<ReturnType<typeof createTestApi>>;
 
 const report = (slug: string, number: number, result: DescargaResult): DescargaReport => ({
+  sitio: "jkanime",
   slug,
   number,
   result,
@@ -39,7 +40,7 @@ const report = (slug: string, number: number, result: DescargaResult): DescargaR
 });
 
 /** Los Últimos agregados que sube cada Revisión. */
-const ultimos = [{ slug: "toriko", title: "Toriko", number: 1, imageUrl: null }];
+const ultimos = [{ sitio: "jkanime", slug: "toriko", title: "Toriko", number: 1, imageUrl: null }];
 
 /** Un Dispositivo registrado, que todavía no descarga. Por defecto, cada uno es de otro Usuario. */
 async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
@@ -59,15 +60,15 @@ async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
     setDownloads: (enabled: boolean) => send("PUT", "/dispositivo/descarga", { enabled }),
     /** jkanime publicó esos Episodios, y alguien los subió al Catálogo. */
     publish: (slug: string, ...numbers: number[]) =>
-      send("PUT", `/animes/${slug}`, {
+      send("PUT", `/fichas/jkanime/${slug}`, {
         title: `Título de ${slug}`,
         imageUrl: null,
         description: null,
         episodios: numbers.map((number) => ({ number })),
       }),
     follow: (slug: string, startEpisodio: number) =>
-      send("PUT", `/seguimientos/${slug}`, { startEpisodio }),
-    unfollow: (slug: string) => send("DELETE", `/seguimientos/${slug}`),
+      send("PUT", `/seguimientos/jkanime/${slug}`, { startEpisodio }),
+    unfollow: (slug: string) => send("DELETE", `/seguimientos/jkanime/${slug}`),
     cola,
     /** Lo mismo, en corto: "karin 1, 2". */
     colaText: async () =>
@@ -83,21 +84,29 @@ async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
     ) => send("POST", "/descargas", { ...report(slug, number, result), ...more }),
     /** "Reintentar" ese Episodio. */
     retry: (slug: string, number: number) =>
-      send("POST", "/descargas/solicitudes", { slug, number, kind: "retry" }),
+      send("POST", "/descargas/solicitudes", { sitio: "jkanime", slug, number, kind: "retry" }),
     /** "Volver a descargar" ese Episodio. */
     redownload: (slug: string, number: number) =>
-      send("POST", "/descargas/solicitudes", { slug, number, kind: "redownload" }),
+      send("POST", "/descargas/solicitudes", {
+        sitio: "jkanime",
+        slug,
+        number,
+        kind: "redownload",
+      }),
     /** "Descargar también aquí" ese Episodio. */
     downloadHere: (slug: string, number: number) =>
-      send("POST", "/descargas/solicitudes", { slug, number, kind: "download" }),
+      send("POST", "/descargas/solicitudes", { sitio: "jkanime", slug, number, kind: "download" }),
     /** "Descargar los que faltan aquí" de ese Anime. */
-    downloadMissing: (slug: string) => send("POST", "/descargas/solicitudes/faltan", { slug }),
+    downloadMissing: (slug: string) =>
+      send("POST", "/descargas/solicitudes/faltan", { sitio: "jkanime", slug }),
     /** Qué pasó con ese Anime en cada Dispositivo del Usuario. */
     enDispositivos: async (slug: string) =>
-      (await (await send("GET", `/descargas/${slug}/dispositivos`)).json()) as AnimeEnDispositivo[],
+      (await (
+        await send("GET", `/descargas/jkanime/${slug}/dispositivos`)
+      ).json()) as AnimeEnDispositivo[],
     /** Cómo terminó la última Descarga de cada Episodio de un Anime en este Dispositivo. */
     estado: async (slug: string) =>
-      (await (await send("GET", `/descargas/${slug}`)).json()) as DescargaRegistrada[],
+      (await (await send("GET", `/descargas/jkanime/${slug}`)).json()) as DescargaRegistrada[],
     /** Una petición sin exigir que salga bien: devuelve el estado de la respuesta. */
     tryPost: async (path: string, body: object) => {
       const headers = { "x-dispositivo-id": id };
@@ -129,6 +138,7 @@ test("al seguir un Anime le tocan sus Episodios desde el de inicio, del más ant
 
   expect(await pc.cola()).toEqual([
     {
+      sitio: "jkanime",
       slug: "karin",
       title: "Título de karin",
       startEpisodio: 3,
@@ -299,6 +309,7 @@ test("Reintentar también sirve con un Anime que ya no sigue, solo para ese Epis
 
   expect(await pc.cola()).toEqual([
     {
+      sitio: "jkanime",
       slug: "karin",
       title: "Título de karin",
       startEpisodio: null,
@@ -335,7 +346,13 @@ test("solo se reintenta lo que falló o se canceló", async () => {
   await pc.finish("karin", 1, "completed");
   wait();
   const retry = (number: number, more?: object) =>
-    pc.tryPost("/descargas/solicitudes", { slug: "karin", number, kind: "retry", ...more });
+    pc.tryPost("/descargas/solicitudes", {
+      sitio: "jkanime",
+      slug: "karin",
+      number,
+      kind: "retry",
+      ...more,
+    });
 
   expect(await retry(1)).toBe(409);
   expect(await retry(2)).toBe(409);
@@ -353,7 +370,11 @@ test("Volver a descargar una exitosa la pone en la cola, y ahí se sabe que ya h
   await pc.redownload("karin", 1);
 
   expect(await pc.cola()).toMatchObject([
-    { slug: "karin", episodios: [enCola(1, { again: true, requested: true }), enCola(3)] },
+    {
+      sitio: "jkanime",
+      slug: "karin",
+      episodios: [enCola(1, { again: true, requested: true }), enCola(3)],
+    },
   ]);
 
   wait();
@@ -512,7 +533,7 @@ test("solo se vuelve a descargar lo que bajó bien, y solo se reintenta lo que n
   await pc.finish("karin", 1, "failed");
   await pc.finish("karin", 2, "completed");
   const ask = (number: number, kind: string) =>
-    pc.tryPost("/descargas/solicitudes", { slug: "karin", number, kind });
+    pc.tryPost("/descargas/solicitudes", { sitio: "jkanime", slug: "karin", number, kind });
 
   expect(await ask(1, "redownload")).toBe(409);
   expect(await ask(3, "redownload")).toBe(409);
@@ -578,7 +599,8 @@ test("registra cada Descarga con sus datos y la hora de la API, una sola vez aun
 
   expect(await api.db.select().from(descarga)).toEqual([
     expect.objectContaining({
-      animeSlug: "karin",
+      sitio: "jkanime",
+      slug: "karin",
       number: 1,
       result: "completed",
       reason: "already-on-disk",
@@ -598,7 +620,7 @@ test("no registra la de un Episodio que no está en el Catálogo, ni datos sin s
   const valid = report("karin", 1, "completed");
 
   expect(await pc.tryPost("/descargas", { ...valid, number: 2 })).toBe(404);
-  expect(await pc.tryPost("/descargas", { ...valid, slug: "bleach" })).toBe(404);
+  expect(await pc.tryPost("/descargas", { ...valid, sitio: "jkanime", slug: "bleach" })).toBe(404);
   expect(await pc.tryPost("/descargas", { ...valid, reason: "porque sí" })).toBe(400);
   expect(await pc.tryPost("/descargas", { ...valid, sizeBytes: -1 })).toBe(400);
   expect(await api.db.select().from(descarga)).toEqual([]);
@@ -666,10 +688,18 @@ test("dos Usuarios en la misma computadora tampoco se mezclan", async () => {
   await ana("PUT", "/dispositivo/descarga", { enabled: true });
   wait();
   const episodios = [{ number: 1 }];
-  await ana("PUT", "/animes/karin", { title: "K", imageUrl: null, description: null, episodios });
-  for (const send of [ana, beto]) await send("PUT", "/seguimientos/karin", { startEpisodio: 1 });
+  await ana("PUT", "/fichas/jkanime/karin", {
+    title: "K",
+    imageUrl: null,
+    description: null,
+    episodios,
+  });
+  for (const send of [ana, beto])
+    await send("PUT", "/seguimientos/jkanime/karin", { startEpisodio: 1 });
 
-  expect(await ana("GET", "/descargas")).toMatchObject([{ slug: "karin", episodios: [enCola(1)] }]);
+  expect(await ana("GET", "/descargas")).toMatchObject([
+    { sitio: "jkanime", slug: "karin", episodios: [enCola(1)] },
+  ]);
   expect(await beto("GET", "/descargas")).toEqual([]);
 });
 
@@ -723,7 +753,7 @@ test("no se puede pedir aquí lo que ya bajó aquí, ni lo que no está en el Ca
   wait();
   await pc.finish("karin", 1, "failed");
   const ask = (slug: string, number: number) =>
-    pc.tryPost("/descargas/solicitudes", { slug, number, kind: "download" });
+    pc.tryPost("/descargas/solicitudes", { sitio: "jkanime", slug, number, kind: "download" });
 
   expect(await ask("karin", 1)).toBe(409);
   expect(await ask("karin", 2)).toBe(409);
@@ -811,7 +841,9 @@ test("los que faltan son solo de ese Dispositivo y de un Anime que sigue", async
   expect(await laptop.colaText()).toEqual(["karin 1"]);
   expect(await desktop.cola()).toEqual([]);
   expect(await other.cola()).toEqual([]);
-  expect(await other.tryPost("/descargas/solicitudes/faltan", { slug: "karin" })).toBe(409);
+  expect(
+    await other.tryPost("/descargas/solicitudes/faltan", { sitio: "jkanime", slug: "karin" }),
+  ).toBe(409);
   expect(await other.tryPost("/descargas/solicitudes/faltan", {})).toBe(400);
   expect(await other.cola()).toEqual([]);
 });
@@ -899,8 +931,8 @@ test("sin sesión responde 401, y sin el id del Dispositivo, 400", async () => {
 
   expect((await api.app.request("/descargas")).status).toBe(401);
   expect((await api.requestAs(token, "/descargas")).status).toBe(400);
-  expect((await api.app.request("/descargas/karin")).status).toBe(401);
-  expect((await api.requestAs(token, "/descargas/karin")).status).toBe(400);
+  expect((await api.app.request("/descargas/jkanime/karin")).status).toBe(401);
+  expect((await api.requestAs(token, "/descargas/jkanime/karin")).status).toBe(400);
   const init = { method: "POST", body: "{}" };
   expect((await api.app.request("/descargas", init)).status).toBe(401);
   expect((await api.requestAs(token, "/descargas", init)).status).toBe(400);
@@ -908,6 +940,6 @@ test("sin sesión responde 401, y sin el id del Dispositivo, 400", async () => {
   expect((await api.requestAs(token, "/descargas/solicitudes", init)).status).toBe(400);
   expect((await api.app.request("/descargas/solicitudes/faltan", init)).status).toBe(401);
   expect((await api.requestAs(token, "/descargas/solicitudes/faltan", init)).status).toBe(400);
-  expect((await api.app.request("/descargas/karin/dispositivos")).status).toBe(401);
-  expect((await api.requestAs(token, "/descargas/karin/dispositivos")).status).toBe(400);
+  expect((await api.app.request("/descargas/jkanime/karin/dispositivos")).status).toBe(401);
+  expect((await api.requestAs(token, "/descargas/jkanime/karin/dispositivos")).status).toBe(400);
 });

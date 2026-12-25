@@ -10,17 +10,28 @@ export interface Sitio {
   imagesUrl: string;
 }
 
-export type SitioId = "jkanime";
+export type SitioId = "animeav1" | "jkanime";
 
-export const jkanime: Sitio = {
+export const animeav1 = {
+  id: "animeav1",
+  name: "AnimeAV1",
+  url: "https://animeav1.com/",
+  imagesUrl: "https://cdn.animeav1.com/",
+} as const satisfies Sitio;
+
+export const jkanime = {
   id: "jkanime",
   name: "jkanime",
   url: "https://jkanime.net/",
   imagesUrl: "https://cdn.jkdesa.com/",
-};
+} as const satisfies Sitio;
 
 /** Todos, en el orden en que se usan. Es el mismo para todos los Usuarios. */
-export const sitios = [jkanime] as const satisfies readonly Sitio[];
+export const sitios = [animeav1, jkanime] as const satisfies readonly Sitio[];
 
-/** El que la app usa para todo mientras funcione. */
-export const sitioPrincipal: Sitio = sitios[0];
+const byId: Record<SitioId, Sitio> = { animeav1, jkanime };
+/** El Sitio con ese identificador. */
+export const sitioOf = (id: SitioId) => byId[id];
+
+/** El que la app usa para todo mientras funcione. Será el primero cuando tenga su adaptador (#43). */
+export const sitioPrincipal = jkanime;
