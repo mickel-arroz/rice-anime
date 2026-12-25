@@ -23,7 +23,7 @@ export function fakeAnimeav1() {
     heldAnime: Promise.resolve(),
     /** Las veces que se pidió la página de inicio, con los Últimos agregados. */
     homeVisits: 0,
-    home: { status: 200, html: fixture("inicio.html") },
+    home: inicio([viejo]),
     horario: { status: 200, html: fixture("horario.html") },
     /** Todo lo que se le pidió. */
     requests: [] as string[],
@@ -80,6 +80,46 @@ export const onePiece = (last: number) => ({
 });
 
 const dayMs = 24 * 60 * 60_000;
+
+export interface AnimeAgregado {
+  /** Su carátula tiene este número. */
+  id: number;
+  slug: string;
+  title: string;
+  daysAgo: number;
+}
+
+/** Está también en los Últimos agregados, así que ya se sabe que tiene Episodios. */
+const viejo: AnimeAgregado = {
+  ...{ id: 4487, slug: "hyouken-no-majutsushi-ga-sekai-wo-suberu-ii" },
+  ...{ title: "Hyouken no Majutsushi ga Sekai wo Suberu II", daysAgo: 60 },
+};
+
+/**
+ * La página de inicio, con esos Animes recién añadidos. Las fechas del fixture son fijas: sin cambiarlas, lo
+ * que es nuevo dependería del día en que corren los tests.
+ */
+export function inicio(agregados: AnimeAgregado[]) {
+  const list = agregados.map(({ id, slug, title, daysAgo }) => {
+    const at = new Date(Date.now() - daysAgo * dayMs).toISOString();
+    const createdAt = at.replace("T", " ").replace("Z", "+00");
+    return `{id:${id},slug:"${slug}",title:${JSON.stringify(title)},createdAt:"${createdAt}"}`;
+  });
+  const html = fixture("inicio.html").replace(
+    /latestMedia:\[.*?\],(?=\w+:)/s,
+    () => `latestMedia:[${list}],`,
+  );
+  return { status: 200, html };
+}
+
+/** La página de uno de ellos, con los Episodios del 1 a ese. */
+export const paginaDe = ({ id, title }: AnimeAgregado, last: number) => ({
+  status: 200,
+  html: animePage(upTo(last), "anime-largo.html").replace(
+    'media:{id:197,categoryId:1,title:"One Piece"',
+    () => `media:{id:${id},categoryId:1,title:${JSON.stringify(title)}`,
+  ),
+});
 
 /**
  * One Piece en emisión, con los Episodios del 1 a ese, y el horario que dice que el último salió hace esos

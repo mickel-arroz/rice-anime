@@ -1,0 +1,36 @@
+.section {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+/* El alto de sus botones, también sin ellos: nada salta al quitarlos. */
+.header {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 32px;
+}
+
+.header h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* El relleno de arriba y abajo deja sitio al contorno del foco. */
+.row {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 6px 32px;
+  overflow-x: auto;
+  list-style: none;
+  scroll-padding-inline: 32px;
+  scrollbar-width: none;
+}
+
+.row > li {
+  position: relative;
+  flex: none;
+  width: min(300px, 100%);
+  height: 100px;
+}

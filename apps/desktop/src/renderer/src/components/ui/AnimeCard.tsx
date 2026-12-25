@@ -6,9 +6,10 @@ import { Tag } from "./Tag.tsx";
 
 /**
  * `row`: a lo ancho, con sitio para más datos. `cover`: la imagen la llena, con el título encima.
- * `compact`: baja, para una columna estrecha.
+ * `compact`: baja, para una columna estrecha. `poster`: llena su hueco, con la imagen de arriba abajo y sitio
+ * para un botón bajo el título.
  */
-type AnimeCardLayout = "row" | "cover" | "compact";
+type AnimeCardLayout = "row" | "cover" | "compact" | "poster";
 
 interface AnimeCardProps {
   layout: AnimeCardLayout;
@@ -53,7 +54,7 @@ export function AnimeCard(props: AnimeCardProps) {
 }
 
 /** El hueco de una mientras carga. */
-export function AnimeCardSkeleton({ layout }: { layout: AnimeCardLayout }) {
+export function AnimeCardSkeleton({ layout }: { layout: Exclude<AnimeCardLayout, "poster"> }) {
   switch (layout) {
     case "row":
       return (

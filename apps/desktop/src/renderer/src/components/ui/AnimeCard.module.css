@@ -143,6 +143,41 @@ button.row:hover {
   -webkit-line-clamp: 2;
 }
 
+.poster {
+  display: flex;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.poster:hover {
+  border-color: var(--accent);
+}
+
+.poster .image {
+  width: 68px;
+  height: 100%;
+}
+
+.poster .text {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px 0;
+}
+
+.poster .title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .compact:hover .title {
   text-decoration: underline;
   text-underline-offset: 3px;

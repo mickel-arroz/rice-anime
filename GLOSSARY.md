@@ -43,6 +43,14 @@ _Avoid_: base de animes, índice
 La lista pública de un **Sitio** con los **Episodios** publicados más recientemente.
 _Avoid_: estrenos, novedades, recientes
 
+**Anime nuevo**:
+Un **Anime** que un **Sitio** añadió hace 7 días o menos y que ya tiene algún **Episodio**.
+_Avoid_: estreno, novedad, recién agregado
+
+**Descartar**:
+Decir que un **Anime nuevo** no interesa. Deja de salir entre los Animes nuevos de ese **Usuario**, en todos sus **Dispositivos**, y se puede deshacer. En la interfaz es "No me interesa".
+_Avoid_: ocultar, bloquear, eliminar
+
 **Servidor de video**:
 Un servicio que aloja el video de un **Episodio** y que un **Sitio** muestra en un reproductor.
 _Avoid_: reproductor, host, mirror
