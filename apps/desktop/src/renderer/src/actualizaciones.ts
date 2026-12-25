@@ -61,6 +61,8 @@ export function actualizacionNews(status: ActualizacionStatus) {
 interface CardText {
   title: string;
   text: string;
+  /** Lo que dice es un fallo. */
+  isFailure?: true;
   /** Lo que además falló. */
   warning?: string;
 }
@@ -105,9 +107,13 @@ export function actualizacionText(state: ActualizacionesState, now: Date): CardT
             ...newsText(status.known),
             warning: "No pudimos buscar actualizaciones. Revisa tu conexión a internet.",
           }
-        : { title: "No pudimos buscar actualizaciones", text: retriesAlone };
+        : { title: "No pudimos buscar actualizaciones", text: retriesAlone, isFailure: true };
     case "download-failed":
-      return { title: `No pudimos descargar la versión ${status.version}`, text: retriesAlone };
+      return {
+        title: `No pudimos descargar la versión ${status.version}`,
+        text: retriesAlone,
+        isFailure: true,
+      };
   }
 }
 

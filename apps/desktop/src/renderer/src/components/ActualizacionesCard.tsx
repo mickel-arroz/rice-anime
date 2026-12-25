@@ -48,15 +48,10 @@ export function ActualizacionesCard({ seDetiene }: { seDetiene: DescargaQueSeDet
 }
 
 function Status({ state }: { state: ActualizacionesState }) {
-  const now = useNow();
+  useNow();
+  // La de ahora mismo: la del último aviso puede ir por detrás de la búsqueda que acaba de terminar.
+  const { title, text, isFailure, warning } = actualizacionText(state, new Date());
   const { status } = state;
-  // La de ahora mismo: "ahora mismo" no puede ir por detrás de la búsqueda que acaba de terminar.
-  const { title, text, warning } = actualizacionText(
-    state,
-    status.name === "up-to-date" ? new Date() : now,
-  );
-  const isFailure =
-    status.name === "download-failed" || (status.name === "check-failed" && !status.known);
   return (
     <>
       <p

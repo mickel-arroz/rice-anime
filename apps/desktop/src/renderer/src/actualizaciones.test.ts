@@ -52,6 +52,16 @@ test.each<[ActualizacionStatus, string]>([
   expect(say(status)).toBe(expected);
 });
 
+test.each<[ActualizacionStatus, true | undefined]>([
+  [{ name: "check-failed", known: null }, true],
+  [{ name: "download-failed", version: "1.4.0" }, true],
+  // Lo primero que dice es que hay una lista; el fallo va aparte.
+  [{ name: "check-failed", known: { name: "ready", version: "1.4.0" } }, undefined],
+  [{ name: "available", version: "1.4.0", install: "failed" }, undefined],
+])("%j es un fallo: %s", (status, expected) => {
+  expect(actualizacionText({ version: "1.3.0", checkedAt, status }, now).isFailure).toBe(expected);
+});
+
 test("dice cuándo se buscó, también si es la primera vez, ahora mismo u otro día", () => {
   expect(say({ name: "checking", known: null }, null)).toBe(
     "Buscando actualizaciones | Es la primera vez que se busca.",
