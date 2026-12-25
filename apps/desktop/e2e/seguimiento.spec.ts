@@ -32,7 +32,7 @@ test("sigue un Anime desde el Episodio elegido, lo muestra en la lista y lo deja
   // Sugiere el último, y el especial no se puede elegir.
   await expect(choices(window)).toHaveCount(13);
   await expect(choice(window, 12)).toBeChecked();
-  expect(await focusedText(window)).toBe("Episodio 12");
+  await expect.poll(() => focusedText(window)).toBe("Episodio 12");
   await expect(panel(window).getByRole("radio", { name: "Episodio 6.5, especial" })).toBeDisabled();
   await expect(panel(window)).toContainText("Descarga el 12 y los que salgan después");
 
@@ -65,6 +65,24 @@ test("sigue un Anime desde el Episodio elegido, lo muestra en la lista y lo deja
   await button(window, "Cancelar").click();
   await button(window, "Cerrar").click();
   await expect(home(window)).toContainText("Todavía no sigues ningún Anime");
+});
+
+test("si al elegir todavía se están leyendo los Episodios, el foco pasa al sugerido en cuanto se sabe", async ({
+  opened: { site, window },
+}) => {
+  await card(window).click();
+  await expect(episodios(window)).toHaveCount(12);
+  await button(window, "Cerrar").click();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  site.held = promise;
+  await card(window).click();
+  await button(window, "Estoy viendo").click();
+  await expect(panel(window)).toContainText("Pulsa una casilla.");
+  await expect.poll(() => focusedText(window)).toBe("Episodio 1");
+
+  resolve();
+  await expect(choice(window, 12)).toBeChecked();
+  await expect.poll(() => focusedText(window)).toBe("Episodio 12");
 });
 
 test("solo nuevos empieza en el próximo, y sigue ahí al reabrir la app", async ({

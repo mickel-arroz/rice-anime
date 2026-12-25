@@ -183,12 +183,14 @@ export function StartPanel(props: StartPanelProps) {
 
   // El botón "Estoy viendo" desaparece al empezar a elegir: el foco sigue en lo que se pregunta.
   useEffect(() => {
-    const enabled = "input:not(:disabled)";
-    const input =
-      group.current?.querySelector<HTMLInputElement>(`${enabled}:checked`) ??
-      group.current?.querySelector<HTMLInputElement>(enabled);
-    input?.focus();
+    group.current?.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
   }, []);
+  // Va al elegido, que puede saberse después. Si el Usuario ya está en otra parte, no lo mueve.
+  const hasStart = start !== null;
+  useEffect(() => {
+    if (!hasStart || !group.current?.contains(document.activeElement)) return;
+    group.current.querySelector<HTMLInputElement>("input:checked")?.focus();
+  }, [hasStart]);
 
   const stateOf = (number: number): CasillaState => {
     if (isSpecial(number)) return "special";
