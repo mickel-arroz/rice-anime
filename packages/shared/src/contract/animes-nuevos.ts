@@ -5,9 +5,14 @@ import { fichaPorRevisar, revisionPath } from "./revision.ts";
 
 /**
  * `GET`: los Animes nuevos del Usuario de la sesión, del más nuevo al más antiguo. Solo los que ya tienen
- * algún Episodio y no sigue.
+ * algún Episodio, no sigue ni descartó.
  */
 export const animesNuevosPath = "/animes-nuevos";
+/**
+ * `PUT`: descarta un Anime, que deja de salir entre los nuevos del Usuario, o lo deshace. Repetirlo no es un
+ * error.
+ */
+export const descartesPath = `${animesNuevosPath}/descartes`;
 /**
  * `GET`: las Fichas de los que falta saber algo para mostrarlos: sus Episodios, su carátula o desde cuándo
  * son nuevos. Son de los que trajo la Revisión en curso, o de alguno que ya no está en la lista. Se pide después de leer las seguidas, y solo puede el Dispositivo que tiene el candado.
@@ -43,9 +48,19 @@ export const animeNuevo = fichaRef.extend({
   imageUrl: z.string().nullable(),
   /** Desde cuándo es nuevo, según el reloj de la API. */
   since: z.iso.datetime(),
+  /** El Usuario lo descartó y lo deshizo: ya lo conoce, aunque fuera en otro Dispositivo. */
+  isRestored: z.boolean().optional(),
 });
 export type AnimeNuevo = z.infer<typeof animeNuevo>;
 export const animesNuevos = z.array(animeNuevo);
 
 /** Las que falta leer. */
 export const animesNuevosPorLeer = z.array(fichaPorRevisar);
+
+export const descarteRequest = z.object({
+  /** Las que se le conocen al Anime. Vale también para las que tenga emparejadas, ahora o después. */
+  fichas: z.array(fichaRef).min(1).max(20),
+  /** `false` lo deshace. */
+  isDiscarded: z.boolean(),
+});
+export type DescarteRequest = z.infer<typeof descarteRequest>;

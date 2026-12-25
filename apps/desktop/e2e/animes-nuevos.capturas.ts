@@ -1,14 +1,16 @@
 import { join } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { DesktopApi } from "../src/shared/ipc.ts";
 import { activateDownloads, type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { type AnimeAgregado, busqueda, paginaDe } from "./fake-animeav1.ts";
 import { button, results, search } from "./pantalla.ts";
+import { cards, deshacer, noMeInteresa } from "./seccion-animes-nuevos.ts";
 
 // Los números y los nombres son los de `docs/design/f7/capturas/`.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 
-const folder = join(import.meta.dirname, "../../../docs/design/f7/implementado");
+const folder =
+  process.env.CAPTURAS_DIR ?? join(import.meta.dirname, "../../../docs/design/f7/implementado");
 const dayMs = 24 * 60 * 60_000;
 
 const titles = [
@@ -24,7 +26,7 @@ const nuevos: AnimeAgregado[] = titles.map((title, index) => ({
   ...{ id: 9000 + index, slug: `nuevo-${index}`, title },
   daysAgo: 0.5 + index / 2,
 }));
-const [gravedad, , farero, , lluvia, orbita] = nuevos as [
+const [gravedad, sastre, farero, , lluvia, orbita] = nuevos as [
   ...[AnimeAgregado, AnimeAgregado, AnimeAgregado],
   ...[AnimeAgregado, AnimeAgregado, AnimeAgregado],
 ];
@@ -94,9 +96,6 @@ async function prepare(opened: Opened, own: AnimeAgregado[]): Promise<Abierta> {
   await activateDownloads(app, window);
   return { app, window };
 }
-
-const cards = (window: Page) =>
-  window.getByRole("list", { name: "Animes nuevos" }).getByRole("listitem");
 
 /** Guarda lo que se ve, en los dos temas; con `estrecha`, también con la ventana pequeña. */
 async function capture({ window }: Abierta, name: string, { estrecha = false } = {}) {
@@ -170,6 +169,40 @@ test("con muchos", async ({ opened }) => {
   await capture(abierta, "15-sin-conexion", { estrecha: true });
 });
 
+test("quitados, y lo que no se pudo guardar", async ({ opened }) => {
+  const { api } = opened;
+  const abierta = await prepare(opened, nuevos);
+  const { window } = abierta;
+  // Sin que pase el tiempo no termina la oferta de deshacer.
+  await window.clock.install();
+  await window.clock.pauseAt(Date.now() + 60_000);
+  const alert = window.getByRole("main").getByRole("alert");
+  const descartes = "PUT /animes-nuevos/descartes";
+  const saved = () => api.requests.filter((one) => one === descartes).length;
+
+  api.failing = descartes;
+  await noMeInteresa(window, sastre.title).click();
+  await expect(alert).toContainText("No pudimos quitar");
+  await capture(abierta, "12-no-se-pudo-quitar", { estrecha: true });
+
+  api.failing = null;
+  const before = saved();
+  await noMeInteresa(window, sastre.title).click();
+  await expect.poll(saved).toBe(before + 1);
+  await capture(abierta, "09-no-me-interesa", { estrecha: true });
+
+  api.failing = descartes;
+  await deshacer(window, sastre.title).click();
+  await expect(alert).toContainText("No pudimos deshacerlo");
+  await capture(abierta, "13-no-se-pudo-deshacer");
+  await button(window, "Entendido").click();
+
+  api.failing = null;
+  await noMeInteresa(window, farero.title).click();
+  await expect(deshacer(window, farero.title)).toBeVisible();
+  await capture(abierta, "10-varios-quitados");
+});
+
 test("con tres, uno de nombre muy largo y otro sin carátula", async ({ opened }) => {
   const abierta = await prepare(opened, [farero, lluvia, orbita]);
   await capture(abierta, "06-titulo-largo-y-sin-caratula", { estrecha: true });
@@ -178,6 +211,13 @@ test("con tres, uno de nombre muy largo y otro sin carátula", async ({ opened }
 test("con uno", async ({ opened }) => {
   const abierta = await prepare(opened, [gravedad]);
   await capture(abierta, "05-una-sola");
+
+  const { window } = abierta;
+  await window.clock.install();
+  await window.clock.pauseAt(Date.now() + 60_000);
+  await noMeInteresa(window, gravedad.title).click();
+  await expect(deshacer(window, gravedad.title)).toBeVisible();
+  await capture(abierta, "11-quitado-el-ultimo", { estrecha: true });
 });
 
 test("sin ninguno", async ({ opened }) => {

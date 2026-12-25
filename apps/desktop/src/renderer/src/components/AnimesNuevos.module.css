@@ -1,0 +1,38 @@
+.nuevo {
+  position: relative;
+  height: 100%;
+}
+
+/* Sobre la card, que es un botón entero. Su texto queda alineado con el nombre. */
+.discard {
+  position: absolute;
+  bottom: 1px;
+  left: 65px;
+}
+
+/* Por dentro: por fuera se saldría de la card. */
+.discard button:focus-visible {
+  outline-offset: -6px;
+}
+
+.gap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 0 14px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-card);
+}
+
+.gap p {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.gap p > span {
+  color: var(--ink);
+}

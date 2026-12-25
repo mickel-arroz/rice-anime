@@ -3,6 +3,7 @@ import { useFocusOnRemoval } from "../../focus.ts";
 import { Button } from "./Button.tsx";
 import styles from "./Carrusel.module.css";
 import { useRowFocus } from "./useRowFocus.ts";
+import { useRowHold } from "./useRowHold.ts";
 import { useRowScroll } from "./useRowScroll.ts";
 
 export interface CarruselCard {
@@ -14,11 +15,15 @@ export interface CarruselCard {
 
 interface CarruselProps {
   title: string;
+  /** Un texto junto al título. */
+  note?: string | false;
   /** Los nombres de sus botones, para quien no los ve. */
   labels: { previous: string; next: string; skip: string };
   cards: CarruselCard[];
   /** Lo que viene después. Ahí lleva `skip`, y ahí va el foco si se quitan todas las cards. */
   after: RefObject<HTMLElement | null>;
+  /** El Usuario pone el ratón o el foco del teclado en la fila, o los quita. */
+  onHoldChange: (isHeld: boolean) => void;
 }
 
 /**
@@ -40,15 +45,17 @@ interface SectionProps extends CarruselProps {
 }
 
 function Section(props: SectionProps) {
-  const { title, labels, cards, after, row, keys, onFocusRemoved } = props;
+  const { title, note, labels, cards, after, row, keys, onFocusRemoved, onHoldChange } = props;
   const titleId = useId();
   const section = useRef<HTMLElement>(null);
   const { edges, move, rowProps } = useRowScroll(row, keys);
   useFocusOnRemoval(section, after);
+  useRowHold(row, onHoldChange);
   return (
     <section ref={section} className={styles.section} aria-labelledby={titleId}>
       <header className={styles.header}>
         <h2 id={titleId}>{title}</h2>
+        {note && <p>{note}</p>}
         {edges && <Controls {...{ labels, edges, row, after }} onMove={move} />}
       </header>
       <ul ref={row} className={styles.row} aria-labelledby={titleId} {...rowProps}>

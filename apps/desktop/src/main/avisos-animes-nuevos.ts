@@ -58,8 +58,8 @@ export function createAvisosAnimesNuevos(options: AvisosAnimesNuevosOptions) {
       const isRevision = isRevisionPending;
       isRevisionPending = false;
       const known = new Set(vistas);
-      const isKnown = ({ fichas }: AnimeNuevo) =>
-        fichas.some((ficha) => known.has(fichaKey(ficha)));
+      const isKnown = ({ fichas, isRestored }: AnimeNuevo) =>
+        isRestored || fichas.some((ficha) => known.has(fichaKey(ficha)));
       const isSeen = callaHasta !== null || !options.isEnabled() || options.isInFront();
       // De los que trae una Revisión sin terminar se avisa cuando se complete. De los que ya vio se
       // recuerdan todas sus Fichas: mañana puede quedarle solo la que hoy es nueva.
@@ -73,7 +73,7 @@ export function createAvisosAnimesNuevos(options: AvisosAnimesNuevosOptions) {
       if (nuevos.length > 0) options.notify(...avisoText(nuevos));
     },
 
-    /** El Usuario los tiene delante, o los sigue: ya decidió sobre ellos. */
+    /** El Usuario los tiene delante, los sigue o los descartó: ya los conoce. */
     seen: (animes: Pick<AnimeNuevo, "fichas">[]) => remember(fichasOf(animes)),
 
     /** Se activaron los avisos. Lo que llegó mientras tanto, se sepa ya o no, se da por visto. */

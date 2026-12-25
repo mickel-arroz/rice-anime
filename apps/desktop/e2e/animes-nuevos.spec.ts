@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { activateDownloads, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { openAccountMenu } from "./fixtures.ts";
 import { button, search } from "./pantalla.ts";
-import { agregar, cards, revisar, seccion } from "./seccion-animes-nuevos.ts";
+import { agregar, cards, revisar, seccion, titulos } from "./seccion-animes-nuevos.ts";
 
 // La primera Revisión espera a que AnimeAV1 tenga lo que dice cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -31,7 +31,7 @@ test("tras una Revisión salen los de los últimos 7 días que ya tienen Episodi
   ]);
   await revisar(opened);
 
-  await expect(cards(window)).toHaveText([gravedad.title, sastre.title]);
+  await expect(titulos(window)).toHaveText([gravedad.title, sastre.title]);
   await expect(cards(window).first().locator("img")).toHaveAttribute(
     "src",
     "https://cdn.animeav1.com/covers/9001.jpg",
@@ -92,21 +92,21 @@ test("al seguir uno sale en el momento, vuelve si no se pudo guardar, y también
   api.failing = "PUT /seguimientos";
   api.held = promise;
   const detail = detalle(window, gravedad.title);
-  await cards(window).first().getByRole("button").click();
+  await titulos(window).first().click();
   await detail.getByRole("button", { name: "Estoy viendo" }).click();
   await detail.getByRole("button", { name: "Seguir desde el 1" }).click();
-  await expect(cards(window)).toHaveText([sastre.title]);
+  await expect(titulos(window)).toHaveText([sastre.title]);
   resolve();
   await expect(detail.getByRole("alert")).toBeVisible();
-  await expect(cards(window)).toHaveText([gravedad.title, sastre.title]);
+  await expect(titulos(window)).toHaveText([gravedad.title, sastre.title]);
 
   api.failing = null;
   await detail.getByRole("button", { name: /^(Seguir desde el 1|Reintentar)$/ }).click();
   await expect(detail.getByRole("button", { name: "Dejar de ver" })).toBeEnabled();
-  await expect(cards(window)).toHaveText([sastre.title]);
+  await expect(titulos(window)).toHaveText([sastre.title]);
 
   await detail.getByRole("button", { name: "Dejar de ver" }).click();
-  await expect(cards(window)).toHaveText([gravedad.title, sastre.title]);
+  await expect(titulos(window)).toHaveText([gravedad.title, sastre.title]);
 });
 
 test("sin conexión se ven los últimos que cargó, y si no cargaron no se pinta nada", async ({
@@ -150,7 +150,7 @@ test("se pone al día con lo que hizo otro Dispositivo: los suyos aparecen, y el
   });
   await otherDispositivo("POST", "/revision/end", { result: "completed" });
   restoreClock = await skipToNextCheck(app, 2);
-  await expect(cards(window)).toHaveText([title]);
+  await expect(titulos(window)).toHaveText([title]);
   await restoreClock();
 
   await otherDispositivo("PUT", `/seguimientos/animeav1/${slug}`, { startEpisodio: 1 });
