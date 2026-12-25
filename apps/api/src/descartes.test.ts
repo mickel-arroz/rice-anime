@@ -89,7 +89,7 @@ test("dice cuáles descartó y deshizo ese Usuario: ya los conoce", async () => 
 
 test("un descarte vale para todas las Fichas del Anime, se emparejen antes o después", async () => {
   const api = await createTestApi();
-  await revise(api, "karin", "bleach");
+  await revise(api, "bleach", "karin");
   const pc = await open(api);
   for (const slug of ["karin", "bleach"]) {
     for (const sitio of ["animeav1", "jkanime"]) await pc.publish(`${sitio}/${slug}`, [1], slug);
@@ -99,14 +99,14 @@ test("un descarte vale para todas las Fichas del Anime, se emparejen antes o des
   await pc.discard("jkanime/karin");
   expect(await pc.slugs()).toEqual(["bleach"]);
   await pc.restore("animeav1/karin");
-  expect(await pc.slugs()).toEqual(["karin", "bleach"]);
+  expect(await pc.slugs()).toEqual(["bleach", "karin"]);
 
   // Se emparejan después: lo descartó por la otra.
   await pc.discard("jkanime/bleach");
   expect(await pc.pair("animeav1/bleach", "jkanime/bleach")).toBe("paired");
   expect(await pc.slugs()).toEqual(["karin"]);
   await pc.restore("animeav1/bleach");
-  expect(await pc.slugs()).toEqual(["karin", "bleach"]);
+  expect(await pc.slugs()).toEqual(["bleach", "karin"]);
 });
 
 test("al elegir, cambiar o quitar una Ficha a mano, el descarte vale para todas y no se pierde", async () => {
