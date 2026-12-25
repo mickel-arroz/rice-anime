@@ -16,7 +16,7 @@ export function AnimeHeader({ title, imageUrl, description, tag }: AnimeHeaderPr
         <AnimeImage url={imageUrl} />
       </span>
       <div className={styles.headText}>
-        <h2>{title}</h2>
+        <h2 className="plain-title">{title}</h2>
         {tag && <Tag>{tag}</Tag>}
         {description && <p>{description}</p>}
       </div>

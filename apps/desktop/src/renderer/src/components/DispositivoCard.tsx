@@ -24,7 +24,7 @@ export function DispositivoCard(props: DispositivoCardProps) {
 
   return (
     <Card aria-labelledby="este-dispositivo">
-      <h2 id="este-dispositivo" className={styles.title}>
+      <h2 id="este-dispositivo" className={`plain-title ${styles.title}`}>
         Este Dispositivo
       </h2>
       <p className={styles.name}>{dispositivo.name}</p>
