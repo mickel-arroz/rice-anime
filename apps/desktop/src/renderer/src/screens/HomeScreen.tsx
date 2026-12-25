@@ -5,7 +5,7 @@ import {
   type SitioId,
   type Usuario,
 } from "@rice-anime/shared";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { FichaPorElegir } from "../../../shared/descargas.ts";
@@ -98,6 +98,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const ultimosAgregados = useUltimosAgregados();
   const animesNuevos = useAnimesNuevos(seguimientos);
   const dispositivos = useDispositivos();
+  const main = useRef<HTMLElement>(null);
 
   const closeSearch = () => {
     setText("");
@@ -248,8 +249,11 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       strip={<HomeStrip {...{ offline, sitios, descargas, paso, seDetiene }} />}
       wide={
         view === "viendo" &&
-        !search && <AnimesNuevos key={inicios} animes={animesNuevos} onOpen={openAnime} />
+        !search && (
+          <AnimesNuevos key={inicios} animes={animesNuevos} after={main} onOpen={openAnime} />
+        )
       }
+      main={main}
       aside={<UltimosAgregados {...ultimosAgregados} {...{ offline, sitios }} onOpen={openAnime} />}
       dock={dock()}
     >
