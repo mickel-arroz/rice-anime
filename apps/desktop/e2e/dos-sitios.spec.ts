@@ -2,7 +2,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { activateDownloads, card, episodios, newFolder, panel, test } from "./anime-fixtures.ts";
-import { busqueda, dubbedEpisodio, episodioWith, onePiece } from "./fake-animeav1.ts";
+import {
+  busqueda,
+  conRelacionados,
+  dubbedEpisodio,
+  episodioWith,
+  onePiece,
+} from "./fake-animeav1.ts";
 import { fakeServidor, goodVideo } from "./fake-servidor.ts";
 import { home, setFocused, verificationPage, visibleWindows } from "./fixtures.ts";
 import { button, results, search, searchInJkanime, strip } from "./pantalla.ts";
@@ -57,6 +63,8 @@ test("busca y sigue un Anime en cada Sitio, y jkanime solo se visita si se le pi
   opened: { animeav1, site, window },
 }) => {
   animeav1.result = busqueda(3);
+  // Sin relacionados: el Detalle buscaría su tipo, y aquí se cuentan las búsquedas.
+  animeav1.anime = conRelacionados(onePiece(12), "1999-10-20", []);
   await search(window, "one piece");
   await expect(results(window)).toHaveCount(3);
   await expect(tags(window)).toHaveCount(0);
