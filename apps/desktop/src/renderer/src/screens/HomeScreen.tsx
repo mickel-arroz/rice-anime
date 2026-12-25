@@ -72,11 +72,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     ...allDescargas,
     terminadas: fallidasAtendidas(allDescargas.terminadas, seguimientos.seguimientos),
   };
-  const enCurso = useEnCursoInfo(descargas.current, {
-    needsVerification,
-    system,
-    sitio: sitioPrincipal.name,
-  });
+  const enCurso = useEnCursoInfo(descargas.current, { system, sitio: sitioPrincipal.name });
   /** Lo que se detendría al reiniciar para actualizar. */
   const seDetiene = { current: descargas.current, percent: enCurso?.percent ?? null };
   /** Todavía no se sabe qué le toca a esta PC, y se está preguntando. */
@@ -210,7 +206,12 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       }
       strip={
-        <HomeStrip offline={offline} needsVerification={needsVerification} seDetiene={seDetiene} />
+        <HomeStrip
+          offline={offline}
+          needsVerification={needsVerification}
+          descargas={descargas}
+          seDetiene={seDetiene}
+        />
       }
       aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
       dock={dock()}
@@ -269,11 +270,12 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
 interface HomeStripProps {
   offline: boolean;
   needsVerification: boolean;
+  descargas: Fuentes;
   seDetiene: DescargaQueSeDetiene;
 }
 
 /** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión. */
-function HomeStrip({ offline, needsVerification, seDetiene }: HomeStripProps) {
+function HomeStrip({ offline, needsVerification, descargas, seDetiene }: HomeStripProps) {
   const revision = useRevision();
   const actualizacion = useActualizaciones()?.status ?? null;
   useNow();
@@ -282,6 +284,7 @@ function HomeStrip({ offline, needsVerification, seDetiene }: HomeStripProps) {
   const { notice, action } = stripFor({
     offline,
     sitio: { name: sitioPrincipal.name, needsVerification },
+    descargas,
     revision,
     actualizacion,
     now,

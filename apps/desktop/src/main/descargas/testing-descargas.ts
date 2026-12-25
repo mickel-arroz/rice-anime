@@ -12,7 +12,12 @@ import type {
   Solicitud,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, vi } from "vitest";
-import type { DescargaStage, DescargasState } from "../../shared/descargas.ts";
+import {
+  type DescargaStage,
+  type DescargasState,
+  type EpisodioRef,
+  keyOf,
+} from "../../shared/descargas.ts";
 import type { SitioReading } from "../../shared/sitios.ts";
 import { createFileGuard } from "../file-guard.ts";
 import type { Servidor } from "../sitios/adapter.ts";
@@ -200,7 +205,10 @@ export function setUp({
   const tested = {
     /** Páginas de Episodio que se leyeron. */
     pages: [] as string[],
-    page: async (): Promise<SitioReading<Servidor[]>> => ({ status: "read", value: servidores }),
+    page: async (_episodio: EpisodioRef): Promise<SitioReading<Servidor[]>> => ({
+      status: "read",
+      value: servidores,
+    }),
     resolve: async ({ name }: Servidor): Promise<EnlaceDirecto | null> => enlaces[name] ?? null,
     tried: [] as string[],
     /** Las notificaciones del sistema. */
@@ -218,8 +226,10 @@ export function setUp({
     internetChecks: 0,
     /** Los intentos que ya terminaron, también los detenidos. */
     endedAttempts: 0,
-    /** Las verificaciones que pasó el Usuario para ver los reproductores del Sitio. */
-    verified: [] as string[],
+    /** Las verificaciones que esperó cada Descarga: la página que la pide, o `null` si es todo el Sitio. */
+    verified: [] as (string | null)[],
+    /** Espera a que el Usuario la pase. Sin más, la pasa enseguida. */
+    passVerification: async (_url: string | null, _signal: AbortSignal) => {},
   };
   const disk = openDisk();
   const { carpetas } = disk;
@@ -235,9 +245,9 @@ export function setUp({
   const descargar = createDescargar({
     ...disk,
     openRoot,
-    readServidores: async ({ slug, number }) => {
-      tested.pages.push(`${slug}/${number}`);
-      return tested.page();
+    readServidores: async (episodio) => {
+      tested.pages.push(keyOf(episodio));
+      return tested.page(episodio);
     },
     resolve: (_episodio, servidores) =>
       servidores.map((servidor) => {
@@ -254,8 +264,9 @@ export function setUp({
       tested.internetChecks++;
       return tested.online;
     },
-    passVerification: async (url) => {
+    passVerification: (url, signal) => {
       tested.verified.push(url);
+      return tested.passVerification(url, signal);
     },
     transports: {
       file: createFileTransport({ fetch, stallMs }),

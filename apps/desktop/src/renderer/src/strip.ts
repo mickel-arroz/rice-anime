@@ -1,4 +1,6 @@
 import type { ActualizacionStatus, VersionNueva } from "../../shared/actualizaciones.ts";
+import { esperanVerificacionText } from "../../shared/avisos-descargas.ts";
+import type { DescargasState } from "../../shared/descargas.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import type { SitioState } from "../../shared/sitios.ts";
 import { actualizacionNews } from "./actualizaciones.ts";
@@ -11,6 +13,7 @@ interface StripInput {
   offline: boolean;
   /** El que se lee, por su nombre, y lo que le falta. */
   sitio: SitioState & { name: string };
+  descargas: Pick<DescargasState, "current" | "cola" | "apartados">;
   revision: RevisionState | null;
   /** `null` mientras no se sabe. */
   actualizacion: ActualizacionStatus | null;
@@ -29,12 +32,15 @@ const only = (notice: StripNotice | null): Strip => ({ notice, action: null });
  * Lo que dice la franja: un aviso a la vez, el más urgente. Reiniciando, sin API, verificación, fallo
  * del Sitio, Revisión en curso, versión nueva y próxima Revisión.
  */
-export function stripFor({ offline, sitio, revision, actualizacion, now }: StripInput): Strip {
+export function stripFor(input: StripInput): Strip {
+  const { offline, sitio, descargas, revision, actualizacion, now } = input;
   const notices = stripNotices(sitio.name);
   const news = actualizacion && actualizacionNews(actualizacion);
   if (news?.name === "restarting") return only({ tone: "busy", ...news.notice });
   if (offline) return only(notices.offline);
   if (sitio.needsVerification) {
+    const esperan = esperanVerificacionText(descargas);
+    if (esperan) return { notice: { ...notices.verification, detail: esperan }, action: "verify" };
     // Con otro Dispositivo revisando, la que se canceló aquí ya no importa.
     const isMissed =
       revision?.cancelledBy === "verification" && revision.running?.by !== "elsewhere";

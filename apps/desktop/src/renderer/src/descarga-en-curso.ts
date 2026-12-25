@@ -19,13 +19,13 @@ import { durationText } from "./dates.ts";
 import { sizeText } from "./sizes.ts";
 
 /** Lo que el Usuario puede hacer con la Descarga en curso. */
-export type EnCursoAction = "cancel" | "verify" | "recheck" | "change-folder";
+export type EnCursoAction = "cancel" | "recheck" | "change-folder";
 
 export interface EnCursoInfo {
   /** Lo que la tiene esperando. */
   warning: string | null;
-  /** `action`: el Usuario tiene que hacer algo en el Sitio. `problem`: algo salió mal. */
-  tone: "action" | "problem" | null;
+  /** Algo salió mal. */
+  isProblem: boolean;
   stage: string;
   text: string;
   /** Lo mismo en una línea, para el pie. */
@@ -40,8 +40,6 @@ export interface EnCursoInfo {
 }
 
 export interface EnCursoContext extends AvisoNames {
-  /** El Sitio pide la Verificación anti-bots. */
-  needsVerification: boolean;
   now: Date;
 }
 
@@ -51,7 +49,7 @@ export function withProgress(state: DescargasState, progress: DescargaEnCurso): 
   return isCurrent ? { ...state, current: progress } : state;
 }
 
-const common = { warning: null, tone: null, action: "cancel", isColaStopped: false } as const;
+const common = { warning: null, isProblem: false, action: "cancel", isColaStopped: false } as const;
 
 /** Lo que se dice de la Descarga en curso, igual en el pie y en Descargas. */
 export function enCursoInfo(
@@ -87,26 +85,7 @@ export function enCursoInfo(
 
 type Stage<Name extends DescargaStage["name"]> = Extract<DescargaStage, { name: Name }>;
 
-function resolvingInfo(
-  { servidor }: Stage<"resolving">,
-  { needsVerification, sitio }: EnCursoContext,
-): EnCursoInfo {
-  // Sin Servidor todavía, lee la página del Episodio: ahí es donde el Sitio la pide.
-  if (needsVerification && servidor === null) {
-    const warning = `${sitio} pide una verificación`;
-    const waiting = "La Descarga espera a que la pases";
-    return {
-      warning,
-      tone: "action",
-      stage: waiting,
-      text: "Después sigue sola, sin que repitas nada.",
-      short: `Espera la verificación de ${sitio}`,
-      announcement: `${warning}. ${waiting}`,
-      percent: null,
-      action: "verify",
-      isColaStopped: true,
-    };
-  }
+function resolvingInfo({ servidor }: Stage<"resolving">, { sitio }: EnCursoContext): EnCursoInfo {
   const searching = "Buscando el enlace del video";
   const which = servidor && `Servidor de video ${servidor.position} de ${servidor.total}`;
   return {
@@ -166,7 +145,7 @@ function retryingInfo(
   return {
     ...common,
     warning,
-    tone: "problem",
+    isProblem: true,
     stage,
     text: `${percent === null ? "" : `Seguirá desde el ${percent} %. `}No tienes que hacer nada.`,
     short: `${warning}. ${stage}`,
@@ -177,7 +156,7 @@ function retryingInfo(
 
 /** Lo que tiene parada a la cola. */
 function waitingInfo(cause: WaitCause): Omit<EnCursoInfo, "percent"> {
-  const problem = { tone: "problem", isColaStopped: true } as const;
+  const problem = { isProblem: true, isColaStopped: true } as const;
   if (cause.name === "no-internet") {
     const warning = "No hay conexión a internet";
     return {

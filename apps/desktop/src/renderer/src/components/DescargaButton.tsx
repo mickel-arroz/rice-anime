@@ -1,8 +1,10 @@
 import { sitioPrincipal } from "@rice-anime/shared";
+import { apartadoInfo } from "../apartados.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
+import { ApartadoButton } from "./ApartadoButton.tsx";
 import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 /** Con qué se dice qué es de cada Episodio, y qué se puede hacer con él. */
@@ -44,12 +46,6 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
   /** Según en qué va. */
   const enCursoButton = () => {
     switch (enCurso?.action) {
-      case "verify":
-        return (
-          <SteadyButton variant="primary" onClick={() => window.riceAnime.openVerification()}>
-            Pasar verificación
-          </SteadyButton>
-        );
       case "recheck":
         return (
           <SteadyButton variant="secondary" onClick={() => window.riceAnime.resumeDescargas()}>
@@ -80,6 +76,8 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
   switch (episodio.state) {
     case "queued":
       return null;
+    case "apart":
+      return <ApartadoButton action={apartadoInfo(episodio.cause, sitioPrincipal.name).action} />;
     case "downloading":
       return enCursoButton();
     case "failed": {

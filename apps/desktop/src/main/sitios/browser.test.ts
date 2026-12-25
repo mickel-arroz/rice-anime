@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { SitioState } from "../../shared/sitios.ts";
 import { type OpenPage, type Page, PageChangedError } from "./adapter.ts";
 import { createSitioBrowser, type ReadOptions, type VerificationWindowEvents } from "./browser.ts";
@@ -417,4 +417,101 @@ test("si también la pide una página, se pasa una sola vez para las dos", async
 
   solve();
   expect(await reading).toEqual({ status: "read", value: "Karin" });
+});
+
+test("si una de las que la esperaban se cancela, la de las demás sigue haciendo falta", async () => {
+  const { world, browser, solve } = setUp();
+  const controllers = [new AbortController(), new AbortController()];
+  const waiting = controllers.map(({ signal }) => browser.waitVerification(playerUrl, signal));
+  const ended = Promise.allSettled(waiting);
+  controllers[0]?.abort();
+  await settle();
+  expect(world.windows).toMatchObject([{ open: true }]);
+  expect(browser.getState().needsVerification).toBe(true);
+
+  solve();
+  expect(await ended).toMatchObject([{ status: "rejected" }, { status: "fulfilled" }]);
+});
+
+describe("una lectura que no espera la verificación", () => {
+  const askOnly = { askOnly: true };
+
+  test("se la pide al Usuario, termina, y se puede esperar aparte", async () => {
+    const { world, browser, read, solve } = setUp({ focused: false });
+    world.respond = () => verificationPage;
+    expect(await read(undefined, askOnly)).toEqual({ status: "verification" });
+    expect(browser.getState().needsVerification).toBe(true);
+    expect(world.notifications).toHaveLength(1);
+
+    let isPassed = false;
+    const waiting = browser.waitVerification(null, new AbortController().signal).then(() => {
+      isPassed = true;
+    });
+    await settle();
+    expect(isPassed).toBe(false);
+    world.notifications[0]?.();
+    solve();
+    await waiting;
+    expect(await read(undefined, askOnly)).toEqual({ status: "read", value: "Karin" });
+  });
+
+  test("si ya hacía falta, ni carga la página ni insiste", async () => {
+    const { world, read } = setUp({ focused: false });
+    world.respond = () => verificationPage;
+    await read(undefined, askOnly);
+    for (const _ of [1, 2]) {
+      expect(await read(undefined, askOnly)).toEqual({ status: "verification" });
+    }
+    expect(world.loads).toHaveLength(1);
+    expect(world.notifications).toHaveLength(1);
+  });
+
+  test("si solo la pide un reproductor, las demás páginas se leen", async () => {
+    const { browser, read } = setUp();
+    browser.waitVerification(playerUrl, new AbortController().signal);
+    expect(await read(undefined, askOnly)).toEqual({ status: "read", value: "Karin" });
+    expect(browser.getState().needsVerification).toBe(true);
+  });
+
+  test("si la vuelve a pedir recién pasada, no abre otra ventana", async () => {
+    const { world, browser, read } = setUp();
+    world.respond = () => verificationPage;
+    await read(undefined, askOnly);
+    world.windows[0]?.events.onPage(ok("Inicio"));
+
+    expect(await read(undefined, askOnly)).toEqual({ status: "verification" });
+    expect(browser.getState().needsVerification).toBe(true);
+    expect(world.windows).toHaveLength(1);
+  });
+
+  test("si la pide mucho después de pasarla, sí la vuelve a pedir", async () => {
+    const { world, read, solve } = setUp({ focused: false });
+    world.respond = () => verificationPage;
+    await read(undefined, askOnly);
+    world.notifications[0]?.();
+    solve();
+    await read(undefined, askOnly);
+
+    world.respond = () => verificationPage;
+    await read(undefined, askOnly);
+    expect(world.notifications).toHaveLength(2);
+  });
+
+  test("la de un reproductor que ya nadie espera no cuenta como pasada", async () => {
+    const { world, browser, read } = setUp({ focused: false });
+    const controller = new AbortController();
+    const waiting = browser.waitVerification(playerUrl, controller.signal);
+    controller.abort();
+    await expect(waiting).rejects.toThrow();
+
+    world.respond = () => verificationPage;
+    await read(undefined, askOnly);
+    expect(world.notifications).toHaveLength(2);
+  });
+
+  test("esperar una que ya se pasó termina enseguida", async () => {
+    const { browser } = setUp();
+    await browser.waitVerification(null, new AbortController().signal);
+    expect(browser.getState().needsVerification).toBe(false);
+  });
 });

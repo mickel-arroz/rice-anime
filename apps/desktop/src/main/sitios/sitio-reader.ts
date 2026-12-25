@@ -50,13 +50,14 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
       run(adapter.anime(slug, { known, onProgress }), options),
 
     /**
-     * Lee los Servidores de video de un Episodio. Si el Sitio pide la Verificación anti-bots, espera lo que
-     * haga falta a que el Usuario la pase. Solo se le notifica cuando empieza a hacer falta, y no por cada
+     * Lee los Servidores de video de un Episodio. Si el Sitio pide la Verificación anti-bots no la espera, y
+     * termina con `verification`. Solo se le notifica al Usuario cuando empieza a hacer falta, y no por cada
      * Episodio que la encuentra pendiente.
      */
     readServidores: (
       episodio: EpisodioRef,
       signal: AbortSignal,
-    ): Promise<SitioReading<Servidor[]>> => run(adapter.servidores(episodio), { signal }),
+    ): Promise<SitioReading<Servidor[]>> =>
+      run(adapter.servidores(episodio), { signal, askOnly: true }),
   };
 }

@@ -468,7 +468,7 @@ describe("la cola", () => {
     await vi.waitFor(() => expect(api.reports).toMatchObject([{ attempts: 2 }]));
   });
 
-  test("mientras jkanime pide la verificación, espera en la página del Episodio", async () => {
+  test("mientras lee la página del Episodio, todavía no hay ningún Servidor", async () => {
     const api = fakeApi(enCola("karin", "Karin", 1));
     const { descargas, tested } = setUp({ api });
     const { promise } = Promise.withResolvers<never>();

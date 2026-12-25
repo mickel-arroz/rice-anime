@@ -1,8 +1,15 @@
 import { basename } from "node:path";
 import { sitioReasons, usualVideoBytes } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
-import type { Fallo, FalloReason, SavedVideo, WaitCause } from "../../shared/descargas.ts";
+import type {
+  ApartadoCause,
+  Fallo,
+  FalloReason,
+  SavedVideo,
+  WaitCause,
+} from "../../shared/descargas.ts";
 import { DiskError, type Root } from "../file-guard.ts";
+import { VerificationNeededError } from "./enlaces.ts";
 import {
   createIntento,
   DescargaError,
@@ -10,6 +17,7 @@ import {
   type Intento,
   type IntentoDependencies,
   type IntentoOptions,
+  type Memoria,
   newMemoria,
   type VideoGuardado,
 } from "./intento.ts";
@@ -19,6 +27,7 @@ export type DescargaOutcome =
   | ({ status: "completed" } & VideoGuardado)
   | { status: "failed"; fallo: Fallo; videoServer: string | null }
   | Waiting
+  | Apartada
   | { status: "cancelled" };
 
 /** No es culpa de este Episodio, y al siguiente le pasaría lo mismo: la cola tiene que esperar. */
@@ -28,6 +37,14 @@ export interface Waiting {
   saved: SavedVideo | null;
   /** Lo que la sigue teniendo parada, o `null` si ya se puede probar otra vez. */
   recheck(): Promise<WaitCause | null>;
+}
+
+/** Este Episodio necesita algo del Usuario. A los demás no les pasa: la cola sigue con ellos. */
+export interface Apartada {
+  status: "apart";
+  cause: ApartadoCause;
+  /** Termina cuando ya se puede volver a intentar. Solo falla si se detiene `signal`. */
+  untilSolved(signal: AbortSignal): Promise<void>;
 }
 
 interface IntentarOptions extends Omit<IntentoOptions, "waitForInternet"> {
@@ -93,6 +110,15 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     recheck: checkFolder,
   });
 
+  const waitForVerification = ({ url }: VerificationNeededError, memoria: Memoria): Apartada => ({
+    status: "apart",
+    cause: { name: "verification" },
+    async untilSolved(signal) {
+      await dependencies.passVerification(url, signal);
+      if (url !== null) memoria.hasVerified = true;
+    },
+  });
+
   /** Qué significa un fallo para la cola. */
   async function explain(
     error: unknown,
@@ -155,6 +181,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
         return { status: "completed", ...(await intento.run(opened.root)) };
       } catch (error) {
         if (options.signal.aborted) return { status: "cancelled" };
+        if (error instanceof VerificationNeededError) return waitForVerification(error, memoria);
         console.error(`No se descargó ${episodio.slug}/${episodio.number}:`, error);
         const outcome = await explain(error, intento, seen);
         if (outcome.status === "failed" && options.isLast) dependencies.parciales.exhaust(episodio);

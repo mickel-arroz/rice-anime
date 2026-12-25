@@ -1,5 +1,6 @@
 import { isSpecial, type Seguimiento } from "@rice-anime/shared";
 import type {
+  ApartadoCause,
   Cancelada,
   DescargasState,
   Exitosa,
@@ -14,20 +15,22 @@ export type EnEstaPc = { number: number } & (
   /** Con `last`, su archivo está bien y lo que no se pudo fue volver a descargarlo. */
   | { state: "downloaded"; exitosa: Exitosa; last: Fallida | Cancelada | null }
   | { state: "failed"; last: Fallida }
+  /** Espera algo del Usuario. */
+  | { state: "apart"; cause: ApartadoCause }
 );
 export type EnEstaPcState = EnEstaPc["state"];
 
-export type Fuentes = Pick<DescargasState, "current" | "cola" | "terminadas">;
+export type Fuentes = Pick<DescargasState, "current" | "cola" | "apartados" | "terminadas">;
 
-/** Hay algo bajando o en cola. */
-export const hasPendientes = ({ current, cola }: Pick<Fuentes, "current" | "cola">) =>
-  current !== null || (cola?.length ?? 0) > 0;
+/** Hay algo bajando, en cola o que espera al Usuario. */
+export const hasPendientes = ({ current, cola, apartados }: Omit<Fuentes, "terminadas">) =>
+  current !== null || (cola?.length ?? 0) > 0 || apartados.length > 0;
 
 /**
  * Todo lo que hay de un Anime en esta PC, por número: manda lo que está por bajar; después, el archivo
  * que sigue bien, y si no, lo último que pasó.
  */
-export function enEstaPc(slug: string, { current, cola, terminadas }: Fuentes) {
+export function enEstaPc(slug: string, { current, cola, apartados, terminadas }: Fuentes) {
   const found = new Map<number, EnEstaPc>();
   const add = (one: EnEstaPc) => {
     if (!found.has(one.number)) found.set(one.number, one);
@@ -37,20 +40,23 @@ export function enEstaPc(slug: string, { current, cola, terminadas }: Fuentes) {
     if (anime.slug !== slug) continue;
     for (const { number } of anime.episodios) add({ number, state: "queued" });
   }
+  for (const { slug: one, number, cause } of apartados) {
+    if (one === slug) add({ number, state: "apart", cause });
+  }
   for (const one of terminadas) if (one.slug === slug) add(terminadaEnEstaPc(one));
   return found;
 }
 
 /**
  * Los que le faltan de un Anime a esta PC, en su orden: los no especiales desde el Episodio de inicio, sin
- * Descarga exitosa aquí y que no estén ya en cola. Ninguno si no lo sigue, o si no se sabe qué está en
+ * Descarga exitosa aquí y que no estén ya en cola ni esperen al Usuario. Ninguno si no lo sigue, o si no se sabe qué está en
  * cola.
  */
 export function faltanEnEstaPc(
   slug: string,
   numbers: number[],
   start: number | undefined,
-  { current, cola, terminadas }: Fuentes,
+  { current, cola, apartados, terminadas }: Fuentes,
 ): number[] {
   if (start === undefined || !cola) return [];
   const out = new Set(
@@ -59,6 +65,7 @@ export function faltanEnEstaPc(
       .flatMap(({ episodios }) => episodios.map(({ number }) => number)),
   );
   if (current?.slug === slug) out.add(current.number);
+  for (const one of apartados) if (one.slug === slug) out.add(one.number);
   for (const one of terminadas) if (one.slug === slug && one.exitosa) out.add(one.number);
   return numbers.filter((number) => number >= start && !isSpecial(number) && !out.has(number));
 }
@@ -111,6 +118,7 @@ type InState = Pick<EnEstaPc, "number" | "state">;
 const counted: Partial<Record<EnEstaPcState, [one: string, many: string]>> = {
   downloading: ["bajando", "bajando"],
   queued: ["en cola", "en cola"],
+  apart: ["te espera", "te esperan"],
   failed: ["falló", "fallaron"],
   missing: ["no está", "no están"],
   changed: ["cambió", "cambiaron"],
@@ -120,7 +128,7 @@ const counted: Partial<Record<EnEstaPcState, [one: string, many: string]>> = {
 export const countText = (state: EnEstaPcState, count: number) =>
   `${count} ${counted[state]?.[count === 1 ? 0 : 1]}`;
 
-const countOf = (all: InState[], wanted: EnEstaPcState) =>
+export const countOf = (all: InState[], wanted: EnEstaPcState) =>
   all.filter(({ state }) => state === wanted).length;
 
 /** Lo que no está simplemente descargado: "1 bajando, 2 fallaron". Vacío si no hay nada así. */
@@ -131,12 +139,12 @@ export const attentionText = (all: InState[]) =>
     .map(([state, count]) => countText(state, count))
     .join(", ");
 
-/** Lo principal, para el Detalle: "3 descargados, 3 en cola, 1 falló". */
+/** Lo principal, para el Detalle: "3 descargados, 3 en cola, 2 te esperan, 1 falló". */
 export function tallyText(all: InState[]) {
   const downloaded = countOf(all, "downloaded");
   const parts = [
     downloaded > 0 && `${downloaded} ${downloaded === 1 ? "descargado" : "descargados"}`,
-    ...(["queued", "failed"] as const).map((state) => {
+    ...(["queued", "apart", "failed"] as const).map((state) => {
       const count = countOf(all, state);
       return count > 0 && countText(state, count);
     }),

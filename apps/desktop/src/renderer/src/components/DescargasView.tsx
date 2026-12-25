@@ -1,3 +1,4 @@
+import { type RefObject, useRef } from "react";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
@@ -8,6 +9,7 @@ import { descargasFailure, downloadsOff } from "../messages.ts";
 import { sizeText } from "../sizes.ts";
 import { tableroRows } from "../tablero.ts";
 import { useNow } from "../useNow.ts";
+import { ApartadosList } from "./ApartadosList.tsx";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
 import { DescargaEnCursoCard } from "./DescargaEnCursoCard.tsx";
 import { DescargasBoard } from "./DescargasBoard.tsx";
@@ -41,16 +43,17 @@ interface DescargasViewProps extends Descargas {
 /** Descargas, en el lugar de "Estoy viendo". */
 export function DescargasView(props: DescargasViewProps) {
   const { isColaPending, isSyncing, sync, offline, onClose } = props;
+  const title = useRef<HTMLHeadingElement>(null);
   return (
     <>
-      <ViewHead title="Descargas" onClose={onClose}>
+      <ViewHead title="Descargas" titleRef={title} onClose={onClose}>
         {(props.isDownloading || hasDescargas(props)) && !isColaPending && (
           <Button variant="secondary" disabled={offline || isSyncing} onClick={sync}>
             {isSyncing ? "Actualizando" : "Actualizar"}
           </Button>
         )}
       </ViewHead>
-      {isColaPending ? <DescargasLoading /> : <Content {...props} />}
+      {isColaPending ? <DescargasLoading /> : <Content {...props} viewTitle={title} />}
     </>
   );
 }
@@ -58,8 +61,12 @@ export function DescargasView(props: DescargasViewProps) {
 /** Hay algo que mostrar aunque esta PC no descargue sola. */
 const hasDescargas = (fuentes: Fuentes) => hasPendientes(fuentes) || fuentes.terminadas.length > 0;
 
-function Content(props: DescargasViewProps) {
-  const { current, cola, terminadas, askFailed, enCurso } = props;
+interface ContentProps extends DescargasViewProps {
+  viewTitle: RefObject<HTMLHeadingElement | null>;
+}
+
+function Content(props: ContentProps) {
+  const { current, cola, apartados, terminadas, askFailed, enCurso } = props;
   const { isDownloading, offline, system, hasSeguimientos, onOpenAnime, onOpenAjustes } = props;
   const { rejection, chooseFolder } = useFolderChoice(system);
   const activate = (
@@ -79,12 +86,12 @@ function Content(props: DescargasViewProps) {
   const fallidas = terminadas.filter(isFallida);
   const isPending = cola !== null && cola.length > 0;
   /** No queda nada por hacer. */
-  const isIdle = !current && cola?.length === 0;
+  const isIdle = !current && cola?.length === 0 && apartados.length === 0;
   const boardText = () => {
     if (!isPending) return "Pulsa un Episodio para ver qué pasó con él.";
-    return enCurso?.isColaStopped
-      ? "La cola espera a la Descarga en curso."
-      : "La cola baja de uno en uno, del más antiguo al más nuevo.";
+    if (enCurso?.isColaStopped) return "La cola espera a la Descarga en curso.";
+    const order = "La cola baja de uno en uno, del más antiguo al más nuevo.";
+    return apartados.length > 0 ? `${order} Los que te esperan no la detienen.` : order;
   };
 
   const context: DescargasContext = { ...props, chooseFolder };
@@ -130,6 +137,14 @@ function Content(props: DescargasViewProps) {
             aquí.
           </Empty>
         ))}
+      {apartados.length > 0 && (
+        <ApartadosList
+          apartados={apartados}
+          hasMore={current !== null || isPending}
+          viewTitle={props.viewTitle}
+          onOpenAnime={onOpenAnime}
+        />
+      )}
       {fallidas.length > 0 && (
         <FallidasList fallidas={fallidas} isFollowed={props.isFollowed} context={context} />
       )}

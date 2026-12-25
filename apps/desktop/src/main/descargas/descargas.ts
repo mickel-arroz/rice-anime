@@ -15,6 +15,7 @@ import {
   type DescargasState,
   type EpisodioDescarga,
   type FalloReason,
+  keyOf,
   noDescargas,
 } from "../../shared/descargas.ts";
 import { json, readJson } from "../api-client.ts";
@@ -92,17 +93,25 @@ export function createDescargas(options: DescargasOptions) {
     const current = gestor.getCurrent();
     const isCurrent = (slug: string, number: number) =>
       slug === current?.slug && number === current.number;
+    const apartados = gestor.getApartados();
+    const apart = new Set(apartados.map(keyOf));
     const state = cola.getState();
-    const left = withoutEpisodios(pending(), isCurrent);
+    const left = withoutEpisodios(
+      pending(),
+      (slug, number) => isCurrent(slug, number) || apart.has(keyOf({ slug, number })),
+    );
     const queued = new Map(
       left.map(({ slug, episodios }) => [slug, new Set(episodios.map(({ number }) => number))]),
     );
     /** No volvió a la cola. */
     const isStill = ({ slug, number }: EpisodioDescarga) =>
-      !isCurrent(slug, number) && !queued.get(slug)?.has(number);
+      !isCurrent(slug, number) &&
+      !apart.has(keyOf({ slug, number })) &&
+      !queued.get(slug)?.has(number);
     return {
       ...state,
       cola: state.cola && left,
+      apartados,
       current,
       terminadas: registro.getTerminadas().filter(isStill),
     };

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { ActualizacionStatus } from "../../shared/actualizaciones.ts";
+import { type DescargasState, noDescargas } from "../../shared/descargas.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import type { SitioState } from "../../shared/sitios.ts";
 import { stripFor } from "./strip.ts";
@@ -16,17 +17,20 @@ const revised: RevisionState = {
 const strip = ({
   offline = false,
   sitio,
+  descargas,
   revision,
   actualizacion = { name: "up-to-date" },
 }: {
   offline?: boolean;
   sitio?: Partial<SitioState>;
+  descargas?: Partial<DescargasState>;
   revision?: Partial<RevisionState> | null;
   actualizacion?: ActualizacionStatus;
 } = {}) =>
   stripFor({
     offline,
     sitio: { name: "jkanime", needsVerification: false, ...sitio },
+    descargas: { ...noDescargas, ...descargas },
     revision: revision === null ? null : { ...revised, ...revision },
     actualizacion,
     now,
@@ -121,6 +125,33 @@ test("si la Revisión se canceló por la verificación lo explica, y deja pasarl
     notice: { tone: "quiet" },
     action: null,
   });
+});
+
+test("con Episodios que la esperan, dice cuántos y si lo demás sigue", () => {
+  const karin = { slug: "karin", title: "Karin", startEpisodio: 1 };
+  const apartado = (number: number) => ({
+    ...{ ...karin, number },
+    cause: { name: "verification" } as const,
+  });
+  const enCola = [{ ...karin, episodios: [{ number: 4, isAgain: false, isRequested: false }] }];
+  const said = (descargas: Partial<DescargasState>, revision?: Partial<RevisionState>) =>
+    text({ sitio: { needsVerification: true }, descargas, ...(revision && { revision }) });
+
+  expect(said({ apartados: [apartado(1)] })).toBe(
+    "jkanime pide una verificación | 1 Episodio la espera.",
+  );
+  const three = [1, 2, 3].map(apartado);
+  const more = "jkanime pide una verificación | 3 Episodios la esperan. Lo demás sigue bajando.";
+  expect(said({ apartados: three, cola: enCola })).toBe(more);
+  const current = { ...karin, number: 4, stage: { name: "verifying" } } as const;
+  expect(said({ apartados: three, cola: [], current })).toBe(more);
+  // Con la cola parada, lo demás no sigue.
+  const waiting = { name: "waiting", cause: { name: "no-internet" }, saved: null } as const;
+  expect(said({ apartados: three, cola: enCola, current: { ...current, stage: waiting } })).toBe(
+    "jkanime pide una verificación | 3 Episodios la esperan.",
+  );
+  // Importa más que la Revisión que se canceló por lo mismo.
+  expect(said({ apartados: three, cola: enCola }, { cancelledBy: "verification" })).toBe(more);
 });
 
 const ready = { name: "ready", version: "1.4.0" } as const;

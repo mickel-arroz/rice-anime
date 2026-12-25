@@ -19,6 +19,9 @@ export const postTimeoutMs = 15 * secondMs;
 /** Además del límite de la página, por si navegó y su respuesta ya no va a llegar. */
 export const lostPostTimeoutMs = postTimeoutMs + secondMs;
 
+/** Lo que se espera antes de notificar una verificación, para contar a los Episodios que la necesitan. */
+export const verificationNoticeMs = secondMs;
+
 /** Lo que se espera, como mucho, a que todo se detenga al salir. Más que a soltar el candado de la Revisión. */
 export const quitTimeoutMs = revisionStopMs + secondMs;
 

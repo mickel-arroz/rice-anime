@@ -13,16 +13,17 @@ export interface TableroRow {
 }
 
 /**
- * Las filas del tablero: el Anime que está bajando, los de la cola en su orden, y después los de
- * actividad más reciente.
+ * Las filas del tablero: el Anime que está bajando, los de la cola en su orden, los que esperan al
+ * Usuario, y después los de actividad más reciente.
  */
 export function tableroRows(fuentes: Fuentes): TableroRow[] {
-  const { current, cola, terminadas } = fuentes;
+  const { current, cola, apartados, terminadas } = fuentes;
   const ofAnime = enEstaPcByAnime(fuentes);
   const animes = new Map<string, Pick<EpisodioDescarga, "slug" | "title" | "startEpisodio">>();
   for (const { slug, title, startEpisodio } of [
     ...(current ? [current] : []),
     ...(cola ?? []),
+    ...apartados,
     ...terminadas,
   ]) {
     if (!animes.has(slug)) animes.set(slug, { slug, title, startEpisodio });

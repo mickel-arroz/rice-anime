@@ -14,7 +14,7 @@ interface DescargaEnCursoCardProps {
 export function DescargaEnCursoCard({ current, info, action }: DescargaEnCursoCardProps) {
   return (
     <section
-      className={`${styles.card} ${info.tone ? styles[info.tone] : ""}`}
+      className={`${styles.card} ${info.isProblem ? styles.problem : ""}`}
       aria-label="Descarga en curso"
     >
       <Casilla

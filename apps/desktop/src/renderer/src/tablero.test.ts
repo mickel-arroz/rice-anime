@@ -20,9 +20,13 @@ const sinExito = (slug: string, number: number, last: Terminada["last"]): Termin
   ...{ ...anime(slug), number, exitosa: null, last },
 });
 const enCola = (number: number) => ({ number, isAgain: false, isRequested: false });
-const nothing = { current: null, cola: [], terminadas: [] };
+const nothing = { current: null, cola: [], apartados: [], terminadas: [] };
+const apartado = (slug: string, number: number) => ({
+  ...{ ...anime(slug), number },
+  cause: { name: "verification" } as const,
+});
 
-test("primero el Anime que baja, después la cola y después lo más reciente", () => {
+test("primero el Anime que baja, después la cola, los que te esperan y lo más reciente", () => {
   const rows = tableroRows({
     ...nothing,
     current: { ...anime("b"), number: 9, stage: { name: "verifying" } },
@@ -30,12 +34,14 @@ test("primero el Anime que baja, después la cola y después lo más reciente", 
       { ...anime("a"), episodios: [enCola(3), enCola(4)] },
       { ...anime("b"), episodios: [enCola(10)] },
     ],
+    apartados: [apartado("a", 5), apartado("e", 1), apartado("e", 2)],
     terminadas: [exitosa("d", 1), exitosa("b", 8), exitosa("c", 2)],
   });
 
   expect(rows.map(({ slug, summary }) => [slug, summary])).toEqual([
     ["b", "1 bajando, 1 en cola"],
-    ["a", "2 en cola"],
+    ["a", "2 en cola, 1 te espera"],
+    ["e", "2 te esperan"],
     ["d", "Al día"],
     ["c", "Al día"],
   ]);

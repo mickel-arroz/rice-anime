@@ -92,6 +92,10 @@ _Avoid_: abortada, detenida
 Las **Descargas** que le tocan a un **Dispositivo** y todavía no terminan, en orden: sus **Episodios atrasados**, si es un **Dispositivo descargador**, y sus **Solicitudes**. Se hacen de una en una.
 _Avoid_: lista de pendientes, backlog
 
+**Episodio apartado**:
+Un **Episodio** de la **Cola** que espera algo del **Usuario** mientras los demás siguen: pasar la **Verificación anti-bots** de un **Sitio**. Conserva su lugar, no gasta reintentos y no es una **Descarga fallida**. En pantalla se dice "te espera".
+_Avoid_: bloqueado, pausado, fallido
+
 **Solicitud**:
 Lo que un **Usuario** pide a mano para un **Episodio** en un **Dispositivo**: reintentar una **Descarga** que no salió bien, volver a descargar una exitosa, o descargar también ahí uno que no tiene. Lo pone en la **Cola**, aunque no sea un **Dispositivo descargador**.
 _Avoid_: petición, orden

@@ -4,7 +4,7 @@ import { createSitioReader } from "../sitio-reader.ts";
 import { createJkanimeAdapter } from "./adapter.ts";
 import { verificationPage } from "./testing.ts";
 
-test("con varios Episodios esperando la verificación, notifica una sola vez", async () => {
+test("con varios Episodios que necesitan la verificación, la pide una sola vez y no la espera", async () => {
   const notifyVerification = vi.fn();
   const withPage = vi.fn();
   const adapter = createJkanimeAdapter();
@@ -25,12 +25,11 @@ test("con varios Episodios esperando la verificación, notifica una sola vez", a
   });
 
   for (const number of [1, 2, 3]) {
-    const controller = new AbortController();
-    const reading = readServidores({ slug: "karin", number }, controller.signal);
-    await new Promise((resolve) => setImmediate(resolve));
-    controller.abort();
-    expect(await reading).toEqual({ status: "cancelled" });
+    const { signal } = new AbortController();
+    const reading = await readServidores({ slug: "karin", number }, signal);
+    expect(reading).toEqual({ status: "verification" });
   }
-  expect(withPage).toHaveBeenCalledTimes(3);
+  // Con la verificación ya pendiente, no vuelve a cargar el Sitio.
+  expect(withPage).toHaveBeenCalledTimes(1);
   expect(notifyVerification).toHaveBeenCalledTimes(1);
 });
