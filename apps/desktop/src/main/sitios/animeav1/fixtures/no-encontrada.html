@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+	</head>
+	<body data-sveltekit-reload>
+		<div class="flex min-h-full flex-col"><main class="grid items-start gap-12 last:col-span-12 last:pe-0 lg:col-span-4 lg:pe-6 xl:col-span-9"><section class="from-mute col-span-full grid items-start gap-6 bg-radial-[closest-side] py-24"><header class="flex flex-wrap items-center justify-between gap-4"><div class="grid w-full items-start gap-1 text-center"><div class="text-main text-5xl font-bold">404</div> <h1 class="text-lead text-2xl font-bold">Titulo no encontrado</h1> <div class="mt-8"><a class="btn btn-sm btn-lead font-bold" href="/">Regresar al inicio</a></div></div></header></section></main>
+
+			<script>
+				{
+					__sveltekit_1kp4127 = {
+						base: new URL("..", location).pathname.slice(0, -1),
+						env: {}
+					};
+
+					const element = document.currentScript.parentElement;
+
+					Promise.all([
+						import("../_app/immutable/entry/start.DvpaCKW5.js"),
+						import("../_app/immutable/entry/app.Bb4-D2gH.js")
+					]).then(([kit, app]) => {
+						kit.start(app, element, {
+							node_ids: [0, 1],
+							data: [null],
+							form: null,
+							error: {message:"Titulo no encontrado"},
+							status: 404
+						});
+					});
+				}
+			</script>
+		</div>
+	</body>
+</html>
