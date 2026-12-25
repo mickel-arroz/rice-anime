@@ -120,6 +120,13 @@
       "when": 1798190502596,
       "tag": "0016_emparejamiento",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798193798380,
+      "tag": "0017_fichas_a_mano",
+      "breakpoints": true
     }
   ]
 }

@@ -13,3 +13,5 @@ Los Sitios no comparten un identificador: AnimeAV1 publica el de MyAnimeList, pe
 Los Seguimientos, las Descargas y las Solicitudes son de una Ficha. Emparejar solo añade qué Fichas van juntas, así que se puede corregir o deshacer sin tocar lo ya registrado. Las Fichas de antes de F6 son todas de jkanime, porque era el único Sitio.
 
 El emparejamiento automático se guarda aparte, por pares de Fichas y para todos los Usuarios. Qué Fichas forman un Anime se calcula en cada consulta, en un solo lugar de la API: las correcciones de cada Usuario se añaden ahí.
+
+Lo que un Usuario decide a mano se guarda igual, por pares, pero con su nombre: manda sobre lo automático, que no se toca, y los demás no lo ven. Al quitar una Ficha de un Anime, su Seguimiento pasa a otra de las que siguen, y sus Descargas conservan de qué Ficha salieron pero cuentan para el Anime que se queda: nada se vuelve a bajar sin pedirlo.

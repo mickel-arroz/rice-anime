@@ -16,15 +16,17 @@ import {
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
 import { and, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
-import { isOfAnyAnime, isPrincipalOf } from "./anime.ts";
+import { isPrincipalOf } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import {
   expectedFrom,
   fichaParams,
+  isOfAnyFicha,
   listedFrom,
   readFichaUpload,
   saveFicha,
@@ -199,6 +201,7 @@ async function findFollowed(
   db: Db,
   { lastCompletedAt }: Pick<RevisionRow, "lastCompletedAt">,
 ): Promise<RevisionFicha[]> {
+  const principal = alias(ficha, "principal");
   const rows = await db
     .select({
       sitio: ficha.sitio,
@@ -211,12 +214,13 @@ async function findFollowed(
     })
     .from(ficha)
     .where(
-      and(
-        isOfAnyAnime(
-          ficha,
-          db.select({ sitio: seguimiento.sitio, slug: seguimiento.slug }).from(seguimiento),
-        ),
-        isPrincipalOf(ficha, ficha),
+      // Cada Usuario puede ver otras Fichas en el mismo Anime: las de todos.
+      isOfAnyFicha(
+        ficha,
+        db
+          .select({ sitio: principal.sitio, slug: principal.slug })
+          .from(seguimiento)
+          .innerJoin(principal, isPrincipalOf(principal, seguimiento.userId, seguimiento)),
       ),
     )
     // Al azar: si una Revisión se cancela siempre en la misma Ficha, las siguientes empiezan por

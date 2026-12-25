@@ -1,40 +1,93 @@
-import { type FichaRef, type SitioId, sitios } from "@rice-anime/shared";
-import { and, isNotNull, or, type SQLWrapper, sql } from "drizzle-orm";
+import { type FichaAnterior, type FichaRef, type SitioId, sitios } from "@rice-anime/shared";
+import { and, eq, gte, isNotNull, not, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./catalogo.ts";
-import { emparejamiento, episodio, ficha, seguimiento } from "./db/schema.ts";
+import {
+  emparejamiento,
+  emparejamientoManual,
+  episodio,
+  ficha,
+  fichaAnterior,
+  seguimiento,
+} from "./db/schema.ts";
 
 /*
  * Un Anime es una Ficha y las que tiene emparejadas (ADR 0009). Todo lo que se pregunta de un Anime, y
  * no de una sola Ficha, pasa por aquí: es el único sitio que sabe cómo se guardan los emparejamientos.
+ * Cada Usuario puede tener los suyos, así que siempre se dice de quién es.
  */
 
 type AnyFicha = FichaRef | FichaColumns;
+/** Un Usuario, o la columna de otra tabla que dice cuál. */
+export type AnyUsuario = string | SQLWrapper;
+
+const manual = emparejamientoManual;
+const otroManual = alias(manual, "otro_manual");
+/** El Usuario ya decidió a mano sobre alguna de las dos Fichas de un emparejamiento automático. */
+const isDecided = (userId: AnyUsuario) => {
+  const { sitio, slug, otroSitio, otroSlug } = emparejamiento;
+  const isFrom = (from: FichaColumns, sitio: SQLWrapper) =>
+    and(isOfFicha(otroManual, from), eq(otroManual.otroSitio, sitio));
+  return sql`exists (
+    select 1 from ${manual} as ${otroManual} where ${and(
+      eq(otroManual.userId, userId),
+      or(isFrom({ sitio, slug }, otroSitio), isFrom({ sitio: otroSitio, slug: otroSlug }, sitio)),
+    )}
+  )`;
+};
+
+/** Las Fichas que un Usuario ve emparejadas con las que cumplen `isWanted`: su Sitio y su slug. */
+const emparejadasCon = (userId: AnyUsuario, isWanted: (table: FichaColumns) => SQL | undefined) =>
+  sql`select ${manual.otroSitio}, ${manual.otroSlug} from ${manual}
+      where ${and(eq(manual.userId, userId), isWanted(manual), isNotNull(manual.otroSlug))}
+    union all
+    select ${emparejamiento.otroSitio}, ${emparejamiento.otroSlug} from ${emparejamiento}
+      where ${and(
+        isWanted(emparejamiento),
+        isNotNull(emparejamiento.otroSlug),
+        not(isDecided(userId)),
+      )}`;
 
 /** Las otras Fichas del Anime de una Ficha: su Sitio y su slug. */
-const otrasFichas = (ref: AnyFicha) =>
-  sql`select ${emparejamiento.otroSitio}, ${emparejamiento.otroSlug} from ${emparejamiento}
-    where ${and(isOfFicha(emparejamiento, ref), isNotNull(emparejamiento.otroSlug))}`;
+const otrasFichas = (userId: AnyUsuario, ref: AnyFicha) =>
+  emparejadasCon(userId, (table) => isOfFicha(table, ref));
 
 /** Todas las del Anime de una Ficha, también ella. */
-const fichasOf = (ref: AnyFicha) =>
-  sql`(select ${ref.sitio} as sitio, ${ref.slug} as slug union all ${otrasFichas(ref)})`;
+const fichasOf = (userId: AnyUsuario, ref: AnyFicha) =>
+  sql`(select ${ref.sitio} as sitio, ${ref.slug} as slug union all ${otrasFichas(userId, ref)})`;
 
 /** ¿La fila es de alguna Ficha del Anime de esa Ficha? */
-export const isOfAnime = (table: FichaColumns, ref: AnyFicha) =>
+export const isOfAnime = (table: FichaColumns, userId: AnyUsuario, ref: AnyFicha) =>
   // Con el `union` directamente en el `in`, SQLite no usa la clave de la tabla y la recorre entera.
-  isOfAnyFicha(table, sql`(select sitio, slug from ${fichasOf(ref)})`);
+  isOfAnyFicha(table, sql`(select sitio, slug from ${fichasOf(userId, ref)})`);
 
 /** ¿La fila es de alguna Ficha de esos Animes? `refs` es una consulta como la de `isOfAnyFicha`. */
-export const isOfAnyAnime = (table: FichaColumns, refs: SQLWrapper) =>
+export const isOfAnyAnime = (table: FichaColumns, userId: AnyUsuario, refs: SQLWrapper) =>
   or(
     isOfAnyFicha(table, refs),
     isOfAnyFicha(
       table,
-      sql`(select ${emparejamiento.otroSitio}, ${emparejamiento.otroSlug} from ${emparejamiento}
-        where ${and(isOfAnyFicha(emparejamiento, refs), isNotNull(emparejamiento.otroSlug))})`,
+      sql`(select * from (${emparejadasCon(userId, (table) => isOfAnyFicha(table, refs))}))`,
     ),
   );
+
+const isManualIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
+  and(eq(manual.userId, userId), isOfFicha(manual, ref), eq(manual.otroSitio, sitio));
+
+/** ¿El Usuario ya decidió a mano qué Ficha tiene ese Anime en ese Sitio, o que ninguna? */
+export const isDecidedIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
+  sql`exists (select 1 from ${manual} where ${isManualIn(sitio, userId, ref)})`;
+
+/** ¿El Anime no está en ese Sitio? Lo dijo el Usuario o, si no dijo nada, se buscó y no estaba. */
+export const isMissingIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
+  sql`coalesce(
+    (select ${manual.otroSlug} is null from ${manual} where ${isManualIn(sitio, userId, ref)}),
+    exists (select 1 from ${emparejamiento} where ${and(
+      isOfFicha(emparejamiento, ref),
+      eq(emparejamiento.otroSitio, sitio),
+      eq(emparejamiento.result, "missing"),
+    )})
+  )`;
 
 /** El lugar de un Sitio en el orden en que se usan. */
 export const sitioOrder = (sitio: SQLWrapper) =>
@@ -45,9 +98,9 @@ export const sitioOrder = (sitio: SQLWrapper) =>
 
 const otraFicha = alias(ficha, "otra_ficha");
 /** La fila de la Ficha con la que se muestra un Anime: la del primer Sitio que lo tiene. */
-export const isPrincipalOf = (table: SQLWrapper, ref: AnyFicha) =>
+export const isPrincipalOf = (table: SQLWrapper, userId: AnyUsuario, ref: AnyFicha) =>
   sql`${table}.rowid = (
-    select ${otraFicha}.rowid from ${ficha} as ${otraFicha} where ${isOfAnime(otraFicha, ref)}
+    select ${otraFicha}.rowid from ${ficha} as ${otraFicha} where ${isOfAnime(otraFicha, userId, ref)}
     order by ${sitioOrder(otraFicha.sitio)} limit 1
   )`;
 
@@ -56,30 +109,65 @@ const otroSeguimiento = alias(seguimiento, "otro_seguimiento");
  * La fila del Seguimiento de un Anime. Si el Usuario seguía dos de sus Fichas antes de que se
  * emparejaran, es el más antiguo.
  */
-export const isSeguimientoOf = (userId: string | SQLWrapper, ref: AnyFicha) =>
+export const isSeguimientoOf = (userId: AnyUsuario, ref: AnyFicha) =>
   sql`${seguimiento}.rowid = (
     select ${otroSeguimiento}.rowid from ${seguimiento} as ${otroSeguimiento}
-    where ${otroSeguimiento.userId} = ${userId} and ${isOfAnime(otroSeguimiento, ref)}
+    where ${otroSeguimiento.userId} = ${userId} and ${isOfAnime(otroSeguimiento, userId, ref)}
     order by ${otroSeguimiento.createdAt}, ${sitioOrder(otroSeguimiento.sitio)} limit 1
   )`;
 
 const otroEpisodio = alias(episodio, "otro_episodio");
+/** La primera fecha de un Episodio con ese número o uno mayor, entre los que cumplen `isWanted`. */
+const firstDetectedAt = (number: SQLWrapper, isWanted: SQLWrapper) =>
+  sql`(select ${otroEpisodio.detectedAt} from ${episodio} as ${otroEpisodio}
+    where ${isWanted} and ${otroEpisodio.number} >= ${number}
+    order by ${otroEpisodio.number} limit 1)`;
 /**
  * Cuándo se detectó un Episodio de un Anime: la fecha más antigua entre sus Fichas. Los números que no
  * superan el último que ya se conocía por otra Ficha cuentan como detectados, aunque ella no los tenga.
  */
-export const detectedAtOf = ({ sitio, slug, number, detectedAt }: typeof episodio) =>
-  sql<number>`min(${detectedAt}, coalesce((
-    select ${otroEpisodio.detectedAt} from ${episodio} as ${otroEpisodio}
-    where ${isOfAnyFicha(otroEpisodio, sql`(${otrasFichas({ sitio, slug })})`)}
-      and ${otroEpisodio.number} >= ${number}
-    order by ${otroEpisodio.number} limit 1
-  ), ${detectedAt}))`;
+export const detectedAtOf = (
+  userId: AnyUsuario,
+  { sitio, slug, number, detectedAt }: typeof episodio,
+) => {
+  const deOtras = isOfAnyFicha(
+    otroEpisodio,
+    sql`(select * from (${otrasFichas(userId, { sitio, slug })}))`,
+  );
+  // Las que quitó: solo para los que ya estaban al quitarlas, que no son nuevos por eso.
+  const deAnteriores = isOfAnyFicha(
+    otroEpisodio,
+    sql`(select ${fichaAnterior.otroSitio}, ${fichaAnterior.otroSlug} from ${fichaAnterior}
+      where ${and(
+        eq(fichaAnterior.userId, userId),
+        isOfFicha(fichaAnterior, { sitio, slug }),
+        gte(fichaAnterior.removedAt, detectedAt),
+      )})`,
+  );
+  return sql<number>`min(
+    ${detectedAt},
+    coalesce(${firstDetectedAt(number, deOtras)}, ${detectedAt}),
+    coalesce(${firstDetectedAt(number, deAnteriores)}, ${detectedAt})
+  )`;
+};
 
 /** Las Fichas del Anime de una Ficha, como un JSON que lee `readFichas`. */
-export const fichasJson = (ref: AnyFicha) =>
+export const fichasJson = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<string>`(select json_group_array(json_object('sitio', de.sitio, 'slug', de.slug))
-    from ${fichasOf(ref)} as de)`;
+    from ${fichasOf(userId, ref)} as de)`;
+
+/** Las que el Usuario quitó de él, como un JSON que lee `readAnteriores`. */
+export const anterioresJson = (userId: AnyUsuario, ref: AnyFicha) =>
+  sql<string>`(select json_group_array(json_object('sitio', ${fichaAnterior.otroSitio},
+      'slug', ${fichaAnterior.otroSlug}, 'removedAt', ${fichaAnterior.removedAt}))
+    from ${fichaAnterior} where ${and(eq(fichaAnterior.userId, userId), isOfFicha(fichaAnterior, ref))})`;
+
+/** `undefined` si no quitó ninguna. */
+export function readAnteriores(json: string): FichaAnterior[] | undefined {
+  const rows = JSON.parse(json) as (FichaRef & { removedAt: number })[];
+  if (rows.length === 0) return undefined;
+  return rows.map((row) => ({ ...row, removedAt: new Date(row.removedAt).toISOString() }));
+}
 
 const orderOf = (sitio: SitioId) => sitios.findIndex(({ id }) => id === sitio);
 /** En el orden de los Sitios. */

@@ -11,9 +11,10 @@ import {
   type SitioId,
   sitioId,
 } from "@rice-anime/shared";
-import { and, desc, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, ne, not, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { isDecidedIn } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, isOfFicha, readFichaRef } from "./catalogo.ts";
@@ -51,7 +52,8 @@ function readSitio(c: Context) {
 
 /**
  * Lo que un Usuario sigue y no se ha buscado en ese Sitio. Lo que no se emparejó se busca otra vez cuando
- * su lista de Episodios avanza: el otro Sitio puede haberlo publicado después.
+ * su lista de Episodios avanza: el otro Sitio puede haberlo publicado después. Lo que el Usuario ya
+ * decidió a mano no hace falta.
  */
 const findPorEmparejar = (db: Db, userId: string, otroSitio: SitioId) =>
   db
@@ -66,6 +68,7 @@ const findPorEmparejar = (db: Db, userId: string, otroSitio: SitioId) =>
       and(
         eq(seguimiento.userId, userId),
         ne(seguimiento.sitio, otroSitio),
+        not(isDecidedIn(otroSitio, userId, seguimiento)),
         or(
           isNull(emparejamiento.result),
           and(

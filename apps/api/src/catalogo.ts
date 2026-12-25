@@ -11,7 +11,7 @@ import {
   type ListedEpisodios,
   maxUploadBytes,
 } from "@rice-anime/shared";
-import { and, type SQLWrapper, sql } from "drizzle-orm";
+import { and, or, type SQLWrapper, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
@@ -34,6 +34,10 @@ export type FichaColumns = Record<keyof FichaRef, SQLWrapper>;
 export const isOfFicha = (table: FichaColumns, { sitio, slug }: FichaRef | FichaColumns) =>
   and(sql`${table.sitio} = ${sitio}`, sql`${table.slug} = ${slug}`);
 
+/** ¿La fila es de alguna de esas Fichas? Tiene que haber al menos una. */
+export const isOfSome = (table: FichaColumns, fichas: FichaRef[]) =>
+  or(...fichas.map((one) => isOfFicha(table, one)));
+
 /** ¿La fila es de alguna de esas Fichas? `refs` es una consulta con su Sitio y su slug, en ese orden. */
 export const isOfAnyFicha = (table: FichaColumns, refs: SQLWrapper) =>
   sql`(${table.sitio}, ${table.slug}) in ${refs}`;
@@ -43,7 +47,7 @@ export function catalogoRoutes({ db, auth }: RouteDependencies) {
   const path = fichaPath(fichaParams);
 
   routes.get(path, requireSession({ db, auth }), async (c) => {
-    const found = await findFicha(db, readFichaRef(c));
+    const found = await findFicha(db, c.var.user.id, readFichaRef(c));
     if (!found) throw new HTTPException(404);
     return c.json<Ficha>(found);
   });
@@ -140,7 +144,8 @@ const insertEpisodios = (db: Db, ref: FichaRef, episodios: EpisodioUpload[], now
     .onConflictDoNothing();
 };
 
-async function findFicha(db: Db, ref: FichaRef): Promise<Ficha | null> {
+/** Una Ficha, con cada Episodio detectado cuando lo tuvo cualquiera de las del Anime de ese Usuario. */
+async function findFicha(db: Db, userId: string, ref: FichaRef): Promise<Ficha | null> {
   const [found] = await db
     .select({
       title: ficha.title,
@@ -150,7 +155,7 @@ async function findFicha(db: Db, ref: FichaRef): Promise<Ficha | null> {
       listedCount: ficha.listedCount,
       listedLast: ficha.listedLast,
       episodios: sql<string>`(
-        select json_group_array(json_array(number, ${detectedAtOf(episodio)}))
+        select json_group_array(json_array(number, ${detectedAtOf(userId, episodio)}))
         from ${episodio} where ${isOfFicha(episodio, ref)}
       )`,
     })

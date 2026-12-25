@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type FichaParams, fichaParamsPath, fichaRef } from "./catalogo.ts";
+import { type FichaParams, fichaAnterior, fichaParamsPath, fichaRef } from "./catalogo.ts";
 
 /** `GET`: los Seguimientos del Usuario de la sesión, del más reciente al más antiguo. */
 export const seguimientosPath = "/seguimientos";
@@ -29,6 +29,8 @@ export type SeguimientoRequest = z.infer<typeof seguimientoRequest>;
 export const seguimiento = fichaRef.extend({
   /** Todas las del Anime, en el orden de los Sitios: la primera es la de arriba. */
   fichas: z.array(fichaRef).min(1),
+  /** Las que el Usuario quitó de él, si quitó alguna. */
+  anteriores: z.array(fichaAnterior).optional(),
   /** Ya se buscó en el Sitio principal, y ahí no está. */
   isSoloEnRespaldo: z.boolean(),
   title: z.string(),
