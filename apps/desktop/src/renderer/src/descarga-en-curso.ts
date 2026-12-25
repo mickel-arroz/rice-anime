@@ -1,9 +1,10 @@
-import { enlaceTimeoutMs, mib } from "@rice-anime/shared";
+import { enlaceTimeoutMs } from "@rice-anime/shared";
 import {
   type AvisoNames,
   externalDiskHint,
   falloTitle,
   folderProblemText,
+  missingSpaceText,
   noFolderTitle,
   noSpaceTitle,
 } from "../../shared/avisos-descargas.ts";
@@ -15,8 +16,8 @@ import {
   type SavedVideo,
   type WaitCause,
 } from "../../shared/descargas.ts";
+import { sizeText } from "../../shared/sizes.ts";
 import { durationText } from "./dates.ts";
-import { sizeText } from "./sizes.ts";
 
 /** Lo que el Usuario puede hacer con la Descarga en curso. */
 export type EnCursoAction = "cancel" | "verify" | "recheck" | "change-folder";
@@ -191,16 +192,15 @@ function waitingInfo(cause: WaitCause): Omit<EnCursoInfo, "percent"> {
     };
   }
   if (cause.name === "no-space") {
-    const warning = noSpaceTitle(cause.path);
-    const { missingBytes } = cause;
+    const warning = noSpaceTitle(cause);
     return {
       ...problem,
       warning,
-      stage:
-        missingBytes === null
-          ? "No cabe este Episodio"
-          : `Faltan ${sizeText(Math.max(missingBytes, 0.1 * mib))} para este Episodio`,
-      text: "Libera espacio y la cola sigue sola. La app nunca borra archivos.",
+      stage: missingSpaceText(cause),
+      text:
+        cause.rule === "minimum"
+          ? "Con menos no empezamos otra Descarga, para no llenarte el disco. Libera espacio y la cola sigue sola."
+          : "Libera espacio y la cola sigue sola. La app nunca borra archivos.",
       short: warning,
       announcement: warning,
       action: "recheck",

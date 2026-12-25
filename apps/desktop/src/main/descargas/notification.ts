@@ -4,6 +4,7 @@ import {
   externalDiskHint,
   falloTitle,
   folderProblemText,
+  missingSpaceText,
   noFolderTitle,
   noSpaceTitle,
 } from "../../shared/avisos-descargas.ts";
@@ -25,7 +26,12 @@ export function createDescargasNotifier(names: AvisoNames, onClick: () => void) 
     /** La cola quedó parada. */
     notifyWaiting(cause: NoticedCause) {
       if (cause.name === "no-space") {
-        return notify(noSpaceTitle(cause.path), "La cola espera. Libera espacio y sigue sola.");
+        return notify(
+          noSpaceTitle(cause),
+          cause.rule === "minimum"
+            ? `${missingSpaceText(cause)}. La cola sigue sola cuando los haya.`
+            : "La cola espera. Libera espacio y sigue sola.",
+        );
       }
       const { path, problem } = cause;
       const next = problem === "missing" ? externalDiskHint : "La cola espera";

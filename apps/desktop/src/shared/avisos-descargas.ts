@@ -1,6 +1,7 @@
-import { sitioReasons } from "@rice-anime/shared";
+import { mib, minFreeBytes, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
-import type { EpisodioDescarga, FalloReason } from "./descargas.ts";
+import type { EpisodioDescarga, FalloReason, WaitCause } from "./descargas.ts";
+import { sizeText } from "./sizes.ts";
 
 /** Lo que se dice igual en la ventana y en las notificaciones del sistema. */
 
@@ -45,10 +46,22 @@ export function falloTitle(reason: FalloReason, { system, sitio }: AvisoNames) {
   }
 }
 
-/** "No queda espacio en D:". Fuera de Windows las carpetas no dicen de qué disco son. */
-export function noSpaceTitle(path: string) {
+type NoSpace = Extract<WaitCause, { name: "no-space" }>;
+
+/** "Queda poco espacio en D:". Fuera de Windows las carpetas no dicen de qué disco son. */
+export function noSpaceTitle({ path, rule }: NoSpace) {
   const drive = /^[a-z]:/i.exec(path)?.[0];
-  return `No queda espacio en ${drive ?? "el disco"}`;
+  return `${rule === "minimum" ? "Queda poco" : "No queda"} espacio en ${drive ?? "el disco"}`;
+}
+
+/** Cuánto hay que liberar, y para qué. En una frase y sin el punto. */
+export function missingSpaceText({ rule, missingBytes }: NoSpace) {
+  if (missingBytes === null) return "No cabe este Episodio";
+  // Menos se leería "0 MB".
+  const missing = `Faltan ${sizeText(Math.max(missingBytes, 0.1 * mib))}`;
+  return rule === "minimum"
+    ? `${missing} para llegar a ${sizeText(minFreeBytes)} libres`
+    : `${missing} para este Episodio`;
 }
 
 export const noFolderTitle = (problem: CarpetaProblem) =>

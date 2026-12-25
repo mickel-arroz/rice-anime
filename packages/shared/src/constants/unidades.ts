@@ -7,3 +7,4 @@ export const dayMs = 24 * hourMs;
 /** Los tamaños van en bytes. */
 export const kib = 1024;
 export const mib = 1024 * kib;
+export const gib = 1024 * mib;
