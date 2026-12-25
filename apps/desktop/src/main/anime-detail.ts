@@ -65,12 +65,10 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       const leido = reading.value;
       if (!leido) return show({ anime: visto(saved), reading: "missing" });
 
-      const savedNumbers = new Set(saved?.episodios.map(({ number }) => number));
-      const episodios = leido.episodios.filter(({ number }) => !savedNumbers.has(number));
-      const nuevo = { ...leido, episodios };
+      const nuevo = onlyNew(saved, leido);
       show({ anime: merge(saved, nuevo), reading: "read" });
       await catalogo.saveFicha(ficha, nuevo);
-      if (episodios.length === 0 || signal.aborted) return;
+      if (nuevo.episodios.length === 0 || signal.aborted) return;
       // La fecha de detección la pone la API.
       const updated = await getSaved(ficha);
       if (updated) show({ anime: visto(updated), reading: "read" });
@@ -101,6 +99,12 @@ interface DetailView {
 
 export const visto = (saved: Ficha | null): AnimeVisto | null =>
   saved && { ...saved, complete: saved.listed !== null };
+
+/** Lo recién leído, solo con los Episodios que faltan en lo guardado: es lo que se sube. */
+export function onlyNew(saved: Ficha | null, leido: FichaUpload): FichaUpload {
+  const known = new Set(saved?.episodios.map(({ number }) => number));
+  return { ...leido, episodios: leido.episodios.filter(({ number }) => !known.has(number)) };
+}
 
 /** Lo guardado con lo recién leído, que son solo los Episodios que faltaban. */
 export function merge(saved: Ficha | null, { episodios, ...metadata }: FichaUpload): AnimeVisto {

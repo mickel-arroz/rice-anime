@@ -1,4 +1,5 @@
 import {
+  busquedaValidMs,
   type Emparejamiento,
   type EmparejamientoRequest,
   type EmparejamientoResult,
@@ -9,15 +10,14 @@ import {
   isClearMatch,
   porEmparejarPath,
   type SitioId,
-  sitioId,
 } from "@rice-anime/shared";
 import { and, desc, eq, isNotNull, isNull, ne, not, or, sql } from "drizzle-orm";
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { isDecidedIn } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
-import { fichaParams, isOfFicha, readFichaRef } from "./catalogo.ts";
+import { fichaParams, isOfFicha, readFichaRef, readOtroSitio } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { emparejamiento, episodio, ficha, seguimiento } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
@@ -27,12 +27,12 @@ export function emparejamientoRoutes({ db, auth }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
   routes.get(porEmparejarPath(":otro"), requireSession({ db, auth }), async (c) =>
-    c.json<FichaPorEmparejar[]>(await findPorEmparejar(db, c.var.user.id, readSitio(c))),
+    c.json<FichaPorEmparejar[]>(await findPorEmparejar(db, c.var.user.id, readOtroSitio(c))),
   );
 
   routes.put(emparejamientoPath(fichaParams, ":otro"), requireSession({ db, auth }), async (c) => {
     const ref = readFichaRef(c);
-    const otroSitio = readSitio(c);
+    const otroSitio = readOtroSitio(c);
     if (ref.sitio === otroSitio) throw new HTTPException(400);
     const request = await readBody(c, emparejamientoRequest);
     const result = await saveSearch(db, ref, otroSitio, request);
@@ -43,24 +43,21 @@ export function emparejamientoRoutes({ db, auth }: RouteDependencies) {
   return routes;
 }
 
-/** El otro Sitio, el de la ruta. Responde 400 si no existe. */
-function readSitio(c: Context) {
-  const sitio = sitioId.safeParse(c.req.param("otro"));
-  if (!sitio.success) throw new HTTPException(400);
-  return sitio.data;
-}
-
 /**
- * No se emparejó, y desde que se buscó avanzó la lista de su Ficha: el otro Sitio puede haberlo publicado
- * después. Para una consulta que una las dos tablas.
+ * No se emparejó, y desde que se buscó avanzó la lista de su Ficha o pasó mucho tiempo: el otro Sitio puede
+ * haberlo publicado después. Para una consulta que una las dos tablas.
  */
-export const isSearchOutdated = sql<number>`(${emparejamiento.otroSlug} is null
-  and ${emparejamiento.listedLast} is not ${ficha.listedLast})`;
+export const isSearchOutdated = () =>
+  sql<number>`(${emparejamiento.otroSlug} is null and (
+    ${emparejamiento.listedLast} is not ${ficha.listedLast}
+    or ${emparejamiento.searchedAt} <= ${Date.now() - busquedaValidMs}
+  ))`;
+
+/** Toca buscar esa Ficha en el otro Sitio: nadie lo ha hecho, o ya no vale. Para la misma consulta. */
+export const isToSearch = () => or(isNull(emparejamiento.result), isSearchOutdated());
 
 /**
- * Lo que un Usuario sigue y no se ha buscado en ese Sitio. Lo que no se emparejó se busca otra vez cuando
- * su lista de Episodios avanza: el otro Sitio puede haberlo publicado después. Lo que el Usuario ya
- * decidió a mano no hace falta.
+ * Lo que un Usuario sigue y toca buscar en ese Sitio. Lo que ya decidió a mano no hace falta.
  */
 const findPorEmparejar = (db: Db, userId: string, otroSitio: SitioId) =>
   db
@@ -76,7 +73,7 @@ const findPorEmparejar = (db: Db, userId: string, otroSitio: SitioId) =>
         eq(seguimiento.userId, userId),
         ne(seguimiento.sitio, otroSitio),
         not(isDecidedIn(otroSitio, userId, seguimiento)),
-        or(isNull(emparejamiento.result), isSearchOutdated),
+        isToSearch(),
       ),
     )
     .orderBy(desc(seguimiento.createdAt), ficha.slug);
@@ -111,9 +108,11 @@ async function saveSearch(
   otroSitio: SitioId,
   request: EmparejamientoRequest,
 ): Promise<EmparejamientoResult | null> {
+  // Un "no está" vale para todos: antes se mira si el Catálogo ya tiene la del mismo slug.
+  const slug = request.found === "one" ? request.slug : ref.slug;
   const [one, other] = await Promise.all([
     findFicha(db, ref),
-    request.found === "one" ? findFicha(db, { sitio: otroSitio, slug: request.slug }) : null,
+    request.found === "unclear" ? null : findFicha(db, { sitio: otroSitio, slug }),
   ]);
   if (!one || (request.found === "one" && !other)) return null;
 
@@ -124,7 +123,7 @@ async function saveSearch(
     .values({
       ...ref,
       otroSitio,
-      result: request.found === "none" ? "missing" : "unclear",
+      result: request.found === "none" && !other ? "missing" : "unclear",
       listedLast: one.listedLast,
       searchedAt: new Date(now),
     })

@@ -6,13 +6,13 @@ import {
   sitioPrincipal,
   sitioRespaldo,
 } from "@rice-anime/shared";
-import { and, eq, isNotNull, isNull, lt, lte, not, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, lt, lte, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { isDecidedIn, isOfAnime, isPrincipalOf, isSeguimientoOf } from "./anime.ts";
 import { isOfFicha } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { emparejamiento, episodio, ficha, seguimiento } from "./db/schema.ts";
-import { isSearchOutdated } from "./emparejamiento.ts";
+import { isToSearch } from "./emparejamiento.ts";
 
 /*
  * Un Anime va atrasado si su Ficha del Sitio principal debería tener ya un Episodio, y no lo tiene. Entonces
@@ -61,7 +61,7 @@ export async function findAtrasados(db: Db): Promise<Omit<AnimeAtrasado, "respal
   const respaldo = alias(ficha, "respaldo");
   const needsSearch = and(
     not(isDecidedIn(sitioRespaldo.id, seguimiento.userId, ficha)),
-    or(isNull(emparejamiento.result), isSearchOutdated),
+    isToSearch(),
     sql`not exists (select 1 from ${ficha} as ${respaldo} where ${and(
       isOfAnime(respaldo, seguimiento.userId, ficha),
       eq(respaldo.sitio, sitioRespaldo.id),

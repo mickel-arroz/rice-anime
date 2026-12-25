@@ -1,9 +1,10 @@
-import { type FichaRef, fichaKey, maxCarpetaLength, sitioOf } from "@rice-anime/shared";
+import { type FichaRef, fichaKey, fichaRef, maxCarpetaLength, sitioOf } from "@rice-anime/shared";
 import { z } from "zod";
+import type { AnimeConTitulo } from "../../shared/sitios.ts";
 import { conCarpetasDeF5 } from "../datos-de-f5.ts";
 import { DiskError, type Root } from "../file-guard.ts";
 import { createJsonFile } from "../json-file.ts";
-import { type AnimeNames, carpetaName, isCarpetaOf, safeName } from "./nombres.ts";
+import { carpetaName, isCarpetaOf, safeName } from "./nombres.ts";
 
 const carpetasSchema = conCarpetasDeF5(z.record(z.string(), z.string()));
 
@@ -32,6 +33,14 @@ export function createCarpetas(file: string) {
       .map((folder) => folder.toLowerCase());
 
   return {
+    /** Las Fichas que usan esa carpeta. */
+    fichasOf: (folder: string): FichaRef[] =>
+      Object.entries(saved.get()).flatMap(([key, used]) => {
+        const [sitio, slug] = key.split("/");
+        const parsed = fichaRef.safeParse({ sitio, slug });
+        return used === folder && parsed.success ? [parsed.data] : [];
+      }),
+
     /** Son del mismo Anime: la que no tenga carpeta usa la que ya tenía otra. */
     share(fichas: FichaRef[]) {
       const known = saved.get();
@@ -50,7 +59,7 @@ export function createCarpetas(file: string) {
     },
 
     /** La que ya tiene ese Anime, aunque su nombre no sea idéntico, o `null`. */
-    async find(root: Root, anime: AnimeNames): Promise<string | null> {
+    async find(root: Root, anime: AnimeConTitulo): Promise<string | null> {
       const folders = await root.listFolders();
       const known = saved.get()[fichaKey(anime)];
       if (known !== undefined && folders.includes(known)) return known;
@@ -64,7 +73,7 @@ export function createCarpetas(file: string) {
     },
 
     /** Crea la de un Anime que no tiene. */
-    async create(root: Root, anime: AnimeNames): Promise<string> {
+    async create(root: Root, anime: AnimeConTitulo): Promise<string> {
       // Dos títulos pueden cambiar solo en un signo, o ser iguales hasta el corte.
       const others = taken(anime);
       const isShared = others.some((folder) => isCarpetaOf(folder, anime));
@@ -80,13 +89,13 @@ export function createCarpetas(file: string) {
 }
 
 /** El nombre con el slug añadido. De uno muy largo queda el final, que es donde suelen cambiar. */
-const nameWithSlug = (anime: AnimeNames) =>
+const nameWithSlug = (anime: AnimeConTitulo) =>
   withSuffix(anime, ` (${anime.slug.slice(-maxCarpetaLength / 2)})`);
 
 /** También con su Sitio: el mismo slug puede estar en dos. */
-const nameWithSitio = (anime: AnimeNames) =>
+const nameWithSitio = (anime: AnimeConTitulo) =>
   withSuffix(anime, ` (${anime.slug.slice(-maxCarpetaLength / 2)}, ${sitioOf(anime.sitio).name})`);
 
-function withSuffix(anime: AnimeNames, suffix: string) {
+function withSuffix(anime: AnimeConTitulo, suffix: string) {
   return safeName(carpetaName(anime), maxCarpetaLength - suffix.length) + suffix;
 }

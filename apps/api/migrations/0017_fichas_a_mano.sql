@@ -24,8 +24,8 @@ CREATE TABLE `ficha_anterior` (
 	FOREIGN KEY (`otro_sitio`,`otro_slug`) REFERENCES `ficha`(`sitio`,`slug`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-ALTER TABLE `descarga` ADD `cuenta_sitio` text DEFAULT '' NOT NULL;--> statement-breakpoint
-ALTER TABLE `descarga` ADD `cuenta_slug` text DEFAULT '' NOT NULL;--> statement-breakpoint
+ALTER TABLE `descarga` ADD `anime_sitio` text DEFAULT '' NOT NULL;--> statement-breakpoint
+ALTER TABLE `descarga` ADD `anime_slug` text DEFAULT '' NOT NULL;--> statement-breakpoint
 -- Nadie había quitado ninguna Ficha: cada Descarga cuenta para el Anime de la suya.
-UPDATE `descarga` SET `cuenta_sitio` = `sitio`, `cuenta_slug` = `slug`;--> statement-breakpoint
-CREATE INDEX `descarga_cuenta_idx` ON `descarga` (`user_id`,`dispositivo_id`,`cuenta_sitio`,`cuenta_slug`,`number`);
+UPDATE `descarga` SET `anime_sitio` = `sitio`, `anime_slug` = `slug`;--> statement-breakpoint
+CREATE INDEX `descarga_anime_idx` ON `descarga` (`user_id`,`dispositivo_id`,`anime_sitio`,`anime_slug`,`number`);

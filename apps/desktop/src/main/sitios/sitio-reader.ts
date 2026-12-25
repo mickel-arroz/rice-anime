@@ -25,17 +25,14 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
 
   return {
     /** Busca Animes por nombre. Hay una sola búsqueda a la vez: la nueva cancela la anterior. */
-    async search(
-      text: string,
-      whenAsked: WhenAsked = "wait",
-    ): Promise<SitioReading<AnimeEncontrado[]>> {
+    async search(text: string, whenAsked?: WhenAsked): Promise<SitioReading<AnimeEncontrado[]>> {
       // Llega por IPC: el tipo no garantiza el valor.
       if (typeof text !== "string") throw new TypeError("La búsqueda no es un texto");
       cancelSearch();
       const lectura = adapter.search(text);
       if (!lectura) return { status: "read", value: [] };
       searching = new AbortController();
-      return run(lectura, { ...whenAskedOptions[whenAsked], signal: searching.signal });
+      return run(lectura, { ...(whenAsked && { whenAsked }), signal: searching.signal });
     },
     cancelSearch,
 
@@ -76,12 +73,6 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
       episodio: EpisodioRef,
       signal: AbortSignal,
     ): Promise<SitioReading<ServidoresLeidos>> =>
-      run(adapter.servidores(episodio), { signal, askOnly: true, verificationMs: 0 }),
+      run(adapter.servidores(episodio), { signal, whenAsked: "skip" }),
   };
 }
-
-const whenAskedOptions: Record<WhenAsked, Pick<ReadOptions, "askOnly" | "verificationMs">> = {
-  wait: {},
-  ask: { askOnly: true },
-  skip: { verificationMs: 0 },
-};

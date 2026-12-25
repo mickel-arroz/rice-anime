@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { minFreeBytes, sitioPrincipal, sitioReasons } from "@rice-anime/shared";
+import { minFreeBytes, type SitioId, sitioPrincipal, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
 import {
   type ApartadoCause,
@@ -28,11 +28,15 @@ import {
 import { TransientEnlaceError } from "./servidor-http.ts";
 
 export type DescargaOutcome =
-  | ({ status: "completed" } & VideoGuardado)
-  | { status: "failed"; fallo: Fallo; videoServer: string | null }
-  | Waiting
-  | Apartada
-  | { status: "cancelled" };
+  ({ status: "completed" } & VideoGuardado) | Failed | Waiting | Apartada | { status: "cancelled" };
+
+export interface Failed {
+  status: "failed";
+  fallo: Fallo;
+  videoServer: string | null;
+  /** Cuál de los reintentos de lo que falló toca ahora, desde el 1, o `null` si ya no le quedan. */
+  retry: number | null;
+}
 
 /** No es culpa de este Episodio, y al siguiente le pasaría lo mismo: la cola tiene que esperar. */
 export interface Waiting {
@@ -48,6 +52,8 @@ export interface Apartada {
   status: "apart";
   cause: ApartadoCause;
   enPrincipal: EpisodioApartado["enPrincipal"];
+  /** El Sitio en el que falta elegir la Ficha de su Anime, aunque lo que conviene primero sea otra cosa. */
+  porElegir: SitioId | null;
   /** Termina cuando ya se puede volver a intentar. Solo falla si se detiene `signal`. */
   untilSolved(signal: AbortSignal): Promise<void>;
 }
@@ -135,6 +141,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     return {
       status: "apart",
       cause: first.cause,
+      porElegir: esperas.find(({ cause }) => cause.name === "choose")?.cause.sitio ?? null,
       enPrincipal: !isMissing ? "failed" : intento.hasFichaIn(id) ? "no-episodio" : "no-anime",
       // Con cualquiera ya se puede seguir.
       untilSolved: (signal) =>
@@ -171,7 +178,8 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
           ? (folder ?? root.path)
           : null;
     const sitios = intento.getMirados();
-    return { status: "failed", fallo: { reason, sitios, path, saved }, videoServer };
+    const fallo = { reason, sitios, path, saved };
+    return { status: "failed", fallo, videoServer, retry: intento.spendRetry() };
   }
 
   return (episodio, findFicha) => {
@@ -218,9 +226,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
         const apartada = error instanceof ApartadoError ? setApart(error, memoria, intento) : null;
         if (apartada) return apartada;
         console.error(`No se descargó ${keyOf(episodio)}:`, error);
-        const outcome = await explain(error, intento, seen);
-        if (outcome.status === "failed" && options.isLast) dependencies.parciales.exhaust(episodio);
-        return outcome;
+        return explain(error, intento, seen);
       }
     };
     return (options) => {

@@ -1,5 +1,11 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { jkanime, jkanimeListPauseMs, maxSearchLength } from "@rice-anime/shared";
+import {
+  episodioPaths,
+  fichaPaths,
+  jkanime,
+  jkanimeListPauseMs,
+  maxSearchLength,
+} from "@rice-anime/shared";
 import type { SitioAdapter } from "../adapter.ts";
 import { isCloudflareChallenge } from "../cloudflare.ts";
 import { readAnimeWithEpisodios } from "./anime.ts";
@@ -28,10 +34,13 @@ export const createJkanimeAdapter = ({
   ultimosAgregados: () => ({ path: "/", read: ({ html }) => readUltimosAgregados(html) }),
   horario: () => null,
   anime: (slug, options) => ({
-    path: `/${slug}/`,
+    path: `/${fichaPaths.jkanime(slug)}`,
     read: (page) => readAnimeWithEpisodios(page, { ...options, pause }),
   }),
-  servidores: ({ slug, number }) => ({ path: `/${slug}/${number}/`, read: readServidores }),
+  servidores: ({ slug, number }) => ({
+    path: `/${episodioPaths.jkanime(slug, number)}`,
+    read: readServidores,
+  }),
   ownPlayers: { path: playersPath, buttonOf: playerTab },
 });
 

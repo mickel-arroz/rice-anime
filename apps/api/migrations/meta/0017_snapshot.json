@@ -167,16 +167,16 @@
           "notNull": true,
           "autoincrement": false
         },
-        "cuenta_sitio": {
-          "name": "cuenta_sitio",
+        "anime_sitio": {
+          "name": "anime_sitio",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
           "default": "''"
         },
-        "cuenta_slug": {
-          "name": "cuenta_slug",
+        "anime_slug": {
+          "name": "anime_slug",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -253,13 +253,13 @@
           ],
           "isUnique": true
         },
-        "descarga_cuenta_idx": {
-          "name": "descarga_cuenta_idx",
+        "descarga_anime_idx": {
+          "name": "descarga_anime_idx",
           "columns": [
             "user_id",
             "dispositivo_id",
-            "cuenta_sitio",
-            "cuenta_slug",
+            "anime_sitio",
+            "anime_slug",
             "number"
           ],
           "isUnique": false

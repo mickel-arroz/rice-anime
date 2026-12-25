@@ -131,6 +131,10 @@ _Avoid_: cron, escaneo, chequeo, scraping
 Uno con **Seguimiento** al que el **Sitio** principal le debe un **Episodio**: pasaron 2 días de su fecha prevista, o desde que salió el siguiente, y no lo tiene. La **Revisión** lo busca entonces también en el de respaldo. Es cosa del **Sitio**, no del **Dispositivo**: no confundir con **Episodio atrasado**.
 _Avoid_: retrasado, en pausa
 
+**Paso a AnimeAV1**:
+El cambio, una sola vez, de los **Animes** que un **Usuario** ya seguía desde el **Sitio** de respaldo a su **Ficha** del principal. Los que no están ahí, o no se sabe cuál son, siguen como estaban. En el código, `Paso`; no tiene que ver con `descargaPasos`, el orden en que se prueban los **Servidores de video** de un **Episodio**.
+_Avoid_: migración, traslado
+
 **Sincronización**:
 La consulta de un **Dispositivo** a la API para saber qué **Descargas** le tocan y cuáles son los **Dispositivos** de su **Usuario**; ocurre al abrir la app, al volver a su ventana, cada 15 minutos, con el botón de actualizar, y cuando cambia un **Seguimiento** o el **Catálogo** gana **Episodios**. No consulta ningún **Sitio**.
 _Avoid_: actualizar, refrescar (fuera de la interfaz). En el código, el verbo es `sync`.

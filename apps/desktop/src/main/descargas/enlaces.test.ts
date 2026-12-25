@@ -63,7 +63,8 @@ function setUp(
       return { resolution, durationSeconds: null };
     },
     resume: resumeWith ? { sitio, isIt: ({ name }) => name === resumeWith } : null,
-    isLast: true,
+    hasRetries: () => false,
+    onRetry: () => {},
     hasInternet: async () => true,
     canUse: ({ kind }) => kind === "file",
     signal: new AbortController().signal,
@@ -201,7 +202,7 @@ test("si se pierde la ventana de uno, detiene a los demás", async () => {
       });
     },
     measure: async () => null,
-    ...{ resume: null, isLast: true, hasInternet: async () => true },
+    ...{ resume: null, hasRetries: () => false, onRetry: () => {}, hasInternet: async () => true },
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: () => {},
@@ -224,7 +225,7 @@ test("cuando uno detiene la comparación, los que terminan después ya no cuenta
     ],
     // ffprobe pudo terminar justo antes de que se le detenga.
     measure: () => measured.promise,
-    ...{ resume: null, isLast: true, hasInternet: async () => true },
+    ...{ resume: null, hasRetries: () => false, onRetry: () => {}, hasInternet: async () => true },
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: () => tries++,
@@ -292,7 +293,8 @@ function searchIn(
     signal: new AbortController().signal,
     onTry: () => {},
     resume: left ? { sitio: "jkanime", isIt: ({ name }) => name === left } : null,
-    isLast,
+    hasRetries: () => !isLast,
+    onRetry: () => {},
     hasInternet: async () => hasInternet,
   });
 }

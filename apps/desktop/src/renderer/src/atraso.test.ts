@@ -15,6 +15,7 @@ const con = (
     { sitio: "animeav1", estado: "own", ficha },
     { sitio: "jkanime", estado, ficha: estado === "paired" ? ficha : null },
   ],
+  episodios: [],
   atraso,
 });
 const sinNinguno = () => false;
@@ -48,6 +49,6 @@ test("el que se saltó no tenía fecha", () => {
 });
 
 test("no se dice nada si va al día, ni si el Episodio ya está en su otra Ficha", () => {
-  expect(atrasoNotice({ sitios: con("paired").sitios }, sinNinguno, now)).toBeNull();
+  expect(atrasoNotice({ ...con("paired"), atraso: undefined }, sinNinguno, now)).toBeNull();
   expect(atrasoNotice(con("paired"), (number) => number === 9, now)).toBeNull();
 });

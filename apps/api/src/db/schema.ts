@@ -6,6 +6,7 @@ import type {
 } from "@rice-anime/shared";
 import { sql } from "drizzle-orm";
 import {
+  type AnySQLiteColumn,
   foreignKey,
   index,
   integer,
@@ -196,6 +197,18 @@ export const episodio = sqliteTable(
   ],
 );
 
+/** Las claves de una tabla que relaciona una Ficha con otra: si se borra cualquiera, se borra la fila. */
+const fichaKeys = (table: Record<"sitio" | "slug" | "otroSitio" | "otroSlug", AnySQLiteColumn>) => [
+  foreignKey({
+    columns: [table.sitio, table.slug],
+    foreignColumns: [ficha.sitio, ficha.slug],
+  }).onDelete("cascade"),
+  foreignKey({
+    columns: [table.otroSitio, table.otroSlug],
+    foreignColumns: [ficha.sitio, ficha.slug],
+  }).onDelete("cascade"),
+];
+
 /**
  * Lo que se sabe de una Ficha en otro Sitio, para todos los Usuarios. Si están emparejadas hay dos filas,
  * una desde cada Ficha: por la clave, ninguna de las dos se puede emparejar con otra de ese Sitio. Nada de
@@ -218,14 +231,7 @@ export const emparejamiento = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.sitio, table.slug, table.otroSitio] }),
-    foreignKey({
-      columns: [table.sitio, table.slug],
-      foreignColumns: [ficha.sitio, ficha.slug],
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.otroSitio, table.otroSlug],
-      foreignColumns: [ficha.sitio, ficha.slug],
-    }).onDelete("cascade"),
+    ...fichaKeys(table),
   ],
 );
 
@@ -248,14 +254,7 @@ export const emparejamientoManual = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.sitio, table.slug, table.otroSitio] }),
-    foreignKey({
-      columns: [table.sitio, table.slug],
-      foreignColumns: [ficha.sitio, ficha.slug],
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.otroSitio, table.otroSlug],
-      foreignColumns: [ficha.sitio, ficha.slug],
-    }).onDelete("cascade"),
+    ...fichaKeys(table),
   ],
 );
 
@@ -279,14 +278,7 @@ export const fichaAnterior = sqliteTable(
     primaryKey({
       columns: [table.userId, table.sitio, table.slug, table.otroSitio, table.otroSlug],
     }),
-    foreignKey({
-      columns: [table.sitio, table.slug],
-      foreignColumns: [ficha.sitio, ficha.slug],
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.otroSitio, table.otroSlug],
-      foreignColumns: [ficha.sitio, ficha.slug],
-    }).onDelete("cascade"),
+    ...fichaKeys(table),
   ],
 );
 
@@ -312,7 +304,7 @@ export const ultimoAgregado = sqliteTable(
 /**
  * Un Usuario está viendo el Anime de esa Ficha. La clave garantiza uno solo por Usuario y Ficha, y toda
  * consulta filtra por Usuario. Si siguió dos Fichas que después se emparejaron, solo cuenta el más
- * antiguo (`seguimientoDe`).
+ * antiguo (`isSeguimientoOf`).
  */
 export const seguimiento = sqliteTable(
   "seguimiento",
@@ -346,11 +338,11 @@ export const descarga = sqliteTable(
      * La Ficha para cuyo Anime cuenta. Es la de arriba, salvo que el Usuario la quitara de él: entonces,
      * una de las que siguen. El valor por defecto es solo de la migración que las añadió.
      */
-    cuentaSitio: text("cuenta_sitio")
+    animeSitio: text("anime_sitio")
       .$type<SitioId>()
       .notNull()
       .default("" as SitioId),
-    cuentaSlug: text("cuenta_slug").notNull().default(""),
+    animeSlug: text("anime_slug").notNull().default(""),
     number: real("number").notNull(),
     result: text("result").$type<DescargaResult>().notNull(),
     /** Por qué terminó así, si hay algo que decir. */
@@ -381,11 +373,11 @@ export const descarga = sqliteTable(
       table.number,
       table.startedAt,
     ),
-    index("descarga_cuenta_idx").on(
+    index("descarga_anime_idx").on(
       table.userId,
       table.dispositivoId,
-      table.cuentaSitio,
-      table.cuentaSlug,
+      table.animeSitio,
+      table.animeSlug,
       table.number,
     ),
   ],

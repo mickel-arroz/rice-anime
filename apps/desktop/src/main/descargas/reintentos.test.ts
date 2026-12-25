@@ -177,7 +177,7 @@ describe("los reintentos y la reanudación", () => {
     expect(await finalFile()).toEqual(other);
   });
 
-  test("tras 4 intentos queda fallida, se registra, avisa y dice desde dónde seguirá", async () => {
+  test("agotados los reintentos queda fallida, se registra, avisa y dice desde dónde seguirá", async () => {
     const servidor = await serveResumable();
     const { sync, states, notified, descargas, api, tested } = open(servidor.url);
     // La primera vez baja un mega; las demás, jkanime no contesta.
@@ -190,6 +190,8 @@ describe("los reintentos y la reanudación", () => {
     const saved = { receivedBytes: MB, totalBytes: 3 * MB };
     expect(stagesOf(states, "retrying").map(({ retry, fallo }) => [retry, fallo.reason])).toEqual([
       [1, "network"],
+      // Los de la página de jkanime no son los del Servidor.
+      [1, "sitio-unresponsive"],
       [2, "sitio-unresponsive"],
       [3, "sitio-unresponsive"],
     ]);
@@ -197,13 +199,13 @@ describe("los reintentos y la reanudación", () => {
       current: null,
       cola: [],
       terminadas: [
-        { number: 1, last: { attempts: 4, fallo: { reason: "sitio-unresponsive", saved } } },
+        { number: 1, last: { attempts: 5, fallo: { reason: "sitio-unresponsive", saved } } },
       ],
     });
     expect(notified).toEqual(["Falló Karin, Episodio 1: sitio-unresponsive"]);
     await vi.waitFor(() =>
       expect(api.reports).toMatchObject([
-        { result: "failed", reason: "sitio-unresponsive", attempts: 4 },
+        { result: "failed", reason: "sitio-unresponsive", attempts: 5 },
       ]),
     );
   });

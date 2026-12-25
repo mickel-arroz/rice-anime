@@ -24,7 +24,8 @@ test("con AnimeAV1 caído se busca y se revisa en jkanime, y al volver se usa ot
   await expect(strip(window)).toHaveText(
     "AnimeAV1 no responde: usamos jkanime Volvemos a probar en 15 min. No tienes que hacer nada.",
   );
-  // La siguiente ya no lo prueba.
+  // Lo confirmó su inicio. La siguiente ya no lo prueba.
+  expect(animeav1.homeVisits).toBe(1);
   const { length } = animeav1.requests;
   await search(window, "one piece");
   await expect.poll(() => site.searches).toHaveLength(2);
@@ -36,7 +37,7 @@ test("con AnimeAV1 caído se busca y se revisa en jkanime, y al volver se usa ot
   await skipToNextCheck(app);
   await expect(aside(window).getByRole("listitem")).not.toHaveCount(0, nextCheck);
   await expect(aside(window)).toContainText("De jkanime, mientras AnimeAV1 no está disponible.");
-  await expect.poll(() => animeav1.homeVisits, nextCheck).toBe(1);
+  await expect.poll(() => animeav1.homeVisits, nextCheck).toBe(2);
   await expect(strip(window)).toContainText("AnimeAV1 no responde: usamos jkanime");
 
   // Vuelve.
@@ -49,6 +50,19 @@ test("con AnimeAV1 caído se busca y se revisa en jkanime, y al volver se usa ot
   await search(window, "one piece");
   await expect(results(window)).toHaveCount(3);
   expect(site.searches).toHaveLength(2);
+});
+
+test("si en AnimeAV1 solo falla esa búsqueda no se le da por caído, y se puede buscar en jkanime", async ({
+  opened: { animeav1, site, window },
+}) => {
+  animeav1.result = down;
+  await search(window, "one piece");
+  await expect(window.getByRole("alert")).toContainText("AnimeAV1 no respondió");
+  await expect(strip(window)).not.toContainText("AnimeAV1");
+  expect(site.requests).toEqual([]);
+
+  await window.getByRole("button", { name: "Buscar en jkanime" }).click();
+  await expect(results(window)).toHaveCount(22);
 });
 
 test("si AnimeAV1 pide la verificación se busca en jkanime mientras tanto", async ({

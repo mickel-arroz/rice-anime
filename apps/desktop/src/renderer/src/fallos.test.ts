@@ -50,6 +50,7 @@ test.each<[Partial<Fallo> & Pick<Fallo, "reason">, string, string]>([
   ],
   // De una versión anterior de la app, sin lo que dio cada Sitio.
   [{ reason: "dubbed-only" }, "Solo está doblado", "La app solo baja la versión subtitulada."],
+  [{ reason: "sitio-unresponsive" }, "jkanime no respondió", "El Sitio puede estar caído."],
   [
     {
       reason: "sitio-unresponsive",

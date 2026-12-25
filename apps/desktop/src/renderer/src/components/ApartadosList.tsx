@@ -1,7 +1,7 @@
-import { type FichaRef, fichaKey } from "@rice-anime/shared";
+import { fichaKey } from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
 import type { EpisodioApartado, FichaPorElegir } from "../../../shared/descargas.ts";
-import type { AnimeEncontrado } from "../../../shared/sitios.ts";
+import type { AnimeConTitulo } from "../../../shared/sitios.ts";
 import { type ApartadoGroup, apartadoGroups } from "../apartados.ts";
 import { useFocusOnRemoval } from "../focus.ts";
 import { ApartadoButton } from "./ApartadoButton.tsx";
@@ -10,7 +10,7 @@ import { Casilla } from "./Casilla.tsx";
 import { Button } from "./ui/Button.tsx";
 
 type TitleRef = RefObject<HTMLHeadingElement | null>;
-type OnOpenAnime = (anime: FichaRef & Pick<AnimeEncontrado, "title">) => void;
+type OnOpenAnime = (anime: AnimeConTitulo) => void;
 
 interface ApartadosListProps {
   apartados: EpisodioApartado[];

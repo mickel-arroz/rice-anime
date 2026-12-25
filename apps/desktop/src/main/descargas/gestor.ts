@@ -5,7 +5,6 @@ import {
   descargaSpeedWindowMs,
 } from "@rice-anime/shared";
 import type {
-  ApartadoCause,
   DescargaEnCurso,
   DescargaStage,
   EpisodioApartado,
@@ -16,12 +15,12 @@ import type {
   WaitCause,
 } from "../../shared/descargas.ts";
 import { isSameEpisodio, keyOf } from "../../shared/descargas.ts";
+import { sleep } from "../sleep.ts";
 import type { Apartada, DescargaOutcome, Descargar, Intentar, Waiting } from "./descargar.ts";
 import type { EpisodioPorBajar, FindFicha } from "./intento.ts";
-import { sleep } from "./sleep.ts";
 
 export interface Esperas {
-  /** Lo que se espera antes de cada reintento automático. Son tantos como esperas. */
+  /** Lo que se espera antes de cada reintento automático con lo mismo. Son tantos como esperas. */
   retryMs: readonly number[];
   /** Con la cola parada, cada cuánto se mira si ya se arregló. */
   recheckMs: number;
@@ -30,6 +29,10 @@ const usualEsperas: Esperas = { retryMs: descargaRetryMs, recheckMs: colaRecheck
 
 /** Los que no cambian por esperar unos segundos: les hace falta el Usuario, o que el Sitio suba algo. */
 const lasting: readonly FalloReason[] = ["foreign-file", "path-too-long", "dubbed-only"];
+const isLasting = ({ reason, sitios }: Fallo) =>
+  lasting.includes(reason) ||
+  // Ningún Sitio tiene el Episodio.
+  (reason === "no-link" && sitios.length > 0 && sitios.every(({ found }) => found === "missing"));
 
 /** Cómo terminó una Descarga, ya sin más intentos. */
 export type DescargaFinal = Extract<
@@ -94,7 +97,7 @@ export function createGestor(options: GestorOptions) {
   /** Los de la cola que esperan al Usuario, y cómo dejar de esperarlo. */
   const apartados = new Map<
     string,
-    Pick<EpisodioApartado, "cause" | "enPrincipal"> & { controller: AbortController }
+    Omit<Apartada, "status" | "untilSolved"> & { controller: AbortController }
   >();
   /** De qué causas ya se avisó. */
   const warned = new Set<WaitCause["name"]>();
@@ -124,12 +127,10 @@ export function createGestor(options: GestorOptions) {
   async function tryAll(empezada: Empezada, signal: AbortSignal, report: ReportStage) {
     while (true) {
       report({ name: "resolving", probando: null });
-      const { attempts } = empezada;
-      const isLast = attempts > retryMs.length;
       const outcome = await empezada.intentar({
         signal,
         onStage: report,
-        isLast,
+        maxRetries: retryMs.length,
         untilFixed: (waiting, stopped) => untilFixed(waiting, stopped, report),
       });
       if (signal.aborted) return outcome;
@@ -137,14 +138,14 @@ export function createGestor(options: GestorOptions) {
         await untilFixed(outcome, signal, report);
         continue;
       }
-      const wait = retryMs[attempts - 1];
-      if (outcome.status !== "failed" || wait === undefined || isLasting(outcome.fallo)) {
-        return outcome;
-      }
+      if (outcome.status !== "failed" || outcome.retry === null) return outcome;
+      const { fallo, retry } = outcome;
+      const wait = retryMs[retry - 1];
+      if (wait === undefined || isLasting(fallo)) return outcome;
       report({
         name: "retrying",
-        fallo: outcome.fallo,
-        retry: attempts,
+        fallo,
+        retry,
         retries: retryMs.length,
         at: new Date(Date.now() + wait).toISOString(),
       });
@@ -155,11 +156,11 @@ export function createGestor(options: GestorOptions) {
   }
 
   /** Deja a un Episodio esperando al Usuario. Cuando ya puede seguir, le llega otra vez su turno. */
-  function setApart(episodio: EpisodioRef, { cause, enPrincipal, untilSolved }: Apartada) {
+  function setApart(episodio: EpisodioRef, { untilSolved, ...apartada }: Apartada) {
     const key = keyOf(episodio);
     const controller = new AbortController();
     const { signal } = controller;
-    apartados.set(key, { cause, enPrincipal, controller });
+    apartados.set(key, { ...apartada, controller });
     untilSolved(signal).then(
       () => {
         if (signal.aborted) return;
@@ -281,15 +282,18 @@ export function createGestor(options: GestorOptions) {
      * haga falta. No les gasta ningún intento.
      */
     retryApartados(
-      isWanted: (apartado: EpisodioDescarga & { cause: ApartadoCause }) => boolean = () => true,
+      isWanted: (apartado: EpisodioDescarga & Pick<Apartada, "porElegir">) => boolean = () => true,
     ) {
+      let isAny = false;
       for (const { isAgain: _, ...episodio } of queue) {
         const key = keyOf(episodio);
         const apartado = apartados.get(key);
-        if (!apartado || !isWanted({ ...episodio, cause: apartado.cause })) continue;
+        if (!apartado || !isWanted({ ...episodio, porElegir: apartado.porElegir })) continue;
+        isAny = true;
         apartados.delete(key);
         apartado.controller.abort();
       }
+      if (!isAny) return;
       onChange();
       work();
     },
@@ -312,8 +316,6 @@ export function createGestor(options: GestorOptions) {
 }
 
 type ReportStage = (stage: DescargaStage) => void;
-
-const isLasting = ({ reason }: Fallo) => lasting.includes(reason);
 
 /** Cómo queda registrada, o `null` si no terminó: quien la detuvo ya no la quiere. */
 function finalOf(outcome: DescargaOutcome, { controller, isCancelled }: Current) {

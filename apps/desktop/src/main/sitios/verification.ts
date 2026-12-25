@@ -109,7 +109,10 @@ export function createVerification(
      */
     wait({ prompt, notifyAgain, url = null }: WaitOptions): Promise<void> {
       if (pending) {
-        if (url === null) pending.url = null;
+        if (url === null && pending.url !== null) {
+          pending.url = null;
+          onChange();
+        }
         if (notifyAgain && !isAppFocused()) notifyVerification(open);
         return pending.promise;
       }

@@ -31,7 +31,7 @@ export function revisarAhoraFor(input: RevisarAhoraInput): RevisarAhoraState {
   }
   if (revision?.running) return because("Ya revisa otro Dispositivo");
   // Basta con que se pueda leer uno de los dos.
-  if (noDisponible(sitios[sitioPrincipal.id]) && sitios[sitioRespaldo.id].needsVerification) {
+  if (noDisponible(sitios[sitioPrincipal.id]) && sitios[sitioRespaldo.id].isBlocked) {
     return because("Antes, pasa la verificación");
   }
   const from = revision?.manualAt ? Date.parse(revision.manualAt) : 0;

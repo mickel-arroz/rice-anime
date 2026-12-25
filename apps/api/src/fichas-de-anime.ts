@@ -10,7 +10,6 @@ import {
   isSameFicha,
   nextEpisodio,
   type SitioId,
-  sitioId,
   sitios,
 } from "@rice-anime/shared";
 import { and, asc, eq, max, sql } from "drizzle-orm";
@@ -21,7 +20,7 @@ import { anterioresJson, detectedAtOf, fichasJson, readAnteriores, readFichas } 
 import { findAtraso } from "./atraso.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
-import { fichaParams, isOfFicha, isOfSome, readFichaRef } from "./catalogo.ts";
+import { fichaParams, isOfFicha, isOfSome, readFichaRef, readOtroSitio } from "./catalogo.ts";
 import { type Correccion, correccionStatements, type Siguen } from "./correccion.ts";
 import type { Db } from "./db/db.ts";
 import { emparejamiento, emparejamientoManual, episodio, ficha, seguimiento } from "./db/schema.ts";
@@ -40,13 +39,12 @@ export function fichasDeAnimeRoutes({ db, auth }: RouteDependencies) {
 
   routes.put(fichaDeAnimePath(fichaParams, ":otro"), requireSession({ db, auth }), async (c) => {
     const ref = readFichaRef(c);
-    const sitio = sitioId.safeParse(c.req.param("otro"));
-    if (!sitio.success) throw new HTTPException(400);
+    const sitio = readOtroSitio(c);
     const { slug, startEpisodio } = await readBody(c, fichaElegida);
-    const chosen = slug === null ? null : { sitio: sitio.data, slug };
+    const chosen = slug === null ? null : { sitio, slug };
 
     const userId = c.var.user.id;
-    const correccion = await planCorreccion(db, userId, ref, { sitio: sitio.data, chosen });
+    const correccion = await planCorreccion(db, userId, ref, { sitio, chosen });
     await assertStart(db, correccion, startEpisodio);
     const [first, ...rest] = correccionStatements(db, correccion, startEpisodio);
     if (first) await db.batch([first, ...rest]);
@@ -87,7 +85,7 @@ async function findFichasDeAnime(
 ): Promise<FichasDeAnime | null> {
   const fichas = await findFichas(db, userId, ref);
   if (!fichas) return null;
-  const [vistas, manuales, buscadas, [quitadas]] = await db.batch([
+  const [vistas, detectados, manuales, buscadas, [quitadas]] = await db.batch([
     db
       .select({
         ...{ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title, imageUrl: ficha.imageUrl },
@@ -97,6 +95,15 @@ async function findFichasDeAnime(
       .from(ficha)
       .where(isOfSome(ficha, fichas)),
     db
+      .select({
+        number: episodio.number,
+        detectedAt: sql`min(${detectedAtOf(userId, episodio)})`.mapWith(episodio.detectedAt),
+      })
+      .from(episodio)
+      .where(isOfSome(episodio, fichas))
+      .groupBy(episodio.number)
+      .orderBy(episodio.number),
+    db
       .select()
       .from(emparejamientoManual)
       .where(and(eq(emparejamientoManual.userId, userId), isOfSome(emparejamientoManual, fichas))),
@@ -104,7 +111,7 @@ async function findFichasDeAnime(
       .select({
         sitio: emparejamiento.otroSitio,
         result: emparejamiento.result,
-        isOutdated: isSearchOutdated,
+        isOutdated: isSearchOutdated(),
       })
       .from(emparejamiento)
       .innerJoin(ficha, isOfFicha(ficha, emparejamiento))
@@ -141,6 +148,10 @@ async function findFichasDeAnime(
   });
   return {
     sitios: deSitios,
+    episodios: detectados.map(({ number, detectedAt }) => ({
+      number,
+      detectedAt: detectedAt.toISOString(),
+    })),
     anteriores: readAnteriores(quitadas?.anteriores ?? "[]"),
     atraso: await findAtraso(db, userId, ref),
   };

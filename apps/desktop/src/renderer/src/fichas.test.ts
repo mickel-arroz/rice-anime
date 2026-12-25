@@ -1,9 +1,11 @@
-import type { FichaDeAnime, FichaRef, Seguimiento } from "@rice-anime/shared";
+import type { FichaDeAnime, FichaRef, FichasDeAnime, Seguimiento } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { Terminada } from "../../shared/descargas.ts";
 import {
+  availableIn,
   comparedText,
   conocidaText,
+  episodiosDeAnime,
   fichaAddress,
   fichasIntro,
   fichaText,
@@ -112,6 +114,35 @@ test("sin Episodios en una de las dos no hay nada que comparar", () => {
   expect(comparedText(null, fila("own", av1)).text).toBe(
     "Todavía no tiene Episodios. En AnimeAV1 llega al 12.",
   );
+});
+
+const lunes = "2026-12-21T12:00:00.000Z";
+const jueves = "2026-12-24T12:00:00.000Z";
+const conEpisodios = (...numbers: number[]): FichasDeAnime => ({
+  sitios: [fila("own", av1, episodios(1, 12)), fila("paired", jk, episodios(1, 12))],
+  episodios: numbers.map((number) => ({ number, detectedAt: lunes })),
+});
+
+test("los Episodios de un Anime son también los que solo tiene su otra Ficha", () => {
+  const aLaVista = [
+    { number: 1, detectedAt: jueves },
+    { number: 3, detectedAt: null },
+  ];
+  expect(episodiosDeAnime(aLaVista, conEpisodios(1, 2, 12))).toEqual([
+    { number: 1, detectedAt: jueves },
+    { number: 2, detectedAt: lunes },
+    { number: 3, detectedAt: null },
+    { number: 12, detectedAt: lunes },
+  ]);
+  // Mientras no se saben sus Fichas, los que hay.
+  expect(episodiosDeAnime(aLaVista, null)).toBe(aLaVista);
+});
+
+test("un Episodio que ninguna Ficha tiene no está, aunque las dos tengan uno anterior y otro posterior", () => {
+  const isAvailable = availableIn([{ number: 13, detectedAt: null }], conEpisodios(9, 11, 12));
+  expect([9, 10, 11, 12, 13, 14].filter(isAvailable)).toEqual([9, 11, 12, 13]);
+  // Sin saberlas no se dice que falte ninguno.
+  expect(availableIn([], null)(10)).toBe(true);
 });
 
 test("al quitar la principal se dice de dónde sale todo desde entonces", () => {

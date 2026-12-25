@@ -37,7 +37,7 @@ interface ElegirFichaProps {
   /** La que el Anime tiene en el otro Sitio, para comparar. `null` si todavía no se sabe. */
   conocida: FichaDeAnime | null;
   /** Ese Sitio pide la verificación. */
-  needsVerification: boolean;
+  isBlocked: boolean;
   offline: boolean;
   /** Esta PC es un Dispositivo descargador. */
   isDownloading: boolean;
@@ -52,7 +52,7 @@ interface ElegirFichaProps {
  * y no guarda nada hasta que lo confirma.
  */
 export function ElegirFicha(props: ElegirFichaProps) {
-  const { ficha, title, sitio, needsVerification, offline, isDownloading, onSave, onBack } = props;
+  const { ficha, title, sitio, isBlocked, offline, isDownloading, onSave, onBack } = props;
   const [text, setText] = useState(title.slice(0, maxSearchLength));
   const candidatas = useCandidatas(sitio.id, text);
   const { picked, lectura } = candidatas;
@@ -154,7 +154,7 @@ export function ElegirFicha(props: ElegirFichaProps) {
         {...candidatas}
         sitio={sitio}
         conocida={props.conocida}
-        needsVerification={needsVerification}
+        isBlocked={isBlocked}
         disabled={isSaving}
         onPick={(candidata) => {
           setSaving(null);
@@ -204,17 +204,17 @@ interface CandidatasProps
   > {
   sitio: Sitio;
   conocida: FichaDeAnime | null;
-  needsVerification: boolean;
+  isBlocked: boolean;
   disabled: boolean;
   onPick: (candidata: AnimeEncontrado) => void;
 }
 
 function Candidatas(props: CandidatasProps) {
-  const { found, retry, picked, lectura, sitio, conocida, needsVerification, onPick } = props;
+  const { found, retry, picked, lectura, sitio, conocida, isBlocked, onPick } = props;
   // Lo pendiente espera a la verificación.
   const problemOf = (reading: SitioReading<unknown> | null) => {
     if (!reading || reading.status === "cancelled")
-      return needsVerification ? ("verification" as const) : null;
+      return isBlocked ? ("verification" as const) : null;
     return reading.status === "read" ? null : reading.status;
   };
   const problem = problemOf(found);

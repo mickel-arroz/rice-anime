@@ -1,9 +1,4 @@
-import {
-  type EmparejamientoResult,
-  type FichaRef,
-  isSameFicha,
-  type Seguimiento,
-} from "@rice-anime/shared";
+import { type EmparejamientoResult, type FichaRef, hasFicha } from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createDescargas, type Descargas, type DescargasOptions } from "./descargas/descargas.ts";
@@ -103,7 +98,11 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     ...options.seguimientos,
     request,
     ensureSaved,
-    onSaved: descargas.reload,
+    onSaved() {
+      descargas.reload();
+      // Lo que se empieza a seguir desde el de respaldo se busca en el principal.
+      emparejador.check();
+    },
     onChange(state) {
       descargas.learn(state.seguimientos ?? []);
       options.seguimientos.onChange(state);
@@ -138,19 +137,26 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     // Lo que toca se baja ahora de otra Ficha.
     if (result === "paired") descargas.reload();
   };
+  /** Se completó una Revisión, aquí o en otro Dispositivo. */
+  const revisionCompleted = () => {
+    // Las que esperan al Usuario quizá ya no lo necesitan.
+    descargas.retryApartados();
+    emparejador.revisionCompleted();
+  };
   const revision = createRevision({
     ...options.revision,
     request,
     onSearched,
     onUltimosSaved: reloadFromRevision,
     onCompleted() {
-      // Las fallidas vuelven a tocar, y las que esperan al Usuario quizá ya no lo necesitan.
+      // Las fallidas vuelven a tocar.
       descargas.reload();
-      descargas.retryApartados();
-      // Puede haber Animes sin buscar, o con otro Episodio.
-      emparejador.check();
+      revisionCompleted();
     },
-    onRevisedElsewhere: reloadFromRevision,
+    onRevisedElsewhere({ isCompleted }) {
+      reloadFromRevision();
+      if (isCompleted) revisionCompleted();
+    },
   });
   const emparejador = createEmparejador({
     ...options.emparejador,
@@ -180,8 +186,8 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
 
     /** El Catálogo tiene Episodios nuevos de esa Ficha, que el Usuario puede seguir o no. */
     episodiosSaved(ficha: FichaRef) {
-      const isFollowed = ({ fichas }: Seguimiento) => fichas.some((one) => isSameFicha(one, ficha));
-      if (seguimientos.getState().seguimientos?.some(isFollowed)) reloadFollowed();
+      const { seguimientos: seguidos } = seguimientos.getState();
+      if (seguidos?.some((one) => hasFicha(one, ficha))) reloadFollowed();
     },
 
     sessionChecked(session: SignedInSession) {

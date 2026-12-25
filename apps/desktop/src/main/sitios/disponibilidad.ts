@@ -2,8 +2,8 @@ import { sitioRetryMs, sitioTickMs } from "@rice-anime/shared";
 import type { Caida, SitioReading } from "../../shared/sitios.ts";
 
 interface DisponibilidadOptions {
-  /** Falta pasar su Verificación anti-bots. */
-  needsVerification(): boolean;
+  /** Falta pasar su Verificación anti-bots, y la piden todas sus páginas. */
+  isBlocked(): boolean;
   hasInternet(): Promise<boolean>;
   /**
    * Lee su inicio, para saber si volvió, y cuenta con `report` cómo fue. `null` si nadie lo prueba solo:
@@ -20,7 +20,7 @@ export type Disponibilidad = ReturnType<typeof createDisponibilidad>;
  * pueda, lo vuelve a probar cada cierto rato.
  */
 export function createDisponibilidad(options: DisponibilidadOptions) {
-  const { needsVerification, hasInternet, probe, onChange } = options;
+  const { isBlocked, hasInternet, probe, onChange } = options;
   let caida: Caida | null = null;
   let retryAt = 0;
   let timer: NodeJS.Timeout | undefined;
@@ -32,7 +32,7 @@ export function createDisponibilidad(options: DisponibilidadOptions) {
 
   /** Vuelve a probarlo a su hora, mientras no se pueda usar. */
   function watch() {
-    if (!caida && !needsVerification()) {
+    if (!caida && !isBlocked()) {
       clearInterval(timer);
       timer = undefined;
     } else if (!timer) {
@@ -64,8 +64,8 @@ export function createDisponibilidad(options: DisponibilidadOptions) {
     whySkip: () => (probe && caida && isResting() ? caida.cause : null),
 
     /**
-     * Cómo fue una lectura. `isGeneral` si es de una página que no es de un solo Anime, como el inicio o la
-     * búsqueda: solo que fallen esas quiere decir que falla el Sitio.
+     * Cómo fue una lectura. `isGeneral` si es de una página que no es de un solo Anime, como el inicio: solo
+     * que fallen esas quiere decir que falla el Sitio.
      */
     async report(status: SitioReading<unknown>["status"], { isGeneral }: { isGeneral: boolean }) {
       switch (status) {
@@ -74,7 +74,7 @@ export function createDisponibilidad(options: DisponibilidadOptions) {
         case "verification":
           return setCaida(null);
         case "read":
-          // Una Ficha que se entiende no dice nada de una búsqueda que no.
+          // Una Ficha que se entiende no dice nada de un inicio que no.
           if (isGeneral || caida?.cause === "unresponsive") setCaida(null);
           return;
         case "changed":

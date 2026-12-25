@@ -1,4 +1,4 @@
-import type { SitioReading, SitioState } from "../../shared/sitios.ts";
+import type { SitioReading, SitioState, WhenAsked } from "../../shared/sitios.ts";
 import type { OpenPage, Page } from "./adapter.ts";
 import { createVerification, type VerificationOptions } from "./verification.ts";
 
@@ -7,16 +7,10 @@ export type { VerificationWindow, VerificationWindowEvents } from "./verificatio
 export interface ReadOptions {
   /** Para dejar de leer, o de esperar la verificación. */
   signal: AbortSignal;
-  /**
-   * Cuánto espera, como mucho, a que el Usuario pase la Verificación anti-bots; sin él, no hay
-   * límite. Con 0 es un sondeo: anota que hace falta, sin pedírsela al Usuario.
-   */
+  /** Qué hace si piden la Verificación anti-bots. Sin decirlo, la espera. */
+  whenAsked?: WhenAsked;
+  /** Cuánto la espera, como mucho. Sin él, no hay límite. */
   verificationMs?: number;
-  /**
-   * No la espera: se la pide al Usuario, si nadie lo había hecho, y termina. Si ya la pedían todas las
-   * páginas, ni siquiera carga esta.
-   */
-  askOnly?: boolean;
   /** Con la app en segundo plano, notifica también una verificación que ya hacía falta. */
   notifyAgain?: boolean;
 }
@@ -43,8 +37,9 @@ export function createSitioBrowser({
   ...verificationOptions
 }: SitioBrowserOptions) {
   const { isVerificationPage } = verificationOptions;
-  const getState = (): Pick<SitioState, "needsVerification"> => ({
+  const getState = (): Omit<SitioState, "caida"> => ({
     needsVerification: verification.isNeeded(),
+    isBlocked: verification.isNeededEverywhere(),
   });
   const verification = createVerification(verificationOptions, onStateChange);
 
@@ -83,17 +78,19 @@ export function createSitioBrowser({
   async function readVerified<T>(
     url: string,
     parse: Parse<T>,
-    { signal, verificationMs, askOnly = false, notifyAgain = false }: ReadOptions,
+    { signal, whenAsked = "wait", verificationMs, notifyAgain = false }: ReadOptions,
   ): Promise<SitioReading<T>> {
-    if (askOnly && verification.isNeededEverywhere()) return { status: "verification" };
+    const canVisit = whenAsked === "wait" || whenAsked === "probe";
+    if (!canVisit && verification.isNeededEverywhere()) return { status: "verification" };
     for (let attempt = 0; ; attempt++) {
       const reading = await untilAborted(readOnce(url, parse, signal), signal);
       if (reading.status !== "verification") return reading;
       // Si la vuelve a pedir recién resuelta, abrir otra ventana sería un bucle.
-      const isAskedAgain = attempt > 0 || (askOnly && verification.isJustPassed());
-      const prompt = !isAskedAgain && verificationMs !== 0;
+      const isAskedAgain = attempt > 0 || (whenAsked === "ask" && verification.isJustPassed());
+      const prompt = !isAskedAgain && (whenAsked === "wait" || whenAsked === "ask");
       const solved = verification.wait({ prompt, notifyAgain: prompt && notifyAgain });
-      if (askOnly || !(await isSolvedWithin(solved, verificationMs, signal))) return reading;
+      if (whenAsked !== "wait") return reading;
+      if (!(await isSolvedWithin(solved, verificationMs, signal))) return reading;
     }
   }
 

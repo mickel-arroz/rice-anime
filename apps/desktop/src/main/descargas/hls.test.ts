@@ -110,7 +110,7 @@ async function download(
   const intentar = descargar(episodio, findOwnFicha);
   const attempt = (isLast: boolean) =>
     intentar({
-      isLast,
+      maxRetries: isLast ? 0 : 3,
       signal: controller.signal,
       onStage: (stage) => stages.push(stage),
       untilFixed: async ({ cause, recheck }, signal) => {
@@ -673,6 +673,31 @@ video.m3u8
     expect(await outcome).toMatchObject({ status: "completed" });
     expect(pauses).toEqual([]);
     expect(timesAsked("/v-8.ts")).toBe(1);
+    expect(inspect(saved())).toMatchObject({ frames: 288 });
+  });
+
+  test("lo que un segmento espera su turno no se le cuenta al Servidor", async () => {
+    files = sampleHls(dir, "v", long);
+    const isBusy = new Set(["/v-3.ts", "/v-4.ts", "/v-5.ts", "/v-9.ts"]);
+    let open = 0;
+    let most = 0;
+    intercept = ({ url = "" }, response) => {
+      if (!isSegment(url) || timesAsked("/v-3.ts") === 0) return false;
+      most = Math.max(most, ++open);
+      // Tres que fallan a la vez dejan una sola conexión, y las demás hacen cola.
+      const isRefused = isBusy.delete(url);
+      const waitMs = isRefused && url !== "/v-9.ts" ? 20 : 150;
+      setTimeout(() => {
+        open--;
+        if (isRefused) response.writeHead(503).end();
+        else response.end(files[url]);
+      }, waitMs);
+      return true;
+    };
+    const { outcome } = await download([enlace("/v.m3u8")], { patienceMs: 400 });
+    expect(await outcome).toMatchObject({ status: "completed" });
+    expect(most).toBeGreaterThan(1);
+    expect(timesAsked("/v-9.ts")).toBe(2);
     expect(inspect(saved())).toMatchObject({ frames: 288 });
   });
 

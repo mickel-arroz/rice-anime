@@ -108,7 +108,7 @@ const whyNotIn: Record<SitioMirado["found"], string> = {
 /** Qué pasó en el otro Sitio, si se miró. */
 function unresponsiveText(sitios: SitioMirado[], sitio: SitioId | null) {
   const other = sitios.find((one) => one.sitio !== sitio);
-  if (!sitio || !other) return "El sitio puede estar caído.";
+  if (!sitio || !other) return "El Sitio puede estar caído.";
   return `${names([other])} ${whyNotIn[other.found]}, y ${sitioOf(sitio).name} puede estar caído.`;
 }
 

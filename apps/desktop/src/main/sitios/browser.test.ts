@@ -29,7 +29,7 @@ function setUp({ focused = true } = {}) {
       events: VerificationWindowEvents;
     }[],
     notifications: [] as (() => void)[],
-    states: [] as Pick<SitioState, "needsVerification">[],
+    states: [] as Omit<SitioState, "caida">[],
   };
   const browser = createSitioBrowser({
     isVerificationPage: isCloudflareChallenge,
@@ -122,7 +122,7 @@ test("ante la verificación abre una ventana y, al resolverla, la cierra y sigue
   solve();
   expect(await reading).toEqual({ status: "read", value: "Karin" });
   expect(world.windows).toMatchObject([{ open: false }]);
-  expect(browser.getState()).toEqual({ needsVerification: false });
+  expect(browser.getState()).toEqual({ needsVerification: false, isBlocked: false });
 });
 
 test("con la app en segundo plano notifica, y la ventana se abre al pulsar", async () => {
@@ -188,7 +188,7 @@ test("un sondeo anota que hace falta la verificación, sin esperarla ni pedírse
     const { world, browser, read } = setUp({ focused });
     world.respond = () => verificationPage;
 
-    expect(await read(undefined, { verificationMs: 0 })).toEqual({ status: "verification" });
+    expect(await read(undefined, { whenAsked: "probe" })).toEqual({ status: "verification" });
 
     expect(browser.getState().needsVerification).toBe(true);
     expect(world.windows).toHaveLength(0);
@@ -275,7 +275,7 @@ test("si la ventana de verificación no carga, la lectura termina diciendo que n
 
   expect(await reading).toEqual({ status: "unresponsive" });
   expect(world.windows).toMatchObject([{ open: false }]);
-  expect(browser.getState()).toEqual({ needsVerification: false });
+  expect(browser.getState()).toEqual({ needsVerification: false, isBlocked: false });
 });
 
 test("si otra lectura ya no encuentra el reto, la verificación deja de hacer falta", async () => {
@@ -341,7 +341,7 @@ test.each([
 
     const reading = browser.read(url, readMore, { signal: new AbortController().signal });
     await settle();
-    expect(browser.getState()).toEqual({ needsVerification: true });
+    expect(browser.getState()).toEqual({ needsVerification: true, isBlocked: true });
     expect(world.windows).toMatchObject([{ open: true }]);
 
     world.answerPost = () => ({ status: 200, html: "más" });
@@ -434,7 +434,7 @@ test("si una de las que la esperaban se cancela, la de las demás sigue haciendo
 });
 
 describe("una lectura que no espera la verificación", () => {
-  const askOnly = { askOnly: true };
+  const askOnly = { whenAsked: "ask" } as const;
 
   test("se la pide al Usuario, termina, y se puede esperar aparte", async () => {
     const { world, browser, read, solve } = setUp({ focused: false });
@@ -470,7 +470,19 @@ describe("una lectura que no espera la verificación", () => {
     const { browser, read } = setUp();
     browser.waitVerification(playerUrl, new AbortController().signal);
     expect(await read(undefined, askOnly)).toEqual({ status: "read", value: "Karin" });
-    expect(browser.getState().needsVerification).toBe(true);
+    expect(browser.getState()).toEqual({ needsVerification: true, isBlocked: false });
+  });
+
+  test("si primero la pide un reproductor y después todas las páginas, avisa del cambio", async () => {
+    const { world, browser, read } = setUp();
+    browser.waitVerification(playerUrl, new AbortController().signal);
+    world.respond = () => verificationPage;
+    await read(undefined, askOnly);
+    expect(world.states).toEqual([
+      { needsVerification: true, isBlocked: false },
+      { needsVerification: true, isBlocked: true },
+    ]);
+    expect(browser.getState().isBlocked).toBe(true);
   });
 
   test("si la vuelve a pedir recién pasada, no abre otra ventana", async () => {

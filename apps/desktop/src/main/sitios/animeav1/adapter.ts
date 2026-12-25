@@ -1,4 +1,4 @@
-import { animeav1, maxSearchLength } from "@rice-anime/shared";
+import { animeav1, episodioPaths, fichaPaths, maxSearchLength } from "@rice-anime/shared";
 import type { SitioAdapter } from "../adapter.ts";
 import { isCloudflareChallenge } from "../cloudflare.ts";
 import {
@@ -22,10 +22,13 @@ export const createAnimeav1Adapter = (): SitioAdapter => ({
   ultimosAgregados: () => ({ path: "/", read: ({ html }) => readUltimosAgregados(html) }),
   horario: () => ({ path: "/horario", read: ({ html }) => readHorario(html) }),
   anime: (slug, { known, horario }) => ({
-    path: `/media/${slug}`,
+    path: `/${fichaPaths.animeav1(slug)}`,
     read: (page) => readAnime(page, { slug, known, horario }),
   }),
-  servidores: ({ slug, number }) => ({ path: `/media/${slug}/${number}`, read: readServidores }),
+  servidores: ({ slug, number }) => ({
+    path: `/${episodioPaths.animeav1(slug, number)}`,
+    read: readServidores,
+  }),
   // El suyo es "HLS", que no se usa.
   ownPlayers: null,
 });

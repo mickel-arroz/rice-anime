@@ -161,8 +161,10 @@ test("al actualizar con el teclado, el foco no se pierde", async ({
 });
 
 test("sin conexión conserva la cola y lo dice; si la API falla, deja actualizar", async ({
-  opened: { api, app, window },
+  opened: { site, api, app, window },
 }) => {
+  // La primera se queda leyendo la página de su Episodio.
+  site.heldEpisodio = new Promise(() => {});
   await activateDownloads(app, window);
   await follow(window, 11);
   await button(window, "Ver Descargas").click();
@@ -208,8 +210,10 @@ test("mientras carga muestra Skeletons, y si no se pudo cargar lo dice", async (
 });
 
 test("si se desactiva la descarga, Descargas ofrece activarla", async ({
-  opened: { app, window },
+  opened: { site, app, window },
 }) => {
+  // Se queda en la cola, leyendo la página de su Episodio.
+  site.heldEpisodio = new Promise(() => {});
   await activateDownloads(app, window);
   await follow(window, 12);
   await button(window, "Ver Descargas").click();

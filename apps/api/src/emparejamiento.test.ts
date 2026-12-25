@@ -14,6 +14,8 @@ import { fichasSeguidas, open, upTo, wait } from "./testing-fichas.ts";
 beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-24T10:00Z") }));
 afterEach(() => void vi.useRealTimers());
 
+const day = 24 * 60 * 60_000;
+
 test("con el mismo slug y la numeración que cuadra, las dos Fichas son el mismo Anime para todos", async () => {
   const api = await createTestApi();
   const [ana, luis] = [await open(api), await open(api)];
@@ -153,6 +155,52 @@ test("lo que no se emparejó se busca otra vez cuando sale otro Episodio", async
   // Mientras no se vuelva a buscar, sigue valiendo lo que se sabía.
   expect(await pc.seguimientos()).toMatchObject([{ isSoloEnRespaldo: true }]);
 });
+
+test("un “no está” se comprueba con el Catálogo: si la otra Ficha ya está ahí y cuadra, se emparejan", async () => {
+  const api = await createTestApi();
+  const [ana, luis] = [await open(api), await open(api)];
+  await ana.publish("jkanime/karin", upTo(24));
+  await ana.publish("animeav1/karin", upTo(24));
+  await luis.follow("jkanime/karin");
+
+  await ana.search("jkanime/karin", "none");
+
+  expect(await fichasSeguidas(luis)).toEqual([["animeav1/karin", "jkanime/karin"]]);
+});
+
+test("si la que está en el Catálogo con ese slug no cuadra, no se dice que no está: hay dudas", async () => {
+  const pc = await open(await createTestApi());
+  await pc.publish("jkanime/karin", upTo(24));
+  await pc.publish("animeav1/karin", upTo(12));
+  await pc.follow("jkanime/karin");
+
+  await pc.search("jkanime/karin", "none");
+
+  expect(await pc.fichas("jkanime/karin")).toMatchObject([{ estado: "unclear" }, {}]);
+  expect(await pc.seguimientos()).toMatchObject([{ isSoloEnRespaldo: false }]);
+});
+
+test.each(["none", "unclear"] as const)(
+  "lo que no se emparejó (%s) se busca otra vez a los 7 días, aunque el Anime haya terminado",
+  async (found) => {
+    const pc = await open(await createTestApi());
+    await pc.publish("jkanime/karin", upTo(24));
+    await pc.follow("jkanime/karin");
+    await pc.search("jkanime/karin", found);
+    // Usarla a menudo mantiene abierta la sesión.
+    wait(4 * day);
+    expect(await pc.faltan()).toEqual([]);
+    wait(3 * day - 1);
+    expect(await pc.faltan()).toEqual([]);
+
+    wait(1);
+    expect(await pc.faltan()).toEqual(["jkanime/karin"]);
+    expect(await pc.fichas("jkanime/karin")).toMatchObject([{ isOutdated: true }, {}]);
+
+    await pc.search("jkanime/karin", found);
+    expect(await pc.faltan()).toEqual([]);
+  },
+);
 
 test("solo está en jkanime si se buscó en AnimeAV1 y no estaba, no si falta buscarlo o hay dudas", async () => {
   const pc = await open(await createTestApi());

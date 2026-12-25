@@ -12,11 +12,11 @@ import {
 } from "@rice-anime/shared";
 import type { ApartadoCause, EpisodioRef, Resolution } from "../../shared/descargas.ts";
 import { type Servidor, servidorKey } from "../sitios/adapter.ts";
+import { sleep } from "../sleep.ts";
 import type { Measure } from "./calidad.ts";
 import type { Medidas } from "./ffmpeg.ts";
 import { pixels } from "./lista-hls.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
-import { sleep } from "./sleep.ts";
 
 /** El video de un Episodio, fuera del reproductor. No se guarda ni se registra: caduca, y puede llevar tokens. */
 export interface EnlaceDirecto {
@@ -108,8 +108,10 @@ interface EnlaceSearchOptions {
    * compararlo con los demás.
    */
   resume: { sitio: SitioId; isIt(servidor: Servidor): boolean } | null;
-  /** No habrá otro intento. */
-  isLast: boolean;
+  /** Si le quedan reintentos. Sin ellos se sigue con los demás. */
+  hasRetries(fuente: ServidorDeSitio | SitioId): boolean;
+  /** La búsqueda falla para volver a probar esos después. Ninguno, si ya no les quedan reintentos. */
+  onRetry(fuentes: (ServidorDeSitio | SitioId)[]): void;
   hasInternet(): Promise<boolean>;
 }
 
@@ -118,6 +120,13 @@ const isGood = (resolution: Resolution | null | undefined) =>
     resolution &&
       (resolution.width >= goodResolution.width || resolution.height >= goodResolution.height),
   );
+
+/** Algo que falló quizá solo por ahora. */
+interface Fallo {
+  error: TransientEnlaceError;
+  /** El Servidor, o el Sitio si fue la página del Episodio. */
+  fuente: ServidorDeSitio | SitioId;
+}
 
 /** Un Servidor que dio enlace. */
 interface Candidate {
@@ -142,28 +151,38 @@ const isGoodOne = (one: Candidate | null): one is Candidate =>
  * - Con 1080p no se sigue mirando. Con menos se sigue hasta el último paso que se compara, y gana el de más
  *   resolución.
  * - Se pasa al siguiente si el Sitio no tiene nada, o si el Servidor no da un enlace que sirva.
- * - Lo que falla solo por ahora se intenta otra vez con el mismo. En el último intento se sigue con los demás.
+ * - Lo que falla solo por ahora se intenta otra vez con el mismo. Sin más reintentos, se sigue con los demás.
  * - Lo que ya se encontró no espera al Usuario. Si no hay nada, el Sitio principal se salta, porque está el
  *   de respaldo; con este se para, antes de probar los que casi nunca dan un enlace.
  */
 export function searchEnlaces(options: EnlaceSearchOptions) {
-  const { open, resolve, measure, canUse, signal, onTry, resume, isLast, hasInternet } = options;
+  const { open, resolve, measure, canUse, signal, onTry, resume, hasInternet } = options;
+  const { hasRetries, onRetry } = options;
   /** El último que falló quizá solo por ahora: sin ningún otro, es la explicación. */
   let lastFailure: TransientEnlaceError | null = null;
-  const noteFailures = (failures: TransientEnlaceError[]) => {
-    lastFailure =
-      failures.find(({ isHostMissing, isSilent }) => !isHostMissing && !isSilent) ?? lastFailure;
+  /** Todo lo que falló así. */
+  const noted: Fallo[] = [];
+  const noteFailures = (fallos: Fallo[]) => {
+    const found = fallos.filter(({ error }) => !error.isHostMissing && !error.isSilent);
+    lastFailure = found[0]?.error ?? lastFailure;
+    noted.push(...found);
   };
 
   /**
    * Unos Servidores fallaron, quizá solo por ahora, y cualquiera podía ser el mejor. Falla con ese
-   * error, salvo que sus sitios ya no existan o no quede otro intento.
+   * error, salvo que sus sitios ya no existan o no les queden reintentos.
    */
-  async function settle(failures: TransientEnlaceError[]) {
-    const [failure] = failures;
-    if (!failure) return;
-    const canGoOn = isLast || failures.every(({ isHostMissing }) => isHostMissing);
-    if (!canGoOn || !(await hasInternet())) throw failure;
+  async function settle(fallos: Fallo[]) {
+    const [first] = fallos;
+    if (!first) return;
+    const awaited = fallos.filter(
+      ({ error, fuente }) => !error.isHostMissing && hasRetries(fuente),
+    );
+    if (awaited[0]) {
+      onRetry(awaited.map(({ fuente }) => fuente));
+      throw awaited[0].error;
+    }
+    if (!(await hasInternet())) throw first.error;
   }
 
   /** Lo mide sin prisa, y otra vez si falla por ahora. */
@@ -210,7 +229,7 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
    */
   async function tryGroup(current: Group): Promise<FoundEnlace[]> {
     const { servidores: group, isCompared, isAwaited } = current;
-    const unresolved: TransientEnlaceError[] = [];
+    const unresolved: Fallo[] = [];
     const found: (Candidate | null)[] = group.map(() => null);
     /** Los que ya dijeron, sin fallar, si tienen el video y cómo es. */
     const known = new Set<Servidor>();
@@ -227,7 +246,7 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
           try {
             const enlace = await orNull(links[index], (error) => {
               hasFailed = true;
-              unresolved.push(error);
+              unresolved.push({ error, fuente: servidor });
             });
             if (enlace && canUse(enlace)) {
               candidate = { servidor, enlace, medidas: null, failure: null };
@@ -273,7 +292,8 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     const candidates = lower.splice(0);
     // Con uno solo no hay nada que comparar.
     const pending = candidates.length > 1 ? candidates.filter(({ failure }) => failure) : [];
-    if (isLast) {
+    // Si a alguno le quedan reintentos, se vuelve a medir en el siguiente.
+    if (!pending.some(({ servidor }) => hasRetries(servidor))) {
       const stop = new AbortController();
       const stopped = AbortSignal.any([signal, stop.signal]);
       try {
@@ -285,9 +305,11 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
         stop.abort();
       }
     }
-    const failures = pending.map(({ failure }) => failure).filter((one) => one !== null);
-    noteFailures(failures);
-    await settle(failures);
+    const fallos = pending.flatMap(({ failure, servidor }) =>
+      failure ? [{ error: failure, fuente: servidor }] : [],
+    );
+    noteFailures(fallos);
+    await settle(fallos);
     return rank(candidates.filter(isEpisodio));
   }
 
@@ -303,8 +325,9 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     else {
       const { reason } = opened;
       if (!(reason instanceof TransientEnlaceError)) throw reason;
-      noteFailures([reason]);
-      await settle([reason]);
+      const fallos = [{ error: reason, fuente: sitio }];
+      noteFailures(fallos);
+      await settle(fallos);
     }
     abiertos.set(sitio, apertura);
     return apertura;
@@ -363,11 +386,14 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
   }
 
   let ranked: FoundEnlace[] = [];
+  let given: FoundEnlace | null = null;
   return {
     /** El último que dio falló, quizá solo por ahora. Falla si toca esperarlo en vez de seguir con otro. */
     async failed(error: TransientEnlaceError) {
-      await settle([error]);
+      const fallos = given ? [{ error, fuente: given.servidor }] : [];
+      await settle(fallos);
       lastFailure = error;
+      noted.push(...fallos);
     },
 
     /**
@@ -378,11 +404,15 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     async best(): Promise<FoundEnlace | null> {
       while (ranked.length === 0) {
         const found = await next();
-        if (!found && lastFailure) throw lastFailure;
+        if (!found && lastFailure) {
+          onRetry(noted.map(({ fuente }) => fuente).filter(hasRetries));
+          throw lastFailure;
+        }
         if (!found) return null;
         ranked = found;
       }
-      return ranked.shift() ?? null;
+      given = ranked.shift() ?? null;
+      return given;
     },
   };
 }

@@ -84,7 +84,7 @@ export function correccionStatements(
 }
 
 const anterior: FichaColumns = { sitio: fichaAnterior.otroSitio, slug: fichaAnterior.otroSlug };
-const cuenta: FichaColumns = { sitio: descarga.cuentaSitio, slug: descarga.cuentaSlug };
+const delAnime: FichaColumns = { sitio: descarga.animeSitio, slug: descarga.animeSlug };
 
 /** Queda dicho cuál es la otra Ficha de `ref` en un Sitio. */
 const decide = (
@@ -139,8 +139,8 @@ function leave(
 
     db
       .update(descarga)
-      .set({ cuentaSitio: first.sitio, cuentaSlug: first.slug })
-      .where(and(eq(descarga.userId, userId), isOfFicha(cuenta, quitada))),
+      .set({ animeSitio: first.sitio, animeSlug: first.slug })
+      .where(and(eq(descarga.userId, userId), isOfFicha(delAnime, quitada))),
 
     // Lo que se pidió y no tiene ninguna de las demás ya no se puede descargar.
     ...piden.map((one) =>

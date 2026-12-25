@@ -210,6 +210,62 @@ test("agotados los reintentos de un fallo pasajero se pasa a jkanime, con un arc
   expect(await files("Karin")).toEqual(["01.mp4"]);
 });
 
+test("el corte de un Servidor no lo descarta porque se gastaran los reintentos de otro", async () => {
+  const servidor = await serveResumable();
+  servidor.cutAfter = 2 * MB;
+  const setup = await conEnlaces(
+    {},
+    {
+      enlaces: {
+        "animeav1/MP4Upload": enlace(
+          await serve((_request, response) => response.writeHead(503).end()),
+        ),
+        "jkanime/Mp4upload": enlace(servidor.url),
+        "jkanime/VOE": enlace(await serveVideo()),
+      },
+      heights: { "animeav1/MP4Upload": 1080, "jkanime/Mp4upload": 1080, "jkanime/VOE": 720 },
+    },
+  );
+  await setup.sync();
+  await vi.waitFor(() =>
+    expect(setup.api.reports).toMatchObject([
+      { sitio: "jkanime", videoServer: "Mp4upload", result: "completed", attempts: 5 },
+    ]),
+  );
+  expect(setup.triedIn).toEqual([
+    ...Array(4).fill("animeav1/MP4Upload"),
+    ...Array(2).fill("jkanime/Mp4upload"),
+  ]);
+  // Cada uno cuenta los suyos.
+  expect(stagesOf(setup.states, "retrying").map(({ retry }) => retry)).toEqual([1, 2, 3, 1]);
+});
+
+test("si fallan todos, los reintentos de una Descarga tienen un máximo", async () => {
+  const busy = enlace(await serve((_request, response) => response.writeHead(503).end()));
+  const names = [...todos.animeav1, ...todos.jkanime];
+  const setup = await conEnlaces(
+    {},
+    { enlaces: Object.fromEntries(names.map((name) => [name, busy])) },
+  );
+  await setup.sync();
+  await vi.waitFor(() =>
+    expect(setup.api.reports).toMatchObject([{ result: "failed", reason: "network" }]),
+  );
+  const retries = stagesOf(setup.states, "retrying");
+  // Los de 3 Servidores, y no los de los 7.
+  expect(retries.map(({ retry }) => retry)).toEqual([1, 2, 3, 1, 2, 3, 1, 2, 3]);
+  expect(setup.api.reports[0]?.attempts).toBe(10);
+});
+
+test("si ningún Sitio tiene el Episodio falla a la primera", async () => {
+  const setup = await conEnlaces({}, { porSitio: {} });
+  await setup.sync();
+  await vi.waitFor(() =>
+    expect(setup.api.reports).toMatchObject([{ reason: "no-link", attempts: 1 }]),
+  );
+  expect(setup.visited).toEqual(["animeav1", "jkanime"]);
+});
+
 test.each([
   ["menos de 1080p", 720],
   ["una resolución que no se pudo medir", null],
@@ -408,6 +464,46 @@ test("si la coincidencia en jkanime no es clara no se baja nada: se pide elegir 
       { sitio: "jkanime", slug: "karin-tv", number: 1, attempts: 1 },
       { sitio: "jkanime", slug: "karin-tv", number: 2, attempts: 1 },
     ]),
+  );
+});
+
+test("si la Ficha se eligió en otro Dispositivo, sigue al sincronizar", async () => {
+  const setup = await conEnlaces(
+    { "jkanime/Mp4upload": 1080 },
+    { api: fakeApi(soloEnAnimeAV1(1)) },
+  );
+  const { tested, descargas, api } = setup;
+  tested.findFicha = async () => ({ status: "unclear" });
+  await setup.sync();
+  expect(descargas.getState().apartados).toHaveLength(1);
+
+  api.cola = [enLosDos(1)];
+  await descargas.reload();
+  await vi.waitFor(() =>
+    expect(api.reports).toMatchObject([{ sitio: "jkanime", slug: "karin-tv", attempts: 1 }]),
+  );
+  expect(descargas.getState().apartados).toEqual([]);
+});
+
+test("elegir la Ficha también suelta al que esperaba antes la verificación de AnimeAV1", async () => {
+  const setup = await conEnlaces(
+    { "jkanime/Mp4upload": 1080 },
+    { api: fakeApi(soloEnAnimeAV1(1)) },
+  );
+  const { tested, descargas, api } = setup;
+  onPage(setup, "animeav1", () => ({ status: "verification" }));
+  tested.passVerification = () => new Promise(() => {});
+  tested.findFicha = async () => ({ status: "unclear" });
+  await setup.sync();
+  expect(descargas.getState().apartados).toMatchObject([
+    { cause: { name: "verification", sitio: "animeav1" } },
+  ]);
+
+  api.cola = [enLosDos(1)];
+  await descargas.reload();
+  descargas.fichaChosen({ sitio: "animeav1", slug: "karin" });
+  await vi.waitFor(() =>
+    expect(api.reports).toMatchObject([{ sitio: "jkanime", slug: "karin-tv", attempts: 1 }]),
   );
 });
 

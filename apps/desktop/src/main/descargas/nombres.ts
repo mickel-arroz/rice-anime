@@ -1,14 +1,10 @@
-import { type FichaRef, isSameTitle, maxCarpetaLength, nameKey } from "@rice-anime/shared";
+import { isSameTitle, maxCarpetaLength, nameKey } from "@rice-anime/shared";
+import type { AnimeConTitulo } from "../../shared/sitios.ts";
 
 /*
  * Cómo se llaman las carpetas y los archivos de las Descargas, y cómo se reconocen los que ya
  * estaban. Son funciones puras: el disco lo toca solo `file-guard.ts`.
  */
-
-/** Lo que hace falta de un Anime para encontrar su carpeta. */
-export interface AnimeNames extends FichaRef {
-  title: string;
-}
 
 /** Nombres que Windows reserva para dispositivos, también con una extensión. */
 const reservedName = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i;
@@ -29,13 +25,13 @@ export function safeName(name: string, max = maxCarpetaLength) {
 }
 
 /** El título, o el slug si el título no tiene ninguna letra ni número. */
-const nameSource = ({ slug, title }: AnimeNames) => (nameKey(title) ? title : slug);
+const nameSource = ({ slug, title }: AnimeConTitulo) => (nameKey(title) ? title : slug);
 
 /** La carpeta que le toca a un Anime dentro de la Carpeta raíz. */
-export const carpetaName = (anime: AnimeNames) => safeName(nameSource(anime));
+export const carpetaName = (anime: AnimeConTitulo) => safeName(nameSource(anime));
 
 /** ¿Es la carpeta de ese Anime, aunque el nombre no sea idéntico? */
-export function isCarpetaOf(folder: string, anime: AnimeNames) {
+export function isCarpetaOf(folder: string, anime: AnimeConTitulo) {
   const folderKey = nameKey(folder);
   if (!folderKey) return false;
   const animeKey = nameKey(nameSource(anime));
@@ -59,7 +55,7 @@ const numbered =
  */
 export function episodioOfFile(
   { name, sizeBytes }: { name: string; sizeBytes: number },
-  anime: AnimeNames,
+  anime: AnimeConTitulo,
   folder: string,
 ) {
   const stem = videoFile.exec(name.normalize("NFC"))?.[1]?.trim();

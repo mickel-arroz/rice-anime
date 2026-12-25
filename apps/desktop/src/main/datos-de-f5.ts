@@ -29,14 +29,14 @@ const reasons = new Map<unknown, DescargaReason>([
 export const conMotivoDeF5 = <Schema extends z.ZodType>(schema: Schema) =>
   z.preprocess((reason) => reasons.get(reason) ?? reason, schema);
 
-/** Cambia las claves de F5, que son las que tienen menos partes que las de ahora. */
-const conClaves = <Schema extends z.ZodType>(schema: Schema, parts: number) =>
+/** Cambia las claves de F5, que empezaban por el slug. */
+const conClaves = <Schema extends z.ZodType>(schema: Schema, isDeF5: (key: string) => boolean) =>
   z.preprocess(
     (record) =>
       isObject(record)
         ? Object.fromEntries(
             Object.entries(record).map(([key, value]) => [
-              key.split("/").length < parts ? fichaKey({ sitio: jkanime.id, slug: key }) : key,
+              isDeF5(key) ? fichaKey({ sitio: jkanime.id, slug: key }) : key,
               value,
             ]),
           )
@@ -45,7 +45,9 @@ const conClaves = <Schema extends z.ZodType>(schema: Schema, parts: number) =>
   );
 
 /** Lo de cada Ficha. La clave era el slug. */
-export const conCarpetasDeF5 = <Schema extends z.ZodType>(schema: Schema) => conClaves(schema, 2);
+export const conCarpetasDeF5 = <Schema extends z.ZodType>(schema: Schema) =>
+  conClaves(schema, (key) => !key.includes("/"));
 
-/** Lo de cada Episodio. La clave era el slug y el número. */
-export const conEpisodiosDeF5 = <Schema extends z.ZodType>(schema: Schema) => conClaves(schema, 3);
+/** Lo de cada Episodio. La clave era el slug y el número. Ahora también puede ser la ruta de un archivo. */
+export const conEpisodiosDeF5 = <Schema extends z.ZodType>(schema: Schema) =>
+  conClaves(schema, (key) => /^[^/]+\/[\d.]+$/.test(key));

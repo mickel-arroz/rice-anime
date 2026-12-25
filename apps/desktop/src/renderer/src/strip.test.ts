@@ -45,9 +45,14 @@ const strip = ({
     sitios: {
       animeav1: {
         needsVerification: verifying.includes("animeav1"),
+        isBlocked: verifying.includes("animeav1"),
         caida: caidas.animeav1 ?? null,
       },
-      jkanime: { needsVerification: verifying.includes("jkanime"), caida: caidas.jkanime ?? null },
+      jkanime: {
+        needsVerification: verifying.includes("jkanime"),
+        isBlocked: verifying.includes("jkanime"),
+        caida: caidas.jkanime ?? null,
+      },
     },
     descargas: { ...noDescargas, ...descargas },
     revision: revision === null ? null : { ...revised, ...revision },

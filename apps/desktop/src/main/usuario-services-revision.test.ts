@@ -1,0 +1,166 @@
+import { join } from "node:path";
+import {
+  type FichaPorEmparejar,
+  hourMs,
+  minuteMs,
+  type RevisionStatus,
+  secondMs,
+} from "@rice-anime/shared";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { SitioReading, SitiosState } from "../shared/sitios.ts";
+import type { DescargasOptions } from "./descargas/descargas.ts";
+import { dir, downloading, enCola, prepareDescargas } from "./descargas/testing-descargas.ts";
+import { enJkanime } from "./testing.ts";
+import { createUsuarioServices } from "./usuario-services.ts";
+
+prepareDescargas();
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"],
+    now: Date.parse("2026-12-25T10:00:00Z"),
+  });
+});
+afterEach(() => void vi.useRealTimers());
+
+/** Deja que terminen las escrituras en el disco, que no dependen del reloj. */
+const settle = async () => {
+  for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate);
+};
+const advance = async (ms: number) => {
+  await vi.advanceTimersByTimeAsync(ms);
+  await settle();
+};
+
+/**
+ * Los servicios de un Usuario mientras otro Dispositivo revisa. Tiene en la cola un Episodio que espera la
+ * verificación de jkanime.
+ */
+async function openWhileOtherRevises() {
+  const world = {
+    /** La última Revisión completada. */
+    last: Date.now() - hourMs,
+    /** Los Últimos agregados que subió. */
+    ultimosAt: Date.now() - hourMs,
+    running: "elsewhere" as RevisionStatus["running"],
+    /** Las veces que se intentó bajar el Episodio. */
+    attempts: 0,
+    /** Lo que falta buscar en AnimeAV1, y las Fichas que se visitaron ahí. */
+    faltan: [] as FichaPorEmparejar[],
+    visited: [] as string[],
+  };
+  const status = (): RevisionStatus => ({
+    now: new Date().toISOString(),
+    lastCompletedAt: new Date(world.last).toISOString(),
+    nextAt: new Date(world.last + 4 * hourMs).toISOString(),
+    manualAt: null,
+    ultimosAt: new Date(world.ultimosAt).toISOString(),
+    running: world.running,
+  });
+  const answers: Record<string, () => unknown> = {
+    "GET /revision": status,
+    "POST /revision/lock": () => ({ status: status(), fichas: null }),
+    "GET /descargas": () => [enCola("karin", "Karin", 1)],
+    "GET /emparejamientos/faltan/animeav1": () => world.faltan,
+    "PUT /seguimientos/jkanime/bleach": () => {
+      world.faltan = [{ ...enJkanime("bleach"), title: "Bleach" }];
+      return {
+        ...{ ...enJkanime("bleach"), fichas: [enJkanime("bleach")], title: "Bleach" },
+        ...{ imageUrl: null, isSoloEnRespaldo: false, startEpisodio: 1 },
+        ...{ createdAt: new Date().toISOString(), lastEpisodio: null, recentEpisodios: [] },
+      };
+    },
+    "PUT /emparejamientos/jkanime/bleach/animeav1": () => {
+      world.faltan = [];
+      return { result: "missing" };
+    },
+  };
+  const request = async (path: string, init?: RequestInit) =>
+    Response.json(answers[`${init?.method ?? "GET"} ${path}`]?.() ?? []);
+
+  const fine = { needsVerification: false, isBlocked: false, caida: null };
+  const nothing = async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] });
+  const sitios = {
+    getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
+    readUltimosAgregados: nothing,
+    readHorario: async () => ({ status: "read" as const, value: null }),
+    readAnime: async ({ slug }: { slug: string }) => {
+      world.visited.push(slug);
+      return { status: "read" as const, value: null };
+    },
+    readBusqueda: nothing,
+  };
+  const ignore = () => {};
+  const descargar: DescargasOptions["descargar"] = () => async () => {
+    world.attempts++;
+    return {
+      status: "apart",
+      cause: { name: "verification", sitio: "jkanime" },
+      enPrincipal: "no-episodio",
+      porElegir: null,
+      untilSolved: () => new Promise(ignore),
+    };
+  };
+  const services = createUsuarioServices({
+    request,
+    catalogo: { ensureSaved: async () => {} },
+    seguimientos: { onFailure: ignore, onChange: ignore },
+    ultimosAgregados: { onChange: ignore },
+    dispositivos: { checkSession: async () => {}, onChange: ignore },
+    revision: { sitios, onEpisodiosSaved: ignore, onChange: ignore },
+    emparejador: {
+      ...{ reader: sitios, isAvailable: () => true },
+      ...{ file: join(dir, "paso.json"), onChange: ignore },
+    },
+    descargas: {
+      ...{ descargar, shareCarpeta: ignore, releaseCarpeta: ignore, comprobar: async () => null },
+      ...{ registroFile: join(dir, "registro.json"), colaFile: join(dir, "cola.json") },
+      ...{ notifyDownloaded: ignore, notifyFailed: ignore, notifyChoose: ignore },
+      ...{ notifyWaiting: ignore, onChange: ignore, onProgress: ignore },
+    },
+  });
+  services.sessionChecked(downloading);
+  await settle();
+  await advance(secondMs);
+  return { world, services };
+}
+
+test("cuando otro Dispositivo completa una Revisión, los apartados se vuelven a probar una vez", async () => {
+  const { world, services } = await openWhileOtherRevises();
+  expect(services.descargas.getState().apartados).toHaveLength(1);
+  expect(world.attempts).toBe(1);
+
+  // Que suba la lista no es terminar.
+  world.ultimosAt = Date.now();
+  await advance(2 * minuteMs);
+  expect(world.attempts).toBe(1);
+
+  Object.assign(world, { last: Date.now(), running: null });
+  await advance(2 * minuteMs);
+  expect(world.attempts).toBe(2);
+  await advance(hourMs);
+  expect(world.attempts).toBe(2);
+  services.dispose();
+});
+
+test("también se busca en AnimeAV1 lo que falte emparejar", async () => {
+  const { world, services } = await openWhileOtherRevises();
+  world.faltan = [{ ...enJkanime("bleach"), title: "Bleach" }];
+  await advance(hourMs);
+  expect(world.visited).toEqual([]);
+
+  Object.assign(world, { last: Date.now(), running: null });
+  await advance(2 * minuteMs);
+  expect(world.visited).toEqual(["bleach"]);
+  services.dispose();
+});
+
+test("un Anime que se empieza a seguir desde jkanime se busca enseguida en AnimeAV1", async () => {
+  const { world, services } = await openWhileOtherRevises();
+  await advance(minuteMs);
+
+  await services.seguimientos.follow(enJkanime("bleach"), 1);
+  await advance(minuteMs);
+
+  expect(world.visited).toEqual(["bleach"]);
+  services.dispose();
+});

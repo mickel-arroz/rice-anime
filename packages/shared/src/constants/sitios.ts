@@ -33,7 +33,17 @@ const byId: Record<SitioId, Sitio> = { animeav1, jkanime };
 /** El Sitio con ese identificador. */
 export const sitioOf = (id: SitioId) => byId[id];
 
+/** Algo de cada Sitio. */
+export const porSitio = <T>(of: (id: SitioId) => T) =>
+  Object.fromEntries(sitios.map(({ id }) => [id, of(id)])) as Record<SitioId, T>;
+
 /** El que se usa primero. */
 export const sitioPrincipal = animeav1;
 /** El que tiene lo que al principal le falta. */
 export const sitioRespaldo = jkanime;
+/** El que no es ese. */
+export const otroSitio = (id: SitioId): Sitio =>
+  id === sitioPrincipal.id ? sitioRespaldo : sitioPrincipal;
+
+/** Cuánto se anidan, como mucho, los datos de una página. Sobra, y queda lejos de llenar la pila. */
+export const maxLiteralDepth = 100;

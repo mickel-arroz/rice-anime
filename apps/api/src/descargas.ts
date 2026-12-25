@@ -77,7 +77,7 @@ const descargaOf = (
   and(
     eq(descarga.userId, owner.userId),
     eq(descarga.dispositivoId, owner.dispositivoId),
-    isOfAnime({ sitio: descarga.cuentaSitio, slug: descarga.cuentaSlug }, owner.userId, ref),
+    isOfAnime({ sitio: descarga.animeSitio, slug: descarga.animeSlug }, owner.userId, ref),
   );
 
 /** Las Descargas de un Dispositivo del Usuario de la sesión. */
@@ -325,13 +325,13 @@ async function saveDescarga(db: Db, owner: Owner, { startedAt, ...report }: Desc
   if (!isSameFicha(found, report))
     await insertEpisodios(db, { sitio, slug }, [{ number }], new Date());
   const started = new Date(startedAt);
-  const cuenta = (await findAnimeAt(db, owner.userId, report, started)) ?? report;
+  const delAnime = (await findAnimeAt(db, owner.userId, report, started)) ?? report;
   await db
     .insert(descarga)
     .values({
       ...owner,
       ...report,
-      ...{ cuentaSitio: cuenta.sitio, cuentaSlug: cuenta.slug },
+      ...{ animeSitio: delAnime.sitio, animeSlug: delAnime.slug },
       startedAt: started,
       finishedAt: new Date(),
     })

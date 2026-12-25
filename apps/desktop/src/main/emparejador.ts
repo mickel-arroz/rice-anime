@@ -17,14 +17,17 @@ import {
 } from "@rice-anime/shared";
 import { z } from "zod";
 import type { PasoState } from "../shared/emparejador.ts";
+import type { SitioReading } from "../shared/sitios.ts";
 import { readJson } from "./api-client.ts";
-import { sleep } from "./descargas/sleep.ts";
 import { emparejar, type LectorDeFichas, type Visitar } from "./emparejar.ts";
 import { createJsonFile } from "./json-file.ts";
 import type { Session, SignedInSession } from "./session.ts";
+import type { ReadOptions } from "./sitios/browser.ts";
+import type { Sitios } from "./sitios/sitios.ts";
+import { sleep } from "./sleep.ts";
 
 export interface EmparejadorOptions extends Pick<Session, "request"> {
-  reader: LectorDeFichas;
+  reader: LectorDeFichas & Pick<Sitios, "readUltimosAgregados">;
   /** La Revisión está leyendo los Sitios: mientras, espera. */
   isBusy(): boolean;
   /** Se puede leer el Sitio principal. Si no, lo que falta queda para después. */
@@ -72,6 +75,10 @@ export function createEmparejador(options: EmparejadorOptions) {
   let isOffline = true;
   /** Desde cuándo se puede buscar otra vez. `null` es que no hace falta. */
   let dueAt: number | null = 0;
+  /** Se pidió mientras buscaba: lo que falta pudo cambiar. */
+  let isAskedAgain = false;
+  /** Las que fallaron ellas solas. No se repiten hasta la siguiente Revisión. */
+  let failed: ReadonlySet<string> = new Set();
 
   function getState(): PasoState {
     const result = file.get()?.result;
@@ -85,42 +92,53 @@ export function createEmparejador(options: EmparejadorOptions) {
     readJson(await request(porEmparejarPath(sitioPrincipal.id)), porEmparejarSchema);
 
   /** Visita el Sitio cuando le toca. Falla si hay que dejarlo para después. */
-  const createVisit =
-    (signal: AbortSignal): Visitar =>
-    async (read) => {
+  function createVisit(signal: AbortSignal): Visitar {
+    const visit = async <T>(read: (options: ReadOptions) => Promise<SitioReading<T>>) => {
       await sleep(revisionPauseMs, signal);
       while (isBusy() && !signal.aborted) await sleep(revisionTickMs, signal);
       if (signal.aborted) throw new SearchStopped("Se cerró la app o la sesión");
       if (!isAvailable()) throw new SearchStopped(`${sitioPrincipal.name} no está disponible`);
       // Nadie lo pidió ahora: no le pide la verificación al Usuario.
-      const reading = await read({ signal, verificationMs: 0 });
+      return read({ signal, whenAsked: "probe" });
+    };
+    return async (read) => {
+      const reading = await visit(read);
       if (reading.status === "read") return { value: reading.value };
       if (reading.status === "changed") return null;
+      const inicio =
+        reading.status === "unresponsive" &&
+        (await visit((options) => reader.readUltimosAgregados(sitioPrincipal.id, options)));
+      // Falla esa página, y no el Sitio.
+      if (inicio && inicio.status === "read") return null;
       throw new SearchStopped(`No se pudo leer ${sitioPrincipal.name}: ${reading.status}`);
     };
+  }
 
-  /** Busca todo lo que falta. Falla si hay que dejarlo para después. Devuelve si quedó algo sin entender. */
-  async function run(signal: AbortSignal) {
+  /**
+   * Busca todo lo que falta. Las que fallan ellas solas las añade a `failed`. Falla si hay que dejarlo para
+   * después.
+   */
+  async function run(signal: AbortSignal, failed: Set<string>) {
     const visit = createVisit(signal);
     let pending = await getPending();
     if (!file.get()) file.set({ animes: pending, result: null, isFinished: pending.length === 0 });
     /** Lo que ya se visitó. Nada se visita dos veces seguidas, diga lo que diga la API. */
-    const seen = new Set<string>();
-    let notUnderstood = 0;
+    const seen = new Set(failed);
+    let searched = 0;
     for (;;) {
       const next = pending.find((one) => !seen.has(fichaKey(one)));
       if (!next || signal.aborted) break;
       showProgress(pending, seen);
       const found = await emparejar(next, sitioPrincipal.id, { request, reader, visit });
       seen.add(fichaKey(next));
-      if (!found) notUnderstood++;
-      else if (!signal.aborted) onSearched(found.result);
+      if (found) searched++;
+      else failed.add(fichaKey(next));
+      if (found && !signal.aborted) onSearched(found.result);
       pending = await getPending();
     }
     if (signal.aborted) throw new SearchStopped("Se cerró la app o la sesión");
-    // Si no se entendió ninguna, lo que cambió es el Sitio: no se sabe nada de ellas.
-    if (notUnderstood === 0 || notUnderstood < seen.size) await finish();
-    return notUnderstood > 0;
+    // Si no se pudo buscar ninguna, no se sabe nada de ellas: el paso no terminó.
+    if (searched > 0 || pending.length === 0) await finish();
   }
 
   /** Muestra por dónde va, si es el paso de lo que ya seguía. */
@@ -153,16 +171,26 @@ export function createEmparejador(options: EmparejadorOptions) {
     changed();
   }
 
-  /** Busca lo que falte, si no lo está haciendo ya. */
+  /** Busca lo que falte. Si ya lo está haciendo, vuelve a mirar al terminar. */
   async function check() {
-    if (controller || isDisposed || isOffline) return;
+    if (isDisposed || isOffline) return;
+    if (controller) {
+      isAskedAgain = true;
+      return;
+    }
     controller = new AbortController();
+    isAskedAgain = false;
+    const before = failed;
+    const after = new Set(before);
+    failed = after;
     try {
-      const isIncomplete = await run(controller.signal);
-      dueAt = isIncomplete ? Date.now() + revisionCheckMs : null;
+      await run(controller.signal, after);
+      dueAt = isAskedAgain ? Date.now() : null;
     } catch (error) {
       if (!isDisposed) console.error("Se dejó de buscar Animes en el Sitio principal:", error);
       dueAt = Date.now() + revisionCheckMs;
+      // Pudieron fallar por lo mismo que lo detuvo.
+      if (failed === after) failed = before;
     }
     controller = null;
     if (!running) return;
@@ -177,8 +205,14 @@ export function createEmparejador(options: EmparejadorOptions) {
   return {
     getState,
 
-    /** Busca lo que falte; por ejemplo, porque la Revisión trajo Episodios nuevos. */
+    /** Busca lo que falte; por ejemplo, porque el Usuario sigue otro Anime. */
     check: () => void check(),
+
+    /** Se completó una Revisión, aquí o en otro Dispositivo: puede haber Animes sin buscar, o con otro Episodio. */
+    revisionCompleted() {
+      failed = new Set();
+      check();
+    },
 
     /** El Usuario ya leyó cómo terminó. */
     dismiss() {

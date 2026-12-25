@@ -10,6 +10,7 @@ import {
   fichaUpload,
   type ListedEpisodios,
   maxUploadBytes,
+  sitioId,
 } from "@rice-anime/shared";
 import { and, or, type SQLWrapper, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
@@ -66,6 +67,13 @@ export function readFichaRef(c: Context) {
   const ref = fichaRef.safeParse(c.req.param());
   if (!ref.success) throw new HTTPException(400);
   return ref.data;
+}
+
+/** El otro Sitio, el de la ruta (`:otro`). Responde 400 si no existe. */
+export function readOtroSitio(c: Context) {
+  const sitio = sitioId.safeParse(c.req.param("otro"));
+  if (!sitio.success) throw new HTTPException(400);
+  return sitio.data;
 }
 
 /** Lo que trae la petición de una Ficha leída en su Sitio. Responde 400 si no es válido. */

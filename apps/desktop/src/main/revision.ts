@@ -25,6 +25,7 @@ import type { Session, SignedInSession } from "./session.ts";
 import type { Horario } from "./sitios/adapter.ts";
 import type { ReadOptions } from "./sitios/browser.ts";
 import type { Sitios } from "./sitios/sitios.ts";
+import { sleep } from "./sleep.ts";
 
 export interface RevisionOptions extends Pick<Session, "request"> {
   /** Los cambios de su estado van a `sitiosChanged`. */
@@ -40,8 +41,8 @@ export interface RevisionOptions extends Pick<Session, "request"> {
   onSearched(result: EmparejamientoResult): void;
   /** Este Dispositivo completó una Revisión. */
   onCompleted(): void;
-  /** Otro Dispositivo completó una Revisión, o subió los Últimos agregados de una. */
-  onRevisedElsewhere(): void;
+  /** Otro Dispositivo completó una Revisión (`isCompleted`), o solo subió otros Últimos agregados. */
+  onRevisedElsewhere(change: { isCompleted: boolean }): void;
   /** `null` mientras no se sepa. */
   onChange(state: RevisionState | null): void;
 }
@@ -64,8 +65,11 @@ class RevisionStopped extends Error {
 /** Lo que dijo la API al pedirle el candado. `failed`: no lo dijo. */
 type LockAnswer = "granted" | "denied" | "failed";
 
-/** Una ejecución. `answered` cuenta lo que dijo la API del candado. Lo que devuelve lo recibe quien la empezó. */
-type Execution = (signal: AbortSignal, answered: (answer: LockAnswer) => void) => Promise<boolean>;
+/** Cómo terminó una ejecución: hay que mirar otra vez si queda algo que hacer (`again`), o ya no. */
+type Ended = "again" | "done";
+
+/** Una ejecución. `answered` cuenta lo que dijo la API del candado. */
+type Execution = (signal: AbortSignal, answered: (answer: LockAnswer) => void) => Promise<Ended>;
 
 /** ¿Falló el Sitio, y no la API ni quien la detuvo? */
 const isSitioFailure = (error: unknown): error is RevisionStopped =>
@@ -84,10 +88,10 @@ const withOptions =
     visit(read, { ...options, ...changes });
 
 /** Hay otra cosa que hacer mientras: si el Sitio pide la verificación, no la espera. */
-const askOnly: Partial<ReadOptions> = { askOnly: true, notifyAgain: false };
+const askOnly: Partial<ReadOptions> = { whenAsked: "ask", notifyAgain: false };
 
 /** Nadie la necesita ya: si el Sitio pide la verificación, solo se anota. */
-const silent: Partial<ReadOptions> = { ...askOnly, verificationMs: 0 };
+const silent: Partial<ReadOptions> = { whenAsked: "skip", notifyAgain: false };
 
 /** Cómo se leen unas Fichas. */
 interface FichasReading {
@@ -108,7 +112,7 @@ interface FichasReading {
  */
 export function createRevision(options: RevisionOptions) {
   const { request, sitios } = options;
-  const needsVerification = (id: SitioId) => sitios.getState()[id].needsVerification;
+  const isBlocked = (id: SitioId) => sitios.getState()[id].isBlocked;
   const isUnavailable = (id: SitioId) => noDisponible(sitios.getState()[id]) !== null;
   const canRead = () => !isUnavailable(sitioPrincipal.id) || !isUnavailable(sitioRespaldo.id);
   const {
@@ -148,6 +152,8 @@ export function createRevision(options: RevisionOptions) {
   let missed: FichaPorRevisar[] = [];
   /** Los atrasados que no pudo buscar en el Sitio de respaldo por su verificación. */
   let sinBuscar: FichaPorEmparejar[] = [];
+  /** Los Últimos agregados son los del Sitio de respaldo: al volver el principal se cambian por los suyos. */
+  let missesUltimos = false;
   let checkedAt = 0;
   let followedAt = 0;
 
@@ -178,7 +184,7 @@ export function createRevision(options: RevisionOptions) {
     const hasUltimos = known !== null && known.ultimosAt !== status.ultimosAt;
     if (isRevised) cancelledBy = null;
     show(status, here);
-    if (isRevised || hasUltimos) onRevisedElsewhere();
+    if (isRevised || hasUltimos) onRevisedElsewhere({ isCompleted: isRevised });
   }
 
   /** ¿Toca una Revisión? Antes solo puede pedirla el Usuario, así que no hay nada que preguntar. */
@@ -190,9 +196,9 @@ export function createRevision(options: RevisionOptions) {
    */
   function check(manual = isManual) {
     isManual = manual;
-    return start(run, (retry) => {
+    return start(run, (ended) => {
       checkedAt = Date.now();
-      if (retry) check();
+      if (ended === "again") check();
       // Pudo volver un Sitio mientras esta terminaba.
       else checkMissed();
     });
@@ -201,16 +207,18 @@ export function createRevision(options: RevisionOptions) {
   /** Lee lo que faltó, si ya se puede. */
   function checkMissed() {
     const canSearch = sinBuscar.length > 0 && !isUnavailable(sitioRespaldo.id);
-    if (!canSearch && !missed.some(({ sitio }) => !isUnavailable(sitio))) return;
+    const canReadUltimos = missesUltimos && !isUnavailable(sitioPrincipal.id);
+    const canReadFicha = missed.some(({ sitio }) => !isUnavailable(sitio));
+    if (!canSearch && !canReadUltimos && !canReadFicha) return;
     // El otro Sitio pudo volver mientras tanto.
-    start(readMissed, (finished) => finished && checkMissed());
+    start(readMissed, (ended) => ended === "again" && checkMissed());
   }
 
   /**
-   * Empieza una ejecución, si no hay otra. `onEnd` recibe lo que devolvió, o `false` si falló. Devuelve lo
+   * Empieza una ejecución, si no hay otra. `onEnd` recibe cómo terminó: si falló, `done`. Devuelve lo
    * que diga la API del candado.
    */
-  async function start(execute: Execution, onEnd: (result: boolean) => void): Promise<LockAnswer> {
+  async function start(execute: Execution, onEnd: (ended: Ended) => void): Promise<LockAnswer> {
     if (offline === null || stopped || current) return "failed";
     const controller = new AbortController();
     const { promise: lock, resolve: answered } = Promise.withResolvers<LockAnswer>();
@@ -222,7 +230,7 @@ export function createRevision(options: RevisionOptions) {
         }
         // No se sabe cómo quedó en la API, pero aquí ya no se está revisando.
         if (state?.running?.by === "here") setState({ ...state, running: null });
-        return false;
+        return "done" as const;
       })
       .then((result) => {
         // Si ya lo dijo, esto no lo cambia.
@@ -234,7 +242,7 @@ export function createRevision(options: RevisionOptions) {
     return lock;
   }
 
-  /** Una Revisión, si se consigue el candado. Devuelve si hay que repetirla ya. */
+  /** Una Revisión, si se consigue el candado. `again` si hay que repetirla ya. */
   const run: Execution = async (signal, answered) => {
     apiFailed = false;
     let { status, fichas } = await api.takeLock(isManual);
@@ -247,7 +255,7 @@ export function createRevision(options: RevisionOptions) {
       isManual = false;
       if (!signal.aborted) showOthers(status);
       answered("denied");
-      return false;
+      return "done";
     }
 
     let reason: StopReason | "completed" | "failed" = "completed";
@@ -261,7 +269,7 @@ export function createRevision(options: RevisionOptions) {
       if (reason === "failed") console.error("La Revisión se interrumpió:", error);
       if (isLockLost(error)) {
         showOthers(await api.getStatus());
-        return false;
+        return "done";
       }
     }
     apiFailed = reason === "failed";
@@ -285,7 +293,7 @@ export function createRevision(options: RevisionOptions) {
     // La verificación pudo resolverse mientras se cancelaba.
     const isSolved = reason === "verification" && canRead();
     if (isSolved) cancelledBy = null;
-    return isSolved;
+    return isSolved ? "again" : "done";
   };
 
   /** Lee en los Sitios los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
@@ -311,6 +319,7 @@ export function createRevision(options: RevisionOptions) {
     if (signal.aborted) throw new RevisionStopped("stopped");
     missed = [];
     sinBuscar = [];
+    missesUltimos = false;
     showOthers(
       status,
       progress((isUnavailable(sitioPrincipal.id) ? sitioRespaldo : sitioPrincipal).id),
@@ -347,6 +356,7 @@ export function createRevision(options: RevisionOptions) {
     show(sitioRespaldo.id);
     await readFichas(todas, { ...reading, visit: withOptions(visit, respaldoOptions()) });
     missed = delPrincipal;
+    missesUltimos = lead === sitioRespaldo.id;
   }
 
   /**
@@ -361,13 +371,13 @@ export function createRevision(options: RevisionOptions) {
       );
       return { lead: sitio, ultimos };
     };
-    const wasAsked = needsVerification(sitioPrincipal.id);
+    const wasAsked = isBlocked(sitioPrincipal.id);
     try {
       return await readFrom(sitioPrincipal.id, askOnly);
     } catch (error) {
       if (!isSitioFailure(error) || !isUnavailable(sitioPrincipal.id)) throw error;
     }
-    const isAsking = needsVerification(sitioPrincipal.id);
+    const isAsking = isBlocked(sitioPrincipal.id);
     show(sitioRespaldo.id);
     try {
       return await readFrom(sitioRespaldo.id, respaldoOptions());
@@ -386,9 +396,7 @@ export function createRevision(options: RevisionOptions) {
    * salvo que el Usuario ya sepa que hace falta alguna: entonces solo se prueba.
    */
   const respaldoOptions = (): Partial<ReadOptions> =>
-    cancelledBy === "verification" || needsVerification(sitioPrincipal.id)
-      ? { verificationMs: 0 }
-      : {};
+    cancelledBy === "verification" || isBlocked(sitioPrincipal.id) ? { whenAsked: "probe" } : {};
 
   /** Lee Fichas del Sitio principal. `false` si dejó de estar disponible: quedan las que faltan. */
   async function readPrincipal(fichas: FichaPorRevisar[], reading: FichasReading) {
@@ -436,7 +444,7 @@ export function createRevision(options: RevisionOptions) {
           if (leido.episodios.length > 0) onEpisodiosSaved(ficha);
         }
       } catch (error) {
-        if (!isSitioFailure(error) || !(await isOnlyThatFicha(sitio, error, visit))) throw error;
+        if (!isSitioFailure(error) || !(await isOnlyThatPage(sitio, error, visit))) throw error;
         console.error(`No se pudo leer ${fichaKey(ficha)}: ${error.reason}`);
       }
       fichas.shift();
@@ -444,11 +452,11 @@ export function createRevision(options: RevisionOptions) {
     }
   }
 
-  /** ¿Falló esa Ficha, y no el Sitio? Lo dice su inicio. */
-  async function isOnlyThatFicha(sitio: SitioId, { reason }: RevisionStopped, visit: Visit) {
+  /** ¿Falló esa página, y no el Sitio? Lo dice su inicio. */
+  async function isOnlyThatPage(sitio: SitioId, { reason }: RevisionStopped, visit: Visit) {
     if (reason === "verification") return false;
     try {
-      await visit((options) => sitios.readUltimosAgregados(sitio, options), { verificationMs: 0 });
+      await visit((options) => sitios.readUltimosAgregados(sitio, options), { whenAsked: "probe" });
       return true;
     } catch (error) {
       if (!isSitioFailure(error)) throw error;
@@ -481,11 +489,14 @@ export function createRevision(options: RevisionOptions) {
    */
   async function searchAside(animes: FichaPorEmparejar[], { visit, onRead }: FichasReading) {
     const { id, name } = sitioRespaldo;
+    const visitSilent = withOptions(visit, silent);
     const visitar: Visitar = async (read) => {
       try {
-        return { value: await visit(read, silent) };
+        return { value: await visitSilent(read) };
       } catch (error) {
-        if (isSitioFailure(error) && error.reason === "changed") return null;
+        if (!isSitioFailure(error)) throw error;
+        if (error.reason === "changed" || (await isOnlyThatPage(id, error, visitSilent)))
+          return null;
         throw error;
       }
     };
@@ -494,7 +505,7 @@ export function createRevision(options: RevisionOptions) {
       for (let next = pending[0]; next; next = pending[0]) {
         const found = await emparejar(next, id, { request, reader: sitios, visit: visitar });
         if (found) onSearched(found.result);
-        else console.error(`No se entendió ${name} al buscar ${fichaKey(next)}`);
+        else console.error(`No se pudo leer ${name} al buscar ${fichaKey(next)}`);
         pending.shift();
         onRead(id);
       }
@@ -528,7 +539,8 @@ export function createRevision(options: RevisionOptions) {
         show(sitio);
       },
     };
-    // Si falla la API, `missed` se queda como estaba.
+    // Si falla la API, lo que faltaba se queda como estaba.
+    if (missesUltimos && !isUnavailable(sitioPrincipal.id)) await readLateUltimos(reading.visit);
     if (delPrincipal.length > 0) show(sitioPrincipal.id);
     const isWhole = await readPrincipal(delPrincipal, reading);
     if (delRespaldo.length + porBuscar.length > 0) show(sitioRespaldo.id);
@@ -536,8 +548,24 @@ export function createRevision(options: RevisionOptions) {
     missed = [...waiting, ...(isWhole ? [] : delPrincipal), ...left];
     if (porBuscar.length > 0) sinBuscar = await searchAside(porBuscar, reading);
     showRunning(before, signal);
-    return true;
+    return "again";
   };
+
+  /** Cambia los Últimos agregados por los del Sitio principal, que volvió. */
+  async function readLateUltimos(visit: Visit) {
+    try {
+      const ultimos = await visit(
+        (options) => sitios.readUltimosAgregados(sitioPrincipal.id, options),
+        silent,
+      );
+      await api.saveLateUltimosAgregados(ultimos);
+      missesUltimos = false;
+      onUltimosSaved();
+    } catch (error) {
+      // Quedan para cuando vuelva otra vez.
+      if (!isSitioFailure(error)) throw error;
+    }
+  }
 
   /** Por dónde va una ejecución de aquí. */
   function showRunning(running: RevisionRunning | null, signal: AbortSignal) {
@@ -642,17 +670,4 @@ function createVisits(signal: AbortSignal): Visit {
     if (reading.status === "read") return reading.value;
     throw new RevisionStopped(reading.status === "cancelled" ? "stopped" : reading.status);
   };
-}
-
-/** Espera ese tiempo, o hasta que se cancele. */
-function sleep(ms: number, signal?: AbortSignal) {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  const timer = setTimeout(resolve, ms);
-  const onAbort = () => resolve();
-  if (signal?.aborted) onAbort();
-  signal?.addEventListener("abort", onAbort, { once: true });
-  return promise.finally(() => {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", onAbort);
-  });
 }

@@ -1,7 +1,5 @@
 import {
   episodioNumber,
-  hasOwnImage,
-  imageUrl as imageUrlSchema,
   jkanime,
   maxDescriptionLength,
   maxTitleLength,
@@ -12,6 +10,9 @@ import { type CheerioAPI, load } from "cheerio/slim";
 import { z } from "zod";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
 import { type Page, PageChangedError, type Servidor, servidorKey } from "../adapter.ts";
+import { createLinks } from "../links.ts";
+
+const links = createLinks(jkanime);
 
 /** Los Animes de una página de búsqueda. Una lista vacía es que jkanime no encontró ninguno. */
 export function readSearch(html: string): AnimeEncontrado[] {
@@ -34,7 +35,7 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   if (!slug || !title) return null;
   return {
     ...{ sitio: jkanime.id, slug, title },
-    imageUrl: imageUrl($(item).find("[data-setbg]").attr("data-setbg")),
+    imageUrl: links.ownImage($(item).find("[data-setbg]").attr("data-setbg")),
   };
 }
 
@@ -61,7 +62,7 @@ export function readUltimosAgregados(html: string): UltimoAgregado[] {
 
 /** `null` si no es un Episodio de jkanime: el inicio también enlaza los de otro sitio. */
 function readUltimoAgregado($: CheerioAPI, link: Parameters<CheerioAPI>[0]): UltimoAgregado | null {
-  const url = jkanimeUrl($(link).attr("href"));
+  const url = links.ownUrl($(link).attr("href"));
   const [, slug, number] = /^\/([\w-]+)\/(\d+(?:\.\d+)?)\/?$/.exec(url?.pathname ?? "") ?? [];
   const title = $(link).find(".card-title").text().trim();
   const parsed = ultimoAgregado.safeParse({
@@ -70,7 +71,7 @@ function readUltimoAgregado($: CheerioAPI, link: Parameters<CheerioAPI>[0]): Ult
     number: Number(number),
     // Algunas pestañas le añaden el número del Episodio.
     title: withoutSuffix(title, ` - ${number}`).slice(0, maxTitleLength),
-    imageUrl: imageUrl($(link).find("img").attr("src")),
+    imageUrl: links.ownImage($(link).find("img").attr("src")),
   });
   return parsed.data ?? null;
 }
@@ -101,7 +102,7 @@ export function readAnime({ status, html }: Page): AnimePage | null {
   }
   return {
     title: title.slice(0, maxTitleLength),
-    imageUrl: imageUrl($('meta[property="og:image"]').attr("content")),
+    imageUrl: links.ownImage($('meta[property="og:image"]').attr("content")),
     description: info.find("p.scroll").text().trim().slice(0, maxDescriptionLength) || null,
     list: { id, token },
   };
@@ -176,7 +177,7 @@ export function readServidores({ status, html }: Page): Servidor[] {
   const found = own.map(([, id = null, iframe = ""]) => ({
     name: tabs.get(id ?? "") || jkanime.name,
     tab: id,
-    url: parseUrl(load(iframe)("iframe").attr("src")),
+    url: links.parseUrl(load(iframe)("iframe").attr("src")),
   }));
   for (const [, id] of own) tabs.delete(id ?? "");
   const withPlayer = new Set([...tabs.values()].map(servidorKey));
@@ -229,21 +230,5 @@ function readSize(text = "") {
 
 /** El slug de un enlace a la página de un Anime, o `null` si lleva a otra cosa. */
 function animeSlug(href: string | undefined) {
-  return /^\/([\w-]+)\/?$/.exec(jkanimeUrl(href)?.pathname ?? "")?.[1] ?? null;
-}
-
-/** Un enlace, solo si lleva a jkanime. */
-function jkanimeUrl(href: string | undefined) {
-  const url = parseUrl(href);
-  return url?.origin === new URL(jkanime.url).origin ? url : null;
-}
-
-/** La URL de una imagen, solo si es de las de jkanime. */
-function imageUrl(src: string | undefined) {
-  const url = imageUrlSchema.safeParse(parseUrl(src)?.href).data ?? null;
-  return hasOwnImage({ sitio: jkanime.id, imageUrl: url }) ? url : null;
-}
-
-function parseUrl(href: string | undefined) {
-  return href ? URL.parse(href, jkanime.url) : null;
+  return /^\/([\w-]+)\/?$/.exec(links.ownUrl(href)?.pathname ?? "")?.[1] ?? null;
 }
