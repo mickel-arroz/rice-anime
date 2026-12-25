@@ -115,10 +115,12 @@ export function inicio(agregados: AnimeAgregado[]) {
 /** La página de uno de ellos, con los Episodios del 1 a ese. */
 export const paginaDe = ({ id, title }: AnimeAgregado, last: number) => ({
   status: 200,
-  html: animePage(upTo(last), "anime-largo.html").replace(
-    'media:{id:197,categoryId:1,title:"One Piece"',
-    () => `media:{id:${id},categoryId:1,title:${JSON.stringify(title)}`,
-  ),
+  html: animePage(upTo(last), "anime-largo.html")
+    .replace(
+      'media:{id:197,categoryId:1,title:"One Piece"',
+      () => `media:{id:${id},categoryId:1,title:${JSON.stringify(title)}`,
+    )
+    .replace(/synopsis:"(?:[^"\\]|\\.)*"/, 'synopsis:"Una historia inventada para las pruebas."'),
 });
 
 /**

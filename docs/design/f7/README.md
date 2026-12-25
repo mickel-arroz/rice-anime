@@ -4,6 +4,7 @@ Diseño para el spec F7 (#57) y su ticket (#58), elegido el 2026-12-25. El dueñ
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic. La barra amarilla cambia de escenario y no es parte del diseño. Los datos son inventados.
 - **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-claro` son el tema claro; en `-completa`, con la ventana más alta (1100 × 1180); en `-estrecha`, a 700 × 600.
+- **`implementado/`**: los estados que ya están en la app, con el mismo número y datos de prueba: 01 a 03, 05, 06, 14, 15, 19, 20 y 22. Todavía sin flechas (#60) ni "No me interesa" (#61). Las hace `apps/desktop/playwright.capturas.config.ts`.
 
 Es referencia visual: la app lo implementa en React con los componentes que ya tiene. Los tokens y las reglas de [`f1`](../f1/README.md) a [`f6`](../f6/README.md) siguen vigentes. **No hay tokens nuevos.**
 

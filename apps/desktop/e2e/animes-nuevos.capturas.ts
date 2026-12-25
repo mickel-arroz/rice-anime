@@ -3,7 +3,6 @@ import { expect, type Page } from "@playwright/test";
 import type { DesktopApi } from "../src/shared/ipc.ts";
 import { activateDownloads, type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { type AnimeAgregado, busqueda, paginaDe } from "./fake-animeav1.ts";
-import { mainWindow } from "./fixtures.ts";
 import { button, results, search } from "./pantalla.ts";
 
 // Los números y los nombres son los de `docs/design/f7/capturas/`.
@@ -48,13 +47,14 @@ function paisaje(id: number) {
 
 const coverUrl = (id: number) => `https://cdn.animeav1.com/covers/${id}.jpg`;
 
-/** Otro Dispositivo ya siguió unos cuantos y completó una Revisión, con esos Animes nuevos. */
-async function prepare({ animeav1, app, window, otherDispositivo }: Opened, own: AnimeAgregado[]) {
-  await window.route(/^https:\/\/cdn\.animeav1\.com\//, (route) => {
-    const id = Number(/(\d+)\.jpg$/.exec(route.request().url())?.[1]);
-    if (id === lluvia.id) return route.abort();
-    return route.fulfill({ contentType: "image/svg+xml", body: paisaje(id) });
-  });
+type Abierta = Pick<Opened, "app" | "window">;
+
+/**
+ * Otro Dispositivo ya siguió unos cuantos y completó una Revisión, con esos Animes nuevos. Devuelve la app,
+ * que se abre después.
+ */
+async function prepare(opened: Opened, own: AnimeAgregado[]): Promise<Abierta> {
+  const { animeav1, api, otherDispositivo, reopenApp } = opened;
   const upTo = (last: number) =>
     Array.from({ length: last }, (_, index) => ({ number: index + 1 }));
   for (const { id, slug, title, last, start = 1 } of seguidos) {
@@ -78,37 +78,45 @@ async function prepare({ animeav1, app, window, otherDispositivo }: Opened, own:
   });
   await otherDispositivo("POST", "/revision/end", { result: "completed" });
   for (const one of own) animeav1.otherAnimes[one.slug] = paginaDe(one, 1);
-  await activateDownloads(app, window);
-  const restoreClock = await skipToNextCheck(app);
-  await expect(window.getByRole("complementary").getByRole("listitem")).toHaveCount(
-    seguidos.length + own.length,
-  );
+  api.failing = null;
+  const app = await reopenApp();
+  const window = await app.firstWindow();
+  await window.route(/^https:\/\/cdn\.animeav1\.com\//, (route) => {
+    const id = Number(/(\d+)\.jpg$/.exec(route.request().url())?.[1]);
+    if (id === lluvia.id) return route.abort();
+    return route.fulfill({ contentType: "image/svg+xml", body: paisaje(id) });
+  });
+  // Las que se pidieron antes ya fallaron.
+  await window.reload();
   await expect(cards(window)).toHaveCount(own.length);
-  await restoreClock();
+  await activateDownloads(app, window);
+  return { app, window };
 }
 
 const cards = (window: Page) =>
   window.getByRole("list", { name: "Animes nuevos" }).getByRole("listitem");
 
 /** Guarda lo que se ve, en los dos temas; con `estrecha`, también con la ventana pequeña. */
-async function capture({ app, window }: Opened, name: string, { estrecha = false } = {}) {
-  const own = await mainWindow(app);
+async function capture({ window }: Abierta, name: string, { estrecha = false } = {}) {
   const shoot = async (width: number, height: number, suffix: string) => {
-    await own.evaluate((own, [width, height]) => own.setContentSize(width, height), [
-      width,
-      height,
-    ] as const);
-    await expect
-      .poll(() => window.evaluate(() => [innerWidth, innerHeight]))
-      .toEqual([width, height]);
+    await window.setViewportSize({ width, height });
+    // Sin nada bajo el ratón.
+    await window.mouse.move(0, 0);
     await window.evaluate(async () => {
+      scrollTo(0, 0);
       await document.fonts.ready;
-      await Promise.all(
-        [...document.images]
-          .filter((image) => image.getBoundingClientRect().top < innerHeight)
-          .map((image) => image.decode().catch(() => {})),
-      );
     });
+    // Las que no se ven no se cargan.
+    await expect
+      .poll(() =>
+        window.evaluate(() =>
+          [...document.images].every((image) => {
+            const { top, left } = image.getBoundingClientRect();
+            return image.complete || top >= innerHeight || left >= innerWidth;
+          }),
+        ),
+      )
+      .toBe(true);
     await window.waitForTimeout(300);
     await window.screenshot({ path: join(folder, `${name}${suffix}.png`) });
   };
@@ -125,53 +133,52 @@ async function capture({ app, window }: Opened, name: string, { estrecha = false
 }
 
 test("con muchos", async ({ opened }) => {
-  const { animeav1, api, app, window } = opened;
-  await prepare(opened, nuevos);
-  await capture(opened, "01-inicio", { estrecha: true });
+  const { animeav1, api } = opened;
+  const abierta = await prepare(opened, nuevos);
+  const { app, window } = abierta;
+  await capture(abierta, "01-inicio", { estrecha: true });
 
   const row = window.getByRole("list", { name: "Animes nuevos" });
   await row.evaluate((row) => row.scrollTo({ left: 350 }));
-  await capture(opened, "02-en-medio");
+  await capture(abierta, "02-en-medio");
   await row.evaluate((row) => row.scrollTo({ left: row.scrollWidth }));
-  await capture(opened, "03-al-final");
+  await capture(abierta, "03-al-final");
   await row.evaluate((row) => row.scrollTo({ left: 0 }));
 
-  await button(window, "Ver Descargas").click();
-  await capture(opened, "23-descargas");
   animeav1.result = busqueda(4);
   await search(window, "one piece");
   await expect(results(window)).toHaveCount(4);
-  await capture(opened, "22-busqueda");
+  await capture(abierta, "22-busqueda");
   await button(window, "rice-anime, ir a Estoy viendo").click();
 
   const detail = window.getByRole("dialog", { name: gravedad.title });
   await button(window, gravedad.title).click();
   await expect(detail.getByRole("button", { name: "Estoy viendo" })).toBeEnabled();
-  await capture(opened, "19-detalle");
+  await capture(abierta, "19-detalle");
   await detail.getByRole("button", { name: "Estoy viendo" }).click();
   await detail.getByRole("button", { name: "Seguir desde el 1" }).click();
   await expect(detail.getByRole("button", { name: "Dejar de ver" })).toBeEnabled();
   await detail.getByRole("button", { name: "Cerrar" }).click();
   await expect(cards(window)).toHaveCount(nuevos.length - 1);
-  await capture(opened, "20-ya-lo-sigo");
+  await capture(abierta, "20-ya-lo-sigo");
 
   api.offline = true;
-  await skipToNextCheck(app, 2);
+  await skipToNextCheck(app);
   await expect(window.getByText("Sin conexión", { exact: true })).toBeVisible();
-  await capture(opened, "15-sin-conexion", { estrecha: true });
+  await capture(abierta, "15-sin-conexion", { estrecha: true });
 });
 
 test("con tres, uno de nombre muy largo y otro sin carátula", async ({ opened }) => {
-  await prepare(opened, [farero, lluvia, orbita]);
-  await capture(opened, "06-titulo-largo-y-sin-caratula", { estrecha: true });
+  const abierta = await prepare(opened, [farero, lluvia, orbita]);
+  await capture(abierta, "06-titulo-largo-y-sin-caratula", { estrecha: true });
 });
 
 test("con uno", async ({ opened }) => {
-  await prepare(opened, [gravedad]);
-  await capture(opened, "05-una-sola");
+  const abierta = await prepare(opened, [gravedad]);
+  await capture(abierta, "05-una-sola");
 });
 
 test("sin ninguno", async ({ opened }) => {
-  await prepare(opened, []);
-  await capture(opened, "14-sin-animes-nuevos");
+  const abierta = await prepare(opened, []);
+  await capture(abierta, "14-sin-animes-nuevos");
 });
