@@ -235,7 +235,7 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 - Cada Dispositivo recuerda, por Usuario (`animes-nuevos-<usuario>-<dispositivo>.json`), las Fichas de los que ya vio, de los que avisó y de los que sigue el Usuario. Con una que conozca, no avisa de ese Anime. Se escribe antes de avisar, y guarda 2000 como máximo (`maxFichasVistas`).
 - Con la ventana delante no avisa, y toda la lista cuenta como vista, aunque se esté en otra vista. También lo que llegó sin ella, al volver.
 - La primera vez da por visto todo hasta la primera lista tras una Revisión completada, incluida esa: justo después de actualizar a F7 la lista está vacía, y la llena esa Revisión.
-- "Avisar de Animes nuevos" (`avisos.json`) es de la PC, sea quien sea el Usuario. Apagado, todo lo que llega se da por visto, y al encenderlo también lo que haya en ese momento.
+- "Avisar de Animes nuevos" (`avisos.json`) es de la PC, sea quien sea el Usuario. Apagado, todo lo que llega se da por visto, y al encenderlo también lo que haya en ese momento: cada Usuario calla la primera lista que le llegue después.
 
 ### Seguimientos
 
