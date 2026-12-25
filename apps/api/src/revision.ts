@@ -19,12 +19,12 @@ import { and, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
+import { isOfAnyAnime, isPrincipalOf } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import {
   expectedFrom,
   fichaParams,
-  isOfAnyFicha,
   listedFrom,
   readFichaUpload,
   saveFicha,
@@ -191,7 +191,10 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
   };
 }
 
-/** Las Fichas con algún Seguimiento, sin decir de quién. */
+/**
+ * De cada Anime con algún Seguimiento, la Ficha del primer Sitio que lo tiene, sin decir de quién es. No
+ * hace falta leer las demás: el Anime se muestra y se descarga con esa.
+ */
 async function findFollowed(
   db: Db,
   { lastCompletedAt }: Pick<RevisionRow, "lastCompletedAt">,
@@ -208,9 +211,12 @@ async function findFollowed(
     })
     .from(ficha)
     .where(
-      isOfAnyFicha(
-        ficha,
-        db.select({ sitio: seguimiento.sitio, slug: seguimiento.slug }).from(seguimiento),
+      and(
+        isOfAnyAnime(
+          ficha,
+          db.select({ sitio: seguimiento.sitio, slug: seguimiento.slug }).from(seguimiento),
+        ),
+        isPrincipalOf(ficha, ficha),
       ),
     )
     // Al azar: si una Revisión se cancela siempre en la misma Ficha, las siguientes empiezan por

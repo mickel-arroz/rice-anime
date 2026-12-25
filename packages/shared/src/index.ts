@@ -1,6 +1,7 @@
 export * from "./constants/busqueda.ts";
 export * from "./constants/catalogo.ts";
 export * from "./constants/descargas.ts";
+export * from "./constants/emparejamiento.ts";
 export * from "./constants/revision.ts";
 export * from "./constants/sesion.ts";
 export * from "./constants/sitios.ts";
@@ -10,6 +11,7 @@ export * from "./contract/catalogo.ts";
 export * from "./contract/descargas.ts";
 export * from "./contract/desktop-login.ts";
 export * from "./contract/dispositivo.ts";
+export * from "./contract/emparejamiento.ts";
 export * from "./contract/health.ts";
 export * from "./contract/public-api-url.ts";
 export * from "./contract/revision.ts";

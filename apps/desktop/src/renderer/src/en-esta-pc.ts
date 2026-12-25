@@ -1,11 +1,18 @@
-import { type FichaRef, fichaKey, isSameFicha, isSpecial } from "@rice-anime/shared";
-import type {
-  ApartadoCause,
-  Cancelada,
-  DescargasState,
-  Exitosa,
-  Fallida,
-  Terminada,
+import {
+  type FichaRef,
+  fichaKey,
+  isSpecial,
+  type Seguimiento,
+  type SitioId,
+} from "@rice-anime/shared";
+import {
+  type ApartadoCause,
+  type Cancelada,
+  type DescargasState,
+  type Exitosa,
+  type Fallida,
+  principalIn,
+  type Terminada,
 } from "../../shared/descargas.ts";
 import { descargasFailure } from "./messages.ts";
 
@@ -13,42 +20,65 @@ import { descargasFailure } from "./messages.ts";
 export type EnEstaPc = { number: number } & (
   | { state: "downloading" | "queued" | "missing" | "changed" | "cancelled" }
   /** Con `last`, su archivo está bien y lo que no se pudo fue volver a descargarlo. */
-  | { state: "downloaded"; exitosa: Exitosa; last: Fallida | Cancelada | null }
-  | { state: "failed"; last: Fallida }
+  | { state: "downloaded"; sitio: SitioId; exitosa: Exitosa; last: Fallida | Cancelada | null }
+  /** `sitio` es el de la Ficha en que pasó, que puede no ser la que se está viendo. */
+  | { state: "failed"; sitio: SitioId; last: Fallida }
   /** Espera algo del Usuario. */
   | { state: "apart"; cause: ApartadoCause }
 );
 export type EnEstaPcState = EnEstaPc["state"];
 
-export type Fuentes = Pick<DescargasState, "current" | "cola" | "apartados" | "terminadas">;
+export type Fuentes = Pick<
+  DescargasState,
+  "current" | "cola" | "apartados" | "terminadas" | "emparejados"
+>;
+
+/** Con qué se compara si dos cosas son del mismo Anime, aunque sean de Fichas distintas. */
+function animeKeyIn({ emparejados }: Pick<Fuentes, "emparejados">) {
+  const principalOf = principalIn(emparejados);
+  return (ficha: FichaRef) => fichaKey(principalOf(ficha));
+}
+
+/** Si algo es del mismo Anime que esa Ficha. */
+function isSameAnimeIn(fuentes: Pick<Fuentes, "emparejados">, ficha: FichaRef) {
+  const animeKey = animeKeyIn(fuentes);
+  const wanted = animeKey(ficha);
+  return (one: FichaRef) => animeKey(one) === wanted;
+}
 
 /** Hay algo bajando, en cola o que espera al Usuario. */
-export const hasPendientes = ({ current, cola, apartados }: Omit<Fuentes, "terminadas">) =>
+export const hasPendientes = ({
+  current,
+  cola,
+  apartados,
+}: Pick<Fuentes, "current" | "cola" | "apartados">) =>
   current !== null || (cola?.length ?? 0) > 0 || apartados.length > 0;
 
 /**
- * Todo lo que hay de una Ficha en esta PC, por número: manda lo que está por bajar; después, el archivo
- * que sigue bien, y si no, lo último que pasó.
+ * Todo lo que hay de un Anime en esta PC, por número y desde cualquiera de sus Fichas: manda lo que está
+ * por bajar; después, el archivo que sigue bien, y si no, lo último que pasó.
  */
-export function enEstaPc(ficha: FichaRef, { current, cola, apartados, terminadas }: Fuentes) {
+export function enEstaPc(ficha: FichaRef, fuentes: Fuentes) {
+  const { current, cola, apartados, terminadas } = fuentes;
+  const isOfAnime = isSameAnimeIn(fuentes, ficha);
   const found = new Map<number, EnEstaPc>();
   const add = (one: EnEstaPc) => {
     if (!found.has(one.number)) found.set(one.number, one);
   };
-  if (current && isSameFicha(current, ficha)) add({ number: current.number, state: "downloading" });
+  if (current && isOfAnime(current)) add({ number: current.number, state: "downloading" });
   for (const anime of cola ?? []) {
-    if (!isSameFicha(anime, ficha)) continue;
+    if (!isOfAnime(anime)) continue;
     for (const { number } of anime.episodios) add({ number, state: "queued" });
   }
   for (const one of apartados) {
-    if (isSameFicha(one, ficha)) add({ number: one.number, state: "apart", cause: one.cause });
+    if (isOfAnime(one)) add({ number: one.number, state: "apart", cause: one.cause });
   }
-  for (const one of terminadas) if (isSameFicha(one, ficha)) add(terminadaEnEstaPc(one));
+  for (const one of terminadas) if (isOfAnime(one)) add(terminadaEnEstaPc(one));
   return found;
 }
 
 /**
- * Los que le faltan de una Ficha a esta PC, en su orden: los no especiales desde el Episodio de inicio, sin
+ * Los que le faltan de un Anime a esta PC, en su orden: los no especiales desde el Episodio de inicio, sin
  * Descarga exitosa aquí y que no estén ya en cola ni esperen al Usuario. Ninguno si no lo sigue, o si no se
  * sabe qué está en cola.
  */
@@ -56,30 +86,31 @@ export function faltanEnEstaPc(
   ficha: FichaRef,
   numbers: number[],
   start: number | undefined,
-  { current, cola, apartados, terminadas }: Fuentes,
+  fuentes: Fuentes,
 ): number[] {
+  const { current, cola, apartados, terminadas } = fuentes;
   if (start === undefined || !cola) return [];
+  const isOfAnime = isSameAnimeIn(fuentes, ficha);
   const out = new Set(
-    cola
-      .filter((one) => isSameFicha(one, ficha))
-      .flatMap(({ episodios }) => episodios.map(({ number }) => number)),
+    cola.filter(isOfAnime).flatMap(({ episodios }) => episodios.map(({ number }) => number)),
   );
-  if (current && isSameFicha(current, ficha)) out.add(current.number);
-  for (const one of apartados) if (isSameFicha(one, ficha)) out.add(one.number);
-  for (const one of terminadas) if (one.exitosa && isSameFicha(one, ficha)) out.add(one.number);
+  if (current && isOfAnime(current)) out.add(current.number);
+  for (const one of apartados) if (isOfAnime(one)) out.add(one.number);
+  for (const one of terminadas) if (one.exitosa && isOfAnime(one)) out.add(one.number);
   return numbers.filter((number) => number >= start && !isSpecial(number) && !out.has(number));
 }
 
 /** Todo lo que hay en esta PC de muchos Animes: cada uno mira solo lo suyo, porque en total pueden ser miles. */
 export function enEstaPcByAnime({ terminadas, ...pendientes }: Fuentes) {
-  const byFicha = Map.groupBy(terminadas, fichaKey);
+  const animeKey = animeKeyIn(pendientes);
+  const byAnime = Map.groupBy(terminadas, animeKey);
   return (ficha: FichaRef) =>
-    enEstaPc(ficha, { ...pendientes, terminadas: byFicha.get(fichaKey(ficha)) ?? [] });
+    enEstaPc(ficha, { ...pendientes, terminadas: byAnime.get(animeKey(ficha)) ?? [] });
 }
 
-function terminadaEnEstaPc({ number, exitosa, last }: Terminada): EnEstaPc {
-  if (exitosa?.problem === null) return { number, state: "downloaded", exitosa, last };
-  if (last?.status === "failed") return { number, state: "failed", last };
+function terminadaEnEstaPc({ sitio, number, exitosa, last }: Terminada): EnEstaPc {
+  if (exitosa?.problem === null) return { number, state: "downloaded", sitio, exitosa, last };
+  if (last?.status === "failed") return { number, state: "failed", sitio, last };
   return { number, state: last?.status ?? exitosa?.problem ?? "missing" };
 }
 
@@ -89,10 +120,10 @@ function terminadaEnEstaPc({ number, exitosa, last }: Terminada): EnEstaPc {
  */
 export function fallidasAtendidas(
   terminadas: Terminada[],
-  seguimientos: FichaRef[] | null,
+  seguimientos: Pick<Seguimiento, "fichas">[] | null,
 ): Terminada[] {
   if (!seguimientos) return terminadas;
-  const followed = new Set(seguimientos.map(fichaKey));
+  const followed = new Set(seguimientos.flatMap(({ fichas }) => fichas.map(fichaKey)));
   return terminadas.flatMap((one) => {
     if (!isFallida(one) || one.startEpisodio === null || followed.has(fichaKey(one))) return one;
     // Su archivo, si lo hay, sigue en el disco.

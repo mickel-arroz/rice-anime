@@ -11,6 +11,7 @@ import { savedAnimeNotice } from "../messages.ts";
 import { useOtrosDispositivos } from "../otros-dispositivos.ts";
 import type { Seguimientos } from "../seguimientos.ts";
 import { useAnimeDetail } from "../sitio.ts";
+import { isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
 import styles from "./AnimePanel.module.css";
 import { EpisodioPanel, EpisodioPanelLoading, StartPanel } from "./EpisodioPanel.tsx";
 import { type FollowMode, SeguimientoActions } from "./SeguimientoActions.tsx";
@@ -26,7 +27,7 @@ interface AnimePanelProps {
   ficha: FichaRef;
   /** El que ya se conocía, para nombrar el panel mientras carga. */
   title: string;
-  /** Se buscó en AnimeAV1 y no está. */
+  /** La búsqueda dijo que no está en AnimeAV1. */
   isSoloEnRespaldo: boolean;
   /** Su Sitio pide la verificación. */
   needsVerification: boolean;
@@ -52,7 +53,6 @@ export function AnimePanel(props: AnimePanelProps) {
   const { sitio, slug } = props.ficha;
   const ficha = { sitio, slug };
   const { name: sitioName } = sitioOf(sitio);
-  const tag = props.isSoloEnRespaldo ? `Solo en ${sitioName}` : null;
   const { descargas, enCurso, isColaPending, isDownloading, system } = props;
   const { detail, retry } = useAnimeDetail(ficha);
   const { anime = null, progress = null, reading = "pending" } = detail ?? {};
@@ -67,6 +67,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const otros = useOtrosDispositivos(ficha, props.dispositivos);
   const { rejection, chooseFolder } = useFolderChoice(system);
   const seguimiento = seguimientos.find(ficha);
+  const tag = isSoloEnRespaldoSeguido(seguimiento, props.isSoloEnRespaldo) ? soloEnRespaldo : null;
   /** Lo elegido mientras se pregunta el Episodio de inicio; `null` si no se está preguntando. */
   const [choice, setChoice] = useState<StartChoice | null>(null);
   /** De una lista incompleta no se sabe ni el último Episodio ni los demás: aún no se elige. */

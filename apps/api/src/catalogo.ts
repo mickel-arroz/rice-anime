@@ -15,6 +15,7 @@ import { and, type SQLWrapper, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
+import { detectedAtOf } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import type { Db } from "./db/db.ts";
@@ -26,7 +27,8 @@ export const uploadLimit = bodyLimit({ maxSize: maxUploadBytes });
 /** Cómo se escribe una Ficha en una ruta de Hono. */
 export const fichaParams = { sitio: ":sitio", slug: ":slug" };
 
-type FichaColumns = Record<keyof FichaRef, SQLWrapper>;
+/** Las columnas de una tabla que dicen de qué Ficha es cada fila. */
+export type FichaColumns = Record<keyof FichaRef, SQLWrapper>;
 
 /** ¿La fila es de esa Ficha? Vale para cualquier tabla, y la Ficha pueden ser columnas de otra. */
 export const isOfFicha = (table: FichaColumns, { sitio, slug }: FichaRef | FichaColumns) =>
@@ -148,7 +150,7 @@ async function findFicha(db: Db, ref: FichaRef): Promise<Ficha | null> {
       listedCount: ficha.listedCount,
       listedLast: ficha.listedLast,
       episodios: sql<string>`(
-        select json_group_array(json_array(number, detected_at))
+        select json_group_array(json_array(number, ${detectedAtOf(episodio)}))
         from ${episodio} where ${isOfFicha(episodio, ref)}
       )`,
     })

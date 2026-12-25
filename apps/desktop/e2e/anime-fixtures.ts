@@ -73,11 +73,13 @@ async function open(
     await searchInJkanime(window, "one piece");
     await expect(results(window)).toHaveCount(22);
   }
+  let current = app;
   /** Cierra la app y la vuelve a abrir, con la sesión que ya tenía o con la de ese token. */
   const reopenApp = async ({ sessionToken = "", isHiddenStart = false } = {}) => {
-    await app.close();
+    await current.close();
     const urls = { animeav1Url, jkanimeUrl, onlineUrl };
-    return openApp(apiUrl, { ...urls, sessionToken, isHiddenStart });
+    current = await openApp(apiUrl, { ...urls, sessionToken, isHiddenStart });
+    return current;
   };
   /** Igual, y devuelve su ventana. */
   const reopen = async (sessionToken = "") => {

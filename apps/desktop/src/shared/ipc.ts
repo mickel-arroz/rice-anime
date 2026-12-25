@@ -13,6 +13,7 @@ import type { AutostartChange } from "./autostart.ts";
 import type { BandejaState } from "./bandeja.ts";
 import type { DescargaEnCurso, DescargasState, EpisodioRef } from "./descargas.ts";
 import type { DispositivosState } from "./dispositivos.ts";
+import type { PasoState } from "./emparejador.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
 import type { AnimeDetail, AnimeEncontrado, SitioReading, SitiosState } from "./sitios.ts";
@@ -143,6 +144,10 @@ export interface DesktopRequests {
   openVerification(sitio: SitioId): Promise<void>;
   /** Cómo va la Revisión, o `null` si aún no se sabe. Los cambios llegan por `onRevisionChange`. */
   getRevision(): Promise<RevisionState | null>;
+  /** Cómo va el paso de los Animes al Sitio principal. Los cambios llegan por `onPasoChange`. */
+  getPaso(): Promise<PasoState>;
+  /** El Usuario ya leyó cómo terminó el paso: no se le dice más. */
+  dismissPaso(): Promise<void>;
   /**
    * "Revisar ahora". Termina cuando se sabe si empezó, que lo dice `onRevisionChange`. Devuelve si la API
    * respondió.
@@ -190,6 +195,7 @@ export interface DesktopEvents {
   /** Hay un `takeDescargasRequest`. */
   onDescargasRequested: undefined;
   onRevisionChange: RevisionState | null;
+  onPasoChange: PasoState;
   onCarpetaRaizChange: CarpetaRaiz | null;
   onActualizacionesChange: ActualizacionesState;
 }

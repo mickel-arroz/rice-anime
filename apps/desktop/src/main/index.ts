@@ -1,6 +1,6 @@
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
+import { type Sitio, type SitioId, sitioOf, sitioPrincipal } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { esperanVerificacionText, systemName } from "../shared/avisos-descargas.ts";
 import { noDescargas } from "../shared/descargas.ts";
@@ -140,7 +140,11 @@ function createDescargador({ ajustes, guard, sitios }: DescargadorOptions) {
       ...(herramientas && { hls: createHlsTransport({ fetch, ffmpeg: herramientas.ffmpeg }) }),
     },
   });
-  return { descargar, comprobar: createComprobar({ openRoot, carpetas }) };
+  return {
+    descargar,
+    comprobar: createComprobar({ openRoot, carpetas }),
+    shareCarpeta: carpetas.share,
+  };
 }
 
 /** Cómo se actualiza esta copia. Solo la instalada busca versiones nuevas. */
@@ -247,7 +251,7 @@ async function openApp(): Promise<OpenedApp> {
       if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
     },
   });
-  const { descargar, comprobar } = createDescargador({ ajustes, guard, sitios: abiertos });
+  const descargador = createDescargador({ ajustes, guard, sitios: abiertos });
   /** Se pulsó una notificación, y la ventana todavía no abrió Descargas. */
   let isDescargasRequested = false;
   const openDescargas = () => {
@@ -272,8 +276,7 @@ async function openApp(): Promise<OpenedApp> {
           onChange: sendToWindow("onSeguimientosChange"),
         },
         descargas: {
-          descargar,
-          comprobar,
+          ...descargador,
           registroFile: fileOf("descargas", signedIn),
           colaFile: fileOf("cola", signedIn),
           ...descargasNotifier,
@@ -295,6 +298,11 @@ async function openApp(): Promise<OpenedApp> {
             animeDetail.refresh(ficha);
           },
           onChange: sendToWindow("onRevisionChange"),
+        },
+        emparejador: {
+          reader: abiertos[sitioPrincipal.id].reader,
+          file: fileOf("paso", signedIn),
+          onChange: sendToWindow("onPasoChange"),
         },
       }),
   });
@@ -418,6 +426,8 @@ async function openApp(): Promise<OpenedApp> {
     getSitiosState: async () => sitios.getState(),
     openVerification: async (sitio) => sitios.openVerification(sitio),
     getRevision: async () => delUsuario.current()?.revision.getState() ?? null,
+    getPaso: async () => delUsuario.current()?.emparejador.getState() ?? null,
+    dismissPaso: async () => delUsuario.current()?.emparejador.dismiss(),
     reviseNow: async () => (await delUsuario.current()?.revision.reviseNow()) ?? false,
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,

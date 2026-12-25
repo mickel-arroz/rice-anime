@@ -66,6 +66,15 @@ const reasons: Record<string, string> = {
   "jkanime-verification": "sitio-verification",
 };
 
+/** Lo que se añadió a algunas respuestas: ningún Anime está emparejado todavía. */
+const addedTo = (path: string, one: { slug: string }) => {
+  const historial = /^\/descargas\/([^/]+)$/.exec(path)?.[1];
+  if (historial) return { sitio: "jkanime", slug: historial };
+  const fichas = [{ sitio: "jkanime", slug: one.slug }];
+  if (path === "/seguimientos") return { fichas, isSoloEnRespaldo: false };
+  return path === "/descargas" ? { fichas } : {};
+};
+
 /** Desde cuándo se puede "Revisar ahora": 15 minutos después de la última de la base. */
 const manualAt = "2026-12-23T08:10:00.000Z";
 
@@ -73,13 +82,15 @@ const manualAt = "2026-12-23T08:10:00.000Z";
  * Una respuesta de F5 como tiene que ser ahora: dice de qué Sitio es, sus motivos no lo nombran, y el
  * estado de la Revisión dice desde cuándo se puede pedir otra.
  */
-const asNow = (respuesta: unknown): unknown =>
-  JSON.parse(JSON.stringify(respuesta), (key, value) => {
+const asNow = (path: string, respuesta: unknown): unknown => {
+  const now = JSON.parse(JSON.stringify(respuesta), (key, value) => {
     if (key === "reason") return reasons[value] ?? value;
     if (!value || typeof value !== "object") return value;
     if ("nextAt" in value) return { ...value, manualAt };
     return "slug" in value ? { sitio: "jkanime", ...value } : value;
   });
+  return Array.isArray(now) ? now.map((one) => ({ ...one, ...addedTo(path, one) })) : now;
+};
 
 /** La ruta de ahora para una de F5. */
 const pathNow = (path: string) =>
@@ -96,7 +107,7 @@ test.each([
     const { get } = await open(email, id);
 
     for (const [path, before] of Object.entries(respuestas[name])) {
-      expect(await get(pathNow(path)), path).toEqual(asNow(before));
+      expect(await get(pathNow(path)), path).toEqual(asNow(path, before));
     }
   },
 );

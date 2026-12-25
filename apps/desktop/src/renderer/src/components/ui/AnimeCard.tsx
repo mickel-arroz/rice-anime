@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import styles from "./AnimeCard.module.css";
 import { AnimeImage } from "./AnimeImage.tsx";
 import { Skeleton } from "./Skeleton.tsx";
+import { Tag } from "./Tag.tsx";
 
 /**
  * `row`: a lo ancho, con sitio para más datos. `cover`: la imagen la llena, con el título encima.
@@ -13,6 +14,8 @@ interface AnimeCardProps {
   layout: AnimeCardLayout;
   title: string;
   imageUrl: string | null;
+  /** Algo especial de él, a la derecha del título. */
+  tag?: string | false;
   /** Una línea con letra pequeña, bajo el título. */
   detail?: ReactNode;
   /** Lo demás, tras el título: debajo o, en `compact`, a su derecha. */
@@ -22,14 +25,21 @@ interface AnimeCardProps {
 
 /** Un Anime en una lista. Pulsarla lo abre: por dentro solo puede llevar texto y dibujos. */
 export function AnimeCard(props: AnimeCardProps) {
-  const { layout, title, imageUrl, detail, children, onOpen } = props;
+  const { layout, title, imageUrl, tag, detail, children, onOpen } = props;
+  const name = <span className={styles.title}>{title}</span>;
   return (
     <button type="button" className={`${styles.card} ${styles[layout]}`} onClick={onOpen}>
       <span className={styles.image}>
         <AnimeImage url={imageUrl} />
       </span>
       <span className={styles.text}>
-        <span className={styles.title}>{title}</span>
+        {tag ? (
+          <span className={styles.head}>
+            {name} <Tag>{tag}</Tag>
+          </span>
+        ) : (
+          name
+        )}
         {detail && <small> {detail}</small>}
         {children}
       </span>

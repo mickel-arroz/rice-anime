@@ -14,6 +14,8 @@ export function fakeAnimeav1() {
     searches: [] as string[],
     result: { status: 200, html: fixture("busqueda-sin-resultados.html") },
     anime: { status: 200, html: fixture("anime-largo.html") },
+    /** Las de los que no son como los demás, por su slug. */
+    otherAnimes: {} as Record<string, { status: number; html: string }>,
     episodio: { status: 200, html: fixture("episodio-subtitulado.html") },
     /** Retiene la página del Anime hasta que se cumpla. */
     heldAnime: Promise.resolve(),
@@ -31,21 +33,17 @@ export function fakeAnimeav1() {
       const isSearch = url.pathname === "/catalogo";
       if (isSearch) site.searches.push(url.searchParams.get("search") ?? "");
       if (site.protected && !isVerified(request)) return askVerification(response);
-      const missing = { status: 404, html: fixture("no-encontrada.html") };
-      const isAnime = /^\/media\/[\w-]+$/.test(url.pathname);
+      const slug = /^\/media\/([\w-]+)$/.exec(url.pathname)?.[1];
       if (url.pathname === "/") site.homeVisits++;
-      if (isAnime) await site.heldAnime;
+      if (slug) await site.heldAnime;
       const isEpisodio = /^\/media\/[\w-]+\/[\d.]+$/.test(url.pathname);
-      const pages: Record<string, typeof missing> = {
+      const pages: Record<string, typeof noEsta> = {
         "/": site.home,
         "/horario": site.horario,
         "/catalogo": site.result,
       };
-      const page = isAnime
-        ? site.anime
-        : isEpisodio
-          ? site.episodio
-          : (pages[url.pathname] ?? missing);
+      const anime = slug && (site.otherAnimes[slug] ?? site.anime);
+      const page = anime || (isEpisodio ? site.episodio : (pages[url.pathname] ?? noEsta));
       response.statusCode = page.status;
       response.end(page.html);
     }) satisfies RequestListener,
@@ -74,6 +72,9 @@ export const onePiece = (last: number) => ({
   status: 200,
   html: animePage(upTo(last), "anime-largo.html"),
 });
+
+/** Lo que responde de un Anime que no tiene. */
+export const noEsta = { status: 404, html: fixture("no-encontrada.html") };
 
 /** Los primeros resultados de buscar "one piece". Trae 20, la página llena. */
 export function busqueda(count = 20) {

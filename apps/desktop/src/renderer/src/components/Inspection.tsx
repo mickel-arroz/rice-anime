@@ -47,7 +47,9 @@ interface EnEstaPcInspectionProps {
 export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
   const { ficha, episodio, context, onAct } = props;
   const { number, state } = episodio;
-  const names = { system: context.system, sitio: sitioOf(ficha.sitio).name };
+  // Lo que falló pudo ser en otra Ficha del Anime.
+  const { sitio } = "sitio" in episodio ? episodio : ficha;
+  const names = { system: context.system, sitio: sitioOf(sitio).name };
   const enCurso = state === "downloading" ? context.enCurso : null;
   const apartado = state === "apart" ? apartadoInfo(episodio.cause) : null;
   const warning =

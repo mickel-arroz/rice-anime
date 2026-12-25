@@ -140,6 +140,7 @@ test("al seguir un Anime le tocan sus Episodios desde el de inicio, del más ant
     {
       sitio: "jkanime",
       slug: "karin",
+      fichas: [{ sitio: "jkanime", slug: "karin" }],
       title: "Título de karin",
       startEpisodio: 3,
       episodios: [enCola(3), enCola(9), enCola(10)],
@@ -323,6 +324,7 @@ test("Reintentar también sirve con un Anime que ya no sigue, solo para ese Epis
     {
       sitio: "jkanime",
       slug: "karin",
+      fichas: [{ sitio: "jkanime", slug: "karin" }],
       title: "Título de karin",
       startEpisodio: null,
       episodios: [enCola(1, { requested: true })],
@@ -569,7 +571,10 @@ test("el estado de un Anime es la última Descarga de cada Episodio en ese Dispo
   const finishedAt = new Date().toISOString();
 
   expect(await pc.estado("karin")).toEqual([
-    { number: 1, result: "completed", reason: null, attempts: 1, sizeBytes: 1000, finishedAt },
+    {
+      ...{ sitio: "jkanime", slug: "karin", number: 1, result: "completed", reason: null },
+      ...{ attempts: 1, sizeBytes: 1000, finishedAt },
+    },
     expect.objectContaining({ number: 3, result: "cancelled", sizeBytes: null }),
   ]);
   expect(await laptop.estado("karin")).toMatchObject([{ number: 2 }]);

@@ -7,6 +7,8 @@ import { enJkanime } from "./testing.ts";
 const now = "2026-12-23T10:00:00.000Z";
 const entry = (slug: string, startEpisodio = 1): Seguimiento => ({
   ...enJkanime(slug),
+  fichas: [enJkanime(slug)],
+  isSoloEnRespaldo: false,
   title: slug,
   imageUrl: null,
   startEpisodio,
@@ -27,6 +29,8 @@ function setUp(...followed: Seguimiento[]) {
     states: [] as SeguimientosState[],
     onSaved: vi.fn(),
     onFailure: vi.fn(),
+    /** Lo que responde la API. */
+    answer: (path: string, init?: RequestInit) => answer(path, init),
   };
   const answer = (path: string, init?: RequestInit) => {
     const slug = path.split("/")[3] ?? "";
@@ -47,7 +51,9 @@ function setUp(...followed: Seguimiento[]) {
       const name = `${init?.method ?? "GET"} ${path}`;
       world.requests.push(name);
       if (world.fail === "offline") throw new Error("Sin conexión");
-      const response = world.fail ? new Response(null, { status: world.fail }) : answer(path, init);
+      const response = world.fail
+        ? new Response(null, { status: world.fail })
+        : world.answer(path, init);
       await world.hold(name);
       return response;
     },
@@ -210,4 +216,19 @@ test.each(["../me", "", null])("no acepta el slug %j", async (slug) => {
   await expect(seguimientos.follow(enJkanime(slug as string), 1)).rejects.toThrow();
   await expect(seguimientos.unfollow(enJkanime(slug as string))).rejects.toThrow();
   expect(world.requests).toEqual(["GET /seguimientos"]);
+});
+
+test("un Anime con dos Fichas sale una sola vez, y se deja de ver desde cualquiera", async () => {
+  const av1 = { sitio: "animeav1", slug: "chibi-vampire" } as const;
+  const emparejado = { ...entry("chibi-vampire"), ...av1, fichas: [av1, enJkanime("karin")] };
+  const { seguimientos, slugs, open, world } = setUp(entry("karin"), entry("bleach"));
+  await open();
+  // Se emparejaron sin que esta lista lo supiera todavía.
+  world.answer = () => Response.json(emparejado);
+  await seguimientos.follow(av1, 1);
+  expect(seguimientos.getState().seguimientos).toEqual([emparejado, entry("bleach")]);
+
+  world.answer = () => new Response(null, { status: 204 });
+  await seguimientos.unfollow(enJkanime("karin"));
+  expect(slugs()).toEqual(["bleach"]);
 });

@@ -1,7 +1,7 @@
 import { type SitioId, searchPageSize } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { AnimeEncontrado } from "../../shared/sitios.ts";
-import { isSoloEnRespaldo } from "./solo-en-respaldo.ts";
+import { isSoloEnRespaldo, isSoloEnRespaldoSeguido } from "./solo-en-respaldo.ts";
 
 const anime = (sitio: SitioId, slug: string, title: string): AnimeEncontrado => ({
   ...{ sitio, slug, title },
@@ -39,4 +39,19 @@ test("no se dice si no se sabe: con la página llena puede haber más, y sin lee
 
 test("los de AnimeAV1 nunca lo están", () => {
   expect(isSoloEnRespaldo(anime("animeav1", "karin", "Karin"), read())).toBe(false);
+});
+
+test("de uno que ya sigue manda lo que sabe la API; si aún no lo buscó, lo que dijo la búsqueda", () => {
+  const sola = { fichas: [{ sitio: "jkanime" as const, slug: "karin" }] };
+  const emparejado = { fichas: [{ sitio: "animeav1" as const, slug: "karin" }, ...sola.fichas] };
+  const said = (fichas: typeof sola, isSoloEnRespaldo: boolean, isInSearch: boolean) =>
+    isSoloEnRespaldoSeguido({ ...fichas, isSoloEnRespaldo }, isInSearch);
+
+  expect(said(sola, true, false)).toBe(true);
+  expect(said(sola, false, true)).toBe(true);
+  expect(said(sola, false, false)).toBe(false);
+  // Emparejado con uno de otro título, que la búsqueda no reconoce.
+  expect(said(emparejado as typeof sola, false, true)).toBe(false);
+  expect(isSoloEnRespaldoSeguido(undefined, true)).toBe(true);
+  expect(isSoloEnRespaldoSeguido(undefined, false)).toBe(false);
 });

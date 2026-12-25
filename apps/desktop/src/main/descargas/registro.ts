@@ -20,8 +20,8 @@ import { ApiError, json } from "../api-client.ts";
 import { conFichaDeF5, conMotivoDeF5 } from "../datos-de-f5.ts";
 import { createJsonFile } from "../json-file.ts";
 import type { Session } from "../session.ts";
+import type { Animes } from "./animes.ts";
 import type { ArchivoVisto } from "./comprobacion.ts";
-import type { AnimeNames } from "./nombres.ts";
 
 const falloSchema = z.object({
   reason: conMotivoDeF5(descargaReason.exclude(["already-on-disk"])),
@@ -66,6 +66,8 @@ type Nueva<One = Registrada> = One extends unknown ? Omit<One, "sent"> : never;
 interface RegistroOptions extends Pick<Session, "request"> {
   /** El de este Usuario: lo que quede por enviar no puede salir a nombre de otro. */
   file: string;
+  /** Qué Fichas son el mismo Anime. */
+  animes: Pick<Animes, "fichasOf" | "keyOf" | "titleOf">;
   /** La API ya registró esa Descarga. */
   onSent(episodio: EpisodioRef): void;
 }
@@ -75,7 +77,7 @@ interface RegistroOptions extends Pick<Session, "request"> {
  * la última exitosa. Se guardan en el disco antes de contárselas a la API: si no responde, se vuelven a
  * enviar hasta que las registre.
  */
-export function createRegistro({ file, request, onSent }: RegistroOptions) {
+export function createRegistro({ file, request, animes, onSent }: RegistroOptions) {
   const saved = createJsonFile<Registrada[]>(file, registroSchema, []);
   /** Lo último que se vio en el disco de cada exitosa. */
   const vistos = new Map<string, ArchivoVisto>();
@@ -93,6 +95,8 @@ export function createRegistro({ file, request, onSent }: RegistroOptions) {
       console.error("No se pudo guardar el registro de Descargas:", error);
     }
   };
+  const isOfAnime = (one: FichaRef, ficha: FichaRef) =>
+    animes.fichasOf(ficha).some((other) => isSameFicha(other, one));
   const isOf = (episodio: EpisodioRef) => (one: Registrada) => isSameEpisodio(one, episodio);
 
   async function send(report: DescargaReport) {
@@ -140,23 +144,31 @@ export function createRegistro({ file, request, onSent }: RegistroOptions) {
       flush();
     },
 
-    /** Terminó aquí y la API todavía no lo sabe: aunque diga que toca, no hay que repetirla. */
+    /**
+     * Terminó aquí, en cualquier Ficha de su Anime, y la API todavía no lo sabe: aunque diga que toca, no hay
+     * que repetirla.
+     */
     isUnsent: (episodio: EpisodioRef) =>
-      saved.get().some((one) => !one.sent && isOf(episodio)(one)),
+      saved.get().some((one) => !one.sent && animes.keyOf(one) === animes.keyOf(episodio)),
 
-    /** Queda alguna de esa Ficha que la API todavía no sabe. */
-    hasUnsent: (ficha: FichaRef) => saved.get().some((one) => !one.sent && isSameFicha(one, ficha)),
+    /** Queda alguna de ese Anime que la API todavía no sabe. */
+    hasUnsent: (ficha: FichaRef) => saved.get().some((one) => !one.sent && isOfAnime(one, ficha)),
+
+    /** Cambió qué Fichas son el mismo Anime. */
+    animesChanged() {
+      terminadas = null;
+    },
 
     /** Una por Episodio, de la más reciente a la más antigua. La misma lista mientras no cambie nada. */
     getTerminadas() {
-      terminadas ??= toTerminadas(saved.get(), vistos);
+      terminadas ??= toTerminadas(saved.get(), vistos, animes);
       return terminadas;
     },
 
-    /** Las exitosas de cada Ficha, o solo las de una, para comprobar sus archivos. */
+    /** Las exitosas de cada Ficha, o solo las de un Anime, para comprobar sus archivos. */
     getExitosas(ficha?: FichaRef) {
       const exitosas = saved.get().filter(isExitosa);
-      const wanted = ficha ? exitosas.filter((one) => isSameFicha(one, ficha)) : exitosas;
+      const wanted = ficha ? exitosas.filter((one) => isOfAnime(one, ficha)) : exitosas;
       return [...Map.groupBy(wanted, fichaKey).values()];
     },
 
@@ -172,16 +184,16 @@ export function createRegistro({ file, request, onSent }: RegistroOptions) {
     },
 
     /** Añade las que registró la API y aquí no están; por ejemplo, porque se dañó el archivo. */
-    restore({ sitio, slug, title }: AnimeNames, registradas: DescargaRegistrada[]) {
-      const missing = registradas.filter(({ number, result }) => {
-        const known = saved.get().filter(isOf({ sitio, slug, number }));
+    restore(title: string, registradas: DescargaRegistrada[]) {
+      const missing = registradas.filter(({ result, ...episodio }) => {
+        const known = saved.get().filter(isOf(episodio));
         return known.length === 0 || (result === "completed" && !known.some(isExitosa));
       });
       if (missing.length === 0) return;
       const restored = missing.map((one): Registrada => {
         const { result, reason, sizeBytes, finishedAt, ...more } = one;
         const comun = {
-          ...{ ...more, sitio, slug, title, startEpisodio: null, sent: true },
+          ...{ ...more, title, startEpisodio: null, sent: true },
           ...{ startedAt: finishedAt, finishedAt },
         };
         if (result === "cancelled") return { ...comun, status: result };
@@ -235,16 +247,21 @@ function reportOf(one: Registrada): DescargaReport {
 /** Una nueva Descarga del mismo Episodio empieza sin nada visto. */
 const vistoKey = (one: Registrada) => `${keyOf(one)}/${one.startedAt}`;
 
-/** Una por Episodio, de la más reciente a la más antigua. */
-function toTerminadas(all: Registrada[], vistos: ReadonlyMap<string, ArchivoVisto>): Terminada[] {
-  const byEpisodio = Map.groupBy(all.toReversed(), keyOf);
+/** Una por Episodio de cada Anime, de la más reciente a la más antigua. */
+function toTerminadas(
+  all: Registrada[],
+  vistos: ReadonlyMap<string, ArchivoVisto>,
+  animes: Pick<Animes, "keyOf" | "titleOf">,
+): Terminada[] {
+  const byEpisodio = Map.groupBy(all.toReversed(), animes.keyOf);
   return [...byEpisodio.values()].flatMap((same) => {
     const [latest] = same;
     if (!latest) return [];
-    const { sitio, slug, number, title, startEpisodio } = latest;
-    // Una exitosa quita lo anterior: lo que haya además se intentó después.
+    const { sitio, slug, number, startEpisodio } = latest;
+    const title = animes.titleOf(latest) ?? latest.title;
     const exitosa = same.find(isExitosa);
-    const last = same.find((one) => one.status !== "completed");
+    // Lo que no salió bien solo cuenta si se intentó después; antes, quizá con otra Ficha, ya no importa.
+    const last = latest.status === "completed" ? undefined : latest;
     const visto = exitosa && vistos.get(vistoKey(exitosa));
     return {
       ...{ sitio, slug, number, title, startEpisodio },

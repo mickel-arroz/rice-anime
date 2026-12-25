@@ -142,6 +142,11 @@ export interface DescargasState {
   cola: AnimeEnCola[] | null;
   /** Los que esperan algo del Usuario, en el orden de la cola. */
   apartados: EpisodioApartado[];
+  /**
+   * Las Fichas de cada Anime que tiene más de una. Lo de aquí puede ser de cualquiera de ellas: el mismo
+   * número es el mismo Episodio.
+   */
+  emparejados: FichaRef[][];
   /** Cuándo fue la última Sincronización que salió bien, según el reloj de esta PC. */
   syncedAt: string | null;
   /** La última Sincronización falló: puede haber Episodios nuevos que aquí no se ven. */
@@ -151,9 +156,19 @@ export interface DescargasState {
   terminadas: Terminada[];
 }
 
+/** La Ficha principal del Anime de una: la misma desde cualquiera de las suyas. */
+export function principalIn(emparejados: FichaRef[][]) {
+  const principales = new Map(
+    emparejados.flatMap((fichas) => fichas.map((one) => [fichaKey(one), fichas[0]] as const)),
+  );
+  return ({ sitio, slug }: FichaRef): FichaRef =>
+    principales.get(fichaKey({ sitio, slug })) ?? { sitio, slug };
+}
+
 export const noDescargas: DescargasState = {
   cola: null,
   apartados: [],
+  emparejados: [],
   syncedAt: null,
   failed: false,
   current: null,

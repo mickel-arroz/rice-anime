@@ -6,15 +6,24 @@ import {
   seguimientoPath,
   seguimientoRequest,
   seguimientosPath,
+  sitioPrincipal,
 } from "@rice-anime/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, exists, type SQLWrapper, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import {
+  detectedAtOf,
+  fichasJson,
+  isOfAnime,
+  isPrincipalOf,
+  isSeguimientoOf,
+  readFichas,
+} from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, isOfFicha, readFichaRef } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
-import { episodio, ficha, seguimiento, solicitud } from "./db/schema.ts";
+import { emparejamiento, episodio, ficha, seguimiento, solicitud } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
 /** Los Seguimientos del Usuario de la sesión. Nada de la petición dice de quién son. */
@@ -31,7 +40,7 @@ export function seguimientoRoutes({ db, auth }: RouteDependencies) {
     const { startEpisodio } = await readBody(c, seguimientoRequest);
 
     const [found] = await db
-      .select({ last: sql<number | null>`(${lastEpisodio("number", ref)})` })
+      .select({ last: sql<number | null>`(${lastEpisodio(episodio.number, ref)})` })
       .from(ficha)
       .where(isOfFicha(ficha, ref));
     if (!found) throw new HTTPException(404);
@@ -39,9 +48,14 @@ export function seguimientoRoutes({ db, auth }: RouteDependencies) {
     if (startEpisodio > nextEpisodio(found.last)) throw new HTTPException(400);
 
     const userId = c.var.user.id;
+    const [followed] = await db
+      .select({ sitio: seguimiento.sitio, slug: seguimiento.slug })
+      .from(seguimiento)
+      .where(isSeguimientoOf(userId, ref));
     await db
       .insert(seguimiento)
-      .values({ userId, ...ref, startEpisodio, createdAt: new Date() })
+      // Si ya sigue el Anime desde otra Ficha, es ese el que cambia.
+      .values({ userId, ...(followed ?? ref), startEpisodio, createdAt: new Date() })
       .onConflictDoUpdate({
         target: [seguimiento.userId, seguimiento.sitio, seguimiento.slug],
         set: { startEpisodio },
@@ -58,9 +72,9 @@ export function seguimientoRoutes({ db, auth }: RouteDependencies) {
     await db.batch([
       db
         .delete(seguimiento)
-        .where(and(eq(seguimiento.userId, userId), isOfFicha(seguimiento, ref))),
+        .where(and(eq(seguimiento.userId, userId), isOfAnime(seguimiento, ref))),
       // Si no, un "Reintentar" que vuelve a fallar volvería a la cola con cada Revisión.
-      db.delete(solicitud).where(and(eq(solicitud.userId, userId), isOfFicha(solicitud, ref))),
+      db.delete(solicitud).where(and(eq(solicitud.userId, userId), isOfAnime(solicitud, ref))),
     ]);
     return c.body(null, 204);
   });
@@ -68,40 +82,53 @@ export function seguimientoRoutes({ db, auth }: RouteDependencies) {
   return routes;
 }
 
-/** Subconsulta con un dato del último Episodio no especial de una Ficha. */
-const lastEpisodio = (column: "number" | "detected_at", ref: FichaRef | typeof ficha) =>
-  sql`select ${sql.raw(column)} from ${episodio}
-    where ${isOfFicha(episodio, ref)} and not special order by number desc limit 1`;
+/** Subconsulta con un dato del último Episodio no especial de un Anime. */
+const lastEpisodio = (data: SQLWrapper, ref: FichaRef | typeof seguimiento) =>
+  sql`select ${data} from ${episodio}
+    where ${isOfAnime(episodio, ref)} and not ${episodio.special}
+    order by ${episodio.number} desc limit 1`;
 
-/**
- * Los Seguimientos de un Usuario, o solo el de una Ficha. Todo sale de una consulta: la clave de
- * `episodio` va por Ficha y número, así que de cada una solo se leen sus últimas filas.
- */
+/** Los Seguimientos de un Usuario, uno por Anime, o solo el del Anime de una Ficha. */
 async function findSeguimientos(db: Db, userId: string, ref?: FichaRef): Promise<Seguimiento[]> {
   const rows = await db
     .select({
       sitio: ficha.sitio,
       slug: ficha.slug,
+      fichas: fichasJson(seguimiento),
+      isSoloEnRespaldo: exists(
+        db
+          .select({ result: emparejamiento.result })
+          .from(emparejamiento)
+          .where(
+            and(
+              isOfFicha(emparejamiento, seguimiento),
+              eq(emparejamiento.otroSitio, sitioPrincipal.id),
+              eq(emparejamiento.result, "missing"),
+            ),
+          ),
+      ).mapWith(Boolean),
       title: ficha.title,
       imageUrl: ficha.imageUrl,
       startEpisodio: seguimiento.startEpisodio,
       createdAt: seguimiento.createdAt,
-      last: sql<number | null>`(${lastEpisodio("number", ficha)})`,
-      lastDetectedAt: sql<number | null>`(${lastEpisodio("detected_at", ficha)})`,
+      last: sql<number | null>`(${lastEpisodio(episodio.number, seguimiento)})`,
+      lastDetectedAt: sql<number | null>`(${lastEpisodio(detectedAtOf(episodio), seguimiento)})`,
       recent: sql<string>`(
         select json_group_array(number) from (
-          select number from episodio
-          where ${isOfFicha(episodio, ficha)} order by number desc limit ${recentEpisodiosCount}
+          select distinct number from episodio
+          where ${isOfAnime(episodio, seguimiento)}
+          order by number desc limit ${recentEpisodiosCount}
         )
       )`,
     })
     .from(seguimiento)
-    .innerJoin(ficha, isOfFicha(ficha, seguimiento))
-    .where(and(eq(seguimiento.userId, userId), ref && isOfFicha(seguimiento, ref)))
+    .innerJoin(ficha, isPrincipalOf(ficha, seguimiento))
+    .where(and(eq(seguimiento.userId, userId), isSeguimientoOf(userId, ref ?? seguimiento)))
     .orderBy(desc(seguimiento.createdAt), ficha.slug, ficha.sitio);
 
-  return rows.map(({ last, lastDetectedAt, recent, createdAt, ...row }) => ({
+  return rows.map(({ fichas, last, lastDetectedAt, recent, createdAt, ...row }) => ({
     ...row,
+    fichas: readFichas(fichas),
     createdAt: createdAt.toISOString(),
     lastEpisodio:
       last === null || lastDetectedAt === null

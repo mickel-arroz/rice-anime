@@ -49,6 +49,18 @@ button.row:hover {
   white-space: nowrap;
 }
 
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.head > :last-child {
+  flex: none;
+  margin-top: 0;
+}
+
 .row small {
   color: var(--ink-secondary);
   font-size: 12px;
