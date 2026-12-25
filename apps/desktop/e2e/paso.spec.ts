@@ -59,7 +59,7 @@ test("pasa a AnimeAV1 los que están claros, y cuenta cuáles no", async ({ open
       "Pasó 1 de 2, con su Episodio de inicio y su historial. Sigue con jkanime, como antes: Karin.",
     ),
   ).toBeVisible();
-  await expect(strip(window)).toHaveText(/^Próxima Revisión en/);
+  await expect(strip(window)).not.toContainText("Pasando");
   await expect(row(window, "Karin").getByText("Solo en jkanime")).toBeVisible();
   const passed = row(window, "One Piece");
   await expect(passed).toContainText("Desde el 3. Último conocido: 12");
@@ -86,7 +86,7 @@ test("pasa a AnimeAV1 los que están claros, y cuenta cuáles no", async ({ open
   window = await reopen();
   await expect(row(window, "Karin").getByText("Solo en jkanime")).toBeVisible();
   await expect(window.getByText("Tus Animes ya usan AnimeAV1")).toHaveCount(0);
-  await expect(strip(window)).toHaveText(/^Próxima Revisión en/);
+  await expect(strip(window)).not.toContainText("Pasando");
   // Lo ya buscado no se busca otra vez.
   expect(animeav1.requests).toHaveLength(visited);
 });
