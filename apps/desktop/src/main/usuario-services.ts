@@ -1,8 +1,9 @@
-import { type FichaRef, isSameFicha } from "@rice-anime/shared";
+import { type FichaRef, isSameFicha, type Seguimiento } from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createDescargas, type DescargasOptions } from "./descargas/descargas.ts";
 import { createDispositivos, type DispositivosOptions } from "./dispositivos.ts";
+import { createEmparejador, type EmparejadorOptions } from "./emparejador.ts";
 import { createEnDispositivos } from "./en-dispositivos.ts";
 import { createRevision, type RevisionOptions } from "./revision.ts";
 import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
@@ -72,6 +73,7 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
     RevisionOptions,
     "request" | "onUltimosSaved" | "onCompleted" | "onRevisedElsewhere"
   >;
+  emparejador: Omit<EmparejadorOptions, "request" | "isBusy" | "onSearched">;
   catalogo: Pick<Catalogo, "ensureSaved">;
 }
 
@@ -85,6 +87,10 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     request,
     ensureSaved,
     onSaved: descargas.reload,
+    onChange(state) {
+      descargas.learn(state.seguimientos ?? []);
+      options.seguimientos.onChange(state);
+    },
   });
   const ultimosAgregados = createUltimosAgregados({ ...options.ultimosAgregados, request });
   const dispositivos = createDispositivos({ ...options.dispositivos, request });
@@ -103,11 +109,28 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     ...options.revision,
     request,
     onUltimosSaved: reloadFromRevision,
-    // Las fallidas vuelven a tocar.
-    onCompleted: descargas.reload,
+    onCompleted() {
+      // Las fallidas vuelven a tocar.
+      descargas.reload();
+      // Puede haber Animes sin buscar, o con otro Episodio.
+      emparejador.check();
+    },
     onRevisedElsewhere: reloadFromRevision,
   });
-  const all: Disposable[] = [seguimientos, ultimosAgregados, descargas, dispositivos, revision];
+  const emparejador = createEmparejador({
+    ...options.emparejador,
+    request,
+    isBusy: revision.isRunning,
+    onSearched(result) {
+      seguimientos.reload();
+      // Lo que toca se baja ahora de otra Ficha.
+      if (result === "paired") descargas.reload();
+    },
+  });
+  // El último: la primera Revisión va antes que buscar los Animes.
+  const all: Disposable[] = [
+    ...[seguimientos, ultimosAgregados, descargas, dispositivos, revision, emparejador],
+  ];
 
   return {
     seguimientos,
@@ -116,6 +139,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     dispositivos,
     enDispositivos,
     revision,
+    emparejador,
 
     /** Espera a que termine la Sincronización en curso, si la hay. */
     async synced() {
@@ -124,7 +148,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
 
     /** El Catálogo tiene Episodios nuevos de esa Ficha, que el Usuario puede seguir o no. */
     episodiosSaved(ficha: FichaRef) {
-      const isFollowed = (one: FichaRef) => isSameFicha(one, ficha);
+      const isFollowed = ({ fichas }: Seguimiento) => fichas.some((one) => isSameFicha(one, ficha));
       if (seguimientos.getState().seguimientos?.some(isFollowed)) reloadFollowed();
     },
 
@@ -133,7 +157,10 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     },
 
     /** Se cierra la app: detiene lo que está en curso, para seguir la próxima vez. */
-    stop: () => Promise.all([descargas.stop(), revision.stop()]),
+    stop() {
+      emparejador.dispose();
+      return Promise.all([descargas.stop(), revision.stop()]);
+    },
 
     dispose() {
       for (const service of all) service.dispose();

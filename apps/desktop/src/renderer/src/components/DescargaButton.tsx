@@ -82,7 +82,7 @@ export function DescargaButton({ ficha, episodio, context, onAct }: DescargaButt
     case "downloading":
       return enCursoButton();
     case "failed": {
-      const { action } = falloInfo(episodio.last, { system, sitio: sitioOf(sitio).name });
+      const { action } = falloInfo(episodio.last, { system, sitio: sitioOf(episodio.sitio).name });
       if (action === "retry") return askButton("Reintentar", retry);
       if (action !== "change-folder") return null;
       return askButton("Cambiar carpeta", async () => {

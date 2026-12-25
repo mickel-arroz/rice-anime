@@ -1,6 +1,7 @@
 import { fichaKey, isSpecial, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
 import { momentText } from "../dates.ts";
 import { countOf, countText, type EnEstaPc, enEstaPcByAnime, type Fuentes } from "../en-esta-pc.ts";
+import { soloEnRespaldo } from "../solo-en-respaldo.ts";
 import { useNow } from "../useNow.ts";
 import { Casilla } from "./Casilla.tsx";
 import { EmptyEpisodioGrid } from "./EpisodioGrid.tsx";
@@ -31,6 +32,7 @@ export function SeguimientoList(props: SeguimientoListProps) {
             <AnimeCard
               layout="row"
               title={seguimiento.title}
+              tag={seguimiento.isSoloEnRespaldo && soloEnRespaldo}
               imageUrl={seguimiento.imageUrl}
               detail={
                 <>

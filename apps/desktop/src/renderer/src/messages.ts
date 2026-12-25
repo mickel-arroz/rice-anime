@@ -14,7 +14,9 @@ import { durationText } from "./dates.ts";
 export const apiUnavailable =
   "No se pudo conectar con la API. Revisa tu conexión a internet o inténtalo más tarde.";
 
-const triesAgain = `Lo intentaremos otra vez en unos ${durationText(revisionCheckMs)}`;
+/** `leftMs` es lo que falta para la próxima Revisión: si ya toca, se intenta en cada comprobación. */
+const triesAgain = (leftMs: number) =>
+  `Lo intentaremos otra vez en ${leftMs > 0 ? durationText(leftMs) : `unos ${durationText(revisionCheckMs)}`}`;
 
 /** Lo que dice la franja mientras un Sitio pide la verificación. `sitio` es su nombre. */
 export const verificationNotice = (sitio: string, detail: string): StripNotice => ({
@@ -29,8 +31,11 @@ export const verificationNeeds: Record<SitioId, string> = {
   jkanime: `Hace falta para lo que solo está en ${jkanime.name}. Lo demás sigue con ${animeav1.name}.`,
 };
 
-/** Lo demás que dice, de más a menos urgente. `sitio` es el nombre del que canceló la Revisión. */
-export const stripNotices = (sitio: string) =>
+/**
+ * Lo demás que dice. `sitio` es el nombre del que canceló la Revisión, y `leftMs`, lo que falta para la
+ * próxima.
+ */
+export const stripNotices = (sitio: string, leftMs: number) =>
   ({
     offline: {
       tone: "problem",
@@ -41,17 +46,23 @@ export const stripNotices = (sitio: string) =>
     missedVerification: {
       tone: "problem",
       title: "La Revisión se canceló: faltó pasar la verificación",
-      detail: `${triesAgain}, o pásala ahora.`,
+      detail: `${triesAgain(leftMs)}, o pásala ahora.`,
     },
     unresponsive: {
       tone: "problem",
       title: `${sitio} no responde`,
-      detail: `${triesAgain}. Lo que sigues está guardado.`,
+      detail: `${triesAgain(leftMs)}. Lo que sigues está guardado.`,
     },
     changed: {
       tone: "problem",
       title: `${sitio} cambió su página y la app no puede leerla`,
       detail: "Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
+    },
+    /** "Revisar ahora" no llegó a la API. */
+    startFailed: {
+      tone: "problem",
+      title: "No pudimos empezar la Revisión",
+      detail: "La API no respondió. Inténtalo de nuevo.",
     },
     revisingElsewhere: {
       tone: "busy",
@@ -61,6 +72,13 @@ export const stripNotices = (sitio: string) =>
     firstRevision: { tone: "quiet", title: "La primera Revisión empieza en unos minutos" },
     /** Ya toca, y empieza en la siguiente comprobación. */
     revisionDue: { tone: "quiet", title: "La próxima Revisión empieza en unos minutos" },
+    /** Durante un momento. */
+    revisionDone: {
+      tone: "quiet",
+      title: "Revisión terminada",
+      detail: `La próxima es en ${durationText(leftMs)}.`,
+    },
+    nextRevision: { tone: "quiet", title: `Próxima Revisión en ${durationText(leftMs)}` },
   }) satisfies Record<string, StripNotice>;
 
 /** Por qué no se ve lo que se pidió en vivo a un Sitio. */

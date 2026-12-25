@@ -8,14 +8,16 @@ import {
 } from "./catalogo.ts";
 
 /*
- * La Revisión: una sola cada 4 horas para todo el sistema. La hace el Dispositivo que toma el
- * candado. Nada de esto dice qué Usuario sigue cada Anime, ni quién está revisando.
+ * La Revisión: una sola cada 4 horas para todo el sistema, y el Usuario puede pedirla antes. La hace
+ * el Dispositivo que toma el candado. Nada de esto dice qué Usuario sigue cada Anime, ni quién está revisando.
  */
 
 /** `GET`: cómo va la Revisión. */
 export const revisionPath = "/revision";
 /** `POST`: intenta tomar el candado. */
 export const revisionLockPath = `${revisionPath}/lock`;
+/** `POST`: lo mismo cuando la pide el Usuario, que no tiene que esperar las 4 horas. */
+export const revisionManualLockPath = `${revisionLockPath}/manual`;
 /**
  * `PUT`: sube lo que se leyó de una Ficha, por partes, como al Catálogo. Solo puede el Dispositivo
  * que tiene el candado, y cada parte se lo renueva. Un 409 es que ya no lo tiene.
@@ -32,6 +34,8 @@ export const revisionStatus = z.object({
   lastCompletedAt: z.iso.datetime().nullable(),
   /** Desde cuándo se puede hacer la siguiente. `null` es que ya. */
   nextAt: z.iso.datetime().nullable(),
+  /** Desde cuándo la puede pedir el Usuario. `null` es que ya. */
+  manualAt: z.iso.datetime().nullable(),
   /**
    * Cuándo se guardó la última lista de Últimos agregados, o `null` si no hay ninguna. También la
    * cambia una Revisión que después se canceló.
@@ -47,7 +51,7 @@ export const revisionFicha = fichaRef.extend({
   listed: listedEpisodios.nullable(),
   /** El siguiente que debería publicar su Sitio. `null` si no se espera ninguno, o no se sabe. */
   expected: expectedEpisodio.nullable(),
-  /** Lo leyó hace menos de una hora una Revisión que no terminó: no hace falta repetirlo. */
+  /** Lo leyó hace menos de una hora una Revisión que se canceló: no hace falta repetirlo. */
   alreadyRevised: z.boolean(),
 });
 export type RevisionFicha = z.infer<typeof revisionFicha>;

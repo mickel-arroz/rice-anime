@@ -27,6 +27,10 @@ export type FichaRef = z.infer<typeof fichaRef>;
 export const fichaKey = ({ sitio, slug }: FichaRef) => `${sitio}/${slug}`;
 export const isSameFicha = (a: FichaRef, b: FichaRef) => a.sitio === b.sitio && a.slug === b.slug;
 
+/** Si es una de las Fichas de ese Anime. */
+export const hasFicha = ({ fichas }: { fichas: FichaRef[] }, ficha: FichaRef) =>
+  fichas.some((one) => isSameFicha(one, ficha));
+
 /** Lo que dice de qué Ficha es una ruta. En la API son los nombres de sus parámetros. */
 export type FichaParams = Record<keyof FichaRef, string>;
 /** El final de las rutas que son de una Ficha. */

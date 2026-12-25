@@ -2,6 +2,7 @@ import type { SitioId } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { ActualizacionStatus } from "../../shared/actualizaciones.ts";
 import { type DescargasState, noDescargas } from "../../shared/descargas.ts";
+import type { PasoState } from "../../shared/emparejador.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import { stripFor } from "./strip.ts";
 
@@ -11,6 +12,7 @@ const minutes = (count: number) => new Date(now.getTime() + count * 60_000).toIS
 const revised: RevisionState = {
   lastCompletedAt: minutes(-130),
   nextAt: minutes(110),
+  manualAt: minutes(-115),
   running: null,
   cancelledBy: null,
 };
@@ -19,6 +21,8 @@ const strip = ({
   verifying = [],
   descargas,
   revision,
+  paso = null,
+  startFailed = false,
   actualizacion = { name: "up-to-date" },
 }: {
   offline?: boolean;
@@ -26,6 +30,9 @@ const strip = ({
   verifying?: readonly SitioId[];
   descargas?: Partial<DescargasState>;
   revision?: Partial<RevisionState> | null;
+  paso?: PasoState;
+  /** "Revisar ahora" no llegó a la API. */
+  startFailed?: boolean;
   actualizacion?: ActualizacionStatus;
 } = {}) =>
   stripFor({
@@ -36,6 +43,8 @@ const strip = ({
     },
     descargas: { ...noDescargas, ...descargas },
     revision: revision === null ? null : { ...revised, ...revision },
+    paso,
+    startFailed,
     actualizacion,
     now,
   });
@@ -82,10 +91,10 @@ test("distingue la Revisión de este Dispositivo de la de otro", () => {
 
 test("de varios avisos sale solo el más urgente", () => {
   const running = { by: "here", sitio: "animeav1", read: 2, total: 5 } as const;
+  const revision = { running, cancelledBy: "unresponsive", nextAt: minutes(-5) } as const;
   const everything = {
-    offline: true,
+    ...{ offline: true, startFailed: true, revision },
     verifying: ["jkanime"],
-    revision: { running, cancelledBy: "unresponsive" },
   } as const;
 
   expect(text(everything)).toBe(
@@ -94,11 +103,41 @@ test("de varios avisos sale solo el más urgente", () => {
   expect(text({ ...everything, offline: false })).toBe(
     "jkanime pide una verificación | Hace falta para lo que solo está en jkanime. Lo demás sigue con AnimeAV1.",
   );
-  expect(text({ revision: { running, cancelledBy: "unresponsive" } })).toBe(
+  expect(text({ startFailed: true, revision })).toBe(
+    "No pudimos empezar la Revisión | La API no respondió. Inténtalo de nuevo.",
+  );
+  expect(text({ revision })).toBe("Revisando AnimeAV1 | 2 de 5 Animes");
+  expect(text({ revision: { ...revision, running: null } })).toBe(
     "AnimeAV1 no responde | Lo intentaremos otra vez en unos 15 min. Lo que sigues está guardado.",
   );
-  expect(text({ revision: { running, cancelledBy: "changed" } })).toBe(
+  expect(text({ revision: { cancelledBy: "changed" } })).toBe(
     "AnimeAV1 cambió su página y la app no puede leerla | Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
+  );
+});
+
+test("si se canceló una pedida a mano, dice cuándo toca la siguiente", () => {
+  expect(text({ revision: { cancelledBy: "unresponsive" } })).toBe(
+    "AnimeAV1 no responde | Lo intentaremos otra vez en 1 h 50 min. Lo que sigues está guardado.",
+  );
+  expect(text({ verifying: ["animeav1"], revision: { cancelledBy: "verification" } })).toBe(
+    "La Revisión se canceló: faltó pasar la verificación | Lo intentaremos otra vez en 1 h 50 min, o pásala ahora.",
+  );
+});
+
+test("recién terminada lo dice durante un minuto, y después cuánto falta para la próxima", () => {
+  const completed = (secondsAgo: number) => {
+    const at = now.getTime() - secondsAgo * 1000;
+    return {
+      lastCompletedAt: new Date(at).toISOString(),
+      nextAt: new Date(at + 4 * 60 * 60_000).toISOString(),
+    };
+  };
+
+  expect(text({ revision: completed(0) })).toBe("Revisión terminada | La próxima es en 4 h.");
+  expect(text({ revision: completed(59) })).toBe("Revisión terminada | La próxima es en 4 h.");
+  expect(text({ revision: completed(60) })).toBe("Próxima Revisión en 3 h 59 min");
+  expect(text({ revision: completed(0), actualizacion: ready })).toBe(
+    "La versión 1.4.0 está lista | Reinicia la app para usarla.",
   );
 });
 
@@ -116,7 +155,7 @@ test("si otro Dispositivo está revisando, la verificación que falta aquí no c
 test("si la Revisión se canceló por la verificación lo explica, y deja pasarla", () => {
   const cancelled = strip({
     verifying: ["animeav1"],
-    revision: { cancelledBy: "verification" },
+    revision: { cancelledBy: "verification", nextAt: minutes(-5) },
   });
 
   expect(cancelled.notice).toEqual({
@@ -142,7 +181,9 @@ test("con Episodios que la esperan, dice cuántos y si lo demás sigue", () => {
     ...{ ...karin, number },
     cause: { name: "verification", sitio: "jkanime" } as const,
   });
-  const enCola = [{ ...karin, episodios: [{ number: 4, isAgain: false, isRequested: false }] }];
+  const enCola = [
+    { ...karin, fichas: [], episodios: [{ number: 4, isAgain: false, isRequested: false }] },
+  ];
   const said = (descargas: Partial<DescargasState>, revision?: Partial<RevisionState>) =>
     text({ verifying: ["jkanime"], descargas, ...(revision && { revision }) });
 
@@ -230,6 +271,7 @@ test("la versión nueva cede ante todo lo demás, y al reiniciar gana a todo", (
   const others = [
     { offline: true },
     { verifying: ["jkanime"] },
+    { startFailed: true },
     { revision: { cancelledBy: "unresponsive" } },
     { revision: { running } },
     { revision: { running: { by: "elsewhere" } } },
@@ -250,4 +292,24 @@ test.each<ActualizacionStatus>([
   { name: "unsupported" },
 ])("lo demás de las actualizaciones solo se ve en Ajustes: $name", (actualizacion) => {
   expect(text({ actualizacion })).toBe("Próxima Revisión en 1 h 50 min");
+});
+
+test("el paso a AnimeAV1 cede ante lo que falla y la Revisión, y va antes que la versión nueva", () => {
+  const paso = { status: "running", done: 3, total: 12 } as const;
+  const said = "Pasando tus Animes a AnimeAV1 | 3 de 12. Puedes seguir usando la app.";
+  expect(strip({ paso })).toMatchObject({ notice: { tone: "busy" }, action: null });
+  expect(text({ paso })).toBe(said);
+  expect(text({ paso, actualizacion: ready })).toBe(said);
+  expect(text({ paso, revision: null })).toBe(said);
+
+  const others = [
+    { offline: true },
+    { verifying: ["animeav1"] },
+    { revision: { cancelledBy: "unresponsive" } },
+    { revision: { running: { by: "here", sitio: "animeav1", read: 2, total: 5 } } },
+    { revision: { running: { by: "elsewhere" } } },
+  ] as const;
+  for (const other of others) expect(strip({ ...other, paso })).toEqual(strip(other));
+  // Cómo terminó se dice en el inicio.
+  expect(text({ paso: { status: "finished", passed: 1, siguen: [] } })).toBe(text());
 });

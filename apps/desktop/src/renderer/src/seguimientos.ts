@@ -1,4 +1,4 @@
-import { type FichaRef, fichaKey, isSameFicha } from "@rice-anime/shared";
+import { type FichaRef, fichaKey, hasFicha } from "@rice-anime/shared";
 import { useState } from "react";
 import { noSeguimientos } from "../../shared/seguimientos.ts";
 import { useMainState } from "./useMainState.ts";
@@ -26,7 +26,8 @@ export function useSeguimientos() {
   /** Por Ficha. */
   const [changes, setChanges] = useState<ReadonlyMap<string, SeguimientoChange>>(new Map());
 
-  const find = (ficha: FichaRef) => seguimientos?.find((one) => isSameFicha(one, ficha));
+  /** El del Anime de esa Ficha, lo siga por la que lo siga. */
+  const find = (ficha: FichaRef) => seguimientos?.find((one) => hasFicha(one, ficha));
 
   const setChange = (ficha: FichaRef, change: SeguimientoChange | null) =>
     setChanges((current) => {

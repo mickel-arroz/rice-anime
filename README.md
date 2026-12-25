@@ -169,6 +169,14 @@ Lo leído de los Sitios se guarda en la API, una sola vez para todos los Usuario
 - Riesgo aceptado: los Usuarios son de confianza, así que la API no comprueba en jkanime lo que le suben. Un Usuario podría añadir un Episodio que no existe, y como nada se borra solo, quedaría para todos: con un 99999 falso, "Solo nuevos" empezaría en el 100000. Se corrige a mano en la base (en Turso, o en `apps/api/local.db`): `delete from episodio where sitio = 'jkanime' and slug = '<slug>' and number = 99999;` y, para que la app relea la lista completa, `update ficha set listed_count = null, listed_last = null where sitio = 'jkanime' and slug = '<slug>';`. Quien ya eligió un inicio posterior al último Episodio tiene que volver a elegirlo.
 - Nada se borra del Catálogo: si jkanime quita un Episodio, sigue guardado. Ese Anime se lee completo una vez, y después otra vez solo lo que falta.
 
+### Animes en los dos Sitios
+
+Lo que se seguía en jkanime pasa a AnimeAV1 cuando está claro que es el mismo Anime ([ADR 0009](docs/adr/0009-una-ficha-por-sitio.md)). Lo busca la app de cualquier Usuario, y vale para todos.
+
+- La app visita AnimeAV1 de uno en uno, con las pausas de la Revisión y sin coincidir con ella: primero el mismo slug y, si no está, busca el título. No le pide la verificación al Usuario. La API recuerda cada resultado, así que lo interrumpido sigue donde quedó y nadie repite lo que otro ya buscó.
+- La API solo empareja si coincide el slug o el título, sin otro candidato, y si la numeración cuadra: las dos Fichas empiezan en el mismo número y sus últimos Episodios no se separan más de 2 (`packages/shared/src/constants/emparejamiento.ts`). Lo que no empareja se busca otra vez solo si su lista de Episodios cambia.
+- `apps/api/src/anime.ts` es el único lugar que sabe qué Fichas van juntas. Un Anime se muestra, se revisa y se descarga con la de AnimeAV1, y el mismo número es el mismo Episodio en las dos. Nada de lo registrado cambia de Ficha: si dos Seguimientos resultan ser del mismo Anime, se ve el más antiguo.
+
 ### Últimos agregados
 
 La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee cada Revisión en la página de inicio de AnimeAV1, antes que los Animes seguidos, y reemplaza entera a la anterior.
@@ -230,14 +238,15 @@ La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee
 
 ### Revisión
 
-Una sola cada 4 horas para todo el sistema. La API guarda la última y un candado de 30 minutos (`apps/api/src/revision.ts`), y la hace el primer Dispositivo que lo tome (`apps/desktop/src/main/revision.ts`).
+Una sola cada 4 horas para todo el sistema, o antes si alguien pulsa "Revisar ahora". La API guarda la última y un candado de 30 minutos (`apps/api/src/revision.ts`), y la hace el primer Dispositivo que lo tome (`apps/desktop/src/main/revision.ts`).
 
-- La app pregunta al abrir y, cuando ya toca una, cada 15 minutos hasta que alguien la completa. Antes no pregunta: nadie puede empezarla. Con el candado, lee en AnimeAV1 los Últimos agregados, el horario y los Animes seguidos, uno por uno, con 4 segundos de pausa. Después lee en jkanime los que solo se siguen ahí. Si no hay ninguno, no lo visita. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
+- La app pregunta al abrir y, cuando ya toca una, cada 15 minutos hasta que alguien la completa. Antes no pregunta: solo puede pedirla el Usuario. Con el candado, lee en AnimeAV1 los Últimos agregados, el horario y los Animes seguidos, uno por uno, con 4 segundos de pausa. Después lee en jkanime los que solo se siguen ahí. Si no hay ninguno, no lo visita. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
+- "Revisar ahora", en la franja, pide el candado por otra ruta, que lo concede si pasaron 15 minutos desde la última completada. El límite es de la API y vale para todos los Dispositivos: el estado de la Revisión dice desde cuándo se puede (`manualAt`). Es una Revisión como cualquier otra, y al completarse reinicia las 4 horas. Si se corta por la conexión o por la verificación, se retoma igual, aunque todavía no toque una.
 - Cada parte que se sube renueva el candado: una Revisión larga no lo pierde, y si la computadora se apaga queda libre 30 minutos después de lo último que subió. Subir o terminar sin tenerlo responde 409, y la app se detiene.
 - Solo una Revisión completada mueve la fecha, y la API no la acepta como completada si no subió los Últimos agregados. Si AnimeAV1 falla, si nadie pasa su verificación en 10 minutos, o al cerrar la sesión o la app, se cancela y suelta el candado.
 - jkanime no la cancela. Si falla, lo suyo queda para la siguiente. Si pide la verificación, la Revisión se completa sin esperarla, y al pasarla se lee lo que faltó, ya sin el candado. Eso no se recuerda al cerrar la app: lo lee la siguiente.
 - Con cada Ficha de AnimeAV1 se guarda la fecha prevista de su siguiente Episodio: la del último, que sale en `/horario`, más los días que AnimeAV1 deja entre uno y otro. Si el horario no se puede leer, la Revisión sigue y la fecha guardada no cambia.
-- Lo que alcanzó a leer una Revisión cancelada no se vuelve a leer durante una hora, la retome quien la retome. Los Animes llegan en orden al azar, para que uno que falle siempre no deje sin leer a los demás.
+- Lo que alcanzó a leer una Revisión cancelada no se vuelve a leer durante una hora, la retome quien la retome. Lo que leyó una completada sí: "Revisar ahora" lee todos los Animes seguidos. Los Animes llegan en orden al azar, para que uno que falle siempre no deje sin leer a los demás.
 - La primera vez que una Revisión espera la verificación, notifica si la app no está en primer plano, aunque ya la hubiera pedido una búsqueda.
 - Si AnimeAV1 la canceló, la franja lo dice hasta que una Revisión sale bien, aquí o en otro Dispositivo. El fallo de una búsqueda o de un detalle se dice en su sitio y no llega a la franja.
 - Si la verificación se pasa después de cancelar, la Revisión se reintenta en ese momento. Hasta entonces, cada 15 minutos la app solo prueba si AnimeAV1 la sigue pidiendo.

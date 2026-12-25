@@ -52,6 +52,8 @@ test("seguir un Anime lo agrega a la lista, con su Episodio de inicio y el últi
   expect(followed).toEqual({
     sitio: "jkanime",
     slug: "karin",
+    fichas: [{ sitio: "jkanime", slug: "karin" }],
+    isSoloEnRespaldo: false,
     title: "Karin",
     imageUrl,
     startEpisodio: 6,

@@ -51,6 +51,9 @@ const api: DesktopApi = {
   getSitiosState: request("getSitiosState"),
   openVerification: request("openVerification"),
   getRevision: request("getRevision"),
+  getPaso: request("getPaso"),
+  dismissPaso: request("dismissPaso"),
+  reviseNow: request("reviseNow"),
   getCarpetaRaiz: request("getCarpetaRaiz"),
   chooseCarpetaRaiz: request("chooseCarpetaRaiz"),
   setDownloads: request("setDownloads"),
@@ -72,6 +75,7 @@ const api: DesktopApi = {
   onDispositivosChange: subscribe("onDispositivosChange"),
   onDescargasRequested: subscribe("onDescargasRequested"),
   onRevisionChange: subscribe("onRevisionChange"),
+  onPasoChange: subscribe("onPasoChange"),
   onCarpetaRaizChange: subscribe("onCarpetaRaizChange"),
   onActualizacionesChange: subscribe("onActualizacionesChange"),
 };

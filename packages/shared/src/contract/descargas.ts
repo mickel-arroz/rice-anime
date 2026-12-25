@@ -19,8 +19,11 @@ export const episodioEnCola = z.object({
 });
 export type EpisodioEnCola = z.infer<typeof episodioEnCola>;
 
-/** Los Episodios de un Anime que un Dispositivo tiene que descargar. */
+/** Los Episodios de una Ficha que un Dispositivo tiene que descargar. */
 export const animeEnCola = fichaRef.extend({
+  /** Todas las de su Anime, en el orden de los Sitios. */
+  fichas: z.array(fichaRef).min(1),
+  /** El del Anime: el de la primera de esas Fichas. */
   title: z.string(),
   /** `null` si ya no lo sigue, y solo toca lo que se pidió a mano. */
   startEpisodio: z.number().nullable(),
@@ -29,7 +32,10 @@ export const animeEnCola = fichaRef.extend({
 });
 export type AnimeEnCola = z.infer<typeof animeEnCola>;
 
-/** La cola de un Dispositivo, en orden: Anime por Anime, y de cada uno, lo más antiguo primero. */
+/**
+ * La cola de un Dispositivo, en orden: Anime por Anime, y de cada uno, lo más antiguo primero. Un
+ * Episodio está una sola vez, en el primer Sitio que lo tiene.
+ */
 export const cola = z.array(animeEnCola);
 
 /** Cómo terminó una Descarga: exitosa, fallida o cancelada. Lo demás es local del Dispositivo. */
@@ -113,7 +119,16 @@ export const animeDescargasPath = (ficha: FichaParams) =>
   `${descargasPath}/${fichaParamsPath(ficha)}`;
 
 export const descargaRegistrada = descargaReport
-  .pick({ number: true, result: true, reason: true, attempts: true, sizeBytes: true })
+  .pick({
+    // De qué Ficha salió: puede ser de cualquiera de las de su Anime.
+    sitio: true,
+    slug: true,
+    number: true,
+    result: true,
+    reason: true,
+    attempts: true,
+    sizeBytes: true,
+  })
   .extend({
     /** Según el reloj de la API. */
     finishedAt: z.iso.datetime(),
