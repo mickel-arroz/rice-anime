@@ -3,7 +3,7 @@
 Diseño aprobado por el dueño del proyecto el 2026-12-24, para el spec F5 (#27) y su ticket de actualizaciones (#32).
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic. La barra amarilla cambia de escenario y no es parte del diseño. Los datos son inventados.
-- **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-claro` son el tema claro; en `-completa`, la pantalla entera; en `-estrecha`, a 800 × 600.
+- **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-claro` son el tema claro; en `-completa`, la pantalla entera; en `-estrecha`, a 700 × 600.
 
 Es referencia visual: la app lo implementa en React con los componentes que ya tiene. Los tokens y las reglas de [`f1`](../f1/README.md), [`f2`](../f2/README.md), [`f3`](../f3/README.md) y [`f4`](../f4/README.md) siguen vigentes.
 
@@ -24,6 +24,10 @@ Se compararon tres variantes: en la franja (A), en el menú de la cuenta (B) y e
 - **La franja da un aviso a la vez.** La actualización puede esperar: va después de la conexión con la API, la verificación, los problemas de jkanime y la Revisión en curso, y antes de "Próxima Revisión" (`06`). "Reiniciando" va antes que todo, porque la app se está cerrando.
 - El aviso no se puede cerrar: sigue hasta que se actualice. No usa el fondo de acento, que queda para lo que impide usar la app.
 - Se dice "buscar" y no "revisar", porque **Revisión** es otra cosa en el [glosario](../../../GLOSSARY.md).
+
+## Botón del tema
+
+En la cabecera queda solo el icono del tema actual, sin texto, en un círculo de 44 × 44 px con el mismo borde. Al pasar el ratón, y para los lectores de pantalla, dice "Cambiar a tema claro" o "Cambiar a tema oscuro". Lo pidió el dueño el 2026-12-24 y sustituye al de F1.
 
 ## Reiniciar
 
@@ -61,7 +65,7 @@ Captura: `19`. No estaba en el spec; se aprobó con el diseño. Sale una vez por
 
 ## Ventana estrecha
 
-Captura: `20`. A 800 px de ancho la cabecera se parte y el avatar pasa a la segunda línea. En el prototipo de F4 quedaba a la izquierda y su menú se abría fuera de la ventana; aquí se arregla dejándolo a la derecha (`margin-left: auto`). **La app probablemente necesita lo mismo:** su cabecera también se parte y su menú también se alinea a la derecha del avatar (`DeskLayout.module.css`, `AccountMenu.module.css`). No se comprobó con la app abierta.
+Captura: `20-cuenta-estrecha`. Por debajo de unos 750 px de ancho la cabecera se parte y el avatar pasa a la segunda línea. En el prototipo de F4 quedaba a la izquierda y su menú se abría fuera de la ventana; aquí se arregla dejándolo a la derecha (`margin-left: auto`). **La app probablemente necesita lo mismo:** su cabecera también se parte y su menú también se alinea a la derecha del avatar (`DeskLayout.module.css`, `AccountMenu.module.css`). No se comprobó con la app abierta.
 
 En la tarjeta, por debajo de 560 px, "Buscar actualizaciones" pasa debajo de la versión.
 

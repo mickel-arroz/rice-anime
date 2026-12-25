@@ -358,6 +358,9 @@ body.conbarra .app, body.conbarra .panel { padding-top: 44px; }
 .bar5 { display: block; height: 10px; border: 1px solid var(--episodio-queued); border-radius: 3px; overflow: hidden; }
 .bar5 i { display: block; width: var(--p); height: 100%; background: var(--episodio-queued); }
 
+/* El botón del tema, solo con el icono */
+.theme { flex: none; justify-content: center; width: 44px; padding: 0; border-radius: 50%; }
+
 /* En la franja */
 .strip.update .mark { border-color: var(--accent); background: var(--accent); }
 .strip.update strong { color: var(--ink); font-weight: 700; }
@@ -547,7 +550,7 @@ function headerF3() {
   return `<header class="header"><span class="brand">rice-anime</span>
     <form data-form><input name="q" type="search" aria-label="Buscar un Anime en jkanime" placeholder="Buscar un Anime en jkanime" value="${esc(S.query)}"><button class="b">Buscar</button></form>
     <span class="connection"><span class="dot ${S.offline ? "off" : ""}"></span>${S.offline ? "Sin conexión" : "Conectado"}</span>
-    <button type="button" class="theme" data-a="theme"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${sun}</svg>Tema ${theme}</button>
+    <button type="button" class="theme" data-a="theme" aria-label="Cambiar a tema ${theme === "claro" ? "oscuro" : "claro"}" title="Cambiar a tema ${theme === "claro" ? "oscuro" : "claro"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${sun}</svg></button>
     <div class="account"><button type="button" class="avatar" data-a="menu" aria-expanded="${S.menu}" aria-label="Tu cuenta y este Dispositivo">AP</button>
     ${S.menu ? `<div class="popover"><p><strong>Ana Pérez</strong><span>ana@example.com</span></p><hr><p><span>Este Dispositivo</span><strong>PC del estudio</strong><span>${S.on ? `Descarga en ${S.folder}` : "No descarga episodios"}</span></p>${button("Ajustes", "ajustes")}</div>` : ""}</div></header>`;
 }
