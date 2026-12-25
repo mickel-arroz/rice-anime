@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
+import { PageChangedError } from "../adapter.ts";
 import {
-  isVerificationPage,
-  PageChangedError,
   readAnime,
   readEpisodioPage,
   readSearch,
@@ -9,6 +8,8 @@ import {
   readUltimosAgregados,
 } from "./reader.ts";
 import { fixture } from "./testing.ts";
+
+/* Lo que es solo de jkanime. Lo que se le pide a cualquier Sitio está en `adapter.test.ts`. */
 
 test("lee el slug, el título y la imagen de cada Anime encontrado, en el orden de jkanime", () => {
   const animes = readSearch(fixture("busqueda.html"));
@@ -22,22 +23,10 @@ test("lee el slug, el título y la imagen de cada Anime encontrado, en el orden 
   expect(animes[21]?.title).toMatch(/^Toriko & One Piece & Dragon Ball Z Super Colla/);
 });
 
-test("una búsqueda sin Animes devuelve una lista vacía", () => {
-  expect(readSearch(fixture("busqueda-sin-resultados.derivada.html"))).toEqual([]);
-});
-
 test("si nada se llama así, devuelve los Animes parecidos que sugiere jkanime", () => {
   const animes = readSearch(fixture("busqueda-aproximada.html"));
 
   expect(animes.map(({ title }) => title)).toEqual(["Kamichama Karin", "Karin"]);
-});
-
-test.each([
-  ["una página sin la lista de resultados", fixture("no-encontrada.html")],
-  ["resultados con otra estructura", fixture("busqueda.html").replaceAll("<h5>", "<h6>")],
-  ["una página vacía", ""],
-])("no confunde con una búsqueda vacía %s", (_case, html) => {
-  expect(() => readSearch(html)).toThrow(PageChangedError);
 });
 
 test("descarta los resultados de otros sitios y las imágenes que no son de jkanime", () => {
@@ -109,44 +98,6 @@ test("lee un Episodio especial entre los Últimos agregados", () => {
   expect(ultimos[1]).toMatchObject({ slug: "juuou-mujin-dandivine", number: 6.5 });
 });
 
-test.each([
-  ["otra página", fixture("no-encontrada.html")],
-  ["una página vacía", ""],
-  ["la lista vacía", fixture("inicio.html").replace(/<div class="card ml-2.*?<\/a>/gs, "")],
-  ["los títulos en otro sitio", fixture("inicio.html").replaceAll("card-title", "otro")],
-  [
-    "solo Episodios de otro sitio",
-    fixture("inicio.html").replaceAll("//jkanime.net", "//x.example"),
-  ],
-])("no confunde con unos Últimos agregados vacíos %s", (_case, html) => {
-  expect(() => readUltimosAgregados(html)).toThrow(PageChangedError);
-});
-
-test("reconoce la página de la Verificación anti-bots", () => {
-  expect(isVerificationPage({ status: 403, html: fixture("verificacion.html") })).toBe(true);
-});
-
-test.each([
-  ["inicio.html", 200],
-  ["busqueda.html", 200],
-  ["busqueda-aproximada.html", 200],
-  ["anime-corto.html", 200],
-  ["anime-largo.html", 200],
-  ["no-encontrada.html", 404],
-])("no confunde %s con la Verificación anti-bots", (name, status) => {
-  expect(isVerificationPage({ status, html: fixture(name) })).toBe(false);
-});
-
-test("una página normal con scripts de Cloudflare no es la Verificación anti-bots", () => {
-  const scripts =
-    '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>' +
-    '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script></body>';
-  const html = fixture("busqueda.html").replace("</body>", scripts);
-
-  expect(isVerificationPage({ status: 200, html })).toBe(false);
-  expect(isVerificationPage({ status: 403, html })).toBe(false);
-});
-
 test("lee los metadatos de un Anime del cuerpo de su página, no del título para buscadores", () => {
   const anime = readAnime({ status: 200, html: fixture("anime-corto.html") });
 
@@ -173,19 +124,6 @@ test("un Anime sin descripción ni imagen se lee igual", () => {
     .replaceAll("https://cdn.jkdesa.com/", "https://otro-sitio.example/");
 
   expect(readAnime({ status: 200, html })).toMatchObject({ imageUrl: null, description: null });
-});
-
-test("un Anime que no existe no es una página cambiada", () => {
-  expect(readAnime({ status: 404, html: fixture("no-encontrada.html") })).toBeNull();
-});
-
-test.each([
-  ["sin el bloque del Anime", fixture("inicio.html")],
-  ["sin título", fixture("anime-corto.html").replace(/<h3>Kikansha.*?<\/h3>/, "")],
-  ["sin la lista de Episodios", fixture("anime-corto.html").replaceAll("/ajax/episodes/", "/x/")],
-  ["sin el token", fixture("anime-corto.html").replace('name="csrf-token"', 'name="otro"')],
-])("no entiende una página de Anime %s", (_case, html) => {
-  expect(() => readAnime({ status: 200, html })).toThrow(PageChangedError);
 });
 
 test("lee una página de Episodios", () => {
@@ -247,11 +185,11 @@ test("un Servidor de video puede repetirse con otra URL", () => {
   expect(names(readServidores(episodio(fixture("episodio-con-desuka.html"))))).toContain("Desuka");
 });
 
-test("un Episodio sin Servidores de video da una lista vacía, y también uno que jkanime no tiene", () => {
-  const html = "<script>var video = []; var servers = [];</script>";
+test("un Servidor de video es el mismo aunque su botón lo escriba con otras mayúsculas", () => {
+  const html = fixture("episodio-reciente.html").replace(/(<a[^>]*data-id[^>]*>\s*)VOE/, "$1Voe");
+  expect(html).toContain("Voe");
 
-  expect(readServidores(episodio(html))).toEqual([]);
-  expect(readServidores({ status: 404, html: fixture("no-encontrada.html") })).toEqual([]);
+  expect(names(readServidores(episodio(html)))).toContain("VOE");
 });
 
 test("solo admite reproductores en una URL http, y entiende un nombre con corchetes", () => {
@@ -270,10 +208,3 @@ test("solo admite reproductores en una URL http, y entiende un nombre con corche
   ]);
 });
 
-test.each([
-  ["no trae la lista", fixture("anime-corto.html")],
-  ["la trae con otra forma", '<script>var servers = [{"nombre":"VOE"}];</script>'],
-  ["la trae sin cerrar", "<script>var servers = [</script>"],
-])("avisa que jkanime cambió si la página de un Episodio %s", (_case, html) => {
-  expect(() => readServidores(episodio(html))).toThrow(PageChangedError);
-});

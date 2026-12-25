@@ -1,3 +1,4 @@
+import { sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
 import type { EpisodioDescarga, FalloReason } from "./descargas.ts";
 
@@ -10,19 +11,27 @@ export const systemName = (os: string) => os.split(" ")[0] ?? os;
 export const episodioName = ({ title, number }: Pick<EpisodioDescarga, "title" | "number">) =>
   `${title}, Episodio ${number}`;
 
+/** Los nombres que salen en los avisos. */
+export interface AvisoNames {
+  /** El del sistema: "Windows". */
+  system: string;
+  /** El del Sitio del que se baja. */
+  sitio: string;
+}
+
 /** Por qué falló una Descarga, en una frase y sin el punto. */
-export function falloTitle(reason: FalloReason, system: string) {
+export function falloTitle(reason: FalloReason, { system, sitio }: AvisoNames) {
   switch (reason) {
     case "no-link":
       return "Ningún Servidor de video dio un enlace";
     case "network":
       return "Se cortó la conexión";
-    case "jkanime-unresponsive":
-      return "jkanime no respondió";
-    case "jkanime-changed":
-      return "jkanime cambió su página y la app no puede leerla";
-    case "jkanime-verification":
-      return "jkanime pidió otra vez la verificación";
+    case sitioReasons.unresponsive:
+      return `${sitio} no respondió`;
+    case sitioReasons.changed:
+      return `${sitio} cambió su página y la app no puede leerla`;
+    case sitioReasons.verification:
+      return `${sitio} pidió otra vez la verificación`;
     case "incomplete":
       return "El archivo llegó incompleto";
     case "not-writable":

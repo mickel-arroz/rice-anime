@@ -10,7 +10,7 @@ interface MainWindowOptions {
   onSessionEnd(event: Electron.Event): void;
 }
 
-/** La ventana de la app. Las de jkanime son aparte. */
+/** La ventana de la app. Las de los Sitios son aparte. */
 export function createMainWindow({ onClose, onSessionEnd }: MainWindowOptions) {
   let current: BrowserWindow | null = null;
 
@@ -55,7 +55,7 @@ export function createMainWindow({ onClose, onSessionEnd }: MainWindowOptions) {
 
     isVisible: () => current?.isVisible() ?? false,
 
-    /** El Usuario la tiene delante, y no otra de la app, como la de la verificación de jkanime. */
+    /** El Usuario la tiene delante, y no otra de la app, como la de la verificación de un Sitio. */
     isInFront: () => current !== null && BrowserWindow.getFocusedWindow() === current,
 
     /** La trae al frente, o la abre si no estaba. */

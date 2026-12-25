@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
-import type { JkanimeState } from "../../shared/jkanime.ts";
+import type { SitioState } from "../../shared/sitios.ts";
+import { type OpenPage, type Page, PageChangedError } from "./adapter.ts";
 import {
-  createJkanimeBrowser,
-  type OpenPage,
+  createSitioBrowser,
   type ReadOptions,
   type VerificationWindowEvents,
 } from "./browser.ts";
-import { type Page, PageChangedError } from "./reader.ts";
-import { verificationPage } from "./testing.ts";
+import { isCloudflareChallenge } from "./cloudflare.ts";
+import { verificationPage } from "./jkanime/testing.ts";
 
 const url = "https://jkanime.net/buscar/karin/";
 const readTitle = ({ html }: Page) => {
@@ -33,9 +33,10 @@ function setUp({ focused = true } = {}) {
       events: VerificationWindowEvents;
     }[],
     notifications: [] as (() => void)[],
-    states: [] as JkanimeState[],
+    states: [] as SitioState[],
   };
-  const browser = createJkanimeBrowser({
+  const browser = createSitioBrowser({
+    isVerificationPage: isCloudflareChallenge,
     withPage: async (url, _signal, use) => {
       world.loads.push(url);
       return use({ ...world.respond(), post: async () => world.answerPost() });

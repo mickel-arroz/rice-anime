@@ -15,7 +15,7 @@ export const revisionCheckMs = 15 * minuteMs;
 export const revisionFollowMs = minuteMs;
 /** Cada cuánto se mira si ya toca alguna de las dos. No gasta peticiones. */
 export const revisionTickMs = 10 * secondMs;
-/** Entre una página de jkanime y la siguiente. */
+/** Entre una página de un Sitio y la siguiente. */
 export const revisionPauseMs = 4 * secondMs;
 /** Lo que puede retrasar cerrar la sesión o la app para soltar el candado. */
 export const revisionStopMs = 2 * secondMs;

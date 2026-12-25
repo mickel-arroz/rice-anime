@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { usualVideoBytes } from "@rice-anime/shared";
+import { sitioReasons, usualVideoBytes } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
 import type { Fallo, FalloReason, SavedVideo, WaitCause } from "../../shared/descargas.ts";
 import { DiskError, type Root } from "../file-guard.ts";
@@ -57,8 +57,8 @@ interface DescargarDependencies extends IntentoDependencies {
 const maybeOffline: readonly FalloReason[] = [
   "network",
   "no-link",
-  "jkanime-unresponsive",
-  "jkanime-verification",
+  sitioReasons.unresponsive,
+  sitioReasons.verification,
 ];
 
 export function createDescargar({ openRoot, ...dependencies }: DescargarDependencies): Descargar {

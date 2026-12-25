@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
-import { readServidores } from "../jkanime/reader.ts";
-import { fixture } from "../jkanime/testing.ts";
+import { readServidores } from "../sitios/jkanime/reader.ts";
+import { fixture } from "../sitios/jkanime/testing.ts";
 import type { Measure } from "./calidad.ts";
 import { type EnlaceDirecto, searchEnlaces, VerificationNeededError } from "./enlaces.ts";
 import type { Medidas } from "./ffmpeg.ts";
@@ -226,6 +226,16 @@ function searchIn(
 const full = { resolution: { width: 1920, height: 1080 } };
 const lower = { resolution: { width: 1280, height: 720 } };
 const later = new TransientEnlaceError("Ahora no");
+
+test("los nombres se comparan sin distinguir mayúsculas, y salen como los escribe el Sitio", async () => {
+  const names = ["Mega", "voe", "MP4Upload", "STREAMWISH"];
+  const search = searchIn(names, { measured: Object.fromEntries(names.map((name) => [name, lower])) });
+
+  const found: string[] = [];
+  for (let one = await search.best(); one; one = await search.best()) found.push(one.servidor.name);
+
+  expect(found).toEqual(["MP4Upload", "voe", "STREAMWISH", "Mega"]);
+});
 
 test("no se conforma sin saber qué daba uno que falló quizá solo por ahora", async () => {
   const names = ["Mp4upload", "VOE", "Streamwish"];

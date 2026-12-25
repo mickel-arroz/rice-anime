@@ -24,7 +24,7 @@ interface ColaOptions extends Pick<Session, "request"> {
 /**
  * Las Descargas que le tocan a esta PC: si no descarga sola, lo que se le pidió a mano. Cada
  * Sincronización las pide a la API: al abrir la app, cada vez que se comprueba la sesión y con
- * "Actualizar". Nunca consulta jkanime.
+ * "Actualizar". Nunca consulta un Sitio.
  */
 export function createCola({ file, request, onChange }: ColaOptions) {
   const saved = createJsonFile<AnimeEnCola[]>(file, colaSchema, []);

@@ -1,8 +1,7 @@
-import { lostPostTimeoutMs, pageTimeoutMs, postTimeoutMs } from "@rice-anime/shared";
+import { lostPostTimeoutMs, pageTimeoutMs, postTimeoutMs, type Sitio } from "@rice-anime/shared";
 import { BrowserWindow, type Session, session } from "electron";
 import { windowIcon } from "../icon.ts";
-import type { OpenPage } from "./browser.ts";
-import type { Page } from "./reader.ts";
+import { type OpenPage, type Page, partitionOf } from "./adapter.ts";
 import type { VerificationWindow, VerificationWindowEvents } from "./verification.ts";
 
 /** Mundo de JavaScript aparte: la página no puede cambiar lo que se lee de ella. */
@@ -12,10 +11,10 @@ const errAborted = -3;
 
 /**
  * Una ventana para un sitio ajeno, con sus anuncios: va sin preload, con sandbox y en la sesión de
- * jkanime, y no puede pedir permisos, descargar, abrir ventanas ni sonar.
+ * un Sitio, y no puede pedir permisos, descargar, abrir ventanas ni sonar.
  */
 export function createForeignWindow(
-  jkanimeSession: Session,
+  sitioSession: Session,
   { webPreferences, ...options }: Electron.BrowserWindowConstructorOptions,
 ) {
   const window = new BrowserWindow({
@@ -23,7 +22,7 @@ export function createForeignWindow(
     webPreferences: {
       autoplayPolicy: "document-user-activation-required",
       ...webPreferences,
-      session: jkanimeSession,
+      session: sitioSession,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -78,10 +77,17 @@ export async function loadPage(window: BrowserWindow, url: string): Promise<Page
   }
 }
 
-/** Las ventanas de jkanime, que además no salen del sitio. */
-export function createJkanimeWindows(siteUrl: string, jkanimeSession: Session) {
+interface SitioWindowsOptions {
+  sitio: Sitio;
+  /** A dónde se conectan. */
+  siteUrl: string;
+  session: Session;
+}
+
+/** Las ventanas de un Sitio, que además no salen de él. */
+export function createSitioWindows({ sitio, siteUrl, session }: SitioWindowsOptions) {
   function createWindow(options: Electron.BrowserWindowConstructorOptions, onBlocked = () => {}) {
-    const window = createForeignWindow(jkanimeSession, options);
+    const window = createForeignWindow(session, options);
     const { webContents } = window;
     // Solo la página principal: el reto de Cloudflare corre en un iframe de otro sitio.
     const stayOnSite = (event: { url: string; preventDefault(): void }) => {
@@ -126,7 +132,7 @@ export function createJkanimeWindows(siteUrl: string, jkanimeSession: Session) {
       const window = createWindow({
         width: 900,
         height: 720,
-        title: "jkanime: resuelve la verificación para continuar",
+        title: `${sitio.name}: resuelve la verificación para continuar`,
         icon: windowIcon,
       });
       window.removeMenu();
@@ -145,14 +151,14 @@ export function createJkanimeWindows(siteUrl: string, jkanimeSession: Session) {
   };
 }
 
-/** La sesión de jkanime, que guarda en el disco la verificación ya pasada. */
-export function openJkanimeSession(): Session {
-  const jkanimeSession = session.fromPartition("persist:jkanime");
-  jkanimeSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  jkanimeSession.setPermissionCheckHandler(() => false);
-  jkanimeSession.setDevicePermissionHandler(() => false);
-  jkanimeSession.on("will-download", (event) => event.preventDefault());
-  return jkanimeSession;
+/** La sesión de un Sitio, que guarda en el disco la verificación ya pasada. */
+export function openSitioSession(sitio: Sitio): Session {
+  const opened = session.fromPartition(partitionOf(sitio));
+  opened.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  opened.setPermissionCheckHandler(() => false);
+  opened.setDevicePermissionHandler(() => false);
+  opened.on("will-download", (event) => event.preventDefault());
+  return opened;
 }
 
 /** Avisa si la página principal no carga, con el código de Chromium, o si se pierde: entonces, con 0. */

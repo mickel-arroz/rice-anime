@@ -1,13 +1,17 @@
 import { expect, test, vi } from "vitest";
-import { createJkanimeBrowser } from "./browser.ts";
-import { createEpisodioReader } from "./episodio.ts";
+import { createSitioBrowser } from "../browser.ts";
+import { createSitioReader } from "../sitio-reader.ts";
+import { createJkanimeAdapter } from "./adapter.ts";
 import { verificationPage } from "./testing.ts";
 
 test("con varios Episodios esperando la verificación, notifica una sola vez", async () => {
   const notifyVerification = vi.fn();
   const withPage = vi.fn();
-  const read = createEpisodioReader({
-    browser: createJkanimeBrowser({
+  const adapter = createJkanimeAdapter();
+  const { readServidores } = createSitioReader({
+    adapter,
+    browser: createSitioBrowser({
+      isVerificationPage: adapter.isVerificationPage,
       withPage: (url, _signal, use) => {
         withPage(url);
         return use({ ...verificationPage, post: async () => verificationPage });
@@ -22,7 +26,7 @@ test("con varios Episodios esperando la verificación, notifica una sola vez", a
 
   for (const number of [1, 2, 3]) {
     const controller = new AbortController();
-    const reading = read({ slug: "karin", number }, controller.signal);
+    const reading = readServidores({ slug: "karin", number }, controller.signal);
     await new Promise((resolve) => setImmediate(resolve));
     controller.abort();
     expect(await reading).toEqual({ status: "cancelled" });

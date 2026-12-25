@@ -1,14 +1,8 @@
-import type { JkanimeReading, JkanimeState } from "../../shared/jkanime.ts";
-import { isVerificationPage, type Page } from "./reader.ts";
+import type { SitioReading, SitioState } from "../../shared/sitios.ts";
+import type { OpenPage, Page } from "./adapter.ts";
 import { createVerification, type VerificationOptions } from "./verification.ts";
 
 export type { VerificationWindow, VerificationWindowEvents } from "./verification.ts";
-
-/** Una página abierta, que todavía puede pedirle datos a jkanime. */
-export interface OpenPage extends Page {
-  /** Envía un formulario a otra ruta del sitio, como lo haría la propia página. */
-  post(path: string, fields: Record<string, string>): Promise<Page>;
-}
 
 export interface ReadOptions {
   /** Para dejar de leer, o de esperar la verificación. */
@@ -22,32 +16,39 @@ export interface ReadOptions {
   notifyAgain?: boolean;
 }
 
-interface JkanimeBrowserOptions extends VerificationOptions {
+interface SitioBrowserOptions extends VerificationOptions {
   /**
    * Abre una página en una ventana oculta, se la entrega a `use` y la cierra cuando este termina.
-   * Falla si jkanime no responde a tiempo, o si la ventana se pierde.
+   * Falla si el Sitio no responde a tiempo, o si la ventana se pierde.
    */
   withPage<T>(url: string, signal: AbortSignal, use: (page: OpenPage) => Promise<T>): Promise<T>;
-  onStateChange(state: JkanimeState): void;
+  onStateChange(state: SitioState): void;
 }
 
-export type JkanimeBrowser = ReturnType<typeof createJkanimeBrowser>;
+export type SitioBrowser = ReturnType<typeof createSitioBrowser>;
 
 /**
- * El Navegador de jkanime: lee sus páginas y, cuando piden la Verificación anti-bots, espera a que
+ * El Navegador de un Sitio: lee sus páginas y, cuando piden la Verificación anti-bots, espera a que
  * el Usuario la pase y sigue solo.
  */
-export function createJkanimeBrowser({
+export function createSitioBrowser({
   withPage,
   onStateChange,
   ...verificationOptions
-}: JkanimeBrowserOptions) {
-  const getState = (): JkanimeState => ({ needsVerification: verification.isNeeded() });
+}: SitioBrowserOptions) {
+  const { isVerificationPage } = verificationOptions;
+  const getState = (): SitioState => ({ needsVerification: verification.isNeeded() });
   const verification = createVerification(verificationOptions, () => onStateChange(getState()));
+
+  /** Por qué el Sitio no entregó lo que se le pidió, o `null` si lo entregó. */
+  function blockOf(page: Page): Block | null {
+    if (isVerificationPage(page)) return "verification";
+    return isServerError(page.status) ? "unresponsive" : null;
+  }
 
   /** Lee la página una vez. */
   const readOnce = <T>(url: string, parse: Parse<T>, signal: AbortSignal) =>
-    withPage(url, signal, async (page): Promise<JkanimeReading<T>> => {
+    withPage(url, signal, async (page): Promise<SitioReading<T>> => {
       const blocked = blockOf(page);
       if (blocked) return { status: blocked };
       verification.pageRead();
@@ -70,12 +71,12 @@ export function createJkanimeBrowser({
       }
     });
 
-  /** Repite la lectura hasta que jkanime no pida la verificación. */
+  /** Repite la lectura hasta que el Sitio no pida la verificación. */
   async function readVerified<T>(
     url: string,
     parse: Parse<T>,
     { signal, verificationMs, notifyAgain = false }: ReadOptions,
-  ): Promise<JkanimeReading<T>> {
+  ): Promise<SitioReading<T>> {
     for (let attempt = 0; ; attempt++) {
       const reading = await untilAborted(readOnce(url, parse, signal), signal);
       if (reading.status !== "verification") return reading;
@@ -92,7 +93,7 @@ export function createJkanimeBrowser({
      * datos antes de que se cierre. Mientras falte la verificación no termina, salvo que tenga un
      * límite, y al pasarla empieza de nuevo.
      */
-    async read<T>(url: string, parse: Parse<T>, options: ReadOptions): Promise<JkanimeReading<T>> {
+    async read<T>(url: string, parse: Parse<T>, options: ReadOptions): Promise<SitioReading<T>> {
       const { signal } = options;
       if (signal.aborted) return { status: "cancelled" };
       try {
@@ -123,12 +124,6 @@ export function createJkanimeBrowser({
 
 type Parse<T> = (page: OpenPage) => T | Promise<T>;
 type Block = "verification" | "unresponsive";
-
-/** Por qué jkanime no entregó lo que se le pidió, o `null` si lo entregó. */
-function blockOf(page: Page): Block | null {
-  if (isVerificationPage(page)) return "verification";
-  return isServerError(page.status) ? "unresponsive" : null;
-}
 
 /** Errores pasajeros o bloqueos; 419 es una sesión caducada. Un 404 no lo es: lo interpreta el lector. */
 const isServerError = (status: number) => status >= 500 || [403, 408, 419, 429].includes(status);

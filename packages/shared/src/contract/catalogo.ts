@@ -4,15 +4,12 @@ import {
   maxEpisodiosPerUpload,
   maxTitleLength,
 } from "../constants/catalogo.ts";
+import { jkanime, sitios } from "../constants/sitios.ts";
 
 /*
  * El Catálogo lo comparten todos los Usuarios y cualquiera puede escribir en él, así que lo que se
  * sube tiene límites de tamaño y no elige a qué páginas lleva.
  */
-
-export const jkanimeUrl = "https://jkanime.net/";
-/** De dónde salen las imágenes de jkanime. */
-export const jkanimeImagesUrl = "https://cdn.jkdesa.com/";
 
 /** `GET`: el Anime con sus Episodios. `PUT`: sube lo que se leyó de él en jkanime. */
 export const animePath = (slug: string) => `/animes/${slug}`;
@@ -37,16 +34,20 @@ export const isSpecial = (number: number) => !Number.isInteger(number);
  * La página de un Episodio, con la forma que le da jkanime. Sale siempre de aquí y nunca de lo que
  * se sube: así, la de un Episodio no puede llevar a otro.
  */
-export const episodioUrl = (slug: string, number: number) => `${jkanimeUrl}${slug}/${number}/`;
+export const episodioUrl = (slug: string, number: number) => `${jkanime.url}${slug}/${number}/`;
 
 export const episodioUpload = z.object({ number: episodioNumber });
 export type EpisodioUpload = z.infer<typeof episodioUpload>;
 
+/** Solo de los Sitios. */
 export const imageUrl = z
   .string()
   .max(500)
-  .startsWith(jkanimeImagesUrl)
-  .regex(/^[^\s\\]*$/);
+  .regex(/^[^\s\\]*$/)
+  .refine(
+    (url) => sitios.some(({ imagesUrl }) => url.startsWith(imagesUrl)),
+    "No es una imagen de un Sitio",
+  );
 
 /**
  * La lista de Episodios de jkanime la última vez que se leyó hasta el final. Con ella se piden solo
