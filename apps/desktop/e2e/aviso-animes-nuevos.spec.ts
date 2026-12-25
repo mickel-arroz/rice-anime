@@ -34,6 +34,9 @@ const gravedad = { id: 9001, slug: "cero-gravedad", title: "Cero Gravedad", days
 const orbita = { id: 9006, slug: "orbita-baja", title: "Órbita Baja", daysAgo: 0.5 };
 const farero = { id: 9003, slug: "farero", title: "El Farero", daysAgo: 0.2 };
 
+/** La app recién abierta ya sabe cuándo fue la última Revisión: solo así nota que otro hizo una posterior. */
+const sabeDeAlguna = (window: Page) => expect(window.getByText(/^Última Revisión: /)).toBeVisible();
+
 /**
  * Las Revisiones de un test: cada una es 4 horas y media después de la anterior en la app, y para la API la
  * anterior fue hace 5.
@@ -133,6 +136,7 @@ test("en la bandeja avisa una vez por Revisión, y pulsarlo deja el Inicio en �
   const reopened = await reopenApp({ isHiddenStart: true });
   await catchNotifications(reopened);
   await expect(cards(await reopened.firstWindow())).toHaveCount(2);
+  await sabeDeAlguna(await reopened.firstWindow());
   await revisar.enOtro(reopened, [farero, orbita]);
   await expect
     .poll(() => notifications(reopened))
@@ -251,6 +255,7 @@ test("se apaga en Ajustes, sin carpeta ni conexión, y al encenderlo no avisa de
   const hidden = await reopened.firstWindow();
   await catchNotifications(reopened);
   await expect(home(hidden)).toBeVisible();
+  await sabeDeAlguna(hidden);
   await revisar.enOtro(reopened, [gravedad]);
   await expect(titulos(hidden)).toHaveText([gravedad.title, sastre.title]);
 
