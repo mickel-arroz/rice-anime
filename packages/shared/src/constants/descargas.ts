@@ -47,7 +47,7 @@ export interface DescargaPaso {
 /**
  * De dónde se baja un Episodio, en orden. Es la única configuración que hay de esto. Con un video a 1080p
  * no se sigue mirando; con menos, gana el de más resolución de los pasos que se comparan, y el orden solo
- * desempata. Hoy cada Episodio usa solo los pasos del Sitio de su Ficha: pasar de uno a otro es del #49.
+ * desempata. Un Sitio no se visita hasta que le toca a uno de sus pasos.
  */
 export const descargaPasos: readonly DescargaPaso[] = [
   { sitio: "animeav1", servidores: ["MP4Upload"] },

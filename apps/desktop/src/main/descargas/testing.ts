@@ -56,11 +56,12 @@ export function sampleHls(dir: string, name: string, options: SampleOptions = {}
   return readFolder(folder);
 }
 
-/** Un MP4 de prueba. */
-export function sampleMp4(dir: string, size: string) {
+/** Un MP4 de prueba, con el índice al principio. Uno largo, con pocas imágenes, pesa poco. */
+export function sampleMp4(dir: string, size: string, { seconds = 1, rate = 24 } = {}) {
   const file = `${size}.mp4`;
-  const input = ["-f", "lavfi", "-i", `testsrc=size=${size}:rate=24`];
-  ffmpeg([...input, "-t", "1", "-c:v", "mpeg4", file], dir);
+  const input = ["-f", "lavfi", "-i", `testsrc=size=${size}:rate=${rate}`];
+  const output = ["-t", String(seconds), "-c:v", "mpeg4", "-movflags", "+faststart", file];
+  ffmpeg([...input, ...output], dir);
   return readFileSync(join(dir, file));
 }
 

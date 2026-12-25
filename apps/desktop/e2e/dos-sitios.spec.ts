@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { activateDownloads, card, episodios, panel, test } from "./anime-fixtures.ts";
-import { busqueda, dubbedEpisodio, episodioWith } from "./fake-animeav1.ts";
+import { activateDownloads, card, episodios, newFolder, panel, test } from "./anime-fixtures.ts";
+import { busqueda, dubbedEpisodio, episodioWith, onePiece } from "./fake-animeav1.ts";
 import {
   fakeServidor,
+  goodVideo,
   results,
   search,
   searchInJkanime,
@@ -77,9 +78,10 @@ test("baja un Episodio de AnimeAV1 con MP4Upload; el que solo está doblado fall
   opened: { animeav1, site, app, window },
   startApi,
 }) => {
-  const servidor = fakeServidor();
+  const servidor = fakeServidor(goodVideo(newFolder("video")));
   const player = await startApi(servidor.listener);
   animeav1.result = busqueda(1);
+  animeav1.anime = onePiece(12);
   animeav1.episodio = dubbedEpisodio();
   const folder = await activateDownloads(app, window);
   await search(window, "one piece");
@@ -92,11 +94,15 @@ test("baja un Episodio de AnimeAV1 con MP4Upload; el que solo está doblado fall
   await button(window, "Ver Descargas").click();
   const fallidas = window.getByRole("region", { name: "Fallidas" });
   await expect(fallidas).toContainText(
-    "Solo está doblado. AnimeAV1 lo tiene doblado. La app solo baja la versión subtitulada.",
+    "Solo está doblado. AnimeAV1 lo tiene doblado y jkanime no lo tiene. La app solo baja la versión subtitulada.",
   );
   expect(pagesOfEpisodio()).toHaveLength(1);
 
-  // Ya lo subieron con subtítulos.
+  // jkanime tampoco lo tenía.
+  expect(site.requests).toContain("/one-piece/12/");
+  const { length } = site.requests;
+
+  // Ya lo subieron con subtítulos, y a 1080p: jkanime no se visita.
   animeav1.episodio = episodioWith({ MP4Upload: `${player}/directo` });
   await fallidas.getByRole("button", { name: "Reintentar" }).click();
   const board = window.getByRole("region", { name: "Por Anime" });
@@ -106,11 +112,11 @@ test("baja un Episodio de AnimeAV1 con MP4Upload; el que solo está doblado fall
   expect(file).toMatch(/^\d+\.mp4$/);
   expect(readFileSync(join(folder, "One Piece", file))).toHaveLength(servidor.size);
   expect(servidor.downloads).toBe(1);
-  expect(site.requests).toEqual([]);
+  expect(site.requests).toHaveLength(length);
 });
 
-test("si MP4Upload ya no tiene el Episodio, se baja con Voe sin gastar reintentos", async ({
-  opened: { animeav1, app, window },
+test("si MP4Upload ya no tiene el Episodio, y jkanime tampoco, se baja con Voe sin gastar reintentos", async ({
+  opened: { animeav1, site, app, window },
   startApi,
 }) => {
   const servidor = fakeServidor();
@@ -120,6 +126,7 @@ test("si MP4Upload ya no tiene el Episodio, se baja con Voe sin gastar reintento
     MP4Upload: `${player}/borrado`,
     Voe: `${player}/con-clic`,
   });
+  animeav1.anime = onePiece(12);
   const folder = await activateDownloads(app, window);
   await search(window, "one piece");
   await card(window).click();
@@ -129,6 +136,8 @@ test("si MP4Upload ya no tiene el Episodio, se baja con Voe sin gastar reintento
   expect(readdirSync(join(folder, "One Piece"))).toHaveLength(1);
   expect(servidor.downloads).toBe(1);
   expect(animeav1.requests.filter((url) => /^\/media\/[\w-]+\/\d+$/.test(url))).toHaveLength(1);
+  // Antes de los demás de AnimeAV1 va jkanime.
+  expect(site.requests).toContain("/one-piece/12/");
 });
 
 test("si AnimeAV1 no tiene ninguno lo dice, y ofrece jkanime", async ({ opened: { window } }) => {

@@ -8,10 +8,10 @@ const apartado = (
   slug: string,
   number: number,
   cause: EpisodioApartado["cause"] = enJkanime,
-  isMissing = true,
+  enPrincipal: EpisodioApartado["enPrincipal"] = "no-episodio",
 ): EpisodioApartado => ({
   ...{ sitio: "animeav1", slug, title: slug.toUpperCase(), startEpisodio: 1, number },
-  ...{ cause, isMissing },
+  ...{ cause, enPrincipal },
 });
 
 test("la verificación es un solo grupo para todos, con sus Episodios por Anime", () => {
@@ -85,9 +85,13 @@ test("de uno solo dice qué espera", () => {
     text: "AnimeAV1 no lo tiene todavía. Al pasarla baja solo, y en cada Revisión miramos si ya salió ahí.",
     action: { name: "verify", sitio: "jkanime" },
   });
-  expect(apartadoInfo(apartado("a", 6, enJkanime, false)).text).toBe(
+  expect(apartadoInfo(apartado("a", 6, enJkanime, "failed")).text).toBe(
     "AnimeAV1 no lo dio. Al pasarla baja solo, y en cada Revisión volvemos a probar ahí.",
   );
+  // De un Anime que solo está en jkanime no hay nada que mirar en AnimeAV1.
+  const solo = apartado("a", 6, enJkanime, "no-anime");
+  expect(apartadoInfo(solo).text).toBe("Al pasarla baja solo.");
+  expect(apartadoGroups([solo])).toMatchObject([{ text: "Pásala una vez y sigue solo." }]);
   expect(apartadoInfo(apartado("a", 6, { name: "verification", sitio: "animeav1" }))).toMatchObject(
     {
       title: "Espera la verificación de AnimeAV1",

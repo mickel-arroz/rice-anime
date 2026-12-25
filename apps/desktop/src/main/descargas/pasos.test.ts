@@ -326,7 +326,12 @@ test("lo que esperaba la verificación de jkanime se vuelve a probar en AnimeAV1
       expect(tested.visited).toHaveLength(visits);
       expect(descargas.getState()).toMatchObject({
         current: null,
-        apartados: [{ number: 1, cause: { name: "verification", sitio: "jkanime" } }],
+        apartados: [
+          {
+            ...{ number: 1, enPrincipal: "no-episodio" },
+            cause: { name: "verification", sitio: "jkanime" },
+          },
+        ],
       });
     });
   await isWaiting(2);
@@ -384,7 +389,8 @@ test("si la coincidencia en jkanime no es clara no se baja nada: se pide elegir 
   await setup.sync();
   const cause = { name: "choose", sitio: "jkanime" };
   expect(descargas.getState().apartados).toMatchObject([
-    { number: 1, cause },
+    // Lo tenía, pero no se pudo bajar.
+    { number: 1, cause, enPrincipal: "failed" },
     { number: 2, cause },
   ]);
   expect(tested.triedIn).not.toContain("animeav1/Voe");

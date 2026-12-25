@@ -170,3 +170,25 @@ export async function activateDownloads(app: ElectronApplication, window: Page) 
   await ajustes.getByRole("button", { name: "Cerrar" }).click();
   return folder;
 }
+
+/** Guarda las que habrían salido en la pantalla. */
+export const catchNotifications = (app: ElectronApplication) =>
+  app.evaluate(({ Notification }) => {
+    const shown: Electron.Notification[] = [];
+    Object.assign(globalThis, { shownNotifications: shown });
+    Notification.prototype.show = function () {
+      shown.push(this);
+    };
+  });
+type Shown = { shownNotifications: Electron.Notification[] };
+export const notifications = (app: ElectronApplication) =>
+  app.evaluate(() =>
+    (globalThis as unknown as Shown).shownNotifications.map(({ title, body }) => [title, body]),
+  );
+
+/** Pulsa la que lleva ese título. */
+export const clickNotification = (app: ElectronApplication, title: string) =>
+  app.evaluate((_electron, title) => {
+    const { shownNotifications } = globalThis as unknown as Shown;
+    shownNotifications.find((one) => one.title === title)?.emit("click");
+  }, title);

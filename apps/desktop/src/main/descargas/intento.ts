@@ -411,6 +411,9 @@ export function createIntento(
         return mirado ? [{ sitio: id, ...mirado }] : [];
       }),
 
+    /** ¿Se encontró su Anime en ese Sitio, tenga o no el Episodio? */
+    hasFichaIn: (sitio: SitioId) => fichas.has(sitio),
+
     /** Lo que hay a medias en el disco, y se podrá seguir. */
     async findSaved(root: Root): Promise<SavedVideo | null> {
       const left = await findLeft(root).catch(() => null);

@@ -3,11 +3,11 @@ import { minFreeBytes, sitioPrincipal, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
 import {
   type ApartadoCause,
+  type EpisodioApartado,
   type Fallo,
   type FalloReason,
   keyOf,
   type SavedVideo,
-  type SitioMirado,
   type WaitCause,
 } from "../../shared/descargas.ts";
 import { DiskError, type Root } from "../file-guard.ts";
@@ -47,7 +47,7 @@ export interface Waiting {
 export interface Apartada {
   status: "apart";
   cause: ApartadoCause;
-  isMissing: boolean;
+  enPrincipal: EpisodioApartado["enPrincipal"];
   /** Termina cuando ya se puede volver a intentar. Solo falla si se detiene `signal`. */
   untilSolved(signal: AbortSignal): Promise<void>;
 }
@@ -124,16 +124,18 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
   function setApart(
     { esperas }: ApartadoError,
     memoria: Memoria,
-    mirados: SitioMirado[],
+    intento: Intento,
   ): Apartada | null {
     const [first] = esperas;
     if (!first) return null;
+    const { id } = sitioPrincipal;
+    const isMissing = intento
+      .getMirados()
+      .some(({ sitio, found }) => sitio === id && found === "missing");
     return {
       status: "apart",
       cause: first.cause,
-      isMissing: mirados.some(
-        ({ sitio, found }) => sitio === sitioPrincipal.id && found === "missing",
-      ),
+      enPrincipal: !isMissing ? "failed" : intento.hasFichaIn(id) ? "no-episodio" : "no-anime",
       // Con cualquiera ya se puede seguir.
       untilSolved: (signal) =>
         Promise.race(esperas.map((espera) => untilDone(espera, memoria, signal))),
@@ -213,8 +215,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
         return { status: "completed", ...(await intento.run(root)) };
       } catch (error) {
         if (options.signal.aborted) return { status: "cancelled" };
-        const apartada =
-          error instanceof ApartadoError ? setApart(error, memoria, intento.getMirados()) : null;
+        const apartada = error instanceof ApartadoError ? setApart(error, memoria, intento) : null;
         if (apartada) return apartada;
         console.error(`No se descargó ${keyOf(episodio)}:`, error);
         const outcome = await explain(error, intento, seen);

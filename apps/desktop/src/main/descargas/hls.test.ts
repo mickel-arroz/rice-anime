@@ -135,7 +135,7 @@ describe("una Descarga HLS", withPrograms, () => {
     expect(await outcome).toMatchObject({
       status: "completed",
       path: saved(),
-      videoServer: "Servidor 1",
+      desde: { videoServer: "Servidor 1" },
     });
     expect(await onDisk()).toEqual(["07.mp4"]);
     expect(inspect(saved())).toEqual({
@@ -263,7 +263,10 @@ grande.m3u8
       expect(await onDisk()).toEqual(["07.part"]);
 
       const { outcome } = await download([enlace("/roto.m3u8"), enlace("/sano.m3u8")]);
-      expect(await outcome).toMatchObject({ status: "completed", videoServer: "Servidor 2" });
+      expect(await outcome).toMatchObject({
+        status: "completed",
+        desde: { videoServer: "Servidor 2" },
+      });
       expect(inspect(saved())).toMatchObject({ height: 180, frames: 96 });
     },
   );
@@ -350,7 +353,10 @@ grande.m3u8
     isGone = true;
     const { outcome } = await download(enlaces);
 
-    expect(await outcome).toMatchObject({ status: "completed", videoServer: "Servidor 2" });
+    expect(await outcome).toMatchObject({
+      status: "completed",
+      desde: { videoServer: "Servidor 2" },
+    });
     expect(inspect(saved())).toMatchObject({ height: 180, seconds: 4, frames: 96 });
     expect(await onDisk()).toEqual(["07.mp4"]);
   });
@@ -405,7 +411,10 @@ video.m3u8
     test("si siempre lo da así, a la segunda se pasa al mejor de los demás en el mismo intento", async () => {
       const { outcome, retry } = await download(enlaces(), { names });
       expect(await outcome).toMatchObject({ status: "failed", fallo: { reason: "network" } });
-      expect(await retry()).toMatchObject({ status: "completed", videoServer: "Streamwish" });
+      expect(await retry()).toMatchObject({
+        status: "completed",
+        desde: { videoServer: "Streamwish" },
+      });
       expect(timesAsked("/roto-9.m4s")).toBe(2);
       expect(timesAsked("/audio-9.m4s")).toBe(1);
     });
@@ -421,7 +430,10 @@ video.m3u8
       };
       expect(await retry()).toMatchObject({ status: "failed", fallo: { reason: "network" } });
       isBusy = false;
-      expect(await retry()).toMatchObject({ status: "completed", videoServer: "Streamwish" });
+      expect(await retry()).toMatchObject({
+        status: "completed",
+        desde: { videoServer: "Streamwish" },
+      });
       expect(timesAsked("/roto-9.m4s")).toBe(2);
     });
 
@@ -432,7 +444,10 @@ video.m3u8
       for (const number of [4, 5, 6, 7]) {
         files[`/roto-${number}.m4s`] = files[`/roto-bien-${number}.m4s`] ?? empty;
       }
-      expect(await retry()).toMatchObject({ status: "completed", videoServer: "Mp4upload" });
+      expect(await retry()).toMatchObject({
+        status: "completed",
+        desde: { videoServer: "Mp4upload" },
+      });
     });
   });
 
@@ -470,7 +485,7 @@ video.m3u8
     pages = Number.POSITIVE_INFINITY;
     expect(await (await download([enlace("/v.m3u8")])).outcome).toMatchObject({
       status: "completed",
-      alreadyOnDisk: true,
+      desde: null,
     });
     await rm(saved());
     expect(await (await download([enlace("/v.m3u8")])).outcome).toMatchObject({
@@ -574,7 +589,10 @@ video.m3u8
           return status;
         });
         const { outcome } = await download([enlace("/v.m3u8")]);
-        expect(await outcome).toMatchObject({ status: "completed", videoServer: "Servidor 1" });
+        expect(await outcome).toMatchObject({
+          status: "completed",
+          desde: { videoServer: "Servidor 1" },
+        });
         expect(refused).toBeGreaterThan(0);
         expect(refused).toBeLessThanOrEqual(4);
         expect(inspect(saved())).toMatchObject({ seconds: 24, frames: 576 });

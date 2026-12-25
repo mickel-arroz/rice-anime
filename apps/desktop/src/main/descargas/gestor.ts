@@ -94,7 +94,7 @@ export function createGestor(options: GestorOptions) {
   /** Los de la cola que esperan al Usuario, y cómo dejar de esperarlo. */
   const apartados = new Map<
     string,
-    Pick<EpisodioApartado, "cause" | "isMissing"> & { controller: AbortController }
+    Pick<EpisodioApartado, "cause" | "enPrincipal"> & { controller: AbortController }
   >();
   /** De qué causas ya se avisó. */
   const warned = new Set<WaitCause["name"]>();
@@ -155,11 +155,11 @@ export function createGestor(options: GestorOptions) {
   }
 
   /** Deja a un Episodio esperando al Usuario. Cuando ya puede seguir, le llega otra vez su turno. */
-  function setApart(episodio: EpisodioRef, { cause, isMissing, untilSolved }: Apartada) {
+  function setApart(episodio: EpisodioRef, { cause, enPrincipal, untilSolved }: Apartada) {
     const key = keyOf(episodio);
     const controller = new AbortController();
     const { signal } = controller;
-    apartados.set(key, { cause, isMissing, controller });
+    apartados.set(key, { cause, enPrincipal, controller });
     untilSolved(signal).then(
       () => {
         if (signal.aborted) return;
@@ -201,9 +201,9 @@ export function createGestor(options: GestorOptions) {
     const outcome = await tryAll(empezada, signal, reporter.report);
     reporter.stop();
     if (outcome.status === "apart" && !signal.aborted) {
-      const { cause, isMissing } = outcome;
+      const { cause, enPrincipal } = outcome;
       setApart(episodio, outcome);
-      onApart({ ...episodio, cause, isMissing });
+      onApart({ ...episodio, cause, enPrincipal });
     }
     const final = finalOf(outcome, doing);
     if (final) {
@@ -269,8 +269,8 @@ export function createGestor(options: GestorOptions) {
       queue.flatMap(({ isAgain: _, ...episodio }) => {
         const apartado = apartados.get(keyOf(episodio));
         if (!apartado) return [];
-        const { cause, isMissing } = apartado;
-        return [{ ...episodio, cause, isMissing }];
+        const { cause, enPrincipal } = apartado;
+        return [{ ...episodio, cause, enPrincipal }];
       }),
 
     setQueue,

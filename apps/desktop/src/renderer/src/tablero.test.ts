@@ -38,7 +38,7 @@ const nothing = { ...noDescargas, cola: [] };
 const apartado = (slug: string, number: number) => ({
   ...{ ...anime(slug), number },
   cause: { name: "verification", sitio: "jkanime" } as const,
-  isMissing: true,
+  enPrincipal: "no-episodio" as const,
 });
 
 test("primero el Anime que baja, después la cola, los que te esperan y lo más reciente", () => {

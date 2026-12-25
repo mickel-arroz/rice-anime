@@ -16,22 +16,27 @@ const actionFor = ({ cause, sitio, slug, title }: EpisodioApartado): ApartadoAct
     ? { name: "choose", anime: { sitio, slug, title, en: cause.sitio } }
     : { name: "verify", sitio: cause.sitio };
 
+/** Mientras espera a otro Sitio, puede que lo dé el principal. */
+const canComeOut = ({ cause, enPrincipal }: EpisodioApartado) =>
+  cause.sitio !== sitioPrincipal.id && enPrincipal !== "no-anime";
+
 /** Qué espera un solo Episodio. */
 export function apartadoInfo(apartado: EpisodioApartado): ApartadoInfo {
-  const { cause, isMissing } = apartado;
+  const { cause, enPrincipal } = apartado;
   const { name } = sitioOf(cause.sitio);
   const action = actionFor(apartado);
   const principal = sitioPrincipal.name;
   if (cause.name === "choose") {
-    const why = `${principal} no lo ${isMissing ? "tiene" : "dio"}`;
+    const why = `${principal} no lo ${enPrincipal === "failed" ? "dio" : "tiene"}`;
     const text = `${why}, y en ${name} hay varios Animes parecidos.`;
     return { title: "Espera que elijas la Ficha", text, action };
   }
   const title = `Espera la verificación de ${name}`;
-  if (cause.sitio === sitioPrincipal.id) return { title, text: "Al pasarla baja solo.", action };
-  const text = isMissing
-    ? `${principal} no lo tiene todavía. Al pasarla baja solo, y en cada Revisión miramos si ya salió ahí.`
-    : `${principal} no lo dio. Al pasarla baja solo, y en cada Revisión volvemos a probar ahí.`;
+  if (!canComeOut(apartado)) return { title, text: "Al pasarla baja solo.", action };
+  const text =
+    enPrincipal === "no-episodio"
+      ? `${principal} no lo tiene todavía. Al pasarla baja solo, y en cada Revisión miramos si ya salió ahí.`
+      : `${principal} no lo dio. Al pasarla baja solo, y en cada Revisión volvemos a probar ahí.`;
   return { title, text, action };
 }
 
@@ -72,9 +77,10 @@ function groupInfo({ cause, title, number }: EpisodioApartado, all: EpisodioApar
     };
   }
   const pass = `Pásala una vez y ${isOne ? "sigue solo" : `siguen solos los ${all.length}`}.`;
-  const isPrincipal = cause.sitio === sitioPrincipal.id;
-  const again = ` En cada Revisión miramos también si ya ${isOne ? "salió" : "salieron"} en ${sitioPrincipal.name}.`;
-  return { title: `${name} pide una verificación`, text: isPrincipal ? pass : pass + again };
+  const again = all.some(canComeOut)
+    ? ` En cada Revisión miramos también si ya ${isOne ? "salió" : "salieron"} en ${sitioPrincipal.name}.`
+    : "";
+  return { title: `${name} pide una verificación`, text: pass + again };
 }
 
 const byAnime = (apartados: EpisodioApartado[]) =>

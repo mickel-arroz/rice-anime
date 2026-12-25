@@ -126,8 +126,8 @@ export interface DescargaEnCurso extends EpisodioDescarga {
 /** Un Episodio de la cola que espera algo del Usuario, mientras los demás siguen. */
 export interface EpisodioApartado extends EpisodioDescarga {
   cause: ApartadoCause;
-  /** El Sitio principal no lo tiene. Si no, es que de ahí no se pudo bajar. */
-  isMissing: boolean;
+  /** Por qué no bajó del Sitio principal: no tiene ese Anime, le falta el Episodio, o no se pudo. */
+  enPrincipal: "no-anime" | "no-episodio" | "failed";
 }
 
 /** Un Anime del que el Usuario tiene que decir cuál es su Ficha en un Sitio. */

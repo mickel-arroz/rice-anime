@@ -41,7 +41,7 @@ const downloaded = (
 const apartado = (number: number) => ({
   ...{ ...karin, number },
   cause: { name: "verification", sitio: "jkanime" } as const,
-  isMissing: true,
+  enPrincipal: "no-episodio" as const,
 });
 const never = (number: number, last: Terminada["last"]): Terminada => ({
   ...{ ...karin, number, exitosa: null, last },
