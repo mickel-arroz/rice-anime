@@ -53,7 +53,7 @@ function changes(type: "feat" | "fix", commits: string[]) {
 
 function whatsNew({ previous, commits }: ReleaseInfo) {
   if (!previous) {
-    return "Primera versión de rice-anime: sigue tus Animes de jkanime y descarga sus Episodios nuevos.";
+    return "Primera versión de rice-anime: sigue tus Animes de AnimeAV1 y jkanime y descarga sus Episodios nuevos.";
   }
   const sections = [
     ["Novedades", changes("feat", commits)],

@@ -54,7 +54,7 @@ test("sin cambios a la vista, lo dice", () => {
 
 test("la primera versión se presenta, sin la lista de todo lo hecho hasta ahora", () => {
   const notes = releaseNotes({ ...release, previous: undefined, commits: ["feat: el login"] });
-  expect(notes).toContain("Primera versión");
+  expect(notes).toContain("Primera versión de rice-anime: sigue tus Animes de AnimeAV1 y jkanime");
   expect(notes).not.toContain("El login");
 });
 
