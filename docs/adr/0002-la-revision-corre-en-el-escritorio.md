@@ -10,9 +10,11 @@ Si ningún Dispositivo está encendido, nadie revisa. El primero que se encienda
 
 Con el prototipo de `prototype/jkanime-spike` (Electron 45, Windows) y una persona resolviendo el reto:
 
-- **La sesión se reutiliza.** El Usuario pasa la Verificación anti-bots en una ventana visible y normal de Electron. Las ventanas ocultas con la misma partición persistente leen después sin reto. La cookie `cf_clearance` dura cerca de un año, aunque Cloudflare puede volver a pedir el reto antes.
+- **La sesión se reutiliza.** El Usuario pasa la Verificación anti-bots en una ventana visible y normal de Electron. Las ventanas ocultas con la misma partición persistente leen después sin reto. La cookie `cf_clearance` se guarda cerca de un año, pero lo que vale lo decide Cloudflare (ver abajo).
 - **Una petición HTTP directa no sirve.** `session.fetch`, con esas mismas cookies, recibe un 403. Las páginas de jkanime se leen siempre con un `BrowserWindow`.
 - **Un navegador automatizado no pasa el reto.** El navegador integrado de Claude, controlado por CDP, no lo pasó. La app no usa `webContents.debugger` en las ventanas de jkanime ni cambia el user agent, y nunca intenta resolver ni evitar la verificación.
+
+**Cuánto dura (comprobado el 2026-12-25, con jkanime real).** Pasada a las 13:21, a las 13:28 no se pedía y antes de las 14:00 se volvió a pedir, con la app abierta todo el rato. Encaja con los 30 minutos que [Cloudflare pone por defecto](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/challenge-passage/), aunque cada sitio puede cambiarlo. Así que una Revisión, cada 4 horas, casi siempre la encuentra caducada si tiene que leer jkanime. El dueño decidió dejarlo así: no se espacian las lecturas ni los avisos.
 
 Por eso el Navegador de jkanime (`apps/desktop/src/main/sitios`) carga cada página en una ventana oculta y, si aparece el reto, espera a que el Usuario lo resuelva en una sola ventana visible.
 

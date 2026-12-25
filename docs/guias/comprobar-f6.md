@@ -24,7 +24,7 @@ Apunta el número de lo que no salga como dice. Solo bajan dos videos.
 **1. Un Episodio que AnimeAV1 no puede dar.** Busca `digimon adventure`, abre **Digimon Adventure** y síguelo desde el **54**, que en AnimeAV1 solo está doblado.
    - Queda como "Te espera", y sale el aviso de que jkanime pide una verificación.
 
-**2. Pasar la verificación una sola vez.** Pulsa **Ver Descargas** y **Pasar verificación**, y resuélvela.
+**2. Pasar la verificación.** Pulsa **Ver Descargas** y **Pasar verificación**, y resuélvela.
    - La ventana se cierra sola y el 54 sigue, sin pulsar nada más.
    - Al terminar, en **Ver Descargas** dice que salió de jkanime y con qué Servidor.
    - Pulsa **jkanime** en "Ver en AnimeAV1 o en jkanime": se abre la página de ese Episodio.
@@ -40,15 +40,15 @@ Apunta el número de lo que no salga como dice. Solo bajan dos videos.
 **6. Revisar ahora.** Cuando el botón se active, 15 minutos después de la última Revisión, púlsalo.
    - Dice "Revisando", después "Revisión terminada", y no falla con Umayuru, que solo está en jkanime. Si sale un Episodio nuevo, espera 30 minutos en la cola antes de bajar.
 
-**7. No la pide otra vez.** Sal de la app, ábrela con el mismo comando y busca algo en jkanime.
-   - No vuelve a pedir la verificación, si no han pasado muchas horas.
+**7. No la pide otra vez.** Pasa la verificación y, antes de 20 minutos, sal de la app, ábrela con el mismo comando y busca algo en jkanime.
+   - No vuelve a pedirla. Pasada una media hora sí la pide, aunque no cierres la app: la caduca jkanime.
 
 **8. El aspecto.** El diseño de F6 lo eligió Claude y no lo has aprobado: "Te esperan", la barra de arriba con "Revisar ahora" y la sección Fichas. Di si cambiarías algo. Tampoco se probó con un lector de pantalla.
 
 ## Después, dile a Claude
 
 - Qué números no salieron bien, y qué Servidor puso en cada Episodio de jkanime. Lo que cuenta la app queda en `registro.txt`, dentro de `prueba-f6`: Claude puede leerlo.
-- **"Ya pasé la verificación, mide lo que falta".** Hazlo el mismo día, porque caduca. Con tu sesión de prueba puede comprobar Animes antiguos, películas y versiones con el mismo título, que es donde sería más fácil unir dos Animes distintos.
+- **"Ya pasé la verificación, mide lo que falta".** Dilo justo después de pasarla, porque caduca en una media hora. Con tu sesión de prueba puede comprobar Animes antiguos, películas y versiones con el mismo título, que es donde sería más fácil unir dos Animes distintos.
 
 Cuando acabe todo, borra la carpeta `prueba-f6` de tu carpeta de usuario.
 
