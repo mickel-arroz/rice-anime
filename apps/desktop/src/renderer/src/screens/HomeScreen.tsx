@@ -272,6 +272,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           <Notice
             key={fichaKey(ficha)}
             failure
+            reveal
             action={
               <Button variant="secondary" onClick={() => seguimientos.dismissFailure(ficha)}>
                 Entendido
@@ -285,6 +286,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         <Notice
           key={fichaKey(anime)}
           failure
+          reveal
           action={
             <Button variant="secondary" onClick={() => dismissFailure(anime)}>
               Entendido
