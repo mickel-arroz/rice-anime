@@ -2,6 +2,7 @@ node_modules/
 
 # Compilación y reportes
 dist/
+dist-actualizacion/
 out/
 *.tsbuildinfo
 .wrangler/

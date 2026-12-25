@@ -67,8 +67,11 @@ interface LifecycleOptions {
   sync(): Promise<unknown>;
   /** Detiene la Revisión, la Sincronización y las Descargas, para seguir la próxima vez. */
   stop(): Promise<unknown>;
-  /** Cierra la app, y con `reopen` la vuelve a abrir. Ya no se impide. */
-  exit(more: { reopen: boolean }): void;
+  /**
+   * Cierra la app, y con `reopen` la vuelve a abrir. Con `install`, además, instala antes la versión
+   * nueva. Ya no se impide.
+   */
+  exit(more: { reopen: boolean; install: boolean }): void;
 }
 
 /**
@@ -85,6 +88,8 @@ export function createLifecycle(options: LifecycleOptions) {
   let isUntouched = false;
   /** Se pidió abrir la app cuando ya se estaba deteniendo. */
   let isReopening = false;
+  /** El Usuario pidió reiniciar para actualizar. */
+  let isInstalling = false;
 
   const actions: TrayActions = {
     open: showWindow,
@@ -157,7 +162,13 @@ export function createLifecycle(options: LifecycleOptions) {
     phase = "stopped";
     if (shown) tray.remove();
     shown = null;
-    options.exit({ reopen: isReopening });
+    options.exit({ reopen: isReopening || isInstalling, install: isInstalling });
+  }
+
+  function quitting(event: SystemEvent) {
+    if (phase === "stopped") return;
+    event.preventDefault();
+    quit();
   }
 
   return {
@@ -207,13 +218,21 @@ export function createLifecycle(options: LifecycleOptions) {
     },
 
     /**
-     * La app va a cerrarse, porque lo pidió el Usuario o porque se apaga la computadora: antes se
-     * detiene todo, y después se cierra sola.
+     * Lo mismo que salir y, con todo detenido, instala la versión nueva y vuelve a abrir la app. Al
+     * revés, el instalador se encontraría la app abierta y la cortaría.
      */
-    quitting(event: SystemEvent) {
-      if (phase === "stopped") return;
-      event.preventDefault();
+    quitAndInstall() {
+      isInstalling = true;
       quit();
+    },
+
+    /** La app va a cerrarse: antes se detiene todo, y después se cierra sola. */
+    quitting,
+
+    /** Se apaga la computadora. No se instala nada: el apagado lo cortaría a medias. */
+    shuttingDown(event: SystemEvent) {
+      isInstalling = false;
+      quitting(event);
     },
 
     async getBandeja(): Promise<BandejaState> {

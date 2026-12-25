@@ -1,5 +1,7 @@
 .menu {
   position: relative;
+  /* En una ventana estrecha la cabecera se parte: a la izquierda, el menú se saldría de ella. */
+  margin-left: auto;
 }
 
 .button {

@@ -4,6 +4,7 @@ Diseño aprobado por el dueño del proyecto el 2026-12-24, para el spec F5 (#27)
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic. La barra amarilla cambia de escenario y no es parte del diseño. Los datos son inventados.
 - **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-claro` son el tema claro; en `-completa`, la pantalla entera; en `-estrecha`, a 700 × 600.
+- **`implementado/`**: los mismos estados en la app, con el mismo número y datos de prueba. Falta la 19, que es una notificación del sistema. Las de macOS y el `.deb` se hicieron en Windows con sus datos.
 
 Es referencia visual: la app lo implementa en React con los componentes que ya tiene. Los tokens y las reglas de [`f1`](../f1/README.md), [`f2`](../f2/README.md), [`f3`](../f3/README.md) y [`f4`](../f4/README.md) siguen vigentes.
 
@@ -47,6 +48,7 @@ En la cabecera queda solo el icono del tema actual, sin texto, en un círculo de
 | Reiniciando | "Reiniciando para actualizar" "La app se cierra y vuelve a abrirse sola en la versión 1.4.0." | | `03`, `12` |
 | Versión nueva, macOS | "Hay una versión nueva: 1.4.0" "En macOS se instala a mano: bájala de la página de descarga y reemplaza la app." | Abrir página de descarga | `04`, `13` |
 | Versión nueva, `.deb` | "Hay una versión nueva: 1.4.0" "El paquete .deb se instala a mano: bájalo de la página de descarga y ábrelo." | Abrir página de descarga | `05`, `14` |
+| Versión nueva, AppImage que no puede reemplazarse (no estaba en el diseño) | "Hay una versión nueva: 1.4.0" "La app no puede reemplazar su archivo en esa carpeta: baja la nueva de la página de descarga y ponla en su lugar." | Abrir página de descarga | |
 | No se pudo buscar | "No pudimos buscar actualizaciones" "Revisa tu conexión a internet. La app lo intenta otra vez al abrirse, o en 24 horas." | | `15` |
 | No se pudo descargar | "No pudimos descargar la versión 1.4.0" y lo mismo | | `16` |
 | Nunca se buscó | "Todavía no se ha buscado" "La app busca sola al abrirse y cada 24 horas." | | `17` |
@@ -65,7 +67,7 @@ Captura: `19`. No estaba en el spec; se aprobó con el diseño. Sale una vez por
 
 ## Ventana estrecha
 
-Captura: `20-cuenta-estrecha`. Por debajo de unos 750 px de ancho la cabecera se parte y el avatar pasa a la segunda línea. En el prototipo de F4 quedaba a la izquierda y su menú se abría fuera de la ventana; aquí se arregla dejándolo a la derecha (`margin-left: auto`). **La app probablemente necesita lo mismo:** su cabecera también se parte y su menú también se alinea a la derecha del avatar (`DeskLayout.module.css`, `AccountMenu.module.css`). No se comprobó con la app abierta.
+Captura: `20-cuenta-estrecha`. Por debajo de unos 750 px de ancho la cabecera se parte y el avatar pasa a la segunda línea. En el prototipo de F4 quedaba a la izquierda y su menú se abría fuera de la ventana; aquí se arregla dejándolo a la derecha (`margin-left: auto`). La app tenía el mismo fallo, y se arregló igual (`AccountMenu.module.css`).
 
 En la tarjeta, por debajo de 560 px, "Buscar actualizaciones" pasa debajo de la versión.
 

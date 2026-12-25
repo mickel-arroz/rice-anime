@@ -13,6 +13,8 @@ Baja el archivo de tu sistema de la [página de Releases](https://github.com/mic
 | Debian y Ubuntu (x64)        | `rice-anime-<versión>-linux-amd64.deb`       | [Instalarlo con `apt`](#linux)                  |
 | Otros Linux (x64)            | `rice-anime-<versión>-linux-x86_64.AppImage` | [Darle permiso de ejecución](#linux)            |
 
+La app busca versiones nuevas al abrirse y cada 24 horas, y se ve en Ajustes. En Windows y con la AppImage la baja sola y se instala al pulsar **Reiniciar para actualizar**. En macOS y con el `.deb` solo avisa: hay que bajarla otra vez de esa página.
+
 Los demás archivos de la página (`latest.yml`, `latest-linux.yml` y `.blockmap`) los usa la app para actualizarse.
 
 ### Windows
@@ -84,6 +86,22 @@ La app vive en la bandeja del sistema: cerrar la ventana la oculta, y la Revisi�
 - Si se abre la app mientras se detiene, termina de salir y se vuelve a abrir (`app.relaunch`).
 - En Linux no todos los escritorios muestran iconos de bandeja. La app se lo pregunta por D-Bus (`tray-support.ts`), con `gdbus` o `dbus-send`, al abrir y cada vez que se cierra la ventana. Si no los hay, o no se puede saber, la ventana se minimiza y Ajustes lo explica.
 - En los tests el icono nunca sale en la bandeja real (`e2e/tray.cjs`), y `RICE_ANIME_TRAY` decide si la hay. Una app instalada la ignora.
+
+### Actualizaciones
+
+`apps/desktop/src/main/actualizaciones.ts` decide cuándo buscar, qué bajar y cuándo avisar, sin conocer Electron. Solo busca la app instalada: `pnpm dev:desktop` y los tests de `e2e` nunca salen a la red por esto.
+
+| Copia          | Quién busca y baja                 | Al haber una versión nueva                        |
+| -------------- | ---------------------------------- | ------------------------------------------------- |
+| Windows        | electron-updater                   | La baja, y la instala cuando se pide reiniciar    |
+| AppImage       | electron-updater                   | Igual, y reemplaza su propio archivo              |
+| macOS y `.deb` | `releases.ts`, en la API de GitHub | Ofrece la página de descarga, que es siempre fija |
+
+- **Nunca reinicia ni instala sin permiso, tampoco al salir.** `autoInstallOnAppQuit` está apagado: instalaría algo que nadie pidió, y un apagado de la computadora podría cortar la instalación a medias.
+- Con permiso, primero se hace el cierre ordenado de siempre (`lifecycle.ts`), que detiene la Descarga en curso y la deja en la cola, y solo entonces se instala. Si el instalador no arranca, se vuelve a abrir la versión que había. Si mientras tanto se apaga la computadora, no se instala.
+- Las 24 horas se cuentan con el reloj, desde el último intento. Que no haya ningún Release publicado no es un fallo: es estar al día.
+- Una AppImage en una carpeta en la que no puede escribir solo avisa. Al actualizarse, si el nombre del archivo lleva la versión, cambia a la nueva: un acceso directo hecho a mano deja de servir.
+- `actualizaciones.json`, en la carpeta de datos, recuerda cuándo se buscó y de qué versión se notificó, para hacerlo una sola vez.
 
 ### Iniciar con el sistema
 
@@ -272,6 +290,8 @@ Como `pnpm build:desktop`, necesita `MAIN_VITE_API_URL`. Para solo probar el emp
 En **Windows** es un instalador NSIS de unos 220 MB, por usuario y para x64. No pide permisos de administrador: instala en `%LOCALAPPDATA%\Programs\rice-anime`. Crea el acceso del menú Inicio, pregunta si se quiere también el del escritorio y asocia los enlaces `rice-anime://`, que la app vuelve a asociar cada vez que se abre. Con `/S` instala sin mostrar nada y deja los dos accesos (`--no-desktop-shortcut` evita el del escritorio). Con `/D=` se instala en otra carpeta, que tiene que estar vacía, porque desinstalar la borra entera. Lo que añade a la plantilla de electron-builder está en `build/installer.nsh`.
 
 En cada PR, CI compila los instaladores de los tres sistemas, prueba la app empaquetada, la instala en el runner y guarda los instaladores tres días como artefactos. Esos no sirven para usar la app: apuntan a `https://sin-api.invalid`. Las pruebas que instalan cambian la configuración del sistema, así que fuera de GitHub Actions se omiten.
+
+CI también actualiza de verdad en Windows y con la AppImage. `pnpm --filter @rice-anime/desktop package:actualizacion` empaqueta la app ya compilada con versiones `999.0.x` en `dist-actualizacion/`, y la prueba las publica en `127.0.0.1`. Nada de eso se sube. Las pruebas de la app empaquetada solo llegan a esa dirección: no preguntan a GitHub.
 
 ### macOS
 

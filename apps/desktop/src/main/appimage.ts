@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { accessSync, constants, statfsSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { appProtocol } from "@rice-anime/shared";
 import { escapeValue, quoteExec, writeDesktopEntry, xdgFolder } from "./desktop-entry.ts";
 
@@ -15,6 +16,35 @@ export function appImageFile({ execPath, env: { APPIMAGE, APPDIR } }: Program): 
 
 /** Una AppImage corre desde una carpeta temporal: lo que se puede volver a abrir es su archivo. */
 export const linuxProgram = (program: Program) => appImageFile(program) ?? program.execPath;
+
+/** Si se puede poner otro archivo en lugar del suyo: es la carpeta la que tiene que admitirlo. */
+export function canWriteBeside(file: string): boolean {
+  try {
+    accessSync(dirname(file), constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Si la versión nueva puede ocupar el sitio de la que hay. Se comprueba antes porque electron-updater
+ * borra la vieja primero: si después no cupiera, no quedaría ninguna.
+ */
+export function canReplaceAppImage(file: string, downloaded: string): boolean {
+  try {
+    const folder = dirname(file);
+    const { dev, size } = statSync(downloaded);
+    // En el mismo disco solo cambia de sitio.
+    if (statSync(folder).dev !== dev) {
+      const { bavail, bsize } = statfsSync(folder);
+      if (bavail * bsize < size) return false;
+    }
+    return canWriteBeside(file);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Distinto del que instala el `.deb`: el del Usuario taparía al del sistema, aun con la AppImage ya

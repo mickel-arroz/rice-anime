@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import type { ActualizacionStatus } from "../../shared/actualizaciones.ts";
 import type { JkanimeState } from "../../shared/jkanime.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import { stripFor } from "./strip.ts";
@@ -16,15 +17,18 @@ const strip = ({
   offline = false,
   jkanime,
   revision,
+  actualizacion = { name: "up-to-date" },
 }: {
   offline?: boolean;
   jkanime?: Partial<JkanimeState>;
   revision?: Partial<RevisionState> | null;
+  actualizacion?: ActualizacionStatus;
 } = {}) =>
   stripFor({
     offline,
     jkanime: { needsVerification: false, ...jkanime },
     revision: revision === null ? null : { ...revised, ...revision },
+    actualizacion,
     now,
   });
 const text = (options?: Parameters<typeof strip>[0]) => {
@@ -110,11 +114,65 @@ test("si la Revisión se canceló por la verificación lo explica, y deja pasarl
     title: "La Revisión se canceló: faltó pasar la verificación",
     detail: "Lo intentaremos otra vez en unos 15 min, o pásala ahora.",
   });
-  expect(cancelled.canVerify).toBe(true);
-  expect(strip({ jkanime: { needsVerification: true } }).canVerify).toBe(true);
+  expect(cancelled.action).toBe("verify");
+  expect(strip({ jkanime: { needsVerification: true } }).action).toBe("verify");
   // Recién pasada, ya no hay nada que pedir.
   expect(strip({ revision: { cancelledBy: "verification" } })).toMatchObject({
     notice: { tone: "quiet" },
-    canVerify: false,
+    action: null,
   });
+});
+
+const ready = { name: "ready", version: "1.4.0" } as const;
+
+test.each<[ActualizacionStatus, string, string | null]>([
+  [ready, "La versión 1.4.0 está lista | Reinicia la app para usarla.", "restart"],
+  // Mientras se busca otra vez, sigue.
+  [
+    { name: "checking", known: ready },
+    "La versión 1.4.0 está lista | Reinicia la app para usarla.",
+    "restart",
+  ],
+  [
+    { name: "available", version: "1.4.0", install: "macos" },
+    "Hay una versión nueva: 1.4.0 | En macOS se instala a mano: bájala de la página de descarga y reemplaza la app.",
+    "release-page",
+  ],
+  [
+    { name: "available", version: "1.4.0", install: "deb" },
+    "Hay una versión nueva: 1.4.0 | El paquete .deb se instala a mano: bájalo de la página de descarga y ábrelo.",
+    "release-page",
+  ],
+])("una versión nueva sale en lugar de la próxima Revisión: %j", (actualizacion, said, action) => {
+  expect(text({ actualizacion })).toBe(said);
+  expect(strip({ actualizacion }).action).toBe(action);
+  expect(text({ actualizacion, revision: null })).toBe(said);
+  expect(text({ actualizacion, revision: { lastCompletedAt: null } })).toBe(said);
+});
+
+test("la versión nueva cede ante todo lo demás, y al reiniciar gana a todo", () => {
+  const running = { by: "here", read: 2, total: 5 } as const;
+  const others = [
+    { offline: true },
+    { jkanime: { needsVerification: true } },
+    { revision: { cancelledBy: "unresponsive" } },
+    { revision: { running } },
+    { revision: { running: { by: "elsewhere" } } },
+  ] as const;
+  for (const other of others) {
+    expect(strip({ ...other, actualizacion: ready })).toEqual(strip(other));
+    expect(text({ ...other, actualizacion: { name: "restarting", version: "1.4.0" } })).toBe(
+      "Reiniciando para actualizar | La app se cierra y vuelve a abrirse sola en la versión 1.4.0.",
+    );
+  }
+});
+
+test.each<ActualizacionStatus>([
+  { name: "checking", known: null },
+  { name: "downloading", version: "1.4.0", percent: 46, totalBytes: 1 },
+  { name: "check-failed" },
+  { name: "download-failed", version: "1.4.0" },
+  { name: "unsupported" },
+])("lo demás de las actualizaciones solo se ve en Ajustes: $name", (actualizacion) => {
+  expect(text({ actualizacion })).toBe("Próxima Revisión en 1 h 50 min");
 });

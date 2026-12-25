@@ -11,9 +11,18 @@ import {
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { type ElectronApplication, expect, test } from "@playwright/test";
+import { testVersions } from "../scripts/actualizacion-de-prueba.ts";
 import { leerFirma } from "../scripts/firma/certificado-de-prueba.ts";
 import { powershell } from "../scripts/powershell.ts";
 import { packageVersion } from "../scripts/version.ts";
+import {
+  actualizaciones,
+  canUpdate,
+  expectReady,
+  publishTestVersion,
+  restartToUpdate,
+  searchInTestFeed,
+} from "./feed-de-prueba.ts";
 import { distDir, expectLogin, launch } from "./packaged-app.ts";
 
 const run = promisify(execFile);
@@ -38,6 +47,15 @@ const installer = () => {
   expect(readdirSync(distDir)).toContain(name);
   return join(distDir, name);
 };
+
+/**
+ * Instala en silencio. Muchas pruebas la abren como lo hace Windows, sin poder decirle que no salga a la
+ * red: lo que instala busca versiones en esta máquina, donde solo las hay si alguna prueba las publica.
+ */
+async function install(args: string[] = []) {
+  await run(installer(), [...args, "/S"]);
+  searchInTestFeed(join(folder, "resources"));
+}
 
 /** Lo que Windows muestra para desinstalar la app, en PowerShell. */
 const uninstallEntriesIn = (hive: string) =>
@@ -76,7 +94,7 @@ test("se instala solo para el Usuario, sin pedir permisos de administrador", asy
     'requestedExecutionLevel level="asInvoker"',
   );
 
-  await run(file, ["/S"]);
+  await install();
 
   expect(existsSync(program)).toBe(true);
   const installed = (hive: string) => powershell(`${uninstallEntriesIn(hive)}.Count`);
@@ -242,13 +260,58 @@ test.describe("al actualizar y desinstalar", () => {
     expect(await runningCommands()).not.toBe("");
 
     // Con la app abierta, y con los argumentos de electron-updater.
-    await run(installer(), ["--updated", "/S"]);
+    await install(["--updated"]);
 
     expect(existsSync(program)).toBe(true);
     expect(await leftInWindows()).toEqual(everything);
     expect(readFileSync(join(dataFolder, "marca.txt"), "utf8")).toBe("datos");
     expect(existsSync(join(updaterCache, "pending", "marca.txt"))).toBe(true);
     expectCarpetaRaizIntacta();
+  });
+
+  test("se actualiza sola a la versión publicada, y solo cuando se le permite", async () => {
+    test.skip(!canUpdate, "No se empaquetó otra versión");
+    const [version] = testVersions;
+    const versionInstalled = () =>
+      powershell(
+        // Mientras se instala, no está.
+        `(Get-Item '${program}' -ErrorAction Ignore).VersionInfo.ProductVersion`,
+      );
+    const before = await versionInstalled();
+    const unpublish = await publishTestVersion(version);
+    try {
+      app = await launch(program);
+      await expectReady(app, version);
+
+      // Salir no la instala.
+      await app.close();
+      await expect.poll(runningCommands).toBe("");
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      expect(await versionInstalled()).toBe(before);
+
+      app = await launch(program);
+      await expectReady(app, version);
+      await restartToUpdate(app);
+      app = undefined;
+    } finally {
+      unpublish();
+    }
+
+    // La cierra, la instala y la abre, una sola vez.
+    await expect.poll(versionInstalled, { timeout: 120_000 }).toContain(version);
+    await expect.poll(visibleWindows, { timeout: 60_000 }).toBe(1);
+    expect((await runningCommands()).split("\n")).toHaveLength(1);
+    expect(await leftInWindows()).toEqual(everything);
+    expect(readFileSync(join(dataFolder, "marca.txt"), "utf8")).toBe("datos");
+    expectCarpetaRaizIntacta();
+
+    // Ya no hay otra. La que abrió el instalador se cierra para poder preguntarle a una nuestra.
+    await powershell("Stop-Process -Name rice-anime -Force -ErrorAction Ignore; exit 0");
+    await expect.poll(runningCommands).toBe("");
+    app = await launch(program);
+    expect((await actualizaciones(app)).version).toBe(version);
+    await app.close();
+    app = undefined;
   });
 
   test("no se instala en una carpeta que ya tiene archivos", async () => {
@@ -282,7 +345,7 @@ test.describe("al actualizar y desinstalar", () => {
   });
 
   test("ninguna opción borra los datos sin preguntar", async () => {
-    await run(installer(), ["/S"]);
+    await install();
     const uninstaller = join(folder, "Uninstall rice-anime.exe");
     // Con `_?=` no se copia a otro sitio, y se puede esperar a que termine.
     const args = ["/S", "--delete-app-data", `_?=${folder}`];
@@ -302,7 +365,7 @@ test.describe("al actualizar y desinstalar", () => {
   });
 
   test("no borra los datos si entre ellos hay un Episodio", async () => {
-    await run(installer(), ["/S"]);
+    await install();
     const episodio = join(dataFolder, "Videos", "01.mp4");
     write(episodio, "video");
 
@@ -317,7 +380,7 @@ test.describe("al actualizar y desinstalar", () => {
   });
 
   test("a quien responde que sí, le borra solo los datos de la app", async () => {
-    await run(installer(), ["/S"]);
+    await install();
     // Al lado, y a través de un enlace.
     const vecina = `${dataFolder}-videos`;
     write(join(vecina, "01.mp4"), "video");

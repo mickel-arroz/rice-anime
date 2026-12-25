@@ -1,0 +1,240 @@
+import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import type { ActualizacionStatus } from "../src/shared/actualizaciones.ts";
+import { type DescargasState, noDescargas } from "../src/shared/descargas.ts";
+import { fakeApi } from "./fake-api.ts";
+import { home, mainWindow, openAccountMenu, test } from "./fixtures.ts";
+
+const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
+const card = (window: Page) =>
+  ajustes(window).getByRole("region", { name: "Actualizaciones", exact: true });
+const search = (window: Page) =>
+  card(window).getByRole("button", { name: "Buscar actualizaciones" });
+const restart = (window: Page) => window.getByRole("button", { name: "Reiniciar para actualizar" });
+const question = (window: Page) => window.getByRole("alertdialog", { name: "¿Reiniciar ahora?" });
+
+/**
+ * Sin instalar, la app no busca versiones: lo que decide se prueba en `actualizaciones.test.ts`, y
+ * aquí, lo que se ve cuando lo dice y lo que se le pide.
+ */
+async function tell(app: ElectronApplication, status: ActualizacionStatus) {
+  const state = { version: "1.3.0", checkedAt: new Date().toISOString(), status };
+  // Lo que pregunte después, como Ajustes al abrirse, tiene que decir lo mismo.
+  await app.evaluate(({ ipcMain }, state) => {
+    ipcMain.removeHandler("getActualizaciones");
+    ipcMain.handle("getActualizaciones", () => state);
+  }, state);
+  await (await mainWindow(app)).evaluate(
+    (own, state) => own.webContents.send("onActualizacionesChange", state),
+    state,
+  );
+}
+
+const tellDescargas = async (app: ElectronApplication, state: DescargasState) =>
+  (await mainWindow(app)).evaluate(
+    (own, state) => own.webContents.send("onDescargasChange", state),
+    state,
+  );
+
+/** Anota lo que la ventana pide sobre las actualizaciones, en lugar de hacerlo. */
+const catchRequests = (app: ElectronApplication) =>
+  app.evaluate(({ ipcMain }) => {
+    const asked: string[] = [];
+    Object.assign(globalThis, { asked });
+    for (const name of ["checkActualizaciones", "restartToUpdate", "openReleasePage"]) {
+      ipcMain.removeHandler(name);
+      ipcMain.handle(name, (_event, ...args) => {
+        asked.push([name, ...args].join(" "));
+      });
+    }
+  });
+const requests = (app: ElectronApplication) =>
+  app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked);
+
+async function openAjustes(window: Page) {
+  await openAccountMenu(window);
+  await window.getByRole("button", { name: "Ajustes", exact: true }).click();
+}
+
+const ready = { name: "ready", version: "1.4.0" } as const;
+
+test("sin instalar, la app no se actualiza y Ajustes lo explica", async ({ openApp, startApi }) => {
+  const app = await openApp(await startApi(fakeApi().listener), { sessionToken: "t" });
+  const window = await app.firstWindow();
+  await openAjustes(window);
+
+  await expect(card(window)).toContainText("Versión de desarrollo");
+  await expect(card(window).getByRole("status")).toHaveText("Esta copia no se actualiza");
+  await expect(search(window)).toBeDisabled();
+});
+
+test("Ajustes dice la versión y en qué va la búsqueda, y la franja calla hasta que haya algo que hacer", async ({
+  openApp,
+  startApi,
+}) => {
+  const app = await openApp(await startApi(fakeApi().listener), { sessionToken: "t" });
+  const window = await app.firstWindow();
+  await catchRequests(app);
+  await openAjustes(window);
+
+  await tell(app, { name: "up-to-date" });
+  await expect(card(window)).toContainText("Versión 1.3.0");
+  await expect(card(window).getByRole("status")).toHaveText("Al día");
+  await search(window).click();
+  expect(await requests(app)).toEqual(["checkActualizaciones"]);
+
+  await tell(app, { name: "checking", known: null });
+  await expect(card(window).getByRole("status")).toHaveText("Buscando actualizaciones");
+  await expect(search(window)).toBeDisabled();
+
+  const totalBytes = 112 * 1024 ** 2;
+  await tell(app, { name: "downloading", version: "1.4.0", percent: 46, totalBytes });
+  await expect(card(window).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "46");
+  await expect(card(window)).toContainText("46 % de 112 MB. Puedes seguir usando la app.");
+  await expect(search(window)).toBeDisabled();
+
+  await tell(app, { name: "check-failed" });
+  await expect(card(window).getByRole("alert")).toHaveText("No pudimos buscar actualizaciones");
+  await expect(search(window)).toBeEnabled();
+  await expect(restart(window)).toHaveCount(0);
+});
+
+test("con una versión lista, la franja y Ajustes ofrecen reiniciar; sin Descargas, sin preguntar", async ({
+  openApp,
+  startApi,
+}) => {
+  const app = await openApp(await startApi(fakeApi().listener), { sessionToken: "t" });
+  const window = await app.firstWindow();
+  await expect(home(window)).toBeVisible();
+  await catchRequests(app);
+
+  await tell(app, ready);
+  await expect(window.getByText("La versión 1.4.0 está lista")).toBeVisible();
+  expect(await requests(app)).toEqual([]);
+  await restart(window).click();
+  await expect.poll(() => requests(app)).toEqual(["restartToUpdate"]);
+  await tell(app, { name: "restarting", version: "1.4.0" });
+  await expect(window.getByText("Reiniciando para actualizar")).toBeVisible();
+  await expect(restart(window)).toHaveCount(0);
+
+  await tell(app, ready);
+  await openAjustes(window);
+  await card(window).getByRole("button", { name: "Reiniciar para actualizar" }).click();
+  await expect.poll(() => requests(app)).toHaveLength(2);
+});
+
+test("con una Descarga en curso explica qué le pasa, y solo reinicia si se confirma", async ({
+  openApp,
+  startApi,
+}) => {
+  const app = await openApp(await startApi(fakeApi().listener), { sessionToken: "t" });
+  const window = await app.firstWindow();
+  await expect(home(window)).toBeVisible();
+  await catchRequests(app);
+  await tellDescargas(app, {
+    ...noDescargas,
+    current: {
+      slug: "faro-de-sal",
+      title: "Faro de Sal",
+      number: 11,
+      startEpisodio: 9,
+      stage: {
+        name: "downloading",
+        receivedBytes: 46,
+        totalBytes: 100,
+        bytesPerSecond: null,
+        resumed: null,
+      },
+    },
+  });
+  await tell(app, ready);
+  await openAjustes(window);
+
+  // Desde Ajustes, sobre él, y al cancelar todo sigue como estaba.
+  const inCard = card(window).getByRole("button", { name: "Reiniciar para actualizar" });
+  await inCard.click();
+  await expect(question(window)).toContainText(
+    "Está bajando Faro de Sal, Episodio 11, y va por el 46 %. Se detiene al cerrar la app y se retoma cuando vuelva a abrirse, aunque puede que empiece de cero.",
+  );
+  await expect(question(window).getByRole("button", { name: "Ahora no" })).toBeFocused();
+  await window.keyboard.press("Escape");
+  await expect(question(window)).toHaveCount(0);
+  await expect(inCard).toBeFocused();
+  await expect(ajustes(window)).toBeVisible();
+  await window.keyboard.press("Escape");
+  await expect(ajustes(window)).toHaveCount(0);
+
+  // Desde la franja.
+  await restart(window).click();
+  await question(window).getByRole("button", { name: "Ahora no" }).click();
+  await expect(restart(window)).toBeFocused();
+  expect(await requests(app)).toEqual([]);
+  await restart(window).click();
+  await question(window).getByRole("button", { name: "Reiniciar ahora" }).click();
+  await expect.poll(() => requests(app)).toEqual(["restartToUpdate"]);
+  await expect(question(window)).toHaveCount(0);
+});
+
+test("si se instala a mano, abre siempre la misma página, sin que la ventana elija cuál", async ({
+  openApp,
+  startApi,
+}) => {
+  const app = await openApp(await startApi(fakeApi().listener), { sessionToken: "t" });
+  const window = await app.firstWindow();
+  await expect(home(window)).toBeVisible();
+  await app.evaluate(({ shell }) => {
+    const urls: string[] = [];
+    Object.assign(globalThis, { urls });
+    shell.openExternal = async (url) => {
+      urls.push(url);
+    };
+  });
+
+  await tell(app, { name: "available", version: "1.4.0", install: "deb" });
+  await expect(window.getByText("Hay una versión nueva: 1.4.0")).toBeVisible();
+  await window.getByRole("button", { name: "Abrir página de descarga" }).click();
+  // Lo que podría pedir una página comprometida.
+  await window.evaluate(() =>
+    (
+      globalThis as unknown as { riceAnime: { openReleasePage(url: string): Promise<void> } }
+    ).riceAnime.openReleasePage("https://example.com"),
+  );
+
+  const page = "https://github.com/mickel-arroz/rice-anime/releases/latest";
+  expect(await app.evaluate(() => (globalThis as unknown as { urls: string[] }).urls)).toEqual([
+    page,
+    page,
+  ]);
+});
+
+test("en una ventana estrecha, el menú del avatar y la tarjeta caben enteros", async ({
+  openApp,
+  startApi,
+}) => {
+  const app = await openApp(await startApi(fakeApi().listener), { sessionToken: "t" });
+  const window = await app.firstWindow();
+  await expect(home(window)).toBeVisible();
+
+  for (const width of [700, 520]) {
+    await (await mainWindow(app)).evaluate((own, width) => own.setContentSize(width, 600), width);
+    // Windows cuenta también el borde.
+    await expect.poll(() => window.evaluate(() => innerWidth)).toBeLessThan(width + 30);
+    await openAccountMenu(window);
+    const account = window.getByRole("region", { name: "Tu cuenta" });
+    const box = await account.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+      await window.evaluate(() => innerWidth),
+    );
+    await window.keyboard.press("Escape");
+  }
+
+  await openAjustes(window);
+  const [version, button] = [
+    await card(window).getByText("Versión de desarrollo").boundingBox(),
+    await search(window).boundingBox(),
+  ];
+  expect(button?.y).toBeGreaterThan(version?.y ?? 0);
+  expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual(
+    await window.evaluate(() => innerWidth),
+  );
+});
