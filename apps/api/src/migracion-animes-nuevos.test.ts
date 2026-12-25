@@ -79,6 +79,16 @@ test("nada de lo que ya había es un Anime nuevo", async () => {
   expect(await get("/animes-nuevos")).toEqual([]);
 });
 
+test("se descarta una Ficha que ya estaba, y se deshace", async () => {
+  const { open } = await openUpdated(f6);
+  const { send } = await open("ana@example.com", pc);
+  const fichas = [{ sitio: "animeav1", slug: "karin" }];
+  for (const isDiscarded of [true, false]) {
+    const { status } = await send("PUT", "/animes-nuevos/descartes", { fichas, isDiscarded });
+    expect(status).toBe(204);
+  }
+});
+
 test("lo que ya se seguía dice su tipo y su estado en cuanto se vuelve a leer", async () => {
   const { open } = await openUpdated(f6);
   const { send, get } = await open("ana@example.com", pc);
