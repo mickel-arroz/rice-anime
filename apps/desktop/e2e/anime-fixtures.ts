@@ -96,7 +96,14 @@ async function open(
     otherToken ??= seedSession();
     const headers = { authorization: `Bearer ${await otherToken}`, "x-dispositivo-id": otherId };
     const init = { method, headers, ...(data !== undefined && { body: JSON.stringify(data) }) };
-    const answer = await (await fetch(new URL(path, realUrl), init)).text();
+    const response = await fetch(new URL(path, realUrl), init);
+    const answer = await response.text();
+    // Un 401 es lo que ve un Dispositivo desvinculado. Con cualquier otro fallo, no hizo lo que dice el test.
+    if (!response.ok && response.status !== 401) {
+      throw new Error(
+        `El otro Dispositivo recibió un ${response.status} de ${method} ${path}: ${answer}`,
+      );
+    }
     return answer && JSON.parse(answer);
   };
   return {
