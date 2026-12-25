@@ -17,8 +17,8 @@ export const createAnimeav1Adapter = (): SitioAdapter => ({
     path: `/media/${slug}`,
     read: (page) => readAnime(page, known),
   }),
-  // Lo que todavía no lee. Nadie se lo pide: la Revisión y las Descargas usan solo jkanime, y dejan
-  // fuera las Fichas de AnimeAV1 (`../sin-leer.ts`).
+  // Lo que todavía no lee. Nadie se lo pide: la Revisión y las Descargas dejan fuera las Fichas de
+  // AnimeAV1 mientras `sitioDeRevision` y `sitioDeDescargas` sean jkanime.
   ultimosAgregados: () => notReadYet("los Últimos agregados", "#44"),
   servidores: () => notReadYet("los Servidores de video", "#48"),
   ownPlayers: null,

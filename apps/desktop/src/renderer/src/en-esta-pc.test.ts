@@ -31,7 +31,7 @@ const downloaded = (
 });
 const apartado = (number: number) => ({
   ...{ ...karin, number },
-  cause: { name: "verification" } as const,
+  cause: { name: "verification", sitio: "jkanime" } as const,
 });
 const never = (number: number, last: Terminada["last"]): Terminada => ({
   ...{ ...karin, number, exitosa: null, last },
@@ -71,7 +71,7 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
     [9, "cancelled"],
   ]);
   expect(found.get(3)).toMatchObject({ last: failed });
-  expect(found.get(11)).toMatchObject({ cause: { name: "verification" } });
+  expect(found.get(11)).toMatchObject({ cause: { name: "verification", sitio: "jkanime" } });
 });
 
 test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni están en cola", () => {

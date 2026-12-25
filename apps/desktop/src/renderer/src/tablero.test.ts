@@ -26,7 +26,7 @@ const enCola = (number: number) => ({ number, isAgain: false, isRequested: false
 const nothing = { current: null, cola: [], apartados: [], terminadas: [] };
 const apartado = (slug: string, number: number) => ({
   ...{ ...anime(slug), number },
-  cause: { name: "verification" } as const,
+  cause: { name: "verification", sitio: "jkanime" } as const,
 });
 
 test("primero el Anime que baja, después la cola, los que te esperan y lo más reciente", () => {

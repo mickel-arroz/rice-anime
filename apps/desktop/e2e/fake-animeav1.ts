@@ -1,0 +1,44 @@
+import type { RequestListener } from "node:http";
+import { fixture } from "../src/main/sitios/animeav1/testing.ts";
+import { askVerification, isVerified, solveVerification } from "./fake-verificacion.ts";
+
+/**
+ * AnimeAV1 falso, con el HTML real de los fixtures. Sin más, no tiene ningún Anime: lo que se busca
+ * solo está en jkanime. La página de cualquier Anime es la de One Piece.
+ */
+export function fakeAnimeav1() {
+  const site = {
+    /** Pide la verificación a quien no la haya pasado. */
+    protected: false,
+    /** Los textos que se buscaron. */
+    searches: [] as string[],
+    result: { status: 200, html: fixture("busqueda-sin-resultados.html") },
+    anime: { status: 200, html: fixture("anime-largo.html") },
+    /** Todo lo que se le pidió. */
+    requests: [] as string[],
+    listener: ((request, response) => {
+      const url = new URL(request.url ?? "/", "http://animeav1");
+      site.requests.push(url.pathname + url.search);
+      response.setHeader("content-type", "text/html; charset=utf-8");
+      if (solveVerification(request, response)) return;
+      const isSearch = url.pathname === "/catalogo";
+      if (isSearch) site.searches.push(url.searchParams.get("search") ?? "");
+      if (site.protected && !isVerified(request)) return askVerification(response);
+      const missing = { status: 404, html: fixture("no-encontrada.html") };
+      const isAnime = /^\/media\/[\w-]+$/.test(url.pathname);
+      const page = isSearch ? site.result : isAnime ? site.anime : missing;
+      response.statusCode = page.status;
+      response.end(page.html);
+    }) satisfies RequestListener,
+  };
+  return site;
+}
+
+/** Los primeros resultados de buscar "one piece". Trae 20, la página llena. */
+export function busqueda(count = 20) {
+  let kept = 0;
+  const html = fixture("busqueda.html").replace(/<article.*?<\/article>/gs, (article) =>
+    ++kept > count ? "" : article,
+  );
+  return { status: 200, html };
+}

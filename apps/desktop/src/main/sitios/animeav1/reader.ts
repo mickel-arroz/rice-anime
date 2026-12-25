@@ -97,7 +97,7 @@ function readPageData<T>($: CheerioAPI, shape: z.ZodType<T>): T {
   if (start === undefined) throw new PageChangedError("La página no trae sus datos");
   const kit = kitData.safeParse(readLiteral(start));
   const page = shape.safeParse(kit.data?.data[2].data);
-  if (!page.data) {
+  if (!page.success) {
     throw new PageChangedError(`Los datos de la página cambiaron: ${page.error.message}`);
   }
   return page.data;

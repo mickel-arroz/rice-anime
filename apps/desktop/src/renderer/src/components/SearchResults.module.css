@@ -14,3 +14,34 @@
   padding: 0;
   list-style: none;
 }
+
+.origin {
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+
+.respaldo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  margin-top: 16px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.respaldo > div {
+  flex: 1 1 280px;
+}
+
+.respaldo h2 {
+  font-size: 16px;
+}
+
+.respaldo p {
+  margin-top: 4px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}

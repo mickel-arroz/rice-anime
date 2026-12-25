@@ -2,11 +2,12 @@ import type { RequestListener } from "node:http";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { episodioPageJson, episodiosUpTo, fixture } from "../src/main/sitios/jkanime/testing.ts";
+import { askVerification, isVerified, solveVerification } from "./fake-verificacion.ts";
 import { mainWindow } from "./fixtures.ts";
 
 /**
- * jkanime falso, con el HTML real de los fixtures. Con `protected`, pide la verificación a quien no
- * traiga la cookie, como Cloudflare; el botón añadido al reto hace de Usuario que lo resuelve.
+ * jkanime falso, con el HTML real de los fixtures. Con `protected`, pide la verificación a quien no la
+ * haya pasado.
  *
  * La página de cualquier Anime es la de One Piece, con la lista de Episodios que diga el test.
  */
@@ -47,17 +48,7 @@ export function fakeJkanime() {
       const url = request.url ?? "/";
       site.requests.push(url);
       response.setHeader("content-type", "text/html; charset=utf-8");
-      if (url === "/resuelta") {
-        response.setHeader("set-cookie", "cf_clearance=prueba; Path=/; Max-Age=3600; HttpOnly");
-        response.writeHead(302, { location: "/" }).end();
-        return;
-      }
-      const isVerified: boolean = request.headers.cookie?.includes("cf_clearance=") ?? false;
-      const askVerification = (): void => {
-        const solve = '<a href="/resuelta">Verifique que es un ser humano</a></body>';
-        response.writeHead(403, { "cf-mitigated": "challenge" });
-        response.end(fixture("verificacion.html").replace("</body>", solve));
-      };
+      if (solveVerification(request, response)) return;
       const player = /^\/jkplayer\/(\w+)/.exec(url)?.[1];
       if (player) {
         const html: string | null | undefined = site.players[player];
@@ -67,8 +58,8 @@ export function fakeJkanime() {
           response.writeHead(404).end();
           return;
         }
-        const isAllowed = isVerified || !site.protectsPlayers;
-        if (!html || !isInside || !isAllowed) return askVerification();
+        const isAllowed = isVerified(request) || !site.protectsPlayers;
+        if (!html || !isInside || !isAllowed) return askVerification(response);
         response.end(html);
         return;
       }
@@ -78,7 +69,7 @@ export function fakeJkanime() {
       const isSearch = url.startsWith("/buscar/");
       if (isSearch) site.searches.push(decodeURIComponent(url));
       const isProtected = site.protected || (site.expiresOnAnime && !isAnime);
-      if (isProtected && !isVerified) return askVerification();
+      if (isProtected && !isVerified(request)) return askVerification(response);
       if (episodioPage) {
         if (request.method !== "POST" || (await text(request)) !== "_token=token-de-prueba") {
           response.writeHead(419).end();
@@ -196,18 +187,24 @@ export function fakeServidor() {
   return servidor;
 }
 
-/** Responde las imágenes de jkanime sin salir a internet. */
+/** Responde las imágenes de los dos Sitios sin salir a internet. */
 export const answerImages = (window: Page) =>
-  window.route("https://cdn.jkdesa.com/**", (route) =>
+  window.route(/^https:\/\/(cdn\.jkdesa|cdn\.animeav1)\.com\//, (route) =>
     route.fulfill({
       contentType: "image/gif",
       body: Buffer.from("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", "base64"),
     }),
   );
 
+/** Busca en AnimeAV1, como el Usuario. */
 export const search = async (window: Page, text: string) => {
-  await window.getByRole("searchbox", { name: "Buscar un Anime en jkanime" }).fill(text);
+  await window.getByRole("searchbox", { name: "Buscar un Anime" }).fill(text);
   await window.getByRole("button", { name: "Buscar", exact: true }).click();
+};
+/** Busca en AnimeAV1 y, cuando responde, en jkanime. */
+export const searchInJkanime = async (window: Page, text: string) => {
+  await search(window, text);
+  await window.getByRole("button", { name: "Buscar en jkanime" }).click();
 };
 export const results = (window: Page) =>
   window.getByRole("list", { name: "Resultados" }).getByRole("listitem");
@@ -226,13 +223,13 @@ export const visibleWindows = (app: ElectronApplication) =>
     ({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).length,
   );
 
-/** La página de la ventana de verificación, que es la única visible de jkanime. */
-export async function verificationPage(app: ElectronApplication, jkanimeUrl: string) {
+/** La página de la ventana de verificación de un Sitio falso, que es la única visible de él. */
+export async function verificationPage(app: ElectronApplication, siteUrl: string) {
   let found: Page | undefined;
   await expect
     .poll(async () => {
       for (const page of app.windows()) {
-        if (!page.url().startsWith(jkanimeUrl)) continue;
+        if (!page.url().startsWith(siteUrl)) continue;
         // La oculta que encontró el reto puede seguir en la lista mientras se cierra.
         const isVisible = await app
           .browserWindow(page)

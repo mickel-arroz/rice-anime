@@ -11,7 +11,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
-import type { AnimeEncontrado } from "../../../shared/sitios.ts";
+import type { AnimeEncontrado, SitiosState } from "../../../shared/sitios.ts";
 import { useActualizaciones } from "../actualizaciones.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AjustesPanel } from "../components/AjustesPanel.tsx";
@@ -37,7 +37,7 @@ import { type Fuentes, fallidasAtendidas, hasPendientes, isFallida } from "../en
 import { closedChangeFailures } from "../messages.ts";
 import { useRevision } from "../revision.ts";
 import { type Seguimientos, useSeguimientos } from "../seguimientos.ts";
-import { useAnimeSearch, useSitioState } from "../sitio.ts";
+import { useAnimeSearch, useSitiosState } from "../sitio.ts";
 import { stripFor } from "../strip.ts";
 import { useUltimosAgregados } from "../ultimos-agregados.ts";
 import { useNow } from "../useNow.ts";
@@ -57,7 +57,11 @@ interface HomeScreenProps {
 }
 
 /** Lo que hace falta de un Anime para abrir su detalle. */
-type AnimeAbierto = FichaRef & Pick<AnimeEncontrado, "title">;
+type AnimeAbierto = FichaRef &
+  Pick<AnimeEncontrado, "title"> & {
+    /** Se buscó en AnimeAV1 y no está. */
+    isSoloEnRespaldo?: boolean;
+  };
 
 /** Lo que ocupa la columna principal, si no hay una búsqueda. */
 type View = "viendo" | "descargas" | "dispositivos";
@@ -65,8 +69,8 @@ type View = "viendo" | "descargas" | "dispositivos";
 /** La "Mesa única": todo lo de la app a la vista, en una sola pantalla. */
 export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [text, setText] = useState("");
-  const { search, start, close } = useAnimeSearch();
-  const { needsVerification } = useSitioState();
+  const { search, start, retry, searchRespaldo, backToPrincipal, close } = useAnimeSearch();
+  const sitios = useSitiosState();
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
   const [view, setView] = useState<View>("viendo");
   /** Con la Carpeta raíz que se acaba de elegir y no sirve, si se abrieron por eso. */
@@ -140,9 +144,11 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       return (
         <SearchResults
           search={search}
-          needsVerification={needsVerification}
+          sitios={sitios}
           isFollowed={(ficha) => seguimientos.find(ficha) !== undefined}
-          onRetry={() => start(search.text)}
+          onRetry={() => retry(search)}
+          onSearchRespaldo={() => searchRespaldo(search)}
+          onBackToPrincipal={() => backToPrincipal(search)}
           onOpen={setOpened}
           onClose={closeSearch}
         />
@@ -219,12 +225,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       }
       strip={
-        <HomeStrip
-          offline={offline}
-          needsVerification={needsVerification}
-          descargas={descargas}
-          seDetiene={seDetiene}
-        />
+        <HomeStrip offline={offline} sitios={sitios} descargas={descargas} seDetiene={seDetiene} />
       }
       aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
       dock={dock()}
@@ -251,7 +252,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           key={fichaKey(opened)}
           ficha={opened}
           title={opened.title}
-          needsVerification={needsVerification}
+          isSoloEnRespaldo={opened.isSoloEnRespaldo === true}
+          needsVerification={sitios[opened.sitio].needsVerification}
           seguimientos={seguimientos}
           offline={offline}
           isDownloading={isDownloading}
@@ -282,13 +284,13 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
 
 interface HomeStripProps {
   offline: boolean;
-  needsVerification: boolean;
+  sitios: SitiosState;
   descargas: Fuentes;
   seDetiene: DescargaQueSeDetiene;
 }
 
 /** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión. */
-function HomeStrip({ offline, needsVerification, descargas, seDetiene }: HomeStripProps) {
+function HomeStrip({ offline, sitios, descargas, seDetiene }: HomeStripProps) {
   const revision = useRevision();
   const actualizacion = useActualizaciones()?.status ?? null;
   useNow();
@@ -296,7 +298,7 @@ function HomeStrip({ offline, needsVerification, descargas, seDetiene }: HomeStr
   const now = new Date();
   const { notice, action } = stripFor({
     offline,
-    sitio: { name: sitioPrincipal.name, needsVerification },
+    sitios,
     descargas,
     revision,
     actualizacion,
@@ -309,12 +311,12 @@ function HomeStrip({ offline, needsVerification, descargas, seDetiene }: HomeStr
     return `Última Revisión: ${momentText(new Date(lastCompletedAt), now)}`;
   };
   const actionButton =
-    action === "verify" ? (
-      <StripButton onClick={() => window.riceAnime.openVerification()}>
+    action?.name === "verify" ? (
+      <StripButton onClick={() => window.riceAnime.openVerification(action.sitio)}>
         Pasar verificación
       </StripButton>
     ) : (
-      action && <UpdateAction name={action} seDetiene={seDetiene} button={StripButton} />
+      action && <UpdateAction name={action.name} seDetiene={seDetiene} button={StripButton} />
     );
   return <StatusStrip notice={notice} action={actionButton} aside={lastText()} />;
 }

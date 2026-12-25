@@ -1,4 +1,4 @@
-import { mib, minFreeBytes, sitioReasons } from "@rice-anime/shared";
+import { mib, minFreeBytes, type SitioId, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
 import type { DescargasState, EpisodioDescarga, FalloReason, WaitCause } from "./descargas.ts";
 import { sizeText } from "./sizes.ts";
@@ -46,13 +46,15 @@ export function falloTitle(reason: FalloReason, { system, sitio }: AvisoNames) {
   }
 }
 
-/** Cuántos Episodios esperan la verificación, y si lo demás sigue. `null` si no la espera ninguno. */
-export function esperanVerificacionText({
-  current,
-  cola,
-  apartados,
-}: Pick<DescargasState, "current" | "cola" | "apartados">) {
-  const count = apartados.filter(({ cause }) => cause.name === "verification").length;
+/**
+ * Cuántos Episodios esperan la verificación de ese Sitio, y si lo demás sigue. `null` si no la espera
+ * ninguno.
+ */
+export function esperanVerificacionText(
+  { current, cola, apartados }: Pick<DescargasState, "current" | "cola" | "apartados">,
+  sitio: SitioId,
+) {
+  const count = apartados.filter(({ cause }) => cause.sitio === sitio).length;
   if (count === 0) return null;
   const waiting = count === 1 ? "1 Episodio la espera." : `${count} Episodios la esperan.`;
   const isGoing = current ? current.stage.name !== "waiting" : (cola?.length ?? 0) > 0;

@@ -1,8 +1,8 @@
-import { fichaKey, sitioOf } from "@rice-anime/shared";
+import { fichaKey, type SitioId, sitioOf } from "@rice-anime/shared";
 import type { ApartadoCause, EpisodioApartado, EpisodioDescarga } from "../../shared/descargas.ts";
 
 /** Lo que el Usuario tiene que hacer para que siga un Episodio que lo espera. */
-export type ApartadoAction = "verify";
+export type ApartadoAction = { name: "verify"; sitio: SitioId };
 
 interface ApartadoInfo {
   title: string;
@@ -10,14 +10,14 @@ interface ApartadoInfo {
   action: ApartadoAction;
 }
 
-/** Qué espera un solo Episodio. `sitio` es el nombre del Sitio. */
-export function apartadoInfo(cause: ApartadoCause, sitio: string): ApartadoInfo {
+/** Qué espera un solo Episodio. */
+export function apartadoInfo(cause: ApartadoCause): ApartadoInfo {
   switch (cause.name) {
     case "verification":
       return {
-        title: `Espera la verificación de ${sitio}`,
+        title: `Espera la verificación de ${sitioOf(cause.sitio).name}`,
         text: "Al pasarla baja solo.",
-        action: "verify",
+        action: { name: "verify", sitio: cause.sitio },
       };
   }
 }
@@ -29,13 +29,13 @@ export interface ApartadoGroup extends ApartadoInfo {
   animes: (Omit<EpisodioDescarga, "number"> & { numbers: number[] })[];
 }
 
-/** Los que esperan al Usuario, juntos por lo que tiene que hacer: una verificación por Sitio. */
+/** Los que esperan al Usuario, juntos por lo que tiene que hacer: una verificación por cada Sitio que la pide. */
 export const apartadoGroups = (apartados: EpisodioApartado[]): ApartadoGroup[] =>
-  [...Map.groupBy(apartados, ({ sitio }) => sitio)].map(([sitio, all]) => ({
+  [...Map.groupBy(apartados, ({ cause }) => cause.sitio)].map(([sitio, all]) => ({
     id: `verification/${sitio}`,
     title: `${sitioOf(sitio).name} pide una verificación`,
     text: `Pásala una vez y ${all.length === 1 ? "sigue solo" : `siguen solos los ${all.length}`}.`,
-    action: "verify",
+    action: { name: "verify", sitio },
     animes: byAnime(all),
   }));
 

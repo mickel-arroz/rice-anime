@@ -288,6 +288,18 @@ test("al abrir revisa los Animes uno por uno, con pausas, y sube lo que falta de
   expect(revision.getState()?.lastCompletedAt).not.toBeNull();
 });
 
+test("deja fuera las Fichas de un Sitio que todavía no lee, y la Revisión se completa", async () => {
+  const { api, site, states } = await open({}, ({ api }) => {
+    const [first] = api.fichas;
+    if (first) first.sitio = "animeav1";
+  });
+  await advance(minute);
+
+  expect(site.slugs()).toEqual([home, "karin", "toriko"]);
+  expect(states.map((state) => state?.running)).toContainEqual({ by: "here", read: 2, total: 2 });
+  expect(api.ends).toEqual(["completed"]);
+});
+
 test("empieza por los Últimos agregados, y los sube antes de visitar ningún Anime", async () => {
   const { api, site, onUltimosSaved } = await open();
   await advance(second);

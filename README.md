@@ -1,6 +1,6 @@
 # rice-anime
 
-App de escritorio que sigue los Animes que estás viendo en jkanime y descarga sus Episodios nuevos. El vocabulario está en [`GLOSSARY.md`](GLOSSARY.md) y las decisiones en [`docs/adr/`](docs/adr/).
+App de escritorio que sigue los Animes que estás viendo en AnimeAV1 o jkanime y descarga sus Episodios nuevos. El vocabulario está en [`GLOSSARY.md`](GLOSSARY.md) y las decisiones en [`docs/adr/`](docs/adr/).
 
 ## Instalar la app
 
@@ -149,11 +149,15 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 - Si al cerrar sesión no se puede escribir el archivo, la app lo borra y sigue intentando escribirlo mientras esté abierta. Con el disco fallando y la API sin responder hasta que cierras la app, quedan dos límites: si el archivo se borró, esa sesión ya no se revoca sola; si tampoco se pudo borrar, al reabrir la app sigue iniciada.
 - Un archivo dañado, o de un formato anterior, lleva al login.
 
-### Lectura de jkanime
+### Lectura de los Sitios
 
-La app lee jkanime en ventanas ocultas, con una sesión propia. Cuando el sitio pide la Verificación anti-bots, abre una ventana para que la resuelvas a mano y después sigue sola. El porqué está en el [ADR 0002](docs/adr/0002-la-revision-corre-en-el-escritorio.md).
+La app lee AnimeAV1 y jkanime en ventanas ocultas. Cada uno tiene su propia sesión y su propia Verificación anti-bots: pasar una no pasa la otra. Cuando un Sitio la pide la Verificación anti-bots, abre una ventana para que la resuelvas a mano y después sigue sola. El porqué está en el [ADR 0002](docs/adr/0002-la-revision-corre-en-el-escritorio.md).
 
-Si jkanime cambia su página, lo que hay que arreglar es `apps/desktop/src/main/sitios/jkanime/reader.ts`: funciones puras que se prueban con el HTML real de [`fixtures/`](apps/desktop/src/main/sitios/jkanime/fixtures/README.md). Ningún test se conecta al sitio: los de la app compilada usan un jkanime falso, con `RICE_ANIME_JKANIME_URL`, y tampoco preguntan a sitios reales si hay internet (`RICE_ANIME_ONLINE_URL`). Una app instalada ignora las dos.
+- Se busca en AnimeAV1. jkanime solo se visita al pulsar "Buscar en jkanime", y sus resultados llevan "Solo en jkanime" si la misma búsqueda en AnimeAV1 no dio ninguno con esa dirección ni ese nombre. Si dio la página llena (20), puede haber más y no se dice.
+- La Revisión y las Descargas todavía usan solo jkanime (`sitioDeRevision` y `sitioDeDescargas`, en `packages/shared/src/constants/sitios.ts`). Un Anime seguido en AnimeAV1 se guarda, pero no se revisa ni se descarga hasta que lo hagan #44 y #48.
+- Los datos de AnimeAV1 vienen en un script, como un literal de JavaScript. `animeav1/literal.ts` lo lee sin ejecutarlo.
+
+Si un Sitio cambia su página, lo que hay que arreglar es su `reader.ts`, en `apps/desktop/src/main/sitios/`: funciones puras que se prueban con su HTML real ([AnimeAV1](apps/desktop/src/main/sitios/animeav1/fixtures/README.md), [jkanime](apps/desktop/src/main/sitios/jkanime/fixtures/README.md)). Ningún test se conecta a ellos: los de la app compilada usan Sitios falsos, con `RICE_ANIME_ANIMEAV1_URL` y `RICE_ANIME_JKANIME_URL`, y tampoco preguntan a sitios reales si hay internet (`RICE_ANIME_ONLINE_URL`). Una app instalada ignora las tres.
 
 ### Catálogo
 

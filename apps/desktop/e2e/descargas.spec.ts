@@ -24,7 +24,7 @@ import {
 import {
   episodioPage,
   fakeServidor,
-  search,
+  searchInJkanime,
   setFocused,
   verificationPage,
 } from "./fake-jkanime.ts";
@@ -122,7 +122,7 @@ test("al seguir un Anime sus Episodios entran en la cola, del más antiguo al m�
   await expect(home(window)).toBeVisible();
   await expect(dock(window)).toContainText("Al día");
 
-  await search(window, "one piece");
+  await searchInJkanime(window, "one piece");
   await follow(window, 12);
   const reopened = await reopen();
   await expect(dock(reopened)).toContainText("Episodio 12, Bajando");

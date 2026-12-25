@@ -1,8 +1,10 @@
 import type { SitioId } from "@rice-anime/shared";
 import type { SitioAdapter } from "./adapter.ts";
+import { createAnimeav1Adapter } from "./animeav1/adapter.ts";
 import { createJkanimeAdapter } from "./jkanime/adapter.ts";
 
-/** El adaptador de cada Sitio de la lista. A AnimeAV1 le falta el suyo (#43). */
-export const adapters = {
+/** El adaptador de cada Sitio de la lista. */
+export const adapters: Record<SitioId, SitioAdapter> = {
+  animeav1: createAnimeav1Adapter(),
   jkanime: createJkanimeAdapter(),
-} satisfies Partial<Record<SitioId, SitioAdapter>>;
+};

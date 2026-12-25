@@ -78,7 +78,7 @@ export function DescargaButton({ ficha, episodio, context, onAct }: DescargaButt
     case "queued":
       return null;
     case "apart":
-      return <ApartadoButton action={apartadoInfo(episodio.cause, sitioOf(sitio).name).action} />;
+      return <ApartadoButton action={apartadoInfo(episodio.cause).action} />;
     case "downloading":
       return enCursoButton();
     case "failed": {

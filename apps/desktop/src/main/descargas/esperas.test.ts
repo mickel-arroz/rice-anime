@@ -211,7 +211,7 @@ describe("la verificación de los reproductores de jkanime", () => {
 
     expect(tested.verified).toEqual([playerUrl]);
     expect(await finalFile()).toEqual(video(6000));
-    const apartado = { number: 1, cause: { name: "verification" } };
+    const apartado = { number: 1, cause: { name: "verification", sitio: "jkanime" } };
     expect(states.filter(({ apartados }) => apartados.length > 0)).toMatchObject([
       { current: null, apartados: [apartado] },
     ]);

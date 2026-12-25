@@ -41,6 +41,7 @@ const nowhere = "http://127.0.0.1:1/";
 const testEnv = (testInfo: TestInfo) => ({
   ...(process.env as Record<string, string>),
   RICE_ANIME_UNCAUGHT_FILE: uncaughtFile(testInfo),
+  RICE_ANIME_ANIMEAV1_URL: nowhere,
   RICE_ANIME_JKANIME_URL: nowhere,
   // Responde siempre, sin salir a internet.
   RICE_ANIME_ONLINE_URL: "data:,",
@@ -55,7 +56,7 @@ const testEnv = (testInfo: TestInfo) => ({
 const appArgs = (testInfo: TestInfo) => [
   appDir,
   `--user-data-dir=${testInfo.outputPath("user-data")}`,
-  // Ninguna ventana sale a internet: ni a jkanime, ni a los sitios que enlazan sus páginas.
+  // Ninguna ventana sale a internet: ni a los Sitios, ni a lo que enlazan sus páginas.
   "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
 ];
 
@@ -156,7 +157,9 @@ interface Fixtures {
       sessionToken?: string;
       link?: string;
       deliversLinks?: boolean;
-      /** Dirección del jkanime falso. Sin ella, nada responde. */
+      /** Dirección del AnimeAV1 falso, con la barra final. Sin ella, nada responde. */
+      animeav1Url?: string;
+      /** La del jkanime falso, igual. */
       jkanimeUrl?: string;
       /** Lo que la app pide para saber si hay internet. Sin ella, siempre hay. */
       onlineUrl?: string | undefined;
@@ -187,6 +190,7 @@ export const test = base.extend<Fixtures>({
         sessionToken = "",
         link,
         deliversLinks = true,
+        animeav1Url = nowhere,
         jkanimeUrl = nowhere,
         onlineUrl,
         hasTray = true,
@@ -204,6 +208,7 @@ export const test = base.extend<Fixtures>({
           RICE_ANIME_SKIP_PROTOCOL: deliversLinks ? "1" : "",
           RICE_ANIME_API_URL: apiUrl,
           RICE_ANIME_SESSION_TOKEN: sessionToken,
+          RICE_ANIME_ANIMEAV1_URL: animeav1Url,
           RICE_ANIME_JKANIME_URL: jkanimeUrl,
           RICE_ANIME_TRAY: hasTray ? "supported" : "missing",
           ...(onlineUrl && { RICE_ANIME_ONLINE_URL: onlineUrl }),
@@ -214,7 +219,7 @@ export const test = base.extend<Fixtures>({
         timeout: 15_000,
       });
       opened.push(app);
-      // La primera puede ser una oculta de jkanime, si la Revisión empieza al abrir.
+      // La primera puede ser una oculta de un Sitio, si la Revisión empieza al abrir.
       app.firstWindow = () => ownWindow(app);
       return app;
     });

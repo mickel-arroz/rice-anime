@@ -4,6 +4,7 @@ import type { AnimeEnCola } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import {
   dir,
+  downloading,
   enCola,
   enlace,
   fakeApi,
@@ -76,4 +77,34 @@ test("una que falla no cambia la del otro Sitio", async () => {
     { sitio: "jkanime", number: 1, last: null },
     { sitio: "animeav1", number: 1, exitosa: null, last: { status: "failed" } },
   ]);
+});
+
+test("los de un Sitio del que todavía no se descarga no están en la cola, ni se leen", async () => {
+  const api = fakeApi(enAnimeAV1("karin", "Karin", 1), enCola("bleach", "Bleach", 1));
+  const { sync, pages, states, descargas } = setUp({
+    api,
+    enlaces: { Uno: enlace(await serveVideo()) },
+    canDescargar: ({ sitio }) => sitio === "jkanime",
+  });
+  await sync();
+  await vi.waitFor(() => expect(api.reports).toMatchObject([{ slug: "bleach" }]));
+
+  expect(pages).toEqual(["bleach/1"]);
+  expect(states.flatMap(({ cola }) => cola ?? []).map(({ slug }) => slug)).not.toContain("karin");
+  expect(descargas.getState().cola).toEqual([]);
+});
+
+test("cada Episodio apartado espera la verificación de su Sitio", async () => {
+  const api = fakeApi(enAnimeAV1("karin", "Karin", 1), enCola("karin", "Karin", 1));
+  const { descargas, tested } = setUp({ api });
+  tested.page = async () => ({ status: "verification" });
+  tested.passVerification = () => new Promise(() => {});
+  descargas.sessionChecked(downloading);
+
+  await vi.waitFor(() =>
+    expect(descargas.getState().apartados.map(({ cause }) => cause)).toEqual([
+      { name: "verification", sitio: "animeav1" },
+      { name: "verification", sitio: "jkanime" },
+    ]),
+  );
 });

@@ -1,4 +1,4 @@
-import { sitioPrincipal, type UltimoAgregado } from "@rice-anime/shared";
+import type { UltimoAgregado } from "@rice-anime/shared";
 import { keyOf } from "../../../shared/descargas.ts";
 import type { UltimosAgregadosState } from "../../../shared/ultimos-agregados.ts";
 import { episodioLabel } from "../episodios.ts";
@@ -41,10 +41,7 @@ export function UltimosAgregados(props: UltimosAgregadosProps) {
     <div className={styles.column}>
       <Heading />
       {ultimos.length === 0 ? (
-        <p>
-          Esta lista se llena con la primera Revisión de {sitioPrincipal.name}, que empieza en unos
-          minutos.
-        </p>
+        <p>Esta lista se llena con la primera Revisión, que empieza en unos minutos.</p>
       ) : (
         <ol aria-label="Últimos agregados">
           {ultimos.map((ultimo) => (
