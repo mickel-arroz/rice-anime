@@ -16,4 +16,4 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ### Stacked PRs
 
-Specs F1 to F5 are stacked: each branches from the previous spec's branch, never from `main`, and nothing merges until all five are implemented. Read `docs/agents/stacked-prs.md` before starting a spec or ticket, creating a branch, opening a PR, or closing an issue. Close each issue as soon as its code is pushed to its spec's branch; don't wait for `main`.
+Specs F1 to F7 are stacked: each branches from the previous spec's branch, never from `main`, and nothing merges until all seven are implemented. Read `docs/agents/stacked-prs.md` before starting a spec or ticket, creating a branch, opening a PR, or closing an issue. Close each issue as soon as its code is pushed to its spec's branch; don't wait for `main`.
