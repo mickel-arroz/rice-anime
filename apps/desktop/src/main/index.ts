@@ -7,6 +7,7 @@ import { noDescargas } from "../shared/descargas.ts";
 import { noDispositivos } from "../shared/dispositivos.ts";
 import type { DesktopEvents, DesktopRequests } from "../shared/ipc.ts";
 import { noSeguimientos } from "../shared/seguimientos.ts";
+import { noDisponible } from "../shared/sitios.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
 import { createActualizaciones, installMode, type Updater } from "./actualizaciones.ts";
 import { createSelfUpdater } from "./actualizador.ts";
@@ -309,6 +310,7 @@ async function openApp(): Promise<OpenedApp> {
             readAnime: sitios.readAnime,
             readBusqueda: (text, options) => sitios.readBusqueda(sitioPrincipal.id, text, options),
           },
+          isAvailable: () => noDisponible(sitios.getState()[sitioPrincipal.id]) === null,
           file: fileOf("paso", signedIn),
           onChange: sendToWindow("onPasoChange"),
         },

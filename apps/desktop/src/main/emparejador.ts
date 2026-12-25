@@ -39,6 +39,8 @@ export interface EmparejadorOptions extends Pick<Session, "request"> {
   reader: Pick<SitioReader, "readAnime" | "readBusqueda">;
   /** La Revisión está leyendo los Sitios: mientras, espera. */
   isBusy(): boolean;
+  /** Se puede leer el Sitio principal. Si no, lo que falta queda para después. */
+  isAvailable(): boolean;
   /** Lo que se sabe del paso, en esta PC. */
   file: string;
   /** La API ya sabe cómo quedó una Ficha. */
@@ -73,7 +75,7 @@ class SearchStopped extends Error {
  * cualquier Usuario, así que una búsqueda interrumpida sigue donde quedó.
  */
 export function createEmparejador(options: EmparejadorOptions) {
-  const { request, reader, isBusy, onSearched, onChange } = options;
+  const { request, reader, isBusy, isAvailable, onSearched, onChange } = options;
   const file = createJsonFile(options.file, paso, null);
 
   let running: Extract<PasoState, { status: "running" }> | null = null;
@@ -102,6 +104,7 @@ export function createEmparejador(options: EmparejadorOptions) {
     await sleep(revisionPauseMs, signal);
     while (isBusy() && !signal.aborted) await sleep(revisionTickMs, signal);
     if (signal.aborted) throw new SearchStopped("Se cerró la app o la sesión");
+    if (!isAvailable()) throw new SearchStopped(`${sitioPrincipal.name} no está disponible`);
     // Nadie lo pidió ahora: no le pide la verificación al Usuario.
     const reading = await read({ signal, verificationMs: 0 });
     if (reading.status === "read") return { value: reading.value };

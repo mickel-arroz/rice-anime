@@ -64,6 +64,8 @@ function createWorld(...titles: string[]) {
     visits: [] as [number, string][],
     /** Lo que responde AnimeAV1 en vez de la página. */
     fail: null as Exclude<SitioReading<never>["status"], "read"> | null,
+    /** Se sabe que AnimeAV1 entero no se puede leer. */
+    isDown: false,
     apiFails: false,
     isBusy: false,
     saved: [] as string[],
@@ -128,6 +130,7 @@ function createWorld(...titles: string[]) {
         readBusqueda: (text) => visit(`¿${text}?`, world.results[text] ?? []),
       },
       isBusy: () => world.isBusy,
+      isAvailable: () => !world.isDown,
       file: world.file,
       onSearched,
       onChange: (state) => states.push(state),
@@ -290,6 +293,25 @@ test("si no se entiende ninguna, no da el paso por terminado", async () => {
 
   expect(world.pages()).toEqual(["karin", "bleach"]);
   expect(emparejador.getState()).toBeNull();
+});
+
+test("si AnimeAV1 cambia a la mitad se detiene, y sigue cuando se puede leer", async () => {
+  const { world, open } = createWorld("Karin", "Bleach", "Toriko");
+  world.fichas = { karin: leida("Karin"), bleach: leida("Bleach"), toriko: leida("Toriko") };
+  const { emparejador } = await open();
+  await advance(5 * second);
+  world.fail = "changed";
+  await advance(4 * second);
+  world.isDown = true;
+  await advance(minute);
+
+  // No da por terminado un paso del que no sabe nada.
+  expect(world.pages()).toEqual(["karin", "bleach"]);
+  expect(emparejador.getState()).toBeNull();
+
+  Object.assign(world, { fail: null, isDown: false });
+  await advance(16 * minute);
+  expect(emparejador.getState()).toEqual({ status: "finished", passed: 3, siguen: [] });
 });
 
 test("no lee a la vez que la Revisión: espera a que termine", async () => {

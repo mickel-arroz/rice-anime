@@ -499,7 +499,14 @@ test("los Últimos agregados no estropean un Anime que ya se había leído", asy
   // La Revisión sigue leyendo desde donde iba la lista, y no lo da por revisado.
   await ana.end("cancelled");
   expect((await ana.take()).fichas).toEqual([
-    { sitio: "jkanime", slug: "karin", listed, expected: null, respaldo: null, alreadyRevised: false },
+    {
+      sitio: "jkanime",
+      slug: "karin",
+      listed,
+      expected: null,
+      respaldo: null,
+      alreadyRevised: false,
+    },
   ]);
 });
 
