@@ -446,17 +446,54 @@ test.each(["animeav1/karin", "jkanime/karin"])(
   },
 );
 
-test("de un Anime emparejado la Revisión lee solo su Ficha de AnimeAV1", async () => {
+test("de un Anime emparejado la Revisión lee su Ficha de AnimeAV1, y conoce la de jkanime", async () => {
   const { pc, migrate } = await setUp();
   await pc.publish("jkanime/bleach", upTo(12), "Bleach");
   await pc.follow("jkanime/bleach");
   await migrate();
+  const take = async () => {
+    const response = await pc.send("POST", "/revision/lock");
+    const { fichas } = (await response.json()) as RevisionLock;
+    return (fichas ?? []).sort((a, b) => a.sitio.localeCompare(b.sitio));
+  };
 
-  const response = await pc.send("POST", "/revision/lock");
-
-  const { fichas } = (await response.json()) as RevisionLock;
-  expect(fichas?.map(({ sitio, slug }) => `${sitio}/${slug}`).sort()).toEqual([
-    "animeav1/karin",
-    "jkanime/bleach",
+  expect(await take()).toMatchObject([
+    {
+      ...{ sitio: "animeav1", slug: "karin", alreadyRevised: false },
+      respaldo: { sitio: "jkanime", slug: "karin", listed: { count: 12 }, alreadyRevised: false },
+    },
+    { sitio: "jkanime", slug: "bleach", respaldo: null },
   ]);
+
+  // Leer la de jkanime no hace pasar por leída la de AnimeAV1.
+  const leida = { title: "Karin", imageUrl: null, description: null, episodios: [{ number: 13 }] };
+  const listed = { count: 13, last: 13 };
+  await pc.send("PUT", "/revision/fichas/jkanime/karin", { ...leida, listed });
+  await pc.send("POST", "/revision/end", { result: "cancelled" });
+  expect((await take())[0]).toMatchObject({
+    alreadyRevised: false,
+    respaldo: { listed, alreadyRevised: true },
+  });
+});
+
+test("lo que se detectó en jkanime con AnimeAV1 caído no es nuevo otra vez cuando AnimeAV1 lo tiene", async () => {
+  const { pc, migrate } = await setUp();
+  await migrate();
+  await pc.publish("jkanime/karin", upTo(13));
+  const [seguido] = await pc.seguimientos();
+  expect(seguido?.lastEpisodio?.number).toBe(13);
+  const antes = await pc.cola();
+  expect(antes.join()).toContain("13");
+  await pc.finish("jkanime/karin", 13, "completed");
+  wait();
+
+  // AnimeAV1 vuelve, y lo tiene todo.
+  await pc.publish("animeav1/karin", upTo(13));
+
+  expect((await pc.cola()).join()).not.toContain("13");
+  const [despues] = await pc.seguimientos();
+  expect(despues?.lastEpisodio).toEqual(seguido?.lastEpisodio);
+  // El siguiente sí es nuevo.
+  await pc.publish("animeav1/karin", upTo(14));
+  expect((await pc.cola()).join()).toContain("14");
 });

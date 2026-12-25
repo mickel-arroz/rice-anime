@@ -1,4 +1,6 @@
 import {
+  type FichaPorRevisar,
+  fichaKey,
   type RevisionFicha,
   type RevisionLock,
   type RevisionStatus,
@@ -13,13 +15,14 @@ import {
   revisionPath,
   revisionResumeMs,
   revisionUltimosAgregadosPath,
+  sitioRespaldo,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
 import { and, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
-import { isOfAnyAnime, isPrincipalOf } from "./anime.ts";
+import { fichasJson, isOfAnyAnime, isPrincipalOf, readFichas } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import {
@@ -192,8 +195,8 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
 }
 
 /**
- * De cada Anime con algún Seguimiento, la Ficha del primer Sitio que lo tiene, sin decir de quién es. No
- * hace falta leer las demás: el Anime se muestra y se descarga con esa.
+ * De cada Anime con algún Seguimiento, la Ficha del primer Sitio que lo tiene, sin decir de quién es. El
+ * Anime se muestra y se descarga con esa; la del Sitio de respaldo va con ella, por si hace falta.
  */
 async function findFollowed(
   db: Db,
@@ -208,15 +211,14 @@ async function findFollowed(
       expectedNumber: ficha.expectedNumber,
       expectedAt: ficha.expectedAt,
       revisedAt: ficha.revisedAt,
+      isPrincipal: isPrincipalOf(ficha, ficha).mapWith(Boolean),
+      fichas: fichasJson(ficha),
     })
     .from(ficha)
     .where(
-      and(
-        isOfAnyAnime(
-          ficha,
-          db.select({ sitio: seguimiento.sitio, slug: seguimiento.slug }).from(seguimiento),
-        ),
-        isPrincipalOf(ficha, ficha),
+      isOfAnyAnime(
+        ficha,
+        db.select({ sitio: seguimiento.sitio, slug: seguimiento.slug }).from(seguimiento),
       ),
     )
     // Al azar: si una Revisión se cancela siempre en la misma Ficha, las siguientes empiezan por
@@ -224,11 +226,24 @@ async function findFollowed(
     .orderBy(sql`random()`);
   // Lo que leyó una Revisión completada no cuenta: "Revisar ahora" puede venir poco después.
   const staleAt = Math.max(Date.now() - revisionResumeMs, lastCompletedAt?.getTime() ?? 0);
-  return rows.map(({ sitio, slug, revisedAt, ...row }) => ({
+  const porRevisar = ({
+    sitio,
+    slug,
+    revisedAt,
+    ...row
+  }: (typeof rows)[number]): FichaPorRevisar => ({
     sitio,
     slug,
     listed: listedFrom(row),
     expected: expectedFrom(row),
     alreadyRevised: revisedAt !== null && revisedAt.getTime() > staleAt,
-  }));
+  });
+  const byKey = new Map(rows.map((row) => [fichaKey(row), row]));
+  return rows
+    .filter(({ isPrincipal }) => isPrincipal)
+    .map((row) => {
+      const ref = readFichas(row.fichas).find(({ sitio }) => sitio === sitioRespaldo.id);
+      const respaldo = ref && ref.sitio !== row.sitio && byKey.get(fichaKey(ref));
+      return { ...porRevisar(row), respaldo: respaldo ? porRevisar(respaldo) : null };
+    });
 }
