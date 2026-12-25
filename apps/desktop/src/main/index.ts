@@ -1,6 +1,6 @@
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { type Sitio, type SitioId, sitioDeRevision, sitioOf } from "@rice-anime/shared";
+import { type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { esperanVerificacionText, systemName } from "../shared/avisos-descargas.ts";
 import { noDescargas } from "../shared/descargas.ts";
@@ -212,7 +212,7 @@ async function openApp(): Promise<OpenedApp> {
       },
       onStateChange: () => {
         sendToWindow("onSitiosStateChange")(sitios.getState());
-        if (id === sitioDeRevision.id) delUsuario.current()?.revision.verificationChanged();
+        delUsuario.current()?.revision.verificationChanged();
         lifecycle.activityChanged();
       },
     });
@@ -221,7 +221,6 @@ async function openApp(): Promise<OpenedApp> {
     jkanime: open("jkanime"),
   };
   const sitios = createSitios(abiertos);
-  const deRevision = abiertos[sitioDeRevision.id];
   const catalogo = createCatalogo({
     request: session.request,
     onEpisodiosSaved: (ficha) => delUsuario.current()?.episodiosSaved(ficha),
@@ -290,8 +289,7 @@ async function openApp(): Promise<OpenedApp> {
         },
         ultimosAgregados: { onChange: sendToWindow("onUltimosAgregadosChange") },
         revision: {
-          reader: deRevision.reader,
-          needsVerification: () => deRevision.browser.getState().needsVerification,
+          sitios,
           onEpisodiosSaved: (ficha) => {
             delUsuario.current()?.episodiosSaved(ficha);
             animeDetail.refresh(ficha);

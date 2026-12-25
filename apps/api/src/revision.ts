@@ -20,6 +20,7 @@ import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import {
+  expectedFrom,
   fichaParams,
   isOfAnyFicha,
   listedFrom,
@@ -189,6 +190,8 @@ async function findFollowed(db: Db): Promise<RevisionFicha[]> {
       slug: ficha.slug,
       listedCount: ficha.listedCount,
       listedLast: ficha.listedLast,
+      expectedNumber: ficha.expectedNumber,
+      expectedAt: ficha.expectedAt,
       revisedAt: ficha.revisedAt,
     })
     .from(ficha)
@@ -202,10 +205,11 @@ async function findFollowed(db: Db): Promise<RevisionFicha[]> {
     // otras, y entre todas acaban leyendo las demás.
     .orderBy(sql`random()`);
   const staleAt = Date.now() - revisionResumeMs;
-  return rows.map(({ sitio, slug, revisedAt, ...listed }) => ({
+  return rows.map(({ sitio, slug, revisedAt, ...row }) => ({
     sitio,
     slug,
-    listed: listedFrom(listed),
+    listed: listedFrom(row),
+    expected: expectedFrom(row),
     alreadyRevised: revisedAt !== null && revisedAt.getTime() > staleAt,
   }));
 }

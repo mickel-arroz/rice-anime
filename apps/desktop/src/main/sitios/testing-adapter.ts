@@ -7,7 +7,13 @@ import {
 } from "@rice-anime/shared";
 import { describe, expect, test } from "vitest";
 import type { AnimeEncontrado } from "../../shared/sitios.ts";
-import { type Lectura, type Page, PageChangedError, type SitioAdapter } from "./adapter.ts";
+import {
+  type Lectura,
+  type Page,
+  PageChangedError,
+  type SitioAdapter,
+  type UltimoPublicado,
+} from "./adapter.ts";
 
 /** Un Anime de los fixtures, con lo que su adaptador tiene que sacar de él. */
 interface AnimeCase {
@@ -35,6 +41,12 @@ export interface AdapterFixtures {
     special: { html: string; number: number };
     changed: Record<string, string>;
   } | null;
+  /** `null` si el Sitio no lo publica. */
+  horario: {
+    /** `one` es un Anime de los que trae, con su último Episodio. */
+    found: { html: string; count: number; one: { slug: string; last: UltimoPublicado } };
+    changed: Record<string, string>;
+  } | null;
   anime: {
     short: AnimeCase;
     long: AnimeCase;
@@ -59,7 +71,7 @@ const ok = (html: string): Page => ({ status: 200, html });
 
 /** Lo que se le pide a cualquier adaptador de Sitio, comprobado con sus propias páginas. */
 export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
-  const { search, ultimosAgregados, anime, servidores, missing, verification } = fixtures;
+  const { search, ultimosAgregados, horario, anime, servidores, missing, verification } = fixtures;
   const { sitio } = adapter;
 
   /** Lee una página guardada como lo haría el Navegador. */
@@ -78,7 +90,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
   const readAnime = (
     { slug, page, answer }: Pick<AnimeCase, "slug" | "page" | "answer">,
     known: FichaUpload["listed"] | null = null,
-  ) => read(adapter.anime(slug, { known, onProgress: () => {} }), page, answer);
+  ) => read(adapter.anime(slug, { known, horario: null, onProgress: () => {} }), page, answer);
   const episodio = { slug: anime.short.slug, number: 1 };
   const readServidores = (page: Page) => read(adapter.servidores(episodio), page);
   const numbersOf = (leido: FichaUpload | null) => leido?.episodios.map(({ number }) => number);
@@ -108,6 +120,25 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
       "no confunde con unos Últimos agregados vacíos %s",
       async (_case, html) => {
         await expect(readUltimos(html)).rejects.toThrow(PageChangedError);
+      },
+    );
+  }
+
+  function testHorario({ found, changed }: NonNullable<AdapterFixtures["horario"]>) {
+    const readHorario = (html: string) => read(adapter.horario(), ok(html));
+
+    test("lee en el horario el último Episodio de cada Anime en emisión", async () => {
+      const { html, count, one } = found;
+      const leido = await readHorario(html);
+
+      expect(leido.size).toBe(count);
+      expect(leido.get(one.slug)).toEqual(one.last);
+    });
+
+    test.each(Object.entries(changed))(
+      "no confunde con un horario vacío %s",
+      async (_case, html) => {
+        await expect(readHorario(html)).rejects.toThrow(PageChangedError);
       },
     );
   }
@@ -192,6 +223,13 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
     );
 
     if (ultimosAgregados) testUltimosAgregados(ultimosAgregados);
+
+    if (horario) testHorario(horario);
+    else {
+      test("dice que no publica un horario", () => {
+        expect(adapter.horario()).toBeNull();
+      });
+    }
 
     test.each([
       ["corto", anime.short],

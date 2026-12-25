@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { type FichaParams, fichaParamsPath, fichaRef, listedEpisodios } from "./catalogo.ts";
+import {
+  expectedEpisodio,
+  type FichaParams,
+  fichaParamsPath,
+  fichaRef,
+  listedEpisodios,
+} from "./catalogo.ts";
 
 /*
  * La Revisión: una sola cada 4 horas para todo el sistema. La hace el Dispositivo que toma el
@@ -39,6 +45,8 @@ export type RevisionStatus = z.infer<typeof revisionStatus>;
 /** Una Ficha con algún Seguimiento. */
 export const revisionFicha = fichaRef.extend({
   listed: listedEpisodios.nullable(),
+  /** El siguiente que debería publicar su Sitio. `null` si no se espera ninguno, o no se sabe. */
+  expected: expectedEpisodio.nullable(),
   /** Lo leyó hace menos de una hora una Revisión que no terminó: no hace falta repetirlo. */
   alreadyRevised: z.boolean(),
 });

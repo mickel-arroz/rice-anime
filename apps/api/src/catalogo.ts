@@ -1,5 +1,6 @@
 import {
   type EpisodioUpload,
+  type ExpectedEpisodio,
   episodioUrl,
   type Ficha,
   type FichaRef,
@@ -71,7 +72,7 @@ export async function readFichaUpload(c: Context) {
 export async function saveFicha(
   db: Db,
   ref: FichaRef,
-  { episodios, listed, ...metadata }: FichaUpload,
+  { episodios, listed, expected, ...metadata }: FichaUpload,
   { isRevision = false } = {},
 ) {
   const now = new Date();
@@ -81,11 +82,15 @@ export async function saveFicha(
     listedLast: listed.last,
     ...(isRevision && { revisedAt: now }),
   };
+  const next = expected !== undefined && {
+    expectedNumber: expected?.number ?? null,
+    expectedAt: expected && new Date(expected.at),
+  };
   // En una sola transacción: nunca queda una Ficha a medias por un fallo.
   await db.batch([
     db
       .insert(ficha)
-      .values({ ...ref, ...metadata, ...completed, updatedAt: now })
+      .values({ ...ref, ...metadata, ...completed, ...next, updatedAt: now })
       .onConflictDoUpdate({
         target: [ficha.sitio, ficha.slug],
         set: {
@@ -94,6 +99,7 @@ export async function saveFicha(
           imageUrl: sql`coalesce(excluded.image_url, ${ficha.imageUrl})`,
           description: sql`coalesce(excluded.description, ${ficha.description})`,
           ...completed,
+          ...next,
           updatedAt: now,
         },
       }),
@@ -106,6 +112,14 @@ export const listedFrom = (
   row: Pick<typeof ficha.$inferSelect, "listedCount" | "listedLast">,
 ): ListedEpisodios | null =>
   row.listedCount === null ? null : { count: row.listedCount, last: row.listedLast };
+
+/** El siguiente Episodio que se espera, como va en el contrato. */
+export const expectedFrom = (
+  row: Pick<typeof ficha.$inferSelect, "expectedNumber" | "expectedAt">,
+): ExpectedEpisodio | null =>
+  row.expectedNumber === null || row.expectedAt === null
+    ? null
+    : { number: row.expectedNumber, at: row.expectedAt.toISOString() };
 
 /**
  * Los Episodios van y vienen de la base como un solo JSON, no como un parámetro o una fila por

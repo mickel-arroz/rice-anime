@@ -61,6 +61,7 @@ testAdapter(createJkanimeAdapter({ pause: async () => {} }), {
       ),
     },
   },
+  horario: null,
   anime: {
     short: {
       ...short,

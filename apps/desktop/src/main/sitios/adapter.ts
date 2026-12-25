@@ -16,6 +16,8 @@ export interface SitioAdapter {
   search(text: string): Lectura<AnimeEncontrado[]> | null;
   /** En su orden y sin repetir ninguno. Nunca es una lista vacía. */
   ultimosAgregados(): Lectura<UltimoAgregado[]>;
+  /** El último Episodio que publicó de cada Anime en emisión. `null` si el Sitio no lo dice. */
+  horario(): Lectura<Horario> | null;
   /** Un Anime con sus Episodios, de menor a mayor. `null` si el Sitio no lo tiene. */
   anime(slug: string, options: AnimeOptions): Lectura<FichaUpload | null>;
   /**
@@ -43,8 +45,19 @@ export interface AnimeOptions {
    * cuadra con la del Sitio, todos.
    */
   known: ListedEpisodios | null;
+  /** Hace falta para la fecha prevista del siguiente Episodio. `null` si no se leyó. */
+  horario: Horario | null;
   /** Solo hace falta si la lista llega por partes. */
   onProgress(progress: AnimeProgress): void;
+}
+
+/** Por el slug de cada Anime. */
+export type Horario = ReadonlyMap<string, UltimoPublicado>;
+
+export interface UltimoPublicado {
+  number: number;
+  /** En UTC. */
+  publishedAt: string;
 }
 
 /** Una página de un Sitio tal como llegó. Es contenido no confiable. */

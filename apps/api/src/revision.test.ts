@@ -243,7 +243,7 @@ test("al tomarlo llegan los Animes con algún Seguimiento, una vez cada uno y si
 
   const lock = await carla.take();
 
-  const pending = { listed: null, alreadyRevised: false };
+  const pending = { listed: null, expected: null, alreadyRevised: false };
   expect(lock.fichas?.sort((a, b) => a.slug.localeCompare(b.slug))).toEqual([
     { sitio: "jkanime", slug: "bleach", ...pending },
     { sitio: "jkanime", slug: "karin", ...pending },
@@ -269,8 +269,66 @@ test("lo que se sube llega al Catálogo de todos, y la siguiente Revisión sabe 
   expect(listed).toEqual({ count: 3, last: 4 });
   wait(4 * hour);
   expect((await beto.take()).fichas).toEqual([
-    { sitio: "jkanime", slug: "karin", listed: { count: 3, last: 4 }, alreadyRevised: false },
+    {
+      ...{ sitio: "jkanime", slug: "karin", listed: { count: 3, last: 4 } },
+      ...{ expected: null, alreadyRevised: false },
+    },
   ]);
+});
+
+test("la lista trae las Fichas de los dos Sitios, y tampoco dice quién sigue cuál", async () => {
+  const api = await createTestApi();
+  const [ana, beto, carla] = [await open(api), await open(api), await open(api)];
+  await ana.follow("karin");
+  // El mismo Anime, desde el otro Sitio.
+  for (const slug of ["karin", "bleach"]) {
+    const leida = { title: slug, imageUrl: null, description: null, episodios: [{ number: 1 }] };
+    await beto.send("PUT", `/fichas/animeav1/${slug}`, leida);
+    await beto.send("PUT", `/seguimientos/animeav1/${slug}`, { startEpisodio: 1 });
+  }
+
+  const { fichas } = await carla.take();
+
+  expect(fichas?.map(({ sitio, slug }) => `${sitio}/${slug}`).sort()).toEqual([
+    "animeav1/bleach",
+    "animeav1/karin",
+    "jkanime/karin",
+  ]);
+  for (const { userId, email, id } of [ana, beto]) {
+    for (const secret of [userId, email, id]) expect(JSON.stringify(fichas)).not.toContain(secret);
+  }
+});
+
+test("guarda la fecha prevista del siguiente Episodio, y solo la cambia quien la sabe", async () => {
+  const api = await createTestApi();
+  const ana = await open(api);
+  const upload = (changes: object) =>
+    ana.send("PUT", "/revision/fichas/animeav1/karin", {
+      ...{ title: "Karin", imageUrl: null, description: null, episodios: [{ number: 1 }] },
+      ...changes,
+    });
+  /** La que recibe quien revisa después. */
+  const nextExpected = async () => {
+    await ana.end("cancelled");
+    return (await ana.take()).fichas?.[0]?.expected;
+  };
+  await ana.take();
+  await upload({});
+  await ana.send("PUT", "/seguimientos/animeav1/karin", { startEpisodio: 1 });
+  expect(await nextExpected()).toBeNull();
+
+  const expected = { number: 2, at: "2026-12-30T16:13:55.571Z" };
+  expect((await upload({ expected })).status).toBe(204);
+  expect(await nextExpected()).toEqual(expected);
+
+  // No se pudo saber, o solo la mencionaron los Últimos agregados: sigue la que había.
+  await upload({});
+  await ana.uploadUltimos([ultimo("karin", 2, { sitio: "animeav1", imageUrl: null })]);
+  expect(await nextExpected()).toEqual(expected);
+
+  // El Anime terminó.
+  await upload({ expected: null });
+  expect(await nextExpected()).toBeNull();
 });
 
 const ultimo = (slug: string, number: number, changes: Partial<UltimoAgregado> = {}) => ({
@@ -362,7 +420,7 @@ test("los Últimos agregados no estropean un Anime que ya se había leído", asy
   // La Revisión sigue leyendo desde donde iba la lista, y no lo da por revisado.
   await ana.end("cancelled");
   expect((await ana.take()).fichas).toEqual([
-    { sitio: "jkanime", slug: "karin", listed, alreadyRevised: false },
+    { sitio: "jkanime", slug: "karin", listed, expected: null, alreadyRevised: false },
   ]);
 });
 
@@ -475,6 +533,14 @@ test("el estado dice cuándo cambiaron los Últimos agregados, aunque la Revisi�
 test.each<[string, string, unknown]>([
   ["PUT", "/revision/fichas/jkanime/karin", { title: "" }],
   ["PUT", "/revision/fichas/jkanime/a.b", { title: "Karin" }],
+  [
+    "PUT",
+    "/revision/fichas/animeav1/karin",
+    {
+      ...{ title: "Karin", imageUrl: null, description: null, episodios: [] },
+      expected: { number: 2, at: "mañana" },
+    },
+  ],
   ["POST", "/revision/end", { result: "otra cosa" }],
   ["POST", "/revision/end", undefined],
 ])(

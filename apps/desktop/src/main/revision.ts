@@ -1,5 +1,6 @@
 import {
   type FichaRef,
+  type FichaUpload,
   type RevisionFicha,
   type RevisionStatus,
   revisionCheckMs,
@@ -8,19 +9,21 @@ import {
   revisionStopMs,
   revisionTickMs,
   revisionVerificationMs,
-  sitioDeRevision,
+  type SitioId,
+  sitioPrincipal,
+  sitioRespaldo,
 } from "@rice-anime/shared";
 import type { RevisionRunning, RevisionState } from "../shared/revision.ts";
 import type { SitioReading } from "../shared/sitios.ts";
 import { createRevisionApi, isLockLost } from "./revision-api.ts";
 import type { Session, SignedInSession } from "./session.ts";
+import type { Horario } from "./sitios/adapter.ts";
 import type { ReadOptions } from "./sitios/browser.ts";
-import type { SitioReader } from "./sitios/sitio-reader.ts";
+import type { Sitios } from "./sitios/sitios.ts";
 
 export interface RevisionOptions extends Pick<Session, "request"> {
-  reader: Pick<SitioReader, "readAnime" | "readUltimosAgregados">;
-  /** Si al Sitio le falta la Verificación anti-bots. Sus cambios van a `verificationChanged`. */
-  needsVerification(): boolean;
+  /** Los cambios de su estado van a `verificationChanged`. */
+  sitios: Pick<Sitios, "getState" | "readUltimosAgregados" | "readHorario" | "readAnime">;
   /** El Catálogo ya tiene Episodios de esa Ficha que antes no tenía. */
   onEpisodiosSaved(ficha: FichaRef): void;
   /** Hay una lista nueva de Últimos agregados, y sus Episodios están en el Catálogo. */
@@ -50,15 +53,34 @@ class RevisionStopped extends Error {
   }
 }
 
-/** Una visita al Sitio. Su lectura tiene que hacer caso a las opciones. */
-type Visit = <T>(read: (options: ReadOptions) => Promise<SitioReading<T>>) => Promise<T>;
+/** ¿Falló el Sitio, y no la API ni quien la detuvo? */
+const isSitioFailure = (error: unknown): error is RevisionStopped =>
+  error instanceof RevisionStopped && error.reason !== "stopped";
+
+/** Una visita a un Sitio. Su lectura tiene que hacer caso a las opciones. `changes` cambia las de siempre. */
+type Visit = <T>(
+  read: (options: ReadOptions) => Promise<SitioReading<T>>,
+  changes?: Partial<ReadOptions>,
+) => Promise<T>;
+
+/** Cómo se leen unas Fichas. */
+interface FichasReading {
+  visit: Visit;
+  horario?: Horario | null;
+  save(ficha: FichaRef, leido: FichaUpload): Promise<void>;
+  /** Terminó con una, la tenga el Sitio o no. */
+  onRead(): void;
+}
 
 /**
  * La Revisión automática: con la app abierta comprueba si toca y, si este Dispositivo consigue el
- * candado, lee en el Sitio los Últimos agregados y cada Ficha seguida, y sube lo nuevo. Nunca hay dos ejecuciones a la vez.
+ * candado, lee los Últimos agregados y cada Ficha seguida, y sube lo nuevo. Va primero el Sitio
+ * principal, y si falla se cancela. Del de respaldo solo se leen las Fichas suyas que alguien sigue, y su
+ * fallo no la cancela. Nunca hay dos ejecuciones a la vez.
  */
 export function createRevision(options: RevisionOptions) {
-  const { reader, needsVerification } = options;
+  const { sitios } = options;
+  const needsVerification = (id: SitioId) => sitios.getState()[id].needsVerification;
   const { onEpisodiosSaved, onUltimosSaved, onCompleted, onRevisedElsewhere, onChange } = options;
   const api = createRevisionApi(options.request);
 
@@ -74,6 +96,8 @@ export function createRevision(options: RevisionOptions) {
   let current: { controller: AbortController; ended: Promise<void> } | null = null;
   /** La última ejecución se cortó porque falló la API. */
   let apiFailed = false;
+  /** Lo que la última no pudo leer del Sitio de respaldo por su verificación: se lee al pasarla. */
+  let missed: RevisionFicha[] = [];
   let checkedAt = 0;
   let followedAt = 0;
 
@@ -105,7 +129,7 @@ export function createRevision(options: RevisionOptions) {
   function cancelledByAfter(reason: StopReason | "completed" | "failed"): CancelledBy {
     if (reason === "completed") return null;
     // Pudo resolverse mientras se cancelaba.
-    if (reason === "verification" && !needsVerification()) return null;
+    if (reason === "verification" && !needsVerification(sitioPrincipal.id)) return null;
     return reason === "stopped" || reason === "failed" ? cancelledBy() : reason;
   }
 
@@ -122,26 +146,44 @@ export function createRevision(options: RevisionOptions) {
 
   /** Comprueba si toca y, si toca, revisa. Si ya hay una ejecución no empieza otra. */
   function check() {
+    start(run, (retry) => {
+      checkedAt = Date.now();
+      if (retry) check();
+      // Pudo pasarse la verificación mientras esta terminaba.
+      else checkMissed();
+    });
+  }
+
+  /** Lee lo que faltó del Sitio de respaldo, si ya se puede. */
+  function checkMissed() {
+    if (missed.length > 0 && !needsVerification(sitioRespaldo.id)) start(readMissed);
+  }
+
+  /** Empieza una ejecución, si no hay otra. `onEnd` recibe si hay que repetirla ya. */
+  function start(
+    execute: (signal: AbortSignal) => Promise<boolean>,
+    onEnd: (retry: boolean) => void = () => {},
+  ) {
     if (offline === null || stopped || current) return;
     const controller = new AbortController();
-    const ended = run(controller.signal)
+    const ended = execute(controller.signal)
       .catch((error: unknown) => {
-        console.error("No se pudo comprobar la Revisión:", error);
-        apiFailed = true;
+        if (!(error instanceof RevisionStopped)) {
+          console.error("No se pudo comprobar la Revisión:", error);
+          apiFailed = true;
+        }
         // No se sabe cómo quedó en la API, pero aquí ya no se está revisando.
         if (state?.running?.by === "here") setState({ ...state, running: null });
         return false;
       })
       .then((retry) => {
         current = null;
-        checkedAt = Date.now();
-        // La sesión pudo cambiar mientras esta terminaba.
-        if (retry || controller.signal.aborted) check();
+        onEnd(retry);
       });
     current = { controller, ended };
   }
 
-  /** Una ejecución. Devuelve si hay que repetirla ya. */
+  /** Una Revisión, si se consigue el candado. Devuelve si hay que repetirla ya. */
   async function run(signal: AbortSignal): Promise<boolean> {
     apiFailed = false;
     let { status, fichas } = await api.takeLock();
@@ -183,43 +225,126 @@ export function createRevision(options: RevisionOptions) {
       }
     }
     // La verificación pudo resolverse mientras se cancelaba.
-    return isMissed && !needsVerification();
+    return isMissed && !needsVerification(sitioPrincipal.id);
   }
 
-  /** Lee en el Sitio los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
-  async function review(all: RevisionFicha[], status: RevisionStatus, signal: AbortSignal) {
-    // Las de otro Sitio las conserva la API, pero aquí todavía no se leen.
-    const fichas = all.filter(({ sitio }) => sitio === sitioDeRevision.id);
+  /** Lee en los Sitios los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
+  async function review(fichas: RevisionFicha[], status: RevisionStatus, signal: AbortSignal) {
     // El Usuario ya sabe que falta la verificación: solo se prueba si el Sitio la sigue pidiendo,
     // sin retener el candado, que otro Dispositivo puede aprovechar.
     const isProbe = cancelledBy() === "verification";
     const visit = createVisits(signal);
     const pending = fichas.filter(({ alreadyRevised }) => !alreadyRevised);
+    const pendingOf = (id: SitioId) => pending.filter(({ sitio }) => sitio === id);
     let read = fichas.length - pending.length;
-    const progress = (): RevisionRunning => ({ by: "here", read, total: fichas.length });
+    const total = fichas.length;
+    const progress = (sitio: SitioId): RevisionRunning => ({ by: "here", sitio, read, total });
+    const readingOf = (sitio: SitioId) => ({
+      visit,
+      save: api.saveFicha,
+      onRead: () => {
+        read++;
+        showRunning(progress(sitio), signal);
+      },
+    });
 
     if (signal.aborted) throw new RevisionStopped("stopped");
-    showOthers(status, progress());
+    missed = [];
+    showOthers(status, progress(sitioPrincipal.id));
     // Lo primero: si la Revisión se cancela después, la lista ya quedó al día.
-    const ultimos = await visit((options) =>
-      reader.readUltimosAgregados(isProbe ? { ...options, verificationMs: 0 } : options),
+    const ultimos = await visit(
+      (options) => sitios.readUltimosAgregados(sitioPrincipal.id, options),
+      isProbe ? { verificationMs: 0 } : {},
     );
     await api.saveUltimosAgregados(ultimos);
     onUltimosSaved();
-    for (const { listed, ...ficha } of pending) {
+
+    const delPrincipal = pendingOf(sitioPrincipal.id);
+    if (delPrincipal.length > 0) {
+      const horario = await readHorario(visit);
+      await readFichas(delPrincipal, { ...readingOf(sitioPrincipal.id), horario });
+    }
+    const delRespaldo = pendingOf(sitioRespaldo.id);
+    if (delRespaldo.length > 0) {
+      showRunning(progress(sitioRespaldo.id), signal);
+      missed = await readRespaldo(delRespaldo, readingOf(sitioRespaldo.id));
+    }
+  }
+
+  /** El horario del Sitio principal, o `null` si no se pudo leer: solo sirve para la fecha prevista. */
+  async function readHorario(visit: Visit) {
+    try {
+      return await visit((options) => sitios.readHorario(sitioPrincipal.id, options));
+    } catch (error) {
+      if (!isSitioFailure(error) || error.reason === "verification") throw error;
+      console.error(`No se pudo leer el horario de ${sitioPrincipal.name}: ${error.reason}`);
+      return null;
+    }
+  }
+
+  /** Lee unas Fichas y las sube, una por una. Va sacando de la lista las que ya leyó. */
+  async function readFichas(
+    fichas: RevisionFicha[],
+    { visit, horario = null, save, onRead }: FichasReading,
+  ) {
+    for (let next = fichas[0]; next; next = fichas[0]) {
+      const { sitio, slug, listed: known } = next;
+      const ficha = { sitio, slug };
       const leido = await visit((options) =>
-        reader.readAnime(ficha, { known: listed, ...options }),
+        sitios.readAnime(ficha, { known, horario, ...options }),
       );
       // El Sitio puede haber quitado un Anime: no es un fallo, y los demás siguen.
       if (leido) {
-        await api.saveFicha(ficha, leido);
+        await save(ficha, leido);
         if (leido.episodios.length > 0) onEpisodiosSaved(ficha);
       }
-      read++;
-      if (state && !signal.aborted) {
-        setState({ ...state, running: progress() });
-      }
+      fichas.shift();
+      onRead();
     }
+  }
+
+  /**
+   * Lee Fichas del Sitio de respaldo. Si falla se deja para la siguiente Revisión, y si pide la
+   * verificación no la espera: devuelve las que hay que leer al pasarla.
+   */
+  async function readRespaldo(fichas: RevisionFicha[], reading: FichasReading) {
+    const visit: Visit = (read) => reading.visit(read, { askOnly: true, notifyAgain: false });
+    try {
+      await readFichas(fichas, { ...reading, visit });
+    } catch (error) {
+      if (!isSitioFailure(error)) throw error;
+      if (error.reason === "verification") return fichas;
+      console.error(`No se pudo revisar ${sitioRespaldo.name}: ${error.reason}`);
+    }
+    return [];
+  }
+
+  /**
+   * Lee lo que faltó del Sitio de respaldo, con su verificación ya pasada. Su Revisión terminó: no hace
+   * falta el candado, ni cambia cuándo toca la siguiente.
+   */
+  async function readMissed(signal: AbortSignal) {
+    const fichas = [...missed];
+    const total = fichas.length;
+    const before = state?.running ?? null;
+    const showProgress = () => {
+      const read = total - fichas.length;
+      showRunning({ by: "here", sitio: sitioRespaldo.id, read, total }, signal);
+    };
+    showProgress();
+    // Si falla la API, `missed` se queda como estaba.
+    missed = await readRespaldo(fichas, {
+      visit: createVisits(signal),
+      save: api.saveLateFicha,
+      onRead: showProgress,
+    });
+    showRunning(before, signal);
+    return false;
+  }
+
+  /** Por dónde va una ejecución de aquí. */
+  function showRunning(running: RevisionRunning | null, signal: AbortSignal) {
+    if (state && !signal.aborted) setState({ ...state, running });
   }
 
   /** Mira si otro Dispositivo ya terminó de revisar. */
@@ -258,13 +383,16 @@ export function createRevision(options: RevisionOptions) {
     },
 
     /**
-     * La verificación hace falta, o dejó de hacer falta. Si se resolvió cuando la Revisión ya se
-     * había cancelado por ella, deja de contar y se reintenta en ese momento.
+     * La verificación de algún Sitio hace falta, o dejó de hacer falta. Si la del principal se resolvió
+     * cuando la Revisión ya se había cancelado por ella, deja de contar y se reintenta en ese momento. Si
+     * es la del de respaldo, se lee lo que faltó.
      */
     verificationChanged() {
-      if (state?.cancelledBy !== "verification" || needsVerification()) return;
-      setState({ ...state, cancelledBy: null });
-      check();
+      if (state?.cancelledBy === "verification" && !needsVerification(sitioPrincipal.id)) {
+        setState({ ...state, cancelledBy: null });
+        check();
+      }
+      checkMissed();
     },
 
     isRunning: () => current !== null,
@@ -283,12 +411,12 @@ export function createRevision(options: RevisionOptions) {
 }
 
 /**
- * Visita el Sitio, una página tras otra, con pausas. Falla si una no se pudo leer. Si hace falta la
+ * Visita los Sitios, una página tras otra, con pausas. Falla si una no se pudo leer. Si hace falta la
  * verificación notifica al Usuario, aunque ya hiciera falta, y lo espera hasta el límite.
  */
 function createVisits(signal: AbortSignal): Visit {
   let isFirst = true;
-  return async (read) => {
+  return async (read, changes) => {
     if (!isFirst) await sleep(revisionPauseMs, signal);
     isFirst = false;
     if (signal.aborted) throw new RevisionStopped("stopped");
@@ -297,6 +425,7 @@ function createVisits(signal: AbortSignal): Visit {
       signal,
       verificationMs: revisionVerificationMs,
       notifyAgain: true,
+      ...changes,
     });
     if (reading.status === "read") return reading.value;
     throw new RevisionStopped(reading.status === "cancelled" ? "stopped" : reading.status);

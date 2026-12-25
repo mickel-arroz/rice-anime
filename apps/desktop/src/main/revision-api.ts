@@ -1,6 +1,7 @@
 import {
   type FichaRef,
   type FichaUpload,
+  fichaPath,
   type RevisionEnd,
   revisionEndPath,
   revisionFichaPath,
@@ -25,6 +26,9 @@ export function createRevisionApi(request: Session["request"]) {
     /** Sube lo leído de una Ficha, y con eso renueva el candado. */
     saveFicha: (ficha: FichaRef, leido: FichaUpload) =>
       uploadFicha(request, revisionFichaPath(ficha), leido),
+    /** Lo mismo cuando la Revisión ya terminó: va al Catálogo, como cualquier lectura. */
+    saveLateFicha: (ficha: FichaRef, leido: FichaUpload) =>
+      uploadFicha(request, fichaPath(ficha), leido),
     /** Reemplaza los Últimos agregados por los que se leyeron. También renueva el candado. */
     saveUltimosAgregados: async (ultimos: UltimoAgregado[]) => {
       const response = await request(revisionUltimosAgregadosPath, json("PUT", ultimos));

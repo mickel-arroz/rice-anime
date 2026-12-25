@@ -42,8 +42,6 @@ async function follow(window: Page) {
 test("busca y sigue un Anime en cada Sitio, y jkanime solo se visita si se le pide", async ({
   opened: { animeav1, site, window },
 }) => {
-  /** Sin la portada, que lee la Revisión. */
-  const askedToJkanime = () => site.requests.filter((url) => url !== "/");
   animeav1.result = busqueda(3);
   await search(window, "one piece");
   await expect(results(window)).toHaveCount(3);
@@ -55,7 +53,7 @@ test("busca y sigue un Anime en cada Sitio, y jkanime solo se visita si se le pi
   await follow(window);
   expect(animeav1.searches).toEqual(["one piece"]);
   expect(animeav1.requests).toContain("/media/one-piece");
-  expect(askedToJkanime()).toEqual([]);
+  expect(site.requests).toEqual([]);
 
   await button(window, "Buscar en jkanime").click();
   await expect(results(window)).toHaveCount(22);
@@ -108,8 +106,7 @@ test("baja un Episodio de AnimeAV1 con MP4Upload; el que solo está doblado fall
   expect(file).toMatch(/^\d+\.mp4$/);
   expect(readFileSync(join(folder, "One Piece", file))).toHaveLength(servidor.size);
   expect(servidor.downloads).toBe(1);
-  // jkanime, solo por la Revisión.
-  expect(site.requests.filter((url) => url !== "/")).toEqual([]);
+  expect(site.requests).toEqual([]);
 });
 
 test("si MP4Upload ya no tiene el Episodio, se baja con Voe sin gastar reintentos", async ({

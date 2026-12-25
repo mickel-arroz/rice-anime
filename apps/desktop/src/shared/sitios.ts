@@ -29,7 +29,7 @@ export interface SitioState {
 /** Lo de cada uno. */
 export type SitiosState = Record<SitioId, SitioState>;
 
-type AnimeMetadata = Omit<FichaUpload, "episodios" | "listed">;
+type AnimeMetadata = Omit<FichaUpload, "episodios" | "listed" | "expected">;
 
 /** Cómo va la lectura de un Anime: sus datos llegan antes que sus Episodios. */
 export interface AnimeProgress extends AnimeMetadata {
