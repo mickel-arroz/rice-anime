@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { hourMs } from "@rice-anime/shared";
+import type { DesktopApi } from "../src/shared/ipc.ts";
 import { backdateRevision, type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { type AnimeAgregado, busqueda } from "./fake-animeav1.ts";
 import { fakeApi } from "./fake-api.ts";
@@ -34,8 +35,17 @@ const gravedad = { id: 9001, slug: "cero-gravedad", title: "Cero Gravedad", days
 const orbita = { id: 9006, slug: "orbita-baja", title: "Órbita Baja", daysAgo: 0.5 };
 const farero = { id: 9003, slug: "farero", title: "El Farero", daysAgo: 0.2 };
 
-/** La app recién abierta ya sabe cuándo fue la última Revisión: solo así nota que otro hizo una posterior. */
+/**
+ * La app recién abierta ya sabe cuándo fue la última Revisión: solo así nota que otro hizo una posterior. Si
+ * comprobara si toca después de atrasarla, la haría ella, y la API se la negaría al otro.
+ */
 const sabeDeAlguna = (window: Page) => expect(window.getByText(/^Última Revisión: /)).toBeVisible();
+
+/** Cómo va la Revisión, según la app. */
+const revisionOf = async (app: ElectronApplication) =>
+  (await app.firstWindow()).evaluate(() =>
+    (globalThis as unknown as { riceAnime: DesktopApi }).riceAnime.getRevision(),
+  );
 
 /**
  * Las Revisiones de un test: cada una es 4 horas y media después de la anterior en la app, y para la API la
@@ -64,6 +74,7 @@ function revisiones(opened: Opened) {
       api.failing = null;
       const restoreClock = await later(app);
       await expect.poll(() => requests("POST /revision/end"), { timeout: 60_000 }).toBe(ended + 1);
+      await expect.poll(() => revisionOf(app)).toMatchObject({ running: null });
       await restoreClock();
     },
     /** La hizo otro Dispositivo, y la app se entera cuando le toca comprobar. Antes tiene que saber de alguna. */
@@ -89,10 +100,15 @@ function revisiones(opened: Opened) {
       });
       await otherDispositivo("POST", "/revision/end", { result: "completed" });
       await then();
-      const [asked, loaded] = [requests("POST /revision/lock"), requests("GET /animes-nuevos")];
+      const [asked, known] = [requests("POST /revision/lock"), await revisionOf(app)];
       const restoreClock = await later(app);
       await expect.poll(() => requests("POST /revision/lock")).toBeGreaterThan(asked);
-      await expect.poll(() => requests("GET /animes-nuevos")).toBeGreaterThan(loaded);
+      // Si no, la siguiente que haga el otro Dispositivo podría llegarle a la app junto con esta.
+      await expect.poll(() => revisionOf(app)).not.toEqual(known);
+      const lastOf = (name: string) => api.requests.lastIndexOf(name);
+      await expect
+        .poll(() => lastOf("GET /animes-nuevos") > lastOf("POST /revision/lock"))
+        .toBe(true);
       await restoreClock();
     },
   };

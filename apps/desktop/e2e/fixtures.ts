@@ -1,12 +1,12 @@
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { type EventEmitter, once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
+import { text } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import {
   _electron,
   test as base,
@@ -58,6 +58,8 @@ const appArgs = (testInfo: TestInfo) => [
   `--user-data-dir=${testInfo.outputPath("user-data")}`,
   // Ninguna ventana sale a internet: ni a los Sitios, ni a lo que enlazan sus páginas.
   "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+  // Con las animaciones de Windows apagadas, como en la CI, Chromium mueve de golpe lo que el CSS pide suave.
+  "--enable-smooth-scrolling",
 ];
 
 const apiDir = resolve(import.meta.dirname, "../../api/src");
@@ -282,12 +284,20 @@ export const test = base.extend<Fixtures>({
   },
   seedSession: async ({}, use, testInfo) => {
     await use(async () => {
-      const seed = [resolve(apiDir, "seed-local.ts")];
-      const env = { ...process.env, ...localDb(testInfo) };
-      const { stdout } = await promisify(execFile)(process.execPath, seed, { env });
+      const seed = spawn(process.execPath, [resolve(apiDir, "seed-local.ts")], {
+        env: { ...process.env, ...localDb(testInfo) },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const [stdout, stderr, [code, signal]] = await Promise.all([
+        text(seed.stdout),
+        text(seed.stderr),
+        once(seed, "close"),
+      ]);
+      // El token sale cuando la sesión ya está guardada. En Windows, libSQL a veces revienta después, al
+      // terminar el proceso (0xC0000005, sin decir nada): https://github.com/tursodatabase/libsql-js/issues/231
       const token = /RICE_ANIME_SESSION_TOKEN=(\S+)/.exec(stdout)?.[1];
-      if (!token) throw new Error("La siembra no dio un token");
-      return token;
+      if (token) return token;
+      throw new Error(`La siembra no dio un token (${signal ?? code}):\n${stdout}${stderr}`);
     });
   },
 });
@@ -319,11 +329,19 @@ export const answerImages = (window: Page) =>
     }),
   );
 
-/** Quién tiene el foco lo decide el sistema, y varía al correr los tests: aquí se fija. */
+/**
+ * Quién tiene el foco lo decide el sistema, y varía al correr los tests: aquí se fija. Desde entonces, la app
+ * tampoco se entera si el sistema se lo da a otra; por ejemplo, al cerrarse la ventana de otro test.
+ */
 export const setFocused = async (app: ElectronApplication, focused: boolean) =>
   app.evaluate(
-    ({ BrowserWindow }, window) => {
+    ({ app, BrowserWindow }, window) => {
       BrowserWindow.getFocusedWindow = () => window;
+      const { emit } = Object.getPrototypeOf(app) as typeof app;
+      app.emit = (event: string, ...args: unknown[]) => {
+        const isOther = event === "browser-window-focus" && args.length > 1 && args[1] !== window;
+        return !isOther && Reflect.apply(emit, app, [event, ...args]);
+      };
     },
     focused ? await mainWindow(app) : null,
   );
