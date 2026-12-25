@@ -230,6 +230,13 @@ La sección de arriba sale de la API y nunca visita un Sitio: la Revisión lee l
 - Que AnimeAV1 deje de traer esa lista no es una caída: se registra, y la Revisión sigue. Tampoco se entera de ninguno mientras la lleva jkanime.
 - La app los pide en cada Sincronización, cuando una Revisión los cambia y al cambiar un Seguimiento. Los que sigue el Usuario no salen: el que empieza a seguir desaparece al pulsar, y vuelve si no se pudo guardar.
 
+La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con la lista que se carga tras completarse una Revisión, la haga quien la haga: como máximo una por Revisión. Si esa carga falla, espera a la siguiente que salga bien. Lo que llega sin que se complete ninguna se queda para la próxima.
+
+- Cada Dispositivo recuerda, por Usuario (`animes-nuevos-<usuario>-<dispositivo>.json`), las Fichas de los que ya vio, de los que avisó y de los que sigue el Usuario. Con una que conozca, no avisa de ese Anime. Se escribe antes de avisar, y guarda 2000 como máximo (`maxFichasVistas`).
+- Con la ventana delante no avisa, y toda la lista cuenta como vista, aunque se esté en otra vista. También lo que llegó sin ella, al volver.
+- La primera vez da por visto todo hasta la primera lista tras una Revisión completada, incluida esa: justo después de actualizar a F7 la lista está vacía, y la llena esa Revisión.
+- "Avisar de Animes nuevos" (`avisos.json`) es de la PC, sea quien sea el Usuario. Apagado, todo lo que llega se da por visto, y al encenderlo también lo que haya en ese momento.
+
 ### Seguimientos
 
 - Son de cada Usuario, y la clave de la tabla permite uno solo por Usuario y Anime. Seguir otra vez un Anime ya seguido cambia su Episodio de inicio.

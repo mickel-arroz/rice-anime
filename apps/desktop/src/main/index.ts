@@ -17,7 +17,7 @@ import { noAnimesNuevos } from "../shared/animes-nuevos.ts";
 import { esperanVerificacionText, systemName } from "../shared/avisos-descargas.ts";
 import { type FichaPorElegir, noDescargas } from "../shared/descargas.ts";
 import { noDispositivos } from "../shared/dispositivos.ts";
-import type { DesktopEvents, DesktopRequests } from "../shared/ipc.ts";
+import type { DesktopEvents, DesktopRequests, RequestedView } from "../shared/ipc.ts";
 import { noSeguimientos } from "../shared/seguimientos.ts";
 import { noDisponible } from "../shared/sitios.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
@@ -41,6 +41,7 @@ import {
   reopenAppImage,
 } from "./appimage.ts";
 import { createAutostart } from "./autostart.ts";
+import { createAjusteDeAvisos } from "./avisos-animes-nuevos.ts";
 import { createCandidatas } from "./candidatas.ts";
 import { createCatalogo } from "./catalogo.ts";
 import { createMeasure } from "./descargas/calidad.ts";
@@ -281,19 +282,23 @@ async function openApp(): Promise<OpenedApp> {
     },
   });
   const descargador = createDescargador({ ajustes, guard, sitios, abiertos });
-  /** Se pulsó una notificación, y la ventana todavía no abrió Descargas. */
-  let isDescargasRequested = false;
-  const openDescargas = () => {
-    isDescargasRequested = true;
+  const ajusteDeAvisos = createAjusteDeAvisos({
+    file: dataFile("avisos.json"),
+    onEnabled: () => delUsuario.current()?.animesNuevos.avisosEnabled(),
+  });
+  /** La vista de la notificación que se pulsó, hasta que la ventana la abra. */
+  let requestedView: RequestedView | null = null;
+  const openView = (view: RequestedView) => () => {
+    requestedView = view;
     lifecycle.showWindow();
-    sendToWindow("onDescargasRequested")(undefined);
+    sendToWindow("onViewRequested")(undefined);
   };
   /** El Anime de la notificación que se pulsó, hasta que la ventana abra la elección de su Ficha. */
   let elegirRequest: FichaPorElegir | null = null;
   const system = systemName(osName(process.platform, process.getSystemVersion()));
   const descargasNotifier = createDescargasNotifier({
     system,
-    onClick: openDescargas,
+    onClick: openView("descargas"),
     onChoose: ({ sitio, slug, title, cause }) => {
       elegirRequest = { sitio, slug, title, en: cause.sitio };
       lifecycle.showWindow();
@@ -330,7 +335,15 @@ async function openApp(): Promise<OpenedApp> {
           onChange: sendToWindow("onDispositivosChange"),
         },
         ultimosAgregados: { onChange: sendToWindow("onUltimosAgregadosChange") },
-        animesNuevos: { onChange: sendToWindow("onAnimesNuevosChange") },
+        animesNuevos: {
+          avisos: {
+            file: fileOf("animes-nuevos", signedIn),
+            isEnabled: ajusteDeAvisos.isEnabled,
+            isInFront: mainWindow.isInFront,
+            notify: (title, body) => notify(title, body, openView("viendo")),
+          },
+          onChange: sendToWindow("onAnimesNuevosChange"),
+        },
         revision: {
           sitios,
           onEpisodiosSaved: (ficha) => {
@@ -460,10 +473,10 @@ async function openApp(): Promise<OpenedApp> {
       elegirRequest = null;
       return request;
     },
-    takeDescargasRequest: async () => {
-      const isRequested = isDescargasRequested;
-      isDescargasRequested = false;
-      return isRequested;
+    takeViewRequest: async () => {
+      const view = requestedView;
+      requestedView = null;
+      return view;
     },
     retryLoading: session.refresh,
     followAnime: async (...args) =>
@@ -493,6 +506,8 @@ async function openApp(): Promise<OpenedApp> {
     dismissBandejaNotice: lifecycle.dismissBandejaNotice,
     getAutostart: autostart.isEnabled,
     setAutostart: autostart.setEnabled,
+    getAvisosNuevos: async () => ajusteDeAvisos.isEnabled(),
+    setAvisosNuevos: async (enabled) => ajusteDeAvisos.setEnabled(enabled),
     getActualizaciones: async () => actualizaciones.getState(),
     checkActualizaciones: actualizaciones.check,
     restartToUpdate: async () => actualizaciones.restart(),
@@ -516,7 +531,11 @@ async function openApp(): Promise<OpenedApp> {
   // Los tipos de Electron olvidan que el evento se puede impedir, para retrasar el apagado de macOS
   // y Linux hasta que la app salga.
   powerMonitor.on("shutdown", lifecycle.shuttingDown as () => void);
-  app.on("browser-window-focus", sessionWatch.windowFocused);
+  app.on("browser-window-focus", (_event, window) => {
+    sessionWatch.windowFocused();
+    // La de la verificación de un Sitio no los muestra.
+    if (window === mainWindow.get()) delUsuario.current()?.animesNuevos.windowFocused();
+  });
   app.on("activate", lifecycle.activated);
   await lifecycle.start({ isHidden: autostart.isHiddenStart() });
   actualizaciones.start();
