@@ -20,11 +20,34 @@ export type SitioReading<T> =
   | { status: "verification" }
   | { status: "cancelled" };
 
-/** Lo que le falta a cualquier lectura de un Sitio. */
+/** Cómo está un Sitio entero. Que falle una sola Ficha, o un solo Episodio, no cuenta. */
 export interface SitioState {
   /** Falta que el Usuario pase la Verificación anti-bots; lo pendiente sigue solo al pasarla. */
   needsVerification: boolean;
+  /** `null` si responde bien, o si no se ha probado. No tener internet tampoco lo es. */
+  caida: Caida | null;
 }
+
+/**
+ * Qué hace una búsqueda si falta la verificación: pedirla y esperarla, pedirla y terminar, o solo terminar,
+ * porque antes hace falta la de otro Sitio.
+ */
+export type WhenAsked = "wait" | "ask" | "skip";
+
+/** Un Sitio que no se puede leer. */
+export interface Caida {
+  /** No responde, o cambió su página y hace falta una versión nueva. */
+  cause: "unresponsive" | "changed";
+  /** Cuándo se vuelve a probar. */
+  retryAt: string;
+}
+
+/** Por qué no se puede usar un Sitio ahora. */
+export type NoDisponible = "verification" | Caida["cause"];
+
+/** Por qué no está disponible, o `null` si lo está. Mientras no lo esté el principal, se usa el de respaldo. */
+export const noDisponible = ({ needsVerification, caida }: SitioState): NoDisponible | null =>
+  needsVerification ? "verification" : (caida?.cause ?? null);
 
 /** Lo de cada uno. */
 export type SitiosState = Record<SitioId, SitioState>;

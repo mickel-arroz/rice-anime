@@ -7,6 +7,7 @@ import { noDescargas } from "../shared/descargas.ts";
 import { noDispositivos } from "../shared/dispositivos.ts";
 import type { DesktopEvents, DesktopRequests } from "../shared/ipc.ts";
 import { noSeguimientos } from "../shared/seguimientos.ts";
+import { noDisponible } from "../shared/sitios.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
 import { createActualizaciones, installMode, type Updater } from "./actualizaciones.ts";
 import { createSelfUpdater } from "./actualizador.ts";
@@ -88,6 +89,12 @@ const dataFile = (name: string) => join(app.getPath("userData"), name);
 
 const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
 
+const hasInternet = createInternetCheck({
+  urls: onlineUrl ? [onlineUrl] : connectivityUrls,
+  isConnected: () => onlineUrl !== undefined || net.isOnline(),
+  fetch,
+});
+
 interface DescargadorOptions {
   ajustes: Ajustes;
   guard: FileGuard;
@@ -126,11 +133,7 @@ function createDescargador({ ajustes, guard, sitios }: DescargadorOptions) {
     openRoot,
     carpetas,
     parciales: createParciales(dataFile("descargas-a-medias.json")),
-    hasInternet: createInternetCheck({
-      urls: onlineUrl ? [onlineUrl] : connectivityUrls,
-      isConnected: () => onlineUrl !== undefined || net.isOnline(),
-      fetch,
-    }),
+    hasInternet,
     sitios: { animeav1: deDescargas(sitios.animeav1), jkanime: deDescargas(sitios.jkanime) },
     measure: herramientas
       ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
@@ -214,17 +217,20 @@ async function openApp(): Promise<OpenedApp> {
         const descargas = delUsuario.current()?.descargas.getState();
         return descargas ? esperanVerificacionText(descargas, id) : null;
       },
-      onStateChange: () => {
-        sendToWindow("onSitiosStateChange")(sitios.getState());
-        delUsuario.current()?.revision.verificationChanged();
-        lifecycle.activityChanged();
-      },
+      onStateChange: () => sitios.verificationChanged(id),
     });
   const abiertos: Record<SitioId, SitioAbierto> = {
     animeav1: open("animeav1"),
     jkanime: open("jkanime"),
   };
-  const sitios = createSitios(abiertos);
+  const sitios = createSitios(abiertos, {
+    hasInternet,
+    onChange: () => {
+      sendToWindow("onSitiosStateChange")(sitios.getState());
+      delUsuario.current()?.revision.sitiosChanged();
+      lifecycle.activityChanged();
+    },
+  });
   const catalogo = createCatalogo({
     request: session.request,
     onEpisodiosSaved: (ficha) => delUsuario.current()?.episodiosSaved(ficha),
@@ -300,7 +306,11 @@ async function openApp(): Promise<OpenedApp> {
           onChange: sendToWindow("onRevisionChange"),
         },
         emparejador: {
-          reader: abiertos[sitioPrincipal.id].reader,
+          reader: {
+            readAnime: sitios.readAnime,
+            readBusqueda: (text, options) => sitios.readBusqueda(sitioPrincipal.id, text, options),
+          },
+          isAvailable: () => noDisponible(sitios.getState()[sitioPrincipal.id]) === null,
           file: fileOf("paso", signedIn),
           onChange: sendToWindow("onPasoChange"),
         },
@@ -391,7 +401,7 @@ async function openApp(): Promise<OpenedApp> {
       return photoUrl && downloadPhoto(photoUrl, fetch);
     },
     getTokenProtection: sessionFile.getProtection,
-    searchAnimes: async (sitio, text) => sitios.search(sitio, text),
+    searchAnimes: async (sitio, text, whenAsked) => sitios.search(sitio, text, whenAsked),
     cancelSearch: async () => sitios.cancelSearch(),
     openAnime: animeDetail.open,
     closeAnime: async () => animeDetail.close(),

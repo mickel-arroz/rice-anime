@@ -183,15 +183,17 @@ test("cada Sitio pide su propia verificación, y pasar una no pasa la otra", asy
 
   await search(window, "one piece");
   await verificationPage(app, animeav1Url);
-  await expect(strip(window)).toContainText("AnimeAV1 pide una verificación");
+  // La de jkanime no se pide a la vez.
+  await expect(strip(window)).toContainText("AnimeAV1 pide una verificación jkanime también.");
+  await expect(window.getByRole("alert", { name: "AnimeAV1 pide una verificación" })).toBeVisible();
+  expect(await visibleWindows(app)).toBe(2);
   await solve(animeav1Url);
   await expect(results(window)).toHaveCount(3);
   await expect.poll(() => visibleWindows(app)).toBe(1);
-  await expect(strip(window)).not.toContainText("AnimeAV1");
+  await expect(strip(window)).toContainText("jkanime pide una verificación");
 
   await button(window, "Buscar en jkanime").click();
-  await verificationPage(app, jkanimeUrl);
-  await expect(strip(window)).toContainText("jkanime pide una verificación");
+  await button(window, "Pasar verificación").first().click();
   await solve(jkanimeUrl);
   await expect(results(window)).toHaveCount(22);
   await expect(strip(window)).not.toContainText("verificación");

@@ -19,6 +19,11 @@ export const postTimeoutMs = 15 * secondMs;
 /** Además del límite de la página, por si navegó y su respuesta ya no va a llegar. */
 export const lostPostTimeoutMs = postTimeoutMs + secondMs;
 
+/** Lo que descansa un Sitio que falló antes de volver a probarlo, para no esperar el fallo cada vez. */
+export const sitioRetryMs = 15 * minuteMs;
+/** Cada cuánto se mira si ya toca. No gasta peticiones. */
+export const sitioTickMs = 10 * secondMs;
+
 /** Lo que se espera antes de notificar una verificación, para contar a los Episodios que la necesitan. */
 export const verificationNoticeMs = secondMs;
 

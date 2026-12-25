@@ -1,19 +1,21 @@
 import { type FichaRef, isSameFicha, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
-import { useEffect, useState } from "react";
-import type {
-  AnimeDetail,
-  AnimeEncontrado,
-  SitioReading,
-  SitiosState,
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type AnimeDetail,
+  type AnimeEncontrado,
+  noDisponible,
+  type SitioReading,
+  type SitiosState,
+  type WhenAsked,
 } from "../../shared/sitios.ts";
 import { useMainState } from "./useMainState.ts";
 
 const nothingNeeded: SitiosState = {
-  animeav1: { needsVerification: false },
-  jkanime: { needsVerification: false },
+  animeav1: { needsVerification: false, caida: null },
+  jkanime: { needsVerification: false, caida: null },
 };
 
-/** Cómo va la lectura de cada Sitio, al día. */
+/** Cómo está cada Sitio, al día. */
 export const useSitiosState = () =>
   useMainState(
     window.riceAnime.onSitiosStateChange,
@@ -28,47 +30,100 @@ export interface AnimeSearch {
   text: string;
   /** Lo que dio AnimeAV1. */
   principal: SearchReading;
-  /** Lo que da jkanime, si el Usuario pidió buscar también ahí: es lo que se muestra. */
-  respaldo: { reading: SearchReading } | null;
+  /** Lo que da jkanime, si se buscó también ahí: es lo que se muestra. */
+  respaldo: {
+    reading: SearchReading;
+    /** No lo pidió el Usuario: se buscó porque AnimeAV1 no está disponible. */
+    isAutomatic: boolean;
+  } | null;
 }
 
 /** La búsqueda que se muestra, o `null` si no hay ninguna. */
-export function useAnimeSearch() {
+export function useAnimeSearch(sitios: SitiosState) {
   const [search, setSearch] = useState<AnimeSearch | null>(null);
+  /** La que se muestra. Si mientras tanto se buscó otra cosa o se cerró, un resultado ya no interesa. */
+  const latest = useRef<AnimeSearch | null>(null);
+  const show = (next: AnimeSearch | null) => {
+    latest.current = next;
+    setSearch(next);
+  };
 
-  useEffect(() => () => void window.riceAnime.cancelSearch(), []);
+  useEffect(
+    () => () => {
+      latest.current = null;
+      window.riceAnime.cancelSearch();
+    },
+    [],
+  );
 
-  /** Busca en el Sitio que se va a mostrar. */
-  async function run(started: AnimeSearch) {
-    setSearch(started);
-    const { id } = started.respaldo ? sitioRespaldo : sitioPrincipal;
-    const reading = await window.riceAnime.searchAnimes(id, started.text);
-    // Si mientras tanto se buscó otra cosa o se cerró, este resultado ya no interesa.
-    setSearch((current) => {
-      if (current !== started) return current;
-      return started.respaldo
-        ? { ...started, respaldo: { reading } }
-        : { ...started, principal: reading };
-    });
+  /** Busca en AnimeAV1 y, si no está disponible, en jkanime. */
+  async function start(text: string) {
+    const started: AnimeSearch = { text, principal: null, respaldo: null };
+    show(started);
+    const { searchAnimes, getSitiosState } = window.riceAnime;
+    const principal = await searchAnimes(sitioPrincipal.id, text, "ask");
+    const state = principal.status === "read" ? null : (await getSitiosState())[sitioPrincipal.id];
+    if (latest.current !== started) return;
+    if (state && noDisponible(state)) {
+      // Con la de AnimeAV1 casi nunca hace falta la otra: no se piden las dos a la vez.
+      const whenAsked = state.needsVerification ? "skip" : "wait";
+      await searchRespaldo({ ...started, principal }, true, whenAsked);
+    }
+    // La pasó justo ahora.
+    else if (principal.status === "verification") await start(text);
+    else show({ ...started, principal });
   }
-  const start = (text: string) => run({ text, principal: null, respaldo: null });
-  const searchRespaldo = (search: AnimeSearch) => run({ ...search, respaldo: { reading: null } });
+
+  async function searchRespaldo(
+    search: AnimeSearch,
+    isAutomatic: boolean,
+    whenAsked: WhenAsked = "wait",
+  ) {
+    const started: AnimeSearch = { ...search, respaldo: { reading: null, isAutomatic } };
+    show(started);
+    const reading = await window.riceAnime.searchAnimes(sitioRespaldo.id, search.text, whenAsked);
+    if (latest.current === started) show({ ...started, respaldo: { reading, isAutomatic } });
+  }
+
+  /** Volvió AnimeAV1: lo que jkanime todavía no pudo dar se busca ahí. */
+  const principalIsBack = useEffectEvent(() => {
+    if (!search?.respaldo?.isAutomatic) return;
+    if (search.respaldo.reading?.status !== "read") start(search.text);
+  });
+  const isPrincipalDown = noDisponible(sitios[sitioPrincipal.id]) !== null;
+  useEffect(() => {
+    if (!isPrincipalDown) principalIsBack();
+  }, [isPrincipalDown]);
+
+  /** Se pasó la de jkanime, y la búsqueda no la había esperado. */
+  const respaldoIsVerified = useEffectEvent(() => {
+    if (!search?.respaldo?.isAutomatic) return;
+    if (search.respaldo.reading?.status === "verification") start(search.text);
+  });
+  const { needsVerification } = sitios[sitioRespaldo.id];
+  useEffect(() => {
+    if (!needsVerification) respaldoIsVerified();
+  }, [needsVerification]);
 
   return {
     search,
-    /** Busca en AnimeAV1. */
+    /** Busca en AnimeAV1. Si no está disponible, sigue solo en jkanime. */
     start,
     /** Busca lo mismo en jkanime, sin olvidar lo que dio AnimeAV1. */
-    searchRespaldo,
-    /** Vuelve a lo que dio AnimeAV1, sin buscar otra vez. */
+    searchRespaldo: (search: AnimeSearch) => searchRespaldo(search, false),
+    /** Vuelve a lo que dio AnimeAV1, sin buscar otra vez si ya se leyó. */
     backToPrincipal(search: AnimeSearch) {
-      setSearch({ ...search, respaldo: null });
-      window.riceAnime.cancelSearch();
+      if (search.principal?.status !== "read") return start(search.text);
+      show({ ...search, respaldo: null });
+      return window.riceAnime.cancelSearch();
     },
     /** Repite la que falló. */
-    retry: (search: AnimeSearch) => (search.respaldo ? searchRespaldo(search) : start(search.text)),
+    retry: (search: AnimeSearch) =>
+      search.respaldo && !search.respaldo.isAutomatic
+        ? searchRespaldo(search, false)
+        : start(search.text),
     close() {
-      setSearch(null);
+      show(null);
       window.riceAnime.cancelSearch();
     },
   };

@@ -1,0 +1,68 @@
+import { expect, type Page } from "@playwright/test";
+import { skipToNextCheck, test } from "./anime-fixtures.ts";
+import { busqueda } from "./fake-animeav1.ts";
+import { results, search } from "./fake-jkanime.ts";
+
+// Sin esto, la primera Revisión terminaría nada más abrir la app.
+test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
+
+const strip = (window: Page) => window.getByRole("status").first();
+const aside = (window: Page) => window.getByRole("complementary");
+const down = { status: 503, html: "" };
+/** Lo que tarda la app en ver que ya toca. */
+const nextCheck = { timeout: 20_000 };
+
+test("con AnimeAV1 caído se busca y se revisa en jkanime, y al volver se usa otra vez", async ({
+  opened: { animeav1, site, api, app, window },
+}) => {
+  const { home } = animeav1;
+  Object.assign(animeav1, { home: down, result: down });
+
+  await search(window, "one piece");
+  await expect(results(window)).toHaveCount(22);
+  await expect(window.getByText("Son de jkanime, porque AnimeAV1 no responde.")).toBeVisible();
+  await expect(strip(window)).toHaveText(
+    "AnimeAV1 no responde: usamos jkanime Volvemos a probar en 15 min. No tienes que hacer nada.",
+  );
+  // La siguiente ya no lo prueba.
+  const { length } = animeav1.requests;
+  await search(window, "one piece");
+  await expect.poll(() => site.searches).toHaveLength(2);
+  await expect(results(window)).toHaveCount(22);
+  expect(animeav1.requests).toHaveLength(length);
+
+  // Pasados los 15 minutos lo prueba sola, y sigue caído. La Revisión se hace igual.
+  api.failing = null;
+  await skipToNextCheck(app);
+  await expect(aside(window).getByRole("listitem")).not.toHaveCount(0, nextCheck);
+  await expect(aside(window)).toContainText("De jkanime, mientras AnimeAV1 no está disponible.");
+  await expect.poll(() => animeav1.homeVisits, nextCheck).toBe(1);
+  await expect(strip(window)).toContainText("AnimeAV1 no responde: usamos jkanime");
+
+  // Vuelve.
+  Object.assign(animeav1, { home, result: busqueda(3) });
+  await skipToNextCheck(app);
+  await expect(strip(window)).not.toContainText("AnimeAV1", nextCheck);
+  await expect(aside(window)).not.toContainText("De jkanime");
+  await window.getByRole("button", { name: "Volver a los de AnimeAV1" }).click();
+  await expect(results(window)).toHaveCount(3);
+  await search(window, "one piece");
+  await expect(results(window)).toHaveCount(3);
+  expect(site.searches).toHaveLength(2);
+});
+
+test("si AnimeAV1 pide la verificación se busca en jkanime mientras tanto", async ({
+  opened: { animeav1, window },
+}) => {
+  animeav1.protected = true;
+  await search(window, "one piece");
+  await expect(results(window)).toHaveCount(22);
+  await expect(
+    window.getByText("Son de jkanime, porque AnimeAV1 pide una verificación que falta pasar."),
+  ).toBeVisible();
+  await expect(strip(window)).toHaveText(
+    "AnimeAV1 pide una verificación Mientras no la pases, usamos jkanime.",
+  );
+  const revisar = window.getByRole("button", { name: "Revisar ahora" });
+  await expect(revisar).toBeEnabled();
+});
