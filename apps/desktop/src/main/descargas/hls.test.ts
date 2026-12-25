@@ -514,6 +514,101 @@ video.m3u8
   /** Cuántas veces se pidió. */
   const timesAsked = (path: string) => requests.filter(({ url }) => url === path).length;
 
+  describe("con varias conexiones", () => {
+    /** Los segmentos que se están entregando, y los que más llegó a haber a la vez. */
+    let open: Set<string>;
+    let most: number;
+    /** Tarda en entregar cada segmento, y falla como diga el test con los que hay abiertos. */
+    function slowDown(refuse: (open: number, url: string) => number | null = () => null) {
+      open = new Set();
+      most = 0;
+      intercept = ({ url = "" }, response) => {
+        if (!isSegment(url)) return false;
+        open.add(url);
+        most = Math.max(most, open.size);
+        response.on("close", () => open.delete(url));
+        const status = refuse(open.size, url);
+        if (status !== null) response.writeHead(status).end();
+        else setTimeout(() => response.end(files[url]), 60);
+        return true;
+      };
+    }
+    const whole = { seconds: 12, frames: 288 };
+
+    test("pide hasta 4 segmentos a la vez, y quedan en su orden", async () => {
+      files = sampleHls(dir, "v", long);
+      slowDown();
+      const { outcome } = await download([enlace("/v.m3u8")]);
+      expect(await outcome).toMatchObject({ status: "completed" });
+      expect(most).toBe(4);
+      // Medir el video pide aparte los primeros.
+      for (const number of [8, 9, 10, 11]) expect(timesAsked(`/v-${number}.ts`)).toBe(1);
+      expect(inspect(saved())).toMatchObject(whole);
+    });
+
+    test("el video y el audio en listas aparte se reparten las 4", async () => {
+      files = separate();
+      slowDown();
+      const { outcome } = await download([enlace("/maestra.m3u8")]);
+      expect(await outcome).toMatchObject({ status: "completed" });
+      expect(most).toBe(4);
+      expect(inspect(saved())).toMatchObject({ ...whole, streams: ["h264", "aac"] });
+    });
+
+    test.each([429, 503, 403])(
+      "si el Servidor responde %i a más de dos, sigue con menos en el mismo intento",
+      async (status) => {
+        files = sampleHls(dir, "v", { seconds: 24 });
+        let refused = 0;
+        slowDown((count) => {
+          if (count <= 2) return null;
+          refused++;
+          return status;
+        });
+        const { outcome } = await download([enlace("/v.m3u8")]);
+        expect(await outcome).toMatchObject({ status: "completed", videoServer: "Servidor 1" });
+        expect(refused).toBeGreaterThan(0);
+        expect(refused).toBeLessThanOrEqual(4);
+        expect(inspect(saved())).toMatchObject({ seconds: 24, frames: 576 });
+      },
+    );
+
+    test("mientras espera por un segmento no adelanta los demás sin fin", async () => {
+      files = sampleHls(dir, "v", { seconds: 30 });
+      slowDown();
+      const slow = intercept;
+      const held = Promise.withResolvers<void>();
+      intercept = (request, response) => {
+        if (request.url !== "/v-12.ts") return slow(request, response);
+        held.promise.then(() => response.end(files["/v-12.ts"]));
+        return true;
+      };
+      const { outcome } = await download([enlace("/v.m3u8")], { stallMs: 10_000 });
+      await vi.waitFor(() => expect(timesAsked("/v-20.ts")).toBe(1), 10_000);
+      await new Promise((done) => setTimeout(done, 500));
+      expect(timesAsked("/v-21.ts")).toBe(0);
+      held.resolve();
+      expect(await outcome).toMatchObject({ status: "completed" });
+      expect(inspect(saved())).toMatchObject({ seconds: 30, frames: 720 });
+    });
+
+    test("un segmento enorme no se adelanta, y se baja cuando toca", async () => {
+      files = sampleHls(dir, "v", long);
+      // Paquetes TS de relleno: ffmpeg no les hace caso.
+      const filler = Buffer.alloc(188, 0xff);
+      filler.set([0x47, 0x1f, 0xff, 0x10]);
+      const huge = Buffer.concat([
+        files["/v-9.ts"] ?? Buffer.of(),
+        Buffer.alloc(188 * 100_000, filler),
+      ]);
+      files["/v-9.ts"] = huge;
+      const { outcome } = await download([enlace("/v.m3u8")]);
+      expect(await outcome).toMatchObject({ status: "completed" });
+      expect(timesAsked("/v-9.ts")).toBe(2);
+      expect(inspect(saved())).toMatchObject(whole);
+    });
+  });
+
   test("sin internet a la mitad espera a que vuelva, y sigue donde iba", async () => {
     files = sampleHls(dir, "v", long);
     let isOnline = true;

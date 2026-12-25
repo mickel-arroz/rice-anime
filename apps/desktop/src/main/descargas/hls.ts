@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   descargaStallMs,
+  maxAheadSegmentBytes,
   maxDisguiseBytes,
   maxHlsListBytes,
   maxSegmentBytes,
@@ -10,6 +11,7 @@ import {
   segmentRetryMs,
 } from "@rice-anime/shared";
 import type { Resolution } from "../../shared/descargas.ts";
+import { createConexiones } from "./conexiones.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { type MediaList, type Part, readMaster, readMedia } from "./lista-hls.ts";
 import { inspectBoxes } from "./mp4.ts";
@@ -38,6 +40,14 @@ export interface Patience {
   waitForInternet(): Promise<boolean>;
 }
 
+interface ReadOptions {
+  patience?: Patience | undefined;
+  /** Lo que puede pesar. Con más, no sirve. */
+  maxBytes?: number;
+  /** Si alguien la espera ya: pasa delante de las que se adelantan. */
+  isUrgent?(): boolean;
+}
+
 /** Una lista HLS, ya con la mejor calidad elegida. */
 export interface HlsVideo {
   /** La que anuncia la lista maestra. `null` si no la dice, o no hay maestra. */
@@ -54,8 +64,30 @@ export function createHlsClient(
 ) {
   const { cookie: _, ...withoutCookie } = enlace.headers;
   const { origin } = new URL(enlace.url);
+  /** Las comparten todas sus listas: el video y el audio salen del mismo Servidor. */
+  const conexiones = createConexiones();
 
-  async function requestOnce({ url, range }: Pick<Part, "url" | "range">, maxBytes: number) {
+  /** La pide cuando le toca una conexión. Si falla habiendo otras, desde ahora habrá menos. */
+  async function requestOnce(
+    part: Pick<Part, "url" | "range">,
+    maxBytes: number,
+    isUrgent?: () => boolean,
+  ) {
+    const conexion = await conexiones.wait(signal, isUrgent);
+    try {
+      return await requestNow(part, maxBytes);
+    } catch (error) {
+      const isRefusal =
+        error instanceof TransientEnlaceError ||
+        (error instanceof UnusableEnlaceError && error.isGone);
+      if (isRefusal) conexion.giveUp();
+      throw error;
+    } finally {
+      conexion.release();
+    }
+  }
+
+  async function requestNow({ url, range }: Pick<Part, "url" | "range">, maxBytes: number) {
     if (range && range.length > maxBytes) throw new UnusableEnlaceError("Un trozo es enorme");
     const connection = await openConnection(fetch, url, {
       headers: {
@@ -69,6 +101,9 @@ export function createHlsClient(
     try {
       const { response } = connection;
       if (!response.ok) throw statusError(response.status);
+      if (!range && (announcedSize(response.headers) ?? 0) > maxBytes) {
+        throw new UnusableEnlaceError("Un trozo es enorme");
+      }
       // Un Servidor puede no hacer caso al rango y enviarlo todo.
       let skipped = range !== null && response.status === 200 ? range.start : 0;
       let missing = range?.length ?? Number.POSITIVE_INFINITY;
@@ -93,11 +128,11 @@ export function createHlsClient(
   }
 
   /** Cómo pedir una parte. Si un segmento llega dañado falla, para que se pida otra vez. */
-  function requesterOf(part: Part) {
+  function requesterOf(part: Part, { maxBytes = maxSegmentBytes, isUrgent }: ReadOptions) {
     let damaged: Buffer | null = null;
     let count = 0;
     return async () => {
-      const { bytes } = await requestOnce(part, maxSegmentBytes);
+      const { bytes } = await requestOnce(part, maxBytes, isUrgent);
       if (part.kind !== "segment") return bytes;
       const segment = inspectSegment(bytes);
       if (segment.state === "whole") return segment.bytes;
@@ -140,6 +175,8 @@ export function createHlsClient(
           throw new TransientEnlaceError("El enlace caducó durante una pausa", { cause: error });
         }
         if (await waitForInternet()) {
+          // Las que fallaron no fueron por ser muchas.
+          conexiones.reset();
           attempt = -1;
           continue;
         }
@@ -172,8 +209,9 @@ export function createHlsClient(
     },
 
     /** Una parte de una lista, ya comprobada. */
-    readPart(part: Part, patience?: Patience) {
-      const requestIt = requesterOf(part);
+    readPart(part: Part, options: ReadOptions = {}) {
+      const { patience } = options;
+      const requestIt = requesterOf(part, options);
       return patience ? requestPatiently(requestIt, patience) : request(requestIt);
     },
   };
@@ -188,21 +226,80 @@ export interface ServedList {
   isComplete(): boolean;
 }
 
-/** Sirve una lista en esta PC, para ffmpeg. `onFailed` avisa de la primera parte que no se consigue. */
+interface ServeOptions {
+  /** Avisa de la primera parte que no se consigue. */
+  onFailed(error: unknown): void;
+  patience?: Patience;
+  /** Cuántas partes se bajan antes de que las pidan. Sin más, ninguna. */
+  ahead?: number;
+}
+
+/** Una parte que ya se pidió al Servidor, y todavía no se entregó. */
+interface Asked {
+  bytes: Promise<Buffer>;
+  isAhead: boolean;
+  /** Ya la espera ffmpeg. */
+  isUrgent: boolean;
+}
+
+/**
+ * Sirve una lista en esta PC, para ffmpeg. Lo pide en orden, y cada respuesta es solo la suya: que otra
+ * parte llegue antes no cambia el video.
+ */
 export function serveList(
   relevo: Relevo,
   client: HlsClient,
   list: MediaList,
-  { onFailed, patience }: { onFailed(error: unknown): void; patience?: Patience },
+  { onFailed, patience, ahead = 0 }: ServeOptions,
 ): ServedList {
   const delivered = new Set<number>();
   const firstSegment = list.parts.findIndex(({ kind }) => kind !== "other");
-  let first: Promise<Buffer> | null = null;
+  const asked = new Map<number, Asked>();
+  let canGoAhead = ahead > 0;
+
+  function ask(part: Part, index: number, isAhead: boolean) {
+    const one = { isAhead, isUrgent: !isAhead };
+    const bytes = client.readPart(part, {
+      ...{ patience, isUrgent: () => one.isUrgent },
+      ...(isAhead && { maxBytes: maxAheadSegmentBytes }),
+    });
+    // Si falla, se dirá cuando la pidan.
+    bytes.catch(() => {});
+    const added: Asked = Object.assign(one, { bytes });
+    asked.set(index, added);
+    return added;
+  }
+
+  /** Adelanta las que van detrás de esa. */
+  function goAhead(index: number) {
+    if (!canGoAhead) return;
+    for (const [offset, part] of list.parts.slice(index + 1, index + 1 + ahead).entries()) {
+      const next = index + 1 + offset;
+      if (!asked.has(next)) ask(part, next, true);
+    }
+  }
+
+  async function take(part: Part, index: number) {
+    const one = asked.get(index) ?? ask(part, index, false);
+    one.isUrgent = true;
+    // Las de antes que nadie pidió ya no hacen falta.
+    for (const key of asked.keys()) if (key <= index) asked.delete(key);
+    goAhead(index);
+    try {
+      return await one.bytes;
+    } catch (error) {
+      if (!one.isAhead || !(error instanceof UnusableEnlaceError)) throw error;
+      // Pudo ser por adelantarla: porque pesa mucho, o porque el Servidor no admite varias a la vez.
+      canGoAhead = false;
+      await Promise.allSettled([...asked.values()].map(({ bytes }) => bytes));
+      return client.readPart(part, { patience });
+    }
+  }
+
   const urls = list.parts.map((part, index) =>
     relevo.serve(async (_request, response) => {
       try {
-        const bytes = await ((index === firstSegment && first) || client.readPart(part, patience));
-        first = index === firstSegment ? null : first;
+        const bytes = await take(part, index);
         response.setHeader("content-length", bytes.length);
         response.end(bytes, () => delivered.add(index));
       } catch (error) {
@@ -219,8 +316,9 @@ export function serveList(
     async check() {
       const part = list.parts[firstSegment];
       if (!part) return;
-      first = client.readPart(part);
-      await first;
+      const bytes = client.readPart(part);
+      asked.set(firstSegment, { bytes, isAhead: false, isUrgent: true });
+      await bytes;
     },
     isComplete: () =>
       list.parts.every(({ kind }, index) => kind === "other" || delivered.has(index)),

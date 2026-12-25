@@ -21,6 +21,7 @@ import {
   stagesOf,
   video,
 } from "./testing-descargas.ts";
+import { bytesOf } from "./tramos.ts";
 import type { Transport } from "./transporte.ts";
 
 prepareDescargas();
@@ -131,11 +132,11 @@ function openHuge(onWritten: (time: number) => void = () => {}) {
   /** Cuánto había a medias cada vez. */
   const lefts: number[] = [];
   const hls: Transport = async (_enlace, { openFile, left }) => {
-    const file = left ? await left.append() : await openFile(totalBytes, identity);
-    const start = left?.sizeBytes ?? 0;
+    const file = left ? await left.open() : await openFile(totalBytes, identity);
+    const start = left ? bytesOf(left.tramos) : 0;
     lefts.push(start);
     try {
-      await file.write(video(MB));
+      await file.write(video(MB), start);
       onWritten(lefts.length);
       return { file, sizeBytes: start + MB, extension: "mp4" };
     } catch (error) {
