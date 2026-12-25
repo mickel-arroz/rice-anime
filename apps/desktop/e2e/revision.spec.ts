@@ -1,11 +1,11 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { expect, type Page } from "@playwright/test";
 import { minuteMs } from "@rice-anime/shared";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import {
   activateDownloads,
+  backdateRevision,
   card,
   type Opened,
   panel,
@@ -34,14 +34,6 @@ const afterPause = { timeout: 15_000 };
 const reviseNow = (window: Page) => window.getByRole("button", { name: "Revisar ahora" });
 const revising = (window: Page) => window.getByRole("button", { name: "Revisando", exact: true });
 const row = (window: Page) => home(window).getByRole("button", { name: /^One Piece/ });
-
-/** Como si la última Revisión hubiera sido ese tiempo antes, con lo que leyó: el reloj de la API no se toca. */
-function backdateRevision(ms: number) {
-  const db = new DatabaseSync(test.info().outputPath("api.db"));
-  db.prepare("update revision set last_completed_at = last_completed_at - ?").run(ms);
-  db.prepare("update ficha set revised_at = revised_at - ?").run(ms);
-  db.close();
-}
 
 /** Sigue One Piece, que tiene 12 Episodios, en AnimeAV1. */
 async function follow({ animeav1, window }: Pick<Opened, "animeav1" | "window">) {
