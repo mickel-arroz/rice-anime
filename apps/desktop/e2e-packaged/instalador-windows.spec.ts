@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -345,6 +346,21 @@ test.describe("al actualizar y desinstalar", () => {
     await expectUninstalled();
     expect(readFileSync(join(dataFolder, "marca.txt"), "utf8")).toBe("datos");
     expectCarpetaRaizIntacta();
+  });
+
+  test("si la carpeta de las actualizaciones es un enlace, no toca lo que hay allí", async () => {
+    await install();
+    const otra = `${updaterCache}-de-verdad`;
+    write(join(otra, "pending", "marca.txt"), "ajena");
+    rmSync(updaterCache, { recursive: true, force: true });
+    symlinkSync(otra, updaterCache, "junction");
+
+    await startUninstall("QuietUninstallString");
+
+    await expectUninstalled();
+    expect(readFileSync(join(otra, "pending", "marca.txt"), "utf8")).toBe("ajena");
+    expect(lstatSync(updaterCache).isSymbolicLink()).toBe(true);
+    rmSync(updaterCache);
   });
 
   test("no borra los datos si entre ellos hay un Episodio", async () => {

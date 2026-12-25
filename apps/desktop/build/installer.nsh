@@ -105,6 +105,27 @@
     Pop $R1
     Exch $R0
   FunctionEnd
+
+  ; Borra una carpeta de la app, salvo que dentro haya algo que lo impida. Si ella misma es un enlace, la
+  ; de verdad puede tener más cosas: se deja. Recibe la ruta en la pila.
+  Function un.deleteOwnFolder
+    Exch $R0 ; la carpeta
+    Push $R1 ; sus atributos, y después lo que impide borrarla
+
+    System::Call 'kernel32::GetFileAttributes(t R0)i.R1'
+    IntOp $R1 $R1 & 0x400 ; FILE_ATTRIBUTE_REPARSE_POINT
+    ${if} $R1 == 0
+      Push $R0
+      Call un.prepareToDelete
+      Pop $R1
+      ${if} $R1 == ""
+        RMDir /r "$R0"
+      ${endIf}
+    ${endIf}
+
+    Pop $R1
+    Pop $R0
+  FunctionEnd
 !endif
 
 !macro customUnInit
@@ -150,11 +171,7 @@
 
     ; Las actualizaciones descargadas.
     Push "$LOCALAPPDATA\rice-anime-updater"
-    Call un.prepareToDelete
-    Pop $R0
-    ${if} $R0 == ""
-      RMDir /r "$LOCALAPPDATA\rice-anime-updater"
-    ${endIf}
+    Call un.deleteOwnFolder
   ${endIf}
 
   ${if} $isAttended == "true"
@@ -162,17 +179,8 @@
     ; Sin /SD: con él, en modo silencioso, se respondería sola.
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2|MB_SETFOREGROUND "¿Borrar también los datos de rice-anime en esta computadora?$\r$\n$\r$\nSon tu sesión, los ajustes y la cola de Descargas. Si los dejas, seguirán ahí al volver a instalar la app.$\r$\n$\r$\nTu Carpeta raíz y los Episodios descargados no se tocan." IDNO keepData
 
-    ; Si la carpeta es un enlace, la de verdad puede tener más cosas: se deja.
-    System::Call 'kernel32::GetFileAttributes(t "$APPDATA\rice-anime")i.R1'
-    IntOp $R1 $R1 & 0x400
-    ${if} $R1 == 0
-      Push "$APPDATA\rice-anime"
-      Call un.prepareToDelete
-      Pop $R0
-      ${if} $R0 == ""
-        RMDir /r "$APPDATA\rice-anime"
-      ${endIf}
-    ${endIf}
+    Push "$APPDATA\rice-anime"
+    Call un.deleteOwnFolder
     ${if} ${FileExists} "$APPDATA\rice-anime\*.*"
       MessageBox MB_OK|MB_ICONEXCLAMATION|MB_SETFOREGROUND "No se borraron todos los datos. Revisa lo que queda en esta carpeta y bórrala a mano:$\r$\n$\r$\n$APPDATA\rice-anime"
     ${endIf}

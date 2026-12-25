@@ -362,7 +362,7 @@ En Windows, el desinstalador cierra la app, y con ella la Descarga en curso. Qui
 
 - Con `/S` no pregunta, y los conserva. `--delete-app-data`, que la plantilla de electron-builder trae para borrarlos sin preguntar, no hace nada: el desinstalador termina con el código 2.
 - **Actualizar también ejecuta el desinstalador**, el de la versión anterior, con `--updated`. Entonces solo cambia el programa.
-- `RMDir /r` de NSIS entra en los enlaces a otras carpetas y borra lo que hay allí. Antes de borrar una carpeta, el desinstalador quita sus enlaces sin tocar adónde llevan. Si dentro hay un `.mp4` o un `.part`, no la borra: si es la de datos, lo dice y termina; si es la del programa, no desinstala. Tampoco borra la de datos si ella misma es un enlace.
+- `RMDir /r` de NSIS entra en los enlaces a otras carpetas y borra lo que hay allí. Antes de borrar una carpeta, el desinstalador quita sus enlaces sin tocar adónde llevan. Si dentro hay un `.mp4` o un `.part`, no la borra: si es la de datos, lo dice y termina; si es la del programa, no desinstala. Tampoco borra la de datos ni la de las actualizaciones descargadas si ella misma es un enlace.
 - La app no acepta una Carpeta raíz dentro de su carpeta de datos ni de la del programa, tampoco a través de un enlace (`file-guard.ts`).
 
 CI prueba en su Windows desinstalar y actualizar, también las dos respuestas: `e2e-packaged/answer-dialog.ps1` pulsa los botones. Queda por ver a mano cómo se leen al desinstalar desde Configuración.
