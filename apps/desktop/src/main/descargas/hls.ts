@@ -71,9 +71,10 @@ export function createHlsClient(
   async function requestOnce(
     part: Pick<Part, "url" | "range">,
     maxBytes: number,
-    isUrgent?: () => boolean,
+    { isUrgent, onStart }: Pick<ReadOptions, "isUrgent"> & { onStart?: () => void } = {},
   ) {
     const conexion = await conexiones.wait(signal, isUrgent);
+    onStart?.();
     try {
       return await requestNow(part, maxBytes);
     } catch (error) {
@@ -131,8 +132,8 @@ export function createHlsClient(
   function requesterOf(part: Part, { maxBytes = maxSegmentBytes, isUrgent }: ReadOptions) {
     let damaged: Buffer | null = null;
     let count = 0;
-    return async () => {
-      const { bytes } = await requestOnce(part, maxBytes, isUrgent);
+    return async (onStart?: () => void) => {
+      const { bytes } = await requestOnce(part, maxBytes, { isUrgent, onStart });
       if (part.kind !== "segment") return bytes;
       const segment = inspectSegment(bytes);
       if (segment.state === "whole") return segment.bytes;
@@ -158,16 +159,21 @@ export function createHlsClient(
     }
   }
 
-  /** Lo mismo, con paciencia: el tiempo sin internet no es culpa del Servidor, y no cuenta. */
+  /**
+   * Lo mismo, con paciencia. El tiempo sin internet, o en espera de una conexión libre, no es culpa del
+   * Servidor, y no cuenta.
+   */
   async function requestPatiently<T>(
-    requestIt: () => Promise<T>,
+    requestIt: (onStart: () => void) => Promise<T>,
     { limitMs, waitForInternet }: Patience,
   ) {
     let onlineMs = 0;
     for (let attempt = 0, isFirst = true; ; attempt++, isFirst = false) {
-      const startedAt = performance.now();
+      let startedAt = performance.now();
       try {
-        return await requestIt();
+        return await requestIt(() => {
+          startedAt = performance.now();
+        });
       } catch (error) {
         signal.throwIfAborted();
         if (error instanceof UnusableEnlaceError) {
