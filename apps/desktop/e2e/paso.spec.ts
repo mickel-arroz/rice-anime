@@ -1,7 +1,9 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { card, episodios, type Opened, panel, test } from "./anime-fixtures.ts";
-import { busqueda, noEsta, onePiece } from "./fake-animeav1.ts";
-import { results, search, searchInJkanime } from "./fake-jkanime.ts";
+import { activateDownloads, card, episodios, type Opened, panel, test } from "./anime-fixtures.ts";
+import { busqueda, episodioWith, noEsta, onePiece } from "./fake-animeav1.ts";
+import { episodioPage, fakeServidor, results, search, searchInJkanime } from "./fake-jkanime.ts";
 import { home } from "./fixtures.ts";
 
 // Hasta que se vuelve a abrir, la app no llega a saber qué hay que buscar: es como si lo hubiera seguido
@@ -108,4 +110,39 @@ test("si se cierra a la mitad sigue donde quedó", async ({ opened }) => {
     window.getByText("Pasaron los 2, con su Episodio de inicio y su historial."),
   ).toBeVisible(afterPauses);
   expect(pages().filter((page) => page === first)).toHaveLength(1);
+});
+
+test("lo que ya bajó de jkanime no se repite, y lo nuevo baja de AnimeAV1 a la misma carpeta", async ({
+  opened,
+  startApi,
+}) => {
+  const { animeav1, site, api, app, reopen } = opened;
+  const servidor = fakeServidor();
+  const player = `${await startApi(servidor.listener)}/directo`;
+  site.episodio = episodioPage({ VOE: player });
+  animeav1.episodio = episodioWith({ MP4Upload: player });
+  const folder = await activateDownloads(app, opened.window);
+  animeav1.result = busqueda(1);
+  await searchInJkanime(opened.window, "one piece");
+  await card(opened.window).click();
+  await button(opened.window, "Estoy viendo").click();
+  await button(opened.window, "Seguir desde el 12").click();
+  const files = () => readdirSync(join(folder, "One Piece"));
+  await expect.poll(() => servidor.downloads).toBe(1);
+  await expect(opened.window.getByRole("region", { name: "Descargas" })).toContainText("Lo último");
+  expect(files()).toEqual(["12.mp4"]);
+
+  // AnimeAV1 le da otro título, y ya tiene el siguiente.
+  const { status, html } = onePiece(13);
+  animeav1.anime = { status, html: html.replaceAll('title:"One Piece"', 'title:"Una Pieza"') };
+  api.failing = null;
+  const window = await reopen();
+  await expect(window.getByText("Pasó el que seguías")).toBeVisible(afterPauses);
+
+  await expect.poll(files, afterPauses).toEqual(["12.mp4", "13.mp4"]);
+  await expect(row(window, "Una Pieza")).toContainText("Desde el 12. Último conocido: 13");
+  expect(readdirSync(folder)).toEqual(["One Piece"]);
+  expect(servidor.downloads).toBe(2);
+  expect(animeav1.requests).toContain("/media/one-piece/13");
+  expect(animeav1.requests).not.toContain("/media/one-piece/12");
 });
