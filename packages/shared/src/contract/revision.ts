@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { animeSlug, listedEpisodios } from "./catalogo.ts";
+import { type FichaParams, fichaParamsPath, fichaRef, listedEpisodios } from "./catalogo.ts";
 
 /*
  * La Revisión: una sola cada 4 horas para todo el sistema. La hace el Dispositivo que toma el
@@ -11,10 +11,11 @@ export const revisionPath = "/revision";
 /** `POST`: intenta tomar el candado. */
 export const revisionLockPath = `${revisionPath}/lock`;
 /**
- * `PUT`: sube lo que se leyó de un Anime, por partes, como al Catálogo. Solo puede el Dispositivo
+ * `PUT`: sube lo que se leyó de una Ficha, por partes, como al Catálogo. Solo puede el Dispositivo
  * que tiene el candado, y cada parte se lo renueva. Un 409 es que ya no lo tiene.
  */
-export const revisionAnimePath = (slug: string) => `${revisionPath}/animes/${slug}`;
+export const revisionFichaPath = (ficha: FichaParams) =>
+  `${revisionPath}/fichas/${fichaParamsPath(ficha)}`;
 /** `POST`: termina la Revisión y suelta el candado. Un 409 es que ya no lo tiene. */
 export const revisionEndPath = `${revisionPath}/end`;
 
@@ -35,19 +36,18 @@ export const revisionStatus = z.object({
 });
 export type RevisionStatus = z.infer<typeof revisionStatus>;
 
-/** Un Anime con algún Seguimiento. */
-export const revisionAnime = z.object({
-  slug: animeSlug,
+/** Una Ficha con algún Seguimiento. */
+export const revisionFicha = fichaRef.extend({
   listed: listedEpisodios.nullable(),
   /** Lo leyó hace menos de una hora una Revisión que no terminó: no hace falta repetirlo. */
   alreadyRevised: z.boolean(),
 });
-export type RevisionAnime = z.infer<typeof revisionAnime>;
+export type RevisionFicha = z.infer<typeof revisionFicha>;
 
 export const revisionLock = z.object({
   status: revisionStatus,
-  /** Los Animes que hay que revisar, o `null` si no se concedió el candado. */
-  animes: z.array(revisionAnime).nullable(),
+  /** Las Fichas que hay que revisar, o `null` si no se concedió el candado. */
+  fichas: z.array(revisionFicha).nullable(),
 });
 export type RevisionLock = z.infer<typeof revisionLock>;
 

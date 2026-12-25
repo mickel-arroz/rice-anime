@@ -1,7 +1,11 @@
+import type { FichaRef } from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { SignedInSession } from "./session.ts";
 
 const linkedAt = "2026-12-23T10:00:00.000Z";
+
+/** La Ficha de jkanime con ese slug. */
+export const enJkanime = (slug: string): FichaRef => ({ sitio: "jkanime", slug });
 
 /** Una sesión iniciada, para los tests. */
 export const signedIn = ({

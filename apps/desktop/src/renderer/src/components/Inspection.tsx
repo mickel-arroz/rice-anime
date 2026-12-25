@@ -1,4 +1,4 @@
-import { sitioPrincipal } from "@rice-anime/shared";
+import { type FichaRef, sitioOf } from "@rice-anime/shared";
 import type { ReactNode } from "react";
 import type { Exitosa } from "../../../shared/descargas.ts";
 import { apartadoInfo } from "../apartados.ts";
@@ -37,7 +37,7 @@ export function Inspection({ title, tone, children, progress, action }: Inspecti
 }
 
 interface EnEstaPcInspectionProps {
-  slug: string;
+  ficha: FichaRef;
   episodio: EnEstaPc;
   context: DescargasContext;
   onAct: () => void;
@@ -45,9 +45,9 @@ interface EnEstaPcInspectionProps {
 
 /** Lo que hay de un Episodio en esta PC, con las mismas palabras en Descargas y en el Detalle. */
 export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
-  const { slug, episodio, context, onAct } = props;
+  const { ficha, episodio, context, onAct } = props;
   const { number, state } = episodio;
-  const names = { system: context.system, sitio: sitioPrincipal.name };
+  const names = { system: context.system, sitio: sitioOf(ficha.sitio).name };
   const enCurso = state === "downloading" ? context.enCurso : null;
   const apartado = state === "apart" ? apartadoInfo(episodio.cause, names.sitio) : null;
   const warning =
@@ -86,7 +86,7 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
       title={`Episodio ${number}. ${warning ?? apartado?.title ?? casillaNames[state]}`}
       tone={apartado ? "action" : isProblem ? "warning" : undefined}
       progress={enCurso?.stage}
-      action={<DescargaButton {...{ slug, episodio, context, onAct }} />}
+      action={<DescargaButton {...{ ficha, episodio, context, onAct }} />}
     >
       {text()}
     </Inspection>

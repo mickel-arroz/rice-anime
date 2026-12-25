@@ -26,7 +26,7 @@ test("con varios Episodios que necesitan la verificación, la pide una sola vez 
 
   for (const number of [1, 2, 3]) {
     const { signal } = new AbortController();
-    const reading = await readServidores({ slug: "karin", number }, signal);
+    const reading = await readServidores({ sitio: "jkanime", slug: "karin", number }, signal);
     expect(reading).toEqual({ status: "verification" });
   }
   // Con la verificación ya pendiente, no vuelve a cargar el Sitio.

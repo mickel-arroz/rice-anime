@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { enJkanime } from "../testing.ts";
 import { VerificationNeededError } from "./enlaces.ts";
 import {
   downloading,
@@ -53,7 +54,11 @@ test("el que espera la verificación no detiene a los demás, ni falla, ni gasta
   await vi.waitFor(() => expect(api.reports).toMatchObject([{ number: 2 }, { number: 3 }]));
 
   expect(await apartados()).toEqual([
-    { slug: "karin", title: "Karin", number: 1, startEpisodio: 1, cause: { name: "verification" } },
+    {
+      ...enJkanime("karin"),
+      ...{ title: "Karin", number: 1, startEpisodio: 1 },
+      cause: { name: "verification" },
+    },
   ]);
   // No está en cola, ni terminó.
   expect(descargas.getState().cola).toEqual([]);

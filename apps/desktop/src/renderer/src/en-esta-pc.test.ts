@@ -12,7 +12,7 @@ import {
   tallyText,
 } from "./en-esta-pc.ts";
 
-const karin = { slug: "karin", title: "Karin", startEpisodio: 1 };
+const karin = { sitio: "jkanime", slug: "karin", title: "Karin", startEpisodio: 1 } as const;
 const finishedAt = "2026-12-24T20:00:00.000Z";
 const failed: Fallida = {
   ...{ status: "failed", attempts: 4, finishedAt },
@@ -38,7 +38,7 @@ const never = (number: number, last: Terminada["last"]): Terminada => ({
 });
 
 test("de cada Episodio manda lo pendiente; después, el archivo que está bien, y si no, lo último", () => {
-  const found = enEstaPc("karin", {
+  const found = enEstaPc(karin, {
     current: { ...karin, number: 1, stage: { name: "verifying" } },
     cola: [{ ...karin, episodios: [{ number: 2, isAgain: true, isRequested: true }] }],
     apartados: [apartado(11), { ...apartado(12), slug: "bleach" }],
@@ -53,6 +53,7 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
       downloaded(8, "missing", failed),
       downloaded(9, "missing", cancelled),
       { ...downloaded(10), slug: "bleach" },
+      { ...downloaded(11), sitio: "animeav1" },
     ],
   });
   const states = [...found.values()].map(({ number, state }) => [number, state]);
@@ -88,13 +89,14 @@ test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni 
       never(7, failed),
       never(8, cancelled),
       { ...downloaded(9), slug: "bleach" },
+      { ...downloaded(9), sitio: "animeav1" as const },
     ],
   };
   const numbers = [1, 2, 3, 4, 5, 5.5, 6, 7, 8, 9, 10];
 
-  expect(faltanEnEstaPc("karin", numbers, 2, fuentes)).toEqual([2, 7, 8, 9]);
-  expect(faltanEnEstaPc("karin", numbers, undefined, fuentes)).toEqual([]);
-  expect(faltanEnEstaPc("karin", numbers, 2, { ...fuentes, cola: null })).toEqual([]);
+  expect(faltanEnEstaPc(karin, numbers, 2, fuentes)).toEqual([2, 7, 8, 9]);
+  expect(faltanEnEstaPc(karin, numbers, undefined, fuentes)).toEqual([]);
+  expect(faltanEnEstaPc(karin, numbers, 2, { ...fuentes, cola: null })).toEqual([]);
 });
 
 test("hay algo pendiente si algo baja, está en cola o espera al Usuario", () => {
@@ -118,7 +120,7 @@ test("las fallidas de un Anime que ya no sigue no cuentan, salvo las que pidió 
   const terminadas = [followed, unfollowed, asked, again];
 
   // El archivo que ya había bajado sigue ahí.
-  expect(fallidasAtendidas(terminadas, [{ slug: "karin" }])).toEqual([
+  expect(fallidasAtendidas(terminadas, [karin])).toEqual([
     followed,
     asked,
     { ...again, last: null },

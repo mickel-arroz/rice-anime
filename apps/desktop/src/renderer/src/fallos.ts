@@ -1,4 +1,4 @@
-import { sitioReasons, windowsPathLimit } from "@rice-anime/shared";
+import { type FichaRef, sitioReasons, windowsPathLimit } from "@rice-anime/shared";
 import { type AvisoNames, falloTitle } from "../../shared/avisos-descargas.ts";
 import type { Fallida } from "../../shared/descargas.ts";
 import type { RevisionState } from "../../shared/revision.ts";
@@ -66,14 +66,14 @@ export function falloInfo(
  * que estorba un archivo ajeno, y lo que pidió de un Anime que no sigue.
  */
 export function nextTryText(
-  fallidas: { slug: string; last: Fallida }[],
-  isFollowed: (slug: string) => boolean,
+  fallidas: (FichaRef & { last: Fallida })[],
+  isFollowed: (ficha: FichaRef) => boolean,
   revision: Pick<RevisionState, "nextAt"> | null,
   now: Date,
 ) {
   const isBlocked = ({ last }: { last: Fallida }) => last.fallo.reason === "foreign-file";
   const blocked = fallidas.filter(isBlocked);
-  const notFollowed = fallidas.filter((one) => !isBlocked(one) && !isFollowed(one.slug));
+  const notFollowed = fallidas.filter((one) => !isBlocked(one) && !isFollowed(one));
   if (blocked.length === fallidas.length) {
     return "Se intentan otra vez cuando muevas el archivo y pulses su botón.";
   }

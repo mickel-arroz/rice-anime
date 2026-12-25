@@ -128,7 +128,10 @@ test("si la Revisión se canceló por la verificación lo explica, y deja pasarl
 });
 
 test("con Episodios que la esperan, dice cuántos y si lo demás sigue", () => {
-  const karin = { slug: "karin", title: "Karin", startEpisodio: 1 };
+  const karin = {
+    ...{ sitio: "jkanime" as const, slug: "karin" },
+    ...{ title: "Karin", startEpisodio: 1 },
+  };
   const apartado = (number: number) => ({
     ...{ ...karin, number },
     cause: { name: "verification" } as const,

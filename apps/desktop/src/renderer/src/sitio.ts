@@ -1,3 +1,4 @@
+import { type FichaRef, isSameFicha } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type {
   AnimeDetail,
@@ -41,26 +42,27 @@ export function useAnimeSearch() {
   };
 }
 
-/** El detalle de un Anime mientras se muestra. `null` hasta que hay algo que mostrar. */
-export function useAnimeDetail(slug: string) {
+/** El detalle de una Ficha mientras se muestra. `null` hasta que hay algo que mostrar. */
+export function useAnimeDetail({ sitio, slug }: FichaRef) {
   const [detail, setDetail] = useState<AnimeDetail | null>(null);
 
   useEffect(() => {
+    const ficha = { sitio, slug };
     const unsubscribe = window.riceAnime.onAnimeDetailChange((next) => {
-      if (next.slug === slug) setDetail(next);
+      if (isSameFicha(next.ficha, ficha)) setDetail(next);
     });
-    window.riceAnime.openAnime(slug);
+    window.riceAnime.openAnime(ficha);
     return () => {
       unsubscribe();
       window.riceAnime.closeAnime();
     };
-  }, [slug]);
+  }, [sitio, slug]);
 
   return {
     detail,
     retry() {
       setDetail(null);
-      window.riceAnime.openAnime(slug);
+      window.riceAnime.openAnime({ sitio, slug });
     },
   };
 }

@@ -49,7 +49,7 @@ test("si revisa otro Dispositivo lo dice, y este no visita jkanime", async ({
   opened: { site, api, window, reopen, otherDispositivo },
 }) => {
   await follow(window);
-  expect((await otherDispositivo("POST", "/revision/lock")).animes).toHaveLength(1);
+  expect((await otherDispositivo("POST", "/revision/lock")).fichas).toHaveLength(1);
   site.episodioPages = [];
   api.failing = null;
 

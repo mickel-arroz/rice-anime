@@ -2,7 +2,7 @@ import { appendFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import type { Servidor } from "../sitios/adapter.ts";
-import { signedIn } from "../testing.ts";
+import { enJkanime, signedIn } from "../testing.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import {
   downloading,
@@ -184,20 +184,20 @@ describe("los reintentos y la reanudación", () => {
     const saved = { receivedBytes: MB, totalBytes: 3 * MB };
     expect(stagesOf(states, "retrying").map(({ retry, fallo }) => [retry, fallo.reason])).toEqual([
       [1, "network"],
-      [2, "jkanime-unresponsive"],
-      [3, "jkanime-unresponsive"],
+      [2, "sitio-unresponsive"],
+      [3, "sitio-unresponsive"],
     ]);
     expect(descargas.getState()).toMatchObject({
       current: null,
       cola: [],
       terminadas: [
-        { number: 1, last: { attempts: 4, fallo: { reason: "jkanime-unresponsive", saved } } },
+        { number: 1, last: { attempts: 4, fallo: { reason: "sitio-unresponsive", saved } } },
       ],
     });
-    expect(notified).toEqual(["Falló Karin, Episodio 1: jkanime-unresponsive"]);
+    expect(notified).toEqual(["Falló Karin, Episodio 1: sitio-unresponsive"]);
     await vi.waitFor(() =>
       expect(api.reports).toMatchObject([
-        { result: "failed", reason: "jkanime-unresponsive", attempts: 4 },
+        { result: "failed", reason: "sitio-unresponsive", attempts: 4 },
       ]),
     );
   });
@@ -237,18 +237,20 @@ describe("los reintentos y la reanudación", () => {
     api.failing = true;
     await sync();
     // La API todavía no sabe que falló.
-    expect(await descargas.ask("karin", 1, "retry")).toBe(false);
+    expect(await descargas.ask({ ...enJkanime("karin"), number: 1 }, "retry")).toBe(false);
     expect(descargas.getState().terminadas).toMatchObject([{ last: { status: "failed" } }]);
 
     api.failing = false;
     tested.resolve = resolve;
-    expect(await descargas.ask("karin", 1, "retry")).toBe(true);
-    expect(api.solicitudes).toEqual([{ slug: "karin", number: 1, kind: "retry" }]);
+    expect(await descargas.ask({ ...enJkanime("karin"), number: 1 }, "retry")).toBe(true);
+    expect(api.solicitudes).toEqual([
+      { sitio: "jkanime", slug: "karin", number: 1, kind: "retry" },
+    ]);
     await vi.waitFor(() =>
       expect(api.reports).toMatchObject([{ result: "failed" }, { result: "completed" }]),
     );
     expect(await files("Karin")).toEqual(["01.mp4"]);
-    await expect(descargas.ask("../karin", 1, "retry")).rejects.toThrow();
+    await expect(descargas.ask({ ...enJkanime("../karin"), number: 1 }, "retry")).rejects.toThrow();
   });
 
   test("Descargar también aquí y los que faltan bajan, en orden, aunque esta PC no descargue sola", async () => {
@@ -259,7 +261,7 @@ describe("los reintentos y la reanudación", () => {
       enlaces: { Uno: enlace(await serveVideo()) },
     });
     descargas.sessionChecked(signedIn());
-    expect(await descargas.ask("karin", 1, "download")).toBe(true);
+    expect(await descargas.ask({ ...enJkanime("karin"), number: 1 }, "download")).toBe(true);
     await vi.waitFor(() => expect(api.reports).toHaveLength(1));
 
     // Lo leído todavía no está en el Catálogo: la API pediría menos de los que se ven.
@@ -267,24 +269,24 @@ describe("los reintentos y la reanudación", () => {
     tested.ensureSaved = async () => {
       throw new Error("Sin guardar");
     };
-    expect(await descargas.askFaltan("karin")).toBe(false);
+    expect(await descargas.askFaltan(enJkanime("karin"))).toBe(false);
     tested.ensureSaved = ensureSaved;
-    expect(await descargas.askFaltan("karin")).toBe(true);
+    expect(await descargas.askFaltan(enJkanime("karin"))).toBe(true);
     await vi.waitFor(() => expect(api.reports).toHaveLength(3));
 
     expect(pages).toEqual(["karin/1", "karin/2", "karin/10"]);
     expect(await files("Karin")).toEqual(["01.mp4", "02.mp4", "10.mp4"]);
-    await expect(descargas.askFaltan("../karin")).rejects.toThrow();
+    await expect(descargas.askFaltan(enJkanime("../karin"))).rejects.toThrow();
   });
 
   test("no pide los que faltan si la API no sabe aún que alguno ya bajó aquí", async () => {
     const { descargas, sync, api } = open(await serveVideo());
     api.failing = true;
     await sync();
-    expect(await descargas.askFaltan("karin")).toBe(false);
+    expect(await descargas.askFaltan(enJkanime("karin"))).toBe(false);
 
     api.failing = false;
-    expect(await descargas.askFaltan("karin")).toBe(true);
+    expect(await descargas.askFaltan(enJkanime("karin"))).toBe(true);
   });
 
   test("Cancelar detiene la que está en curso, conserva lo que bajó y no vuelve sola", async () => {
@@ -297,9 +299,9 @@ describe("los reintentos y la reanudación", () => {
       expect(descargas.getState().current?.stage).toMatchObject({ receivedBytes: 2 * MB }),
     );
     // La de otro Episodio no se toca.
-    descargas.cancel("karin", 2);
+    descargas.cancel({ ...enJkanime("karin"), number: 2 });
     expect(descargas.getState().current).not.toBeNull();
-    descargas.cancel("karin", 1);
+    descargas.cancel({ ...enJkanime("karin"), number: 1 });
     await vi.waitFor(() => expect(api.reports).toMatchObject([{ result: "cancelled" }]));
 
     expect(descargas.getState()).toMatchObject({
@@ -313,7 +315,7 @@ describe("los reintentos y la reanudación", () => {
     expect(pages).toEqual(["karin/1"]);
 
     servidor.cutAfter = null;
-    expect(await descargas.ask("karin", 1, "retry")).toBe(true);
+    expect(await descargas.ask({ ...enJkanime("karin"), number: 1 }, "retry")).toBe(true);
     await vi.waitFor(() => expect(api.reports).toHaveLength(2));
     expect(await finalFile()).toEqual(servidor.bytes);
     expect(descargas.getState().terminadas).toMatchObject([{ last: null }]);
@@ -329,7 +331,7 @@ describe("los reintentos y la reanudación", () => {
     descargas.sessionChecked(downloading);
     await descargas.synced();
     expect(pages).toHaveLength(1);
-    descargas.cancel("karin", 1);
+    descargas.cancel({ ...enJkanime("karin"), number: 1 });
     await sync();
 
     expect(descargas.getState()).toMatchObject({
@@ -381,7 +383,7 @@ describe("los reintentos y la reanudación", () => {
     own.ranges.length = 0;
     await leaveHalfway();
     const last = start();
-    const { value } = (await last.tested.page({ slug: "karin", number: 1 })) as {
+    const { value } = (await last.tested.page({ ...enJkanime("karin"), number: 1 })) as {
       value: Servidor[];
     };
     last.tested.page = async () => ({ status: "read", value: value.slice(0, 1) });

@@ -208,6 +208,7 @@ test("con una Descarga en curso explica qué le pasa, y solo reinicia si se conf
   await tellDescargas(app, {
     ...noDescargas,
     current: {
+      sitio: "jkanime",
       slug: "faro-de-sal",
       title: "Faro de Sal",
       number: 11,

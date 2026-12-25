@@ -157,12 +157,13 @@ Si jkanime cambia su página, lo que hay que arreglar es `apps/desktop/src/main/
 
 ### Catálogo
 
-Lo leído de jkanime se guarda en la API, una sola vez para todos los Usuarios ([ADR 0007](docs/adr/0007-catalogo-compartido.md)). Como cualquiera puede escribir en él, el contrato (`packages/shared/src/contract/catalogo.ts`) limita los tamaños y solo acepta imágenes de jkanime. La URL de un Episodio no se sube: la API la saca de su slug y su número, así que no puede llevar a otro.
+Lo leído de los Sitios se guarda en la API, una sola vez para todos los Usuarios ([ADR 0007](docs/adr/0007-catalogo-compartido.md)). Como cualquiera puede escribir en él, el contrato (`packages/shared/src/contract/catalogo.ts`) limita los tamaños y solo acepta Sitios conocidos e imágenes de su propio Sitio. La URL de un Episodio no se sube: la API la saca de su Sitio, su slug y su número, así que no puede llevar a otro.
 
+- Lo que se guarda es una Ficha por Sitio ([ADR 0009](docs/adr/0009-una-ficha-por-sitio.md)): el mismo slug en dos Sitios son dos Fichas, cada una con sus Episodios.
 - La página de un Anime no trae sus Episodios: jkanime los entrega de 16 en 16. La app los pide desde esa misma página, uno tras otro y con pausas.
 - El Catálogo recuerda cuántos Episodios tenía la lista de jkanime la última vez que se leyó completa, y cuál era el último. Con eso se piden solo las páginas que faltan. Si algo no cuadra (menos Episodios que antes, o el último conocido en otro sitio), se lee la lista completa. Una lista que no cuadra con su propio total nunca se guarda.
 - Los Episodios se suben por partes, de menor a mayor. La fecha de primera detección la pone la API y no cambia.
-- Riesgo aceptado: los Usuarios son de confianza, así que la API no comprueba en jkanime lo que le suben. Un Usuario podría añadir un Episodio que no existe, y como nada se borra solo, quedaría para todos: con un 99999 falso, "Solo nuevos" empezaría en el 100000. Se corrige a mano en la base (en Turso, o en `apps/api/local.db`): `delete from episodio where anime_slug = '<slug>' and number = 99999;` y, para que la app relea la lista completa, `update anime set listed_count = null, listed_last = null where slug = '<slug>';`. Quien ya eligió un inicio posterior al último Episodio tiene que volver a elegirlo.
+- Riesgo aceptado: los Usuarios son de confianza, así que la API no comprueba en jkanime lo que le suben. Un Usuario podría añadir un Episodio que no existe, y como nada se borra solo, quedaría para todos: con un 99999 falso, "Solo nuevos" empezaría en el 100000. Se corrige a mano en la base (en Turso, o en `apps/api/local.db`): `delete from episodio where sitio = 'jkanime' and slug = '<slug>' and number = 99999;` y, para que la app relea la lista completa, `update ficha set listed_count = null, listed_last = null where sitio = 'jkanime' and slug = '<slug>';`. Quien ya eligió un inicio posterior al último Episodio tiene que volver a elegirlo.
 - Nada se borra del Catálogo: si jkanime quita un Episodio, sigue guardado. Ese Anime se lee completo una vez, y después otra vez solo lo que falta.
 
 ### Últimos agregados

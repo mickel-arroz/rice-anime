@@ -1,4 +1,4 @@
-import { maxCarpetaLength } from "@rice-anime/shared";
+import { type FichaRef, maxCarpetaLength } from "@rice-anime/shared";
 
 /*
  * Cómo se llaman las carpetas y los archivos de las Descargas, y cómo se reconocen los que ya
@@ -6,8 +6,7 @@ import { maxCarpetaLength } from "@rice-anime/shared";
  */
 
 /** Lo que hace falta de un Anime para encontrar su carpeta. */
-export interface AnimeNames {
-  slug: string;
+export interface AnimeNames extends FichaRef {
   title: string;
 }
 

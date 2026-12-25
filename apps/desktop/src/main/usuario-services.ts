@@ -1,3 +1,4 @@
+import { type FichaRef, isSameFicha } from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createDescargas, type DescargasOptions } from "./descargas/descargas.ts";
@@ -121,9 +122,9 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
       await Promise.all([descargas.synced(), dispositivos.synced()]);
     },
 
-    /** El Catálogo tiene Episodios nuevos de ese Anime, que el Usuario puede seguir o no. */
-    episodiosSaved(slug: string) {
-      const isFollowed = ({ slug: followed }: { slug: string }) => followed === slug;
+    /** El Catálogo tiene Episodios nuevos de esa Ficha, que el Usuario puede seguir o no. */
+    episodiosSaved(ficha: FichaRef) {
+      const isFollowed = (one: FichaRef) => isSameFicha(one, ficha);
       if (seguimientos.getState().seguimientos?.some(isFollowed)) reloadFollowed();
     },
 

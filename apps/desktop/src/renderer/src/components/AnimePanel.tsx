@@ -1,4 +1,4 @@
-import { sitioPrincipal } from "@rice-anime/shared";
+import { type FichaRef, isSameFicha, sitioOf } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import type { AnimeDetail, AnimeVisto } from "../../../shared/sitios.ts";
@@ -22,7 +22,7 @@ import { SidePanel } from "./ui/SidePanel.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
 
 interface AnimePanelProps {
-  slug: string;
+  ficha: FichaRef;
   /** El que ya se conocía, para nombrar el panel mientras carga. */
   title: string;
   needsVerification: boolean;
@@ -44,9 +44,12 @@ interface AnimePanelProps {
 
 /** El Detalle de Anime, en un panel sobre lo demás. */
 export function AnimePanel(props: AnimePanelProps) {
-  const { slug, title, needsVerification, seguimientos, offline, onClose } = props;
+  const { title, needsVerification, seguimientos, offline, onClose } = props;
+  const { sitio, slug } = props.ficha;
+  const ficha = { sitio, slug };
+  const { name: sitioName } = sitioOf(sitio);
   const { descargas, enCurso, isColaPending, isDownloading, system } = props;
-  const { detail, retry } = useAnimeDetail(slug);
+  const { detail, retry } = useAnimeDetail(ficha);
   const { anime = null, progress = null, reading = "pending" } = detail ?? {};
   // Lo pendiente espera a la verificación: hasta entonces no va a llegar nada nuevo.
   const problem = reading === "pending" && needsVerification ? "verification" : reading;
@@ -54,11 +57,11 @@ export function AnimePanel(props: AnimePanelProps) {
   const { cola, askFailed } = descargas;
   useEffect(() => {
     // Si falla, se ve lo que ya se sabía.
-    window.riceAnime.checkAnimeDescargas(slug, title).catch(() => {});
-  }, [slug, title]);
-  const otros = useOtrosDispositivos(slug, props.dispositivos);
+    window.riceAnime.checkAnimeDescargas({ sitio, slug }, title).catch(() => {});
+  }, [sitio, slug, title]);
+  const otros = useOtrosDispositivos(ficha, props.dispositivos);
   const { rejection, chooseFolder } = useFolderChoice(system);
-  const seguimiento = seguimientos.find(slug);
+  const seguimiento = seguimientos.find(ficha);
   /** Lo elegido mientras se pregunta el Episodio de inicio; `null` si no se está preguntando. */
   const [choice, setChoice] = useState<StartChoice | null>(null);
   /** De una lista incompleta no se sabe ni el último Episodio ni los demás: aún no se elige. */
@@ -80,14 +83,14 @@ export function AnimePanel(props: AnimePanelProps) {
   const episodioPanel = ({ episodios }: AnimeVisto, state: object) => (
     <EpisodioPanel
       {...state}
-      slug={slug}
+      ficha={ficha}
       episodios={episodios}
       start={seguimiento?.startEpisodio}
-      enPc={isColaPending ? null : enEstaPc(slug, descargas)}
+      enPc={isColaPending ? null : enEstaPc(ficha, descargas)}
       isDownloading={isDownloading}
       isColaKnown={cola !== null}
       faltan={faltanEnEstaPc(
-        slug,
+        ficha,
         episodios.map(({ number }) => number),
         seguimiento?.startEpisodio,
         descargas,
@@ -102,14 +105,17 @@ export function AnimePanel(props: AnimePanelProps) {
       return (
         <>
           <Header {...anime} />
-          <SavedNotice problem={problem} />
+          <SavedNotice sitio={sitioName} problem={problem} />
           {plan && plan.last !== null && (
             <p className={styles.question}>¿Desde qué Episodio lo descargamos? Pulsa su casilla.</p>
           )}
-          {askFailed?.slug === slug && !offline && <Notice failure>{askFailed.text}</Notice>}
+          {askFailed && isSameFicha(askFailed.ficha, ficha) && !offline && (
+            <Notice failure>{askFailed.text}</Notice>
+          )}
           {rejection && <Notice failure>{rejection}</Notice>}
           {plan ? (
             <StartPanel
+              ficha={ficha}
               episodios={anime.episodios}
               isUpdating={problem === "pending"}
               isDownloading={isDownloading}
@@ -127,15 +133,15 @@ export function AnimePanel(props: AnimePanelProps) {
         <>
           {anime && <Header {...anime} />}
           {problem === "missing" ? (
-            <Notice>{sitioPrincipal.name} ya no tiene este Anime.</Notice>
+            <Notice>{sitioName} ya no tiene este Anime.</Notice>
           ) : (
-            <SitioNotice problem={problem} onRetry={retry} />
+            <SitioNotice sitio={sitioName} problem={problem} onRetry={retry} />
           )}
           {anime && episodioPanel(anime, { isPartial: true })}
         </>
       );
     }
-    if (!progress) return <LoadingAnime />;
+    if (!progress) return <LoadingAnime sitio={sitioName} />;
     return (
       <>
         <Header {...progress} />
@@ -150,20 +156,21 @@ export function AnimePanel(props: AnimePanelProps) {
       onClose={onClose}
       footer={(closeButton) => (
         <SeguimientoActions
+          sitio={sitioName}
           mode={followMode()}
-          change={seguimientos.changeOf(slug)}
+          change={seguimientos.changeOf(ficha)}
           offline={offline}
           closeButton={closeButton}
           onChoose={setChoice}
           onCancel={() => setChoice(null)}
           onFollow={async (start) => {
             // Si falla, sigue a la vista lo que había elegido.
-            if (await seguimientos.follow(slug, anime?.title ?? title, start)) setChoice(null);
+            if (await seguimientos.follow(ficha, anime?.title ?? title, start)) setChoice(null);
           }}
           onUnfollow={() => {
             // Si lo vuelve a seguir, se pregunta desde cero.
             setChoice(null);
-            seguimientos.unfollow(slug, anime?.title ?? title);
+            seguimientos.unfollow(ficha, anime?.title ?? title);
           }}
           onRetry={seguimientos.retry}
         />
@@ -189,12 +196,10 @@ function Header({ title, imageUrl, description }: Omit<AnimeVisto, "episodios" |
 }
 
 /** Lo guardado está a la vista, pero no se pudo comprobar en su Sitio. */
-function SavedNotice({ problem }: { problem: AnimeDetail["reading"] }) {
+function SavedNotice({ sitio, problem }: { sitio: string; problem: AnimeDetail["reading"] }) {
   if (problem === "pending" || problem === "read") return null;
   if (problem === "missing") {
-    return (
-      <Notice>Ves los Episodios guardados. {sitioPrincipal.name} ya no tiene este Anime.</Notice>
-    );
+    return <Notice>Ves los Episodios guardados. {sitio} ya no tiene este Anime.</Notice>;
   }
   // La franja, que tiene el mismo botón, queda detrás del panel.
   const action = problem === "verification" && (
@@ -204,16 +209,16 @@ function SavedNotice({ problem }: { problem: AnimeDetail["reading"] }) {
   );
   return (
     <Notice failure action={action}>
-      {savedAnimeNotice(sitioPrincipal.name)}
+      {savedAnimeNotice(sitio)}
     </Notice>
   );
 }
 
-function LoadingAnime() {
+function LoadingAnime({ sitio }: { sitio: string }) {
   return (
     <div className={styles.loading} aria-busy="true">
       <p role="status" className="visually-hidden">
-        Leyendo el Anime en {sitioPrincipal.name}
+        Leyendo el Anime en {sitio}
       </p>
       <div className={styles.head}>
         <Skeleton width={104} height={148} borderRadius={8} />

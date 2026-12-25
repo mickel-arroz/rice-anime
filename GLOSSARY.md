@@ -1,15 +1,34 @@
 # rice-anime
 
-App de escritorio que sigue los animes que un **Usuario** está viendo en jkanime y descarga sus **Episodios** nuevos en sus **Dispositivos**.
+App de escritorio que sigue los animes que un **Usuario** está viendo en AnimeAV1 o jkanime y descarga sus **Episodios** nuevos en sus **Dispositivos**.
 
 ## Catálogo
 
+**Sitio**:
+La web de la que la app saca los **Animes** y sus **Episodios**, como AnimeAV1 o jkanime.
+_Avoid_: fuente, proveedor, página
+
+**Sitio principal**:
+El **Sitio** que la app usa para todo mientras funcione: AnimeAV1.
+
+**Sitio de respaldo**:
+El **Sitio** que la app usa cuando el principal no puede dar algo: jkanime.
+_Avoid_: secundario, alternativo
+
 **Anime**:
-Una serie publicada en jkanime, identificada por su slug en la URL (no por su título).
+Una serie, con una **Ficha** por **Sitio** como máximo.
 _Avoid_: serie, show, título
 
+**Ficha**:
+Lo que un **Sitio** publica de un **Anime**, identificada por su slug en ese **Sitio** (no por su título).
+_Avoid_: entrada, publicación
+
+**Emparejar**:
+Decir que las **Fichas** de dos **Sitios** son el mismo **Anime**.
+_Avoid_: enlazar, vincular, fusionar
+
 **Episodio**:
-Una entrega numerada de un **Anime** publicada en jkanime.
+Una entrega numerada de un **Anime**. Con el mismo número, es el mismo en todos los **Sitios**.
 _Avoid_: capítulo, cap
 
 **Episodio especial**:
@@ -17,15 +36,15 @@ Un **Episodio** cuyo número no es entero (por ejemplo 6.5). No cuenta como **Ep
 _Avoid_: OVA, extra
 
 **Catálogo**:
-Los **Animes** y **Episodios** sacados de jkanime, guardados una sola vez y compartidos por todos los **Usuarios**.
+Las **Fichas** y los **Episodios** sacados de los **Sitios**, guardados una sola vez y compartidos por todos los **Usuarios**.
 _Avoid_: base de animes, índice
 
 **Últimos agregados**:
-La lista pública de jkanime con los **Episodios** publicados más recientemente.
+La lista pública de un **Sitio** con los **Episodios** publicados más recientemente.
 _Avoid_: estrenos, novedades, recientes
 
 **Servidor de video**:
-Un sitio externo que aloja el video de un **Episodio** y que jkanime muestra embebido en un reproductor.
+Un servicio que aloja el video de un **Episodio** y que un **Sitio** muestra en un reproductor.
 _Avoid_: reproductor, host, mirror
 
 **Enlace directo**:
@@ -105,13 +124,13 @@ Los **Episodios** no especiales de un **Seguimiento**, desde su **Episodio de in
 _Avoid_: faltantes, pendientes; no son lo mismo que los **Episodios atrasados**
 
 **Revisión**:
-Una pasada en la que un **Dispositivo** consulta en jkanime cada **Anime** con algún **Seguimiento** para actualizar el **Catálogo**; hay una sola cada 4 horas para todo el sistema.
+Una pasada en la que un **Dispositivo** consulta en los **Sitios** cada **Anime** con algún **Seguimiento** para actualizar el **Catálogo**; hay una cada 4 horas para todo el sistema, y el **Usuario** puede pedirla antes.
 _Avoid_: cron, escaneo, chequeo, scraping
 
 **Sincronización**:
-La consulta de un **Dispositivo** a la API para saber qué **Descargas** le tocan y cuáles son los **Dispositivos** de su **Usuario**; ocurre al abrir la app, al volver a su ventana, cada 15 minutos, con el botón de actualizar, y cuando cambia un **Seguimiento** o el **Catálogo** gana **Episodios**. No consulta jkanime.
+La consulta de un **Dispositivo** a la API para saber qué **Descargas** le tocan y cuáles son los **Dispositivos** de su **Usuario**; ocurre al abrir la app, al volver a su ventana, cada 15 minutos, con el botón de actualizar, y cuando cambia un **Seguimiento** o el **Catálogo** gana **Episodios**. No consulta ningún **Sitio**.
 _Avoid_: actualizar, refrescar (fuera de la interfaz). En el código, el verbo es `sync`.
 
 **Verificación anti-bots**:
-El reto de Cloudflare que jkanime pide antes de dejar ver sus páginas; lo resuelve el **Usuario** a mano.
+El reto de Cloudflare que un **Sitio** pide antes de dejar ver sus páginas; lo resuelve el **Usuario** a mano.
 _Avoid_: captcha, Turnstile, challenge

@@ -1,4 +1,5 @@
-import { sitioPrincipal } from "@rice-anime/shared";
+import { type FichaRef, sitioOf } from "@rice-anime/shared";
+import { keyOf } from "../../../shared/descargas.ts";
 import type { TerminadaFallida } from "../en-esta-pc.ts";
 import { falloInfo, nextTryText } from "../fallos.ts";
 import { useRevision } from "../revision.ts";
@@ -10,7 +11,7 @@ import styles from "./FallidasList.module.css";
 interface FallidasListProps {
   fallidas: TerminadaFallida[];
   /** Si el Usuario sigue ese Anime, o todavía no se sabe. */
-  isFollowed: (slug: string) => boolean;
+  isFollowed: (ficha: FichaRef) => boolean;
   context: DescargasContext;
 }
 
@@ -24,10 +25,13 @@ export function FallidasList({ fallidas, isFollowed, context }: FallidasListProp
       <p>{nextTryText(fallidas, isFollowed, revision, now)}</p>
       <ul>
         {fallidas.map((fallida) => {
-          const { slug, title, number, startEpisodio, last } = fallida;
-          const info = falloInfo(last, { system: context.system, sitio: sitioPrincipal.name });
+          const { title, number, startEpisodio, last } = fallida;
+          const info = falloInfo(last, {
+            system: context.system,
+            sitio: sitioOf(fallida.sitio).name,
+          });
           return (
-            <li key={`${slug}/${number}`}>
+            <li key={keyOf(fallida)}>
               <Casilla
                 number={number}
                 state="failed"
@@ -39,7 +43,7 @@ export function FallidasList({ fallidas, isFollowed, context }: FallidasListProp
                 <b>{info.title}.</b> {info.text}
               </p>
               <DescargaButton
-                slug={slug}
+                ficha={fallida}
                 episodio={{ number, state: "failed", last }}
                 context={context}
               />

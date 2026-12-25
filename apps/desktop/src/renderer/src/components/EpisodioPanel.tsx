@@ -1,4 +1,4 @@
-import { isSpecial, sitioPrincipal } from "@rice-anime/shared";
+import { type FichaRef, isSpecial, sitioOf } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { momentText } from "../dates.ts";
@@ -18,6 +18,7 @@ import { Skeleton } from "./ui/Skeleton.tsx";
 import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 interface EpisodiosProps {
+  ficha: FichaRef;
   /** De menor a mayor número. */
   episodios: EpisodioVisto[];
   /** Todavía se comprueba si el Sitio tiene más. */
@@ -29,7 +30,6 @@ interface EpisodiosProps {
 }
 
 interface EpisodioPanelProps extends EpisodiosProps {
-  slug: string;
   /** El Episodio de inicio, si el Usuario sigue el Anime. */
   start: number | undefined;
   /** Lo que hay en esta PC, por número; `null` mientras no se sabe qué le toca. */
@@ -48,7 +48,7 @@ interface EpisodioPanelProps extends EpisodiosProps {
  * casilla lo cuenta.
  */
 export function EpisodioPanel(props: EpisodioPanelProps) {
-  const { slug, episodios, start, enPc, isDownloading, isColaKnown, context } = props;
+  const { ficha, episodios, start, enPc, isDownloading, isColaKnown, context } = props;
   const { faltan, otros, isPartial } = props;
   const { shown, rangeSelect } = useRange(episodios);
   const [chosen, setChosen] = useState<number | null>(null);
@@ -92,7 +92,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
     if (episodio) {
       return (
         <EnEstaPcInspection
-          slug={slug}
+          ficha={ficha}
           episodio={episodio}
           context={context}
           onAct={() => setChosen(selected)}
@@ -109,7 +109,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
               disabled={cannotAsk}
               onClick={() => {
                 setChosen(selected);
-                context.ask({ slug, number: selected }, "download");
+                context.ask({ ...ficha, number: selected }, "download");
               }}
             >
               Descargar también aquí
@@ -128,7 +128,11 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
     <Panel {...props} aside={rangeSelect} detail={tally && `En esta PC: ${tally}`}>
       {/* De una lista incompleta no se sabe cuántos faltan. */}
       {!isPartial && (
-        <LosQueFaltan numbers={faltan} disabled={cannotAsk} onAsk={() => context.askFaltan(slug)} />
+        <LosQueFaltan
+          numbers={faltan}
+          disabled={cannotAsk}
+          onAsk={() => context.askFaltan(ficha)}
+        />
       )}
       <ul className={styles.cells}>
         {shown.map(({ number }) => (
@@ -252,7 +256,7 @@ interface PanelProps extends EpisodiosProps {
 
 /** El recuadro, con cuántos Episodios hay. */
 function Panel(props: PanelProps) {
-  const { episodios, isUpdating, isPartial, isDownloading, detail, aside } = props;
+  const { ficha, episodios, isUpdating, isPartial, isDownloading, detail, aside } = props;
   const { isBusy = false, children } = props;
   const now = useNow();
   const detected = lastDetection(episodios);
@@ -270,7 +274,7 @@ function Panel(props: PanelProps) {
           {detail && <span className={styles.line}>{detail}</span>}
           {isUpdating && (
             <span role="status" className={styles.updating}>
-              Buscando más en {sitioPrincipal.name}
+              Buscando más en {sitioOf(ficha.sitio).name}
             </span>
           )}
         </p>

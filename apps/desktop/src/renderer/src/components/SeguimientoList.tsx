@@ -1,4 +1,4 @@
-import { isSpecial, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
+import { fichaKey, isSpecial, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
 import { momentText } from "../dates.ts";
 import { countOf, countText, type EnEstaPc, enEstaPcByAnime, type Fuentes } from "../en-esta-pc.ts";
 import { useNow } from "../useNow.ts";
@@ -24,10 +24,10 @@ export function SeguimientoList(props: SeguimientoListProps) {
   return (
     <ul className={styles.list}>
       {seguimientos.map((seguimiento) => {
-        const enPc = ofAnime(seguimiento.slug);
+        const enPc = ofAnime(seguimiento);
         const apartados = countOf([...enPc.values()], "apart");
         return (
-          <li key={seguimiento.slug}>
+          <li key={fichaKey(seguimiento)}>
             <AnimeCard
               layout="row"
               title={seguimiento.title}

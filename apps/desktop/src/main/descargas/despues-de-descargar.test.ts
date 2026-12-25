@@ -2,6 +2,7 @@ import { appendFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DescargaRegistrada } from "@rice-anime/shared";
 import { describe, expect, test, vi } from "vitest";
+import { enJkanime } from "../testing.ts";
 import {
   dir,
   downloading,
@@ -34,7 +35,7 @@ describe("después de descargar", () => {
     const { descargas } = setup;
     /** Hace una Sincronización y dice qué se sabe de cada archivo. */
     const problems = async () => {
-      await descargas.checkAnime("karin", "Karin");
+      await descargas.checkAnime(enJkanime("karin"), "Karin");
       const { terminadas } = descargas.getState();
       return terminadas
         .toSorted((a, b) => a.number - b.number)
@@ -43,7 +44,7 @@ describe("después de descargar", () => {
     /** Pide volver a descargar el 1, y espera a que termine. */
     const redownload = async () => {
       const { length } = api.reports;
-      expect(await descargas.ask("karin", 1, "redownload")).toBe(true);
+      expect(await descargas.ask({ ...enJkanime("karin"), number: 1 }, "redownload")).toBe(true);
       await vi.waitFor(() => expect(api.reports).toHaveLength(length + 1), 5000);
     };
     return { ...setup, api, servidor, problems, redownload };
@@ -155,7 +156,7 @@ describe("después de descargar", () => {
     await redownload();
 
     await rm(karinFile("01.mp4"));
-    await descargas.checkAnime("karin", "Karin");
+    await descargas.checkAnime(enJkanime("karin"), "Karin");
     expect(descargas.getState().terminadas).toMatchObject([
       { number: 1, exitosa: { problem: "missing" }, last: { status: "failed" } },
       { number: 2, exitosa: { problem: null }, last: null },
@@ -164,7 +165,7 @@ describe("después de descargar", () => {
     // Si después sale bien, manda la nueva y la fallida ya no cuenta.
     tested.resolve = resolve;
     await redownload();
-    await descargas.checkAnime("karin", "Karin");
+    await descargas.checkAnime(enJkanime("karin"), "Karin");
     expect(descargas.getState().terminadas).toMatchObject([
       { number: 1, exitosa: { problem: null }, last: null },
       { number: 2 },
@@ -210,7 +211,7 @@ describe("después de descargar", () => {
       },
     ];
     const { descargas } = setUp({ api });
-    await descargas.checkAnime("karin", "Karin");
+    await descargas.checkAnime(enJkanime("karin"), "Karin");
 
     expect(descargas.getState().terminadas).toMatchObject([
       {

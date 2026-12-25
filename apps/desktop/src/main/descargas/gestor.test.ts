@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { DescargaStage } from "../../shared/descargas.ts";
+import { enJkanime } from "../testing.ts";
 import { createGestor } from "./gestor.ts";
 
 beforeEach(() => {
@@ -23,7 +24,15 @@ function startDescarga() {
     onFinished: () => {},
     onWaiting: () => {},
   });
-  gestor.setQueue([{ slug: "karin", title: "Karin", startEpisodio: 1, number: 1, isAgain: false }]);
+  gestor.setQueue([
+    {
+      ...enJkanime("karin"),
+      title: "Karin",
+      startEpisodio: 1,
+      number: 1,
+      isAgain: false,
+    },
+  ]);
   return {
     gestor,
     onProgress,
@@ -84,7 +93,12 @@ test("si no se puede contar cómo terminó una, las demás siguen bajando", asyn
     },
     onWaiting: () => {},
   });
-  const karin = { slug: "karin", title: "Karin", startEpisodio: 1, isAgain: false };
+  const karin = {
+    ...enJkanime("karin"),
+    title: "Karin",
+    startEpisodio: 1,
+    isAgain: false,
+  };
   gestor.setQueue([
     { ...karin, number: 1 },
     { ...karin, number: 2 },
@@ -113,7 +127,13 @@ test("una Descarga que se pausa sin internet lo dice, y sigue al comprobarlo de 
     onFinished: () => {},
     onWaiting,
   });
-  const karin = { slug: "karin", title: "Karin", startEpisodio: 1, number: 1, isAgain: false };
+  const karin = {
+    ...enJkanime("karin"),
+    title: "Karin",
+    startEpisodio: 1,
+    number: 1,
+    isAgain: false,
+  };
   gestor.setQueue([karin]);
   expect(gestor.getCurrent()?.stage).toMatchObject({ cause: { name: "no-internet" } });
   await vi.advanceTimersByTimeAsync(30_000);

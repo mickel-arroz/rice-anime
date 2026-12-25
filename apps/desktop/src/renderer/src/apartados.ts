@@ -1,3 +1,4 @@
+import { fichaKey, sitioOf } from "@rice-anime/shared";
 import type { ApartadoCause, EpisodioApartado, EpisodioDescarga } from "../../shared/descargas.ts";
 
 /** Lo que el Usuario tiene que hacer para que siga un Episodio que lo espera. */
@@ -28,26 +29,20 @@ export interface ApartadoGroup extends ApartadoInfo {
   animes: (Omit<EpisodioDescarga, "number"> & { numbers: number[] })[];
 }
 
-/** Los que esperan al Usuario, juntos por lo que tiene que hacer. */
-export function apartadoGroups(apartados: EpisodioApartado[], sitio: string): ApartadoGroup[] {
-  const verification = apartados.filter(({ cause }) => cause.name === "verification");
-  if (verification.length === 0) return [];
-  const { length } = verification;
-  return [
-    {
-      id: "verification",
-      title: `${sitio} pide una verificación`,
-      text: `Pásala una vez y ${length === 1 ? "sigue solo" : `siguen solos los ${length}`}.`,
-      action: "verify",
-      animes: byAnime(verification),
-    },
-  ];
-}
+/** Los que esperan al Usuario, juntos por lo que tiene que hacer: una verificación por Sitio. */
+export const apartadoGroups = (apartados: EpisodioApartado[]): ApartadoGroup[] =>
+  [...Map.groupBy(apartados, ({ sitio }) => sitio)].map(([sitio, all]) => ({
+    id: `verification/${sitio}`,
+    title: `${sitioOf(sitio).name} pide una verificación`,
+    text: `Pásala una vez y ${all.length === 1 ? "sigue solo" : `siguen solos los ${all.length}`}.`,
+    action: "verify",
+    animes: byAnime(all),
+  }));
 
 const byAnime = (apartados: EpisodioApartado[]) =>
-  [...Map.groupBy(apartados, ({ slug }) => slug)].map(([slug, all]) => ({
-    slug,
-    title: all[0]?.title ?? slug,
-    startEpisodio: all[0]?.startEpisodio ?? null,
-    numbers: all.map(({ number }) => number),
-  }));
+  [...Map.groupBy(apartados, fichaKey).values()].flatMap((all) => {
+    const [first] = all;
+    if (!first) return [];
+    const { sitio, slug, title, startEpisodio } = first;
+    return [{ sitio, slug, title, startEpisodio, numbers: all.map(({ number }) => number) }];
+  });

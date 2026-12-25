@@ -1,4 +1,4 @@
-import { sitioPrincipal } from "@rice-anime/shared";
+import { type FichaRef, fichaKey } from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
 import type { EpisodioApartado } from "../../../shared/descargas.ts";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
@@ -10,7 +10,7 @@ import { Casilla } from "./Casilla.tsx";
 import { Button } from "./ui/Button.tsx";
 
 type TitleRef = RefObject<HTMLHeadingElement | null>;
-type OnOpenAnime = (anime: Pick<AnimeEncontrado, "slug" | "title">) => void;
+type OnOpenAnime = (anime: FichaRef & Pick<AnimeEncontrado, "title">) => void;
 
 interface ApartadosListProps {
   apartados: EpisodioApartado[];
@@ -39,7 +39,7 @@ export function ApartadosList(props: ApartadosListProps) {
           : "No hay nada más en cola."}
       </p>
       <ul className={styles.groups}>
-        {apartadoGroups(apartados, sitioPrincipal.name).map((group) => (
+        {apartadoGroups(apartados).map((group) => (
           <Group key={group.id} group={group} listTitle={title} onOpenAnime={onOpenAnime} />
         ))}
       </ul>
@@ -64,7 +64,7 @@ function Group({ group, listTitle, onOpenAnime }: GroupProps) {
         <p>{group.text}</p>
         <ul className={styles.animes}>
           {group.animes.map((anime) => (
-            <li key={anime.slug}>
+            <li key={fichaKey(anime)}>
               <span>
                 {anime.numbers.map((number) => (
                   <Casilla

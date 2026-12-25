@@ -4,8 +4,14 @@ import {
   descargasPath,
   type EpisodioEnCola,
 } from "@rice-anime/shared";
-import { type DescargasState, noDescargas } from "../../shared/descargas.ts";
+import {
+  type DescargasState,
+  type EpisodioRef,
+  isSameEpisodio,
+  noDescargas,
+} from "../../shared/descargas.ts";
 import { readJson } from "../api-client.ts";
+import { conFichaDeF5 } from "../datos-de-f5.ts";
 import { createJsonFile } from "../json-file.ts";
 import { createLoader } from "../loader.ts";
 import type { Session, SignedInSession } from "../session.ts";
@@ -27,7 +33,7 @@ interface ColaOptions extends Pick<Session, "request"> {
  * "Actualizar". Nunca consulta un Sitio.
  */
 export function createCola({ file, request, onChange }: ColaOptions) {
-  const saved = createJsonFile<AnimeEnCola[]>(file, colaSchema, []);
+  const saved = createJsonFile<AnimeEnCola[]>(file, conFichaDeF5(colaSchema), []);
   let isDownloading = false;
   /** Lo que toca ahora. Lo que se sabía puede ser de antes de desactivar la descarga. */
   const onlyWanted = (cola: AnimeEnCola[]) => (isDownloading ? cola : onlyRequested(cola));
@@ -75,11 +81,11 @@ export function createCola({ file, request, onChange }: ColaOptions) {
     synced: loader.loaded,
 
     /** La API ya registró esa Descarga: deja de tocar sin esperar a la siguiente Sincronización. */
-    remove(slug: string, number: number) {
+    remove(episodio: EpisodioRef) {
       const state = loader.getState();
       if (state.cola) {
-        const isIt = (one: string, episodio: number) => one === slug && episodio === number;
-        loader.setState({ ...state, cola: withoutEpisodios(state.cola, isIt) });
+        const cola = withoutEpisodios(state.cola, (one) => isSameEpisodio(one, episodio));
+        loader.setState({ ...state, cola });
       }
       // La que se está cargando pudo salir de la API antes que el registro.
       if (loader.isLoading()) reload();
@@ -107,21 +113,21 @@ const isSame = (a: AnimeEnCola[] | null, b: AnimeEnCola[] | null) =>
 /** La cola con solo los Episodios que cumplen `isIn`, y sin los Animes que se quedan sin ninguno. */
 const filterEpisodios = (
   cola: AnimeEnCola[],
-  isIn: (slug: string, episodio: EpisodioEnCola) => boolean,
+  isIn: (episodio: EpisodioEnCola & EpisodioRef) => boolean,
 ) =>
   cola
     .map((anime) => ({
       ...anime,
-      episodios: anime.episodios.filter((episodio) => isIn(anime.slug, episodio)),
+      episodios: anime.episodios.filter((episodio) =>
+        isIn({ ...episodio, sitio: anime.sitio, slug: anime.slug }),
+      ),
     }))
     .filter(({ episodios }) => episodios.length > 0);
 
 /** Solo lo que se pidió a mano. */
 const onlyRequested = (cola: AnimeEnCola[]) =>
-  filterEpisodios(cola, (_slug, { isRequested }) => isRequested);
+  filterEpisodios(cola, ({ isRequested }) => isRequested);
 
 /** La cola sin esos Episodios. */
-export const withoutEpisodios = (
-  cola: AnimeEnCola[],
-  isOut: (slug: string, number: number) => boolean,
-) => filterEpisodios(cola, (slug, { number }) => !isOut(slug, number));
+export const withoutEpisodios = (cola: AnimeEnCola[], isOut: (episodio: EpisodioRef) => boolean) =>
+  filterEpisodios(cola, (episodio) => !isOut(episodio));

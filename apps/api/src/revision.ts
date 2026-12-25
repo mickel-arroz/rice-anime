@@ -1,10 +1,10 @@
 import {
-  type RevisionAnime,
+  type RevisionFicha,
   type RevisionLock,
   type RevisionStatus,
-  revisionAnimePath,
   revisionEnd,
   revisionEndPath,
+  revisionFichaPath,
   revisionIntervalMs,
   revisionLockMs,
   revisionLockPath,
@@ -13,15 +13,22 @@ import {
   revisionUltimosAgregadosPath,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
-import { and, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
-import { listedFrom, readAnimeUpload, saveAnime, uploadLimit } from "./catalogo.ts";
+import {
+  fichaParams,
+  isOfAnyFicha,
+  listedFrom,
+  readFichaUpload,
+  saveFicha,
+  uploadLimit,
+} from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
-import { anime, revision, seguimiento } from "./db/schema.ts";
+import { ficha, revision, seguimiento } from "./db/schema.ts";
 import { ownerOf } from "./dispositivo.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 import { saveUltimosAgregados } from "./ultimos-agregados.ts";
@@ -76,13 +83,13 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     const [row] = taken ? [taken] : await db.select().from(revision);
     return c.json<RevisionLock>({
       status: statusFor(owner, row),
-      animes: taken ? await findFollowed(db) : null,
+      fichas: taken ? await findFollowed(db) : null,
     });
   });
 
-  routes.put(revisionAnimePath(":slug"), requireLock, uploadLimit, async (c) => {
-    const { slug, upload } = await readAnimeUpload(c);
-    await saveAnime(db, slug, upload, { isRevision: true });
+  routes.put(revisionFichaPath(fichaParams), requireLock, uploadLimit, async (c) => {
+    const { ref, upload } = await readFichaUpload(c);
+    await saveFicha(db, ref, upload, { isRevision: true });
     return c.body(null, 204);
   });
 
@@ -174,22 +181,29 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
   };
 }
 
-/** Los Animes con algún Seguimiento, sin decir de quién. */
-async function findFollowed(db: Db): Promise<RevisionAnime[]> {
+/** Las Fichas con algún Seguimiento, sin decir de quién. */
+async function findFollowed(db: Db): Promise<RevisionFicha[]> {
   const rows = await db
     .select({
-      slug: anime.slug,
-      listedCount: anime.listedCount,
-      listedLast: anime.listedLast,
-      revisedAt: anime.revisedAt,
+      sitio: ficha.sitio,
+      slug: ficha.slug,
+      listedCount: ficha.listedCount,
+      listedLast: ficha.listedLast,
+      revisedAt: ficha.revisedAt,
     })
-    .from(anime)
-    .where(inArray(anime.slug, db.select({ slug: seguimiento.animeSlug }).from(seguimiento)))
-    // Al azar: si una Revisión se cancela siempre en el mismo Anime, las siguientes empiezan por
-    // otros, y entre todas acaban leyendo los demás.
+    .from(ficha)
+    .where(
+      isOfAnyFicha(
+        ficha,
+        db.select({ sitio: seguimiento.sitio, slug: seguimiento.slug }).from(seguimiento),
+      ),
+    )
+    // Al azar: si una Revisión se cancela siempre en la misma Ficha, las siguientes empiezan por
+    // otras, y entre todas acaban leyendo las demás.
     .orderBy(sql`random()`);
   const staleAt = Date.now() - revisionResumeMs;
-  return rows.map(({ slug, revisedAt, ...listed }) => ({
+  return rows.map(({ sitio, slug, revisedAt, ...listed }) => ({
+    sitio,
     slug,
     listed: listedFrom(listed),
     alreadyRevised: revisedAt !== null && revisedAt.getTime() > staleAt,

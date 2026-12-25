@@ -1,4 +1,3 @@
-import { sitioPrincipal } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useRef } from "react";
 import { isOnlyNew, type StartChoice, type StartPlan, startText } from "../episodio-inicio.ts";
 import { focusIfLost } from "../focus.ts";
@@ -16,6 +15,8 @@ export type FollowMode =
   | { status: "choosing"; plan: StartPlan };
 
 interface SeguimientoActionsProps {
+  /** El nombre del Sitio de esa Ficha. */
+  sitio: string;
   mode: FollowMode;
   /** El cambio que se está guardando, o que no se pudo guardar. */
   change: SeguimientoChange | undefined;
@@ -30,7 +31,7 @@ interface SeguimientoActionsProps {
 
 /** El pie del Detalle: seguir el Anime, confirmar el Episodio de inicio o dejar de verlo. */
 export function SeguimientoActions(props: SeguimientoActionsProps) {
-  const { mode, change, offline, closeButton, onChoose, onCancel } = props;
+  const { sitio, mode, change, offline, closeButton, onChoose, onCancel } = props;
   const mainButton = useRef<HTMLButtonElement>(null);
   const isSaving = change?.status === "saving";
   const isDisabled = offline || isSaving;
@@ -121,9 +122,7 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
       )}
       {/* Siempre está, aunque vacía: así los lectores de pantalla anuncian lo que cambie. */}
       <p role="status" className={styles.status}>
-        {isSaving
-          ? "Guardando…"
-          : mode.status === "choosing" && startText(mode.plan, sitioPrincipal.name)}
+        {isSaving ? "Guardando…" : mode.status === "choosing" && startText(mode.plan, sitio)}
       </p>
       {mode.status !== "choosing" && closeButton}
       <div>

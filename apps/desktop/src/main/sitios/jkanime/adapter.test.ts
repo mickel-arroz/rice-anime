@@ -23,6 +23,7 @@ testAdapter(createJkanimeAdapter({ pause: async () => {} }), {
       html: fixture("busqueda.html"),
       count: 22,
       first: {
+        sitio: "jkanime",
         slug: "one-piece",
         title: "One Piece",
         imageUrl: `${images}/image/one-piece.jpg`,
@@ -41,6 +42,7 @@ testAdapter(createJkanimeAdapter({ pause: async () => {} }), {
       // De las pestañas Animes, Donghuas y Ovas. La de Ovas repite dos de la primera.
       count: 70,
       first: {
+        sitio: "jkanime",
         slug: "kikansha-no-mahou-wa-tokubetsu-desu-2nd-season",
         title: "Kikansha no Mahou wa Tokubetsu desu 2nd Season",
         number: 12,

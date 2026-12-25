@@ -1,4 +1,4 @@
-import { countdownTickMs, type SolicitudKind } from "@rice-anime/shared";
+import { countdownTickMs, type FichaRef, type SolicitudKind } from "@rice-anime/shared";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import type { CarpetaChoice } from "../../shared/ajustes.ts";
 import {
@@ -32,8 +32,8 @@ export function useDescargas(onFolderRejected: (choice: CarpetaChoice) => void) 
   const state = useMainState(subscribeDescargas, window.riceAnime.getDescargas, noDescargas);
   const [isSyncing, setSyncing] = useState(false);
   const [isAsking, setAsking] = useState(false);
-  /** Lo último que se pidió, si no se pudo: de qué Anime, y qué se dice. */
-  const [askFailed, setAskFailed] = useState<{ slug: string; text: string } | null>(null);
+  /** Lo último que se pidió, si no se pudo: de qué Ficha, y qué se dice. */
+  const [askFailed, setAskFailed] = useState<{ ficha: FichaRef; text: string } | null>(null);
 
   async function sync() {
     setSyncing(true);
@@ -52,7 +52,7 @@ export function useDescargas(onFolderRejected: (choice: CarpetaChoice) => void) 
 
   /** Pide algo de un Anime. Sin dónde guardarlo, no pide nada. */
   async function askWith(
-    slug: string,
+    ficha: FichaRef,
     kind: keyof typeof askFailures,
     send: () => Promise<boolean>,
   ) {
@@ -62,7 +62,7 @@ export function useDescargas(onFolderRejected: (choice: CarpetaChoice) => void) 
       .then((hasFolder) => !hasFolder || send())
       .catch(() => false);
     setAsking(false);
-    if (!isAsked) setAskFailed({ slug, text: askFailures[kind] });
+    if (!isAsked) setAskFailed({ ficha, text: askFailures[kind] });
   }
 
   return {
@@ -73,11 +73,12 @@ export function useDescargas(onFolderRejected: (choice: CarpetaChoice) => void) 
     askFailed,
 
     /** "Reintentar", "Volver a descargar" o "Descargar también aquí" un Episodio. */
-    ask: ({ slug, number }: EpisodioRef, kind: SolicitudKind) =>
-      askWith(slug, kind, () => window.riceAnime.askDescarga(slug, number, kind)),
+    ask: (episodio: EpisodioRef, kind: SolicitudKind) =>
+      askWith(episodio, kind, () => window.riceAnime.askDescarga(episodio, kind)),
 
     /** "Descargar los que faltan aquí" de un Anime. */
-    askFaltan: (slug: string) => askWith(slug, "faltan", () => window.riceAnime.askFaltan(slug)),
+    askFaltan: (ficha: FichaRef) =>
+      askWith(ficha, "faltan", () => window.riceAnime.askFaltan(ficha)),
   };
 }
 

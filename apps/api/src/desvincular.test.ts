@@ -134,14 +134,15 @@ test("el historial se conserva, y al volver a entrar es un Dispositivo nuevo sin
   const pc = await open(api, pcId);
   const laptop = await open(api, laptopId);
   await laptop.send("PUT", "/dispositivo/descarga", { enabled: true });
-  await laptop.send("PUT", "/animes/karin", {
+  await laptop.send("PUT", "/fichas/jkanime/karin", {
     title: "Karin",
     imageUrl: null,
     description: null,
     episodios: [{ number: 1 }, { number: 2 }],
   });
-  await laptop.send("PUT", "/seguimientos/karin", { startEpisodio: 1 });
+  await laptop.send("PUT", "/seguimientos/jkanime/karin", { startEpisodio: 1 });
   const report = {
+    sitio: "jkanime",
     slug: "karin",
     number: 1,
     result: "completed",
@@ -153,7 +154,8 @@ test("el historial se conserva, y al volver a entrar es un Dispositivo nuevo sin
   };
   expect((await laptop.send("POST", "/descargas", report)).status).toBe(204);
 
-  const enDispositivos = async () => (await pc.send("GET", "/descargas/karin/dispositivos")).json();
+  const enDispositivos = async () =>
+    (await pc.send("GET", "/descargas/jkanime/karin/dispositivos")).json();
   expect(await enDispositivos()).toMatchObject([{ dispositivoId: laptopId }]);
 
   await pc.unlink(laptopId);
@@ -164,10 +166,15 @@ test("el historial se conserva, y al volver a entrar es un Dispositivo nuevo sin
   await expectUnlinked(await laptop.send("POST", "/descargas", { ...report, number: 2 }));
   const kind: SolicitudKind = "redownload";
   await expectUnlinked(
-    await laptop.send("POST", "/descargas/solicitudes", { slug: "karin", number: 1, kind }),
+    await laptop.send("POST", "/descargas/solicitudes", {
+      sitio: "jkanime",
+      slug: "karin",
+      number: 1,
+      kind,
+    }),
   );
   await expectUnlinked(
-    await laptop.send("POST", "/descargas/solicitudes/faltan", { slug: "karin" }),
+    await laptop.send("POST", "/descargas/solicitudes/faltan", { sitio: "jkanime", slug: "karin" }),
   );
   expect(await api.db.select().from(descarga)).toMatchObject([
     { dispositivoId: laptopId, number: 1 },

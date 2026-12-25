@@ -4,24 +4,20 @@ import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type {
-  AnimeEnCola,
-  DescargaRegistrada,
-  DescargaReport,
-  FaltanRequest,
-  Solicitud,
+import {
+  type AnimeEnCola,
+  type DescargaRegistrada,
+  type DescargaReport,
+  type FaltanRequest,
+  isSameFicha,
+  type Solicitud,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, vi } from "vitest";
-import {
-  type DescargaStage,
-  type DescargasState,
-  type EpisodioRef,
-  keyOf,
-} from "../../shared/descargas.ts";
+import type { DescargaStage, DescargasState, EpisodioRef } from "../../shared/descargas.ts";
 import type { SitioReading } from "../../shared/sitios.ts";
 import { createFileGuard } from "../file-guard.ts";
 import type { Servidor } from "../sitios/adapter.ts";
-import { signedIn } from "../testing.ts";
+import { enJkanime, signedIn } from "../testing.ts";
 import { createCarpetas } from "./carpetas.ts";
 import { createComprobar } from "./comprobacion.ts";
 import { createDescargar, type OpenedRoot } from "./descargar.ts";
@@ -44,7 +40,7 @@ export const video = (size = 5000) => {
 };
 
 export const enCola = (slug: string, title: string, ...episodios: number[]): AnimeEnCola => ({
-  slug,
+  ...enJkanime(slug),
   title,
   startEpisodio: 1,
   episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: false })),
@@ -130,7 +126,8 @@ export function fakeApi(...cola: AnimeEnCola[]) {
         api.cola = [pedido(slug, "Karin", ...api.faltan)];
         return new Response(null, { status: 204 });
       }
-      if (path === "/descargas/karin" && !api.failing) return Response.json(api.registradas);
+      if (path === "/descargas/jkanime/karin" && !api.failing)
+        return Response.json(api.registradas);
       if (path !== "/descargas") throw new Error(path);
       if (init?.method !== "POST") return Response.json(api.cola);
       if (api.failing) throw new Error("Sin conexión");
@@ -140,7 +137,7 @@ export function fakeApi(...cola: AnimeEnCola[]) {
         .map((anime) => ({
           ...anime,
           episodios: anime.episodios.filter(
-            ({ number }) => anime.slug !== report.slug || number !== report.number,
+            ({ number }) => !isSameFicha(anime, report) || number !== report.number,
           ),
         }))
         .filter(({ episodios }) => episodios.length > 0);
@@ -252,7 +249,7 @@ export function setUp({
     ...disk,
     openRoot,
     readServidores: async (episodio) => {
-      tested.pages.push(keyOf(episodio));
+      tested.pages.push(`${episodio.slug}/${episodio.number}`);
       return tested.page(episodio);
     },
     resolve: (_episodio, servidores) =>
@@ -281,7 +278,7 @@ export function setUp({
   });
   const descargas: ReturnType<typeof createDescargas> = createDescargas({
     request: api.request,
-    ensureSaved: (slug) => tested.ensureSaved(slug),
+    ensureSaved: ({ slug }) => tested.ensureSaved(slug),
     comprobar: createComprobar({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),

@@ -1,12 +1,13 @@
 import { basename } from "node:path";
 import { minFreeBytes, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
-import type {
-  ApartadoCause,
-  Fallo,
-  FalloReason,
-  SavedVideo,
-  WaitCause,
+import {
+  type ApartadoCause,
+  type Fallo,
+  type FalloReason,
+  keyOf,
+  type SavedVideo,
+  type WaitCause,
 } from "../../shared/descargas.ts";
 import { DiskError, type Root } from "../file-guard.ts";
 import { VerificationNeededError } from "./enlaces.ts";
@@ -187,7 +188,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
       } catch (error) {
         if (options.signal.aborted) return { status: "cancelled" };
         if (error instanceof VerificationNeededError) return waitForVerification(error, memoria);
-        console.error(`No se descargó ${episodio.slug}/${episodio.number}:`, error);
+        console.error(`No se descargó ${keyOf(episodio)}:`, error);
         const outcome = await explain(error, intento, seen);
         if (outcome.status === "failed" && options.isLast) dependencies.parciales.exhaust(episodio);
         return outcome;

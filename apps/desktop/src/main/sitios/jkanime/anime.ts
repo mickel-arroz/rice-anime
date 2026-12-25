@@ -1,4 +1,4 @@
-import { type AnimeUpload, jkanimeListPageSize, type ListedEpisodios } from "@rice-anime/shared";
+import { type FichaUpload, jkanimeListPageSize, type ListedEpisodios } from "@rice-anime/shared";
 import { type AnimeOptions, type OpenPage, PageChangedError } from "../adapter.ts";
 import { type AnimePage, type EpisodioPage, readAnime, readEpisodioPage } from "./reader.ts";
 
@@ -10,7 +10,7 @@ interface Options extends AnimeOptions {
 export async function readAnimeWithEpisodios(
   page: OpenPage,
   { known, onProgress, pause }: Options,
-): Promise<AnimeUpload | null> {
+): Promise<FichaUpload | null> {
   const found = readAnime(page);
   if (!found) return null;
   const { list, ...metadata } = found;

@@ -344,7 +344,7 @@ test("cerrar la ventana de la app no corta lo que se está leyendo", async ({
   const { app, window } = await openWith({ openApp, startApi }, site);
   await window.evaluate(() => {
     const { riceAnime } = globalThis as unknown as { riceAnime: DesktopRequests };
-    void riceAnime.openAnime("one-piece");
+    void riceAnime.openAnime({ sitio: "jkanime", slug: "one-piece" });
   });
   await expect.poll(() => openWindows(app)).toBe(2);
 

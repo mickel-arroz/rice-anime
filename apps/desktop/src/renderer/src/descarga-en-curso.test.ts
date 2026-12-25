@@ -150,7 +150,8 @@ test("parada, dice qué hace falta para que siga", () => {
 });
 
 test("el avance es de la que está en curso: el de otra que ya terminó no cuenta", () => {
-  const episodio = { slug: "karin", title: "Karin", startEpisodio: 1 };
+  const karin = { sitio: "jkanime", slug: "karin" } as const;
+  const episodio = { ...karin, title: "Karin", startEpisodio: 1 };
   const downloading: DescargaStage = {
     ...{ name: "downloading", receivedBytes: 1, totalBytes: 2 },
     ...{ bytesPerSecond: null, resumed: null },

@@ -1,11 +1,17 @@
-import { type Anime, type AnimeUpload, animeSlug } from "@rice-anime/shared";
+import {
+  type Ficha,
+  type FichaRef,
+  type FichaUpload,
+  fichaRef,
+  isSameFicha,
+} from "@rice-anime/shared";
 import type { AnimeDetail, AnimeVisto } from "../shared/sitios.ts";
 import type { Catalogo } from "./catalogo.ts";
 import type { SitioReader } from "./sitios/sitio-reader.ts";
 
 interface AnimeDetailOptions {
   reader: Pick<SitioReader, "readAnime">;
-  catalogo: Pick<Catalogo, "getAnime" | "saveAnime">;
+  catalogo: Pick<Catalogo, "getFicha" | "saveFicha">;
   onChange(detail: AnimeDetail): void;
 }
 
@@ -24,28 +30,28 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
   };
 
   /** Lo guardado. Sin conexión con la API se sigue igual, como si no hubiera nada. */
-  const getSaved = (slug: string): Promise<Anime | null> =>
-    catalogo.getAnime(slug).catch(() => null);
+  const getSaved = (ficha: FichaRef): Promise<Ficha | null> =>
+    catalogo.getFicha(ficha).catch(() => null);
 
   return {
-    async open(slug: string) {
+    async open(wanted: FichaRef) {
       // Llega por IPC: el tipo no garantiza el valor.
-      animeSlug.parse(slug);
+      const ficha = fichaRef.parse(wanted);
       close();
       current = new AbortController();
       const { signal } = current;
       const show: DetailView["show"] = (detail) => {
         if (signal.aborted) return;
         opened.reading = detail.reading;
-        onChange({ slug, anime: null, progress: null, ...detail });
+        onChange({ ficha, anime: null, progress: null, ...detail });
       };
-      const opened: DetailView = { slug, saved: null, reading: "pending", show };
+      const opened: DetailView = { ficha, saved: null, reading: "pending", show };
       view = opened;
 
-      opened.saved = await getSaved(slug);
+      opened.saved = await getSaved(ficha);
       if (signal.aborted) return;
       if (opened.saved) show({ anime: visto(opened.saved), reading: "pending" });
-      const reading = await reader.readAnime(slug, {
+      const reading = await reader.readAnime(ficha, {
         known: opened.saved?.listed ?? null,
         signal,
         // Con una lista guardada a la vista, por dónde va la lectura no le dice nada al Usuario.
@@ -63,17 +69,17 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       const episodios = leido.episodios.filter(({ number }) => !savedNumbers.has(number));
       const nuevo = { ...leido, episodios };
       show({ anime: merge(saved, nuevo), reading: "read" });
-      await catalogo.saveAnime(slug, nuevo);
+      await catalogo.saveFicha(ficha, nuevo);
       if (episodios.length === 0 || signal.aborted) return;
       // La fecha de detección la pone la API.
-      const updated = await getSaved(slug);
+      const updated = await getSaved(ficha);
       if (updated) show({ anime: visto(updated), reading: "read" });
     },
-    /** El Catálogo tiene Episodios nuevos de ese Anime, leídos aparte: si está a la vista, salen. */
-    async refresh(slug: string) {
+    /** El Catálogo tiene Episodios nuevos de esa Ficha, leídos aparte: si está a la vista, salen. */
+    async refresh(ficha: FichaRef) {
       const opened = view;
-      if (opened?.slug !== slug) return;
-      const updated = await getSaved(slug);
+      if (!opened || !isSameFicha(opened.ficha, ficha)) return;
+      const updated = await getSaved(ficha);
       // Si lo recién leído no se pudo guardar, el Catálogo sabe menos que lo que está a la vista.
       if (!updated || (opened.reading === "read" && !updated.listed)) return;
       opened.saved = updated;
@@ -85,19 +91,19 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
 }
 
 interface DetailView {
-  slug: string;
-  /** Lo que tiene de él el Catálogo. */
-  saved: Anime | null;
+  ficha: FichaRef;
+  /** Lo que tiene de ella el Catálogo. */
+  saved: Ficha | null;
   reading: AnimeDetail["reading"];
   /** Lo muestra, si no se ha cerrado. */
   show(detail: Pick<AnimeDetail, "reading"> & Partial<AnimeDetail>): void;
 }
 
-const visto = (saved: Anime | null): AnimeVisto | null =>
+const visto = (saved: Ficha | null): AnimeVisto | null =>
   saved && { ...saved, complete: saved.listed !== null };
 
 /** Lo guardado con lo recién leído, que son solo los Episodios que faltaban. */
-function merge(saved: Anime | null, { episodios, ...metadata }: AnimeUpload): AnimeVisto {
+function merge(saved: Ficha | null, { episodios, ...metadata }: FichaUpload): AnimeVisto {
   const added = episodios.map(({ number }) => ({ number, detectedAt: null }));
   return {
     title: metadata.title,

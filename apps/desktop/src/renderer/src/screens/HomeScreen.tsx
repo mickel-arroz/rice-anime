@@ -1,4 +1,12 @@
-import { type Dispositivo, sitioPrincipal, type Usuario } from "@rice-anime/shared";
+import {
+  type Dispositivo,
+  type FichaRef,
+  fichaKey,
+  isSameFicha,
+  sitioOf,
+  sitioPrincipal,
+  type Usuario,
+} from "@rice-anime/shared";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
@@ -49,7 +57,7 @@ interface HomeScreenProps {
 }
 
 /** Lo que hace falta de un Anime para abrir su detalle. */
-type AnimeAbierto = Pick<AnimeEncontrado, "slug" | "title">;
+type AnimeAbierto = FichaRef & Pick<AnimeEncontrado, "title">;
 
 /** Lo que ocupa la columna principal, si no hay una búsqueda. */
 type View = "viendo" | "descargas" | "dispositivos";
@@ -72,7 +80,10 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     ...allDescargas,
     terminadas: fallidasAtendidas(allDescargas.terminadas, seguimientos.seguimientos),
   };
-  const enCurso = useEnCursoInfo(descargas.current, { system, sitio: sitioPrincipal.name });
+  const enCurso = useEnCursoInfo(descargas.current, {
+    system,
+    sitio: sitioOf(descargas.current?.sitio ?? sitioPrincipal.id).name,
+  });
   /** Lo que se detendría al reiniciar para actualizar. */
   const seDetiene = { current: descargas.current, percent: enCurso?.percent ?? null };
   /** Todavía no se sabe qué le toca a esta PC, y se está preguntando. */
@@ -130,7 +141,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         <SearchResults
           search={search}
           needsVerification={needsVerification}
-          isFollowed={(slug) => seguimientos.find(slug) !== undefined}
+          isFollowed={(ficha) => seguimientos.find(ficha) !== undefined}
           onRetry={() => start(search.text)}
           onOpen={setOpened}
           onClose={closeSearch}
@@ -147,7 +158,9 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           offline={offline}
           system={system}
           hasSeguimientos={seguimientos.seguimientos?.length !== 0}
-          isFollowed={(slug) => !seguimientos.seguimientos || seguimientos.find(slug) !== undefined}
+          isFollowed={(ficha) =>
+            !seguimientos.seguimientos || seguimientos.find(ficha) !== undefined
+          }
           onOpenAnime={setOpened}
           onOpenAjustes={openAjustes}
           onClose={() => setView("viendo")}
@@ -218,13 +231,13 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     >
       {seguimientos.failures
         // El del detalle abierto se dice en él.
-        .filter(({ slug }) => slug !== opened?.slug)
-        .map(({ slug, title, kind }) => (
+        .filter(({ ficha }) => !opened || !isSameFicha(ficha, opened))
+        .map(({ ficha, title, kind }) => (
           <Notice
-            key={slug}
+            key={fichaKey(ficha)}
             failure
             action={
-              <Button variant="secondary" onClick={() => seguimientos.dismissFailure(slug)}>
+              <Button variant="secondary" onClick={() => seguimientos.dismissFailure(ficha)}>
                 Entendido
               </Button>
             }
@@ -235,8 +248,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       {column()}
       {opened && (
         <AnimePanel
-          key={opened.slug}
-          slug={opened.slug}
+          key={fichaKey(opened)}
+          ficha={opened}
           title={opened.title}
           needsVerification={needsVerification}
           seguimientos={seguimientos}
@@ -248,7 +261,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           system={system}
           dispositivos={dispositivos}
           onClose={() => {
-            seguimientos.dismissFailure(opened.slug);
+            seguimientos.dismissFailure(opened);
             setOpened(null);
           }}
         />

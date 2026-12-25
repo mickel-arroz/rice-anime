@@ -1,6 +1,6 @@
 import {
-  type AnimeUpload,
-  animeUpload,
+  type FichaUpload,
+  fichaUpload,
   type ListedEpisodios,
   type RevisionStatus,
   revisionEnd,
@@ -24,6 +24,7 @@ import {
   verificationPage,
 } from "./sitios/jkanime/testing.ts";
 import { createSitioReader } from "./sitios/sitio-reader.ts";
+import { enJkanime } from "./testing.ts";
 
 const second = 1000;
 const minute = 60 * second;
@@ -53,8 +54,8 @@ function fakeApi(slugs: string[]) {
     ultimosAt: null as number | null,
     hasUltimos: false,
     lock: null as { by: "here" | "elsewhere"; expiresAt: number } | null,
-    animes: slugs.map((slug) => ({
-      slug,
+    fichas: slugs.map((slug) => ({
+      ...enJkanime(slug),
       listed: { count: 12, last: 12 } as ListedEpisodios | null,
       revisedAt: null as number | null,
     })),
@@ -63,7 +64,7 @@ function fakeApi(slugs: string[]) {
     hold: async (_name: string) => {},
     /** Cada petición, con el segundo en que llegó. */
     requests: [] as [number, string][],
-    uploads: [] as [string, AnimeUpload][],
+    uploads: [] as [string, FichaUpload][],
     /** Cada lista de Últimos agregados que llegó. */
     ultimos: [] as UltimoAgregado[][],
     ends: [] as string[],
@@ -93,13 +94,13 @@ function fakeApi(slugs: string[]) {
   const conflict = () => new Response(null, { status: 409 });
 
   const answer = (name: string, init?: RequestInit) => {
-    const slug = /^PUT \/revision\/animes\/(.+)$/.exec(name)?.[1];
+    const slug = /^PUT \/revision\/fichas\/jkanime\/(.+)$/.exec(name)?.[1];
     if (slug) {
       if (lockNow() !== "here") return conflict();
       renew();
-      const upload = animeUpload.parse(JSON.parse(String(init?.body)));
+      const upload = fichaUpload("jkanime").parse(JSON.parse(String(init?.body)));
       api.uploads.push([slug, upload]);
-      const saved = api.animes.find((anime) => anime.slug === slug);
+      const saved = api.fichas.find((ficha) => ficha.slug === slug);
       if (saved && upload.listed) {
         saved.listed = upload.listed;
         saved.revisedAt = now();
@@ -118,14 +119,14 @@ function fakeApi(slugs: string[]) {
         return Response.json(status());
       case "POST /revision/lock": {
         const isDue = api.last === null || now() - api.last >= 4 * hour;
-        if (!isDue || lockNow()) return Response.json({ status: status(), animes: null });
+        if (!isDue || lockNow()) return Response.json({ status: status(), fichas: null });
         renew();
         api.hasUltimos = false;
-        const animes = api.animes.map(({ revisedAt, ...anime }) => ({
-          ...anime,
+        const fichas = api.fichas.map(({ revisedAt, ...ficha }) => ({
+          ...ficha,
           alreadyRevised: revisedAt !== null && now() - revisedAt < hour,
         }));
-        return Response.json({ status: status(), animes });
+        return Response.json({ status: status(), fichas });
       }
       case "POST /revision/end": {
         const { result } = revisionEnd.parse(JSON.parse(String(init?.body)));
@@ -225,7 +226,7 @@ function setUp({ slugs = ["bleach", "karin", "toriko"] } = {}) {
     request: api.request,
     reader: createSitioReader({ adapter, browser, siteUrl: "https://jkanime.net/" }),
     needsVerification: () => browser.getState().needsVerification,
-    onEpisodiosSaved: (slug) => saved.push(slug),
+    onEpisodiosSaved: ({ slug }) => saved.push(slug),
     onUltimosSaved,
     onCompleted,
     onRevisedElsewhere,
@@ -391,7 +392,7 @@ test("un Anime que jkanime ya no tiene no cancela la Revisión", async () => {
 test("un Anime con menos Episodios en jkanime que en el Catálogo no se relee entero cada vez", async () => {
   const { api, site } = await open({ slugs: ["one-piece"] }, ({ api, site }) => {
     site.episodios = episodiosUpTo(1180).filter(({ number }) => number !== 700);
-    for (const anime of api.animes) anime.listed = { count: 1180, last: 1180 };
+    for (const ficha of api.fichas) ficha.listed = { count: 1180, last: 1180 };
   });
   await advance(minute);
   expect(site.episodioPages).toBe(75);

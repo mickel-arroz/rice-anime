@@ -1,5 +1,6 @@
 import {
   episodioNumber,
+  hasOwnImage,
   imageUrl as imageUrlSchema,
   jkanime,
   maxDescriptionLength,
@@ -31,7 +32,10 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   const slug = animeSlug(link.attr("href"));
   const title = link.text().trim();
   if (!slug || !title) return null;
-  return { slug, title, imageUrl: imageUrl($(item).find("[data-setbg]").attr("data-setbg")) };
+  return {
+    ...{ sitio: jkanime.id, slug, title },
+    imageUrl: imageUrl($(item).find("[data-setbg]").attr("data-setbg")),
+  };
 }
 
 /**
@@ -61,6 +65,7 @@ function readUltimoAgregado($: CheerioAPI, link: Parameters<CheerioAPI>[0]): Ult
   const [, slug, number] = /^\/([\w-]+)\/(\d+(?:\.\d+)?)\/?$/.exec(url?.pathname ?? "") ?? [];
   const title = $(link).find(".card-title").text().trim();
   const parsed = ultimoAgregado.safeParse({
+    sitio: jkanime.id,
     slug,
     number: Number(number),
     // Algunas pestañas le añaden el número del Episodio.
@@ -233,9 +238,10 @@ function jkanimeUrl(href: string | undefined) {
   return url?.origin === new URL(jkanime.url).origin ? url : null;
 }
 
-/** La URL de una imagen, solo si es de los sitios que la ventana puede cargar. */
+/** La URL de una imagen, solo si es de las de jkanime. */
 function imageUrl(src: string | undefined) {
-  return imageUrlSchema.safeParse(parseUrl(src)?.href).data ?? null;
+  const url = imageUrlSchema.safeParse(parseUrl(src)?.href).data ?? null;
+  return hasOwnImage({ sitio: jkanime.id, imageUrl: url }) ? url : null;
 }
 
 function parseUrl(href: string | undefined) {

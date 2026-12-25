@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AnimeEnCola } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { signedIn } from "../testing.ts";
+import { enJkanime, signedIn } from "../testing.ts";
 import { type ColaState, createCola } from "./cola.ts";
 
 const now = "2026-12-24T20:00:00.000Z";
@@ -22,7 +22,7 @@ afterEach(() => {
 const nothing: ColaState = { cola: null, syncedAt: null, failed: false };
 const downloading = signedIn({ downloadsSince: now });
 const enCola = (slug: string, ...episodios: number[]): AnimeEnCola => ({
-  slug,
+  ...enJkanime(slug),
   title: slug,
   startEpisodio: 1,
   episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: false })),
@@ -135,7 +135,7 @@ test("si la API falla al reabrir la app, sigue con la que se guardó, sin decir 
   const before = setUp();
   before.cola.sessionChecked(downloading);
   await before.cola.synced();
-  before.cola.remove("karin", 1);
+  before.cola.remove({ ...enJkanime("karin"), number: 1 });
   before.cola.dispose();
 
   const { api, cola } = setUp();

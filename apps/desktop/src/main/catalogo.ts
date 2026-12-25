@@ -1,86 +1,90 @@
 import {
-  type Anime,
-  type AnimeUpload,
-  animePath,
-  anime as animeSchema,
+  type Ficha,
+  type FichaRef,
+  type FichaUpload,
+  fichaKey,
+  fichaPath,
+  ficha as fichaSchema,
   maxEpisodiosPerUpload,
 } from "@rice-anime/shared";
 import { ApiError, json, readJson } from "./api-client.ts";
 import type { Session } from "./session.ts";
 
 interface CatalogoOptions extends Pick<Session, "request"> {
-  /** El Catálogo ya tiene Episodios de ese Anime que antes no tenía. */
-  onEpisodiosSaved(slug: string): void;
+  /** El Catálogo ya tiene Episodios de esa Ficha que antes no tenía. */
+  onEpisodiosSaved(ficha: FichaRef): void;
 }
 
 export type Catalogo = ReturnType<typeof createCatalogo>;
 
 /** El Catálogo compartido, que guarda la API. Lo que no se pudo subir queda pendiente aquí. */
 export function createCatalogo({ request, onEpisodiosSaved }: CatalogoOptions) {
-  /** Las subidas en curso, por slug. */
+  /** Las subidas en curso, por Ficha. */
   const uploads = new Map<string, Promise<void>>();
-  /** Lo leído que no se pudo subir, por slug. */
-  const unsaved = new Map<string, AnimeUpload>();
+  /** Lo leído que no se pudo subir, por Ficha. */
+  const unsaved = new Map<string, FichaUpload>();
 
-  /** Sube lo leído de un Anime. No falla: si no se pudo, queda pendiente para `ensureSaved`. */
-  async function saveAnime(slug: string, leido: AnimeUpload) {
-    const upload = uploadAnime(request, animePath(slug), leido).then(
+  /** Sube lo leído de una Ficha. No falla: si no se pudo, queda pendiente para `ensureSaved`. */
+  async function saveFicha(ficha: FichaRef, leido: FichaUpload) {
+    const key = fichaKey(ficha);
+    const upload = uploadFicha(request, fichaPath(ficha), leido).then(
       () => {
-        unsaved.delete(slug);
-        if (leido.episodios.length > 0) onEpisodiosSaved(slug);
+        unsaved.delete(key);
+        if (leido.episodios.length > 0) onEpisodiosSaved(ficha);
       },
       (error: unknown) => {
-        unsaved.set(slug, leido);
-        console.error(`No se pudo guardar ${slug} en el Catálogo:`, error);
+        unsaved.set(key, leido);
+        console.error(`No se pudo guardar ${key} en el Catálogo:`, error);
       },
     );
-    uploads.set(slug, upload);
+    uploads.set(key, upload);
     await upload;
-    if (uploads.get(slug) === upload) uploads.delete(slug);
+    if (uploads.get(key) === upload) uploads.delete(key);
   }
 
   return {
     /**
-     * Un Anime guardado, con sus Episodios. `null` es que nadie lo ha leído todavía. Falla si la API
+     * Una Ficha guardada, con sus Episodios. `null` es que nadie la ha leído todavía. Falla si la API
      * no responde.
      */
-    async getAnime(slug: string): Promise<Anime | null> {
+    async getFicha(ficha: FichaRef): Promise<Ficha | null> {
       // Una subida a medias parecería una lista más corta.
-      await uploads.get(slug);
-      const response = await request(animePath(slug));
-      return response.status === 404 ? null : readJson(response, animeSchema);
+      await uploads.get(fichaKey(ficha));
+      const response = await request(fichaPath(ficha));
+      return response.status === 404 ? null : readJson(response, fichaSchema);
     },
 
-    saveAnime,
+    saveFicha,
 
     /**
-     * Espera a que lo leído de ese Anime esté en el Catálogo, y vuelve a subirlo si había fallado.
+     * Espera a que lo leído de esa Ficha esté en el Catálogo, y vuelve a subirlo si había fallado.
      * Rechaza si no se pudo.
      */
-    async ensureSaved(slug: string) {
-      await uploads.get(slug);
-      const pending = unsaved.get(slug);
-      if (pending) await saveAnime(slug, pending);
-      if (unsaved.has(slug)) throw new Error(`${slug} no está en el Catálogo`);
+    async ensureSaved(ficha: FichaRef) {
+      const key = fichaKey(ficha);
+      await uploads.get(key);
+      const pending = unsaved.get(key);
+      if (pending) await saveFicha(ficha, pending);
+      if (unsaved.has(key)) throw new Error(`${key} no está en el Catálogo`);
     },
   };
 }
 
 /**
- * Sube lo leído de un Anime. Los Episodios van por partes, y solo la última dice hasta dónde llega
- * la lista del Sitio: si una falla, la siguiente lectura no da por guardado lo que falta.
+ * Sube lo leído de una Ficha. Los Episodios van por partes, y solo la última dice hasta dónde llega
+ * la lista de su Sitio: si una falla, la siguiente lectura no da por guardado lo que falta.
  */
-export async function uploadAnime(
+export async function uploadFicha(
   request: Session["request"],
   path: string,
-  { episodios, listed, ...metadata }: AnimeUpload,
+  { episodios, listed, ...metadata }: FichaUpload,
 ) {
   let start = 0;
   do {
     const part = episodios.slice(start, start + maxEpisodiosPerUpload);
     start += part.length;
     const isLast = start >= episodios.length;
-    const body: AnimeUpload = { ...metadata, episodios: part, ...(isLast && listed && { listed }) };
+    const body: FichaUpload = { ...metadata, episodios: part, ...(isLast && listed && { listed }) };
     const response = await request(path, json("PUT", body));
     if (!response.ok) throw new ApiError(response.status);
   } while (start < episodios.length);

@@ -3,29 +3,29 @@ import type { EpisodioApartado } from "../../shared/descargas.ts";
 import { apartadoGroups, apartadoInfo } from "./apartados.ts";
 
 const apartado = (slug: string, number: number): EpisodioApartado => ({
-  ...{ slug, title: slug.toUpperCase(), startEpisodio: 1, number },
+  ...{ sitio: "jkanime", slug, title: slug.toUpperCase(), startEpisodio: 1, number },
   cause: { name: "verification" },
 });
 
 test("la verificación es un solo grupo para todos, con sus Episodios por Anime", () => {
   const apartados = [apartado("a", 6), apartado("b", 17), apartado("a", 7)];
 
-  expect(apartadoGroups(apartados, "jkanime")).toEqual([
+  expect(apartadoGroups(apartados)).toEqual([
     {
-      id: "verification",
+      id: "verification/jkanime",
       title: "jkanime pide una verificación",
       text: "Pásala una vez y siguen solos los 3.",
       action: "verify",
       animes: [
-        { slug: "a", title: "A", startEpisodio: 1, numbers: [6, 7] },
-        { slug: "b", title: "B", startEpisodio: 1, numbers: [17] },
+        { sitio: "jkanime", slug: "a", title: "A", startEpisodio: 1, numbers: [6, 7] },
+        { sitio: "jkanime", slug: "b", title: "B", startEpisodio: 1, numbers: [17] },
       ],
     },
   ]);
-  expect(apartadoGroups([apartado("a", 6)], "jkanime")).toMatchObject([
+  expect(apartadoGroups([apartado("a", 6)])).toMatchObject([
     { text: "Pásala una vez y sigue solo." },
   ]);
-  expect(apartadoGroups([], "jkanime")).toEqual([]);
+  expect(apartadoGroups([])).toEqual([]);
 });
 
 test("de uno solo dice qué espera", () => {

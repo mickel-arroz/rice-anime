@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { Servidor } from "../sitios/adapter.ts";
+import { enJkanime } from "../testing.ts";
 import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
 import { createResolvedor, type Players, type Watched } from "./resolvedor.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
@@ -12,7 +13,7 @@ const external = (name: string): Servidor => ({
   tab: null,
 });
 const own = (tab: string): Servidor => ({ ...external(`propio-${tab}`), tab });
-const episodio = { slug: "karin", number: 7 };
+const episodio = { ...enJkanime("karin"), number: 7 };
 const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 /** Reproductores falsos, que anotan lo que se abre. */

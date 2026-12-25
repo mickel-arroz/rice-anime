@@ -1,9 +1,11 @@
+import { type FichaRef, fichaKey, isSameFicha } from "@rice-anime/shared";
 import { useState } from "react";
 import { noSeguimientos } from "../../shared/seguimientos.ts";
 import { useMainState } from "./useMainState.ts";
 
 /** Un cambio que se está guardando, o que no se pudo guardar. */
 export interface SeguimientoChange {
+  ficha: FichaRef;
   title: string;
   kind: "follow" | "unfollow";
   status: "saving" | "failed";
@@ -21,33 +23,30 @@ export function useSeguimientos() {
     window.riceAnime.getSeguimientos,
     noSeguimientos,
   );
+  /** Por Ficha. */
   const [changes, setChanges] = useState<ReadonlyMap<string, SeguimientoChange>>(new Map());
 
-  const find = (slug: string) => seguimientos?.find((one) => one.slug === slug);
+  const find = (ficha: FichaRef) => seguimientos?.find((one) => isSameFicha(one, ficha));
 
-  const setChange = (slug: string, change: SeguimientoChange | null) =>
+  const setChange = (ficha: FichaRef, change: SeguimientoChange | null) =>
     setChanges((current) => {
       const next = new Map(current);
-      if (change) next.set(slug, change);
-      else next.delete(slug);
+      if (change) next.set(fichaKey(ficha), change);
+      else next.delete(fichaKey(ficha));
       return next;
     });
 
-  async function save(
-    slug: string,
-    change: Pick<SeguimientoChange, "title" | "kind">,
-    send: () => Promise<boolean>,
-  ) {
-    setChange(slug, { ...change, status: "saving" });
+  async function save(change: Omit<SeguimientoChange, "status">, send: () => Promise<boolean>) {
+    setChange(change.ficha, { ...change, status: "saving" });
     const saved = await send().catch(() => false);
-    setChange(slug, saved ? null : { ...change, status: "failed" });
+    setChange(change.ficha, saved ? null : { ...change, status: "failed" });
     return saved;
   }
 
-  /** El cambio en curso o fallido de un Anime. Un fallo que al final sí se guardó no cuenta. */
-  function changeOf(slug: string) {
-    const change = changes.get(slug);
-    const isDone = (change?.kind === "follow") === (find(slug) !== undefined);
+  /** El cambio en curso o fallido de una Ficha. Un fallo que al final sí se guardó no cuenta. */
+  function changeOf(ficha: FichaRef) {
+    const change = changes.get(fichaKey(ficha));
+    const isDone = (change?.kind === "follow") === (find(ficha) !== undefined);
     return change?.status === "failed" && isDone ? undefined : change;
   }
 
@@ -56,21 +55,18 @@ export function useSeguimientos() {
     failed,
     find,
     changeOf,
-    /** Los Animes con un cambio que no se pudo guardar. */
-    failures: [...changes].flatMap(([slug]) => {
-      const change = changeOf(slug);
-      return change?.status === "failed" ? [{ slug, ...change }] : [];
-    }),
+    /** Los cambios que no se pudieron guardar. */
+    failures: [...changes.values()].filter(({ ficha }) => changeOf(ficha)?.status === "failed"),
     retry: () => window.riceAnime.retryLoading(),
-    follow: (slug: string, title: string, startEpisodio: number) =>
-      save(slug, { title, kind: "follow" }, () =>
-        window.riceAnime.followAnime(slug, startEpisodio),
+    follow: (ficha: FichaRef, title: string, startEpisodio: number) =>
+      save({ ficha, title, kind: "follow" }, () =>
+        window.riceAnime.followAnime(ficha, startEpisodio),
       ),
-    unfollow: (slug: string, title: string) =>
-      save(slug, { title, kind: "unfollow" }, () => window.riceAnime.unfollowAnime(slug)),
+    unfollow: (ficha: FichaRef, title: string) =>
+      save({ ficha, title, kind: "unfollow" }, () => window.riceAnime.unfollowAnime(ficha)),
     /** El Usuario ya vio que un cambio falló. */
-    dismissFailure(slug: string) {
-      if (changes.get(slug)?.status === "failed") setChange(slug, null);
+    dismissFailure(ficha: FichaRef) {
+      if (changes.get(fichaKey(ficha))?.status === "failed") setChange(ficha, null);
     },
   };
 }

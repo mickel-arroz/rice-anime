@@ -21,3 +21,7 @@ Por eso el Navegador de jkanime (`apps/desktop/src/main/sitios`) carga cada pág
 Los reproductores propios de jkanime solo funcionan dentro de la página del Episodio, y hay que pulsar en ella y escuchar su red mientras sigue abierta. El Navegador entrega el HTML y cierra la ventana, así que las Descargas (`apps/desktop/src/main/descargas/reproductores.ts`) cargan esa página en una ventana oculta suya, con la misma partición y la misma configuración de seguridad (`createForeignWindow`).
 
 Lo demás de esta decisión vale igual: si esa página o un reproductor piden el reto, la Descarga espera y el Navegador abre su única ventana visible para que el Usuario lo resuelva. Si después de pasarlo un reproductor lo vuelve a pedir en la misma Descarga, se sigue sin él, para no pedirlo sin fin.
+
+## AnimeAV1 se lee igual (F6)
+
+AnimeAV1, el Sitio principal desde el [ADR 0008](0008-animeav1-principal-jkanime-de-respaldo.md), respondió sin pedir ninguna verificación. Aun así se lee como jkanime, con ventanas ocultas y una sesión propia: hay un solo camino para todos los Sitios, y si algún día la pide, la app ya sabe esperar a que el Usuario la pase. La sesión de jkanime es la misma de antes, para no perder la verificación ya pasada.

@@ -212,7 +212,7 @@ async function openApp(): Promise<OpenedApp> {
   });
   const catalogo = createCatalogo({
     request: session.request,
-    onEpisodiosSaved: (slug) => delUsuario.current()?.episodiosSaved(slug),
+    onEpisodiosSaved: (ficha) => delUsuario.current()?.episodiosSaved(ficha),
   });
   const animeDetail = createAnimeDetail({
     reader: sitio.reader,
@@ -245,10 +245,7 @@ async function openApp(): Promise<OpenedApp> {
     sendToWindow("onDescargasRequested")(undefined);
   };
   const system = systemName(osName(process.platform, process.getSystemVersion()));
-  const descargasNotifier = createDescargasNotifier(
-    { system, sitio: sitio.adapter.sitio.name },
-    openDescargas,
-  );
+  const descargasNotifier = createDescargasNotifier(system, openDescargas);
   /** Un archivo con datos de un solo Usuario en un solo Dispositivo: uno nuevo empieza de cero. */
   const fileOf = (name: string, { usuario, dispositivo }: SignedInSession) =>
     dataFile(`${name}-${encodeURIComponent(usuario.id)}-${dispositivo.id}.json`);
@@ -283,9 +280,9 @@ async function openApp(): Promise<OpenedApp> {
         revision: {
           reader: sitio.reader,
           needsVerification: () => sitio.browser.getState().needsVerification,
-          onEpisodiosSaved: (slug) => {
-            delUsuario.current()?.episodiosSaved(slug);
-            animeDetail.refresh(slug);
+          onEpisodiosSaved: (ficha) => {
+            delUsuario.current()?.episodiosSaved(ficha);
+            animeDetail.refresh(ficha);
           },
           onChange: sendToWindow("onRevisionChange"),
         },
@@ -389,14 +386,14 @@ async function openApp(): Promise<OpenedApp> {
     renameDispositivo: async (id, name) =>
       (await delUsuario.current()?.dispositivos.rename(id, name)) ?? false,
     unlinkDispositivo: async (id) => (await delUsuario.current()?.dispositivos.unlink(id)) ?? false,
-    checkAnimeDescargas: async (slug, title) =>
-      delUsuario.current()?.descargas.checkAnime(slug, title),
-    askDescarga: async (slug, number, kind) =>
-      (await delUsuario.current()?.descargas.ask(slug, number, kind)) ?? false,
-    askFaltan: async (slug) => (await delUsuario.current()?.descargas.askFaltan(slug)) ?? false,
-    getAnimeEnDispositivos: async (slug) =>
-      (await delUsuario.current()?.enDispositivos.get(slug)) ?? null,
-    cancelDescarga: async (slug, number) => delUsuario.current()?.descargas.cancel(slug, number),
+    checkAnimeDescargas: async (ficha, title) =>
+      delUsuario.current()?.descargas.checkAnime(ficha, title),
+    askDescarga: async (episodio, kind) =>
+      (await delUsuario.current()?.descargas.ask(episodio, kind)) ?? false,
+    askFaltan: async (ficha) => (await delUsuario.current()?.descargas.askFaltan(ficha)) ?? false,
+    getAnimeEnDispositivos: async (ficha) =>
+      (await delUsuario.current()?.enDispositivos.get(ficha)) ?? null,
+    cancelDescarga: async (episodio) => delUsuario.current()?.descargas.cancel(episodio),
     resumeDescargas: async () => delUsuario.current()?.descargas.resume(),
     takeDescargasRequest: async () => {
       const isRequested = isDescargasRequested;
@@ -406,8 +403,8 @@ async function openApp(): Promise<OpenedApp> {
     retryLoading: session.refresh,
     followAnime: async (...args) =>
       (await delUsuario.current()?.seguimientos.follow(...args)) ?? false,
-    unfollowAnime: async (slug) =>
-      (await delUsuario.current()?.seguimientos.unfollow(slug)) ?? false,
+    unfollowAnime: async (ficha) =>
+      (await delUsuario.current()?.seguimientos.unfollow(ficha)) ?? false,
     getSitioState: async () => sitio.browser.getState(),
     openVerification: async () => sitio.browser.openVerification(),
     getRevision: async () => delUsuario.current()?.revision.getState() ?? null,
