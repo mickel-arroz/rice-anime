@@ -108,6 +108,12 @@ export interface Root {
   findPartial(folder: string, name: string): Promise<LeftPartial | null>;
 }
 
+/** Una carpeta en la que no puede estar la Carpeta raíz, y por qué. */
+interface ForbiddenFolder {
+  path: string;
+  problem: Extract<CarpetaProblem, "app" | "system">;
+}
+
 export type FileGuard = ReturnType<typeof createFileGuard>;
 
 /** Ruta y huella de cada archivo que creó la app. */
@@ -128,7 +134,16 @@ export function createFileGuard({
   appFolders,
 }: FileGuardOptions) {
   const paths = platform === "win32" ? win32 : posix;
-  const systemFolders = findSystemFolders({ platform, home, env });
+  /**
+   * Donde no se escribe nunca, y qué se responde. Antes las de la app: en Windows y macOS, la de los datos
+   * está dentro de una del sistema.
+   */
+  const forbiddenFolders = [
+    ...appFolders.map((path): ForbiddenFolder => ({ path, problem: "app" })),
+    ...findSystemFolders({ platform, home, env }).map(
+      (path): ForbiddenFolder => ({ path, problem: "system" }),
+    ),
+  ];
   const created = createJsonFile(createdFile, createdSchema, {});
 
   const isInside = (folder: string, path: string) => {
@@ -140,15 +155,9 @@ export function createFileGuard({
   };
 
   /** Por qué no se escribe nunca en esa ruta, que ya no tiene `..`. */
-  const forbiddenProblem = (
-    path: string,
-    { app, system }: { app: string[]; system: string[] },
-  ): CarpetaProblem | null => {
-    const isIn = (folders: string[]) => folders.some((folder) => isInside(folder, path));
+  const forbiddenProblem = (path: string, folders: ForbiddenFolder[]): CarpetaProblem | null => {
     if (paths.parse(path).root === path) return "drive-root";
-    // Antes que las del sistema: en Windows y macOS, la de los datos está dentro de una de ellas.
-    if (isIn(app)) return "app";
-    return isIn(system) ? "system" : null;
+    return folders.find((folder) => isInside(folder.path, path))?.problem ?? null;
   };
 
   const childOf = (parent: string, name: string, max: number) => {
@@ -359,20 +368,20 @@ export function createFileGuard({
       const reject = (problem: CarpetaProblem): RootCheck => ({ ok: false, problem });
       if (!paths.isAbsolute(folder)) return reject("missing");
       const asked = paths.resolve(folder);
-      const forbidden = forbiddenProblem(asked, { app: appFolders, system: systemFolders });
+      const forbidden = forbiddenProblem(asked, forbiddenFolders);
       if (forbidden) return reject(forbidden);
 
       try {
         // Un enlace puede llevar a una carpeta prohibida, o ser una de ellas.
         const path = paths.resolve(await realpath(asked));
-        const withReal = async (folders: string[]) => [
-          ...folders,
-          ...(await Promise.all(folders.map((one) => realpath(one).catch(() => one)))),
-        ];
-        const realForbidden = forbiddenProblem(path, {
-          app: await withReal(appFolders),
-          system: await withReal(systemFolders),
-        });
+        const withReal = await Promise.all(
+          forbiddenFolders.map(async (one) => [
+            one,
+            { ...one, path: await realpath(one.path).catch(() => one.path) },
+          ]),
+        );
+        // Cada una junto a la suya de verdad: las de la app siguen delante.
+        const realForbidden = forbiddenProblem(path, withReal.flat());
         if (realForbidden) return reject(realForbidden);
         if (!(await stat(path)).isDirectory()) return reject("missing");
         await assertWritable(path, platform);
