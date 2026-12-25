@@ -1,0 +1,423 @@
+{
+  "ana pc": {
+    "/seguimientos": [
+      {
+        "slug": "bleach",
+        "title": "Bleach",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "createdAt": "2026-12-23T05:50:00.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "slug": "karin",
+        "title": "Karin",
+        "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+        "startEpisodio": 2,
+        "createdAt": "2026-12-11T14:40:00.100Z",
+        "lastEpisodio": {
+          "number": 4,
+          "detectedAt": "2026-12-23T07:46:40.005Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4]
+      }
+    ],
+    "/descargas": [
+      {
+        "slug": "bleach",
+        "title": "Bleach",
+        "startEpisodio": 1,
+        "episodios": [
+          {
+            "number": 3,
+            "isAgain": false,
+            "isRequested": false
+          }
+        ]
+      },
+      {
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 2,
+        "episodios": [
+          {
+            "number": 2,
+            "isAgain": true,
+            "isRequested": true
+          },
+          {
+            "number": 4,
+            "isAgain": false,
+            "isRequested": false
+          }
+        ]
+      }
+    ],
+    "/descargas/karin": [
+      {
+        "number": 2,
+        "result": "completed",
+        "reason": null,
+        "attempts": 1,
+        "sizeBytes": 123456789,
+        "finishedAt": "2026-12-23T05:01:40.000Z"
+      },
+      {
+        "number": 2,
+        "result": "failed",
+        "reason": "jkanime-verification",
+        "attempts": 4,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T08:05:00.000Z"
+      },
+      {
+        "number": 3,
+        "result": "failed",
+        "reason": "jkanime-unresponsive",
+        "attempts": 4,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T08:21:40.000Z"
+      }
+    ],
+    "/descargas/bleach": [
+      {
+        "number": 1,
+        "result": "completed",
+        "reason": "already-on-disk",
+        "attempts": 1,
+        "sizeBytes": 5000,
+        "finishedAt": "2026-12-23T06:06:40.001Z"
+      },
+      {
+        "number": 2,
+        "result": "cancelled",
+        "reason": null,
+        "attempts": 2,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T06:25:00.000Z"
+      }
+    ],
+    "/descargas/karin/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 2,
+            "result": "completed",
+            "finishedAt": "2026-12-23T05:01:40.000Z"
+          },
+          {
+            "number": 3,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:21:40.000Z"
+          }
+        ]
+      },
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:20:00.500Z"
+          },
+          {
+            "number": 4,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:20:00.500Z"
+          }
+        ]
+      }
+    ],
+    "/descargas/bleach/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "completed",
+            "finishedAt": "2026-12-23T06:06:40.001Z"
+          },
+          {
+            "number": 2,
+            "result": "cancelled",
+            "finishedAt": "2026-12-23T06:25:00.000Z"
+          }
+        ]
+      }
+    ],
+    "/ultimos-agregados": [
+      {
+        "slug": "toriko",
+        "title": "Toriko",
+        "number": 147,
+        "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/video/image/toriko.jpg"
+      },
+      {
+        "slug": "karin",
+        "title": "Karin",
+        "number": 4,
+        "imageUrl": null
+      }
+    ],
+    "/animes/karin": {
+      "slug": "karin",
+      "title": "Karin",
+      "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+      "description": "Una vampira que produce sangre.",
+      "listed": {
+        "count": 5,
+        "last": 4
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:43:20.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T07:46:40.005Z"
+        }
+      ]
+    },
+    "/animes/bleach": {
+      "slug": "bleach",
+      "title": "Bleach",
+      "imageUrl": null,
+      "description": null,
+      "listed": {
+        "count": 3,
+        "last": 3
+      },
+      "updatedAt": "2026-12-23T07:30:00.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.006Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.007Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        }
+      ]
+    },
+    "/animes/toriko": {
+      "slug": "toriko",
+      "title": "Toriko",
+      "imageUrl": null,
+      "description": null,
+      "listed": null,
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 147,
+          "detectedAt": "2026-12-23T07:46:40.009Z"
+        }
+      ]
+    },
+    "/revision": {
+      "now": "2026-12-23T10:00:00.000Z",
+      "lastCompletedAt": "2026-12-23T07:55:00.000Z",
+      "nextAt": "2026-12-23T11:55:00.000Z",
+      "ultimosAt": "2026-12-23T07:53:20.000Z",
+      "running": null
+    }
+  },
+  "ana laptop": {
+    "/seguimientos": [
+      {
+        "slug": "bleach",
+        "title": "Bleach",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "createdAt": "2026-12-23T05:50:00.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "slug": "karin",
+        "title": "Karin",
+        "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+        "startEpisodio": 2,
+        "createdAt": "2026-12-11T14:40:00.100Z",
+        "lastEpisodio": {
+          "number": 4,
+          "detectedAt": "2026-12-23T07:46:40.005Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4]
+      }
+    ],
+    "/descargas": [
+      {
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 2,
+        "episodios": [
+          {
+            "number": 4,
+            "isAgain": false,
+            "isRequested": true
+          }
+        ]
+      },
+      {
+        "slug": "toriko",
+        "title": "Toriko",
+        "startEpisodio": null,
+        "episodios": [
+          {
+            "number": 147,
+            "isAgain": false,
+            "isRequested": true
+          }
+        ]
+      }
+    ],
+    "/descargas/karin": [
+      {
+        "number": 1,
+        "result": "failed",
+        "reason": "no-link",
+        "attempts": 4,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T08:20:00.500Z"
+      },
+      {
+        "number": 4,
+        "result": "failed",
+        "reason": "jkanime-changed",
+        "attempts": 1,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T08:20:00.500Z"
+      }
+    ],
+    "/descargas/bleach": [],
+    "/descargas/karin/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 2,
+            "result": "completed",
+            "finishedAt": "2026-12-23T05:01:40.000Z"
+          },
+          {
+            "number": 3,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:21:40.000Z"
+          }
+        ]
+      },
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:20:00.500Z"
+          },
+          {
+            "number": 4,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:20:00.500Z"
+          }
+        ]
+      }
+    ],
+    "/descargas/bleach/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "completed",
+            "finishedAt": "2026-12-23T06:06:40.001Z"
+          },
+          {
+            "number": 2,
+            "result": "cancelled",
+            "finishedAt": "2026-12-23T06:25:00.000Z"
+          }
+        ]
+      }
+    ]
+  },
+  "beto pc": {
+    "/seguimientos": [
+      {
+        "slug": "karin",
+        "title": "Karin",
+        "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+        "startEpisodio": 1,
+        "createdAt": "2026-12-11T14:40:00.200Z",
+        "lastEpisodio": {
+          "number": 4,
+          "detectedAt": "2026-12-23T07:46:40.005Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4]
+      }
+    ],
+    "/descargas": [
+      {
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 1,
+        "episodios": [
+          {
+            "number": 4,
+            "isAgain": false,
+            "isRequested": false
+          }
+        ]
+      }
+    ],
+    "/descargas/karin": [
+      {
+        "number": 1,
+        "result": "completed",
+        "reason": null,
+        "attempts": 1,
+        "sizeBytes": 777,
+        "finishedAt": "2026-12-23T07:48:20.000Z"
+      }
+    ],
+    "/descargas/bleach": [],
+    "/descargas/karin/dispositivos": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "completed",
+            "finishedAt": "2026-12-23T07:48:20.000Z"
+          }
+        ]
+      }
+    ],
+    "/descargas/bleach/dispositivos": []
+  }
+}

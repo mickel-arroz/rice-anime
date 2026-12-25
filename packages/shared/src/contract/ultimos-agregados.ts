@@ -1,9 +1,16 @@
 import { z } from "zod";
 import { maxTitleLength } from "../constants/catalogo.ts";
-import { animeSlug, episodioNumber, imageUrl } from "./catalogo.ts";
+import {
+  episodioNumber,
+  fichaKey,
+  fichaRef,
+  foreignImage,
+  hasOwnImage,
+  imageUrl,
+} from "./catalogo.ts";
 import { revisionPath } from "./revision.ts";
 
-/** `GET`: la lista que leyó la última Revisión, en el orden de jkanime. Vacía si no hubo ninguna. */
+/** `GET`: la lista que leyó la última Revisión, en el orden de su Sitio. Vacía si no hubo ninguna. */
 export const ultimosAgregadosPath = "/ultimos-agregados";
 /**
  * `PUT`: reemplaza la lista por la que leyó la Revisión en curso, y guarda en el Catálogo lo que no
@@ -12,22 +19,23 @@ export const ultimosAgregadosPath = "/ultimos-agregados";
 export const revisionUltimosAgregadosPath = `${revisionPath}${ultimosAgregadosPath}`;
 
 /** Un Episodio de la lista. */
-export const ultimoAgregado = z.object({
-  slug: animeSlug,
-  /** El título del Anime. */
-  title: z.string().trim().min(1).max(maxTitleLength),
-  number: episodioNumber,
-  /** La del Episodio que trae la página de inicio, no la portada del Anime. */
-  imageUrl: imageUrl.nullable(),
-});
+export const ultimoAgregado = fichaRef
+  .extend({
+    /** El título del Anime. */
+    title: z.string().trim().min(1).max(maxTitleLength),
+    number: episodioNumber,
+    /** La del Episodio que trae la página de inicio, no la portada del Anime. */
+    imageUrl: imageUrl.nullable(),
+  })
+  .refine(hasOwnImage, foreignImage);
 export type UltimoAgregado = z.infer<typeof ultimoAgregado>;
 
 export const ultimosAgregados = z.array(ultimoAgregado);
-/** jkanime siempre tiene alguno: una lista vacía es que no se leyó bien, y no borra la guardada. */
+/** Un Sitio siempre tiene alguno: una lista vacía es que no se leyó bien, y no borra la guardada. */
 export const ultimosAgregadosUpload = ultimosAgregados
   .min(1)
   .max(500)
   .refine(
-    (list) => new Set(list.map(({ slug, number }) => `${slug}/${number}`)).size === list.length,
+    (list) => new Set(list.map((one) => `${fichaKey(one)}/${one.number}`)).size === list.length,
     "Repite un Episodio",
   );

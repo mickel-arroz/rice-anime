@@ -4,23 +4,38 @@ import {
   maxEpisodiosPerUpload,
   maxTitleLength,
 } from "../constants/catalogo.ts";
-import { jkanime, sitios } from "../constants/sitios.ts";
+import { type SitioId, sitioOf, sitios } from "../constants/sitios.ts";
 
 /*
  * El Catálogo lo comparten todos los Usuarios y cualquiera puede escribir en él, así que lo que se
  * sube tiene límites de tamaño y no elige a qué páginas lleva.
  */
 
-/** `GET`: el Anime con sus Episodios. `PUT`: sube lo que se leyó de él en jkanime. */
-export const animePath = (slug: string) => `/animes/${slug}`;
+export const sitioId = z.enum(sitios.map(({ id }) => id));
 
-/** jkanime los hace con el título completo: hay alguno de más de 200 caracteres. */
-export const animeSlug = z
+/** Los Sitios los hacen con el título completo: hay alguno de más de 200 caracteres. */
+export const fichaSlug = z
   .string()
   .max(300)
   .regex(/^[\w-]+$/);
 
-/** El número de un Episodio, tal como lo publica jkanime. Puede tener decimales. */
+/** De qué Ficha se habla. El mismo slug en dos Sitios son dos Fichas. */
+export const fichaRef = z.object({ sitio: sitioId, slug: fichaSlug });
+export type FichaRef = z.infer<typeof fichaRef>;
+
+/** Una Ficha en un solo texto. Queda en los datos guardados: no se cambia. */
+export const fichaKey = ({ sitio, slug }: FichaRef) => `${sitio}/${slug}`;
+export const isSameFicha = (a: FichaRef, b: FichaRef) => a.sitio === b.sitio && a.slug === b.slug;
+
+/** Lo que dice de qué Ficha es una ruta. En la API son los nombres de sus parámetros. */
+export type FichaParams = Record<keyof FichaRef, string>;
+/** El final de las rutas que son de una Ficha. */
+export const fichaParamsPath = ({ sitio, slug }: FichaParams) => `${sitio}/${slug}`;
+
+/** `GET`: la Ficha con sus Episodios. `PUT`: sube lo que se leyó de ella en su Sitio. */
+export const fichaPath = (ficha: FichaParams) => `/fichas/${fichaParamsPath(ficha)}`;
+
+/** El número de un Episodio, tal como lo publica su Sitio. Puede tener decimales. */
 export const episodioNumber = z
   .number()
   .min(0)
@@ -30,28 +45,36 @@ export const episodioNumber = z
 /** Episodio especial: su número no es entero. */
 export const isSpecial = (number: number) => !Number.isInteger(number);
 
+/** La forma que le da cada Sitio a la página de un Episodio. */
+const episodioPaths: Record<SitioId, (slug: string, number: number) => string> = {
+  animeav1: (slug, number) => `media/${slug}/${number}`,
+  jkanime: (slug, number) => `${slug}/${number}/`,
+};
+
 /**
- * La página de un Episodio, con la forma que le da jkanime. Sale siempre de aquí y nunca de lo que
- * se sube: así, la de un Episodio no puede llevar a otro.
+ * La página de un Episodio en su Sitio. Sale siempre de aquí y nunca de lo que se sube: así, la de un
+ * Episodio no puede llevar a otro.
  */
-export const episodioUrl = (slug: string, number: number) => `${jkanime.url}${slug}/${number}/`;
+export const episodioUrl = ({ sitio, slug }: FichaRef, number: number) =>
+  sitioOf(sitio).url + episodioPaths[sitio](slug, number);
 
 export const episodioUpload = z.object({ number: episodioNumber });
 export type EpisodioUpload = z.infer<typeof episodioUpload>;
 
-/** Solo de los Sitios. */
+/** Solo de su Sitio: quien la usa lo comprueba con `hasOwnImage`. */
 export const imageUrl = z
   .string()
   .max(500)
-  .regex(/^[^\s\\]*$/)
-  .refine(
-    (url) => sitios.some(({ imagesUrl }) => url.startsWith(imagesUrl)),
-    "No es una imagen de un Sitio",
-  );
+  .regex(/^[^\s\\]*$/);
+
+/** Si trae una imagen, es de su Sitio. */
+export const hasOwnImage = (one: { sitio: SitioId; imageUrl: string | null }) =>
+  one.imageUrl === null || one.imageUrl.startsWith(sitioOf(one.sitio).imagesUrl);
+export const foreignImage = "No es una imagen de su Sitio";
 
 /**
- * La lista de Episodios de jkanime la última vez que se leyó hasta el final. Con ella se piden solo
- * los que faltan. No se deduce del Catálogo, que conserva los Episodios que jkanime quita.
+ * La lista de Episodios de una Ficha la última vez que se leyó hasta el final. Con ella se piden solo
+ * los que faltan. No se deduce del Catálogo, que conserva los Episodios que su Sitio quita.
  */
 export const listedEpisodios = z.object({
   count: z.number().int().min(0).max(100_000),
@@ -60,8 +83,7 @@ export const listedEpisodios = z.object({
 });
 export type ListedEpisodios = z.infer<typeof listedEpisodios>;
 
-/** Lo que se leyó de un Anime en jkanime. Lo que falte (`null`) no borra lo guardado. */
-export const animeUpload = z.object({
+const upload = z.object({
   title: z.string().trim().min(1).max(maxTitleLength),
   imageUrl: imageUrl.nullable(),
   description: z
@@ -74,7 +96,11 @@ export const animeUpload = z.object({
   /** Solo con la última parte: dice que la lista ya está completa en el Catálogo. */
   listed: listedEpisodios.optional(),
 });
-export type AnimeUpload = z.infer<typeof animeUpload>;
+export type FichaUpload = z.infer<typeof upload>;
+
+/** Lo que se leyó de una Ficha en ese Sitio. Lo que falte (`null`) no borra lo guardado. */
+export const fichaUpload = (sitio: SitioId) =>
+  upload.refine(({ imageUrl }) => hasOwnImage({ sitio, imageUrl }), foreignImage);
 
 export const episodio = z.object({
   number: z.number(),
@@ -83,8 +109,7 @@ export const episodio = z.object({
 });
 export type Episodio = z.infer<typeof episodio>;
 
-export const anime = z.object({
-  slug: animeSlug,
+export const ficha = fichaRef.extend({
   title: z.string(),
   imageUrl: z.string().nullable(),
   description: z.string().nullable(),
@@ -94,4 +119,4 @@ export const anime = z.object({
   /** De menor a mayor número. */
   episodios: z.array(episodio),
 });
-export type Anime = z.infer<typeof anime>;
+export type Ficha = z.infer<typeof ficha>;
