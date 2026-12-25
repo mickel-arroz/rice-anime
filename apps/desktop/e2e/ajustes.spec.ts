@@ -2,11 +2,11 @@ import { join, parse } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { card, newFolder, panel, pickFolder, test } from "./anime-fixtures.ts";
 import { focusLater, openAccountMenu } from "./fixtures.ts";
+import { dock } from "./pantalla.ts";
 
 const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 const downloads = (window: Page) =>
   ajustes(window).getByRole("switch", { name: "Esta PC descarga episodios" });
-const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
 const button = (window: Page, name: string) =>
   ajustes(window).getByRole("button", { name, exact: true });
 

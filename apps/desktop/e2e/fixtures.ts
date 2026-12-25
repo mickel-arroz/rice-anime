@@ -309,3 +309,68 @@ export const focusLater = (app: ElectronApplication) =>
     Date.now = () => now() + 120_000;
     app.emit("browser-window-focus");
   });
+
+/** Responde las imágenes de los dos Sitios sin salir a internet. */
+export const answerImages = (window: Page) =>
+  window.route(/^https:\/\/(cdn\.jkdesa|cdn\.animeav1)\.com\//, (route) =>
+    route.fulfill({
+      contentType: "image/gif",
+      body: Buffer.from("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", "base64"),
+    }),
+  );
+
+/** Quién tiene el foco lo decide el sistema, y varía al correr los tests: aquí se fija. */
+export const setFocused = async (app: ElectronApplication, focused: boolean) =>
+  app.evaluate(
+    ({ BrowserWindow }, window) => {
+      BrowserWindow.getFocusedWindow = () => window;
+    },
+    focused ? await mainWindow(app) : null,
+  );
+
+export const visibleWindows = (app: ElectronApplication) =>
+  app.evaluate(
+    ({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).length,
+  );
+
+/** La página de la ventana de verificación de un Sitio falso, que es la única visible de él. */
+export async function verificationPage(app: ElectronApplication, siteUrl: string) {
+  let found: Page | undefined;
+  await expect
+    .poll(async () => {
+      for (const page of app.windows()) {
+        if (!page.url().startsWith(siteUrl)) continue;
+        // La oculta que encontró el reto puede seguir en la lista mientras se cierra.
+        const isVisible = await app
+          .browserWindow(page)
+          .then((window) => window.evaluate((w: Electron.BrowserWindow) => w.isVisible()))
+          .catch(() => false);
+        if (isVisible) found = page;
+      }
+      return found !== undefined;
+    })
+    .toBe(true);
+  return found as Page;
+}
+
+/** Guarda las notificaciones que habrían salido en la pantalla. */
+export const catchNotifications = (app: ElectronApplication) =>
+  app.evaluate(({ Notification }) => {
+    const shown: Electron.Notification[] = [];
+    Object.assign(globalThis, { shownNotifications: shown });
+    Notification.prototype.show = function () {
+      shown.push(this);
+    };
+  });
+type Shown = { shownNotifications: Electron.Notification[] };
+export const notifications = (app: ElectronApplication) =>
+  app.evaluate(() =>
+    (globalThis as unknown as Shown).shownNotifications.map(({ title, body }) => [title, body]),
+  );
+
+/** Pulsa la que lleva ese título. */
+export const clickNotification = (app: ElectronApplication, title: string) =>
+  app.evaluate((_electron, title) => {
+    const { shownNotifications } = globalThis as unknown as Shown;
+    shownNotifications.find((one) => one.title === title)?.emit("click");
+  }, title);

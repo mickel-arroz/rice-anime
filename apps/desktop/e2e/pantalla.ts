@@ -1,0 +1,32 @@
+import type { Page } from "@playwright/test";
+
+/** Lo que el Usuario ve y hace en la ventana, igual en muchos tests. */
+
+/** Busca en AnimeAV1, como el Usuario. */
+export const search = async (window: Page, text: string) => {
+  await window.getByRole("searchbox", { name: "Buscar un Anime" }).fill(text);
+  await window.getByRole("button", { name: "Buscar", exact: true }).click();
+};
+/** Busca en AnimeAV1 y, cuando responde, en jkanime. */
+export const searchInJkanime = async (window: Page, text: string) => {
+  await search(window, text);
+  await window.getByRole("button", { name: "Buscar en jkanime" }).click();
+};
+export const results = (window: Page) =>
+  window.getByRole("list", { name: "Resultados" }).getByRole("listitem");
+
+export const button = (window: Page, name: string) =>
+  window.getByRole("button", { name, exact: true });
+
+/** El aviso de la franja. */
+export const strip = (window: Page) => window.getByRole("status").first();
+
+/** El pie, con la Descarga en curso. */
+export const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
+
+/** Los apartados, en Descargas. */
+export const teEsperan = (window: Page) => window.getByRole("region", { name: "Te esperan" });
+
+/** El tablero por Anime, en Descargas. */
+export const board = (window: Page) => window.getByRole("region", { name: "Por Anime" });
+export const casillas = (window: Page) => board(window).getByRole("button", { name: /^Episodio / });

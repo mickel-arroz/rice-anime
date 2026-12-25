@@ -1,7 +1,7 @@
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { episodiosUpTo, fixture } from "../src/main/sitios/jkanime/testing.ts";
 import { card, episodios, panel, tablero, test } from "./anime-fixtures.ts";
-import { setFocused, verificationPage } from "./fake-jkanime.ts";
+import { setFocused, verificationPage } from "./fixtures.ts";
 
 /** Qué botón tiene el foco. `toBeFocused` exigiría además que la ventana estuviera al frente. */
 const focusedButton = (window: Page) =>

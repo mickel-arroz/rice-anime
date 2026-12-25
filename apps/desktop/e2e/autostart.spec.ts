@@ -3,8 +3,16 @@ import { join } from "node:path";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { test as animeTest } from "./anime-fixtures.ts";
 import { fakeApi } from "./fake-api.ts";
-import { verificationPage, visibleWindows } from "./fake-jkanime.ts";
-import { closeWindow, home, mainWindow, openAccountMenu, test, trayText } from "./fixtures.ts";
+import {
+  closeWindow,
+  home,
+  mainWindow,
+  openAccountMenu,
+  test,
+  trayText,
+  verificationPage,
+  visibleWindows,
+} from "./fixtures.ts";
 
 const isLinux = process.platform === "linux";
 

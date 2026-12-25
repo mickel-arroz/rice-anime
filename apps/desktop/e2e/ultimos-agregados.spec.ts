@@ -1,13 +1,13 @@
 import { expect, type Page } from "@playwright/test";
 import { panel, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { mainWindow } from "./fixtures.ts";
+import { strip } from "./pantalla.ts";
 
 // Sin esto, la primera Revisión terminaría nada más abrir la app.
 test.use({ failingAtOpen: "POST /revision/lock" });
 
 const column = (window: Page) => window.getByRole("complementary");
 const items = (window: Page) => column(window).getByRole("listitem");
-const strip = (window: Page) => window.getByRole("status").first();
 const firstTitle = "Hyouken no Majutsushi ga Sekai wo Suberu II";
 
 test("antes de la primera Revisión lo explica, y al hacerla muestra la lista en orden", async ({

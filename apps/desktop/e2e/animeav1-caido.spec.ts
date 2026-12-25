@@ -1,12 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 import { skipToNextCheck, test } from "./anime-fixtures.ts";
 import { busqueda } from "./fake-animeav1.ts";
-import { results, search } from "./fake-jkanime.ts";
+import { results, search, strip } from "./pantalla.ts";
 
 // Sin esto, la primera Revisión terminaría nada más abrir la app.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 
-const strip = (window: Page) => window.getByRole("status").first();
 const aside = (window: Page) => window.getByRole("complementary");
 const down = { status: 503, html: "" };
 /** Lo que tarda la app en ver que ya toca. */

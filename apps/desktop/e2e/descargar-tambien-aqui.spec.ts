@@ -2,10 +2,11 @@ import { readdirSync } from "node:fs";
 import { join, parse } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { card, newFolder, type Opened, panel, pickFolder, test } from "./anime-fixtures.ts";
-import { episodioPage, fakeServidor } from "./fake-jkanime.ts";
+import { episodioPage } from "./fake-jkanime.ts";
+import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater } from "./fixtures.ts";
+import { dock } from "./pantalla.ts";
 
-const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
 const inPanel = (window: Page, name: string) =>
   panel(window).getByRole("button", { name, exact: true });
 const casilla = (window: Page, number: number) =>

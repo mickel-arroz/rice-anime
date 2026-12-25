@@ -1,33 +1,22 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { activateDownloads, card, follow, newFolder, panel, test } from "./anime-fixtures.ts";
+import { busqueda, enEmision, episodioWith, onePiece } from "./fake-animeav1.ts";
+import { episodioPage } from "./fake-jkanime.ts";
+import { fakeServidor, goodVideo } from "./fake-servidor.ts";
 import {
-  activateDownloads,
-  card,
   catchNotifications,
   clickNotification,
-  newFolder,
   notifications,
-  panel,
-  test,
-} from "./anime-fixtures.ts";
-import { busqueda, enEmision, episodioWith, onePiece } from "./fake-animeav1.ts";
-import {
-  episodioPage,
-  fakeServidor,
-  goodVideo,
-  search,
   setFocused,
   verificationPage,
-} from "./fake-jkanime.ts";
+} from "./fixtures.ts";
+import { board, button, casillas, search, teEsperan } from "./pantalla.ts";
 
 // La primera Revisión no se mezcla con lo que se prueba: cada test la deja pasar si la necesita.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 
-const button = (window: Page, name: string) => window.getByRole("button", { name, exact: true });
-const teEsperan = (window: Page) => window.getByRole("region", { name: "Te esperan" });
-const board = (window: Page) => window.getByRole("region", { name: "Por Anime" });
-const casillas = (window: Page) => board(window).getByRole("button", { name: /^Episodio / });
 const inspection = (window: Page) => board(window).getByRole("status");
 
 /** Los archivos del Anime. Ninguno, si su carpeta todavía no existe. */
@@ -37,16 +26,9 @@ const filesIn = (folder: string) => {
 };
 
 /** Busca One Piece en AnimeAV1 y lo sigue desde ese Episodio. */
-async function follow(window: Page, start: number) {
+async function searchAndFollow(window: Page, start: number) {
   await search(window, "one piece");
-  await card(window).click();
-  await button(window, "Estoy viendo").click();
-  await panel(window)
-    .getByRole("radio", { name: `Episodio ${start}`, exact: true })
-    .click();
-  await button(window, `Seguir desde el ${start}`).click();
-  await expect(button(window, "Dejar de ver")).toBeVisible();
-  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+  await follow(window, start);
 }
 
 test("un Episodio espera la verificación de jkanime mientras otro termina de bajar de AnimeAV1", async ({
@@ -66,7 +48,7 @@ test("un Episodio espera la verificación de jkanime mientras otro termina de ba
   await catchNotifications(app);
   await setFocused(app, false);
   const folder = await activateDownloads(app, window);
-  await follow(window, 11);
+  await searchAndFollow(window, 11);
 
   await button(window, "Ver Descargas").click();
   await expect(casillas(window)).toHaveText([
@@ -126,7 +108,7 @@ test("si no está claro cuál es en jkanime no se baja nada, y al elegir la Fich
   await catchNotifications(app);
   await setFocused(app, false);
   const folder = await activateDownloads(app, window);
-  await follow(window, 14);
+  await searchAndFollow(window, 14);
 
   await button(window, "Ver Descargas").click();
   await expect(

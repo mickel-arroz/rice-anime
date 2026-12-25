@@ -14,55 +14,36 @@ import { bmp, inspect, sampleHls, sampleMp4 } from "../src/main/descargas/testin
 import {
   activateDownloads,
   card,
-  catchNotifications,
-  clickNotification,
+  follow,
   newFolder,
-  notifications,
   type Opened,
   panel,
   pickFolder,
   skipToNextCheck,
   test,
 } from "./anime-fixtures.ts";
+import { episodioPage } from "./fake-jkanime.ts";
+import { fakeServidor } from "./fake-servidor.ts";
 import {
-  episodioPage,
-  fakeServidor,
-  searchInJkanime,
-  setFocused,
-  verificationPage,
-} from "./fake-jkanime.ts";
-import {
+  catchNotifications,
+  clickNotification,
   closeWindow,
   focusLater,
   freeBytesReads,
   home,
+  notifications,
   quitFromTray,
+  setFocused,
   setFreeBytes,
   trayImage,
   trayText,
+  verificationPage,
 } from "./fixtures.ts";
+import { board, button, casillas, dock, searchInJkanime, teEsperan } from "./pantalla.ts";
 
-const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
 const title = (window: Page) => window.getByRole("heading", { name: "Descargas", exact: true });
-const board = (window: Page) => window.getByRole("region", { name: "Por Anime" });
-const casillas = (window: Page) => board(window).getByRole("button", { name: /^Episodio / });
-const button = (window: Page, name: string) => window.getByRole("button", { name, exact: true });
-
-async function follow(window: Page, start: number) {
-  await card(window).click();
-  await panel(window).getByRole("button", { name: "Estoy viendo" }).click();
-  await panel(window)
-    .getByRole("radio", { name: `Episodio ${start}`, exact: true })
-    .click();
-  await panel(window)
-    .getByRole("button", { name: `Seguir desde el ${start}` })
-    .click();
-  await expect(panel(window).getByRole("button", { name: "Dejar de ver" })).toBeVisible();
-  await panel(window).getByRole("button", { name: "Cerrar" }).click();
-}
 
 const enCurso = (window: Page) => window.getByRole("region", { name: "Descarga en curso" });
-const teEsperan = (window: Page) => window.getByRole("region", { name: "Te esperan" });
 
 const upload = (...numbers: number[]) => ({
   title: "One Piece",

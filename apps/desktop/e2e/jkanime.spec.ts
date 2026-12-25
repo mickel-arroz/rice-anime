@@ -4,24 +4,24 @@ import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { fixture } from "../src/main/sitios/jkanime/testing.ts";
 import type { DesktopRequests } from "../src/shared/ipc.ts";
 import { fakeAnimeav1 } from "./fake-animeav1.ts";
+import { fakeJkanime } from "./fake-jkanime.ts";
 import {
   answerImages,
-  fakeJkanime,
-  results,
-  searchInJkanime,
-  setFocused,
-  verificationPage,
-  visibleWindows,
-} from "./fake-jkanime.ts";
-import {
+  catchNotifications,
+  clickNotification,
   closeWindow,
   home,
   mainWindow,
+  notifications,
   quitFromTray,
+  setFocused,
   test,
   trayImage,
   trayText,
+  verificationPage,
+  visibleWindows,
 } from "./fixtures.ts";
+import { results, searchInJkanime, strip } from "./pantalla.ts";
 
 /** API falsa: cualquier sesión es la de Ana. */
 const api: RequestListener = (request, response) => {
@@ -60,7 +60,6 @@ async function openWith(
 
 /** El de la búsqueda: con la API falsa, los Últimos agregados también fallan, en su columna. */
 const problem = (window: Page) => window.getByRole("main").getByRole("alert");
-const strip = (window: Page) => window.getByRole("status").first();
 
 test("busca al pedirlo, no al escribir ni al buscar en AnimeAV1, y muestra imagen y título de cada Anime", async ({
   openApp,
@@ -178,20 +177,11 @@ test("con la app minimizada notifica, y al pulsar la notificación se abre la ve
   const site = fakeJkanime();
   site.protected = true;
   const { app, window, jkanimeUrl } = await openWith({ openApp, startApi }, site);
-  // La notificación no llega al sistema: se guarda para pulsarla desde el test.
-  await app.evaluate(({ Notification }) => {
-    const shown: Electron.Notification[] = [];
-    Object.assign(globalThis, { shown });
-    Notification.prototype.show = function () {
-      shown.push(this);
-    };
-  });
+  await catchNotifications(app);
   await (await mainWindow(app)).evaluate((own) => own.minimize());
   const icon = await trayImage(app);
-  const notifications = () =>
-    app.evaluate(() =>
-      (globalThis as unknown as { shown: Electron.Notification[] }).shown.map(({ title }) => title),
-    );
+  const asked = "Hay que pasar la verificación de jkanime";
+  const titles = async () => (await notifications(app)).map(([title]) => title);
   // En el Linux de la CI no hay gestor de ventanas: minimizada, sigue con el foco hasta que lo toma otra.
   await setFocused(app, false);
 
@@ -199,14 +189,12 @@ test("con la app minimizada notifica, y al pulsar la notificación se abre la ve
     const { riceAnime } = globalThis as unknown as { riceAnime: DesktopRequests };
     void riceAnime.searchAnimes("jkanime", "one piece");
   });
-  await expect.poll(notifications).toEqual(["Hay que pasar la verificación de jkanime"]);
+  await expect.poll(titles).toEqual([asked]);
   expect(await trayText(app)).toBe("jkanime pide una verificación");
   expect(await trayImage(app)).not.toBe(icon);
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
 
-  await app.evaluate(() => {
-    (globalThis as unknown as { shown: Electron.Notification[] }).shown[0]?.emit("click");
-  });
+  await clickNotification(app, asked);
   await expect
     .poll(() => app.windows().some((page) => page.url().startsWith(jkanimeUrl)))
     .toBe(true);

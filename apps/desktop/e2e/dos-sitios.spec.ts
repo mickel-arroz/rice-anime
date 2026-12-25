@@ -3,22 +3,12 @@ import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { activateDownloads, card, episodios, newFolder, panel, test } from "./anime-fixtures.ts";
 import { busqueda, dubbedEpisodio, episodioWith, onePiece } from "./fake-animeav1.ts";
-import {
-  fakeServidor,
-  goodVideo,
-  results,
-  search,
-  searchInJkanime,
-  setFocused,
-  verificationPage,
-  visibleWindows,
-} from "./fake-jkanime.ts";
-import { home } from "./fixtures.ts";
+import { fakeServidor, goodVideo } from "./fake-servidor.ts";
+import { home, setFocused, verificationPage, visibleWindows } from "./fixtures.ts";
+import { button, results, search, searchInJkanime, strip } from "./pantalla.ts";
 
 test.use({ searchedAtOpen: false });
 
-const button = (window: Page, name: string) => window.getByRole("button", { name, exact: true });
-const strip = (window: Page) => window.getByRole("status").first();
 const heading = (window: Page) =>
   window.getByRole("heading", { name: "Resultados de “one piece”" });
 const tags = (window: Page) => results(window).getByText("Solo en jkanime");
