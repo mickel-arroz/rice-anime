@@ -5,6 +5,13 @@ import { mainWindow, test } from "./fixtures.ts";
 const offlineApi = "http://127.0.0.1:1";
 const background = { claro: palette.background.light, oscuro: palette.background.dark };
 
+/** El botón de tema dice a cuál cambia, así que el actual es el contrario. */
+const toggleFrom = (window: Page, current: "claro" | "oscuro") =>
+  window.getByRole("button", {
+    name: `Cambiar a tema ${current === "claro" ? "oscuro" : "claro"}`,
+    exact: true,
+  });
+
 const pageBackground = (window: Page) =>
   window.evaluate(() => {
     const rgb = getComputedStyle(document.documentElement).backgroundColor.match(/\d+/g) ?? [];
@@ -22,7 +29,7 @@ test("la primera vez, el tema sigue al del sistema operativo", async ({ openApp 
 
   expect(system.source).toBe("system");
   const name = system.dark ? "oscuro" : "claro";
-  await expect(window.getByText(`Tema ${name}`)).toBeVisible();
+  await expect(toggleFrom(window, name)).toBeVisible();
   expect(await pageBackground(window)).toBe(background[name]);
 });
 
@@ -31,21 +38,21 @@ test("el interruptor cambia el tema y la elección sobrevive a reiniciar la app"
 }) => {
   let app = await openApp(offlineApi);
   let window = await app.firstWindow();
-  const toggle = () => window.getByRole("button", { name: /^Cambiar a tema/ });
 
+  await expect(window.getByRole("button", { name: /^Cambiar a tema/ })).toHaveText("");
+  const initial = (await toggleFrom(window, "claro").isVisible()) ? "claro" : "oscuro";
   // Se prueban los dos temas, así que uno de ellos no coincide con el del sistema.
-  for (const _ of ["primer tema", "segundo tema"]) {
-    const before = await toggle().innerText();
-    await toggle().click();
-    const chosen = before === "Tema claro" ? "oscuro" : "claro";
-    await expect(toggle()).toHaveText(`Tema ${chosen}`);
+  const other = initial === "claro" ? "oscuro" : "claro";
+  for (const chosen of [other, initial] as const) {
+    await toggleFrom(window, chosen === "claro" ? "oscuro" : "claro").click();
+    await expect(toggleFrom(window, chosen)).toBeVisible();
     expect(await pageBackground(window)).toBe(background[chosen]);
 
     await app.close();
     app = await openApp(offlineApi);
     window = await app.firstWindow();
 
-    await expect(toggle()).toHaveText(`Tema ${chosen}`);
+    await expect(toggleFrom(window, chosen)).toBeVisible();
     expect(await pageBackground(window)).toBe(background[chosen]);
     // El fondo de la ventana es lo que se ve antes de que cargue la página.
     const windowBackground = await (await mainWindow(app)).evaluate((own) =>
