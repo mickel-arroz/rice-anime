@@ -181,11 +181,12 @@ test.describe("con la sesión iniciada", () => {
     const contrast = async () => (0.3916 + 0.05) / ((await brightest()) + 0.05);
     await expect.poll(contrast).toBeLessThan(4.5);
 
-    // La ventana entera, llena de texto.
+    // La ventana entera, llena de texto. Sin espacios: cada línea llega al borde, y no queda fondo sin texto.
     await window.evaluate(() => {
       const text = document.createElement("p");
-      text.textContent = "texto ".repeat(5000);
-      text.style.cssText = "position: fixed; inset: 0; overflow: hidden; line-height: 1";
+      text.textContent = "texto".repeat(5000);
+      text.style.cssText =
+        "position: fixed; inset: 0; overflow: hidden; line-height: 1; word-break: break-all";
       document.getElementById("root")?.append(text);
     });
     await expect.poll(contrast).toBeGreaterThanOrEqual(4.5);
