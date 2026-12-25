@@ -10,7 +10,11 @@ import {
 } from "./catalogo.ts";
 import { revisionPath } from "./revision.ts";
 
-/** `GET`: la lista que leyó la última Revisión, en el orden de su Sitio. Vacía si no hubo ninguna. */
+/**
+ * `GET`: la lista que leyó la última Revisión, en el orden de su Sitio. Vacía si no hubo ninguna.
+ * `PUT`: la del Sitio principal, que volvió después de la Revisión. Solo reemplaza a la del de respaldo, y si
+ * nadie está revisando: si no, un 409.
+ */
 export const ultimosAgregadosPath = "/ultimos-agregados";
 /**
  * `PUT`: reemplaza la lista por la que leyó la Revisión en curso, y guarda en el Catálogo lo que no

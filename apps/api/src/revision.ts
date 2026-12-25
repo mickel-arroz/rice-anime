@@ -17,7 +17,10 @@ import {
   revisionPath,
   revisionResumeMs,
   revisionUltimosAgregadosPath,
+  sitioPrincipal,
   sitioRespaldo,
+  type UltimoAgregado,
+  ultimosAgregadosPath,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
 import { and, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
@@ -38,7 +41,7 @@ import {
   uploadLimit,
 } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
-import { ficha, revision, seguimiento } from "./db/schema.ts";
+import { ficha, revision, seguimiento, ultimoAgregado } from "./db/schema.ts";
 import { ownerOf } from "./dispositivo.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 import { saveUltimosAgregados } from "./ultimos-agregados.ts";
@@ -116,7 +119,23 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     return c.body(null, 204);
   });
 
-  routes.get(revisionAtrasadosPath, async (c) => {
+  /** La trae quien vio volver al Sitio principal después de la Revisión: no hace falta el candado. */
+  routes.put(ultimosAgregadosPath, requireSession({ db, auth }), uploadLimit, async (c) => {
+    const ultimos = await readBody(c, ultimosAgregadosUpload);
+    const isPrincipal = ({ sitio }: Pick<UltimoAgregado, "sitio">) => sitio === sitioPrincipal.id;
+    const now = new Date();
+    const [guardados, [free]] = await db.batch([
+      db.selectDistinct({ sitio: ultimoAgregado.sitio }).from(ultimoAgregado),
+      db.select({ id: revision.id }).from(revision).where(isFree(now)),
+    ]);
+    const isFromRespaldo = guardados.length > 0 && !guardados.some(isPrincipal);
+    if (!free || !isFromRespaldo || !ultimos.every(isPrincipal)) throw new HTTPException(409);
+    await saveUltimosAgregados(db, ultimos);
+    await db.update(revision).set({ ultimosAt: now }).where(isFree(now));
+    return c.body(null, 204);
+  });
+
+  routes.get(revisionAtrasadosPath, requireLock, async (c) => {
     const atrasados = await findAtrasados(db);
     if (atrasados.length === 0) return c.json<AnimeAtrasado[]>([]);
     const [row] = await db.select().from(revision);
@@ -156,6 +175,9 @@ const isLockOf = ({ userId, dispositivoId }: Owner) =>
 /** ¿Ese Dispositivo tiene el candado, sin expirar? */
 const isHeldBy = (owner: Owner, now: Date) => and(isLockOf(owner), gt(revision.lockExpiresAt, now));
 
+/** Nadie tiene el candado, o ya expiró. */
+const isFree = (now: Date) => or(isNull(revision.lockExpiresAt), lte(revision.lockExpiresAt, now));
+
 /** Quien tiene el candado ya subió los Últimos agregados: los de otra Revisión son anteriores. */
 const hasUltimos = gte(revision.ultimosAt, revision.lockTakenAt);
 
@@ -175,14 +197,13 @@ async function takeLock(db: Db, { userId, dispositivoId }: Owner, intervalMs: nu
     isNull(revision.lastCompletedAt),
     lte(revision.lastCompletedAt, new Date(now.getTime() - intervalMs)),
   );
-  const isFree = or(isNull(revision.lockExpiresAt), lte(revision.lockExpiresAt, now));
   const [taken] = await db
     .insert(revision)
     .values({ id: onlyId, ...lock })
     .onConflictDoUpdate({
       target: revision.id,
       set: lock,
-      setWhere: sql`${isDue} and ${isFree}`,
+      setWhere: sql`${isDue} and ${isFree(now)}`,
     })
     .returning();
   return taken;

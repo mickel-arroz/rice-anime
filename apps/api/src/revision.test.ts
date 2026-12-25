@@ -528,6 +528,32 @@ test("los Últimos agregados solo los sube quien tiene el candado, y con eso lo 
   expect(await ana.ultimos()).toEqual([ultimo("karin", 13)]);
 });
 
+test("al volver AnimeAV1 su lista reemplaza a la de jkanime sin el candado, y no al revés", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  const late = async (ultimos: unknown) =>
+    (await beto.send("PUT", "/ultimos-agregados", ultimos)).status;
+  const enAnimeav1 = (number: number) =>
+    ultimo("karin", number, { sitio: "animeav1", imageUrl: null });
+  // Sin ninguna Revisión no hay nada que reemplazar.
+  expect(await late([enAnimeav1(12)])).toBe(409);
+  await ana.take();
+  await ana.uploadUltimos([ultimo("bleach", 6)]);
+  // Mientras alguien revisa, la lista es suya.
+  expect(await late([enAnimeav1(12)])).toBe(409);
+  await ana.end("completed");
+  wait(minute);
+
+  expect(await late([ultimo("toriko", 1)])).toBe(409);
+  expect(await late([enAnimeav1(12)])).toBe(204);
+  expect(await ana.ultimos()).toEqual([enAnimeav1(12)]);
+  // Los demás se enteran de que hay otra lista, y no cambia cuándo toca revisar.
+  expect(await ana.status()).toMatchObject({ ultimosAt: at(minute), lastCompletedAt: at(0) });
+
+  // La que ya es de AnimeAV1 solo la cambia una Revisión.
+  expect(await late([enAnimeav1(13)])).toBe(409);
+});
+
 test.each([
   ["vacía", []],
   ["sin forma de lista", { ultimos: [] }],
@@ -646,6 +672,7 @@ const routes = [
   ["POST", "/revision/lock/manual"],
   ["PUT", "/revision/fichas/jkanime/karin"],
   ["PUT", "/revision/ultimos-agregados"],
+  ["GET", "/revision/atrasados"],
   ["POST", "/revision/end"],
 ] as const;
 

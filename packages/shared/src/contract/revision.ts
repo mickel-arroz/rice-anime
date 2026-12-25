@@ -26,7 +26,7 @@ export const revisionFichaPath = (ficha: FichaParams) =>
   `${revisionPath}/fichas/${fichaParamsPath(ficha)}`;
 /**
  * `GET`: los Animes con algún Episodio que el Sitio principal ya debería tener, y no tiene. Se pide después
- * de leer sus Fichas.
+ * de leer sus Fichas, y solo puede el Dispositivo que tiene el candado.
  */
 export const revisionAtrasadosPath = `${revisionPath}/atrasados`;
 /** `POST`: termina la Revisión y suelta el candado. Un 409 es que ya no lo tiene. */
