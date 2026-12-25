@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   type ActualizacionesState,
   type ActualizacionStatus,
+  isUpdating,
   type ManualInstall,
   type VersionNueva,
   versionNueva,
@@ -12,11 +13,17 @@ import { createJsonFile } from "./json-file.ts";
 const everyMs = 24 * 60 * 60_000;
 /** Se mira el reloj a menudo: con la computadora suspendida, un temporizador de 24 horas no avanza. */
 const tickMs = 15 * 60_000;
+/** Lo que se espera a saber si hay otra. Sin un límite, una conexión colgada impediría buscar más. */
+const checkLimitMs = 60_000;
+/** Lo que puede pasar sin que llegue nada mientras se baja. */
+const downloadLimitMs = 2 * 60_000;
 
 const savedSchema = z.object({
   checkedAt: z.string().nullable(),
   /** La última versión de la que salió una notificación. */
   notified: z.string().nullable(),
+  /** La última que se quiso instalar, y desde cuál. */
+  tried: z.object({ version: z.string(), from: z.string() }).nullable(),
 });
 
 export interface UpdateProgress {
@@ -29,25 +36,26 @@ export type Updater =
   | {
       install: "automatic";
       /** La versión nueva, o `null` si no la hay. Falla si no se pudo saber. */
-      check(): Promise<string | null>;
+      check(signal: AbortSignal): Promise<string | null>;
       /** Baja la que encontró `check`, y la deja lista para instalar. */
-      download(onProgress: (progress: UpdateProgress) => void): Promise<void>;
+      download(onProgress: (progress: UpdateProgress) => void, signal: AbortSignal): Promise<void>;
     }
-  | { install: ManualInstall; check(): Promise<string | null> };
+  | {
+      install: Exclude<ManualInstall, "failed">;
+      check(signal: AbortSignal): Promise<string | null>;
+    };
 
 interface ActualizacionesOptions {
   /** La de esta copia. */
   version: string;
   /** `null` si no está instalada: no se actualiza. */
   updater: Updater | null;
-  /** Donde se recuerda cuándo se buscó, y de qué versión se avisó. */
+  /** Donde se recuerda cuándo se buscó, de qué versión se avisó y cuál se quiso instalar. */
   file: string;
   /** La app tiene la ventana delante, así que el Usuario ya ve el aviso. */
   isInFront(): boolean;
   notify(title: string, body: string, onClick: () => void): void;
   showWindow(): void;
-  /** Abre la página de descarga en el navegador. */
-  openPage(): void;
   /** Cierra la app en orden, instala la que está lista y la vuelve a abrir. */
   restart(): void;
   onChange(state: ActualizacionesState): void;
@@ -60,12 +68,26 @@ interface ActualizacionesOptions {
  */
 export function createActualizaciones(options: ActualizacionesOptions) {
   const { version, updater } = options;
-  const saved = createJsonFile(options.file, savedSchema, { checkedAt: null, notified: null });
-  let status: ActualizacionStatus = { name: updater ? "never" : "unsupported" };
+  const saved = createJsonFile(options.file, savedSchema, {
+    checkedAt: null,
+    notified: null,
+    tried: null,
+  });
+  let status = firstStatus();
   /** La última vez que se intentó, saliera bien o no. */
   let triedAt = 0;
   let isStopped = false;
   let timer: ReturnType<typeof setInterval> | undefined;
+
+  function firstStatus(): ActualizacionStatus {
+    if (!updater) return { name: "unsupported" };
+    const { tried } = saved.get();
+    // Se cerró para instalarla y sigue siendo la misma: otra vez acabaría igual, sin decir por qué.
+    if (tried?.from === version) {
+      return { name: "available", version: tried.version, install: "failed" };
+    }
+    return { name: "never" };
+  }
 
   const getState = (): ActualizacionesState => ({
     version,
@@ -106,18 +128,16 @@ export function createActualizaciones(options: ActualizacionesOptions) {
   }
 
   async function check() {
-    const isBusy = ["checking", "downloading", "restarting"].includes(status.name);
-    if (!updater || isBusy || isStopped) return;
+    if (!updater || isUpdating(status) || isStopped) return;
     triedAt = Date.now();
     const known = versionNueva(status);
     setStatus({ name: "checking", known });
     let found: string | null;
     try {
-      found = await updater.check();
+      found = await withLimit(checkLimitMs, updater.check);
     } catch (error) {
       console.error("No se pudieron buscar actualizaciones:", error);
-      // La que ya había sigue sirviendo.
-      if (isStill("checking")) setStatus(known ?? { name: "check-failed" });
+      if (isStill("checking")) setStatus({ name: "check-failed", known });
       return;
     }
     if (!isStill("checking")) return;
@@ -130,14 +150,17 @@ export function createActualizaciones(options: ActualizacionesOptions) {
 
   async function download(
     found: string,
-    start: (onProgress: (progress: UpdateProgress) => void) => Promise<void>,
+    start: Extract<Updater, { install: "automatic" }>["download"],
   ) {
     const downloading = { name: "downloading", version: found } as const;
     setStatus({ ...downloading, percent: 0, totalBytes: null });
     try {
-      await start((progress) => {
-        if (isStill("downloading")) setStatus({ ...downloading, ...progress });
-      });
+      await withLimit(downloadLimitMs, (signal, renew) =>
+        start((progress) => {
+          renew();
+          if (isStill("downloading")) setStatus({ ...downloading, ...progress });
+        }, signal),
+      );
     } catch (error) {
       console.error(`No se pudo descargar la versión ${found}:`, error);
       if (isStill("downloading")) setStatus({ name: "download-failed", version: found });
@@ -173,8 +196,30 @@ export function createActualizaciones(options: ActualizacionesOptions) {
       options.restart();
     },
 
-    openPage: options.openPage,
+    /** Con todo detenido y justo antes de instalarla. Si se apaga la computadora, no se llega aquí. */
+    installing() {
+      if (status.name === "restarting") save({ tried: { version: status.version, from: version } });
+    },
   };
+}
+
+/** Hace algo, y lo corta si pasa ese tiempo sin que `renew` vuelva a empezar la cuenta. */
+async function withLimit<T>(
+  limitMs: number,
+  action: (signal: AbortSignal, renew: () => void) => Promise<T>,
+): Promise<T> {
+  const { promise: expired, reject } = Promise.withResolvers<never>();
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+    // Por si no hace caso.
+    reject(new Error(`Sin respuesta en ${limitMs / 1000} s`));
+  }, limitMs);
+  try {
+    return await Promise.race([action(controller.signal, () => timer.refresh()), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 interface InstallModeOptions {

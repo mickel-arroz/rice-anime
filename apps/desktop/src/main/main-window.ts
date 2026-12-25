@@ -55,6 +55,9 @@ export function createMainWindow({ onClose, onSessionEnd }: MainWindowOptions) {
 
     isVisible: () => current?.isVisible() ?? false,
 
+    /** El Usuario la tiene delante, y no otra de la app, como la de la verificación de jkanime. */
+    isInFront: () => current !== null && BrowserWindow.getFocusedWindow() === current,
+
     /** La trae al frente, o la abre si no estaba. */
     show() {
       if (!current) {

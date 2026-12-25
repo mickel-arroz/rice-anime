@@ -1,10 +1,12 @@
-/** Dónde hay que instalarla a mano: no se puede reemplazar sola. */
+/** Por qué hay que instalarla a mano. */
 export type ManualInstall =
   /** Exigiría una firma de pago. */
   | "macos"
   | "deb"
   /** Una AppImage en una carpeta en la que la app no puede escribir. */
-  | "appimage";
+  | "appimage"
+  /** Se cerró para instalarla sola, y al volver a abrirse seguía en la de antes. */
+  | "failed";
 
 /** Hay una versión nueva, y le toca al Usuario. */
 export type VersionNueva =
@@ -23,7 +25,8 @@ export type ActualizacionStatus =
   | { name: "downloading"; version: string; percent: number; totalBytes: number | null }
   | VersionNueva
   | { name: "restarting"; version: string }
-  | { name: "check-failed" }
+  /** `known` es la que ya había, que sigue sirviendo. */
+  | { name: "check-failed"; known: VersionNueva | null }
   | { name: "download-failed"; version: string };
 
 export interface ActualizacionesState {
@@ -34,8 +37,22 @@ export interface ActualizacionesState {
   status: ActualizacionStatus;
 }
 
-/** La versión nueva que espera al Usuario, también mientras se busca otra vez. */
+/**
+ * La versión nueva que espera al Usuario, también mientras se busca otra vez o si no se pudo buscar.
+ */
 export function versionNueva(status: ActualizacionStatus): VersionNueva | null {
-  if (status.name === "checking") return status.known;
-  return status.name === "ready" || status.name === "available" ? status : null;
+  switch (status.name) {
+    case "checking":
+    case "check-failed":
+      return status.known;
+    case "ready":
+    case "available":
+      return status;
+    default:
+      return null;
+  }
 }
+
+/** La app está con ello: no se puede buscar otra vez. */
+export const isUpdating = ({ name }: ActualizacionStatus) =>
+  name === "checking" || name === "downloading" || name === "restarting";

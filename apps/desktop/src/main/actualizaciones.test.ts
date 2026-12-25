@@ -2,8 +2,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { ManualInstall } from "../shared/actualizaciones.ts";
-import { createActualizaciones, installMode, type UpdateProgress } from "./actualizaciones.ts";
+import {
+  createActualizaciones,
+  installMode,
+  type UpdateProgress,
+  type Updater,
+} from "./actualizaciones.ts";
 import { createReleasesFeed } from "./releases.ts";
 
 const hour = 60 * 60_000;
@@ -26,13 +30,19 @@ afterEach(async () => {
 });
 
 /** Los Releases de GitHub: lo último publicado, si hay algo y hay red. */
-const fakeGitHub = (latest: string | null = null) => ({ latest, isDown: false, requests: 0 });
+const fakeGitHub = (latest: string | null = null) => ({
+  latest,
+  isDown: false,
+  /** Acepta la conexión y no responde nunca. */
+  isStalled: false,
+  requests: 0,
+});
 type FakeGitHub = ReturnType<typeof fakeGitHub>;
 
 /** Abre la app con esos Releases. En el mismo test, vuelve a abrirla con lo que recordaba. */
 function openApp(
   github: FakeGitHub,
-  install: "automatic" | ManualInstall | null,
+  install: Updater["install"] | null,
   { version = "1.3.0" } = {},
 ) {
   const opened = {
@@ -45,6 +55,7 @@ function openApp(
       onProgress(progress: UpdateProgress): void;
       resolve(): void;
       reject(error: Error): void;
+      signal: AbortSignal;
     },
     downloads: 0,
   };
@@ -53,13 +64,14 @@ function openApp(
     fetch: async () => {
       github.requests++;
       if (github.isDown) throw new TypeError("fetch failed");
+      if (github.isStalled) await new Promise(() => {});
       if (!github.latest) return new Response(null, { status: 404 });
       return Response.json({ tag_name: `v${github.latest}` });
     },
   });
-  const download = (onProgress: (progress: UpdateProgress) => void) => {
+  const download = (onProgress: (progress: UpdateProgress) => void, signal: AbortSignal) => {
     const { promise, resolve, reject } = Promise.withResolvers<void>();
-    opened.download = { onProgress, resolve, reject };
+    opened.download = { onProgress, resolve, reject, signal };
     opened.downloads++;
     return promise;
   };
@@ -70,7 +82,6 @@ function openApp(
     isInFront: () => opened.isInFront,
     notify: (title, body, onClick) => opened.notifications.push({ title, body, onClick }),
     showWindow: () => opened.log.push("abre la ventana"),
-    openPage: () => opened.log.push("abre la página"),
     restart: () => opened.log.push("pide el cierre ordenado"),
     onChange: () => {},
   });
@@ -118,16 +129,14 @@ test("en Windows y en la AppImage baja sola la versión nueva, y espera permiso 
 });
 
 test.each(["macos", "deb", "appimage"] as const)(
-  "si se instala a mano (%s) solo avisa, y abre la página de descarga cuando se lo piden",
+  "si se instala a mano (%s) solo avisa",
   async (install) => {
-    const { opened, status, openPage, restart } = openApp(fakeGitHub("1.4.0"), install);
+    const { opened, status, restart } = openApp(fakeGitHub("1.4.0"), install);
     await settle();
 
     expect(status()).toEqual({ name: "available", version: "1.4.0", install });
     restart();
     expect(opened.log).toEqual([]);
-    openPage();
-    expect(opened.log).toEqual(["abre la página"]);
   },
 );
 
@@ -163,7 +172,7 @@ test.each(["automatic", "macos", "deb"] as const)(
 
     github.isDown = false;
     await vi.advanceTimersByTimeAsync(23 * hour);
-    expect(status()).toEqual({ name: "check-failed" });
+    expect(status()).toEqual({ name: "check-failed", known: null });
     await vi.advanceTimersByTimeAsync(2 * hour);
     expect(status()).toEqual({ name: "up-to-date" });
     expect(github.requests).toBe(2);
@@ -182,6 +191,43 @@ test("si se corta la descarga lo dice, y la siguiente vez la baja", async () => 
   const checking = check();
   await settle();
   expect(status()).toMatchObject({ name: "downloading" });
+  opened.download?.resolve();
+  await checking;
+  expect(status()).toEqual({ name: "ready", version: "1.4.0" });
+});
+
+test.each(["automatic", "macos"] as const)(
+  "si GitHub no responde nunca deja de esperar, y se puede buscar otra vez (%s)",
+  async (install) => {
+    const github = fakeGitHub("1.3.0");
+    github.isStalled = true;
+    const { status, check } = openApp(github, install);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(status()).toEqual({ name: "check-failed", known: null });
+
+    github.isStalled = false;
+    await check();
+    expect(status()).toEqual({ name: "up-to-date" });
+  },
+);
+
+test("una descarga lenta sigue mientras llegue algo; si se queda parada, la corta", async () => {
+  const { opened, status, check } = openApp(fakeGitHub("1.4.0"), "automatic");
+  await settle();
+  const first = opened.download;
+  for (const percent of [10, 20, 30, 40]) {
+    await vi.advanceTimersByTimeAsync(90_000);
+    first?.onProgress({ percent, totalBytes: 112 });
+  }
+  expect(status()).toMatchObject({ name: "downloading", percent: 40 });
+  expect(first?.signal.aborted).toBe(false);
+
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(status()).toEqual({ name: "download-failed", version: "1.4.0" });
+  expect(first?.signal.aborted).toBe(true);
+
+  const checking = check();
+  await settle();
   opened.download?.resolve();
   await checking;
   expect(status()).toEqual({ name: "ready", version: "1.4.0" });
@@ -231,19 +277,35 @@ test("buscar otra vez no quita la que ya está lista ni la vuelve a bajar", asyn
   expect(status()).toEqual({ name: "checking", known: ready });
   await checking;
   expect(status()).toEqual(ready);
-  github.isDown = true;
-  await check();
-  expect(status()).toEqual(ready);
   expect(opened.downloads).toBe(1);
 
   // También se puede reiniciar mientras busca, y entonces ya no baja otra.
-  github.isDown = false;
   github.latest = "1.5.0";
   const last = check();
   restart();
   await last;
   expect(status()).toEqual({ name: "restarting", version: "1.4.0" });
   expect(opened.downloads).toBe(1);
+  expect(opened.log).toEqual(["pide el cierre ordenado"]);
+});
+
+test("si no se pudo buscar otra vez lo dice, y la que ya estaba lista se puede instalar", async () => {
+  const { github, opened, status, check, restart } = await openReady();
+  const ready = { name: "ready", version: "1.4.0" };
+  github.isDown = true;
+  await check();
+  expect(status()).toEqual({ name: "check-failed", known: ready });
+
+  // Al volver la red sigue lista, sin bajarla otra vez.
+  github.isDown = false;
+  await check();
+  expect(status()).toEqual(ready);
+  expect(opened.downloads).toBe(1);
+
+  github.isDown = true;
+  await check();
+  restart();
+  expect(status()).toEqual({ name: "restarting", version: "1.4.0" });
   expect(opened.log).toEqual(["pide el cierre ordenado"]);
 });
 
@@ -273,6 +335,58 @@ test("pulsar dos veces reiniciar, o buscar mientras tanto, solo pide un cierre",
 
   expect(opened.log).toEqual(["pide el cierre ordenado"]);
   expect(github.requests).toBe(requests);
+});
+
+test("si al volver a abrirse sigue en la misma versión, dice que no pudo y manda a la página", async () => {
+  const { github, restart, stop, installing } = await openReady();
+  restart();
+  stop();
+  installing();
+
+  // También sin red: se sabe sin preguntar a nadie.
+  github.isDown = true;
+  const failed = { name: "available", version: "1.4.0", install: "failed" };
+  const reopened = openApp(github, "automatic");
+  expect(reopened.status()).toEqual({ name: "checking", known: failed });
+  await settle();
+  expect(reopened.status()).toEqual({ name: "check-failed", known: failed });
+
+  // No la baja otra vez para volver a fallar.
+  github.isDown = false;
+  await reopened.check();
+  expect(reopened.status()).toEqual(failed);
+  reopened.restart();
+  expect(reopened.opened.downloads).toBe(0);
+  expect(reopened.opened.log).toEqual([]);
+
+  // Con la siguiente lo intenta de nuevo.
+  github.latest = "1.5.0";
+  void reopened.check();
+  await settle();
+  expect(reopened.status()).toMatchObject({ name: "downloading", version: "1.5.0" });
+});
+
+test("si se apagó la computadora antes de instalarla, la vuelve a ofrecer", async () => {
+  const { github, restart, stop } = await openReady();
+  restart();
+  stop();
+
+  const reopened = openApp(github, "automatic");
+  await settle();
+  reopened.opened.download?.resolve();
+  await settle();
+  expect(reopened.status()).toEqual({ name: "ready", version: "1.4.0" });
+});
+
+test("si la versión nueva se instaló, no dice que falló", async () => {
+  const { github, restart, stop, installing } = await openReady();
+  restart();
+  stop();
+  installing();
+
+  const { status } = openApp(github, "automatic", { version: "1.4.0" });
+  await settle();
+  expect(status()).toEqual({ name: "up-to-date" });
 });
 
 test("con la ventana cerrada avisa una vez por versión; pulsar el aviso abre la app y no reinicia", async () => {
@@ -335,7 +449,7 @@ test("al volver a abrir recuerda cuándo se buscó, aunque ahora no se pueda", a
   expect(getState()).toEqual({
     version: "1.3.0",
     checkedAt: start.toISOString(),
-    status: { name: "check-failed" },
+    status: { name: "check-failed", known: null },
   });
 });
 
