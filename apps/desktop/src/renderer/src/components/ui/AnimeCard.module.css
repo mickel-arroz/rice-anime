@@ -184,13 +184,13 @@ button.row:hover {
   bottom: 12px;
 }
 
-.poster .tags > span {
+.poster .tags > span,
+.portrait .tags > span {
   padding: 1px 7px;
   font-size: 11px;
 }
 
-.portrait,
-.plain {
+.portrait {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -205,21 +205,20 @@ button.row:hover {
   height: 176px;
 }
 
-.portrait .text,
-.plain .text {
+.portrait .text {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 10px 12px 12px;
 }
 
-:is(.portrait, .plain) small {
+.portrait small {
   color: var(--ink-secondary);
   font-size: 12px;
   line-height: 1.4;
 }
 
-:is(.portrait, .plain) .title {
+.portrait .title {
   display: -webkit-box;
   overflow: hidden;
   font-size: 13px;
@@ -230,30 +229,25 @@ button.row:hover {
   -webkit-line-clamp: 3;
 }
 
-:is(.portrait, .plain) .tags {
+.portrait .tags {
   margin-top: 4px;
 }
 
-:is(.portrait, .plain) .tags > span {
-  padding: 1px 7px;
-  font-size: 11px;
-}
-
 /* El sitio de su etiqueta, que puede llegar después: así la fila no crece. */
-:is(.portrait, .plain) .text:not(:has(.tags))::after {
+.portrait .text:not(:has(.tags))::after {
   height: 24px;
   content: "";
 }
 
-:is(button.portrait, button.plain):hover {
+button.portrait:hover {
   border-color: var(--accent);
 }
 
-:is(.portrait, .plain)[aria-current] {
+.portrait[aria-current] {
   border-color: var(--accent);
 }
 
-:is(.portrait, .plain)[aria-current] small {
+.portrait[aria-current] small {
   color: var(--accent);
   font-weight: 700;
 }

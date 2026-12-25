@@ -8,11 +8,10 @@ import { Tag } from "./Tag.tsx";
  * `row`: a lo ancho, con sitio para más datos. `cover`: la imagen la llena, con el título encima.
  * `compact`: baja, para una columna estrecha. `poster`: llena su hueco, con la imagen de arriba abajo y sitio
  * para un botón bajo el título. `portrait`: la imagen arriba y el texto debajo, con `detail` antes del título.
- * `plain`: igual, sin imagen.
  */
-type AnimeCardLayout = "row" | "cover" | "compact" | "poster" | "portrait" | "plain";
+type AnimeCardLayout = "row" | "cover" | "compact" | "poster" | "portrait";
 /** En una fila de muchas, el nombre de cada una es solo el título, y lo demás se lee después. */
-const inRowOfMany: AnimeCardLayout[] = ["poster", "portrait", "plain"];
+const inRowOfMany: AnimeCardLayout[] = ["poster", "portrait"];
 
 /** Algo que se dice de él en pocas letras. */
 export interface AnimeTag {
@@ -24,7 +23,8 @@ export interface AnimeTag {
 interface AnimeCardProps {
   layout: AnimeCardLayout;
   title: string;
-  imageUrl: string | null;
+  /** Con `null` se ve un hueco. Sin ella, no se le deja sitio. */
+  imageUrl?: string | null | undefined;
   /** En `poster`, en la esquina de abajo; en las demás, bajo el título. */
   tags?: AnimeTag[];
   /** Una línea con letra pequeña, bajo el título. */
@@ -51,11 +51,11 @@ export function AnimeCard(props: AnimeCardProps) {
     ...(description.length > 0 && { "aria-describedby": description.join(" ") }),
   };
   const line = detail && <small id={`${id}-detail`}> {detail}</small>;
-  const isLineFirst = layout === "portrait" || layout === "plain";
+  const isLineFirst = layout === "portrait";
   const className = `${styles.card} ${styles[layout]}`;
   const content = (
     <>
-      {layout !== "plain" && (
+      {imageUrl !== undefined && (
         <span className={styles.image}>
           <AnimeImage url={imageUrl} />
         </span>
@@ -99,7 +99,7 @@ export function AnimeCard(props: AnimeCardProps) {
 export function AnimeCardSkeleton({
   layout,
 }: {
-  layout: Exclude<AnimeCardLayout, "poster" | "portrait" | "plain">;
+  layout: Exclude<AnimeCardLayout, "poster" | "portrait">;
 }) {
   switch (layout) {
     case "row":

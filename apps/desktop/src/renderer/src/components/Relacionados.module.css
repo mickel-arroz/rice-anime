@@ -1,16 +1,13 @@
 /* De borde a borde del panel, como la fila de Animes nuevos en la ventana. */
 .relacionados {
   --carrusel-card-height: auto;
+  --carrusel-card-width: 140px;
   flex: none;
   margin: 0 -32px;
 }
 
-.portrait {
-  --carrusel-card-width: 140px;
-}
-
 /* Sin carátula, el nombre necesita más ancho. */
-.plain {
+.withoutImages {
   --carrusel-card-width: 200px;
 }
 
