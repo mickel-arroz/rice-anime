@@ -15,7 +15,12 @@ La imagen propia de la app es una **cuadrícula de casillas numeradas**: cada ca
 
 ## Tokens
 
-Tipografía: **Geist Mono** (400, 500, 700) en toda la app.
+Tipografía, desde el 2026-12-25 (la pidió el dueño; antes era Geist Mono en todo, y así salen los prototipos y las capturas de F1 a F6):
+
+- **Geist Pixel** en los títulos: la marca "rice-anime" y los de vista, sección, panel, aviso a toda la sección y diálogo. Es `--font-display`, que `styles/global.css` pone a `h1`, `h2`, `h3` y `.display`. Solo tiene un peso (400), y no se finge la negrita.
+- **Geist Mono** (400, 500, 700) en todo lo demás: textos, botones, campos, casillas, números y nombres de Anime. Es `--font`.
+- Un título va en Geist Mono, con la clase `plain-title`, si es el nombre de un Anime (lo pone el Sitio: puede ser largo o traer signos raros) o si mide menos de **16 px**: por debajo, los trazos de Geist Pixel quedan demasiado finos.
+- Las dos van dentro de la app. La única página web propia, la del login que no se pudo completar, lleva la suya incrustada.
 
 | Token | Claro | Oscuro |
 |---|---|---|

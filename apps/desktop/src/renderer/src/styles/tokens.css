@@ -3,6 +3,8 @@
   color-scheme: light dark;
 
   --font: "Geist Mono Variable", ui-monospace, monospace;
+  /* Los títulos. Los signos que no tiene salen en la otra. */
+  --font-display: "Geist Pixel Variable", var(--font);
 
   --background: light-dark(#eef0f4, #10132a);
   --surface: light-dark(#ffffff, #181c38);

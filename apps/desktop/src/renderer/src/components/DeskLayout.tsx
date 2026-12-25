@@ -29,7 +29,7 @@ export function DeskLayout(props: DeskLayoutProps) {
   return (
     <div className={styles.layout} aria-busy={busy}>
       <header className={styles.header}>
-        <span className={styles.brand}>
+        <span className={`display ${styles.brand}`}>
           {onHome ? (
             <Button variant="plain" aria-label="rice-anime, ir a Estoy viendo" onClick={onHome}>
               rice-anime

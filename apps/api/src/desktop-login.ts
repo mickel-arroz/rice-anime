@@ -14,6 +14,7 @@ import { and, eq, gt, lte } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import type { Auth, RouteDependencies } from "./auth.ts";
 import { desktopLoginCode, session } from "./db/schema.ts";
+import { geistMono } from "./geist-mono.ts";
 import type { LogError } from "./log.ts";
 
 const callbackPath = "/desktop/callback";
@@ -157,6 +158,10 @@ function unknownAttempt(c: Context) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>rice-anime</title>
+<style>
+@font-face { font-family: "Geist Mono"; src: url(${geistMono}) format("woff2"); }
+body { font-family: "Geist Mono", ui-monospace, monospace; }
+</style>
 <p>No pudimos completar el inicio de sesión. Vuelve a rice-anime e inténtalo de nuevo.</p>
 </html>`,
     400,
