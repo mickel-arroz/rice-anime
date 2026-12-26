@@ -1,18 +1,14 @@
-import { randomUUID } from "node:crypto";
-import { cp, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { createClient } from "@libsql/client";
 import { sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/libsql/migrator";
-import { afterEach, beforeEach, expect, inject, test, vi } from "vitest";
-import { createDb } from "./db/db.ts";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { openFileDb } from "./db/file-db.ts";
 import respuestas from "./fixtures/respuestas-f5.json" with { type: "json" };
 import { createTestApi } from "./testing.ts";
+import { createOldDb, openUpdated } from "./testing-migracion.ts";
 
-/** Las migraciones que tenía F5: de la 0000 a la 0013. */
-const f5Count = 14;
+/** F5 tenía las migraciones de la 0000 a la 0013. */
+const f5 = { migrations: 14, data: "base-f5.sql" };
 const pc = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001";
 const laptop = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002";
 const vieja = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0003";
@@ -23,42 +19,8 @@ beforeEach(() => {
 });
 afterEach(() => void vi.useRealTimers());
 
-/** Un archivo con una base como la deja F5, con datos. */
-async function createF5Db() {
-  const folder = join(inject("dbDir"), `f5-${randomUUID()}`);
-  await cp(join(import.meta.dirname, "../migrations"), folder, { recursive: true });
-  const journalFile = join(folder, "meta/_journal.json");
-  const journal = JSON.parse(await readFile(journalFile, "utf8"));
-  const entries = journal.entries.slice(0, f5Count);
-  await writeFile(journalFile, JSON.stringify({ ...journal, entries }));
-
-  const file = join(folder, "f5.db");
-  const db = createDb(createClient({ url: pathToFileURL(file).href }));
-  await migrate(db, { migrationsFolder: folder });
-  await db.$client.executeMultiple(
-    await readFile(join(import.meta.dirname, "fixtures/base-f5.sql"), "utf8"),
-  );
-  return { file, db };
-}
-
-/** La API de ahora con aquella base, ya puesta al día. */
-async function setUp() {
-  const f5 = await createF5Db();
-  f5.db.$client.close();
-  (await openFileDb(f5.file)).$client.close();
-  const api = await createTestApi({ from: f5.file });
-  const open = async (email: string, id: string) => {
-    const { token } = await api.seedSession({ email });
-    const send = (method: string, path: string, body?: unknown) =>
-      api.requestAs(token, path, {
-        method,
-        headers: { "x-dispositivo-id": id },
-        body: JSON.stringify(body),
-      });
-    return { send, get: async (path: string) => (await send("GET", path)).json() };
-  };
-  return { api, open };
-}
+const createF5Db = () => createOldDb(f5);
+const setUp = () => openUpdated(f5);
 
 const reasons: Record<string, string> = {
   "jkanime-unresponsive": "sitio-unresponsive",
@@ -146,9 +108,9 @@ test("los datos de F5 siguen enlazados: ninguna fila queda huérfana ni apunta a
 });
 
 test("no se pierde ni cambia ninguna fila, tampoco las que ninguna ruta enseña", async () => {
-  const f5 = await createF5Db();
+  const old = await createF5Db();
   const read = async (query: string) =>
-    (await f5.db.$client.execute(query)).rows.map((row) => ({ ...row }));
+    (await old.db.$client.execute(query)).rows.map((row) => ({ ...row }));
   /** De cada tabla, lo que no cambia de nombre ni de valor. */
   const queries = {
     episodio: "number, url, detected_at, special from episodio order by url",
@@ -169,12 +131,12 @@ test("no se pierde ni cambia ninguna fila, tampoco las que ninguna ruta enseña"
     );
   const before = await readAll();
 
-  await openFileDb(f5.file).then(({ $client }) => $client.close());
+  await openFileDb(old.file).then(({ $client }) => $client.close());
 
   expect(await readAll()).toEqual(before);
   expect(before.dispositivo).toHaveLength(4);
   expect(before.dispositivo).toContainEqual(expect.objectContaining({ id: vieja }));
-  f5.db.$client.close();
+  old.db.$client.close();
 });
 
 test("si las claves foráneas estuvieran activas durante la migración, tampoco se pierde nada", async () => {
@@ -204,7 +166,14 @@ test("después de migrar, lo nuevo se suma a lo que había", async () => {
   const { send, get } = await open("ana@example.com", pc);
   const karin = { sitio: "jkanime", slug: "karin" };
 
-  const upload = { title: "Karin", imageUrl: null, description: null, episodios: [{ number: 5 }] };
+  const upload = {
+    title: "Karin",
+    imageUrl: null,
+    description: null,
+    tipo: null,
+    estado: null,
+    episodios: [{ number: 5 }],
+  };
   expect((await send("PUT", "/fichas/jkanime/karin", upload)).status).toBe(204);
   const report = {
     ...{ ...karin, number: 4, result: "completed", reason: null, videoServer: "VOE" },

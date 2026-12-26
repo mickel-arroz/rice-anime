@@ -19,7 +19,7 @@ const readyTimes = async (pc: Pc) =>
 /** Alguien leyó una Ficha con esos Episodios; de cada uno se puede decir cuándo salió. */
 const upload = (pc: Pc, ficha: string, episodios: { number: number; publishedAt?: string }[]) =>
   pc.send("PUT", `/fichas/${ficha}`, {
-    ...{ title: "Karin", imageUrl: null, description: null, episodios },
+    ...{ title: "Karin", imageUrl: null, description: null, tipo: null, estado: null, episodios },
     listed: { count: episodios.at(-1)?.number ?? 0, last: episodios.at(-1)?.number ?? null },
   });
 
@@ -83,14 +83,43 @@ test("lo que se pide a mano no espera", async () => {
   expect(await readyTimes(pc)).toEqual([[1, null]]);
 });
 
+test("el que se guardó sin saber de cuándo era espera si los Últimos agregados lo dicen", async () => {
+  const pc = await open(await createTestApi());
+  for (const slug of ["karin", "toriko"]) {
+    await pc.publish(`animeav1/${slug}`, [1]);
+    await pc.follow(`animeav1/${slug}`);
+  }
+  expect(await readyTimes(pc)).toEqual([
+    [1, null],
+    [1, null],
+  ]);
+
+  const ultimo = { sitio: "animeav1", title: "Karin", imageUrl: null, number: 1 };
+  await pc.send("POST", "/revision/lock");
+  const ultimos = [
+    { ...ultimo, slug: "karin", publishedAt: inMinutes(-10) },
+    // Su Sitio no lo dice: puede estar en la lista desde hace horas.
+    { ...ultimo, slug: "toriko" },
+  ];
+  const subida = { ultimos, nuevos: [] };
+  expect((await pc.send("PUT", "/revision/inicio", subida)).status).toBe(204);
+  expect(await readyTimes(pc)).toEqual([
+    [1, inMinutes(20)],
+    [1, null],
+  ]);
+});
+
 test("el que se conoce por los Últimos agregados también espera", async () => {
   const pc = await open(await createTestApi());
   const ultimo = { sitio: "animeav1", title: "Karin", imageUrl: null, number: 5 };
   expect((await pc.send("POST", "/revision/lock")).status).toBe(200);
-  await pc.send("PUT", "/revision/ultimos-agregados", [
-    { ...ultimo, slug: "karin", publishedAt: inMinutes(-10) },
-    { ...ultimo, slug: "toriko" },
-  ]);
+  await pc.send("PUT", "/revision/inicio", {
+    ultimos: [
+      { ...ultimo, slug: "karin", publishedAt: inMinutes(-10) },
+      { ...ultimo, slug: "toriko" },
+    ],
+    nuevos: [],
+  });
   await pc.follow("animeav1/karin", 5);
   await pc.follow("animeav1/toriko", 5);
   expect(await readyTimes(pc)).toEqual([

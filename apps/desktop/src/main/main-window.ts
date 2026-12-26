@@ -8,11 +8,15 @@ interface MainWindowOptions {
   onClose(event: Electron.Event): void;
   /** Se apaga la computadora, o se cierra la sesión de Windows. */
   onSessionEnd(event: Electron.Event): void;
+  /** Se abrió, se ocultó, se minimizó o volvió. */
+  onShownChange(isShown: boolean): void;
 }
 
 /** La ventana de la app. Las de los Sitios son aparte. */
-export function createMainWindow({ onClose, onSessionEnd }: MainWindowOptions) {
+export function createMainWindow({ onClose, onSessionEnd, onShownChange }: MainWindowOptions) {
   let current: BrowserWindow | null = null;
+
+  const isShown = () => Boolean(current?.isVisible() && !current.isMinimized());
 
   function open({ show = true } = {}) {
     const window = new BrowserWindow({
@@ -34,6 +38,11 @@ export function createMainWindow({ onClose, onSessionEnd }: MainWindowOptions) {
     window.on("close", onClose);
     // Windows no le avisa a la app, solo a sus ventanas, aunque estén ocultas.
     window.on("session-end", onSessionEnd);
+    const shownChanged = () => onShownChange(isShown());
+    window.on("show", shownChanged);
+    window.on("hide", shownChanged);
+    window.on("minimize", shownChanged);
+    window.on("restore", shownChanged);
     window.on("closed", () => {
       current = null;
     });
@@ -54,6 +63,9 @@ export function createMainWindow({ onClose, onSessionEnd }: MainWindowOptions) {
     get: () => current,
 
     isVisible: () => current?.isVisible() ?? false,
+
+    /** Está abierta y sin minimizar, aunque la tape otra. */
+    isShown,
 
     /** El Usuario la tiene delante, y no otra de la app, como la de la verificación de un Sitio. */
     isInFront: () => current !== null && BrowserWindow.getFocusedWindow() === current,

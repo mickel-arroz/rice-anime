@@ -1,13 +1,9 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { PageChangedError } from "../adapter.ts";
-import {
-  readAnime,
-  readEpisodioPage,
-  readSearch,
-  readServidores,
-  readUltimosAgregados,
-} from "./reader.ts";
+import { readAnime, readEpisodioPage, readInicio, readSearch, readServidores } from "./reader.ts";
 import { fixture } from "./testing.ts";
+
+const readUltimosAgregados = (html: string) => readInicio(html).ultimos;
 
 /* Lo que es solo de jkanime. Lo que se le pide a cualquier Sitio está en `adapter.test.ts`. */
 
@@ -101,6 +97,125 @@ test("lee un Episodio especial entre los Últimos agregados", () => {
   expect(ultimos[1]).toMatchObject({ slug: "juuou-mujin-dandivine", number: 6.5 });
 });
 
+test("los Animes nuevos son los que publican su Episodio 1, también con la temporada entera de golpe", () => {
+  const { ultimos, nuevos } = readInicio(fixture("inicio.html"));
+
+  const cover = "https://cdn.jkdesa.com/assets/images/animes/image";
+  // Sin fecha: jkanime no dice cuándo los añadió.
+  expect(nuevos).toEqual([
+    {
+      ...{ sitio: "jkanime", slug: "zhen-hun-jie-5th-season", title: "Zhen Hun Jie 5th Season" },
+      imageUrl: `${cover}/zhen-hun-jie-5th-season.jpg`,
+      tipo: "ona",
+    },
+    {
+      ...{ sitio: "jkanime", slug: "luo-xiaohei-zhanji-xueqian-pian" },
+      title: "Luo Xiaohei Zhanji: Xueqian Pian",
+      imageUrl: `${cover}/luo-xiaohei-zhanji-xueqian-pian.jpg`,
+      tipo: "ona",
+    },
+    {
+      ...{ sitio: "jkanime", slug: "jian-wangchao-2", title: "Jian Wangchao 2" },
+      imageUrl: `${cover}/jian-wangchao-2.jpg`,
+      tipo: "ona",
+    },
+  ]);
+  const numbers = ultimos.filter(({ slug }) => slug === "jian-wangchao-2").map((one) => one.number);
+  expect(numbers.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+});
+
+test("un inicio sin ningún Episodio 1 no trae Animes nuevos, aunque tenga el 10 o el 12", () => {
+  const { ultimos, nuevos } = readInicio(fixture("inicio-sin-episodio-1.derivada.html"));
+
+  expect(nuevos).toEqual([]);
+  expect(ultimos).toHaveLength(67);
+  expect(ultimos).toContainEqual(expect.objectContaining({ slug: "jian-wangchao-2", number: 10 }));
+});
+
+test("un Anime nuevo sin carátula, o con una que no es de jkanime, se lee igual", () => {
+  const html = fixture("inicio.html")
+    .replace(/ data-animepic="[^"]*zhen-hun-jie-5th-season[^"]*"/g, "")
+    .replace(/(data-animepic=")[^"]*(\/jian-wangchao-2)/g, "$1https://otro.example$2");
+
+  expect(readInicio(html).nuevos.map(({ imageUrl }) => imageUrl)).toEqual([
+    null,
+    expect.stringMatching(/luo-xiaohei/),
+    null,
+  ]);
+});
+
+/** El inicio, con Umayuru, de la pestaña Ovas, en su Episodio 1. */
+const withOva = (html: string) =>
+  html.replaceAll(
+    "https://jkanime.net/umayuru-full-gate/12/",
+    "https://jkanime.net/umayuru-full-gate/1/",
+  );
+const tipoOf = (html: string, wanted: string) => {
+  const found = readInicio(html).nuevos.find(({ slug }) => slug === wanted);
+  expect(found).toBeDefined();
+  return found?.tipo;
+};
+
+test("el tipo de uno nuevo sale de los Animes recientes, y el de la pestaña Ovas, de su insignia", () => {
+  const html = withOva(fixture("inicio.html"));
+  expect(tipoOf(html, "umayuru-full-gate")).toBe("ona");
+
+  const recientes = (badge: string) =>
+    html.replace(
+      /(jian-wangchao-2\/">Jian Wangchao 2<\/a>.*?)<p class="badge ONA"> ONA <\/p>/s,
+      `$1${badge}`,
+    );
+  // Los nombres con los que jkanime llama a los demás, en esa misma lista.
+  const badges = {
+    '<p class="badge TV"> Serie </p>': "series",
+    '<p class="badge Movie"> Pelicula </p>': "movie",
+    '<p class="badge OVA"> OVA </p>': "ova",
+    '<p class="badge Special"> Especial </p>': "special",
+  };
+  for (const [badge, tipo] of Object.entries(badges)) {
+    expect(fixture("inicio.html")).toContain(badge);
+    expect(tipoOf(recientes(badge), "jian-wangchao-2"), badge).toBe(tipo);
+  }
+  expect(tipoOf(recientes('<p class="badge Music"> Musical </p>'), "jian-wangchao-2")).toBe(
+    undefined,
+  );
+  expect(tipoOf(recientes(""), "jian-wangchao-2")).toBeUndefined();
+});
+
+test.each([
+  ["Serie", "series"],
+  ["Animes", "series"],
+  ["Pelicula", "movie"],
+  ["Película", "movie"],
+  ["OVA", "ova"],
+  ["ONA", "ona"],
+  ["Especial", "special"],
+  ["Musical", null],
+])("un Anime de tipo %s", (name, tipo) => {
+  const html = fixture("anime-corto.html").replaceAll("</span> Serie</li>", `</span> ${name}</li>`);
+
+  expect(readAnime({ status: 200, html })).toMatchObject({ tipo, estado: "finished" });
+});
+
+test.each([
+  ["por estrenar", '<div class="enemision notyet">Por estrenar</div>'],
+  ["desconocido", '<div class="enemision otro">Pausado</div>'],
+  ["que falta", ""],
+])("un estado %s no es ninguno de los dos", (_case, estado) => {
+  const html = fixture("anime-corto.html").replaceAll(
+    '<div class="enemision finished">Concluido</div>',
+    estado,
+  );
+
+  expect(readAnime({ status: 200, html })).toMatchObject({ tipo: "series", estado: null });
+});
+
+test("sin su ficha técnica, un Anime se lee igual", () => {
+  const html = fixture("anime-corto.html").replaceAll("anime_data", "otra");
+
+  expect(readAnime({ status: 200, html })).toMatchObject({ tipo: null, estado: null });
+});
+
 test("lee los metadatos de un Anime del cuerpo de su página, no del título para buscadores", () => {
   const anime = readAnime({ status: 200, html: fixture("anime-corto.html") });
 
@@ -109,6 +224,8 @@ test("lee los metadatos de un Anime del cuerpo de su página, no del título par
     imageUrl:
       "https://cdn.jkdesa.com/assets/images/animes/image/kikansha-no-mahou-wa-tokubetsu-desu-2nd-season.jpg",
     description: "Segunda temporada de Kikansha no Mahou wa Tokubetsu desu",
+    ...{ tipo: "series", estado: "finished" },
+    relacionados: expect.objectContaining({ startDate: null }),
     list: { id: "4956", token: "token-de-prueba" },
   });
 });
@@ -209,4 +326,87 @@ test("solo admite reproductores en una URL http, y entiende un nombre con corche
   expect(readServidores(episodio(html))).toEqual([
     { name: "Uno [HD];", playerUrl: "https://uno.example/e/1", sizeBytes: null, tab: null },
   ]);
+});
+
+describe("los Animes relacionados", () => {
+  const read = (html: string) => readAnime({ status: 200, html })?.relacionados;
+
+  test("salen de la página del Anime, en su orden, sin fecha ni carátula", () => {
+    expect(read(fixture("anime-corto.html"))).toEqual({
+      startDate: null,
+      animes: [
+        {
+          ...{ sitio: "jkanime", slug: "kikansha-no-mahou-wa-tokubetsu-desu" },
+          title: "Kikansha no Mahou wa Tokubetsu desu",
+          ...{ imageUrl: null, relacion: "Precuela", startDate: null, tipo: "series" },
+          isPrecuela: true,
+        },
+      ],
+    });
+  });
+
+  test("cada uno lleva la relación de su grupo, y el tipo no se queda en el nombre", () => {
+    const animes = read(fixture("anime-largo.html"))?.animes ?? [];
+
+    expect(animes).toHaveLength(21);
+    expect(animes[0]).toMatchObject({
+      title: "One Piece: Taose! Kaizoku Ganzack",
+      ...{ relacion: "Adicional", isPrecuela: false, tipo: "ova" },
+    });
+    expect(animes[3]).toMatchObject({ title: "One Piece Film Z", tipo: "movie" });
+    expect(animes.slice(13).map(({ slug, relacion }) => [slug, relacion])).toEqual([
+      ["one-piece-recap", "Resumen"],
+      ["one-piece-episode-of-nami", "Resumen"],
+      ["one-piece-episode-of-merry-mou-hitori-no-nakama-no-monogatari", "Resumen"],
+      [
+        "one-piece-episode-of-sabo-3-kyoudai-no-kizuna-kiseki-no-saikai-to-uketsugareru-ishi",
+        "Resumen",
+      ],
+      ["one-piece-gyojin-tou-hen", "Versión alternativa"],
+      ["dragon-ball-z", "Personaje incluido"],
+      ["toriko", "Personaje incluido"],
+      ["monsters-ippyaku-sanjou-hiryuu-jigoku", "Personaje incluido"],
+    ]);
+    expect(animes[18]).toMatchObject({ title: "Dragon Ball Z (Original)", tipo: "series" });
+  });
+
+  test("lo que no se entiende de uno no se dice, y un enlace que no es de jkanime no sale", () => {
+    const html = fixture("anime-corto.html").replace(
+      /<h5 id="aditional".*?<\/a>/s,
+      `<h5 id="aditional">Un nombre nuevo</h5>
+      <a href="https://otro.example/karin/">Karin (Serie)</a>
+      <a href="/genero/accion/">Acción</a>
+      <a href="/karin/"> </a>
+      <a href="/bleach/">Bleach (Musical)</a>
+      <h5 id="aditional">${"Un texto que no puede ser una relación. ".repeat(4)}</h5>
+      <a href="/naruto/">Naruto</a>`,
+    );
+
+    expect(read(html)?.animes).toMatchObject([
+      { slug: "bleach", title: "Bleach (Musical)", relacion: "Un nombre nuevo", tipo: null },
+      { slug: "naruto", title: "Naruto", relacion: null, tipo: null },
+    ]);
+  });
+
+  test("las dos palabras de jkanime para una precuela son la misma, y lo mismo la secuela", () => {
+    // Así está en la página de "Hachimitsu to Clover Specials". "Sucesor" no se ha visto: es su pareja.
+    const html = fixture("anime-corto.html").replace(
+      /<h5 id="aditional".*?<\/a>/s,
+      `<h5 id="aditional" class="font-weight-bold">Predecesor</h5>
+      <a href="https://jkanime.net/hachimitsu-to-clover/">Hachimitsu to Clover (Serie) </a> <br>
+      <h5 id="aditional" class="font-weight-bold">Sucesor</h5>
+      <a href="https://jkanime.net/hachimitsu-to-clover-ii/">Hachimitsu to Clover II (Serie) </a>`,
+    );
+
+    expect(read(html)?.animes).toMatchObject([
+      { slug: "hachimitsu-to-clover", relacion: "Precuela", isPrecuela: true, tipo: "series" },
+      { slug: "hachimitsu-to-clover-ii", relacion: "Secuela", isPrecuela: false },
+    ]);
+  });
+
+  test("sin ninguno, la lista está vacía", () => {
+    const html = fixture("anime-corto.html").replaceAll('id="aditional"', "");
+
+    expect(read(html)?.animes).toEqual([]);
+  });
 });

@@ -1,4 +1,5 @@
 import type { RequestListener } from "node:http";
+import { dayMs } from "@rice-anime/shared";
 import { animePage, fixture, upTo } from "../src/main/sitios/animeav1/testing.ts";
 import { askVerification, isVerified, solveVerification } from "./fake-verificacion.ts";
 
@@ -23,7 +24,7 @@ export function fakeAnimeav1() {
     heldAnime: Promise.resolve(),
     /** Las veces que se pidió la página de inicio, con los Últimos agregados. */
     homeVisits: 0,
-    home: { status: 200, html: fixture("inicio.html") },
+    home: inicio([viejo]),
     horario: { status: 200, html: fixture("horario.html") },
     /** Todo lo que se le pidió. */
     requests: [] as string[],
@@ -73,13 +74,128 @@ export const dubbedEpisodio = () => ({
   html: fixture("episodio-solo-doblado.html"),
 });
 
-/** La página de One Piece, con los Episodios del 1 a ese. */
-export const onePiece = (last: number) => ({
+interface EnSuFicha {
+  isFinished?: boolean;
+  /** El número de su categoría: el 1 es una serie. */
+  category?: number | undefined;
+}
+
+/** La página de One Piece, con los Episodios del 1 a ese. Sin más, es una serie en emisión. */
+export const onePiece = (last: number, { isFinished = false, category = 1 }: EnSuFicha = {}) => ({
   status: 200,
-  html: animePage(upTo(last), "anime-largo.html"),
+  html: animePage(upTo(last), "anime-largo.html")
+    .replace("status:2,", `status:${isFinished ? 0 : 2},`)
+    .replace("category:{id:1,", `category:{id:${category},`),
 });
 
-const dayMs = 24 * 60 * 60_000;
+export interface Alta {
+  /** Su carátula tiene este número. */
+  id: number;
+  slug: string;
+  title: string;
+  daysAgo: number;
+  /** El número de su categoría. Sin él, la de una serie. */
+  category?: number;
+}
+
+export const coverUrl = (id: number) => `https://cdn.animeav1.com/covers/${id}.jpg`;
+
+/** Un Episodio que acaba de publicar. */
+export interface Publicado {
+  anime: Alta;
+  number: number;
+  hoursAgo: number;
+}
+
+/** El segundo de los Últimos agregados, así que ya se sabe que tiene Episodios. Del primero no se da su portada. */
+const viejo: Alta = {
+  ...{ id: 4486, slug: "tetsuryou-meet-with-tetsudou-musume" },
+  ...{ title: "Tetsuryou! Meet with Tetsudou Musume", daysAgo: 60 },
+};
+
+/** La hora de hace esos días, como la escribe el inicio. */
+const createdAt = (daysAgo: number) => {
+  const at = new Date(Date.now() - daysAgo * dayMs).toISOString();
+  return `createdAt:"${at.replace("T", " ").replace("Z", "+00")}"`;
+};
+
+/**
+ * La página de inicio, con esos Animes recién añadidos y, delante de los Últimos agregados de siempre, esos
+ * Episodios. Las fechas del fixture son fijas: sin cambiarlas, lo que es nuevo dependería del día en que
+ * corren los tests. Sus Episodios pasan a ser de hace un mes.
+ */
+export function inicio(altas: Alta[], publicados: Publicado[] = []) {
+  const media = ({ id, slug, title }: Alta) =>
+    `id:${id},slug:"${slug}",title:${JSON.stringify(title)}`;
+  const nuevos = altas.map(
+    (anime) => `{${media(anime)},${createdAt(anime.daysAgo)},category:{id:${anime.category ?? 1}}}`,
+  );
+  const ultimos = publicados.map(
+    ({ anime, number, hoursAgo }) =>
+      `{${createdAt(hoursAgo / 24)},media:{${media(anime)}},number:${number}},`,
+  );
+  const html = fixture("inicio.html")
+    .replace(
+      /(?<=latestEpisodes:\[).*?(?=\],latestMedia:)/s,
+      (deSiempre) => ultimos.join("") + deSiempre.replace(/createdAt:"[^"]+"/g, createdAt(30)),
+    )
+    .replace(/latestMedia:\[.*?\],(?=\w+:)/s, () => `latestMedia:[${nuevos}],`);
+  return { status: 200, html };
+}
+
+/** La página de uno de ellos, con los Episodios del 1 a ese. */
+export const paginaDe = ({ id, title, category }: Alta, last: number) => ({
+  status: 200,
+  html: onePiece(last, { category })
+    .html.replace(
+      'media:{id:197,categoryId:1,title:"One Piece"',
+      () => `media:{id:${id},categoryId:1,title:${JSON.stringify(title)}`,
+    )
+    .replace(/synopsis:"(?:[^"\\]|\\.)*"/, 'synopsis:"Una historia inventada para las pruebas."'),
+});
+
+/** Un relacionado en la página de otro Anime. `relation` es el número de su relación. */
+export interface EnRelacionados {
+  id: number;
+  slug: string;
+  title: string;
+  startDate: string | null;
+  relation: number;
+}
+
+/** Esa página, con otra fecha de estreno y otros relacionados. */
+export const conRelacionados = (
+  { status, html }: { status: number; html: string },
+  startDate: string,
+  relacionados: EnRelacionados[],
+) => {
+  const relations = relacionados.map(
+    ({ relation, ...destination }) =>
+      `{type:${relation},destination:{id:${destination.id},slug:"${destination.slug}",` +
+      `title:${JSON.stringify(destination.title)},startDate:${JSON.stringify(destination.startDate)}}}`,
+  );
+  return {
+    status,
+    html: html
+      .replace(/startDate:"[^"]*"/, `startDate:"${startDate}"`)
+      .replace(/relations:\[.*?\](?=\}\},uses)/s, () => `relations:[${relations}]`),
+  };
+};
+
+/** Los resultados de una búsqueda, con esos Animes y lo que es cada uno: "OVA". */
+export const encontrados = (
+  animes: { id: number; slug: string; title: string; tipo: string }[],
+) => {
+  const [article = ""] = /<article.*?<\/article>/s.exec(fixture("busqueda.html")) ?? [];
+  const articles = animes.map(({ id, slug, title, tipo }) =>
+    article
+      .replaceAll("/197.jpg", `/${id}.jpg`)
+      .replaceAll("/media/one-piece", `/media/${slug}`)
+      .replaceAll("One Piece", () => title)
+      .replaceAll("TV Anime", tipo),
+  );
+  return { status: 200, html: articles.join("\n") };
+};
 
 /**
  * One Piece en emisión, con los Episodios del 1 a ese, y el horario que dice que el último salió hace esos

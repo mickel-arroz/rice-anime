@@ -27,7 +27,7 @@ import type { Sitios } from "./sitios/sitios.ts";
 import { sleep } from "./sleep.ts";
 
 export interface EmparejadorOptions extends Pick<Session, "request"> {
-  reader: LectorDeFichas & Pick<Sitios, "readUltimosAgregados">;
+  reader: LectorDeFichas & Pick<Sitios, "readInicio">;
   /** La Revisión está leyendo los Sitios: mientras, espera. */
   isBusy(): boolean;
   /** Se puede leer el Sitio principal. Si no, lo que falta queda para después. */
@@ -107,7 +107,7 @@ export function createEmparejador(options: EmparejadorOptions) {
       if (reading.status === "changed") return null;
       const inicio =
         reading.status === "unresponsive" &&
-        (await visit((options) => reader.readUltimosAgregados(sitioPrincipal.id, options)));
+        (await visit((options) => reader.readInicio(sitioPrincipal.id, options)));
       // Falla esa página, y no el Sitio.
       if (inicio && inicio.status === "read") return null;
       throw new SearchStopped(`No se pudo leer ${sitioPrincipal.name}: ${reading.status}`);

@@ -1,12 +1,12 @@
 import { type FichaRef, isSameFicha, type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import type { AnimeConTitulo, AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
 import { useFolderChoice } from "../ajustes.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import { planStart, type StartChoice } from "../episodio-inicio.ts";
-import { episodiosDeAnime } from "../fichas.ts";
+import { inicioOf, planStart, type StartChoice } from "../episodio-inicio.ts";
+import { episodiosDeAnime, estadoDeAnime } from "../fichas.ts";
 import { useElegirFicha } from "../fichas-de-anime.ts";
 import { savedAnimeNotice } from "../messages.ts";
 import { useOtrosDispositivos } from "../otros-dispositivos.ts";
@@ -19,6 +19,7 @@ import styles from "./AnimePanel.module.css";
 import { ElegirFicha } from "./ElegirFicha.tsx";
 import { EpisodioPanelLoading, StartPanel } from "./EpisodioPanel.tsx";
 import { FichasSection } from "./FichasSection.tsx";
+import { Relacionados } from "./Relacionados.tsx";
 import { type FollowMode, SeguimientoActions } from "./SeguimientoActions.tsx";
 import { SitioNotice } from "./SitioNotice.tsx";
 import { Button } from "./ui/Button.tsx";
@@ -51,6 +52,8 @@ interface AnimePanelProps {
   dispositivos: DispositivosState;
   /** Al corregir sus Fichas, la principal pasó a ser otra: es la que se ve desde entonces. */
   onFichaChange: (ficha: AnimeConTitulo) => void;
+  /** Abre el Detalle de un relacionado, en lugar de este. */
+  onOpen: (anime: AnimeConTitulo) => void;
   onClose: () => void;
 }
 
@@ -62,7 +65,8 @@ export function AnimePanel(props: AnimePanelProps) {
   const { name: sitioName } = sitioOf(sitio);
   const { descargas, enCurso, isColaPending, isDownloading, system } = props;
   const { detail, retry } = useAnimeDetail(ficha);
-  const { anime = null, progress = null, reading = "pending" } = detail ?? {};
+  const { anime = null, progress = null, reading = "pending", relacionados = null } = detail ?? {};
+  const foot = useRef<HTMLElement>(null);
   // Lo pendiente espera a la verificación: hasta entonces no va a llegar nada nuevo.
   const problem = reading === "pending" && sitios[sitio].isBlocked ? "verification" : reading;
 
@@ -91,7 +95,9 @@ export function AnimePanel(props: AnimePanelProps) {
   const isUpToDate =
     (reading === "read" || reading === "missing") && (fichas !== null || elegir.failed);
   const plan =
-    canFollow && !seguimiento && choice !== null ? planStart(episodios, isUpToDate, choice) : null;
+    canFollow && !seguimiento && choice !== null
+      ? planStart(episodios, isUpToDate, choice, estadoDeAnime(sitio, anime.estado, fichas))
+      : null;
 
   const followMode = (): FollowMode => {
     if (!seguimientos.seguimientos) return { status: "unknown", failed: seguimientos.failed };
@@ -101,7 +107,7 @@ export function AnimePanel(props: AnimePanelProps) {
   };
 
   const deEpisodios = {
-    ...{ ficha, fichas, episodios, otros, start: seguimiento?.startEpisodio },
+    ...{ ficha, fichas, episodios, otros, inicio: seguimiento && inicioOf(seguimiento) },
     ...{ descargas, enCurso, isColaPending, isDownloading, offline, system, chooseFolder },
     onElegir: elegir.open,
   };
@@ -165,7 +171,7 @@ export function AnimePanel(props: AnimePanelProps) {
           ficha={ficha}
           title={anime?.title ?? title}
           sitio={elegido}
-          conocida={fichas?.sitios.find((one) => one.sitio !== elegirEn && one.ficha) ?? null}
+          fichas={fichas}
           isBlocked={sitios[elegirEn].isBlocked}
           offline={offline}
           isDownloading={isDownloading}
@@ -186,6 +192,7 @@ export function AnimePanel(props: AnimePanelProps) {
   return (
     <SidePanel label={anime?.title ?? title} onClose={onClose}>
       <SidePanelContent
+        footRef={foot}
         footer={(closeButton) => (
           <SeguimientoActions
             sitio={sitioName}
@@ -220,6 +227,10 @@ export function AnimePanel(props: AnimePanelProps) {
             onChoose={elegir.open}
             onRemove={(en) => elegir.choose(en, { slug: null })}
           />
+        )}
+        {/* Al final: llegan con la lectura, cuando lo de arriba ya se está mirando. */}
+        {anime && relacionados && !plan && (
+          <Relacionados anime={anime} linea={relacionados} after={foot} onOpen={props.onOpen} />
         )}
       </SidePanelContent>
     </SidePanel>

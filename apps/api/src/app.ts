@@ -1,10 +1,12 @@
 import { type HealthResponse, healthPath } from "@rice-anime/shared";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { animesNuevosRoutes } from "./animes-nuevos.ts";
 import { type AuthConfig, createAuth } from "./auth.ts";
 import { catalogoRoutes } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { descargasRoutes } from "./descargas.ts";
+import { descartesRoutes } from "./descartes.ts";
 import { desktopLoginRoutes } from "./desktop-login.ts";
 import { desvincularRoutes } from "./desvincular.ts";
 import { dispositivoRoutes } from "./dispositivo.ts";
@@ -46,6 +48,8 @@ export function createApp({ db, authConfig, ...deps }: AppDependencies) {
   app.route("/", descargasRoutes({ db, auth }));
   app.route("/", revisionRoutes({ db, auth }));
   app.route("/", ultimosAgregadosRoutes({ db, auth }));
+  app.route("/", animesNuevosRoutes({ db, auth }));
+  app.route("/", descartesRoutes({ db, auth }));
 
   return app;
 }

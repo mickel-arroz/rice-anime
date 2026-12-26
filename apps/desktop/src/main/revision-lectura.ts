@@ -6,6 +6,7 @@ import {
   type FichaUpload,
   fichaKey,
   type RevisionFicha,
+  type Sitio,
   type SitioId,
   sitioPrincipal,
   sitioRespaldo,
@@ -30,21 +31,19 @@ import type { Sitios } from "./sitios/sitios.ts";
 
 export interface LecturaOptions extends Pick<Session, "request"> {
   /** Los cambios de su estado van a `sitiosChanged`, en la Revisión. */
-  sitios: Pick<
-    Sitios,
-    "getState" | "readUltimosAgregados" | "readHorario" | "readAnime" | "readBusqueda"
-  >;
+  sitios: Pick<Sitios, "getState" | "readInicio" | "readHorario" | "readAnime" | "readBusqueda">;
   api: Pick<
     RevisionApi,
     | "getAtrasados"
+    | "getNuevosPorLeer"
     | "saveFicha"
     | "saveLateFicha"
-    | "saveUltimosAgregados"
+    | "saveInicio"
     | "saveLateUltimosAgregados"
   >;
   /** El Catálogo ya tiene Episodios de esa Ficha que antes no tenía. */
   onEpisodiosSaved(ficha: FichaRef): void;
-  /** Hay una lista nueva de Últimos agregados, y sus Episodios están en el Catálogo. */
+  /** Hay una lista nueva de Últimos agregados, y sus Episodios están en el Catálogo. Quizá, Animes nuevos. */
   onUltimosSaved(): void;
   /** Se buscó en el Sitio de respaldo un Anime que va atrasado, y la API ya sabe cómo quedó. */
   onSearched(result: EmparejamientoResult): void;
@@ -120,8 +119,8 @@ async function drain<T>(cola: T[], one: (next: T) => Promise<void>) {
 /**
  * Lo que una Revisión lee de los Sitios. Va primero el principal; del de respaldo se leen las Fichas de los
  * Animes que solo están ahí, y las de los que van atrasados en el principal, y su fallo no la cancela. Si
- * el principal no está disponible la lleva el de respaldo, con todas las Fichas que tenga. Recuerda lo que
- * no pudo leer.
+ * el principal no está disponible la lleva el de respaldo, con todas las Fichas que tenga. Al final van las
+ * de los Animes nuevos, que todavía no sigue nadie. Recuerda lo que no pudo leer.
  */
 export function createLectura(options: LecturaOptions) {
   const { request, sitios, api, onEpisodiosSaved, onUltimosSaved, onSearched } = options;
@@ -131,31 +130,46 @@ export function createLectura(options: LecturaOptions) {
 
   /** Lee en los Sitios los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
   async function review(fichas: RevisionFicha[], ejecucion: EjecucionDeRevision) {
-    const { signal, onStart, onProgress, isAlreadyAsked } = ejecucion;
     const porLeer = fichas.filter(({ alreadyRevised }) => !alreadyRevised);
+    const progress = createProgress(
+      { read: fichas.length - porLeer.length, total: fichas.length },
+      ejecucion.onProgress,
+    );
+    const lote = { visit: createVisits(ejecucion.signal), progress, save: api.saveFicha };
+    await readSeguidas(porLeer, lote, ejecucion);
+    await readNuevos(lote, ejecucion);
+  }
+
+  /** El Usuario ya sabe que hace falta alguna verificación: no se le pide también la del Sitio de respaldo. */
+  const isAskedAny = ({ isAlreadyAsked }: Pick<EjecucionDeRevision, "isAlreadyAsked">) =>
+    isAlreadyAsked() || isBlocked(sitioPrincipal.id);
+
+  /** Lee el inicio y las Fichas que sigue algún Usuario. */
+  async function readSeguidas(
+    porLeer: RevisionFicha[],
+    lote: Lote,
+    ejecucion: EjecucionDeRevision,
+  ) {
+    const { signal, onStart, isAlreadyAsked } = ejecucion;
+    const { progress } = lote;
     const delPrincipal = porLeer.filter(({ sitio }) => sitio === sitioPrincipal.id);
     const soloEnRespaldo: FichaPorRevisar[] = porLeer.filter(
       ({ sitio }) => sitio === sitioRespaldo.id,
     );
-    const progress = createProgress(
-      { read: fichas.length - porLeer.length, total: fichas.length },
-      onProgress,
-    );
-    const lote: Lote = { visit: createVisits(signal), progress, save: api.saveFicha };
 
     if (signal.aborted) throw new RevisionStopped("stopped");
     pendiente = nada();
     onStart(progress.at((isUnavailable(sitioPrincipal.id) ? sitioRespaldo : sitioPrincipal).id));
     /**
      * Cómo se lee el Sitio de respaldo cuando el principal no está disponible. Su verificación se espera,
-     * salvo que el Usuario ya sepa que hace falta alguna: entonces solo se prueba.
+     * salvo que ya se haya pedido alguna: entonces solo se prueba.
      */
     const respaldoOptions = (): Partial<ReadOptions> =>
-      isAlreadyAsked() || isBlocked(sitioPrincipal.id) ? { whenAsked: "probe" } : {};
+      isAskedAny(ejecucion) ? { whenAsked: "probe" } : {};
 
     // Lo primero: si la Revisión se cancela después, la lista ya quedó al día.
-    const { lead, ultimos } = await readUltimos(lote, { respaldoOptions, isAlreadyAsked });
-    await api.saveUltimosAgregados(ultimos);
+    const { lead, inicio } = await readInicio(lote, { respaldoOptions, isAlreadyAsked });
+    await api.saveInicio(inicio);
     onUltimosSaved();
 
     const isLead = lead === sitioPrincipal.id;
@@ -180,7 +194,7 @@ export function createLectura(options: LecturaOptions) {
   async function readRespaldo(soloEnRespaldo: FichaPorRevisar[], lote: Lote) {
     const { progress } = lote;
     if (soloEnRespaldo.length > 0) progress.show(sitioRespaldo.id);
-    pendiente.fichas = await readAside(soloEnRespaldo, lote, askOnly);
+    pendiente.fichas = await readAside(sitioRespaldo, soloEnRespaldo, lote, askOnly);
     const atrasados = await api.getAtrasados();
     const suyas = atrasados.flatMap(({ respaldos }) =>
       respaldos.filter(({ alreadyRevised }) => !alreadyRevised),
@@ -188,15 +202,35 @@ export function createLectura(options: LecturaOptions) {
     const porBuscar = atrasados.filter(({ needsSearch }) => needsSearch);
     progress.add(suyas.length + porBuscar.length);
     if (suyas.length + porBuscar.length > 0) progress.show(sitioRespaldo.id);
-    pendiente.fichas.push(...(await readAside(suyas, lote, silent)));
+    pendiente.fichas.push(...(await readAside(sitioRespaldo, suyas, lote, silent)));
     pendiente.porBuscar = await searchAside(porBuscar, lote);
   }
 
+  /** Lee las Fichas que faltan de los Animes nuevos: de cada uno hay que saber si ya tiene Episodios. */
+  async function readNuevos(lote: Lote, ejecucion: EjecucionDeRevision) {
+    const { progress } = lote;
+    const yaPendientes = new Set(pendiente.fichas.map(fichaKey));
+    const porLeer = (await api.getNuevosPorLeer()).filter(
+      (one) => !one.alreadyRevised && !yaPendientes.has(fichaKey(one)),
+    );
+    // Las de un Sitio que no se puede usar esperan a que vuelva.
+    pendiente.fichas.push(...porLeer.filter(({ sitio }) => isUnavailable(sitio)));
+    const legibles = porLeer.filter(({ sitio }) => !isUnavailable(sitio));
+    progress.add(legibles.length);
+    for (const sitio of [sitioPrincipal, sitioRespaldo]) {
+      const suyas = legibles.filter((one) => one.sitio === sitio.id);
+      if (suyas.length === 0) continue;
+      progress.show(sitio.id);
+      const isOther = sitio === sitioRespaldo && isAskedAny(ejecucion);
+      pendiente.fichas.push(...(await readAside(sitio, suyas, lote, isOther ? silent : askOnly)));
+    }
+  }
+
   /**
-   * Lee los Últimos agregados del primer Sitio que se pueda usar, que es quien lleva la Revisión. Solo
+   * Lee el inicio del primer Sitio que se pueda usar, que es quien lleva la Revisión. Solo
    * espera al Usuario si hace falta una verificación para leer alguno.
    */
-  async function readUltimos(
+  async function readInicio(
     { visit, progress }: Lote,
     {
       respaldoOptions,
@@ -204,11 +238,8 @@ export function createLectura(options: LecturaOptions) {
     }: { respaldoOptions(): Partial<ReadOptions>; isAlreadyAsked(): boolean },
   ) {
     const readFrom = async (sitio: SitioId, changes: Partial<ReadOptions>) => {
-      const ultimos = await visit(
-        (options) => sitios.readUltimosAgregados(sitio, options),
-        changes,
-      );
-      return { lead: sitio, ultimos };
+      const inicio = await visit((options) => sitios.readInicio(sitio, options), changes);
+      return { lead: sitio, inicio };
     };
     const wasAsked = isBlocked(sitioPrincipal.id);
     try {
@@ -272,8 +303,8 @@ export function createLectura(options: LecturaOptions) {
         );
         // El Sitio puede haber quitado un Anime: no es un fallo, y los demás siguen.
         if (leido) {
-          await save(ficha, leido);
-          if (leido.episodios.length > 0) onEpisodiosSaved(ficha);
+          await save(ficha, leido.ficha);
+          if (leido.ficha.episodios.length > 0) onEpisodiosSaved(ficha);
         }
       } catch (error) {
         if (!isSitioFailure(error) || !(await isOnlyThatPage(sitio, error, visit))) throw error;
@@ -286,7 +317,7 @@ export function createLectura(options: LecturaOptions) {
   async function isOnlyThatPage(sitio: SitioId, { reason }: RevisionStopped, visit: Visit) {
     if (reason === "verification") return false;
     try {
-      await visit((options) => sitios.readUltimosAgregados(sitio, options), { whenAsked: "probe" });
+      await visit((options) => sitios.readInicio(sitio, options), { whenAsked: "probe" });
       return true;
     } catch (error) {
       if (!isSitioFailure(error)) throw error;
@@ -295,23 +326,33 @@ export function createLectura(options: LecturaOptions) {
   }
 
   /**
-   * Hace en el Sitio de respaldo algo que no cambia cómo termina la Revisión. Si falla se deja para la
+   * Hace en un Sitio algo que no cambia cómo termina la Revisión. Si falla se deja para la
    * siguiente, y si pide la verificación no la espera: devuelve lo que hay que hacer al pasarla.
    */
-  async function aside<T>(todos: T[], what: string, run: (cola: T[]) => Promise<void>) {
+  async function aside<T>(
+    { name }: Sitio,
+    todos: T[],
+    what: string,
+    run: (cola: T[]) => Promise<void>,
+  ) {
     const cola = [...todos];
     try {
       await run(cola);
     } catch (error) {
       if (!isSitioFailure(error)) throw error;
       if (error.reason === "verification") return cola;
-      console.error(`No se pudo ${what} ${sitioRespaldo.name}: ${error.reason}`);
+      console.error(`No se pudo ${what} ${name}: ${error.reason}`);
     }
     return [];
   }
 
-  const readAside = (fichas: FichaPorRevisar[], lote: Lote, options: Partial<ReadOptions>) =>
-    aside(fichas, "revisar", (cola) =>
+  const readAside = (
+    sitio: Sitio,
+    fichas: FichaPorRevisar[],
+    lote: Lote,
+    options: Partial<ReadOptions>,
+  ) =>
+    aside(sitio, fichas, "revisar", (cola) =>
       readFichas(cola, { ...lote, visit: withOptions(lote.visit, options) }),
     );
 
@@ -328,7 +369,7 @@ export function createLectura(options: LecturaOptions) {
         throw error;
       }
     };
-    return aside(animes, "buscar en", (cola) =>
+    return aside(sitioRespaldo, animes, "buscar en", (cola) =>
       drain(cola, async (anime) => {
         const found = await emparejar(anime, id, { request, reader: sitios, visit: visitar });
         if (found) onSearched(found.result);
@@ -355,7 +396,7 @@ export function createLectura(options: LecturaOptions) {
     if (delPrincipal.length > 0) progress.show(sitioPrincipal.id);
     const left: FichaPorRevisar[] = await readPrincipal(delPrincipal, lote);
     if (delRespaldo.length + porBuscar.length > 0) progress.show(sitioRespaldo.id);
-    left.push(...(await readAside(delRespaldo, lote, askOnly)));
+    left.push(...(await readAside(sitioRespaldo, delRespaldo, lote, askOnly)));
     pendiente.fichas = [...waiting, ...left];
     if (porBuscar.length > 0) pendiente.porBuscar = await searchAside(porBuscar, lote);
   }
@@ -363,8 +404,9 @@ export function createLectura(options: LecturaOptions) {
   /** Cambia los Últimos agregados por los del Sitio principal, que volvió. */
   async function readLateUltimos(visit: Visit) {
     try {
-      const ultimos = await visit(
-        (options) => sitios.readUltimosAgregados(sitioPrincipal.id, options),
+      // Los Animes nuevos los trae la siguiente Revisión: sin el candado no se suben.
+      const { ultimos } = await visit(
+        (options) => sitios.readInicio(sitioPrincipal.id, options),
         silent,
       );
       await api.saveLateUltimosAgregados(ultimos);

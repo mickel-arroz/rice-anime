@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { momentText } from "../dates.ts";
 import { type EnEstaPc, firstOf, sinDescargaInfo, tallyText } from "../en-esta-pc.ts";
+import type { Inicio } from "../episodio-inicio.ts";
 import { episodioRanges, lastDetection } from "../episodios.ts";
 import { downloadsManual } from "../messages.ts";
 import { isDownloadedIn, type OtroDispositivo } from "../otros-dispositivos.ts";
@@ -31,8 +32,8 @@ interface EpisodiosProps {
 }
 
 interface EpisodioPanelProps extends EpisodiosProps {
-  /** El Episodio de inicio, si el Usuario sigue el Anime. */
-  start: number | undefined;
+  /** Si el Usuario sigue el Anime. */
+  inicio: Inicio | undefined;
   /** Lo que hay en esta PC, por número; `null` mientras no se sabe qué le toca. */
   enPc: ReadonlyMap<number, EnEstaPc> | null;
   /** Se sabe qué le toca a esta PC. */
@@ -49,7 +50,7 @@ interface EpisodioPanelProps extends EpisodiosProps {
  * casilla lo cuenta.
  */
 export function EpisodioPanel(props: EpisodioPanelProps) {
-  const { ficha, episodios, start, enPc, isDownloading, isColaKnown, context } = props;
+  const { ficha, episodios, inicio, enPc, isDownloading, isColaKnown, context } = props;
   const { faltan, otros, isPartial } = props;
   const { shown, rangeSelect } = useRange(episodios);
   const [chosen, setChosen] = useState<number | null>(null);
@@ -115,7 +116,9 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
         </Inspection>
       );
     }
-    const { title, text } = sinDescargaInfo(selected, { start, isDownloading, isColaKnown });
+    const { title, text } = sinDescargaInfo(selected, {
+      ...{ inicio, isDownloading, isColaKnown },
+    });
     return (
       <Inspection title={`Episodio ${selected}. ${title}`} links={links}>
         {text}
@@ -140,7 +143,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
               number={number}
               state={stateOf(number)}
               percent={context.enCurso?.percent ?? null}
-              isStart={number === start}
+              isStart={number === inicio?.number}
               isSelected={number === selected}
               marcas={marcasOf(number)}
               alsoIn={otrosNames(otros, number)}
@@ -151,7 +154,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       </ul>
       <CasillaLegend
         states={new Set(shown.map(({ number }) => stateOf(number)))}
-        hasStart={start !== undefined}
+        hasStart={inicio !== undefined}
       />
       {otros.some(({ episodios }) => episodios.status === "known") && (
         <MarcasLegend otros={otros} />

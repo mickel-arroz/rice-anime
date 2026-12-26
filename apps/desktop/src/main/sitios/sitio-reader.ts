@@ -1,7 +1,14 @@
-import type { FichaRef, FichaUpload, UltimoAgregado } from "@rice-anime/shared";
+import type { FichaRef, InicioUpload } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { AnimeEncontrado, SitioReading } from "../../shared/sitios.ts";
-import type { AnimeOptions, Horario, Lectura, ServidoresLeidos, SitioAdapter } from "./adapter.ts";
+import type {
+  AnimeLeido,
+  AnimeOptions,
+  Horario,
+  Lectura,
+  ServidoresLeidos,
+  SitioAdapter,
+} from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 
 interface SitioReaderOptions {
@@ -30,8 +37,9 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
       return lectura ? run(lectura, options) : { status: "read", value: [] };
     },
 
-    readUltimosAgregados: (options: ReadOptions): Promise<SitioReading<UltimoAgregado[]>> =>
-      run(adapter.ultimosAgregados(), options),
+    /** Lee su página de inicio: los Últimos agregados y los Animes recién añadidos. */
+    readInicio: (options: ReadOptions): Promise<SitioReading<InicioUpload>> =>
+      run(adapter.inicio(), options),
 
     /** Lee el último Episodio de cada Anime en emisión. `null` es que el Sitio no lo publica. */
     async readHorario(options: ReadOptions): Promise<SitioReading<Horario | null>> {
@@ -46,7 +54,7 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
     readAnime: (
       { slug }: FichaRef,
       { known, horario = null, onProgress = () => {}, ...options }: AnimeReadOptions,
-    ): Promise<SitioReading<FichaUpload | null>> =>
+    ): Promise<SitioReading<AnimeLeido | null>> =>
       run(adapter.anime(slug, { known, horario, onProgress }), options),
 
     /**

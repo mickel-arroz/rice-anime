@@ -207,6 +207,8 @@ export interface SetUp {
   usuario?: string;
   /** Las alturas de los videos, por su Servidor, como los enlaces. Los demás no se pueden medir. */
   heights?: Record<string, number>;
+  /** Lo que duran, en segundos, igual. */
+  durations?: Record<string, number>;
   /** Por defecto, de sobra: solo lo bajan los tests en los que deja de llegar. */
   stallMs?: number;
   /** Por defecto, casi no espera entre un intento y otro. */
@@ -225,6 +227,7 @@ export function setUp({
   stallMs = 10_000,
   retryMs = [1, 1, 1],
   heights = {},
+  durations = {},
   tramoBytes,
   saveMs,
   ...more
@@ -329,7 +332,7 @@ export function setUp({
       const name = Object.keys(enlaces).find((name) => enlaces[name]?.url === url) ?? "";
       const height = heights[name];
       const resolution = height ? { width: (height * 16) / 9, height } : null;
-      return { resolution, durationSeconds: null };
+      return { resolution, durationSeconds: durations[name] ?? null };
     },
     hasInternet: async () => {
       tested.internetChecks++;

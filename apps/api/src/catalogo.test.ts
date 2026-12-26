@@ -14,6 +14,8 @@ const karin = (changes: Partial<FichaUpload> = {}): FichaUpload => ({
   title: "Karin",
   imageUrl,
   description: "Una vampira que produce sangre.",
+  tipo: null,
+  estado: null,
   episodios: episodios(1, 2),
   ...changes,
 });

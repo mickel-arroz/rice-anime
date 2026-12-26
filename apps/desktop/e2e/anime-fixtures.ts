@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import type { RequestListener } from "node:http";
+import { DatabaseSync } from "node:sqlite";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { busqueda, fakeAnimeav1 } from "./fake-animeav1.ts";
@@ -95,7 +96,14 @@ async function open(
     otherToken ??= seedSession();
     const headers = { authorization: `Bearer ${await otherToken}`, "x-dispositivo-id": otherId };
     const init = { method, headers, ...(data !== undefined && { body: JSON.stringify(data) }) };
-    const answer = await (await fetch(new URL(path, realUrl), init)).text();
+    const response = await fetch(new URL(path, realUrl), init);
+    const answer = await response.text();
+    // Un 401 es lo que ve un Dispositivo desvinculado. Con cualquier otro fallo, no hizo lo que dice el test.
+    if (!response.ok && response.status !== 401) {
+      throw new Error(
+        `El otro Dispositivo recibió un ${response.status} de ${method} ${path}: ${answer}`,
+      );
+    }
     return answer && JSON.parse(answer);
   };
   return {
@@ -132,15 +140,27 @@ export const tablero = (window: Page) =>
   panel(window).getByRole("region", { name: "Episodios", exact: true });
 export const episodios = (window: Page) => tablero(window).getByRole("listitem");
 
-/** Adelanta el reloj de la app hasta la siguiente comprobación. Devuelve cómo dejarlo en hora. */
-export async function skipToNextCheck(app: ElectronApplication) {
-  await app.evaluate(() => {
+/**
+ * Adelanta el reloj de la app hasta la siguiente comprobación. Devuelve cómo dejarlo en hora. Si ya se dejó
+ * antes, la última se hizo con el reloj adelantado: hay que saltar una más (`checks`).
+ */
+export async function skipToNextCheck(app: ElectronApplication, checks = 1) {
+  await app.evaluate((_electron, checks) => {
     const now = Date.now;
     Object.assign(globalThis, { restoreClock: () => Object.assign(Date, { now }) });
-    Date.now = () => now() + 16 * 60_000;
-  });
+    Date.now = () => now() + checks * 16 * 60_000;
+  }, checks);
   return () =>
     app.evaluate(() => (globalThis as unknown as { restoreClock(): void }).restoreClock());
+}
+
+/** Como si la última Revisión hubiera sido ese tiempo antes, con lo que leyó: el reloj de la API no se toca. */
+export function backdateRevision(ms: number) {
+  // La API puede estar escribiendo: se espera a que termine.
+  const db = new DatabaseSync(base.info().outputPath("api.db"), { timeout: 5000 });
+  db.prepare("update revision set last_completed_at = last_completed_at - ?").run(ms);
+  db.prepare("update ficha set revised_at = revised_at - ?").run(ms);
+  db.close();
 }
 
 /** Lo que el Usuario elige en el selector del sistema. Sin carpeta, lo cancela. */

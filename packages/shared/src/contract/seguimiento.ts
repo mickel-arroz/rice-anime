@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { type FichaParams, fichaAnterior, fichaParamsPath, fichaRef } from "./catalogo.ts";
+import {
+  type FichaParams,
+  fichaAnterior,
+  fichaParamsPath,
+  fichaRef,
+  suEstado,
+  suTipo,
+} from "./catalogo.ts";
 
 /** `GET`: los Seguimientos del Usuario de la sesión, del más reciente al más antiguo. */
 export const seguimientosPath = "/seguimientos";
@@ -35,6 +42,8 @@ export const seguimiento = fichaRef.extend({
   isSoloEnRespaldo: z.boolean(),
   title: z.string(),
   imageUrl: z.string().nullable(),
+  tipo: suTipo,
+  estado: suEstado,
   startEpisodio: z.number(),
   createdAt: z.iso.datetime(),
   /** El último Episodio no especial del Catálogo, o `null` si no hay ninguno. */

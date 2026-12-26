@@ -14,7 +14,8 @@ const paths = logo.match(/<path [^>]*>/g)?.join("");
 if (!paths) throw new Error("brand/logo.svg no tiene trazos");
 
 const light = { tile: palette.accent.light, glyph: palette.onAccent.light };
-const dark = { tile: palette.accent.dark, glyph: palette.onAccent.dark };
+/** El azul de la marca, y no el negro del tema oscuro. */
+const dark = { tile: palette.accent.dark, glyph: "#10132A" };
 
 /** Cómo se dibuja el logo, en unidades de su caja de 24x24. */
 interface Drawing {

@@ -65,6 +65,8 @@ async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
         title: `Título de ${slug}`,
         imageUrl: null,
         description: null,
+        tipo: null,
+        estado: null,
         episodios: numbers.map((number) => ({ number })),
       }),
     follow: (slug: string, startEpisodio: number) =>
@@ -117,7 +119,7 @@ async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
     /** Alguien completa una Revisión. */
     revise: async () => {
       await send("POST", "/revision/lock");
-      await send("PUT", "/revision/ultimos-agregados", ultimos);
+      await send("PUT", "/revision/inicio", { ultimos, nuevos: [] });
       await send("POST", "/revision/end", { result: "completed" });
     },
   };
@@ -710,6 +712,8 @@ test("dos Usuarios en la misma computadora tampoco se mezclan", async () => {
     title: "K",
     imageUrl: null,
     description: null,
+    tipo: null,
+    estado: null,
     episodios,
   });
   for (const send of [ana, beto])

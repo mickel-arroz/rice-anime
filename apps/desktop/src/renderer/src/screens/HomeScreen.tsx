@@ -5,15 +5,17 @@ import {
   type SitioId,
   type Usuario,
 } from "@rice-anime/shared";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { FichaPorElegir } from "../../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
+import { useAnimesNuevos } from "../animes-nuevos.ts";
 import { useAnimeSearch } from "../busqueda.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AjustesPanel } from "../components/AjustesPanel.tsx";
 import { AnimePanel } from "../components/AnimePanel.tsx";
+import { AnimesNuevos } from "../components/AnimesNuevos.tsx";
 import { DescargasDock, DescargasOffDock } from "../components/DescargasDock.tsx";
 import { DescargasView } from "../components/DescargasView.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
@@ -29,7 +31,7 @@ import { Notice } from "../components/ui/Notice.tsx";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
 import { fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
-import { closedChangeFailures } from "../messages.ts";
+import { closedChangeFailures, descarteFailures } from "../messages.ts";
 import { usePaso } from "../paso.ts";
 import { useSeguimientos } from "../seguimientos.ts";
 import { useSitiosState } from "../sitio.ts";
@@ -67,6 +69,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
   const paso = usePaso();
   const [view, setView] = useState<View>("viendo");
+  /** Las veces que una notificación abrió el Inicio: cada una estrena la fila de Animes nuevos. */
+  const [inicios, setInicios] = useState(0);
   /** Con la Carpeta raíz que se acaba de elegir y no sirve, si se abrieron por eso. */
   const [ajustes, setAjustes] = useState<{ rejected: CarpetaChoice | null } | null>(null);
   const openAjustes = () => setAjustes({ rejected: null });
@@ -92,7 +96,10 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   /** Descarga sola, o tiene algo que se le pidió a mano. */
   const isWorking = isDownloading || hasPendientes(descargas);
   const ultimosAgregados = useUltimosAgregados();
+  const isHome = view === "viendo" && !search;
+  const { failures, dismissFailure, ...animesNuevos } = useAnimesNuevos(seguimientos);
   const dispositivos = useDispositivos();
+  const main = useRef<HTMLElement>(null);
 
   const closeSearch = () => {
     setText("");
@@ -106,10 +113,13 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const openDescargas = () => openView("descargas");
   /** Pulsaron una notificación, quizá con la ventana todavía cerrada. */
   const openIfRequested = useEffectEvent(async () => {
-    if (!(await window.riceAnime.takeDescargasRequest())) return;
+    const requested = await window.riceAnime.takeViewRequest();
+    if (!requested) return;
     setOpened(null);
     setAjustes(null);
-    openDescargas();
+    // Así la fila empieza por el principio, aunque se hubiera desplazado.
+    if (requested === "viendo") setInicios((count) => count + 1);
+    openView(requested);
   });
   const elegirIfRequested = useEffectEvent(async () => {
     const anime = await window.riceAnime.takeElegirRequest();
@@ -121,7 +131,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     openIfRequested();
     elegirIfRequested();
     const stops = [
-      window.riceAnime.onDescargasRequested(() => openIfRequested()),
+      window.riceAnime.onViewRequested(() => openIfRequested()),
       window.riceAnime.onElegirRequested(() => elegirIfRequested()),
     ];
     return () => {
@@ -238,6 +248,17 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       }
       strip={<HomeStrip {...{ offline, sitios, descargas, paso, seDetiene }} />}
+      wide={
+        isHome && (
+          <AnimesNuevos
+            {...animesNuevos}
+            {...{ offline, inicios }}
+            after={main}
+            onOpen={openAnime}
+          />
+        )
+      }
+      main={main}
       aside={<UltimosAgregados {...ultimosAgregados} {...{ offline, sitios }} onOpen={openAnime} />}
       dock={dock()}
     >
@@ -245,18 +266,15 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         // El del detalle abierto se dice en él.
         .filter(({ ficha }) => !opened || !isSameFicha(ficha, opened))
         .map(({ ficha, title, kind }) => (
-          <Notice
-            key={fichaKey(ficha)}
-            failure
-            action={
-              <Button variant="secondary" onClick={() => seguimientos.dismissFailure(ficha)}>
-                Entendido
-              </Button>
-            }
-          >
+          <FailureNotice key={fichaKey(ficha)} onDismiss={() => seguimientos.dismissFailure(ficha)}>
             {closedChangeFailures[kind](title)}
-          </Notice>
+          </FailureNotice>
         ))}
+      {failures.map(({ anime, kind }) => (
+        <FailureNotice key={fichaKey(anime)} onDismiss={() => dismissFailure(anime)}>
+          {descarteFailures[kind](anime.title)}
+        </FailureNotice>
+      ))}
       {column()}
       {opened && (
         <AnimePanel
@@ -278,6 +296,10 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
             seguimientos.dismissFailure(opened);
             setOpened({ ...ficha, panel: opened.panel });
           }}
+          onOpen={(anime) => {
+            seguimientos.dismissFailure(opened);
+            openAnime(anime);
+          }}
           onClose={() => {
             seguimientos.dismissFailure(opened);
             setOpened(null);
@@ -297,3 +319,18 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     </DeskLayout>
   );
 }
+
+/** Algo que no se pudo guardar, hasta que el Usuario dice que lo vio. */
+const FailureNotice = ({ children, onDismiss }: { children: string; onDismiss: () => void }) => (
+  <Notice
+    failure
+    reveal
+    action={
+      <Button variant="secondary" onClick={onDismiss}>
+        Entendido
+      </Button>
+    }
+  >
+    {children}
+  </Notice>
+);

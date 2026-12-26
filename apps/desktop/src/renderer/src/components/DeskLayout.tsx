@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import styles from "./DeskLayout.module.css";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 import { Button } from "./ui/Button.tsx";
@@ -12,7 +12,11 @@ interface DeskLayoutProps {
   account: ReactNode;
   /** Franja de estado, bajo la cabecera. */
   strip?: ReactNode;
+  /** A todo el ancho de la ventana, entre la franja y las columnas. */
+  wide?: ReactNode;
   children: ReactNode;
+  /** La columna principal, para llevar ahí el foco. */
+  main?: RefObject<HTMLElement | null>;
   /** Columna derecha. En una ventana muy estrecha, va debajo de la principal. */
   aside: ReactNode;
   /** Pie fijo, siempre a la vista. */
@@ -22,11 +26,12 @@ interface DeskLayoutProps {
 
 /** Marco de la "Mesa única", igual mientras carga y cuando ya hay datos. */
 export function DeskLayout(props: DeskLayoutProps) {
-  const { onHome, search, connection, account, strip, children, aside, dock, busy = false } = props;
+  const { onHome, search, connection, account, strip, wide, children } = props;
+  const { main, aside, dock, busy = false } = props;
   return (
     <div className={styles.layout} aria-busy={busy}>
       <header className={styles.header}>
-        <span className={styles.brand}>
+        <span className={`display ${styles.brand}`}>
           {onHome ? (
             <Button variant="plain" aria-label="rice-anime, ir a Estoy viendo" onClick={onHome}>
               rice-anime
@@ -41,8 +46,9 @@ export function DeskLayout(props: DeskLayoutProps) {
         {account}
       </header>
       {strip}
+      {wide}
       <div className={styles.columns}>
-        <main tabIndex={-1} className={styles.main}>
+        <main ref={main} tabIndex={-1} className={styles.main}>
           {children}
         </main>
         <aside className={styles.aside}>{aside}</aside>

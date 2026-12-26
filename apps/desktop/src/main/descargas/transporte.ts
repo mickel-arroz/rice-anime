@@ -33,7 +33,7 @@ import {
 /** Lo que distingue a un video de otro, si el Servidor deja seguirlo cuando se corta. */
 export type VideoIdentity = Omit<
   Parcial,
-  "sitio" | "servidor" | "playerUrl" | "isExhausted" | "tramos"
+  "sitio" | "servidor" | "playerUrl" | "isExhausted" | "tramos" | "completo"
 >;
 
 /** Un video a medias en el disco. */

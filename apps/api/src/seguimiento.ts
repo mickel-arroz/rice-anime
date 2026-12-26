@@ -14,6 +14,7 @@ import { HTTPException } from "hono/http-exception";
 import {
   anterioresJson,
   detectedAtOf,
+  estadoOf,
   fichasJson,
   isMissingIn,
   isOfAnime,
@@ -21,6 +22,7 @@ import {
   isSeguimientoOf,
   readAnteriores,
   readFichas,
+  tipoOf,
 } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
@@ -105,6 +107,8 @@ async function findSeguimientos(db: Db, userId: string, ref?: FichaRef): Promise
       isSoloEnRespaldo: isMissingIn(sitioPrincipal.id, userId, seguimiento).mapWith(Boolean),
       title: ficha.title,
       imageUrl: ficha.imageUrl,
+      tipo: tipoOf(userId, seguimiento),
+      estado: estadoOf(userId, seguimiento),
       startEpisodio: seguimiento.startEpisodio,
       createdAt: seguimiento.createdAt,
       last: sql<number | null>`(${lastEpisodio(episodio.number, userId, seguimiento)})`,
@@ -124,10 +128,12 @@ async function findSeguimientos(db: Db, userId: string, ref?: FichaRef): Promise
     .where(and(eq(seguimiento.userId, userId), isSeguimientoOf(userId, ref ?? seguimiento)))
     .orderBy(desc(seguimiento.createdAt), ficha.slug, ficha.sitio);
 
-  return rows.map(({ fichas, anteriores, last, lastDetectedAt, recent, createdAt, ...row }) => ({
+  return rows.map(({ last, lastDetectedAt, recent, createdAt, ...row }) => ({
     ...row,
-    fichas: readFichas(fichas),
-    anteriores: readAnteriores(anteriores),
+    tipo: row.tipo ?? undefined,
+    estado: row.estado ?? undefined,
+    fichas: readFichas(row.fichas),
+    anteriores: readAnteriores(row.anteriores),
     createdAt: createdAt.toISOString(),
     lastEpisodio:
       last === null || lastDetectedAt === null

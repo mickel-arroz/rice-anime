@@ -16,8 +16,20 @@ El **Sitio** que la app usa cuando el principal no puede dar algo: jkanime.
 _Avoid_: secundario, alternativo
 
 **Anime**:
-Una serie, con una **Ficha** por **Sitio** como máximo.
-_Avoid_: serie, show, título
+Una serie, una película o cualquier otra obra de las que dice su **Tipo**, con una **Ficha** por **Sitio** como máximo.
+_Avoid_: serie (salvo como **Tipo**), show, título
+
+**Tipo**:
+Qué es un **Anime** según su **Sitio**: Serie, Película, OVA, ONA o Especial. Si no lo dice, o dice otro, no se muestra ninguno.
+_Avoid_: categoría, formato, género
+
+**Estado**:
+Si se espera otro **Episodio** de un **Anime** según su **Sitio**: En emisión o Finalizado. Uno sin ningún **Episodio** no tiene estado. Uno finalizado se sigue revisando, y su **Seguimiento** no cambia.
+_Avoid_: terminado, concluido, completo, status
+
+**Relacionado**:
+Un **Anime** que el **Sitio** de otro nombra en su página, y qué es para él: su precuela, su secuela, un resumen… Solo los directos: la tercera temporada puede no nombrar a la primera. En el Detalle van en una línea de tiempo.
+_Avoid_: saga, franquicia, temporadas, recomendado
 
 **Ficha**:
 Lo que un **Sitio** publica de un **Anime**, identificada por su slug en ese **Sitio** (no por su título).
@@ -32,7 +44,7 @@ Una entrega numerada de un **Anime**. Con el mismo número, es el mismo en todos
 _Avoid_: capítulo, cap
 
 **Episodio especial**:
-Un **Episodio** cuyo número no es entero (por ejemplo 6.5). No cuenta como **Episodio atrasado**.
+Un **Episodio** cuyo número no es entero (por ejemplo 6.5). No es un **Anime** de **Tipo** Especial. No cuenta como **Episodio atrasado**.
 _Avoid_: OVA, extra
 
 **Catálogo**:
@@ -42,6 +54,18 @@ _Avoid_: base de animes, índice
 **Últimos agregados**:
 La lista pública de un **Sitio** con los **Episodios** publicados más recientemente.
 _Avoid_: estrenos, novedades, recientes
+
+**Alta**:
+Un **Anime** que un **Sitio** acaba de sumar a los suyos, tal como lo encuentra la **Revisión**. Puede no tener ningún **Episodio** todavía, y entonces no es un **Anime nuevo**.
+_Avoid_: agregado, añadido, estreno
+
+**Anime nuevo**:
+Un **Anime** que ya tiene algún **Episodio** y que un **Sitio** añadió, o que tuvo el primero, hace 7 días o menos.
+_Avoid_: estreno, novedad, recién agregado
+
+**Descartar**:
+Decir que un **Anime nuevo** no interesa. Deja de salir entre los Animes nuevos de ese **Usuario**, en todos sus **Dispositivos**, y se puede deshacer. En la interfaz es "No me interesa".
+_Avoid_: ocultar, bloquear, eliminar
 
 **Servidor de video**:
 Un servicio que aloja el video de un **Episodio** y que un **Sitio** muestra en un reproductor.

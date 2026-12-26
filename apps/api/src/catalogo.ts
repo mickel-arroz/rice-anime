@@ -12,7 +12,7 @@ import {
   maxUploadBytes,
   sitioId,
 } from "@rice-anime/shared";
-import { sql } from "drizzle-orm";
+import { and, isNull, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
@@ -20,8 +20,8 @@ import { detectedAtOf } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import type { Db } from "./db/db.ts";
-import { isOfFicha } from "./db/de-ficha.ts";
-import { episodio, ficha } from "./db/schema.ts";
+import { type FichaColumns, isOfFicha } from "./db/de-ficha.ts";
+import { animeNuevo, episodio, ficha } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
 export const uploadLimit = bodyLimit({ maxSize: maxUploadBytes });
@@ -68,6 +68,20 @@ export async function readFichaUpload(c: Context) {
   return { ref, upload: await readBody(c, fichaUpload(ref.sitio)) };
 }
 
+/** No se conoce ningún Episodio de esa Ficha. */
+export const hasNoEpisodios = (ref: FichaRef | FichaColumns) =>
+  sql`not exists (select 1 from ${episodio} where ${isOfFicha(episodio, ref)})`;
+
+/**
+ * Si es de un Anime nuevo, anota que se vio sin Episodios: contará desde que se detecte el primero. Con alguno
+ * que ya se le conozca no se vio sin ellos: es la lista, que todavía no lo trae.
+ */
+const markEmpty = (db: Db, ref: FichaRef, now: Date) =>
+  db
+    .update(animeNuevo)
+    .set({ emptyAt: now })
+    .where(and(isOfFicha(animeNuevo, ref), isNull(animeNuevo.emptyAt), hasNoEpisodios(ref)));
+
 /** Guarda lo leído de una Ficha, o una parte. `isRevision`: lo leyó la Revisión en curso. */
 export async function saveFicha(
   db: Db,
@@ -104,8 +118,8 @@ export async function saveFicha(
       .onConflictDoUpdate({
         target: [ficha.sitio, ficha.slug],
         set: {
-          title: metadata.title,
-          // Lo que esta lectura no trajo no borra lo guardado.
+          ...metadata,
+          // La imagen o la descripción que esta lectura no trajo no borra la guardada.
           imageUrl: sql`coalesce(excluded.image_url, ${ficha.imageUrl})`,
           description: sql`coalesce(excluded.description, ${ficha.description})`,
           ...completed,
@@ -114,6 +128,7 @@ export async function saveFicha(
         },
       }),
     insertEpisodios(db, ref, vistos, now),
+    ...(listed?.count === 0 ? [markEmpty(db, ref, now)] : []),
   ]);
 }
 
@@ -164,6 +179,7 @@ async function findFicha(db: Db, userId: string, ref: FichaRef): Promise<Ficha |
       title: ficha.title,
       imageUrl: ficha.imageUrl,
       description: ficha.description,
+      estado: ficha.estado,
       updatedAt: ficha.updatedAt,
       listedCount: ficha.listedCount,
       listedLast: ficha.listedLast,
@@ -183,6 +199,7 @@ async function findFicha(db: Db, userId: string, ref: FichaRef): Promise<Ficha |
     title,
     imageUrl,
     description,
+    estado: found.estado ?? undefined,
     listed: listedFrom(found),
     updatedAt: found.updatedAt.toISOString(),
     episodios: rows

@@ -22,8 +22,8 @@ function setUp() {
   /** Lo que falla de cada uno: "inicio", "búsqueda" o el slug de una Ficha. */
   const failing: Record<SitioId, Record<string, Failure>> = { animeav1: {}, jkanime: {} };
   const internet = { isUp: true };
-  /** El inicio de los Sitios no llega a contestar. */
-  const slow = { isInicioHung: false };
+  /** El inicio de los Sitios no contesta hasta que se le diga. */
+  const slow = { isInicioHung: false, answer: () => {} };
   const onChange = vi.fn();
   const answer = <T>(id: SitioId, page: string, value: T): SitioReading<T> => {
     const status = failing[id][page];
@@ -35,13 +35,16 @@ function setUp() {
         calls.push(`${id}: busca ${text}`);
         return answer(id, "búsqueda", []);
       },
-      readUltimosAgregados: async ({ signal }: { signal: AbortSignal }) => {
+      readInicio: async ({ signal }: { signal: AbortSignal }) => {
         calls.push(`${id}: lee los Últimos agregados`);
         if (slow.isInicioHung) {
-          await new Promise((resolve) => signal.addEventListener("abort", resolve));
-          return { status: "cancelled" as const };
+          await new Promise<void>((resolve) => {
+            slow.answer = resolve;
+            signal.addEventListener("abort", () => resolve());
+          });
+          if (signal.aborted) return { status: "cancelled" as const };
         }
-        return answer(id, "inicio", []);
+        return answer(id, "inicio", { ultimos: [], nuevos: [] });
       },
       readHorario: async () => {
         calls.push(`${id}: lee el horario`);
@@ -74,7 +77,7 @@ function setUp() {
     slow,
     onChange,
     sitios,
-    readInicio: (id: SitioId) => sitios.readUltimosAgregados(id, options),
+    readInicio: (id: SitioId) => sitios.readInicio(id, options),
     readFicha: (id: SitioId, slug: string) =>
       sitios.readAnime({ sitio: id, slug }, { known: null, ...options }),
     /** Por qué no se puede usar AnimeAV1. */
@@ -157,9 +160,9 @@ test("los Últimos agregados y el horario son del Sitio que se le pide", async (
   const { calls, sitios } = setUp();
   const options = { signal: new AbortController().signal };
 
-  await sitios.readUltimosAgregados("animeav1", options);
+  await sitios.readInicio("animeav1", options);
   await sitios.readHorario("animeav1", options);
-  await sitios.readUltimosAgregados("jkanime", options);
+  await sitios.readInicio("jkanime", options);
   expect(calls).toEqual([
     "animeav1: lee los Últimos agregados",
     "animeav1: lee el horario",
@@ -245,6 +248,43 @@ test.each(["unresponsive", "changed"] as const)(
   },
 );
 
+describe("si su inicio ya se está leyendo cuando toca probarlo", () => {
+  /** AnimeAV1 está caído, ya pasó el rato, y alguien lee su inicio, que tarda. */
+  async function setUpReading() {
+    const world = setUp();
+    world.failing.animeav1 = { inicio: "unresponsive" };
+    await world.readInicio("animeav1");
+    vi.setSystemTime(Date.now() + 16 * minuteMs);
+    world.slow.isInicioHung = true;
+    const controller = new AbortController();
+    const reading = world.sitios.readInicio("animeav1", controller);
+    await advance(30 * secondMs);
+    return { ...world, controller, reading };
+  }
+
+  test("no lo visita otra vez: esa lectura dirá si volvió", async () => {
+    const { slow, reading, visits, why } = await setUpReading();
+    expect(visits()).toBe(2);
+
+    slow.answer();
+    expect(await reading).toEqual({ status: "unresponsive" });
+    expect(why()).toBe("unresponsive");
+    slow.isInicioHung = false;
+    await advance(14 * minuteMs);
+    expect(visits()).toBe(2);
+    await advance(minuteMs + 10 * secondMs);
+    expect(visits()).toBe(3);
+  });
+
+  test("y si esa lectura se cancela, lo prueba enseguida", async () => {
+    const { controller, reading, visits } = await setUpReading();
+    controller.abort();
+    expect(await reading).toEqual({ status: "cancelled" });
+    await advance(10 * secondMs);
+    expect(visits()).toBe(3);
+  });
+});
+
 describe.each(["la del Usuario", "la que nadie pidió"])("una búsqueda que falla, %s", (quien) => {
   const search = ({ sitios }: ReturnType<typeof setUp>) =>
     quien === "la del Usuario"
@@ -293,6 +333,20 @@ test("una búsqueda en jkanime que falla no visita además su inicio", async () 
   await sitios.readBusqueda("jkanime", "karin", { signal: new AbortController().signal });
   expect(calls).toEqual(["jkanime: busca karin"]);
 });
+
+test.each(["unresponsive", "changed"] as const)(
+  "si falla la búsqueda de un dato que solo completa lo que ya se ve (%s), no visita nada más ni es una caída",
+  async (status) => {
+    const { calls, failing, sitios, why } = setUp();
+    failing.animeav1 = { búsqueda: status, inicio: "unresponsive" };
+    const { signal } = new AbortController();
+
+    expect(await sitios.readComplemento("animeav1", "karin", signal)).toEqual({ status });
+
+    expect(calls).toEqual(["animeav1: busca karin"]);
+    expect(why()).toBeNull();
+  },
+);
 
 test.each(["unresponsive", "changed"] as const)(
   "que falle una sola Ficha, o el horario (%s), no es una caída",

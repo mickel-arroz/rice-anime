@@ -1,14 +1,19 @@
 import {
   type AnimeAtrasado,
+  type FichaPorRevisar,
+  type FichaRef,
   fichaKey,
+  inicioUpload,
   isSameFicha,
   type RevisionFicha,
   type RevisionLock,
   type RevisionStatus,
+  revisionAnimesNuevosPath,
   revisionAtrasadosPath,
   revisionEnd,
   revisionEndPath,
   revisionFichaPath,
+  revisionInicioPath,
   revisionIntervalMs,
   revisionLockMs,
   revisionLockPath,
@@ -16,7 +21,6 @@ import {
   revisionManualMs,
   revisionPath,
   revisionResumeMs,
-  revisionUltimosAgregadosPath,
   sitioPrincipal,
   sitioRespaldo,
   type UltimoAgregado,
@@ -29,6 +33,7 @@ import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { isOfAnime, isPrincipalOf } from "./anime.ts";
+import { findPorLeer } from "./animes-nuevos.ts";
 import { findAtrasados } from "./atraso.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
@@ -44,14 +49,17 @@ import type { Db } from "./db/db.ts";
 import { ficha, revision, seguimiento, ultimoAgregado } from "./db/schema.ts";
 import { ownerOf } from "./dispositivo.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
-import { saveUltimosAgregados } from "./ultimos-agregados.ts";
+import { saveInicio } from "./ultimos-agregados.ts";
 import type { Owner } from "./vinculo.ts";
 
 /** Hay una sola Revisión en todo el sistema. */
 const onlyId = 1;
 
 type RevisionRow = typeof revision.$inferSelect;
-type RevisionEnv = SessionEnv & { Variables: { owner: Owner } };
+/** `revision` es la que está en curso, y solo está con `requireLock`. */
+type RevisionEnv = SessionEnv & {
+  Variables: { owner: Owner; revision: { lastCompletedAt: Date | null; takenAt: Date } };
+};
 
 const noLock = {
   lockUserId: null,
@@ -78,7 +86,8 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
       .set({ lockExpiresAt: new Date(now.getTime() + revisionLockMs) })
       .where(isHeldBy(c.var.owner, now))
       .returning();
-    if (!renewed) throw new HTTPException(409);
+    if (!renewed?.lockTakenAt) throw new HTTPException(409);
+    c.set("revision", { lastCompletedAt: renewed.lastCompletedAt, takenAt: renewed.lockTakenAt });
     await next();
   });
 
@@ -111,8 +120,8 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     return c.body(null, 204);
   });
 
-  routes.put(revisionUltimosAgregadosPath, requireLock, uploadLimit, async (c) => {
-    await saveUltimosAgregados(db, await readBody(c, ultimosAgregadosUpload));
+  routes.put(revisionInicioPath, requireLock, uploadLimit, async (c) => {
+    await saveInicio(db, await readBody(c, inicioUpload));
     // Después de guardarla: quien vea la hora nueva ya encuentra la lista nueva.
     const now = new Date();
     await db.update(revision).set({ ultimosAt: now }).where(isHeldBy(c.var.owner, now));
@@ -130,7 +139,8 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     ]);
     const isFromRespaldo = guardados.length > 0 && !guardados.some(isPrincipal);
     if (!free || !isFromRespaldo || !ultimos.every(isPrincipal)) throw new HTTPException(409);
-    await saveUltimosAgregados(db, ultimos);
+    // Los Animes nuevos de su inicio los trae la siguiente Revisión.
+    await saveInicio(db, { ultimos, nuevos: [] });
     await db.update(revision).set({ ultimosAt: now }).where(isFree(now));
     return c.body(null, 204);
   });
@@ -138,14 +148,18 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
   routes.get(revisionAtrasadosPath, requireLock, async (c) => {
     const atrasados = await findAtrasados(db);
     if (atrasados.length === 0) return c.json<AnimeAtrasado[]>([]);
-    const [row] = await db.select().from(revision);
-    const followed = await findFollowed(db, row ?? { lastCompletedAt: null });
+    const followed = await findFollowed(db, c.var.revision);
     return c.json<AnimeAtrasado[]>(
       atrasados.map((anime) => {
         const found = followed.find((one) => isSameFicha(one, anime));
         return { ...anime, respaldos: found?.respaldos ?? [] };
       }),
     );
+  });
+
+  routes.get(revisionAnimesNuevosPath, requireLock, async (c) => {
+    const porLeer = await findPorLeer(db, c.var.revision.takenAt);
+    return c.json<FichaPorRevisar[]>(porLeer.map(porRevisar(staleSince(c.var.revision))));
   });
 
   routes.post(revisionEndPath, async (c) => {
@@ -232,6 +246,26 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
   };
 }
 
+/** Desde cuándo vale lo que ya leyó otra Revisión. */
+const staleSince = ({ lastCompletedAt }: Pick<RevisionRow, "lastCompletedAt">) =>
+  // Lo que leyó una completada no cuenta: "Revisar ahora" puede venir poco después.
+  Math.max(Date.now() - revisionResumeMs, lastCompletedAt?.getTime() ?? 0);
+
+type FilaPorRevisar = FichaRef &
+  Pick<
+    typeof ficha.$inferSelect,
+    "listedCount" | "listedLast" | "expectedNumber" | "expectedAt" | "revisedAt"
+  >;
+/** Lo que hace falta saber de una Ficha para leerla en su Sitio. `staleAt`: ver `staleSince`. */
+const porRevisar =
+  (staleAt: number) =>
+  ({ sitio, slug, revisedAt, ...row }: FilaPorRevisar): FichaPorRevisar => ({
+    ...{ sitio, slug },
+    listed: listedFrom(row),
+    expected: expectedFrom(row),
+    alreadyRevised: revisedAt !== null && revisedAt.getTime() > staleAt,
+  });
+
 /**
  * De cada Anime con algún Seguimiento, la Ficha del primer Sitio que lo tiene, sin decir de quién es. El
  * Anime se muestra y se descarga con esa; las del Sitio de respaldo van con ella, por si hacen falta. Son
@@ -260,17 +294,10 @@ async function findFollowed(
     // Al azar: si una Revisión se cancela siempre en la misma Ficha, las siguientes empiezan por
     // otras, y entre todas acaban leyendo las demás.
     .orderBy(sql`random()`);
-  // Lo que leyó una Revisión completada no cuenta: "Revisar ahora" puede venir poco después.
-  const staleAt = Math.max(Date.now() - revisionResumeMs, lastCompletedAt?.getTime() ?? 0);
-  const porRevisar = ({ sitio, slug, revisedAt, ...row }: (typeof rows)[number]) => ({
-    ...{ sitio, slug },
-    listed: listedFrom(row),
-    expected: expectedFrom(row),
-    alreadyRevised: revisedAt !== null && revisedAt.getTime() > staleAt,
-  });
+  const toRead = porRevisar(staleSince({ lastCompletedAt }));
   return [...Map.groupBy(rows, (row) => fichaKey(row.principal)).values()].flatMap((deAnime) => {
     const own = deAnime.find((row) => isSameFicha(row, row.principal));
     const respaldos = deAnime.filter((row) => row !== own && row.sitio === sitioRespaldo.id);
-    return own ? [{ ...porRevisar(own), respaldos: respaldos.map(porRevisar) }] : [];
+    return own ? [{ ...toRead(own), respaldos: respaldos.map(toRead) }] : [];
   });
 }

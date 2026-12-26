@@ -1,12 +1,12 @@
-import { execFile, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { type EventEmitter, once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
+import { text } from "node:stream/consumers";
 import { pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import {
   _electron,
   test as base,
@@ -15,6 +15,8 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
+import { quitTimeoutMs } from "@rice-anime/shared";
+import type { DesktopApi, Theme } from "../src/shared/ipc.ts";
 
 // Sin barra final: en Windows, `\"` escaparía la comilla y Electron mezclaría la ruta con el
 // argumento siguiente.
@@ -27,10 +29,9 @@ const electronPath = createRequire(import.meta.url)("electron") as string;
 const offscreen = process.env.CI ? [] : ["-r", resolve(import.meta.dirname, "offscreen.cjs")];
 
 const preloaded = [
-  ...["uncaught.cjs", "tray.cjs", "login-items.cjs", "disk-space.cjs"].flatMap((file) => [
-    "-r",
-    resolve(import.meta.dirname, file),
-  ]),
+  ...["uncaught.cjs", "quit.cjs", "tray.cjs", "login-items.cjs", "disk-space.cjs"].flatMap(
+    (file) => ["-r", resolve(import.meta.dirname, file)],
+  ),
   ...offscreen,
 ];
 const uncaughtFile = (testInfo: TestInfo) => testInfo.outputPath("excepciones.txt");
@@ -58,6 +59,8 @@ const appArgs = (testInfo: TestInfo) => [
   `--user-data-dir=${testInfo.outputPath("user-data")}`,
   // Ninguna ventana sale a internet: ni a los Sitios, ni a lo que enlazan sus páginas.
   "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+  // Con las animaciones de Windows apagadas, como en la CI, Chromium mueve de golpe lo que el CSS pide suave.
+  "--enable-smooth-scrolling",
 ];
 
 const apiDir = resolve(import.meta.dirname, "../../api/src");
@@ -125,26 +128,76 @@ export const trayMenu = (app: ElectronApplication) =>
       .map(({ label, enabled }) => ({ label, enabled })),
   );
 
-/** Pulsa el icono. */
+/** Pulsa el icono. Cuando a la app le toque atenderlo, como un clic de verdad: ver `quit.cjs`. */
 export const clickTray = (app: ElectronApplication) =>
   app.evaluate(() => {
-    (globalThis as unknown as Trays).trays[0]?.emit("click");
+    const [icon] = (globalThis as unknown as Trays).trays;
+    setImmediate(() => icon?.emit("click"));
   });
 
-/** Pulsa una línea de su menú. */
+/** Pulsa una línea de su menú, igual. */
 export const chooseInTray = (app: ElectronApplication, label: string) =>
   app.evaluate((_electron, label) => {
     const items = (globalThis as unknown as Trays).trays[0]?.menu.items;
-    items?.find((item) => item.label === label)?.click();
+    const item = items?.find((item) => item.label === label);
+    setImmediate(() => item?.click());
   }, label);
 
-/** Sale desde la bandeja, y espera a que la app termine. */
-export async function quitFromTray(app: ElectronApplication) {
-  const closed = app.waitForEvent("close");
-  // Puede cerrarse antes de responder.
-  await chooseInTray(app, "Salir").catch(() => {});
-  await closed;
+/** Lo que se le da a la app para terminar lo suyo: lo que ella misma se da, y algo más. */
+const ownEndMs = quitTimeoutMs + 5_000;
+/**
+ * Lo que se le da después al sistema para cerrar el proceso. Con la CPU ocupada del todo, Windows ha tardado
+ * más de un minuto en cerrar un Electron que ya no tenía nada que hacer, hasta con una app vacía.
+ */
+const processEndMs = 120_000;
+
+interface Ending {
+  /** Terminó lo suyo: ver `quit.cjs`. */
+  own: Promise<unknown>;
+  /** Terminó el proceso. */
+  process: Promise<unknown>;
 }
+
+const endings = new WeakMap<ElectronApplication, Ending>();
+
+/** Cuando ese proceso dice que terminó lo suyo. */
+const ownEnd = ({ stderr }: ChildProcess) =>
+  new Promise<void>((resolve) => {
+    let said = "";
+    stderr?.on("data", (chunk) => {
+      said += String(chunk);
+      if (said.includes("La app terminó lo suyo")) resolve();
+    });
+  });
+
+async function within(promise: Promise<unknown>, ms: number, problem: string) {
+  const { promise: tooLate, reject } = Promise.withResolvers<never>();
+  const timer = setTimeout(() => reject(new Error(`${problem} en ${ms / 1000} s`)), ms);
+  await Promise.race([promise, tooLate]).finally(() => clearTimeout(timer));
+}
+
+/** Espera a que termine lo suyo, y después el proceso. Lo que tarde el sistema no le cuenta al test. */
+async function waitForEnd(ending: Ending) {
+  await within(ending.own, ownEndMs, "La app no terminó lo suyo");
+  const info = base.info();
+  // Se lee una vez: al terminar el test, Playwright cuenta el tiempo aparte, y `timeout` no refleja los cambios.
+  const { timeout } = info;
+  const startedAt = Date.now();
+  info.setTimeout(timeout + processEndMs);
+  await within(ending.process, processEndMs, "La app terminó lo suyo, pero su proceso no se cerró");
+  info.setTimeout(timeout + Date.now() - startedAt);
+}
+
+/** Le pide a la app que salga, y espera a que termine. */
+export async function quitWith(app: ElectronApplication, ask: () => Promise<unknown>) {
+  // Puede cerrarse antes de responder.
+  ask().catch(() => {});
+  await waitForEnd(endings.get(app) as Ending);
+}
+
+/** Sale desde la bandeja, y espera a que la app termine. */
+export const quitFromTray = (app: ElectronApplication) =>
+  quitWith(app, () => chooseInTray(app, "Salir"));
 
 interface Fixtures {
   /**
@@ -221,6 +274,18 @@ export const test = base.extend<Fixtures>({
         timeout: 15_000,
       });
       opened.push(app);
+      let hasEnded = false;
+      const ended = new Promise<void>((resolve) => {
+        app.once("close", () => {
+          hasEnded = true;
+          resolve();
+        });
+      });
+      endings.set(app, { own: ownEnd(app.process()), process: ended });
+      const close = app.close.bind(app);
+      app.close = async () => {
+        if (!hasEnded) await quitWith(app, close);
+      };
       // La primera puede ser una oculta de un Sitio, si la Revisión empieza al abrir.
       app.firstWindow = () => ownWindow(app);
       return app;
@@ -241,7 +306,7 @@ export const test = base.extend<Fixtures>({
           env: testEnv(testInfo),
         },
       );
-      await once(second, "exit");
+      await waitForEnd({ own: ownEnd(second), process: once(second, "exit") });
     });
   },
   startApi: async ({}, use) => {
@@ -282,12 +347,20 @@ export const test = base.extend<Fixtures>({
   },
   seedSession: async ({}, use, testInfo) => {
     await use(async () => {
-      const seed = [resolve(apiDir, "seed-local.ts")];
-      const env = { ...process.env, ...localDb(testInfo) };
-      const { stdout } = await promisify(execFile)(process.execPath, seed, { env });
+      const seed = spawn(process.execPath, [resolve(apiDir, "seed-local.ts")], {
+        env: { ...process.env, ...localDb(testInfo) },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const [stdout, stderr, [code, signal]] = await Promise.all([
+        text(seed.stdout),
+        text(seed.stderr),
+        once(seed, "close"),
+      ]);
+      // El token sale cuando la sesión ya está guardada. En Windows, libSQL a veces revienta después, al
+      // terminar el proceso (0xC0000005, sin decir nada): https://github.com/tursodatabase/libsql-js/issues/231
       const token = /RICE_ANIME_SESSION_TOKEN=(\S+)/.exec(stdout)?.[1];
-      if (!token) throw new Error("La siembra no dio un token");
-      return token;
+      if (token) return token;
+      throw new Error(`La siembra no dio un token (${signal ?? code}):\n${stdout}${stderr}`);
     });
   },
 });
@@ -301,6 +374,12 @@ export const openAccountMenu = (window: Page) =>
 
 export const loginButton = (window: Page) =>
   window.getByRole("button", { name: "Iniciar sesión con Google" });
+
+export const setTheme = (window: Page, theme: Theme) =>
+  window.evaluate(
+    (theme) => (globalThis as unknown as { riceAnime: DesktopApi }).riceAnime.setTheme(theme),
+    theme,
+  );
 
 /** Vuelve a la ventana dos minutos después, cuando ya toca comprobar la sesión otra vez. */
 export const focusLater = (app: ElectronApplication) =>
@@ -319,11 +398,19 @@ export const answerImages = (window: Page) =>
     }),
   );
 
-/** Quién tiene el foco lo decide el sistema, y varía al correr los tests: aquí se fija. */
+/**
+ * Quién tiene el foco lo decide el sistema, y varía al correr los tests: aquí se fija. Desde entonces, la app
+ * tampoco se entera si el sistema se lo da a otra; por ejemplo, al cerrarse la ventana de otro test.
+ */
 export const setFocused = async (app: ElectronApplication, focused: boolean) =>
   app.evaluate(
-    ({ BrowserWindow }, window) => {
+    ({ app, BrowserWindow }, window) => {
       BrowserWindow.getFocusedWindow = () => window;
+      const { emit } = Object.getPrototypeOf(app) as typeof app;
+      app.emit = (event: string, ...args: unknown[]) => {
+        const isOther = event === "browser-window-focus" && args.length > 1 && args[1] !== window;
+        return !isOther && Reflect.apply(emit, app, [event, ...args]);
+      };
     },
     focused ? await mainWindow(app) : null,
   );

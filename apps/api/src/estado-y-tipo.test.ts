@@ -1,0 +1,204 @@
+import type { Ficha, FichasDeAnime, FichaUpload, RevisionLock } from "@rice-anime/shared";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createTestApi } from "./testing.ts";
+import { alta, open as openRevisor, waitToRevise } from "./testing-animes-nuevos.ts";
+import { open as openPc, type TestApi, upTo, wait } from "./testing-fichas.ts";
+
+/* El tipo y el estado de un Anime: los dice su Sitio, y salen en los Seguimientos y en los Animes nuevos. */
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-24T10:00Z") }));
+afterEach(() => void vi.useRealTimers());
+
+type Dicho = Pick<FichaUpload, "tipo" | "estado">;
+const enEmision = { tipo: "series", estado: "airing" } as const;
+const finalizado = { tipo: "series", estado: "finished" } as const;
+
+const open = async (api: TestApi) => {
+  const pc = await openPc(api);
+  const upload = async (path: string, dicho: Dicho, numbers: number[]) => {
+    const response = await pc.send("PUT", path, {
+      ...{ title: "Karin", imageUrl: null, description: null, ...dicho },
+      episodios: numbers.map((number) => ({ number })),
+      listed: { count: numbers.length, last: numbers.at(-1) ?? null },
+    });
+    return response.status;
+  };
+  return {
+    ...pc,
+    upload,
+    /** Alguien leyó esa Ficha en su Sitio, que dice eso de ella. */
+    dice: async (ficha: string, dicho: Dicho, numbers = upTo(12)) =>
+      expect(await upload(`/fichas/${ficha}`, dicho, numbers)).toBe(204),
+    /** Lo que se dice de lo que sigue. */
+    dichos: async () => (await pc.seguimientos()).map(({ tipo, estado }) => ({ tipo, estado })),
+  };
+};
+
+/** Karin, seguido en AnimeAV1, que dice eso de él. */
+async function setUp(dicho: Dicho = enEmision, numbers = upTo(12)) {
+  const api = await createTestApi();
+  const pc = await open(api);
+  await pc.dice("animeav1/karin", dicho, numbers);
+  await pc.follow("animeav1/karin");
+  return { api, pc };
+}
+
+test("un Seguimiento dice el tipo y el estado de su Anime, y cambian si su Sitio dice otros", async () => {
+  const { pc } = await setUp();
+  expect(await pc.dichos()).toEqual([enEmision]);
+
+  await pc.dice("animeav1/karin", { tipo: "ona", estado: "finished" });
+  expect(await pc.dichos()).toEqual([{ tipo: "ona", estado: "finished" }]);
+
+  // Vuelve a emitirse.
+  await pc.dice("animeav1/karin", enEmision);
+  expect(await pc.dichos()).toEqual([enEmision]);
+});
+
+test("si su Sitio deja de decirlo, o no se entiende, ya no se sabe", async () => {
+  const { pc } = await setUp(finalizado);
+
+  await pc.dice("animeav1/karin", { tipo: null, estado: null });
+
+  expect(await pc.dichos()).toEqual([{ tipo: undefined, estado: undefined }]);
+});
+
+test("rechaza un tipo o un estado que no conoce", async () => {
+  const { pc } = await setUp();
+  const upload = (otro: object) =>
+    pc.upload("/fichas/animeav1/karin", { ...finalizado, ...otro }, [1]);
+  expect(await upload({ tipo: "musical" })).toBe(400);
+  expect(await upload({ estado: "notyet" })).toBe(400);
+  expect(await pc.dichos()).toEqual([enEmision]);
+});
+
+test("un Anime sin Episodios no tiene estado, diga lo que diga su Sitio", async () => {
+  const { pc } = await setUp(enEmision, []);
+  expect(await pc.dichos()).toEqual([{ tipo: "series", estado: undefined }]);
+
+  // Vale cualquiera, también uno especial.
+  await pc.dice("animeav1/karin", enEmision, [0.5]);
+  expect(await pc.dichos()).toEqual([enEmision]);
+});
+
+test("con Fichas en los dos Sitios vale lo que dice la del principal y, si no lo dice, lo de la otra", async () => {
+  const { pc } = await setUp({ tipo: "ona", estado: "airing" });
+  await pc.dice("jkanime/karin", finalizado);
+  expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
+  expect(await pc.dichos()).toEqual([{ tipo: "ona", estado: "airing" }]);
+
+  // Cada uno por su lado.
+  await pc.dice("animeav1/karin", { tipo: "ona", estado: null });
+  expect(await pc.dichos()).toEqual([{ tipo: "ona", estado: "finished" }]);
+  await pc.dice("animeav1/karin", { tipo: null, estado: "airing" });
+  expect(await pc.dichos()).toEqual([enEmision]);
+});
+
+test("el Detalle también sabe el estado del Anime, con la misma regla", async () => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/karin", finalizado);
+  await pc.pair("animeav1/karin", "jkanime/karin");
+  const estadoDeAnime = async () =>
+    (await pc.read<FichasDeAnime>("/fichas/jkanime/karin/anime")).estado;
+
+  expect((await pc.read<Ficha>("/fichas/jkanime/karin")).estado).toBe("finished");
+  expect(await estadoDeAnime()).toBe("airing");
+  await pc.dice("animeav1/karin", { tipo: "series", estado: null });
+  expect(await estadoDeAnime()).toBe("finished");
+});
+
+test("uno finalizado se sigue revisando, y si sale otro Episodio se detecta, sin que cambie su Seguimiento", async () => {
+  const { pc } = await setUp(finalizado);
+  const [before] = await pc.seguimientos();
+  const revise = async (dicho: Dicho, numbers: number[]) => {
+    wait();
+    const { fichas } = (await (
+      await pc.send("POST", "/revision/lock/manual")
+    ).json()) as RevisionLock;
+    expect(fichas).toMatchObject([{ slug: "karin", alreadyRevised: false }]);
+    const ultimo = {
+      sitio: "animeav1",
+      slug: "bleach",
+      title: "Bleach",
+      number: 1,
+      imageUrl: null,
+    };
+    await pc.send("PUT", "/revision/inicio", { ultimos: [ultimo], nuevos: [] });
+    expect(await pc.upload("/revision/fichas/animeav1/karin", dicho, numbers)).toBe(204);
+    expect((await pc.send("POST", "/revision/end", { result: "completed" })).status).toBe(200);
+  };
+
+  await revise(finalizado, upTo(12));
+  expect(await pc.seguimientos()).toEqual([before]);
+
+  await revise(finalizado, upTo(13));
+  expect(await pc.seguimientos()).toMatchObject([
+    { startEpisodio: 1, createdAt: before?.createdAt, lastEpisodio: { number: 13 }, ...finalizado },
+  ]);
+  expect((await pc.cola()).join()).toMatch(/13$/);
+});
+
+test("cada Anime nuevo dice su tipo, y una lista que no lo trae no borra el que se sabía", async () => {
+  const pc = await openRevisor(await createTestApi());
+  const tipos = async () => (await pc.nuevos()).map(({ slug, tipo }) => [slug, tipo]);
+  const [pelicula, otro] = [
+    alta("pelicula", { tipo: "movie", addedAt: "2026-12-24T08:00:00.000Z" }),
+    alta("otro", { tipo: undefined, addedAt: "2026-12-23T08:00:00.000Z" }),
+  ];
+  await pc.revise([pelicula, otro]);
+  expect(await tipos()).toEqual([
+    ["pelicula", "movie"],
+    ["otro", undefined],
+  ]);
+
+  waitToRevise();
+  await pc.take();
+  await pc.upload([
+    { ...pelicula, tipo: undefined },
+    { ...otro, tipo: "special" },
+  ]);
+  expect(await tipos()).toEqual([
+    ["pelicula", "movie"],
+    ["otro", "special"],
+  ]);
+});
+
+test("de un Anime nuevo sin tipo se lee su Ficha una vez, aunque no lo diga", async () => {
+  const pc = await openRevisor(await createTestApi());
+  const lista = [
+    { ...alta("sin-tipo"), tipo: undefined },
+    alta("con-tipo", { tipo: "ova" }),
+    // Ya no es nuevo.
+    { ...alta("viejo", { addedAt: "2026-10-07T12:00:00.000Z" }), tipo: undefined },
+  ];
+  const ultimos = lista.map(({ sitio, slug, title }) => ({
+    ...{ sitio, slug, title, number: 1, imageUrl: null },
+    publishedAt: "2026-10-07T12:00:00.000Z",
+  }));
+  await pc.take();
+  await pc.upload(lista, ultimos);
+  expect(await pc.porLeer()).toEqual(["sin-tipo"]);
+
+  await pc.readFicha("sin-tipo", [1]);
+  expect(await pc.porLeer()).toEqual([]);
+});
+
+test("dos Fichas del mismo Anime nuevo sin emparejar: vale el tipo de la de AnimeAV1 o, si falta, el otro", async () => {
+  const pc = await openRevisor(await createTestApi());
+  const enJkanime = {
+    ...{ sitio: "jkanime", slug: "karin", title: "Karin", imageUrl: null, tipo: "ova" },
+  } as const;
+  const enAnimeav1 = alta("karin", { title: "Karin", tipo: undefined });
+  await pc.take();
+  await pc.upload(
+    [enJkanime, enAnimeav1],
+    [
+      { ...enJkanime, number: 1 },
+      { ...enJkanime, sitio: "animeav1", number: 1 },
+    ],
+  );
+  expect(await pc.nuevos()).toMatchObject([{ sitio: "animeav1", tipo: "ova" }]);
+
+  await pc.upload([{ ...enAnimeav1, tipo: "special" }]);
+  expect(await pc.nuevos()).toMatchObject([{ sitio: "animeav1", tipo: "special" }]);
+});

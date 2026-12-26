@@ -12,6 +12,7 @@ import {
   seguimiento,
   solicitud,
 } from "./db/schema.ts";
+import { spreadDescarteStatements } from "./descartes.ts";
 
 /** Las Fichas que se quedan en un Anime al quitarle una: siempre hay alguna. */
 export type Siguen = [FichaRef, ...FichaRef[]];
@@ -104,7 +105,8 @@ const decide = (
 
 /**
  * Una Ficha deja su Anime, que sigue siendo de las demás: con ellas se quedan su Seguimiento, lo que ya se
- * descargó y lo que se pidió. En `piden`, las que pueden tener lo que se pidió.
+ * descargó y lo que se pidió. El descarte vale para todas, también para la que se va. En `piden`, las que
+ * pueden tener lo que se pidió.
  */
 function leave(
   db: Db,
@@ -162,6 +164,8 @@ function leave(
         }),
     ),
     db.delete(solicitud).where(and(eq(solicitud.userId, userId), isOfFicha(solicitud, quitada))),
+
+    ...spreadDescarteStatements(db, userId, [quitada, ...siguen]),
 
     db.delete(manual).where(and(eq(manual.userId, userId), isOfFicha(manual, quitada))),
     ...siguen.map((one) => decide(db, userId, one, { sitio: quitada.sitio, slug: null }, true)),

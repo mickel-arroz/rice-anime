@@ -6,6 +6,7 @@ import {
   goodResolution,
   lastMeasureTimeoutMs,
   maxAdSeconds,
+  maxDoubtfulSeconds,
   measureTimeoutMs,
   remeasureMs,
   type SitioId,
@@ -112,6 +113,8 @@ interface EnlaceSearchOptions {
   /** La búsqueda falla para volver a probar esos después. Ninguno, si ya no les quedan reintentos. */
   onRetry(fuentes: (ServidorDeSitio | SitioId)[]): void;
   hasInternet(): Promise<boolean>;
+  /** Cuántos segundos dura el más largo de los demás Episodios de su Anime en esta PC, o `null` si no se sabe. */
+  longestOnPc(): Promise<number | null>;
 }
 
 const isGood = (resolution: Resolution | null | undefined) =>
@@ -134,15 +137,12 @@ interface Candidate {
   medidas: Medidas | null;
   /** Por qué no se pudo medir, si puede ser solo por ahora. */
   failure: TransientEnlaceError | null;
+  /** Lo que parece, por lo que dura: `other` es un anuncio, o un aviso de que el video se eliminó. */
+  looks: "episodio" | "doubtful" | "other";
 }
 
-/** Un anuncio en lugar del Episodio. Si el Sitio dice cuánto pesa, eso lo descarta mejor. */
-const isAd = ({ sizeBytes }: Servidor, medidas: Medidas | null) =>
-  sizeBytes === null && (medidas?.durationSeconds ?? Number.POSITIVE_INFINITY) <= maxAdSeconds;
-
-const isEpisodio = ({ servidor, medidas }: Candidate) => !isAd(servidor, medidas);
 const isGoodOne = (one: Candidate | null): one is Candidate =>
-  one !== null && isEpisodio(one) && isGood(one.medidas?.resolution);
+  one?.looks === "episodio" && isGood(one.medidas?.resolution);
 
 /**
  * Busca el Enlace directo de un Episodio. Aquí, y solo aquí, se decide de dónde se baja: recorre los
@@ -153,10 +153,12 @@ const isGoodOne = (one: Candidate | null): one is Candidate =>
  * - Lo que falla solo por ahora se intenta otra vez con el mismo. Sin más reintentos, se sigue con los demás.
  * - Lo que ya se encontró no espera al Usuario. Si no hay nada, el Sitio principal se salta, porque está el
  *   de respaldo; con este se para, antes de probar los que casi nunca dan un enlace.
+ * - Un video de pocos minutos puede ser un aviso de que se eliminó, o un Episodio corto. Si nada lo aclara, va
+ *   detrás de todos: solo se baja si nadie da otro.
  */
 export function searchEnlaces(options: EnlaceSearchOptions) {
   const { open, resolve, measure, canUse, signal, onTry, resume, hasInternet } = options;
-  const { hasRetries, onRetry } = options;
+  const { hasRetries, onRetry, longestOnPc } = options;
   /** El último que falló quizá solo por ahora: sin ningún otro, es la explicación. */
   let lastFailure: TransientEnlaceError | null = null;
   /** Todo lo que falló así. */
@@ -220,6 +222,25 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     candidate.medidas = await orNull(measuring, (error) => {
       candidate.failure = error;
     });
+    candidate.looks = await judge(candidate);
+  }
+
+  /** Si el Sitio dice cuánto pesa el Episodio, eso descarta mejor lo que no lo es. */
+  async function judge({ servidor, medidas }: Candidate): Promise<Candidate["looks"]> {
+    const seconds = medidas?.durationSeconds ?? null;
+    if (servidor.sizeBytes !== null || seconds === null || seconds > maxDoubtfulSeconds) {
+      return "episodio";
+    }
+    if (seconds <= maxAdSeconds) return "other";
+    const longest = await longestOnPc();
+    if (longest === null) return "doubtful";
+    return longest > maxDoubtfulSeconds ? "other" : "episodio";
+  }
+
+  /** Los que son el Episodio. Los que no se sabe quedan para el final. */
+  function onlyEpisodios(candidates: Candidate[]) {
+    doubtful.push(...candidates.filter(({ looks }) => looks === "doubtful"));
+    return candidates.filter(({ looks }) => looks === "episodio");
   }
 
   /**
@@ -248,7 +269,7 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
               unresolved.push({ error, fuente: servidor });
             });
             if (enlace && canUse(enlace)) {
-              candidate = { servidor, enlace, medidas: null, failure: null };
+              candidate = { servidor, enlace, medidas: null, failure: null, looks: "episodio" };
               const options = { signal: stopped, timeoutMs: measureTimeoutMs };
               await measureInto(candidate, measure(enlace, options));
             }
@@ -273,7 +294,7 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
         const rest = group.filter((servidor) => !good.some((one) => one.servidor === servidor));
         return { found: rank(good), rest };
       }
-      const candidates = found.filter((one) => one !== null).filter(isEpisodio);
+      const candidates = onlyEpisodios(found.filter((one) => one !== null));
       noteFailures(unresolved);
       if (isAwaited) await settle(unresolved);
       if (!isCompared) return { found: rank(candidates), rest: [] };
@@ -308,7 +329,7 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     );
     noteFailures(fallos);
     await settle(fallos);
-    return rank(candidates.filter(isEpisodio));
+    return rank(onlyEpisodios(candidates));
   }
 
   /** Lo que dio cada Sitio. Se abre una sola vez. */
@@ -333,6 +354,8 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
 
   /** Los de los pasos que se comparan que no dieron 1080p. */
   const lower: Candidate[] = [];
+  /** Los que solo se bajan si nadie da otro. */
+  const doubtful: Candidate[] = [];
   /** Un reproductor pidió la verificación. */
   let asked: Espera | null = null;
 
@@ -351,8 +374,8 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     if (asked) throw new ApartadoError([asked]);
   }
 
-  /** Todo lo que se puede bajar, en el orden en que conviene. Lo siguiente no se busca hasta que se pide. */
-  async function* findAll(): AsyncGenerator<FoundEnlace, void> {
+  /** Lo que seguro que es el Episodio, en el orden en que conviene. */
+  async function* findEpisodios(): AsyncGenerator<FoundEnlace, void> {
     /** El que se retoma, si sigue ahí. Los pasos ya no lo repiten. */
     let resumed: ServidorDeSitio | undefined;
     if (resume) {
@@ -377,6 +400,17 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
       for (const group of groupsOf(paso, apertura.servidores, resumed)) yield* tryAll(group);
     }
     yield* settleComparison();
+  }
+
+  /** Todo lo que se puede bajar. Lo siguiente no se busca hasta que se pide. */
+  async function* findAll(): AsyncGenerator<FoundEnlace, void> {
+    try {
+      yield* findEpisodios();
+    } catch (error) {
+      if (error instanceof ApartadoError) yield* rank(doubtful);
+      throw error;
+    }
+    yield* rank(doubtful);
     if (!lastFailure) return;
     onRetry(noted.map(({ fuente }) => fuente).filter((fuente) => hasRetries(fuente)));
     throw lastFailure;

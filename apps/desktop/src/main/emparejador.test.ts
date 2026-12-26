@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PasoState } from "../shared/emparejador.ts";
 import type { AnimeEncontrado, SitioReading } from "../shared/sitios.ts";
 import { createEmparejador } from "./emparejador.ts";
-import { enJkanime } from "./testing.ts";
+import { animeLeido, enJkanime } from "./testing.ts";
 
 const second = 1000;
 const minute = 60 * second;
@@ -35,7 +35,7 @@ afterEach(async () => {
 
 /** Lo que se lee de una Ficha: su título y sus Episodios, del 1 al último. */
 const leida = (title: string, last = 12): FichaUpload => ({
-  ...{ title, imageUrl: null, description: null },
+  ...{ title, imageUrl: null, description: null, tipo: null, estado: null },
   episodios: Array.from({ length: last }, (_, index) => ({ number: index + 1 })),
   listed: { count: last, last },
 });
@@ -132,9 +132,12 @@ function createWorld(...titles: string[]) {
     const emparejador = createEmparejador({
       request,
       reader: {
-        readAnime: ({ slug }) => visit(slug, world.fichas[slug] ?? null),
+        readAnime: ({ slug }) => {
+          const ficha = world.fichas[slug];
+          return visit(slug, ficha ? animeLeido(ficha) : null);
+        },
         readBusqueda: (_sitio, text) => visit(`¿${text}?`, world.results[text] ?? []),
-        readUltimosAgregados: () => visit(inicio, []),
+        readInicio: () => visit(inicio, { ultimos: [], nuevos: [] }),
       },
       isBusy: () => world.isBusy,
       isAvailable: () => !world.isDown,

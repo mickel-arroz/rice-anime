@@ -131,6 +131,17 @@ export const savedAnimeNotice = (sitio: string) =>
 export const offlineSeguimiento =
   "Para seguir, dejar de ver, cambiar una Ficha o pedir una Descarga hace falta conexión con la API.";
 
+/** Por qué no se puede quitar un Anime nuevo. */
+export const offlineAnimesNuevos = "Para quitar uno hace falta conexión con la API.";
+
+/** Lo que se dice cuando un descarte, o su "Deshacer", no se pudo guardar. */
+export const descarteFailures = {
+  discard: (title: string) =>
+    `No pudimos quitar “${title}” de los Animes nuevos. Inténtalo de nuevo.`,
+  restore: (title: string) =>
+    `No pudimos deshacerlo: “${title}” sigue fuera de los Animes nuevos. Inténtalo de nuevo, o búscalo.`,
+};
+
 /** Lo que se dice en el detalle cuando un cambio no se pudo guardar. */
 export const changeFailures = {
   follow: "No pudimos marcarlo como “Estoy viendo”. Inténtalo de nuevo.",

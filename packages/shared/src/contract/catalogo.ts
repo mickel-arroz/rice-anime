@@ -111,6 +111,24 @@ export type ListedEpisodios = z.infer<typeof listedEpisodios>;
 export const expectedEpisodio = z.object({ number: episodioNumber, at: z.iso.datetime() });
 export type ExpectedEpisodio = z.infer<typeof expectedEpisodio>;
 
+/** Qué es un Anime, con las mismas palabras para todos los Sitios. */
+export const tipoDeAnime = z.enum(["series", "movie", "ova", "ona", "special"]);
+export type TipoDeAnime = z.infer<typeof tipoDeAnime>;
+
+/**
+ * Si un Anime que ya comenzó va a tener más Episodios, según su Sitio. Uno por estrenar no tiene ninguno de
+ * los dos.
+ */
+export const estadoDeAnime = z.enum(["airing", "finished"]);
+export type EstadoDeAnime = z.infer<typeof estadoDeAnime>;
+
+/**
+ * El tipo y el estado de un Anime al consultarlos: el de su Ficha del primer Sitio que lo diga. No están si
+ * ninguno lo dice, o si la API usa uno que esta versión no conoce; el estado, tampoco sin ningún Episodio.
+ */
+export const suTipo = tipoDeAnime.optional().catch(undefined);
+export const suEstado = estadoDeAnime.optional().catch(undefined);
+
 const upload = z.object({
   title: z.string().trim().min(1).max(maxTitleLength),
   imageUrl: imageUrl.nullable(),
@@ -122,6 +140,9 @@ const upload = z.object({
     .nullable(),
   /** `null` es que no se espera ninguno. Sin él no se sabe, y se conserva el guardado. */
   expected: expectedEpisodio.nullable().optional(),
+  /** Manda la última lectura: `null` es que su Sitio no dice ninguno que se use, y borra el guardado. */
+  tipo: tipoDeAnime.nullable(),
+  estado: estadoDeAnime.nullable(),
   episodios: z.array(episodioUpload).max(maxEpisodiosPerUpload),
   /** Solo con la última parte: dice que la lista ya está completa en el Catálogo. */
   listed: listedEpisodios.optional(),
@@ -144,6 +165,8 @@ export const ficha = fichaRef.extend({
   imageUrl: z.string().nullable(),
   description: z.string().nullable(),
   updatedAt: z.iso.datetime(),
+  /** El que dice su Sitio, si se sabe. */
+  estado: suEstado,
   /** `null` si su lista todavía no se ha leído completa. */
   listed: listedEpisodios.nullable(),
   /** De menor a mayor número. */

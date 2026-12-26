@@ -1,11 +1,18 @@
-import type { FichaRef } from "@rice-anime/shared";
+import type { FichaRef, FichaUpload } from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { SignedInSession } from "./session.ts";
+import type { AnimeLeido } from "./sitios/adapter.ts";
 
 const linkedAt = "2026-12-23T10:00:00.000Z";
 
 /** La Ficha de jkanime con ese slug. */
 export const enJkanime = (slug: string): FichaRef => ({ sitio: "jkanime", slug });
+
+/** Lo que se lee en su Sitio de un Anime sin relacionados. */
+export const animeLeido = (ficha: FichaUpload): AnimeLeido => ({
+  ficha,
+  relacionados: { startDate: null, animes: [] },
+});
 
 /** Una sesión iniciada, para los tests. */
 export const signedIn = ({

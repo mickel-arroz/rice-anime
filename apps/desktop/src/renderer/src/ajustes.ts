@@ -62,6 +62,22 @@ export function useAutostart() {
   } as const;
 }
 
+/** "Avisar de Animes nuevos". */
+export function useAvisosDeAnimesNuevos() {
+  /** `null` mientras se pregunta. */
+  const [isEnabled, setEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    window.riceAnime.getAvisosDeAnimesNuevos().then(setEnabled);
+  }, []);
+  return {
+    isEnabled,
+    toggle() {
+      setEnabled(!isEnabled);
+      window.riceAnime.setAvisosDeAnimesNuevos(!isEnabled);
+    },
+  };
+}
+
 /**
  * Los ajustes de esta PC, sus cambios en curso y cómo terminó el último. `lastChoice` es la carpeta que
  * se acaba de elegir fuera de Ajustes, si la hay.

@@ -2,7 +2,9 @@ import type {
   DescargaReason,
   DescargaResult,
   EmparejamientoResult,
+  EstadoDeAnime,
   SitioId,
+  TipoDeAnime,
 } from "@rice-anime/shared";
 import { sql } from "drizzle-orm";
 import {
@@ -170,6 +172,9 @@ export const ficha = sqliteTable(
     /** El siguiente Episodio que debería publicar su Sitio, y cuándo; `null` si no se espera ninguno. */
     expectedNumber: real("expected_number"),
     expectedAt: integer("expected_at", { mode: "timestamp_ms" }),
+    /** Lo que dijo su Sitio la última vez que se leyó; `null` si no se sabe. */
+    tipo: text("tipo").$type<TipoDeAnime>(),
+    estado: text("estado").$type<EstadoDeAnime>(),
   },
   (table) => [primaryKey({ columns: [table.sitio, table.slug] })],
 );
@@ -185,7 +190,7 @@ export const episodio = sqliteTable(
     detectedAt: integer("detected_at", { mode: "timestamp_ms" }).notNull(),
     /**
      * Cuándo lo publicó su Sitio o, si no lo dice, cuándo se vio aparecer. `null` si ya estaba la primera
-     * vez que se leyó su lista: no se sabe, y no es nuevo.
+     * vez que se leyó su lista: no se sabe, y no es nuevo, salvo que después lo digan los Últimos agregados.
      */
     publishedAt: integer("published_at", { mode: "timestamp_ms" }),
     /** Episodio especial: su número no es entero. */
@@ -302,6 +307,53 @@ export const ultimoAgregado = sqliteTable(
     foreignKey({
       columns: [table.sitio, table.slug, table.number],
       foreignColumns: [episodio.sitio, episodio.slug, episodio.number],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * Los Animes que la Revisión vio entre los que un Sitio acaba de añadir. Se acumulan, y solo los añade
+ * ella: abrir el Detalle de uno antiguo no lo hace nuevo. Desde cuándo lo es cada uno, y hasta cuándo, lo
+ * dice `animes-nuevos.ts`.
+ */
+export const animeNuevo = sqliteTable(
+  "anime_nuevo",
+  {
+    ...fichaColumns(),
+    /** Cuándo lo añadió su Sitio o, si no lo dice, cuándo se detectó su primer Episodio. No cambia. */
+    addedAt: integer("added_at", { mode: "timestamp_ms" }).notNull(),
+    /** Cuándo se subió la última lista en la que estaba. */
+    listedAt: integer("listed_at", { mode: "timestamp_ms" }).notNull(),
+    /** Cuándo se leyó su Ficha, aunque fuera al abrir su Detalle, sin ningún Episodio; `null` si nunca pasó. */
+    emptyAt: integer("empty_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.sitio, table.slug] }),
+    foreignKey({
+      columns: [table.sitio, table.slug],
+      foreignColumns: [ficha.sitio, ficha.slug],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * Los Animes nuevos que un Usuario descartó, por las Fichas que tenían. Valen para todas las del Anime.
+ */
+export const animeDescartado = sqliteTable(
+  "anime_descartado",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    ...fichaColumns(),
+    /** Después lo deshizo. No se borra: así se sabe que ya lo conoce (`descartes.ts`). */
+    restored: integer("restored", { mode: "boolean" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.sitio, table.slug] }),
+    foreignKey({
+      columns: [table.sitio, table.slug],
+      foreignColumns: [ficha.sitio, ficha.slug],
     }).onDelete("cascade"),
   ],
 );

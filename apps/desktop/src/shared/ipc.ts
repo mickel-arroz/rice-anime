@@ -1,5 +1,6 @@
 import type {
   AnimeEnDispositivo,
+  AnimeNuevo,
   Dispositivo,
   FichaElegida,
   FichaRef,
@@ -11,6 +12,7 @@ import type {
 } from "@rice-anime/shared";
 import type { ActualizacionesState } from "./actualizaciones.ts";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
+import type { AnimesNuevosState } from "./animes-nuevos.ts";
 import type { AutostartChange } from "./autostart.ts";
 import type { BandejaState } from "./bandeja.ts";
 import type { DescargaEnCurso, DescargasState, EpisodioRef, FichaPorElegir } from "./descargas.ts";
@@ -72,11 +74,19 @@ export type SessionState =
  */
 export type TokenProtection = "encrypted" | "weak" | "not-stored";
 
+/** Las vistas que abre una notificación. */
+export type RequestedView = "viendo" | "descargas";
+
 /** Lo que la ventana puede pedirle al proceso principal. Cada función va por un canal con su nombre. */
 export interface DesktopRequests {
   getApiStatus(): Promise<ApiStatus>;
   /** Cambia el tema de la ventana y lo recuerda para la próxima vez que se abra la app. */
   setTheme(theme: Theme): Promise<void>;
+  /**
+   * Si la ventana está abierta y sin minimizar. Los cambios llegan por `onWindowShownChange`. Hace falta
+   * además de `document.visibilityState`, que dice que se ve si arrancó oculta y, a veces, minimizada.
+   */
+  isWindowShown(): Promise<boolean>;
   /** Estado actual de la sesión. Los cambios posteriores llegan por `onSessionChange`. */
   getSession(): Promise<SessionState>;
   /** Vuelve a comprobar con la API la sesión guardada. */
@@ -110,6 +120,13 @@ export interface DesktopRequests {
   getSeguimientos(): Promise<SeguimientosState>;
   /** Los Últimos agregados. Los cambios llegan por `onUltimosAgregadosChange`. */
   getUltimosAgregados(): Promise<UltimosAgregadosState>;
+  /** Los Animes nuevos. Los cambios llegan por `onAnimesNuevosChange`. */
+  getAnimesNuevos(): Promise<AnimesNuevosState>;
+  /**
+   * Descarta un Anime nuevo, o lo deshace, en todos los Dispositivos del Usuario. Devuelve si se pudo guardar;
+   * la lista ya cambió.
+   */
+  setDescartado(anime: AnimeNuevo, isDiscarded: boolean): Promise<boolean>;
   /** Las Descargas de esta PC. Los cambios llegan por `onDescargasChange`. */
   getDescargas(): Promise<DescargasState>;
   /**
@@ -144,11 +161,11 @@ export interface DesktopRequests {
   cancelDescarga(episodio: EpisodioRef): Promise<void>;
   /** Con la cola parada, mira ya si puede seguir. */
   resumeDescargas(): Promise<void>;
-  /** Si se pidió abrir Descargas, pulsando una notificación. Solo lo dice una vez. */
-  takeDescargasRequest(): Promise<boolean>;
+  /** La vista que se pidió abrir, pulsando una notificación, o `null`. Solo lo dice una vez. */
+  takeViewRequest(): Promise<RequestedView | null>;
   /** El Anime del que se pidió elegir la Ficha, pulsando una notificación, o `null`. Solo lo dice una vez. */
   takeElegirRequest(): Promise<FichaPorElegir | null>;
-  /** Vuelve a comprobar la conexión y a cargar los Seguimientos y los Últimos agregados. */
+  /** Vuelve a comprobar la conexión y a cargar los Seguimientos, los Últimos agregados y los Animes nuevos. */
   retryLoading(): Promise<void>;
   /** Sigue un Anime que ya se leyó, desde ese Episodio de inicio. Devuelve si se pudo guardar. */
   followAnime(ficha: FichaRef, startEpisodio: number): Promise<boolean>;
@@ -213,6 +230,10 @@ export interface DesktopRequests {
   getAutostart(): Promise<boolean>;
   /** Activa o desactiva "Iniciar con el sistema". */
   setAutostart(enabled: boolean): Promise<AutostartChange>;
+  /** Si este Dispositivo avisa de los Animes nuevos con una notificación. */
+  getAvisosDeAnimesNuevos(): Promise<boolean>;
+  /** Activa o desactiva "Avisar de Animes nuevos". */
+  setAvisosDeAnimesNuevos(enabled: boolean): Promise<void>;
   /** La versión de la app, y si hay otra. Los cambios llegan por `onActualizacionesChange`. */
   getActualizaciones(): Promise<ActualizacionesState>;
   /** Busca una versión nueva y, si esta copia se actualiza sola, la baja. */
@@ -229,18 +250,20 @@ export interface DesktopRequests {
 
 /** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */
 export interface DesktopEvents {
+  onWindowShownChange: boolean;
   onSessionChange: SessionState;
   onSitiosStateChange: SitiosState;
   /** El detalle abierto. */
   onAnimeDetailChange: AnimeDetail;
   onSeguimientosChange: SeguimientosState;
   onUltimosAgregadosChange: UltimosAgregadosState;
+  onAnimesNuevosChange: AnimesNuevosState;
   onDescargasChange: DescargasState;
   onDispositivosChange: DispositivosState;
   /** Cuánto lleva la que está bajando. Va aparte de lo demás porque llega dos veces por segundo. */
   onDescargaProgress: DescargaEnCurso;
-  /** Hay un `takeDescargasRequest`. */
-  onDescargasRequested: undefined;
+  /** Hay un `takeViewRequest`. */
+  onViewRequested: undefined;
   /** Hay un `takeElegirRequest`. */
   onElegirRequested: undefined;
   onRevisionChange: RevisionState | null;

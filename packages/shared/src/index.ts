@@ -1,3 +1,4 @@
+export * from "./constants/animes-nuevos.ts";
 export * from "./constants/busqueda.ts";
 export * from "./constants/catalogo.ts";
 export * from "./constants/descargas.ts";
@@ -7,6 +8,7 @@ export * from "./constants/sesion.ts";
 export * from "./constants/sitios.ts";
 export * from "./constants/tiempos.ts";
 export * from "./constants/unidades.ts";
+export * from "./contract/animes-nuevos.ts";
 export * from "./contract/catalogo.ts";
 export * from "./contract/descargas.ts";
 export * from "./contract/desktop-login.ts";

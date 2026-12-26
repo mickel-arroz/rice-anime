@@ -64,18 +64,12 @@ export function createSitios(
   });
 
   /** Lee del Sitio, si no está descansando, y toma nota de cómo fue. */
-  async function read<T>(
+  const read = async <T>(
     id: SitioId,
     kind: { isGeneral: boolean },
     run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
-  ): Promise<SitioReading<T>> {
-    const { whySkip, report } = disponibilidad[parse(id)];
-    const skipped = whySkip();
-    if (skipped) return { status: skipped };
-    const reading = await run(abiertos[id].reader);
-    await report(reading.status, kind);
-    return reading;
-  }
+  ): Promise<SitioReading<T>> =>
+    disponibilidad[parse(id)].read(kind, () => run(abiertos[id].reader));
   const general = { isGeneral: true };
   const deUnaPagina = { isGeneral: false };
 
@@ -87,7 +81,7 @@ export function createSitios(
     const controller = new AbortController();
     const timer = limitMs && setTimeout(() => controller.abort(), limitMs);
     const { signal } = controller;
-    const { status } = await abiertos[id].reader.readUltimosAgregados({
+    const { status } = await abiertos[id].reader.readInicio({
       signal,
       whenAsked: "probe",
     });
@@ -130,8 +124,14 @@ export function createSitios(
     /** Busca aparte de la búsqueda de Inicio: ninguna cancela a la otra. */
     readBusqueda: (id: SitioId, text: string, options: ReadOptions) =>
       readSearch(id, (reader) => reader.readBusqueda(text, options)),
-    readUltimosAgregados: (id: SitioId, options: ReadOptions) =>
-      read(id, general, (reader) => reader.readUltimosAgregados(options)),
+    /**
+     * Busca algo que solo completa lo que ya se ve. Si falla no pasa nada: no le pide la verificación al Usuario
+     * ni comprueba si falla todo el Sitio.
+     */
+    readComplemento: (id: SitioId, text: string, signal: AbortSignal) =>
+      read(id, deUnaPagina, (reader) => reader.readBusqueda(text, { signal, whenAsked: "skip" })),
+    readInicio: (id: SitioId, options: ReadOptions) =>
+      read(id, general, (reader) => reader.readInicio(options)),
     readHorario: (id: SitioId, options: ReadOptions) =>
       read(id, deUnaPagina, (reader) => reader.readHorario(options)),
     /** Lee una Ficha en su Sitio. */

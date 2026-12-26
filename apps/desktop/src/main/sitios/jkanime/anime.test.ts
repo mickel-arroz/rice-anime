@@ -54,7 +54,7 @@ function setUp({ html = fixture("anime-largo.html"), episodios = episodiosUpTo(1
 }
 
 const numbers = (reading: Awaited<ReturnType<SitioReader["readAnime"]>>) =>
-  reading.status === "read" ? reading.value?.episodios.map(({ number }) => number) : reading;
+  reading.status === "read" ? reading.value?.ficha.episodios.map(({ number }) => number) : reading;
 
 test("lee un Anime con todos sus Episodios", async () => {
   const { world, reader } = setUp({ html: fixture("anime-corto.html") });
@@ -66,8 +66,10 @@ test("lee un Anime con todos sus Episodios", async () => {
   expect(reading).toMatchObject({
     status: "read",
     value: {
-      title: "Kikansha no Mahou wa Tokubetsu desu 2nd Season",
-      description: "Segunda temporada de Kikansha no Mahou wa Tokubetsu desu",
+      ficha: {
+        title: "Kikansha no Mahou wa Tokubetsu desu 2nd Season",
+        description: "Segunda temporada de Kikansha no Mahou wa Tokubetsu desu",
+      },
     },
   });
   expect(numbers(reading)).toEqual([1, 2, 3, 4, 5, 6, 6.5, 8, 9, 10, 11, 12]);
@@ -155,7 +157,7 @@ test("dice hasta dónde llega la lista de jkanime, se haya leído entera o solo 
   const { world, reader } = setUp({ episodios: [...episodiosUpTo(12), { id: 9000, number: 6.5 }] });
   const listed = async (known: { count: number; last: number } | null) => {
     const reading = await reader.readAnime(enJkanime("one-piece"), { known, signal });
-    return reading.status === "read" && reading.value?.listed;
+    return reading.status === "read" && reading.value?.ficha.listed;
   };
 
   // El último de la lista, que no siempre es el número más alto.
@@ -176,7 +178,7 @@ test("si jkanime quitó un Episodio, lee la lista completa esa vez y las siguien
     signal,
   });
   expect(pages()).toHaveLength(75);
-  const known = (first.status === "read" && first.value?.listed) || null;
+  const known = (first.status === "read" && first.value?.ficha.listed) || null;
   world.requests.length = 0;
   const second = await reader.readAnime(enJkanime("one-piece"), { known, signal });
 

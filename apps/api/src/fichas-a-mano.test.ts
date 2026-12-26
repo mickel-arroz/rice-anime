@@ -326,7 +326,14 @@ test("el Seguimiento dice qué Fichas se quitaron y cuándo, hasta que se vuelve
 
 test("de una Ficha cuya lista nunca se leyó, lo dice: sus Episodios son sueltos", async () => {
   const pc = await open(await createTestApi());
-  const suelto = { title: "Karin", imageUrl: null, description: null, episodios: [{ number: 12 }] };
+  const suelto = {
+    title: "Karin",
+    imageUrl: null,
+    description: null,
+    tipo: null,
+    estado: null,
+    episodios: [{ number: 12 }],
+  };
   await pc.send("PUT", "/fichas/animeav1/karin", suelto);
 
   const [enAnimeAV1] = await pc.fichas("animeav1/karin");

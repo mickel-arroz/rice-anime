@@ -20,7 +20,7 @@ async function setUp({
   /** Alguien leyó la Ficha de AnimeAV1, con la fecha prevista del siguiente. */
   const publish = (all: number[], expected?: { number: number; at: string } | null) =>
     pc.send("PUT", "/fichas/animeav1/karin", {
-      ...{ title: "Karin", imageUrl: null, description: null, expected },
+      ...{ title: "Karin", imageUrl: null, description: null, tipo: null, estado: null, expected },
       episodios: all.map((number) => ({ number })),
       listed: { count: all.length, last: all.at(-1) },
     });

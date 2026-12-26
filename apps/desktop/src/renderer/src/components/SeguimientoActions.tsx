@@ -1,5 +1,11 @@
 import { type ReactNode, useEffect, useRef } from "react";
-import { isOnlyNew, type StartChoice, type StartPlan, startText } from "../episodio-inicio.ts";
+import {
+  desdeText,
+  isOnlyNew,
+  type StartChoice,
+  type StartPlan,
+  startText,
+} from "../episodio-inicio.ts";
 import { focusIfLost } from "../focus.ts";
 import { changeFailures, offlineSeguimiento } from "../messages.ts";
 import type { SeguimientoChange } from "../seguimientos.ts";
@@ -101,7 +107,7 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
               disabled={isDisabled || start === null}
               onClick={() => start !== null && props.onFollow(start)}
             >
-              {start === null ? "Elige un Episodio" : `Seguir desde el ${start}`}
+              {start === null ? "Elige un Episodio" : `Seguir ${desdeText(plan)}`}
             </Button>
           </>
         );

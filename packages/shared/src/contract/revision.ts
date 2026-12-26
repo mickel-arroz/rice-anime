@@ -51,7 +51,7 @@ export const revisionStatus = z.object({
 });
 export type RevisionStatus = z.infer<typeof revisionStatus>;
 
-const fichaPorRevisar = fichaRef.extend({
+export const fichaPorRevisar = fichaRef.extend({
   listed: listedEpisodios.nullable(),
   /** El siguiente que debería publicar su Sitio. `null` si no se espera ninguno, o no se sabe. */
   expected: expectedEpisodio.nullable(),

@@ -2,6 +2,7 @@ import { type FichaDeAnime, type FichaRef, revisionPauseMs } from "@rice-anime/s
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SitioReading } from "../../shared/sitios.ts";
 import type { ReadOptions } from "../sitios/browser.ts";
+import { animeLeido } from "../testing.ts";
 import { SitioUnresponsiveError } from "./episodio-en-sitios.ts";
 import { createFindFicha } from "./ficha-en-sitio.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
@@ -17,7 +18,7 @@ const fichaOf = (slug: string) => ({
   ...{ slug, title: "Karin", imageUrl: null, isListed: true, episodios: null },
 });
 const leida = {
-  ...{ title: "Karin", imageUrl: null, description: null },
+  ...{ title: "Karin", imageUrl: null, description: null, tipo: null, estado: null },
   ...{ episodios: [{ number: 1 }], listed: { count: 1, last: 1 } },
 };
 
@@ -55,7 +56,10 @@ function setUp(deJkanime: Partial<FichaDeAnime> = {}) {
       return Response.json({ result });
     },
     reader: {
-      readAnime: ({ slug }, options) => visit(slug, world.fichas[slug] ?? null, options),
+      readAnime: ({ slug }, options) => {
+        const ficha = world.fichas[slug];
+        return visit(slug, ficha ? animeLeido(ficha) : null, options);
+      },
       readBusqueda: (_sitio, text, options) => visit(`¿${text}?`, [], options),
     },
     fichasOf: () => world.known,

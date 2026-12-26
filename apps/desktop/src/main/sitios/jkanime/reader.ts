@@ -1,15 +1,26 @@
 import {
+  type EstadoDeAnime,
   episodioNumber,
+  type InicioUpload,
   jkanime,
   maxDescriptionLength,
+  maxRelacionLength,
   maxTitleLength,
+  nameKey,
+  type TipoDeAnime,
   type UltimoAgregado,
   ultimoAgregado,
 } from "@rice-anime/shared";
 import { type CheerioAPI, load } from "cheerio/slim";
 import { z } from "zod";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
-import { type Page, PageChangedError, type Servidor, servidorKey } from "../adapter.ts";
+import {
+  type Page,
+  PageChangedError,
+  type RelacionadosLeidos,
+  type Servidor,
+  servidorKey,
+} from "../adapter.ts";
 import { createLinks } from "../links.ts";
 
 const links = createLinks(jkanime);
@@ -39,41 +50,83 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   };
 }
 
-/**
- * Los Últimos agregados de la página de inicio, en su orden. Nunca es una lista vacía: jkanime
- * siempre tiene alguno, así que no encontrar ninguno es que cambió su página.
- */
-export function readUltimosAgregados(html: string): UltimoAgregado[] {
+/** Cómo llama a cada tipo. A las series, "Serie" en la página de un Anime y "Animes" en el directorio. */
+const tipos = new Map<string, TipoDeAnime>([
+  ["serie", "series"],
+  ["animes", "series"],
+  ["pelicula", "movie"],
+  ["ova", "ova"],
+  ["ona", "ona"],
+  ["especial", "special"],
+]);
+const readTipo = (name: string) => tipos.get(nameKey(name)) ?? null;
+
+/** El inicio: los Últimos agregados y, entre ellos, los Animes nuevos. */
+export function readInicio(html: string): InicioUpload {
   const $ = load(html);
-  const found = $(".trending__anime .tab-content .card > a")
-    .toArray()
-    .flatMap((link) => readUltimoAgregado($, link) ?? []);
+  // Un mismo Episodio puede estar en dos pestañas: cuenta la primera.
+  const byEpisodio = new Map<string, HomeEpisodio>();
+  for (const link of $(".trending__anime .tab-content .card > a").toArray()) {
+    const one = readHomeEpisodio($, link);
+    const key = one && `${one.ultimo.slug}/${one.ultimo.number}`;
+    if (key && !byEpisodio.has(key)) byEpisodio.set(key, one);
+  }
+  const found = [...byEpisodio.values()];
+  // jkanime siempre tiene alguno: no encontrar ninguno es que cambió su página.
   if (found.length === 0) {
     throw new PageChangedError("El inicio no trae los Últimos agregados");
   }
-  // Un mismo Episodio puede estar en dos pestañas: cuenta la primera.
-  const byEpisodio = new Map<string, UltimoAgregado>();
-  for (const one of found) {
-    const key = `${one.slug}/${one.number}`;
-    if (!byEpisodio.has(key)) byEpisodio.set(key, one);
+  const tiposBySlug = readHomeTipos($);
+  return {
+    ultimos: found.map(({ ultimo }) => ultimo),
+    // No publica una lista de Animes recién añadidos, ni cuándo los añadió: es nuevo el que estrena.
+    nuevos: found
+      .filter(({ ultimo }) => ultimo.number === 1)
+      .map(({ ultimo: { sitio, slug, title }, coverUrl }) => ({
+        ...{ sitio, slug, title },
+        imageUrl: coverUrl,
+        tipo: tiposBySlug.get(slug),
+      })),
+  };
+}
+
+/**
+ * El tipo de cada Anime del inicio que lo dice: los de "Animes recientes", y los que publican un Episodio en la
+ * pestaña Ovas.
+ */
+function readHomeTipos($: CheerioAPI) {
+  const bySlug = new Map<string, TipoDeAnime>();
+  for (const badge of $(".card-info .badge, .card > a .badge").toArray()) {
+    const tipo = readTipo($(badge).text());
+    const card = $(badge).closest(".card-body-home, .card");
+    const url = links.ownUrl(card.find("a").first().attr("href"));
+    const slug = /^\/([\w-]+)\//.exec(url?.pathname ?? "")?.[1];
+    if (tipo && slug) bySlug.set(slug, tipo);
   }
-  return [...byEpisodio.values()];
+  return bySlug;
+}
+
+/** Un Episodio del inicio, con la portada de su Anime. */
+interface HomeEpisodio {
+  ultimo: UltimoAgregado;
+  coverUrl: string | null;
 }
 
 /** `null` si no es un Episodio de jkanime: el inicio también enlaza los de otro sitio. */
-function readUltimoAgregado($: CheerioAPI, link: Parameters<CheerioAPI>[0]): UltimoAgregado | null {
+function readHomeEpisodio($: CheerioAPI, link: Parameters<CheerioAPI>[0]): HomeEpisodio | null {
   const url = links.ownUrl($(link).attr("href"));
   const [, slug, number] = /^\/([\w-]+)\/(\d+(?:\.\d+)?)\/?$/.exec(url?.pathname ?? "") ?? [];
   const title = $(link).find(".card-title").text().trim();
-  const parsed = ultimoAgregado.safeParse({
+  const image = $(link).find("img");
+  const { data } = ultimoAgregado.safeParse({
     sitio: jkanime.id,
     slug,
     number: Number(number),
     // Algunas pestañas le añaden el número del Episodio.
     title: withoutSuffix(title, ` - ${number}`).slice(0, maxTitleLength),
-    imageUrl: links.ownImage($(link).find("img").attr("src")),
+    imageUrl: links.ownImage(image.attr("src")),
   });
-  return parsed.data ?? null;
+  return data ? { ultimo: data, coverUrl: links.ownImage(image.attr("data-animepic")) } : null;
 }
 
 const withoutSuffix = (text: string, suffix: string) =>
@@ -84,8 +137,61 @@ export interface AnimePage {
   title: string;
   imageUrl: string | null;
   description: string | null;
+  tipo: TipoDeAnime | null;
+  estado: EstadoDeAnime | null;
+  relacionados: RelacionadosLeidos;
   /** Lo que pide jkanime para dar la lista de Episodios. */
   list: { id: string; token: string };
+}
+
+/** Los demás, como "Por estrenar", no se usan. */
+const estados = { finished: "finished", currently: "airing" } as const;
+
+/** Su ficha técnica, que está dos veces en la página: una para pantallas estrechas. */
+function readDatos($: CheerioAPI) {
+  const datos = $(".anime_data").first();
+  const tipo = datos.find('li[rel="tipo"]').contents().not("span").text();
+  const estado = datos.find(".enemision");
+  const [, found = null] = Object.entries(estados).find(([name]) => estado.hasClass(name)) ?? [];
+  return { tipo: readTipo(tipo), estado: found };
+}
+
+const precuela = "Precuela";
+/** Las que jkanime escribe sin su acento, o de varias maneras. Las demás se dejan como las escribe. */
+const relaciones = new Map([
+  ["versionalternativa", "Versión alternativa"],
+  ["precuela", precuela],
+  ["predecesor", precuela],
+  ["sucesor", "Secuela"],
+]);
+
+/**
+ * Sus "Temporadas y relacionados": un título con la relación, que repite siempre el mismo `id`, y después los
+ * enlaces, como "Nombre (OVA)". jkanime no da ni su carátula ni ninguna fecha.
+ */
+function readRelacionados($: CheerioAPI): RelacionadosLeidos {
+  const groups = $('h5[id="aditional"]').toArray();
+  const animes = groups.flatMap((group) => {
+    const name = $(group).text().trim();
+    const relacion = relaciones.get(nameKey(name)) ?? name;
+    return $(group)
+      .nextUntil("h5", "a")
+      .toArray()
+      .flatMap((link) => {
+        const slug = animeSlug($(link).attr("href"));
+        const text = $(link).text().trim();
+        if (!slug || !text) return [];
+        const [, named = "", tipoName = ""] = /^(.*\S)\s*\(([^()]*)\)$/s.exec(text) ?? [];
+        const tipo = readTipo(tipoName);
+        return {
+          ...{ sitio: jkanime.id, slug, title: (tipo ? named : text).slice(0, maxTitleLength) },
+          ...{ imageUrl: null, startDate: null, tipo },
+          relacion: relacion && relacion.length <= maxRelacionLength ? relacion : null,
+          isPrecuela: relacion === precuela,
+        };
+      });
+  });
+  return { startDate: null, animes };
 }
 
 /** Lee la página de un Anime. `null` es que jkanime no lo tiene. */
@@ -104,6 +210,8 @@ export function readAnime({ status, html }: Page): AnimePage | null {
     title: title.slice(0, maxTitleLength),
     imageUrl: links.ownImage($('meta[property="og:image"]').attr("content")),
     description: info.find("p.scroll").text().trim().slice(0, maxDescriptionLength) || null,
+    ...readDatos($),
+    relacionados: readRelacionados($),
     list: { id, token },
   };
 }

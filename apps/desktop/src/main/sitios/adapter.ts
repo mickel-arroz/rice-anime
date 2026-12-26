@@ -1,6 +1,6 @@
-import type { FichaUpload, ListedEpisodios, Sitio, UltimoAgregado } from "@rice-anime/shared";
+import type { FichaUpload, InicioUpload, ListedEpisodios, Sitio } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
-import type { AnimeEncontrado, AnimeProgress } from "../../shared/sitios.ts";
+import type { AnimeEncontrado, AnimeProgress, Relacionado } from "../../shared/sitios.ts";
 
 /**
  * Lo que hay que saber de un Sitio: qué páginas tiene, cómo se leen y qué tiene de particular. No abre
@@ -14,12 +14,16 @@ export interface SitioAdapter {
 
   /** Los Animes con ese nombre; ninguno es una lista vacía. `null` si el texto no tiene nada que buscar. */
   search(text: string): Lectura<AnimeEncontrado[]> | null;
-  /** En su orden y sin repetir ninguno. Nunca es una lista vacía. */
-  ultimosAgregados(): Lectura<UltimoAgregado[]>;
+  /**
+   * Lo que dice su página de inicio: los Últimos agregados, en su orden y sin repetir ninguno, que nunca son
+   * una lista vacía, y los Animes nuevos que se saben con ella. Que no traiga estos no es un fallo del
+   * Sitio: se registra, y es una lista vacía.
+   */
+  inicio(): Lectura<InicioUpload>;
   /** El último Episodio que publicó de cada Anime en emisión. `null` si el Sitio no lo dice. */
   horario(): Lectura<Horario> | null;
-  /** Un Anime con sus Episodios, de menor a mayor. `null` si el Sitio no lo tiene. */
-  anime(slug: string, options: AnimeOptions): Lectura<FichaUpload | null>;
+  /** Lo que dice la página de un Anime. `null` si el Sitio no lo tiene. */
+  anime(slug: string, options: AnimeOptions): Lectura<AnimeLeido | null>;
   /**
    * Los Servidores de video de un Episodio, en el orden de la página. Solo los que la app puede usar, y
    * nunca los de una versión doblada: los demás los descarta el adaptador. Sin ninguno, o sin el Episodio,
@@ -49,6 +53,26 @@ export interface AnimeOptions {
   horario: Horario | null;
   /** Solo hace falta si la lista llega por partes. */
   onProgress(progress: AnimeProgress): void;
+}
+
+export interface AnimeLeido {
+  /** Lo que se guarda en el Catálogo, con sus Episodios de menor a mayor. */
+  ficha: FichaUpload;
+  /** Solo se muestran. */
+  relacionados: RelacionadosLeidos;
+}
+
+/** Los Animes que la página de otro dice que están relacionados con él, en su orden. */
+export interface RelacionadosLeidos {
+  /** Cuándo se estrenó el de la página, como "2014-07-05". `null` si el Sitio no lo dice. */
+  startDate: string | null;
+  animes: RelacionadoLeido[];
+}
+
+export interface RelacionadoLeido extends Omit<Relacionado, "year"> {
+  startDate: string | null;
+  /** El de la página lo continúa. `relacion` lo dice como lo escribe el Sitio, que es para leerlo. */
+  isPrecuela: boolean;
 }
 
 /** Por el slug de cada Anime. */

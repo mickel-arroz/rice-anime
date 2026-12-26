@@ -54,11 +54,15 @@ function childrenOf(bytes: Buffer, type: string) {
   return found;
 }
 
+/** La primera de ese tipo, o una vacía. */
+const childOf = (bytes: Buffer, type: string) => childrenOf(bytes, type)[0] ?? Buffer.of();
+
+/** La tabla con las muestras de una pista. */
+const sampleTableOf = (track: Buffer) => childOf(childOf(childOf(track, "mdia"), "minf"), "stbl");
+
 /** Lo que dura la muestra más larga, en las unidades de la pista. */
-function longestSample(media: Buffer) {
-  const [info = Buffer.of()] = childrenOf(media, "minf");
-  const [table = Buffer.of()] = childrenOf(info, "stbl");
-  const [times = Buffer.of()] = childrenOf(table, "stts");
+function longestSample(track: Buffer) {
+  const times = childOf(sampleTableOf(track), "stts");
   let longest = 0;
   for (let at = 8; at + 8 <= times.length; at += 8) {
     longest = Math.max(longest, times.readUInt32BE(at + 4));
@@ -69,8 +73,8 @@ function longestSample(media: Buffer) {
 /** Las pistas de video y de audio del índice, por lo que suman sus muestras. */
 function tracksOf(index: Buffer): Track[] {
   return childrenOf(index, "trak").flatMap((track) => {
-    const [media = Buffer.of()] = childrenOf(track, "mdia");
-    const kind = childrenOf(media, "hdlr")[0]?.toString("latin1", 8, 12);
+    const media = childOf(track, "mdia");
+    const kind = childOf(media, "hdlr").toString("latin1", 8, 12);
     const [header] = childrenOf(media, "mdhd");
     if (!header || (kind !== "vide" && kind !== "soun")) return [];
     const isLong = header[0] === 1;
@@ -80,29 +84,88 @@ function tracksOf(index: Buffer): Track[] {
     return {
       kind: kind === "vide" ? ("video" as const) : ("audio" as const),
       seconds: duration / scale,
-      longestSeconds: longestSample(media) / scale,
+      longestSeconds: longestSample(track) / scale,
     };
   });
 }
 
-/** Si un MP4 está entero, y sus pistas. No lo decodifica: solo lee su índice. */
-export async function readMp4(
-  read: (position: number, length: number) => Promise<Uint8Array>,
-  sizeBytes: number,
-): Promise<{ isWhole: boolean; tracks: Track[] }> {
-  const readBuffer = async (at: number, length: number) => Buffer.from(await read(at, length));
-  let tracks: Track[] = [];
-  const seen = new Set<string>();
-  const hasAll = () => seen.has("moov") && seen.has("mdat");
-  for (let at = 0; at < sizeBytes; ) {
-    const box = readBox(await readBuffer(at, 16), sizeBytes - at);
-    if (!box) return { isWhole: hasAll(), tracks };
-    if (at + box.sizeBytes > sizeBytes) return { isWhole: false, tracks };
-    if (box.type === "moov" && box.sizeBytes <= maxMp4IndexBytes) {
-      tracks = tracksOf(await readBuffer(at + box.headerBytes, box.sizeBytes - box.headerBytes));
-    }
-    seen.add(box.type);
+type Read = (position: number, length: number) => Promise<Uint8Array>;
+
+/** Las cajas de fuera de un archivo, y dónde empieza cada una. Si algo no parece una, ahí terminan. */
+async function* topBoxes(read: Read, fileBytes: number) {
+  for (let at = 0; at < fileBytes; ) {
+    const box = readBox(Buffer.from(await read(at, 16)), fileBytes - at);
+    if (!box) return;
+    yield { ...box, at };
     at += box.sizeBytes;
   }
-  return { isWhole: hasAll(), tracks };
+}
+
+/** Lo que hay en el índice. Uno enorme no se lee: queda vacío. */
+async function readIndex(read: Read, { at, headerBytes, sizeBytes }: Box & { at: number }) {
+  if (sizeBytes > maxMp4IndexBytes) return Buffer.of();
+  return Buffer.from(await read(at + headerBytes, sizeBytes - headerBytes));
+}
+
+/** Dónde está una muestra: una imagen, o un trozo de sonido. */
+export interface Sample {
+  position: number;
+  sizeBytes: number;
+}
+
+/**
+ * Las muestras de cada pista de video AV1. En un MP4 hecho de fragmentos no están en el índice, y no salen.
+ */
+export async function findAv1Samples(read: Read, sizeBytes: number) {
+  for await (const box of topBoxes(read, sizeBytes)) {
+    if (box.type !== "moov") continue;
+    return childrenOf(await readIndex(read, box), "trak").flatMap((track) => {
+      const table = sampleTableOf(track);
+      const formats = childOf(table, "stsd").subarray(8);
+      return childrenOf(formats, "av01").length > 0 ? [samplesOf(table)] : [];
+    });
+  }
+  return [];
+}
+
+/** Las muestras de una pista: el índice dice dónde empieza cada grupo, y cuántas van seguidas en él. */
+function* samplesOf(table: Buffer): Generator<Sample> {
+  const [sizes] = childrenOf(table, "stsz");
+  const [groups] = childrenOf(table, "stsc");
+  const [long] = childrenOf(table, "co64");
+  const offsets = long ?? childrenOf(table, "stco")[0];
+  if (!sizes || !groups || !offsets) return;
+  const commonBytes = sizes.readUInt32BE(4);
+  const count = sizes.readUInt32BE(8);
+  const lastRun = groups.readUInt32BE(4) - 1;
+  let sample = 0;
+  let run = 0;
+  for (let group = 0; group < offsets.readUInt32BE(4) && sample < count; group++) {
+    // Cada tanda dice desde qué grupo vale, contando desde el 1.
+    while (run < lastRun && groups.readUInt32BE(8 + 12 * (run + 1)) <= group + 1) run++;
+    let position = long
+      ? Number(long.readBigUInt64BE(8 + 8 * group))
+      : offsets.readUInt32BE(8 + 4 * group);
+    for (let left = groups.readUInt32BE(12 + 12 * run); left > 0 && sample < count; left--) {
+      const sizeBytes = commonBytes || sizes.readUInt32BE(12 + 4 * sample);
+      yield { position, sizeBytes };
+      position += sizeBytes;
+      sample++;
+    }
+  }
+}
+
+/** Si un MP4 está entero, y sus pistas. No lo decodifica: solo lee su índice. */
+export async function readMp4(
+  read: Read,
+  sizeBytes: number,
+): Promise<{ isWhole: boolean; tracks: Track[] }> {
+  let tracks: Track[] = [];
+  const seen = new Set<string>();
+  for await (const box of topBoxes(read, sizeBytes)) {
+    if (box.at + box.sizeBytes > sizeBytes) return { isWhole: false, tracks };
+    if (box.type === "moov") tracks = tracksOf(await readIndex(read, box));
+    seen.add(box.type);
+  }
+  return { isWhole: seen.has("moov") && seen.has("mdat"), tracks };
 }

@@ -28,6 +28,11 @@ export const episodioGraceMs = 30 * minuteMs;
 
 /** Con menos espacio libre en el disco de la Carpeta raíz no empieza ni se reanuda ninguna Descarga. */
 export const minFreeBytes = 10 * gib;
+/**
+ * Lo que puede tardar en aparecer un archivo desde que la app anota que lo va a crear. Si murió en medio, uno
+ * vacío de ese momento es el suyo; de otro momento, es del Usuario.
+ */
+export const maxFileCreationMs = 10 * secondMs;
 /** Lo que admite Windows en una ruta, contando el carácter que la termina. */
 export const windowsPathLimit = 260;
 /** Lo que puede medir la ruta de un archivo, y la de una carpeta, que le guarda sitio a un nombre corto. */
@@ -92,6 +97,11 @@ export const goodResolution = { width: 1920, height: 1080 };
 export const goodMarginMs = 10 * secondMs;
 /** Lo que dura, como mucho, el anuncio de un reproductor. */
 export const maxAdSeconds = 60;
+/**
+ * Hasta aquí, un video puede ser un aviso de que el Episodio se eliminó, o uno corto, de unos 3 min. Los demás
+ * duran mucho más.
+ */
+export const maxDoubtfulSeconds = 5 * 60;
 /** El reproductor puede enseñar antes un anuncio, que pesa muchísimo menos que el Episodio. */
 export const minSizeRatio = 0.1;
 /** Las veces que un Servidor puede dar un video con un trozo de menos: la primera pudo ser esta PC. */
@@ -110,6 +120,8 @@ export const maxPlayerWindows = 3;
 export const playerCheckMs = 2 * secondMs;
 /** Lo que se espera, ya cargado, a uno en el que no se puede pulsar: pocos empiezan solos, y lo hacen pronto. */
 export const doubtfulPlayerTimeoutMs = 10 * secondMs;
+/** Lo que cuenta, como mucho, la página de un reproductor que ya no tiene el video. */
+export const maxRemovedPageLength = 1000;
 /** Un marco que no contesta en este tiempo cuenta como ilegible. */
 export const frameTimeoutMs = 1.5 * secondMs;
 /** Antes, el reproductor puede no estar listo. */
@@ -149,6 +161,8 @@ export const tramoBytes = 8 * mib;
 export const tramosSaveMs = 5 * secondMs;
 /** Lo que puede ocupar el índice de un video: el de un Episodio pesa cerca de 1 MB. */
 export const maxMp4IndexBytes = 64 * mib;
+/** Lo que se lee de una vez al revisar las imágenes de un video. Ninguna pesa más. */
+export const imagesBlockBytes = 8 * mib;
 
 /** Las veces que se vuelve a pedir un segmento. */
 export const maxSegmentRetries = 3;

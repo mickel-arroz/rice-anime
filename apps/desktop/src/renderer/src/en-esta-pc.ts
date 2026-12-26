@@ -8,6 +8,7 @@ import {
   principalIn,
   type Terminada,
 } from "../../shared/descargas.ts";
+import type { Inicio } from "./episodio-inicio.ts";
 import { descargasFailure } from "./messages.ts";
 
 /** Qué hay de un Episodio en esta PC. */
@@ -189,8 +190,8 @@ export function firstOf<One extends InState>(all: One[], states: EnEstaPcState[]
 }
 
 interface SinDescargaContext {
-  /** El Episodio de inicio, si el Usuario sigue el Anime. */
-  start: number | undefined;
+  /** Si el Usuario sigue el Anime. */
+  inicio: Inicio | undefined;
   isDownloading: boolean;
   /** Se sabe qué le toca a esta PC. */
   isColaKnown: boolean;
@@ -201,10 +202,11 @@ export function sinDescargaInfo(number: number, context: SinDescargaContext) {
   if (isSpecial(number)) {
     return { title: "Episodio especial", text: "Los especiales no se descargan solos." };
   }
-  const { start, isDownloading, isColaKnown } = context;
+  const { inicio, isDownloading, isColaKnown } = context;
   const text = () => {
-    if (start === undefined) return "No sigues este Anime.";
-    if (number < start) return `Es anterior al ${start}, tu Episodio de inicio.`;
+    if (!inicio) return "No sigues este Anime.";
+    if (inicio.isSoloNuevos) return "Sigues solo los nuevos: lo ya publicado no se descarga.";
+    if (number < inicio.number) return `Es anterior al ${inicio.number}, tu Episodio de inicio.`;
     if (!isDownloading) return "Esta PC no descarga sola.";
     if (!isColaKnown) return descargasFailure;
     return "Salió antes de que esta PC empezara a descargar.";

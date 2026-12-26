@@ -1,6 +1,12 @@
-import { episodioUrl, type UltimoAgregado, ultimosAgregadosPath } from "@rice-anime/shared";
-import { asc, sql } from "drizzle-orm";
+import {
+  episodioUrl,
+  type InicioUpload,
+  type UltimoAgregado,
+  ultimosAgregadosPath,
+} from "@rice-anime/shared";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { insertAltas } from "./animes-nuevos.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
@@ -31,10 +37,11 @@ export function ultimosAgregadosRoutes({ db, auth }: RouteDependencies) {
 }
 
 /**
- * Reemplaza la lista y añade al Catálogo lo que no tenga. Lo que ya tenía no se toca: del inicio
- * solo se conoce un Episodio de cada Ficha, ni su portada, ni su descripción, ni su lista completa.
+ * Guarda lo que se leyó en el inicio de un Sitio: reemplaza la lista, suma los Animes nuevos y añade al
+ * Catálogo lo que no tenga. De lo que ya tenía solo rellena cuándo se publicó un Episodio, si no se sabía:
+ * del inicio solo se conoce un Episodio de cada Ficha, ni su portada, ni su descripción, ni su lista completa.
  */
-export async function saveUltimosAgregados(db: Db, ultimos: UltimoAgregado[]) {
+export async function saveInicio(db: Db, { ultimos, nuevos }: InicioUpload) {
   const now = new Date();
   // Como un solo JSON, por lo mismo que los Episodios de una Ficha.
   const rows = sql`json_each(${JSON.stringify(
@@ -45,17 +52,49 @@ export async function saveUltimosAgregados(db: Db, ultimos: UltimoAgregado[]) {
       publishedAt: publishedMs(one.publishedAt, now) ?? now.getTime(),
     })),
   )})`;
+  const dated = sql`json_each(${JSON.stringify(
+    ultimos.flatMap(({ publishedAt, ...one }) =>
+      publishedAt === undefined ? [] : { ...one, publishedAt: publishedMs(publishedAt, now) },
+    ),
+  )}) as dated`;
+  // Primero las Altas: de una que está en las dos listas vale su título. La imagen de un Último agregado no va:
+  // es la del Episodio, y no su portada.
+  const fichas = sql`json_each(${JSON.stringify([
+    ...nuevos,
+    ...ultimos.map(({ sitio, slug, title }) => ({ sitio, slug, title })),
+  ])})`;
   // En una sola transacción: nadie ve la lista a medias, y un fallo deja la anterior.
   // Las columnas van en el orden de su tabla. `where true` separa el `from` de `on conflict`.
   await db.batch([
     db
       .insert(ficha)
       .select(
-        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', null, null, ${now.getTime()},
-            null, null, null, null, null
-          from ${rows} where true`,
+        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', value ->> 'imageUrl', null,
+            ${now.getTime()}, null, null, null, null, null, value ->> 'tipo', null
+          from ${fichas} where true`,
       )
-      .onConflictDoNothing(),
+      .onConflictDoUpdate({
+        target: [ficha.sitio, ficha.slug],
+        // Lo que el inicio no trae no borra lo guardado, y la carátula de la Ficha manda sobre la suya.
+        set: {
+          imageUrl: sql`coalesce(${ficha.imageUrl}, excluded.image_url)`,
+          tipo: sql`coalesce(excluded.tipo, ${ficha.tipo})`,
+        },
+      }),
+    insertAltas(db, nuevos, now),
+    // Al abrir un Detalle se pudo guardar sin saber de cuándo era.
+    db
+      .update(episodio)
+      .set({ publishedAt: sql`dated.value ->> 'publishedAt'` })
+      .from(dated)
+      .where(
+        and(
+          eq(episodio.sitio, sql`dated.value ->> 'sitio'`),
+          eq(episodio.slug, sql`dated.value ->> 'slug'`),
+          eq(episodio.number, sql`dated.value ->> 'number'`),
+          isNull(episodio.publishedAt),
+        ),
+      ),
     db
       .insert(episodio)
       .select(

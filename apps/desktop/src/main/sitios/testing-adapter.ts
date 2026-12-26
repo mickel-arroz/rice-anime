@@ -1,4 +1,5 @@
 import {
+  altasUpload,
   type FichaUpload,
   fichaUpload,
   sitios,
@@ -84,11 +85,14 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
     return lectura.read({ ...page, post });
   };
   const readSearch = (html: string) => read(adapter.search("karin"), ok(html));
-  const readUltimos = (html: string) => read(adapter.ultimosAgregados(), ok(html));
-  const readAnime = (
+  const readInicio = (html: string) => read(adapter.inicio(), ok(html));
+  const readUltimos = async (html: string) => (await readInicio(html)).ultimos;
+  const readAnime = async (
     { slug, page, answer }: Pick<AnimeCase, "slug" | "page" | "answer">,
     known: FichaUpload["listed"] | null = null,
-  ) => read(adapter.anime(slug, { known, horario: null, onProgress: () => {} }), page, answer);
+  ) =>
+    (await read(adapter.anime(slug, { known, horario: null, onProgress: () => {} }), page, answer))
+      ?.ficha ?? null;
   const episodio = { slug: anime.short.slug, number: 1 };
   const readServidores = (page: Page) => read(adapter.servidores(episodio), page);
   const numbersOf = (leido: FichaUpload | null) => leido?.episodios.map(({ number }) => number);
@@ -102,6 +106,12 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
       expect(ultimos).toHaveLength(count);
       expect(ultimos[0]).toEqual(first);
       expect(ultimosAgregadosUpload.parse(ultimos)).toEqual(ultimos);
+    });
+
+    test("los Animes recién añadidos salen de la misma página, como los admite la API", async () => {
+      const { nuevos } = await readInicio(found.html);
+
+      expect(altasUpload.parse(nuevos)).toEqual(nuevos);
     });
 
     test("lee un Episodio especial entre los Últimos agregados", async () => {

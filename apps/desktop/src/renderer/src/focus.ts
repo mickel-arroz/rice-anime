@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
 type Target = RefObject<HTMLElement | null>;
 
@@ -30,4 +30,24 @@ export function useFocusOnRemoval(target: Target, next?: Target) {
       receiver?.focus({ preventScroll: true });
     };
   }, [target, next]);
+}
+
+/**
+ * En `place` se cambia una cosa por otra. Si lo que se va tenía el foco, lo recibe lo que lo sustituye: su
+ * elemento lleva la referencia que devuelve.
+ */
+export function useFocusHandOver(place: Target) {
+  const hadFocus = useRef(false);
+  // Siempre la misma: si no, React la quitaría y la pondría cada vez que pinta.
+  return useCallback(
+    (receiver: HTMLElement | null) => {
+      if (hadFocus.current) receiver?.focus({ preventScroll: true });
+      hadFocus.current = false;
+      // React la quita antes que al elemento: todavía tiene el foco.
+      return () => {
+        hadFocus.current = place.current?.contains(document.activeElement) ?? false;
+      };
+    },
+    [place],
+  );
 }

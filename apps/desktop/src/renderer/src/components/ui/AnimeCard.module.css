@@ -49,16 +49,10 @@ button.row:hover {
   white-space: nowrap;
 }
 
-.head {
+.tags {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.head > :last-child {
-  flex: none;
-  margin-top: 0;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .row small {
@@ -94,7 +88,8 @@ button.row:hover {
 }
 
 /* Sin un máximo, un título largo taparía la imagen. */
-.cover .title {
+.cover .title,
+.compact .title {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -133,13 +128,10 @@ button.row:hover {
 }
 
 .compact .title {
-  display: -webkit-box;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
   line-height: 1.4;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 

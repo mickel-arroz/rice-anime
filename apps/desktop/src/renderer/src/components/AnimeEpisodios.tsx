@@ -5,6 +5,7 @@ import { atrasoNotice } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { enEstaPc, faltanEnEstaPc } from "../en-esta-pc.ts";
+import type { Inicio } from "../episodio-inicio.ts";
 import { availableIn, fichasCon, quitadasOffer } from "../fichas.ts";
 import type { OtroDispositivo } from "../otros-dispositivos.ts";
 import { useNow } from "../useNow.ts";
@@ -24,8 +25,8 @@ interface AnimeEpisodiosProps {
   isUpdating?: boolean;
   /** Son solo los que se conocen: la lista del Sitio nunca se ha leído completa. */
   isPartial?: boolean;
-  /** El Episodio de inicio, si el Usuario sigue el Anime. */
-  start: number | undefined;
+  /** Si el Usuario sigue el Anime. */
+  inicio: Inicio | undefined;
   descargas: Descargas;
   /** Lo que se dice de la que está en curso. */
   enCurso: EnCursoInfo | null;
@@ -44,7 +45,7 @@ interface AnimeEpisodiosProps {
 
 /** Los Episodios de un Anime y qué es de cada uno, con lo que haya que decir antes de ellos. */
 export function AnimeEpisodios(props: AnimeEpisodiosProps) {
-  const { ficha, fichas, episodios, start, otros, onElegir } = props;
+  const { ficha, fichas, episodios, inicio, otros, onElegir } = props;
   const { isUpdating = false, isPartial = false } = props;
   const { descargas, enCurso, isColaPending, isDownloading, offline, system, chooseFolder } = props;
   const now = useNow();
@@ -81,10 +82,10 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
         />
       )}
       <EpisodioPanel
-        {...{ isUpdating, isPartial, ficha, episodios, start, isDownloading, otros }}
+        {...{ isUpdating, isPartial, ficha, episodios, inicio, isDownloading, otros }}
         enPc={isColaPending ? null : enEstaPc(ficha, descargas)}
         isColaKnown={descargas.cola !== null}
-        faltan={faltanEnEstaPc(ficha, numbers, start, descargas)}
+        faltan={faltanEnEstaPc(ficha, numbers, inicio?.number, descargas)}
         context={{
           ...descargas,
           ...{ enCurso, offline, system, chooseFolder },

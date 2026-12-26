@@ -12,7 +12,7 @@ import {
   statfs,
 } from "node:fs/promises";
 import { posix, win32 } from "node:path";
-import { maxWindowsPath } from "@rice-anime/shared";
+import { maxFileCreationMs, maxWindowsPath } from "@rice-anime/shared";
 import { z } from "zod";
 import type { CarpetaProblem } from "../shared/ajustes.ts";
 import { createJsonFile } from "./json-file.ts";
@@ -104,6 +104,8 @@ export interface Root {
   pathOf(folder: string): string;
   listFolders(): Promise<string[]>;
   listFiles(folder: string): Promise<DiskFile[]>;
+  /** Lo que hay en un archivo, sea de quien sea, desde ese byte: esos, o menos si se acaba. */
+  readFile(folder: string, name: string, position: number, length: number): Promise<Uint8Array>;
   /** Si ese archivo lo creó la app, y por eso lo puede reemplazar. */
   isOwn(folder: string, name: string): Promise<boolean>;
   /** Crea la carpeta si no está. `false` si ese nombre lo ocupa algo que no se puede usar. */
@@ -122,8 +124,20 @@ interface ForbiddenFolder {
 
 export type FileGuard = ReturnType<typeof createFileGuard>;
 
-/** Ruta y huella de cada archivo que creó la app. */
-const createdSchema = z.record(z.string(), z.object({ ino: z.string(), born: z.string() }));
+const fingerprint = z.object({ ino: z.string(), born: z.string() });
+/**
+ * Lo que se sabe de cada archivo que creó la app, por su ruta. Se anota antes de tocar el disco: si la app
+ * muere a la mitad, al volver reconoce lo que dejó.
+ */
+const createdSchema = z.record(
+  z.string(),
+  z.union([
+    /** `next` es la del que se le iba a poner encima: puede ser ya ese. */
+    fingerprint.extend({ next: fingerprint.optional() }),
+    /** Iba a crearlo, vacío, en ese momento. */
+    z.object({ creatingAt: z.number() }),
+  ]),
+);
 
 /**
  * El único módulo que toca el disco del Usuario: todo lo que las Descargas leen o escriben pasa por
@@ -178,8 +192,11 @@ export function createFileGuard({
     ino: String(ino),
     born: String(birthtimeNs),
   });
-  const remember = async (path: string) =>
-    created.set({ ...created.get(), [path]: fingerprintOf(await lstat(path, { bigint: true })) });
+  const note = (path: string, known: z.infer<typeof createdSchema>[string]) =>
+    created.set({ ...created.get(), [path]: known });
+  const readFingerprint = async (path: string) =>
+    fingerprintOf(await lstat(path, { bigint: true }));
+  const remember = async (path: string) => note(path, await readFingerprint(path));
   const forget = (path: string) => {
     const { [path]: _, ...rest } = created.get();
     created.set(rest);
@@ -188,28 +205,38 @@ export function createFileGuard({
   const isOurs = async (path: string, handle?: FileHandle) => {
     const known = created.get()[path];
     if (!known) return false;
-    const { ino, born } = fingerprintOf(
-      await (handle ? handle.stat({ bigint: true }) : lstat(path, { bigint: true })),
-    );
-    // Linux no conserva el número de un archivo en un disco FAT o exFAT al volver a conectarlo.
-    const isStable = platform === "win32" || known.born === "0";
-    return born === known.born && (!isStable || ino === known.ino);
+    const stats = await (handle ? handle.stat({ bigint: true }) : lstat(path, { bigint: true }));
+    const found = fingerprintOf(stats);
+    if ("creatingAt" in known) {
+      const isIt =
+        stats.size === 0n &&
+        Math.abs(Number(stats.mtimeMs) - known.creatingAt) <= maxFileCreationMs;
+      // Desde aquí es ese, aunque deje de estar vacío.
+      if (isIt) note(path, found);
+      return isIt;
+    }
+    const isSame = ({ ino, born }: typeof found) => {
+      // Linux no conserva el número de un archivo en un disco FAT o exFAT al volver a conectarlo.
+      const isStable = platform === "win32" || born === "0";
+      return found.born === born && (!isStable || found.ino === ino);
+    };
+    return isSame(known) || (known.next !== undefined && isSame(known.next));
   };
   const assertOurs = async (path: string, handle?: FileHandle) => {
     if (!(await isOurs(path, handle))) throw new DiskError("foreign-file", path);
   };
 
-  /** Crea ahí un archivo vacío, y lo devuelve; `null` si ya hay uno de la app. Falla si es de otro. */
-  async function createOwn(path: string) {
-    try {
-      const handle = await open(path, "wx");
-      await remember(path);
-      return handle;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-    await assertOurs(path);
-    return null;
+  /** Si ahí no hay nada, crea un archivo vacío. Falla si lo que hay no es de la app. */
+  async function ensureOwn(path: string) {
+    if (await exists(path)) return assertOurs(path);
+    note(path, { creatingAt: Date.now() });
+    const handle = await open(path, "wx").catch((error: NodeJS.ErrnoException) => {
+      forget(path);
+      // Alguien lo creó mientras tanto.
+      throw error.code === "EEXIST" ? new DiskError("foreign-file", path, error) : error;
+    });
+    await handle.close();
+    await remember(path);
   }
 
   function openRootAt(root: string, freeBytes: number | null): Root {
@@ -274,10 +301,14 @@ export function createFileGuard({
             if ((await stat(path)).size !== sizeBytes) return null;
             // Renombrar reemplaza sin avisar lo que haya: antes se ocupa el nombre con un archivo
             // propio, y eso sí falla si hay uno ajeno. Si ya hay uno propio, sigue entero hasta entonces.
-            await (await createOwn(target))?.close();
+            await ensureOwn(target);
             // Queda un instante sin cubrir: si la carpeta cambia entre esto y renombrar, no se nota.
             await findFolder(folder);
             await assertOurs(path);
+            note(target, {
+              ...(await readFingerprint(target)),
+              next: await readFingerprint(path),
+            });
             await rename(path, target);
             forget(path);
             await remember(target);
@@ -322,6 +353,13 @@ export function createFileGuard({
           return found;
         }),
 
+      readFile: (folder, name, position, length) =>
+        onDisk(folder, async () => {
+          const path = childOf(await findFolder(folder), name, maxWindowsPath.file);
+          const handle = await open(path, "r");
+          return readFrom(handle, position, length).finally(() => handle.close());
+        }),
+
       isOwn: (folder, name) =>
         onDisk(folder, async () => {
           const path = childOf(await findFolder(folder), name, maxWindowsPath.file);
@@ -343,7 +381,7 @@ export function createFileGuard({
       openPartial: (folder, name) =>
         onDisk(folder, async () => {
           const path = childOf(await findFolder(folder), name, maxWindowsPath.file);
-          await (await createOwn(path))?.close();
+          await ensureOwn(path);
           const handle = await openChecked(folder, path, "r+");
           // Se vacía después de comprobar que es el de la app, y no al abrirlo.
           await handle.truncate();
@@ -412,6 +450,16 @@ export function createFileGuard({
   };
   return guard;
 }
+
+/** Si hay algo en esa ruta, aunque sea un enlace roto. */
+const exists = (path: string) =>
+  lstat(path).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    },
+  );
 
 /** Lo que hay en un archivo desde ese byte: esos, o menos si se acaba. */
 async function readFrom(handle: FileHandle, start: number, length: number): Promise<Uint8Array> {

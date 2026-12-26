@@ -20,15 +20,6 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
     state = next;
     onChange(next);
   };
-  const cancel = () => {
-    loading = null;
-  };
-
-  /** Olvida lo cargado, y deja sin efecto la carga en curso. */
-  function reset() {
-    cancel();
-    if (state !== nothing) setState(nothing);
-  }
 
   async function readOrFail() {
     try {
@@ -43,18 +34,34 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
     getState: () => state,
     setState,
     isLoading: () => loading !== null,
-    cancel,
 
-    /** Carga los datos. Una vez desechado, no hace nada. */
+    /**
+     * Aplica un cambio que ya está en la API; sin nada cargado, `change` devuelve el mismo estado. Dice si hay
+     * que volver a cargar: por eso, o porque lo que se estaba cargando, que podía ser de antes, ya no vale.
+     */
+    applySaved(change: (state: State) => State) {
+      const wasLoading = loading !== null;
+      loading = null;
+      const next = change(state);
+      const isSame = next === state;
+      if (!isSame) setState(next);
+      return wasLoading || isSame;
+    },
+
+    /**
+     * Carga los datos. Una vez desechado, no hace nada. Devuelve si los trajo: no si falló, ni si otra carga
+     * la reemplazó.
+     */
     async load() {
-      if (isDisposed) return;
+      if (isDisposed) return false;
       if (state.failed) setState({ ...state, failed: false });
       const current = readOrFail();
       loading = current;
       const next = await current;
-      if (loading !== current) return;
+      if (loading !== current) return false;
       loading = null;
       setState(next);
+      return !next.failed;
     },
 
     /** Espera a la carga en curso, si la hay, y a las que la reemplacen. */
@@ -65,7 +72,8 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
     /** Olvida todo y no vuelve a cargar; por ejemplo, porque se cerró la sesión. */
     dispose() {
       isDisposed = true;
-      reset();
+      loading = null;
+      if (state !== nothing) setState(nothing);
     },
   };
 }

@@ -1,0 +1,64 @@
+/* De borde a borde del panel, como la fila de Animes nuevos en la ventana. */
+.relacionados {
+  --carrusel-card-height: auto;
+  --carrusel-card-width: 140px;
+  flex: none;
+  margin: 0 -32px;
+}
+
+/* Sin carátula, el nombre necesita más ancho. */
+.withoutImages {
+  --carrusel-card-width: 200px;
+}
+
+.place {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* El punto, el año y la línea hasta el siguiente. */
+.mark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 18px;
+  /* Hasta donde empieza la card siguiente. */
+  margin: 0 -12px 10px 0;
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+
+.mark::before {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ink-secondary);
+  content: "";
+}
+
+.mark::after {
+  flex: 1;
+  border-top: 2px solid var(--line);
+  content: "";
+}
+
+.isUnknown .mark::after {
+  border-top-style: dotted;
+}
+
+.relacionados li:last-child .mark::after {
+  display: none;
+}
+
+.abierto .mark {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.abierto .mark::before {
+  background: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

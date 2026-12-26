@@ -1,19 +1,23 @@
 import {
   type AnimeAtrasado,
   animesAtrasados,
+  animesNuevosPorLeer,
+  type FichaPorRevisar,
   type FichaRef,
   type FichaUpload,
   fichaPath,
+  type InicioUpload,
   type RevisionEnd,
+  revisionAnimesNuevosPath,
   revisionAtrasadosPath,
   revisionEndPath,
   revisionFichaPath,
+  revisionInicioPath,
   revisionLock,
   revisionLockPath,
   revisionManualLockPath,
   revisionPath,
   revisionStatus,
-  revisionUltimosAgregadosPath,
   type UltimoAgregado,
   ultimosAgregadosPath,
 } from "@rice-anime/shared";
@@ -44,11 +48,17 @@ export function createRevisionApi(request: Session["request"]) {
     /** Lo mismo cuando la Revisión ya terminó: va al Catálogo, como cualquier lectura. */
     saveLateFicha: (ficha: FichaRef, leido: FichaUpload) =>
       uploadFicha(request, fichaPath(ficha), leido),
-    /** Reemplaza los Últimos agregados por los que se leyeron. También renueva el candado. */
-    saveUltimosAgregados: async (ultimos: UltimoAgregado[]) => {
-      const response = await request(revisionUltimosAgregadosPath, json("PUT", ultimos));
+    /**
+     * Sube lo leído en el inicio: reemplaza los Últimos agregados y suma los Animes nuevos. También renueva
+     * el candado.
+     */
+    saveInicio: async (inicio: InicioUpload) => {
+      const response = await request(revisionInicioPath, json("PUT", inicio));
       if (!response.ok) throw new ApiError(response.status);
     },
+    /** De los Animes nuevos que se subieron, los que falta leer. */
+    getNuevosPorLeer: async (): Promise<FichaPorRevisar[]> =>
+      readJson(await request(revisionAnimesNuevosPath), animesNuevosPorLeer),
     /** Pone la lista del Sitio principal en lugar de la del de respaldo. No hace nada si ya la cambió otro. */
     saveLateUltimosAgregados: async (ultimos: UltimoAgregado[]) => {
       const response = await request(ultimosAgregadosPath, json("PUT", ultimos));

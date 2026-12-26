@@ -30,7 +30,7 @@ export function DescargaEnCursoCard({ current, info, fichas, action }: DescargaE
         className={styles.cell}
       />
       <div className={styles.text}>
-        <h2>
+        <h2 className="plain-title">
           <ShortTitle>{current.title}</ShortTitle>
         </h2>
         {info.warning && <p className={styles.warning}>{info.warning}</p>}

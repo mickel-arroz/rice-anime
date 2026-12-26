@@ -1,4 +1,4 @@
-import type { Episodio, FichaRef, FichaUpload, SitioId } from "@rice-anime/shared";
+import type { Episodio, FichaRef, FichaUpload, SitioId, TipoDeAnime } from "@rice-anime/shared";
 
 /** Un Anime, por una de sus Fichas, y cómo se llama. */
 export interface AnimeConTitulo extends FichaRef {
@@ -8,6 +8,23 @@ export interface AnimeConTitulo extends FichaRef {
 /** Un Anime en los resultados de una búsqueda. */
 export interface AnimeEncontrado extends AnimeConTitulo {
   imageUrl: string | null;
+  /** `null` si no se conoce el que dice el Sitio. Sin él, es que ahí no lo dice. */
+  tipo?: TipoDeAnime | null;
+}
+
+/** Un Anime relacionado con el del Detalle. Lo que no se sabe es `null`. */
+export interface Relacionado extends AnimeEncontrado {
+  /** Qué es para él, como lo llama su Sitio: "Precuela". */
+  relacion: string | null;
+  /** El de su estreno. */
+  year: number | null;
+}
+
+/** Los relacionados con un Anime, del más antiguo al más nuevo, y dónde va él. Hay alguno, al menos. */
+export interface LineaDeTiempo {
+  anteriores: Relacionado[];
+  abierto: Pick<Relacionado, "year" | "tipo">;
+  posteriores: Relacionado[];
 }
 
 /**
@@ -61,7 +78,8 @@ export const noDisponible = ({ isBlocked, caida }: SitioState): NoDisponible | n
 /** Lo de cada uno. */
 export type SitiosState = Record<SitioId, SitioState>;
 
-type AnimeMetadata = Omit<FichaUpload, "episodios" | "listed" | "expected">;
+/** Su tipo no sale en el Detalle. */
+type AnimeMetadata = Omit<FichaUpload, "episodios" | "listed" | "expected" | "tipo">;
 
 /** Cómo va la lectura de un Anime: sus datos llegan antes que sus Episodios. */
 export interface AnimeProgress extends AnimeMetadata {
@@ -93,4 +111,6 @@ export interface AnimeDetail {
   progress: AnimeProgress | null;
   /** `missing`: el Sitio no tiene ese Anime. Los demás fallos son los de `SitioReading`. */
   reading: "pending" | "read" | "missing" | "unresponsive" | "changed" | "verification";
+  /** Sale de la última lectura, y no se guarda. `null` si no se ha leído, o si no hay ningún relacionado. */
+  relacionados: LineaDeTiempo | null;
 }

@@ -4,7 +4,7 @@ import styles from "./AnimeHeader.module.css";
 import { AnimeImage } from "./ui/AnimeImage.tsx";
 import { Tag } from "./ui/Tag.tsx";
 
-interface AnimeHeaderProps extends Omit<AnimeVisto, "episodios" | "complete"> {
+interface AnimeHeaderProps extends Pick<AnimeVisto, "title" | "imageUrl" | "description"> {
   tag?: string | null;
 }
 
@@ -16,7 +16,7 @@ export function AnimeHeader({ title, imageUrl, description, tag }: AnimeHeaderPr
         <AnimeImage url={imageUrl} />
       </span>
       <div className={styles.headText}>
-        <h2>{title}</h2>
+        <h2 className="plain-title">{title}</h2>
         {tag && <Tag>{tag}</Tag>}
         {description && <p>{description}</p>}
       </div>

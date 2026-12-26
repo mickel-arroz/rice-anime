@@ -1,5 +1,5 @@
-import { type FichaUpload, jkanimeListPageSize, type ListedEpisodios } from "@rice-anime/shared";
-import { type AnimeOptions, type OpenPage, PageChangedError } from "../adapter.ts";
+import { jkanimeListPageSize, type ListedEpisodios } from "@rice-anime/shared";
+import { type AnimeLeido, type AnimeOptions, type OpenPage, PageChangedError } from "../adapter.ts";
 import { type AnimePage, type EpisodioPage, readAnime, readEpisodioPage } from "./reader.ts";
 
 interface Options extends AnimeOptions {
@@ -10,15 +10,18 @@ interface Options extends AnimeOptions {
 export async function readAnimeWithEpisodios(
   page: OpenPage,
   { known, onProgress, pause }: Options,
-): Promise<FichaUpload | null> {
+): Promise<AnimeLeido | null> {
   const found = readAnime(page);
   if (!found) return null;
-  const { list, ...metadata } = found;
+  const { list, relacionados, ...metadata } = found;
   onProgress({ ...metadata, read: 0, total: null });
   const { numbers, listed } = await readNumbers(openList(page, list, pause), known, (read, total) =>
     onProgress({ ...metadata, read, total }),
   );
-  return { ...metadata, episodios: numbers.map((number) => ({ number })), listed };
+  return {
+    ficha: { ...metadata, episodios: numbers.map((number) => ({ number })), listed },
+    relacionados,
+  };
 }
 
 type LoadPage = (number: number) => Promise<EpisodioPage>;
