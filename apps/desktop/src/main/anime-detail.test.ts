@@ -10,6 +10,8 @@ import { animeLeido, enJkanime } from "./testing.ts";
 const longAgo = "2026-01-01T00:00:00.000Z";
 const now = "2026-12-23T10:00:00.000Z";
 const metadata = { title: "Karin", imageUrl: null, description: "Una vampira." };
+/** Lo mismo, como lo lee el Sitio. */
+const leido = { ...metadata, tipo: null, estado: null };
 const episodios = (...numbers: number[]) => numbers.map((number) => ({ number }));
 
 type ReadOptions = Parameters<SitioReader["readAnime"]>[1];
@@ -28,7 +30,7 @@ function setUp({ saved }: { saved?: number[] } = {}) {
     read: async (_options: ReadOptions): Promise<SitioReading<AnimeLeido | null>> => ({
       status: "read",
       value: animeLeido({
-        ...{ ...metadata, episodios: episodios(1, 2, 6.5), listed: { count: 3, last: 6.5 } },
+        ...{ ...leido, episodios: episodios(1, 2, 6.5), listed: { count: 3, last: 6.5 } },
       }),
     }),
     details: [] as AnimeDetail[],
@@ -86,7 +88,7 @@ test("un Anime sin guardar se lee completo, se muestra y se sube", async () => {
   await detail.open(enJkanime("karin"));
 
   expect(world.reads).toMatchObject([{ known: null }]);
-  expect(world.uploads).toEqual([{ ...metadata, episodios: episodios(1, 2, 6.5) }]);
+  expect(world.uploads).toEqual([{ ...leido, episodios: episodios(1, 2, 6.5) }]);
   // Se ve en cuanto se lee; las fechas llegan después, porque las pone la API.
   expect(world.details.map(({ reading }) => reading)).toEqual(["read", "read"]);
   expect(world.details.map(listOf)).toEqual([
@@ -105,7 +107,7 @@ test("un Anime sin guardar se lee completo, se muestra y se sube", async () => {
 
 test("mientras lee un Anime sin guardar, cuenta sus datos y por dónde va", async () => {
   const { world, detail } = setUp();
-  const progress = { ...metadata, read: 16, total: 40 };
+  const progress = { ...metadata, estado: null, read: 16, total: 40 };
   world.read = async ({ onProgress }) => {
     onProgress?.(progress);
     return { status: "unresponsive" };
@@ -132,7 +134,7 @@ test("un Anime guardado se ve enseguida, y solo se piden y se suben los Episodio
   expect(world.details).toMatchObject([{ reading: "pending", anime: { title: "Karin" } }]);
   expect(world.reads).toMatchObject([{ known: { count: 2, last: 2 } }]);
 
-  reading.resolve({ status: "read", value: animeLeido({ ...metadata, episodios: episodios(3) }) });
+  reading.resolve({ status: "read", value: animeLeido({ ...leido, episodios: episodios(3) }) });
   await opened;
   expect(world.uploads.map((upload) => upload.episodios)).toEqual([episodios(3)]);
   expect(world.details.at(-1)?.reading).toBe("read");
@@ -155,7 +157,7 @@ test("una lectura sin imagen ni descripción conserva las guardadas", async () =
   const { world, detail } = setUp({ saved: [1] });
   world.read = async () => ({
     status: "read",
-    value: animeLeido({ title: "Karin", imageUrl: null, description: null, episodios: [] }),
+    value: animeLeido({ ...leido, description: null, episodios: [] }),
   });
 
   await detail.open(enJkanime("karin"));
@@ -163,22 +165,21 @@ test("una lectura sin imagen ni descripción conserva las guardadas", async () =
   expect(world.details.at(-1)?.anime?.description).toBe("Una vampira.");
 });
 
-test.each([
-  ["finished", "finished"],
-  [undefined, "airing"],
-  [null, undefined],
-] as const)("si lo leído dice que su estado es %s, se ve %s", async (estado, shown) => {
-  const { world, detail } = setUp({ saved: [1] });
-  world.estado = "airing";
-  world.read = async () => ({
-    status: "read",
-    value: animeLeido({ ...metadata, estado, episodios: [] }),
-  });
+test.each(["finished", null] as const)(
+  "si lo leído dice que su estado es %s, es el que se ve",
+  async (estado) => {
+    const { world, detail } = setUp({ saved: [1] });
+    world.estado = "airing";
+    world.read = async () => ({
+      status: "read",
+      value: animeLeido({ ...leido, estado, episodios: [] }),
+    });
 
-  await detail.open(enJkanime("karin"));
+    await detail.open(enJkanime("karin"));
 
-  expect(world.details.at(-1)?.anime?.estado ?? undefined).toBe(shown);
-});
+    expect(world.details.at(-1)?.anime?.estado).toBe(estado);
+  },
+);
 
 test.each(["unresponsive", "changed"] as const)(
   "si jkanime falla (%s), se conserva lo guardado y no se sube nada",
@@ -325,7 +326,7 @@ function setUpFromUltimos() {
 
 test("de un Anime conocido por los Últimos agregados dice que su lista no está completa", async () => {
   const { world, detail } = setUpFromUltimos();
-  const progress = { ...metadata, read: 16, total: 40 };
+  const progress = { ...metadata, estado: null, read: 16, total: 40 };
   world.read = async ({ onProgress }) => {
     onProgress?.(progress);
     return { status: "unresponsive" };
@@ -348,7 +349,7 @@ test("al leer su lista ya está completa, y el Episodio que se conocía conserva
   world.read = async () => ({
     status: "read",
     value: animeLeido({
-      ...metadata,
+      ...leido,
       episodios: episodios(11, 12),
       listed: { count: 2, last: 12 },
     }),
@@ -390,7 +391,7 @@ function setUpRelacionados(...animes: RelacionadoLeido[]) {
   test.world.read = async () => ({
     status: "read",
     value: {
-      ficha: { ...metadata, tipo: "series", episodios: episodios(1) },
+      ficha: { ...leido, tipo: "series", episodios: episodios(1) },
       relacionados: { startDate: "2010-01-01", animes },
     },
   });

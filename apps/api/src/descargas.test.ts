@@ -65,6 +65,8 @@ async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
         title: `Título de ${slug}`,
         imageUrl: null,
         description: null,
+        tipo: null,
+        estado: null,
         episodios: numbers.map((number) => ({ number })),
       }),
     follow: (slug: string, startEpisodio: number) =>
@@ -710,6 +712,8 @@ test("dos Usuarios en la misma computadora tampoco se mezclan", async () => {
     title: "K",
     imageUrl: null,
     description: null,
+    tipo: null,
+    estado: null,
     episodios,
   });
   for (const send of [ana, beto])

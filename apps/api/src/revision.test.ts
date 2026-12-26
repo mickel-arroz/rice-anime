@@ -43,6 +43,8 @@ async function open(
     title: slug,
     imageUrl: null,
     description: null,
+    tipo: null,
+    estado: null,
     episodios: numbers.map((number) => ({ number })),
     listed,
   });
@@ -361,7 +363,14 @@ test("la lista trae las Fichas de los dos Sitios, y tampoco dice quién sigue cu
   await ana.follow("karin");
   // El mismo Anime, desde el otro Sitio.
   for (const slug of ["karin", "bleach"]) {
-    const leida = { title: slug, imageUrl: null, description: null, episodios: [{ number: 1 }] };
+    const leida = {
+      title: slug,
+      imageUrl: null,
+      description: null,
+      tipo: null,
+      estado: null,
+      episodios: [{ number: 1 }],
+    };
     await beto.send("PUT", `/fichas/animeav1/${slug}`, leida);
     await beto.send("PUT", `/seguimientos/animeav1/${slug}`, { startEpisodio: 1 });
   }
@@ -383,7 +392,14 @@ test("guarda la fecha prevista del siguiente Episodio, y solo la cambia quien la
   const ana = await open(api);
   const upload = (changes: object) =>
     ana.send("PUT", "/revision/fichas/animeav1/karin", {
-      ...{ title: "Karin", imageUrl: null, description: null, episodios: [{ number: 1 }] },
+      ...{
+        title: "Karin",
+        imageUrl: null,
+        description: null,
+        tipo: null,
+        estado: null,
+        episodios: [{ number: 1 }],
+      },
       ...changes,
     });
   /** La que recibe quien revisa después. */
@@ -477,6 +493,8 @@ test("los Últimos agregados no estropean un Anime que ya se había leído", asy
     title: "Karin",
     imageUrl,
     description: "Una vampira.",
+    tipo: null,
+    estado: null,
     episodios: [{ number: 10 }],
     listed,
   });
@@ -594,6 +612,8 @@ test("quien retoma una Revisión cancelada no repite los Animes que ya se leyero
     title: "Toriko",
     imageUrl: null,
     description: null,
+    tipo: null,
+    estado: null,
     episodios: [],
     listed: { count: 1, last: 1 },
   });
@@ -649,7 +669,14 @@ test.each<[string, string, unknown]>([
     "PUT",
     "/revision/fichas/animeav1/karin",
     {
-      ...{ title: "Karin", imageUrl: null, description: null, episodios: [] },
+      ...{
+        title: "Karin",
+        imageUrl: null,
+        description: null,
+        tipo: null,
+        estado: null,
+        episodios: [],
+      },
       expected: { number: 2, at: "mañana" },
     },
   ],

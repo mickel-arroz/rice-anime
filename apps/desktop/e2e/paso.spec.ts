@@ -26,7 +26,7 @@ async function followInJkanime({ animeav1, api, window, otherDispositivo }: Open
   await expect(episodios(window)).toHaveCount(12);
   await panel(window).getByRole("button", { name: "Cerrar" }).click();
   await otherDispositivo("PUT", "/fichas/jkanime/karin", {
-    ...{ title: "Karin", imageUrl: null, description: null },
+    ...{ title: "Karin", imageUrl: null, description: null, tipo: null, estado: null },
     episodios: [1, 2, 3].map((number) => ({ number })),
     listed: { count: 3, last: 3 },
   });

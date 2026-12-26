@@ -75,7 +75,7 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       const { ficha: leido, relacionados } = reading.value;
 
       const nuevo = onlyNew(saved, leido);
-      const abierto = { ...ficha, tipo: leido.tipo ?? null };
+      const abierto = { ...ficha, tipo: leido.tipo };
       const linea = lineaDeTiempo(abierto, relacionados, new Date().toISOString().slice(0, 10));
       opened.relacionados = linea;
       show({ anime: merge(saved, nuevo), reading: "read" });
@@ -122,7 +122,7 @@ interface DetailView {
 type Shown = Pick<AnimeDetail, "reading"> & Partial<Pick<AnimeDetail, "anime" | "progress">>;
 
 export const visto = (saved: Ficha | null): AnimeVisto | null =>
-  saved && { ...saved, complete: saved.listed !== null };
+  saved && { ...saved, estado: saved.estado ?? null, complete: saved.listed !== null };
 
 /** Lo recién leído, solo con los Episodios que faltan en lo guardado: es lo que se sube. */
 export function onlyNew(saved: Ficha | null, leido: FichaUpload): FichaUpload {
@@ -135,10 +135,10 @@ export function merge(saved: Ficha | null, { episodios, ...metadata }: FichaUplo
   const added = episodios.map(({ number }) => ({ number, detectedAt: null }));
   return {
     title: metadata.title,
+    estado: metadata.estado,
     imageUrl: metadata.imageUrl ?? saved?.imageUrl ?? null,
     description: metadata.description ?? saved?.description ?? null,
-    // Como en la API: solo sin él vale el guardado.
-    estado: metadata.estado === undefined ? saved?.estado : metadata.estado,
+
     complete: true,
     episodios: [...(saved?.episodios ?? []), ...added].sort((a, b) => a.number - b.number),
   };

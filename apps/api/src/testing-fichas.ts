@@ -52,7 +52,7 @@ export async function open(api: TestApi, email = `${randomUUID()}@example.com`) 
     /** Alguien leyó esa Ficha entera en su Sitio y la subió al Catálogo. */
     publish: (ficha: string, numbers: number[], title = "Karin") =>
       ok("PUT", `/fichas/${ficha}`, {
-        ...{ title, imageUrl: null, description: null },
+        ...{ title, imageUrl: null, description: null, tipo: null, estado: null },
         episodios: numbers.map((number) => ({ number })),
         listed: { count: numbers.length, last: numbers.at(-1) ?? null },
       }),

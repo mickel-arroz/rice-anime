@@ -3,7 +3,13 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { createCatalogo } from "./catalogo.ts";
 import { enJkanime } from "./testing.ts";
 
-const metadata = { title: "One Piece", imageUrl: null, description: null };
+const metadata = {
+  title: "One Piece",
+  imageUrl: null,
+  description: null,
+  tipo: null,
+  estado: null,
+};
 const upTo = (last: number) => Array.from({ length: last }, (_, index) => ({ number: index + 1 }));
 
 beforeEach(() => {
@@ -103,7 +109,7 @@ test("avisa cuando se guardan Episodios nuevos, y solo entonces", async () => {
 test("distingue un Anime sin guardar de un fallo de la API", async () => {
   const saved: Ficha = {
     ...enJkanime("one-piece"),
-    ...metadata,
+    ...{ title: "One Piece", imageUrl: null, description: null },
     updatedAt: "2026-12-23T10:00:00.000Z",
     listed: null,
     episodios: [],

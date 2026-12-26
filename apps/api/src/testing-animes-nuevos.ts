@@ -34,9 +34,19 @@ export async function open(api: TestApi, email?: string) {
   const upload = async (nuevos: unknown, ultimos: unknown = [ultimo("toriko", 9)]) =>
     (await pc.send("PUT", "/revision/inicio", { ultimos, nuevos })).status;
   /** La Revisión lee esa Ficha entera. */
-  const read = (slug: string, numbers: number[], imageUrl: string | null = null) =>
+  const read = (
+    slug: string,
+    numbers: number[],
+    { imageUrl = null, tipo }: Partial<Pick<Alta, "imageUrl" | "tipo">> = {},
+  ) =>
     pc.send("PUT", `/revision/fichas/animeav1/${slug}`, {
-      ...{ title: slug.toUpperCase(), imageUrl, description: null },
+      ...{
+        title: slug.toUpperCase(),
+        imageUrl,
+        description: null,
+        tipo: tipo ?? null,
+        estado: null,
+      },
       episodios: numbers.map((number) => ({ number })),
       listed: { count: numbers.length, last: numbers.at(-1) ?? null },
     });
@@ -52,11 +62,12 @@ export async function open(api: TestApi, email?: string) {
     },
     end: async (result: "completed" | "cancelled" = "completed") =>
       expect((await pc.send("POST", "/revision/end", { result })).status).toBe(200),
-    /** Una Revisión entera que ve esos Animes recién añadidos, cada uno con sus Episodios. */
+    /** Una Revisión entera que ve esos Animes recién añadidos, cada uno con sus Episodios y su tipo. */
     async revise(nuevos: Alta[], episodios: number[] = [1]) {
       await pc.send("POST", "/revision/lock/manual");
       expect(await upload(nuevos)).toBe(204);
-      for (const { slug } of nuevos) expect((await read(slug, episodios)).status).toBe(204);
+      for (const { slug, tipo } of nuevos)
+        expect((await read(slug, episodios, { tipo })).status).toBe(204);
       await pc.send("POST", "/revision/end", { result: "completed" });
     },
     nuevos: () => pc.read<AnimeNuevo[]>("/animes-nuevos"),

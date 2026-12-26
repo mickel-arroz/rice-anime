@@ -225,7 +225,14 @@ test("una lectura que falla o que no llegó al final no cuenta como verlo sin Ep
   }));
   await pc.take();
   await pc.upload(nuevos);
-  const parte = { title: "A", imageUrl: null, description: null, episodios: [] };
+  const parte = {
+    title: "A",
+    imageUrl: null,
+    description: null,
+    tipo: null,
+    estado: null,
+    episodios: [],
+  };
   expect((await pc.send("PUT", "/revision/fichas/animeav1/a-medias", parte)).status).toBe(204);
   await pc.end();
 
@@ -331,7 +338,7 @@ test("la carátula de la lista no cambia la que ya se conocía, y rellena la que
   const pc = await open(await createTestApi());
   const imageUrl = "https://cdn.animeav1.com/covers/otra.jpg";
   await pc.take();
-  await pc.readFicha("karin", [1], imageUrl);
+  await pc.readFicha("karin", [1], { imageUrl });
   await pc.readFicha("bleach", [1]);
 
   await pc.upload([alta("karin"), alta("bleach"), alta("toriko", { imageUrl: null })]);
@@ -427,7 +434,7 @@ test("la Revisión pide leer solo los que no tienen Episodios, o van a salir sin
   expect(await pc.porLeer()).toEqual(["nuevo", "sin-caratula", "viejo-sin-leer"]);
   await pc.readFicha("nuevo", [1]);
   await pc.readFicha("viejo-sin-leer", [1]);
-  await pc.readFicha("sin-caratula", [1], "https://cdn.animeav1.com/covers/9.jpg");
+  await pc.readFicha("sin-caratula", [1], { imageUrl: "https://cdn.animeav1.com/covers/9.jpg" });
   expect(await pc.porLeer()).toEqual([]);
 });
 
