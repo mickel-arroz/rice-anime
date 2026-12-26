@@ -1,5 +1,5 @@
 import type { DispositivoUnlinked } from "@rice-anime/shared";
-import { and, eq, isNull, lt, or, type SQL } from "drizzle-orm";
+import { and, eq, isNull, lt, or, type SQL, type SQLWrapper } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { Db } from "./db/db.ts";
 import { dispositivo, session, unlinkedSession } from "./db/schema.ts";
@@ -12,7 +12,7 @@ export interface Owner {
 }
 
 /** Ese Dispositivo del Usuario, si sigue vinculado. */
-export const isLinked = (userId: string, id: string) =>
+export const isLinked = (userId: string | SQLWrapper, id: string | SQLWrapper) =>
   and(eq(dispositivo.userId, userId), eq(dispositivo.id, id), isNull(dispositivo.unlinkedAt));
 
 /** El 401 con el motivo "Dispositivo desvinculado". */
@@ -57,9 +57,7 @@ export async function rejectUnlinked(
 }
 
 /** ¿Ese token era de una sesión revocada al desvincular su Dispositivo? */
-export async function wasUnlinked(db: Db, authorization: string) {
-  const token = /^Bearer (.+)$/i.exec(authorization)?.[1];
-  if (!token) return false;
+export async function wasUnlinked(db: Db, token: string) {
   const [found] = await db
     .select({ token: unlinkedSession.token })
     .from(unlinkedSession)

@@ -12,7 +12,8 @@ import {
 } from "@rice-anime/shared";
 import { and, eq, gt, lte } from "drizzle-orm";
 import { type Context, Hono } from "hono";
-import type { Auth, RouteDependencies } from "./auth.ts";
+import type { Auth } from "./auth.ts";
+import type { Db } from "./db/db.ts";
 import { desktopLoginCode, session } from "./db/schema.ts";
 import { geistMono } from "./geist-mono.ts";
 import type { LogError } from "./log.ts";
@@ -23,7 +24,10 @@ export const desktopErrorPath = "/desktop/error";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("base64url");
 
-interface DesktopLoginOptions extends RouteDependencies {
+interface DesktopLoginOptions {
+  db: Db;
+  /** Better Auth, que solo hace falta aquí: armarlo cuesta CPU, y casi ninguna petición es un login. */
+  getAuth: () => Auth;
   logError: LogError;
   canUseGoogle: boolean;
 }
@@ -37,7 +41,7 @@ export function desktopLoginRoutes(options: DesktopLoginOptions) {
 }
 
 /** Páginas por las que pasa el navegador. Terminan en la app, también cuando algo falla. */
-function browserRoutes({ db, auth, logError, canUseGoogle }: DesktopLoginOptions) {
+function browserRoutes({ db, getAuth, logError, canUseGoogle }: DesktopLoginOptions) {
   const routes = new Hono();
 
   routes.onError((error, c) => {
@@ -51,7 +55,7 @@ function browserRoutes({ db, auth, logError, canUseGoogle }: DesktopLoginOptions
     if (!canUseGoogle) return returnError(c, "not_configured");
 
     const { state } = query.data;
-    const { headers, response } = await auth.api.signInSocial({
+    const { headers, response } = await getAuth().api.signInSocial({
       body: {
         provider: "google",
         callbackURL: `${callbackPath}?${new URLSearchParams(query.data)}`,
@@ -67,12 +71,12 @@ function browserRoutes({ db, auth, logError, canUseGoogle }: DesktopLoginOptions
   });
 
   // La única ruta de Better Auth expuesta: las demás se saltarían las nuestras.
-  routes.get("/api/auth/callback/google", (c) => auth.handler(c.req.raw));
+  routes.get("/api/auth/callback/google", (c) => getAuth().handler(c.req.raw));
 
   routes.get(callbackPath, async (c) => {
     const query = desktopLoginQuery.safeParse(c.req.query());
     if (!query.success) return unknownAttempt(c);
-    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    const current = await getAuth().api.getSession({ headers: c.req.raw.headers });
     if (!current) return returnError(c, "failed");
 
     const code = randomBytes(32).toString("base64url");
@@ -88,7 +92,7 @@ function browserRoutes({ db, auth, logError, canUseGoogle }: DesktopLoginOptions
       // La sesión es para la app: la que Better Auth abrió en el navegador ya no hace falta.
       db.delete(session).where(eq(session.id, current.session.id)),
     ]);
-    const { headers } = await auth.api.signOut({
+    const { headers } = await getAuth().api.signOut({
       headers: c.req.raw.headers,
       returnHeaders: true,
     });
@@ -103,7 +107,7 @@ function browserRoutes({ db, auth, logError, canUseGoogle }: DesktopLoginOptions
   return routes;
 }
 
-function tokenRoute({ db, auth }: DesktopLoginOptions) {
+function tokenRoute({ db, getAuth }: DesktopLoginOptions) {
   return new Hono().post(desktopTokenPath, async (c) => {
     const body = desktopTokenRequest.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid_request" }, 400);
@@ -124,7 +128,7 @@ function tokenRoute({ db, auth }: DesktopLoginOptions) {
       return c.json({ error: "invalid_grant" }, 400);
     }
 
-    const token = await createSessionToken(auth, found.userId);
+    const token = await createSessionToken(getAuth(), found.userId);
     c.header("cache-control", "no-store");
     return c.json<DesktopTokenResponse>({ token });
   });

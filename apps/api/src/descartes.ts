@@ -3,12 +3,11 @@ import { and, eq, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { type AnyUsuario, isOfAnime } from "./anime.ts";
-import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import type { Db } from "./db/db.ts";
 import { type FichaColumns, isOfSome } from "./db/de-ficha.ts";
 import { animeDescartado, ficha } from "./db/schema.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 /*
  * Los Animes nuevos que un Usuario descartó. Cada uno se guarda por las Fichas que se le conocían, y vale
@@ -16,10 +15,10 @@ import { requireSession, type SessionEnv } from "./session.ts";
  * Dispositivos sepan que ya lo conoce y no le avisen.
  */
 
-export function descartesRoutes({ db, auth }: RouteDependencies) {
+export function descartesRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
-  routes.put(descartesPath, requireSession({ db, auth }), async (c) => {
+  routes.put(descartesPath, requireSession, async (c) => {
     const { fichas, isDiscarded } = await readBody(c, descarteRequest);
     const userId = c.var.user.id;
     if (!isDiscarded) await restore(db, userId, fichas);

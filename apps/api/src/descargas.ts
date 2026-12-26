@@ -49,7 +49,6 @@ import {
   readFichas,
   sitioOrder,
 } from "./anime.ts";
-import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, insertEpisodios, readFichaRef } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
@@ -65,7 +64,7 @@ import {
   solicitud,
 } from "./db/schema.ts";
 import { ownerOf } from "./dispositivo.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { isLinked, type Owner } from "./vinculo.ts";
 
 /**
@@ -83,23 +82,24 @@ const descargaOf = (
   );
 
 /** Las Descargas de un Dispositivo del Usuario de la sesión. */
-export function descargasRoutes({ db, auth }: RouteDependencies) {
+export function descargasRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
+  const findCola = prepareCola(db);
 
-  routes.get(descargasPath, requireSession({ db, auth }), async (c) =>
-    c.json<AnimeEnCola[]>(await findCola(db, ownerOf(c))),
+  routes.get(descargasPath, requireSession, async (c) =>
+    c.json<AnimeEnCola[]>(await findCola(ownerOf(c))),
   );
 
-  routes.get(animeDescargasPath(fichaParams), requireSession({ db, auth }), async (c) =>
+  routes.get(animeDescargasPath(fichaParams), requireSession, async (c) =>
     c.json<DescargaRegistrada[]>(await findAnimeDescargas(db, ownerOf(c), readFichaRef(c))),
   );
 
-  routes.get(animeEnDispositivosPath(fichaParams), requireSession({ db, auth }), async (c) => {
+  routes.get(animeEnDispositivosPath(fichaParams), requireSession, async (c) => {
     const { userId } = ownerOf(c);
     return c.json<AnimeEnDispositivo[]>(await findEnDispositivos(db, userId, readFichaRef(c)));
   });
 
-  routes.post(descargasPath, requireSession({ db, auth }), async (c) => {
+  routes.post(descargasPath, requireSession, async (c) => {
     const owner = ownerOf(c);
     const report = await readBody(c, descargaReport);
     const isSaved = await saveDescarga(db, owner, report);
@@ -107,7 +107,7 @@ export function descargasRoutes({ db, auth }: RouteDependencies) {
     return c.body(null, 204);
   });
 
-  routes.post(solicitudesPath, requireSession({ db, auth }), async (c) => {
+  routes.post(solicitudesPath, requireSession, async (c) => {
     const owner = ownerOf(c);
     const wanted = await readBody(c, solicitudBody);
     const isSaved = await saveSolicitud(db, owner, wanted);
@@ -115,7 +115,7 @@ export function descargasRoutes({ db, auth }: RouteDependencies) {
     return c.body(null, 204);
   });
 
-  routes.post(faltanPath, requireSession({ db, auth }), async (c) => {
+  routes.post(faltanPath, requireSession, async (c) => {
     const owner = ownerOf(c);
     const ref = await readBody(c, faltanRequest);
     const isFollowed = await saveFaltan(db, owner, ref);
@@ -449,10 +449,12 @@ function colaConditions(db: Db) {
  * Las Descargas que le tocan a un Dispositivo: sus Episodios atrasados, si descarga solo, y lo que se
  * pidió a mano. Hay una fila por Ficha: uno muy largo son más de mil Episodios.
  */
-async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<AnimeEnCola[]> {
+function prepareCola(db: Db) {
+  const userId = sql.placeholder("userId");
+  const dispositivoId = sql.placeholder("dispositivoId");
   const { hadCompleted, isPending } = colaConditions(db);
   /** Lo publicado después todavía espera. */
-  const graceStart = Date.now() - episodioGraceMs;
+  const graceStart = sql.placeholder("graceStart");
   const followed = db
     .select({ sitio: seguimiento.sitio, slug: seguimiento.slug })
     .from(seguimiento)
@@ -462,7 +464,7 @@ async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<Anime
     .from(solicitud)
     .where(and(eq(solicitud.userId, userId), eq(solicitud.dispositivoId, dispositivoId)));
   const principal = alias(ficha, "principal");
-  const rows = await db
+  const cola = db
     .select({
       sitio: ficha.sitio,
       slug: ficha.slug,
@@ -489,15 +491,42 @@ async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<Anime
     .leftJoin(solicitud, isSolicitud)
     .where(and(isLinked(userId, dispositivoId), isPending))
     .groupBy(ficha.sitio, ficha.slug)
-    .orderBy(asc(principal.slug), asc(principal.sitio), sitioOrder(ficha.sitio));
+    .orderBy(asc(principal.slug), asc(principal.sitio), sitioOrder(ficha.sitio))
+    .prepare();
 
-  // SQLite no tiene booleanos: son 0 o 1.
-  type Row = { number: number; isAgain: number; isRequested: number; publishedAt: number | null };
-  return rows.map(({ fichas, anteriores, episodios, ...row }) => ({
+  return async (owner: Owner): Promise<AnimeEnCola[]> => {
+    const graceStart = Date.now() - episodioGraceMs;
+    return (await cola.all({ ...owner, graceStart })).map((row) => toAnimeEnCola(row, graceStart));
+  };
+}
+
+/** SQLite no tiene booleanos: son 0 o 1. */
+interface EpisodioRow {
+  number: number;
+  isAgain: number;
+  isRequested: number;
+  publishedAt: number | null;
+}
+
+function toAnimeEnCola(
+  {
+    fichas,
+    anteriores,
+    episodios,
+    ...row
+  }: Pick<AnimeEnCola, "sitio" | "slug" | "title"> & {
+    startEpisodio: number | null;
+    fichas: string;
+    anteriores: string;
+    episodios: string;
+  },
+  graceStart: number,
+): AnimeEnCola {
+  return {
     ...row,
     fichas: readFichas(fichas),
     anteriores: readAnteriores(anteriores),
-    episodios: (JSON.parse(episodios) as Row[])
+    episodios: (JSON.parse(episodios) as EpisodioRow[])
       .sort((a, b) => a.number - b.number)
       .map(({ number, isAgain, isRequested, publishedAt }) => ({
         number,
@@ -508,5 +537,5 @@ async function findCola(db: Db, { userId, dispositivoId }: Owner): Promise<Anime
             ? new Date(publishedAt + episodioGraceMs).toISOString()
             : null,
       })),
-  }));
+  };
 }

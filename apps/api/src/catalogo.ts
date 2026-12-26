@@ -17,29 +17,28 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { detectedAtOf } from "./anime.ts";
-import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import type { Db } from "./db/db.ts";
 import { type FichaColumns, isOfFicha } from "./db/de-ficha.ts";
 import { animeNuevo, episodio, ficha } from "./db/schema.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 export const uploadLimit = bodyLimit({ maxSize: maxUploadBytes });
 
 /** Cómo se escribe una Ficha en una ruta de Hono. */
 export const fichaParams = { sitio: ":sitio", slug: ":slug" };
 
-export function catalogoRoutes({ db, auth }: RouteDependencies) {
+export function catalogoRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
   const path = fichaPath(fichaParams);
 
-  routes.get(path, requireSession({ db, auth }), async (c) => {
+  routes.get(path, requireSession, async (c) => {
     const found = await findFicha(db, c.var.user.id, readFichaRef(c));
     if (!found) throw new HTTPException(404);
     return c.json<Ficha>(found);
   });
 
-  routes.put(path, requireSession({ db, auth }), uploadLimit, async (c) => {
+  routes.put(path, requireSession, uploadLimit, async (c) => {
     const { ref, upload } = await readFichaUpload(c);
     await saveFicha(db, ref, upload);
     return c.body(null, 204);

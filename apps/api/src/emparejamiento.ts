@@ -15,23 +15,22 @@ import { and, desc, eq, isNotNull, isNull, ne, not, or, sql } from "drizzle-orm"
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { isDecidedIn } from "./anime.ts";
-import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, readFichaRef, readOtroSitio } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { emparejamiento, episodio, ficha, seguimiento } from "./db/schema.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 /** Emparejar las Fichas que son claramente el mismo Anime, para todos los Usuarios. */
-export function emparejamientoRoutes({ db, auth }: RouteDependencies) {
+export function emparejamientoRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
-  routes.get(porEmparejarPath(":otro"), requireSession({ db, auth }), async (c) =>
+  routes.get(porEmparejarPath(":otro"), requireSession, async (c) =>
     c.json<FichaPorEmparejar[]>(await findPorEmparejar(db, c.var.user.id, readOtroSitio(c))),
   );
 
-  routes.put(emparejamientoPath(fichaParams, ":otro"), requireSession({ db, auth }), async (c) => {
+  routes.put(emparejamientoPath(fichaParams, ":otro"), requireSession, async (c) => {
     const ref = readFichaRef(c);
     const otroSitio = readOtroSitio(c);
     if (ref.sitio === otroSitio) throw new HTTPException(400);

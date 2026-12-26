@@ -12,6 +12,7 @@ import { and, desc, eq, type SQLWrapper, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
+  type AnyUsuario,
   anterioresJson,
   detectedAtOf,
   estadoOf,
@@ -24,24 +25,24 @@ import {
   readFichas,
   tipoOf,
 } from "./anime.ts";
-import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, readFichaRef } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { episodio, ficha, seguimiento, solicitud } from "./db/schema.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 /** Los Seguimientos del Usuario de la sesión. Nada de la petición dice de quién son. */
-export function seguimientoRoutes({ db, auth }: RouteDependencies) {
+export function seguimientoRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
   const path = seguimientoPath(fichaParams);
+  const all = selectSeguimientos(db, sql.placeholder("userId")).prepare();
 
-  routes.get(seguimientosPath, requireSession({ db, auth }), async (c) =>
-    c.json<Seguimiento[]>(await findSeguimientos(db, c.var.user.id)),
+  routes.get(seguimientosPath, requireSession, async (c) =>
+    c.json<Seguimiento[]>((await all.all({ userId: c.var.user.id })).map(toSeguimiento)),
   );
 
-  routes.put(path, requireSession({ db, auth }), async (c) => {
+  routes.put(path, requireSession, async (c) => {
     const ref = readFichaRef(c);
     const userId = c.var.user.id;
     const { startEpisodio } = await readBody(c, seguimientoRequest);
@@ -66,13 +67,13 @@ export function seguimientoRoutes({ db, auth }: RouteDependencies) {
         target: [seguimiento.userId, seguimiento.sitio, seguimiento.slug],
         set: { startEpisodio },
       });
-    const [saved] = await findSeguimientos(db, userId, ref);
+    const [saved] = await selectSeguimientos(db, userId, ref);
     // Otro Dispositivo pudo borrarlo justo después.
     if (!saved) throw new HTTPException(409);
-    return c.json<Seguimiento>(saved);
+    return c.json<Seguimiento>(toSeguimiento(saved));
   });
 
-  routes.delete(path, requireSession({ db, auth }), async (c) => {
+  routes.delete(path, requireSession, async (c) => {
     const ref = readFichaRef(c);
     const userId = c.var.user.id;
     await db.batch([
@@ -91,14 +92,14 @@ export function seguimientoRoutes({ db, auth }: RouteDependencies) {
 }
 
 /** Subconsulta con un dato del último Episodio no especial de un Anime. */
-const lastEpisodio = (data: SQLWrapper, userId: string, ref: FichaRef | typeof seguimiento) =>
+const lastEpisodio = (data: SQLWrapper, userId: AnyUsuario, ref: FichaRef | typeof seguimiento) =>
   sql`select ${data} from ${episodio}
     where ${isOfAnime(episodio, userId, ref)} and not ${episodio.special}
     order by ${episodio.number} desc limit 1`;
 
 /** Los Seguimientos de un Usuario, uno por Anime, o solo el del Anime de una Ficha. */
-async function findSeguimientos(db: Db, userId: string, ref?: FichaRef): Promise<Seguimiento[]> {
-  const rows = await db
+const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
+  db
     .select({
       sitio: ficha.sitio,
       slug: ficha.slug,
@@ -128,7 +129,9 @@ async function findSeguimientos(db: Db, userId: string, ref?: FichaRef): Promise
     .where(and(eq(seguimiento.userId, userId), isSeguimientoOf(userId, ref ?? seguimiento)))
     .orderBy(desc(seguimiento.createdAt), ficha.slug, ficha.sitio);
 
-  return rows.map(({ last, lastDetectedAt, recent, createdAt, ...row }) => ({
+function toSeguimiento(found: Awaited<ReturnType<typeof selectSeguimientos>>[number]): Seguimiento {
+  const { last, lastDetectedAt, recent, createdAt, ...row } = found;
+  return {
     ...row,
     tipo: row.tipo ?? undefined,
     estado: row.estado ?? undefined,
@@ -140,5 +143,5 @@ async function findSeguimientos(db: Db, userId: string, ref?: FichaRef): Promise
         ? null
         : { number: last, detectedAt: new Date(lastDetectedAt).toISOString() },
     recentEpisodios: (JSON.parse(recent) as number[]).sort((a, b) => a - b),
-  }));
+  };
 }

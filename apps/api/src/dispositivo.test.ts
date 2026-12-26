@@ -135,6 +135,18 @@ test.each([
   expect(seen.get(laptopId)).toBe(longAgo.getTime());
 });
 
+test("no vuelve a guardar la última vez visto de uno que se vio hace menos de un minuto", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+  await register(api, token, desktopId);
+  const justNow = new Date(Date.now() - 20_000);
+  await setLastSeen(api, desktopId, justNow);
+
+  await api.requestAs(token, "/me", { headers: { "x-dispositivo-id": desktopId } });
+
+  expect((await rows(api)).map((row) => row.lastSeenAt)).toEqual([justNow]);
+});
+
 test("una petición sin Dispositivo, o con uno sin registrar, funciona y no crea ninguno", async () => {
   const api = await createTestApi();
   const { token } = await api.seedSession();

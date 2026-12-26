@@ -23,6 +23,7 @@ import {
 import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import {
+  type AnyUsuario,
   bySitio,
   fichasJson,
   isOfAnime,
@@ -33,24 +34,24 @@ import {
   tipoOf,
   twinOf,
 } from "./anime.ts";
-import type { RouteDependencies } from "./auth.ts";
 import { hasNoEpisodios, publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./db/de-ficha.ts";
 import { animeNuevo, episodio, ficha, seguimiento } from "./db/schema.ts";
 import { descarteOf } from "./descartes.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 /*
  * Los Animes nuevos: los que un Sitio añadió hace poco y ya tienen algún Episodio. Los escribe la Revisión
  * para todos, y cada Usuario ve los que no sigue ni descartó.
  */
 
-export function animesNuevosRoutes({ db, auth }: RouteDependencies) {
+export function animesNuevosRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
+  const findAnimesNuevos = prepareAnimesNuevos(db);
 
-  routes.get(animesNuevosPath, requireSession({ db, auth }), async (c) =>
-    c.json<AnimeNuevo[]>(await findAnimesNuevos(db, c.var.user.id)),
+  routes.get(animesNuevosPath, requireSession, async (c) =>
+    c.json<AnimeNuevo[]>(await findAnimesNuevos(c.var.user.id)),
   );
 
   return routes;
@@ -106,7 +107,7 @@ const suAlta = alias(animeNuevo, "su_alta");
  * que ya estaba no es nuevo porque otro Sitio lo añada ahora. `null` si ninguna tiene Episodios. La regla
  * está solo aquí y en `fichaSinceOf`.
  */
-const sinceOf = (userId: string, ref: FichaColumns) =>
+const sinceOf = (userId: AnyUsuario, ref: FichaColumns) =>
   sql<number | null>`(
     select min(case when ${suAlta.addedAt} is null
       then ${ofEpisodios(suFicha, sql`min(coalesce(${suEpisodio.publishedAt}, ${suEpisodio.detectedAt}))`)}
@@ -117,7 +118,8 @@ const sinceOf = (userId: string, ref: FichaColumns) =>
 
 /** Desde cuándo tiene que contar uno para ser nuevo todavía, con el reloj de la API. */
 const oldestSince = () => Date.now() - animeNuevoMs;
-const isStillNew = (since: SQLWrapper) => sql`${since} >= ${oldestSince()}`;
+const isStillNew = (since: SQLWrapper, oldest: number | SQLWrapper = oldestSince()) =>
+  sql`${since} >= ${oldest}`;
 
 /** Sin leer su lista no se sabe si es nuevo, o desde cuándo: lo sería si el primero que se conoce lo es. */
 const isUndecided = (alta: AltaTable, fichaTable: FichaTable) =>
@@ -129,11 +131,15 @@ const isUndecided = (alta: AltaTable, fichaTable: FichaTable) =>
   );
 
 const principal = alias(ficha, "principal");
-/** Los Animes de un Usuario que tienen alguna Ficha que cumpla `isWanted`, cada uno una vez. */
-async function findAnimes(db: Db, userId: string, isWanted: SQL | undefined) {
+/**
+ * Prepara la consulta de los Animes de un Usuario que tienen alguna Ficha que cumpla `isWanted`, cada uno una
+ * vez. `values` son los huecos de `isWanted`.
+ */
+function prepareAnimes(db: Db, isWanted: SQL | undefined) {
+  const userId = sql.placeholder("userId");
   const isFollowed = sql<number>`exists (select 1 from ${seguimiento}
     where ${and(eq(seguimiento.userId, userId), isOfAnime(seguimiento, userId, principal))})`;
-  const rows = await db
+  const animes = db
     .select({
       ...{ sitio: principal.sitio, slug: principal.slug },
       ...{ title: principal.title, imageUrl: principal.imageUrl },
@@ -147,78 +153,91 @@ async function findAnimes(db: Db, userId: string, isWanted: SQL | undefined) {
     .from(ficha)
     .innerJoin(principal, isPrincipalOf(principal, userId, ficha))
     .where(isWanted)
-    .groupBy(principal.sitio, principal.slug);
-  return rows.map(({ fichas, decididos, isFollowed, ...row }) => ({
-    ...row,
-    name: seasonKey(row.title),
-    isFollowed: isFollowed === 1,
-    fichas: readFichas(fichas),
-    decididos: JSON.parse(decididos) as SitioId[],
-  }));
+    .groupBy(principal.sitio, principal.slug)
+    .prepare();
+  return async (userId: string, values: Record<string, unknown>) =>
+    (await animes.all({ ...values, userId })).map(({ fichas, decididos, isFollowed, ...row }) => ({
+      ...row,
+      name: seasonKey(row.title),
+      isFollowed: isFollowed === 1,
+      fichas: readFichas(fichas),
+      decididos: JSON.parse(decididos) as SitioId[],
+    }));
 }
 
-type Anime = Awaited<ReturnType<typeof findAnimes>>[number];
+type Anime = Awaited<ReturnType<ReturnType<typeof prepareAnimes>>>[number];
 
 /** Alguna Revisión trajo esa Ficha como nueva, y ella sola todavía lo es. */
-const isListedAsNew = () =>
-  isOfAnyFicha(
-    ficha,
-    sql`(select ${suAlta.sitio}, ${suAlta.slug} from ${animeNuevo} as ${suAlta}
+const isListedAsNew = isOfAnyFicha(
+  ficha,
+  sql`(select ${suAlta.sitio}, ${suAlta.slug} from ${animeNuevo} as ${suAlta}
       join ${ficha} as ${suFicha} on ${isOfFicha(suFicha, suAlta)}
-      where ${isStillNew(fichaSinceOf(suAlta, suFicha))})`,
-  );
+      where ${isStillNew(fichaSinceOf(suAlta, suFicha), sql.placeholder("oldest"))})`,
+);
 
 /**
- * Las Fichas de los demás Sitios que se llaman como alguno de esos Animes. Las que sobran las quita `twinOf`.
- * SQLite no compara sin acentos ni signos: una con otro slug que solo se diferencie en eso no se encuentra.
+ * Prepara las Fichas de un Sitio que se llaman como alguno de esos Animes, que se muestran con la de otro. Las
+ * que sobran las quita `twinOf`. SQLite no compara sin acentos ni signos: una con otro slug que solo se
+ * diferencie en eso no se encuentra.
  */
-const isNamedLike = (animes: Anime[]) =>
-  or(
-    ...sitios.flatMap(({ id }) => {
-      const deOtros = animes.filter(({ sitio }) => sitio !== id);
-      if (deOtros.length === 0) return [];
-      const slugs = JSON.stringify(deOtros.map(({ slug }) => slug));
-      const titles = JSON.stringify(deOtros.map(({ title }) => title));
-      return and(
-        eq(ficha.sitio, id),
-        sql`(${ficha.slug} in (select value from json_each(${slugs}))
-          or lower(${ficha.title}) in (select lower(value) from json_each(${titles})))`,
-      );
-    }),
+function prepareNamedLike(db: Db, sitio: SitioId) {
+  const find = prepareAnimes(
+    db,
+    and(
+      eq(ficha.sitio, sitio),
+      sql`(${ficha.slug} in (select value from json_each(${sql.placeholder("slugs")}))
+        or lower(${ficha.title}) in (select lower(value) from json_each(${sql.placeholder("titles")})))`,
+    ),
   );
+  return async (userId: string, animes: Anime[]) => {
+    const deOtros = animes.filter((one) => one.sitio !== sitio);
+    if (deOtros.length === 0) return [];
+    return find(userId, {
+      slugs: JSON.stringify(deOtros.map(({ slug }) => slug)),
+      titles: JSON.stringify(deOtros.map(({ title }) => title)),
+    });
+  };
+}
 
 /** Los que ve un Usuario, del más nuevo al más antiguo. */
-async function findAnimesNuevos(db: Db, userId: string): Promise<AnimeNuevo[]> {
-  const listed = await findAnimes(db, userId, isListedAsNew());
-  if (listed.length === 0) return [];
-  // Los que se llaman igual y no están emparejados: pueden ser el mismo, y ya no ser nuevo, seguirse
-  // o estar descartado.
-  const parecidos = await findAnimes(db, userId, isNamedLike(listed));
-  const animes = [
-    ...new Map([...parecidos, ...listed].map((one) => [fichaKey(one), one])).values(),
-  ];
+function prepareAnimesNuevos(db: Db) {
+  const findListed = prepareAnimes(db, isListedAsNew);
+  const namedLike = sitios.map(({ id }) => prepareNamedLike(db, id));
 
-  const found = new Map<string, Omit<AnimeNuevo, "since"> & { since: number }>();
-  for (const one of listed) {
-    const twin = twinOf(one, animes);
-    const mismos = (twin ? [one, twin] : [one]).sort(bySitio);
-    const [shown = one] = mismos;
-    const since = Math.min(...mismos.flatMap(({ since }) => since ?? []));
-    // Sin ningún Episodio, `since` es infinito.
-    if (!Number.isFinite(since) || since < oldestSince()) continue;
-    if (mismos.some(({ isFollowed, descarte }) => isFollowed || descarte === "discarded")) continue;
-    const { sitio, slug, title, imageUrl } = shown;
-    const fichas = mismos.flatMap(({ fichas }) => fichas).sort(bySitio);
-    const tipo = mismos.find(({ tipo }) => tipo !== null)?.tipo ?? undefined;
-    const isRestored = mismos.some(({ descarte }) => descarte === "restored");
-    found.set(fichaKey(shown), {
-      ...{ sitio, slug, title, imageUrl, tipo, fichas, since },
-      ...(isRestored && { isRestored }),
-    });
-  }
-  return [...found.values()]
-    .sort((a, b) => b.since - a.since || (a.slug < b.slug ? -1 : 1))
-    .map((one) => ({ ...one, since: new Date(one.since).toISOString() }));
+  return async (userId: string): Promise<AnimeNuevo[]> => {
+    const oldest = oldestSince();
+    const listed = await findListed(userId, { oldest });
+    if (listed.length === 0) return [];
+    // Los que se llaman igual y no están emparejados: pueden ser el mismo, y ya no ser nuevo, seguirse
+    // o estar descartado.
+    const parecidos = await Promise.all(namedLike.map((find) => find(userId, listed)));
+    const animes = [
+      ...new Map([...parecidos.flat(), ...listed].map((one) => [fichaKey(one), one])).values(),
+    ];
+
+    const found = new Map<string, Omit<AnimeNuevo, "since"> & { since: number }>();
+    for (const one of listed) {
+      const twin = twinOf(one, animes);
+      const mismos = (twin ? [one, twin] : [one]).sort(bySitio);
+      const [shown = one] = mismos;
+      const since = Math.min(...mismos.flatMap(({ since }) => since ?? []));
+      // Sin ningún Episodio, `since` es infinito.
+      if (!Number.isFinite(since) || since < oldest) continue;
+      if (mismos.some(({ isFollowed, descarte }) => isFollowed || descarte === "discarded"))
+        continue;
+      const { sitio, slug, title, imageUrl } = shown;
+      const fichas = mismos.flatMap(({ fichas }) => fichas).sort(bySitio);
+      const tipo = mismos.find(({ tipo }) => tipo !== null)?.tipo ?? undefined;
+      const isRestored = mismos.some(({ descarte }) => descarte === "restored");
+      found.set(fichaKey(shown), {
+        ...{ sitio, slug, title, imageUrl, tipo, fichas, since },
+        ...(isRestored && { isRestored }),
+      });
+    }
+    return [...found.values()]
+      .sort((a, b) => b.since - a.since || (a.slug < b.slug ? -1 : 1))
+      .map((one) => ({ ...one, since: new Date(one.since).toISOString() }));
+  };
 }
 
 /**

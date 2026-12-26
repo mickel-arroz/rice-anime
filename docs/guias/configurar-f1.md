@@ -436,7 +436,7 @@ pnpm db:migrate:production
 |---|---|
 | P50 y P90 por debajo de 10 ms, sin **Exceeded CPU limit** | Nada. Es normal que la primera petición tras un rato sea más lenta |
 | P90 por encima de 10 ms, sin errores | Funciona. Anótalo y vuelve a mirar en unos días |
-| Aparece **Exceeded CPU limit** o el error 1102 | Abre un issue con la ruta y sus tiempos. El arreglo gratuito es que la API valide la sesión con una consulta propia en vez de usar Better Auth en cada petición |
+| Aparece **Exceeded CPU limit** o el error 1102 | Abre un issue con la ruta y sus tiempos. La API ya valida la sesión sin Better Auth y prepara sus consultas al arrancar: mira si esa ruta arma la suya en cada petición |
 | Lo anterior no alcanza | El plan [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) cuesta desde 5 USD al mes, pide tarjeta y sube el límite a 30 segundos, sin cambiar código |
 
 ---

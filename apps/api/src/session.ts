@@ -2,60 +2,97 @@ import {
   currentSessionPath,
   currentUsuarioPath,
   dispositivoIdHeader,
+  minuteMs,
   type Usuario,
 } from "@rice-anime/shared";
-import { eq } from "drizzle-orm";
-import { Hono } from "hono";
-import { createMiddleware } from "hono/factory";
+import { eq, sql } from "drizzle-orm";
+import { Hono, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { Auth, RouteDependencies } from "./auth.ts";
-import { dispositivo, session } from "./db/schema.ts";
+import { sessionLifetimeMs, sessionRenewMs } from "./auth.ts";
+import type { Db } from "./db/db.ts";
+import { dispositivo, session, user } from "./db/schema.ts";
 import { isLinked, rejectUnlinked, unlinkedError, wasUnlinked } from "./vinculo.ts";
 
+type CurrentSession = typeof session.$inferSelect;
+
 export interface SessionEnv {
-  Variables: Auth["$Infer"]["Session"];
+  Variables: { user: typeof user.$inferSelect; session: CurrentSession };
 }
+
+/** Lo que necesitan las rutas que miran la sesión. */
+export interface RouteDependencies {
+  db: Db;
+  requireSession: MiddlewareHandler<SessionEnv>;
+}
+
+/** Cada cuánto se guarda la última vez visto: una Sincronización son varias peticiones seguidas. */
+const lastSeenGapMs = minuteMs;
 
 /**
  * Exige un token de sesión válido como `Bearer`; deja `user` y `session` en el contexto. También
  * actualiza la última vez visto del Dispositivo que hace la petición, si es de ese Usuario. A uno
  * desvinculado le responde 401 con ese motivo.
+ *
+ * No usa Better Auth: corre en cada petición, y su `getSession` gastaba más CPU que casi todas las rutas.
  */
-export function requireSession({ db, auth }: RouteDependencies) {
-  return createMiddleware<SessionEnv>(async (c, next) => {
+export function createRequireSession(db: Db): MiddlewareHandler<SessionEnv> {
+  const find = db
+    .select({ session, user, lastSeenAt: dispositivo.lastSeenAt })
+    .from(session)
+    .innerJoin(user, eq(user.id, session.userId))
+    .leftJoin(dispositivo, isLinked(session.userId, sql.placeholder("dispositivoId")))
+    .where(eq(session.token, sql.placeholder("token")))
+    .prepare();
+
+  return async (c, next) => {
     // Solo esta cabecera: una cookie del login en el navegador no da acceso a la API.
-    const authorization = c.req.header("authorization") ?? "";
-    const headers = new Headers({ authorization });
-    const current = await auth.api.getSession({ headers });
-    if (!current) {
-      throw (await wasUnlinked(db, authorization)) ? unlinkedError() : new HTTPException(401);
+    const token = /^Bearer (.+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
+    if (!token) throw new HTTPException(401);
+    const id = c.req.header(dispositivoIdHeader);
+    const now = new Date();
+
+    const [current] = await find.all({ token, dispositivoId: id ?? "" });
+    if (!current) throw (await wasUnlinked(db, token)) ? unlinkedError() : new HTTPException(401);
+    if (current.session.expiresAt <= now) {
+      await db.delete(session).where(eq(session.id, current.session.id));
+      throw new HTTPException(401);
     }
+    if (id) {
+      const { lastSeenAt } = current;
+      // O no está registrado, o se desvinculó.
+      if (!lastSeenAt) await rejectUnlinked(db, current.session, id);
+      else if (now.getTime() - lastSeenAt.getTime() >= lastSeenGapMs) {
+        await db.update(dispositivo).set({ lastSeenAt: now }).where(isLinked(current.user.id, id));
+      }
+    }
+    await renew(db, current.session, now);
+
     c.set("user", current.user);
     c.set("session", current.session);
-
-    const id = c.req.header(dispositivoIdHeader);
-    if (id) {
-      const [seen] = await db
-        .update(dispositivo)
-        .set({ lastSeenAt: new Date() })
-        .where(isLinked(current.user.id, id))
-        .returning({ id: dispositivo.id });
-      // O no está registrado, o se desvinculó.
-      if (!seen) await rejectUnlinked(db, current.session, id);
-    }
     await next();
-  });
+  };
 }
 
-export function sessionRoutes({ db, auth }: RouteDependencies) {
+/** Una sesión que se usa no caduca. Se alarga como mucho una vez al día, para no escribir siempre. */
+async function renew(db: Db, { id, expiresAt }: CurrentSession, now: Date) {
+  const renewedAt = expiresAt.getTime() - sessionLifetimeMs;
+  if (now.getTime() - renewedAt < sessionRenewMs) return;
+  await db
+    .update(session)
+    .set({ expiresAt: new Date(now.getTime() + sessionLifetimeMs), updatedAt: now })
+    // Si mientras se cerró, no vuelve.
+    .where(eq(session.id, id));
+}
+
+export function sessionRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
-  routes.get(currentUsuarioPath, requireSession({ db, auth }), (c) => {
+  routes.get(currentUsuarioPath, requireSession, (c) => {
     const { id, name, email, image } = c.var.user;
     return c.json<Usuario>({ id, name, email, photoUrl: image || null });
   });
 
-  routes.delete(currentSessionPath, requireSession({ db, auth }), async (c) => {
+  routes.delete(currentSessionPath, requireSession, async (c) => {
     // No se usa el `sign-out` de Better Auth: responde éxito aunque la base falle.
     await db.delete(session).where(eq(session.id, c.var.session.id));
     return c.body(null, 204);
