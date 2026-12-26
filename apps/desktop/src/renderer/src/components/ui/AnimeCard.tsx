@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useId } from "react";
+import { Fragment, type ReactNode } from "react";
 import styles from "./AnimeCard.module.css";
 import { AnimeImage } from "./AnimeImage.tsx";
 import { Skeleton } from "./Skeleton.tsx";
@@ -6,12 +6,9 @@ import { Tag } from "./Tag.tsx";
 
 /**
  * `row`: a lo ancho, con sitio para más datos. `cover`: la imagen la llena, con el título encima.
- * `compact`: baja, para una columna estrecha. `poster`: llena su hueco, con la imagen de arriba abajo y sitio
- * para un botón bajo el título. `portrait`: la imagen arriba y el texto debajo, con `detail` antes del título.
+ * `compact`: baja, para una columna estrecha.
  */
-type AnimeCardLayout = "row" | "cover" | "compact" | "poster" | "portrait";
-/** En una fila de muchas, el nombre de cada una es solo el título, y lo demás se lee después. */
-const inRowOfMany: AnimeCardLayout[] = ["poster", "portrait"];
+type AnimeCardLayout = "row" | "cover" | "compact";
 
 /** Algo que se dice de él en pocas letras. */
 export interface AnimeTag {
@@ -23,51 +20,32 @@ export interface AnimeTag {
 interface AnimeCardProps {
   layout: AnimeCardLayout;
   title: string;
-  /** Con `null` se ve un hueco. Sin ella, no se le deja sitio. */
-  imageUrl?: string | null | undefined;
-  /** En `poster`, en la esquina de abajo; en las demás, bajo el título. */
+  /** Con `null` se ve un hueco. */
+  imageUrl: string | null;
+  /** Bajo el título. */
   tags?: AnimeTag[];
   /** Una línea con letra pequeña, bajo el título. */
   detail?: ReactNode;
-  /** El `id` de algo de fuera que también lo describe. */
-  describedBy?: string | undefined;
   /** Lo demás, tras el título: debajo o, en `compact`, a su derecha. */
   children?: ReactNode;
-  /** Sin él no se puede pulsar: es el que ya está abierto. */
-  onOpen?: (() => void) | undefined;
+  onOpen: () => void;
 }
 
 /** Un Anime en una lista. Pulsarla lo abre: por dentro solo puede llevar texto y dibujos. */
 export function AnimeCard(props: AnimeCardProps) {
-  const { layout, title, imageUrl, tags = [], detail, describedBy, children, onOpen } = props;
-  const id = useId();
-  const description = [
-    detail && `${id}-detail`,
-    describedBy,
-    tags.length > 0 && `${id}-tags`,
-  ].filter(Boolean);
-  const label = inRowOfMany.includes(layout) && {
-    "aria-labelledby": `${id}-title`,
-    ...(description.length > 0 && { "aria-describedby": description.join(" ") }),
-  };
-  const line = detail && <small id={`${id}-detail`}> {detail}</small>;
-  const isLineFirst = layout === "portrait";
-  const className = `${styles.card} ${styles[layout]}`;
-  const content = (
-    <>
-      {imageUrl !== undefined && (
-        <span className={styles.image}>
-          <AnimeImage url={imageUrl} />
-        </span>
-      )}
+  const { layout, title, imageUrl, tags = [], detail, children, onOpen } = props;
+  return (
+    <button type="button" className={`${styles.card} ${styles[layout]}`} onClick={onOpen}>
+      <span className={styles.image}>
+        <AnimeImage url={imageUrl} />
+      </span>
       <span className={styles.text}>
-        {isLineFirst && line}
         {/* Si no cabe se corta: entero queda al pasar el ratón, y en el Detalle. */}
-        <span id={`${id}-title`} className={styles.title} title={title}>
+        <span className={styles.title} title={title}>
           {title}
         </span>
         {tags.length > 0 && (
-          <span id={`${id}-tags`} className={styles.tags}>
+          <span className={styles.tags}>
             {tags.map(({ text, isQuiet = false }) => (
               <Fragment key={text}>
                 {" "}
@@ -76,31 +54,15 @@ export function AnimeCard(props: AnimeCardProps) {
             ))}
           </span>
         )}
-        {!isLineFirst && line}
+        {detail && <small> {detail}</small>}
         {children}
       </span>
-    </>
-  );
-  if (!onOpen) {
-    return (
-      <div className={className} aria-current="true">
-        {content}
-      </div>
-    );
-  }
-  return (
-    <button type="button" className={className} onClick={onOpen} {...label}>
-      {content}
     </button>
   );
 }
 
 /** El hueco de una mientras carga. */
-export function AnimeCardSkeleton({
-  layout,
-}: {
-  layout: Exclude<AnimeCardLayout, "poster" | "portrait">;
-}) {
+export function AnimeCardSkeleton({ layout }: { layout: AnimeCardLayout }) {
   switch (layout) {
     case "row":
       return (

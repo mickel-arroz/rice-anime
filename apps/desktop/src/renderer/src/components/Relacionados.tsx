@@ -6,10 +6,10 @@ import type {
   LineaDeTiempo,
   Relacionado,
 } from "../../../shared/sitios.ts";
-import { etiquetasDe } from "../etiquetas.ts";
+import { tipoNames } from "../etiquetas.ts";
 import styles from "./Relacionados.module.css";
-import { AnimeCard } from "./ui/AnimeCard.tsx";
 import { Carrusel } from "./ui/Carrusel.tsx";
+import { CarruselAnimeCard } from "./ui/CarruselAnimeCard.tsx";
 
 interface RelacionadosProps {
   /** El que está abierto. */
@@ -91,11 +91,11 @@ function EnLaLinea(props: EnLaLineaProps) {
   return (
     <div className={look.filter(Boolean).join(" ")}>
       <p className={styles.mark}>{year !== null && <span id={yearId}>{year}</span>}</p>
-      <AnimeCard
+      <CarruselAnimeCard
         {...{ layout: "portrait", title, onOpen }}
         imageUrl={hasImages ? imageUrl : undefined}
         detail={relacion}
-        tags={etiquetasDe({ ...(tipo && { tipo }) })}
+        tag={tipo && tipoNames[tipo]}
         describedBy={year === null ? undefined : yearId}
       />
     </div>

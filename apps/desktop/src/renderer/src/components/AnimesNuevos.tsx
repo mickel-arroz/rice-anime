@@ -1,13 +1,13 @@
 import { type AnimeNuevo, deshacerMs, fichaKey } from "@rice-anime/shared";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { useAnimesNuevos } from "../animes-nuevos.ts";
-import { etiquetasDe } from "../etiquetas.ts";
+import { tipoNames } from "../etiquetas.ts";
 import { useFocusHandOver } from "../focus.ts";
 import { offlineAnimesNuevos } from "../messages.ts";
 import styles from "./AnimesNuevos.module.css";
-import { AnimeCard } from "./ui/AnimeCard.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Carrusel } from "./ui/Carrusel.tsx";
+import { CarruselAnimeCard } from "./ui/CarruselAnimeCard.tsx";
 import { ShortTitle } from "./ui/ShortTitle.tsx";
 
 interface AnimesNuevosProps
@@ -97,10 +97,10 @@ function Nuevo({ anime, isGap, offline, onOpen, onDiscard, onRestore }: NuevoPro
         </div>
       ) : (
         <>
-          <AnimeCard
+          <CarruselAnimeCard
             layout="poster"
             title={title}
-            tags={etiquetasDe({ tipo: anime.tipo })}
+            tag={anime.tipo && tipoNames[anime.tipo]}
             imageUrl={anime.imageUrl}
             onOpen={onOpen}
           />
