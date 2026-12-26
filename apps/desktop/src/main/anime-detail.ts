@@ -5,7 +5,7 @@ import {
   fichaRef,
   isSameFicha,
 } from "@rice-anime/shared";
-import type { AnimeDetail, AnimeVisto, LineaDeTiempo } from "../shared/sitios.ts";
+import type { AnimeDetail, AnimeVisto } from "../shared/sitios.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createTipos, lineaDeTiempo, type SearchComplemento } from "./relacionados.ts";
 import type { SitioReader } from "./sitios/sitio-reader.ts";
@@ -45,63 +45,60 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       close();
       current = new AbortController();
       const { signal } = current;
-      const show: DetailView["show"] = (detail) => {
-        if (signal.aborted) return;
-        opened.shown = detail;
-        const { relacionados } = opened;
-        onChange({ ficha, anime: null, progress: null, ...detail, relacionados });
-      };
       const opened: DetailView = {
-        ...{ ficha, saved: null, relacionados: null },
-        ...{ shown: { reading: "pending" }, show },
+        saved: null,
+        detail: { ficha, anime: null, progress: null, reading: "pending", relacionados: null },
+        show(changes) {
+          if (signal.aborted) return;
+          opened.detail = { ...opened.detail, progress: null, ...changes };
+          onChange(opened.detail);
+        },
       };
+      const { show } = opened;
       view = opened;
 
       opened.saved = await getSaved(ficha);
       if (signal.aborted) return;
-      if (opened.saved) show({ anime: visto(opened.saved), reading: "pending" });
+      if (opened.saved) show({ anime: visto(opened.saved) });
       const reading = await reader.readAnime(ficha, {
         known: opened.saved?.listed ?? null,
         signal,
         // Con una lista guardada a la vista, por dónde va la lectura no le dice nada al Usuario.
-        onProgress: (progress) =>
-          opened.saved?.listed ||
-          show({ anime: visto(opened.saved), progress, reading: "pending" }),
+        onProgress: (progress) => opened.saved?.listed || show({ progress }),
       });
       const { saved } = opened;
       if (reading.status === "cancelled") return;
-      if (reading.status !== "read") return show({ anime: visto(saved), reading: reading.status });
-      if (!reading.value) return show({ anime: visto(saved), reading: "missing" });
+      if (reading.status !== "read") return show({ reading: reading.status });
+      if (!reading.value) return show({ reading: "missing" });
       const { ficha: leido, relacionados } = reading.value;
 
       const nuevo = onlyNew(saved, leido);
-      const abierto = { ...ficha, tipo: leido.tipo ?? null };
+      const abierto = { ...ficha, tipo: leido.tipo };
       const linea = lineaDeTiempo(abierto, relacionados, new Date().toISOString().slice(0, 10));
-      opened.relacionados = linea;
-      show({ anime: merge(saved, nuevo), reading: "read" });
+      show({ anime: merge(saved, nuevo), reading: "read", relacionados: linea });
       const save = async () => {
         await catalogo.saveFicha(ficha, nuevo);
         if (nuevo.episodios.length === 0 || signal.aborted) return;
         // La fecha de detección la pone la API.
         const updated = await getSaved(ficha);
-        if (updated) show({ anime: visto(updated), reading: "read" });
+        if (updated) show({ anime: visto(updated) });
       };
       const complete = async () => {
         if (!linea) return;
-        opened.relacionados = await completeTipos(linea, { ...ficha, title: leido.title }, signal);
-        if (opened.relacionados !== linea) show(opened.shown);
+        const relacionados = await completeTipos(linea, { ...ficha, title: leido.title }, signal);
+        if (relacionados !== linea) show({ relacionados });
       };
       await Promise.all([save(), complete()]);
     },
     /** El Catálogo tiene Episodios nuevos de esa Ficha, leídos aparte: si está a la vista, salen. */
     async refresh(ficha: FichaRef) {
       const opened = view;
-      if (!opened || !isSameFicha(opened.ficha, ficha)) return;
+      if (!opened || !isSameFicha(opened.detail.ficha, ficha)) return;
       const updated = await getSaved(ficha);
       // Si lo recién leído no se pudo guardar, el Catálogo sabe menos que lo que está a la vista.
-      if (!updated || (opened.shown.reading === "read" && !updated.listed)) return;
+      if (!updated || (opened.detail.reading === "read" && !updated.listed)) return;
       opened.saved = updated;
-      opened.show({ anime: visto(updated), reading: opened.shown.reading });
+      opened.show({ anime: visto(updated) });
     },
     /** Deja de leer. Lo que ya se leyó se termina de subir. */
     close,
@@ -109,20 +106,16 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
 }
 
 interface DetailView {
-  ficha: FichaRef;
-  /** Lo que tiene de ella el Catálogo. */
+  /** Lo que tiene de esa Ficha el Catálogo. */
   saved: Ficha | null;
-  relacionados: LineaDeTiempo | null;
   /** Lo último que se mostró. */
-  shown: Shown;
-  /** Lo muestra con sus relacionados, si no se ha cerrado. */
-  show(detail: Shown): void;
+  detail: AnimeDetail;
+  /** Lo muestra con esos cambios, si no se ha cerrado. Por dónde va la lectura solo vale para esa vez. */
+  show(changes: Partial<AnimeDetail>): void;
 }
 
-type Shown = Pick<AnimeDetail, "reading"> & Partial<Pick<AnimeDetail, "anime" | "progress">>;
-
 export const visto = (saved: Ficha | null): AnimeVisto | null =>
-  saved && { ...saved, complete: saved.listed !== null };
+  saved && { ...saved, estado: saved.estado ?? null, complete: saved.listed !== null };
 
 /** Lo recién leído, solo con los Episodios que faltan en lo guardado: es lo que se sube. */
 export function onlyNew(saved: Ficha | null, leido: FichaUpload): FichaUpload {
@@ -135,10 +128,10 @@ export function merge(saved: Ficha | null, { episodios, ...metadata }: FichaUplo
   const added = episodios.map(({ number }) => ({ number, detectedAt: null }));
   return {
     title: metadata.title,
+    estado: metadata.estado,
     imageUrl: metadata.imageUrl ?? saved?.imageUrl ?? null,
     description: metadata.description ?? saved?.description ?? null,
-    // Como en la API: solo sin él vale el guardado.
-    estado: metadata.estado === undefined ? saved?.estado : metadata.estado,
+
     complete: true,
     episodios: [...(saved?.episodios ?? []), ...added].sort((a, b) => a.number - b.number),
   };

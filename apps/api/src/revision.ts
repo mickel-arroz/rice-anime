@@ -56,7 +56,10 @@ import type { Owner } from "./vinculo.ts";
 const onlyId = 1;
 
 type RevisionRow = typeof revision.$inferSelect;
-type RevisionEnv = SessionEnv & { Variables: { owner: Owner } };
+/** `revision` es la que está en curso, y solo está con `requireLock`. */
+type RevisionEnv = SessionEnv & {
+  Variables: { owner: Owner; revision: { lastCompletedAt: Date | null; takenAt: Date } };
+};
 
 const noLock = {
   lockUserId: null,
@@ -83,7 +86,8 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
       .set({ lockExpiresAt: new Date(now.getTime() + revisionLockMs) })
       .where(isHeldBy(c.var.owner, now))
       .returning();
-    if (!renewed) throw new HTTPException(409);
+    if (!renewed?.lockTakenAt) throw new HTTPException(409);
+    c.set("revision", { lastCompletedAt: renewed.lastCompletedAt, takenAt: renewed.lockTakenAt });
     await next();
   });
 
@@ -144,8 +148,7 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
   routes.get(revisionAtrasadosPath, requireLock, async (c) => {
     const atrasados = await findAtrasados(db);
     if (atrasados.length === 0) return c.json<AnimeAtrasado[]>([]);
-    const [row] = await db.select().from(revision);
-    const followed = await findFollowed(db, row ?? { lastCompletedAt: null });
+    const followed = await findFollowed(db, c.var.revision);
     return c.json<AnimeAtrasado[]>(
       atrasados.map((anime) => {
         const found = followed.find((one) => isSameFicha(one, anime));
@@ -155,10 +158,8 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
   });
 
   routes.get(revisionAnimesNuevosPath, requireLock, async (c) => {
-    const [row] = await db.select().from(revision);
-    if (!row?.lockTakenAt) throw new HTTPException(409);
-    const porLeer = await findPorLeer(db, row.lockTakenAt);
-    return c.json<FichaPorRevisar[]>(porLeer.map(porRevisar(staleSince(row))));
+    const porLeer = await findPorLeer(db, c.var.revision.takenAt);
+    return c.json<FichaPorRevisar[]>(porLeer.map(porRevisar(staleSince(c.var.revision))));
   });
 
   routes.post(revisionEndPath, async (c) => {

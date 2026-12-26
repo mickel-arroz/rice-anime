@@ -59,8 +59,7 @@ function setUp({ usuario = "ana" } = {}) {
     /** Se completa una Revisión, aquí o en otro Dispositivo, que deja esos en la API. */
     async revisar(...animes: AnimeNuevo[]) {
       api.animes = animes;
-      nuevos.revisionCompleted();
-      await nuevos.reload();
+      await nuevos.revisionCompleted();
     },
     /** Una Sincronización, u otra carga cualquiera. */
     async sincronizar(...animes: AnimeNuevo[]) {
@@ -166,8 +165,7 @@ test("una carga que falla no es una lista vacía: avisa cuando por fin se conoce
 test("si varias cargas coinciden, solo cuenta la última y avisa una vez", async () => {
   const app = await setUpUsada();
   app.api.animes = [gravedad];
-  app.nuevos.revisionCompleted();
-  await Promise.all([app.nuevos.reload(), app.nuevos.reload(), app.nuevos.reload()]);
+  await Promise.all([app.nuevos.revisionCompleted(), app.nuevos.reload(), app.nuevos.reload()]);
   expect(app.avisos()).toEqual([["Anime nuevo", "Cero Gravedad"]]);
 });
 
@@ -287,8 +285,7 @@ test("lo que recuerda es de cada Usuario", async () => {
 test("al salir el Usuario, lo que se estaba cargando ya no avisa", async () => {
   const app = await setUpUsada();
   app.api.animes = [gravedad];
-  app.nuevos.revisionCompleted();
-  const loading = app.nuevos.reload();
+  const loading = app.nuevos.revisionCompleted();
   app.nuevos.dispose();
   await loading;
   expect(app.avisos()).toEqual([]);

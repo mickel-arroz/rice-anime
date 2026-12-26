@@ -21,9 +21,9 @@ import {
   enlaceKind,
   type FrameContent,
   headersOf,
-  isRemoved,
   loadError,
   personCheck,
+  removal,
 } from "./reproductor.ts";
 import type { Players, Watched } from "./resolvedor.ts";
 import { isTransientStatus, statusError, TransientEnlaceError } from "./servidor-http.ts";
@@ -233,7 +233,8 @@ async function startPlayer(window: BrowserWindow, signal: AbortSignal) {
     const elapsed = now - startedAt;
     const isLoading = webContents.isLoading();
     if (isLoading) loadedAt = now;
-    if (check === "asks" || isRemoved(contents)) return false;
+    const removed = removal(contents);
+    if (check === "asks" || removed === "removed") return false;
     if (elapsed > enlaceTimeoutMs) {
       if (check === "doubt" && isLoading) {
         throw new TransientEnlaceError("El reproductor no termina de cargar", { isSilent: true });
@@ -241,7 +242,8 @@ async function startPlayer(window: BrowserWindow, signal: AbortSignal) {
       return check === "clear";
     }
     // A medio cargar, la duda puede ser solo lentitud.
-    if (check === "doubt" && now - loadedAt > doubtfulPlayerTimeoutMs) return false;
+    if ((check === "doubt" || removed === "doubt") && now - loadedAt > doubtfulPlayerTimeoutMs)
+      return false;
     // Mientras carga, sus marcos cambian: lo que se leyó ya no dice qué hay en la ventana.
     if (check === "doubt" || webContents.isLoadingMainFrame()) continue;
     for (const frame of frames) runInFrame(frame, playVideos).catch(() => {});

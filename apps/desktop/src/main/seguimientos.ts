@@ -49,17 +49,15 @@ export function createSeguimientos(options: SeguimientosOptions) {
     try {
       const saved = await send(ficha);
       onSaved();
-      const wasLoading = loader.isLoading();
-      loader.cancel();
-      const state = loader.getState();
       // Vale para todo el Anime, y la respuesta puede traer Fichas suyas que aquí no se conocían.
       const changed = [ficha, ...(saved?.fichas ?? [])];
-      const others = state.seguimientos?.filter(
-        (one) => !changed.some((ficha) => hasFicha(one, ficha)),
-      );
-      if (others) loader.setState({ ...state, seguimientos: saved ? [saved, ...others] : others });
-      // Lo que se estaba cargando puede ser de antes del cambio.
-      if (wasLoading || !others) loader.load();
+      const mustReload = loader.applySaved((state) => {
+        const others = state.seguimientos?.filter(
+          (one) => !changed.some((ficha) => hasFicha(one, ficha)),
+        );
+        return others ? { ...state, seguimientos: saved ? [saved, ...others] : others } : state;
+      });
+      if (mustReload) loader.load();
       return true;
     } catch (error) {
       console.error(`No se pudo cambiar el Seguimiento de ${fichaKey(ficha)}:`, error);

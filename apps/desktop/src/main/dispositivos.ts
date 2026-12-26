@@ -36,14 +36,10 @@ export function createDispositivos({ request, checkSession, onChange }: Disposit
 
   /** Aplica a la lista un cambio que ya está en la API. */
   function apply(change: (dispositivos: DispositivoVinculado[]) => DispositivoVinculado[]) {
-    const wasLoading = loader.isLoading();
-    loader.cancel();
-    const state = loader.getState();
-    if (state.dispositivos) {
-      loader.setState({ ...state, dispositivos: change(state.dispositivos) });
-    }
-    // Lo que se estaba cargando puede ser de antes del cambio.
-    if (wasLoading) loader.load();
+    const mustReload = loader.applySaved((state) =>
+      state.dispositivos ? { ...state, dispositivos: change(state.dispositivos) } : state,
+    );
+    if (mustReload) loader.load();
   }
 
   return {

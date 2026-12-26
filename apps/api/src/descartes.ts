@@ -35,7 +35,7 @@ async function discard(db: Db, userId: string, fichas: FichaRef[]) {
   const saved = await db
     .insert(animeDescartado)
     .select(
-      sql`select ${userId}, ${ficha.sitio}, ${ficha.slug}, ${Date.now()}, false from ${ficha}
+      sql`select ${userId}, ${ficha.sitio}, ${ficha.slug}, false from ${ficha}
         where ${isOfSome(ficha, fichas)}`,
     )
     .onConflictDoUpdate({ target: key, set: replaced })
@@ -56,10 +56,7 @@ const restore = (db: Db, userId: string, fichas: FichaRef[]) =>
     );
 
 const key = [animeDescartado.userId, animeDescartado.sitio, animeDescartado.slug];
-const replaced = {
-  discardedAt: sql`excluded.discarded_at`,
-  restored: sql`excluded.restored`,
-};
+const replaced = { restored: sql`excluded.restored` };
 /** Con una de sus Fichas sin deshacer, el Anime sigue descartado. */
 const areAllRestored = sql`min(${animeDescartado.restored})`;
 
@@ -77,8 +74,7 @@ export const spreadDescarteStatements = (db: Db, userId: string, fichas: FichaRe
     db
       .insert(animeDescartado)
       .select(
-        sql`select ${animeDescartado.userId}, ${one.sitio}, ${one.slug},
-            max(${animeDescartado.discardedAt}), ${areAllRestored}
+        sql`select ${animeDescartado.userId}, ${one.sitio}, ${one.slug}, ${areAllRestored}
           from ${animeDescartado}
           where ${and(eq(animeDescartado.userId, userId), isOfSome(animeDescartado, fichas))}
           group by ${animeDescartado.userId}`,

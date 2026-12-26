@@ -28,10 +28,9 @@ const electronPath = createRequire(import.meta.url)("electron") as string;
 const offscreen = process.env.CI ? [] : ["-r", resolve(import.meta.dirname, "offscreen.cjs")];
 
 const preloaded = [
-  ...["uncaught.cjs", "tray.cjs", "login-items.cjs", "disk-space.cjs"].flatMap((file) => [
-    "-r",
-    resolve(import.meta.dirname, file),
-  ]),
+  ...["uncaught.cjs", "quit.cjs", "tray.cjs", "login-items.cjs", "disk-space.cjs"].flatMap(
+    (file) => ["-r", resolve(import.meta.dirname, file)],
+  ),
   ...offscreen,
 ];
 const uncaughtFile = (testInfo: TestInfo) => testInfo.outputPath("excepciones.txt");
@@ -128,17 +127,19 @@ export const trayMenu = (app: ElectronApplication) =>
       .map(({ label, enabled }) => ({ label, enabled })),
   );
 
-/** Pulsa el icono. */
+/** Pulsa el icono. Cuando a la app le toque atenderlo, como un clic de verdad: ver `quit.cjs`. */
 export const clickTray = (app: ElectronApplication) =>
   app.evaluate(() => {
-    (globalThis as unknown as Trays).trays[0]?.emit("click");
+    const [icon] = (globalThis as unknown as Trays).trays;
+    setImmediate(() => icon?.emit("click"));
   });
 
-/** Pulsa una línea de su menú. */
+/** Pulsa una línea de su menú, igual. */
 export const chooseInTray = (app: ElectronApplication, label: string) =>
   app.evaluate((_electron, label) => {
     const items = (globalThis as unknown as Trays).trays[0]?.menu.items;
-    items?.find((item) => item.label === label)?.click();
+    const item = items?.find((item) => item.label === label);
+    setImmediate(() => item?.click());
   }, label);
 
 /** Sale desde la bandeja, y espera a que la app termine. */

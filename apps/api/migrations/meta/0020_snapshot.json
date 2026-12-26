@@ -153,13 +153,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "discarded_at": {
-          "name": "discarded_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
         "restored": {
           "name": "restored",
           "type": "integer",

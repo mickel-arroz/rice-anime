@@ -1,5 +1,5 @@
 import type { SitioId } from "@rice-anime/shared";
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { Servidor } from "../sitios/adapter.ts";
 import { readServidores as readAnimeav1 } from "../sitios/animeav1/reader.ts";
 import { fixture as animeav1Fixture } from "../sitios/animeav1/testing.ts";
@@ -69,6 +69,7 @@ function setUp(
     hasRetries: () => false,
     onRetry: () => {},
     hasInternet: async () => true,
+    longestOnPc: async () => null,
     canUse: ({ kind }) => kind === "file",
     signal: new AbortController().signal,
     onTry: () => {},
@@ -205,7 +206,13 @@ test("si se pierde la ventana de uno, detiene a los demás", async () => {
       });
     },
     measure: async () => null,
-    ...{ resume: null, hasRetries: () => false, onRetry: () => {}, hasInternet: async () => true },
+    ...{
+      resume: null,
+      hasRetries: () => false,
+      onRetry: () => {},
+      hasInternet: async () => true,
+      longestOnPc: async () => null,
+    },
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: () => {},
@@ -228,7 +235,13 @@ test("cuando uno detiene la comparación, los que terminan después ya no cuenta
     ],
     // ffprobe pudo terminar justo antes de que se le detenga.
     measure: () => measured.promise,
-    ...{ resume: null, hasRetries: () => false, onRetry: () => {}, hasInternet: async () => true },
+    ...{
+      resume: null,
+      hasRetries: () => false,
+      onRetry: () => {},
+      hasInternet: async () => true,
+      longestOnPc: async () => null,
+    },
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: () => tries++,
@@ -264,7 +277,13 @@ test("de los que casi nunca dan un enlace, el que pide la verificación no se vu
         return enlaceOf("da");
       }),
     measure: async () => ({ ...full, durationSeconds: null }),
-    ...{ resume: null, hasRetries: () => false, onRetry: () => {}, hasInternet: async () => true },
+    ...{
+      resume: null,
+      hasRetries: () => false,
+      onRetry: () => {},
+      hasInternet: async () => true,
+      longestOnPc: async () => null,
+    },
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: () => tries++,
@@ -288,6 +307,8 @@ function searchIn(
     hasInternet = true,
     left,
     measure,
+    longestOnPc = null,
+    onResolve = () => {},
   }: {
     failing?: Record<string, Error>;
     measured?: Record<string, Partial<Medidas> | Error>;
@@ -298,6 +319,9 @@ function searchIn(
     left?: string;
     /** En lugar de `measured`. */
     measure?: Measure;
+    /** Lo que dura el más largo de los demás Episodios de esta PC. */
+    longestOnPc?: number | null;
+    onResolve?(names: string[]): void;
   },
 ) {
   const servidores = names.map((name) => {
@@ -306,11 +330,13 @@ function searchIn(
   });
   return searchEnlaces({
     open: openOnly("jkanime", servidores),
-    resolve: (group) =>
-      group.map(async ({ name }) => {
+    resolve: (group) => {
+      onResolve(group.map(({ name }) => name));
+      return group.map(async ({ name }) => {
         if (failing[name]) throw failing[name];
         return enlaceOf(name);
-      }),
+      });
+    },
     measure: async (enlace, options) => {
       if (measure) return measure(enlace, options);
       const { url } = enlace;
@@ -325,11 +351,13 @@ function searchIn(
     hasRetries: () => !isLast,
     onRetry: () => {},
     hasInternet: async () => hasInternet,
+    longestOnPc: async () => longestOnPc,
   });
 }
 const full = { resolution: { width: 1920, height: 1080 } };
 const lower = { resolution: { width: 1280, height: 720 } };
 const later = new TransientEnlaceError("Ahora no");
+const silent = new TransientEnlaceError("No dio ningún video", { isSilent: true });
 
 test("los nombres se comparan sin distinguir mayúsculas, y salen como los escribe el Sitio", async () => {
   const names = ["Mega", "voe", "MP4Upload", "STREAMWISH"];
@@ -470,7 +498,13 @@ test.each([
     canUse: () => true,
     signal: controller.signal,
     onTry: () => {},
-    ...{ resume: null, hasRetries: () => false, onRetry: () => {}, hasInternet: async () => true },
+    ...{
+      resume: null,
+      hasRetries: () => false,
+      onRetry: () => {},
+      hasInternet: async () => true,
+      longestOnPc: async () => null,
+    },
   });
 
   await expect(search.best()).rejects.toBe(cancelled);
@@ -630,7 +664,6 @@ test("en esa espera insiste si la medida falla por ahora, y se rinde si no hay i
 });
 
 test("el que carga bien y no da nada a tiempo se espera, pero no es la explicación de que no haya enlace", async () => {
-  const silent = new TransientEnlaceError("No dio ningún video", { isSilent: true });
   const options = { failing: { VOE: silent }, measured: { Mp4upload: lower } };
   await expect(searchIn(["Mp4upload", "VOE"], options).best()).rejects.toBe(silent);
   const last = { ...options, isLast: true };
@@ -662,5 +695,58 @@ test("lo que dura como un anuncio no es el Episodio, si jkanime no dice cuánto 
   // Si lo dice, se compara con lo que pesa.
   expect(await searchIn(names, { measured, sizeBytes: 1000 }).best()).toMatchObject({
     servidor: { name: "Mp4upload" },
+  });
+});
+
+describe("un video de pocos minutos, sin saber cuánto pesa el Episodio", () => {
+  const short = { ...full, durationSeconds: 75 };
+  const whole = { ...lower, durationSeconds: 1400 };
+
+  /** Los que va dando, y los que se probaron hasta el primero. */
+  async function giveAll(...[names, options]: Parameters<typeof searchIn>) {
+    const tried: string[] = [];
+    const search = searchIn(names, { ...options, onResolve: (more) => tried.push(...more) });
+    const given: string[] = [];
+    let triedForFirst = 0;
+    for (let one = await search.best(); one; one = await search.best()) {
+      if (given.push(one.servidor.name) === 1) triedForFirst = tried.length;
+    }
+    return { given, tried: tried.slice(0, triedForFirst || undefined) };
+  }
+
+  test("puede ser un aviso de que se eliminó: va detrás de todos los demás", async () => {
+    const measured = { Mp4upload: short, VOE: whole, Mega: whole };
+    expect(await giveAll(["Mp4upload", "VOE", "Mega"], { measured })).toEqual({
+      given: ["VOE", "Mega", "Mp4upload"],
+      tried: ["Mp4upload", "VOE"],
+    });
+  });
+
+  test("si nadie da otro, es el Episodio", async () => {
+    const measured = { Mp4upload: short };
+    const failing = { Mega: silent };
+    expect(await giveAll(["Mp4upload"], { measured })).toMatchObject({ given: ["Mp4upload"] });
+    expect(await giveAll(["Mp4upload", "Mega"], { measured, failing })).toEqual({
+      given: ["Mp4upload"],
+      tried: ["Mp4upload", "Mega"],
+    });
+  });
+
+  test("lo aclara lo que duran los demás Episodios que ya están en esta PC", async () => {
+    const measured = { Mp4upload: short, VOE: whole };
+    const names = ["Mp4upload", "VOE"];
+    const inShortAnime = await giveAll(names, { measured, longestOnPc: 180 });
+    expect(inShortAnime).toMatchObject({ given: ["Mp4upload", "VOE"], tried: ["Mp4upload"] });
+    expect(await giveAll(["Mp4upload"], { measured, longestOnPc: 1400 })).toMatchObject({
+      given: [],
+    });
+  });
+
+  test("no espera al Usuario, como todo lo que ya se encontró", async () => {
+    const measured = { Mp4upload: short };
+    const failing = { Desu: new VerificationNeededError("https://jkanime.net/jkplayer/um") };
+    const search = searchIn(["Mp4upload", "Desu"], { measured, failing });
+    expect(await search.best()).toMatchObject({ servidor: { name: "Mp4upload" } });
+    await expect(search.best()).rejects.toMatchObject({ name: "ApartadoError" });
   });
 });
