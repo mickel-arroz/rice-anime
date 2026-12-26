@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import type { DesktopApi } from "../src/shared/ipc.ts";
 import type { Opened } from "./anime-fixtures.ts";
+import { setTheme } from "./fixtures.ts";
 
 /* Lo que comparten las capturas de `docs/design/f7/implementado/`. */
 
@@ -74,16 +74,11 @@ export async function capture({ window }: Abierta, name: string, options: Captur
     await window.waitForTimeout(300);
     await window.screenshot({ path: join(folder, `${name}${suffix}.png`) });
   };
-  const setTheme = (theme: "light" | "dark") =>
-    window.evaluate(
-      (theme) => (globalThis as unknown as { riceAnime: DesktopApi }).riceAnime.setTheme(theme),
-      theme,
-    );
-  await setTheme("light");
+  await setTheme(window, "light");
   if (completa) await shoot(1100, 1620, "-completa-claro");
   else await shoot(1100, 720, "-claro");
   if (completa) await shoot(700, 1620, "-completa-estrecha-claro");
-  await setTheme("dark");
+  await setTheme(window, "dark");
   if (estrecha) await shoot(700, 600, "-estrecha");
   if (completa) await shoot(700, 1620, "-completa-estrecha");
   await shoot(1100, completa ? 1620 : 720, completa ? "-completa" : "");

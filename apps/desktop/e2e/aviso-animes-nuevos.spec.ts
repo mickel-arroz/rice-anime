@@ -22,9 +22,9 @@ import {
   agregar,
   cards,
   deshacer,
-  inicioLeido,
   noMeInteresa,
   nombres,
+  revisarEnOtro,
   seccion,
 } from "./seccion-animes-nuevos.ts";
 
@@ -60,7 +60,7 @@ const revisionOf = async (app: ElectronApplication) =>
  * anterior fue hace 5.
  */
 function revisiones(opened: Opened) {
-  const { api, otherDispositivo } = opened;
+  const { api } = opened;
   const requests = (name: string) => api.requests.filter((one) => one === name).length;
   /** En esa instancia de la app. Al reabrirla, su reloj está en hora. */
   let current: ElectronApplication | undefined;
@@ -93,9 +93,7 @@ function revisiones(opened: Opened) {
       then = async () => {},
     ) {
       backdateRevision(5 * hourMs);
-      await otherDispositivo("POST", "/revision/lock");
-      await otherDispositivo("PUT", "/revision/inicio", inicioLeido(animes));
-      await otherDispositivo("POST", "/revision/end", { result: "completed" });
+      await revisarEnOtro(opened, animes);
       await then();
       const [asked, known] = [requests("POST /revision/lock"), await revisionOf(app)];
       const restoreClock = await later(app);
