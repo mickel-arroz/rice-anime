@@ -216,9 +216,16 @@ test("con decenas, el abierto queda a la vista, y se recorre y se salta con el t
       () => /relations:\[.*?\](?=\}\},uses)/s.exec(onePiece(12).html)?.[0] ?? "",
     ),
   };
+  // Las Fichas van encima: al llegar miden más que su hueco, y mueven lo de debajo.
+  const abrirEntero = async () => {
+    await abrir(window, segunda.title);
+    await expect(
+      detalle(window, segunda.title).getByRole("button", { name: "Elegir la Ficha de jkanime" }),
+    ).toBeVisible();
+  };
   for (const width of [1100, 700]) {
     await window.setViewportSize({ width, height: 720 });
-    await abrir(window, segunda.title);
+    await abrirEntero();
     await expect(enLinea(window)).toHaveCount(30);
     const abierto = enLinea(window).filter({ hasText: "Este Anime" });
     await abierto.scrollIntoViewIfNeeded();
@@ -240,7 +247,7 @@ test("con decenas, el abierto queda a la vista, y se recorre y se salta con el t
     await window.keyboard.press("Escape");
   }
 
-  await abrir(window, segunda.title);
+  await abrirEntero();
   await linea(window).getByRole("button", { name: "Relacionados siguientes" }).focus();
   await window.keyboard.press("Tab");
   // La primera, que estaba fuera, pasa a verse entera.
