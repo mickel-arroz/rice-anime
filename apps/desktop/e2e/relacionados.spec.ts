@@ -163,6 +163,8 @@ test("aparece sin mover lo que ya se veía, y si no se pueden buscar los tipos n
   await later.setViewportSize({ width: 1100, height: 960 });
   await search(later, "faro de sal");
   await expect(button(later, segunda.title)).toBeVisible();
+  // La primera vez se cerró sin esperar a sus tipos: pudieron pedirse o no.
+  const searches = animeav1.searches.length;
   animeav1.result = { status: 503, html: "" };
   await button(later, segunda.title).click();
   const panel = detalle(later, segunda.title);
@@ -190,7 +192,7 @@ test("aparece sin mover lo que ya se veía, y si no se pueden buscar los tipos n
   expect([now?.x, now?.width]).toEqual([before?.x, before?.width]);
   const [last, section] = [await elegir.boundingBox(), await linea(later).boundingBox()];
   expect(section?.y).toBeGreaterThan((last?.y ?? 0) + (last?.height ?? 0));
-  await expect.poll(() => animeav1.searches.length).toBe(4);
+  await expect.poll(() => animeav1.searches.length).toBe(searches + 1);
 
   await expect(panel.getByRole("alert")).toHaveCount(0);
   expect((await textos(later)).slice(0, 2)).toEqual([

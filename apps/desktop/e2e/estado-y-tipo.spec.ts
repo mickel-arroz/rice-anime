@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { minuteMs } from "@rice-anime/shared";
-import { backdateRevision, card, type Opened, panel, test } from "./anime-fixtures.ts";
+import { backdateRevision, card, type Opened, panel, tablero, test } from "./anime-fixtures.ts";
 import { type Alta, busqueda, onePiece } from "./fake-animeav1.ts";
 import { home } from "./fixtures.ts";
 import { button, search } from "./pantalla.ts";
@@ -57,8 +57,9 @@ test("la Revisión dice que terminó, y ya no se espera otro Episodio, hasta que
   expect(pages).toEqual(["/", "/horario", "/media/one-piece"]);
 
   await row(window).click();
-  await expect(panel(window)).toContainText("12 Episodios");
-  await expect(panel(window)).not.toContainText("13");
+  await expect(tablero(window)).toContainText("12 Episodios");
+  // En todo el panel no: uno de sus Relacionados salió en 2013.
+  await expect(tablero(window)).not.toContainText("13");
   await panel(window).getByRole("button", { name: "Cerrar" }).click();
 
   // Se sigue revisando, y sigue siendo suyo.
