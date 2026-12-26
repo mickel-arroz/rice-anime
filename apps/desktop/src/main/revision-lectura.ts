@@ -130,26 +130,32 @@ export function createLectura(options: LecturaOptions) {
 
   /** Lee en los Sitios los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
   async function review(fichas: RevisionFicha[], ejecucion: EjecucionDeRevision) {
-    await readNuevos(await readSeguidas(fichas, ejecucion), ejecucion);
+    const porLeer = fichas.filter(({ alreadyRevised }) => !alreadyRevised);
+    const progress = createProgress(
+      { read: fichas.length - porLeer.length, total: fichas.length },
+      ejecucion.onProgress,
+    );
+    const lote = { visit: createVisits(ejecucion.signal), progress, save: api.saveFicha };
+    await readSeguidas(porLeer, lote, ejecucion);
+    await readNuevos(lote, ejecucion);
   }
 
   /** El Usuario ya sabe que hace falta alguna verificación: no se le pide también la del Sitio de respaldo. */
   const isAskedAny = ({ isAlreadyAsked }: Pick<EjecucionDeRevision, "isAlreadyAsked">) =>
     isAlreadyAsked() || isBlocked(sitioPrincipal.id);
 
-  /** Lee el inicio y las Fichas que sigue algún Usuario. Devuelve cómo se leyeron. */
-  async function readSeguidas(fichas: RevisionFicha[], ejecucion: EjecucionDeRevision) {
-    const { signal, onStart, onProgress, isAlreadyAsked } = ejecucion;
-    const porLeer = fichas.filter(({ alreadyRevised }) => !alreadyRevised);
+  /** Lee el inicio y las Fichas que sigue algún Usuario. */
+  async function readSeguidas(
+    porLeer: RevisionFicha[],
+    lote: Lote,
+    ejecucion: EjecucionDeRevision,
+  ) {
+    const { signal, onStart, isAlreadyAsked } = ejecucion;
+    const { progress } = lote;
     const delPrincipal = porLeer.filter(({ sitio }) => sitio === sitioPrincipal.id);
     const soloEnRespaldo: FichaPorRevisar[] = porLeer.filter(
       ({ sitio }) => sitio === sitioRespaldo.id,
     );
-    const progress = createProgress(
-      { read: fichas.length - porLeer.length, total: fichas.length },
-      onProgress,
-    );
-    const lote: Lote = { visit: createVisits(signal), progress, save: api.saveFicha };
 
     if (signal.aborted) throw new RevisionStopped("stopped");
     pendiente = nada();
@@ -168,10 +174,7 @@ export function createLectura(options: LecturaOptions) {
 
     const isLead = lead === sitioPrincipal.id;
     const left = isLead ? await readPrincipal(delPrincipal, lote) : delPrincipal;
-    if (isLead && left.length === 0) {
-      await readRespaldo(soloEnRespaldo, lote);
-      return lote;
-    }
+    if (isLead && left.length === 0) return readRespaldo(soloEnRespaldo, lote);
     // Las del principal que quedan se leen por su otra Ficha, si la tienen, y ellas mismas cuando vuelva.
     const enRespaldo = left.flatMap(({ respaldos }) =>
       respaldos.filter(({ alreadyRevised }) => !alreadyRevised),
@@ -185,7 +188,6 @@ export function createLectura(options: LecturaOptions) {
     await readFichas(todas, { ...lote, visit: withOptions(lote.visit, respaldoOptions()) });
     pendiente.fichas = left;
     pendiente.ultimos = !isLead;
-    return lote;
   }
 
   /** Lo que falta del de respaldo cuando el principal se leyó entero: lo que solo está ahí, y lo atrasado. */
