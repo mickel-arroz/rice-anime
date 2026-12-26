@@ -34,7 +34,14 @@ async function setUp() {
   };
   const publish = async (sitio: SitioId, title: string, ...numbers: number[]) => {
     const episodios = numbers.map((number) => ({ number }));
-    const body = { title, imageUrl: images[sitio], description: null, episodios };
+    const body = {
+      title,
+      imageUrl: images[sitio],
+      description: null,
+      tipo: null,
+      estado: null,
+      episodios,
+    };
     expect((await send("PUT", `/fichas/${sitio}/karin`, body)).status).toBe(204);
   };
   await send("PUT", "/dispositivo", { name: "PC", os: "Windows 11" });
@@ -163,7 +170,15 @@ test("la Revisión pide cada Ficha seguida de su Sitio, y los Últimos agregados
     "jkanime/karin",
   ]);
   const listed = { count: 3, last: 3 };
-  const leida = { title: "Karin", imageUrl: null, description: null, episodios: [], listed };
+  const leida = {
+    title: "Karin",
+    imageUrl: null,
+    description: null,
+    tipo: null,
+    estado: null,
+    episodios: [],
+    listed,
+  };
   expect((await send("PUT", "/revision/fichas/animeav1/karin", leida)).status).toBe(204);
   expect((await read<Ficha>("/fichas/animeav1/karin")).listed).toEqual(listed);
   expect((await read<Ficha>("/fichas/jkanime/karin")).listed).toBeNull();
@@ -178,7 +193,11 @@ test("la Revisión pide cada Ficha seguida de su Sitio, y los Últimos agregados
 
 test.each([
   ["GET", "/fichas/otro/karin", undefined],
-  ["PUT", "/fichas/otro/karin", { title: "K", imageUrl: null, description: null, episodios: [] }],
+  [
+    "PUT",
+    "/fichas/otro/karin",
+    { title: "K", imageUrl: null, description: null, tipo: null, estado: null, episodios: [] },
+  ],
   ["GET", "/fichas/JKANIME/karin", undefined],
   ["PUT", "/seguimientos/otro/karin", { startEpisodio: 1 }],
   ["DELETE", "/seguimientos/otro/karin", undefined],
@@ -196,7 +215,14 @@ test.each([
 test("rechaza una imagen de otro Sitio, y no guarda nada", async () => {
   const { read, send } = await setUp();
   const body = (sitio: SitioId) => ({
-    ...{ title: "Otra", imageUrl: images[sitio], description: null, episodios: [] },
+    ...{
+      title: "Otra",
+      imageUrl: images[sitio],
+      description: null,
+      tipo: null,
+      estado: null,
+      episodios: [],
+    },
   });
 
   expect((await send("PUT", "/fichas/jkanime/karin", body("animeav1"))).status).toBe(400);

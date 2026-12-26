@@ -22,8 +22,8 @@ function setUp() {
   /** Lo que falla de cada uno: "inicio", "búsqueda" o el slug de una Ficha. */
   const failing: Record<SitioId, Record<string, Failure>> = { animeav1: {}, jkanime: {} };
   const internet = { isUp: true };
-  /** El inicio de los Sitios no llega a contestar. */
-  const slow = { isInicioHung: false };
+  /** El inicio de los Sitios no contesta hasta que se le diga. */
+  const slow = { isInicioHung: false, answer: () => {} };
   const onChange = vi.fn();
   const answer = <T>(id: SitioId, page: string, value: T): SitioReading<T> => {
     const status = failing[id][page];
@@ -38,8 +38,11 @@ function setUp() {
       readInicio: async ({ signal }: { signal: AbortSignal }) => {
         calls.push(`${id}: lee los Últimos agregados`);
         if (slow.isInicioHung) {
-          await new Promise((resolve) => signal.addEventListener("abort", resolve));
-          return { status: "cancelled" as const };
+          await new Promise<void>((resolve) => {
+            slow.answer = resolve;
+            signal.addEventListener("abort", () => resolve());
+          });
+          if (signal.aborted) return { status: "cancelled" as const };
         }
         return answer(id, "inicio", { ultimos: [], nuevos: [] });
       },
@@ -244,6 +247,43 @@ test.each(["unresponsive", "changed"] as const)(
     expect(visits()).toBe(4);
   },
 );
+
+describe("si su inicio ya se está leyendo cuando toca probarlo", () => {
+  /** AnimeAV1 está caído, ya pasó el rato, y alguien lee su inicio, que tarda. */
+  async function setUpReading() {
+    const world = setUp();
+    world.failing.animeav1 = { inicio: "unresponsive" };
+    await world.readInicio("animeav1");
+    vi.setSystemTime(Date.now() + 16 * minuteMs);
+    world.slow.isInicioHung = true;
+    const controller = new AbortController();
+    const reading = world.sitios.readInicio("animeav1", controller);
+    await advance(30 * secondMs);
+    return { ...world, controller, reading };
+  }
+
+  test("no lo visita otra vez: esa lectura dirá si volvió", async () => {
+    const { slow, reading, visits, why } = await setUpReading();
+    expect(visits()).toBe(2);
+
+    slow.answer();
+    expect(await reading).toEqual({ status: "unresponsive" });
+    expect(why()).toBe("unresponsive");
+    slow.isInicioHung = false;
+    await advance(14 * minuteMs);
+    expect(visits()).toBe(2);
+    await advance(minuteMs + 10 * secondMs);
+    expect(visits()).toBe(3);
+  });
+
+  test("y si esa lectura se cancela, lo prueba enseguida", async () => {
+    const { controller, reading, visits } = await setUpReading();
+    controller.abort();
+    expect(await reading).toEqual({ status: "cancelled" });
+    await advance(10 * secondMs);
+    expect(visits()).toBe(3);
+  });
+});
 
 describe.each(["la del Usuario", "la que nadie pidió"])("una búsqueda que falla, %s", (quien) => {
   const search = ({ sitios }: ReturnType<typeof setUp>) =>

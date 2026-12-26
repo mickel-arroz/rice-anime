@@ -86,7 +86,7 @@ const markEmpty = (db: Db, ref: FichaRef, now: Date) =>
 export async function saveFicha(
   db: Db,
   ref: FichaRef,
-  { episodios, listed, expected, tipo, estado, ...metadata }: FichaUpload,
+  { episodios, listed, expected, ...metadata }: FichaUpload,
   { isRevision = false } = {},
 ) {
   const now = new Date();
@@ -110,23 +110,20 @@ export async function saveFicha(
     expectedNumber: expected?.number ?? null,
     expectedAt: expected && new Date(expected.at),
   };
-  // Un `null` sí borra lo guardado: su Sitio ya no lo dice. Sin ellos, no se sabe nada nuevo.
-  const said = { ...(tipo !== undefined && { tipo }), ...(estado !== undefined && { estado }) };
   // En una sola transacción: nunca queda una Ficha a medias por un fallo.
   await db.batch([
     db
       .insert(ficha)
-      .values({ ...ref, ...metadata, ...completed, ...next, ...said, updatedAt: now })
+      .values({ ...ref, ...metadata, ...completed, ...next, updatedAt: now })
       .onConflictDoUpdate({
         target: [ficha.sitio, ficha.slug],
         set: {
-          title: metadata.title,
-          // Lo que esta lectura no trajo no borra lo guardado.
+          ...metadata,
+          // La imagen o la descripción que esta lectura no trajo no borra la guardada.
           imageUrl: sql`coalesce(excluded.image_url, ${ficha.imageUrl})`,
           description: sql`coalesce(excluded.description, ${ficha.description})`,
           ...completed,
           ...next,
-          ...said,
           updatedAt: now,
         },
       }),

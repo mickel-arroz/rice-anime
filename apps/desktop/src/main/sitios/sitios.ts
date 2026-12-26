@@ -64,18 +64,12 @@ export function createSitios(
   });
 
   /** Lee del Sitio, si no está descansando, y toma nota de cómo fue. */
-  async function read<T>(
+  const read = async <T>(
     id: SitioId,
     kind: { isGeneral: boolean },
     run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
-  ): Promise<SitioReading<T>> {
-    const { whySkip, report } = disponibilidad[parse(id)];
-    const skipped = whySkip();
-    if (skipped) return { status: skipped };
-    const reading = await run(abiertos[id].reader);
-    await report(reading.status, kind);
-    return reading;
-  }
+  ): Promise<SitioReading<T>> =>
+    disponibilidad[parse(id)].read(kind, () => run(abiertos[id].reader));
   const general = { isGeneral: true };
   const deUnaPagina = { isGeneral: false };
 

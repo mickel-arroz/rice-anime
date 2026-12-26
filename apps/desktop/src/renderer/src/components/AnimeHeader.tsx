@@ -4,7 +4,7 @@ import styles from "./AnimeHeader.module.css";
 import { AnimeImage } from "./ui/AnimeImage.tsx";
 import { Tag } from "./ui/Tag.tsx";
 
-interface AnimeHeaderProps extends Omit<AnimeVisto, "episodios" | "complete"> {
+interface AnimeHeaderProps extends Pick<AnimeVisto, "title" | "imageUrl" | "description"> {
   tag?: string | null;
 }
 

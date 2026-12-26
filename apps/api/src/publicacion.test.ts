@@ -19,7 +19,7 @@ const readyTimes = async (pc: Pc) =>
 /** Alguien leyó una Ficha con esos Episodios; de cada uno se puede decir cuándo salió. */
 const upload = (pc: Pc, ficha: string, episodios: { number: number; publishedAt?: string }[]) =>
   pc.send("PUT", `/fichas/${ficha}`, {
-    ...{ title: "Karin", imageUrl: null, description: null, episodios },
+    ...{ title: "Karin", imageUrl: null, description: null, tipo: null, estado: null, episodios },
     listed: { count: episodios.at(-1)?.number ?? 0, last: episodios.at(-1)?.number ?? null },
   });
 

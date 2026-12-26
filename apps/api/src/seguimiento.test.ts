@@ -21,6 +21,8 @@ async function signIn(api: TestApi, email = "ana@example.com") {
         title,
         imageUrl,
         description: null,
+        tipo: null,
+        estado: null,
         episodios: numbers.map((number) => ({ number })),
       }),
     follow: (slug: string, startEpisodio: unknown) =>

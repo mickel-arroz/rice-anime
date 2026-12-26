@@ -20,15 +20,6 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
     state = next;
     onChange(next);
   };
-  const cancel = () => {
-    loading = null;
-  };
-
-  /** Olvida lo cargado, y deja sin efecto la carga en curso. */
-  function reset() {
-    cancel();
-    if (state !== nothing) setState(nothing);
-  }
 
   async function readOrFail() {
     try {
@@ -43,7 +34,19 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
     getState: () => state,
     setState,
     isLoading: () => loading !== null,
-    cancel,
+
+    /**
+     * Aplica un cambio que ya está en la API; sin nada cargado, `change` devuelve el mismo estado. Dice si hay
+     * que volver a cargar: por eso, o porque lo que se estaba cargando, que podía ser de antes, ya no vale.
+     */
+    applySaved(change: (state: State) => State) {
+      const wasLoading = loading !== null;
+      loading = null;
+      const next = change(state);
+      const isSame = next === state;
+      if (!isSame) setState(next);
+      return wasLoading || isSame;
+    },
 
     /**
      * Carga los datos. Una vez desechado, no hace nada. Devuelve si los trajo: no si falló, ni si otra carga
@@ -69,7 +72,8 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
     /** Olvida todo y no vuelve a cargar; por ejemplo, porque se cerró la sesión. */
     dispose() {
       isDisposed = true;
-      reset();
+      loading = null;
+      if (state !== nothing) setState(nothing);
     },
   };
 }

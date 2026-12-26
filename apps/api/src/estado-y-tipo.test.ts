@@ -55,14 +55,6 @@ test("un Seguimiento dice el tipo y el estado de su Anime, y cambian si su Sitio
   expect(await pc.dichos()).toEqual([enEmision]);
 });
 
-test("una versión anterior de la app, que no los sube, no borra lo que ya se sabía", async () => {
-  const { pc } = await setUp(finalizado);
-
-  await pc.publish("animeav1/karin", upTo(12));
-
-  expect(await pc.dichos()).toEqual([finalizado]);
-});
-
 test("si su Sitio deja de decirlo, o no se entiende, ya no se sabe", async () => {
   const { pc } = await setUp(finalizado);
 
@@ -73,7 +65,8 @@ test("si su Sitio deja de decirlo, o no se entiende, ya no se sabe", async () =>
 
 test("rechaza un tipo o un estado que no conoce", async () => {
   const { pc } = await setUp();
-  const upload = (dicho: object) => pc.upload("/fichas/animeav1/karin", dicho, [1]);
+  const upload = (otro: object) =>
+    pc.upload("/fichas/animeav1/karin", { ...finalizado, ...otro }, [1]);
   expect(await upload({ tipo: "musical" })).toBe(400);
   expect(await upload({ estado: "notyet" })).toBe(400);
   expect(await pc.dichos()).toEqual([enEmision]);
@@ -110,7 +103,7 @@ test("el Detalle también sabe el estado del Anime, con la misma regla", async (
 
   expect((await pc.read<Ficha>("/fichas/jkanime/karin")).estado).toBe("finished");
   expect(await estadoDeAnime()).toBe("airing");
-  await pc.dice("animeav1/karin", { estado: null });
+  await pc.dice("animeav1/karin", { tipo: "series", estado: null });
   expect(await estadoDeAnime()).toBe("finished");
 });
 
@@ -159,7 +152,8 @@ test("cada Anime nuevo dice su tipo, y una lista que no lo trae no borra el que 
   ]);
 
   waitToRevise();
-  await pc.revise([
+  await pc.take();
+  await pc.upload([
     { ...pelicula, tipo: undefined },
     { ...otro, tipo: "special" },
   ]);

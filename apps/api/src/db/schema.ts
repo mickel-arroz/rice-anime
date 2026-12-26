@@ -312,7 +312,7 @@ export const ultimoAgregado = sqliteTable(
 );
 
 /**
- * Los Animes que la Revisión vio entre los que un Sitio acaba de añadir. Se acumulan, y solo los escribe
+ * Los Animes que la Revisión vio entre los que un Sitio acaba de añadir. Se acumulan, y solo los añade
  * ella: abrir el Detalle de uno antiguo no lo hace nuevo. Desde cuándo lo es cada uno, y hasta cuándo, lo
  * dice `animes-nuevos.ts`.
  */
@@ -324,7 +324,7 @@ export const animeNuevo = sqliteTable(
     addedAt: integer("added_at", { mode: "timestamp_ms" }).notNull(),
     /** Cuándo se subió la última lista en la que estaba. */
     listedAt: integer("listed_at", { mode: "timestamp_ms" }).notNull(),
-    /** Cuándo se leyó su Ficha y no tenía ningún Episodio; `null` si nunca pasó. */
+    /** Cuándo se leyó su Ficha, aunque fuera al abrir su Detalle, sin ningún Episodio; `null` si nunca pasó. */
     emptyAt: integer("empty_at", { mode: "timestamp_ms" }),
   },
   (table) => [
@@ -346,7 +346,6 @@ export const animeDescartado = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     ...fichaColumns(),
-    discardedAt: integer("discarded_at", { mode: "timestamp_ms" }).notNull(),
     /** Después lo deshizo. No se borra: así se sabe que ya lo conoce (`descartes.ts`). */
     restored: integer("restored", { mode: "boolean" }).notNull(),
   },

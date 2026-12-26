@@ -140,12 +140,9 @@ const upload = z.object({
     .nullable(),
   /** `null` es que no se espera ninguno. Sin él no se sabe, y se conserva el guardado. */
   expected: expectedEpisodio.nullable().optional(),
-  /**
-   * Manda la última lectura: `null` es que su Sitio no dice ninguno que se use, y borra el guardado. Sin
-   * ellos, como los sube una versión anterior, se conserva.
-   */
-  tipo: tipoDeAnime.nullable().optional(),
-  estado: estadoDeAnime.nullable().optional(),
+  /** Manda la última lectura: `null` es que su Sitio no dice ninguno que se use, y borra el guardado. */
+  tipo: tipoDeAnime.nullable(),
+  estado: estadoDeAnime.nullable(),
   episodios: z.array(episodioUpload).max(maxEpisodiosPerUpload),
   /** Solo con la última parte: dice que la lista ya está completa en el Catálogo. */
   listed: listedEpisodios.optional(),

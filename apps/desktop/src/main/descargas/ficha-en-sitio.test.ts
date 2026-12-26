@@ -18,7 +18,7 @@ const fichaOf = (slug: string) => ({
   ...{ slug, title: "Karin", imageUrl: null, isListed: true, episodios: null },
 });
 const leida = {
-  ...{ title: "Karin", imageUrl: null, description: null },
+  ...{ title: "Karin", imageUrl: null, description: null, tipo: null, estado: null },
   ...{ episodios: [{ number: 1 }], listed: { count: 1, last: 1 } },
 };
 

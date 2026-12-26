@@ -6,7 +6,7 @@ import {
 } from "@rice-anime/shared";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { altasStatements } from "./animes-nuevos.ts";
+import { insertAltas } from "./animes-nuevos.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
@@ -57,18 +57,31 @@ export async function saveInicio(db: Db, { ultimos, nuevos }: InicioUpload) {
       publishedAt === undefined ? [] : { ...one, publishedAt: publishedMs(publishedAt, now) },
     ),
   )}) as dated`;
+  // Primero las Altas: de una que está en las dos listas vale su título. La imagen de un Último agregado no va:
+  // es la del Episodio, y no su portada.
+  const fichas = sql`json_each(${JSON.stringify([
+    ...nuevos,
+    ...ultimos.map(({ sitio, slug, title }) => ({ sitio, slug, title })),
+  ])})`;
   // En una sola transacción: nadie ve la lista a medias, y un fallo deja la anterior.
   // Las columnas van en el orden de su tabla. `where true` separa el `from` de `on conflict`.
   await db.batch([
-    ...altasStatements(db, nuevos, now),
     db
       .insert(ficha)
       .select(
-        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', null, null, ${now.getTime()},
-            null, null, null, null, null, null, null
-          from ${rows} where true`,
+        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', value ->> 'imageUrl', null,
+            ${now.getTime()}, null, null, null, null, null, value ->> 'tipo', null
+          from ${fichas} where true`,
       )
-      .onConflictDoNothing(),
+      .onConflictDoUpdate({
+        target: [ficha.sitio, ficha.slug],
+        // Lo que el inicio no trae no borra lo guardado, y la carátula de la Ficha manda sobre la suya.
+        set: {
+          imageUrl: sql`coalesce(${ficha.imageUrl}, excluded.image_url)`,
+          tipo: sql`coalesce(excluded.tipo, ${ficha.tipo})`,
+        },
+      }),
+    insertAltas(db, nuevos, now),
     // Al abrir un Detalle se pudo guardar sin saber de cuándo era.
     db
       .update(episodio)

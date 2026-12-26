@@ -166,7 +166,14 @@ test("después de migrar, lo nuevo se suma a lo que había", async () => {
   const { send, get } = await open("ana@example.com", pc);
   const karin = { sitio: "jkanime", slug: "karin" };
 
-  const upload = { title: "Karin", imageUrl: null, description: null, episodios: [{ number: 5 }] };
+  const upload = {
+    title: "Karin",
+    imageUrl: null,
+    description: null,
+    tipo: null,
+    estado: null,
+    episodios: [{ number: 5 }],
+  };
   expect((await send("PUT", "/fichas/jkanime/karin", upload)).status).toBe(204);
   const report = {
     ...{ ...karin, number: 4, result: "completed", reason: null, videoServer: "VOE" },

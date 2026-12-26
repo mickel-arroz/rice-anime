@@ -50,6 +50,8 @@ const upload = (...numbers: number[]) => ({
   title: "One Piece",
   imageUrl: null,
   description: null,
+  tipo: null,
+  estado: null,
   episodios: numbers.map((number) => ({ number })),
 });
 

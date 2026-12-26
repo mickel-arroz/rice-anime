@@ -138,6 +138,8 @@ test("el historial se conserva, y al volver a entrar es un Dispositivo nuevo sin
     title: "Karin",
     imageUrl: null,
     description: null,
+    tipo: null,
+    estado: null,
     episodios: [{ number: 1 }, { number: 2 }],
   });
   await laptop.send("PUT", "/seguimientos/jkanime/karin", { startEpisodio: 1 });
