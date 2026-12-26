@@ -170,6 +170,21 @@ test("si era el último, la sección sigue a la vista hasta que termina la ofert
   await expect(window.getByRole("main")).toBeFocused();
 });
 
+test("si el foco ya no estaba en el hueco, al terminar la oferta no pasa a otra card", async ({
+  opened,
+}) => {
+  const { window } = await abrir(opened, [gravedad, sastre]);
+  await noMeInteresa(window, gravedad.title).click();
+  await expect(deshacer(window, gravedad.title)).toBeFocused();
+  // Pulsa donde no hay nada que lo reciba.
+  await seccion(window).getByRole("heading").click();
+  await expect(window.locator("body")).toBeFocused();
+  await soltar(window);
+  await pasar(window, 11);
+  await expect(cards(window)).toHaveCount(1);
+  await expect(window.locator("body")).toBeFocused();
+});
+
 test("si la API falla, todo vuelve a como estaba y se dice, también con otra vista abierta", async ({
   opened,
 }) => {
