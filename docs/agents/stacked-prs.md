@@ -11,6 +11,7 @@ Cada spec sale de la rama del anterior y abre su PR contra esa rama. F1 es la ba
 | F5 (#27) | `feat/f5-distribucion` | F4 | `feat/f4-dispositivos-y-segundo-plano` |
 | F6 (#37) | `feat/f6-multisitio` | F5 | `feat/f5-distribucion` |
 | F7 (#57) | `feat/f7-animes-nuevos` | F6 | `feat/f6-multisitio` |
+| README y 1.0.0 | `docs/portada-y-1-0-0` | F7 | `feat/f7-animes-nuevos` (#72) |
 
 ## Reglas
 
@@ -21,5 +22,5 @@ Cada spec sale de la rama del anterior y abre su PR contra esa rama. F1 es la ba
 - **Revisión:** el diff de cada spec se mide contra la rama de abajo, no contra `main`.
 - **Correcciones:** un fallo de un spec anterior se arregla en su rama y se propaga hacia arriba.
 - **Ciérralos a mano** con `gh issue close`: GitHub solo aplica `Closes #n` cuando el PR se fusiona en `main`.
-- **Fusión:** al final, en orden de F1 a F7. Antes de fusionar cada PR, comprueba que su base ya es `main`.
+- **Fusión:** al final, en orden de F1 a F7, y después el README. Antes de fusionar cada PR, comprueba que su base ya es `main`.
 - Usa la skill `gh-stack` para crear, sincronizar y fusionar la pila.
