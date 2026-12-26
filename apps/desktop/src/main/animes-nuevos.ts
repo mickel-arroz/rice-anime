@@ -74,11 +74,14 @@ export function createAnimesNuevos(options: AnimesNuevosOptions) {
 
   return {
     getState: loader.getState,
-    /** Los vuelve a pedir; por ejemplo, porque terminó una Revisión. Termina cuando ya se saben. */
+    /** Los vuelve a pedir; por ejemplo, porque se siguió uno. Termina cuando ya se saben. */
     reload,
 
-    /** Se completó una Revisión, aquí o en otro Dispositivo: de lo que traiga la próxima carga se avisa. */
-    revisionCompleted: avisos.revisionCompleted,
+    /** Se completó una Revisión, aquí o en otro Dispositivo: los vuelve a pedir, y avisa de los que traiga. */
+    revisionCompleted() {
+      avisos.revisionCompleted();
+      return reload();
+    },
 
     /** El Usuario volvió a la ventana, y ve los que se cargaron sin ella. */
     windowFocused: () => avisos.seen(loader.getState().animes ?? []),
