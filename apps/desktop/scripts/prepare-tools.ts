@@ -2,14 +2,14 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
-import { herramientasIn } from "../src/main/descargas/herramientas.ts";
+import { herramientasIn, preparedDir } from "../src/main/descargas/herramientas.ts";
 import versions from "./herramientas.json" with { type: "json" };
 
 const run = promisify(execFile);
-const { platform, arch } = process;
+const { platform } = process;
 
 interface Archive {
   url: string;
@@ -93,17 +93,37 @@ export async function prepareTools(tools: Tools, target: string) {
   await writeFile(versionFile, version);
 }
 
-if (import.meta.main) {
+/** Los que se fijaron en el repo para una arquitectura de este sistema. */
+export function pinnedTools(arch: string) {
   const key = `${platform}-${arch}`;
   const tools = (versions as Record<string, Tools>)[key];
   if (!tools) throw new Error(`No hay ffmpeg ni yt-dlp fijados para ${key}`);
-  const target = resolve(import.meta.dirname, "../tools", key);
-  await prepareTools(tools, target);
-  for (const [path, flag] of [
-    [herramientasIn(target, platform).ffmpeg, "-version"],
-    [herramientasIn(target, platform).ytDlp, "--version"],
-  ] as const) {
-    const { stdout } = await run(path, [flag], { windowsHide: true });
-    console.log(`${basename(path)}: ${stdout.split("\n")[0]?.trim()}`);
+  return tools;
+}
+
+/** Deja listos los de una arquitectura de este sistema, y devuelve su carpeta. */
+export async function prepareArch(arch: string) {
+  const target = preparedDir(join(import.meta.dirname, "../tools"), arch);
+  await prepareTools(pinnedTools(arch), target);
+  return target;
+}
+
+/** Las de esta computadora, o las de las arquitecturas que se pidan: `prepare-tools.ts x64 arm64`. */
+if (import.meta.main) {
+  const requested = process.argv.slice(2);
+  for (const arch of requested.length > 0 ? requested : [process.arch]) {
+    const target = await prepareArch(arch);
+    if (arch !== process.arch) {
+      console.log(`${platform}-${arch}: preparado. No se ejecuta, porque es de otra arquitectura`);
+      continue;
+    }
+    const { ffmpeg, ytDlp } = herramientasIn(target, platform);
+    for (const [path, flag] of [
+      [ffmpeg, "-version"],
+      [ytDlp, "--version"],
+    ] as const) {
+      const { stdout } = await run(path, [flag], { windowsHide: true });
+      console.log(`${basename(path)}: ${stdout.split("\n")[0]?.trim()}`);
+    }
   }
 }

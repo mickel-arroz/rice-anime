@@ -24,8 +24,14 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 
 /** Comprobar una carpeta no guarda nada: ese archivo no se llega a crear. */
-const createFileGuard = (system: Omit<FileGuardOptions, "createdFile">) =>
-  create({ createdFile: join(tmpdir(), "rice-anime-no-se-crea.json"), ...system });
+const createFileGuard = (
+  system: Omit<FileGuardOptions, "createdFile" | "appFolders"> & { appFolders?: string[] },
+) =>
+  create({
+    createdFile: join(tmpdir(), "rice-anime-no-se-crea.json"),
+    appFolders: [],
+    ...system,
+  });
 
 const windows = {
   platform: "win32",
@@ -185,6 +191,37 @@ describe("con carpetas de verdad", () => {
     });
   });
 
+  test("rechaza las carpetas de la propia app, aunque estén en otro sitio por un enlace", async () => {
+    await mkdir(join(dir, "Otro disco", "Anime"), { recursive: true });
+    await link(join(dir, "Otro disco"), join(dir, "datos"));
+    const guard = createFileGuard({
+      platform: process.platform,
+      home: join(dir, "Ana"),
+      env: {},
+      appFolders: [join(dir, "datos")],
+    });
+
+    for (const folder of [join(dir, "datos", "Anime"), join(dir, "Otro disco", "Anime")]) {
+      expect(await guard.checkRoot(folder)).toEqual({ ok: false, problem: "app" });
+    }
+    expect(await guard.checkRoot(dir)).toMatchObject({ ok: true });
+  });
+
+  test("dice que es de la app aunque esté dentro de una del sistema, como en Windows", async () => {
+    const home = join(dir, "Ana");
+    const datos = join(home, process.platform === "win32" ? "AppData" : "Library", "rice-anime");
+    await mkdir(join(datos, "Anime"), { recursive: true });
+    const guard = createFileGuard({
+      platform: process.platform === "win32" ? "win32" : "darwin",
+      home,
+      env: {},
+      appFolders: [datos],
+    });
+
+    expect(await guard.checkRoot(join(datos, "Anime"))).toEqual({ ok: false, problem: "app" });
+    expect(await guard.checkRoot(join(datos, ".."))).toEqual({ ok: false, problem: "system" });
+  });
+
   test("rechaza lo que no está, o no es una carpeta", async () => {
     await writeFile(join(dir, "archivo"), "");
 
@@ -219,7 +256,7 @@ describe("con carpetas de verdad", () => {
       const env = { SystemRoot: system };
       const home = join(dir, "Ana");
       const createdFile = join(dir, "creados.json");
-      return open(create({ platform: process.platform, home, env, createdFile }));
+      return open(create({ platform: process.platform, home, env, createdFile, appFolders: [] }));
     };
     const bytes = (text: string) => new TextEncoder().encode(text);
 

@@ -1,8 +1,9 @@
 /**
- * Por qué una carpeta no sirve de Carpeta raíz: es del sistema, es la raíz de un disco, el sistema
- * no deja escribir en ella, o no está; por ejemplo, porque es de un disco externo sin conectar.
+ * Por qué una carpeta no sirve de Carpeta raíz: es del sistema, es de la propia app, es la raíz de un
+ * disco, el sistema no deja escribir en ella, o no está; por ejemplo, porque es de un disco externo sin
+ * conectar.
  */
-export type CarpetaProblem = "system" | "drive-root" | "not-writable" | "missing";
+export type CarpetaProblem = "system" | "app" | "drive-root" | "not-writable" | "missing";
 
 /** La Carpeta raíz de esta computadora. Es local: no viaja a la API. */
 export interface CarpetaRaiz {

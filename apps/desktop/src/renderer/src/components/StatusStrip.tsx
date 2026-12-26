@@ -4,9 +4,10 @@ import styles from "./StatusStrip.module.css";
 export interface StripNotice {
   /**
    * `action`: el Usuario tiene que hacer algo. `problem`: algo falló y la app se ocupa. `busy`: hay
-   * una Revisión en curso. `quiet`: todo en orden.
+   * una Revisión en curso, o la app se reinicia. `update`: hay una versión nueva, y puede esperar.
+   * `quiet`: todo en orden.
    */
-  tone: "action" | "problem" | "busy" | "quiet";
+  tone: "action" | "problem" | "busy" | "update" | "quiet";
   title: string;
   /** Qué pasa después, qué sigue funcionando o por dónde va. */
   detail?: string;

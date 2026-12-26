@@ -1,10 +1,17 @@
-import { mkdir, readFile, rm } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 import type { App } from "electron";
 import { z } from "zod";
 import type { AutostartChange } from "../shared/autostart.ts";
+import { linuxProgram } from "./appimage.ts";
+import {
+  escapeValue,
+  parseDesktopEntry,
+  quoteExec,
+  writeDesktopEntry,
+  xdgFolder,
+} from "./desktop-entry.ts";
 import { createJsonFile } from "./json-file.ts";
-import { replaceFile } from "./replace-file.ts";
 
 /** El argumento con el que el sistema arranca la app: sin mostrar la ventana. */
 export const hiddenArg = "--hidden";
@@ -157,16 +164,17 @@ function macEntry({ isPackaged, loginItems, argv }: AutostartOptions): Entry {
 }
 
 /**
- * En Linux, un archivo en la carpeta de autoarranque del Usuario. Es lo único que la app escribe fuera
- * de la Carpeta raíz y de su carpeta de datos, y no pasa por FileGuard.
+ * En Linux, un archivo en la carpeta de autoarranque del Usuario. No pasa por FileGuard. Es una de las
+ * excepciones a escribir solo en la Carpeta raíz y en la carpeta de datos: están todas en "Dónde escribe
+ * la app", en el README.
  */
 function linuxEntry(options: AutostartOptions): Entry {
   const { env, home, isPackaged, argv } = options;
-  const configHome = env.XDG_CONFIG_HOME;
-  const config = configHome && isAbsolute(configHome) ? configHome : join(home, ".config");
-  const folder = join(config, "autostart");
-  const file = join(folder, `${entryName(isPackaged)}.desktop`);
-  const exec = [linuxProgram(options), ...launchArgs(options)].map(quoteExec).join(" ");
+  const folder = join(xdgFolder(env.XDG_CONFIG_HOME, home, ".config"), "autostart");
+  const name = `${entryName(isPackaged)}.desktop`;
+  const file = join(folder, name);
+  const program = linuxProgram(options);
+  const exec = [program, ...launchArgs(options)].map(quoteExec).join(" ");
 
   /** El comando que arranca el escritorio, o `null` si no arranca nada. */
   async function activeExec() {
@@ -177,15 +185,12 @@ function linuxEntry(options: AutostartOptions): Entry {
     return isOff ? null : (entry.get("Exec") ?? null);
   }
   async function enable() {
-    await mkdir(folder, { recursive: true });
-    const lines = [
-      "[Desktop Entry]",
-      "Type=Application",
-      "Name=rice-anime",
-      `Exec=${exec}`,
-      "Terminal=false",
-    ];
-    replaceFile(file, `${lines.join("\n")}\n`);
+    writeDesktopEntry(folder, name, {
+      Exec: exec,
+      // Si se desinstala el `.deb` o se borra la AppImage, el escritorio no intenta arrancarla.
+      TryExec: escapeValue(program),
+      Terminal: "false",
+    });
   }
 
   return {
@@ -199,35 +204,4 @@ function linuxEntry(options: AutostartOptions): Entry {
     needsApproval: () => false,
     hasStartedApp: () => hasHiddenArg(argv),
   };
-}
-
-/** Una AppImage corre desde una carpeta temporal: lo que se puede volver a abrir es su archivo. */
-export function linuxProgram({
-  execPath,
-  env: { APPIMAGE, APPDIR },
-}: Pick<AutostartOptions, "execPath" | "env">) {
-  // Las dos variables pueden venir de otra AppImage, como la terminal desde la que se abrió.
-  const isOwn = APPIMAGE && APPDIR && execPath.startsWith(`${APPDIR}/`);
-  return isOwn ? APPIMAGE : execPath;
-}
-
-/**
- * Un argumento de `Exec`, como pide la especificación de Desktop Entry: entre comillas, con `%` doble
- * y, después, con las barras escapadas otra vez, como en cualquier otro valor del archivo.
- */
-const quoteExec = (arg: string) =>
-  `"${arg.replace(/["`$\\]/g, "\\$&").replaceAll("%", "%%")}"`
-    .replaceAll("\\", "\\\\")
-    .replaceAll("\n", "\\n");
-
-/** Las claves del grupo principal de un `.desktop`. */
-function parseDesktopEntry(content: string) {
-  const [, main = ""] = content.split(/^\[Desktop Entry\]$/m);
-  const [own = ""] = main.split(/^\[/m);
-  return new Map(
-    own.split("\n").map((line) => {
-      const [key = "", ...value] = line.split("=");
-      return [key.trim(), value.join("=").trim()];
-    }),
-  );
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import styles from "./EntryLayout.module.css";
 import { EpisodioGrid, EpisodioLegend, WaitingEpisodioGrid } from "./EpisodioGrid.tsx";
 import { ThemeToggle } from "./ThemeToggle.tsx";
+import { UpdateNotice } from "./UpdateNotice.tsx";
 
 interface EntryLayoutProps {
   children: ReactNode;
@@ -38,6 +39,8 @@ export function EntryLayout({ children, footer, waiting = false }: EntryLayoutPr
         <div className={styles.content}>
           <h1 className={styles.title}>rice-anime</h1>
           {children}
+          {/* Al final: puede esperar, y no aparta lo que hace falta para entrar. */}
+          <UpdateNotice />
         </div>
         {footer && <p className={styles.footer}>{footer}</p>}
       </main>

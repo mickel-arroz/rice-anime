@@ -2,6 +2,43 @@
 
 App de escritorio que sigue los Animes que estás viendo en jkanime y descarga sus Episodios nuevos. El vocabulario está en [`GLOSSARY.md`](GLOSSARY.md) y las decisiones en [`docs/adr/`](docs/adr/).
 
+## Instalar la app
+
+Baja el archivo de tu sistema de la [página de Releases](https://github.com/mickel-arroz/rice-anime/releases/latest), y de ningún otro sitio:
+
+| Sistema                      | Archivo                                      | La primera vez                                  |
+| ---------------------------- | -------------------------------------------- | ----------------------------------------------- |
+| Windows 10 y 11 (x64)        | `rice-anime-<versión>-win-x64.exe`           | [Pasar la advertencia de SmartScreen](#windows) |
+| macOS, Intel y Apple Silicon | `rice-anime-<versión>-mac-universal.dmg`     | [Abrirla aunque no esté notarizada](#macos)     |
+| Debian y Ubuntu (x64)        | `rice-anime-<versión>-linux-amd64.deb`       | [Instalarlo con `apt`](#linux)                  |
+| Otros Linux (x64)            | `rice-anime-<versión>-linux-x86_64.AppImage` | [Darle permiso de ejecución](#linux)            |
+
+La app busca versiones nuevas al abrirse y cada 24 horas, y se ve en Ajustes. En Windows y con la AppImage la baja sola y se instala al pulsar **Reiniciar para actualizar**. En macOS y con el `.deb` solo avisa: hay que bajarla otra vez de esa página.
+
+Los demás archivos de la página (`latest.yml`, `latest-linux.yml` y `.blockmap`) los usa la app para actualizarse.
+
+### Windows
+
+La app no lleva una firma de pago, así que SmartScreen puede mostrar **"Windows protegió su PC"**. Pulsa **Más información** y después **Ejecutar de todas formas**. Si no sale esa opción, o el navegador se queja del archivo, lo explica [`docs/guias/firma-windows.md`](docs/guias/firma-windows.md#cómo-pasar-la-advertencia-de-smartscreen).
+
+### Verificar la descarga
+
+`SHA256SUMS`, en la misma página, lleva el SHA-256 de cada archivo. Bájalo a la misma carpeta que el instalador, y ahí:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS      # Linux
+shasum -a 256 --check --ignore-missing SHA256SUMS  # macOS
+```
+
+Tiene que decir `OK` junto al nombre del archivo. En Windows, con PowerShell, compara a ojo el resultado con la línea de `SHA256SUMS`, sin importar las mayúsculas:
+
+```powershell
+Get-FileHash .\rice-anime-*-win-x64.exe
+Select-String win-x64.exe .\SHA256SUMS
+```
+
+Si no coinciden, no lo abras: bórralo y bájalo otra vez.
+
 ## Estructura
 
 - `apps/desktop`: app de escritorio (Electron, React y Vite).
@@ -46,9 +83,28 @@ El icono de la app, los de la bandeja y el favicon salen de `apps/desktop/brand/
 La app vive en la bandeja del sistema: cerrar la ventana la oculta, y la Revisión, la Sincronización, las Descargas y las notificaciones siguen. Lo decide `apps/desktop/src/main/lifecycle.ts`, que no conoce Electron; la ventana (`main-window.ts`) y el icono (`tray.ts`) son adaptadores.
 
 - Salir es siempre lo mismo, venga del menú de la bandeja, de Cmd+Q, del Dock o de apagar la computadora: se detienen la Sincronización, la Revisión, que suelta su candado, y la Descarga en curso, que sigue la próxima vez. Si algo tarda más de 3 segundos, la app se cierra igual. Windows no espera a nadie al apagarse: puede que el candado no llegue a soltarse, y entonces caduca solo.
-- Si se abre la app mientras se detiene, termina de salir y se vuelve a abrir (`app.relaunch`).
+- Si se abre la app mientras se detiene, termina de salir y se vuelve a abrir (`app.relaunch`). Una AppImage lo hace de otra forma (`reopenAppImage`, en `appimage.ts`): lo que abre `app.relaunch` no puede montarla.
 - En Linux no todos los escritorios muestran iconos de bandeja. La app se lo pregunta por D-Bus (`tray-support.ts`), con `gdbus` o `dbus-send`, al abrir y cada vez que se cierra la ventana. Si no los hay, o no se puede saber, la ventana se minimiza y Ajustes lo explica.
 - En los tests el icono nunca sale en la bandeja real (`e2e/tray.cjs`), y `RICE_ANIME_TRAY` decide si la hay. Una app instalada la ignora.
+
+### Actualizaciones
+
+`apps/desktop/src/main/actualizaciones.ts` decide cuándo buscar, qué bajar y cuándo avisar, sin conocer Electron. Solo busca la app instalada: `pnpm dev:desktop` y los tests de `e2e` nunca salen a la red por esto.
+
+| Copia          | Quién busca y baja                 | Al haber una versión nueva                        |
+| -------------- | ---------------------------------- | ------------------------------------------------- |
+| Windows        | electron-updater                   | La baja, y la instala cuando se pide reiniciar    |
+| AppImage       | electron-updater                   | Igual, y reemplaza su propio archivo              |
+| macOS y `.deb` | `releases.ts`, en la API de GitHub | Ofrece la página de descarga, que es siempre fija |
+
+- **Nunca reinicia ni instala sin permiso, tampoco al salir.** `autoInstallOnAppQuit` está apagado: instalaría algo que nadie pidió, y un apagado de la computadora podría cortar la instalación a medias.
+- Con permiso, primero se hace el cierre ordenado de siempre (`lifecycle.ts`), que detiene la Descarga en curso y la deja en la cola, y solo entonces se instala. Si el instalador ya no está o no arranca, se vuelve a abrir la versión que había. Si arranca y falla después, la app ya está cerrada y hay que abrirla a mano. Si mientras tanto se apaga la computadora, no se instala.
+- Las 24 horas se cuentan con el reloj, desde el último intento. Que no haya ningún Release publicado no es un fallo: es estar al día.
+- Una AppImage en una carpeta en la que no puede escribir solo avisa. Al actualizarse, si el nombre del archivo lleva la versión, cambia a la nueva: un acceso directo hecho a mano deja de servir.
+- Si al volver a abrirse sigue en la versión de antes, la instalación falló: lo dice y ofrece la página de descarga. Esa versión no la vuelve a instalar sola, que acabaría igual; la siguiente, sí.
+- Una búsqueda sin respuesta se corta al minuto, y una descarga, a los dos minutos sin recibir nada. electron-updater no pone ningún límite.
+- El aviso sale también antes de entrar, en las pantallas de login: si una versión no dejara iniciar sesión, no habría otra forma de instalar la que lo arregla.
+- `actualizaciones.json`, en la carpeta de datos, recuerda cuándo se buscó, de qué versión se notificó, para hacerlo una sola vez, y cuál se quiso instalar.
 
 ### Iniciar con el sistema
 
@@ -56,7 +112,7 @@ El interruptor de Ajustes hace que la app arranque al iniciar sesión en la comp
 
 - **Windows:** `app.setLoginItemSettings`, que escribe en `HKCU\...\Run`, con el argumento `--hidden`.
 - **macOS:** el mismo ajuste, que ahí no admite argumentos; la app sabe que la arrancó el sistema por `wasOpenedAtLogin`. Si macOS pide permiso, Ajustes lo dice. Solo funciona instalada, y Electron pide que esté firmada y notarizada: sin instalar, macOS arrancaría Electron sin la app, así que no se registra.
-- **Linux:** crea `rice-anime.desktop` en `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart`), y al apagarlo lo borra. **Es la única excepción a que la app solo escribe en la Carpeta raíz y en su propia carpeta de datos.** La hace este módulo, y no FileGuard, que solo gobierna las Descargas. No toca ningún otro archivo de esa carpeta.
+- **Linux:** crea `rice-anime.desktop` en `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart`), y al apagarlo lo borra. No toca ningún otro archivo de esa carpeta. Lleva `TryExec`: si la app ya no está, el escritorio lo ignora.
 
 El interruptor sale encendido si el sistema arranca la app, aunque sea con una ruta de antes. Al abrirla, si está encendido y cambió de sitio, se corrige; si está apagado no se toca nada. En Windows, Electron solo enseña lo anotado con la ruta por la que se le pregunta, así que la app recuerda la última en `inicio.json`. macOS anota la app, y no su ruta.
 
@@ -64,13 +120,26 @@ Arrancada así, solo sale el icono de la bandeja. En Linux el escritorio puede t
 
 Sin instalar, se anota aparte (`rice-anime-dev`) y arranca lo último que se compiló con `pnpm build:desktop`, sin las variables de tu terminal. Los tests nunca tocan el inicio real: usan un doble (`e2e/login-items.cjs`) y, en Linux, una carpeta temporal.
 
+### Dónde escribe la app
+
+En la Carpeta raíz y en su propia carpeta de datos, con estas excepciones, que no pasan por FileGuard porque solo gobierna las Descargas:
+
+| Qué                                     | Dónde                                                                                    | Quién              |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------ |
+| Inicio con el sistema                   | `$XDG_CONFIG_HOME/autostart/rice-anime.desktop`                                          | Los dos de Linux   |
+| [Enlaces `rice-anime://`](#linux)       | `$XDG_DATA_HOME/applications/rice-anime-appimage.desktop`                                | AppImage           |
+| La versión nueva, mientras se actualiza | `%LOCALAPPDATA%\rice-anime-updater`, o `$XDG_CACHE_HOME/rice-anime-updater` (`~/.cache`) | Windows y AppImage |
+| El propio programa, al actualizarse     | La carpeta del programa, o el archivo de la AppImage                                     | Windows y AppImage |
+
+Además, al asociarse a los enlaces, el sistema lo anota: en el registro en Windows, y en `~/.config/mimeapps.list` en Linux.
+
 ### Iniciar sesión con Google
 
 El login se abre en el navegador del sistema y vuelve a la app por un enlace `rice-anime://`. Para probarlo con Google de verdad, sigue la [parte A de la guía](docs/guias/configurar-f1.md#parte-a-probar-el-inicio-de-sesión-en-tu-pc). Sin esas credenciales la API lo avisa al arrancar, y la app dice que faltan.
 
-En desarrollo, el enlace de vuelta **solo funciona en Windows**: macOS y Linux entregan los enlaces `rice-anime://` a una app instalada, y los instaladores llegan en F5. Mientras tanto, en esos sistemas la app lo explica en vez de abrir el navegador; entra con la sesión de prueba de `pnpm db:seed`.
+En desarrollo, el enlace de vuelta **solo funciona en Windows**: macOS y Linux solo entregan los enlaces `rice-anime://` a una app instalada. En esos sistemas, sin instalar, la app lo explica en vez de abrir el navegador; entra con la sesión de prueba de `pnpm db:seed`.
 
-En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que arranca, así que queda asociada la última copia del repo que corriste. `RICE_ANIME_SKIP_PROTOCOL=1` lo evita, pero entonces el enlace solo llega si se lo entregas tú; los tests lo usan así.
+En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que arranca, así que queda asociada la última copia del repo que corriste. `RICE_ANIME_SKIP_PROTOCOL=1` lo evita, pero entonces el enlace solo llega si se lo entregas tú; los tests lo usan así. Es la única variable de los tests que también atiende una app empaquetada: solo evita ese registro.
 
 ### Cómo se mantiene la sesión
 
@@ -175,6 +244,149 @@ pnpm start:desktop          # la compila y la abre
 
 Los dos primeros leen `apps/api/.env.production`. La URL de la API queda fija al compilar: es `MAIN_VITE_API_URL`, en `apps/desktop/.env.production`, y sin ella la compilación falla. Los dos archivos tienen un `.example` y no se versionan.
 
+## Publicar una versión
+
+Empujar un tag `v*` compila la app para los tres sistemas y deja un Release **en borrador**. Nadie lo ve hasta que el dueño del repo lo publica.
+
+### Antes de la primera
+
+Son pasos del dueño del repo, y se hacen una vez:
+
+1. Pon la API en producción, con la parte B de [`docs/guias/configurar-f1.md`](docs/guias/configurar-f1.md).
+2. Guarda su dirección en GitHub, la misma de `apps/desktop/.env.production`. No es un secreto. Sin ella no se publica nada, porque una app instalada no puede cambiar de API:
+
+   ```bash
+   gh variable set MAIN_VITE_API_URL --body https://rice-anime-api.<tu-subdominio>.workers.dev
+   ```
+
+3. Crea el certificado de Windows con [`docs/guias/firma-windows.md`](docs/guias/firma-windows.md#crear-el-certificado-dueño-del-repo). Sin él se publica igual, con el instalador sin firmar, y lo dicen la ejecución y las notas.
+4. Comprueba que el repo sigue siendo público: las actualizaciones se leen de sus Releases sin ninguna cuenta.
+
+Conviene ensayar con una versión de prueba, como `v0.0.1-test`. Después se borran a la vez el borrador y el tag con `gh release delete v0.0.1-test --cleanup-tag`.
+
+### Cada vez
+
+1. Desde el commit que se publica:
+
+   ```bash
+   git tag v1.2.0
+   git push origin v1.2.0
+   ```
+
+   La versión de la app sale del tag. Con un guion (`v1.2.0-beta.1`) es de prueba, y sale marcada como _pre-release_.
+
+2. Espera a que termine **Publicar** en la pestaña Actions. Pasa los tests, prueba la app empaquetada en cada sistema y solo entonces crea el borrador. Si algo falla, no lo crea.
+3. En [Releases](https://github.com/mickel-arroz/rice-anime/releases), abre el borrador y revisa las notas. Las novedades son los commits `feat` y `fix` desde la última versión publicada, sin los de la API: reescríbelas para quien usa la app. Baja al menos un instalador y pruébalo.
+4. Pulsa **Publish release**, con _Set as the latest release_ marcado: es la versión a la que se actualizan las copias instaladas.
+
+### Si algo falla
+
+- **Un fallo pasajero**, como una descarga cortada: en la página de la ejecución, _Re-run failed jobs_. Pasados tres días ya no están los instaladores, y hay que usar _Re-run all jobs_.
+- **Un fallo del código:** arréglalo y publica con un tag nuevo.
+- **Repetir una ejecución** reemplaza el borrador de esa versión. Antes de borrarlo, las notas que tuviera se guardan en el resumen de la ejecución. Una versión ya publicada nunca se toca: la ejecución falla y lo dice. Tampoco se publica si el tag cambió de commit entretanto.
+
+La lógica está en `apps/desktop/scripts/publicacion/`, y cada PR ensaya con sus instaladores todo menos crear el borrador (trabajo "Ensayo de la publicación" de CI): que estén todos, que `latest.yml` y `latest-linux.yml` correspondan a ellos, los checksums y las notas. Los archivos se publican tal como salieron de electron-builder. Solo el último trabajo de `release.yml` puede escribir en el repo.
+
+## Instaladores
+
+```bash
+pnpm package:desktop        # compila la app y los instaladores de este sistema en apps/desktop/dist
+pnpm package:desktop --dir  # solo la app empaquetada, sin instalador: tarda menos
+pnpm smoke:packaged         # prueba lo empaquetado; en Windows necesita también el instalador, sin --dir
+```
+
+Como `pnpm build:desktop`, necesita `MAIN_VITE_API_URL`. Para solo probar el empaquetado vale `https://sin-api.invalid`, que nunca responde. La configuración es `apps/desktop/electron-builder.ts`. Cada sistema compila los suyos: el DMG necesita un Mac, y los de Linux, un Linux.
+
+- **Versión:** sale del tag de Git (`v1.2.0` → `1.2.0`), y un tag que no sea una versión hace fallar el empaquetado. Sin tag es `0.0.0-dev`, con el número de la ejecución en CI (`0.0.0-dev.57`). Ningún `package.json` la lleva.
+- **Identidad:** `appId` (`src/main/app-id.ts`) no se puede cambiar una vez publicada la primera versión. La app instalada se llama `rice-anime` y guarda sus datos en `%APPDATA%\rice-anime`, aparte de los de la copia sin instalar.
+- **ffmpeg y yt-dlp** van en la carpeta `tools` de los recursos de la app, sin el sistema ni la arquitectura en la ruta. El empaquetado baja los de cada arquitectura que compila.
+
+En **Windows** es un instalador NSIS de unos 220 MB, por usuario y para x64. No pide permisos de administrador: instala en `%LOCALAPPDATA%\Programs\rice-anime`. Crea el acceso del menú Inicio, pregunta si se quiere también el del escritorio y asocia los enlaces `rice-anime://`, que la app vuelve a asociar cada vez que se abre. Con `/S` instala sin mostrar nada y deja los dos accesos (`--no-desktop-shortcut` evita el del escritorio). Con `/D=` se instala en otra carpeta, que tiene que estar vacía, porque desinstalar la borra entera. Lo que añade a la plantilla de electron-builder está en `build/installer.nsh`.
+
+En cada PR, CI compila los instaladores de los tres sistemas, prueba la app empaquetada, la instala en el runner y guarda los instaladores tres días como artefactos. Esos no sirven para usar la app: apuntan a `https://sin-api.invalid`. Las pruebas que instalan cambian la configuración del sistema, así que fuera de GitHub Actions se omiten.
+
+CI también actualiza de verdad en Windows y con la AppImage. `pnpm --filter @rice-anime/desktop package:actualizacion` empaqueta la app ya compilada con versiones `999.0.x` en `dist-actualizacion/`, y la prueba las publica en `127.0.0.1`. Nada de eso se sube. Las pruebas de la app empaquetada solo llegan a esa dirección: no preguntan a GitHub.
+
+### macOS
+
+Un DMG universal, para Mac Intel y Apple Silicon. Se abre y se arrastra rice-anime a Aplicaciones.
+
+**La primera vez, macOS no deja abrirla**, porque la app no está notarizada por Apple ([ADR 0006](docs/adr/0006-firma-gratuita.md)). Desde macOS 15 ya no basta con clic derecho → Abrir:
+
+1. Abre rice-anime desde Aplicaciones y cierra el aviso, sin moverla a la papelera.
+2. Ve a Ajustes del Sistema → Privacidad y seguridad y baja hasta Seguridad.
+3. Junto al aviso sobre rice-anime, pulsa **Abrir igualmente** (_Open Anyway_). Solo sale durante una hora, más o menos, después de intentar abrirla.
+4. Confirma con tu contraseña del Mac.
+
+En macOS 14 y anteriores también vale clic derecho sobre la app → Abrir → Abrir. En cualquier versión, desde la Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/rice-anime.app
+```
+
+Hazlo solo con un DMG bajado de las Releases de este repo. Hay que repetirlo con cada versión nueva.
+
+La firma es ad-hoc, sin certificado: Apple Silicon no ejecuta nada sin firmar. ffmpeg y yt-dlp conservan la firma con la que se publican. electron-builder no firma en los PR salvo que `CSC_FOR_PULL_REQUEST` valga `true`; CI lo define, y no expone ningún secreto.
+
+### Linux
+
+Para x64. En Ubuntu y Debian conviene el `.deb`: la AppImage también funciona, pero en Ubuntu 23.10 y posteriores corre sin el sandbox de Chromium, porque el sistema solo se lo permite a los programas instalados.
+
+- **`.deb`:** `sudo apt install ./rice-anime-*.deb` lo instala en `/opt/rice-anime`, con sus dependencias, y asocia los enlaces `rice-anime://`.
+- **AppImage:** no se instala. Se le da permiso de ejecución (`chmod +x`) y se abre. No necesita `libfuse2`.
+
+Nadie instala una AppImage, así que ella misma se asocia a los enlaces `rice-anime://` cada vez que se abre: escribe `rice-anime-appimage.desktop` en `$XDG_DATA_HOME/applications` (`~/.local/share/applications`), que no sale en el menú (`apps/desktop/src/main/appimage.ts`). Si se mueve el archivo, hay que abrirla una vez para que los enlaces la sigan. Se llama distinto del que instala el `.deb` para no taparlo.
+
+### Desinstalar
+
+Desinstalar nunca toca la Carpeta raíz: los Episodios se quedan, y también los que estaban a medias (`.part`). Si no quieres conservarlos, bórralos tú.
+
+| Instalada con  | Cómo se quita                | Qué se queda                                                         |
+| -------------- | ---------------------------- | -------------------------------------------------------------------- |
+| Windows        | Configuración → Aplicaciones | La carpeta de datos, salvo que respondas que sí al borrarla          |
+| macOS (`.dmg`) | Mover la app a la Papelera   | La carpeta de datos y, si estaba encendido, el inicio con el sistema |
+| `.deb`         | `sudo apt remove rice-anime` | La carpeta de datos y, si estaba encendido, el inicio con el sistema |
+| AppImage       | Borrar el archivo            | Lo mismo, el `.desktop` de los enlaces y las actualizaciones bajadas |
+
+Los datos son la sesión, los ajustes y la cola de Descargas. Quien los conserva sigue con la sesión iniciada al volver a instalar la app.
+
+**Antes de quitarla en macOS o Linux, apaga "Iniciar con el sistema" en Ajustes.** Si ya la quitaste, borra a mano lo que quede:
+
+- **Inicio con el sistema.** En Linux, `~/.config/autostart/rice-anime.desktop`. En macOS, en Ajustes del Sistema → General → Ítems de inicio.
+- **Enlaces `rice-anime://` de la AppImage.** `~/.local/share/applications/rice-anime-appimage.desktop`. El `.deb` se lleva el suyo.
+- **La línea de esos enlaces en `~/.config/mimeapps.list`**, la que empieza por `x-scheme-handler/rice-anime`, con los dos paquetes de Linux. Si la dejas, no hace nada.
+- **Actualizaciones descargadas de la AppImage.** `~/.cache/rice-anime-updater`.
+- **Datos.** `%APPDATA%\rice-anime` en Windows, `~/Library/Application Support/rice-anime` en macOS y `~/.config/rice-anime` en Linux. Si definiste `XDG_CONFIG_HOME`, `XDG_DATA_HOME` o `XDG_CACHE_HOME`, están ahí en lugar de en `~/.config`, `~/.local/share` y `~/.cache`.
+
+En Windows, el desinstalador cierra la app, y con ella la Descarga en curso. Quita los accesos, el inicio con el sistema, los enlaces `rice-anime://` y las actualizaciones descargadas, y pregunta si se borran también los datos.
+
+- Con `/S` no pregunta, y los conserva. `--delete-app-data`, que la plantilla de electron-builder trae para borrarlos sin preguntar, no hace nada: el desinstalador termina con el código 2.
+- **Actualizar también ejecuta el desinstalador**, el de la versión anterior, con `--updated`. Entonces solo cambia el programa.
+- `RMDir /r` de NSIS entra en los enlaces a otras carpetas y borra lo que hay allí. Antes de borrar una carpeta, el desinstalador quita sus enlaces sin tocar adónde llevan. Si dentro hay un `.mp4` o un `.part`, no la borra: si es la de datos, lo dice y termina; si es la del programa, no desinstala. Tampoco borra la de datos ni la de las actualizaciones descargadas si ella misma es un enlace.
+- La app no acepta una Carpeta raíz dentro de su carpeta de datos ni de la del programa, tampoco a través de un enlace (`file-guard.ts`).
+
+CI prueba en su Windows desinstalar y actualizar, también las dos respuestas: `e2e-packaged/answer-dialog.ps1` pulsa los botones. Queda por ver a mano cómo se leen al desinstalar desde Configuración.
+
+### Firma de Windows
+
+El instalador, el desinstalador y la app se firman con un certificado autofirmado ([ADR 0006](docs/adr/0006-firma-gratuita.md)). **No quita la advertencia de SmartScreen:** en "Windows protegió su PC", pulsa "Más información" y después "Ejecutar de todas formas". La guía [`docs/guias/firma-windows.md`](docs/guias/firma-windows.md) explica qué asegura esa firma, cómo crea el dueño del repo el certificado y cómo solicitar SignPath Foundation.
+
+- El certificado y su contraseña solo existen como secretos de GitHub (`WIN_CSC_LINK` y `WIN_CSC_KEY_PASSWORD`). Sin ellos, la app se empaqueta sin firmar y lo avisa.
+- Firma `scripts/firma/firmar.ts`, y no electron-builder, que pondría la contraseña en la línea de comandos. ffmpeg y yt-dlp conservan los archivos originales.
+- Los PR nunca usan ese certificado. CI prueba la firma con uno de usar y tirar (`package:firma-de-prueba`).
+
+### Licencias de lo que se incluye
+
+La app redistribuye sin modificar, como programas aparte (en macOS, las dos arquitecturas de ffmpeg van unidas en un archivo):
+
+| Programa                                                         | Compilación                                                    | Licencia                                                   |
+| ---------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| [FFmpeg](https://ffmpeg.org) (ffmpeg y ffprobe), Windows y Linux | [BtbN](https://github.com/BtbN/FFmpeg-Builds), variante `lgpl` | LGPL v3 o posterior                                        |
+| FFmpeg, macOS                                                    | [martin-riedl.de](https://ffmpeg.martin-riedl.de)              | GPL v3 o posterior, porque incluye x264 y x265             |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp)                       | la oficial                                                     | GPL v3 o posterior; su propio código es de dominio público |
+
+`scripts/prepare-licencias.ts` deja en la carpeta `licencias` de los recursos los textos (`build/licencias/`), un `AVISOS.txt` con las versiones exactas y dónde está su código fuente, y las licencias de las bibliotecas de JavaScript, que Vite anota al compilar. Si se cambia el origen de ffmpeg o yt-dlp por uno del que no sabe la licencia, el empaquetado falla.
+
 ## Comprobaciones
 
 ```bash
@@ -184,4 +396,4 @@ pnpm build   # compila la app (necesita MAIN_VITE_API_URL) y empaqueta el Worker
 pnpm format  # aplica el formato y los arreglos de Biome
 ```
 
-Los tests de Vitest van junto al código, en `src/**/*.test.ts`, y los de los scripts de la app, en `apps/desktop/scripts`. Los de la app compilada van en `apps/desktop/e2e`.
+Los tests de Vitest van junto al código, en `src/**/*.test.ts`, y los de los scripts de la app, en `apps/desktop/scripts`. Los de la app compilada van en `apps/desktop/e2e`, y los de la empaquetada, en `apps/desktop/e2e-packaged`.

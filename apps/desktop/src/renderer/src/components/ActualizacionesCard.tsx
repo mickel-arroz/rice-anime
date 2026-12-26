@@ -1,0 +1,94 @@
+import {
+  type ActualizacionesState,
+  isUpdating,
+  versionNueva,
+} from "../../../shared/actualizaciones.ts";
+import { actualizacionText, useActualizaciones } from "../actualizaciones.ts";
+import { useNow } from "../useNow.ts";
+import styles from "./ActualizacionesCard.module.css";
+import { Button } from "./Button.tsx";
+import { Card } from "./Card.tsx";
+import { Skeleton } from "./Skeleton.tsx";
+import { SteadyButton } from "./SteadyButton.tsx";
+import { type DescargaQueSeDetiene, UpdateAction } from "./UpdateAction.tsx";
+
+/** En Ajustes: la versión de la app, "Buscar actualizaciones" y en qué va la siguiente. */
+export function ActualizacionesCard({ seDetiene }: { seDetiene: DescargaQueSeDetiene }) {
+  const state = useActualizaciones();
+  const isUnsupported = state?.status.name === "unsupported";
+  const canSearch = state && !isUnsupported && !isUpdating(state.status);
+  // Mientras se busca otra vez, la tarjeta dice eso, y la que ya hay sigue en la franja.
+  const news = canSearch ? versionNueva(state.status)?.name : null;
+
+  return (
+    <Card aria-labelledby="actualizaciones">
+      <div className={styles.head}>
+        <div>
+          <h3 id="actualizaciones">Actualizaciones</h3>
+          {state ? (
+            <p className={styles.version}>
+              {isUnsupported ? "Versión de desarrollo" : `Versión ${state.version}`}
+            </p>
+          ) : (
+            <Skeleton width={120} height={18} />
+          )}
+        </div>
+        <Button
+          variant="secondary"
+          disabled={!canSearch}
+          onClick={() => window.riceAnime.checkActualizaciones()}
+        >
+          Buscar actualizaciones
+        </Button>
+      </div>
+      {state && <Status state={state} />}
+      {news && <UpdateAction name={news} seDetiene={seDetiene} button={CardButton} />}
+    </Card>
+  );
+}
+
+function Status({ state }: { state: ActualizacionesState }) {
+  useNow();
+  // La de ahora mismo: la del último aviso puede ir por detrás de la búsqueda que acaba de terminar.
+  const { title, text, isFailure, warning } = actualizacionText(state, new Date());
+  const { status } = state;
+  return (
+    <>
+      <p
+        role={isFailure ? "alert" : "status"}
+        className={`${styles.status} ${isFailure ? styles.failure : ""}`}
+      >
+        {title}
+      </p>
+      {status.name === "downloading" && (
+        <span
+          role="progressbar"
+          className={styles.bar}
+          aria-label={title}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={status.percent}
+        >
+          <span style={{ width: `${status.percent}%` }} />
+        </span>
+      )}
+      <p className={styles.text}>{text}</p>
+      {warning && (
+        <p role="alert" className={`${styles.text} ${styles.failure}`}>
+          {warning}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Los de la tarjeta: a lo ancho de su texto, y el foco no se pierde si desaparecen. */
+function CardButton({ children, onClick }: { children: string; onClick: () => void }) {
+  return (
+    <div className={styles.actions}>
+      <SteadyButton variant="outline" onClick={onClick}>
+        {children}
+      </SteadyButton>
+    </div>
+  );
+}

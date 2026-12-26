@@ -1,5 +1,5 @@
 import { homedir, hostname } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { systemName } from "../shared/avisos-descargas.ts";
@@ -8,22 +8,32 @@ import { noDispositivos } from "../shared/dispositivos.ts";
 import type { DesktopEvents, DesktopRequests } from "../shared/ipc.ts";
 import { noSeguimientos } from "../shared/seguimientos.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
+import { createActualizaciones, installMode, type Updater } from "./actualizaciones.ts";
+import { createSelfUpdater } from "./actualizador.ts";
 import { type Ajustes, createAjustes } from "./ajustes.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
+import { appId } from "./app-id.ts";
 import {
   canReceiveAppLinks,
   receiveAppLinks,
   registerAppProtocol,
   reopenArgs,
 } from "./app-links.ts";
-import { createAutostart, linuxProgram } from "./autostart.ts";
+import {
+  appImageFile,
+  canWriteBeside,
+  installAppImageLinks,
+  linuxProgram,
+  reopenAppImage,
+} from "./appimage.ts";
+import { createAutostart } from "./autostart.ts";
 import { createCatalogo } from "./catalogo.ts";
 import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
 import { createComprobar } from "./descargas/comprobacion.ts";
 import { createDescargar, type OpenRoot } from "./descargas/descargar.ts";
-import { findHerramientas } from "./descargas/herramientas.ts";
+import { findHerramientas, preparedDir } from "./descargas/herramientas.ts";
 import { createDescargasNotifier } from "./descargas/notification.ts";
 import { createParciales } from "./descargas/parciales.ts";
 import { createPlayers } from "./descargas/reproductores.ts";
@@ -48,6 +58,7 @@ import { createLifecycle } from "./lifecycle.ts";
 import { createMainWindow } from "./main-window.ts";
 import { notify } from "./notify.ts";
 import { downloadPhoto } from "./photo.ts";
+import { createReleasesFeed, releasePage } from "./releases.ts";
 import { createSession, type Session, type SignedInSession } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
 import { createThemeSetting } from "./theme.ts";
@@ -67,9 +78,9 @@ const onlineUrl = app.isPackaged ? undefined : process.env.RICE_ANIME_ONLINE_URL
 const devSessionToken = app.isPackaged ? undefined : process.env.RICE_ANIME_SESSION_TOKEN;
 /**
  * Los tests abren la app sin cambiar qué programa atiende `rice-anime://` en el sistema, y le
- * entregan ellos mismos los enlaces.
+ * entregan ellos mismos los enlaces. También vale empaquetada, para probarla sin tocar el sistema.
  */
-const skipProtocol = !app.isPackaged && process.env.RICE_ANIME_SKIP_PROTOCOL === "1";
+const skipProtocol = process.env.RICE_ANIME_SKIP_PROTOCOL === "1";
 
 /** Los tests deciden si hay bandeja, para probar también un escritorio sin ella. */
 const testTray = app.isPackaged ? undefined : process.env.RICE_ANIME_TRAY;
@@ -88,7 +99,12 @@ interface DescargadorOptions {
 
 /** Con qué se bajan los Episodios en esta PC, sea de quien sea la sesión. */
 function createDescargador({ ajustes, guard, jkanime, jkanimeSession }: DescargadorOptions) {
-  const herramientas = findHerramientas(join(import.meta.dirname, "../../tools"));
+  const herramientas = findHerramientas(
+    // Instalada, la app solo trae los de su sistema.
+    app.isPackaged
+      ? join(process.resourcesPath, "tools")
+      : preparedDir(join(import.meta.dirname, "../../tools")),
+  );
   if (!herramientas) {
     console.error("Faltan ffmpeg y yt-dlp: no se bajan listas HLS ni se comparan calidades");
   }
@@ -127,6 +143,28 @@ function createDescargador({ ajustes, guard, jkanime, jkanimeSession }: Descarga
   return { descargar, comprobar: createComprobar({ openRoot, carpetas }) };
 }
 
+/** Cómo se actualiza esta copia. Solo la instalada busca versiones nuevas. */
+function createUpdater(): Updater | null {
+  const { platform, execPath, env } = process;
+  const appImage = platform === "linux" ? appImageFile({ execPath, env }) : null;
+  const install = installMode({
+    platform,
+    isPackaged: app.isPackaged,
+    appImage,
+    canWrite: canWriteBeside,
+  });
+  if (install === null) return null;
+  if (install === "automatic") {
+    return createSelfUpdater({ appImage, program: linuxProgram({ execPath, env }) });
+  }
+  // La red de Chromium, como electron-updater: usa el proxy del sistema.
+  const check = createReleasesFeed({
+    version: app.getVersion(),
+    fetch: (url, init) => net.fetch(url, init),
+  });
+  return { install, check };
+}
+
 interface OpenedApp {
   session: Session;
   showWindow(): void;
@@ -136,7 +174,7 @@ async function openApp(): Promise<OpenedApp> {
   setDevDockIcon();
   const mainWindow = createMainWindow({
     onClose: (event) => lifecycle.windowClosing(event),
-    onSessionEnd: (event) => lifecycle.quitting(event),
+    onSessionEnd: (event) => lifecycle.shuttingDown(event),
   });
   /** Le avisa de algo a la ventana, si está abierta. */
   const sendToWindow =
@@ -191,6 +229,7 @@ async function openApp(): Promise<OpenedApp> {
     home: homedir(),
     env: process.env,
     createdFile: dataFile("archivos-creados.json"),
+    appFolders: [app.getPath("userData"), dirname(process.execPath)],
   });
   const ajustes = createAjustes({
     file: dataFile("carpeta-raiz.json"),
@@ -260,6 +299,16 @@ async function openApp(): Promise<OpenedApp> {
     await session.refresh();
     await delUsuario.current()?.synced();
   };
+  const actualizaciones = createActualizaciones({
+    version: app.getVersion(),
+    updater: createUpdater(),
+    file: dataFile("actualizaciones.json"),
+    isInFront: mainWindow.isInFront,
+    notify,
+    showWindow: () => lifecycle.showWindow(),
+    restart: () => lifecycle.quitAndInstall(),
+    onChange: sendToWindow("onActualizacionesChange"),
+  });
   const lifecycle = createLifecycle({
     window: mainWindow,
     tray: {
@@ -278,17 +327,22 @@ async function openApp(): Promise<OpenedApp> {
     sync,
     stop: async () => {
       sessionWatch.stop();
+      actualizaciones.stop();
       await delUsuario.current()?.stop();
     },
     // Aparte: `app.quit()` no funciona dentro del mismo evento que lo acaba de impedir.
-    exit: ({ reopen }) =>
-      setImmediate(() => {
+    exit: ({ reopen, install }) =>
+      setImmediate(async () => {
         // Sin preguntarles: una página de jkanime podría negarse.
         for (const window of BrowserWindow.getAllWindows())
           if (window !== mainWindow.get()) window.destroy();
-        if (reopen) {
-          const { execPath, env, argv } = process;
-          app.relaunch({ execPath: linuxProgram({ execPath, env }), args: reopenArgs(argv) });
+        const { execPath, env, argv } = process;
+        let program = reopen ? linuxProgram({ execPath, env }) : null;
+        if (install) program = await actualizaciones.installReady();
+        if (program) {
+          const args = reopenArgs(argv);
+          if (appImageFile({ execPath, env })) reopenAppImage(program, args);
+          else app.relaunch({ execPath: program, args });
         }
         app.quit();
       }),
@@ -367,22 +421,41 @@ async function openApp(): Promise<OpenedApp> {
     dismissBandejaNotice: lifecycle.dismissBandejaNotice,
     getAutostart: autostart.isEnabled,
     setAutostart: autostart.setEnabled,
+    getActualizaciones: async () => actualizaciones.getState(),
+    checkActualizaciones: actualizaciones.check,
+    restartToUpdate: async () => actualizaciones.restart(),
+    openReleasePage: async () => {
+      shell.openExternal(releasePage).catch((error: unknown) => {
+        console.error("No se pudo abrir la página de descarga:", error);
+      });
+    },
   };
   registerIpcHandlers(handlers, (sender) => sender === mainWindow.get()?.webContents);
   // Salir, Cmd+Q, el Dock y, en Linux, el fin de la sesión del escritorio.
   app.on("before-quit", lifecycle.quitting);
   // Los tipos de Electron olvidan que el evento se puede impedir, para retrasar el apagado de macOS
   // y Linux hasta que la app salga.
-  powerMonitor.on("shutdown", lifecycle.quitting as () => void);
+  powerMonitor.on("shutdown", lifecycle.shuttingDown as () => void);
   app.on("browser-window-focus", sessionWatch.windowFocused);
   app.on("activate", lifecycle.activated);
   await lifecycle.start({ isHidden: autostart.isHiddenStart() });
+  actualizaciones.start();
   return { session, showWindow: lifecycle.showWindow };
 }
 
+// El mismo que el instalador pone en los accesos: sin él, Windows no reconoce como suyas las
+// notificaciones ni agrupa la ventana con su acceso.
+if (app.isPackaged && process.platform === "win32") app.setAppUserModelId(appId);
+
 // Una sola instancia: el enlace que abre una segunda le llega a la primera.
 if (app.requestSingleInstanceLock()) {
-  if (!skipProtocol) registerAppProtocol(app, process.platform);
+  if (!skipProtocol) {
+    const { execPath, env } = process;
+    const desktopName = installAppImageLinks({ execPath, env, home: homedir() });
+    // Con ese nombre asocia Electron los enlaces, y reconoce el escritorio la ventana.
+    if (desktopName) app.setDesktopName(desktopName);
+    registerAppProtocol(app, process.platform);
+  }
   const opened = app.whenReady().then(openApp);
   receiveAppLinks({
     app,

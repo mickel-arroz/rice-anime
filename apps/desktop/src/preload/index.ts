@@ -58,6 +58,10 @@ const api: DesktopApi = {
   dismissBandejaNotice: request("dismissBandejaNotice"),
   getAutostart: request("getAutostart"),
   setAutostart: request("setAutostart"),
+  getActualizaciones: request("getActualizaciones"),
+  checkActualizaciones: request("checkActualizaciones"),
+  restartToUpdate: request("restartToUpdate"),
+  openReleasePage: request("openReleasePage"),
   onSessionChange: subscribe("onSessionChange"),
   onJkanimeStateChange: subscribe("onJkanimeStateChange"),
   onAnimeDetailChange: subscribe("onAnimeDetailChange"),
@@ -69,6 +73,7 @@ const api: DesktopApi = {
   onDescargasRequested: subscribe("onDescargasRequested"),
   onRevisionChange: subscribe("onRevisionChange"),
   onCarpetaRaizChange: subscribe("onCarpetaRaizChange"),
+  onActualizacionesChange: subscribe("onActualizacionesChange"),
 };
 
 contextBridge.exposeInMainWorld("riceAnime", api);

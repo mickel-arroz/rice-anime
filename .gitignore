@@ -2,6 +2,7 @@ node_modules/
 
 # Compilación y reportes
 dist/
+dist-actualizacion/
 out/
 *.tsbuildinfo
 .wrangler/
@@ -24,6 +25,10 @@ apps/desktop/tools/
 .dev.vars*
 !.env*.example
 !.dev.vars.example
+
+# Certificados de firma
+*.pfx
+*.p12
 
 # Worktrees de agentes
 .claude/worktrees/

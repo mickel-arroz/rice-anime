@@ -1,13 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { findHerramientas } from "./herramientas.ts";
+import { findHerramientas, preparedDir } from "./herramientas.ts";
 
 /**
  * ffmpeg y yt-dlp, para los tests que los usan. Sin prepararlos con `pnpm tools`, esos tests se omiten
  * y se dice; en CI, fallan.
  */
-export const herramientas = findHerramientas(join(import.meta.dirname, "../../../tools"));
+export const herramientas = findHerramientas(
+  preparedDir(join(import.meta.dirname, "../../../tools")),
+);
 if (!herramientas) {
   const problem = "Faltan ffmpeg y yt-dlp: corre `pnpm tools`";
   if (process.env.CI) throw new Error(problem);

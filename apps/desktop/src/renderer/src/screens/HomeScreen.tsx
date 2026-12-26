@@ -4,6 +4,7 @@ import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeEncontrado, JkanimeState } from "../../../shared/jkanime.ts";
+import { useActualizaciones } from "../actualizaciones.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AjustesPanel } from "../components/AjustesPanel.tsx";
 import { AnimePanel } from "../components/AnimePanel.tsx";
@@ -20,6 +21,7 @@ import { SeguimientoList, SeguimientoListLoading } from "../components/Seguimien
 import { StatusDot } from "../components/StatusDot.tsx";
 import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
 import { UltimosAgregados } from "../components/UltimosAgregados.tsx";
+import { type DescargaQueSeDetiene, UpdateAction } from "../components/UpdateAction.tsx";
 import { momentText } from "../dates.ts";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
@@ -74,6 +76,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     needsVerification: jkanime.needsVerification,
     system,
   });
+  /** Lo que se detendría al reiniciar para actualizar. */
+  const seDetiene = { current: descargas.current, percent: enCurso?.percent ?? null };
   /** Todavía no se sabe qué le toca a esta PC, y se está preguntando. */
   const isColaPending = !descargas.current && !descargas.cola && !descargas.failed && !offline;
   /** Descarga sola, o tiene algo que se le pidió a mano. */
@@ -204,7 +208,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           onOpenDispositivos={() => openView("dispositivos")}
         />
       }
-      strip={<HomeStrip offline={offline} jkanime={jkanime} />}
+      strip={<HomeStrip offline={offline} jkanime={jkanime} seDetiene={seDetiene} />}
       aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
       dock={dock()}
     >
@@ -251,6 +255,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           dispositivo={dispositivo}
           offline={offline}
           rejected={ajustes.rejected}
+          seDetiene={seDetiene}
           onClose={() => setAjustes(null)}
         />
       )}
@@ -258,32 +263,35 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   );
 }
 
+interface HomeStripProps {
+  offline: boolean;
+  jkanime: JkanimeState;
+  seDetiene: DescargaQueSeDetiene;
+}
+
 /** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión. */
-function HomeStrip({ offline, jkanime }: { offline: boolean; jkanime: JkanimeState }) {
+function HomeStrip({ offline, jkanime, seDetiene }: HomeStripProps) {
   const revision = useRevision();
+  const actualizacion = useActualizaciones()?.status ?? null;
   useNow();
   // La de ahora mismo: con la del último aviso, a una Revisión recién hecha le faltaría de más.
   const now = new Date();
-  const { notice, canVerify } = stripFor({ offline, jkanime, revision, now });
+  const { notice, action } = stripFor({ offline, jkanime, revision, actualizacion, now });
   const lastText = () => {
     if (!revision) return null;
     const { lastCompletedAt } = revision;
     if (!lastCompletedAt) return "Sin Revisiones todavía";
     return `Última Revisión: ${momentText(new Date(lastCompletedAt), now)}`;
   };
-  return (
-    <StatusStrip
-      notice={notice}
-      action={
-        canVerify && (
-          <StripButton onClick={() => window.riceAnime.openVerification()}>
-            Pasar verificación
-          </StripButton>
-        )
-      }
-      aside={lastText()}
-    />
-  );
+  const actionButton =
+    action === "verify" ? (
+      <StripButton onClick={() => window.riceAnime.openVerification()}>
+        Pasar verificación
+      </StripButton>
+    ) : (
+      action && <UpdateAction name={action} seDetiene={seDetiene} button={StripButton} />
+    );
+  return <StatusStrip notice={notice} action={actionButton} aside={lastText()} />;
 }
 
 interface MisSeguimientosProps {

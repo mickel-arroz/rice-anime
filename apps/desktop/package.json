@@ -10,6 +10,10 @@
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "tools": "node scripts/prepare-tools.ts",
     "icons": "node scripts/generate-icons.ts",
+    "package": "electron-vite build && node scripts/prepare-licencias.ts && electron-builder --publish never",
+    "package:actualizacion": "node scripts/empaquetar-actualizacion.ts",
+    "package:firma-de-prueba": "node scripts/firma/empaquetar-de-prueba.ts",
+    "smoke:packaged": "playwright test --config playwright.packaged.config.ts",
     "smoke": "install-electron && pnpm tools && electron-vite build --mode smoke && playwright test"
   },
   "devDependencies": {
@@ -23,6 +27,8 @@
     "@vitejs/plugin-react": "^6.4.0",
     "cheerio": "^1.2.0",
     "electron": "^45.8.2",
+    "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
     "electron-vite": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
