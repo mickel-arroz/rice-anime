@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { enlaceKind, headersOf, isRemoved, loadError, personCheck } from "./reproductor.ts";
+import { describe, expect, test } from "vitest";
+import { enlaceKind, headersOf, loadError, personCheck, removal } from "./reproductor.ts";
 
 const response = { resourceType: "media", status: 206, contentType: "video/mp4" };
 const url = "https://cdn.example/v/abc";
@@ -61,25 +61,58 @@ test.each([
   expect(personCheck([frame(), doubtful])).toBe("doubt");
 });
 
-test("reconoce que MP4Upload ya no tiene el video, aunque responda que todo va bien", () => {
-  const removed = {
-    text: "Video removed\n¯\\_(ツ)_/¯\n\nThis video has left the building.\n\nRemoved from mp4upload.",
-    html: "<html><head><title>Video removed</title></head><body></body></html>",
-  };
-  expect(isRemoved([frame(removed)])).toBe(true);
-  expect(isRemoved([frame(), frame(removed)])).toBe(false);
-  for (const text of [
+describe("si la página dice que el video ya no está", () => {
+  /** Sin ningún video dentro. */
+  const page = (text: string, html = "<head></head><body></body>") => frame({ text, html });
+
+  test.each([
+    "Video removed\n¯\\_(ツ)_/¯\n\nThis video has left the building.\n\nRemoved from mp4upload.",
     "File is no longer available as it expired or has been deleted.",
     "Loading...\nThis video is not available",
     "File Not Found",
-  ]) {
-    expect(isRemoved([frame({ ...removed, text })])).toBe(true);
-  }
-  expect(isRemoved([frame({ text: "Karin 01\nThe video removed from his life" })])).toBe(false);
-  // Un video puede llamarse como sea.
-  expect(isRemoved([frame({ ...removed, html: '<video src="/v.mp4"></video>' })])).toBe(false);
-  expect(isRemoved([null])).toBe(false);
-  expect(isRemoved([])).toBe(false);
+    "File was deleted",
+    "This video has been removed due to a copyright claim.",
+    "This video doesn’t exist",
+    "Not Found\nThe video you are looking for is not found.",
+    "We're sorry!\nWe can't find the video you are looking for.",
+    "Sorry, this file does not exist.",
+    "404 Not Found",
+    "El video fue eliminado por su autor.",
+    "Este vídeo ha sido eliminado",
+    "Video eliminado",
+    "Lo sentimos, este video ya no está disponible.",
+    "Video no disponible",
+    "Archivo no encontrado",
+    "El archivo que buscas no existe",
+    "No se encontró el video",
+  ])("lo reconoce: %s", (text) => {
+    expect(removal([page(text)])).toBe("removed");
+  });
+
+  test.each([
+    "Karin 01\nThe video removed from his life",
+    "Karin 01\nVideo eliminado de su vida",
+    "Karin 01\nSubtitle file not found",
+    "Karin 01\nEl archivo de subtítulos no existe",
+    "Karin 404\nSi el video no está disponible, prueba otro servidor",
+    // Una página que cuenta mucho más, como la que trae comentarios.
+    `Karin 01\n${"Qué buen capítulo.\n".repeat(100)}Video not found`,
+  ])("no lo confunde con otra cosa: %s", (text) => {
+    expect(removal([page(text)])).toBe("no");
+  });
+
+  test("con un video dentro no se cree, y con uno todavía vacío hay que esperar", () => {
+    const text = "File not found";
+    expect(removal([page(text, '<video src="/v.mp4"></video>')])).toBe("no");
+    expect(removal([page(text, '<video class="jw"><source src="/v.mp4"></video>')])).toBe("no");
+    expect(removal([page(text, '<video class="jw" data-src=""></video>')])).toBe("doubt");
+  });
+
+  test("lo dice la página, y no uno de sus marcos", () => {
+    expect(removal([frame(), page("File not found")])).toBe("no");
+    expect(removal([null])).toBe("no");
+    expect(removal([])).toBe("no");
+  });
 });
 
 test("sin marcos que leer tampoco se pulsa", () => {

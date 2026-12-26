@@ -385,6 +385,23 @@ test("pasa al siguiente Servidor de video sin pulsar en el que pide una persona"
   await expect.poll(count).toBe(1);
 });
 
+test("si el reproductor dice que el video se eliminó, pasa enseguida al siguiente", async ({
+  opened: { site, app, window },
+  startApi,
+}) => {
+  const servidor = fakeServidor();
+  const player = await startApi(servidor.listener);
+  site.episodio = episodioPage({ Mp4upload: `${player}/eliminado`, VOE: `${player}/directo` });
+  const folder = await activateDownloads(app, window);
+  await follow(window, 12);
+
+  // Sin reconocerlo se esperaría un minuto, y otro al reintentar.
+  await expect(dock(window)).toContainText("Lo último: One Piece, Episodio 12", {
+    timeout: 25_000,
+  });
+  expect(readdirSync(join(folder, "One Piece"))).toEqual(["12.mp4"]);
+});
+
 test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un reproductor de jkanime", async ({
   opened: { site, app, window },
   startApi,
