@@ -1,5 +1,5 @@
 # Un tag `v1.2.0` compila esa versión y deja el Release en borrador. Lo publica el dueño del repo a
-# mano. Ver "Publicar una versión" en el README.
+# mano. Ver `docs/publicar.md`.
 name: Publicar
 
 on:

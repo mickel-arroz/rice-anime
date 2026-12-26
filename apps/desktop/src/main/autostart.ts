@@ -166,7 +166,7 @@ function macEntry({ isPackaged, loginItems, argv }: AutostartOptions): Entry {
 /**
  * En Linux, un archivo en la carpeta de autoarranque del Usuario. No pasa por FileGuard. Es una de las
  * excepciones a escribir solo en la Carpeta raíz y en la carpeta de datos: están todas en "Dónde escribe
- * la app", en el README.
+ * la app", en `docs/como-funciona.md`.
  */
 function linuxEntry(options: AutostartOptions): Entry {
   const { env, home, isPackaged, argv } = options;

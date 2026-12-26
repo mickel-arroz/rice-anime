@@ -94,7 +94,7 @@ Resumen de sus [condiciones](https://signpath.org/terms.html), que ellos mismos 
 |---|---|
 | Licencia aprobada por la OSI, sin partes propietarias | **Falta.** El repo no tiene licencia. Elegirla es decisión del dueño |
 | Versión ya publicada, en el formato que se quiere firmar | Falta publicar la primera |
-| Proyecto mantenido y documentado en la página de descarga | El README |
+| Proyecto mantenido y documentado en la página de descarga | El [README](../../README.md) y [`docs/instalar.md`](../instalar.md) |
 | Verificación en dos pasos en GitHub y en SignPath | La activa el dueño |
 | Roles de autores, revisores y aprobadores, y aprobar a mano cada firma | Los nombra el dueño |
 | Una sección "Code signing policy" en la página del proyecto y en la de descarga, con su texto de atribución, los roles y la política de privacidad | Falta escribirla |

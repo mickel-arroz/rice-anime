@@ -53,7 +53,11 @@ function changes(type: "feat" | "fix", commits: string[]) {
 
 function whatsNew({ previous, commits }: ReleaseInfo) {
   if (!previous) {
-    return "Primera versión de rice-anime: sigue tus Animes de AnimeAV1 y jkanime y descarga sus Episodios nuevos.";
+    return `Primera versión de rice-anime: sigue tus Animes de AnimeAV1 y jkanime y descarga sus Episodios nuevos.
+
+- **Baja sola lo que sigues**, en 1080p cuando lo hay, y retoma lo que se cortó.
+- **Enseña los Animes recién añadidos**, y avisa de ellos.
+- **La misma lista en todas tus computadoras**, con la misma cuenta de Google.`;
   }
   const sections = [
     ["Novedades", changes("feat", commits)],
@@ -73,7 +77,7 @@ export function releaseNotes(release: ReleaseInfo) {
   const { windows, mac, deb, appImage } = installers(version);
   const link = (file: string) =>
     `[\`${file}\`](https://github.com/${repository}/releases/download/${tag}/${file})`;
-  const readme = `https://github.com/${repository}/blob/${tag}/README.md`;
+  const guide = `https://github.com/${repository}/blob/${tag}/docs/instalar.md`;
 
   const intro = version.includes("-")
     ? "> **Es una versión de prueba.** Puede fallar más que una normal.\n\n"
@@ -99,7 +103,7 @@ ${whatsNew(release)}
 - **macOS:** al abrirla sale un aviso, porque la app no está notarizada por Apple. Ciérralo y ve a **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**.
 - **Linux, AppImage:** dale permiso de ejecución con \`chmod +x\`.
 
-El [README](${readme}#instalar-la-app) lo explica paso a paso, y también cómo comprobar la descarga con [\`${checksumsFile}\`](https://github.com/${repository}/releases/download/${tag}/${checksumsFile}).
+La [guía de instalación](${guide}) lo explica paso a paso, y también cómo comprobar la descarga con [\`${checksumsFile}\`](https://github.com/${repository}/releases/download/${tag}/${checksumsFile}).
 
 ## Programas incluidos
 

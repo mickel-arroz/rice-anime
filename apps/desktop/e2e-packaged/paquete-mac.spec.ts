@@ -78,7 +78,7 @@ test("Info.plist declara los enlaces rice-anime://", async () => {
   expect(info.CFBundleIdentifier).toBe("io.github.mickel-arroz.rice-anime");
 });
 
-test("el comando del README le quita la cuarentena de lo descargado", async () => {
+test("el comando de docs/instalar.md le quita la cuarentena de lo descargado", async () => {
   const quarantine = "com.apple.quarantine";
   await run("xattr", ["-w", quarantine, "0081;00000000;Safari;", installed]);
 

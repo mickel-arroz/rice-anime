@@ -88,7 +88,7 @@ const execArg = (path: string) => (/^[\w/.+-]+$/.test(path) ? path : quoteExec(p
  * por si cambió de sitio. Devuelve su nombre, o `null` si no es una AppImage o no se pudo.
  *
  * No pasa por FileGuard. Es una de las excepciones a escribir solo en la Carpeta raíz y en la carpeta de
- * datos: están todas en "Dónde escribe la app", en el README.
+ * datos: están todas en "Dónde escribe la app", en `docs/como-funciona.md`.
  */
 export function installAppImageLinks({ home, ...program }: Program & { home: string }) {
   const file = appImageFile(program);
