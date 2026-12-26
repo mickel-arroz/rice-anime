@@ -40,6 +40,15 @@ const openOnly =
         }
       : { status: "closed" };
 
+/** Sin nada a medias, ni reintentos, ni otros Episodios en esta PC. */
+const alone = {
+  resume: null,
+  hasRetries: () => false,
+  onRetry: () => {},
+  hasInternet: async () => true,
+  longestOnPc: async () => null,
+};
+
 /** Busca en los Servidores de un Episodio real. Solo dan enlace los que se diga. */
 function setUp(
   page: string,
@@ -65,11 +74,8 @@ function setUp(
       const resolution = height ? { width: (height * 16) / 9, height } : null;
       return { resolution, durationSeconds: null };
     },
+    ...alone,
     resume: resumeWith ? { sitio, isIt: ({ name }) => name === resumeWith } : null,
-    hasRetries: () => false,
-    onRetry: () => {},
-    hasInternet: async () => true,
-    longestOnPc: async () => null,
     canUse: ({ kind }) => kind === "file",
     signal: new AbortController().signal,
     onTry: () => {},
@@ -206,13 +212,7 @@ test("si se pierde la ventana de uno, detiene a los demás", async () => {
       });
     },
     measure: async () => null,
-    ...{
-      resume: null,
-      hasRetries: () => false,
-      onRetry: () => {},
-      hasInternet: async () => true,
-      longestOnPc: async () => null,
-    },
+    ...alone,
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: () => {},
@@ -235,13 +235,7 @@ test("cuando uno detiene la comparación, los que terminan después ya no cuenta
     ],
     // ffprobe pudo terminar justo antes de que se le detenga.
     measure: () => measured.promise,
-    ...{
-      resume: null,
-      hasRetries: () => false,
-      onRetry: () => {},
-      hasInternet: async () => true,
-      longestOnPc: async () => null,
-    },
+    ...alone,
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: () => tries++,
@@ -277,13 +271,7 @@ test("de los que casi nunca dan un enlace, el que pide la verificación no se vu
         return enlaceOf("da");
       }),
     measure: async () => ({ ...full, durationSeconds: null }),
-    ...{
-      resume: null,
-      hasRetries: () => false,
-      onRetry: () => {},
-      hasInternet: async () => true,
-      longestOnPc: async () => null,
-    },
+    ...alone,
     canUse: () => true,
     signal: new AbortController().signal,
     onTry: () => tries++,
@@ -498,13 +486,7 @@ test.each([
     canUse: () => true,
     signal: controller.signal,
     onTry: () => {},
-    ...{
-      resume: null,
-      hasRetries: () => false,
-      onRetry: () => {},
-      hasInternet: async () => true,
-      longestOnPc: async () => null,
-    },
+    ...alone,
   });
 
   await expect(search.best()).rejects.toBe(cancelled);
