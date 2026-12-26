@@ -138,11 +138,17 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     seguimientos.reload();
     descargas.reload();
   };
-  /** La lista es nueva, y trajo Episodios al Catálogo: alguno puede ser de un Anime seguido. */
-  const reloadFromRevision = () => {
-    ultimosAgregados.reload();
-    animesNuevos.reload();
+  /**
+   * Una Revisión dejó algo nuevo en el Catálogo: Episodios, o solo cómo va un Anime. `isCompleted`: además
+   * terminó, aquí o en otro Dispositivo.
+   */
+  const revised = ({ isCompleted }: { isCompleted: boolean }) => {
     reloadFollowed();
+    if (!isCompleted) return void animesNuevos.reload();
+    void animesNuevos.revisionCompleted();
+    // Las que esperan al Usuario quizá ya no lo necesitan.
+    descargas.retryApartados();
+    emparejador.revisionCompleted();
   };
   /** Se buscó un Anime en otro Sitio, y la API ya sabe cómo quedó. */
   const onSearched = (result: EmparejamientoResult) => {
@@ -150,36 +156,20 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     // Lo que toca se baja ahora de otra Ficha.
     if (result === "paired") descargas.reload();
   };
-  /** Se completó una Revisión, aquí o en otro Dispositivo. */
-  const revisionCompleted = () => {
-    // Vale para la carga que acaba de empezar.
-    animesNuevos.revisionCompleted();
-    // Las que esperan al Usuario quizá ya no lo necesitan.
-    descargas.retryApartados();
-    emparejador.revisionCompleted();
-  };
   const revision = createRevision({
     ...options.revision,
     request,
     onSearched,
-    onUltimosSaved: reloadFromRevision,
-    onCompleted() {
-      // Lo leído pudo cambiar el estado de un Anime sin traer ningún Episodio.
-      seguimientos.reload();
-      // Las fallidas vuelven a tocar.
-      descargas.reload();
-      // Los que no tenían Episodios se leen al final.
-      animesNuevos.reload();
-      revisionCompleted();
+    onUltimosSaved() {
+      ultimosAgregados.reload();
+      revised({ isCompleted: false });
     },
-    onRevisedElsewhere({ isCompleted }) {
-      reloadFromRevision();
-      if (isCompleted) revisionCompleted();
+    onRevisedElsewhere(change) {
+      ultimosAgregados.reload();
+      revised(change);
     },
-    onPendienteRead() {
-      seguimientos.reload();
-      animesNuevos.reload();
-    },
+    onCompleted: () => revised({ isCompleted: true }),
+    onPendienteRead: () => revised({ isCompleted: false }),
   });
   const emparejador = createEmparejador({
     ...options.emparejador,

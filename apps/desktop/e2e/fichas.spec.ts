@@ -94,6 +94,32 @@ test("elige la Ficha de jkanime aunque numere distinto, y antes de guardarla eli
   await expect(home(window)).toContainText("Desde el 11.");
 });
 
+test("al elegir otra vez el inicio manda el estado de AnimeAV1, aunque se siguiera por la de jkanime", async ({
+  opened: { animeav1, window },
+}) => {
+  animeav1.result = busqueda(1);
+  animeav1.anime = onePiece(12, { isFinished: true });
+  // En jkanime sigue en emisión.
+  await searchInJkanime(window, "one piece");
+  await card(window).click();
+  await button(window, "Estoy viendo").click();
+  await button(window, "Solo nuevos").click();
+  await button(window, "Seguir desde el 13").click();
+  await expect(button(window, "Dejar de ver")).toBeVisible();
+  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+
+  await search(window, "one piece");
+  await card(window).click();
+  await button(window, "Elegir la Ficha de jkanime").click();
+  await candidatas(window).first().click();
+  await usar(window).click();
+  await expect(elegir(window, "jkanime")).toContainText("tú empiezas en el 13.");
+  await button(window, "Solo nuevos").click();
+  await expect(elegir(window, "jkanime")).toContainText(
+    "Está finalizado y no se espera ninguno más.",
+  );
+});
+
 test("sin la API no se guarda, se dice por qué y sigue lo elegido", async ({
   opened: { animeav1, api, window },
 }) => {

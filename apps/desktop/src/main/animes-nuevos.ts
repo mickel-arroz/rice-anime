@@ -60,25 +60,24 @@ export function createAnimesNuevos(options: AnimesNuevosOptions) {
       onFailure();
       return false;
     }
-    const wasLoading = loader.isLoading();
-    loader.cancel();
-    const { animes, ...state } = loader.getState();
-    if (animes) {
-      const change = isDiscarded ? withoutAnime : withAnime;
-      loader.setState({ ...state, animes: change(animes, anime) });
-    }
-    // Lo que se estaba cargando puede ser de antes del cambio.
-    if (wasLoading || !animes) void reload();
+    const change = isDiscarded ? withoutAnime : withAnime;
+    const mustReload = loader.applySaved((state) =>
+      state.animes ? { ...state, animes: change(state.animes, anime) } : state,
+    );
+    if (mustReload) void reload();
     return true;
   }
 
   return {
     getState: loader.getState,
-    /** Los vuelve a pedir; por ejemplo, porque terminó una Revisión. Termina cuando ya se saben. */
+    /** Los vuelve a pedir; por ejemplo, porque se siguió uno. Termina cuando ya se saben. */
     reload,
 
-    /** Se completó una Revisión, aquí o en otro Dispositivo: de lo que traiga la próxima carga se avisa. */
-    revisionCompleted: avisos.revisionCompleted,
+    /** Se completó una Revisión, aquí o en otro Dispositivo: los vuelve a pedir, y avisa de los que traiga. */
+    revisionCompleted() {
+      avisos.revisionCompleted();
+      return reload();
+    },
 
     /** El Usuario volvió a la ventana, y ve los que se cargaron sin ella. */
     windowFocused: () => avisos.seen(loader.getState().animes ?? []),

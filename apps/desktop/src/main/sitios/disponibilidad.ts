@@ -24,6 +24,8 @@ export function createDisponibilidad(options: DisponibilidadOptions) {
   let caida: Caida | null = null;
   let retryAt = 0;
   let timer: NodeJS.Timeout | undefined;
+  /** Las lecturas en curso que dirán si falla el Sitio. */
+  let generalReads = 0;
 
   const isResting = () => Date.now() < retryAt;
   const postpone = () => {
@@ -52,39 +54,55 @@ export function createDisponibilidad(options: DisponibilidadOptions) {
   function tick() {
     if (isResting()) return;
     if (!probe) return setCaida(null);
+    // Alguien ya lee su inicio: con eso se sabrá si volvió, y una visita más no diría nada nuevo.
+    if (caida && generalReads > 0) return;
     // Antes de saber cómo fue: una página puede tardar más que lo que falta para mirar otra vez.
     postpone();
     void probe();
   }
 
+  /**
+   * Cómo fue una lectura. `isGeneral` si es de una página que no es de un solo Anime, como el inicio: solo
+   * que fallen esas quiere decir que falla el Sitio.
+   */
+  async function report(
+    status: SitioReading<unknown>["status"],
+    { isGeneral }: { isGeneral: boolean },
+  ) {
+    switch (status) {
+      case "cancelled":
+        return;
+      case "verification":
+        return setCaida(null);
+      case "read":
+        // Una Ficha que se entiende no dice nada de un inicio que no.
+        if (isGeneral || caida?.cause === "unresponsive") setCaida(null);
+        return;
+      case "changed":
+        if (isGeneral) setCaida(status);
+        return;
+      case "unresponsive":
+        // Si ya estaba caído, estar además sin internet no quiere decir que haya vuelto.
+        if (isGeneral && (caida || (await hasInternet()))) setCaida(status);
+    }
+  }
+
   return {
     getCaida: () => caida,
 
-    /** Por qué no hay que visitarlo todavía, o `null` si se puede. */
-    whySkip: () => (probe && caida && isResting() ? caida.cause : null),
-
-    /**
-     * Cómo fue una lectura. `isGeneral` si es de una página que no es de un solo Anime, como el inicio: solo
-     * que fallen esas quiere decir que falla el Sitio.
-     */
-    async report(status: SitioReading<unknown>["status"], { isGeneral }: { isGeneral: boolean }) {
-      switch (status) {
-        case "cancelled":
-          return;
-        case "verification":
-          return setCaida(null);
-        case "read":
-          // Una Ficha que se entiende no dice nada de un inicio que no.
-          if (isGeneral || caida?.cause === "unresponsive") setCaida(null);
-          return;
-        case "changed":
-          if (isGeneral) setCaida(status);
-          return;
-        case "unresponsive":
-          // Si ya estaba caído, estar además sin internet no quiere decir que haya vuelto.
-          if (isGeneral && (caida || (await hasInternet()))) setCaida(status);
+    /** Lee del Sitio, si no está descansando, y toma nota de cómo fue. */
+    async read<T>(kind: { isGeneral: boolean }, run: () => Promise<SitioReading<T>>) {
+      if (probe && caida && isResting()) return { status: caida.cause };
+      if (kind.isGeneral) generalReads++;
+      try {
+        const reading = await run();
+        await report(reading.status, kind);
+        return reading;
+      } finally {
+        if (kind.isGeneral) generalReads--;
       }
     },
+    report,
 
     /** Empezó a hacer falta su verificación, o dejó de hacer falta. */
     verificationChanged: watch,

@@ -1,14 +1,14 @@
 import { expect, type Page } from "@playwright/test";
 import { type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
-import { busqueda, onePiece, paginaDe } from "./fake-animeav1.ts";
+import { busqueda, onePiece } from "./fake-animeav1.ts";
 import { focusLater, openAccountMenu } from "./fixtures.ts";
 import { button, dock, results, search } from "./pantalla.ts";
 import {
+  abrirConNuevos,
   cards,
   deshacer,
   noMeInteresa,
   nombres,
-  revisarEnOtro,
   seccion,
   titulos,
 } from "./seccion-animes-nuevos.ts";
@@ -29,13 +29,7 @@ const piece = { id: 9004, slug: "one-piece", title: "One Piece", daysAgo: 1 };
 
 /** La app, con esos Animes nuevos y nada bajo el ratón. */
 async function abrir(opened: Opened, animes: (typeof gravedad)[]) {
-  const { animeav1, api, reopenApp } = opened;
-  for (const anime of animes) animeav1.otherAnimes[anime.slug] = paginaDe(anime, 1);
-  await revisarEnOtro(opened, animes);
-  api.failing = null;
-  const app = await reopenApp();
-  const window = await app.firstWindow();
-  await expect(cards(window)).toHaveCount(animes.length);
+  const { app, window } = await abrirConNuevos(opened, animes);
   // Solo importa el plazo de la oferta: así no hay que esperarlo.
   await window.clock.install();
   return { app, window };
@@ -168,6 +162,21 @@ test("si era el último, la sección sigue a la vista hasta que termina la ofert
   await pasar(window, 11);
   await expect(seccion(window)).toHaveCount(0);
   await expect(window.getByRole("main")).toBeFocused();
+});
+
+test("si el foco ya no estaba en el hueco, al terminar la oferta no pasa a otra card", async ({
+  opened,
+}) => {
+  const { window } = await abrir(opened, [gravedad, sastre]);
+  await noMeInteresa(window, gravedad.title).click();
+  await expect(deshacer(window, gravedad.title)).toBeFocused();
+  // Pulsa donde no hay nada que lo reciba.
+  await seccion(window).getByRole("heading").click();
+  await expect(window.locator("body")).toBeFocused();
+  await soltar(window);
+  await pasar(window, 11);
+  await expect(cards(window)).toHaveCount(1);
+  await expect(window.locator("body")).toBeFocused();
 });
 
 test("si la API falla, todo vuelve a como estaba y se dice, también con otra vista abierta", async ({

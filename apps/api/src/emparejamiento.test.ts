@@ -83,7 +83,14 @@ test("no se empareja una lista que no se leyó entera, ni una Ficha que no está
   const pc = await open(await createTestApi());
   await pc.publish("animeav1/karin", upTo(12));
   // Como la dejan los Últimos agregados: con un Episodio, y sin saber si hay más.
-  const body = { title: "Karin", imageUrl: null, description: null, episodios: [{ number: 12 }] };
+  const body = {
+    title: "Karin",
+    imageUrl: null,
+    description: null,
+    tipo: null,
+    estado: null,
+    episodios: [{ number: 12 }],
+  };
   await pc.send("PUT", "/fichas/jkanime/karin", body);
 
   expect(await pc.pair("jkanime/karin", "animeav1/karin")).toBe("unclear");
@@ -445,7 +452,14 @@ test("de un Anime emparejado la Revisión lee su Ficha de AnimeAV1, y conoce la 
   ]);
 
   // Leer la de jkanime no hace pasar por leída la de AnimeAV1.
-  const leida = { title: "Karin", imageUrl: null, description: null, episodios: [{ number: 13 }] };
+  const leida = {
+    title: "Karin",
+    imageUrl: null,
+    description: null,
+    tipo: null,
+    estado: null,
+    episodios: [{ number: 13 }],
+  };
   const listed = { count: 13, last: 13 };
   await pc.send("PUT", "/revision/fichas/jkanime/karin", { ...leida, listed });
   await pc.send("POST", "/revision/end", { result: "cancelled" });

@@ -61,3 +61,21 @@ export async function revisarEnOtro(
   await otherDispositivo("PUT", "/revision/inicio", inicioLeido(animes));
   await otherDispositivo("POST", "/revision/end", { result: "completed" });
 }
+
+export const seguirEnOtro = (
+  { otherDispositivo }: Pick<Opened, "otherDispositivo">,
+  { slug }: Pick<Alta, "slug">,
+) => otherDispositivo("PUT", `/seguimientos/animeav1/${slug}`, { startEpisodio: 1 });
+
+/** La app, con esos Animes nuevos. Los de `seguidos` ya los sigue el Usuario: no están en la fila. */
+export async function abrirConNuevos(opened: Opened, animes: Alta[], seguidos: Alta[] = []) {
+  const { animeav1, api, reopenApp } = opened;
+  for (const anime of animes) animeav1.otherAnimes[anime.slug] = paginaDe(anime, 1);
+  await revisarEnOtro(opened, animes);
+  for (const anime of seguidos) await seguirEnOtro(opened, anime);
+  api.failing = null;
+  const app = await reopenApp();
+  const window = await app.firstWindow();
+  await expect(cards(window)).toHaveCount(animes.length - seguidos.length);
+  return { app, window };
+}

@@ -1,0 +1,101 @@
+.card {
+  display: flex;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: inherit;
+  text-align: left;
+  overflow: hidden;
+}
+
+button.card:hover,
+.card[aria-current] {
+  border-color: var(--accent);
+}
+
+.image {
+  display: block;
+  flex: none;
+  overflow: hidden;
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+}
+
+.poster {
+  position: relative;
+  height: 100%;
+}
+
+.poster .image {
+  width: 68px;
+  height: 100%;
+}
+
+.poster .text {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px 0;
+}
+
+.poster .title {
+  font-size: 14px;
+  -webkit-line-clamp: 2;
+}
+
+/* Abajo a la derecha, junto al botón que la card pueda llevar encima. No le quita sitio al título. */
+.poster .tag {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+}
+
+.portrait {
+  flex: 1;
+  flex-direction: column;
+}
+
+.portrait .image {
+  width: 100%;
+  height: 176px;
+}
+
+.portrait .text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 12px;
+}
+
+.portrait .title {
+  font-size: 13px;
+  -webkit-line-clamp: 3;
+}
+
+.portrait .tag {
+  margin-top: 4px;
+}
+
+/* Puede llegar después: con su sitio ya guardado, la fila no crece. */
+.portrait .tag:empty {
+  height: 20px;
+}
+
+.portrait small {
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.portrait[aria-current] small {
+  color: var(--accent);
+  font-weight: 700;
+}

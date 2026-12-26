@@ -222,11 +222,11 @@ async function findAnimesNuevos(db: Db, userId: string): Promise<AnimeNuevo[]> {
 }
 
 /**
- * Lo que hay que escribir para sumar a los que ya había los que trajo una Revisión, y su Ficha al Catálogo si
- * no estaba. Volver a verlo no cambia desde cuándo es nuevo. Si su Sitio no dice cuándo lo añadió, cuenta desde
- * que se detectó: ahora, salvo que ya se le conociera algún Episodio.
+ * Suma a los que ya había los que trajo una Revisión, con su Ficha ya en el Catálogo. Volver a verlo no cambia
+ * desde cuándo es nuevo. Si su Sitio no dice cuándo lo añadió, cuenta desde que se detectó: ahora, salvo que ya
+ * se le conociera algún Episodio.
  */
-export function altasStatements(db: Db, altas: Alta[], now: Date) {
+export function insertAltas(db: Db, altas: Alta[], now: Date) {
   // Como un solo JSON y con las columnas en el orden de su tabla, igual que los Últimos agregados.
   const rows = sql`json_each(${JSON.stringify(
     altas.map((one) => ({
@@ -238,34 +238,17 @@ export function altasStatements(db: Db, altas: Alta[], now: Date) {
     { sitio: sql`value ->> 'sitio'`, slug: sql`value ->> 'slug'` },
     sql`min(${suEpisodio.detectedAt})`,
   );
-  return [
-    db
-      .insert(ficha)
-      .select(
-        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', value ->> 'imageUrl', null,
-            ${now.getTime()}, null, null, null, null, null, value ->> 'tipo', null
-          from ${rows} where true`,
-      )
-      .onConflictDoUpdate({
-        target: [ficha.sitio, ficha.slug],
-        // Lo que la lista no trae no borra lo guardado, y la carátula de la Ficha manda sobre la suya.
-        set: {
-          imageUrl: sql`coalesce(${ficha.imageUrl}, excluded.image_url)`,
-          tipo: sql`coalesce(excluded.tipo, ${ficha.tipo})`,
-        },
-      }),
-    db
-      .insert(animeNuevo)
-      .select(
-        sql`select value ->> 'sitio', value ->> 'slug',
-            coalesce(value ->> 'addedAt', ${detectedAt}, ${now.getTime()}), ${now.getTime()}, null
-          from ${rows} where true`,
-      )
-      .onConflictDoUpdate({
-        target: [animeNuevo.sitio, animeNuevo.slug],
-        set: { listedAt: sql`excluded.listed_at` },
-      }),
-  ] as const;
+  return db
+    .insert(animeNuevo)
+    .select(
+      sql`select value ->> 'sitio', value ->> 'slug',
+          coalesce(value ->> 'addedAt', ${detectedAt}, ${now.getTime()}), ${now.getTime()}, null
+        from ${rows} where true`,
+    )
+    .onConflictDoUpdate({
+      target: [animeNuevo.sitio, animeNuevo.slug],
+      set: { listedAt: sql`excluded.listed_at` },
+    });
 }
 
 /**

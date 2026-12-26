@@ -1,9 +1,8 @@
 import { type ElectronApplication, expect, type Locator, type Page } from "@playwright/test";
 import { type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
-import { paginaDe } from "./fake-animeav1.ts";
 import { mainWindow } from "./fixtures.ts";
 import { button } from "./pantalla.ts";
-import { noMeInteresa, revisarEnOtro } from "./seccion-animes-nuevos.ts";
+import { abrirConNuevos, cards, noMeInteresa, seguirEnOtro } from "./seccion-animes-nuevos.ts";
 
 // La primera Revisión la hace otro Dispositivo, con los Animes nuevos de cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -13,7 +12,6 @@ const step = 312;
 const margin = 32;
 
 const row = (window: Page) => window.getByRole("list", { name: "Animes nuevos" });
-const cards = (window: Page) => row(window).getByRole("listitem");
 const card = (window: Page, index: number) => button(window, titleOf(index));
 const previous = (window: Page) => button(window, "Animes nuevos anteriores");
 const next = (window: Page) => button(window, "Animes nuevos siguientes");
@@ -28,26 +26,15 @@ const animeOf = (index: number) => ({
   daysAgo: 2 + index / 10,
 });
 
-/** Los que sigue el Usuario no están en la fila: así salen de ella, o llegan, desde otro Dispositivo. */
-const seguirEnOtro = ({ otherDispositivo }: Opened, index: number) =>
-  otherDispositivo("PUT", `/seguimientos/animeav1/${animeOf(index).slug}`, { startEpisodio: 1 });
+/** Los que sigue el Usuario no están en la fila: así llegan a ella desde otro Dispositivo. */
 const dejarEnOtro = ({ otherDispositivo }: Opened, index: number) =>
   otherDispositivo("DELETE", `/seguimientos/animeav1/${animeOf(index).slug}`);
 
 /** La app, con tantos Animes nuevos. Los de `seguidos` ya los sigue. */
 async function abrir(opened: Opened, count: number, seguidos: number[] = []) {
-  const { animeav1, api, reopenApp } = opened;
-  const indexes = Array.from({ length: count }, (_, index) => index);
-  for (const index of indexes) {
-    animeav1.otherAnimes[animeOf(index).slug] = paginaDe(animeOf(index), 1);
-  }
-  await revisarEnOtro(opened, indexes.map(animeOf));
-  for (const index of seguidos) await seguirEnOtro(opened, index);
-  api.failing = null;
-  const app = await reopenApp();
-  const window = await app.firstWindow();
+  const animes = Array.from({ length: count }, (_, index) => animeOf(index));
+  const { app, window } = await abrirConNuevos(opened, animes, seguidos.map(animeOf));
   await resize(app, window, 1100);
-  await expect(cards(window)).toHaveCount(count - seguidos.length);
   return { app, window };
 }
 
@@ -261,14 +248,14 @@ test("al llegar o quitarse Animes, los que se veían siguen en su sitio y con el
   await expect(card(window, 5)).toBeFocused();
 
   // El primero, que no se ve, y el que está alineado con el título: el siguiente ocupa su lugar.
-  await seguirEnOtro(opened, 0);
-  await seguirEnOtro(opened, 4);
+  await seguirEnOtro(opened, animeOf(0));
+  await seguirEnOtro(opened, animeOf(4));
   await enterarse(10);
   expect(await leftOf(card(window, 5))).toBeCloseTo(margin, 0);
   await expect(card(window, 5)).toBeFocused();
 
   // Se quita el que tiene el foco.
-  await seguirEnOtro(opened, 5);
+  await seguirEnOtro(opened, animeOf(5));
   await enterarse(9);
   await expect(card(window, 6)).toBeFocused();
   expect(await leftOf(card(window, 6))).toBeCloseTo(margin, 0);

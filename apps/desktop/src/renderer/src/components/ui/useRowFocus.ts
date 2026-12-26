@@ -1,10 +1,17 @@
-import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { standIn } from "./fila.ts";
 
 /**
  * No deja que se pierda el foco cuando desaparece la card que lo tenía, o la que abrió el modal que se
- * cierra: pasa a la que ocupa su lugar o, si no queda ninguna, a `after`. Devuelve lo que hay que llamar
- * si se quita una con el foco dentro.
+ * cierra: pasa a la que ocupa su lugar o, si no queda ninguna, a `after`. Devuelve la referencia
+ * que lleva cada card.
  */
 export function useRowFocus(
   row: RefObject<HTMLElement | null>,
@@ -52,7 +59,12 @@ export function useRowFocus(
     return () => controller.abort();
   }, []);
 
-  return () => {
-    isRemoved.current = true;
-  };
+  // Siempre la misma: si no, React la quitaría y la pondría cada vez que pinta.
+  return useCallback(
+    (card: HTMLElement | null) => () => {
+      // React la quita antes que al elemento: todavía tiene el foco.
+      if (card?.contains(document.activeElement)) isRemoved.current = true;
+    },
+    [],
+  );
 }

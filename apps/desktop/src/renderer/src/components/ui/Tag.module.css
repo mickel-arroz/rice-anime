@@ -1,7 +1,6 @@
 .tag {
   display: block;
   width: fit-content;
-  margin-top: 8px;
   padding: 2px 8px;
   border: 1px solid;
   border-radius: 4px;
@@ -16,6 +15,12 @@
   color: var(--ink-secondary);
 }
 
+.small {
+  padding: 1px 7px;
+  font-size: 11px;
+}
+
 .onImage {
+  margin-top: 8px;
   color: var(--episodio-downloading);
 }

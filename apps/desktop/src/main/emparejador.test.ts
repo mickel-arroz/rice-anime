@@ -35,7 +35,7 @@ afterEach(async () => {
 
 /** Lo que se lee de una Ficha: su título y sus Episodios, del 1 al último. */
 const leida = (title: string, last = 12): FichaUpload => ({
-  ...{ title, imageUrl: null, description: null },
+  ...{ title, imageUrl: null, description: null, tipo: null, estado: null },
   episodios: Array.from({ length: last }, (_, index) => ({ number: index + 1 })),
   listed: { count: last, last },
 });

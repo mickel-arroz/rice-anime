@@ -9,7 +9,7 @@ const ficha = enJkanime("karin");
 const metadata = { title: "Karin", imageUrl: null, description: null };
 const longAgo = "2026-01-01T00:00:00.000Z";
 const leida = (...numbers: number[]): FichaUpload => ({
-  ...metadata,
+  ...{ ...metadata, tipo: null, estado: null },
   episodios: numbers.map((number) => ({ number })),
   listed: { count: numbers.length, last: numbers.at(-1) ?? null },
 });
