@@ -1,0 +1,5 @@
+.hint {
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}

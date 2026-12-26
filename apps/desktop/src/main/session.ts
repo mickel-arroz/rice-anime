@@ -1,0 +1,281 @@
+import {
+  currentDispositivoPath,
+  currentSessionPath,
+  currentUsuarioPath,
+  type DesktopTokenRequest,
+  type DispositivoRegistration,
+  desktopTokenPath,
+  desktopTokenResponse,
+  dispositivoIdHeader,
+  dispositivo as dispositivoSchema,
+  usuario as usuarioSchema,
+} from "@rice-anime/shared";
+import type { LoginError, SessionState } from "../shared/ipc.ts";
+import { type ApiClient, json, readJson } from "./api-client.ts";
+import { createLoginAttempt, type LoginAttempt, parseLoginLink } from "./login-attempt.ts";
+import { createSavedSessions } from "./saved-sessions.ts";
+import type { SecretFile } from "./token-storage.ts";
+
+/** Esta instalación de la app. */
+export interface LocalDispositivo extends DispositivoRegistration {
+  /** El mismo id en cada apertura de la app, con cualquier sesión. */
+  id(): Promise<string>;
+}
+
+interface SessionOptions {
+  /** Archivo cifrado con el token y las sesiones cerradas por revocar. */
+  file: SecretFile;
+  api: Pick<ApiClient, "request" | "urlFor">;
+  /** Abre una URL en el navegador del sistema. */
+  openBrowser: (url: string) => Promise<void>;
+  /** Si el navegador puede volver a esta app con un enlace `rice-anime://`. */
+  canReceiveLinks: boolean;
+  dispositivo: LocalDispositivo;
+  onChange: (state: SessionState) => void;
+}
+
+type SignedOut = Extract<SessionState, { status: "signed-out" }>;
+type SignedIn = Extract<SessionState, { status: "signed-in" }>;
+
+export type Session = ReturnType<typeof createSession>;
+
+const signedOut = (reason: Partial<Omit<SignedOut, "status">> = {}): SignedOut => ({
+  status: "signed-out",
+  revocationFailed: false,
+  loginError: null,
+  ...reason,
+});
+
+/** La sesión del Usuario en este Dispositivo. Es la única que conoce el token. */
+export function createSession({
+  file,
+  api,
+  openBrowser,
+  canReceiveLinks,
+  dispositivo,
+  onChange,
+}: SessionOptions) {
+  const saved = createSavedSessions(file);
+  let state: SessionState | undefined;
+  /** El login que se espera del navegador. */
+  let attempt: LoginAttempt | undefined;
+
+  const setState = (next: SessionState) => {
+    state = next;
+    onChange(next);
+  };
+
+  /** Petición a la API con ese token y el id del Dispositivo. */
+  async function send(token: string, path: string, init?: RequestInit) {
+    const headers = new Headers(init?.headers);
+    headers.set("authorization", `Bearer ${token}`);
+    headers.set(dispositivoIdHeader, await dispositivo.id());
+    return api.request(path, { ...init, headers });
+  }
+
+  /** Petición a la API con la sesión actual y el id del Dispositivo. Un 401 cierra la sesión. */
+  async function request(path: string, init?: RequestInit) {
+    await saved.load();
+    const { token } = saved;
+    if (token === null) throw new Error("No hay sesión");
+
+    const response = await send(token, path, init);
+    // El token pudo cambiar durante la espera: un 401 atrasado no cierra la sesión nueva.
+    if (response.status === 401 && saved.token === token) {
+      const written = saved.set({ token: null });
+      setState(signedOut());
+      // Si el disco falla, ese token ya no sirve de todos modos.
+      await written.catch(() => {});
+    }
+    return response;
+  }
+
+  /** Registra este Dispositivo, o actualiza sus datos y su última vez visto. */
+  async function register() {
+    const { name, os } = dispositivo;
+    const body: DispositivoRegistration = { name, os };
+    return readJson(await request(currentDispositivoPath, json("PUT", body)), dispositivoSchema);
+  }
+
+  /**
+   * Comprueba la sesión con la API. Con el inicio a la vista (`shown`), conserva el Usuario y gasta
+   * una sola petición.
+   */
+  async function check(shown?: SignedIn) {
+    const { token } = saved;
+    const before = state;
+    let next: SessionState;
+    try {
+      const [usuario, registered] = await Promise.all([
+        shown?.usuario ?? request(currentUsuarioPath).then((me) => readJson(me, usuarioSchema)),
+        register(),
+      ]);
+      next = { status: "signed-in", usuario, dispositivo: registered, offline: false };
+    } catch {
+      next = shown ? { ...shown, offline: true } : { status: "unreachable" };
+    }
+    // Si algo cambió durante la espera, también por un 401, ese estado es más nuevo.
+    if (saved.token === token && state === before) setState(next);
+  }
+
+  /** Como `check`, pero mostrando la carga. */
+  async function load() {
+    setState({ status: "loading" });
+    await check();
+  }
+
+  /** Responde sin esperar a la API: si hay un token por comprobar, avisa por `onChange`. */
+  async function getState(): Promise<SessionState> {
+    await saved.load();
+    if (!state) {
+      revokeClosed();
+      if (saved.token === null) setState(signedOut());
+      else load();
+    }
+    return state ?? { status: "loading" };
+  }
+
+  /** Pide a la API que revoque una sesión cerrada. Hasta que lo confirme, queda pendiente. */
+  async function revoke(token: string) {
+    try {
+      const response = await send(token, currentSessionPath, { method: "DELETE" });
+      // Con 401 la sesión ya no existía.
+      if (!response.ok && response.status !== 401) return;
+      await saved.set({ closed: saved.closed.filter((closed) => closed !== token) });
+    } catch {
+      // Sin conexión, o falló el disco: se vuelve a intentar en `revokeClosed`.
+    }
+  }
+
+  /** Revoca las sesiones cerradas sin conexión. */
+  async function revokeClosed() {
+    // Si el disco falló al cerrar sesión, el token cerrado puede seguir en él.
+    await saved.sync().catch(() => {});
+    await Promise.all(saved.closed.map(revoke));
+    if (saved.closed.length === 0 && state?.status === "signed-out" && state.revocationFailed) {
+      setState({ ...state, revocationFailed: false });
+    }
+  }
+
+  /** Empieza a usar el token de una sesión recién creada y lo guarda. */
+  async function start(token: string) {
+    await saved.load();
+    if (saved.closed.includes(token)) return;
+    try {
+      await saved.set({ token });
+    } catch (error) {
+      await saved.set({ token: null }).catch(() => {});
+      throw error;
+    }
+    await load();
+    revokeClosed();
+  }
+
+  const failLogin = (loginError: LoginError) => setState(signedOut({ loginError }));
+
+  /** Canjea el código de un solo uso por el token de una sesión nueva, y entra con él. */
+  async function finishLogin(code: string, verifier: string) {
+    const body: DesktopTokenRequest = { code, code_verifier: verifier };
+    let response: Response;
+    try {
+      response = await api.request(desktopTokenPath, json("POST", body));
+    } catch {
+      return failLogin("unreachable");
+    }
+    if (response.status === 400) return failLogin("expired");
+    if (!response.ok) return failLogin("unreachable");
+    try {
+      await start(desktopTokenResponse.parse(await response.json()).token);
+    } catch {
+      // Respuesta inesperada, o no se pudo guardar el token.
+      failLogin("failed");
+    }
+  }
+
+  return {
+    request,
+    getState,
+    start,
+
+    /**
+     * Comprueba en silencio, con la app abierta, que la sesión siga viva, y revoca lo pendiente.
+     * No pasa por la carga.
+     */
+    async refresh() {
+      await revokeClosed();
+      // Mientras se cierra la sesión, el inicio sigue a la vista sin token.
+      if (saved.token === null) return;
+      if (state?.status === "signed-in") await check(state);
+      else if (state?.status === "unreachable") await check();
+    },
+
+    /** Si la API dejó algo sin responder y conviene volver a probar pronto. */
+    needsRetry: () =>
+      saved.closed.length > 0 ||
+      state?.status === "unreachable" ||
+      (state?.status === "signed-in" && state.offline),
+
+    /**
+     * Abre el login en el navegador. Si ya se esperaba uno, abre el mismo: así sirve cualquiera de
+     * las pestañas que el Usuario termine.
+     */
+    async signIn() {
+      await saved.load();
+      if (saved.token !== null) return;
+      // Sin un enlace de vuelta, la app se quedaría esperando para siempre.
+      if (!canReceiveLinks) return failLogin("links_unsupported");
+      attempt ??= createLoginAttempt();
+      const { path } = attempt;
+      setState({ status: "signing-in" });
+      try {
+        await openBrowser(api.urlFor(path));
+      } catch {
+        attempt = undefined;
+        failLogin("no_browser");
+      }
+    },
+
+    async cancelSignIn() {
+      if (!attempt) return;
+      attempt = undefined;
+      setState(signedOut());
+    },
+
+    /** Recibe un enlace `rice-anime://`. Solo cuenta si responde al login en curso. */
+    async receiveLink(link: string) {
+      const answer = parseLoginLink(link);
+      if (!answer) return;
+      if (!attempt) {
+        if ((await getState()).status === "signed-out") failLogin("stale");
+        return;
+      }
+      if (answer.state !== attempt.state) return;
+
+      const { verifier } = attempt;
+      attempt = undefined;
+      if ("error" in answer) return failLogin(answer.error);
+      setState({ status: "loading" });
+      await finishLogin(answer.code, verifier);
+    },
+
+    /** Vuelve a comprobar la sesión guardada, por ejemplo después de un fallo de conexión. */
+    async retry() {
+      await saved.load();
+      if (saved.token !== null) await load();
+    },
+
+    /**
+     * Revoca la sesión en la API y deja este Dispositivo sin ella, aunque la API falle: quien
+     * cierra sesión espera dejar la computadora sin acceso. En ese caso se revoca más tarde.
+     */
+    async signOut() {
+      await saved.load();
+      const { token } = saved;
+      if (token === null) return;
+      // Pasa a cerrada antes de avisar a la API, por si la app se cierra a mitad.
+      await saved.set({ token: null, closed: [...saved.closed, token] }).catch(() => {});
+      await revoke(token);
+      setState(signedOut({ revocationFailed: saved.closed.includes(token) }));
+    },
+  };
+}

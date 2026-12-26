@@ -1,0 +1,18 @@
+import type { ReactNode } from "react";
+import styles from "./Notice.module.css";
+
+interface NoticeProps {
+  children: ReactNode;
+  /** Se espera algo: agrega un punto que pulsa. */
+  waiting?: boolean;
+}
+
+/** Aviso al Usuario; los lectores de pantalla lo anuncian al aparecer. */
+export function Notice({ children, waiting = false }: NoticeProps) {
+  return (
+    <div className={styles.notice}>
+      {waiting && <span className={styles.dot} aria-hidden="true" />}
+      <p role="status">{children}</p>
+    </div>
+  );
+}

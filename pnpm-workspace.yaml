@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Los binarios de ambos llegan como dependencias opcionales; sus scripts no hacen falta.
+allowBuilds:
+  esbuild: false
+  workerd: false
+
+catalog:
+  "@types/node": ^24.19.5
+  typescript: ^7.1.2

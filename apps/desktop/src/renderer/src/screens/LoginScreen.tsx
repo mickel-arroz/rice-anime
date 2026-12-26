@@ -1,0 +1,54 @@
+import { useEffect, useState } from "react";
+import type { ApiStatus, LoginError } from "../../../shared/ipc.ts";
+import { Button } from "../components/Button.tsx";
+import { EntryLayout } from "../components/EntryLayout.tsx";
+import { GoogleIcon } from "../components/GoogleIcon.tsx";
+import { Hint } from "../components/Hint.tsx";
+import { Notice } from "../components/Notice.tsx";
+import { apiUnavailable, loginErrors } from "../messages.ts";
+import styles from "./LoginScreen.module.css";
+
+interface LoginScreenProps {
+  /** La última sesión se cerró aquí, pero la API aún no ha podido revocarla. */
+  revocationFailed: boolean;
+  /** Por qué falló el último intento de iniciar sesión. */
+  loginError: LoginError | null;
+}
+
+export function LoginScreen({ revocationFailed, loginError }: LoginScreenProps) {
+  const [apiStatus, setApiStatus] = useState<ApiStatus>();
+
+  useEffect(() => {
+    window.riceAnime.getApiStatus().then(setApiStatus);
+  }, []);
+
+  return (
+    <EntryLayout footer="Solo pedimos tu nombre, correo y foto de Google.">
+      <p className={styles.intro}>
+        Sigue los Animes que estás viendo en jkanime y deja que cada Episodio nuevo llegue solo a tu
+        computadora.
+      </p>
+      {revocationFailed && (
+        <Notice>
+          Cerraste sesión en esta computadora, pero no pudimos avisarle a la API. La app lo volverá
+          a intentar sola; hasta entonces, esa sesión sigue abierta en el servidor.
+        </Notice>
+      )}
+      {loginError && <Notice>{loginErrors[loginError]}</Notice>}
+      {apiStatus === "unavailable" && <Notice>{apiUnavailable}</Notice>}
+      <div className={styles.actions}>
+        <Button
+          variant="primary"
+          aria-describedby="login-hint"
+          onClick={() => window.riceAnime.signIn()}
+        >
+          <GoogleIcon />
+          Iniciar sesión con Google
+        </Button>
+        <Hint id="login-hint">
+          Se abrirá tu navegador. Cuando aceptes, vuelves aquí con la sesión iniciada.
+        </Hint>
+      </div>
+    </EntryLayout>
+  );
+}
