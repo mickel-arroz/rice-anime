@@ -97,9 +97,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const isWorking = isDownloading || hasPendientes(descargas);
   const ultimosAgregados = useUltimosAgregados();
   const isHome = view === "viendo" && !search;
-  const { failures, dismissFailure, ...animesNuevos } = useAnimesNuevos(seguimientos, {
-    isShown: isHome,
-  });
+  const { failures, dismissFailure, ...animesNuevos } = useAnimesNuevos(seguimientos);
   const dispositivos = useDispositivos();
   const main = useRef<HTMLElement>(null);
 
@@ -253,9 +251,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       wide={
         isHome && (
           <AnimesNuevos
-            key={inicios}
             {...animesNuevos}
-            offline={offline}
+            {...{ offline, inicios }}
             after={main}
             onOpen={openAnime}
           />

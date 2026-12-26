@@ -18,7 +18,15 @@ import {
   visibleWindows,
 } from "./fixtures.ts";
 import { button, results, search } from "./pantalla.ts";
-import { agregar, cards, inicioLeido, nombres, seccion } from "./seccion-animes-nuevos.ts";
+import {
+  agregar,
+  cards,
+  deshacer,
+  inicioLeido,
+  noMeInteresa,
+  nombres,
+  seccion,
+} from "./seccion-animes-nuevos.ts";
 
 // La primera Revisión espera a que AnimeAV1 tenga lo que dice cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -176,7 +184,16 @@ test("al pulsarlo se cierran Ajustes y el Detalle, y la página y la fila vuelve
   await clickNotification(app, "Anime nuevo");
   await expect(window.getByRole("dialog")).toHaveCount(0);
   expect(await window.evaluate(() => scrollY)).toBe(0);
-  expect(await fila(window).evaluate((row) => row.scrollLeft)).toBe(0);
+  const left = () => fila(window).evaluate((row) => row.scrollLeft);
+  expect(await left()).toBe(0);
+
+  // Ya en el Inicio, el que se acaba de quitar se puede recuperar igual.
+  await noMeInteresa(window, gravedad.title).click();
+  await fila(window).evaluate((row) => row.scrollTo({ left: 600 }));
+  await expect.poll(left).toBeGreaterThan(0);
+  await clickNotification(app, "Anime nuevo");
+  await expect.poll(left).toBe(0);
+  await expect(deshacer(window, gravedad.title)).toBeVisible();
 
   await openAccountMenu(window);
   await button(window, "Ajustes").click();

@@ -1,5 +1,5 @@
-import { type AnimeNuevo, fichaKey } from "@rice-anime/shared";
-import { type RefObject, useRef } from "react";
+import { type AnimeNuevo, deshacerMs, fichaKey } from "@rice-anime/shared";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { useAnimesNuevos } from "../animes-nuevos.ts";
 import { etiquetasDe } from "../etiquetas.ts";
 import { useFocusHandOver } from "../focus.ts";
@@ -11,8 +11,10 @@ import { Carrusel } from "./ui/Carrusel.tsx";
 import { ShortTitle } from "./ui/ShortTitle.tsx";
 
 interface AnimesNuevosProps
-  extends Pick<ReturnType<typeof useAnimesNuevos>, "nuevos" | "discard" | "restore" | "setIsHeld"> {
+  extends Omit<ReturnType<typeof useAnimesNuevos>, "failures" | "dismissFailure"> {
   offline: boolean;
+  /** Si cambia, la fila empieza otra vez por el principio. */
+  inicios: number;
   /** "Estoy viendo", que va debajo. */
   after: RefObject<HTMLElement | null>;
   onOpen: (anime: AnimeNuevo) => void;
@@ -26,7 +28,20 @@ const labels = {
 
 /** Los Animes que un Sitio añadió hace poco. Sin ninguno, o mientras no se sabe, no se pinta nada. */
 export function AnimesNuevos(props: AnimesNuevosProps) {
-  const { nuevos, discard, restore, setIsHeld, offline, after, onOpen } = props;
+  const { nuevos, discard, restore, offline, inicios, after, onOpen } = props;
+  const { isOffering, offerCount, endOffer } = props;
+  /** El Usuario tiene el ratón o el foco del teclado en la fila: nada se mueve bajo su mano. */
+  const [isHeld, setIsHeld] = useState(false);
+
+  // Las que quedaran de antes, o llegaran con la sección cerrada, ya terminaron.
+  useLayoutEffect(endOffer, [endOffer]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies(offerCount): otro que se quita da a todos un plazo nuevo.
+  useEffect(() => {
+    if (!isOffering || isHeld) return;
+    const timer = setTimeout(endOffer, deshacerMs);
+    return () => clearTimeout(timer);
+  }, [isOffering, offerCount, isHeld, endOffer]);
+
   const cards = nuevos.map(({ anime, isGap }) => ({
     key: fichaKey(anime),
     content: (
@@ -40,6 +55,7 @@ export function AnimesNuevos(props: AnimesNuevosProps) {
   }));
   return (
     <Carrusel
+      key={inicios}
       title="Animes nuevos"
       note={offline && offlineAnimesNuevos}
       {...{ labels, cards, after }}
