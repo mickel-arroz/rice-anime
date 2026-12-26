@@ -1,33 +1,58 @@
 import {
-  type AnimeUpload,
+  type AnimeAtrasado,
+  animesAtrasados,
+  type FichaRef,
+  type FichaUpload,
+  fichaPath,
   type RevisionEnd,
-  revisionAnimePath,
+  revisionAtrasadosPath,
   revisionEndPath,
+  revisionFichaPath,
   revisionLock,
   revisionLockPath,
+  revisionManualLockPath,
   revisionPath,
   revisionStatus,
   revisionUltimosAgregadosPath,
   type UltimoAgregado,
+  ultimosAgregadosPath,
 } from "@rice-anime/shared";
 import { ApiError, json, readJson } from "./api-client.ts";
-import { uploadAnime } from "./catalogo.ts";
+import { uploadFicha } from "./catalogo.ts";
 import type { Session } from "./session.ts";
+
+export type RevisionApi = ReturnType<typeof createRevisionApi>;
 
 /** La Revisión global, que lleva la API. Todo falla si la API no responde. */
 export function createRevisionApi(request: Session["request"]) {
   return {
     getStatus: async () => readJson(await request(revisionPath), revisionStatus),
-    /** Intenta tomar el candado. Si se concede, trae los Animes que hay que revisar. */
-    takeLock: async () =>
-      readJson(await request(revisionLockPath, { method: "POST" }), revisionLock),
-    /** Sube lo leído de un Anime, y con eso renueva el candado. */
-    saveAnime: (slug: string, leido: AnimeUpload) =>
-      uploadAnime(request, revisionAnimePath(slug), leido),
+    /**
+     * Intenta tomar el candado. Si se concede, trae las Fichas que hay que revisar. Con `isManual` la
+     * pide el Usuario, y no hace falta que toque.
+     */
+    takeLock: async (isManual: boolean) => {
+      const path = isManual ? revisionManualLockPath : revisionLockPath;
+      return readJson(await request(path, { method: "POST" }), revisionLock);
+    },
+    /** Los que el Sitio principal lleva atrasados, después de subir lo leído en él. */
+    getAtrasados: async (): Promise<AnimeAtrasado[]> =>
+      readJson(await request(revisionAtrasadosPath), animesAtrasados),
+    /** Sube lo leído de una Ficha, y con eso renueva el candado. */
+    saveFicha: (ficha: FichaRef, leido: FichaUpload) =>
+      uploadFicha(request, revisionFichaPath(ficha), leido),
+    /** Lo mismo cuando la Revisión ya terminó: va al Catálogo, como cualquier lectura. */
+    saveLateFicha: (ficha: FichaRef, leido: FichaUpload) =>
+      uploadFicha(request, fichaPath(ficha), leido),
     /** Reemplaza los Últimos agregados por los que se leyeron. También renueva el candado. */
     saveUltimosAgregados: async (ultimos: UltimoAgregado[]) => {
       const response = await request(revisionUltimosAgregadosPath, json("PUT", ultimos));
       if (!response.ok) throw new ApiError(response.status);
+    },
+    /** Pone la lista del Sitio principal en lugar de la del de respaldo. No hace nada si ya la cambió otro. */
+    saveLateUltimosAgregados: async (ultimos: UltimoAgregado[]) => {
+      const response = await request(ultimosAgregadosPath, json("PUT", ultimos));
+      if (!response.ok && response.status !== 409) throw new ApiError(response.status);
     },
     /** Termina la Revisión y suelta el candado. */
     end: async (result: RevisionEnd["result"]) => {

@@ -99,6 +99,41 @@
       "when": 1798146362848,
       "tag": "0013_desvincular",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798185187052,
+      "tag": "0014_fichas",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1798188812522,
+      "tag": "0015_fecha_prevista",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1798190502596,
+      "tag": "0016_emparejamiento",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798193798380,
+      "tag": "0017_fichas_a_mano",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798217586941,
+      "tag": "0018_publicacion",
+      "breakpoints": true
     }
   ]
 }

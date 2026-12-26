@@ -17,6 +17,7 @@ afterEach(async () => {
 });
 
 const bajando = (stage: DescargaStage = { name: "verifying" }): DescargaEnCurso => ({
+  sitio: "jkanime",
   slug: "faro-de-sal",
   title: "Faro de Sal",
   number: 11,
@@ -67,7 +68,10 @@ async function openApp({ system = "Windows", hasTray = true, isHiddenStart = fal
       },
     },
     notify: (title, body, onClick) => opened.notifications.push({ title, body, onClick }),
-    getActivity: () => ({ needsVerification: opened.needsVerification, current: opened.current }),
+    getActivity: () => ({
+      sitioToVerify: opened.needsVerification ? "jkanime" : null,
+      current: opened.current,
+    }),
     sync: async () => opened.log.push("sincroniza"),
     stop: async () => {
       opened.log.push("se detiene");
@@ -362,7 +366,7 @@ test("el icono no se vuelve a poner si nada cambió", async () => {
   const { opened, activityChanged } = await openApp();
   opened.current = bajando();
   activityChanged();
-  opened.current = bajando({ name: "resolving", servidor: null });
+  opened.current = bajando({ name: "resolving", probando: null });
   activityChanged();
 
   expect(opened.log).toEqual(["icono normal", "icono downloading"]);

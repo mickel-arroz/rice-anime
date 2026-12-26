@@ -1,0 +1,11 @@
+.cover {
+  flex: none;
+  width: 48px;
+  height: 68px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.cover:empty {
+  border: 1px dashed var(--episodio-faint);
+}

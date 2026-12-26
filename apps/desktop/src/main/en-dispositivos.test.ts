@@ -1,6 +1,7 @@
 import type { AnimeEnDispositivo } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createEnDispositivos } from "./en-dispositivos.ts";
+import { enJkanime } from "./testing.ts";
 
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => void vi.restoreAllMocks());
@@ -19,12 +20,12 @@ test("pide a la API lo de un Anime, y si después falla recuerda lo último que 
       return respond();
     },
   });
-  expect(await enDispositivos.get("karin")).toEqual([laptop]);
-  expect(paths).toEqual(["/descargas/karin/dispositivos"]);
+  expect(await enDispositivos.get(enJkanime("karin"))).toEqual([laptop]);
+  expect(paths).toEqual(["/descargas/jkanime/karin/dispositivos"]);
 
   respond = async () => new Response(null, { status: 500 });
-  expect(await enDispositivos.get("karin")).toEqual([laptop]);
+  expect(await enDispositivos.get(enJkanime("karin"))).toEqual([laptop]);
   // De este no se sabe nada, y no es lo mismo que no estar en ninguno.
-  expect(await enDispositivos.get("bleach")).toBeNull();
-  await expect(enDispositivos.get("../karin")).rejects.toThrow();
+  expect(await enDispositivos.get(enJkanime("bleach"))).toBeNull();
+  await expect(enDispositivos.get(enJkanime("../karin"))).rejects.toThrow();
 });

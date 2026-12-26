@@ -1,11 +1,9 @@
+import { maxPlayerWindows } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
-import type { Servidor } from "../jkanime/reader.ts";
+import type { Servidor } from "../sitios/adapter.ts";
 import { type EnlaceDirecto, type ResolveEnlaces, VerificationNeededError } from "./enlaces.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import type { AskYtDlp } from "./yt-dlp.ts";
-
-/** Ventanas ocultas abiertas a la vez: cada una es un reproductor con sus anuncios. */
-const maxWindows = 3;
 
 /** Lo que se sacó de un reproductor. */
 export interface Watched {
@@ -22,11 +20,11 @@ export interface Watched {
  * `TransientEnlaceError`, si no contestan a tiempo o se pierde la ventana.
  */
 export interface Players {
-  /** El de otro sitio, en una ventana suya. */
+  /** El de otra web, en una ventana suya. */
   watch(playerUrl: string, signal: AbortSignal): Promise<Watched>;
   /**
-   * Abre la página de un Episodio, donde están los reproductores de jkanime, y la cierra cuando `use`
-   * termina. Falla con `VerificationNeededError` si jkanime pide la Verificación anti-bots, y con
+   * Abre la página de un Episodio, donde están los reproductores del propio Sitio, y la cierra cuando `use`
+   * termina. Falla con `VerificationNeededError` si el Sitio pide la Verificación anti-bots, y con
    * `TransientEnlaceError` si no responde.
    */
   withEpisodio(
@@ -44,7 +42,7 @@ interface ResolvedorOptions {
 
 /** Saca Enlaces directos de varios Servidores de video a la vez, sin abrir demasiadas ventanas. */
 export function createResolvedor({ players, askYtDlp }: ResolvedorOptions): ResolveEnlaces {
-  const inWindow = createLimit(maxWindows);
+  const inWindow = createLimit(maxPlayerWindows);
 
   async function resolveExternal({ playerUrl }: Servidor, signal: AbortSignal) {
     const { enlace, isClear } = await inWindow(() => {
@@ -66,7 +64,7 @@ export function createResolvedor({ players, askYtDlp }: ResolvedorOptions): Reso
       return result.promise;
     });
 
-    // Los propios, de uno en uno: jkanime solo los deja ver en la página del Episodio.
+    // Los propios, de uno en uno: el Sitio solo los deja ver en la página del Episodio.
     if (own.length > 0) {
       inWindow(() => {
         signal.throwIfAborted();

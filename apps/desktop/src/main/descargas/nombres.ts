@@ -1,23 +1,10 @@
+import { isSameTitle, maxCarpetaLength, nameKey } from "@rice-anime/shared";
+import type { AnimeConTitulo } from "../../shared/sitios.ts";
+
 /*
  * Cómo se llaman las carpetas y los archivos de las Descargas, y cómo se reconocen los que ya
  * estaban. Son funciones puras: el disco lo toca solo `file-guard.ts`.
  */
-
-/** Lo que hace falta de un Anime para encontrar su carpeta. */
-export interface AnimeNames {
-  slug: string;
-  title: string;
-}
-
-/** Deja margen para los límites de Windows: 255 por nombre y 260 por ruta. */
-export const maxCarpetaLength = 80;
-
-/** Con lo que se comparan dos nombres. Solo quedan letras, sin acentos y en minúsculas, y números. */
-export const nameKey = (name: string) =>
-  name
-    .normalize("NFKD")
-    .replace(/[^\p{L}\p{N}]/gu, "")
-    .toLowerCase();
 
 /** Nombres que Windows reserva para dispositivos, también con una extensión. */
 const reservedName = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i;
@@ -38,13 +25,13 @@ export function safeName(name: string, max = maxCarpetaLength) {
 }
 
 /** El título, o el slug si el título no tiene ninguna letra ni número. */
-const nameSource = ({ slug, title }: AnimeNames) => (nameKey(title) ? title : slug);
+const nameSource = ({ slug, title }: AnimeConTitulo) => (nameKey(title) ? title : slug);
 
 /** La carpeta que le toca a un Anime dentro de la Carpeta raíz. */
-export const carpetaName = (anime: AnimeNames) => safeName(nameSource(anime));
+export const carpetaName = (anime: AnimeConTitulo) => safeName(nameSource(anime));
 
 /** ¿Es la carpeta de ese Anime, aunque el nombre no sea idéntico? */
-export function isCarpetaOf(folder: string, anime: AnimeNames) {
+export function isCarpetaOf(folder: string, anime: AnimeConTitulo) {
   const folderKey = nameKey(folder);
   if (!folderKey) return false;
   const animeKey = nameKey(nameSource(anime));
@@ -63,14 +50,18 @@ const numbered =
 
 /**
  * De qué Episodio es un video, en la carpeta de su Anime. Solo si lo dice sin ambigüedad: el número,
- * y como mucho "Episodio" o el título delante. Ante la duda, `null`.
+ * y como mucho "Episodio" o el título delante, el del Anime o el de la carpeta, que puede ser el que tenía
+ * en otro Sitio. Ante la duda, `null`.
  */
 export function episodioOfFile(
   { name, sizeBytes }: { name: string; sizeBytes: number },
-  anime: AnimeNames,
+  anime: AnimeConTitulo,
+  folder: string,
 ) {
   const stem = videoFile.exec(name.normalize("NFC"))?.[1]?.trim();
   const found = stem && numbered.exec(stem)?.groups;
   if (!found || sizeBytes === 0) return null;
-  return !found.before || isCarpetaOf(found.before, anime) ? Number(found.number) : null;
+  const { before } = found;
+  const isTitle = !before || isCarpetaOf(before, anime) || isSameTitle(before, folder);
+  return isTitle ? Number(found.number) : null;
 }

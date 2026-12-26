@@ -1,7 +1,7 @@
 import { actualizacionNews, useActualizaciones } from "../actualizaciones.ts";
-import { Notice } from "./Notice.tsx";
-import { SteadyButton } from "./SteadyButton.tsx";
 import { UpdateAction } from "./UpdateAction.tsx";
+import { Notice } from "./ui/Notice.tsx";
+import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 /** Sin una sesión no se baja nada: al reiniciar no hay nada que explicar. */
 const nothing = { current: null, percent: null };

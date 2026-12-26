@@ -1,6 +1,6 @@
-import { isSpecial } from "@rice-anime/shared";
+import { type FichaRef, isSpecial, sitioOf } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { EpisodioVisto } from "../../../shared/jkanime.ts";
+import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { momentText } from "../dates.ts";
 import { type EnEstaPc, firstOf, sinDescargaInfo, tallyText } from "../en-esta-pc.ts";
 import { episodioRanges, lastDetection } from "../episodios.ts";
@@ -9,26 +9,28 @@ import { isDownloadedIn, type OtroDispositivo } from "../otros-dispositivos.ts";
 import { useNow } from "../useNow.ts";
 import { CasillaButton, CasillaLegend, CasillaOption, type CasillaState } from "./Casilla.tsx";
 import type { DescargasContext } from "./DescargaButton.tsx";
+import { EpisodioLinks } from "./EpisodioLinks.tsx";
 import styles from "./EpisodioPanel.module.css";
 import { EnEstaPcInspection, Inspection } from "./Inspection.tsx";
 import { LosQueFaltan } from "./LosQueFaltan.tsx";
 import { MarcasLegend, OtrosDispositivosList, otrosNames } from "./OtrosDispositivos.tsx";
-import { Skeleton } from "./Skeleton.tsx";
-import { SteadyButton } from "./SteadyButton.tsx";
+import { Select } from "./ui/Select.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
+import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 interface EpisodiosProps {
+  ficha: FichaRef;
   /** De menor a mayor número. */
   episodios: EpisodioVisto[];
-  /** Todavía se comprueba si jkanime tiene más. */
+  /** Todavía se comprueba si el Sitio tiene más. */
   isUpdating?: boolean;
-  /** Son solo los que se conocen: la lista de jkanime nunca se ha leído completa. */
+  /** Son solo los que se conocen: la lista del Sitio nunca se ha leído completa. */
   isPartial?: boolean;
   /** Esta PC es un Dispositivo descargador. */
   isDownloading: boolean;
 }
 
 interface EpisodioPanelProps extends EpisodiosProps {
-  slug: string;
   /** El Episodio de inicio, si el Usuario sigue el Anime. */
   start: number | undefined;
   /** Lo que hay en esta PC, por número; `null` mientras no se sabe qué le toca. */
@@ -47,7 +49,7 @@ interface EpisodioPanelProps extends EpisodiosProps {
  * casilla lo cuenta.
  */
 export function EpisodioPanel(props: EpisodioPanelProps) {
-  const { slug, episodios, start, enPc, isDownloading, isColaKnown, context } = props;
+  const { ficha, episodios, start, enPc, isDownloading, isColaKnown, context } = props;
   const { faltan, otros, isPartial } = props;
   const { shown, rangeSelect } = useRange(episodios);
   const [chosen, setChosen] = useState<number | null>(null);
@@ -61,13 +63,14 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   const known = episodios.flatMap(({ number }) => enPc.get(number) ?? []);
   const stateOf = (number: number): CasillaState =>
     enPc.get(number)?.state ?? (isSpecial(number) ? "special" : "off");
-  // Sin nada elegido, se abre en lo que pide atención.
-  const isShown = (one: number | null) => shown.some(({ number }) => number === one);
+  // Sin nada elegido, se abre en lo que pide atención o, si no hay, en el último.
+  const isShown = (one: number) => shown.some(({ number }) => number === one);
   const attention = firstOf(
     known.filter(({ number }) => isShown(number)),
-    ["failed", "downloading", "missing", "changed"],
+    ["apart", "failed", "downloading", "missing", "changed"],
   );
-  const selected = isShown(chosen) ? chosen : (attention?.number ?? null);
+  const selected =
+    chosen !== null && isShown(chosen) ? chosen : (attention ?? shown.at(-1))?.number;
   const tally = tallyText(known);
   const cannotAsk = context.offline || context.isAsking;
   const isElsewhere = (number: number) => otros.some((otro) => isDownloadedIn(otro, number));
@@ -76,31 +79,24 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       id: otro.id,
       isFilled: otro.episodios.status === "known" ? isDownloadedIn(otro, number) : null,
     }));
-  // De un Anime que no sigue, solo si hay algo que contar.
-  const hasInspection =
-    shown.length > 0 &&
-    (start !== undefined ||
-      known.length > 0 ||
-      episodios.some(({ number }) => isElsewhere(number)));
 
-  const inspection = () => {
-    if (selected === null) {
-      return <Inspection title="Pulsa un Episodio">Verás qué pasó con él en esta PC.</Inspection>;
-    }
+  const inspection = (selected: number) => {
     const episodio = enPc.get(selected);
     if (episodio) {
       return (
         <EnEstaPcInspection
-          slug={slug}
+          ficha={ficha}
           episodio={episodio}
           context={context}
           onAct={() => setChosen(selected)}
         />
       );
     }
+    const links = <EpisodioLinks fichas={context.fichasDe(ficha, selected)} number={selected} />;
     if (isElsewhere(selected)) {
       return (
         <Inspection
+          links={links}
           title={`Episodio ${selected}. No está en esta PC`}
           action={
             <SteadyButton
@@ -108,7 +104,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
               disabled={cannotAsk}
               onClick={() => {
                 setChosen(selected);
-                context.ask({ slug, number: selected }, "download");
+                context.ask({ ...ficha, number: selected }, "download");
               }}
             >
               Descargar también aquí
@@ -120,14 +116,22 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       );
     }
     const { title, text } = sinDescargaInfo(selected, { start, isDownloading, isColaKnown });
-    return <Inspection title={`Episodio ${selected}. ${title}`}>{text}</Inspection>;
+    return (
+      <Inspection title={`Episodio ${selected}. ${title}`} links={links}>
+        {text}
+      </Inspection>
+    );
   };
 
   return (
     <Panel {...props} aside={rangeSelect} detail={tally && `En esta PC: ${tally}`}>
       {/* De una lista incompleta no se sabe cuántos faltan. */}
       {!isPartial && (
-        <LosQueFaltan numbers={faltan} disabled={cannotAsk} onAsk={() => context.askFaltan(slug)} />
+        <LosQueFaltan
+          numbers={faltan}
+          disabled={cannotAsk}
+          onAsk={() => context.askFaltan(ficha)}
+        />
       )}
       <ul className={styles.cells}>
         {shown.map(({ number }) => (
@@ -152,8 +156,8 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       {otros.some(({ episodios }) => episodios.status === "known") && (
         <MarcasLegend otros={otros} />
       )}
-      {hasInspection && <div tabIndex={-1}>{inspection()}</div>}
-      {hasInspection && selected !== null && otros.length > 0 && (
+      {selected !== undefined && <div tabIndex={-1}>{inspection(selected)}</div>}
+      {selected !== undefined && otros.length > 0 && (
         <OtrosDispositivosList otros={otros} number={selected} />
       )}
     </Panel>
@@ -161,6 +165,8 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
 }
 
 interface StartPanelProps extends EpisodiosProps {
+  /** Cuántos hay, si no se dice como siempre. */
+  summary?: string;
   /** El elegido, o `null` si todavía no hay ninguno. */
   start: number | null;
   onPick: (number: number) => void;
@@ -177,12 +183,14 @@ export function StartPanel(props: StartPanelProps) {
 
   // El botón "Estoy viendo" desaparece al empezar a elegir: el foco sigue en lo que se pregunta.
   useEffect(() => {
-    const enabled = "input:not(:disabled)";
-    const input =
-      group.current?.querySelector<HTMLInputElement>(`${enabled}:checked`) ??
-      group.current?.querySelector<HTMLInputElement>(enabled);
-    input?.focus();
+    group.current?.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
   }, []);
+  // Va al elegido, que puede saberse después. Si el Usuario ya está en otra parte, no lo mueve.
+  const hasStart = start !== null;
+  useEffect(() => {
+    if (!hasStart || !group.current?.contains(document.activeElement)) return;
+    group.current.querySelector<HTMLInputElement>("input:checked")?.focus();
+  }, [hasStart]);
 
   const stateOf = (number: number): CasillaState => {
     if (isSpecial(number)) return "special";
@@ -231,22 +239,19 @@ function useRange(episodios: EpisodioVisto[]) {
     shown: ranges[index]?.episodios ?? [],
     keepRange: () => setChosen(index),
     rangeSelect: ranges.length > 1 && (
-      <select
-        aria-label="Tramo de Episodios"
-        value={index}
-        onChange={(event) => setChosen(Number(event.target.value))}
-      >
-        {ranges.map(({ label }, value) => (
-          <option key={label} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
+      <Select
+        label="Tramo de Episodios"
+        options={ranges.map(({ label }) => label)}
+        selected={index}
+        onSelect={setChosen}
+      />
     ),
   };
 }
 
 interface PanelProps extends EpisodiosProps {
+  /** En lugar de cuántos hay y desde cuándo. */
+  summary?: string | undefined;
   /** Otra línea bajo cuántos hay. */
   detail?: string;
   aside: ReactNode;
@@ -256,28 +261,32 @@ interface PanelProps extends EpisodiosProps {
 
 /** El recuadro, con cuántos Episodios hay. */
 function Panel(props: PanelProps) {
-  const { episodios, isUpdating, isPartial, isDownloading, detail, aside } = props;
-  const { isBusy = false, children } = props;
+  const { ficha, episodios, isUpdating, isPartial, isDownloading, detail, aside } = props;
+  const { summary, isBusy = false, children } = props;
   const now = useNow();
   const detected = lastDetection(episodios);
   return (
     <section tabIndex={-1} className={styles.panel} aria-label="Episodios" aria-busy={isBusy}>
       <div className={styles.head}>
-        <p>
-          {isPartial && "Solo conocemos "}
-          {countText(episodios.length)}
-          {detected &&
-            !isPartial &&
-            `, el último detectado ${momentText(detected, now).toLowerCase()}`}
-          {(!isDownloading || detail) && "."}
-          {!isDownloading && <span className={styles.line}>{downloadsManual}</span>}
-          {detail && <span className={styles.line}>{detail}</span>}
-          {isUpdating && (
-            <span role="status" className={styles.updating}>
-              Buscando más en jkanime
-            </span>
-          )}
-        </p>
+        {summary ? (
+          <p>{summary}</p>
+        ) : (
+          <p>
+            {isPartial && "Solo conocemos "}
+            {countText(episodios.length)}
+            {detected &&
+              !isPartial &&
+              `, el último detectado ${momentText(detected, now).toLowerCase()}`}
+            {(!isDownloading || detail) && "."}
+            {!isDownloading && <span className={styles.line}>{downloadsManual}</span>}
+            {detail && <span className={styles.line}>{detail}</span>}
+            {isUpdating && (
+              <span role="status" className={styles.updating}>
+                Buscando más en {sitioOf(ficha.sitio).name}
+              </span>
+            )}
+          </p>
+        )}
         {aside}
       </div>
       {children}
@@ -285,7 +294,7 @@ function Panel(props: PanelProps) {
   );
 }
 
-function countText(count: number) {
+export function countText(count: number) {
   if (count === 0) return "Todavía no tiene Episodios";
   return count === 1 ? "1 Episodio" : `${count} Episodios`;
 }

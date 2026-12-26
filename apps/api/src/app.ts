@@ -8,6 +8,8 @@ import { descargasRoutes } from "./descargas.ts";
 import { desktopLoginRoutes } from "./desktop-login.ts";
 import { desvincularRoutes } from "./desvincular.ts";
 import { dispositivoRoutes } from "./dispositivo.ts";
+import { emparejamientoRoutes } from "./emparejamiento.ts";
+import { fichasDeAnimeRoutes } from "./fichas-de-anime.ts";
 import { type LogError, withoutQueryParams } from "./log.ts";
 import { revisionRoutes } from "./revision.ts";
 import { seguimientoRoutes } from "./seguimiento.ts";
@@ -39,6 +41,8 @@ export function createApp({ db, authConfig, ...deps }: AppDependencies) {
   app.route("/", desvincularRoutes({ db, auth }));
   app.route("/", catalogoRoutes({ db, auth }));
   app.route("/", seguimientoRoutes({ db, auth }));
+  app.route("/", emparejamientoRoutes({ db, auth }));
+  app.route("/", fichasDeAnimeRoutes({ db, auth }));
   app.route("/", descargasRoutes({ db, auth }));
   app.route("/", revisionRoutes({ db, auth }));
   app.route("/", ultimosAgregadosRoutes({ db, auth }));

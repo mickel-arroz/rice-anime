@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseEnv } from "node:util";
-import { publicApiUrl } from "@rice-anime/shared";
+import { minAuthSecretLength, publicApiUrl } from "@rice-anime/shared";
 
 const productionEnvFile = resolve(import.meta.dirname, "../.env.production");
 
@@ -17,7 +17,10 @@ const rules = {
   ),
   TURSO_AUTH_TOKEN: () => undefined,
   BETTER_AUTH_URL: (value: string) => publicApiUrl.safeParse(value).error?.issues[0]?.message,
-  BETTER_AUTH_SECRET: rule((value) => value.length >= 32, "tiene que medir 32 caracteres o más"),
+  BETTER_AUTH_SECRET: rule(
+    (value) => value.length >= minAuthSecretLength,
+    `tiene que medir ${minAuthSecretLength} caracteres o más`,
+  ),
   GOOGLE_CLIENT_ID: rule(
     (value) => value.endsWith(".apps.googleusercontent.com"),
     "tiene que terminar en .apps.googleusercontent.com",

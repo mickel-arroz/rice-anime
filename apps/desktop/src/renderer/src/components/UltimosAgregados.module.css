@@ -21,45 +21,12 @@
   border-top: 1px solid var(--line);
 }
 
-.item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 64px;
-  padding: 8px 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font-size: 13px;
-  text-align: left;
-}
-
-.thumb {
-  flex: none;
-  width: 72px;
-  height: 44px;
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.title {
-  display: -webkit-box;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.item:hover .title {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.item strong {
+.column li strong {
   font-size: 16px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Mientras carga, la línea de arriba cuenta dentro del alto de la fila. */
+.loading li > * {
+  min-height: 63px;
 }

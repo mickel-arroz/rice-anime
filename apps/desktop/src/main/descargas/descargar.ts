@@ -1,7 +1,18 @@
 import { basename } from "node:path";
+import { minFreeBytes, type SitioId, sitioPrincipal, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
-import type { Fallo, FalloReason, SavedVideo, WaitCause } from "../../shared/descargas.ts";
+import {
+  type ApartadoCause,
+  type EpisodioApartado,
+  type Fallo,
+  type FalloReason,
+  keyOf,
+  type SavedVideo,
+  type WaitCause,
+} from "../../shared/descargas.ts";
 import { DiskError, type Root } from "../file-guard.ts";
+import { ApartadoError, type Espera } from "./enlaces.ts";
+import { type FindFicha, SitioUnresponsiveError } from "./episodio-en-sitios.ts";
 import {
   createIntento,
   DescargaError,
@@ -9,16 +20,22 @@ import {
   type Intento,
   type IntentoDependencies,
   type IntentoOptions,
+  type Memoria,
   newMemoria,
   type VideoGuardado,
 } from "./intento.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 
 export type DescargaOutcome =
-  | ({ status: "completed" } & VideoGuardado)
-  | { status: "failed"; fallo: Fallo; videoServer: string | null }
-  | Waiting
-  | { status: "cancelled" };
+  ({ status: "completed" } & VideoGuardado) | Failed | Waiting | Apartada | { status: "cancelled" };
+
+export interface Failed {
+  status: "failed";
+  fallo: Fallo;
+  videoServer: string | null;
+  /** Cuál de los reintentos de lo que falló toca ahora, desde el 1, o `null` si ya no le quedan. */
+  retry: number | null;
+}
 
 /** No es culpa de este Episodio, y al siguiente le pasaría lo mismo: la cola tiene que esperar. */
 export interface Waiting {
@@ -29,7 +46,18 @@ export interface Waiting {
   recheck(): Promise<WaitCause | null>;
 }
 
-interface IntentarOptions extends Omit<IntentoOptions, "waitForInternet"> {
+/** Este Episodio necesita algo del Usuario. A los demás no les pasa: la cola sigue con ellos. */
+export interface Apartada {
+  status: "apart";
+  cause: ApartadoCause;
+  enPrincipal: EpisodioApartado["enPrincipal"];
+  /** El Sitio en el que falta elegir la Ficha de su Anime, aunque lo que conviene primero sea otra cosa. */
+  porElegir: SitioId | null;
+  /** Termina cuando ya se puede volver a intentar. Solo falla si se detiene `signal`. */
+  untilSolved(signal: AbortSignal): Promise<void>;
+}
+
+interface IntentarOptions extends Omit<IntentoOptions, "waitForInternet" | "findFicha"> {
   /** Dice lo que la tiene parada, y espera a que se arregle o a que se detenga `signal`. */
   untilFixed(waiting: Waiting, signal: AbortSignal): Promise<void>;
 }
@@ -38,7 +66,7 @@ interface IntentarOptions extends Omit<IntentoOptions, "waitForInternet"> {
 export type Intentar = (options: IntentarOptions) => Promise<DescargaOutcome>;
 
 /** Empieza la Descarga de un Episodio. Sus intentos comparten lo que se aprendió en los anteriores. */
-export type Descargar = (episodio: EpisodioPorBajar) => Intentar;
+export type Descargar = (episodio: EpisodioPorBajar, findFicha: FindFicha) => Intentar;
 
 /** La Carpeta raíz, recién comprobada, o por qué no se puede usar. */
 export type OpenedRoot =
@@ -52,19 +80,18 @@ interface DescargarDependencies extends IntentoDependencies {
   openRoot: OpenRoot;
 }
 
-/** Lo que hay que tener libre para un video que no dice cuánto pesa. */
-const usualBytes = 300 * 1024 ** 2;
-
 /** Lo que también pasa si esta PC se queda sin internet. */
 const maybeOffline: readonly FalloReason[] = [
   "network",
   "no-link",
-  "jkanime-unresponsive",
-  "jkanime-verification",
+  sitioReasons.unresponsive,
+  sitioReasons.verification,
 ];
 
 export function createDescargar({ openRoot, ...dependencies }: DescargarDependencies): Descargar {
   const { hasInternet } = dependencies;
+  /** El último intento, de cualquier Usuario. */
+  let last: Promise<unknown> = Promise.resolve();
 
   const noFolder = ({ path, problem }: ClosedRoot): WaitCause => ({
     name: "no-folder",
@@ -80,11 +107,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
   async function checkSpace(neededBytes: number | null): Promise<WaitCause | null> {
     const opened = await openRoot();
     // Lo que pase con la Carpeta raíz ya lo dirá el siguiente intento.
-    if (!opened.ok) return null;
-    const { freeBytes, path } = opened.root;
-    const missing = (neededBytes ?? usualBytes) - (freeBytes ?? Number.POSITIVE_INFINITY);
-    if (missing <= 0) return null;
-    return { name: "no-space", path, missingBytes: neededBytes === null ? null : missing };
+    return opened.ok ? findNoSpace(opened.root, neededBytes) : null;
   }
 
   /** Sin el disco no se puede mirar lo que hay a medias: vale lo último que se vio. */
@@ -95,13 +118,47 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     recheck: checkFolder,
   });
 
+  /** Termina cuando el Usuario ya hizo lo que hacía falta. */
+  async function untilDone({ cause, url }: Espera, memoria: Memoria, signal: AbortSignal) {
+    // Elegir la Ficha no se nota aquí: quien la guarda suelta a los que la esperan.
+    if (cause.name === "choose") return new Promise<void>(() => {});
+    await dependencies.sitios[cause.sitio].passVerification(url, signal);
+    if (url !== null) memoria.hasVerified = true;
+  }
+
+  function setApart(
+    { esperas }: ApartadoError,
+    memoria: Memoria,
+    intento: Intento,
+  ): Apartada | null {
+    const [first] = esperas;
+    if (!first) return null;
+    const { id } = sitioPrincipal;
+    const isMissing = intento.enSitios
+      .getMirados()
+      .some(({ sitio, found }) => sitio === id && found === "missing");
+    return {
+      status: "apart",
+      cause: first.cause,
+      porElegir: esperas.find(({ cause }) => cause.name === "choose")?.cause.sitio ?? null,
+      enPrincipal: !isMissing
+        ? "failed"
+        : intento.enSitios.hasFichaIn(id)
+          ? "no-episodio"
+          : "no-anime",
+      // Con cualquiera ya se puede seguir.
+      untilSolved: (signal) =>
+        Promise.race(esperas.map((espera) => untilDone(espera, memoria, signal))),
+    };
+  }
+
   /** Qué significa un fallo para la cola. */
   async function explain(
     error: unknown,
     intento: Intento,
     seen: SavedVideo | null,
   ): Promise<DescargaOutcome> {
-    const { servidores, videoServer, neededBytes, folder } = intento.progreso;
+    const { videoServer, neededBytes, folder } = intento.progreso;
     // Al desconectar un disco, el sistema puede dar cualquier error.
     const opened = await openRoot();
     if (!opened.ok) return waitForFolder(opened, seen);
@@ -109,7 +166,9 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     const saved = await intento.findSaved(root);
     if (error instanceof DiskError && error.problem === "no-space") {
       const recheck = () => checkSpace(neededBytes);
-      const cause = (await recheck()) ?? { name: "no-space", path: root.path, missingBytes: null };
+      const { path } = root;
+      const unknown: WaitCause = { name: "no-space", path, rule: "video", missingBytes: null };
+      const cause = findNoSpace(root, neededBytes) ?? unknown;
       return { status: "waiting", cause, saved, recheck };
     }
     const reason = reasonOf(error);
@@ -121,16 +180,19 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
         : reason === "not-writable"
           ? (folder ?? root.path)
           : null;
-    return { status: "failed", fallo: { reason, servidores, path, saved }, videoServer };
+    const sitios = intento.enSitios.getMirados();
+    const fallo = { reason, sitios, path, saved };
+    return { status: "failed", fallo, videoServer, retry: intento.spendRetry() };
   }
 
-  return (episodio) => {
+  return (episodio, findFicha) => {
     const memoria = newMemoria();
     /** Cuánto llevaba la última vez que se supo. */
     let seen: SavedVideo | null = null;
-    return async ({ onStage, untilFixed, ...more }) => {
+    const intentar: Intentar = async ({ onStage, untilFixed, ...more }) => {
       const options: IntentoOptions = {
         ...more,
+        findFicha,
         waitForInternet: async (signal) => {
           const cause = await checkInternet();
           signal.throwIfAborted();
@@ -154,20 +216,50 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
       try {
         const opened = await openRoot();
         if (!opened.ok) return waitForFolder(opened, seen);
-        return { status: "completed", ...(await intento.run(opened.root)) };
+        const { root } = opened;
+        // Solo aquí: la que ya está bajando termina, aunque mientras tanto quede menos.
+        const cause = findNoSpace(root, null);
+        if (cause) {
+          const saved = await intento.findSaved(root);
+          return { status: "waiting", cause, saved, recheck: () => checkSpace(null) };
+        }
+        return { status: "completed", ...(await intento.run(root)) };
       } catch (error) {
         if (options.signal.aborted) return { status: "cancelled" };
-        console.error(`No se descargó ${episodio.slug}/${episodio.number}:`, error);
-        const outcome = await explain(error, intento, seen);
-        if (outcome.status === "failed" && options.isLast) dependencies.parciales.exhaust(episodio);
-        return outcome;
+        const apartada = error instanceof ApartadoError ? setApart(error, memoria, intento) : null;
+        if (apartada) return apartada;
+        console.error(`No se descargó ${keyOf(episodio)}:`, error);
+        return explain(error, intento, seen);
       }
+    };
+    return (options) => {
+      // Al cambiar de Usuario, el del anterior puede estar soltando el mismo archivo.
+      const outcome = last.then(() => intentar(options));
+      last = outcome.catch(() => {});
+      return outcome;
     };
   };
 }
 
+/**
+ * Lo que falta para tener libre el mínimo y para lo que queda del video, si se sabe cuánto es: manda la
+ * regla que más pide. `null` si hay sitio, o si el sistema no dice cuánto queda.
+ */
+function findNoSpace(
+  { path, freeBytes }: Pick<Root, "path" | "freeBytes">,
+  neededBytes: number | null,
+): WaitCause | null {
+  if (freeBytes === null) return null;
+  const videoBytes = neededBytes ?? 0;
+  const missingBytes = Math.max(minFreeBytes, videoBytes) - freeBytes;
+  if (missingBytes <= 0) return null;
+  const rule = videoBytes > minFreeBytes ? "video" : "minimum";
+  return { name: "no-space", path, rule, missingBytes };
+}
+
 function reasonOf(error: unknown): FalloReason {
   if (error instanceof DescargaError) return error.reason;
+  if (error instanceof SitioUnresponsiveError) return sitioReasons.unresponsive;
   if (error instanceof TransientEnlaceError) return "network";
   if (!(error instanceof DiskError)) return "unknown";
   const { problem } = error;

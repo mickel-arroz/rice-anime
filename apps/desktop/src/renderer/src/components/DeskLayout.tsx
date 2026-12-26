@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import styles from "./DeskLayout.module.css";
 import { ThemeToggle } from "./ThemeToggle.tsx";
+import { Button } from "./ui/Button.tsx";
 
 interface DeskLayoutProps {
   /** Vuelve a "Estoy viendo", como dice el título. Sin él, el título es solo un texto. */
@@ -25,18 +26,15 @@ export function DeskLayout(props: DeskLayoutProps) {
   return (
     <div className={styles.layout} aria-busy={busy}>
       <header className={styles.header}>
-        {onHome ? (
-          <button
-            type="button"
-            className={`${styles.brand} ${styles.home}`}
-            aria-label="rice-anime, ir a Estoy viendo"
-            onClick={onHome}
-          >
-            rice-anime
-          </button>
-        ) : (
-          <span className={styles.brand}>rice-anime</span>
-        )}
+        <span className={styles.brand}>
+          {onHome ? (
+            <Button variant="plain" aria-label="rice-anime, ir a Estoy viendo" onClick={onHome}>
+              rice-anime
+            </Button>
+          ) : (
+            "rice-anime"
+          )}
+        </span>
         <search className={styles.search}>{search}</search>
         {connection}
         <ThemeToggle />

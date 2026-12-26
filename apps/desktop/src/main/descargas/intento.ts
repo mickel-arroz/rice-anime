@@ -1,25 +1,40 @@
+import {
+  type FichaRef,
+  maxSilentRetries,
+  minSizeRatio,
+  type SitioId,
+  sitioPrincipal,
+} from "@rice-anime/shared";
 import type {
   DescargaStage,
   EpisodioDescarga,
-  EpisodioRef,
   FalloReason,
+  Origen,
   SavedVideo,
 } from "../../shared/descargas.ts";
-import type { JkanimeReading } from "../../shared/jkanime.ts";
 import { DiskError, type DiskFile, type PartialFile, type Root } from "../file-guard.ts";
-import type { Servidor } from "../jkanime/reader.ts";
+import type { Servidor } from "../sitios/adapter.ts";
 import type { Measure } from "./calidad.ts";
 import type { Carpetas } from "./carpetas.ts";
 import {
   type EnlaceDirecto,
   type FoundEnlace,
-  type ResolveEnlaces,
+  type ServidorDeSitio,
   searchEnlaces,
-  VerificationNeededError,
 } from "./enlaces.ts";
+import {
+  createEpisodioEnSitios,
+  type FindFicha,
+  isDiscarded,
+  isSameServidor,
+  type MemoriaDeServidores,
+  type SitioDeDescargas,
+} from "./episodio-en-sitios.ts";
 import { episodioFileName, episodioOfFile } from "./nombres.ts";
-import { isServidorOf, type Parcial, type Parciales } from "./parciales.ts";
+import { isServidorOf, type Parcial, type ParcialDeArchivo, type Parciales } from "./parciales.ts";
+import { createReintentos, type Fuente, type Reintentos } from "./reintentos.ts";
 import { DefectiveVideoError, TransientEnlaceError, UnusableEnlaceError } from "./servidor-http.ts";
+import { areValid, bytesOf, type Tramo } from "./tramos.ts";
 import type { LeftVideo, Transport, VideoIdentity } from "./transporte.ts";
 
 /** Un Episodio que toca bajar. */
@@ -31,10 +46,7 @@ export interface EpisodioPorBajar extends EpisodioDescarga {
 export interface IntentoDependencies {
   carpetas: Carpetas;
   parciales: Parciales;
-  readServidores(episodio: EpisodioRef, signal: AbortSignal): Promise<JkanimeReading<Servidor[]>>;
-  /** Espera a que el Usuario pase la Verificación anti-bots que pide esa página de jkanime. */
-  passVerification(url: string, signal: AbortSignal): Promise<void>;
-  resolve: ResolveEnlaces;
+  sitios: Record<SitioId, SitioDeDescargas>;
   measure: Measure;
   /** Cómo se baja cada tipo de enlace. Los de un tipo que no está no se usan. */
   transports: Partial<Record<EnlaceDirecto["kind"], Transport>>;
@@ -42,31 +54,26 @@ export interface IntentoDependencies {
   hasInternet(): Promise<boolean>;
 }
 
-/** Las veces que un Servidor puede dar un video con un trozo de menos: la primera pudo ser esta PC. */
-const maxDefective = 2;
-
 /** Lo que una Descarga recuerda de un intento a otro. */
-export interface Memoria {
+export interface Memoria extends MemoriaDeServidores {
   /** El mejor Servidor, que falló quizá solo por ahora: se vuelve a él antes que a ninguno. */
-  best: Servidor | null;
-  /** Ya se pasó una verificación para los reproductores de jkanime. */
-  hasVerified: boolean;
-  /** Los que dieron un video con un trozo de menos, una vez por cada una. A la segunda se descartan. */
-  defective: Servidor[];
+  best: ServidorDeSitio | null;
+  reintentos: Reintentos;
 }
-export const newMemoria = (): Memoria => ({ best: null, hasVerified: false, defective: [] });
+export const newMemoria = (): Memoria => ({
+  ...{ best: null, hasVerified: false, defective: [] },
+  reintentos: createReintentos(),
+});
 
 export interface IntentoOptions {
+  findFicha: FindFicha;
   signal: AbortSignal;
   onStage(stage: DescargaStage): void;
-  /** No habrá otro: si el mejor Servidor falla, toca probar los demás. */
-  isLast: boolean;
+  /** Cuántas veces se reintenta lo mismo. Si se acaban las de un Servidor, toca probar los demás. */
+  maxRetries: number;
   /** Si no hay internet, lo dice y espera a que vuelva. Devuelve si hizo falta. */
   waitForInternet(signal: AbortSignal): Promise<boolean>;
 }
-
-/** El reproductor puede enseñar antes un anuncio, que pesa muchísimo menos que el Episodio. */
-const minSizeRatio = 0.1;
 
 export class DescargaError extends Error {
   override name = "DescargaError";
@@ -82,7 +89,6 @@ export class DescargaError extends Error {
 export interface Progreso {
   /** La ruta de la carpeta del Anime. */
   folder: string | null;
-  servidores: number | null;
   videoServer: string | null;
   /** Lo que falta por bajar, si se sabe. */
   neededBytes: number | null;
@@ -91,52 +97,56 @@ export interface Progreso {
 export interface VideoGuardado {
   path: string;
   sizeBytes: number;
-  /** De dónde bajó. `null` si ya estaba en el disco. */
-  videoServer: string | null;
-  alreadyOnDisk: boolean;
+  /** De dónde bajó: la Ficha y su Servidor de video. `null` si ya estaba en el disco. */
+  desde: (FichaRef & { videoServer: string }) | null;
 }
 
 export type Intento = ReturnType<typeof createIntento>;
 
-/** Un intento de bajar un Episodio. `run` se llama una vez, y falla si no lo consigue. */
+/**
+ * Un intento de bajar un Episodio, del Sitio que sea. `run` se llama una vez, y falla si no lo consigue: con
+ * `ApartadoError`, si antes el Usuario tiene que hacer algo.
+ */
 export function createIntento(
   dependencies: IntentoDependencies,
   episodio: EpisodioPorBajar,
   memoria: Memoria,
-  { signal, onStage, isLast, waitForInternet }: IntentoOptions,
+  { findFicha, signal, onStage, maxRetries, waitForInternet }: IntentoOptions,
 ) {
-  const { carpetas, parciales, readServidores, resolve, measure, transports } = dependencies;
+  const { carpetas, parciales, sitios, measure, transports } = dependencies;
   const progreso: Progreso = {
     folder: null,
-    servidores: null,
     videoServer: null,
     neededBytes: null,
   };
+  const enSitios = createEpisodioEnSitios({ sitios, findFicha }, episodio, memoria, signal);
   const partialName = `${episodioFileName(episodio.number)}.part`;
+  /** De qué video es su archivo a medias. `null` mientras no se sabe en qué carpeta va. */
+  let archivo: ParcialDeArchivo | null = null;
+  const openArchivo = (folder: string) => {
+    const fichas = carpetas.fichasOf(folder);
+    archivo = parciales.of({ folder, name: partialName, number: episodio.number, fichas });
+    return archivo;
+  };
 
   /** Los videos de ese Episodio que ya están en la carpeta de su Anime. */
   async function findOnDisk(root: Root, folder: string) {
     const files = await root.listFiles(folder);
-    return files.filter((file) => episodioOfFile(file, episodio) === episodio.number);
+    return files.filter((file) => episodioOfFile(file, episodio, folder) === episodio.number);
   }
 
   /** Lo que quedó a medias de ese Episodio, si se sabe de qué video es. */
-  async function findLeft(root: Root): Promise<(LeftVideo & Parcial) | null> {
-    const parcial = parciales.find(episodio);
-    const folder = parcial && (await carpetas.find(root, episodio));
-    const file = folder && (await root.findPartial(folder, partialName));
-    if (!file || file.sizeBytes === 0 || file.sizeBytes > parcial.totalBytes) return null;
-    return { ...parcial, ...file };
+  async function findLeft(root: Root): Promise<(Parcial & LeftVideo) | null> {
+    const folder = await carpetas.find(root, episodio);
+    const parcial = folder && openArchivo(folder).find();
+    const file = parcial && (await root.findPartial(folder, partialName));
+    if (!file) return null;
+    const tramos = tramosOf(parcial, file.sizeBytes);
+    return tramos && { ...parcial, read: file.read, open: file.open, tramos };
   }
 
-  async function readPage() {
-    const reading = await readServidores(episodio, signal);
-    signal.throwIfAborted();
-    if (reading.status === "read") return reading.value;
-    throw new DescargaError(
-      reading.status === "changed" ? "jkanime-changed" : "jkanime-unresponsive",
-    );
-  }
+  /** Lo que hizo fallar la búsqueda, y se puede volver a probar. */
+  let fallaron: Fuente[] = ["descarga"];
 
   function assertSpace(root: Root, neededBytes: number | null, freeBytes = root.freeBytes) {
     progreso.neededBytes = neededBytes;
@@ -148,7 +158,7 @@ export function createIntento(
   /** Abre el archivo parcial, vacío. Lo que hubiera a medias deja su sitio. */
   async function openEmpty(
     root: Root,
-    servidor: Servidor,
+    servidor: ServidorDeSitio,
     totalBytes: number | null,
     identity: VideoIdentity | undefined,
   ): Promise<PartialFile> {
@@ -159,18 +169,19 @@ export function createIntento(
     const folder = known ?? (await carpetas.create(root, episodio));
     progreso.folder = root.pathOf(folder);
     // En este orden: si la app se cierra a la mitad, no queda dicho que es de otro video.
-    parciales.forget(episodio);
+    const archivo = openArchivo(folder);
+    archivo.forget();
     const file = await root.openPartial(folder, partialName);
     if (identity) {
-      const { name, playerUrl } = servidor;
-      parciales.set(episodio, {
-        servidor: name,
+      const { sitio, name, playerUrl } = servidor;
+      archivo.set({
+        ...{ sitio, servidor: name },
         playerUrl,
         ...identity,
         isExhausted: false,
       });
     }
-    parciales.touch(episodio);
+    archivo.touch();
     return file;
   }
 
@@ -184,28 +195,34 @@ export function createIntento(
       }
     };
     let resumed: Extract<DescargaStage, { name: "downloading" }>["resumed"] = null;
+    const origen: Origen = { sitio: servidor.sitio, videoServer: servidor.name };
 
     const { file, sizeBytes, extension } = await transport(enlace, {
       signal,
       waitForInternet,
       left: left && {
         ...left,
-        append: async () => {
-          assertSpace(root, left.totalBytes - left.sizeBytes);
-          const file = await left.append();
-          resumed = { fromBytes: left.sizeBytes, sinceClose: parciales.isFromBefore(episodio) };
-          parciales.touch(episodio);
+        open: async () => {
+          const fromBytes = bytesOf(left.tramos);
+          assertSpace(root, left.totalBytes - fromBytes);
+          const file = await left.open();
+          resumed = { fromBytes, sinceClose: archivo?.isFromBefore() ?? false };
+          archivo?.touch();
           return file;
         },
       },
       openFile: async (totalBytes, identity) => {
         if (totalBytes !== null) assertSize(totalBytes);
+        // Lo que había resultó ser de otro video.
+        resumed = null;
         return openEmpty(root, servidor, totalBytes, identity);
       },
       onProgress: (receivedBytes, totalBytes) => {
         progreso.neededBytes = totalBytes && totalBytes - receivedBytes;
-        onStage({ name: "downloading", receivedBytes, totalBytes, bytesPerSecond: null, resumed });
+        const received = { receivedBytes, totalBytes, bytesPerSecond: null };
+        onStage({ name: "downloading", origen, ...received, resumed });
       },
+      onSaved: (tramos) => archivo?.setTramos(tramos),
     });
 
     onStage({ name: "verifying" });
@@ -218,61 +235,61 @@ export function createIntento(
     }
     const saved = await file.finish(`${episodioFileName(episodio.number)}.${extension}`, sizeBytes);
     // Terminó, o hay que empezar de cero.
-    parciales.forget(episodio);
+    archivo?.forget();
     if (saved?.sizeBytes !== sizeBytes) throw new DescargaError("incomplete");
     return saved;
   }
 
   /** Busca el mejor enlace que quede y lo baja. */
-  async function download(root: Root, left: (LeftVideo & Parcial) | null): Promise<VideoGuardado> {
-    const servidores = await readPage();
-    progreso.servidores = servidores.length;
+  async function download(root: Root, left: (Parcial & LeftVideo) | null): Promise<VideoGuardado> {
     const { best } = memoria;
-    const leftFrom =
-      left && !left.isExhausted && servidores.find((servidor) => isServidorOf(servidor, left));
-    const isSame = (a: Servidor, b: Servidor) => a.name === b.name && a.playerUrl === b.playerUrl;
-    const isDiscarded = (servidor: Servidor) =>
-      memoria.defective.filter((one) => isSame(one, servidor)).length >= maxDefective;
-    const resumeWith = leftFrom ?? servidores.find((servidor) => best && isSame(servidor, best));
-    let isAskedAgain = false;
-    /** Ya se pasó: si un reproductor la vuelve a pedir, se sigue sin él, para no pedirla sin fin. */
-    const skipIfAsks = async (enlace: Promise<EnlaceDirecto | null>) => {
-      try {
-        return await enlace;
-      } catch (error) {
-        if (!(error instanceof VerificationNeededError) || !memoria.hasVerified) throw error;
-        isAskedAgain = true;
-        return null;
-      }
-    };
-    const search = searchEnlaces(
-      servidores.filter((servidor) => !isDiscarded(servidor)),
-      {
-        resolve: (group, stopped) => resolve(episodio, group, stopped).map(skipIfAsks),
-        measure,
-        canUse: ({ kind }) => transports[kind] !== undefined,
-        signal,
-        onTry: (position, total) => onStage({ name: "resolving", servidor: { position, total } }),
-        resume: resumeWith ? { servidor: resumeWith, hasLeft: Boolean(leftFrom) } : null,
-        isLast,
-        hasInternet: dependencies.hasInternet,
+    const isLeft = (servidor: Servidor) => left !== null && isServidorOf(servidor, left);
+    const resume =
+      left && !left.isExhausted
+        ? { sitio: left.sitio, isIt: isLeft }
+        : best && { sitio: best.sitio, isIt: (one: Servidor) => isSameServidor(one, best) };
+    const search = searchEnlaces({
+      open: enSitios.open,
+      resolve: enSitios.resolve,
+      measure,
+      canUse: ({ kind }) => transports[kind] !== undefined,
+      signal,
+      onTry(group, hasLower) {
+        const [first] = group;
+        if (!first) return;
+        const { sitio } = first;
+        const isRespaldo = sitio !== sitioPrincipal.id && enSitios.hasFichaIn(sitioPrincipal.id);
+        const principal = isRespaldo ? (hasLower ? "lower" : "nothing") : null;
+        const servidores = [...new Set(group.map(({ name }) => name))];
+        onStage({ name: "resolving", probando: { sitio, servidores, principal } });
       },
-    );
+      resume,
+      hasRetries: (fuente, isSilent = false) =>
+        memoria.reintentos.isLeft(
+          fuente,
+          isSilent ? Math.min(maxSilentRetries, maxRetries) : maxRetries,
+        ),
+      onRetry: (fuentes) => {
+        fallaron = fuentes;
+      },
+      hasInternet: dependencies.hasInternet,
+    });
     for (let found = await search.best(); found; found = await search.best()) {
       signal.throwIfAborted();
       const { servidor } = found;
-      const own = left && isServidorOf(servidor, left) ? left : null;
+      const isOwn = isLeft(servidor) && servidor.sitio === left?.sitio;
+      const own = isOwn ? left : null;
       progreso.videoServer = servidor.name;
       try {
         const saved = await save(root, found, own);
-        return { ...saved, videoServer: servidor.name, alreadyOnDisk: false };
+        const { sitio, slug, name } = servidor;
+        const desde = { sitio, slug, videoServer: name };
+        return { ...saved, desde };
       } catch (error) {
         if (error instanceof DefectiveVideoError) memoria.defective.push(servidor);
-        if (error instanceof TransientEnlaceError && !isDiscarded(servidor)) {
+        if (error instanceof TransientEnlaceError && !isDiscarded(memoria, servidor)) {
           memoria.best = servidor;
-          const kept = await findLeft(root);
-          const hasLeft = kept !== null && !kept.isExhausted && isServidorOf(servidor, kept);
-          await search.failed(error, hasLeft);
+          await search.failed(error);
         } else if (error instanceof TransientEnlaceError || error instanceof UnusableEnlaceError) {
           memoria.best = null;
         } else throw error;
@@ -281,16 +298,27 @@ export function createIntento(
       }
     }
     signal.throwIfAborted();
-    throw new DescargaError(isAskedAgain ? "jkanime-verification" : "no-link");
+    throw new DescargaError(enSitios.reasonOfNothing());
   }
 
   return {
     progreso,
+    enSitios,
+
+    /**
+     * Falló: gasta un reintento de lo que lo hizo fallar. Devuelve cuál es, desde el 1, o `null` si ya no
+     * quedan.
+     */
+    spendRetry(): number | null {
+      const retry = memoria.reintentos.use(fallaron, maxRetries);
+      if (retry === null) archivo?.exhaust();
+      return retry;
+    },
 
     /** Lo que hay a medias en el disco, y se podrá seguir. */
     async findSaved(root: Root): Promise<SavedVideo | null> {
       const left = await findLeft(root).catch(() => null);
-      return left && { receivedBytes: left.sizeBytes, totalBytes: left.totalBytes };
+      return left && { receivedBytes: bytesOf(left.tramos), totalBytes: left.totalBytes };
     },
 
     async run(root: Root): Promise<VideoGuardado> {
@@ -301,20 +329,23 @@ export function createIntento(
       if (folder && episodio.isAgain) await assertReplaceable(root, folder, onDisk);
       else if (existing) {
         const { path, sizeBytes } = existing;
-        return { path, sizeBytes, videoServer: null, alreadyOnDisk: true };
+        return { path, sizeBytes, desde: null };
       }
-      while (true) {
-        try {
-          return await download(root, await findLeft(root));
-        } catch (error) {
-          if (!(error instanceof VerificationNeededError)) throw error;
-          onStage({ name: "resolving", servidor: null });
-          await dependencies.passVerification(error.url, signal);
-          memoria.hasVerified = true;
-        }
-      }
+      return download(root, await findLeft(root));
     },
   };
+}
+
+/**
+ * Lo que ya se bajó de un video a medias, si su archivo pesa lo que debe. Con el tamaño reservado y sin sus
+ * tramos no se sabe qué son ceros: se empieza de cero.
+ */
+function tramosOf({ tramos, totalBytes }: Parcial, sizeBytes: number): readonly Tramo[] | null {
+  if (!tramos) {
+    return sizeBytes > 0 && sizeBytes < totalBytes ? [{ start: 0, end: sizeBytes }] : null;
+  }
+  const isUsable = tramos.length > 0 && sizeBytes === totalBytes && areValid(tramos, totalBytes);
+  return isUsable ? tramos : null;
 }
 
 /** Antes de bajar nada, comprueba que lo que ya hay se pueda reemplazar: que lo creara la app. */

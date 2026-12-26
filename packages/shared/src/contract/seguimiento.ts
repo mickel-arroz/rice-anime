@@ -1,13 +1,14 @@
 import { z } from "zod";
-import { animeSlug } from "./catalogo.ts";
+import { type FichaParams, fichaAnterior, fichaParamsPath, fichaRef } from "./catalogo.ts";
 
 /** `GET`: los Seguimientos del Usuario de la sesión, del más reciente al más antiguo. */
 export const seguimientosPath = "/seguimientos";
-/** `PUT`: sigue ese Anime, o cambia su Episodio de inicio. `DELETE`: deja de seguirlo. */
-export const seguimientoPath = (slug: string) => `${seguimientosPath}/${slug}`;
-
-/** Cuántos Episodios recientes trae cada Seguimiento de la lista. */
-export const recentEpisodiosCount = 9;
+/**
+ * `PUT`: sigue el Anime de esa Ficha, o cambia su Episodio de inicio. `DELETE`: deja de seguirlo. Vale
+ * para todas las Fichas del Anime.
+ */
+export const seguimientoPath = (ficha: FichaParams) =>
+  `${seguimientosPath}/${fichaParamsPath(ficha)}`;
 
 /**
  * El Episodio de inicio de "solo nuevos": el que sigue al último no especial publicado. Si el Anime
@@ -21,9 +22,17 @@ export const seguimientoRequest = z.object({
 });
 export type SeguimientoRequest = z.infer<typeof seguimientoRequest>;
 
-export const seguimiento = z.object({
-  /** Del Anime, como los demás datos que salen del Catálogo. */
-  slug: animeSlug,
+/**
+ * Uno por Anime. La Ficha, el título y la imagen son los del primer Sitio que lo tiene, aunque se
+ * siguiera desde otro; los Episodios, los de todas sus Fichas.
+ */
+export const seguimiento = fichaRef.extend({
+  /** Todas las del Anime, en el orden de los Sitios: la primera es la de arriba. */
+  fichas: z.array(fichaRef).min(1),
+  /** Las que el Usuario quitó de él, si quitó alguna. */
+  anteriores: z.array(fichaAnterior).optional(),
+  /** Ya se buscó en el Sitio principal, y ahí no está. */
+  isSoloEnRespaldo: z.boolean(),
   title: z.string(),
   imageUrl: z.string().nullable(),
   startEpisodio: z.number(),

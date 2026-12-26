@@ -3,6 +3,7 @@ import { useRef } from "react";
 import type { CarpetaChoice, CarpetaRaiz } from "../../../shared/ajustes.ts";
 import { externalDiskHint, systemName } from "../../../shared/avisos-descargas.ts";
 import { bandejaName } from "../../../shared/bandeja.ts";
+import { sizeText } from "../../../shared/sizes.ts";
 import { useAjustes, useAutostart, useBandeja } from "../ajustes.ts";
 import { sinceText } from "../dates.ts";
 import { useFocusAfter } from "../focus.ts";
@@ -12,17 +13,16 @@ import {
   choiceRejection,
   downloadsFailures,
 } from "../messages.ts";
-import { sizeText } from "../sizes.ts";
 import { useNow } from "../useNow.ts";
 import { ActualizacionesCard } from "./ActualizacionesCard.tsx";
 import styles from "./AjustesPanel.module.css";
-import { Button } from "./Button.tsx";
-import { Card } from "./Card.tsx";
-import { Notice } from "./Notice.tsx";
-import { SidePanel } from "./SidePanel.tsx";
-import { Skeleton } from "./Skeleton.tsx";
-import { Switch } from "./Switch.tsx";
 import type { DescargaQueSeDetiene } from "./UpdateAction.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Card } from "./ui/Card.tsx";
+import { Notice } from "./ui/Notice.tsx";
+import { SidePanel, SidePanelContent } from "./ui/SidePanel.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
+import { Switch } from "./ui/Switch.tsx";
 
 interface AjustesPanelProps {
   dispositivo: Dispositivo;
@@ -34,7 +34,7 @@ interface AjustesPanelProps {
   onClose: () => void;
 }
 
-/** Ajustes: si esta PC descarga, si la app arranca sola, en qué carpeta descarga y su versión. */
+/** Ajustes: en qué carpeta descarga, si esta PC descarga, si la app arranca sola y su versión. */
 export function AjustesPanel(props: AjustesPanelProps) {
   const { dispositivo, offline, rejected, seDetiene, onClose } = props;
   const { carpeta, failure, choice, isSaving, choose, toggle, isDownloading } = useAjustes(
@@ -49,113 +49,118 @@ export function AjustesPanel(props: AjustesPanelProps) {
   // "Reintentar" desaparece con su aviso.
   useFocusAfter(failure !== null, switchButton);
 
+  /** Falta elegir dónde: hasta entonces no se puede activar la descarga. */
+  const isFolderPending = carpeta === null && !isDownloading;
+
   const downloadsText = () => {
     if (offline) return "Sin conexión con la API no se puede cambiar.";
     if (dispositivo.downloadsSince !== null) {
       const since = sinceText(new Date(dispositivo.downloadsSince), now);
       return `Baja lo que salga desde que lo activaste, ${since}. Si lo desactivas, la Descarga en curso se detiene, salvo que la pidieras a mano, y al volver a activarlo cuenta desde ese momento.`;
     }
-    const folderHint = carpeta === null ? " Al activarlo te pedimos la carpeta." : "";
-    return `Baja lo que salga desde que lo actives, no lo anterior.${folderHint}`;
+    if (isFolderPending) return "Para activarlo, elige antes la Carpeta raíz.";
+    return "Baja lo que salga desde que lo actives, no lo anterior.";
   };
 
   return (
-    <SidePanel label="Ajustes" onClose={onClose} footer={(closeButton) => closeButton}>
-      <h2 className={styles.title}>Ajustes</h2>
-      {failure && (
-        <Notice
-          failure
-          title="No pudimos guardar el cambio"
-          action={
-            <Button variant="outline" disabled={offline || isSaving} onClick={toggle}>
-              Reintentar
-            </Button>
-          }
-        >
-          {downloadsFailures[failure]}
-        </Notice>
-      )}
-      {autostart.problem && (
-        <Notice failure title="No pudimos cambiar el inicio con el sistema">
-          {autostartFailure(autostart.problem, system)}
-        </Notice>
-      )}
-      {bandeja?.isNoticePending && (
-        <Notice
-          title="Tu escritorio no muestra iconos de bandeja"
-          action={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                dismissNotice();
-                // El botón desaparece y soltaría el foco.
-                switchButton.current?.focus();
-              }}
-            >
-              Entendido
-            </Button>
-          }
-        >
-          Al cerrar la ventana, la app se minimiza y sigue descargando. En GNOME puedes instalar la
-          extensión AppIndicator para tener el icono.
-        </Notice>
-      )}
-      <Card aria-labelledby="esta-pc-descarga">
-        <div className={styles.row}>
-          <h3 id="esta-pc-descarga">Esta PC descarga episodios</h3>
-          <Switch
-            ref={switchButton}
-            labelledBy="esta-pc-descarga"
-            isOn={isDownloading}
-            isSaving={isSaving}
-            disabled={offline}
-            onToggle={toggle}
-          />
-        </div>
-        <p className={styles.text}>{downloadsText()}</p>
-      </Card>
-      <Card aria-labelledby="iniciar-con-el-sistema">
-        <div className={styles.row}>
-          <h3 id="iniciar-con-el-sistema">Iniciar con el sistema</h3>
-          {autostart.isEnabled === null ? (
-            <Skeleton width={150} height={30} />
-          ) : (
-            <Switch
-              labelledBy="iniciar-con-el-sistema"
-              isOn={autostart.isEnabled}
-              isSaving={autostart.isSaving}
-              onToggle={autostart.toggle}
-            />
-          )}
-        </div>
-        {bandeja === null ? (
-          <Skeleton height={18} />
-        ) : (
-          <p className={styles.text}>
-            {bandeja.isSupported
-              ? `rice-anime arranca sola al encender la computadora, sin abrir la ventana. La encuentras en ${bandejaName(system)}.`
-              : "rice-anime arranca con la ventana minimizada al encender la computadora."}
-          </p>
+    <SidePanel label="Ajustes" onClose={onClose}>
+      <SidePanelContent footer={(closeButton) => closeButton}>
+        <h2 className={styles.title}>Ajustes</h2>
+        {failure && (
+          <Notice
+            failure
+            title="No pudimos guardar el cambio"
+            action={
+              <Button variant="outline" disabled={offline || isSaving} onClick={toggle}>
+                Reintentar
+              </Button>
+            }
+          >
+            {downloadsFailures[failure]}
+          </Notice>
         )}
-      </Card>
-      <Card aria-labelledby="carpeta-raiz">
-        <div className={styles.row}>
-          <div>
-            <h3 id="carpeta-raiz">Carpeta raíz</h3>
-            <CarpetaText carpeta={carpeta} system={system} />
+        {autostart.problem && (
+          <Notice failure title="No pudimos cambiar el inicio con el sistema">
+            {autostartFailure(autostart.problem, system)}
+          </Notice>
+        )}
+        {bandeja?.isNoticePending && (
+          <Notice
+            title="Tu escritorio no muestra iconos de bandeja"
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  dismissNotice();
+                  // El botón desaparece y soltaría el foco.
+                  switchButton.current?.focus();
+                }}
+              >
+                Entendido
+              </Button>
+            }
+          >
+            Al cerrar la ventana, la app se minimiza y sigue descargando. En GNOME puedes instalar
+            la extensión AppIndicator para tener el icono.
+          </Notice>
+        )}
+        <Card aria-labelledby="carpeta-raiz">
+          <div className={styles.row}>
+            <div>
+              <h3 id="carpeta-raiz">Carpeta raíz</h3>
+              <CarpetaText carpeta={carpeta} system={system} />
+            </div>
+            <Button variant={isFolderPending ? "primary" : "secondary"} onClick={choose}>
+              {carpeta ? "Cambiar carpeta" : "Elegir carpeta"}
+            </Button>
           </div>
-          <Button variant="secondary" onClick={choose}>
-            {carpeta ? "Cambiar carpeta" : "Elegir carpeta"}
-          </Button>
-        </div>
-        <ChoiceNotice choice={choice} current={carpeta} system={system} />
-        <p className={styles.text}>
-          La app crea una carpeta por Anime y nombra cada archivo con su número. Solo escribe aquí
-          dentro y nunca borra nada.
-        </p>
-        <pre className={styles.tree}>{treeText(carpeta?.path ?? "Tu carpeta")}</pre>
-      </Card>
-      <ActualizacionesCard seDetiene={seDetiene} />
+          <ChoiceNotice choice={choice} current={carpeta} system={system} />
+          <p className={styles.text}>
+            La app crea una carpeta por Anime y nombra cada archivo con su número. Solo escribe aquí
+            dentro y nunca borra nada.
+          </p>
+          <pre className={styles.tree}>{treeText(carpeta?.path ?? "Tu carpeta")}</pre>
+        </Card>
+        <Card aria-labelledby="esta-pc-descarga">
+          <div className={styles.row}>
+            <h3 id="esta-pc-descarga">Esta PC descarga episodios</h3>
+            <Switch
+              ref={switchButton}
+              labelledBy="esta-pc-descarga"
+              isOn={isDownloading}
+              isSaving={isSaving}
+              disabled={offline || isFolderPending}
+              onToggle={toggle}
+            />
+          </div>
+          <p className={styles.text}>{downloadsText()}</p>
+        </Card>
+        <Card aria-labelledby="iniciar-con-el-sistema">
+          <div className={styles.row}>
+            <h3 id="iniciar-con-el-sistema">Iniciar con el sistema</h3>
+            {autostart.isEnabled === null ? (
+              <Skeleton width={150} height={30} />
+            ) : (
+              <Switch
+                labelledBy="iniciar-con-el-sistema"
+                isOn={autostart.isEnabled}
+                isSaving={autostart.isSaving}
+                onToggle={autostart.toggle}
+              />
+            )}
+          </div>
+          {bandeja === null ? (
+            <Skeleton height={18} />
+          ) : (
+            <p className={styles.text}>
+              {bandeja.isSupported
+                ? `rice-anime arranca sola al encender la computadora, sin abrir la ventana. La encuentras en ${bandejaName(system)}.`
+                : "rice-anime arranca con la ventana minimizada al encender la computadora."}
+            </p>
+          )}
+        </Card>
+        <ActualizacionesCard seDetiene={seDetiene} />
+      </SidePanelContent>
     </SidePanel>
   );
 }

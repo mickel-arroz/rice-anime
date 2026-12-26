@@ -3,8 +3,16 @@ import { join } from "node:path";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { test as animeTest } from "./anime-fixtures.ts";
 import { fakeApi } from "./fake-api.ts";
-import { verificationPage, visibleWindows } from "./fake-jkanime.ts";
-import { closeWindow, home, mainWindow, openAccountMenu, test, trayText } from "./fixtures.ts";
+import {
+  closeWindow,
+  home,
+  mainWindow,
+  openAccountMenu,
+  test,
+  trayText,
+  verificationPage,
+  visibleWindows,
+} from "./fixtures.ts";
 
 const isLinux = process.platform === "linux";
 
@@ -61,8 +69,8 @@ animeTest.describe("con una verificación pendiente", () => {
 
   animeTest(
     "arrancada por el sistema la notifica, y al pulsarla solo se abre esa ventana",
-    async ({ opened: { site, api, reopenApp, jkanimeUrl } }) => {
-      site.protected = true;
+    async ({ opened: { animeav1, api, reopenApp, animeav1Url } }) => {
+      animeav1.protected = true;
       api.failing = null;
       const app = await reopenApp({ isHiddenStart: true });
       await app.evaluate(({ Notification }) => {
@@ -72,14 +80,14 @@ animeTest.describe("con una verificación pendiente", () => {
       });
       const title = () =>
         app.evaluate(() => (globalThis as unknown as Notified).notification?.title);
-      await expect.poll(title).toBe("Hay que pasar la verificación de jkanime");
-      expect(await trayText(app)).toBe("jkanime pide una verificación");
+      await expect.poll(title).toBe("Hay que pasar la verificación de AnimeAV1");
+      expect(await trayText(app)).toBe("AnimeAV1 pide una verificación");
       expect(await visibleWindows(app)).toBe(0);
 
       await app.evaluate(() => {
         (globalThis as unknown as Notified).notification?.emit("click");
       });
-      await verificationPage(app, jkanimeUrl);
+      await verificationPage(app, animeav1Url);
       expect(await visibleWindows(app)).toBe(1);
     },
   );

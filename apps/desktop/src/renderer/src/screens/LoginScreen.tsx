@@ -1,10 +1,11 @@
+import { sitioPrincipal } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { ApiStatus, LoginError } from "../../../shared/ipc.ts";
-import { Button } from "../components/Button.tsx";
 import { EntryLayout } from "../components/EntryLayout.tsx";
 import { GoogleIcon } from "../components/GoogleIcon.tsx";
 import { Hint } from "../components/Hint.tsx";
-import { Notice } from "../components/Notice.tsx";
+import { Button } from "../components/ui/Button.tsx";
+import { Notice } from "../components/ui/Notice.tsx";
 import { apiUnavailable, loginErrors } from "../messages.ts";
 import styles from "./LoginScreen.module.css";
 
@@ -27,8 +28,8 @@ export function LoginScreen({ revocationFailed, loginError, unlinked }: LoginScr
   return (
     <EntryLayout footer="Solo pedimos tu nombre, correo y foto de Google.">
       <p className={styles.intro}>
-        Sigue los Animes que estás viendo en jkanime y deja que cada Episodio nuevo llegue solo a tu
-        computadora.
+        Sigue los Animes que estás viendo en {sitioPrincipal.name} y deja que cada Episodio nuevo
+        llegue solo a tu computadora.
       </p>
       {unlinked && (
         <Notice title="Desvinculaste esta computadora">

@@ -35,7 +35,7 @@
   min-height: 48px;
 }
 
-.section li p {
+.section li > div {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;

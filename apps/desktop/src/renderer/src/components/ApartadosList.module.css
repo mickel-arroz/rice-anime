@@ -1,0 +1,81 @@
+.section {
+  margin-top: 20px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.section h2 {
+  margin-bottom: 4px;
+  font-size: 16px;
+}
+
+.section p {
+  color: var(--ink-secondary);
+}
+
+.section ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section .groups {
+  margin-top: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 20px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.text h3 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Las casillas ocupan lo que las del Anime que más tiene, y los nombres quedan alineados. */
+.section .animes {
+  display: grid;
+  grid-template-columns: fit-content(250px) minmax(0, 1fr);
+  gap: 8px 14px;
+  margin-top: 12px;
+}
+
+.animes li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.animes li > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.animes .cell {
+  width: 46px;
+  min-height: 40px;
+}
+
+.animes button {
+  justify-self: start;
+  overflow-wrap: anywhere;
+}
+
+.animes button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

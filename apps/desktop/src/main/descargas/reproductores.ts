@@ -1,29 +1,32 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import {
+  doubtfulPlayerTimeoutMs,
+  enlaceTimeoutMs,
+  frameTimeoutMs,
+  playerCheckMs,
+  playerClickAfterMs,
+  playerTabCheckMs,
+} from "@rice-anime/shared";
 import type { BrowserWindow, Session, WebFrameMain } from "electron";
-import { enlaceTimeoutMs } from "../../shared/descargas.ts";
-import { isVerificationPage, playersPath, playerTab } from "../jkanime/reader.ts";
+import type { OwnPlayers, SitioAdapter } from "../sitios/adapter.ts";
 import {
   createForeignWindow,
   loadPage,
   onLoadFailed,
   runIsolated,
   withForeignWindow,
-} from "../jkanime/windows.ts";
+} from "../sitios/windows.ts";
 import { type EnlaceDirecto, VerificationNeededError } from "./enlaces.ts";
-import { enlaceKind, type FrameContent, headersOf, loadError, personCheck } from "./reproductor.ts";
+import {
+  enlaceKind,
+  type FrameContent,
+  headersOf,
+  isRemoved,
+  loadError,
+  personCheck,
+} from "./reproductor.ts";
 import type { Players, Watched } from "./resolvedor.ts";
 import { isTransientStatus, statusError, TransientEnlaceError } from "./servidor-http.ts";
-
-/** Lo que se espera, ya cargado, a uno en el que no se puede pulsar: pocos empiezan solos, y lo hacen pronto. */
-const doubtfulTimeoutMs = 10_000;
-const checkMs = 2000;
-/** Un marco que no contesta en este tiempo cuenta como ilegible. */
-const frameTimeoutMs = 1500;
-/** Antes, el reproductor puede no estar listo. */
-const clickAfterMs = 8000;
-
-/** Entre un intento y otro con un reproductor de jkanime. */
-const tabCheckMs = 2000;
 
 /** Lo que hay que saber de la red de una ventana. */
 interface NetworkListener {
@@ -33,11 +36,19 @@ interface NetworkListener {
   onEnlace(enlace: EnlaceDirecto, details: Electron.OnResponseStartedListenerDetails): void;
 }
 
+interface PlayersOptions {
+  adapter: Pick<SitioAdapter, "isVerificationPage" | "ownPlayers" | "servidores">;
+  /** A dónde se conecta. */
+  siteUrl: string;
+  /** La de ese Sitio. No admite que otros reproductores escuchen también su red. */
+  session: Session;
+}
+
 /**
- * Los reproductores de los Servidores de video, en ventanas ocultas de las que se escucha la red. Son
- * sitios ajenos: la sesión de jkanime ya les niega permisos y descargas.
+ * Los reproductores de los Servidores de video de un Sitio, en ventanas ocultas de las que se escucha la
+ * red. Son webs ajenas: la sesión del Sitio ya les niega permisos y descargas.
  */
-export function createPlayers(siteUrl: string, session: Session): Players {
+export function createPlayers({ adapter, siteUrl, session }: PlayersOptions): Players {
   // La sesión admite un solo oyente de cada evento: se reparte por ventana.
   const listeners = new Map<number | undefined, NetworkListener>();
   const sent = new Map<number, Record<string, string>>();
@@ -111,24 +122,31 @@ export function createPlayers(siteUrl: string, session: Session): Players {
         return await result.promise;
       }),
 
-    withEpisodio: ({ slug, number }, signal, use) =>
+    withEpisodio: (episodio, signal, use) =>
       withWindow(signal, async (window, stopped) => {
         const { webContents } = window;
-        const url = new URL(`/${slug}/${number}/`, siteUrl).href;
+        const url = new URL(adapter.servidores(episodio).path, siteUrl).href;
         const page = await loadPage(window, url).catch(() => null);
-        if (page && isVerificationPage(page)) throw new VerificationNeededError(url);
+        if (page && adapter.isVerificationPage(page)) throw new VerificationNeededError(url);
         if (!page || isTransientStatus(page.status)) {
-          throw new TransientEnlaceError("jkanime no responde");
+          throw new TransientEnlaceError("El Sitio no responde");
         }
         // Desde aquí, si la página quiere ir a otro sitio es por un anuncio.
         webContents.on("will-navigate", (event) => event.preventDefault());
-        await use((tab) => watchTab(window, tab, stopped));
+        const { ownPlayers } = adapter;
+        if (!ownPlayers) throw new Error("El Sitio no tiene reproductores propios");
+        await use((tab) => watchTab(window, ownPlayers, tab, stopped));
       }),
   };
 
   /** Abre uno de los reproductores de la página del Episodio, y espera su enlace. */
-  async function watchTab({ webContents }: BrowserWindow, tab: string, stopped: AbortSignal) {
-    const playerBase = new URL(playersPath, siteUrl).href;
+  async function watchTab(
+    { webContents }: BrowserWindow,
+    { path, buttonOf }: OwnPlayers,
+    tab: string,
+    stopped: AbortSignal,
+  ) {
+    const playerBase = new URL(path, siteUrl).href;
     const isPlayer = (frame: WebFrameMain | null | undefined): boolean =>
       Boolean(frame && (frame.url.startsWith(playerBase) || isPlayer(frame.parent)));
     const result = Promise.withResolvers<EnlaceDirecto | null>();
@@ -157,8 +175,8 @@ export function createPlayers(siteUrl: string, session: Session): Players {
     const start = async () => {
       for (const startedAt = Date.now(); Date.now() - startedAt < enlaceTimeoutMs; ) {
         // La página puede no estar lista para el primer clic.
-        if (!isOpen) await clickTab(webContents, tab);
-        await sleep(tabCheckMs, undefined, { signal: stopped });
+        if (!isOpen) await clickButton(webContents, buttonOf(tab));
+        await sleep(playerTabCheckMs, undefined, { signal: stopped });
         const frames = webContents.mainFrame.framesInSubtree.filter(isPlayer);
         const check = personCheck(await Promise.all(frames.map(readFrame)));
         if (check === "asks") return result.resolve(null);
@@ -176,11 +194,10 @@ export function createPlayers(siteUrl: string, session: Session): Players {
   }
 }
 
-const clickTab = (webContents: Electron.WebContents, tab: string) =>
-  runIsolated(
-    webContents,
-    `document.querySelector(${JSON.stringify(playerTab(tab))})?.click()`,
-  ).catch(() => {});
+const clickButton = (webContents: Electron.WebContents, selector: string) =>
+  runIsolated(webContents, `document.querySelector(${JSON.stringify(selector)})?.click()`).catch(
+    () => {},
+  );
 
 function createPlayerWindow(session: Session) {
   const window = createForeignWindow(session, {
@@ -197,7 +214,8 @@ function createPlayerWindow(session: Session) {
 
 /**
  * Hace que empiece el video, si la página lo permite. Termina cuando ya no vale la pena esperar más, y
- * dice si la página estaba libre de sospechas. Nunca pulsa en una página que pida demostrar que hay una persona, ni en la duda.
+ * dice si la página estaba libre de sospechas y podía tener el video. Nunca pulsa en una página que pida
+ * demostrar que hay una persona, ni en la duda.
  */
 async function startPlayer(window: BrowserWindow, signal: AbortSignal) {
   const { webContents } = window;
@@ -206,15 +224,16 @@ async function startPlayer(window: BrowserWindow, signal: AbortSignal) {
   let loadedAt = startedAt;
   let isClicked = false;
   while (true) {
-    await sleep(checkMs, undefined, { signal });
+    await sleep(playerCheckMs, undefined, { signal });
     const frames = webContents.mainFrame.framesInSubtree;
-    const check = personCheck(await Promise.all(frames.map(readFrame)));
+    const contents = await Promise.all(frames.map(readFrame));
+    const check = personCheck(contents);
     signal.throwIfAborted();
     const now = Date.now();
     const elapsed = now - startedAt;
     const isLoading = webContents.isLoading();
     if (isLoading) loadedAt = now;
-    if (check === "asks") return false;
+    if (check === "asks" || isRemoved(contents)) return false;
     if (elapsed > enlaceTimeoutMs) {
       if (check === "doubt" && isLoading) {
         throw new TransientEnlaceError("El reproductor no termina de cargar", { isSilent: true });
@@ -222,11 +241,11 @@ async function startPlayer(window: BrowserWindow, signal: AbortSignal) {
       return check === "clear";
     }
     // A medio cargar, la duda puede ser solo lentitud.
-    if (check === "doubt" && now - loadedAt > doubtfulTimeoutMs) return false;
+    if (check === "doubt" && now - loadedAt > doubtfulPlayerTimeoutMs) return false;
     // Mientras carga, sus marcos cambian: lo que se leyó ya no dice qué hay en la ventana.
     if (check === "doubt" || webContents.isLoadingMainFrame()) continue;
     for (const frame of frames) runInFrame(frame, playVideos).catch(() => {});
-    if (elapsed < clickAfterMs || isClicked) continue;
+    if (elapsed < playerClickAfterMs || isClicked) continue;
     isClicked = true;
     // Desde aquí, si la página quiere ir a otro sitio es por un anuncio.
     webContents.on("will-navigate", (event) => event.preventDefault());

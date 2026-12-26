@@ -1,4 +1,5 @@
 import { readFile, rm } from "node:fs/promises";
+import { maxSessionDeleteRetries } from "@rice-anime/shared";
 import type { SafeStorage } from "electron";
 import type { TokenProtection } from "../shared/ipc.ts";
 import { replaceFile } from "./replace-file.ts";
@@ -27,7 +28,7 @@ interface TokenStorageOptions {
 
 /** Guarda la sesión en un archivo cifrado por el sistema: DPAPI, Keychain o libsecret. */
 export function createTokenStorage({ file, cipher, platform }: TokenStorageOptions) {
-  const clear = () => rm(file, { force: true, maxRetries: 3 });
+  const clear = () => rm(file, { force: true, maxRetries: maxSessionDeleteRetries });
 
   /**
    * `null` si el sistema no ofrece cifrado. Se sabe al intentarlo: `isAsyncEncryptionAvailable()`

@@ -6,6 +6,7 @@ beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => void vi.restoreAllMocks());
 
 const ultimo = (slug: string, number: number): UltimoAgregado => ({
+  sitio: "jkanime",
   slug,
   number,
   title: slug,

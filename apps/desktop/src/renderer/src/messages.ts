@@ -1,72 +1,135 @@
-import type { SolicitudKind } from "@rice-anime/shared";
+import { minuteMs, type SolicitudKind, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaProblem } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
 import type { LoginError } from "../../shared/ipc.ts";
+import type { Caida, NoDisponible } from "../../shared/sitios.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
+import { durationText } from "./dates.ts";
 
 export const apiUnavailable =
   "No se pudo conectar con la API. Revisa tu conexión a internet o inténtalo más tarde.";
 
-/** Lo que dice la franja de estado, de más a menos urgente. */
-export const stripNotices = {
-  offline: {
-    tone: "problem",
-    title: "Se perdió la conexión con la API",
-    detail: "Ves lo último que cargó. La app se reconectará sola.",
-  },
-  verification: {
-    tone: "action",
-    title: "jkanime pide una verificación",
-    detail: "Sin ella no podemos buscar, revisar ni descargar.",
-  },
-  /** Se canceló por ella, y nadie la ha pasado todavía. */
-  missedVerification: {
-    tone: "problem",
-    title: "La Revisión se canceló: faltó pasar la verificación",
-    detail: "Lo intentaremos otra vez en unos 15 min, o pásala ahora.",
-  },
-  unresponsive: {
-    tone: "problem",
-    title: "jkanime no responde",
-    detail: "Lo intentaremos otra vez en unos 15 min. Lo que sigues está guardado.",
-  },
-  changed: {
-    tone: "problem",
-    title: "jkanime cambió su página y la app no puede leerla",
-    detail: "Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
-  },
-  revisingElsewhere: { tone: "busy", title: "Otro Dispositivo está revisando jkanime" },
-  firstRevision: { tone: "quiet", title: "La primera Revisión empieza en unos minutos" },
-  /** Ya toca, y empieza en la siguiente comprobación. */
-  revisionDue: { tone: "quiet", title: "La próxima Revisión empieza en unos minutos" },
-} satisfies Record<string, StripNotice>;
+const [principal, respaldo] = [sitioPrincipal.name, sitioRespaldo.name];
 
-/** Por qué no se ve lo que se pidió en vivo a jkanime. */
-export type JkanimeProblem = "verification" | "unresponsive" | "changed";
+/** Lo que dice la franja mientras un Sitio pide la verificación. `sitio` es su nombre. */
+export const verificationNotice = (sitio: string, detail: string): StripNotice => ({
+  tone: "action",
+  title: `${sitio} pide una verificación`,
+  detail,
+});
+
+/** Qué le pasa a un Sitio que no se puede leer, detrás de su nombre. */
+const caidaText: Record<Caida["cause"], string> = {
+  unresponsive: "no responde",
+  changed: "cambió su página",
+};
+
+/** Lo que se dice de una verificación, si no la espera ningún Episodio. */
+export const verificationDetails = {
+  principal: `Mientras no la pases, usamos ${respaldo}.`,
+  both: `${respaldo} también. Pasa primero esta: con ella casi nunca hace falta la otra.`,
+  respaldo: `Hace falta para lo que solo está en ${respaldo}. Lo demás sigue con ${principal}.`,
+  /** El otro Sitio, que es `sitio`, no se puede leer. */
+  only: (sitio: string, cause: Caida["cause"]) =>
+    `${sitio} ${caidaText[cause]}, así que sin ella no podemos buscar, revisar ni descargar.`,
+};
+
+/** Cuánto falta para probar un Sitio otra vez. Si ya toca, se prueba en un momento. */
+const retryText = (leftMs: number) => durationText(Math.max(leftMs, minuteMs));
+
+/** El Sitio principal no se puede leer. `leftMs` es lo que falta para probarlo otra vez. */
+export const principalCaido = (cause: Caida["cause"], leftMs: number): StripNotice => ({
+  tone: "problem",
+  title: `${principal} ${caidaText[cause]}: usamos ${respaldo}`,
+  detail:
+    cause === "changed"
+      ? "Hace falta una versión nueva de rice-anime para volver a leerlo."
+      : `Volvemos a probar en ${retryText(leftMs)}. No tienes que hacer nada.`,
+});
+
+/** No se puede leer ninguno, cada uno por lo suyo. `leftMs` es lo que falta para probar otra vez. */
+export const ningunSitio = (
+  delPrincipal: Caida["cause"],
+  delRespaldo: Caida["cause"],
+  leftMs: number,
+): StripNotice => {
+  const both = { unresponsive: "no responden", changed: "cambiaron su página" };
+  return {
+    tone: "problem",
+    title:
+      delPrincipal === delRespaldo
+        ? `${principal} y ${respaldo} ${both[delPrincipal]}`
+        : `${principal} ${caidaText[delPrincipal]} y ${respaldo} ${caidaText[delRespaldo]}`,
+    detail: `Lo intentaremos otra vez en unos ${retryText(leftMs)}. Lo que sigues está guardado.`,
+  };
+};
+
+/** Por qué unos resultados son del Sitio de respaldo sin que el Usuario lo pidiera. */
+export const becauseNoDisponible: Record<NoDisponible, string> = {
+  unresponsive: `porque ${principal} ${caidaText.unresponsive}`,
+  changed: `porque ${principal} ${caidaText.changed}`,
+  verification: `porque ${principal} pide una verificación que falta pasar`,
+};
+
+/** De dónde salen los Últimos agregados mientras no se puede leer el Sitio principal. */
+export const ultimosDeRespaldo = `De ${respaldo}, mientras ${principal} no está disponible.`;
+
+/** Lo demás que dice. `leftMs` es lo que falta para la próxima Revisión. */
+export const stripNotices = (leftMs: number) =>
+  ({
+    offline: {
+      tone: "problem",
+      title: "Se perdió la conexión con la API",
+      detail: "Ves lo último que cargó. La app se reconectará sola.",
+    },
+    /** "Revisar ahora" no llegó a la API. */
+    startFailed: {
+      tone: "problem",
+      title: "No pudimos empezar la Revisión",
+      detail: "La API no respondió. Inténtalo de nuevo.",
+    },
+    revisingElsewhere: {
+      tone: "busy",
+      title: "Otro Dispositivo está revisando",
+      detail: "Cuando termine verás aquí lo nuevo.",
+    },
+    firstRevision: { tone: "quiet", title: "La primera Revisión empieza en unos minutos" },
+    /** Ya toca, y empieza en la siguiente comprobación. */
+    revisionDue: { tone: "quiet", title: "La próxima Revisión empieza en unos minutos" },
+    /** Durante un momento. */
+    revisionDone: {
+      tone: "quiet",
+      title: "Revisión terminada",
+      detail: `La próxima es en ${durationText(leftMs)}.`,
+    },
+    nextRevision: { tone: "quiet", title: `Próxima Revisión en ${durationText(leftMs)}` },
+  }) satisfies Record<string, StripNotice>;
 
 /** Lo que se dice en el lugar de una búsqueda o un detalle que no se pudo leer. */
-export const jkanimeProblems: Record<JkanimeProblem, { title: string; text: string }> = {
+export const sitioProblems = (
+  sitio: string,
+): Record<NoDisponible, { title: string; text: string }> => ({
   verification: {
-    title: "jkanime pide una verificación",
+    title: `${sitio} pide una verificación`,
     text: "Ábrela, resuélvela y volvemos aquí solos, sin que tengas que repetir nada.",
   },
   unresponsive: {
-    title: "jkanime no respondió",
-    text: "El sitio puede estar caído o tu conexión puede estar fallando. Lo que sigues está guardado y no se pierde.",
+    title: `${sitio} no respondió`,
+    text: "El Sitio puede estar caído o tu conexión puede estar fallando. Lo que sigues está guardado y no se pierde.",
   },
   changed: {
-    title: "No pudimos leer la página de jkanime",
-    text: "jkanime cambió su página y esta versión de rice-anime no la entiende. Reintentar no lo arregla: hace falta actualizar la app.",
+    title: `No pudimos leer la página de ${sitio}`,
+    text: `${sitio} cambió su página y esta versión de rice-anime no la entiende. Reintentar no lo arregla: hace falta actualizar la app.`,
   },
-};
+});
 
 /** Lo que se dice sobre los Episodios guardados de un Anime que no se pudo leer en vivo. */
-export const savedAnimeNotice =
-  "Ves los Episodios guardados. No pudimos comprobar si hay más en jkanime.";
+export const savedAnimeNotice = (sitio: string) =>
+  `Ves los Episodios guardados. No pudimos comprobar si hay más en ${sitio}.`;
 
-/** Por qué no se puede seguir ni dejar de ver. */
+/** Por qué no se puede cambiar nada de un Anime. */
 export const offlineSeguimiento =
-  "Para seguir, dejar de ver o pedir una Descarga hace falta conexión con la API.";
+  "Para seguir, dejar de ver, cambiar una Ficha o pedir una Descarga hace falta conexión con la API.";
 
 /** Lo que se dice en el detalle cuando un cambio no se pudo guardar. */
 export const changeFailures = {
@@ -92,11 +155,12 @@ export const downloadsManual = "Esta PC no descarga sola. Puedes pedirle Episodi
 export const descargasFailure = "No pudimos comprobar qué le toca a esta PC.";
 
 /** Lo que se dice cuando algo que se pidió a mano no llegó a la API. */
-export const askFailures: Record<SolicitudKind | "faltan", string> = {
+export const askFailures: Record<SolicitudKind | "faltan" | "quitadas", string> = {
   retry: "No pudimos ponerla otra vez en la cola. Inténtalo de nuevo.",
   redownload: "No pudimos ponerla otra vez en la cola. Inténtalo de nuevo.",
   download: "No pudimos ponerla en la cola. Inténtalo de nuevo.",
   faltan: "No pudimos poner en la cola los que faltan. Inténtalo de nuevo.",
+  quitadas: "No pudimos ponerlos todos otra vez en la cola. Inténtalo de nuevo.",
 };
 
 /** Lo que se dice cuando no se pudo activar, o desactivar, la descarga. */

@@ -17,15 +17,15 @@ async function signIn(api: TestApi, email = "ana@example.com") {
   return {
     send,
     read: (slug: string, numbers: number[], title = slug) =>
-      send("PUT", `/animes/${slug}`, {
+      send("PUT", `/fichas/jkanime/${slug}`, {
         title,
         imageUrl,
         description: null,
         episodios: numbers.map((number) => ({ number })),
       }),
     follow: (slug: string, startEpisodio: unknown) =>
-      send("PUT", `/seguimientos/${slug}`, { startEpisodio }),
-    unfollow: (slug: string) => send("DELETE", `/seguimientos/${slug}`),
+      send("PUT", `/seguimientos/jkanime/${slug}`, { startEpisodio }),
+    unfollow: (slug: string) => send("DELETE", `/seguimientos/jkanime/${slug}`),
     async list() {
       const response = await send("GET", "/seguimientos");
       expect(response.status).toBe(200);
@@ -50,7 +50,10 @@ test("seguir un Anime lo agrega a la lista, con su Episodio de inicio y el últi
   expect(response.status).toBe(200);
   const followed = (await response.json()) as Seguimiento;
   expect(followed).toEqual({
+    sitio: "jkanime",
     slug: "karin",
+    fichas: [{ sitio: "jkanime", slug: "karin" }],
+    isSoloEnRespaldo: false,
     title: "Karin",
     imageUrl,
     startEpisodio: 6,
@@ -101,7 +104,7 @@ test("los Seguimientos van del más reciente al más antiguo", async () => {
   const days = { karin: "02", bleach: "03", "one-piece": "01" };
   for (const [slug, day] of Object.entries(days)) {
     const createdAt = new Date(`2026-01-${day}T00:00:00.000Z`);
-    await api.db.update(seguimiento).set({ createdAt }).where(eq(seguimiento.animeSlug, slug));
+    await api.db.update(seguimiento).set({ createdAt }).where(eq(seguimiento.slug, slug));
   }
 
   expect((await ana.list()).map(({ slug }) => slug)).toEqual(["bleach", "karin", "one-piece"]);
@@ -143,7 +146,9 @@ test("seguir dos veces el mismo Anime, incluso a la vez, deja un solo Seguimient
   const [{ createdAt } = { createdAt: "" }] = await ana.list();
   await ana.follow("karin", 3);
 
-  expect(await ana.list()).toMatchObject([{ slug: "karin", startEpisodio: 3, createdAt }]);
+  expect(await ana.list()).toMatchObject([
+    { sitio: "jkanime", slug: "karin", startEpisodio: 3, createdAt },
+  ]);
   // La base misma lo impide, no solo la ruta.
   const [row] = await api.db.select().from(seguimiento);
   if (!row) throw new Error("Sin Seguimiento");
@@ -173,7 +178,7 @@ test("un Usuario no ve, no cambia y no borra los Seguimientos de otro", async ()
   expect(await beto.list()).toEqual([]);
   // Quién es sale de la sesión: lo que diga el cuerpo no cuenta.
   const [{ userId } = { userId: "" }] = await api.db.select().from(seguimiento);
-  await beto.send("PUT", "/seguimientos/karin", { startEpisodio: 3, userId });
+  await beto.send("PUT", "/seguimientos/jkanime/karin", { startEpisodio: 3, userId });
   expect(await beto.list()).toMatchObject([{ startEpisodio: 3 }]);
   expect(await ana.list()).toMatchObject([{ startEpisodio: 1 }]);
 
@@ -217,8 +222,8 @@ test("sin sesión responde 401 y no cambia nada", async () => {
 
   for (const [path, init] of [
     ["/seguimientos", {}],
-    ["/seguimientos/karin", { method: "PUT", body }],
-    ["/seguimientos/karin", { method: "DELETE" }],
+    ["/seguimientos/jkanime/karin", { method: "PUT", body }],
+    ["/seguimientos/jkanime/karin", { method: "DELETE" }],
   ] as const) {
     expect((await api.app.request(path, init)).status).toBe(401);
   }

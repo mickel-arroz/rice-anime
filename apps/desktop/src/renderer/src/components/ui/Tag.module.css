@@ -1,0 +1,16 @@
+.tag {
+  display: block;
+  width: fit-content;
+  margin-top: 8px;
+  padding: 2px 8px;
+  border: 1px solid;
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.onImage {
+  color: var(--episodio-downloading);
+}

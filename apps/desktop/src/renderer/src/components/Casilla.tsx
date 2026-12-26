@@ -17,6 +17,7 @@ export const casillaNames: Record<CasillaState, string> = {
   downloaded: "Descargado",
   downloading: "Bajando",
   queued: "En cola",
+  apart: "Te espera",
   failed: "Descarga fallida",
   missing: "No está en la carpeta",
   changed: "El archivo cambió",
@@ -31,6 +32,7 @@ const legendNames: Partial<Record<CasillaState, string>> = {
   downloaded: casillaNames.downloaded,
   downloading: casillaNames.downloading,
   queued: casillaNames.queued,
+  apart: casillaNames.apart,
   failed: "Falló",
   missing: casillaNames.missing,
   changed: casillaNames.changed,
@@ -73,6 +75,7 @@ export function CasillaButton(props: CasillaButtonProps) {
   const { isSelected, marcas = [], alsoIn = "", onSelect, ...casilla } = props;
   const look = casillaLook(casilla);
   return (
+    // biome-ignore lint/correctness/noRestrictedElements: su aspecto es el de la casilla, no el de un botón.
     <button
       type="button"
       {...look}
@@ -110,6 +113,7 @@ export function CasillaOption({ name, disabled, onPick, ...props }: CasillaOptio
   const { number, state, isStart = false } = props;
   return (
     <label {...casillaLook(props)}>
+      {/* biome-ignore lint/correctness/noRestrictedElements: no se ve, solo la casilla que lo rodea. */}
       <input
         type="radio"
         name={name}

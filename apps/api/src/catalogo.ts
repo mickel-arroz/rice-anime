@@ -1,136 +1,185 @@
 import {
-  type Anime,
-  type AnimeUpload,
-  animePath,
-  animeSlug,
-  animeUpload,
   type EpisodioUpload,
+  type ExpectedEpisodio,
   episodioUrl,
+  type Ficha,
+  type FichaRef,
+  type FichaUpload,
+  fichaPath,
+  fichaRef,
+  fichaUpload,
   type ListedEpisodios,
+  maxUploadBytes,
+  sitioId,
 } from "@rice-anime/shared";
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
+import { detectedAtOf } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import type { Db } from "./db/db.ts";
-import { anime, episodio } from "./db/schema.ts";
+import { isOfFicha } from "./db/de-ficha.ts";
+import { episodio, ficha } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
-/** De sobra para una parte llena de Episodios, o para los Últimos agregados. */
-export const uploadLimit = bodyLimit({ maxSize: 256 * 1024 });
+export const uploadLimit = bodyLimit({ maxSize: maxUploadBytes });
+
+/** Cómo se escribe una Ficha en una ruta de Hono. */
+export const fichaParams = { sitio: ":sitio", slug: ":slug" };
 
 export function catalogoRoutes({ db, auth }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
-  const path = animePath(":slug");
+  const path = fichaPath(fichaParams);
 
   routes.get(path, requireSession({ db, auth }), async (c) => {
-    const found = await findAnime(db, readSlug(c.req.param("slug")));
+    const found = await findFicha(db, c.var.user.id, readFichaRef(c));
     if (!found) throw new HTTPException(404);
-    return c.json<Anime>(found);
+    return c.json<Ficha>(found);
   });
 
   routes.put(path, requireSession({ db, auth }), uploadLimit, async (c) => {
-    const { slug, upload } = await readAnimeUpload(c);
-    await saveAnime(db, slug, upload);
+    const { ref, upload } = await readFichaUpload(c);
+    await saveFicha(db, ref, upload);
     return c.body(null, 204);
   });
 
   return routes;
 }
 
-/** El slug de la ruta. Responde 400 si no tiene su forma. */
-export function readSlug(param: string | undefined) {
-  const slug = animeSlug.safeParse(param);
-  if (!slug.success) throw new HTTPException(400);
-  return slug.data;
+/** La Ficha de la ruta. Responde 400 si ese Sitio no existe, o si el slug no tiene su forma. */
+export function readFichaRef(c: Context) {
+  const ref = fichaRef.safeParse(c.req.param());
+  if (!ref.success) throw new HTTPException(400);
+  return ref.data;
 }
 
-/** Lo que trae la petición de un Anime leído en jkanime. Responde 400 si no es válido. */
-export async function readAnimeUpload(c: Context) {
-  return { slug: readSlug(c.req.param("slug")), upload: await readBody(c, animeUpload) };
+/** El otro Sitio, el de la ruta (`:otro`). Responde 400 si no existe. */
+export function readOtroSitio(c: Context) {
+  const sitio = sitioId.safeParse(c.req.param("otro"));
+  if (!sitio.success) throw new HTTPException(400);
+  return sitio.data;
 }
 
-/** Guarda lo leído de un Anime, o una parte. `isRevision`: lo leyó la Revisión en curso. */
-export async function saveAnime(
+/** Lo que trae la petición de una Ficha leída en su Sitio. Responde 400 si no es válido. */
+export async function readFichaUpload(c: Context) {
+  const ref = readFichaRef(c);
+  return { ref, upload: await readBody(c, fichaUpload(ref.sitio)) };
+}
+
+/** Guarda lo leído de una Ficha, o una parte. `isRevision`: lo leyó la Revisión en curso. */
+export async function saveFicha(
   db: Db,
-  slug: string,
-  { episodios, listed, ...metadata }: AnimeUpload,
+  ref: FichaRef,
+  { episodios, listed, expected, ...metadata }: FichaUpload,
   { isRevision = false } = {},
 ) {
   const now = new Date();
+  const [before] = await db
+    .select({ listedLast: ficha.listedLast })
+    .from(ficha)
+    .where(isOfFicha(ficha, ref));
+  /** Los que van después de la lista que ya se conocía. De una que nunca se leyó no se sabe cuáles son. */
+  const isNew = (number: number) => number > (before?.listedLast ?? Number.POSITIVE_INFINITY);
+  const vistos = episodios.map(({ number, publishedAt }) => ({
+    number,
+    publishedAt: publishedAt ?? (isNew(number) ? now.toISOString() : undefined),
+  }));
   // Solo la última parte la trae: hasta entonces, la lista no está completa.
   const completed = listed && {
     listedCount: listed.count,
     listedLast: listed.last,
     ...(isRevision && { revisedAt: now }),
   };
-  // En una sola transacción: nunca queda un Anime a medias por un fallo.
+  const next = expected !== undefined && {
+    expectedNumber: expected?.number ?? null,
+    expectedAt: expected && new Date(expected.at),
+  };
+  // En una sola transacción: nunca queda una Ficha a medias por un fallo.
   await db.batch([
     db
-      .insert(anime)
-      .values({ slug, ...metadata, ...completed, updatedAt: now })
+      .insert(ficha)
+      .values({ ...ref, ...metadata, ...completed, ...next, updatedAt: now })
       .onConflictDoUpdate({
-        target: anime.slug,
+        target: [ficha.sitio, ficha.slug],
         set: {
           title: metadata.title,
           // Lo que esta lectura no trajo no borra lo guardado.
-          imageUrl: sql`coalesce(excluded.image_url, ${anime.imageUrl})`,
-          description: sql`coalesce(excluded.description, ${anime.description})`,
+          imageUrl: sql`coalesce(excluded.image_url, ${ficha.imageUrl})`,
+          description: sql`coalesce(excluded.description, ${ficha.description})`,
           ...completed,
+          ...next,
           updatedAt: now,
         },
       }),
-    insertEpisodios(db, slug, episodios, now),
+    insertEpisodios(db, ref, vistos, now),
   ]);
 }
 
-/** La lista de jkanime como va en el contrato. */
+/** La lista de su Sitio como va en el contrato. */
 export const listedFrom = (
-  row: Pick<typeof anime.$inferSelect, "listedCount" | "listedLast">,
+  row: Pick<typeof ficha.$inferSelect, "listedCount" | "listedLast">,
 ): ListedEpisodios | null =>
   row.listedCount === null ? null : { count: row.listedCount, last: row.listedLast };
+
+/** El siguiente Episodio que se espera, como va en el contrato. */
+export const expectedFrom = (
+  row: Pick<typeof ficha.$inferSelect, "expectedNumber" | "expectedAt">,
+): ExpectedEpisodio | null =>
+  row.expectedNumber === null || row.expectedAt === null
+    ? null
+    : { number: row.expectedNumber, at: row.expectedAt.toISOString() };
+
+/** Como va en la base. Nunca después de ahora: el reloj de un Sitio puede ir adelantado. */
+export const publishedMs = (publishedAt: string | undefined, now: Date) =>
+  publishedAt === undefined ? null : Math.min(Date.parse(publishedAt), now.getTime());
 
 /**
  * Los Episodios van y vienen de la base como un solo JSON, no como un parámetro o una fila por
  * dato: SQLite limita los parámetros, y el plan gratuito de Workers da 10 ms de CPU por petición.
- * El Episodio que ya estaba no se toca: conserva su primera detección.
+ * El Episodio que ya estaba no se toca: conserva su primera detección, y cuándo se publicó.
  */
-const insertEpisodios = (db: Db, slug: string, episodios: EpisodioUpload[], now: Date) => {
-  const rows = episodios.map(({ number }) => ({ number, url: episodioUrl(slug, number) }));
+export const insertEpisodios = (db: Db, ref: FichaRef, episodios: EpisodioUpload[], now: Date) => {
+  const rows = episodios.map(({ number, publishedAt }) => ({
+    number,
+    url: episodioUrl(ref, number),
+    publishedAt: publishedMs(publishedAt, now),
+  }));
   return db
     .insert(episodio)
     .select(
       // Las columnas, en el orden de la tabla. `where true` separa el `on` de `on conflict`.
-      sql`select ${slug}, value ->> 'number', value ->> 'url', ${now.getTime()}
+      sql`select ${ref.sitio}, ${ref.slug}, value ->> 'number', value ->> 'url', ${now.getTime()},
+          value ->> 'publishedAt'
         from json_each(${JSON.stringify(rows)}) where true`,
     )
     .onConflictDoNothing();
 };
 
-async function findAnime(db: Db, slug: string): Promise<Anime | null> {
+/** Una Ficha, con cada Episodio detectado cuando lo tuvo cualquiera de las del Anime de ese Usuario. */
+async function findFicha(db: Db, userId: string, ref: FichaRef): Promise<Ficha | null> {
   const [found] = await db
     .select({
-      title: anime.title,
-      imageUrl: anime.imageUrl,
-      description: anime.description,
-      updatedAt: anime.updatedAt,
-      listedCount: anime.listedCount,
-      listedLast: anime.listedLast,
+      title: ficha.title,
+      imageUrl: ficha.imageUrl,
+      description: ficha.description,
+      updatedAt: ficha.updatedAt,
+      listedCount: ficha.listedCount,
+      listedLast: ficha.listedLast,
       episodios: sql<string>`(
-        select json_group_array(json_array(number, detected_at))
-        from ${episodio} where anime_slug = ${slug}
+        select json_group_array(json_array(number, ${detectedAtOf(userId, episodio)}))
+        from ${episodio} where ${isOfFicha(episodio, ref)}
       )`,
     })
-    .from(anime)
-    .where(eq(anime.slug, slug));
+    .from(ficha)
+    .where(isOfFicha(ficha, ref));
   if (!found) return null;
 
   const rows = JSON.parse(found.episodios) as [number, number][];
   const { title, imageUrl, description } = found;
   return {
-    slug,
+    ...ref,
     title,
     imageUrl,
     description,

@@ -8,21 +8,27 @@ import { openLocalDb } from "./local-db.ts";
  * Entrada de desarrollo: corre en Node y no en workerd, porque workerd no puede
  * abrir una base libSQL de archivo.
  */
-const port = Number(process.env.PORT ?? 8787);
-const baseUrl = `http://localhost:${port}`;
+const wantedPort = Number(process.env.PORT ?? 8787);
 const google = googleClientFrom(process.env);
-const app = createApp({
-  db: await openLocalDb(),
-  // Los tokens de sesión no dependen del secreto, así que siguen sirviendo al reiniciar.
-  authConfig: { baseUrl, secret: randomBytes(32).toString("base64url"), google },
-  logError: console.error,
-});
+const db = await openLocalDb();
+let app: ReturnType<typeof createApp>;
 
-serve({ fetch: app.fetch, port, hostname: "localhost" }, () => {
-  console.log(`API local en ${baseUrl}`);
-  if (!google) {
-    console.warn(
-      "Faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en apps/api/.env: no se puede iniciar sesión con Google.",
-    );
-  }
-});
+// Con `PORT=0` elige el sistema, y el puerto se sabe al escuchar: antes no llega ninguna petición.
+serve(
+  { fetch: (request) => app.fetch(request), port: wantedPort, hostname: "localhost" },
+  (info) => {
+    const baseUrl = `http://localhost:${info.port}`;
+    app = createApp({
+      db,
+      // Los tokens de sesión no dependen del secreto, así que siguen sirviendo al reiniciar.
+      authConfig: { baseUrl, secret: randomBytes(32).toString("base64url"), google },
+      logError: console.error,
+    });
+    console.log(`API local en ${baseUrl}`);
+    if (!google) {
+      console.warn(
+        "Faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en apps/api/.env: no se puede iniciar sesión con Google.",
+      );
+    }
+  },
+);

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { DescargaStage } from "../../shared/descargas.ts";
+import { enJkanime } from "../testing.ts";
 import { createGestor } from "./gestor.ts";
 
 beforeEach(() => {
@@ -8,6 +9,13 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+/** Lo que estos tests no usan. */
+const unused = {
+  findFicha: async () => ({ status: "missing" }) as const,
+  onApart: () => {},
+};
+const origen = { sitio: "jkanime", videoServer: "VOE" } as const;
 
 /** Una Descarga que no termina, y de la que el test cuenta cómo va. */
 function startDescarga() {
@@ -22,14 +30,24 @@ function startDescarga() {
     onProgress,
     onFinished: () => {},
     onWaiting: () => {},
+    ...unused,
   });
-  gestor.setQueue([{ slug: "karin", title: "Karin", startEpisodio: 1, number: 1, isAgain: false }]);
+  gestor.setQueue([
+    {
+      ...enJkanime("karin"),
+      title: "Karin",
+      startEpisodio: 1,
+      number: 1,
+      isAgain: false,
+    },
+  ]);
   return {
     gestor,
     onProgress,
     receive: (receivedBytes: number) =>
       onStage({
         name: "downloading",
+        origen,
         receivedBytes,
         totalBytes: 5000,
         bytesPerSecond: null,
@@ -73,8 +91,7 @@ test("si no se puede contar cómo terminó una, las demás siguen bajando", asyn
           status: "completed",
           path: "01.mp4",
           sizeBytes: 1,
-          videoServer: null,
-          alreadyOnDisk: true,
+          desde: null,
         };
       },
     onChange: () => {},
@@ -83,8 +100,14 @@ test("si no se puede contar cómo terminó una, las demás siguen bajando", asyn
       throw new Error("El sistema no deja notificar");
     },
     onWaiting: () => {},
+    ...unused,
   });
-  const karin = { slug: "karin", title: "Karin", startEpisodio: 1, isAgain: false };
+  const karin = {
+    ...enJkanime("karin"),
+    title: "Karin",
+    startEpisodio: 1,
+    isAgain: false,
+  };
   gestor.setQueue([
     { ...karin, number: 1 },
     { ...karin, number: 2 },
@@ -105,15 +128,22 @@ test("una Descarga que se pausa sin internet lo dice, y sigue al comprobarlo de 
         await untilFixed({ status: "waiting", cause, saved: null, recheck }, signal);
         attempts.push(signal.aborted);
         const progress = { receivedBytes: 5, totalBytes: null, bytesPerSecond: null };
-        if (!signal.aborted) onStage({ name: "downloading", ...progress, resumed: null });
+        if (!signal.aborted) onStage({ name: "downloading", origen, ...progress, resumed: null });
         return new Promise(() => {});
       },
     onChange: () => {},
     onProgress: () => {},
     onFinished: () => {},
     onWaiting,
+    ...unused,
   });
-  const karin = { slug: "karin", title: "Karin", startEpisodio: 1, number: 1, isAgain: false };
+  const karin = {
+    ...enJkanime("karin"),
+    title: "Karin",
+    startEpisodio: 1,
+    number: 1,
+    isAgain: false,
+  };
   gestor.setQueue([karin]);
   expect(gestor.getCurrent()?.stage).toMatchObject({ cause: { name: "no-internet" } });
   await vi.advanceTimersByTimeAsync(30_000);

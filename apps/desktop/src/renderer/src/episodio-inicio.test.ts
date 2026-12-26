@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { planStart, startText } from "./episodio-inicio.ts";
+import {
+  planStart,
+  restartText,
+  type StartPlan,
+  startText as startTextOf,
+} from "./episodio-inicio.ts";
+
+const startText = (plan: StartPlan) => startTextOf(plan, "jkanime");
 
 const list = (...numbers: number[]) => numbers.map((number) => ({ number, detectedAt: null }));
 const seven = list(1, 2, 3, 4, 5, 6, 6.5, 7, 7.5);
@@ -50,4 +57,21 @@ test.each([[[]], [[0.5]]])("sin Episodios que elegir (%j) empieza en el 1", (num
   expect(plan.start).toBe(1);
   expect(startText(plan)).toBe("Todavía no hay Episodios: empieza en el 1, cuando salga");
   expect(planStart(list(...numbers), false, "last").start).toBeNull();
+});
+
+test("al elegirlo otra vez se dice que lo que ya tiene no se repite", () => {
+  const doce = list(...Array.from({ length: 12 }, (_, index) => index + 1));
+
+  expect(restartText(planStart(doce, true, "last"))).toBe(
+    "Descarga 1 ya publicado y los que salgan después. Lo que ya tienes no se repite.",
+  );
+  expect(restartText(planStart(doce, true, 10))).toBe(
+    "Descarga 3 ya publicados y los que salgan después. Lo que ya tienes no se repite.",
+  );
+  expect(restartText(planStart(doce, true, "new"))).toBe(
+    "Solo nuevos: nada de lo publicado, empieza en el 13.",
+  );
+  expect(restartText(planStart([], true, "last"))).toBe(
+    "Todavía no hay Episodios: empieza en el 1, cuando salga.",
+  );
 });

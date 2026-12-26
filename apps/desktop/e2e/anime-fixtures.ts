@@ -2,8 +2,10 @@ import { mkdirSync } from "node:fs";
 import type { RequestListener } from "node:http";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import { answerImages, fakeJkanime, results, search } from "./fake-jkanime.ts";
-import { test as base, home } from "./fixtures.ts";
+import { busqueda, fakeAnimeav1 } from "./fake-animeav1.ts";
+import { fakeJkanime } from "./fake-jkanime.ts";
+import { answerImages, test as base, home } from "./fixtures.ts";
+import { results, searchInJkanime } from "./pantalla.ts";
 
 type AppFixtures = Pick<
   Parameters<Parameters<typeof base>[2]>[0],
@@ -12,18 +14,23 @@ type AppFixtures = Pick<
 
 export const otherId = "0b7e6a52-3c1d-4f0a-9a55-5d1c3f1f2a10";
 
-/** La app con sesión en la API de verdad, y un jkanime falso, con una búsqueda ya hecha. */
+/**
+ * La app con sesión en la API de verdad, y los dos Sitios falsos. Con `searched`, con una búsqueda ya
+ * hecha en jkanime, tras dar AnimeAV1 un solo Anime: One Piece.
+ */
 async function open(
   { openApp, startApi, startRealApi, seedSession }: AppFixtures,
-  { failing }: { failing: string | null },
+  { failing, searched }: { failing: string | null; searched: boolean },
 ) {
+  const animeav1 = fakeAnimeav1();
   const site = fakeJkanime();
-  /** Lo que hay fuera de esta PC, salvo la API: jkanime y lo que dice si hay internet. */
+  /** Lo que hay fuera de esta PC, salvo la API: los Sitios y lo que dice si hay internet. */
   const internet = { isDown: false };
   const outside = (listener: RequestListener) =>
     startApi((request, response) =>
       internet.isDown ? response.destroy() : listener(request, response),
     );
+  const animeav1Url = `${await outside(animeav1.listener)}/`;
   const jkanimeUrl = `${await outside(site.listener)}/`;
   const onlineUrl = await outside((_request, response) => response.writeHead(204).end());
   const sessionToken = await seedSession();
@@ -58,16 +65,22 @@ async function open(
       response.destroy();
     }
   });
-  const app = await openApp(apiUrl, { sessionToken, jkanimeUrl, onlineUrl });
+  const app = await openApp(apiUrl, { sessionToken, animeav1Url, jkanimeUrl, onlineUrl });
   const window = await app.firstWindow();
   await answerImages(window);
   await expect(home(window)).toBeVisible();
-  await search(window, "one piece");
-  await expect(results(window)).toHaveCount(22);
+  if (searched) {
+    animeav1.result = busqueda(1);
+    await searchInJkanime(window, "one piece");
+    await expect(results(window)).toHaveCount(22);
+  }
+  let current = app;
   /** Cierra la app y la vuelve a abrir, con la sesión que ya tenía o con la de ese token. */
   const reopenApp = async ({ sessionToken = "", isHiddenStart = false } = {}) => {
-    await app.close();
-    return openApp(apiUrl, { jkanimeUrl, onlineUrl, sessionToken, isHiddenStart });
+    await current.close();
+    const urls = { animeav1Url, jkanimeUrl, onlineUrl };
+    current = await openApp(apiUrl, { ...urls, sessionToken, isHiddenStart });
+    return current;
   };
   /** Igual, y devuelve su ventana. */
   const reopen = async (sessionToken = "") => {
@@ -86,7 +99,7 @@ async function open(
     return answer && JSON.parse(answer);
   };
   return {
-    ...{ site, internet, api, app, window, jkanimeUrl },
+    ...{ animeav1, site, internet, api, app, window, animeav1Url, jkanimeUrl },
     ...{ reopen, reopenApp, otherDispositivo },
   };
 }
@@ -97,18 +110,27 @@ export const test = base.extend<{
   opened: Opened;
   /** `api.failing` desde que se abre la app. */
   failingAtOpen: string | null;
+  /** Se abre con una búsqueda ya hecha en jkanime. */
+  searchedAtOpen: boolean;
 }>({
   failingAtOpen: [null, { option: true }],
-  opened: async ({ openApp, startApi, startRealApi, seedSession, failingAtOpen }, use) => {
+  searchedAtOpen: [true, { option: true }],
+  opened: async (
+    { openApp, startApi, startRealApi, seedSession, failingAtOpen, searchedAtOpen },
+    use,
+  ) => {
     const fixtures = { openApp, startApi, startRealApi, seedSession };
-    await use(await open(fixtures, { failing: failingAtOpen }));
+    await use(await open(fixtures, { failing: failingAtOpen, searched: searchedAtOpen }));
   },
 });
 
 export const card = (window: Page) =>
   window.getByRole("button", { name: "One Piece", exact: true });
 export const panel = (window: Page) => window.getByRole("dialog", { name: "One Piece" });
-export const episodios = (window: Page) => panel(window).getByRole("listitem");
+/** El tablero de Episodios del Detalle, sin sus Fichas. */
+export const tablero = (window: Page) =>
+  panel(window).getByRole("region", { name: "Episodios", exact: true });
+export const episodios = (window: Page) => tablero(window).getByRole("listitem");
 
 /** Adelanta el reloj de la app hasta la siguiente comprobación. Devuelve cómo dejarlo en hora. */
 export async function skipToNextCheck(app: ElectronApplication) {
@@ -144,8 +166,20 @@ export async function activateDownloads(app: ElectronApplication, window: Page) 
   await window.getByRole("button", { name: "Activar", exact: true }).click();
   const ajustes = window.getByRole("dialog", { name: "Ajustes" });
   const downloads = ajustes.getByRole("switch", { name: "Esta PC descarga episodios" });
+  await ajustes.getByRole("button", { name: "Elegir carpeta" }).click();
   await downloads.click();
   await expect(downloads).toBeChecked();
   await ajustes.getByRole("button", { name: "Cerrar" }).click();
   return folder;
+}
+
+/** Abre One Piece, lo sigue desde ese Episodio y cierra su panel. */
+export async function follow(window: Page, start: number) {
+  const inPanel = panel(window);
+  await card(window).click();
+  await inPanel.getByRole("button", { name: "Estoy viendo" }).click();
+  await inPanel.getByRole("radio", { name: `Episodio ${start}`, exact: true }).click();
+  await inPanel.getByRole("button", { name: `Seguir desde el ${start}` }).click();
+  await expect(inPanel.getByRole("button", { name: "Dejar de ver" })).toBeVisible();
+  await inPanel.getByRole("button", { name: "Cerrar" }).click();
 }

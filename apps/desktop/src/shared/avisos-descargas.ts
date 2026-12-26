@@ -1,5 +1,13 @@
+import { mib, minFreeBytes, type SitioId, sitioOf, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
-import type { EpisodioDescarga, FalloReason } from "./descargas.ts";
+import type {
+  DescargasState,
+  EpisodioDescarga,
+  Fallo,
+  SitioMirado,
+  WaitCause,
+} from "./descargas.ts";
+import { sizeText } from "./sizes.ts";
 
 /** Lo que se dice igual en la ventana y en las notificaciones del sistema. */
 
@@ -10,19 +18,39 @@ export const systemName = (os: string) => os.split(" ")[0] ?? os;
 export const episodioName = ({ title, number }: Pick<EpisodioDescarga, "title" | "number">) =>
   `${title}, Episodio ${number}`;
 
-/** Por qué falló una Descarga, en una frase y sin el punto. */
-export function falloTitle(reason: FalloReason, system: string) {
+const foundBy: Partial<Record<Fallo["reason"], SitioMirado["found"]>> = {
+  [sitioReasons.unresponsive]: "unresponsive",
+  [sitioReasons.changed]: "changed",
+  [sitioReasons.verification]: "verification",
+};
+/** Con qué se encontró la Descarga en el Sitio que tiene la culpa. `null` si no la tiene ninguno. */
+export const foundInCulpable = (reason: Fallo["reason"]) => foundBy[reason] ?? null;
+
+/** El Sitio por el que falló. `null` si no es culpa de ninguno en concreto. */
+export function sitioDelFallo({ reason, sitios }: Fallo): SitioId | null {
+  const found = foundInCulpable(reason);
+  return sitios.findLast((one) => one.found === found)?.sitio ?? null;
+}
+
+/** Por qué falló una Descarga, en una frase y sin el punto. `system` es el nombre del sistema: "Windows". */
+export function falloTitle(fallo: Fallo, system: string) {
+  const { reason } = fallo;
+  const culpable = sitioDelFallo(fallo);
+  const sitio = culpable ? sitioOf(culpable).name : "El Sitio";
   switch (reason) {
     case "no-link":
       return "Ningún Servidor de video dio un enlace";
+    case "dubbed-only":
+      return "Solo está doblado";
     case "network":
-      return "Se cortó la conexión";
-    case "jkanime-unresponsive":
-      return "jkanime no respondió";
-    case "jkanime-changed":
-      return "jkanime cambió su página y la app no puede leerla";
-    case "jkanime-verification":
-      return "jkanime pidió otra vez la verificación";
+      // También es que no respondió. No es el internet del Usuario: eso para la cola.
+      return "Falló la conexión con el Servidor de video";
+    case sitioReasons.unresponsive:
+      return `${sitio} no respondió`;
+    case sitioReasons.changed:
+      return `${sitio} cambió su página y la app no puede leerla`;
+    case sitioReasons.verification:
+      return `${sitio} pidió otra vez la verificación`;
     case "incomplete":
       return "El archivo llegó incompleto";
     case "not-writable":
@@ -36,10 +64,39 @@ export function falloTitle(reason: FalloReason, system: string) {
   }
 }
 
-/** "No queda espacio en D:". Fuera de Windows las carpetas no dicen de qué disco son. */
-export function noSpaceTitle(path: string) {
+/**
+ * Cuántos Episodios esperan la verificación de ese Sitio, y si lo demás sigue. `null` si no la espera
+ * ninguno.
+ */
+export function esperanVerificacionText(
+  { current, cola, apartados }: Pick<DescargasState, "current" | "cola" | "apartados">,
+  sitio: SitioId,
+) {
+  const count = apartados.filter(
+    ({ cause }) => cause.name === "verification" && cause.sitio === sitio,
+  ).length;
+  if (count === 0) return null;
+  const waiting = count === 1 ? "1 Episodio la espera." : `${count} Episodios la esperan.`;
+  const isGoing = current ? current.stage.name !== "waiting" : (cola?.length ?? 0) > 0;
+  return isGoing ? `${waiting} Lo demás sigue bajando.` : waiting;
+}
+
+type NoSpace = Extract<WaitCause, { name: "no-space" }>;
+
+/** "Queda poco espacio en D:". Fuera de Windows las carpetas no dicen de qué disco son. */
+export function noSpaceTitle({ path, rule }: NoSpace) {
   const drive = /^[a-z]:/i.exec(path)?.[0];
-  return `No queda espacio en ${drive ?? "el disco"}`;
+  return `${rule === "minimum" ? "Queda poco" : "No queda"} espacio en ${drive ?? "el disco"}`;
+}
+
+/** Cuánto hay que liberar, y para qué. En una frase y sin el punto. */
+export function missingSpaceText({ rule, missingBytes }: NoSpace) {
+  if (missingBytes === null) return "No cabe este Episodio";
+  // Menos se leería "0 MB".
+  const missing = `Faltan ${sizeText(Math.max(missingBytes, 0.1 * mib))}`;
+  return rule === "minimum"
+    ? `${missing} para llegar a ${sizeText(minFreeBytes)} libres`
+    : `${missing} para este Episodio`;
 }
 
 export const noFolderTitle = (problem: CarpetaProblem) =>

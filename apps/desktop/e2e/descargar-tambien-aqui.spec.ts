@@ -2,10 +2,11 @@ import { readdirSync } from "node:fs";
 import { join, parse } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { card, newFolder, type Opened, panel, pickFolder, test } from "./anime-fixtures.ts";
-import { episodioPage, fakeServidor } from "./fake-jkanime.ts";
+import { episodioPage } from "./fake-jkanime.ts";
+import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater } from "./fixtures.ts";
+import { dock } from "./pantalla.ts";
 
-const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
 const inPanel = (window: Page, name: string) =>
   panel(window).getByRole("button", { name, exact: true });
 const casilla = (window: Page, number: number) =>
@@ -25,6 +26,7 @@ const finishThere = (
   result: "completed" | "failed",
 ) =>
   otherDispositivo("POST", "/descargas", {
+    sitio: "jkanime",
     slug: "one-piece",
     ...{ number, result, reason: null, videoServer: null, attempts: 1, sizeBytes: null },
     startedAt: new Date().toISOString(),
@@ -183,7 +185,7 @@ test("si no se pudo pedir lo dice; si no se sabe lo de los demás, también; y s
   api.offline = true;
   await focusLater(app);
   await expect(panel(window)).toContainText(
-    "Para seguir, dejar de ver o pedir una Descarga hace falta conexión con la API.",
+    "Para seguir, dejar de ver, cambiar una Ficha o pedir una Descarga hace falta conexión con la API.",
   );
   await expect(inPanel(window, "Descargar también aquí")).toBeDisabled();
   await expect(inPanel(window, "Descargar los que faltan aquí")).toBeDisabled();
@@ -240,7 +242,7 @@ test("al pedir una Descarga con el teclado, el foco no se pierde", async ({ open
 });
 
 test.describe("sin poder saber qué tienen los demás", () => {
-  test.use({ failingAtOpen: "GET /descargas/one-piece/dispositivos" });
+  test.use({ failingAtOpen: "GET /descargas/jkanime/one-piece/dispositivos" });
 
   test("lo dice, en vez de decir que no lo tienen", async ({ opened }) => {
     const { app, window, otherDispositivo } = opened;

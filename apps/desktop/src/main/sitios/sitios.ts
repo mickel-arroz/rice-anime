@@ -1,0 +1,166 @@
+import {
+  type FichaRef,
+  porSitio,
+  type Sitio,
+  type SitioId,
+  sitioConfirmMs,
+  sitioId,
+  sitioPrincipal,
+  sitios,
+} from "@rice-anime/shared";
+import type { EpisodioRef } from "../../shared/descargas.ts";
+import type {
+  AnimeEncontrado,
+  SitioReading,
+  SitioState,
+  SitiosState,
+  WhenAsked,
+} from "../../shared/sitios.ts";
+import type { ServidoresLeidos } from "./adapter.ts";
+import type { ReadOptions, SitioBrowser } from "./browser.ts";
+import { createDisponibilidad, type Disponibilidad } from "./disponibilidad.ts";
+import type { SitioReader } from "./sitio-reader.ts";
+
+interface Abierto {
+  reader: SitioReader;
+  browser: Pick<SitioBrowser, "getState" | "openVerification">;
+}
+
+interface SitiosOptions {
+  hasInternet(): Promise<boolean>;
+  /** Cambió cómo está alguno. */
+  onChange(): void;
+}
+
+export type Sitios = ReturnType<typeof createSitios>;
+
+/**
+ * Todos los Sitios abiertos. Cada uno tiene su sesión y su propia Verificación anti-bots. Aquí se sabe
+ * cuáles se pueden usar: si el principal falla no se visita en un rato, y lo que se le pida termina
+ * enseguida con el mismo fallo.
+ */
+export function createSitios(
+  abiertos: Record<SitioId, Abierto>,
+  { hasInternet, onChange }: SitiosOptions,
+) {
+  const watchOf = (id: SitioId): Disponibilidad =>
+    createDisponibilidad({
+      isBlocked: () => abiertos[id].browser.getState().isBlocked,
+      hasInternet,
+      // El de respaldo no se visita sin necesidad.
+      probe: id === sitioPrincipal.id ? () => probe(id) : null,
+      onChange,
+    });
+  const disponibilidad = porSitio(watchOf);
+
+  /** Llega por IPC: el tipo no garantiza el valor. */
+  const parse = (id: SitioId) => sitioId.parse(id);
+  /** La búsqueda de Inicio. */
+  let searching = new AbortController();
+  const cancelSearch = () => searching.abort();
+  const stateOf = (id: SitioId): SitioState => ({
+    ...abiertos[id].browser.getState(),
+    caida: disponibilidad[id].getCaida(),
+  });
+
+  /** Lee del Sitio, si no está descansando, y toma nota de cómo fue. */
+  async function read<T>(
+    id: SitioId,
+    kind: { isGeneral: boolean },
+    run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
+  ): Promise<SitioReading<T>> {
+    const { whySkip, report } = disponibilidad[parse(id)];
+    const skipped = whySkip();
+    if (skipped) return { status: skipped };
+    const reading = await run(abiertos[id].reader);
+    await report(reading.status, kind);
+    return reading;
+  }
+  const general = { isGeneral: true };
+  const deUnaPagina = { isGeneral: false };
+
+  /**
+   * Prueba con su inicio si se puede usar. Nadie lo pidió ahora: no le pide la verificación al Usuario. Con
+   * `limitMs`, si no contesta a tiempo es que no responde.
+   */
+  async function probe(id: SitioId, limitMs?: number) {
+    const controller = new AbortController();
+    const timer = limitMs && setTimeout(() => controller.abort(), limitMs);
+    const { signal } = controller;
+    const { status } = await abiertos[id].reader.readUltimosAgregados({
+      signal,
+      whenAsked: "probe",
+    });
+    clearTimeout(timer || undefined);
+    await disponibilidad[id].report(status === "cancelled" ? "unresponsive" : status, general);
+  }
+
+  /** Falló una página que no es el inicio, y no se sabía nada: comprueba si es todo el Sitio. */
+  async function confirm(id: SitioId, limitMs?: number) {
+    // El de respaldo no se visita sin necesidad.
+    if (id === sitioPrincipal.id && !disponibilidad[id].getCaida()) await probe(id, limitMs);
+  }
+
+  /** Busca en un Sitio. Que falle un título no quiere decir que falle el Sitio principal: lo dice su inicio. */
+  async function readSearch(
+    id: SitioId,
+    run: (reader: Abierto["reader"]) => Promise<SitioReading<AnimeEncontrado[]>>,
+    limitMs?: number,
+  ) {
+    const reading = await read(id, { isGeneral: id !== sitioPrincipal.id }, run);
+    const isFailed = reading.status === "unresponsive" || reading.status === "changed";
+    if (isFailed) await confirm(id, limitMs);
+    return reading;
+  }
+
+  return {
+    getState: (): SitiosState => porSitio(stateOf),
+
+    /** Busca Animes en uno. Hay una sola búsqueda a la vez, sea del Sitio que sea: la nueva cancela la anterior. */
+    search(id: SitioId, text: string, whenAsked?: WhenAsked) {
+      parse(id);
+      cancelSearch();
+      // También llega por IPC.
+      if (typeof text !== "string") throw new TypeError("La búsqueda no es un texto");
+      searching = new AbortController();
+      const options = { ...(whenAsked && { whenAsked }), signal: searching.signal };
+      return readSearch(id, (reader) => reader.readBusqueda(text, options), sitioConfirmMs);
+    },
+    cancelSearch,
+    /** Busca aparte de la búsqueda de Inicio: ninguna cancela a la otra. */
+    readBusqueda: (id: SitioId, text: string, options: ReadOptions) =>
+      readSearch(id, (reader) => reader.readBusqueda(text, options)),
+    readUltimosAgregados: (id: SitioId, options: ReadOptions) =>
+      read(id, general, (reader) => reader.readUltimosAgregados(options)),
+    readHorario: (id: SitioId, options: ReadOptions) =>
+      read(id, deUnaPagina, (reader) => reader.readHorario(options)),
+    /** Lee una Ficha en su Sitio. */
+    readAnime: (ficha: FichaRef, options: Parameters<SitioReader["readAnime"]>[1]) =>
+      read(ficha.sitio, deUnaPagina, (reader) => reader.readAnime(ficha, options)),
+
+    /** Lee los Servidores de video de un Episodio. Si su página no responde, comprueba si es todo el Sitio. */
+    async readServidores(
+      episodio: EpisodioRef,
+      signal: AbortSignal,
+    ): Promise<SitioReading<ServidoresLeidos>> {
+      const { sitio } = episodio;
+      const reading = await read(sitio, deUnaPagina, (reader) =>
+        reader.readServidores(episodio, signal),
+      );
+      if (reading.status === "unresponsive" && !signal.aborted) await confirm(sitio);
+      return reading;
+    },
+    /** Se sabe que falla todo él, y no una sola página. */
+    isDown: (id: SitioId) => disponibilidad[id].getCaida() !== null,
+
+    /** El que pide la verificación. Si son varios, el que se usa antes. */
+    getToVerify: (): Sitio | null => sitios.find(({ id }) => stateOf(id).needsVerification) ?? null,
+    openVerification: (id: SitioId) => abiertos[parse(id)].browser.openVerification(),
+
+    /** Empezó a hacer falta la verificación de ese Sitio, o dejó de hacer falta. */
+    verificationChanged(id: SitioId) {
+      disponibilidad[id].verificationChanged();
+      onChange();
+    },
+  };
+}

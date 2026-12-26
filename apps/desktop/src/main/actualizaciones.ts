@@ -1,3 +1,9 @@
+import {
+  updateCheckTimeoutMs,
+  updateEveryMs,
+  updateStallMs,
+  updateTickMs,
+} from "@rice-anime/shared";
 import { z } from "zod";
 import {
   type ActualizacionesState,
@@ -8,15 +14,6 @@ import {
   versionNueva,
 } from "../shared/actualizaciones.ts";
 import { createJsonFile } from "./json-file.ts";
-
-/** Cada cuánto se busca sola, sin contar la de al abrir. */
-const everyMs = 24 * 60 * 60_000;
-/** Se mira el reloj a menudo: con la computadora suspendida, un temporizador de 24 horas no avanza. */
-const tickMs = 15 * 60_000;
-/** Lo que se espera a saber si hay otra. Sin un límite, una conexión colgada impediría buscar más. */
-const checkLimitMs = 60_000;
-/** Lo que puede pasar sin que llegue nada mientras se baja. */
-const downloadLimitMs = 2 * 60_000;
 
 const savedSchema = z.object({
   checkedAt: z.string().nullable(),
@@ -142,7 +139,7 @@ export function createActualizaciones(options: ActualizacionesOptions) {
     setStatus({ name: "checking", known });
     let found: string | null;
     try {
-      found = await withLimit(checkLimitMs, updater.check);
+      found = await withLimit(updateCheckTimeoutMs, updater.check);
     } catch (error) {
       console.error("No se pudieron buscar actualizaciones:", error);
       if (isStill("checking")) setStatus({ name: "check-failed", known });
@@ -160,7 +157,7 @@ export function createActualizaciones(options: ActualizacionesOptions) {
     const downloading = { name: "downloading", version: found } as const;
     setStatus({ ...downloading, percent: 0, totalBytes: null });
     try {
-      await withLimit(downloadLimitMs, (signal, renew) =>
+      await withLimit(updateStallMs, (signal, renew) =>
         start((progress) => {
           renew();
           if (isStill("downloading")) setStatus({ ...downloading, ...progress });
@@ -183,8 +180,8 @@ export function createActualizaciones(options: ActualizacionesOptions) {
       if (!updater) return;
       timer = setInterval(() => {
         // El reloj también puede retroceder.
-        if (Math.abs(Date.now() - triedAt) >= everyMs) void check();
-      }, tickMs);
+        if (Math.abs(Date.now() - triedAt) >= updateEveryMs) void check();
+      }, updateTickMs);
       void check();
     },
 

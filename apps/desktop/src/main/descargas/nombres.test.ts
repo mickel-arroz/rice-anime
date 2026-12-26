@@ -1,7 +1,13 @@
+import { maxCarpetaLength } from "@rice-anime/shared";
 import { describe, expect, test } from "vitest";
-import { carpetaName, episodioOfFile, isCarpetaOf, maxCarpetaLength } from "./nombres.ts";
+import type { AnimeConTitulo } from "../../shared/sitios.ts";
+import { carpetaName, episodioOfFile, isCarpetaOf } from "./nombres.ts";
 
-const anime = (title: string, slug = "slug-del-anime") => ({ title, slug });
+const anime = (title: string, slug = "slug-del-anime"): AnimeConTitulo => ({
+  sitio: "jkanime",
+  title,
+  slug,
+});
 
 describe("el nombre de la carpeta", () => {
   test.each([
@@ -85,7 +91,7 @@ describe("reconocer un Episodio en el disco", () => {
     ["86", 86, "86.mp4"],
     ["Karin", 6.5, "06.5.mp4"],
   ])("de %s, el %d es %j", (title, number, name) => {
-    expect(episodioOfFile(file(name), anime(title))).toBe(number);
+    expect(episodioOfFile(file(name), anime(title), "")).toBe(number);
   });
 
   test.each([
@@ -106,6 +112,12 @@ describe("reconocer un Episodio en el disco", () => {
     ["otro Anime", "Karin", 7, file("Naruto - 07.mp4")],
     ["un nombre sin número", "Karin", 7, file("Karin.mp4")],
   ])("%s no cuenta", (_case, title, number, one) => {
-    expect(episodioOfFile(one, anime(title))).not.toBe(number);
+    expect(episodioOfFile(one, anime(title), "")).not.toBe(number);
+  });
+
+  test("con el título de la carpeta también cuenta, aunque el Anime ahora tenga otro", () => {
+    const enCarpeta = (name: string) => episodioOfFile(file(name), anime("Chibi Vampire"), "Karin");
+    expect(enCarpeta("Karin - 07.mp4")).toBe(7);
+    expect(enCarpeta("Naruto - 07.mp4")).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AnimeEnCola } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { signedIn } from "../testing.ts";
+import { enJkanime, signedIn } from "../testing.ts";
 import { type ColaState, createCola } from "./cola.ts";
 
 const now = "2026-12-24T20:00:00.000Z";
@@ -22,15 +22,26 @@ afterEach(() => {
 const nothing: ColaState = { cola: null, syncedAt: null, failed: false };
 const downloading = signedIn({ downloadsSince: now });
 const enCola = (slug: string, ...episodios: number[]): AnimeEnCola => ({
-  slug,
+  ...enJkanime(slug),
+  fichas: [enJkanime(slug)],
   title: slug,
   startEpisodio: 1,
-  episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: false })),
+  episodios: episodios.map((number) => ({
+    number,
+    isAgain: false,
+    isRequested: false,
+    readyAt: null,
+  })),
 });
 /** Lo mismo, pedido a mano. */
 const pedido = (slug: string, ...episodios: number[]): AnimeEnCola => ({
   ...enCola(slug),
-  episodios: episodios.map((number) => ({ number, isAgain: false, isRequested: true })),
+  episodios: episodios.map((number) => ({
+    number,
+    isAgain: false,
+    isRequested: true,
+    readyAt: null,
+  })),
 });
 
 function setUp() {
@@ -85,9 +96,9 @@ test("si esta PC no descarga sola, pregunta igual por lo que se pidió a mano", 
 
 test("al desactivarla queda enseguida solo lo que se pidió a mano, aunque la API no responda", async () => {
   const { api, cola, states } = setUp();
-  const again = { number: 1, isAgain: true, isRequested: false };
-  const never = { number: 2, isAgain: false, isRequested: false };
-  const requested = { number: 3, isAgain: true, isRequested: true };
+  const again = { number: 1, isAgain: true, isRequested: false, readyAt: null };
+  const never = { number: 2, isAgain: false, isRequested: false, readyAt: null };
+  const requested = { number: 3, isAgain: true, isRequested: true, readyAt: null };
   api.cola = [{ ...enCola("karin"), episodios: [again, never, requested] }, enCola("bleach", 1)];
   cola.sessionChecked(downloading);
   await cola.synced();
@@ -135,7 +146,7 @@ test("si la API falla al reabrir la app, sigue con la que se guardó, sin decir 
   const before = setUp();
   before.cola.sessionChecked(downloading);
   await before.cola.synced();
-  before.cola.remove("karin", 1);
+  before.cola.remove({ ...enJkanime("karin"), number: 1 });
   before.cola.dispose();
 
   const { api, cola } = setUp();

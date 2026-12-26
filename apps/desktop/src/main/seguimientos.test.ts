@@ -2,10 +2,13 @@ import type { Seguimiento } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import type { SeguimientosState } from "../shared/seguimientos.ts";
 import { createSeguimientos } from "./seguimientos.ts";
+import { enJkanime } from "./testing.ts";
 
 const now = "2026-12-23T10:00:00.000Z";
 const entry = (slug: string, startEpisodio = 1): Seguimiento => ({
-  slug,
+  ...enJkanime(slug),
+  fichas: [enJkanime(slug)],
+  isSoloEnRespaldo: false,
   title: slug,
   imageUrl: null,
   startEpisodio,
@@ -26,9 +29,11 @@ function setUp(...followed: Seguimiento[]) {
     states: [] as SeguimientosState[],
     onSaved: vi.fn(),
     onFailure: vi.fn(),
+    /** Lo que responde la API. */
+    answer: (path: string, init?: RequestInit) => answer(path, init),
   };
   const answer = (path: string, init?: RequestInit) => {
-    const slug = path.split("/")[2] ?? "";
+    const slug = path.split("/")[3] ?? "";
     const others = world.followed.filter((one) => one.slug !== slug);
     if (init?.method === "PUT") {
       const saved = entry(slug, JSON.parse(String(init.body)).startEpisodio);
@@ -46,11 +51,13 @@ function setUp(...followed: Seguimiento[]) {
       const name = `${init?.method ?? "GET"} ${path}`;
       world.requests.push(name);
       if (world.fail === "offline") throw new Error("Sin conexión");
-      const response = world.fail ? new Response(null, { status: world.fail }) : answer(path, init);
+      const response = world.fail
+        ? new Response(null, { status: world.fail })
+        : world.answer(path, init);
       await world.hold(name);
       return response;
     },
-    ensureSaved: (slug) => world.ensureSaved(slug),
+    ensureSaved: ({ slug }) => world.ensureSaved(slug),
     onSaved: world.onSaved,
     onFailure: world.onFailure,
     onChange: (state) => world.states.push(state),
@@ -79,16 +86,16 @@ test("seguir y dejar de ver cambian la lista sin volver a pedirla", async () => 
   const { world, seguimientos, slugs, open } = setUp(entry("karin"));
   await open();
 
-  expect(await seguimientos.follow("bleach", 12)).toBe(true);
+  expect(await seguimientos.follow(enJkanime("bleach"), 12)).toBe(true);
   expect(seguimientos.getState().seguimientos).toEqual([entry("bleach", 12), entry("karin")]);
-  expect(await seguimientos.unfollow("karin")).toBe(true);
+  expect(await seguimientos.unfollow(enJkanime("karin"))).toBe(true);
   expect(slugs()).toEqual(["bleach"]);
   expect(world.onSaved).toHaveBeenCalledTimes(2);
 
   expect(world.requests).toEqual([
     "GET /seguimientos",
-    "PUT /seguimientos/bleach",
-    "DELETE /seguimientos/karin",
+    "PUT /seguimientos/jkanime/bleach",
+    "DELETE /seguimientos/jkanime/karin",
   ]);
 });
 
@@ -98,7 +105,7 @@ test("antes de seguir espera a que el Anime esté en el Catálogo", async () => 
   const saving = Promise.withResolvers<void>();
   world.ensureSaved = () => saving.promise;
 
-  const followed = seguimientos.follow("karin", 1);
+  const followed = seguimientos.follow(enJkanime("karin"), 1);
   await new Promise((resolve) => setImmediate(resolve));
   expect(world.requests).toEqual(["GET /seguimientos"]);
   saving.resolve();
@@ -114,14 +121,14 @@ test("si no se pudo guardar, lo dice, no cambia la lista y pide comprobar la con
 
   for (const fail of ["offline", 500] as const) {
     world.fail = fail;
-    expect(await seguimientos.follow("bleach", 1)).toBe(false);
-    expect(await seguimientos.unfollow("karin")).toBe(false);
+    expect(await seguimientos.follow(enJkanime("bleach"), 1)).toBe(false);
+    expect(await seguimientos.unfollow(enJkanime("karin"))).toBe(false);
   }
   world.fail = null;
   world.ensureSaved = async () => {
     throw new Error("No se pudo subir");
   };
-  expect(await seguimientos.follow("bleach", 1)).toBe(false);
+  expect(await seguimientos.follow(enJkanime("bleach"), 1)).toBe(false);
 
   expect(slugs()).toEqual(["karin"]);
   expect(world.onSaved).not.toHaveBeenCalled();
@@ -172,7 +179,7 @@ test("una lista pedida antes de seguir un Anime y recibida después no lo borra"
   };
 
   const reloaded = seguimientos.reload();
-  await seguimientos.follow("bleach", 1);
+  await seguimientos.follow(enJkanime("bleach"), 1);
   held.resolve();
   await reloaded;
 
@@ -186,7 +193,7 @@ test("al desecharla no queda nada, ni aparece lo que llega tarde", async () => {
   await open();
   const held = Promise.withResolvers<void>();
   world.hold = () => held.promise;
-  const followed = seguimientos.follow("bleach", 1);
+  const followed = seguimientos.follow(enJkanime("bleach"), 1);
   await expect.poll(() => world.requests.at(-1)).toContain("PUT");
 
   seguimientos.dispose();
@@ -206,7 +213,22 @@ test.each(["../me", "", null])("no acepta el slug %j", async (slug) => {
   const { world, seguimientos, open } = setUp();
   await open();
 
-  await expect(seguimientos.follow(slug as string, 1)).rejects.toThrow();
-  await expect(seguimientos.unfollow(slug as string)).rejects.toThrow();
+  await expect(seguimientos.follow(enJkanime(slug as string), 1)).rejects.toThrow();
+  await expect(seguimientos.unfollow(enJkanime(slug as string))).rejects.toThrow();
   expect(world.requests).toEqual(["GET /seguimientos"]);
+});
+
+test("un Anime con dos Fichas sale una sola vez, y se deja de ver desde cualquiera", async () => {
+  const av1 = { sitio: "animeav1", slug: "chibi-vampire" } as const;
+  const emparejado = { ...entry("chibi-vampire"), ...av1, fichas: [av1, enJkanime("karin")] };
+  const { seguimientos, slugs, open, world } = setUp(entry("karin"), entry("bleach"));
+  await open();
+  // Se emparejaron sin que esta lista lo supiera todavía.
+  world.answer = () => Response.json(emparejado);
+  await seguimientos.follow(av1, 1);
+  expect(seguimientos.getState().seguimientos).toEqual([emparejado, entry("bleach")]);
+
+  world.answer = () => new Response(null, { status: 204 });
+  await seguimientos.unfollow(enJkanime("karin"));
+  expect(slugs()).toEqual(["bleach"]);
 });

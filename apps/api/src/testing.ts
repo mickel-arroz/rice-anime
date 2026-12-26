@@ -9,11 +9,17 @@ import type { GoogleClient } from "./auth.ts";
 import { createDb } from "./db/db.ts";
 import { seedSession } from "./db/seed.ts";
 
-/** Una API con una base nueva y ya migrada, solo para el test que la pide. */
-export async function createTestApi({ google }: { google?: GoogleClient } = {}) {
+interface TestApiOptions {
+  google?: GoogleClient;
+  /** La base de la que parte, que no se toca. Sin más, una vacía y ya migrada. */
+  from?: string;
+}
+
+/** Una API con su propia base, solo para el test que la pide. */
+export async function createTestApi({ google, from = inject("migratedDb") }: TestApiOptions = {}) {
   // De archivo y no `:memory:`, que rechaza consultas simultáneas a una transacción.
   const file = join(inject("dbDir"), `${randomUUID()}.db`);
-  await copyFile(inject("migratedDb"), file);
+  await copyFile(from, file);
   const client = createClient({ url: pathToFileURL(file).href });
   // Estos datos no tienen que sobrevivir a un apagón, y en CI esperar al disco era casi todo el tiempo.
   await client.execute("pragma synchronous = off");

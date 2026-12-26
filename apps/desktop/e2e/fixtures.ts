@@ -27,7 +27,7 @@ const electronPath = createRequire(import.meta.url)("electron") as string;
 const offscreen = process.env.CI ? [] : ["-r", resolve(import.meta.dirname, "offscreen.cjs")];
 
 const preloaded = [
-  ...["uncaught.cjs", "tray.cjs", "login-items.cjs"].flatMap((file) => [
+  ...["uncaught.cjs", "tray.cjs", "login-items.cjs", "disk-space.cjs"].flatMap((file) => [
     "-r",
     resolve(import.meta.dirname, file),
   ]),
@@ -41,6 +41,7 @@ const nowhere = "http://127.0.0.1:1/";
 const testEnv = (testInfo: TestInfo) => ({
   ...(process.env as Record<string, string>),
   RICE_ANIME_UNCAUGHT_FILE: uncaughtFile(testInfo),
+  RICE_ANIME_ANIMEAV1_URL: nowhere,
   RICE_ANIME_JKANIME_URL: nowhere,
   // Responde siempre, sin salir a internet.
   RICE_ANIME_ONLINE_URL: "data:,",
@@ -55,20 +56,22 @@ const testEnv = (testInfo: TestInfo) => ({
 const appArgs = (testInfo: TestInfo) => [
   appDir,
   `--user-data-dir=${testInfo.outputPath("user-data")}`,
-  // Ninguna ventana sale a internet: ni a jkanime, ni a los sitios que enlazan sus páginas.
+  // Ninguna ventana sale a internet: ni a los Sitios, ni a lo que enlazan sus páginas.
   "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
 ];
 
 const apiDir = resolve(import.meta.dirname, "../../api/src");
 const googleStub = pathToFileURL(resolve(import.meta.dirname, "google-stub.ts")).href;
 
-async function freePort() {
-  const server = createServer().listen(0, "localhost");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, "close");
-  return port;
+/** Espera a que la API local diga su dirección. Si termina antes, el test falla ahí y no más tarde. */
+async function apiUrlFrom(output: AsyncIterable<unknown>) {
+  let text = "";
+  for await (const chunk of output) {
+    text += String(chunk);
+    const url = /API local en (\S+)\s/.exec(text)?.[1];
+    if (url) return url;
+  }
+  throw new Error(`La API local terminó sin escuchar:\n${text}`);
 }
 
 const localDb = (testInfo: TestInfo) => ({ LOCAL_DB_PATH: testInfo.outputPath("api.db") });
@@ -92,6 +95,16 @@ export const mainWindow = async (app: ElectronApplication) =>
 /** Lo que hace el Usuario con la "X". `page.close()` la quitaría sin preguntarle a la app. */
 export const closeWindow = async (app: ElectronApplication) =>
   (await mainWindow(app)).evaluate((own) => own.close());
+
+/** Cambia el espacio libre que ve la app. */
+export const setFreeBytes = (app: ElectronApplication, freeBytes: number) =>
+  app.evaluate((_electron, freeBytes) => {
+    Object.assign((globalThis as unknown as { disk: object }).disk, { freeBytes });
+  }, freeBytes);
+
+/** Las veces que la app miró el espacio libre. */
+export const freeBytesReads = (app: ElectronApplication) =>
+  app.evaluate(() => (globalThis as unknown as { disk: { reads: number } }).disk.reads);
 
 type FakeTray = EventEmitter & { text: string; menu: Electron.Menu; image: Electron.NativeImage };
 type Trays = { trays: FakeTray[] };
@@ -146,7 +159,9 @@ interface Fixtures {
       sessionToken?: string;
       link?: string;
       deliversLinks?: boolean;
-      /** Dirección del jkanime falso. Sin ella, nada responde. */
+      /** Dirección del AnimeAV1 falso, con la barra final. Sin ella, nada responde. */
+      animeav1Url?: string;
+      /** La del jkanime falso, igual. */
       jkanimeUrl?: string;
       /** Lo que la app pide para saber si hay internet. Sin ella, siempre hay. */
       onlineUrl?: string | undefined;
@@ -177,6 +192,7 @@ export const test = base.extend<Fixtures>({
         sessionToken = "",
         link,
         deliversLinks = true,
+        animeav1Url = nowhere,
         jkanimeUrl = nowhere,
         onlineUrl,
         hasTray = true,
@@ -194,6 +210,7 @@ export const test = base.extend<Fixtures>({
           RICE_ANIME_SKIP_PROTOCOL: deliversLinks ? "1" : "",
           RICE_ANIME_API_URL: apiUrl,
           RICE_ANIME_SESSION_TOKEN: sessionToken,
+          RICE_ANIME_ANIMEAV1_URL: animeav1Url,
           RICE_ANIME_JKANIME_URL: jkanimeUrl,
           RICE_ANIME_TRAY: hasTray ? "supported" : "missing",
           ...(onlineUrl && { RICE_ANIME_ONLINE_URL: onlineUrl }),
@@ -204,7 +221,7 @@ export const test = base.extend<Fixtures>({
         timeout: 15_000,
       });
       opened.push(app);
-      // La primera puede ser una oculta de jkanime, si la Revisión empieza al abrir.
+      // La primera puede ser una oculta de un Sitio, si la Revisión empieza al abrir.
       app.firstWindow = () => ownWindow(app);
       return app;
     });
@@ -243,20 +260,19 @@ export const test = base.extend<Fixtures>({
   startRealApi: async ({ openApp: _ }, use, testInfo) => {
     const started: ReturnType<typeof spawn>[] = [];
     await use(async ({ google = true } = {}) => {
-      const port = await freePort();
       const api = spawn(process.execPath, ["--import", googleStub, resolve(apiDir, "local.ts")], {
         env: {
           ...process.env,
           ...localDb(testInfo),
-          PORT: String(port),
+          // Lo elige el sistema al escuchar. Buscar antes uno libre deja que otro test se lo quede.
+          PORT: "0",
           GOOGLE_CLIENT_ID: google ? "cliente-de-prueba" : "",
           GOOGLE_CLIENT_SECRET: google ? "secreto-de-prueba" : "",
         },
         stdio: ["ignore", "pipe", "inherit"],
       });
       started.push(api);
-      for await (const line of api.stdout) if (String(line).includes("API local en")) break;
-      return `http://localhost:${port}`;
+      return await apiUrlFrom(api.stdout);
     });
     for (const api of started) {
       if (api.exitCode !== null) continue;
@@ -293,3 +309,80 @@ export const focusLater = (app: ElectronApplication) =>
     Date.now = () => now() + 120_000;
     app.emit("browser-window-focus");
   });
+
+/** Responde las imágenes de los dos Sitios sin salir a internet. */
+export const answerImages = (window: Page) =>
+  window.route(/^https:\/\/(cdn\.jkdesa|cdn\.animeav1)\.com\//, (route) =>
+    route.fulfill({
+      contentType: "image/gif",
+      body: Buffer.from("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", "base64"),
+    }),
+  );
+
+/** Quién tiene el foco lo decide el sistema, y varía al correr los tests: aquí se fija. */
+export const setFocused = async (app: ElectronApplication, focused: boolean) =>
+  app.evaluate(
+    ({ BrowserWindow }, window) => {
+      BrowserWindow.getFocusedWindow = () => window;
+    },
+    focused ? await mainWindow(app) : null,
+  );
+
+export const visibleWindows = (app: ElectronApplication) =>
+  app.evaluate(
+    ({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).length,
+  );
+
+/** La página de la ventana de verificación de un Sitio falso, que es la única visible de él. */
+export async function verificationPage(app: ElectronApplication, siteUrl: string) {
+  let found: Page | undefined;
+  await expect
+    .poll(async () => {
+      for (const page of app.windows()) {
+        if (!page.url().startsWith(siteUrl)) continue;
+        // La oculta que encontró el reto puede seguir en la lista mientras se cierra.
+        const isVisible = await app
+          .browserWindow(page)
+          .then((window) => window.evaluate((w: Electron.BrowserWindow) => w.isVisible()))
+          .catch(() => false);
+        if (isVisible) found = page;
+      }
+      return found !== undefined;
+    })
+    .toBe(true);
+  return found as Page;
+}
+
+/** Guarda las notificaciones que habrían salido en la pantalla. */
+export const catchNotifications = (app: ElectronApplication) =>
+  app.evaluate(({ Notification }) => {
+    const shown: Electron.Notification[] = [];
+    Object.assign(globalThis, { shownNotifications: shown });
+    Notification.prototype.show = function () {
+      shown.push(this);
+    };
+  });
+type Shown = { shownNotifications: Electron.Notification[] };
+export const notifications = (app: ElectronApplication) =>
+  app.evaluate(() =>
+    (globalThis as unknown as Shown).shownNotifications.map(({ title, body }) => [title, body]),
+  );
+
+/** Pulsa la que lleva ese título. */
+export const clickNotification = (app: ElectronApplication, title: string) =>
+  app.evaluate((_electron, title) => {
+    const { shownNotifications } = globalThis as unknown as Shown;
+    shownNotifications.find((one) => one.title === title)?.emit("click");
+  }, title);
+
+/** Lo que se abriría en el navegador, que en las pruebas no se abre. Devuelve cómo leerlo. */
+export async function catchLinks(app: ElectronApplication) {
+  await app.evaluate(({ shell }) => {
+    const urls: string[] = [];
+    Object.assign(globalThis, { urls });
+    shell.openExternal = async (url) => {
+      urls.push(url);
+    };
+  });
+  return () => app.evaluate(() => (globalThis as unknown as { urls: string[] }).urls);
+}

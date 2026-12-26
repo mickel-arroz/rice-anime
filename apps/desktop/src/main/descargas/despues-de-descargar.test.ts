@@ -1,7 +1,8 @@
-import { appendFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DescargaRegistrada } from "@rice-anime/shared";
 import { describe, expect, test, vi } from "vitest";
+import { enJkanime } from "../testing.ts";
 import {
   dir,
   downloading,
@@ -34,7 +35,7 @@ describe("después de descargar", () => {
     const { descargas } = setup;
     /** Hace una Sincronización y dice qué se sabe de cada archivo. */
     const problems = async () => {
-      await descargas.checkAnime("karin", "Karin");
+      await descargas.checkAnime(enJkanime("karin"), "Karin");
       const { terminadas } = descargas.getState();
       return terminadas
         .toSorted((a, b) => a.number - b.number)
@@ -43,7 +44,7 @@ describe("después de descargar", () => {
     /** Pide volver a descargar el 1, y espera a que termine. */
     const redownload = async () => {
       const { length } = api.reports;
-      expect(await descargas.ask("karin", 1, "redownload")).toBe(true);
+      expect(await descargas.ask({ ...enJkanime("karin"), number: 1 }, "redownload")).toBe(true);
       await vi.waitFor(() => expect(api.reports).toHaveLength(length + 1), 5000);
     };
     return { ...setup, api, servidor, problems, redownload };
@@ -155,7 +156,7 @@ describe("después de descargar", () => {
     await redownload();
 
     await rm(karinFile("01.mp4"));
-    await descargas.checkAnime("karin", "Karin");
+    await descargas.checkAnime(enJkanime("karin"), "Karin");
     expect(descargas.getState().terminadas).toMatchObject([
       { number: 1, exitosa: { problem: "missing" }, last: { status: "failed" } },
       { number: 2, exitosa: { problem: null }, last: null },
@@ -164,7 +165,7 @@ describe("después de descargar", () => {
     // Si después sale bien, manda la nueva y la fallida ya no cuenta.
     tested.resolve = resolve;
     await redownload();
-    await descargas.checkAnime("karin", "Karin");
+    await descargas.checkAnime(enJkanime("karin"), "Karin");
     expect(descargas.getState().terminadas).toMatchObject([
       { number: 1, exitosa: { problem: null }, last: null },
       { number: 2 },
@@ -186,12 +187,17 @@ describe("después de descargar", () => {
       },
       { number: 2 },
     ]);
+    // Sin esperar a que otra cosa haga mirar el disco: la que bajó ya no está.
+    await vi.waitFor(() =>
+      expect(descargas.getState().terminadas[0]?.exitosa).toMatchObject({ problem: "changed" }),
+    );
   });
 
   test("si se perdió el registro de esta PC, lo completa con el de la API y busca sus archivos", async () => {
     await mkdir(join(folder, "Karin"));
     await writeFile(karinFile("01.mp4"), video(1000));
     const registrada = (number: number, result: DescargaRegistrada["result"]) => ({
+      ...enJkanime("karin"),
       ...{ number, result, reason: null, attempts: 1, sizeBytes: 1000 },
       finishedAt: "2026-12-20T20:00:00.000Z",
     });
@@ -206,7 +212,7 @@ describe("después de descargar", () => {
       },
     ];
     const { descargas } = setUp({ api });
-    await descargas.checkAnime("karin", "Karin");
+    await descargas.checkAnime(enJkanime("karin"), "Karin");
 
     expect(descargas.getState().terminadas).toMatchObject([
       {
@@ -218,5 +224,27 @@ describe("después de descargar", () => {
       { number: 2, exitosa: { path: null, problem: "missing" }, last: null },
     ]);
     expect(api.reports).toEqual([]);
+  });
+
+  test("la API no dice qué dio cada Sitio: lo que falló por uno se le achaca al de su Ficha", async () => {
+    const api = fakeApi();
+    api.registradas = (["sitio-unresponsive", "network"] as const).map((reason, index) => ({
+      ...enJkanime("karin"),
+      ...{ number: index + 1, result: "failed", reason, attempts: 4, sizeBytes: null },
+      finishedAt: `2026-12-2${index}T20:00:00.000Z`,
+    }));
+    const { descargas } = setUp({ api });
+    await descargas.checkAnime(enJkanime("karin"), "Karin");
+
+    const sitios = [{ sitio: "jkanime", found: "unresponsive", servidores: 0 }];
+    expect(descargas.getState().terminadas).toMatchObject([
+      { number: 2, last: { fallo: { reason: "network", sitios: [] } } },
+      { number: 1, last: { fallo: { reason: "sitio-unresponsive", sitios } } },
+    ]);
+    // En el disco queda como llegó.
+    expect(JSON.parse(await readFile(join(dir, "descargas-ana.json"), "utf8"))).toMatchObject([
+      { fallo: { reason: "sitio-unresponsive", sitios: [] } },
+      { fallo: { reason: "network", sitios: [] } },
+    ]);
   });
 });

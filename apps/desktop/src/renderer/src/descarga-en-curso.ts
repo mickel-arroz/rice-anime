@@ -1,7 +1,9 @@
+import { enlaceTimeoutMs, sitioOf, sitioPrincipal } from "@rice-anime/shared";
 import {
   externalDiskHint,
   falloTitle,
   folderProblemText,
+  missingSpaceText,
   noFolderTitle,
   noSpaceTitle,
 } from "../../shared/avisos-descargas.ts";
@@ -9,22 +11,22 @@ import {
   type DescargaEnCurso,
   type DescargaStage,
   type DescargasState,
-  enlaceTimeoutMs,
   isSameEpisodio,
   type SavedVideo,
   type WaitCause,
 } from "../../shared/descargas.ts";
+import { sizeText } from "../../shared/sizes.ts";
 import { durationText } from "./dates.ts";
-import { sizeText } from "./sizes.ts";
+import { principalText } from "./sitios-mirados.ts";
 
 /** Lo que el Usuario puede hacer con la Descarga en curso. */
-export type EnCursoAction = "cancel" | "verify" | "recheck" | "change-folder";
+export type EnCursoAction = "cancel" | "recheck" | "change-folder";
 
 export interface EnCursoInfo {
   /** Lo que la tiene esperando. */
   warning: string | null;
-  /** `action`: el Usuario tiene que hacer algo en jkanime. `problem`: algo salió mal. */
-  tone: "action" | "problem" | null;
+  /** Algo salió mal. */
+  isProblem: boolean;
   stage: string;
   text: string;
   /** Lo mismo en una línea, para el pie. */
@@ -39,11 +41,9 @@ export interface EnCursoInfo {
 }
 
 export interface EnCursoContext {
-  /** jkanime pide la Verificación anti-bots. */
-  needsVerification: boolean;
-  now: Date;
   /** El nombre del sistema: "Windows". */
   system: string;
+  now: Date;
 }
 
 /** Las Descargas con ese avance, si es de la que está en curso. */
@@ -52,7 +52,7 @@ export function withProgress(state: DescargasState, progress: DescargaEnCurso): 
   return isCurrent ? { ...state, current: progress } : state;
 }
 
-const common = { warning: null, tone: null, action: "cancel", isColaStopped: false } as const;
+const common = { warning: null, isProblem: false, action: "cancel", isColaStopped: false } as const;
 
 /** Lo que se dice de la Descarga en curso, igual en el pie y en Descargas. */
 export function enCursoInfo(
@@ -61,7 +61,7 @@ export function enCursoInfo(
 ): EnCursoInfo {
   switch (stage.name) {
     case "resolving":
-      return resolvingInfo(stage, context.needsVerification);
+      return resolvingInfo(stage);
     case "downloading":
       return downloadingInfo(stage);
     case "retrying":
@@ -88,39 +88,36 @@ export function enCursoInfo(
 
 type Stage<Name extends DescargaStage["name"]> = Extract<DescargaStage, { name: Name }>;
 
-function resolvingInfo({ servidor }: Stage<"resolving">, needsVerification: boolean): EnCursoInfo {
-  // Sin Servidor todavía, lee la página del Episodio: ahí es donde jkanime la pide.
-  if (needsVerification && servidor === null) {
-    const warning = "jkanime pide una verificación";
-    const waiting = "La Descarga espera a que la pases";
-    return {
-      warning,
-      tone: "action",
-      stage: waiting,
-      text: "Después sigue sola, sin que repitas nada.",
-      short: "Espera la verificación de jkanime",
-      announcement: `${warning}. ${waiting}`,
-      percent: null,
-      action: "verify",
-      isColaStopped: true,
-    };
-  }
+/** Por qué se busca ya en el de respaldo. */
+const afterPrincipal = {
+  nothing: `${sitioPrincipal.name} no lo dio. `,
+  lower: `Buscamos uno mejor que el de ${sitioPrincipal.name}. `,
+};
+
+function resolvingInfo({ probando }: Stage<"resolving">): EnCursoInfo {
   const searching = "Buscando el enlace del video";
-  const which = servidor && `Servidor de video ${servidor.position} de ${servidor.total}`;
+  const text = () => {
+    if (!probando) return "Leyendo la página del Episodio.";
+    const { sitio, servidores, principal } = probando;
+    const which = new Intl.ListFormat("es").format(servidores);
+    const why = principal ? afterPrincipal[principal] : "";
+    const limit = `Cada Servidor de video puede tardar hasta ${enlaceTimeoutMs / 1000} segundos.`;
+    return `${why}Probamos ${which} en ${sitioOf(sitio).name}. ${limit}`;
+  };
   return {
     ...common,
     stage: searching,
-    text: which
-      ? `${which}. Cada uno puede tardar hasta ${enlaceTimeoutMs / 1000} segundos.`
-      : "Leyendo la página del Episodio en jkanime.",
-    short: which ? `Buscando el enlace, ${which}` : "Buscando el enlace",
+    text: text(),
+    short: `Buscando el enlace${probando ? ` en ${sitioOf(probando.sitio).name}` : ""}`,
     announcement: searching,
     percent: null,
   };
 }
 
 function downloadingInfo(stage: Stage<"downloading">): EnCursoInfo {
-  const { receivedBytes, totalBytes, bytesPerSecond, resumed } = stage;
+  const { receivedBytes, totalBytes, bytesPerSecond, resumed, origen } = stage;
+  const { name } = sitioOf(origen.sitio);
+  const from = `De ${name}${origen.videoServer ? `, con ${origen.videoServer}` : ""}.`;
   const speed = bytesPerSecond ? `, a ${sizeText(bytesPerSecond)}/s` : "";
   const received = sizeText(receivedBytes);
   if (!totalBytes) {
@@ -128,19 +125,20 @@ function downloadingInfo(stage: Stage<"downloading">): EnCursoInfo {
       ...common,
       announcement: "Bajando",
       stage: `${received}${speed}`,
-      text: "Este Servidor de video no dice cuánto pesa el archivo, así que no sabemos cuánto falta.",
+      text: `Este Servidor de video no dice cuánto pesa el archivo, así que no sabemos cuánto falta. ${from}`,
       short: `Bajando, ${received}${speed}`,
       percent: null,
     };
   }
   const percent = percentOf(receivedBytes, totalBytes);
   const left = bytesPerSecond && leftText((totalBytes - receivedBytes) / bytesPerSecond);
-  const from = resumed && percentOf(resumed.fromBytes, totalBytes);
+  const start = resumed && percentOf(resumed.fromBytes, totalBytes);
   const texts = [
     `${received} de ${sizeText(totalBytes)}.`,
     left && `Quedan unos ${left}.`,
     resumed &&
-      `Siguió desde el ${from} %${resumed.sinceClose ? ", donde se quedó al cerrar la app" : ""}.`,
+      `Siguió desde el ${start} %${resumed.sinceClose ? ", donde se quedó al cerrar la app" : ""}.`,
+    from,
   ];
   return {
     ...common,
@@ -156,7 +154,7 @@ function retryingInfo(
   { fallo, retry, retries, at }: Stage<"retrying">,
   { now, system }: EnCursoContext,
 ): EnCursoInfo {
-  const warning = falloTitle(fallo.reason, system);
+  const warning = falloTitle(fallo, system);
   const which = `Reintento ${retry} de ${retries}`;
   const seconds = Math.max(1, Math.ceil((Date.parse(at) - now.getTime()) / 1000));
   const stage = `${which} en ${seconds < 60 ? `${seconds} s` : durationText(seconds * 1000)}`;
@@ -164,9 +162,9 @@ function retryingInfo(
   return {
     ...common,
     warning,
-    tone: "problem",
+    isProblem: true,
     stage,
-    text: `${percent === null ? "" : `Seguirá desde el ${percent} %. `}No tienes que hacer nada.`,
+    text: `${principalText(fallo.sitios)}${percent === null ? "" : `Seguirá desde el ${percent} %. `}No tienes que hacer nada.`,
     short: `${warning}. ${stage}`,
     announcement: `${warning}. ${which}`,
     percent: percent ?? 0,
@@ -175,7 +173,7 @@ function retryingInfo(
 
 /** Lo que tiene parada a la cola. */
 function waitingInfo(cause: WaitCause): Omit<EnCursoInfo, "percent"> {
-  const problem = { tone: "problem", isColaStopped: true } as const;
+  const problem = { isProblem: true, isColaStopped: true } as const;
   if (cause.name === "no-internet") {
     const warning = "No hay conexión a internet";
     return {
@@ -189,16 +187,15 @@ function waitingInfo(cause: WaitCause): Omit<EnCursoInfo, "percent"> {
     };
   }
   if (cause.name === "no-space") {
-    const warning = noSpaceTitle(cause.path);
-    const { missingBytes } = cause;
+    const warning = noSpaceTitle(cause);
     return {
       ...problem,
       warning,
-      stage:
-        missingBytes === null
-          ? "No cabe este Episodio"
-          : `Faltan ${sizeText(Math.max(missingBytes, 0.1 * 1024 ** 2))} para este Episodio`,
-      text: "Libera espacio y la cola sigue sola. La app nunca borra archivos.",
+      stage: missingSpaceText(cause),
+      text:
+        cause.rule === "minimum"
+          ? "Con menos no empezamos otra Descarga, para no llenarte el disco. Libera espacio y la cola sigue sola."
+          : "Libera espacio y la cola sigue sola. La app nunca borra archivos.",
       short: warning,
       announcement: warning,
       action: "recheck",

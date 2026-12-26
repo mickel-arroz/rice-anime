@@ -3,28 +3,41 @@ import {
   type DescargaStage,
   type DescargasState,
   noDescargas,
+  type Probando,
   type WaitCause,
 } from "../../shared/descargas.ts";
 import { enCursoInfo, withProgress } from "./descarga-en-curso.ts";
 
 const MB = 1024 ** 2;
 const now = new Date("2026-12-24T20:00:00.000Z");
-const infoOf = (stage: DescargaStage, needsVerification = false) =>
-  enCursoInfo({ stage }, { needsVerification, now, system: "Windows" });
+const origen = { sitio: "animeav1", videoServer: "MP4Upload" } as const;
+const infoOf = (stage: DescargaStage) => enCursoInfo({ stage }, { now, system: "Windows" });
 
-test("dice qué Servidor de video prueba", () => {
-  const servidor = { position: 2, total: 5 };
-  expect(infoOf({ name: "resolving", servidor })).toMatchObject({
+test("dice qué Servidores de video prueba, en qué Sitio y por qué", () => {
+  const each = "Cada Servidor de video puede tardar hasta 60 segundos.";
+  const probando: Probando = { sitio: "animeav1", servidores: ["MP4Upload"], principal: null };
+  expect(infoOf({ name: "resolving", probando })).toMatchObject({
     stage: "Buscando el enlace del video",
-    text: "Servidor de video 2 de 5. Cada uno puede tardar hasta 60 segundos.",
-    short: "Buscando el enlace, Servidor de video 2 de 5",
+    text: `Probamos MP4Upload en AnimeAV1. ${each}`,
+    short: "Buscando el enlace en AnimeAV1",
     percent: null,
   });
+
+  const respaldo = { sitio: "jkanime" as const, servidores: ["VOE", "Streamwish", "Desu"] };
+  const textOf = (principal: "nothing" | "lower") =>
+    infoOf({ name: "resolving", probando: { ...respaldo, principal } }).text;
+  expect(textOf("nothing")).toBe(
+    `AnimeAV1 no lo dio. Probamos VOE, Streamwish y Desu en jkanime. ${each}`,
+  );
+  expect(textOf("lower")).toBe(
+    `Buscamos uno mejor que el de AnimeAV1. Probamos VOE, Streamwish y Desu en jkanime. ${each}`,
+  );
 });
 
 test("dice cuánto lleva, a qué velocidad y cuánto falta", () => {
   const stage: DescargaStage = {
     name: "downloading",
+    origen,
     resumed: null,
     receivedBytes: 143 * MB,
     totalBytes: 310 * MB,
@@ -32,27 +45,28 @@ test("dice cuánto lleva, a qué velocidad y cuánto falta", () => {
   };
   expect(infoOf(stage)).toMatchObject({
     stage: "46 %, a 4,8 MB/s",
-    text: "143 MB de 310 MB. Quedan unos 35 s.",
+    text: "143 MB de 310 MB. Quedan unos 35 s. De AnimeAV1, con MP4Upload.",
     short: "Bajando, 46 %, a 4,8 MB/s",
     announcement: "Bajando",
     percent: 46,
   });
   const resumed = { fromBytes: 143 * MB, sinceClose: true };
   expect(infoOf({ ...stage, receivedBytes: 200 * MB, bytesPerSecond: null, resumed }).text).toBe(
-    "200 MB de 310 MB. Siguió desde el 46 %, donde se quedó al cerrar la app.",
+    "200 MB de 310 MB. Siguió desde el 46 %, donde se quedó al cerrar la app. De AnimeAV1, con MP4Upload.",
   );
   expect(infoOf({ ...stage, bytesPerSecond: 1 * MB }).text).toBe(
-    "143 MB de 310 MB. Quedan unos 3 min.",
+    "143 MB de 310 MB. Quedan unos 3 min. De AnimeAV1, con MP4Upload.",
   );
   expect(infoOf({ ...stage, bytesPerSecond: null })).toMatchObject({
     stage: "46 %",
-    text: "143 MB de 310 MB.",
+    text: "143 MB de 310 MB. De AnimeAV1, con MP4Upload.",
   });
 });
 
 test("sin el tamaño, dice por qué no se sabe cuánto falta", () => {
   const stage: DescargaStage = {
     name: "downloading",
+    origen,
     resumed: null,
     receivedBytes: 142 * MB,
     totalBytes: null,
@@ -60,40 +74,38 @@ test("sin el tamaño, dice por qué no se sabe cuánto falta", () => {
   };
   expect(infoOf(stage)).toMatchObject({
     stage: "142 MB, a 4,8 MB/s",
-    text: "Este Servidor de video no dice cuánto pesa el archivo, así que no sabemos cuánto falta.",
+    text: "Este Servidor de video no dice cuánto pesa el archivo, así que no sabemos cuánto falta. De AnimeAV1, con MP4Upload.",
     short: "Bajando, 142 MB, a 4,8 MB/s",
     percent: null,
   });
 });
 
-test("solo espera la verificación mientras lee la página del Episodio", () => {
-  expect(infoOf({ name: "resolving", servidor: null }, true)).toMatchObject({
-    warning: "jkanime pide una verificación",
-    stage: "La Descarga espera a que la pases",
-    short: "Espera la verificación de jkanime",
+test("mientras lee la página del Episodio, dice eso", () => {
+  expect(infoOf({ name: "resolving", probando: null })).toMatchObject({
+    warning: null,
+    text: "Leyendo la página del Episodio.",
+    short: "Buscando el enlace",
+    action: "cancel",
   });
-  // La pide otra lectura: esta ya no la necesita.
-  const servidor = { position: 1, total: 5 };
-  expect(infoOf({ name: "resolving", servidor }, true).warning).toBeNull();
-  expect(infoOf({ name: "verifying" }, true)).toMatchObject({ warning: null, percent: 100 });
+  expect(infoOf({ name: "verifying" })).toMatchObject({ warning: null, percent: 100 });
 });
 
 test("entre intentos dice por qué, cuál reintento es y desde dónde seguirá", () => {
   const saved = { receivedBytes: 143 * MB, totalBytes: 310 * MB };
   const stage: DescargaStage = {
     name: "retrying",
-    fallo: { reason: "network", servidores: 5, path: null, saved },
+    fallo: { reason: "network", sitios: [], path: null, saved },
     retry: 2,
     retries: 3,
     at: "2026-12-24T20:00:40.000Z",
   };
   expect(infoOf(stage)).toMatchObject({
-    warning: "Se cortó la conexión",
+    warning: "Falló la conexión con el Servidor de video",
     stage: "Reintento 2 de 3 en 40 s",
     text: "Seguirá desde el 46 %. No tienes que hacer nada.",
-    short: "Se cortó la conexión. Reintento 2 de 3 en 40 s",
+    short: "Falló la conexión con el Servidor de video. Reintento 2 de 3 en 40 s",
     // Sin los segundos: los lectores de pantalla los dirían todos.
-    announcement: "Se cortó la conexión. Reintento 2 de 3",
+    announcement: "Falló la conexión con el Servidor de video. Reintento 2 de 3",
     percent: 46,
     action: "cancel",
     isColaStopped: false,
@@ -104,17 +116,38 @@ test("entre intentos dice por qué, cuál reintento es y desde dónde seguirá",
   expect(infoOf({ ...stage, fallo: { ...stage.fallo, saved: null } }).text).toBe(
     "No tienes que hacer nada.",
   );
+  // Por qué no baja del Sitio principal, si allí no está como hace falta.
+  const sitios = [{ sitio: "animeav1" as const, found: "dubbed-only" as const, servidores: 0 }];
+  expect(infoOf({ ...stage, fallo: { ...stage.fallo, sitios, saved: null } }).text).toBe(
+    "AnimeAV1 solo tiene este Episodio doblado. No tienes que hacer nada.",
+  );
 });
 
 test("parada, dice qué hace falta para que siga", () => {
   const waiting = (cause: WaitCause) => infoOf({ name: "waiting", cause, saved: null });
   const path = "D:\\Anime";
-  expect(waiting({ name: "no-space", path, missingBytes: 26 * MB })).toMatchObject({
+  const missingBytes = 3.8 * 1024 * MB;
+  expect(waiting({ name: "no-space", path, rule: "minimum", missingBytes })).toMatchObject({
+    warning: "Queda poco espacio en D:",
+    stage: "Faltan 3,8 GB para llegar a 10 GB libres",
+    text: "Con menos no empezamos otra Descarga, para no llenarte el disco. Libera espacio y la cola sigue sola.",
+    short: "Queda poco espacio en D:",
+    action: "recheck",
+    isColaStopped: true,
+    percent: 0,
+  });
+  // Hay más de 10 GB libres, y el video pesa todavía más.
+  expect(waiting({ name: "no-space", path, rule: "video", missingBytes: 26 * MB })).toMatchObject({
     warning: "No queda espacio en D:",
     stage: "Faltan 26 MB para este Episodio",
     text: "Libera espacio y la cola sigue sola. La app nunca borra archivos.",
     action: "recheck",
     isColaStopped: true,
+  });
+  const unknown = { name: "no-space", path: "/anime", rule: "video", missingBytes: null } as const;
+  expect(waiting(unknown)).toMatchObject({
+    warning: "No queda espacio en el disco",
+    stage: "No cabe este Episodio",
   });
   expect(waiting({ name: "no-folder", path, problem: "missing" })).toMatchObject({
     warning: "No encontramos la Carpeta raíz",
@@ -136,14 +169,15 @@ test("parada, dice qué hace falta para que siga", () => {
 });
 
 test("el avance es de la que está en curso: el de otra que ya terminó no cuenta", () => {
-  const episodio = { slug: "karin", title: "Karin", startEpisodio: 1 };
+  const karin = { sitio: "jkanime", slug: "karin" } as const;
+  const episodio = { ...karin, title: "Karin", startEpisodio: 1 };
   const downloading: DescargaStage = {
-    ...{ name: "downloading", receivedBytes: 1, totalBytes: 2 },
+    ...{ name: "downloading", origen, receivedBytes: 1, totalBytes: 2 },
     ...{ bytesPerSecond: null, resumed: null },
   };
   const state: DescargasState = {
     ...noDescargas,
-    current: { ...episodio, number: 2, stage: { name: "resolving", servidor: null } },
+    current: { ...episodio, number: 2, stage: { name: "resolving", probando: null } },
   };
   const progress = { ...episodio, number: 2, stage: downloading };
   expect(withProgress(state, progress)).toEqual({ ...state, current: progress });

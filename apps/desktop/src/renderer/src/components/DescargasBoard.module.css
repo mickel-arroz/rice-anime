@@ -35,11 +35,7 @@
 }
 
 .row h3 button {
-  padding: 0;
-  border: none;
-  background: none;
   color: var(--ink);
-  text-align: left;
   overflow-wrap: anywhere;
 }
 

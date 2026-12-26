@@ -1,36 +1,52 @@
 import {
-  type RevisionAnime,
+  type AnimeAtrasado,
+  fichaKey,
+  isSameFicha,
+  type RevisionFicha,
   type RevisionLock,
   type RevisionStatus,
-  revisionAnimePath,
+  revisionAtrasadosPath,
   revisionEnd,
   revisionEndPath,
+  revisionFichaPath,
+  revisionIntervalMs,
+  revisionLockMs,
   revisionLockPath,
+  revisionManualLockPath,
+  revisionManualMs,
   revisionPath,
+  revisionResumeMs,
   revisionUltimosAgregadosPath,
+  sitioPrincipal,
+  sitioRespaldo,
+  type UltimoAgregado,
+  ultimosAgregadosPath,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
-import { and, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { and, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
+import { isOfAnime, isPrincipalOf } from "./anime.ts";
+import { findAtrasados } from "./atraso.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
-import { listedFrom, readAnimeUpload, saveAnime, uploadLimit } from "./catalogo.ts";
+import {
+  expectedFrom,
+  fichaParams,
+  listedFrom,
+  readFichaUpload,
+  saveFicha,
+  uploadLimit,
+} from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
-import { anime, revision, seguimiento } from "./db/schema.ts";
+import { ficha, revision, seguimiento, ultimoAgregado } from "./db/schema.ts";
 import { ownerOf } from "./dispositivo.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 import { saveUltimosAgregados } from "./ultimos-agregados.ts";
 import type { Owner } from "./vinculo.ts";
 
-const minute = 60_000;
-/** Lo que tiene que pasar desde la última Revisión completada. */
-const intervalMs = 4 * 60 * minute;
-/** Lo que leyó una Revisión cancelada vale un rato: la que la retome no vuelve a visitarlo. */
-const resumeMs = 60 * minute;
-/** Lo que dura el candado sin subir nada: si el Dispositivo se apaga, otro puede seguir después. */
-const lockMs = 30 * minute;
 /** Hay una sola Revisión en todo el sistema. */
 const onlyId = 1;
 
@@ -59,7 +75,7 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     const now = new Date();
     const [renewed] = await db
       .update(revision)
-      .set({ lockExpiresAt: new Date(now.getTime() + lockMs) })
+      .set({ lockExpiresAt: new Date(now.getTime() + revisionLockMs) })
       .where(isHeldBy(c.var.owner, now))
       .returning();
     if (!renewed) throw new HTTPException(409);
@@ -74,19 +90,24 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     return c.json<RevisionStatus>(statusFor(c.var.owner, row));
   });
 
-  routes.post(revisionLockPath, async (c) => {
+  /** Responde a quien pide el candado, si pasó ese tiempo desde la última Revisión completada. */
+  const answerLock = (intervalMs: number) => async (c: Context<RevisionEnv>) => {
     const { owner } = c.var;
-    const taken = await takeLock(db, owner);
+    const taken = await takeLock(db, owner, intervalMs);
     const [row] = taken ? [taken] : await db.select().from(revision);
     return c.json<RevisionLock>({
       status: statusFor(owner, row),
-      animes: taken ? await findFollowed(db) : null,
+      fichas: taken ? await findFollowed(db, taken) : null,
     });
-  });
+  };
 
-  routes.put(revisionAnimePath(":slug"), requireLock, uploadLimit, async (c) => {
-    const { slug, upload } = await readAnimeUpload(c);
-    await saveAnime(db, slug, upload, { isRevision: true });
+  routes.post(revisionLockPath, answerLock(revisionIntervalMs));
+
+  routes.post(revisionManualLockPath, answerLock(revisionManualMs));
+
+  routes.put(revisionFichaPath(fichaParams), requireLock, uploadLimit, async (c) => {
+    const { ref, upload } = await readFichaUpload(c);
+    await saveFicha(db, ref, upload, { isRevision: true });
     return c.body(null, 204);
   });
 
@@ -96,6 +117,35 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
     const now = new Date();
     await db.update(revision).set({ ultimosAt: now }).where(isHeldBy(c.var.owner, now));
     return c.body(null, 204);
+  });
+
+  /** La trae quien vio volver al Sitio principal después de la Revisión: no hace falta el candado. */
+  routes.put(ultimosAgregadosPath, requireSession({ db, auth }), uploadLimit, async (c) => {
+    const ultimos = await readBody(c, ultimosAgregadosUpload);
+    const isPrincipal = ({ sitio }: Pick<UltimoAgregado, "sitio">) => sitio === sitioPrincipal.id;
+    const now = new Date();
+    const [guardados, [free]] = await db.batch([
+      db.selectDistinct({ sitio: ultimoAgregado.sitio }).from(ultimoAgregado),
+      db.select({ id: revision.id }).from(revision).where(isFree(now)),
+    ]);
+    const isFromRespaldo = guardados.length > 0 && !guardados.some(isPrincipal);
+    if (!free || !isFromRespaldo || !ultimos.every(isPrincipal)) throw new HTTPException(409);
+    await saveUltimosAgregados(db, ultimos);
+    await db.update(revision).set({ ultimosAt: now }).where(isFree(now));
+    return c.body(null, 204);
+  });
+
+  routes.get(revisionAtrasadosPath, requireLock, async (c) => {
+    const atrasados = await findAtrasados(db);
+    if (atrasados.length === 0) return c.json<AnimeAtrasado[]>([]);
+    const [row] = await db.select().from(revision);
+    const followed = await findFollowed(db, row ?? { lastCompletedAt: null });
+    return c.json<AnimeAtrasado[]>(
+      atrasados.map((anime) => {
+        const found = followed.find((one) => isSameFicha(one, anime));
+        return { ...anime, respaldos: found?.respaldos ?? [] };
+      }),
+    );
   });
 
   routes.post(revisionEndPath, async (c) => {
@@ -125,33 +175,35 @@ const isLockOf = ({ userId, dispositivoId }: Owner) =>
 /** ¿Ese Dispositivo tiene el candado, sin expirar? */
 const isHeldBy = (owner: Owner, now: Date) => and(isLockOf(owner), gt(revision.lockExpiresAt, now));
 
+/** Nadie tiene el candado, o ya expiró. */
+const isFree = (now: Date) => or(isNull(revision.lockExpiresAt), lte(revision.lockExpiresAt, now));
+
 /** Quien tiene el candado ya subió los Últimos agregados: los de otra Revisión son anteriores. */
 const hasUltimos = gte(revision.ultimosAt, revision.lockTakenAt);
 
 /**
- * Toma el candado si ya toca y está libre. Se decide y se escribe en una sola sentencia: de dos
+ * Toma el candado si está libre y pasó ese tiempo desde la última Revisión completada. Se decide y se escribe en una sola sentencia: de dos
  * Dispositivos que lo pidan a la vez, lo toma uno.
  */
-async function takeLock(db: Db, { userId, dispositivoId }: Owner) {
+async function takeLock(db: Db, { userId, dispositivoId }: Owner, intervalMs: number) {
   const now = new Date();
   const lock = {
     lockUserId: userId,
     lockDispositivoId: dispositivoId,
     lockTakenAt: now,
-    lockExpiresAt: new Date(now.getTime() + lockMs),
+    lockExpiresAt: new Date(now.getTime() + revisionLockMs),
   };
   const isDue = or(
     isNull(revision.lastCompletedAt),
     lte(revision.lastCompletedAt, new Date(now.getTime() - intervalMs)),
   );
-  const isFree = or(isNull(revision.lockExpiresAt), lte(revision.lockExpiresAt, now));
   const [taken] = await db
     .insert(revision)
     .values({ id: onlyId, ...lock })
     .onConflictDoUpdate({
       target: revision.id,
       set: lock,
-      setWhere: sql`${isDue} and ${isFree}`,
+      setWhere: sql`${isDue} and ${isFree(now)}`,
     })
     .returning();
   return taken;
@@ -168,33 +220,57 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
   const isRunning = lockExpiresAt !== null && lockExpiresAt > now;
   const isOwner =
     row?.lockUserId === owner.userId && row?.lockDispositivoId === owner.dispositivoId;
+  const afterLast = (ms: number) =>
+    lastCompletedAt && new Date(lastCompletedAt.getTime() + ms).toISOString();
   return {
     now: now.toISOString(),
     lastCompletedAt: lastCompletedAt?.toISOString() ?? null,
-    nextAt: lastCompletedAt && new Date(lastCompletedAt.getTime() + intervalMs).toISOString(),
+    nextAt: afterLast(revisionIntervalMs),
+    manualAt: afterLast(revisionManualMs),
     ultimosAt: ultimosAt?.toISOString() ?? null,
     running: isRunning ? (isOwner ? "here" : "elsewhere") : null,
   };
 }
 
-/** Los Animes con algún Seguimiento, sin decir de quién. */
-async function findFollowed(db: Db): Promise<RevisionAnime[]> {
+/**
+ * De cada Anime con algún Seguimiento, la Ficha del primer Sitio que lo tiene, sin decir de quién es. El
+ * Anime se muestra y se descarga con esa; las del Sitio de respaldo van con ella, por si hacen falta. Son
+ * varias si no todos los Usuarios la tienen emparejada con la misma.
+ */
+async function findFollowed(
+  db: Db,
+  { lastCompletedAt }: Pick<RevisionRow, "lastCompletedAt">,
+): Promise<RevisionFicha[]> {
+  const principal = alias(ficha, "principal");
   const rows = await db
     .select({
-      slug: anime.slug,
-      listedCount: anime.listedCount,
-      listedLast: anime.listedLast,
-      revisedAt: anime.revisedAt,
+      sitio: ficha.sitio,
+      slug: ficha.slug,
+      listedCount: ficha.listedCount,
+      listedLast: ficha.listedLast,
+      expectedNumber: ficha.expectedNumber,
+      expectedAt: ficha.expectedAt,
+      revisedAt: ficha.revisedAt,
+      principal: { sitio: principal.sitio, slug: principal.slug },
     })
-    .from(anime)
-    .where(inArray(anime.slug, db.select({ slug: seguimiento.animeSlug }).from(seguimiento)))
-    // Al azar: si una Revisión se cancela siempre en el mismo Anime, las siguientes empiezan por
-    // otros, y entre todas acaban leyendo los demás.
+    .from(seguimiento)
+    .innerJoin(principal, isPrincipalOf(principal, seguimiento.userId, seguimiento))
+    .innerJoin(ficha, isOfAnime(ficha, seguimiento.userId, seguimiento))
+    .groupBy(principal.sitio, principal.slug, ficha.sitio, ficha.slug)
+    // Al azar: si una Revisión se cancela siempre en la misma Ficha, las siguientes empiezan por
+    // otras, y entre todas acaban leyendo las demás.
     .orderBy(sql`random()`);
-  const staleAt = Date.now() - resumeMs;
-  return rows.map(({ slug, revisedAt, ...listed }) => ({
-    slug,
-    listed: listedFrom(listed),
+  // Lo que leyó una Revisión completada no cuenta: "Revisar ahora" puede venir poco después.
+  const staleAt = Math.max(Date.now() - revisionResumeMs, lastCompletedAt?.getTime() ?? 0);
+  const porRevisar = ({ sitio, slug, revisedAt, ...row }: (typeof rows)[number]) => ({
+    ...{ sitio, slug },
+    listed: listedFrom(row),
+    expected: expectedFrom(row),
     alreadyRevised: revisedAt !== null && revisedAt.getTime() > staleAt,
-  }));
+  });
+  return [...Map.groupBy(rows, (row) => fichaKey(row.principal)).values()].flatMap((deAnime) => {
+    const own = deAnime.find((row) => isSameFicha(row, row.principal));
+    const respaldos = deAnime.filter((row) => row !== own && row.sitio === sitioRespaldo.id);
+    return own ? [{ ...porRevisar(own), respaldos: respaldos.map(porRevisar) }] : [];
+  });
 }

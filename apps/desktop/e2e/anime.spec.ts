@@ -1,7 +1,7 @@
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import { episodiosUpTo, fixture } from "../src/main/jkanime/testing.ts";
-import { card, episodios, panel, test } from "./anime-fixtures.ts";
-import { setFocused, verificationPage } from "./fake-jkanime.ts";
+import { episodiosUpTo, fixture } from "../src/main/sitios/jkanime/testing.ts";
+import { card, episodios, panel, tablero, test } from "./anime-fixtures.ts";
+import { setFocused, verificationPage } from "./fixtures.ts";
 
 /** Qué botón tiene el foco. `toBeFocused` exigiría además que la ventana estuviera al frente. */
 const focusedButton = (window: Page) =>
@@ -22,13 +22,14 @@ test("muestra un Anime con todos sus Episodios, y lo guarda para la próxima vez
   // Sus datos llegan antes que sus Episodios.
   await expect(panel(window).getByRole("heading", { name: "One Piece" })).toBeVisible();
   await expect(panel(window)).toContainText("Una historia épica de piratas");
-  await expect(panel(window).locator("[aria-busy=true]")).toContainText("Leyendo Episodios");
+  await expect(tablero(window)).toHaveAttribute("aria-busy", "true");
+  await expect(tablero(window)).toContainText("Leyendo Episodios");
   resolve();
 
   await expect(episodios(window)).toHaveCount(21);
   await expect(episodios(window).nth(6)).toContainText("Episodio 6.5, especial");
   await expect(panel(window)).toContainText("21 Episodios, el último detectado ahora");
-  await expect(panel(window).locator("img")).toHaveAttribute("src", /one-piece\.jpg$/);
+  await expect(panel(window).locator("img").first()).toHaveAttribute("src", /one-piece\.jpg$/);
   expect(site.episodioPages).toEqual([1, 2]);
   await expect.poll(() => windowCount(app)).toBe(1);
 
@@ -183,8 +184,9 @@ test("mientras carga muestra Skeletons", async ({ opened: { site, window } }) =>
   const { promise, resolve } = Promise.withResolvers<void>();
   site.heldAnime = promise;
   await card(window).click();
-  await expect(panel(window).locator("[aria-busy=true]")).toBeVisible();
-  await expect(panel(window).getByText("Leyendo el Anime en jkanime")).toBeAttached();
+  await expect(
+    panel(window).locator("[aria-busy=true]").filter({ hasText: "Leyendo el Anime en jkanime" }),
+  ).toBeVisible();
   resolve();
   await expect(episodios(window)).toHaveCount(12);
 });

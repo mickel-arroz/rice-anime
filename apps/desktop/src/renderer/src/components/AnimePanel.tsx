@@ -1,30 +1,41 @@
+import { type FichaRef, isSameFicha, type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
-import type { AnimeDetail, AnimeVisto } from "../../../shared/jkanime.ts";
+import type { AnimeConTitulo, AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
 import { useFolderChoice } from "../ajustes.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import { enEstaPc, faltanEnEstaPc } from "../en-esta-pc.ts";
 import { planStart, type StartChoice } from "../episodio-inicio.ts";
-import { useAnimeDetail } from "../jkanime.ts";
+import { episodiosDeAnime } from "../fichas.ts";
+import { useElegirFicha } from "../fichas-de-anime.ts";
 import { savedAnimeNotice } from "../messages.ts";
 import { useOtrosDispositivos } from "../otros-dispositivos.ts";
 import type { Seguimientos } from "../seguimientos.ts";
-import { AnimeImage } from "./AnimeImage.tsx";
+import { useAnimeDetail } from "../sitio.ts";
+import { isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
+import { AnimeEpisodios } from "./AnimeEpisodios.tsx";
+import { AnimeHeader, StartQuestion } from "./AnimeHeader.tsx";
 import styles from "./AnimePanel.module.css";
-import { Button } from "./Button.tsx";
-import { EpisodioPanel, EpisodioPanelLoading, StartPanel } from "./EpisodioPanel.tsx";
-import { JkanimeNotice } from "./JkanimeNotice.tsx";
-import { Notice } from "./Notice.tsx";
+import { ElegirFicha } from "./ElegirFicha.tsx";
+import { EpisodioPanelLoading, StartPanel } from "./EpisodioPanel.tsx";
+import { FichasSection } from "./FichasSection.tsx";
 import { type FollowMode, SeguimientoActions } from "./SeguimientoActions.tsx";
-import { SidePanel } from "./SidePanel.tsx";
-import { Skeleton } from "./Skeleton.tsx";
+import { SitioNotice } from "./SitioNotice.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Notice } from "./ui/Notice.tsx";
+import { SidePanel, SidePanelContent } from "./ui/SidePanel.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
 
 interface AnimePanelProps {
-  slug: string;
+  ficha: FichaRef;
   /** El que ya se conocía, para nombrar el panel mientras carga. */
   title: string;
-  needsVerification: boolean;
+  /** La búsqueda dijo que no está en AnimeAV1. */
+  isSoloEnRespaldo: boolean;
+  /** Qué Sitios piden la verificación. */
+  sitios: SitiosState;
+  /** Se abre eligiendo su Ficha en ese Sitio. */
+  elegirEn?: SitioId | null;
   seguimientos: Seguimientos;
   /** Sin conexión con la API no se puede seguir ni dejar de ver. */
   offline: boolean;
@@ -38,35 +49,49 @@ interface AnimePanelProps {
   /** El nombre del sistema: "Windows". */
   system: string;
   dispositivos: DispositivosState;
+  /** Al corregir sus Fichas, la principal pasó a ser otra: es la que se ve desde entonces. */
+  onFichaChange: (ficha: AnimeConTitulo) => void;
   onClose: () => void;
 }
 
 /** El Detalle de Anime, en un panel sobre lo demás. */
 export function AnimePanel(props: AnimePanelProps) {
-  const { slug, title, needsVerification, seguimientos, offline, onClose } = props;
+  const { title, sitios, seguimientos, offline, onClose } = props;
+  const { sitio, slug } = props.ficha;
+  const ficha = { sitio, slug };
+  const { name: sitioName } = sitioOf(sitio);
   const { descargas, enCurso, isColaPending, isDownloading, system } = props;
-  const { detail, retry } = useAnimeDetail(slug);
+  const { detail, retry } = useAnimeDetail(ficha);
   const { anime = null, progress = null, reading = "pending" } = detail ?? {};
   // Lo pendiente espera a la verificación: hasta entonces no va a llegar nada nuevo.
-  const problem = reading === "pending" && needsVerification ? "verification" : reading;
+  const problem = reading === "pending" && sitios[sitio].isBlocked ? "verification" : reading;
 
-  const { cola, askFailed } = descargas;
+  const { askFailed } = descargas;
   useEffect(() => {
     // Si falla, se ve lo que ya se sabía.
-    window.riceAnime.checkAnimeDescargas(slug, title).catch(() => {});
-  }, [slug, title]);
-  const otros = useOtrosDispositivos(slug, props.dispositivos);
+    window.riceAnime.checkAnimeDescargas({ sitio, slug }, title).catch(() => {});
+  }, [sitio, slug, title]);
+  const otros = useOtrosDispositivos(ficha, props.dispositivos);
   const { rejection, chooseFolder } = useFolderChoice(system);
-  const seguimiento = seguimientos.find(slug);
+  const seguimiento = seguimientos.find(ficha);
+  const tag = isSoloEnRespaldoSeguido(seguimiento, props.isSoloEnRespaldo) ? soloEnRespaldo : null;
+  const elegir = useElegirFicha(ficha, {
+    ...{ anime, offline, followed: seguimiento?.fichas },
+    elegirEn: props.elegirEn ?? null,
+    onFichaChange: props.onFichaChange,
+  });
+  const { fichas, elegirEn } = elegir;
+
   /** Lo elegido mientras se pregunta el Episodio de inicio; `null` si no se está preguntando. */
   const [choice, setChoice] = useState<StartChoice | null>(null);
   /** De una lista incompleta no se sabe ni el último Episodio ni los demás: aún no se elige. */
   const canFollow = anime?.complete === true;
-  const isUpToDate = reading === "read" || reading === "missing";
+  /** Los de todas sus Fichas: el último puede tenerlo solo la que no se está viendo. */
+  const episodios = episodiosDeAnime(anime?.episodios ?? [], fichas);
+  const isUpToDate =
+    (reading === "read" || reading === "missing") && (fichas !== null || elegir.failed);
   const plan =
-    canFollow && !seguimiento && choice !== null
-      ? planStart(anime.episodios, isUpToDate, choice)
-      : null;
+    canFollow && !seguimiento && choice !== null ? planStart(episodios, isUpToDate, choice) : null;
 
   const followMode = (): FollowMode => {
     if (!seguimientos.seguimientos) return { status: "unknown", failed: seguimientos.failed };
@@ -75,48 +100,36 @@ export function AnimePanel(props: AnimePanelProps) {
     return { status: "not-following", canFollow };
   };
 
-  /** Los Episodios y qué es de cada uno. */
-  const episodioPanel = ({ episodios }: AnimeVisto, state: object) => (
-    <EpisodioPanel
-      {...state}
-      slug={slug}
-      episodios={episodios}
-      start={seguimiento?.startEpisodio}
-      enPc={isColaPending ? null : enEstaPc(slug, descargas)}
-      isDownloading={isDownloading}
-      isColaKnown={cola !== null}
-      faltan={faltanEnEstaPc(
-        slug,
-        episodios.map(({ number }) => number),
-        seguimiento?.startEpisodio,
-        descargas,
-      )}
-      otros={otros}
-      context={{ ...descargas, enCurso, offline, system, chooseFolder }}
-    />
-  );
+  const deEpisodios = {
+    ...{ ficha, fichas, episodios, otros, start: seguimiento?.startEpisodio },
+    ...{ descargas, enCurso, isColaPending, isDownloading, offline, system, chooseFolder },
+    onElegir: elegir.open,
+  };
 
   const content = () => {
     if (anime?.complete) {
       return (
         <>
-          <Header {...anime} />
-          <SavedNotice problem={problem} />
+          <AnimeHeader {...anime} tag={tag} />
+          <SavedNotice sitio={sitioOf(sitio)} problem={problem} />
           {plan && plan.last !== null && (
-            <p className={styles.question}>¿Desde qué Episodio lo descargamos? Pulsa su casilla.</p>
+            <StartQuestion>¿Desde qué Episodio lo descargamos? Pulsa su casilla.</StartQuestion>
           )}
-          {askFailed?.slug === slug && !offline && <Notice failure>{askFailed.text}</Notice>}
+          {askFailed && isSameFicha(askFailed.ficha, ficha) && !offline && (
+            <Notice failure>{askFailed.text}</Notice>
+          )}
           {rejection && <Notice failure>{rejection}</Notice>}
           {plan ? (
             <StartPanel
-              episodios={anime.episodios}
+              ficha={ficha}
+              episodios={episodios}
               isUpdating={problem === "pending"}
               isDownloading={isDownloading}
               start={plan.start}
               onPick={setChoice}
             />
           ) : (
-            episodioPanel(anime, { isUpdating: problem === "pending" })
+            <AnimeEpisodios {...deEpisodios} isUpdating={problem === "pending"} />
           )}
         </>
       );
@@ -124,93 +137,119 @@ export function AnimePanel(props: AnimePanelProps) {
     if (problem !== "pending" && problem !== "read") {
       return (
         <>
-          {anime && <Header {...anime} />}
+          {anime && <AnimeHeader {...anime} tag={tag} />}
           {problem === "missing" ? (
-            <Notice>jkanime ya no tiene este Anime.</Notice>
+            <Notice>{sitioName} ya no tiene este Anime.</Notice>
           ) : (
-            <JkanimeNotice problem={problem} onRetry={retry} />
+            <SitioNotice sitio={sitioOf(sitio)} problem={problem} onRetry={retry} />
           )}
-          {anime && episodioPanel(anime, { isPartial: true })}
+          {anime && <AnimeEpisodios {...deEpisodios} isPartial />}
         </>
       );
     }
-    if (!progress) return <LoadingAnime />;
+    if (!progress) return <LoadingAnime sitio={sitioName} />;
     return (
       <>
-        <Header {...progress} />
+        <AnimeHeader {...progress} tag={tag} />
         <EpisodioPanelLoading read={progress.read} total={progress.total} />
       </>
     );
   };
 
-  return (
-    <SidePanel
-      label={anime?.title ?? title}
-      onClose={onClose}
-      footer={(closeButton) => (
-        <SeguimientoActions
-          mode={followMode()}
-          change={seguimientos.changeOf(slug)}
+  if (elegirEn) {
+    const elegido = sitioOf(elegirEn);
+    return (
+      <SidePanel label={`Elegir la Ficha de ${elegido.name}`} onClose={onClose}>
+        <ElegirFicha
+          key={elegirEn}
+          ficha={ficha}
+          title={anime?.title ?? title}
+          sitio={elegido}
+          conocida={fichas?.sitios.find((one) => one.sitio !== elegirEn && one.ficha) ?? null}
+          isBlocked={sitios[elegirEn].isBlocked}
           offline={offline}
-          closeButton={closeButton}
-          onChoose={setChoice}
-          onCancel={() => setChoice(null)}
-          onFollow={async (start) => {
-            // Si falla, sigue a la vista lo que había elegido.
-            if (await seguimientos.follow(slug, anime?.title ?? title, start)) setChoice(null);
+          isDownloading={isDownloading}
+          seguimientoOf={seguimientos.find}
+          onSave={async (elegida) => {
+            const isSaved = await elegir.choose(elegirEn, elegida);
+            if (isSaved) elegir.close("title");
+            return isSaved;
           }}
-          onUnfollow={() => {
-            // Si lo vuelve a seguir, se pregunta desde cero.
-            setChoice(null);
-            seguimientos.unfollow(slug, anime?.title ?? title);
-          }}
-          onRetry={seguimientos.retry}
+          onBack={() => elegir.close(elegirEn)}
         />
-      )}
-    >
-      {content()}
+      </SidePanel>
+    );
+  }
+
+  /** Mientras se elige el inicio solo se pregunta eso; de uno que no se pudo leer nunca no se sabe nada. */
+  const hasFichas = !plan && (anime !== null || problem === "pending" || problem === "read");
+  return (
+    <SidePanel label={anime?.title ?? title} onClose={onClose}>
+      <SidePanelContent
+        footer={(closeButton) => (
+          <SeguimientoActions
+            sitio={sitioName}
+            mode={followMode()}
+            change={seguimientos.changeOf(ficha)}
+            offline={offline}
+            closeButton={closeButton}
+            onChoose={setChoice}
+            onCancel={() => setChoice(null)}
+            onFollow={async (start) => {
+              // Si falla, sigue a la vista lo que había elegido.
+              if (await seguimientos.follow(ficha, anime?.title ?? title, start)) setChoice(null);
+            }}
+            onUnfollow={() => {
+              // Si lo vuelve a seguir, se pregunta desde cero.
+              setChoice(null);
+              seguimientos.unfollow(ficha, anime?.title ?? title);
+            }}
+            onRetry={seguimientos.retry}
+          />
+        )}
+      >
+        {content()}
+        {hasFichas && (
+          <FichasSection
+            title={anime?.title ?? title}
+            fichas={fichas}
+            failed={elegir.failed}
+            offline={offline}
+            focusOn={elegir.focusOn}
+            onRetry={elegir.retry}
+            onChoose={elegir.open}
+            onRemove={(en) => elegir.choose(en, { slug: null })}
+          />
+        )}
+      </SidePanelContent>
     </SidePanel>
   );
 }
 
-function Header({ title, imageUrl, description }: Omit<AnimeVisto, "episodios" | "complete">) {
-  return (
-    <div className={styles.head}>
-      <span className={styles.cover}>
-        <AnimeImage url={imageUrl} />
-      </span>
-      <div className={styles.headText}>
-        <h2>{title}</h2>
-        {description && <p>{description}</p>}
-      </div>
-    </div>
-  );
-}
-
-/** Lo guardado está a la vista, pero no se pudo comprobar en jkanime. */
-function SavedNotice({ problem }: { problem: AnimeDetail["reading"] }) {
+/** Lo guardado está a la vista, pero no se pudo comprobar en su Sitio. */
+function SavedNotice({ sitio, problem }: { sitio: Sitio; problem: AnimeDetail["reading"] }) {
   if (problem === "pending" || problem === "read") return null;
   if (problem === "missing") {
-    return <Notice>Ves los Episodios guardados. jkanime ya no tiene este Anime.</Notice>;
+    return <Notice>Ves los Episodios guardados. {sitio.name} ya no tiene este Anime.</Notice>;
   }
   // La franja, que tiene el mismo botón, queda detrás del panel.
   const action = problem === "verification" && (
-    <Button variant="outline" onClick={() => window.riceAnime.openVerification()}>
+    <Button variant="outline" onClick={() => window.riceAnime.openVerification(sitio.id)}>
       Pasar verificación
     </Button>
   );
   return (
     <Notice failure action={action}>
-      {savedAnimeNotice}
+      {savedAnimeNotice(sitio.name)}
     </Notice>
   );
 }
 
-function LoadingAnime() {
+function LoadingAnime({ sitio }: { sitio: string }) {
   return (
     <div className={styles.loading} aria-busy="true">
       <p role="status" className="visually-hidden">
-        Leyendo el Anime en jkanime
+        Leyendo el Anime en {sitio}
       </p>
       <div className={styles.head}>
         <Skeleton width={104} height={148} borderRadius={8} />

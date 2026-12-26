@@ -1,10 +1,14 @@
+import { fichaKey } from "@rice-anime/shared";
 import { useState } from "react";
+import { type EpisodioRef, isSameEpisodio } from "../../../shared/descargas.ts";
 import { firstOf } from "../en-esta-pc.ts";
 import type { TableroRow } from "../tablero.ts";
 import { CasillaButton, CasillaLegend } from "./Casilla.tsx";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./DescargasBoard.module.css";
 import { EnEstaPcInspection } from "./Inspection.tsx";
+import { Button } from "./ui/Button.tsx";
+import { ShortTitle } from "./ui/ShortTitle.tsx";
 
 interface DescargasBoardProps {
   rows: TableroRow[];
@@ -14,24 +18,25 @@ interface DescargasBoardProps {
 
 /** El tablero: una fila por Anime. Pulsar una casilla dice, bajo su fila, qué es de ese Episodio. */
 export function DescargasBoard({ rows, context, onOpenAnime }: DescargasBoardProps) {
-  const [chosen, setChosen] = useState<{ slug: string; number: number } | null>(null);
+  const [chosen, setChosen] = useState<EpisodioRef | null>(null);
   const selected = chosen ?? firstProblem(rows);
   const states = new Set(rows.flatMap(({ cells }) => cells.map(({ state }) => state)));
   return (
     <div className={styles.board}>
       <ul>
         {rows.map((row) => {
-          const { slug, title, startEpisodio, cells, summary } = row;
+          const { sitio, slug, title, startEpisodio, cells, summary } = row;
           // Puede salir del tablero mientras está elegido.
           const inspected =
-            selected?.slug === slug && cells.find(({ number }) => number === selected.number);
+            selected &&
+            cells.find(({ number }) => isSameEpisodio(selected, { sitio, slug, number }));
           return (
-            <li key={slug} className={styles.row}>
+            <li key={fichaKey(row)} className={styles.row}>
               <div>
                 <h3>
-                  <button type="button" onClick={() => onOpenAnime(row)}>
-                    {title}
-                  </button>
+                  <Button variant="plain" onClick={() => onOpenAnime(row)}>
+                    <ShortTitle>{title}</ShortTitle>
+                  </Button>
                 </h3>
                 {summary}
               </div>
@@ -44,17 +49,17 @@ export function DescargasBoard({ rows, context, onOpenAnime }: DescargasBoardPro
                     percent={context.enCurso?.percent ?? null}
                     isStart={number === startEpisodio}
                     isSelected={inspected ? number === inspected.number : false}
-                    onSelect={() => setChosen({ slug, number })}
+                    onSelect={() => setChosen({ sitio, slug, number })}
                   />
                 ))}
               </div>
               {inspected && (
                 <div tabIndex={-1} className={styles.inspect}>
                   <EnEstaPcInspection
-                    slug={slug}
+                    ficha={row}
                     episodio={inspected}
                     context={context}
-                    onAct={() => setChosen({ slug, number: inspected.number })}
+                    onAct={() => setChosen({ sitio, slug, number: inspected.number })}
                   />
                 </div>
               )}
@@ -68,10 +73,10 @@ export function DescargasBoard({ rows, context, onOpenAnime }: DescargasBoardPro
 }
 
 /** Lo que ya no está como se bajó no se avisa en ningún otro sitio: el tablero se abre en ello. */
-function firstProblem(rows: TableroRow[]) {
-  for (const { slug, cells } of rows) {
+function firstProblem(rows: TableroRow[]): EpisodioRef | null {
+  for (const { sitio, slug, cells } of rows) {
     const found = firstOf(cells, ["missing", "changed"]);
-    if (found) return { slug, number: found.number };
+    if (found) return { sitio, slug, number: found.number };
   }
   return null;
 }

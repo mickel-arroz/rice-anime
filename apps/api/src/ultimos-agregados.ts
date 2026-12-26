@@ -1,9 +1,11 @@
 import { episodioUrl, type UltimoAgregado, ultimosAgregadosPath } from "@rice-anime/shared";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { RouteDependencies } from "./auth.ts";
+import { publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
-import { anime, episodio, ultimoAgregado } from "./db/schema.ts";
+import { isOfFicha } from "./db/de-ficha.ts";
+import { episodio, ficha, ultimoAgregado } from "./db/schema.ts";
 import { requireSession, type SessionEnv } from "./session.ts";
 
 /** Los Últimos agregados, los mismos para todos los Usuarios. Los escribe la Revisión. */
@@ -13,13 +15,14 @@ export function ultimosAgregadosRoutes({ db, auth }: RouteDependencies) {
   routes.get(ultimosAgregadosPath, requireSession({ db, auth }), async (c) => {
     const found = await db
       .select({
-        slug: ultimoAgregado.animeSlug,
-        title: anime.title,
+        sitio: ultimoAgregado.sitio,
+        slug: ultimoAgregado.slug,
+        title: ficha.title,
         number: ultimoAgregado.number,
         imageUrl: ultimoAgregado.imageUrl,
       })
       .from(ultimoAgregado)
-      .innerJoin(anime, eq(anime.slug, ultimoAgregado.animeSlug))
+      .innerJoin(ficha, isOfFicha(ficha, ultimoAgregado))
       .orderBy(asc(ultimoAgregado.position));
     return c.json<UltimoAgregado[]>(found);
   });
@@ -29,36 +32,42 @@ export function ultimosAgregadosRoutes({ db, auth }: RouteDependencies) {
 
 /**
  * Reemplaza la lista y añade al Catálogo lo que no tenga. Lo que ya tenía no se toca: del inicio
- * solo se conoce un Episodio de cada Anime, ni su portada, ni su descripción, ni su lista completa.
+ * solo se conoce un Episodio de cada Ficha, ni su portada, ni su descripción, ni su lista completa.
  */
 export async function saveUltimosAgregados(db: Db, ultimos: UltimoAgregado[]) {
-  const now = Date.now();
-  // Como un solo JSON, por lo mismo que los Episodios de un Anime.
+  const now = new Date();
+  // Como un solo JSON, por lo mismo que los Episodios de una Ficha.
   const rows = sql`json_each(${JSON.stringify(
-    ultimos.map((one) => ({ ...one, url: episodioUrl(one.slug, one.number) })),
+    ultimos.map((one) => ({
+      ...one,
+      url: episodioUrl(one, one.number),
+      // Está en la lista porque acaba de salir: si su Sitio no dice cuándo, cuenta desde ahora.
+      publishedAt: publishedMs(one.publishedAt, now) ?? now.getTime(),
+    })),
   )})`;
   // En una sola transacción: nadie ve la lista a medias, y un fallo deja la anterior.
   // Las columnas van en el orden de su tabla. `where true` separa el `from` de `on conflict`.
   await db.batch([
     db
-      .insert(anime)
+      .insert(ficha)
       .select(
-        sql`select value ->> 'slug', value ->> 'title', null, null, ${now}, null, null, null
+        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'title', null, null, ${now.getTime()},
+            null, null, null, null, null
           from ${rows} where true`,
       )
       .onConflictDoNothing(),
     db
       .insert(episodio)
       .select(
-        sql`select value ->> 'slug', value ->> 'number', value ->> 'url', ${now}
+        sql`select value ->> 'sitio', value ->> 'slug', value ->> 'number', value ->> 'url', ${now.getTime()},
+            value ->> 'publishedAt'
           from ${rows} where true`,
       )
       .onConflictDoNothing(),
     db.delete(ultimoAgregado),
-    db
-      .insert(ultimoAgregado)
-      .select(
-        sql`select key, value ->> 'slug', value ->> 'number', value ->> 'imageUrl' from ${rows}`,
-      ),
+    db.insert(ultimoAgregado).select(
+      sql`select key, value ->> 'sitio', value ->> 'slug', value ->> 'number', value ->> 'imageUrl'
+          from ${rows}`,
+    ),
   ]);
 }

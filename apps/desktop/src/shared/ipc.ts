@@ -1,7 +1,11 @@
 import type {
   AnimeEnDispositivo,
   Dispositivo,
+  FichaElegida,
+  FichaRef,
+  FichasDeAnime,
   LoginLinkError,
+  SitioId,
   SolicitudKind,
   Usuario,
 } from "@rice-anime/shared";
@@ -9,11 +13,19 @@ import type { ActualizacionesState } from "./actualizaciones.ts";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
 import type { AutostartChange } from "./autostart.ts";
 import type { BandejaState } from "./bandeja.ts";
-import type { DescargaEnCurso, DescargasState } from "./descargas.ts";
+import type { DescargaEnCurso, DescargasState, EpisodioRef, FichaPorElegir } from "./descargas.ts";
 import type { DispositivosState } from "./dispositivos.ts";
-import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
+import type { PasoState } from "./emparejador.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
+import type {
+  AnimeDetail,
+  AnimeEncontrado,
+  AnimeVisto,
+  SitioReading,
+  SitiosState,
+  WhenAsked,
+} from "./sitios.ts";
 import type { UltimosAgregadosState } from "./ultimos-agregados.ts";
 
 export type ApiStatus = "ok" | "unavailable";
@@ -78,16 +90,21 @@ export interface DesktopRequests {
   getPhoto(): Promise<string | null>;
   getTokenProtection(): Promise<TokenProtection>;
   /**
-   * Busca Animes en jkanime. Si falta la Verificación anti-bots no termina hasta que el Usuario la
-   * pase; mientras tanto lo dice `JkanimeState`. Una búsqueda nueva cancela la anterior.
+   * Busca Animes en un Sitio, y en ningún otro. Si falta su Verificación anti-bots no termina hasta que
+   * el Usuario la pase, a no ser que `whenAsked` diga otra cosa; mientras tanto lo dice `SitiosState`. Una
+   * búsqueda nueva cancela la anterior.
    */
-  searchAnimes(text: string): Promise<JkanimeReading<AnimeEncontrado[]>>;
+  searchAnimes(
+    sitio: SitioId,
+    text: string,
+    whenAsked?: WhenAsked,
+  ): Promise<SitioReading<AnimeEncontrado[]>>;
   cancelSearch(): Promise<void>;
   /**
-   * Abre el detalle de un Anime: lo guardado y, después, lo que se lee en vivo de jkanime. Llega
+   * Abre el detalle de un Anime: lo guardado y, después, lo que se lee en vivo de su Sitio. Llega
    * por `onAnimeDetailChange`. Abrir otro cancela la lectura del anterior.
    */
-  openAnime(slug: string): Promise<void>;
+  openAnime(ficha: FichaRef): Promise<void>;
   closeAnime(): Promise<void>;
   /** Los Seguimientos del Usuario. Los cambios llegan por `onSeguimientosChange`. */
   getSeguimientos(): Promise<SeguimientosState>;
@@ -110,37 +127,75 @@ export interface DesktopRequests {
    * Comprueba en el disco los archivos de un Anime y, si aquí se perdió algo, lo completa con lo que
    * registró la API. Lo que cambie llega por `onDescargasChange`.
    */
-  checkAnimeDescargas(slug: string, title: string): Promise<void>;
+  checkAnimeDescargas(ficha: FichaRef, title: string): Promise<void>;
   /**
    * Pide a la API "Reintentar", "Volver a descargar" o "Descargar también aquí" un Episodio. Devuelve si
    * se pudo.
    */
-  askDescarga(slug: string, number: number, kind: SolicitudKind): Promise<boolean>;
+  askDescarga(episodio: EpisodioRef, kind: SolicitudKind): Promise<boolean>;
   /** Pide a la API "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo. */
-  askFaltan(slug: string): Promise<boolean>;
+  askFaltan(ficha: FichaRef): Promise<boolean>;
   /**
    * Qué pasó con cada Episodio de un Anime en los Dispositivos del Usuario, o lo último que se supo si
    * la API no responde. `null` si no se sabe nada.
    */
-  getAnimeEnDispositivos(slug: string): Promise<AnimeEnDispositivo[] | null>;
+  getAnimeEnDispositivos(ficha: FichaRef): Promise<AnimeEnDispositivo[] | null>;
   /** Cancela la Descarga en curso, si es la de ese Episodio. No vuelve sola. */
-  cancelDescarga(slug: string, number: number): Promise<void>;
+  cancelDescarga(episodio: EpisodioRef): Promise<void>;
   /** Con la cola parada, mira ya si puede seguir. */
   resumeDescargas(): Promise<void>;
   /** Si se pidió abrir Descargas, pulsando una notificación. Solo lo dice una vez. */
   takeDescargasRequest(): Promise<boolean>;
+  /** El Anime del que se pidió elegir la Ficha, pulsando una notificación, o `null`. Solo lo dice una vez. */
+  takeElegirRequest(): Promise<FichaPorElegir | null>;
   /** Vuelve a comprobar la conexión y a cargar los Seguimientos y los Últimos agregados. */
   retryLoading(): Promise<void>;
   /** Sigue un Anime que ya se leyó, desde ese Episodio de inicio. Devuelve si se pudo guardar. */
-  followAnime(slug: string, startEpisodio: number): Promise<boolean>;
+  followAnime(ficha: FichaRef, startEpisodio: number): Promise<boolean>;
   /** Deja de seguir un Anime. Devuelve si se pudo guardar. */
-  unfollowAnime(slug: string): Promise<boolean>;
-  /** Estado actual de la lectura de jkanime. Los cambios llegan por `onJkanimeStateChange`. */
-  getJkanimeState(): Promise<JkanimeState>;
-  /** Abre la ventana de la Verificación anti-bots, o la trae al frente. */
-  openVerification(): Promise<void>;
+  unfollowAnime(ficha: FichaRef): Promise<boolean>;
+  /** Qué hay de un Anime en cada Sitio, para el Usuario. `null` si la API no responde. */
+  getFichasDeAnime(ficha: FichaRef): Promise<FichasDeAnime | null>;
+  /**
+   * El Usuario dice cuál es la Ficha de un Anime en un Sitio, o que no hay ninguna. Devuelve cómo queda, o
+   * `null` si no se pudo guardar.
+   */
+  chooseFicha(
+    ficha: FichaRef,
+    sitio: SitioId,
+    elegida: FichaElegida,
+  ): Promise<FichasDeAnime | null>;
+  /**
+   * Busca en un Sitio las Fichas entre las que elegir, aparte de la búsqueda de Inicio. Como ella, espera a
+   * que el Usuario pase la verificación si hace falta. Buscar otra vez cancela la anterior.
+   */
+  searchCandidatas(sitio: SitioId, text: string): Promise<SitioReading<AnimeEncontrado[]>>;
+  /** Lee una de ellas, y deja de leer la anterior. `null` es que su Sitio no la tiene. */
+  readCandidata(ficha: FichaRef): Promise<SitioReading<AnimeVisto | null>>;
+  /** Deja de buscar y de leer candidatas. */
+  cancelCandidatas(): Promise<void>;
+  /**
+   * Pide volver a descargar esos Episodios de un Anime, que salieron de una Ficha que el Usuario quitó.
+   * Devuelve si se pudieron pedir todos.
+   */
+  redownloadQuitadas(ficha: FichaRef, numbers: number[]): Promise<boolean>;
+  /** Deja así lo que bajó de una Ficha que quitó de ese Anime: no se le ofrece más. */
+  keepQuitadas(ficha: FichaRef): Promise<void>;
+  /** Cómo va la lectura de cada Sitio. Los cambios llegan por `onSitiosStateChange`. */
+  getSitiosState(): Promise<SitiosState>;
+  /** Abre la ventana de la Verificación anti-bots de un Sitio, o la trae al frente. */
+  openVerification(sitio: SitioId): Promise<void>;
   /** Cómo va la Revisión, o `null` si aún no se sabe. Los cambios llegan por `onRevisionChange`. */
   getRevision(): Promise<RevisionState | null>;
+  /** Cómo va el paso de los Animes al Sitio principal. Los cambios llegan por `onPasoChange`. */
+  getPaso(): Promise<PasoState>;
+  /** El Usuario ya leyó cómo terminó el paso: no se le dice más. */
+  dismissPaso(): Promise<void>;
+  /**
+   * "Revisar ahora". Termina cuando se sabe si empezó, que lo dice `onRevisionChange`. Devuelve si la API
+   * respondió.
+   */
+  reviseNow(): Promise<boolean>;
   /**
    * La Carpeta raíz, recién comprobada en el disco, o `null` si no se ha elegido. Los cambios llegan
    * por `onCarpetaRaizChange`.
@@ -166,12 +221,16 @@ export interface DesktopRequests {
   restartToUpdate(): Promise<void>;
   /** Abre en el navegador la página de descarga. Siempre la misma: la ventana no elige dirección. */
   openReleasePage(): Promise<void>;
+  /** Abre en el navegador la página de una Ficha en su Sitio, o la de ese Episodio suyo. */
+  openEnSitio(ficha: FichaRef, number: number | null): Promise<void>;
+  /** Abre la carpeta de un Episodio que bajó, con su video seleccionado. Si ya no está, solo la carpeta. */
+  showVideo(episodio: EpisodioRef): Promise<void>;
 }
 
 /** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */
 export interface DesktopEvents {
   onSessionChange: SessionState;
-  onJkanimeStateChange: JkanimeState;
+  onSitiosStateChange: SitiosState;
   /** El detalle abierto. */
   onAnimeDetailChange: AnimeDetail;
   onSeguimientosChange: SeguimientosState;
@@ -182,7 +241,10 @@ export interface DesktopEvents {
   onDescargaProgress: DescargaEnCurso;
   /** Hay un `takeDescargasRequest`. */
   onDescargasRequested: undefined;
+  /** Hay un `takeElegirRequest`. */
+  onElegirRequested: undefined;
   onRevisionChange: RevisionState | null;
+  onPasoChange: PasoState;
   onCarpetaRaizChange: CarpetaRaiz | null;
   onActualizacionesChange: ActualizacionesState;
 }

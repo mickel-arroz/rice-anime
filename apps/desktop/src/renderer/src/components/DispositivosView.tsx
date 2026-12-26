@@ -1,16 +1,16 @@
-import type { DispositivoVinculado } from "@rice-anime/shared";
+import { type DispositivoVinculado, dispositivoActiveMs } from "@rice-anime/shared";
 import { useRef, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
-import { agoText, momentText } from "../dates.ts";
+import { agoText, hoursText, momentText } from "../dates.ts";
 import { useFocusAfter } from "../focus.ts";
 import { useNow } from "../useNow.ts";
-import { Button } from "./Button.tsx";
 import { DispositivoRow } from "./DispositivoRow.tsx";
 import styles from "./DispositivosView.module.css";
 import { Empty } from "./Empty.tsx";
-import { Notice } from "./Notice.tsx";
-import { Skeleton } from "./Skeleton.tsx";
 import { UnlinkDialog } from "./UnlinkDialog.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Notice } from "./ui/Notice.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
 import { ViewHead } from "./ViewHead.tsx";
 
 interface DispositivosViewProps extends DispositivosState {
@@ -30,7 +30,7 @@ export function DispositivosView(props: DispositivosViewProps) {
     if (offline && dispositivos) {
       return "Sin conexión con la API: ves lo último que cargó, y no puedes renombrar ni desvincular.";
     }
-    const definition = "Un Dispositivo está activo si se usó en las últimas 24 horas.";
+    const definition = `Un Dispositivo está activo si se usó en las últimas ${hoursText(dispositivoActiveMs)}.`;
     return syncedAt ? `${definition} Actualizado ${agoText(new Date(syncedAt), now)}.` : definition;
   };
   const content = () => {

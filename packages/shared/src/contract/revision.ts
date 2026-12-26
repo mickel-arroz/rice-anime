@@ -1,20 +1,34 @@
 import { z } from "zod";
-import { animeSlug, listedEpisodios } from "./catalogo.ts";
+import {
+  expectedEpisodio,
+  type FichaParams,
+  fichaParamsPath,
+  fichaRef,
+  listedEpisodios,
+} from "./catalogo.ts";
 
 /*
- * La Revisión: una sola cada 4 horas para todo el sistema. La hace el Dispositivo que toma el
- * candado. Nada de esto dice qué Usuario sigue cada Anime, ni quién está revisando.
+ * La Revisión: una sola cada 4 horas para todo el sistema, y el Usuario puede pedirla antes. La hace
+ * el Dispositivo que toma el candado. Nada de esto dice qué Usuario sigue cada Anime, ni quién está revisando.
  */
 
 /** `GET`: cómo va la Revisión. */
 export const revisionPath = "/revision";
 /** `POST`: intenta tomar el candado. */
 export const revisionLockPath = `${revisionPath}/lock`;
+/** `POST`: lo mismo cuando la pide el Usuario, que no tiene que esperar las 4 horas. */
+export const revisionManualLockPath = `${revisionLockPath}/manual`;
 /**
- * `PUT`: sube lo que se leyó de un Anime, por partes, como al Catálogo. Solo puede el Dispositivo
+ * `PUT`: sube lo que se leyó de una Ficha, por partes, como al Catálogo. Solo puede el Dispositivo
  * que tiene el candado, y cada parte se lo renueva. Un 409 es que ya no lo tiene.
  */
-export const revisionAnimePath = (slug: string) => `${revisionPath}/animes/${slug}`;
+export const revisionFichaPath = (ficha: FichaParams) =>
+  `${revisionPath}/fichas/${fichaParamsPath(ficha)}`;
+/**
+ * `GET`: los Animes con algún Episodio que el Sitio principal ya debería tener, y no tiene. Se pide después
+ * de leer sus Fichas, y solo puede el Dispositivo que tiene el candado.
+ */
+export const revisionAtrasadosPath = `${revisionPath}/atrasados`;
 /** `POST`: termina la Revisión y suelta el candado. Un 409 es que ya no lo tiene. */
 export const revisionEndPath = `${revisionPath}/end`;
 
@@ -25,6 +39,8 @@ export const revisionStatus = z.object({
   lastCompletedAt: z.iso.datetime().nullable(),
   /** Desde cuándo se puede hacer la siguiente. `null` es que ya. */
   nextAt: z.iso.datetime().nullable(),
+  /** Desde cuándo la puede pedir el Usuario. `null` es que ya. */
+  manualAt: z.iso.datetime().nullable(),
   /**
    * Cuándo se guardó la última lista de Últimos agregados, o `null` si no hay ninguna. También la
    * cambia una Revisión que después se canceló.
@@ -35,19 +51,40 @@ export const revisionStatus = z.object({
 });
 export type RevisionStatus = z.infer<typeof revisionStatus>;
 
-/** Un Anime con algún Seguimiento. */
-export const revisionAnime = z.object({
-  slug: animeSlug,
+const fichaPorRevisar = fichaRef.extend({
   listed: listedEpisodios.nullable(),
-  /** Lo leyó hace menos de una hora una Revisión que no terminó: no hace falta repetirlo. */
+  /** El siguiente que debería publicar su Sitio. `null` si no se espera ninguno, o no se sabe. */
+  expected: expectedEpisodio.nullable(),
+  /** Lo leyó hace menos de una hora una Revisión que se canceló: no hace falta repetirlo. */
   alreadyRevised: z.boolean(),
 });
-export type RevisionAnime = z.infer<typeof revisionAnime>;
+export type FichaPorRevisar = z.infer<typeof fichaPorRevisar>;
+
+/** Un Anime con algún Seguimiento, por su Ficha del primer Sitio que lo tiene. */
+export const revisionFicha = fichaPorRevisar.extend({
+  /**
+   * Las que tiene además en el Sitio de respaldo: una, o varias si cada Usuario la corrigió a su manera. Solo
+   * hacen falta si el principal no se puede leer.
+   */
+  respaldos: z.array(fichaPorRevisar),
+});
+export type RevisionFicha = z.infer<typeof revisionFicha>;
+
+/** Un Anime que va atrasado en el Sitio principal, por su Ficha de ahí. */
+export const animeAtrasado = fichaRef.extend({
+  title: z.string(),
+  /** Las que tiene en el Sitio de respaldo, donde puede que ya esté. */
+  respaldos: z.array(fichaPorRevisar),
+  /** Le falta la Ficha de respaldo a algún Usuario, y toca buscarla. */
+  needsSearch: z.boolean(),
+});
+export type AnimeAtrasado = z.infer<typeof animeAtrasado>;
+export const animesAtrasados = z.array(animeAtrasado);
 
 export const revisionLock = z.object({
   status: revisionStatus,
-  /** Los Animes que hay que revisar, o `null` si no se concedió el candado. */
-  animes: z.array(revisionAnime).nullable(),
+  /** Las Fichas que hay que revisar, o `null` si no se concedió el candado. */
+  fichas: z.array(revisionFicha).nullable(),
 });
 export type RevisionLock = z.infer<typeof revisionLock>;
 

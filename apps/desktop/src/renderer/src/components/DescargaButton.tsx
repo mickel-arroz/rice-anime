@@ -1,8 +1,12 @@
+import type { FichaRef } from "@rice-anime/shared";
+import type { FichaPorElegir } from "../../../shared/descargas.ts";
+import { apartadoInfo } from "../apartados.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
-import { SteadyButton } from "./SteadyButton.tsx";
+import { ApartadoButton } from "./ApartadoButton.tsx";
+import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 /** Con qué se dice qué es de cada Episodio, y qué se puede hacer con él. */
 export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask" | "askFaltan"> {
@@ -13,10 +17,14 @@ export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask" | "
   system: string;
   /** Devuelve si quedó elegida otra Carpeta raíz. */
   chooseFolder: () => Promise<boolean>;
+  /** Las Fichas del Anime de esa donde puede estar ese Episodio, con la principal primero. */
+  fichasDe: (ficha: FichaRef, number: number) => FichaRef[];
+  /** Abre la elección de la Ficha de ese Anime. */
+  onChooseFicha: (anime: FichaPorElegir) => void;
 }
 
 interface DescargaButtonProps {
-  slug: string;
+  ficha: FichaRef;
   episodio: EnEstaPc;
   context: DescargasContext;
   /** Antes de hacer nada, porque después el Episodio pasa a otro estado. */
@@ -24,8 +32,9 @@ interface DescargaButtonProps {
 }
 
 /** Lo que se puede hacer con un Episodio en esta PC, si se puede algo. */
-export function DescargaButton({ slug, episodio, context, onAct }: DescargaButtonProps) {
-  const { number } = episodio;
+export function DescargaButton({ ficha, episodio, context, onAct }: DescargaButtonProps) {
+  const { sitio, slug } = ficha;
+  const asked = { sitio, slug, number: episodio.number };
   const { enCurso, offline, system, isAsking, ask, chooseFolder } = context;
   const askButton = (text: string, onClick: () => void) => (
     <SteadyButton
@@ -39,16 +48,10 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
       {text}
     </SteadyButton>
   );
-  const retry = () => ask({ slug, number }, "retry");
+  const retry = () => ask(asked, "retry");
   /** Según en qué va. */
   const enCursoButton = () => {
     switch (enCurso?.action) {
-      case "verify":
-        return (
-          <SteadyButton variant="primary" onClick={() => window.riceAnime.openVerification()}>
-            Pasar verificación
-          </SteadyButton>
-        );
       case "recheck":
         return (
           <SteadyButton variant="secondary" onClick={() => window.riceAnime.resumeDescargas()}>
@@ -64,7 +67,7 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
       case "cancel": {
         const cancel = () => {
           onAct?.();
-          window.riceAnime.cancelDescarga(slug, number);
+          window.riceAnime.cancelDescarga(asked);
         };
         return (
           <SteadyButton variant="secondary" onClick={cancel}>
@@ -79,6 +82,13 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
   switch (episodio.state) {
     case "queued":
       return null;
+    case "apart":
+      return (
+        <ApartadoButton
+          action={apartadoInfo(episodio.apartado).action}
+          onChoose={context.onChooseFicha}
+        />
+      );
     case "downloading":
       return enCursoButton();
     case "failed": {
@@ -92,6 +102,6 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
     case "cancelled":
       return askButton("Reintentar", retry);
     default:
-      return askButton("Volver a descargar", () => ask({ slug, number }, "redownload"));
+      return askButton("Volver a descargar", () => ask(asked, "redownload"));
   }
 }

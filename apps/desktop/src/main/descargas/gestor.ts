@@ -1,32 +1,39 @@
+import {
+  colaRecheckMs,
+  descargaProgressMs,
+  descargaRetryMs,
+  descargaSpeedWindowMs,
+} from "@rice-anime/shared";
 import type {
   DescargaEnCurso,
   DescargaStage,
+  EpisodioApartado,
   EpisodioDescarga,
   EpisodioRef,
   Fallo,
   FalloReason,
   WaitCause,
 } from "../../shared/descargas.ts";
-import { isSameEpisodio } from "../../shared/descargas.ts";
-import type { DescargaOutcome, Descargar, Waiting } from "./descargar.ts";
+import { isSameEpisodio, keyOf } from "../../shared/descargas.ts";
+import { sleep } from "../sleep.ts";
+import type { Apartada, DescargaOutcome, Descargar, Intentar, Waiting } from "./descargar.ts";
+import type { FindFicha } from "./episodio-en-sitios.ts";
 import type { EpisodioPorBajar } from "./intento.ts";
-import { sleep } from "./sleep.ts";
-
-/** Cada cuánto se cuenta el avance. */
-const progressMs = 500;
-/** La velocidad es la de este último rato. */
-const speedWindowMs = 5000;
 
 export interface Esperas {
-  /** Lo que se espera antes de cada reintento automático. Son tantos como esperas. */
+  /** Lo que se espera antes de cada reintento automático con lo mismo. Son tantos como esperas. */
   retryMs: readonly number[];
   /** Con la cola parada, cada cuánto se mira si ya se arregló. */
   recheckMs: number;
 }
-const usualEsperas: Esperas = { retryMs: [10_000, 40_000, 120_000], recheckMs: 30_000 };
+const usualEsperas: Esperas = { retryMs: descargaRetryMs, recheckMs: colaRecheckMs };
 
-/** Los que no cambian por esperar unos segundos: hace falta que el Usuario haga algo. */
-const lasting: readonly FalloReason[] = ["foreign-file", "path-too-long"];
+/** Los que no cambian por esperar unos segundos: les hace falta el Usuario, o que el Sitio suba algo. */
+const lasting: readonly FalloReason[] = ["foreign-file", "path-too-long", "dubbed-only"];
+const isLasting = ({ reason, sitios }: Fallo) =>
+  lasting.includes(reason) ||
+  // Ningún Sitio tiene el Episodio.
+  (reason === "no-link" && sitios.length > 0 && sitios.every(({ found }) => found === "missing"));
 
 /** Cómo terminó una Descarga, ya sin más intentos. */
 export type DescargaFinal = Extract<
@@ -39,6 +46,7 @@ export type NoticedCause = Exclude<WaitCause, { name: "no-internet" }>;
 
 interface GestorOptions {
   descargar: Descargar;
+  findFicha: FindFicha;
   esperas?: Esperas | undefined;
   onChange(): void;
   /** Cuánto lleva la que está bajando. */
@@ -54,6 +62,15 @@ interface GestorOptions {
    * termine alguna Descarga.
    */
   onWaiting(cause: NoticedCause): void;
+  /** Un Episodio quedó esperando al Usuario. También cada vez que se vuelve a probar y sigue igual. */
+  onApart(episodio: EpisodioApartado): void;
+}
+
+/** Una Descarga que ya empezó. Si se aparta, después sigue con lo que ya sabía. */
+interface Empezada {
+  intentar: Intentar;
+  startedAt: Date;
+  attempts: number;
 }
 
 interface Current {
@@ -65,7 +82,7 @@ interface Current {
 
 /** La cola de Descargas de un Usuario: hace una a la vez, en orden, y dice cómo va. */
 export function createGestor(options: GestorOptions) {
-  const { descargar, onChange, onProgress, onFinished, onWaiting } = options;
+  const { descargar, findFicha, onChange, onProgress, onFinished, onWaiting, onApart } = options;
   const { retryMs, recheckMs } = options.esperas ?? usualEsperas;
   let queue: EpisodioPorBajar[] = [];
   let current: Current | null = null;
@@ -76,6 +93,13 @@ export function createGestor(options: GestorOptions) {
   let isStopped = false;
   /** Adelanta la comprobación de lo que tiene parada a la cola. */
   let recheckNow = () => {};
+  /** Las de la cola que ya empezaron, por su Episodio. */
+  const empezadas = new Map<string, Empezada>();
+  /** Los de la cola que esperan al Usuario, y cómo dejar de esperarlo. */
+  const apartados = new Map<
+    string,
+    Omit<Apartada, "status" | "untilSolved"> & { controller: AbortController }
+  >();
   /** De qué causas ya se avisó. */
   const warned = new Set<WaitCause["name"]>();
 
@@ -97,46 +121,75 @@ export function createGestor(options: GestorOptions) {
     }
   }
 
-  /** Todos los intentos de una Descarga. Esperar a que se arregle la cola no gasta ninguno. */
-  async function tryAll(episodio: EpisodioPorBajar, signal: AbortSignal, report: ReportStage) {
-    const intentar = descargar(episodio);
-    for (let attempts = 1; ; ) {
-      report({ name: "resolving", servidor: null });
-      const isLast = attempts > retryMs.length;
-      const outcome = await intentar({
+  /**
+   * Todos los intentos que le quedan a una Descarga. Esperar a que se arregle la cola no gasta ninguno, y
+   * apartarla tampoco.
+   */
+  async function tryAll(empezada: Empezada, signal: AbortSignal, report: ReportStage) {
+    while (true) {
+      report({ name: "resolving", probando: null });
+      const outcome = await empezada.intentar({
         signal,
         onStage: report,
-        isLast,
+        maxRetries: retryMs.length,
         untilFixed: (waiting, stopped) => untilFixed(waiting, stopped, report),
       });
-      if (signal.aborted) return { outcome, attempts };
+      if (signal.aborted) return outcome;
       if (outcome.status === "waiting") {
         await untilFixed(outcome, signal, report);
         continue;
       }
-      const wait = retryMs[attempts - 1];
-      if (outcome.status !== "failed" || wait === undefined || isLasting(outcome.fallo)) {
-        return { outcome, attempts };
-      }
+      if (outcome.status !== "failed" || outcome.retry === null) return outcome;
+      const { fallo, retry } = outcome;
+      const wait = retryMs[retry - 1];
+      if (wait === undefined || isLasting(fallo)) return outcome;
       report({
         name: "retrying",
-        fallo: outcome.fallo,
-        retry: attempts,
+        fallo,
+        retry,
         retries: retryMs.length,
         at: new Date(Date.now() + wait).toISOString(),
       });
       await sleep(wait, signal);
-      if (signal.aborted) return { outcome, attempts };
-      attempts++;
+      if (signal.aborted) return outcome;
+      empezada.attempts++;
     }
   }
 
+  /** Deja a un Episodio esperando al Usuario. Cuando ya puede seguir, le llega otra vez su turno. */
+  function setApart(episodio: EpisodioRef, { untilSolved, ...apartada }: Apartada) {
+    const key = keyOf(episodio);
+    const controller = new AbortController();
+    const { signal } = controller;
+    apartados.set(key, { ...apartada, controller });
+    untilSolved(signal).then(
+      () => {
+        if (signal.aborted) return;
+        apartados.delete(key);
+        // Podía esperar además otra cosa.
+        controller.abort();
+        onChange();
+        // Lo mismo puede soltar a varios: se espera a que estén todos, para seguir por el primero.
+        setImmediate(work);
+      },
+      (error) => {
+        if (!signal.aborted) console.error(`No se pudo esperar por ${key}:`, error);
+      },
+    );
+  }
+
   async function run({ isAgain, ...episodio }: EpisodioPorBajar) {
-    const startedAt = new Date();
+    const key = keyOf(episodio);
+    const empezada = empezadas.get(key) ?? {
+      intentar: descargar({ ...episodio, isAgain }, findFicha),
+      startedAt: new Date(),
+      attempts: 1,
+    };
+    empezadas.set(key, empezada);
     const controller = new AbortController();
     const { signal } = controller;
     const doing: Current = {
-      state: { ...episodio, stage: { name: "resolving", servidor: null } },
+      state: { ...episodio, stage: { name: "resolving", probando: null } },
       controller,
       isCancelled: false,
     };
@@ -147,13 +200,20 @@ export function createGestor(options: GestorOptions) {
       if (stage.name === "downloading") onProgress(doing.state);
       else onChange();
     });
-    const { outcome, attempts } = await tryAll({ ...episodio, isAgain }, signal, reporter.report);
+    const outcome = await tryAll(empezada, signal, reporter.report);
     reporter.stop();
+    if (outcome.status === "apart" && !signal.aborted) {
+      const { cause, enPrincipal } = outcome;
+      setApart(episodio, outcome);
+      onApart({ ...episodio, cause, enPrincipal });
+    }
     const final = finalOf(outcome, doing);
     if (final) {
       queue = queue.filter((one) => !isSameEpisodio(one, episodio));
+      empezadas.delete(key);
       warned.clear();
       try {
+        const { startedAt, attempts } = empezada;
         onFinished(episodio, final, { startedAt, attempts });
       } catch (error) {
         // Las demás no tienen la culpa.
@@ -164,9 +224,12 @@ export function createGestor(options: GestorOptions) {
     onChange();
   }
 
+  /** El primero que no espera al Usuario. */
+  const findNext = () => queue.find((one) => !apartados.has(keyOf(one)));
+
   async function runAll() {
     isWorking = true;
-    for (let [next] = queue; next; [next] = queue) await run(next);
+    for (let next = findNext(); next; next = findNext()) await run(next);
     isWorking = false;
   }
 
@@ -184,6 +247,13 @@ export function createGestor(options: GestorOptions) {
   function setQueue(next: EpisodioPorBajar[]) {
     if (isStopped) return;
     queue = next;
+    const keys = new Set(next.map(keyOf));
+    for (const key of empezadas.keys()) if (!keys.has(key)) empezadas.delete(key);
+    for (const [key, { controller }] of apartados) {
+      if (keys.has(key)) continue;
+      apartados.delete(key);
+      controller.abort();
+    }
     const doing = current;
     if (doing && !next.some((one) => isSameEpisodio(one, doing.state))) doing.controller.abort();
     resume();
@@ -196,8 +266,38 @@ export function createGestor(options: GestorOptions) {
       return controller.signal.aborted && !isCancelled ? null : state;
     },
 
+    /** Los que esperan al Usuario, en el orden de la cola. */
+    getApartados: (): EpisodioApartado[] =>
+      queue.flatMap(({ isAgain: _, ...episodio }) => {
+        const apartado = apartados.get(keyOf(episodio));
+        if (!apartado) return [];
+        const { cause, enPrincipal } = apartado;
+        return [{ ...episodio, cause, enPrincipal }];
+      }),
+
     setQueue,
     resume,
+
+    /**
+     * Vuelve a probar los apartados que cumplen `isWanted`, aunque el Usuario no haya hecho nada: quizá ya no
+     * haga falta. No les gasta ningún intento.
+     */
+    retryApartados(
+      isWanted: (apartado: EpisodioDescarga & Pick<Apartada, "porElegir">) => boolean = () => true,
+    ) {
+      let isAny = false;
+      for (const { isAgain: _, ...episodio } of queue) {
+        const key = keyOf(episodio);
+        const apartado = apartados.get(key);
+        if (!apartado || !isWanted({ ...episodio, porElegir: apartado.porElegir })) continue;
+        isAny = true;
+        apartados.delete(key);
+        apartado.controller.abort();
+      }
+      if (!isAny) return;
+      onChange();
+      work();
+    },
 
     /** Detiene la que está en curso y no empieza más. Termina cuando ya soltó su archivo. */
     async stop() {
@@ -217,8 +317,6 @@ export function createGestor(options: GestorOptions) {
 }
 
 type ReportStage = (stage: DescargaStage) => void;
-
-const isLasting = ({ reason }: Fallo) => lasting.includes(reason);
 
 /** Cómo queda registrada, o `null` si no terminó: quien la detuvo ya no la quiere. */
 function finalOf(outcome: DescargaOutcome, { controller, isCancelled }: Current) {
@@ -243,7 +341,7 @@ function createStageReporter(onStage: (stage: DescargaStage) => void) {
   function reportProgress(stage: Extract<DescargaStage, { name: "downloading" }>) {
     const at = performance.now();
     reportedAt = at;
-    samples = samples.filter((sample) => at - sample.at <= speedWindowMs);
+    samples = samples.filter((sample) => at - sample.at <= descargaSpeedWindowMs);
     samples.push({ at, bytes: stage.receivedBytes });
     const [first] = samples;
     const bytesPerSecond =
@@ -257,7 +355,7 @@ function createStageReporter(onStage: (stage: DescargaStage) => void) {
     report(stage: DescargaStage) {
       clearTimeout(pending);
       if (stage.name === "downloading") {
-        const wait = reportedAt + progressMs - performance.now();
+        const wait = reportedAt + descargaProgressMs - performance.now();
         if (wait <= 0) reportProgress(stage);
         else pending = setTimeout(reportProgress, wait, stage);
         return;

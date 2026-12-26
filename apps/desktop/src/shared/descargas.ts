@@ -1,4 +1,10 @@
-import type { AnimeEnCola, DescargaReason } from "@rice-anime/shared";
+import {
+  type AnimeEnCola,
+  type DescargaReason,
+  type FichaRef,
+  fichaKey,
+  type SitioId,
+} from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
 
 /** Lo que ya bajó de un video, y que no habrá que repetir. */
@@ -7,41 +13,60 @@ export interface SavedVideo {
   totalBytes: number;
 }
 
-/** De qué Episodio se habla. */
-export interface EpisodioRef {
-  slug: string;
+/** De qué Episodio se habla, y de qué Ficha es. */
+export interface EpisodioRef extends FichaRef {
   number: number;
 }
-export const keyOf = ({ slug, number }: EpisodioRef) => `${slug}/${number}`;
-export const isSameEpisodio = (a: EpisodioRef, b: EpisodioRef) =>
-  a.slug === b.slug && a.number === b.number;
+/** Un Episodio en un solo texto. Queda en los datos guardados: no se cambia. */
+export const keyOf = (episodio: EpisodioRef) => `${fichaKey(episodio)}/${episodio.number}`;
+export const isSameEpisodio = (a: EpisodioRef, b: EpisodioRef) => keyOf(a) === keyOf(b);
 
 export type FalloReason = Exclude<DescargaReason, "already-on-disk">;
+
+/** Lo que se encontró en un Sitio al buscar en él un Episodio. */
+export interface SitioMirado {
+  sitio: SitioId;
+  /**
+   * `servidores`: lo tiene. `missing`: no lo tiene, ni quizá el Anime. `verification`: sus reproductores la
+   * piden aunque ya se pasó. Lo demás es que no se pudo leer.
+   */
+  found: "servidores" | "missing" | "dubbed-only" | "unresponsive" | "changed" | "verification";
+  /** Cuántos Servidores de video tiene para él. */
+  servidores: number;
+}
 
 /** Por qué no se pudo bajar un Episodio, con lo que hace falta para explicarlo. */
 export interface Fallo {
   reason: FalloReason;
-  /** Cuántos Servidores de video tiene jkanime para él, si se llegó a saber. */
-  servidores: number | null;
+  /** Los Sitios que se llegaron a mirar, en el orden en que se usan. */
+  sitios: SitioMirado[];
   /** La carpeta en la que no se pudo escribir, o el nombre del archivo que estorba. */
   path: string | null;
   saved: SavedVideo | null;
 }
 
-/**
- * Lo que se espera, como mucho, a que un Servidor de video dé su enlace. Con una conexión de 0,2 MB/s
- * tardan hasta 27 s, y uno que se deja por lento puede ser el de más calidad.
- */
-export const enlaceTimeoutMs = 60_000;
-
 /** Lo que tiene parada a la cola. No es culpa de ningún Episodio, y sigue sola cuando se arregla. */
 export type WaitCause =
-  /** `path` es la Carpeta raíz. `missingBytes`, lo que falta liberar, si se sabe. */
-  | { name: "no-space"; path: string; missingBytes: number | null }
+  /**
+   * `path` es la Carpeta raíz. `rule`, lo que no se cumple: el mínimo libre para empezar, o que quepa
+   * el video. `missingBytes`, lo que falta liberar, si se sabe.
+   */
+  | { name: "no-space"; path: string; rule: "minimum"; missingBytes: number }
+  | { name: "no-space"; path: string; rule: "video"; missingBytes: number | null }
   /** No está la Carpeta raíz, o no se puede usar. `path` es `null` si no hay ninguna elegida. */
   | { name: "no-folder"; path: string | null; problem: CarpetaProblem }
   /** Esta PC no tiene internet. */
   | { name: "no-internet" };
+
+/**
+ * Lo que un Episodio necesita del Usuario. Mientras tanto está apartado: sigue en la cola, y los demás no
+ * lo esperan.
+ */
+export type ApartadoCause =
+  /** Pasar la Verificación anti-bots de ese Sitio. Con una vez basta para todos los que la esperan. */
+  | { name: "verification"; sitio: SitioId }
+  /** Elegir cuál es la Ficha de su Anime en ese Sitio, donde hay varias parecidas. */
+  | { name: "choose"; sitio: SitioId };
 
 /** Las medidas de un video, en píxeles. */
 export interface Resolution {
@@ -49,15 +74,31 @@ export interface Resolution {
   height: number;
 }
 
+/** De dónde baja un video. */
+export interface Origen {
+  sitio: SitioId;
+  /** El nombre de su Servidor de video, si se sabe. */
+  videoServer: string | null;
+}
+
+/** Los Servidores de video que se prueban a la vez para sacar el Enlace directo. */
+export interface Probando {
+  sitio: SitioId;
+  servidores: string[];
+  /**
+   * Qué dio el Sitio principal, si ya se pasó al de respaldo: nada, o un video con menos calidad, con el que
+   * se compara. `null` si todavía se está con él, o si no tiene ese Anime.
+   */
+  principal: "nothing" | "lower" | null;
+}
+
 /** En qué va la Descarga en curso. */
 export type DescargaStage =
-  /**
-   * Busca el Enlace directo. `servidor` es el que prueba, desde el 1; `null` mientras lee la página del
-   * Episodio, que puede quedarse esperando la Verificación anti-bots.
-   */
-  | { name: "resolving"; servidor: { position: number; total: number } | null }
+  /** Busca el Enlace directo. `probando` es `null` mientras lee la página del Episodio. */
+  | { name: "resolving"; probando: Probando | null }
   | {
       name: "downloading";
+      origen: Origen;
       receivedBytes: number;
       /** `null` si el Servidor de video no lo dice. */
       totalBytes: number | null;
@@ -66,7 +107,10 @@ export type DescargaStage =
       /** Desde dónde siguió, si no empezó de cero. `sinceClose`: se quedó ahí al cerrar la app. */
       resumed: { fromBytes: number; sinceClose: boolean } | null;
     }
-  /** Falló, y se vuelve a intentar sola a esa hora. `retry` es cuál de los `retries` será, desde el 1. */
+  /**
+   * Falló, y se vuelve a intentar sola a esa hora. `retry` es cuál de los `retries` con lo
+   * mismo será, desde el 1: con otro Servidor se cuentan otra vez.
+   */
   | { name: "retrying"; fallo: Fallo; retry: number; retries: number; at: string }
   | { name: "waiting"; cause: WaitCause; saved: SavedVideo | null }
   | { name: "verifying" };
@@ -82,6 +126,19 @@ export interface DescargaEnCurso extends EpisodioDescarga {
   stage: DescargaStage;
 }
 
+/** Un Episodio de la cola que espera algo del Usuario, mientras los demás siguen. */
+export interface EpisodioApartado extends EpisodioDescarga {
+  cause: ApartadoCause;
+  /** Por qué no bajó del Sitio principal: no tiene ese Anime, le falta el Episodio, o no se pudo. */
+  enPrincipal: "no-anime" | "no-episodio" | "failed";
+}
+
+/** Un Anime del que el Usuario tiene que decir cuál es su Ficha en un Sitio. */
+export interface FichaPorElegir extends FichaRef {
+  title: string;
+  en: SitioId;
+}
+
 /** Qué le pasó a un archivo después de bajar bien: ya no está, o no pesa lo mismo. */
 export type ArchivoProblem = "missing" | "changed";
 
@@ -92,7 +149,14 @@ export interface Exitosa {
   problem: ArchivoProblem | null;
   /** Ya estaba en el disco, así que no se bajó. */
   alreadyOnDisk: boolean;
+  /** De dónde bajó. */
+  origen: Origen;
   finishedAt: string;
+  /**
+   * La Ficha de la que salió, si el Usuario la quitó del Anime y todavía no ha dicho si vuelve a
+   * descargarlo o lo deja así.
+   */
+  quitada: FichaRef | null;
 }
 
 /** Una que falló en todos sus intentos. */
@@ -120,10 +184,17 @@ export interface Terminada extends EpisodioDescarga {
 /** Las Descargas de esta PC. */
 export interface DescargasState {
   /**
-   * Lo que le toca, en orden, sin la que está en curso. `null` si no se sabe todavía. Si esta PC no
-   * descarga sola, es solo lo que se le pidió a mano.
+   * Lo que le toca, en orden, sin la que está en curso ni los apartados. `null` si no se sabe todavía. Si
+   * esta PC no descarga sola, es solo lo que se le pidió a mano.
    */
   cola: AnimeEnCola[] | null;
+  /** Los que esperan algo del Usuario, en el orden de la cola. */
+  apartados: EpisodioApartado[];
+  /**
+   * Las Fichas de cada Anime que tiene más de una. Lo de aquí puede ser de cualquiera de ellas: el mismo
+   * número es el mismo Episodio.
+   */
+  emparejados: FichaRef[][];
   /** Cuándo fue la última Sincronización que salió bien, según el reloj de esta PC. */
   syncedAt: string | null;
   /** La última Sincronización falló: puede haber Episodios nuevos que aquí no se ven. */
@@ -133,8 +204,25 @@ export interface DescargasState {
   terminadas: Terminada[];
 }
 
+/** La Ficha principal del Anime de una: la misma desde cualquiera de las suyas. */
+export function principalIn(emparejados: FichaRef[][]) {
+  const principales = new Map(
+    emparejados.flatMap((fichas) => fichas.map((one) => [fichaKey(one), fichas[0]] as const)),
+  );
+  return ({ sitio, slug }: FichaRef): FichaRef =>
+    principales.get(fichaKey({ sitio, slug })) ?? { sitio, slug };
+}
+
+/** Las Fichas del Anime de una, con la principal primero. Solo ella, si no tiene más. */
+export const fichasIn = (emparejados: FichaRef[][], { sitio, slug }: FichaRef): FichaRef[] =>
+  emparejados.find((fichas) => fichas.some((one) => one.sitio === sitio && one.slug === slug)) ?? [
+    { sitio, slug },
+  ];
+
 export const noDescargas: DescargasState = {
   cola: null,
+  apartados: [],
+  emparejados: [],
   syncedAt: null,
   failed: false,
   current: null,

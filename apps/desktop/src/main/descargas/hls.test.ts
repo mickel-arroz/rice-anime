@@ -5,17 +5,32 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { DescargaStage, WaitCause } from "../../shared/descargas.ts";
+import { enJkanime } from "../testing.ts";
 import { createMeasure } from "./calidad.ts";
 import { createDescargar } from "./descargar.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
+import type { SitioDeDescargas } from "./episodio-en-sitios.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import { bmp, herramientas, inspect, sampleHls, sampleMp4, withPrograms } from "./testing.ts";
-import { dir, folder, openDisk, openServer, prepareDescargas } from "./testing-descargas.ts";
+import {
+  dir,
+  findOwnFicha,
+  folder,
+  openDisk,
+  openServer,
+  prepareDescargas,
+} from "./testing-descargas.ts";
 import { createFileTransport } from "./transporte.ts";
 import { createHlsTransport } from "./transporte-hls.ts";
 
 const { ffmpeg = "", ffprobe = "" } = herramientas ?? {};
-const episodio = { slug: "karin", title: "Karin", number: 7, startEpisodio: 1, isAgain: false };
+const episodio = {
+  ...enJkanime("karin"),
+  title: "Karin",
+  number: 7,
+  startEpisodio: 1,
+  isAgain: false,
+};
 
 let server: Server;
 let origin: string;
@@ -66,8 +81,7 @@ async function download(
   const stages: DescargaStage[] = [];
   const pauses: WaitCause[] = [];
   const controller = new AbortController();
-  const descargar = createDescargar({
-    ...openDisk(),
+  const sitio: SitioDeDescargas = {
     readServidores: async () => ({
       status: "read",
       value: enlaces.map(({ url }, index) => ({
@@ -80,18 +94,23 @@ async function download(
     }),
     resolve: (_episodio, servidores) =>
       servidores.map(async ({ playerUrl }) => enlaces.find(({ url }) => url === playerUrl) ?? null),
+    passVerification: async () => {},
+    isDown: () => false,
+  };
+  const descargar = createDescargar({
+    ...openDisk(),
+    sitios: { animeav1: sitio, jkanime: sitio },
     measure: createMeasure({ fetch, ffprobe, stallMs, retryMs: 10 }),
     hasInternet: async () => isOnline(),
-    passVerification: async () => {},
     transports: {
       file: createFileTransport({ fetch, stallMs }),
       hls: createHlsTransport({ fetch, ffmpeg, stallMs, retryMs: 10, patienceMs }),
     },
   });
-  const intentar = descargar(episodio);
+  const intentar = descargar(episodio, findOwnFicha);
   const attempt = (isLast: boolean) =>
     intentar({
-      isLast,
+      maxRetries: isLast ? 0 : 3,
       signal: controller.signal,
       onStage: (stage) => stages.push(stage),
       untilFixed: async ({ cause, recheck }, signal) => {
@@ -116,7 +135,7 @@ describe("una Descarga HLS", withPrograms, () => {
     expect(await outcome).toMatchObject({
       status: "completed",
       path: saved(),
-      videoServer: "Servidor 1",
+      desde: { videoServer: "Servidor 1" },
     });
     expect(await onDisk()).toEqual(["07.mp4"]);
     expect(inspect(saved())).toEqual({
@@ -244,7 +263,10 @@ grande.m3u8
       expect(await onDisk()).toEqual(["07.part"]);
 
       const { outcome } = await download([enlace("/roto.m3u8"), enlace("/sano.m3u8")]);
-      expect(await outcome).toMatchObject({ status: "completed", videoServer: "Servidor 2" });
+      expect(await outcome).toMatchObject({
+        status: "completed",
+        desde: { videoServer: "Servidor 2" },
+      });
       expect(inspect(saved())).toMatchObject({ height: 180, frames: 96 });
     },
   );
@@ -331,7 +353,10 @@ grande.m3u8
     isGone = true;
     const { outcome } = await download(enlaces);
 
-    expect(await outcome).toMatchObject({ status: "completed", videoServer: "Servidor 2" });
+    expect(await outcome).toMatchObject({
+      status: "completed",
+      desde: { videoServer: "Servidor 2" },
+    });
     expect(inspect(saved())).toMatchObject({ height: 180, seconds: 4, frames: 96 });
     expect(await onDisk()).toEqual(["07.mp4"]);
   });
@@ -386,7 +411,10 @@ video.m3u8
     test("si siempre lo da así, a la segunda se pasa al mejor de los demás en el mismo intento", async () => {
       const { outcome, retry } = await download(enlaces(), { names });
       expect(await outcome).toMatchObject({ status: "failed", fallo: { reason: "network" } });
-      expect(await retry()).toMatchObject({ status: "completed", videoServer: "Streamwish" });
+      expect(await retry()).toMatchObject({
+        status: "completed",
+        desde: { videoServer: "Streamwish" },
+      });
       expect(timesAsked("/roto-9.m4s")).toBe(2);
       expect(timesAsked("/audio-9.m4s")).toBe(1);
     });
@@ -402,7 +430,10 @@ video.m3u8
       };
       expect(await retry()).toMatchObject({ status: "failed", fallo: { reason: "network" } });
       isBusy = false;
-      expect(await retry()).toMatchObject({ status: "completed", videoServer: "Streamwish" });
+      expect(await retry()).toMatchObject({
+        status: "completed",
+        desde: { videoServer: "Streamwish" },
+      });
       expect(timesAsked("/roto-9.m4s")).toBe(2);
     });
 
@@ -413,7 +444,10 @@ video.m3u8
       for (const number of [4, 5, 6, 7]) {
         files[`/roto-${number}.m4s`] = files[`/roto-bien-${number}.m4s`] ?? empty;
       }
-      expect(await retry()).toMatchObject({ status: "completed", videoServer: "Mp4upload" });
+      expect(await retry()).toMatchObject({
+        status: "completed",
+        desde: { videoServer: "Mp4upload" },
+      });
     });
   });
 
@@ -451,7 +485,7 @@ video.m3u8
     pages = Number.POSITIVE_INFINITY;
     expect(await (await download([enlace("/v.m3u8")])).outcome).toMatchObject({
       status: "completed",
-      alreadyOnDisk: true,
+      desde: null,
     });
     await rm(saved());
     expect(await (await download([enlace("/v.m3u8")])).outcome).toMatchObject({
@@ -503,11 +537,118 @@ video.m3u8
   /** Cuántas veces se pidió. */
   const timesAsked = (path: string) => requests.filter(({ url }) => url === path).length;
 
+  describe("con varias conexiones", () => {
+    /** Los segmentos que se están entregando, y los que más llegó a haber a la vez. */
+    let open: Set<string>;
+    let most: number;
+    /** Tarda en entregar cada segmento, y falla como diga el test con los que hay abiertos. */
+    function slowDown(refuse: (open: number, url: string) => number | null = () => null) {
+      open = new Set();
+      most = 0;
+      intercept = ({ url = "" }, response) => {
+        if (!isSegment(url)) return false;
+        open.add(url);
+        most = Math.max(most, open.size);
+        response.on("close", () => open.delete(url));
+        const status = refuse(open.size, url);
+        if (status !== null) response.writeHead(status).end();
+        else setTimeout(() => response.end(files[url]), 60);
+        return true;
+      };
+    }
+    const whole = { seconds: 12, frames: 288 };
+
+    test("pide hasta 4 segmentos a la vez, y quedan en su orden", async () => {
+      files = sampleHls(dir, "v", long);
+      slowDown();
+      const { outcome } = await download([enlace("/v.m3u8")]);
+      expect(await outcome).toMatchObject({ status: "completed" });
+      expect(most).toBe(4);
+      // Medir el video pide aparte los primeros.
+      for (const number of [8, 9, 10, 11]) expect(timesAsked(`/v-${number}.ts`)).toBe(1);
+      expect(inspect(saved())).toMatchObject(whole);
+    });
+
+    test("el video y el audio en listas aparte se reparten las 4", async () => {
+      files = separate();
+      slowDown();
+      const { outcome } = await download([enlace("/maestra.m3u8")]);
+      expect(await outcome).toMatchObject({ status: "completed" });
+      expect(most).toBe(4);
+      expect(inspect(saved())).toMatchObject({ ...whole, streams: ["h264", "aac"] });
+    });
+
+    test.each([429, 503, 403])(
+      "si el Servidor responde %i a más de dos, sigue con menos en el mismo intento",
+      async (status) => {
+        files = sampleHls(dir, "v", { seconds: 24 });
+        let refused = 0;
+        slowDown((count) => {
+          if (count <= 2) return null;
+          refused++;
+          return status;
+        });
+        const { outcome } = await download([enlace("/v.m3u8")]);
+        expect(await outcome).toMatchObject({
+          status: "completed",
+          desde: { videoServer: "Servidor 1" },
+        });
+        expect(refused).toBeGreaterThan(0);
+        expect(refused).toBeLessThanOrEqual(4);
+        expect(inspect(saved())).toMatchObject({ seconds: 24, frames: 576 });
+      },
+    );
+
+    test("mientras espera por un segmento no adelanta los demás sin fin", async () => {
+      files = sampleHls(dir, "v", { seconds: 30 });
+      slowDown();
+      const slow = intercept;
+      const held = Promise.withResolvers<void>();
+      intercept = (request, response) => {
+        if (request.url !== "/v-12.ts") return slow(request, response);
+        held.promise.then(() => response.end(files["/v-12.ts"]));
+        return true;
+      };
+      const { outcome } = await download([enlace("/v.m3u8")], { stallMs: 10_000 });
+      await vi.waitFor(() => expect(timesAsked("/v-20.ts")).toBe(1), 10_000);
+      await new Promise((done) => setTimeout(done, 500));
+      expect(timesAsked("/v-21.ts")).toBe(0);
+      held.resolve();
+      expect(await outcome).toMatchObject({ status: "completed" });
+      expect(inspect(saved())).toMatchObject({ seconds: 30, frames: 720 });
+    });
+
+    test("un segmento enorme no se adelanta, y se baja cuando toca", async () => {
+      files = sampleHls(dir, "v", long);
+      // Paquetes TS de relleno: ffmpeg no les hace caso.
+      const filler = Buffer.alloc(188, 0xff);
+      filler.set([0x47, 0x1f, 0xff, 0x10]);
+      const huge = Buffer.concat([
+        files["/v-9.ts"] ?? Buffer.of(),
+        Buffer.alloc(188 * 100_000, filler),
+      ]);
+      files["/v-9.ts"] = huge;
+      const { outcome } = await download([enlace("/v.m3u8")]);
+      expect(await outcome).toMatchObject({ status: "completed" });
+      expect(timesAsked("/v-9.ts")).toBe(2);
+      expect(inspect(saved())).toMatchObject(whole);
+    });
+  });
+
   test("sin internet a la mitad espera a que vuelva, y sigue donde iba", async () => {
     files = sampleHls(dir, "v", long);
     let isOnline = true;
-    intercept = ({ url, socket }) => {
-      if (url === "/v-9.ts" && timesAsked("/v-9.ts") === 1) isOnline = false;
+    // Se piden varios a la vez, y pueden llegar en otro orden: el 8 tiene que estar entregado antes del corte.
+    const delivered = Promise.withResolvers<void>();
+    intercept = ({ url, socket }, response) => {
+      if (url === "/v-8.ts") response.once("finish", delivered.resolve);
+      if (url === "/v-9.ts" && timesAsked("/v-9.ts") === 1) {
+        delivered.promise.then(() => {
+          isOnline = false;
+          socket.destroy();
+        });
+        return true;
+      }
       if (isOnline) return false;
       socket.destroy();
       return true;
@@ -541,6 +682,31 @@ video.m3u8
     expect(await outcome).toMatchObject({ status: "completed" });
     expect(pauses).toEqual([]);
     expect(timesAsked("/v-8.ts")).toBe(1);
+    expect(inspect(saved())).toMatchObject({ frames: 288 });
+  });
+
+  test("lo que un segmento espera su turno no se le cuenta al Servidor", async () => {
+    files = sampleHls(dir, "v", long);
+    const isBusy = new Set(["/v-3.ts", "/v-4.ts", "/v-5.ts", "/v-9.ts"]);
+    let open = 0;
+    let most = 0;
+    intercept = ({ url = "" }, response) => {
+      if (!isSegment(url) || timesAsked("/v-3.ts") === 0) return false;
+      most = Math.max(most, ++open);
+      // Tres que fallan a la vez dejan una sola conexión, y las demás hacen cola.
+      const isRefused = isBusy.delete(url);
+      const waitMs = isRefused && url !== "/v-9.ts" ? 20 : 150;
+      setTimeout(() => {
+        open--;
+        if (isRefused) response.writeHead(503).end();
+        else response.end(files[url]);
+      }, waitMs);
+      return true;
+    };
+    const { outcome } = await download([enlace("/v.m3u8")], { patienceMs: 400 });
+    expect(await outcome).toMatchObject({ status: "completed" });
+    expect(most).toBeGreaterThan(1);
+    expect(timesAsked("/v-9.ts")).toBe(2);
     expect(inspect(saved())).toMatchObject({ frames: 288 });
   });
 

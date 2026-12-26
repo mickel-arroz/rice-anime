@@ -1,0 +1,263 @@
+import {
+  animeav1,
+  animeav1UnusedServidores,
+  dayMs,
+  type ExpectedEpisodio,
+  episodioNumber,
+  type FichaUpload,
+  type ListedEpisodios,
+  maxDescriptionLength,
+  maxTitleLength,
+  type UltimoAgregado,
+  ultimoAgregado,
+} from "@rice-anime/shared";
+import { type CheerioAPI, load } from "cheerio/slim";
+import { z } from "zod";
+import type { AnimeEncontrado } from "../../../shared/sitios.ts";
+import {
+  type Horario,
+  type Page,
+  PageChangedError,
+  type Servidor,
+  type ServidoresLeidos,
+  servidorKey,
+  type UltimoPublicado,
+} from "../adapter.ts";
+import { createLinks } from "../links.ts";
+import { readLiteral } from "./literal.ts";
+
+const links = createLinks(animeav1);
+
+/**
+ * Los Animes de una página de búsqueda. Salen del HTML, porque con resultados los datos de la página
+ * son una función, y aquí no se ejecuta nada suyo. Una lista vacía es que AnimeAV1 no encontró ninguno.
+ */
+export function readSearch(html: string): AnimeEncontrado[] {
+  const $ = load(html);
+  const items = $("article").toArray();
+  // Sin ninguno en la página, tienen que decirlo también sus datos.
+  if (items.length === 0) {
+    readPageData($, noResults);
+    return [];
+  }
+  const animes = items.flatMap((item) => readSearchItem($, item) ?? []);
+  if (animes.length === 0) {
+    throw new PageChangedError("Los resultados de la búsqueda tienen otra estructura");
+  }
+  return animes;
+}
+
+const noResults = z.object({ results: z.tuple([]), total: z.literal(0) });
+
+function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEncontrado | null {
+  const slug = animeSlug($(item).find("a").first().attr("href"));
+  const title = $(item).find("h3").first().text().trim();
+  if (!slug || !title) return null;
+  return {
+    ...{ sitio: animeav1.id, slug, title },
+    imageUrl: links.ownImage($(item).find("img").first().attr("src")),
+  };
+}
+
+const homePage = z.object({ latestEpisodes: z.array(z.unknown()) });
+
+/** Una hora como la escribe AnimeAV1: "2026-12-24 18:14:53.231209+00", o con la forma normal. */
+const sitioTime = z
+  .string()
+  .transform((time) => time.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00"))
+  .pipe(z.iso.datetime({ offset: true }))
+  .transform((time) => new Date(time).toISOString());
+
+const homeEpisodio = z.object({
+  number: z.number(),
+  // Si cambia, la lista sigue sirviendo.
+  createdAt: sitioTime.optional().catch(undefined),
+  media: z.object({ id: z.int().positive(), slug: z.string(), title: z.string() }),
+});
+
+/** Los Últimos agregados, que son los primeros Episodios del inicio, del más nuevo al más viejo. */
+export function readUltimosAgregados(html: string): UltimoAgregado[] {
+  const { latestEpisodes } = readPageData(load(html), homePage);
+  const seen = new Set<string>();
+  const ultimos = latestEpisodes.flatMap((item) => {
+    const one = readUltimoAgregado(item);
+    const key = one && `${one.slug}/${one.number}`;
+    if (!key || seen.has(key)) return [];
+    seen.add(key);
+    return one;
+  });
+  if (ultimos.length === 0) {
+    throw new PageChangedError("El inicio no trae los Últimos agregados");
+  }
+  return ultimos;
+}
+
+function readUltimoAgregado(item: unknown): UltimoAgregado | null {
+  const { data } = homeEpisodio.safeParse(item);
+  if (!data) return null;
+  const { number, createdAt, media } = data;
+  const parsed = ultimoAgregado.safeParse({
+    ...{ sitio: animeav1.id, slug: media.slug, number },
+    title: media.title.slice(0, maxTitleLength),
+    // La que usa el inicio: es del Anime, y no de cada Episodio.
+    imageUrl: `${animeav1.imagesUrl}thumbnails/${media.id}.jpg`,
+    publishedAt: createdAt,
+  });
+  return parsed.data ?? null;
+}
+
+const horarioPage = z.object({ media: z.array(z.unknown()) });
+
+const horarioItem = z.object({
+  slug: z.string(),
+  latestEpisode: z.object({
+    number: episodioNumber,
+    createdAt: sitioTime,
+  }),
+});
+
+/** El horario, que trae todos los Animes en emisión. Fuera quedan los que aún no tienen Episodios. */
+export function readHorario(html: string): Horario {
+  const { media } = readPageData(load(html), horarioPage);
+  const horario = new Map<string, UltimoPublicado>();
+  for (const item of media) {
+    const { data } = horarioItem.safeParse(item);
+    if (!data) continue;
+    const { number, createdAt } = data.latestEpisode;
+    horario.set(data.slug, { number, publishedAt: createdAt });
+  }
+  if (horario.size === 0) throw new PageChangedError("El horario no trae ningún Anime");
+  return horario;
+}
+
+const animePage = z.object({
+  // Suelto: lo demás que trae solo hace falta para la fecha prevista.
+  media: z.looseObject({
+    id: z.int().positive(),
+    title: z.string().trim().min(1),
+    synopsis: z.string().nullish(),
+    episodes: z.array(z.object({ number: episodioNumber })),
+  }),
+});
+
+interface ReadAnimeOptions {
+  slug: string;
+  known: ListedEpisodios | null;
+  horario: Horario | null;
+}
+
+/**
+ * Lee la página de un Anime, que trae todos sus Episodios. `null` es que AnimeAV1 no lo tiene. Con
+ * `known`, solo trae los que van después, si la lista cuadra.
+ */
+export function readAnime(
+  { status, html }: Page,
+  { slug, known, horario }: ReadAnimeOptions,
+): FichaUpload | null {
+  if (status === 404) return null;
+  const { media } = readPageData(load(html), animePage);
+  const all = new Set(media.episodes.map(({ number }) => number));
+  const numbers = [...all].sort((a, b) => a - b);
+  // `episodesCount` no cuenta los especiales: la lista es lo que vale.
+  const listed = { count: numbers.length, last: numbers.at(-1) ?? null };
+  const published = horario?.get(slug);
+  const expected = expectedEpisodio(media, horario && { last: published });
+  const isPrefix = known !== null && (numbers[known.count - 1] ?? null) === known.last;
+  return {
+    title: media.title.slice(0, maxTitleLength),
+    // `poster` llega siempre vacío: la portada tiene el número del Anime.
+    imageUrl: `${animeav1.imagesUrl}covers/${media.id}.jpg`,
+    description: media.synopsis?.trim().slice(0, maxDescriptionLength) || null,
+    ...(expected !== undefined && { expected }),
+    episodios: numbers.slice(isPrefix ? known.count : 0).map((number) => ({
+      number,
+      ...(number === published?.number && { publishedAt: published.publishedAt }),
+    })),
+    listed,
+  };
+}
+
+/** Un Anime que todavía va a sacar Episodios, cada tantos días. */
+const airingAnime = z.object({
+  /** En emisión. */
+  status: z.literal(2),
+  // Pese a su nombre es la del estreno, y no cambia. Sin ella no se sabe cuándo sale el siguiente.
+  nextDate: z.string(),
+  endDate: z.iso.date().nullable(),
+  waitDays: z.int().positive(),
+});
+
+/**
+ * El siguiente Episodio, que la página no dice: se cuenta desde el último publicado, que está en el
+ * horario. `null` es que no se espera ninguno, y `undefined`, que falta leer el horario para saberlo.
+ */
+function expectedEpisodio(
+  media: unknown,
+  published: { last: UltimoPublicado | undefined } | null,
+): ExpectedEpisodio | null | undefined {
+  const { data } = airingAnime.safeParse(media);
+  if (!data) return null;
+  if (!published) return undefined;
+  if (!published.last) return null;
+  const { number, publishedAt } = published.last;
+  const at = new Date(Date.parse(publishedAt) + data.waitDays * dayMs);
+  // Ese ya no es suyo: el último sale, como tarde, el día en que termina.
+  if (data.endDate && at.getTime() >= Date.parse(data.endDate) + dayMs) return null;
+  return { number: Math.floor(number) + 1, at: at.toISOString() };
+}
+
+const embeds = z.array(z.object({ server: z.string().trim().min(1), url: z.string() })).nullish();
+const episodioPage = z.object({ embeds: z.object({ SUB: embeds, DUB: embeds }) });
+const unused = new Set(animeav1UnusedServidores.map(servidorKey));
+
+/**
+ * Los Servidores de video subtitulados de la página de un Episodio, en su orden. Van por idioma, y el que
+ * falta no está: ni siquiera como una lista vacía.
+ */
+export function readServidores({ status, html }: Page): ServidoresLeidos {
+  if (status === 404) return [];
+  const { SUB, DUB } = readPageData(load(html), episodioPage).embeds;
+  if (!SUB?.length) return DUB?.length ? "dubbed-only" : [];
+  const byUrl = new Map<string, Servidor>();
+  for (const { server, url } of SUB) {
+    const playerUrl = URL.parse(url);
+    if (!playerUrl || !/^https?:$/.test(playerUrl.protocol)) continue;
+    const { href } = playerUrl;
+    if (!byUrl.has(href)) {
+      byUrl.set(href, { name: server, playerUrl: href, sizeBytes: null, tab: null });
+    }
+  }
+  if (byUrl.size === 0) {
+    throw new PageChangedError("Los Servidores de video no traen la URL de su reproductor");
+  }
+  return [...byUrl.values()].filter(({ name }) => !unused.has(servidorKey(name)));
+}
+
+const kitData = z.object({
+  data: z.tuple([z.unknown(), z.unknown(), z.object({ data: z.unknown() })]),
+});
+
+/** Los datos propios de una página: los que SvelteKit deja en un script para arrancarla. */
+function readPageData<T>($: CheerioAPI, shape: z.ZodType<T>): T {
+  const start = $("script")
+    .toArray()
+    .map(
+      (script) =>
+        $(script)
+          .text()
+          .split(/\bkit\.start\(\w+, *\w+, */, 2)[1],
+    )
+    .find((text) => text !== undefined);
+  if (start === undefined) throw new PageChangedError("La página no trae sus datos");
+  const kit = kitData.safeParse(readLiteral(start));
+  const page = shape.safeParse(kit.data?.data[2].data);
+  if (!page.success) {
+    throw new PageChangedError(`Los datos de la página cambiaron: ${page.error.message}`);
+  }
+  return page.data;
+}
+
+/** El slug de un enlace a la página de un Anime, o `null` si lleva a otra cosa. */
+function animeSlug(href: string | undefined) {
+  return /^\/media\/([\w-]+)\/?$/.exec(links.ownUrl(href)?.pathname ?? "")?.[1] ?? null;
+}

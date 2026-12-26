@@ -1,0 +1,319 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { OpenPage } from "../adapter.ts";
+import { verificationPage } from "../jkanime/testing.ts";
+import { testAdapter } from "../testing-adapter.ts";
+import { createAnimeav1Adapter } from "./adapter.ts";
+import { fixture } from "./testing.ts";
+
+const adapter = createAnimeav1Adapter();
+const upTo = (last: number) => Array.from({ length: last }, (_, index) => index + 1);
+const covers = "https://cdn.animeav1.com/covers";
+const short = fixture("anime-corto.html");
+const subtitled = fixture("episodio-subtitulado.html");
+const home = fixture("inicio.html");
+const horario = fixture("horario.html");
+
+testAdapter(adapter, {
+  search: {
+    found: {
+      html: fixture("busqueda.html"),
+      // Son los de la primera página, de 54.
+      count: 20,
+      first: {
+        sitio: "animeav1",
+        slug: "one-piece",
+        title: "One Piece",
+        imageUrl: `${covers}/197.jpg`,
+      },
+    },
+    none: fixture("busqueda-sin-resultados.html"),
+    changed: {
+      "la página de lo que no existe": fixture("no-encontrada.html"),
+      "la de un Anime": short.replace(/<article.*?<\/article>/gs, ""),
+      "resultados con otra estructura": fixture("busqueda.html").replaceAll("/media/", "/otra/"),
+      "resultados que solo están en sus datos": fixture("busqueda.html").replace(
+        /<article.*?<\/article>/gs,
+        "",
+      ),
+      "una página vacía": "",
+    },
+  },
+  ultimosAgregados: {
+    found: {
+      html: home,
+      count: 20,
+      first: {
+        sitio: "animeav1",
+        slug: "hyouken-no-majutsushi-ga-sekai-wo-suberu-ii",
+        title: "Hyouken no Majutsushi ga Sekai wo Suberu II",
+        number: 12,
+        imageUrl: "https://cdn.animeav1.com/thumbnails/4487.jpg",
+        publishedAt: "2026-12-24T18:14:53.231Z",
+      },
+    },
+    special: { html: home.replace("number:3,", "number:3.5,"), number: 3.5 },
+    changed: {
+      "otra página": short,
+      "la página de lo que no existe": fixture("no-encontrada.html"),
+      "una página vacía": "",
+      "la lista vacía": home.replace(
+        /latestEpisodes:.*latestMedia/,
+        "latestEpisodes:[],latestMedia",
+      ),
+      "los Animes sin su slug": home.replace(/latestEpisodes:.*latestMedia/, (list) =>
+        list.replaceAll("slug:", "otro:"),
+      ),
+    },
+  },
+  horario: {
+    found: {
+      html: horario,
+      count: 26,
+      one: {
+        slug: "hotaru-no-yomeiri",
+        last: { number: 11, publishedAt: "2026-12-18T16:13:55.571Z" },
+      },
+    },
+    changed: {
+      "otra página": short,
+      "la página de lo que no existe": fixture("no-encontrada.html"),
+      "una página vacía": "",
+      "la lista vacía": horario.replace(/media:\[.*\]\},uses/, "media:[]},uses"),
+      "los Animes sin su último Episodio": horario.replaceAll("latestEpisode:", "otro:"),
+    },
+  },
+  anime: {
+    short: {
+      slug: "sousou-no-frieren",
+      page: { status: 200, html: short },
+      expected: { title: "Sousou no Frieren", imageUrl: `${covers}/159.jpg` },
+      numbers: upTo(28),
+    },
+    long: {
+      slug: "one-piece",
+      page: { status: 200, html: fixture("anime-largo.html") },
+      expected: { title: "One Piece", imageUrl: `${covers}/197.jpg` },
+      numbers: upTo(1180),
+    },
+    special: {
+      slug: "sword-art-online-ii",
+      page: { status: 200, html: fixture("anime-con-especial.html") },
+      expected: { title: "Sword Art Online II" },
+      numbers: [...upTo(14), 14.5, ...upTo(24).slice(14)],
+    },
+    changed: {
+      "sin sus datos": short.replace(/<script>.*<\/script>/s, ""),
+      "con los de otra página": fixture("busqueda-sin-resultados.html"),
+      "sin título": short.replace('title:"Sousou no Frieren",aka', 'title:"",aka'),
+      "sin la lista de Episodios": short.replace("episodes:[", "episodios:["),
+      "con un número de Episodio que no lo es": short.replace("number:28}", 'number:"28"}'),
+      "con los datos cortados": short.replace("episodes:[", "episodes:[["),
+      "con código en los datos": short.replace("waitDays:7", "waitDays:alert(1)"),
+    },
+  },
+  servidores: {
+    // Sin los que no se usan, "HLS" y Byse, ni los doblados.
+    found: {
+      "un Episodio subtitulado": { html: subtitled, names: ["Voe", "MP4Upload"] },
+      "un Episodio con los dos idiomas": {
+        html: fixture("episodio-dos-idiomas.html"),
+        names: ["UPNShare", "Voe", "YourUpload", "MP4Upload", "VidHide", "StreamTape"],
+      },
+      "un Episodio especial, con los doblados primero": {
+        html: fixture("episodio-especial.html"),
+        names: ["UPNShare", "Voe", "MP4Upload"],
+      },
+    },
+    none: subtitled.replace(/embeds:\{.*?\]\}/s, "embeds:{}"),
+    dubbedOnly: fixture("episodio-solo-doblado.html"),
+    changed: {
+      "no trae sus datos": subtitled.replace(/<script>.*<\/script>/s, ""),
+      "es la de un Anime": short,
+      "trae los Servidores con otra forma": subtitled.replaceAll("server:", "name:"),
+      "los trae sin la URL de su reproductor": subtitled.replaceAll('url:"https://', 'url:"//'),
+    },
+  },
+  missing: { status: 404, html: fixture("no-encontrada.html") },
+  verification: verificationPage,
+});
+
+test.each([
+  ["one piece", "/catalogo?search=one+piece"],
+  ["  Fate/stay night & más ", "/catalogo?search=Fate%2Fstay+night+%26+m%C3%A1s"],
+  ["../media/one-piece#1", "/catalogo?search=..%2Fmedia%2Fone-piece%231"],
+])("busca %j en el catálogo", (text, path) => {
+  expect(adapter.search(text)?.path).toBe(path);
+});
+
+const readAnime = (html: string) => {
+  const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
+  const options = { known: null, horario: null, onProgress: () => {} };
+  return adapter.anime("sousou-no-frieren", options).read(page);
+};
+
+test("conserva los párrafos de la descripción", async () => {
+  const leido = await readAnime(short);
+
+  expect(leido?.description).toMatch(
+    /^Durante su búsqueda.*ellos\.\n\nSin embargo, .*mil años\.$/s,
+  );
+});
+
+test("un Anime sin descripción ni Episodios también se lee", async () => {
+  const html = short
+    .replace(/synopsis:".*?",poster/s, "synopsis:null,poster")
+    .replace(/episodes:\[.*?\]/s, "episodes:[]");
+
+  expect(await readAnime(html)).toMatchObject({
+    description: null,
+    episodios: [],
+    listed: { count: 0, last: null },
+  });
+});
+
+test("con los Episodios que ya se conocen, solo trae los que van después", async () => {
+  const lectura = adapter.anime("sousou-no-frieren", {
+    known: { count: 26, last: 26 },
+    horario: null,
+    onProgress: () => {},
+  });
+  const page: OpenPage = { status: 200, html: short, post: () => Promise.reject(new Error()) };
+
+  expect(await lectura.read(page)).toMatchObject({
+    episodios: [{ number: 27 }, { number: 28 }],
+    listed: { count: 28, last: 28 },
+  });
+});
+
+const readServidores = async (html: string) => {
+  const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
+  return adapter.servidores({ slug: "sousou-no-frieren", number: 1 }).read(page);
+};
+
+test.each([
+  [11, "/media/karin/11"],
+  [14.5, "/media/karin/14.5"],
+])("la página del Episodio %d es %s", (number, path) => {
+  expect(adapter.servidores({ slug: "karin", number }).path).toBe(path);
+});
+
+test("de cada Servidor de video da el reproductor subtitulado, con el fragmento de su dirección", async () => {
+  expect(await readServidores(fixture("episodio-dos-idiomas.html"))).toMatchObject([
+    // Lo que va detrás de la almohadilla es de qué video se trata.
+    { name: "UPNShare", playerUrl: "https://animeav1.uns.bio/#prueba02" },
+    { name: "Voe", playerUrl: "https://voe.sx/e/prueba03" },
+    { name: "YourUpload" },
+    {
+      name: "MP4Upload",
+      playerUrl: "https://www.mp4upload.com/embed-prueba06.html",
+      // AnimeAV1 no lo dice, y todos son de otras webs.
+      ...{ sizeBytes: null, tab: null },
+    },
+    { name: "VidHide" },
+    { name: "StreamTape" },
+  ]);
+});
+
+test("los que no se usan se reconocen los escriba como los escriba", async () => {
+  const html = subtitled.replace('"HLS"', '"hls"').replace('"Byse"', '"BYSE"');
+
+  expect(await readServidores(html)).toMatchObject([{ name: "Voe" }, { name: "MP4Upload" }]);
+});
+
+test("si el único subtitulado es uno que no se usa, no es que solo esté doblado", async () => {
+  const html = fixture("episodio-dos-idiomas.html").replace(
+    /SUB:\[(\{.*?\}),.*?\]/s,
+    (_all, hls: string) => `SUB:[${hls}]`,
+  );
+
+  expect(await readServidores(html)).toEqual([]);
+});
+
+test("de los Últimos agregados deja fuera el que no se entiende, y no repite ninguno", async () => {
+  const html = home
+    .replace('slug:"tetsuryou-meet-with-tetsudou-musume"', 'slug:"../otro"')
+    .replace("number:2,", "number:3,");
+  const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
+
+  const ultimos = await adapter.ultimosAgregados().read(page);
+
+  // Sin el de Tetsuryou, y con un solo Episodio 3 de Grotesqqque.
+  expect(ultimos).toHaveLength(18);
+  expect(ultimos.slice(0, 3).map(({ slug, number }) => `${slug}/${number}`)).toEqual([
+    "hyouken-no-majutsushi-ga-sekai-wo-suberu-ii/12",
+    "grotesqqque/3",
+    "grotesqqque/1",
+  ]);
+});
+
+describe("la fecha prevista del siguiente Episodio", () => {
+  // La página no la da: `nextDate` es la del estreno. Hotaru publicó el 11 el 18 de diciembre, a las
+  // 16:13 UTC, saca uno cada 7 días y termina el 25.
+  const airing = fixture("anime-en-emision.html");
+  const inHorario = new Map([
+    ["hotaru-no-yomeiri", { number: 11, publishedAt: "2026-12-18T16:13:55.571Z" }],
+  ]);
+  beforeEach(() => void vi.useFakeTimers({ now: Date.parse("2026-12-20T10:00:00.000Z") }));
+  afterEach(() => void vi.useRealTimers());
+
+  const readExpected = async (html = airing, published: typeof inHorario | null = inHorario) => {
+    const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
+    const options = { known: null, horario: published, onProgress: () => {} };
+    return (await adapter.anime("hotaru-no-yomeiri", options).read(page))?.expected;
+  };
+
+  test("es la del último publicado, más los días que pasan entre uno y otro", async () => {
+    expect(await readExpected()).toEqual({ number: 12, at: "2026-12-25T16:13:55.571Z" });
+  });
+
+  test("el último de la lista lleva cuándo salió, que está en el horario", async () => {
+    const page: OpenPage = {
+      ...{ status: 200, html: airing },
+      post: () => Promise.reject(new Error("Sin uso")),
+    };
+    const options = { known: null, horario: inHorario, onProgress: () => {} };
+    const { episodios = [] } = (await adapter.anime("hotaru-no-yomeiri", options).read(page)) ?? {};
+    expect(episodios.at(-1)).toEqual({ number: 11, publishedAt: "2026-12-18T16:13:55.571Z" });
+    expect(episodios.slice(0, -1).every((one) => one.publishedAt === undefined)).toBe(true);
+  });
+
+  test("después de un Episodio especial se espera el siguiente número entero", async () => {
+    const last = { number: 11.5, publishedAt: "2026-12-18T20:00:00.000Z" };
+
+    expect(await readExpected(airing, new Map([["hotaru-no-yomeiri", last]]))).toEqual({
+      number: 12,
+      at: "2026-12-25T20:00:00.000Z",
+    });
+  });
+
+  test.each([
+    ["ya terminó", airing.replace("status:2", "status:0")],
+    ["no tiene la del siguiente", airing.replace('nextDate:"2026-10-09"', "nextDate:null")],
+    ["no dice cada cuánto sale", airing.replace("waitDays:7", "waitDays:null")],
+  ])("no hay si el Anime %s", async (_case, html) => {
+    expect(await readExpected(html)).toBeNull();
+    // Para eso no hace falta el horario.
+    expect(await readExpected(html, null)).toBeNull();
+  });
+
+  test("no hay si el Anime no está en el horario", async () => {
+    expect(await readExpected(airing, new Map())).toBeNull();
+  });
+
+  test("no hay si caería después del día en que termina", async () => {
+    const last = { number: 12, publishedAt: "2026-12-25T16:13:55.571Z" };
+    const published = new Map([["hotaru-no-yomeiri", last]]);
+    expect(await readExpected(airing, published)).toBeNull();
+    const endless = airing.replace('endDate:"2026-12-25"', "endDate:null");
+    expect(await readExpected(endless, published)).toMatchObject({ number: 13 });
+  });
+
+  test("la del último Episodio se conserva aunque ya haya pasado el día en que termina", async () => {
+    vi.setSystemTime(Date.parse("2026-12-28T00:00:00.000Z"));
+    expect(await readExpected()).toEqual({ number: 12, at: "2026-12-25T16:13:55.571Z" });
+  });
+
+  test("sin haber leído el horario no se sabe, que no es lo mismo que no haberla", async () => {
+    expect(await readExpected(airing, null)).toBeUndefined();
+  });
+});

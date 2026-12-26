@@ -1,12 +1,11 @@
 import type { RequestListener } from "node:http";
 import { text } from "node:stream/consumers";
-import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import { episodioPageJson, episodiosUpTo, fixture } from "../src/main/jkanime/testing.ts";
-import { mainWindow } from "./fixtures.ts";
+import { episodioPageJson, episodiosUpTo, fixture } from "../src/main/sitios/jkanime/testing.ts";
+import { askVerification, isVerified, solveVerification } from "./fake-verificacion.ts";
 
 /**
- * jkanime falso, con el HTML real de los fixtures. Con `protected`, pide la verificación a quien no
- * traiga la cookie, como Cloudflare; el botón añadido al reto hace de Usuario que lo resuelve.
+ * jkanime falso, con el HTML real de los fixtures. Con `protected`, pide la verificación a quien no la
+ * haya pasado.
  *
  * La página de cualquier Anime es la de One Piece, con la lista de Episodios que diga el test.
  */
@@ -23,6 +22,8 @@ export function fakeJkanime() {
     heldAnime: Promise.resolve(),
     /** La página de cualquier Episodio. Sin más, jkanime no la tiene. */
     episodio: { status: 404, html: fixture("no-encontrada.html") },
+    /** Las de los que no son como las demás, por su número. */
+    otherEpisodios: {} as Record<string, { status: number; html: string }>,
     /**
      * Los reproductores de jkanime, por su ruta en `/jkplayer/`. Los demás no están. Los que piden el
      * reto aunque ya se haya pasado son `null`.
@@ -45,17 +46,7 @@ export function fakeJkanime() {
       const url = request.url ?? "/";
       site.requests.push(url);
       response.setHeader("content-type", "text/html; charset=utf-8");
-      if (url === "/resuelta") {
-        response.setHeader("set-cookie", "cf_clearance=prueba; Path=/; Max-Age=3600; HttpOnly");
-        response.writeHead(302, { location: "/" }).end();
-        return;
-      }
-      const isVerified: boolean = request.headers.cookie?.includes("cf_clearance=") ?? false;
-      const askVerification = (): void => {
-        const solve = '<a href="/resuelta">Verifique que es un ser humano</a></body>';
-        response.writeHead(403, { "cf-mitigated": "challenge" });
-        response.end(fixture("verificacion.html").replace("</body>", solve));
-      };
+      if (solveVerification(request, response)) return;
       const player = /^\/jkplayer\/(\w+)/.exec(url)?.[1];
       if (player) {
         const html: string | null | undefined = site.players[player];
@@ -65,8 +56,8 @@ export function fakeJkanime() {
           response.writeHead(404).end();
           return;
         }
-        const isAllowed = isVerified || !site.protectsPlayers;
-        if (!html || !isInside || !isAllowed) return askVerification();
+        const isAllowed = isVerified(request) || !site.protectsPlayers;
+        if (!html || !isInside || !isAllowed) return askVerification(response);
         response.end(html);
         return;
       }
@@ -76,7 +67,7 @@ export function fakeJkanime() {
       const isSearch = url.startsWith("/buscar/");
       if (isSearch) site.searches.push(decodeURIComponent(url));
       const isProtected = site.protected || (site.expiresOnAnime && !isAnime);
-      if (isProtected && !isVerified) return askVerification();
+      if (isProtected && !isVerified(request)) return askVerification(response);
       if (episodioPage) {
         if (request.method !== "POST" || (await text(request)) !== "_token=token-de-prueba") {
           response.writeHead(419).end();
@@ -96,7 +87,7 @@ export function fakeJkanime() {
         : isAnime
           ? site.anime
           : isEpisodio
-            ? site.episodio
+            ? (site.otherEpisodios[url.split("/")[2] ?? ""] ?? site.episodio)
             : site.home;
       response.statusCode = page.status;
       response.end(page.html);
@@ -131,115 +122,4 @@ export function episodioPage(players: Record<string, string>, size?: string) {
       return `${start}${JSON.stringify(servers)};`;
     });
   return { status: 200, html };
-}
-
-/** Un Servidor de video falso, con varios reproductores. */
-export function fakeServidor() {
-  const size = 3 * 1024 ** 2;
-  const video = Buffer.alloc(size, 1);
-  video.write("\0\0\0\x18ftypisom", 0, "latin1");
-  const servidor = {
-    size,
-    /** Desde dónde sigue la app la que se cortó a la mitad: un mega antes, para comprobarlo. */
-    resumeAt: size / 2 - 1024 ** 2,
-    /** Las descargas del video, sin las del reproductor. */
-    downloads: 0,
-    /** Desde qué byte pidió la app cada una. */
-    starts: [] as number[],
-    /** Entrega la primera mitad de lo que se le pide, y retiene la otra hasta que se cumpla. */
-    held: Promise.resolve(),
-    /** Clics en la página que pide demostrar que hay una persona. */
-    personClicks: 0,
-    listener: (async (request, response) => {
-      const { url } = request;
-      const html = (body: string) =>
-        response.setHeader("content-type", "text/html; charset=utf-8").end(body);
-      if (url === "/directo") return html('<video src="/video.mp4" autoplay muted></video>');
-      // Solo hace caso a un clic de verdad, como VOE.
-      if (url === "/con-clic") {
-        return html(`<body style="margin:0;height:100vh"><script>
-          document.addEventListener("click", ({ isTrusted }) => {
-            if (isTrusted) document.body.innerHTML = '<video src="/video.mp4" autoplay muted></video>';
-          });
-        </script>`);
-      }
-      if (url === "/persona") {
-        return html(`<body style="margin:0;height:100vh" onclick="fetch('/pulsado')">
-          Haz clic en el botón de reproducción para verificar que eres humano`);
-      }
-      if (url === "/pulsado") servidor.personClicks++;
-      if (url !== "/video.mp4") return response.writeHead(404).end();
-      const { range } = request.headers;
-      response.setHeader("content-type", "video/mp4").setHeader("accept-ranges", "bytes");
-      const from = range === `bytes=${servidor.resumeAt}-` ? servidor.resumeAt : 0;
-      // El reproductor y ffprobe, que mide el video, también lo piden por rangos, pero desde otros.
-      if (range && from === 0) {
-        return response.setHeader("content-length", size).end(video);
-      }
-      servidor.downloads++;
-      servidor.starts.push(from);
-      if (range) {
-        response.statusCode = 206;
-        response.setHeader("content-range", `bytes ${from}-${size - 1}/${size}`);
-      }
-      const rest = video.subarray(from);
-      response.setHeader("content-length", rest.length);
-      // Como los que solo atienden a su propio reproductor.
-      if (!request.headers.referer?.startsWith("http://127.0.0.1:")) return response.destroy();
-      response.write(rest.subarray(0, rest.length / 2));
-      await servidor.held;
-      response.end(rest.subarray(rest.length / 2));
-    }) satisfies RequestListener,
-  };
-  return servidor;
-}
-
-/** Responde las imágenes de jkanime sin salir a internet. */
-export const answerImages = (window: Page) =>
-  window.route("https://cdn.jkdesa.com/**", (route) =>
-    route.fulfill({
-      contentType: "image/gif",
-      body: Buffer.from("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", "base64"),
-    }),
-  );
-
-export const search = async (window: Page, text: string) => {
-  await window.getByRole("searchbox", { name: "Buscar un Anime en jkanime" }).fill(text);
-  await window.getByRole("button", { name: "Buscar", exact: true }).click();
-};
-export const results = (window: Page) =>
-  window.getByRole("list", { name: "Resultados" }).getByRole("listitem");
-
-/** Quién tiene el foco lo decide el sistema, y varía al correr los tests: aquí se fija. */
-export const setFocused = async (app: ElectronApplication, focused: boolean) =>
-  app.evaluate(
-    ({ BrowserWindow }, window) => {
-      BrowserWindow.getFocusedWindow = () => window;
-    },
-    focused ? await mainWindow(app) : null,
-  );
-
-export const visibleWindows = (app: ElectronApplication) =>
-  app.evaluate(
-    ({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).length,
-  );
-
-/** La página de la ventana de verificación, que es la única visible de jkanime. */
-export async function verificationPage(app: ElectronApplication, jkanimeUrl: string) {
-  let found: Page | undefined;
-  await expect
-    .poll(async () => {
-      for (const page of app.windows()) {
-        if (!page.url().startsWith(jkanimeUrl)) continue;
-        // La oculta que encontró el reto puede seguir en la lista mientras se cierra.
-        const isVisible = await app
-          .browserWindow(page)
-          .then((window) => window.evaluate((w: Electron.BrowserWindow) => w.isVisible()))
-          .catch(() => false);
-        if (isVisible) found = page;
-      }
-      return found !== undefined;
-    })
-    .toBe(true);
-  return found as Page;
 }

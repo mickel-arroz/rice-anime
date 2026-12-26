@@ -1,22 +1,27 @@
-import type { AnimeEncontrado } from "../../../shared/jkanime.ts";
+import { episodioGraceMs, type FichaRef, minuteMs } from "@rice-anime/shared";
+import { type RefObject, useRef } from "react";
+import { type FichaPorElegir, fichasIn } from "../../../shared/descargas.ts";
+import type { AnimeConTitulo } from "../../../shared/sitios.ts";
+import { sizeText } from "../../../shared/sizes.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { type Fuentes, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
-import { sizeText } from "../sizes.ts";
 import { tableroRows } from "../tablero.ts";
+import { isWaiting } from "../useEspera.ts";
 import { useNow } from "../useNow.ts";
-import { Button } from "./Button.tsx";
+import { ApartadosList } from "./ApartadosList.tsx";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
 import { DescargaEnCursoCard } from "./DescargaEnCursoCard.tsx";
 import { DescargasBoard } from "./DescargasBoard.tsx";
 import styles from "./DescargasView.module.css";
 import { Empty } from "./Empty.tsx";
 import { FallidasList } from "./FallidasList.tsx";
-import { Notice } from "./Notice.tsx";
-import { Skeleton } from "./Skeleton.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Notice } from "./ui/Notice.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
 import { ViewHead } from "./ViewHead.tsx";
 
 interface DescargasViewProps extends Descargas {
@@ -32,8 +37,10 @@ interface DescargasViewProps extends Descargas {
   /** El Usuario sigue algún Anime, o todavía no se sabe. */
   hasSeguimientos: boolean;
   /** Sigue ese Anime, o todavía no se sabe. */
-  isFollowed: (slug: string) => boolean;
-  onOpenAnime: (anime: Pick<AnimeEncontrado, "slug" | "title">) => void;
+  isFollowed: (ficha: FichaRef) => boolean;
+  onOpenAnime: (anime: AnimeConTitulo) => void;
+  /** Abre la elección de la Ficha de ese Anime. */
+  onChooseFicha: (anime: FichaPorElegir) => void;
   onOpenAjustes: () => void;
   onClose: () => void;
 }
@@ -41,16 +48,17 @@ interface DescargasViewProps extends Descargas {
 /** Descargas, en el lugar de "Estoy viendo". */
 export function DescargasView(props: DescargasViewProps) {
   const { isColaPending, isSyncing, sync, offline, onClose } = props;
+  const title = useRef<HTMLHeadingElement>(null);
   return (
     <>
-      <ViewHead title="Descargas" onClose={onClose}>
+      <ViewHead title="Descargas" titleRef={title} onClose={onClose}>
         {(props.isDownloading || hasDescargas(props)) && !isColaPending && (
           <Button variant="secondary" disabled={offline || isSyncing} onClick={sync}>
             {isSyncing ? "Actualizando" : "Actualizar"}
           </Button>
         )}
       </ViewHead>
-      {isColaPending ? <DescargasLoading /> : <Content {...props} />}
+      {isColaPending ? <DescargasLoading /> : <Content {...props} viewTitle={title} />}
     </>
   );
 }
@@ -58,8 +66,12 @@ export function DescargasView(props: DescargasViewProps) {
 /** Hay algo que mostrar aunque esta PC no descargue sola. */
 const hasDescargas = (fuentes: Fuentes) => hasPendientes(fuentes) || fuentes.terminadas.length > 0;
 
-function Content(props: DescargasViewProps) {
-  const { current, cola, terminadas, askFailed, enCurso } = props;
+interface ContentProps extends DescargasViewProps {
+  viewTitle: RefObject<HTMLHeadingElement | null>;
+}
+
+function Content(props: ContentProps) {
+  const { current, cola, apartados, terminadas, askFailed, enCurso } = props;
   const { isDownloading, offline, system, hasSeguimientos, onOpenAnime, onOpenAjustes } = props;
   const { rejection, chooseFolder } = useFolderChoice(system);
   const activate = (
@@ -70,7 +82,7 @@ function Content(props: DescargasViewProps) {
   if (!isDownloading && !hasDescargas(props)) {
     return (
       <Empty title={downloadsOff} action={activate}>
-        Actívalo, elige una carpeta y los Episodios nuevos de lo que sigues bajarán solos a esta
+        Elige una carpeta, actívalo y los Episodios nuevos de lo que sigues bajarán solos a esta
         computadora.
       </Empty>
     );
@@ -79,15 +91,21 @@ function Content(props: DescargasViewProps) {
   const fallidas = terminadas.filter(isFallida);
   const isPending = cola !== null && cola.length > 0;
   /** No queda nada por hacer. */
-  const isIdle = !current && cola?.length === 0;
+  const isIdle = !current && cola?.length === 0 && apartados.length === 0;
   const boardText = () => {
     if (!isPending) return "Pulsa un Episodio para ver qué pasó con él.";
-    return enCurso?.isColaStopped
-      ? "La cola espera a la Descarga en curso."
-      : "La cola baja de uno en uno, del más antiguo al más nuevo.";
+    if (enCurso?.isColaStopped) return "La cola espera a la Descarga en curso.";
+    if (
+      !current &&
+      cola?.every(({ episodios }) => episodios.every((one) => isWaiting(one.readyAt)))
+    )
+      return `Lo que acaba de salir espera ${episodioGraceMs / minuteMs} minutos, para dar tiempo a que estén todos sus reproductores.`;
+    const order = "La cola baja de uno en uno, del más antiguo al más nuevo.";
+    return apartados.length > 0 ? `${order} Los que te esperan no la detienen.` : order;
   };
 
-  const context: DescargasContext = { ...props, chooseFolder };
+  const fichasDe = (ficha: FichaRef) => fichasIn(props.emparejados, ficha);
+  const context: DescargasContext = { ...props, chooseFolder, fichasDe };
 
   return (
     <>
@@ -105,9 +123,10 @@ function Content(props: DescargasViewProps) {
         <DescargaEnCursoCard
           current={current}
           info={enCurso}
+          fichas={fichasDe(current)}
           action={
             <DescargaButton
-              slug={current.slug}
+              ficha={current}
               episodio={{ number: current.number, state: "downloading" }}
               context={context}
             />
@@ -130,6 +149,15 @@ function Content(props: DescargasViewProps) {
             aquí.
           </Empty>
         ))}
+      {apartados.length > 0 && (
+        <ApartadosList
+          apartados={apartados}
+          hasMore={current !== null || isPending}
+          viewTitle={props.viewTitle}
+          onOpenAnime={onOpenAnime}
+          onChoose={props.onChooseFicha}
+        />
+      )}
       {fallidas.length > 0 && (
         <FallidasList fallidas={fallidas} isFollowed={props.isFollowed} context={context} />
       )}
@@ -159,9 +187,9 @@ function Summary({ syncedAt, failed, isSyncing, offline, onOpenAjustes }: Descar
       {carpeta && carpeta.freeBytes !== null && `, ${sizeText(carpeta.freeBytes)} libres`}
       {carpeta && ". "}
       <span role="status">{syncText()}</span>.{" "}
-      <button type="button" onClick={onOpenAjustes}>
+      <Button variant="link" onClick={onOpenAjustes}>
         Ajustes
-      </button>
+      </Button>
     </p>
   );
 }

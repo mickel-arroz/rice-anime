@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
-  Anime,
+  Ficha,
   ListedEpisodios,
   RevisionEnd,
   RevisionLock,
@@ -55,14 +55,18 @@ async function open(
     userId,
     send,
     follow: async (slug: string) => {
-      await send("PUT", `/animes/${slug}`, anime(slug, [1]));
-      expect((await send("PUT", `/seguimientos/${slug}`, { startEpisodio: 1 })).status).toBe(200);
+      await send("PUT", `/fichas/jkanime/${slug}`, anime(slug, [1]));
+      expect(
+        (await send("PUT", `/seguimientos/jkanime/${slug}`, { startEpisodio: 1 })).status,
+      ).toBe(200);
     },
-    detail: async (slug: string) => read<Anime>(await send("GET", `/animes/${slug}`)),
+    detail: async (slug: string) => read<Ficha>(await send("GET", `/fichas/jkanime/${slug}`)),
     status: async () => read<RevisionStatus>(await send("GET", "/revision")),
     take: async () => read<RevisionLock>(await send("POST", "/revision/lock")),
+    /** Lo que hace "Revisar ahora". */
+    takeNow: async () => read<RevisionLock>(await send("POST", "/revision/lock/manual")),
     upload: async (slug: string, numbers: number[], listed?: ListedEpisodios) =>
-      (await send("PUT", `/revision/animes/${slug}`, anime(slug, numbers, listed))).status,
+      (await send("PUT", `/revision/fichas/jkanime/${slug}`, anime(slug, numbers, listed))).status,
     uploadUltimos,
     ultimos: async () => read<UltimoAgregado[]>(await send("GET", "/ultimos-agregados")),
     seguimientos: async () => read<Seguimiento[]>(await send("GET", "/seguimientos")),
@@ -81,13 +85,14 @@ test("sin ninguna Revisión previa se puede revisar ya, y completarla mueve la f
     now: at(0),
     lastCompletedAt: null,
     nextAt: null,
+    manualAt: null,
     ultimosAt: null,
     running: null,
   };
   expect(await pc.status()).toEqual(never);
 
   // Sin ningún Seguimiento también se concede, con la lista vacía.
-  expect(await pc.take()).toEqual({ status: { ...never, running: "here" }, animes: [] });
+  expect(await pc.take()).toEqual({ status: { ...never, running: "here" }, fichas: [] });
   wait(5 * minute);
   const ended = await pc.complete();
 
@@ -96,6 +101,7 @@ test("sin ninguna Revisión previa se puede revisar ya, y completarla mueve la f
     now: at(5 * minute),
     lastCompletedAt: at(5 * minute),
     nextAt: at(4 * hour + 5 * minute),
+    manualAt: at(20 * minute),
     ultimosAt: at(5 * minute),
     running: null,
   };
@@ -110,10 +116,83 @@ test("tras una Revisión completada, nadie toma el candado hasta que pasan 4 hor
   await ana.complete();
 
   wait(4 * hour - 1);
-  expect((await ana.take()).animes).toBeNull();
-  expect((await beto.take()).animes).toBeNull();
+  expect((await ana.take()).fichas).toBeNull();
+  expect((await beto.take()).fichas).toBeNull();
   wait(1);
-  expect((await beto.take()).animes).toEqual([]);
+  expect((await beto.take()).fichas).toEqual([]);
+});
+
+test("a mano se puede antes de las 4 horas, si pasaron 15 minutos desde la última de cualquiera", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  await ana.take();
+  await ana.complete();
+
+  wait(15 * minute - 1);
+  expect(await beto.takeNow()).toMatchObject({
+    status: { manualAt: at(15 * minute), running: null },
+    fichas: null,
+  });
+  expect((await ana.takeNow()).fichas).toBeNull();
+  wait(1);
+  // Las automáticas siguen esperando.
+  expect((await beto.take()).fichas).toBeNull();
+  expect((await beto.takeNow()).fichas).toEqual([]);
+});
+
+test("la primera de todas también se puede pedir a mano", async () => {
+  const pc = await open(await createTestApi());
+
+  expect((await pc.takeNow()).fichas).toEqual([]);
+});
+
+test("completar una pedida a mano reinicia las 4 horas y los 15 minutos, y cancelarla no", async () => {
+  const pc = await open(await createTestApi());
+  await pc.take();
+  await pc.complete();
+  wait(hour);
+
+  await pc.takeNow();
+  const cancelled = await (await pc.end("cancelled")).json();
+  expect(cancelled).toMatchObject({ lastCompletedAt: at(0), nextAt: at(4 * hour) });
+  // No hay que esperar otra vez los 15 minutos.
+  expect((await pc.takeNow()).fichas).toEqual([]);
+  const completed = await (await pc.complete()).json();
+
+  expect(completed).toMatchObject({
+    lastCompletedAt: at(hour),
+    nextAt: at(5 * hour),
+    manualAt: at(hour + 15 * minute),
+  });
+});
+
+test("a mano tampoco se puede mientras otro Dispositivo revisa, y lo dice", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  await ana.takeNow();
+
+  expect(await beto.takeNow()).toMatchObject({ status: { running: "elsewhere" }, fichas: null });
+  expect((await ana.status()).running).toBe("here");
+});
+
+test("a mano se leen también los Animes que leyó hace poco una Revisión completada", async () => {
+  const api = await createTestApi();
+  const pc = await open(api);
+  for (const slug of ["bleach", "karin"]) await pc.follow(slug);
+  const revised = async () =>
+    (await pc.takeNow()).fichas
+      ?.filter(({ alreadyRevised }) => alreadyRevised)
+      .map(({ slug }) => slug);
+  await pc.take();
+  for (const slug of ["bleach", "karin"]) await pc.upload(slug, [], { count: 1, last: 1 });
+  await pc.complete();
+  wait(15 * minute);
+
+  expect(await revised()).toEqual([]);
+  // Si se cancela, la que la retoma no repite lo que esta ya leyó.
+  await pc.upload("karin", [], { count: 1, last: 1 });
+  await pc.end("cancelled");
+  expect(await revised()).toEqual(["karin"]);
 });
 
 test("mientras un Dispositivo revisa, a los demás se les niega, sin decir cuál es", async () => {
@@ -129,15 +208,16 @@ test("mientras un Dispositivo revisa, a los demás se les niega, sin decir cuál
       now: at(0),
       lastCompletedAt: null,
       nextAt: null,
+      manualAt: null,
       ultimosAt: null,
       running: "elsewhere",
     },
-    animes: null,
+    fichas: null,
   });
   expect((await beto.status()).running).toBe("elsewhere");
   expect((await ana.status()).running).toBe("here");
   // Tampoco se le vuelve a conceder a quien ya lo tiene.
-  expect(await ana.take()).toMatchObject({ status: { running: "here" }, animes: null });
+  expect(await ana.take()).toMatchObject({ status: { running: "here" }, fichas: null });
 });
 
 test("si varios lo piden a la vez, lo toma uno solo", async () => {
@@ -147,7 +227,7 @@ test("si varios lo piden a la vez, lo toma uno solo", async () => {
   // La primera vez aún no hay registro; la segunda, sí.
   for (let round = 0; round < 2; round++) {
     const locks = await Promise.all(pcs.map((pc) => pc.take()));
-    expect(locks.filter(({ animes }) => animes !== null)).toHaveLength(1);
+    expect(locks.filter(({ fichas }) => fichas !== null)).toHaveLength(1);
     wait(30 * minute);
   }
 });
@@ -158,18 +238,18 @@ test("un candado abandonado expira a los 30 minutos, y quien lo perdió ya no pu
   await ana.take();
 
   wait(30 * minute - 1);
-  expect((await beto.take()).animes).toBeNull();
+  expect((await beto.take()).fichas).toBeNull();
   wait(1);
   expect((await beto.status()).running).toBeNull();
   // Expirado, ya no sirve aunque nadie lo haya tomado.
   expect(await ana.upload("karin", [1])).toBe(409);
   expect((await ana.end("completed")).status).toBe(409);
-  expect((await beto.take()).animes).toEqual([]);
+  expect((await beto.take()).fichas).toEqual([]);
 
   expect(await ana.upload("karin", [1])).toBe(409);
   expect((await ana.end("completed")).status).toBe(409);
   expect((await ana.end("cancelled")).status).toBe(409);
-  expect((await ana.send("GET", "/animes/karin")).status).toBe(404);
+  expect((await ana.send("GET", "/fichas/jkanime/karin")).status).toBe(404);
   expect(await beto.status()).toMatchObject({ running: "here", lastCompletedAt: null });
 });
 
@@ -183,10 +263,10 @@ test("cada parte que se sube renueva el candado, así que una Revisión larga no
   }
 
   wait(29 * minute);
-  expect((await beto.take()).animes).toBeNull();
+  expect((await beto.take()).fichas).toBeNull();
   // Si se apaga, los 30 minutos cuentan desde lo último que subió.
   wait(minute);
-  expect((await beto.take()).animes).toEqual([]);
+  expect((await beto.take()).fichas).toEqual([]);
 });
 
 test("solo el dueño sube y termina: el Dispositivo se conoce por su Usuario y su id", async () => {
@@ -206,7 +286,7 @@ test("solo el dueño sube y termina: el Dispositivo se conoce por su Usuario y s
     expect((await other.end("completed")).status).toBe(409);
     expect((await other.end("cancelled")).status).toBe(409);
   }
-  expect((await ana.send("GET", "/animes/karin")).status).toBe(404);
+  expect((await ana.send("GET", "/fichas/jkanime/karin")).status).toBe(404);
   expect((await ana.complete()).status).toBe(200);
 });
 
@@ -224,10 +304,11 @@ test("cancelar suelta el candado sin mover la fecha, y otro puede revisar ensegu
     now: at(5 * hour),
     lastCompletedAt: at(0),
     nextAt: at(4 * hour),
+    manualAt: at(15 * minute),
     ultimosAt: at(0),
     running: null,
   });
-  expect((await beto.take()).animes).toEqual([]);
+  expect((await beto.take()).fichas).toEqual([]);
 });
 
 test("al tomarlo llegan los Animes con algún Seguimiento, una vez cada uno y sin decir de quién", async () => {
@@ -237,14 +318,14 @@ test("al tomarlo llegan los Animes con algún Seguimiento, una vez cada uno y si
   await ana.follow("bleach");
   await beto.follow("karin");
   await beto.follow("toriko");
-  await beto.send("DELETE", "/seguimientos/toriko");
+  await beto.send("DELETE", "/seguimientos/jkanime/toriko");
 
   const lock = await carla.take();
 
-  const pending = { listed: null, alreadyRevised: false };
-  expect(lock.animes?.sort((a, b) => a.slug.localeCompare(b.slug))).toEqual([
-    { slug: "bleach", ...pending },
-    { slug: "karin", ...pending },
+  const pending = { listed: null, expected: null, respaldos: [], alreadyRevised: false };
+  expect(lock.fichas?.sort((a, b) => a.slug.localeCompare(b.slug))).toEqual([
+    { sitio: "jkanime", slug: "bleach", ...pending },
+    { sitio: "jkanime", slug: "karin", ...pending },
   ]);
   for (const { userId, email, id } of [ana, beto]) {
     for (const secret of [userId, email, id]) expect(JSON.stringify(lock)).not.toContain(secret);
@@ -266,12 +347,71 @@ test("lo que se sube llega al Catálogo de todos, y la siguiente Revisión sabe 
   // jkanime quitó uno: su lista es más corta que la del Catálogo.
   expect(listed).toEqual({ count: 3, last: 4 });
   wait(4 * hour);
-  expect((await beto.take()).animes).toEqual([
-    { slug: "karin", listed: { count: 3, last: 4 }, alreadyRevised: false },
+  expect((await beto.take()).fichas).toEqual([
+    {
+      ...{ sitio: "jkanime", slug: "karin", listed: { count: 3, last: 4 } },
+      ...{ expected: null, alreadyRevised: false, respaldos: [] },
+    },
   ]);
 });
 
+test("la lista trae las Fichas de los dos Sitios, y tampoco dice quién sigue cuál", async () => {
+  const api = await createTestApi();
+  const [ana, beto, carla] = [await open(api), await open(api), await open(api)];
+  await ana.follow("karin");
+  // El mismo Anime, desde el otro Sitio.
+  for (const slug of ["karin", "bleach"]) {
+    const leida = { title: slug, imageUrl: null, description: null, episodios: [{ number: 1 }] };
+    await beto.send("PUT", `/fichas/animeav1/${slug}`, leida);
+    await beto.send("PUT", `/seguimientos/animeav1/${slug}`, { startEpisodio: 1 });
+  }
+
+  const { fichas } = await carla.take();
+
+  expect(fichas?.map(({ sitio, slug }) => `${sitio}/${slug}`).sort()).toEqual([
+    "animeav1/bleach",
+    "animeav1/karin",
+    "jkanime/karin",
+  ]);
+  for (const { userId, email, id } of [ana, beto]) {
+    for (const secret of [userId, email, id]) expect(JSON.stringify(fichas)).not.toContain(secret);
+  }
+});
+
+test("guarda la fecha prevista del siguiente Episodio, y solo la cambia quien la sabe", async () => {
+  const api = await createTestApi();
+  const ana = await open(api);
+  const upload = (changes: object) =>
+    ana.send("PUT", "/revision/fichas/animeav1/karin", {
+      ...{ title: "Karin", imageUrl: null, description: null, episodios: [{ number: 1 }] },
+      ...changes,
+    });
+  /** La que recibe quien revisa después. */
+  const nextExpected = async () => {
+    await ana.end("cancelled");
+    return (await ana.take()).fichas?.[0]?.expected;
+  };
+  await ana.take();
+  await upload({});
+  await ana.send("PUT", "/seguimientos/animeav1/karin", { startEpisodio: 1 });
+  expect(await nextExpected()).toBeNull();
+
+  const expected = { number: 2, at: "2026-12-30T16:13:55.571Z" };
+  expect((await upload({ expected })).status).toBe(204);
+  expect(await nextExpected()).toEqual(expected);
+
+  // No se pudo saber, o solo la mencionaron los Últimos agregados: sigue la que había.
+  await upload({});
+  await ana.uploadUltimos([ultimo("karin", 2, { sitio: "animeav1", imageUrl: null })]);
+  expect(await nextExpected()).toEqual(expected);
+
+  // El Anime terminó.
+  await upload({ expected: null });
+  expect(await nextExpected()).toBeNull();
+});
+
 const ultimo = (slug: string, number: number, changes: Partial<UltimoAgregado> = {}) => ({
+  sitio: "jkanime",
   slug,
   number,
   title: slug.toUpperCase(),
@@ -311,6 +451,7 @@ test("cada lista de Últimos agregados reemplaza a la anterior, y el Catálogo c
   ]);
   const { episodios, ...bleach } = await ana.detail("bleach");
   expect(bleach).toEqual({
+    sitio: "jkanime",
     slug: "bleach",
     title: "BLEACH",
     // La imagen de la lista es la de un Episodio: no es su portada.
@@ -332,14 +473,14 @@ test("los Últimos agregados no estropean un Anime que ya se había leído", asy
   const ana = await open(api);
   const imageUrl = "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg";
   const listed = { count: 10, last: 10 };
-  await ana.send("PUT", "/animes/karin", {
+  await ana.send("PUT", "/fichas/jkanime/karin", {
     title: "Karin",
     imageUrl,
     description: "Una vampira.",
     episodios: [{ number: 10 }],
     listed,
   });
-  await ana.send("PUT", "/seguimientos/karin", { startEpisodio: 10 });
+  await ana.send("PUT", "/seguimientos/jkanime/karin", { startEpisodio: 10 });
   wait(minute);
   await ana.take();
 
@@ -357,7 +498,16 @@ test("los Últimos agregados no estropean un Anime que ya se había leído", asy
   ]);
   // La Revisión sigue leyendo desde donde iba la lista, y no lo da por revisado.
   await ana.end("cancelled");
-  expect((await ana.take()).animes).toEqual([{ slug: "karin", listed, alreadyRevised: false }]);
+  expect((await ana.take()).fichas).toEqual([
+    {
+      sitio: "jkanime",
+      slug: "karin",
+      listed,
+      expected: null,
+      respaldos: [],
+      alreadyRevised: false,
+    },
+  ]);
 });
 
 test("los Últimos agregados solo los sube quien tiene el candado, y con eso lo renueva", async () => {
@@ -371,11 +521,37 @@ test("los Últimos agregados solo los sube quien tiene el candado, y con eso lo 
   wait(25 * minute);
   expect(await ana.uploadUltimos([ultimo("karin", 13)])).toBe(204);
   wait(25 * minute);
-  expect((await beto.take()).animes).toBeNull();
+  expect((await beto.take()).fichas).toBeNull();
 
   wait(5 * minute);
   expect(await ana.uploadUltimos([ultimo("karin", 14)])).toBe(409);
   expect(await ana.ultimos()).toEqual([ultimo("karin", 13)]);
+});
+
+test("al volver AnimeAV1 su lista reemplaza a la de jkanime sin el candado, y no al revés", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  const late = async (ultimos: unknown) =>
+    (await beto.send("PUT", "/ultimos-agregados", ultimos)).status;
+  const enAnimeav1 = (number: number) =>
+    ultimo("karin", number, { sitio: "animeav1", imageUrl: null });
+  // Sin ninguna Revisión no hay nada que reemplazar.
+  expect(await late([enAnimeav1(12)])).toBe(409);
+  await ana.take();
+  await ana.uploadUltimos([ultimo("bleach", 6)]);
+  // Mientras alguien revisa, la lista es suya.
+  expect(await late([enAnimeav1(12)])).toBe(409);
+  await ana.end("completed");
+  wait(minute);
+
+  expect(await late([ultimo("toriko", 1)])).toBe(409);
+  expect(await late([enAnimeav1(12)])).toBe(204);
+  expect(await ana.ultimos()).toEqual([enAnimeav1(12)]);
+  // Los demás se enteran de que hay otra lista, y no cambia cuándo toca revisar.
+  expect(await ana.status()).toMatchObject({ ultimosAt: at(minute), lastCompletedAt: at(0) });
+
+  // La que ya es de AnimeAV1 solo la cambia una Revisión.
+  expect(await late([enAnimeav1(13)])).toBe(409);
 });
 
 test.each([
@@ -393,7 +569,7 @@ test.each([
   expect(await ana.uploadUltimos(ultimos)).toBe(400);
 
   expect(await ana.ultimos()).toEqual([ultimo("bleach", 6)]);
-  expect((await ana.send("GET", "/animes/karin")).status).toBe(404);
+  expect((await ana.send("GET", "/fichas/jkanime/karin")).status).toBe(404);
 });
 
 test("los Últimos agregados se ven con sesión, sin que haga falta un Dispositivo", async () => {
@@ -414,7 +590,7 @@ test("quien retoma una Revisión cancelada no repite los Animes que ya se leyero
   await ana.upload("karin", [2]);
   await ana.end("cancelled");
   // Abrir su detalle no es revisarlo.
-  await ana.send("PUT", "/animes/toriko", {
+  await ana.send("PUT", "/fichas/jkanime/toriko", {
     title: "Toriko",
     imageUrl: null,
     description: null,
@@ -422,7 +598,7 @@ test("quien retoma una Revisión cancelada no repite los Animes que ya se leyero
     listed: { count: 1, last: 1 },
   });
   const revised = async () =>
-    (await beto.take()).animes
+    (await beto.take()).fichas
       ?.filter(({ alreadyRevised }) => alreadyRevised)
       .map(({ slug }) => slug);
 
@@ -467,8 +643,16 @@ test("el estado dice cuándo cambiaron los Últimos agregados, aunque la Revisi�
 });
 
 test.each<[string, string, unknown]>([
-  ["PUT", "/revision/animes/karin", { title: "" }],
-  ["PUT", "/revision/animes/a.b", { title: "Karin" }],
+  ["PUT", "/revision/fichas/jkanime/karin", { title: "" }],
+  ["PUT", "/revision/fichas/jkanime/a.b", { title: "Karin" }],
+  [
+    "PUT",
+    "/revision/fichas/animeav1/karin",
+    {
+      ...{ title: "Karin", imageUrl: null, description: null, episodios: [] },
+      expected: { number: 2, at: "mañana" },
+    },
+  ],
   ["POST", "/revision/end", { result: "otra cosa" }],
   ["POST", "/revision/end", undefined],
 ])(
@@ -485,8 +669,10 @@ test.each<[string, string, unknown]>([
 const routes = [
   ["GET", "/revision"],
   ["POST", "/revision/lock"],
-  ["PUT", "/revision/animes/karin"],
+  ["POST", "/revision/lock/manual"],
+  ["PUT", "/revision/fichas/jkanime/karin"],
   ["PUT", "/revision/ultimos-agregados"],
+  ["GET", "/revision/atrasados"],
   ["POST", "/revision/end"],
 ] as const;
 

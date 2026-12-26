@@ -1,8 +1,12 @@
+import { type EmparejamientoResult, type FichaRef, hasFicha } from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
-import { createDescargas, type DescargasOptions } from "./descargas/descargas.ts";
+import { createDescargas, type Descargas, type DescargasOptions } from "./descargas/descargas.ts";
+import { createFindFicha } from "./descargas/ficha-en-sitio.ts";
 import { createDispositivos, type DispositivosOptions } from "./dispositivos.ts";
+import { createEmparejador, type EmparejadorOptions } from "./emparejador.ts";
 import { createEnDispositivos } from "./en-dispositivos.ts";
+import { createFichasDeAnime } from "./fichas-de-anime.ts";
 import { createRevision, type RevisionOptions } from "./revision.ts";
 import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
 import type { Session, SignedInSession } from "./session.ts";
@@ -65,12 +69,13 @@ export function createPerUsuario<Services extends Disposable>(
 interface UsuarioServicesOptions extends Pick<Session, "request"> {
   seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved" | "onSaved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
-  descargas: Omit<DescargasOptions, "request" | "ensureSaved">;
+  descargas: Omit<DescargasOptions, "request" | "ensureSaved" | "findFicha">;
   dispositivos: Omit<DispositivosOptions, "request">;
   revision: Omit<
     RevisionOptions,
-    "request" | "onUltimosSaved" | "onCompleted" | "onRevisedElsewhere"
+    "request" | "onUltimosSaved" | "onSearched" | "onCompleted" | "onRevisedElsewhere"
   >;
+  emparejador: Omit<EmparejadorOptions, "request" | "isBusy" | "onSearched">;
   catalogo: Pick<Catalogo, "ensureSaved">;
 }
 
@@ -78,12 +83,40 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
 export function createUsuarioServices(options: UsuarioServicesOptions) {
   const { request } = options;
   const { ensureSaved } = options.catalogo;
-  const descargas = createDescargas({ ...options.descargas, request, ensureSaved });
+  const findFicha = createFindFicha({
+    request,
+    reader: options.emparejador.reader,
+    fichasOf: (ficha) => descargas.fichasOf(ficha),
+    getFichas: (ficha) => fichasDeAnime.get(ficha),
+    onSearched: () => void seguimientos.reload(),
+  });
+  const descargas: Descargas = createDescargas({
+    ...options.descargas,
+    ...{ request, ensureSaved, findFicha },
+  });
   const seguimientos = createSeguimientos({
     ...options.seguimientos,
     request,
     ensureSaved,
-    onSaved: descargas.reload,
+    onSaved() {
+      descargas.reload();
+      // Lo que se empieza a seguir desde el de respaldo se busca en el principal.
+      emparejador.check();
+    },
+    onChange(state) {
+      descargas.learn(state.seguimientos ?? []);
+      options.seguimientos.onChange(state);
+    },
+  });
+  const fichasDeAnime = createFichasDeAnime({
+    request,
+    ensureSaved,
+    onRead: (anime) => descargas.learn([anime]),
+    async onSaved(ficha) {
+      await Promise.all([seguimientos.reload(), descargas.reload()]);
+      descargas.fichaChosen(ficha);
+    },
+    onFailure: options.seguimientos.onFailure,
   });
   const ultimosAgregados = createUltimosAgregados({ ...options.ultimosAgregados, request });
   const dispositivos = createDispositivos({ ...options.dispositivos, request });
@@ -98,33 +131,63 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     ultimosAgregados.reload();
     reloadFollowed();
   };
+  /** Se buscó un Anime en otro Sitio, y la API ya sabe cómo quedó. */
+  const onSearched = (result: EmparejamientoResult) => {
+    seguimientos.reload();
+    // Lo que toca se baja ahora de otra Ficha.
+    if (result === "paired") descargas.reload();
+  };
+  /** Se completó una Revisión, aquí o en otro Dispositivo. */
+  const revisionCompleted = () => {
+    // Las que esperan al Usuario quizá ya no lo necesitan.
+    descargas.retryApartados();
+    emparejador.revisionCompleted();
+  };
   const revision = createRevision({
     ...options.revision,
     request,
+    onSearched,
     onUltimosSaved: reloadFromRevision,
-    // Las fallidas vuelven a tocar.
-    onCompleted: descargas.reload,
-    onRevisedElsewhere: reloadFromRevision,
+    onCompleted() {
+      // Las fallidas vuelven a tocar.
+      descargas.reload();
+      revisionCompleted();
+    },
+    onRevisedElsewhere({ isCompleted }) {
+      reloadFromRevision();
+      if (isCompleted) revisionCompleted();
+    },
   });
-  const all: Disposable[] = [seguimientos, ultimosAgregados, descargas, dispositivos, revision];
+  const emparejador = createEmparejador({
+    ...options.emparejador,
+    request,
+    isBusy: revision.isRunning,
+    onSearched,
+  });
+  // El último: la primera Revisión va antes que buscar los Animes.
+  const all: Disposable[] = [
+    ...[seguimientos, ultimosAgregados, descargas, dispositivos, revision, emparejador],
+  ];
 
   return {
     seguimientos,
+    fichasDeAnime,
     ultimosAgregados,
     descargas,
     dispositivos,
     enDispositivos,
     revision,
+    emparejador,
 
     /** Espera a que termine la Sincronización en curso, si la hay. */
     async synced() {
       await Promise.all([descargas.synced(), dispositivos.synced()]);
     },
 
-    /** El Catálogo tiene Episodios nuevos de ese Anime, que el Usuario puede seguir o no. */
-    episodiosSaved(slug: string) {
-      const isFollowed = ({ slug: followed }: { slug: string }) => followed === slug;
-      if (seguimientos.getState().seguimientos?.some(isFollowed)) reloadFollowed();
+    /** El Catálogo tiene Episodios nuevos de esa Ficha, que el Usuario puede seguir o no. */
+    episodiosSaved(ficha: FichaRef) {
+      const { seguimientos: seguidos } = seguimientos.getState();
+      if (seguidos?.some((one) => hasFicha(one, ficha))) reloadFollowed();
     },
 
     sessionChecked(session: SignedInSession) {
@@ -132,7 +195,10 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     },
 
     /** Se cierra la app: detiene lo que está en curso, para seguir la próxima vez. */
-    stop: () => Promise.all([descargas.stop(), revision.stop()]),
+    stop() {
+      emparejador.dispose();
+      return Promise.all([descargas.stop(), revision.stop()]);
+    },
 
     dispose() {
       for (const service of all) service.dispose();

@@ -3,9 +3,13 @@ import {
   type AnimeEnCola,
   animeDescargas,
   animeDescargasPath,
-  animeSlug,
+  episodioGraceMs,
+  type FichaRef,
   faltanPath,
   faltanRequest,
+  fichaKey,
+  fichaRef,
+  hasFicha,
   type SolicitudKind,
   solicitud,
   solicitudesPath,
@@ -13,24 +17,34 @@ import {
 import {
   type DescargaEnCurso,
   type DescargasState,
+  type EpisodioApartado,
   type EpisodioDescarga,
-  type FalloReason,
+  type EpisodioRef,
+  type Fallo,
   noDescargas,
 } from "../../shared/descargas.ts";
+import type { AnimeConTitulo } from "../../shared/sitios.ts";
 import { json, readJson } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
-import { createCola, withoutEpisodios } from "./cola.ts";
+import { type AnimeConocido, createAnimes } from "./animes.ts";
+import { createCola, filterEpisodios, withoutEpisodios } from "./cola.ts";
 import type { Comprobar } from "./comprobacion.ts";
 import type { Descargar } from "./descargar.ts";
+import type { FindFicha } from "./episodio-en-sitios.ts";
 import { createGestor, type Esperas, type NoticedCause } from "./gestor.ts";
 import type { EpisodioPorBajar } from "./intento.ts";
-import type { AnimeNames } from "./nombres.ts";
 import { createRegistro } from "./registro.ts";
 
 export interface DescargasOptions extends Pick<Session, "request"> {
-  /** Espera a que lo leído de un Anime esté en el Catálogo. Rechaza si no se pudo. */
-  ensureSaved(slug: string): Promise<void>;
+  /** Espera a que lo leído de una Ficha esté en el Catálogo. Rechaza si no se pudo. */
+  ensureSaved(ficha: FichaRef): Promise<void>;
   descargar: Descargar;
+  findFicha: FindFicha;
+  /** Esas Fichas son del mismo Anime: usan la carpeta que ya tuviera cualquiera. */
+  /** Devuelve si alguna usa ahora la carpeta de otra. */
+  shareCarpeta(fichas: FichaRef[]): boolean;
+  /** Esa Ficha ya no es del Anime de las demás: deja de usar su carpeta. */
+  releaseCarpeta(quitada: FichaRef, siguen: FichaRef[]): void;
   comprobar: Comprobar;
   esperas?: Esperas;
   /** Donde se guarda el registro de este Usuario. */
@@ -40,7 +54,9 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   /** Un Episodio se bajó bien. */
   notifyDownloaded(episodio: EpisodioDescarga): void;
   /** Falló en todos sus intentos. */
-  notifyFailed(episodio: EpisodioDescarga, reason: FalloReason): void;
+  notifyFailed(episodio: EpisodioDescarga, fallo: Fallo): void;
+  /** Para seguir, el Usuario tiene que elegir la Ficha de su Anime. Se avisa una vez por Anime. */
+  notifyChoose(episodio: EpisodioApartado): void;
   /** La cola quedó parada. */
   notifyWaiting(cause: NoticedCause): void;
   onChange(state: DescargasState): void;
@@ -48,61 +64,148 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   onProgress(current: DescargaEnCurso): void;
 }
 
+export type Descargas = ReturnType<typeof createDescargas>;
+
 /** Las Descargas de un Usuario en esta PC: baja sola lo que le toca, y lo registra en la API. */
 export function createDescargas(options: DescargasOptions) {
   const { request, descargar, comprobar, esperas, registroFile, colaFile, onChange } = options;
+  const animes = createAnimes();
   const cola = createCola({
     file: colaFile,
     request,
-    onChange: () => {
-      gestor.setQueue(pending().flatMap(toEpisodios));
+    onChange: (state) => {
+      learn(state.cola ?? []);
+      updateQueue();
       emit();
     },
   });
-  const registro = createRegistro({ file: registroFile, request, onSent: cola.remove });
+  const registro = createRegistro({
+    file: registroFile,
+    request,
+    animes,
+    onSent: (episodio) =>
+      cola.remove(...animes.fichasOf(episodio).map((ficha) => ({ ...episodio, ...ficha }))),
+  });
   const gestor = createGestor({
     descargar,
+    findFicha: options.findFicha,
     esperas,
     onChange: () => emit(),
+    onApart(episodio) {
+      const key = fichaKey(animes.fichasOf(episodio)[0] ?? episodio);
+      if (episodio.cause.name !== "choose" || askedToChoose.has(key)) return;
+      askedToChoose.add(key);
+      options.notifyChoose(episodio);
+    },
     onProgress: options.onProgress,
     onWaiting: options.notifyWaiting,
     onFinished: (episodio, final, { startedAt, attempts }) => {
-      registro.add({
-        ...episodio,
-        ...final,
-        attempts,
-        startedAt: startedAt.toISOString(),
+      // Su carpeta pudo crearse ahora, y el video, salir de otra de sus Fichas.
+      options.shareCarpeta(animes.fichasOf(episodio));
+      const comun = {
+        ...{ ...episodio, attempts, startedAt: startedAt.toISOString() },
         finishedAt: new Date().toISOString(),
-      });
-      // Una carpeta que ya tenía cien Episodios no puede dar cien avisos.
-      if (final.status === "completed" && !final.alreadyOnDisk) options.notifyDownloaded(episodio);
-      if (final.status === "failed") options.notifyFailed(episodio, final.fallo.reason);
+      };
+      if (final.status === "completed") {
+        const { desde, ...saved } = final;
+        // Queda a nombre de la Ficha de la que salió, que puede ser otra de su Anime.
+        const from = desde ?? { videoServer: null };
+        registro.add({ ...comun, ...saved, ...from, alreadyOnDisk: desde === null });
+        // Una carpeta que ya tenía cien Episodios no puede dar cien avisos.
+        if (desde) options.notifyDownloaded(episodio);
+      } else registro.add({ ...comun, ...final });
+      if (final.status === "failed") {
+        options.notifyFailed(episodio, final.fallo);
+        // Pudo fallar por lo que hay ahora en la carpeta: el archivo de una anterior quizá ya no está.
+        check(episodio);
+      }
     },
   });
+  /** Los Animes de los que ya se avisó que hay que elegir su Ficha. */
+  const askedToChoose = new Set<string>();
   /** Las del último aviso. */
   let emitted = registro.getTerminadas();
-  /** Los Animes de los que ya se vio lo que registró la API. */
+  /** Las Fichas de las que ya se vio lo que registró la API. */
   const restored = new Set<string>();
   let isDisposed = false;
 
+  /** Se queda con qué Fichas son el mismo Anime. Devuelve si cambió algo. */
+  function learn(conocidos: AnimeConocido[]) {
+    if (!animes.learn(conocidos)) return false;
+    registro.animesChanged();
+    for (const fichas of animes.getEmparejados()) {
+      // Sus videos se buscaron antes de saberse cuál era su carpeta.
+      if (options.shareCarpeta(fichas)) check(fichas[0]);
+    }
+    for (const { quitada, siguen } of animes.getQuitadas()) {
+      const [ficha] = siguen;
+      // Sus archivos están en la carpeta del Anime, que quizá solo se conoce por ella.
+      if (ficha && registro.hasFrom(quitada, ficha)) options.shareCarpeta([...siguen, quitada]);
+      options.releaseCarpeta(quitada, siguen);
+    }
+    return true;
+  }
+
   /** Lo que toca y todavía no terminó. */
   const pending = () => withoutEpisodios(cola.getState().cola ?? [], registro.isUnsent);
+  const isSame = (a: EpisodioRef, b: EpisodioRef) => animes.keyOf(a) === animes.keyOf(b);
+
+  /** Hasta que se pueda bajar el siguiente de los que acaban de publicarse. */
+  let untilReady: NodeJS.Timeout | undefined;
+  /** Sin los que acaban de publicarse, que ya se ven en la cola. Cuando le toque a alguno, sigue sola. */
+  function onlyReady(cola: AnimeEnCola[], current: DescargaEnCurso | null) {
+    const waits: number[] = [];
+    const ready = filterEpisodios(cola, ({ readyAt, ...episodio }) => {
+      const left = readyAt === null ? 0 : Date.parse(readyAt) - Date.now();
+      if (left <= 0 || (current && isSame(episodio, current))) return true;
+      waits.push(left);
+      return false;
+    });
+    clearTimeout(untilReady);
+    if (waits.length > 0) {
+      const next = () => {
+        updateQueue();
+        emit();
+      };
+      // Con el reloj de esta PC atrasado sería más: la API ya dirá que se puede.
+      untilReady = setTimeout(next, Math.min(...waits, episodioGraceMs));
+    }
+    return ready;
+  }
+
+  function updateQueue() {
+    const current = gestor.getCurrent();
+    // La que está bajando sigue, aunque ahora toque desde otra Ficha: es el mismo Episodio.
+    const keepCurrent = (one: EpisodioPorBajar): EpisodioPorBajar =>
+      current && isSame(one, current) ? { ...one, sitio: current.sitio, slug: current.slug } : one;
+    gestor.setQueue(onlyReady(pending(), current).flatMap(toEpisodios).map(keepCurrent));
+    // La Ficha que faltaba elegir pudo elegirse en otro Dispositivo.
+    gestor.retryApartados((one) =>
+      animes.fichasOf(one).some(({ sitio }) => sitio === one.porElegir),
+    );
+  }
 
   function getState(): DescargasState {
     const current = gestor.getCurrent();
-    const isCurrent = (slug: string, number: number) =>
-      slug === current?.slug && number === current.number;
+    const isCurrent = (episodio: EpisodioRef) => current !== null && isSame(episodio, current);
+    const apartados = gestor.getApartados();
+    const apart = new Set(apartados.map(animes.keyOf));
     const state = cola.getState();
-    const left = withoutEpisodios(pending(), isCurrent);
-    const queued = new Map(
-      left.map(({ slug, episodios }) => [slug, new Set(episodios.map(({ number }) => number))]),
+    const left = withoutEpisodios(
+      pending(),
+      (episodio) => isCurrent(episodio) || apart.has(animes.keyOf(episodio)),
     );
+    const queued = new Set(left.flatMap(toEpisodios).map(animes.keyOf));
     /** No volvió a la cola. */
-    const isStill = ({ slug, number }: EpisodioDescarga) =>
-      !isCurrent(slug, number) && !queued.get(slug)?.has(number);
+    const isStill = (episodio: EpisodioRef) =>
+      !isCurrent(episodio) &&
+      !apart.has(animes.keyOf(episodio)) &&
+      !queued.has(animes.keyOf(episodio));
     return {
       ...state,
       cola: state.cola && left,
+      apartados,
+      emparejados: animes.getEmparejados(),
       current,
       terminadas: registro.getTerminadas().filter(isStill),
     };
@@ -115,12 +218,11 @@ export function createDescargas(options: DescargasOptions) {
   }
 
   /** Comprueba que los archivos de las exitosas, o solo las de un Anime, sigan en su sitio. */
-  async function check(slug?: string) {
-    for (const exitosas of registro.getExitosas(slug)) {
-      const last = exitosas.at(-1);
-      if (!last || isDisposed) return;
+  async function check(ficha?: FichaRef) {
+    for (const { anime, exitosas } of registro.getExitosas(ficha)) {
+      if (isDisposed) return;
       const vistos = await comprobar(
-        last,
+        anime,
         exitosas.map(({ path, number, sizeBytes }) => ({
           number,
           name: path && basename(path),
@@ -135,19 +237,20 @@ export function createDescargas(options: DescargasOptions) {
   }
 
   /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. */
-  async function restore(anime: AnimeNames) {
-    if (restored.has(anime.slug)) return;
-    restored.add(anime.slug);
+  async function restore(anime: AnimeConTitulo) {
+    const key = fichaKey(anime);
+    if (restored.has(key)) return;
+    restored.add(key);
     try {
-      const response = await request(animeDescargasPath(anime.slug));
+      const response = await request(animeDescargasPath(anime));
       const registradas = await readJson(response, animeDescargas);
       if (isDisposed) return;
       registro.restore(anime, registradas);
-      await check(anime.slug);
+      await check(anime);
     } catch (error) {
       // Se vuelve a intentar la próxima vez que se abra.
-      restored.delete(anime.slug);
-      console.error(`No se pudo comprobar el registro de ${anime.slug}:`, error);
+      restored.delete(key);
+      console.error(`No se pudo comprobar el registro de ${key}:`, error);
     }
   }
 
@@ -161,6 +264,31 @@ export function createDescargas(options: DescargasOptions) {
 
   return {
     getState,
+
+    /** Lo que se sabe de otros Animes, que pueden no estar en la cola. */
+    learn(conocidos: AnimeConocido[]) {
+      if (!learn(conocidos)) return;
+      updateQueue();
+      emit();
+    },
+
+    /** Dónde quedó el video de un Episodio que bajó, o `null` si no se sabe. */
+    pathOf: (episodio: EpisodioRef) =>
+      registro.getTerminadas().find((one) => isSame(one, episodio))?.exitosa?.path ?? null,
+
+    /** Todas las Fichas de su Anime, según lo último que se supo. */
+    fichasOf: animes.fichasOf,
+
+    /** Se completó una Revisión: lo que espera al Usuario puede haber salido ya en el Sitio principal. */
+    retryApartados: () => gestor.retryApartados(),
+
+    /** El Usuario dijo cuál es la Ficha de ese Anime: sigue lo que esperaba por eso. */
+    fichaChosen(ficha: FichaRef) {
+      const fichas = animes.fichasOf(ficha);
+      for (const one of fichas) askedToChoose.delete(fichaKey(one));
+      gestor.retryApartados((one) => one.porElegir !== null && hasFicha({ fichas }, one));
+    },
+
     reload: cola.reload,
     synced: cola.synced,
     /** Vuelve a probar lo que esperaba; por ejemplo, porque cambió la Carpeta raíz. */
@@ -171,38 +299,68 @@ export function createDescargas(options: DescargasOptions) {
     /** Se cierra la app: lo que quede en la cola sigue la próxima vez. */
     stop: gestor.stop,
     /** El Usuario cancela la que está en curso, si es esa. */
-    cancel: (slug: string, number: number) => gestor.cancel({ slug, number }),
+    cancel(episodio: EpisodioRef) {
+      const current = gestor.getCurrent();
+      if (current && isSame(episodio, current)) gestor.cancel(current);
+    },
 
     /** Comprueba en el disco los archivos de un Anime, y completa lo que aquí se perdiera. */
-    async checkAnime(slug: string, title: string) {
-      const anime = { slug: animeSlug.parse(slug), title: String(title) };
-      await Promise.all([restore(anime), check(slug)]);
+    async checkAnime(ficha: FichaRef, title: string) {
+      const anime = { ...fichaRef.parse(ficha), title: String(title) };
+      await Promise.all([restore(anime), check(anime)]);
     },
 
     /**
      * "Reintentar", "Volver a descargar" o "Descargar también aquí" un Episodio. Devuelve si se pudo
      * pedir a la API.
      */
-    async ask(slug: string, number: number, kind: SolicitudKind): Promise<boolean> {
-      const wanted = solicitud.parse({ slug, number, kind });
+    async ask(episodio: EpisodioRef, kind: SolicitudKind): Promise<boolean> {
+      const wanted = solicitud.parse({ ...episodio, kind });
       // Si la API se entera después de cómo terminó, creería que ya se atendió.
       await registro.flush();
-      if (registro.isUnsent(slug, number)) return false;
+      if (registro.isUnsent(wanted)) return false;
       return post(solicitudesPath, wanted);
     },
 
+    /**
+     * "Volver a descargar" esos Episodios de un Anime, que salieron de una Ficha que ya no es suya. Devuelve
+     * si se pudieron pedir todos a la API.
+     */
+    async redownloadQuitadas(wanted: FichaRef, numbers: number[]): Promise<boolean> {
+      const ficha = fichaRef.parse(wanted);
+      const solicitudes = numbers.map((number) =>
+        solicitud.parse({ ...ficha, number, kind: "redownload" }),
+      );
+      await registro.flush();
+      const asked = new Set<number>();
+      for (const one of solicitudes) {
+        if (registro.isUnsent(one)) continue;
+        const response = await request(solicitudesPath, json("POST", one)).catch(() => null);
+        if (response?.ok) asked.add(one.number);
+      }
+      registro.answer(ficha, (number) => asked.has(number));
+      await cola.reload();
+      return asked.size === solicitudes.length;
+    },
+
+    /** El Usuario deja así lo que bajó de una Ficha que quitó de ese Anime. */
+    keepQuitadas(wanted: FichaRef) {
+      registro.answer(fichaRef.parse(wanted));
+      emit();
+    },
+
     /** "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo pedir a la API. */
-    async askFaltan(slug: string): Promise<boolean> {
-      const wanted = faltanRequest.parse({ slug });
+    async askFaltan(ficha: FichaRef): Promise<boolean> {
+      const wanted = faltanRequest.parse(ficha);
       // La API pide los que conoce: antes tiene que saber cuáles hay, y cuáles ya bajaron aquí.
       const [isSaved] = await Promise.all([
-        options.ensureSaved(wanted.slug).then(
+        options.ensureSaved(wanted).then(
           () => true,
           () => false,
         ),
         registro.flush(),
       ]);
-      if (!isSaved || registro.hasUnsent(wanted.slug)) return false;
+      if (!isSaved || registro.hasUnsent(wanted)) return false;
       return post(faltanPath, wanted);
     },
 
@@ -215,6 +373,7 @@ export function createDescargas(options: DescargasOptions) {
     dispose() {
       registro.dispose();
       cola.dispose();
+      clearTimeout(untilReady);
       gestor.setQueue([]);
       isDisposed = true;
       onChange(noDescargas);
@@ -222,5 +381,5 @@ export function createDescargas(options: DescargasOptions) {
   };
 }
 
-const toEpisodios = ({ episodios, ...anime }: AnimeEnCola): EpisodioPorBajar[] =>
+const toEpisodios = ({ episodios, fichas: _, ...anime }: AnimeEnCola): EpisodioPorBajar[] =>
   episodios.map(({ number, isAgain }) => ({ ...anime, number, isAgain }));
