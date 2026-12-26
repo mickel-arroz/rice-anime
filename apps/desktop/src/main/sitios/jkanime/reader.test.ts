@@ -388,6 +388,22 @@ describe("los Animes relacionados", () => {
     ]);
   });
 
+  test("las dos palabras de jkanime para una precuela son la misma, y lo mismo la secuela", () => {
+    // Así está en la página de "Hachimitsu to Clover Specials". "Sucesor" no se ha visto: es su pareja.
+    const html = fixture("anime-corto.html").replace(
+      /<h5 id="aditional".*?<\/a>/s,
+      `<h5 id="aditional" class="font-weight-bold">Predecesor</h5>
+      <a href="https://jkanime.net/hachimitsu-to-clover/">Hachimitsu to Clover (Serie) </a> <br>
+      <h5 id="aditional" class="font-weight-bold">Sucesor</h5>
+      <a href="https://jkanime.net/hachimitsu-to-clover-ii/">Hachimitsu to Clover II (Serie) </a>`,
+    );
+
+    expect(read(html)?.animes).toMatchObject([
+      { slug: "hachimitsu-to-clover", relacion: "Precuela", isPrecuela: true, tipo: "series" },
+      { slug: "hachimitsu-to-clover-ii", relacion: "Secuela", isPrecuela: false },
+    ]);
+  });
+
   test("sin ninguno, la lista está vacía", () => {
     const html = fixture("anime-corto.html").replaceAll('id="aditional"', "");
 
