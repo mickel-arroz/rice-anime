@@ -9,7 +9,7 @@ import type {
 } from "../../shared/descargas.ts";
 import { isSameEpisodio } from "../../shared/descargas.ts";
 import type { DescargaOutcome, Descargar, Waiting } from "./descargar.ts";
-import type { EpisodioEnCola } from "./intento.ts";
+import type { EpisodioPorBajar } from "./intento.ts";
 import { sleep } from "./sleep.ts";
 
 /** Cada cuánto se cuenta el avance. */
@@ -67,9 +67,13 @@ interface Current {
 export function createGestor(options: GestorOptions) {
   const { descargar, onChange, onProgress, onFinished, onWaiting } = options;
   const { retryMs, recheckMs } = options.esperas ?? usualEsperas;
-  let queue: EpisodioEnCola[] = [];
+  let queue: EpisodioPorBajar[] = [];
   let current: Current | null = null;
   let isWorking = false;
+  /** Se cumple cuando no queda nada en marcha. */
+  let working = Promise.resolve();
+  /** La app se cierra: no empieza ninguna más. */
+  let isStopped = false;
   /** Adelanta la comprobación de lo que tiene parada a la cola. */
   let recheckNow = () => {};
   /** De qué causas ya se avisó. */
@@ -94,7 +98,7 @@ export function createGestor(options: GestorOptions) {
   }
 
   /** Todos los intentos de una Descarga. Esperar a que se arregle la cola no gasta ninguno. */
-  async function tryAll(episodio: EpisodioEnCola, signal: AbortSignal, report: ReportStage) {
+  async function tryAll(episodio: EpisodioPorBajar, signal: AbortSignal, report: ReportStage) {
     const intentar = descargar(episodio);
     for (let attempts = 1; ; ) {
       report({ name: "resolving", servidor: null });
@@ -127,7 +131,7 @@ export function createGestor(options: GestorOptions) {
     }
   }
 
-  async function run({ isAgain, ...episodio }: EpisodioEnCola) {
+  async function run({ isAgain, ...episodio }: EpisodioPorBajar) {
     const startedAt = new Date();
     const controller = new AbortController();
     const { signal } = controller;
@@ -160,17 +164,29 @@ export function createGestor(options: GestorOptions) {
     onChange();
   }
 
-  async function work() {
-    if (isWorking) return;
+  async function runAll() {
     isWorking = true;
     for (let [next] = queue; next; [next] = queue) await run(next);
     isWorking = false;
+  }
+
+  function work() {
+    if (!isWorking) working = runAll();
   }
 
   /** Vuelve a probar lo que esperaba. No adelanta los reintentos. */
   function resume() {
     recheckNow();
     work();
+  }
+
+  /** Lo que hay que bajar, en orden. Detiene la que está en curso si ya no toca. */
+  function setQueue(next: EpisodioPorBajar[]) {
+    if (isStopped) return;
+    queue = next;
+    const doing = current;
+    if (doing && !next.some((one) => isSameEpisodio(one, doing.state))) doing.controller.abort();
+    resume();
   }
 
   return {
@@ -180,14 +196,15 @@ export function createGestor(options: GestorOptions) {
       return controller.signal.aborted && !isCancelled ? null : state;
     },
 
-    /** Lo que hay que bajar, en orden. Detiene la que está en curso si ya no toca. */
-    setQueue(next: EpisodioEnCola[]) {
-      queue = next;
-      const doing = current;
-      if (doing && !next.some((one) => isSameEpisodio(one, doing.state))) doing.controller.abort();
-      resume();
-    },
+    setQueue,
     resume,
+
+    /** Detiene la que está en curso y no empieza más. Termina cuando ya soltó su archivo. */
+    async stop() {
+      setQueue([]);
+      isStopped = true;
+      await working;
+    },
 
     /** Cancela la que está en curso, si es esa. */
     cancel(episodio: EpisodioRef) {

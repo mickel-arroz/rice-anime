@@ -4,12 +4,13 @@ import {
   dispositivoIdHeader,
   type Usuario,
 } from "@rice-anime/shared";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import type { Auth, RouteDependencies } from "./auth.ts";
 import { dispositivo, session } from "./db/schema.ts";
+import { isLinked, rejectUnlinked, unlinkedError, wasUnlinked } from "./vinculo.ts";
 
 export interface SessionEnv {
   Variables: Auth["$Infer"]["Session"];
@@ -17,23 +18,30 @@ export interface SessionEnv {
 
 /**
  * Exige un token de sesión válido como `Bearer`; deja `user` y `session` en el contexto. También
- * actualiza la última vez visto del Dispositivo que hace la petición, si es de ese Usuario.
+ * actualiza la última vez visto del Dispositivo que hace la petición, si es de ese Usuario. A uno
+ * desvinculado le responde 401 con ese motivo.
  */
 export function requireSession({ db, auth }: RouteDependencies) {
   return createMiddleware<SessionEnv>(async (c, next) => {
     // Solo esta cabecera: una cookie del login en el navegador no da acceso a la API.
-    const headers = new Headers({ authorization: c.req.header("authorization") ?? "" });
+    const authorization = c.req.header("authorization") ?? "";
+    const headers = new Headers({ authorization });
     const current = await auth.api.getSession({ headers });
-    if (!current) throw new HTTPException(401);
+    if (!current) {
+      throw (await wasUnlinked(db, authorization)) ? unlinkedError() : new HTTPException(401);
+    }
     c.set("user", current.user);
     c.set("session", current.session);
 
     const id = c.req.header(dispositivoIdHeader);
     if (id) {
-      await db
+      const [seen] = await db
         .update(dispositivo)
         .set({ lastSeenAt: new Date() })
-        .where(and(eq(dispositivo.userId, current.user.id), eq(dispositivo.id, id)));
+        .where(isLinked(current.user.id, id))
+        .returning({ id: dispositivo.id });
+      // O no está registrado, o se desvinculó.
+      if (!seen) await rejectUnlinked(db, current.session, id);
     }
     await next();
   });

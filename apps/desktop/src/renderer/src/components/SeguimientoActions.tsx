@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { isOnlyNew, type StartChoice, type StartPlan, startText } from "../episodio-inicio.ts";
+import { focusIfLost } from "../focus.ts";
 import { changeFailures, offlineSeguimiento } from "../messages.ts";
 import type { SeguimientoChange } from "../seguimientos.ts";
 import { Button } from "./Button.tsx";
@@ -34,11 +35,9 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
   const isDisabled = offline || isSaving;
   const { status } = mode;
 
-  // El botón que se pulsó cambia por otro o se desactiva: el foco no se pierde.
+  // El botón que se pulsó cambia por otro: el foco no se pierde.
   // biome-ignore lint/correctness/useExhaustiveDependencies: se comprueba en cada cambio de botones.
-  useEffect(() => {
-    if (document.activeElement === document.body) mainButton.current?.focus();
-  }, [status, isSaving]);
+  useEffect(() => focusIfLost(mainButton), [status]);
 
   const buttons = () => {
     switch (mode.status) {

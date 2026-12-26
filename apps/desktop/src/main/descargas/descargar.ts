@@ -5,7 +5,7 @@ import { DiskError, type Root } from "../file-guard.ts";
 import {
   createIntento,
   DescargaError,
-  type EpisodioEnCola,
+  type EpisodioPorBajar,
   type Intento,
   type IntentoDependencies,
   type IntentoOptions,
@@ -38,7 +38,7 @@ interface IntentarOptions extends Omit<IntentoOptions, "waitForInternet"> {
 export type Intentar = (options: IntentarOptions) => Promise<DescargaOutcome>;
 
 /** Empieza la Descarga de un Episodio. Sus intentos comparten lo que se aprendió en los anteriores. */
-export type Descargar = (episodio: EpisodioEnCola) => Intentar;
+export type Descargar = (episodio: EpisodioPorBajar) => Intentar;
 
 /** La Carpeta raíz, recién comprobada, o por qué no se puede usar. */
 export type OpenedRoot =

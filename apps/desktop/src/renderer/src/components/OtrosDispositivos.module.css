@@ -1,0 +1,59 @@
+.legend,
+.legend > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend {
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  font-size: 12px;
+}
+
+.legend > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sample {
+  display: flex;
+  flex: none;
+  gap: 3px;
+}
+
+.sample > span {
+  width: 9px;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.list li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.list strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.failed {
+  color: var(--alert);
+}

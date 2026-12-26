@@ -3,6 +3,8 @@ import styles from "./DeskLayout.module.css";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 
 interface DeskLayoutProps {
+  /** Vuelve a "Estoy viendo", como dice el título. Sin él, el título es solo un texto. */
+  onHome?: () => void;
   search: ReactNode;
   /** Estado de la conexión con la API. */
   connection: ReactNode;
@@ -19,11 +21,22 @@ interface DeskLayoutProps {
 
 /** Marco de la "Mesa única", igual mientras carga y cuando ya hay datos. */
 export function DeskLayout(props: DeskLayoutProps) {
-  const { search, connection, account, strip, children, aside, dock, busy = false } = props;
+  const { onHome, search, connection, account, strip, children, aside, dock, busy = false } = props;
   return (
     <div className={styles.layout} aria-busy={busy}>
       <header className={styles.header}>
-        <span className={styles.brand}>rice-anime</span>
+        {onHome ? (
+          <button
+            type="button"
+            className={`${styles.brand} ${styles.home}`}
+            aria-label="rice-anime, ir a Estoy viendo"
+            onClick={onHome}
+          >
+            rice-anime
+          </button>
+        ) : (
+          <span className={styles.brand}>rice-anime</span>
+        )}
         <search className={styles.search}>{search}</search>
         {connection}
         <ThemeToggle />
@@ -31,7 +44,9 @@ export function DeskLayout(props: DeskLayoutProps) {
       </header>
       {strip}
       <div className={styles.columns}>
-        <main className={styles.main}>{children}</main>
+        <main tabIndex={-1} className={styles.main}>
+          {children}
+        </main>
         <aside className={styles.aside}>{aside}</aside>
       </div>
       {dock}

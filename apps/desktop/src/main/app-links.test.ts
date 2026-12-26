@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { expect, test } from "vitest";
-import { canReceiveAppLinks, receiveAppLinks } from "./app-links.ts";
+import { canReceiveAppLinks, receiveAppLinks, reopenArgs } from "./app-links.ts";
 
 const link = "rice-anime://login?code=c&state=s";
 
@@ -16,6 +16,12 @@ test("Windows y Linux: el enlace que abre la app llega en sus argumentos", () =>
   const { received } = openApp(["rice-anime.exe", "--flag", link]);
 
   expect(received).toEqual([link]);
+});
+
+test("al volver a abrirse no repite el enlace ni sigue oculta", () => {
+  const argv = ["electron.exe", "C:\\app", "--hidden", "--flag", link];
+
+  expect(reopenArgs(argv)).toEqual(["C:\\app", "--flag"]);
 });
 
 test("abrir la app sin enlace no avisa nada", () => {
@@ -37,6 +43,15 @@ test("abrir la app otra vez sin enlace también avisa, para mostrar la ventana",
   app.emit("second-instance", {}, ["rice-anime.exe"], "C:/");
 
   expect(received).toEqual([undefined]);
+});
+
+test("si el sistema la arranca otra vez al iniciar la sesión, no avisa; con un enlace, sí", () => {
+  const { app, received } = openApp(["rice-anime.exe"]);
+
+  app.emit("second-instance", {}, ["rice-anime.exe", "--hidden"], "C:/");
+  expect(received).toEqual([]);
+  app.emit("second-instance", {}, ["rice-anime.exe", "--hidden", link], "C:/");
+  expect(received).toEqual([link]);
 });
 
 test("macOS: el enlace llega por open-url, esté o no abierta la app", () => {

@@ -10,6 +10,7 @@ import {
   desktopTokenResponse,
   dispositivoIdHeader,
   dispositivo as dispositivoSchema,
+  dispositivoUnlinked,
   usuario as usuarioSchema,
 } from "@rice-anime/shared";
 import type { LoginError, SessionState } from "../shared/ipc.ts";
@@ -20,8 +21,10 @@ import type { SecretFile } from "./token-storage.ts";
 
 /** Esta instalación de la app. */
 export interface LocalDispositivo extends DispositivoRegistration {
-  /** El mismo id en cada apertura de la app, con cualquier sesión. */
-  id(): Promise<string>;
+  /** El id del Dispositivo de ese Usuario: el mismo en cada apertura de la app y con cada sesión. */
+  id(usuarioId: string): Promise<string>;
+  /** Ese Usuario desvinculó ese id: si es el que tiene ahora, se lo cambia por uno nuevo. */
+  discard(usuarioId: string, id: string): void;
 }
 
 interface SessionOptions {
@@ -45,8 +48,19 @@ const signedOut = (reason: Partial<Omit<SignedOut, "status">> = {}): SignedOut =
   status: "signed-out",
   revocationFailed: false,
   loginError: null,
+  unlinked: false,
   ...reason,
 });
+
+/** ¿La API dice que este Dispositivo se desvinculó? */
+async function isUnlinked(response: Response) {
+  if (response.status !== 401) return false;
+  const body = await response
+    .clone()
+    .json()
+    .catch(() => null);
+  return dispositivoUnlinked.safeParse(body).success;
+}
 
 /** La sesión del Usuario en este Dispositivo. Es la única que conoce el token. */
 export function createSession({
@@ -61,31 +75,46 @@ export function createSession({
   let state: SessionState | undefined;
   /** El login que se espera del navegador. */
   let attempt: LoginAttempt | undefined;
+  /** De quién es un token, desde que la API lo dice: el id del Dispositivo depende de su Usuario. */
+  let owner: { token: string; usuarioId: string } | undefined;
 
   const setState = (next: SessionState) => {
     state = next;
     onChange(next);
   };
 
-  /** Petición a la API con ese token y el id del Dispositivo. */
-  async function send(token: string, path: string, init?: RequestInit) {
+  /** Petición a la API con ese token y, si se sabe, el id del Dispositivo. */
+  function send(token: string, path: string, init?: RequestInit, dispositivoId?: string) {
     const headers = new Headers(init?.headers);
     headers.set("authorization", `Bearer ${token}`);
-    headers.set(dispositivoIdHeader, await dispositivo.id());
+    if (dispositivoId) headers.set(dispositivoIdHeader, dispositivoId);
     return api.request(path, { ...init, headers });
   }
 
-  /** Petición a la API con la sesión actual y el id del Dispositivo. Un 401 cierra la sesión. */
+  /**
+   * Petición a la API con la sesión actual y, desde que se sabe de quién es, el id de su Dispositivo. Un 401 cierra la sesión. Si es
+   * porque se desvinculó, antes descarta el id y prueba con uno nuevo: la API lo acepta solo si se
+   * acaba de iniciar sesión, y entonces es un Dispositivo nuevo.
+   */
   async function request(path: string, init?: RequestInit) {
     await saved.load();
     const { token } = saved;
     if (token === null) throw new Error("No hay sesión");
 
-    const response = await send(token, path, init);
+    const usuarioId = owner?.token === token ? owner.usuarioId : undefined;
+    const id = usuarioId && (await dispositivo.id(usuarioId));
+    let response = await send(token, path, init, id);
+    let unlinked = await isUnlinked(response);
+    // Un 401 atrasado, de antes de volver a entrar, no descarta nada: el id ya es otro.
+    if (unlinked && usuarioId && id && saved.token === token) {
+      dispositivo.discard(usuarioId, id);
+      response = await send(token, path, init, await dispositivo.id(usuarioId));
+      unlinked = await isUnlinked(response);
+    }
     // El token pudo cambiar durante la espera: un 401 atrasado no cierra la sesión nueva.
     if (response.status === 401 && saved.token === token) {
       const written = saved.set({ token: null });
-      setState(signedOut());
+      setState(signedOut({ unlinked }));
       // Si el disco falla, ese token ya no sirve de todos modos.
       await written.catch(() => {});
     }
@@ -99,6 +128,15 @@ export function createSession({
     return readJson(await request(currentDispositivoPath, json("PUT", body)), dispositivoSchema);
   }
 
+  /** Pregunta a la API de quién es la sesión. */
+  async function identify() {
+    const { token } = saved;
+    const usuario = await readJson(await request(currentUsuarioPath), usuarioSchema);
+    if (token === null || saved.token !== token) throw new Error("La sesión cambió");
+    owner = { token, usuarioId: usuario.id };
+    return usuario;
+  }
+
   /**
    * Comprueba la sesión con la API. Con el inicio a la vista (`shown`), conserva el Usuario y gasta
    * una sola petición.
@@ -108,11 +146,8 @@ export function createSession({
     const before = state;
     let next: SessionState;
     try {
-      const [usuario, registered] = await Promise.all([
-        shown?.usuario ?? request(currentUsuarioPath).then((me) => readJson(me, usuarioSchema)),
-        register(),
-      ]);
-      next = { status: "signed-in", usuario, dispositivo: registered, offline: false };
+      const usuario = shown?.usuario ?? (await identify());
+      next = { status: "signed-in", usuario, dispositivo: await register(), offline: false };
     } catch {
       next = shown ? { ...shown, offline: true } : { status: "unreachable" };
     }

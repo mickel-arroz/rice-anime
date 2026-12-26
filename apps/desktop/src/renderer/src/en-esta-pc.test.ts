@@ -4,7 +4,9 @@ import {
   type EnEstaPcState,
   enEstaPc,
   fallidasAtendidas,
+  faltanEnEstaPc,
   firstOf,
+  hasPendientes,
   lastDownloaded,
   sinDescargaInfo,
   tallyText,
@@ -34,7 +36,7 @@ const never = (number: number, last: Terminada["last"]): Terminada => ({
 test("de cada Episodio manda lo pendiente; después, el archivo que está bien, y si no, lo último", () => {
   const found = enEstaPc("karin", {
     current: { ...karin, number: 1, stage: { name: "verifying" } },
-    cola: [{ ...karin, episodios: [2], again: [2] }],
+    cola: [{ ...karin, episodios: [{ number: 2, isAgain: true, isRequested: true }] }],
     terminadas: [
       downloaded(1),
       downloaded(2),
@@ -62,6 +64,40 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
     [9, "cancelled"],
   ]);
   expect(found.get(3)).toMatchObject({ last: failed });
+});
+
+test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni están en cola", () => {
+  const enCola = (slug: string, number: number) => ({
+    ...{ ...karin, slug },
+    episodios: [{ number, isAgain: false, isRequested: false }],
+  });
+  const fuentes = {
+    current: { ...karin, number: 3, stage: { name: "verifying" } } as const,
+    cola: [enCola("karin", 4), enCola("bleach", 2)],
+    terminadas: [
+      downloaded(5),
+      downloaded(6, "missing", failed),
+      never(7, failed),
+      never(8, cancelled),
+      { ...downloaded(9), slug: "bleach" },
+    ],
+  };
+  const numbers = [1, 2, 3, 4, 5, 5.5, 6, 7, 8, 9];
+
+  expect(faltanEnEstaPc("karin", numbers, 2, fuentes)).toEqual([2, 7, 8, 9]);
+  expect(faltanEnEstaPc("karin", numbers, undefined, fuentes)).toEqual([]);
+  expect(faltanEnEstaPc("karin", numbers, 2, { ...fuentes, cola: null })).toEqual([]);
+});
+
+test("hay algo pendiente si algo baja o está en cola", () => {
+  const current = { ...karin, number: 3, stage: { name: "verifying" } } as const;
+  const enCola = { ...karin, episodios: [{ number: 4, isAgain: false, isRequested: false }] };
+
+  expect(hasPendientes({ current, cola: null })).toBe(true);
+  expect(hasPendientes({ current: null, cola: [enCola] })).toBe(true);
+  expect(hasPendientes({ current: null, cola: [] })).toBe(false);
+  // Todavía no se sabe.
+  expect(hasPendientes({ current: null, cola: null })).toBe(false);
 });
 
 test("las fallidas de un Anime que ya no sigue no cuentan, salvo las que pidió sin seguirlo", () => {
@@ -117,7 +153,7 @@ test.each([
   [6, { start: undefined }, "No sigues este Anime."],
   [6, {}, "Es anterior al 9, tu Episodio de inicio."],
   [9, {}, "Salió antes de que esta PC empezara a descargar."],
-  [9, { isDownloading: false }, "Esta PC no descarga episodios."],
+  [9, { isDownloading: false }, "Esta PC no descarga sola."],
   [9, { isColaKnown: false }, "No pudimos comprobar qué le toca a esta PC."],
 ])("dice por qué no baja el %d con %o", (number, more, text) => {
   const context = { start: 9, isDownloading: true, isColaKnown: true, ...more };

@@ -46,6 +46,11 @@ export const session = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    /**
+     * El Dispositivo que la abrió, desde que se registra con ella; antes, `null`. También lo es en las
+     * que ya existían al añadir esta columna, hasta que su Dispositivo se registra otra vez.
+     */
+    dispositivoId: text("dispositivo_id"),
     ...timestamps,
   },
   (table) => [index("session_user_id_idx").on(table.userId)],
@@ -97,7 +102,7 @@ export const desktopLoginCode = sqliteTable("desktop_login_code", {
 
 /**
  * Dispositivo del glosario: una instalación de la app vinculada a un Usuario. El `id` lo genera la
- * instalación. Si otro Usuario entra en la misma, tiene su propio Dispositivo con ese mismo `id`:
+ * instalación. Si otro Usuario entra en la misma, tiene su propio Dispositivo, casi siempre con ese `id`:
  * por eso la clave son los dos, y toda consulta filtra también por Usuario.
  */
 export const dispositivo = sqliteTable(
@@ -113,9 +118,22 @@ export const dispositivo = sqliteTable(
     lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull(),
     /** Cuándo se activó "Esta PC descarga episodios"; `null` si no descarga. */
     downloadsSince: integer("downloads_since", { mode: "timestamp_ms" }),
+    /**
+     * Cuándo se desvinculó. La fila se queda, con su historial de Descargas, y así su `id` no se puede
+     * volver a usar.
+     */
+    unlinkedAt: integer("unlinked_at", { mode: "timestamp_ms" }),
   },
   (table) => [primaryKey({ columns: [table.userId, table.id] })],
 );
+
+/**
+ * Los tokens de las sesiones revocadas al desvincular su Dispositivo. Ya no dan acceso: solo sirven
+ * para decirle a quien traiga uno por qué, que puede ser meses después.
+ */
+export const unlinkedSession = sqliteTable("unlinked_session", {
+  token: text("token").primaryKey(),
+});
 
 /*
  * El Catálogo: lo que se leyó de jkanime, guardado una sola vez para todos los Usuarios (ADR 0007).

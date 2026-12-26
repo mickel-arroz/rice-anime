@@ -120,8 +120,8 @@ export interface Terminada extends EpisodioDescarga {
 /** Las Descargas de esta PC. */
 export interface DescargasState {
   /**
-   * Lo que le toca, en orden, sin la que está en curso. `null` si no se sabe todavía, o si esta PC no
-   * descarga.
+   * Lo que le toca, en orden, sin la que está en curso. `null` si no se sabe todavía. Si esta PC no
+   * descarga sola, es solo lo que se le pidió a mano.
    */
   cola: AnimeEnCola[] | null;
   /** Cuándo fue la última Sincronización que salió bien, según el reloj de esta PC. */

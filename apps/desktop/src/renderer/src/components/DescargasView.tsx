@@ -1,11 +1,10 @@
-import type { ReactNode } from "react";
 import type { AnimeEncontrado } from "../../../shared/jkanime.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import { isFallida } from "../en-esta-pc.ts";
-import { askFailure, descargasFailure, downloadsOff } from "../messages.ts";
+import { type Fuentes, hasPendientes, isFallida } from "../en-esta-pc.ts";
+import { descargasFailure, downloadsOff } from "../messages.ts";
 import { sizeText } from "../sizes.ts";
 import { tableroRows } from "../tablero.ts";
 import { useNow } from "../useNow.ts";
@@ -14,10 +13,11 @@ import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
 import { DescargaEnCursoCard } from "./DescargaEnCursoCard.tsx";
 import { DescargasBoard } from "./DescargasBoard.tsx";
 import styles from "./DescargasView.module.css";
+import { Empty } from "./Empty.tsx";
 import { FallidasList } from "./FallidasList.tsx";
 import { Notice } from "./Notice.tsx";
-import { PageTitle } from "./PageTitle.tsx";
 import { Skeleton } from "./Skeleton.tsx";
+import { ViewHead } from "./ViewHead.tsx";
 
 interface DescargasViewProps extends Descargas {
   /** Lo que se dice de la que está en curso. */
@@ -31,6 +31,8 @@ interface DescargasViewProps extends Descargas {
   system: string;
   /** El Usuario sigue algún Anime, o todavía no se sabe. */
   hasSeguimientos: boolean;
+  /** Sigue ese Anime, o todavía no se sabe. */
+  isFollowed: (slug: string) => boolean;
   onOpenAnime: (anime: Pick<AnimeEncontrado, "slug" | "title">) => void;
   onOpenAjustes: () => void;
   onClose: () => void;
@@ -38,39 +40,36 @@ interface DescargasViewProps extends Descargas {
 
 /** Descargas, en el lugar de "Estoy viendo". */
 export function DescargasView(props: DescargasViewProps) {
-  const { isColaPending, isSyncing, sync, isDownloading, offline, onClose } = props;
+  const { isColaPending, isSyncing, sync, offline, onClose } = props;
   return (
     <>
-      <div className={styles.head}>
-        <PageTitle>Descargas</PageTitle>
-        <div>
-          {isDownloading && !isColaPending && (
-            <Button variant="secondary" disabled={offline || isSyncing} onClick={sync}>
-              {isSyncing ? "Actualizando" : "Actualizar"}
-            </Button>
-          )}
-          <Button variant="secondary" onClick={onClose}>
-            Volver a Estoy viendo
+      <ViewHead title="Descargas" onClose={onClose}>
+        {(props.isDownloading || hasDescargas(props)) && !isColaPending && (
+          <Button variant="secondary" disabled={offline || isSyncing} onClick={sync}>
+            {isSyncing ? "Actualizando" : "Actualizar"}
           </Button>
-        </div>
-      </div>
+        )}
+      </ViewHead>
       {isColaPending ? <DescargasLoading /> : <Content {...props} />}
     </>
   );
 }
 
+/** Hay algo que mostrar aunque esta PC no descargue sola. */
+const hasDescargas = (fuentes: Fuentes) => hasPendientes(fuentes) || fuentes.terminadas.length > 0;
+
 function Content(props: DescargasViewProps) {
   const { current, cola, terminadas, askFailed, enCurso } = props;
   const { isDownloading, offline, system, hasSeguimientos, onOpenAnime, onOpenAjustes } = props;
   const { rejection, chooseFolder } = useFolderChoice(system);
-  if (!isDownloading) {
-    const action = (
-      <Button variant="primary" onClick={onOpenAjustes}>
-        Activar en Ajustes
-      </Button>
-    );
+  const activate = (
+    <Button variant="primary" onClick={onOpenAjustes}>
+      Activar en Ajustes
+    </Button>
+  );
+  if (!isDownloading && !hasDescargas(props)) {
     return (
-      <Empty title={downloadsOff} action={action}>
+      <Empty title={downloadsOff} action={activate}>
         Actívalo, elige una carpeta y los Episodios nuevos de lo que sigues bajarán solos a esta
         computadora.
       </Empty>
@@ -79,6 +78,8 @@ function Content(props: DescargasViewProps) {
   const rows = tableroRows(props);
   const fallidas = terminadas.filter(isFallida);
   const isPending = cola !== null && cola.length > 0;
+  /** No queda nada por hacer. */
+  const isIdle = !current && cola?.length === 0;
   const boardText = () => {
     if (!isPending) return "Pulsa un Episodio para ver qué pasó con él.";
     return enCurso?.isColaStopped
@@ -98,7 +99,7 @@ function Content(props: DescargasViewProps) {
         </Notice>
       )}
       {!cola && !offline && <Notice failure>{descargasFailure}</Notice>}
-      {askFailed && !offline && <Notice failure>{askFailure}</Notice>}
+      {askFailed && !offline && <Notice failure>{askFailed.text}</Notice>}
       {rejection && <Notice failure>{rejection}</Notice>}
       {current && enCurso && (
         <DescargaEnCursoCard
@@ -113,8 +114,13 @@ function Content(props: DescargasViewProps) {
           }
         />
       )}
-      {!current &&
-        cola?.length === 0 &&
+      {!isDownloading && isIdle && (
+        <Notice title={downloadsOff} action={activate}>
+          Actívalo y los Episodios nuevos de lo que sigues bajarán solos.
+        </Notice>
+      )}
+      {isDownloading &&
+        isIdle &&
         fallidas.length === 0 &&
         (hasSeguimientos || terminadas.length > 0 ? (
           <Notice title="Al día">Esta PC tiene todos los Episodios que le tocan.</Notice>
@@ -124,7 +130,9 @@ function Content(props: DescargasViewProps) {
             aquí.
           </Empty>
         ))}
-      {fallidas.length > 0 && <FallidasList fallidas={fallidas} context={context} />}
+      {fallidas.length > 0 && (
+        <FallidasList fallidas={fallidas} isFollowed={props.isFollowed} context={context} />
+      )}
       {rows.length > 0 && (
         <section className={styles.section} aria-labelledby="por-anime">
           <h2 id="por-anime">Por Anime</h2>
@@ -155,22 +163,6 @@ function Summary({ syncedAt, failed, isSyncing, offline, onOpenAjustes }: Descar
         Ajustes
       </button>
     </p>
-  );
-}
-
-interface EmptyProps {
-  title: string;
-  children: ReactNode;
-  action?: ReactNode;
-}
-
-function Empty({ title, children, action }: EmptyProps) {
-  return (
-    <div className={styles.empty}>
-      <h2>{title}</h2>
-      <p>{children}</p>
-      {action}
-    </div>
   );
 }
 

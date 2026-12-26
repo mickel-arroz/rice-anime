@@ -49,7 +49,7 @@ export function DescargasBoard({ rows, context, onOpenAnime }: DescargasBoardPro
                 ))}
               </div>
               {inspected && (
-                <div className={styles.inspect}>
+                <div tabIndex={-1} className={styles.inspect}>
                   <EnEstaPcInspection
                     slug={slug}
                     episodio={inspected}

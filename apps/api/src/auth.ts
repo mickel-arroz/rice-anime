@@ -59,6 +59,9 @@ export function createAuth(db: Db, { baseUrl, secret, google }: AuthConfig, logE
     plugins: [bearer()],
     socialProviders: google ? { google: googleProvider(google) } : {},
     account: { encryptOAuthTokens: true },
+    session: {
+      additionalFields: { dispositivoId: { type: "string", required: false, input: false } },
+    },
     // A donde va el navegador si no se sabe de qué intento de login viene.
     onAPIError: { errorURL: `${baseUrl}${desktopErrorPath}` },
     logger: { level: "error", log: (_level, ...details) => logError(...details) },

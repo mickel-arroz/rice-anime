@@ -1,4 +1,6 @@
+import type { SolicitudKind } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaProblem } from "../../shared/ajustes.ts";
+import type { AutostartChange } from "../../shared/autostart.ts";
 import type { LoginError } from "../../shared/ipc.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
 
@@ -64,7 +66,7 @@ export const savedAnimeNotice =
 
 /** Por qué no se puede seguir ni dejar de ver. */
 export const offlineSeguimiento =
-  "Para seguir, dejar de ver o volver a descargar hace falta conexión con la API.";
+  "Para seguir, dejar de ver o pedir una Descarga hace falta conexión con la API.";
 
 /** Lo que se dice en el detalle cuando un cambio no se pudo guardar. */
 export const changeFailures = {
@@ -80,20 +82,34 @@ export const closedChangeFailures = {
     `No pudimos dejar de seguir “${title}”. Ábrelo e inténtalo de nuevo.`,
 };
 
-/** Lo dicen el pie de Descargas y el Detalle de Anime. */
+/** Lo dicen el pie de Descargas y su vista. */
 export const downloadsOff = "Esta PC no descarga episodios";
+
+/** Lo dice el Detalle de Anime, donde se le pueden pedir. */
+export const downloadsManual = "Esta PC no descarga sola. Puedes pedirle Episodios a mano.";
 
 /** Por qué no se sabe qué le toca a esta PC. */
 export const descargasFailure = "No pudimos comprobar qué le toca a esta PC.";
 
-/** Lo que se dice cuando "Reintentar" no llegó a la API. */
-export const askFailure = "No pudimos ponerla otra vez en la cola. Inténtalo de nuevo.";
+/** Lo que se dice cuando algo que se pidió a mano no llegó a la API. */
+export const askFailures: Record<SolicitudKind | "faltan", string> = {
+  retry: "No pudimos ponerla otra vez en la cola. Inténtalo de nuevo.",
+  redownload: "No pudimos ponerla otra vez en la cola. Inténtalo de nuevo.",
+  download: "No pudimos ponerla en la cola. Inténtalo de nuevo.",
+  faltan: "No pudimos poner en la cola los que faltan. Inténtalo de nuevo.",
+};
 
 /** Lo que se dice cuando no se pudo activar, o desactivar, la descarga. */
 export const downloadsFailures = {
   on: "La API no respondió y esta PC sigue sin descargar. Inténtalo de nuevo.",
   off: "La API no respondió y esta PC sigue descargando. Inténtalo de nuevo.",
 };
+
+/** Por qué no cambió "Iniciar con el sistema". */
+export const autostartFailure = (problem: Exclude<AutostartChange, "saved">, system: string) =>
+  problem === "needs-approval"
+    ? `${system} espera tu permiso. Actívalo en los ajustes del sistema, en General, Ítems de inicio.`
+    : `${system} no aceptó el cambio. Inténtalo de nuevo.`;
 
 /** Lo que se dice de una carpeta que se eligió y no sirve. `system` es el nombre del sistema: "Windows". */
 export const choiceRejection = (

@@ -1,0 +1,29 @@
+.lead {
+  margin-bottom: 12px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 104px;
+  border-top: 1px solid var(--line);
+}
+
+.loading > span:first-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+}

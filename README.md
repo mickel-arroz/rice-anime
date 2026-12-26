@@ -39,7 +39,30 @@ pnpm db:seed      # siembra un Usuario de prueba con una sesión nueva
 
 ### Iconos
 
-El icono de la app y el favicon salen de `apps/desktop/brand/logo.svg`. Los archivos generados (`apps/desktop/build/` y `favicon.svg`) se versionan: si cambias el logo o la paleta, corre `pnpm --filter @rice-anime/desktop icons` y súbelos también.
+El icono de la app, los de la bandeja y el favicon salen de `apps/desktop/brand/logo.svg`. Los archivos generados (`apps/desktop/build/` y `favicon.svg`) se versionan: si cambias el logo o la paleta, corre `pnpm --filter @rice-anime/desktop icons` y súbelos también.
+
+### Bandeja y segundo plano
+
+La app vive en la bandeja del sistema: cerrar la ventana la oculta, y la Revisión, la Sincronización, las Descargas y las notificaciones siguen. Lo decide `apps/desktop/src/main/lifecycle.ts`, que no conoce Electron; la ventana (`main-window.ts`) y el icono (`tray.ts`) son adaptadores.
+
+- Salir es siempre lo mismo, venga del menú de la bandeja, de Cmd+Q, del Dock o de apagar la computadora: se detienen la Sincronización, la Revisión, que suelta su candado, y la Descarga en curso, que sigue la próxima vez. Si algo tarda más de 3 segundos, la app se cierra igual. Windows no espera a nadie al apagarse: puede que el candado no llegue a soltarse, y entonces caduca solo.
+- Si se abre la app mientras se detiene, termina de salir y se vuelve a abrir (`app.relaunch`).
+- En Linux no todos los escritorios muestran iconos de bandeja. La app se lo pregunta por D-Bus (`tray-support.ts`), con `gdbus` o `dbus-send`, al abrir y cada vez que se cierra la ventana. Si no los hay, o no se puede saber, la ventana se minimiza y Ajustes lo explica.
+- En los tests el icono nunca sale en la bandeja real (`e2e/tray.cjs`), y `RICE_ANIME_TRAY` decide si la hay. Una app instalada la ignora.
+
+### Iniciar con el sistema
+
+El interruptor de Ajustes hace que la app arranque al iniciar sesión en la computadora, sin mostrar la ventana. Viene apagado, y la app no guarda el valor: se lo pregunta al sistema (`apps/desktop/src/main/autostart.ts`) al abrir Ajustes y al volver a la ventana, porque también se puede desactivar desde el Administrador de tareas o los ajustes del escritorio.
+
+- **Windows:** `app.setLoginItemSettings`, que escribe en `HKCU\...\Run`, con el argumento `--hidden`.
+- **macOS:** el mismo ajuste, que ahí no admite argumentos; la app sabe que la arrancó el sistema por `wasOpenedAtLogin`. Si macOS pide permiso, Ajustes lo dice. Solo funciona instalada, y Electron pide que esté firmada y notarizada: sin instalar, macOS arrancaría Electron sin la app, así que no se registra.
+- **Linux:** crea `rice-anime.desktop` en `$XDG_CONFIG_HOME/autostart` (`~/.config/autostart`), y al apagarlo lo borra. **Es la única excepción a que la app solo escribe en la Carpeta raíz y en su propia carpeta de datos.** La hace este módulo, y no FileGuard, que solo gobierna las Descargas. No toca ningún otro archivo de esa carpeta.
+
+El interruptor sale encendido si el sistema arranca la app, aunque sea con una ruta de antes. Al abrirla, si está encendido y cambió de sitio, se corrige; si está apagado no se toca nada. En Windows, Electron solo enseña lo anotado con la ruta por la que se le pregunta, así que la app recuerda la última en `inicio.json`. macOS anota la app, y no su ruta.
+
+Arrancada así, solo sale el icono de la bandeja. En Linux el escritorio puede tardar en tenerla lista: se le pregunta cada segundo, unas 30 veces, y si no aparece la ventana queda minimizada. Volver a abrir la app a mano siempre muestra la ventana.
+
+Sin instalar, se anota aparte (`rice-anime-dev`) y arranca lo último que se compiló con `pnpm build:desktop`, sin las variables de tu terminal. Los tests nunca tocan el inicio real: usan un doble (`e2e/login-items.cjs`) y, en Linux, una carpeta temporal.
 
 ### Iniciar sesión con Google
 
@@ -52,7 +75,7 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 ### Cómo se mantiene la sesión
 
 - El token se guarda cifrado en la carpeta de datos de la app (`session.bin`). En Linux, si ningún llavero responde, Electron cifra con una clave fija y pública: la app avisa que el cifrado es débil.
-- Con la app abierta, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son dos peticiones, la de la sesión y la de los Seguimientos, y una más si esa PC descarga: con la app siempre abierta, unas 300 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
+- Con la app abierta, también en la bandeja, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son cuatro peticiones, la de la sesión, la de los Seguimientos, la de los Dispositivos y la de lo que le toca a ese Dispositivo, aunque no descargue solo: con la app siempre abierta, unas 400 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
 - Si cierras sesión sin conexión, el token pasa, dentro del mismo archivo, a la lista de sesiones cerradas. No sirve para entrar: la app solo lo usa para revocar esa sesión en la API en cuanto puede.
 - Si al cerrar sesión no se puede escribir el archivo, la app lo borra y sigue intentando escribirlo mientras esté abierta. Con el disco fallando y la API sin responder hasta que cierras la app, quedan dos límites: si el archivo se borró, esa sesión ya no se revoca sola; si tampoco se pudo borrar, al reabrir la app sigue iniciada.
 - Un archivo dañado, o de un formato anterior, lleva al login.
@@ -90,9 +113,18 @@ La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee 
 - La app los vuelve a cargar cada vez que comprueba la sesión, así que lo cambiado en otro Dispositivo aparece al volver a la ventana o, como mucho, a los 15 minutos.
 - Mientras no se sepa cuál es el último Episodio en jkanime, la app no sugiere ninguno: hay que pulsar una casilla.
 
+### Dispositivos
+
+- La lista llega con cada Sincronización, y "Actualizar" pide una. Si un Dispositivo está activo lo calcula la API al responder: no se guarda.
+- Cada instalación empieza con el nombre de red de la computadora. Desde ahí manda el que ponga el Usuario: registrarse otra vez, que se hace en cada Sincronización, solo actualiza el sistema operativo. Por eso, cambiar el nombre de la computadora no cambia el del Dispositivo.
+- Cada sesión queda asociada a su Dispositivo cuando este se registra con ella. Desvincularlo (`apps/api/src/desvincular.ts`) marca su fila, revoca esas sesiones y suelta el candado de la Revisión si lo tenía. La fila se queda, con su historial, así que ese id no se puede volver a usar. Una sesión de antes de que existiera la asociación se revoca en la siguiente petición de ese Dispositivo.
+- Desde ahí la API responde 401 con `{"reason":"Dispositivo desvinculado"}`. Como la sesión ya no existe, guarda los tokens revocados (`unlinked_session`) para distinguirlo de una sesión caducada. La app descarta el id de ese Usuario, prueba una vez con uno nuevo y, si tampoco vale, vuelve al login. Ese segundo intento solo sirve a quien acaba de iniciar sesión en una computadora que aún no sabía que se desvinculó: entra a la primera, como Dispositivo nuevo.
+- Si dos Usuarios comparten la computadora, cada uno tiene su Dispositivo. Empiezan con el mismo id, el de la instalación, y la API los distingue por el Usuario; si uno desvincula el suyo, solo él pasa a otro (`dispositivo.json`). Por eso, al entrar la app pregunta primero quién es y después registra el Dispositivo.
+- La cola y el registro que guarda cada Dispositivo (`cola-*.json` y `descargas-*.json`) llevan en el nombre el Usuario y el Dispositivo, para que uno nuevo no herede lo del anterior.
+
 ### Descargas
 
-- Qué le toca a cada Dispositivo lo calcula la API (`apps/api/src/descargas.ts`): los Episodios atrasados, como los define el [glosario](GLOSSARY.md). Los de un Anime que ya seguías cuentan solo si se detectaron después de activar "Esta PC descarga episodios"; los de uno que empiezas a seguir después, desde su Episodio de inicio.
+- Qué le toca a cada Dispositivo lo calcula la API (`apps/api/src/descargas.ts`): los Episodios atrasados, si es un Dispositivo descargador, y sus Solicitudes, como los define el [glosario](GLOSSARY.md). De los atrasados, los de un Anime que ya seguías cuentan solo si se detectaron después de activar "Esta PC descarga episodios"; los de uno que empiezas a seguir después, desde su Episodio de inicio.
 - Bajar el Episodio de inicio de un Anime que ya seguías no añade los Episodios detectados antes de activar la descarga: el Seguimiento sigue siendo anterior. Para pedirlos, deja de seguirlo y síguelo otra vez.
 - La Sincronización va con la comprobación de la sesión: al abrir, cada 15 minutos, al volver a la ventana y con "Actualizar". También se repite al seguir o dejar de ver un Anime y cuando una lectura de jkanime trae Episodios nuevos. Nunca consulta jkanime.
 - El registro de Descargas es de cada Usuario y Dispositivo, y no depende del Seguimiento: dejar de seguir un Anime no lo borra ([ADR 0004](docs/adr/0004-registro-de-descargas-por-dispositivo.md)).
@@ -106,10 +138,11 @@ La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee 
 - Un corte no tira lo que lleva una lista HLS: la pausa. El relevo sigue pidiendo ese segmento, y ffmpeg, que no tiene límite de espera, aguarda su respuesta. Sin internet espera a que vuelva, con el mismo aviso que la cola; con internet, insiste hasta 10 minutos con ese segmento. Un 403, 404 o 410 la detiene enseguida; si llega después de un corte, el enlace pudo caducar y se pide otro al mismo Servidor. Si se detiene, por eso o al cerrar la app, empieza de nuevo: no se reanuda. El relevo nunca cierra una conexión por estar parada: ffmpeg deja a medio leer el audio mientras espera el video, Windows tiraría el resto y ffmpeg daría por bueno un segmento cortado.
 - Un segmento que llega cortado, o que no es un video, se vuelve a pedir aunque el Servidor lo dé por bueno; si llega igual dos veces, es que lo tiene así. Al terminar, `mp4.ts` lee el índice del archivo, sin decodificarlo: cada pista tiene que durar lo que dice su lista, sin huecos de más de 3 s. Si no, es un fallo pasajero y se reintenta con el mismo Servidor; si vuelve a pasar, es que lo tiene así: esa Descarga lo descarta y sigue, sin gastar otro reintento, con el de más calidad de los demás. También se reintenta un MP4 cortado de un Servidor que no dice cuánto pesa.
 - En los reproductores la app puede pulsar para que empiece el video, pero nunca en una página que pida demostrar que hay una persona, ni en la duda: ese Servidor se descarta.
-- Un fallo se reintenta solo 3 veces, a los 10 s, 40 s y 2 min; después la Descarga queda fallida, con su motivo, y vuelve a la cola al completarse una Revisión posterior. Un archivo ajeno y una ruta demasiado larga fallan a la primera: esperar no los arregla.
+- Un fallo se reintenta solo 3 veces, a los 10 s, 40 s y 2 min; después la Descarga queda fallida, con su motivo, y vuelve a la cola al completarse una Revisión posterior; si se pidió a mano de un Anime que no sigues, solo al reintentarla. Un archivo ajeno y una ruta demasiado larga fallan a la primera: esperar no los arregla.
 - Sin espacio o sin la Carpeta raíz la cola espera, sin gastar reintentos: lo mira cada 30 s y al sincronizar. Avisa una vez.
 - Sin internet también espera, pero sin notificación: vuelve solo. Se comprueba al fallar algo de la red, preguntando a dos sitios ajenos a las Descargas (`internet.ts`). Si alguno responde, el fallo es de jkanime o del Servidor de video, y sigue su camino normal.
 - Una cancelada no vuelve sola. "Reintentar" es una solicitud a la API (`POST /descargas/solicitudes`), que la devuelve a la cola en su orden natural. Lo que falló o se canceló sin conexión se registra antes de pedirlo.
+- "Descargar también aquí" pide un Episodio que ese Dispositivo no tiene, y "Descargar los que faltan aquí", de una vez, todos los que le faltan de un Anime que sigues. Sirven aunque el Dispositivo no descargue solo, si tiene una Carpeta raíz.
 - "Volver a descargar" es otra solicitud, para uno que ya bajó: reemplaza el archivo cuando el nuevo está entero, y solo si lo creó la app. Si falla o se cancela, la Descarga exitosa y su archivo siguen como estaban. Si falla por un archivo ajeno no vuelve sola a la cola; hay que pedirlo otra vez. Al dejar de seguir un Anime se retiran sus solicitudes, las de todos los Dispositivos del Usuario.
 - En cada Sincronización, y al abrir el Detalle, se comprueba que los archivos de las exitosas sigan en su sitio y pesen lo mismo (`comprobacion.ts`). Solo se dice: nada se vuelve a bajar por eso.
 - Un archivo a medias (`.part`) solo se sigue con el mismo Servidor, si admite rangos, pesa lo mismo, no cambió su ETag ni su fecha, y el último mega coincide byte a byte. Si no, empieza de cero. De qué video es cada uno se guarda en `descargas-a-medias.json`.

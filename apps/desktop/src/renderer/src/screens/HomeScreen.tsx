@@ -1,5 +1,6 @@
 import type { Dispositivo, Usuario } from "@rice-anime/shared";
 import { useEffect, useEffectEvent, useState } from "react";
+import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeEncontrado, JkanimeState } from "../../../shared/jkanime.ts";
@@ -10,16 +11,19 @@ import { Button } from "../components/Button.tsx";
 import { DescargasDock, DescargasOffDock } from "../components/DescargasDock.tsx";
 import { DescargasView } from "../components/DescargasView.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
+import { DispositivosView } from "../components/DispositivosView.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
 import { SearchForm } from "../components/SearchForm.tsx";
 import { SearchResults } from "../components/SearchResults.tsx";
 import { SeguimientoList, SeguimientoListLoading } from "../components/SeguimientoList.tsx";
+import { StatusDot } from "../components/StatusDot.tsx";
 import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
 import { UltimosAgregados } from "../components/UltimosAgregados.tsx";
 import { momentText } from "../dates.ts";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
-import { type Fuentes, fallidasAtendidas } from "../en-esta-pc.ts";
+import { useDispositivos } from "../dispositivos.ts";
+import { type Fuentes, fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { useAnimeSearch, useJkanimeState } from "../jkanime.ts";
 import { closedChangeFailures } from "../messages.ts";
 import { useRevision } from "../revision.ts";
@@ -45,19 +49,23 @@ interface HomeScreenProps {
 /** Lo que hace falta de un Anime para abrir su detalle. */
 type AnimeAbierto = Pick<AnimeEncontrado, "slug" | "title">;
 
+/** Lo que ocupa la columna principal, si no hay una búsqueda. */
+type View = "viendo" | "descargas" | "dispositivos";
+
 /** La "Mesa única": todo lo de la app a la vista, en una sola pantalla. */
 export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [text, setText] = useState("");
   const { search, start, close } = useAnimeSearch();
   const jkanime = useJkanimeState();
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
-  const [isDescargasOpen, setDescargasOpen] = useState(false);
-  const [isAjustesOpen, setAjustesOpen] = useState(false);
-  const openAjustes = () => setAjustesOpen(true);
+  const [view, setView] = useState<View>("viendo");
+  /** Con la Carpeta raíz que se acaba de elegir y no sirve, si se abrieron por eso. */
+  const [ajustes, setAjustes] = useState<{ rejected: CarpetaChoice | null } | null>(null);
+  const openAjustes = () => setAjustes({ rejected: null });
   const isDownloading = dispositivo.downloadsSince !== null;
   const system = systemName(dispositivo.os);
   const seguimientos = useSeguimientos();
-  const allDescargas = useDescargas();
+  const allDescargas = useDescargas((rejected) => setAjustes({ rejected }));
   const descargas = {
     ...allDescargas,
     terminadas: fallidasAtendidas(allDescargas.terminadas, seguimientos.seguimientos),
@@ -67,24 +75,27 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     system,
   });
   /** Todavía no se sabe qué le toca a esta PC, y se está preguntando. */
-  const isColaPending =
-    isDownloading && !descargas.current && !descargas.cola && !descargas.failed && !offline;
+  const isColaPending = !descargas.current && !descargas.cola && !descargas.failed && !offline;
+  /** Descarga sola, o tiene algo que se le pidió a mano. */
+  const isWorking = isDownloading || hasPendientes(descargas);
   const ultimosAgregados = useUltimosAgregados();
+  const dispositivos = useDispositivos();
 
   const closeSearch = () => {
     setText("");
     close();
   };
-  const openDescargas = () => {
+  const openView = (next: View) => {
     closeSearch();
-    setDescargasOpen(true);
+    setView(next);
     window.scrollTo(0, 0);
   };
+  const openDescargas = () => openView("descargas");
   /** Pulsaron una notificación, quizá con la ventana todavía cerrada. */
   const openIfRequested = useEffectEvent(async () => {
     if (!(await window.riceAnime.takeDescargasRequest())) return;
     setOpened(null);
-    setAjustesOpen(false);
+    setAjustes(null);
     openDescargas();
   });
   useEffect(() => {
@@ -93,8 +104,16 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   }, []);
   /** Dentro de Descargas no sale: repetiría lo mismo. */
   const dock = () => {
-    if (isDescargasOpen) return null;
-    if (!isDownloading) return <DescargasOffDock onOpenAjustes={openAjustes} />;
+    if (view === "descargas") return null;
+    if (!isWorking && !isColaPending) {
+      return (
+        <DescargasOffDock
+          failedCount={descargas.terminadas.filter(isFallida).length}
+          onOpen={openDescargas}
+          onOpenAjustes={openAjustes}
+        />
+      );
+    }
     return (
       <DescargasDock
         {...descargas}
@@ -117,7 +136,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       );
     }
-    if (isDescargasOpen) {
+    if (view === "descargas") {
       return (
         <DescargasView
           {...descargas}
@@ -127,9 +146,22 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           offline={offline}
           system={system}
           hasSeguimientos={seguimientos.seguimientos?.length !== 0}
+          isFollowed={(slug) => !seguimientos.seguimientos || seguimientos.find(slug) !== undefined}
           onOpenAnime={setOpened}
           onOpenAjustes={openAjustes}
-          onClose={() => setDescargasOpen(false)}
+          onClose={() => setView("viendo")}
+        />
+      );
+    }
+    if (view === "dispositivos") {
+      return (
+        <DispositivosView
+          {...dispositivos}
+          offline={offline}
+          isSyncing={descargas.isSyncing}
+          onSync={descargas.sync}
+          onRetry={() => window.riceAnime.retryLoading()}
+          onClose={() => setView("viendo")}
         />
       );
     }
@@ -146,25 +178,31 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
 
   return (
     <DeskLayout
+      onHome={() => openView("viendo")}
       search={
         <SearchForm
           text={text}
           onChange={setText}
           onSearch={(text) => {
             // Al cerrar los resultados se vuelve a "Estoy viendo", como dice su botón.
-            setDescargasOpen(false);
+            setView("viendo");
             start(text);
           }}
         />
       }
       connection={
         <span className={styles.connection}>
-          <span className={offline ? styles.offline : styles.connected} aria-hidden="true" />
+          <StatusDot on={!offline} />
           {offline ? "Sin conexión" : "Conectado"}
         </span>
       }
       account={
-        <AccountMenu usuario={usuario} dispositivo={dispositivo} onOpenAjustes={openAjustes} />
+        <AccountMenu
+          usuario={usuario}
+          dispositivo={dispositivo}
+          onOpenAjustes={openAjustes}
+          onOpenDispositivos={() => openView("dispositivos")}
+        />
       }
       strip={<HomeStrip offline={offline} jkanime={jkanime} />}
       aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
@@ -200,7 +238,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           enCurso={enCurso}
           isColaPending={isColaPending}
           system={system}
-          onOpenAjustes={openAjustes}
+          dispositivos={dispositivos}
           onClose={() => {
             seguimientos.dismissFailure(opened.slug);
             setOpened(null);
@@ -208,11 +246,12 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       )}
       {/* Sobre el detalle, si está abierto: al cerrarlos, se vuelve a él. */}
-      {isAjustesOpen && (
+      {ajustes && (
         <AjustesPanel
           dispositivo={dispositivo}
           offline={offline}
-          onClose={() => setAjustesOpen(false)}
+          rejected={ajustes.rejected}
+          onClose={() => setAjustes(null)}
         />
       )}
     </DeskLayout>

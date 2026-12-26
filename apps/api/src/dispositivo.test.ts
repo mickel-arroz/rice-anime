@@ -1,10 +1,12 @@
-import type { Dispositivo } from "@rice-anime/shared";
+import type { Dispositivo, DispositivoVinculado } from "@rice-anime/shared";
+import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
 import { dispositivo } from "./db/schema.ts";
 import { createTestApi } from "./testing.ts";
 
 const desktopId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001";
 const laptopId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002";
+const oldId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0003";
 const longAgo = new Date("2026-01-01T00:00:00.000Z");
 
 type TestApi = Awaited<ReturnType<typeof createTestApi>>;
@@ -26,11 +28,30 @@ const setDownloads = (api: TestApi, token: string, id: string, enabled: unknown)
 const downloadsSince = async (response: Response) =>
   ((await response.json()) as Dispositivo).downloadsSince;
 
+const list = async (api: TestApi, token: string, id = desktopId) => {
+  const response = await api.requestAs(token, "/dispositivos", {
+    headers: { "x-dispositivo-id": id },
+  });
+  expect(response.status).toBe(200);
+  return (await response.json()) as DispositivoVinculado[];
+};
+
+/** `from` pide que `id` se llame `name`. */
+const rename = (api: TestApi, token: string, id: string, name: unknown, from = desktopId) =>
+  api.requestAs(token, `/dispositivos/${id}`, {
+    method: "PATCH",
+    headers: { "x-dispositivo-id": from, "content-type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+
 const rows = (api: TestApi) => api.db.select().from(dispositivo);
 
 /** Deja todos los Dispositivos como vinculados y vistos hace mucho. */
 const makeOld = (api: TestApi) =>
   api.db.update(dispositivo).set({ linkedAt: longAgo, lastSeenAt: longAgo });
+
+const setLastSeen = (api: TestApi, id: string, lastSeenAt: Date) =>
+  api.db.update(dispositivo).set({ lastSeenAt }).where(eq(dispositivo.id, id));
 
 test("registra el Dispositivo con su nombre, su sistema y sus fechas", async () => {
   const api = await createTestApi();
@@ -54,17 +75,17 @@ test("registra el Dispositivo con su nombre, su sistema y sus fechas", async () 
   expect(await rows(api)).toMatchObject([{ id: desktopId, userId, name: "PC-DE-ANA" }]);
 });
 
-test("registrarlo otra vez, incluso con una sesión nueva, lo actualiza sin duplicarlo", async () => {
+test("registrarlo otra vez, incluso con una sesión nueva, actualiza su sistema sin duplicarlo", async () => {
   const api = await createTestApi();
   const first = await api.seedSession({ email: "ana@example.com" });
   await register(api, first.token, desktopId);
   await makeOld(api);
   const second = await api.seedSession({ email: "ana@example.com" });
 
-  const response = await register(api, second.token, desktopId, "PC-NUEVO-NOMBRE", "Windows 12");
+  const response = await register(api, second.token, desktopId, "PC-DE-ANA", "Windows 12");
 
   const body = (await response.json()) as Dispositivo;
-  expect(body).toMatchObject({ name: "PC-NUEVO-NOMBRE", os: "Windows 12" });
+  expect(body).toMatchObject({ name: "PC-DE-ANA", os: "Windows 12" });
   expect(body.linkedAt).toBe(longAgo.toISOString());
   expect(Date.parse(body.lastSeenAt)).toBeGreaterThan(longAgo.getTime());
   expect(await rows(api)).toHaveLength(1);
@@ -248,4 +269,109 @@ test("activarla sin sesión responde 401, y con datos inválidos, 400", async ()
   expect((await setDownloads(api, token, "no-es-un-id", true)).status).toBe(400);
   expect((await setDownloads(api, token, desktopId, "sí")).status).toBe(400);
   expect(await rows(api)).toMatchObject([{ downloadsSince: null }]);
+});
+
+test("la lista trae mis Dispositivos: primero el actual, y después del visto más recientemente al que menos", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+  await register(api, token, oldId, "PC del cuarto", "Linux");
+  await register(api, token, laptopId, "Laptop", "macOS 15.1");
+  await register(api, token, desktopId);
+  await setDownloads(api, token, laptopId, true);
+  await setLastSeen(api, oldId, longAgo);
+  await setLastSeen(api, laptopId, new Date(Date.now() - 60_000));
+
+  const all = await list(api, token);
+
+  expect(all).toEqual([
+    {
+      id: desktopId,
+      name: "PC-DE-ANA",
+      os: "Windows 11",
+      linkedAt: expect.any(String),
+      lastSeenAt: expect.any(String),
+      downloadsSince: null,
+      active: true,
+      current: true,
+    },
+    expect.objectContaining({ name: "Laptop", os: "macOS 15.1", active: true, current: false }),
+    expect.objectContaining({ name: "PC del cuarto", os: "Linux", active: false, current: false }),
+  ]);
+  expect(all.map(({ downloadsSince }) => downloadsSince !== null)).toEqual([false, true, false]);
+  // El mismo Usuario, desde otro.
+  expect((await list(api, token, laptopId)).map(({ name }) => name)).toEqual([
+    "Laptop",
+    "PC-DE-ANA",
+    "PC del cuarto",
+  ]);
+});
+
+test.each([
+  ["hace menos de 24 horas está activo", -60_000, true],
+  ["hace más de 24 horas no lo está", 60_000, false],
+])("uno visto %s", async (_case, beyond, active) => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+  await register(api, token, desktopId);
+  await register(api, token, laptopId);
+  await setLastSeen(api, laptopId, new Date(Date.now() - 24 * 60 * 60_000 - beyond));
+
+  expect((await list(api, token)).find(({ id }) => id === laptopId)?.active).toBe(active);
+});
+
+test("renombrar uno se ve igual desde los demás, y registrarse otra vez no lo deshace", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+  await register(api, token, desktopId);
+  await register(api, token, laptopId, "PORTATIL");
+  await makeOld(api);
+
+  const response = await rename(api, token, laptopId, "  Laptop ");
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    id: laptopId,
+    name: "Laptop",
+    lastSeenAt: longAgo.toISOString(),
+    active: false,
+    current: false,
+  });
+  expect((await list(api, token)).map(({ name }) => name)).toEqual(["PC-DE-ANA", "Laptop"]);
+  // Lo que hace esa computadora en cada Sincronización, con su nombre de red.
+  const registered = await register(api, token, laptopId, "PORTATIL");
+  expect(await registered.json()).toMatchObject({ name: "Laptop" });
+  expect((await list(api, token, laptopId))[0]).toMatchObject({ name: "Laptop", current: true });
+});
+
+test("no veo ni renombro los Dispositivos de otro Usuario, aunque compartan id", async () => {
+  const api = await createTestApi();
+  const ana = await api.seedSession({ email: "ana@example.com" });
+  const beto = await api.seedSession({ email: "beto@example.com" });
+  await register(api, ana.token, desktopId);
+  await register(api, ana.token, laptopId, "Laptop de Ana");
+  await register(api, beto.token, desktopId, "PC-DE-BETO");
+
+  expect((await list(api, beto.token)).map(({ name }) => name)).toEqual(["PC-DE-BETO"]);
+  expect((await rename(api, beto.token, laptopId, "De Beto")).status).toBe(404);
+  expect((await rename(api, beto.token, desktopId, "De Beto")).status).toBe(200);
+
+  expect((await list(api, ana.token)).map(({ name }) => name)).toEqual([
+    "PC-DE-ANA",
+    "Laptop de Ana",
+  ]);
+});
+
+test("la lista y renombrar piden sesión, y renombrar, un nombre de 1 a 40 caracteres", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+  await register(api, token, desktopId);
+
+  expect((await api.requestAs("desconocido", "/dispositivos")).status).toBe(401);
+  expect((await rename(api, "desconocido", desktopId, "Laptop")).status).toBe(401);
+  for (const name of ["", "   ", "x".repeat(41), 7]) {
+    expect((await rename(api, token, desktopId, name)).status).toBe(400);
+  }
+  expect((await rename(api, token, "no-es-un-id", "Laptop")).status).toBe(400);
+  expect(await rows(api)).toMatchObject([{ name: "PC-DE-ANA" }]);
+  expect((await rename(api, token, desktopId, "x".repeat(40))).status).toBe(200);
 });

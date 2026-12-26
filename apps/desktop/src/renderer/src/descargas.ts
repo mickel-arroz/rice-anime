@@ -1,5 +1,6 @@
 import type { SolicitudKind } from "@rice-anime/shared";
 import { type Dispatch, type SetStateAction, useState } from "react";
+import type { CarpetaChoice } from "../../shared/ajustes.ts";
 import {
   type DescargaEnCurso,
   type DescargasState,
@@ -7,6 +8,7 @@ import {
   noDescargas,
 } from "../../shared/descargas.ts";
 import { type EnCursoContext, enCursoInfo, withProgress } from "./descarga-en-curso.ts";
+import { askFailures } from "./messages.ts";
 import { useMainState } from "./useMainState.ts";
 import { useNow } from "./useNow.ts";
 
@@ -22,30 +24,61 @@ function subscribeDescargas(setState: Dispatch<SetStateAction<DescargasState>>) 
   };
 }
 
-/** Las Descargas de esta PC, al día, y lo que se les puede pedir. */
-export function useDescargas() {
+/**
+ * Las Descargas de esta PC, al día, y lo que se les puede pedir. `onFolderRejected`: al pedir algo se
+ * eligió una Carpeta raíz que no sirve.
+ */
+export function useDescargas(onFolderRejected: (choice: CarpetaChoice) => void) {
   const state = useMainState(subscribeDescargas, window.riceAnime.getDescargas, noDescargas);
   const [isSyncing, setSyncing] = useState(false);
   const [isAsking, setAsking] = useState(false);
-  /** El Anime de lo último que se pidió, si no se pudo. */
-  const [askFailed, setAskFailed] = useState<string | null>(null);
+  /** Lo último que se pidió, si no se pudo: de qué Anime, y qué se dice. */
+  const [askFailed, setAskFailed] = useState<{ slug: string; text: string } | null>(null);
 
   async function sync() {
     setSyncing(true);
     // Si falla, ya lo dice el estado, o que no hay conexión.
-    await window.riceAnime.syncDescargas().catch(() => {});
+    await window.riceAnime.sync().catch(() => {});
     setSyncing(false);
   }
 
-  /** "Reintentar" o "Volver a descargar" un Episodio. */
-  async function ask({ slug, number }: EpisodioRef, kind: SolicitudKind) {
-    setAsking(true);
-    const isAsked = await window.riceAnime.askDescarga(slug, number, kind).catch(() => false);
-    setAsking(false);
-    setAskFailed(isAsked ? null : slug);
+  /** Hay Carpeta raíz. Si nunca se eligió, antes la pide. */
+  async function ensureFolder() {
+    if (await window.riceAnime.getCarpetaRaiz()) return true;
+    const choice = await window.riceAnime.chooseCarpetaRaiz();
+    if (choice.status === "rejected") onFolderRejected(choice);
+    return choice.status === "chosen";
   }
 
-  return { ...state, isSyncing, sync, isAsking, askFailed, ask };
+  /** Pide algo de un Anime. Sin dónde guardarlo, no pide nada. */
+  async function askWith(
+    slug: string,
+    kind: keyof typeof askFailures,
+    send: () => Promise<boolean>,
+  ) {
+    setAsking(true);
+    setAskFailed(null);
+    const isAsked = await ensureFolder()
+      .then((hasFolder) => !hasFolder || send())
+      .catch(() => false);
+    setAsking(false);
+    if (!isAsked) setAskFailed({ slug, text: askFailures[kind] });
+  }
+
+  return {
+    ...state,
+    isSyncing,
+    sync,
+    isAsking,
+    askFailed,
+
+    /** "Reintentar", "Volver a descargar" o "Descargar también aquí" un Episodio. */
+    ask: ({ slug, number }: EpisodioRef, kind: SolicitudKind) =>
+      askWith(slug, kind, () => window.riceAnime.askDescarga(slug, number, kind)),
+
+    /** "Descargar los que faltan aquí" de un Anime. */
+    askFaltan: (slug: string) => askWith(slug, "faltan", () => window.riceAnime.askFaltan(slug)),
+  };
 }
 
 export type Descargas = ReturnType<typeof useDescargas>;

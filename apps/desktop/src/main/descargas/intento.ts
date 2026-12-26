@@ -23,7 +23,7 @@ import { DefectiveVideoError, TransientEnlaceError, UnusableEnlaceError } from "
 import type { LeftVideo, Transport, VideoIdentity } from "./transporte.ts";
 
 /** Un Episodio que toca bajar. */
-export interface EpisodioEnCola extends EpisodioDescarga {
+export interface EpisodioPorBajar extends EpisodioDescarga {
   /** Se pidió volver a descargarlo: se baja aunque ya esté en el disco. */
   isAgain: boolean;
 }
@@ -101,7 +101,7 @@ export type Intento = ReturnType<typeof createIntento>;
 /** Un intento de bajar un Episodio. `run` se llama una vez, y falla si no lo consigue. */
 export function createIntento(
   dependencies: IntentoDependencies,
-  episodio: EpisodioEnCola,
+  episodio: EpisodioPorBajar,
   memoria: Memoria,
   { signal, onStage, isLast, waitForInternet }: IntentoOptions,
 ) {

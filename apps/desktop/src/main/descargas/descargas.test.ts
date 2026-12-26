@@ -73,7 +73,9 @@ describe("una Descarga", () => {
     expect(await files("Bleach")).toEqual(["02.mp4", "03.mp4"]);
     const first = states.find(({ current }) => current?.stage.name === "downloading");
     expect(first?.current).toMatchObject({ slug: "bleach", number: 2 });
-    expect(first?.cola?.map(({ slug, episodios }) => [slug, ...episodios])).toEqual([
+    expect(
+      first?.cola?.map(({ slug, episodios }) => [slug, ...episodios.map(({ number }) => number)]),
+    ).toEqual([
       ["bleach", 3],
       ["karin", 1],
     ]);
@@ -309,7 +311,7 @@ describe("la carpeta y el disco", () => {
     descargas.resume();
     expect(pages).toEqual([]);
     expect(notified).toEqual(["Espera: no-folder"]);
-    expect(descargas.getState().cola).toMatchObject([{ episodios: [2] }]);
+    expect(descargas.getState().cola).toMatchObject([{ episodios: [{ number: 2 }] }]);
 
     await rename(join(dir, "desconectada"), folder);
 
@@ -398,13 +400,32 @@ describe("la cola", () => {
     const { descargas, isStopped, attemptsEnded, pages, api, states } = await startSlow();
     descargas.sessionChecked(signedIn());
 
-    expect(descargas.getState()).toMatchObject({ cola: null, current: null });
+    expect(descargas.getState()).toMatchObject({ cola: [], current: null });
     await isStopped();
     await attemptsEnded(1);
     expect(pages).toEqual(["karin/1"]);
     expect(api.reports).toEqual([]);
-    expect(states.at(-1)).toMatchObject({ cola: null, current: null });
+    expect(states.at(-1)).toMatchObject({ cola: [], current: null });
     expect(await files("Karin")).toEqual(["01.part"]);
+  });
+
+  test("activar o desactivar la descarga no detiene lo que se pidió a mano", async () => {
+    const { descargas, api, pages, states } = await startSlow();
+    const { episodios, ...karin } = enCola("karin", "Karin", 1, 2);
+    api.cola = [
+      { ...karin, episodios: episodios.map((one) => ({ ...one, isRequested: one.number === 1 })) },
+    ];
+    await descargas.reload();
+    const { length } = states;
+    for (const session of [signedIn(), downloading, signedIn()]) {
+      descargas.sessionChecked(session);
+      await descargas.synced();
+    }
+
+    expect(descargas.getState()).toMatchObject({ cola: [], current: { number: 1 } });
+    expect(states.slice(length).every(({ current }) => current?.number === 1)).toBe(true);
+    expect(pages).toEqual(["karin/1"]);
+    descargas.stop();
   });
 
   test("al salir el Usuario se detiene, y no cuenta nada más", async () => {

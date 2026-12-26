@@ -2,10 +2,10 @@ import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
-import { Button } from "./Button.tsx";
+import { SteadyButton } from "./SteadyButton.tsx";
 
 /** Con qué se dice qué es de cada Episodio, y qué se puede hacer con él. */
-export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask"> {
+export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask" | "askFaltan"> {
   /** Lo que se dice de la Descarga en curso. */
   enCurso: EnCursoInfo | null;
   offline: boolean;
@@ -28,7 +28,7 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
   const { number } = episodio;
   const { enCurso, offline, system, isAsking, ask, chooseFolder } = context;
   const askButton = (text: string, onClick: () => void) => (
-    <Button
+    <SteadyButton
       variant="secondary"
       disabled={offline || isAsking}
       onClick={() => {
@@ -37,7 +37,7 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
       }}
     >
       {text}
-    </Button>
+    </SteadyButton>
   );
   const retry = () => ask({ slug, number }, "retry");
   /** Según en qué va. */
@@ -45,21 +45,21 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
     switch (enCurso?.action) {
       case "verify":
         return (
-          <Button variant="primary" onClick={() => window.riceAnime.openVerification()}>
+          <SteadyButton variant="primary" onClick={() => window.riceAnime.openVerification()}>
             Pasar verificación
-          </Button>
+          </SteadyButton>
         );
       case "recheck":
         return (
-          <Button variant="secondary" onClick={() => window.riceAnime.resumeDescargas()}>
+          <SteadyButton variant="secondary" onClick={() => window.riceAnime.resumeDescargas()}>
             Comprobar de nuevo
-          </Button>
+          </SteadyButton>
         );
       case "change-folder":
         return (
-          <Button variant="secondary" onClick={chooseFolder}>
+          <SteadyButton variant="secondary" onClick={chooseFolder}>
             Cambiar carpeta
-          </Button>
+          </SteadyButton>
         );
       case "cancel": {
         const cancel = () => {
@@ -67,9 +67,9 @@ export function DescargaButton({ slug, episodio, context, onAct }: DescargaButto
           window.riceAnime.cancelDescarga(slug, number);
         };
         return (
-          <Button variant="secondary" onClick={cancel}>
+          <SteadyButton variant="secondary" onClick={cancel}>
             Cancelar
-          </Button>
+          </SteadyButton>
         );
       }
       default:

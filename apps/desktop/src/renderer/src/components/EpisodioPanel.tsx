@@ -4,12 +4,17 @@ import type { EpisodioVisto } from "../../../shared/jkanime.ts";
 import { momentText } from "../dates.ts";
 import { type EnEstaPc, firstOf, sinDescargaInfo, tallyText } from "../en-esta-pc.ts";
 import { episodioRanges, lastDetection } from "../episodios.ts";
+import { downloadsManual } from "../messages.ts";
+import { isDownloadedIn, type OtroDispositivo } from "../otros-dispositivos.ts";
 import { useNow } from "../useNow.ts";
 import { CasillaButton, CasillaLegend, CasillaOption, type CasillaState } from "./Casilla.tsx";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./EpisodioPanel.module.css";
 import { EnEstaPcInspection, Inspection } from "./Inspection.tsx";
+import { LosQueFaltan } from "./LosQueFaltan.tsx";
+import { MarcasLegend, OtrosDispositivosList, otrosNames } from "./OtrosDispositivos.tsx";
 import { Skeleton } from "./Skeleton.tsx";
+import { SteadyButton } from "./SteadyButton.tsx";
 
 interface EpisodiosProps {
   /** De menor a mayor número. */
@@ -18,6 +23,8 @@ interface EpisodiosProps {
   isUpdating?: boolean;
   /** Son solo los que se conocen: la lista de jkanime nunca se ha leído completa. */
   isPartial?: boolean;
+  /** Esta PC es un Dispositivo descargador. */
+  isDownloading: boolean;
 }
 
 interface EpisodioPanelProps extends EpisodiosProps {
@@ -26,15 +33,22 @@ interface EpisodioPanelProps extends EpisodiosProps {
   start: number | undefined;
   /** Lo que hay en esta PC, por número; `null` mientras no se sabe qué le toca. */
   enPc: ReadonlyMap<number, EnEstaPc> | null;
-  isDownloading: boolean;
   /** Se sabe qué le toca a esta PC. */
   isColaKnown: boolean;
+  /** Los que le faltan a esta PC, de menor a mayor. */
+  faltan: number[];
+  /** Los demás Dispositivos del Usuario, y lo que tienen de este Anime. */
+  otros: OtroDispositivo[];
   context: DescargasContext;
 }
 
-/** Los Episodios de un Anime y qué es de cada uno en esta PC. Pulsar una casilla lo cuenta. */
+/**
+ * Los Episodios de un Anime y qué es de cada uno en esta PC y en los demás Dispositivos. Pulsar una
+ * casilla lo cuenta.
+ */
 export function EpisodioPanel(props: EpisodioPanelProps) {
   const { slug, episodios, start, enPc, isDownloading, isColaKnown, context } = props;
+  const { faltan, otros, isPartial } = props;
   const { shown, rangeSelect } = useRange(episodios);
   const [chosen, setChosen] = useState<number | null>(null);
   if (!enPc) {
@@ -55,6 +69,19 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   );
   const selected = isShown(chosen) ? chosen : (attention?.number ?? null);
   const tally = tallyText(known);
+  const cannotAsk = context.offline || context.isAsking;
+  const isElsewhere = (number: number) => otros.some((otro) => isDownloadedIn(otro, number));
+  const marcasOf = (number: number) =>
+    otros.map((otro) => ({
+      id: otro.id,
+      isFilled: otro.episodios.status === "known" ? isDownloadedIn(otro, number) : null,
+    }));
+  // De un Anime que no sigue, solo si hay algo que contar.
+  const hasInspection =
+    shown.length > 0 &&
+    (start !== undefined ||
+      known.length > 0 ||
+      episodios.some(({ number }) => isElsewhere(number)));
 
   const inspection = () => {
     if (selected === null) {
@@ -67,9 +94,29 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
           slug={slug}
           episodio={episodio}
           context={context}
-          isReadOnly={!isDownloading}
           onAct={() => setChosen(selected)}
         />
+      );
+    }
+    if (isElsewhere(selected)) {
+      return (
+        <Inspection
+          title={`Episodio ${selected}. No está en esta PC`}
+          action={
+            <SteadyButton
+              variant="secondary"
+              disabled={cannotAsk}
+              onClick={() => {
+                setChosen(selected);
+                context.ask({ slug, number: selected }, "download");
+              }}
+            >
+              Descargar también aquí
+            </SteadyButton>
+          }
+        >
+          Se descargó en otro Dispositivo.
+        </Inspection>
       );
     }
     const { title, text } = sinDescargaInfo(selected, { start, isDownloading, isColaKnown });
@@ -78,6 +125,10 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
 
   return (
     <Panel {...props} aside={rangeSelect} detail={tally && `En esta PC: ${tally}`}>
+      {/* De una lista incompleta no se sabe cuántos faltan. */}
+      {!isPartial && (
+        <LosQueFaltan numbers={faltan} disabled={cannotAsk} onAsk={() => context.askFaltan(slug)} />
+      )}
       <ul className={styles.cells}>
         {shown.map(({ number }) => (
           <li key={number}>
@@ -87,6 +138,8 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
               percent={context.enCurso?.percent ?? null}
               isStart={number === start}
               isSelected={number === selected}
+              marcas={marcasOf(number)}
+              alsoIn={otrosNames(otros, number)}
               onSelect={() => setChosen(number)}
             />
           </li>
@@ -96,7 +149,13 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
         states={new Set(shown.map(({ number }) => stateOf(number)))}
         hasStart={start !== undefined}
       />
-      {shown.length > 0 && (start !== undefined || known.length > 0) && inspection()}
+      {otros.some(({ episodios }) => episodios.status === "known") && (
+        <MarcasLegend otros={otros} />
+      )}
+      {hasInspection && <div tabIndex={-1}>{inspection()}</div>}
+      {hasInspection && selected !== null && otros.length > 0 && (
+        <OtrosDispositivosList otros={otros} number={selected} />
+      )}
     </Panel>
   );
 }
@@ -188,7 +247,7 @@ function useRange(episodios: EpisodioVisto[]) {
 }
 
 interface PanelProps extends EpisodiosProps {
-  /** Una línea más bajo cuántos hay. */
+  /** Otra línea bajo cuántos hay. */
   detail?: string;
   aside: ReactNode;
   isBusy?: boolean;
@@ -197,11 +256,12 @@ interface PanelProps extends EpisodiosProps {
 
 /** El recuadro, con cuántos Episodios hay. */
 function Panel(props: PanelProps) {
-  const { episodios, isUpdating, isPartial, detail, aside, isBusy = false, children } = props;
+  const { episodios, isUpdating, isPartial, isDownloading, detail, aside } = props;
+  const { isBusy = false, children } = props;
   const now = useNow();
   const detected = lastDetection(episodios);
   return (
-    <section className={styles.panel} aria-label="Episodios" aria-busy={isBusy}>
+    <section tabIndex={-1} className={styles.panel} aria-label="Episodios" aria-busy={isBusy}>
       <div className={styles.head}>
         <p>
           {isPartial && "Solo conocemos "}
@@ -209,12 +269,9 @@ function Panel(props: PanelProps) {
           {detected &&
             !isPartial &&
             `, el último detectado ${momentText(detected, now).toLowerCase()}`}
-          {detail && (
-            <>
-              .<br />
-              {detail}
-            </>
-          )}
+          {(!isDownloading || detail) && "."}
+          {!isDownloading && <span className={styles.line}>{downloadsManual}</span>}
+          {detail && <span className={styles.line}>{detail}</span>}
           {isUpdating && (
             <span role="status" className={styles.updating}>
               Buscando más en jkanime

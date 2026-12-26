@@ -39,8 +39,12 @@ Una persona que inicia sesión en la app con su cuenta de Google.
 _Avoid_: cuenta, perfil
 
 **Dispositivo**:
-Una instalación de la app en una computadora, vinculada a un **Usuario**. La interfaz, y el código que la sirve, llaman "esta PC" al Dispositivo en el que se está.
+Una instalación de la app en una computadora, vinculada a un **Usuario**, que puede cambiarle el nombre y **desvincularla**. La interfaz, y el código que la sirve, llaman "esta PC" al Dispositivo en el que se está.
 _Avoid_: PC (salvo "esta PC"), máquina, equipo, cliente
+
+**Desvincular**:
+Quitar un **Dispositivo** desde otro del mismo **Usuario**: se cierran sus sesiones y deja de recibir **Descargas**, pero su historial se conserva. Es definitivo: si se vuelve a entrar desde esa computadora, es un **Dispositivo** nuevo. Del **Dispositivo** en el que se está se sale con "Cerrar sesión".
+_Avoid_: eliminar, borrar, revocar (salvo las sesiones)
 
 **Dispositivo descargador**:
 Un **Dispositivo** que tiene activado el ajuste "Esta PC descarga episodios".
@@ -69,7 +73,7 @@ Un **Episodio** no especial de un **Seguimiento**, desde su **Episodio de inicio
 _Avoid_: pendiente, faltante
 
 **Descarga**:
-El intento de guardar un **Episodio** en la **Carpeta raíz** de un **Dispositivo descargador**.
+El intento de guardar un **Episodio** en la **Carpeta raíz** de un **Dispositivo**, porque le toca solo o porque el **Usuario** lo pidió.
 _Avoid_: job, tarea de descarga
 
 **Descarga exitosa**:
@@ -77,7 +81,7 @@ Una **Descarga** que terminó y quedó registrada; ese **Episodio** no se vuelve
 _Avoid_: completado, bajado
 
 **Descarga fallida**:
-Una **Descarga** que agotó sus reintentos automáticos, o que falló por algo que esperar no arregla, como un archivo ajeno. Se vuelve a intentar en la siguiente **Revisión** o cuando el **Usuario** pide reintentar; si era volver a descargar y estorba un archivo ajeno, solo cuando lo pide.
+Una **Descarga** que agotó sus reintentos automáticos, o que falló por algo que esperar no arregla, como un archivo ajeno. Se vuelve a intentar en la siguiente **Revisión** o cuando el **Usuario** pide reintentar. Solo cuando lo pide si el **Anime** no tiene **Seguimiento**, o si venía de una **Solicitud** y estorba un archivo ajeno.
 _Avoid_: error, rota
 
 **Descarga cancelada**:
@@ -85,19 +89,23 @@ Una **Descarga** que el **Usuario** detuvo; ese **Episodio** no se vuelve a desc
 _Avoid_: abortada, detenida
 
 **Cola**:
-Las **Descargas** que le tocan a un **Dispositivo descargador** y todavía no terminan, en orden. Se hacen de una en una.
+Las **Descargas** que le tocan a un **Dispositivo** y todavía no terminan, en orden: sus **Episodios atrasados**, si es un **Dispositivo descargador**, y sus **Solicitudes**. Se hacen de una en una.
 _Avoid_: lista de pendientes, backlog
 
 **Solicitud**:
-Lo que un **Usuario** pide a mano para un **Episodio** en un **Dispositivo**: reintentar una **Descarga** que no salió bien, o volver a descargar una exitosa. Lo devuelve a la **Cola**.
+Lo que un **Usuario** pide a mano para un **Episodio** en un **Dispositivo**: reintentar una **Descarga** que no salió bien, volver a descargar una exitosa, o descargar también ahí uno que no tiene. Lo pone en la **Cola**, aunque no sea un **Dispositivo descargador**.
 _Avoid_: petición, orden
+
+**Los que faltan**:
+Los **Episodios** no especiales de un **Seguimiento**, desde su **Episodio de inicio**, que un **Dispositivo** no tiene: allí no hay una **Descarga exitosa** ni están en su **Cola**. Cuenta también los que fallaron, los cancelados y los detectados antes de que descargara. El **Usuario** los pide todos a la vez, con una **Solicitud** para cada uno.
+_Avoid_: faltantes, pendientes; no son lo mismo que los **Episodios atrasados**
 
 **Revisión**:
 Una pasada en la que un **Dispositivo** consulta en jkanime cada **Anime** con algún **Seguimiento** para actualizar el **Catálogo**; hay una sola cada 4 horas para todo el sistema.
 _Avoid_: cron, escaneo, chequeo, scraping
 
 **Sincronización**:
-La consulta de un **Dispositivo** a la API para saber qué **Descargas** le tocan; ocurre al abrir la app, al volver a su ventana, cada 15 minutos, con el botón de actualizar, y cuando cambia un **Seguimiento** o el **Catálogo** gana **Episodios**. No consulta jkanime.
+La consulta de un **Dispositivo** a la API para saber qué **Descargas** le tocan y cuáles son los **Dispositivos** de su **Usuario**; ocurre al abrir la app, al volver a su ventana, cada 15 minutos, con el botón de actualizar, y cuando cambia un **Seguimiento** o el **Catálogo** gana **Episodios**. No consulta jkanime.
 _Avoid_: actualizar, refrescar (fuera de la interfaz). En el código, el verbo es `sync`.
 
 **Verificación anti-bots**:

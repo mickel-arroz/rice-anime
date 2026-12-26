@@ -1,16 +1,3 @@
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.head > div {
-  display: flex;
-  gap: 8px;
-}
-
 .summary {
   margin-bottom: 12px;
   color: var(--ink-secondary);
@@ -43,27 +30,6 @@
   margin-bottom: 8px;
   color: var(--ink-secondary);
   font-size: 13px;
-  line-height: 1.6;
-}
-
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 40px;
-  border: 1px dashed var(--line);
-  border-radius: var(--radius-card);
-}
-
-.empty h2 {
-  font-size: 20px;
-}
-
-.empty p {
-  max-width: 54ch;
-  color: var(--ink-secondary);
-  font-size: 14px;
   line-height: 1.6;
 }
 

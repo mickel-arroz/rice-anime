@@ -1,10 +1,14 @@
 import type { CarpetaProblem } from "./ajustes.ts";
-import type { FalloReason } from "./descargas.ts";
+import type { EpisodioDescarga, FalloReason } from "./descargas.ts";
 
 /** Lo que se dice igual en la ventana y en las notificaciones del sistema. */
 
 /** El nombre corto del sistema: "Windows" si es "Windows 11". */
 export const systemName = (os: string) => os.split(" ")[0] ?? os;
+
+/** "Faro de Sal, Episodio 11". */
+export const episodioName = ({ title, number }: Pick<EpisodioDescarga, "title" | "number">) =>
+  `${title}, Episodio ${number}`;
 
 /** Por qué falló una Descarga, en una frase y sin el punto. */
 export function falloTitle(reason: FalloReason, system: string) {

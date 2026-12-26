@@ -9,6 +9,18 @@ interface ButtonProps extends ComponentProps<"button"> {
   variant: "primary" | "secondary" | "outline" | "quiet";
 }
 
-export function Button({ variant, ...props }: ButtonProps) {
-  return <button type="button" className={`${styles.button} ${styles[variant]}`} {...props} />;
+/**
+ * Desactivado no hace nada, pero conserva el foco. Uno de tipo `submit` sí envía su formulario, que
+ * tiene que comprobarlo.
+ */
+export function Button({ variant, disabled, onClick, ...props }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      className={`${styles.button} ${styles[variant]}`}
+      {...props}
+      aria-disabled={disabled}
+      onClick={disabled ? undefined : onClick}
+    />
+  );
 }

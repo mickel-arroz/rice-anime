@@ -19,7 +19,7 @@ function watch() {
     },
   };
   const { refresh } = watched;
-  return { watched, onFocus: watchSession({ refresh, needsRetry: () => !watched.connected }) };
+  return { watched, ...watchSession({ refresh, needsRetry: () => !watched.connected }) };
 }
 
 test("con conexión comprueba la sesión cada 15 minutos", async () => {
@@ -42,18 +42,28 @@ test("sin conexión prueba cada minuto, y al recuperarla vuelve al ritmo lento",
 });
 
 test("al enfocar la ventana comprueba enseguida, como mucho una vez por minuto", async () => {
-  const { watched, onFocus } = watch();
-  onFocus();
+  const { watched, windowFocused } = watch();
+  windowFocused();
   await vi.advanceTimersByTimeAsync(2 * minute);
 
-  for (let i = 0; i < 10; i++) onFocus();
+  for (let i = 0; i < 10; i++) windowFocused();
   await vi.advanceTimersByTimeAsync(minute / 2);
-  onFocus();
+  windowFocused();
   await vi.advanceTimersByTimeAsync(minute / 2);
-  onFocus();
+  windowFocused();
   await vi.advanceTimersByTimeAsync(15 * minute);
 
   expect(watched.checkedAt).toEqual([2, 3, 18]);
+});
+
+test("al salir deja de comprobar", async () => {
+  const { watched, stop } = watch();
+  await vi.advanceTimersByTimeAsync(15 * minute);
+
+  stop();
+  await vi.advanceTimersByTimeAsync(60 * minute);
+
+  expect(watched.checkedAt).toEqual([15]);
 });
 
 test("si una comprobación falla, sigue vigilando", async () => {
@@ -80,14 +90,14 @@ test("si la app abre sin conexión, vuelve a probar cada minuto desde el princip
     },
     api: createApiClient({
       baseUrl: "https://api.test",
-      fetch: async (_input, init) => {
-        if (init?.method === "PUT") triedAt.push((Date.now() - start) / minute);
+      fetch: async () => {
+        triedAt.push((Date.now() - start) / minute);
         throw new TypeError("fetch failed");
       },
     }),
     openBrowser: async () => {},
     canReceiveLinks: true,
-    dispositivo: { id: async () => "d1", name: "PC-DE-ANA", os: "Windows 11" },
+    dispositivo: { id: async () => "d1", discard: () => {}, name: "PC-DE-ANA", os: "Windows 11" },
     onChange: () => {},
   });
   watchSession(session);

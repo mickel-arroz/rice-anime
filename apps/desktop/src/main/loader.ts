@@ -44,7 +44,6 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
     setState,
     isLoading: () => loading !== null,
     cancel,
-    reset,
 
     /** Carga los datos. Una vez desechado, no hace nada. */
     async load() {

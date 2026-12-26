@@ -104,6 +104,7 @@ test("si no se pudo guardar lo dice y deja reintentar; sin conexión, solo se ca
   await button(window, "Reintentar").click();
   await expect(downloads(window)).toBeChecked();
   await expect(ajustes(window).getByRole("alert")).toHaveCount(0);
+  await expect(downloads(window)).toBeFocused();
 
   api.offline = true;
   await focusLater(app);
@@ -115,21 +116,20 @@ test("si no se pudo guardar lo dice y deja reintentar; sin conexión, solo se ca
   await expect(ajustes(window)).toContainText(series);
 });
 
-test("el Detalle avisa que esta PC no descarga, y Ajustes se abre encima", async ({
+test("el Detalle avisa que esta PC no descarga sola, hasta que se activa", async ({
   opened: { app, window },
 }) => {
   await pickFolder(app, newFolder("Anime"));
   await card(window).click();
-  await expect(panel(window)).toContainText(
-    "Lo que sigues bajará en tus otros Dispositivos que sí descargan.",
-  );
-  await panel(window).getByRole("button", { name: "Activar" }).click();
+  const manual = "Esta PC no descarga sola. Puedes pedirle Episodios a mano.";
+  await expect(panel(window)).toContainText(manual);
+  await window.keyboard.press("Escape");
+  await window.getByRole("button", { name: "Activar", exact: true }).click();
   await downloads(window).click();
   await expect(downloads(window)).toBeChecked();
-
   await window.keyboard.press("Escape");
 
-  await expect(ajustes(window)).toHaveCount(0);
-  await expect(panel(window)).toBeVisible();
-  await expect(panel(window)).not.toContainText("Esta PC no descarga episodios");
+  await card(window).click();
+  await expect(panel(window)).toContainText("12 Episodios");
+  await expect(panel(window)).not.toContainText(manual);
 });

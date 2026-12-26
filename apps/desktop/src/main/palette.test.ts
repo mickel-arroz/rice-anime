@@ -12,6 +12,7 @@ test.each([
   ["--background", palette.background],
   ["--accent", palette.accent],
   ["--on-accent", palette.onAccent],
+  ["--alert", palette.alert],
 ])("la paleta coincide con el token %s de la ventana", (token, { light, dark }) => {
   expect(css).toContain(`${token}: light-dark(${light}, ${dark});`.toUpperCase());
 });

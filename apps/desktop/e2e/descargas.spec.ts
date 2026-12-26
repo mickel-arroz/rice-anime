@@ -22,7 +22,7 @@ import {
   test,
 } from "./anime-fixtures.ts";
 import { episodioPage, fakeServidor, search, verificationPage } from "./fake-jkanime.ts";
-import { focusLater, home } from "./fixtures.ts";
+import { closeWindow, focusLater, home, quitFromTray, trayImage, trayText } from "./fixtures.ts";
 
 const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
 const title = (window: Page) => window.getByRole("heading", { name: "Descargas", exact: true });
@@ -136,6 +136,24 @@ test("Actualizar y la Sincronización periódica refrescan la cola sin abrir jka
   await restoreClock();
 
   expect(visits()).toBe(before);
+});
+
+test("al actualizar con el teclado, el foco no se pierde", async ({
+  opened: { api, app, window },
+}) => {
+  await activateDownloads(app, window);
+  await button(window, "Ver Descargas").click();
+  await expect(button(window, "Actualizar")).toBeEnabled();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  // Solo se retienen las que fallan.
+  api.failing = "GET /descargas";
+  api.held = promise;
+  await button(window, "Actualizar").press("Enter");
+  await expect(button(window, "Actualizando")).toBeDisabled();
+  await expect(button(window, "Actualizando")).toBeFocused();
+  resolve();
+  await expect(button(window, "Actualizar")).toBeEnabled();
+  await expect(button(window, "Actualizar")).toBeFocused();
 });
 
 test("sin conexión conserva la cola y lo dice; si la API falla, deja actualizar", async ({
@@ -307,6 +325,7 @@ test("el Detalle dice qué hay de cada Episodio en esta PC, y ahí se vuelve a d
   expect(servidor.downloads).toBe(2);
   await again.click();
   await expect(told).toContainText("Episodio 11. Descargado Bajó");
+  await expect(window.locator(":focus")).toHaveText(/^Episodio 11\. /);
   await expect(panel(window)).toContainText("En esta PC: 2 descargados");
   expect(servidor.downloads).toBe(3);
   expect(readFileSync(join(files, "11.mp4"))).toHaveLength(servidor.size);
@@ -337,7 +356,7 @@ test("el Detalle dice qué hay de cada Episodio en esta PC, y ahí se vuelve a d
   api.offline = true;
   await skipToNextCheck(app);
   await expect(panel(window)).toContainText(
-    "Para seguir, dejar de ver o volver a descargar hace falta conexión con la API.",
+    "Para seguir, dejar de ver o pedir una Descarga hace falta conexión con la API.",
   );
   await casilla(/^Episodio 11/).click();
   await expect(again).toBeDisabled();
@@ -591,14 +610,42 @@ test("una fallida avisa y dice por qué; al arreglarlo, Reintentar la baja", asy
   await fallidas.getByRole("button", { name: "Reintentar" }).click();
   await expect(casillas(window)).toHaveText([/^Episodio 12, Descargado/]);
   await expect(fallidas).toHaveCount(0);
+  await expect(window.getByRole("main")).toBeFocused();
   expect(readdirSync(files).toSorted()).toEqual(["12.mp4", "mio.txt"]);
 });
 
-test("al reabrir la app, la Descarga sigue donde se quedó", async ({ opened, startApi }) => {
-  const { window, reopen } = opened;
+test("con la ventana cerrada la Descarga sigue, y el icono de la bandeja lo dice", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window } = opened;
+  const { release, files } = await openHalfway(opened, startApi);
+  const icon = await trayImage(app);
+  await follow(window, 12);
+  await expect(dock(window)).toContainText("Bajando, 50 %");
+
+  await closeWindow(app);
+  expect(await trayText(app)).toBe("Bajando One Piece, Episodio 12");
+  expect(await trayImage(app)).not.toBe(icon);
+  release();
+
+  await expect.poll(() => trayText(app)).toBe("rice-anime");
+  expect(readdirSync(files)).toEqual(["12.mp4"]);
+  expect(await notifications(app)).toContainEqual([
+    "Episodio descargado",
+    "One Piece, Episodio 12",
+  ]);
+});
+
+test("al salir desde la bandeja y reabrir la app, la Descarga sigue donde se quedó", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window, reopen } = opened;
   const { servidor, release, files } = await openHalfway(opened, startApi);
   await follow(window, 12);
   await expect(dock(window)).toContainText("Bajando, 50 %");
+  await quitFromTray(app);
 
   const reopened = await reopen();
   await button(reopened, "Ver Descargas").click();

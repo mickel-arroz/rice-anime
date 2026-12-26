@@ -1,6 +1,8 @@
 import type { SessionState } from "../shared/ipc.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createDescargas, type DescargasOptions } from "./descargas/descargas.ts";
+import { createDispositivos, type DispositivosOptions } from "./dispositivos.ts";
+import { createEnDispositivos } from "./en-dispositivos.ts";
 import { createRevision, type RevisionOptions } from "./revision.ts";
 import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
 import type { Session, SignedInSession } from "./session.ts";
@@ -14,7 +16,8 @@ interface Disposable {
 }
 
 interface PerUsuarioOptions<Services extends Disposable> extends Pick<Session, "request"> {
-  create(request: Session["request"], usuario: string): Services;
+  /** `session` es la del momento de entrar. */
+  create(request: Session["request"], session: SignedInSession): Services;
 }
 
 /**
@@ -27,12 +30,13 @@ export function createPerUsuario<Services extends Disposable>(
 ) {
   let current: { usuario: string; services: Services; dispose(): void } | null = null;
 
-  function open(usuario: string) {
+  function open(session: SignedInSession) {
+    const usuario = session.usuario.id;
     let isDisposed = false;
     const services = options.create(async (path, init) => {
       if (isDisposed) throw new Error("La sesión de ese Usuario ya se cerró");
       return options.request(path, init);
-    }, usuario);
+    }, session);
     const dispose = () => {
       isDisposed = true;
       services.dispose();
@@ -52,7 +56,7 @@ export function createPerUsuario<Services extends Disposable>(
         previous.dispose();
       }
       if (session.status !== "signed-in") return;
-      current ??= open(session.usuario.id);
+      current ??= open(session);
       current.services.sessionChecked(session);
     },
   };
@@ -61,7 +65,8 @@ export function createPerUsuario<Services extends Disposable>(
 interface UsuarioServicesOptions extends Pick<Session, "request"> {
   seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved" | "onSaved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
-  descargas: Omit<DescargasOptions, "request">;
+  descargas: Omit<DescargasOptions, "request" | "ensureSaved">;
+  dispositivos: Omit<DispositivosOptions, "request">;
   revision: Omit<
     RevisionOptions,
     "request" | "onUltimosSaved" | "onCompleted" | "onRevisedElsewhere"
@@ -73,7 +78,7 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
 export function createUsuarioServices(options: UsuarioServicesOptions) {
   const { request } = options;
   const { ensureSaved } = options.catalogo;
-  const descargas = createDescargas({ ...options.descargas, request });
+  const descargas = createDescargas({ ...options.descargas, request, ensureSaved });
   const seguimientos = createSeguimientos({
     ...options.seguimientos,
     request,
@@ -81,6 +86,8 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     onSaved: descargas.reload,
   });
   const ultimosAgregados = createUltimosAgregados({ ...options.ultimosAgregados, request });
+  const dispositivos = createDispositivos({ ...options.dispositivos, request });
+  const enDispositivos = createEnDispositivos({ request });
   /** El Catálogo tiene Episodios nuevos de lo que sigue: salen en su lista, y pueden tocarle. */
   const reloadFollowed = () => {
     seguimientos.reload();
@@ -99,13 +106,20 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     onCompleted: descargas.reload,
     onRevisedElsewhere: reloadFromRevision,
   });
-  const all: Disposable[] = [seguimientos, ultimosAgregados, descargas, revision];
+  const all: Disposable[] = [seguimientos, ultimosAgregados, descargas, dispositivos, revision];
 
   return {
     seguimientos,
     ultimosAgregados,
     descargas,
+    dispositivos,
+    enDispositivos,
     revision,
+
+    /** Espera a que termine la Sincronización en curso, si la hay. */
+    async synced() {
+      await Promise.all([descargas.synced(), dispositivos.synced()]);
+    },
 
     /** El Catálogo tiene Episodios nuevos de ese Anime, que el Usuario puede seguir o no. */
     episodiosSaved(slug: string) {
@@ -116,6 +130,9 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     sessionChecked(session: SignedInSession) {
       for (const service of all) service.sessionChecked(session);
     },
+
+    /** Se cierra la app: detiene lo que está en curso, para seguir la próxima vez. */
+    stop: () => Promise.all([descargas.stop(), revision.stop()]),
 
     dispose() {
       for (const service of all) service.dispose();

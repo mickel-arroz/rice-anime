@@ -1,6 +1,15 @@
-import type { Dispositivo, LoginLinkError, SolicitudKind, Usuario } from "@rice-anime/shared";
+import type {
+  AnimeEnDispositivo,
+  Dispositivo,
+  LoginLinkError,
+  SolicitudKind,
+  Usuario,
+} from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
+import type { AutostartChange } from "./autostart.ts";
+import type { BandejaState } from "./bandeja.ts";
 import type { DescargaEnCurso, DescargasState } from "./descargas.ts";
+import type { DispositivosState } from "./dispositivos.ts";
 import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
@@ -35,8 +44,14 @@ export type SessionState =
   /**
    * `revocationFailed`: se cerró en este Dispositivo, pero la API aún no ha podido revocarla.
    * `loginError`: por qué falló el último intento de iniciar sesión.
+   * `unlinked`: se cerró porque este Dispositivo se desvinculó desde otro.
    */
-  | { status: "signed-out"; revocationFailed: boolean; loginError: LoginError | null };
+  | {
+      status: "signed-out";
+      revocationFailed: boolean;
+      loginError: LoginError | null;
+      unlinked: boolean;
+    };
 
 /**
  * Cómo queda el token en el disco: cifrado por el sistema, con un cifrado débil (Linux sin
@@ -79,15 +94,34 @@ export interface DesktopRequests {
   getUltimosAgregados(): Promise<UltimosAgregadosState>;
   /** Las Descargas de esta PC. Los cambios llegan por `onDescargasChange`. */
   getDescargas(): Promise<DescargasState>;
-  /** Hace una Sincronización. Termina cuando ya se sabe qué le toca a esta PC, o que no se pudo. */
-  syncDescargas(): Promise<void>;
+  /**
+   * Hace una Sincronización. Termina cuando ya se sabe qué le toca a esta PC y cómo están los demás
+   * Dispositivos, o que no se pudo.
+   */
+  sync(): Promise<void>;
+  /** Los Dispositivos del Usuario. Los cambios llegan por `onDispositivosChange`. */
+  getDispositivos(): Promise<DispositivosState>;
+  /** Le cambia el nombre a un Dispositivo del Usuario. Devuelve si se pudo guardar. */
+  renameDispositivo(id: string, name: string): Promise<boolean>;
+  /** Desvincula otro Dispositivo del Usuario. Devuelve si se pudo. */
+  unlinkDispositivo(id: string): Promise<boolean>;
   /**
    * Comprueba en el disco los archivos de un Anime y, si aquí se perdió algo, lo completa con lo que
    * registró la API. Lo que cambie llega por `onDescargasChange`.
    */
   checkAnimeDescargas(slug: string, title: string): Promise<void>;
-  /** Pide a la API "Reintentar" o "Volver a descargar" un Episodio. Devuelve si se pudo. */
+  /**
+   * Pide a la API "Reintentar", "Volver a descargar" o "Descargar también aquí" un Episodio. Devuelve si
+   * se pudo.
+   */
   askDescarga(slug: string, number: number, kind: SolicitudKind): Promise<boolean>;
+  /** Pide a la API "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo. */
+  askFaltan(slug: string): Promise<boolean>;
+  /**
+   * Qué pasó con cada Episodio de un Anime en los Dispositivos del Usuario, o lo último que se supo si
+   * la API no responde. `null` si no se sabe nada.
+   */
+  getAnimeEnDispositivos(slug: string): Promise<AnimeEnDispositivo[] | null>;
   /** Cancela la Descarga en curso, si es la de ese Episodio. No vuelve sola. */
   cancelDescarga(slug: string, number: number): Promise<void>;
   /** Con la cola parada, mira ya si puede seguir. */
@@ -115,6 +149,14 @@ export interface DesktopRequests {
   chooseCarpetaRaiz(): Promise<CarpetaChoice>;
   /** Activa o desactiva "Esta PC descarga episodios". El cambio llega por `onSessionChange`. */
   setDownloads(enabled: boolean): Promise<DownloadsChange>;
+  /** Si el escritorio muestra iconos de bandeja, preguntado ahora. */
+  getBandeja(): Promise<BandejaState>;
+  /** El Usuario ya leyó que no los muestra: no se le dice más. */
+  dismissBandejaNotice(): Promise<void>;
+  /** Si la app arranca al iniciar sesión en la computadora, preguntado ahora al sistema. */
+  getAutostart(): Promise<boolean>;
+  /** Activa o desactiva "Iniciar con el sistema". */
+  setAutostart(enabled: boolean): Promise<AutostartChange>;
 }
 
 /** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */
@@ -126,6 +168,7 @@ export interface DesktopEvents {
   onSeguimientosChange: SeguimientosState;
   onUltimosAgregadosChange: UltimosAgregadosState;
   onDescargasChange: DescargasState;
+  onDispositivosChange: DispositivosState;
   /** Cuánto lleva la que está bajando. Va aparte de lo demás porque llega dos veces por segundo. */
   onDescargaProgress: DescargaEnCurso;
   /** Hay un `takeDescargasRequest`. */

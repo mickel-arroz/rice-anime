@@ -1,165 +1,15 @@
-import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
-import type { SessionState } from "../shared/ipc.ts";
 import { createApiClient } from "./api-client.ts";
-import { createSession } from "./session.ts";
-import type { SecretFile } from "./token-storage.ts";
-
-const ana = { id: "u1", name: "Ana", email: "ana@example.com", photoUrl: null };
-const thisDispositivo = {
-  id: "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
-  name: "PC-DE-ANA",
-  os: "Windows 11",
-};
-const dates = {
-  linkedAt: "2026-01-01T00:00:00.000Z",
-  lastSeenAt: "2026-01-02T00:00:00.000Z",
-  downloadsSince: null,
-};
-const signedIn = {
-  status: "signed-in",
-  usuario: ana,
-  dispositivo: { ...thisDispositivo, ...dates },
-  offline: false,
-};
-const since = "2026-01-03T00:00:00.000Z";
-const downloading = {
-  ...signedIn,
-  dispositivo: { ...signedIn.dispositivo, downloadsSince: since },
-};
-const signedOut = { status: "signed-out", revocationFailed: false, loginError: null };
-
-/** Archivo cifrado falso: conserva las sesiones entre "aperturas" de la app. */
-function fakeStorage(token: string | null = null) {
-  const read = () => JSON.parse(storage.text ?? '{"token":null,"closed":[]}');
-  const storage = {
-    text: token && JSON.stringify({ token, closed: [] }),
-    /** El disco no deja escribir (`save`), ni tampoco borrar (`all`). */
-    broken: undefined as "save" | "all" | undefined,
-    get token(): string | null {
-      return read().token;
-    },
-    get closed(): string[] {
-      return read().closed;
-    },
-    load: async () => storage.text,
-    save: async (text: string) => {
-      if (storage.broken) throw new Error("Disco lleno");
-      storage.text = text;
-    },
-    clear: async () => {
-      if (storage.broken === "all") throw new Error("Disco de solo lectura");
-      storage.text = null;
-    },
-  };
-  return storage;
-}
-
-const loginCode = "c".repeat(43);
-
-/** API falsa con el contrato real: cada token válido es una sesión de Ana. */
-function fakeApi(...validTokens: string[]) {
-  const valid = new Set(validTokens);
-  const api = {
-    valid,
-    /** `offline` rechaza como `fetch` sin red; un número responde siempre ese estado. */
-    failure: undefined as "offline" | number | undefined,
-    /** `false`: falla solo al cerrar una sesión. */
-    revocable: true,
-    /** Las peticiones que lleguen esperan a que se cumpla. */
-    hold: undefined as Promise<void> | undefined,
-    requests: [] as string[],
-    /** Desafío PKCE del login que Google ya aceptó; `loginCode` lo canjea una sola vez. */
-    challenge: undefined as string | undefined,
-    /** El Dispositivo que mandó cada petición en la cabecera. */
-    dispositivoIds: [] as (string | null)[],
-    /** Desde cuándo descarga el Dispositivo, y lo que llegó en cada petición para cambiarlo. */
-    downloadsSince: null as string | null,
-    downloadsRequests: [] as unknown[],
-    fetch: async (input: string | URL | Request, init?: RequestInit) => {
-      const request = new Request(input, init);
-      const { pathname } = new URL(request.url);
-      const authorization = request.headers.get("authorization");
-      api.requests.push(`${request.method} ${pathname} ${authorization}`);
-      api.dispositivoIds.push(request.headers.get("x-dispositivo-id"));
-      // Lo que la API sabía al llegar la petición, aunque tarde en responder.
-      const { downloadsSince } = api;
-      await api.hold;
-      if (api.failure === "offline") throw new TypeError("fetch failed");
-      if (api.failure) return new Response("Error", { status: api.failure });
-      if (request.method === "POST" && pathname === "/desktop/token") {
-        const { code, code_verifier } = (await request.json()) as Record<string, string>;
-        const challenge = createHash("sha256")
-          .update(code_verifier ?? "")
-          .digest("base64url");
-        if (code !== loginCode || challenge !== api.challenge) {
-          return Response.json({ error: "invalid_grant" }, { status: 400 });
-        }
-        api.challenge = undefined;
-        valid.add("t-nuevo");
-        return Response.json({ token: "t-nuevo" });
-      }
-      const token = authorization?.replace("Bearer ", "") ?? "";
-      if (!valid.has(token)) return new Response("Unauthorized", { status: 401 });
-      if (request.method === "DELETE" && pathname === "/session") {
-        if (!api.revocable) return new Response("Error", { status: 500 });
-        valid.delete(token);
-        return new Response(null, { status: 204 });
-      }
-      if (request.method === "PUT" && pathname === "/dispositivo") {
-        const id = request.headers.get("x-dispositivo-id");
-        return Response.json({ id, ...(await request.json()), ...dates, downloadsSince });
-      }
-      if (request.method === "PUT" && pathname === "/dispositivo/descarga") {
-        const body = (await request.json()) as { enabled: boolean };
-        api.downloadsRequests.push(body);
-        api.downloadsSince = body.enabled ? since : null;
-        return Response.json({ ...signedIn.dispositivo, downloadsSince: api.downloadsSince });
-      }
-      return pathname === "/me" ? Response.json(ana) : new Response("Not Found", { status: 404 });
-    },
-  };
-  return api;
-}
-
-/** Navegador falso: anota lo que se abre y hace de Usuario que responde en Google. */
-function createFakeBrowser(api: ReturnType<typeof fakeApi>) {
-  const lastQuery = () => new URL(browser.opened.at(-1) ?? "").searchParams;
-  const browser = {
-    opened: [] as string[],
-    fails: false,
-    open: async (url: string) => {
-      if (browser.fails) throw new Error("No hay navegador");
-      browser.opened.push(url);
-    },
-    /** Acepta en Google. Devuelve el enlace con el que la API llama a la app. */
-    accept() {
-      api.challenge = lastQuery().get("code_challenge") ?? undefined;
-      return `rice-anime://login?code=${loginCode}&state=${lastQuery().get("state")}`;
-    },
-    fail: (error: string) => `rice-anime://login?error=${error}&state=${lastQuery().get("state")}`,
-  };
-  return browser;
-}
-
-function openSession(
-  file: SecretFile,
-  api: ReturnType<typeof fakeApi>,
-  options: Partial<Parameters<typeof createSession>[0]> = {},
-) {
-  const states: SessionState[] = [];
-  const browser = createFakeBrowser(api);
-  const session = createSession({
-    file,
-    openBrowser: browser.open,
-    api: createApiClient({ baseUrl: "https://api.test", fetch: api.fetch }),
-    dispositivo: { ...thisDispositivo, id: async () => thisDispositivo.id },
-    canReceiveLinks: true,
-    onChange: (state) => states.push(state),
-    ...options,
-  });
-  return { session, states, browser, settled: () => expect.poll(() => states.at(-1)) };
-}
+import {
+  downloading,
+  fakeApi,
+  fakeStorage,
+  loginCode,
+  openSession,
+  signedIn,
+  signedOut,
+  thisDispositivo,
+} from "./testing-session.ts";
 
 test("con un token guardado, lo envía a la API y entra con el Usuario", async () => {
   const api = fakeApi("t1");
@@ -169,7 +19,8 @@ test("con un token guardado, lo envía a la API y entra con el Usuario", async (
 
   await settled().toEqual(signedIn);
   expect(await session.getState()).toEqual(signedIn);
-  expect(api.requests.sort()).toEqual(["GET /me Bearer t1", "PUT /dispositivo Bearer t1"]);
+  // Primero quién es: el id del Dispositivo depende del Usuario.
+  expect(api.requests).toEqual(["GET /me Bearer t1", "PUT /dispositivo Bearer t1"]);
 });
 
 test("sin token guardado, queda sin sesión y no llama a la API", async () => {
@@ -472,7 +323,7 @@ describe("comprobar la sesión con la app abierta", () => {
     api.hold = held;
 
     const signingOut = session.signOut();
-    await expect.poll(() => api.requests).toHaveLength(1);
+    await expect.poll(() => api.requests).toContain("DELETE /session Bearer t1");
     api.hold = undefined;
     await session.refresh();
     release();
@@ -732,16 +583,23 @@ test("con sesión, un enlace de login no cambia nada", async () => {
   expect(browser.opened).toHaveLength(1);
 });
 
-test("toda petición con sesión envía el id del Dispositivo, también al cerrarla", async () => {
+test("desde que se sabe quién entró, toda petición con sesión envía el id del Dispositivo", async () => {
   const api = fakeApi("t1");
   const { session } = openSession(fakeStorage(), api);
 
   await session.start("t1");
   await session.request("/otra-ruta");
+  // La de cerrarla no: puede ser de alguien que entró antes.
   await session.signOut();
 
-  expect(api.requests).toHaveLength(4);
-  expect(new Set(api.dispositivoIds)).toEqual(new Set([thisDispositivo.id]));
+  const { id } = thisDispositivo;
+  expect(api.requests.map((request) => request.split(" Bearer")[0])).toEqual([
+    "GET /me",
+    "PUT /dispositivo",
+    "GET /otra-ruta",
+    "DELETE /session",
+  ]);
+  expect(api.dispositivoIds).toEqual([null, id, id, null]);
 });
 
 test("si no se pudo registrar el Dispositivo, conserva la sesión y permite reintentar", async () => {
