@@ -75,6 +75,9 @@ test("la Revisión dice que terminó, y ya no se espera otro Episodio, hasta que
   expect(await ultimas(later)).toEqual([13, 14]);
 });
 
+/** El Episodio 13, y no el 2013 en que salió uno de los Relacionados. */
+const episodio13 = /(?<!\d)13(?!\d)/;
+
 test("solo nuevos de uno finalizado no nombra un Episodio que no existe, y si sale lo detecta", async ({
   opened,
 }) => {
@@ -87,7 +90,7 @@ test("solo nuevos de uno finalizado no nombra un Episodio que no existe, y si sa
   await expect(panel(window)).toContainText(
     "Solo nuevos: nada de lo publicado. Está finalizado y no se espera ninguno más",
   );
-  await expect(panel(window)).not.toContainText("13");
+  await expect(panel(window)).not.toContainText(episodio13);
   await seguir(window, "Seguir solo los nuevos");
 
   await expect(row(window)).toHaveAccessibleName(
@@ -98,7 +101,7 @@ test("solo nuevos de uno finalizado no nombra un Episodio que no existe, y si sa
   await expect(panel(window)).toContainText(
     "Sigues solo los nuevos: lo ya publicado no se descarga.",
   );
-  await expect(panel(window)).not.toContainText("13");
+  await expect(panel(window)).not.toContainText(episodio13);
   await panel(window).getByRole("button", { name: "Cerrar" }).click();
 
   animeav1.anime = onePiece(13, { isFinished: true, category: 3 });
