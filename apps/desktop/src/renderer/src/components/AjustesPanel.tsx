@@ -139,57 +139,54 @@ export function AjustesPanel(props: AjustesPanelProps) {
           </div>
           <p className={styles.text}>{downloadsText()}</p>
         </Card>
-        <Card aria-labelledby="iniciar-con-el-sistema">
-          <div className={styles.row}>
-            <h3 id="iniciar-con-el-sistema">Iniciar con el sistema</h3>
-            {autostart.isEnabled === null ? (
-              <Skeleton width={150} height={30} />
-            ) : (
-              <Switch
-                labelledBy="iniciar-con-el-sistema"
-                isOn={autostart.isEnabled}
-                isSaving={autostart.isSaving}
-                onToggle={autostart.toggle}
-              />
-            )}
-          </div>
-          {bandeja === null ? (
-            <Skeleton height={18} />
-          ) : (
-            <p className={styles.text}>
-              {bandeja.isSupported
-                ? `rice-anime arranca sola al encender la computadora, sin abrir la ventana. La encuentras en ${bandejaName(system)}.`
-                : "rice-anime arranca con la ventana minimizada al encender la computadora."}
-            </p>
-          )}
-        </Card>
-        <Card aria-labelledby="avisar-de-animes-nuevos">
-          <div className={styles.row}>
-            <h3 id="avisar-de-animes-nuevos">Avisar de Animes nuevos</h3>
-            {avisosDeAnimesNuevos.isEnabled === null ? (
-              <Skeleton width={150} height={30} />
-            ) : (
-              <Switch
-                labelledBy="avisar-de-animes-nuevos"
-                isOn={avisosDeAnimesNuevos.isEnabled}
-                isSaving={false}
-                onToggle={avisosDeAnimesNuevos.toggle}
-              />
-            )}
-          </div>
-          {avisosDeAnimesNuevos.isEnabled === null ? (
-            <Skeleton height={18} />
-          ) : (
-            <p className={styles.text}>
-              {avisosDeAnimesNuevos.isEnabled
-                ? "Cuando salga alguno y la app esté en segundo plano, te lo dice una notificación. Solo vale para esta PC."
-                : "Los sigues viendo en el Inicio. Si lo activas, avisará de los que salgan desde ese momento."}
-            </p>
-          )}
-        </Card>
+        <SwitchCard id="iniciar-con-el-sistema" title="Iniciar con el sistema" {...autostart}>
+          {bandeja &&
+            (bandeja.isSupported
+              ? `rice-anime arranca sola al encender la computadora, sin abrir la ventana. La encuentras en ${bandejaName(system)}.`
+              : "rice-anime arranca con la ventana minimizada al encender la computadora.")}
+        </SwitchCard>
+        <SwitchCard
+          id="avisar-de-animes-nuevos"
+          title="Avisar de Animes nuevos"
+          {...avisosDeAnimesNuevos}
+        >
+          {avisosDeAnimesNuevos.isEnabled === null
+            ? null
+            : avisosDeAnimesNuevos.isEnabled
+              ? "Cuando salga alguno y la app esté en segundo plano, te lo dice una notificación. Solo vale para esta PC."
+              : "Los sigues viendo en el Inicio. Si lo activas, avisará de los que salgan desde ese momento."}
+        </SwitchCard>
         <ActualizacionesCard seDetiene={seDetiene} />
       </SidePanelContent>
     </SidePanel>
+  );
+}
+
+interface SwitchCardProps {
+  id: string;
+  title: string;
+  /** `null` mientras no se sabe. */
+  isEnabled: boolean | null;
+  isSaving?: boolean;
+  toggle: () => void;
+  /** Qué hace. `null` mientras no se sabe. */
+  children: string | null;
+}
+
+/** Algo de esta PC que se enciende o se apaga, aunque no haya conexión. */
+function SwitchCard({ id, title, isEnabled, isSaving = false, toggle, children }: SwitchCardProps) {
+  return (
+    <Card aria-labelledby={id}>
+      <div className={styles.row}>
+        <h3 id={id}>{title}</h3>
+        {isEnabled === null ? (
+          <Skeleton width={150} height={30} />
+        ) : (
+          <Switch labelledBy={id} isOn={isEnabled} isSaving={isSaving} onToggle={toggle} />
+        )}
+      </div>
+      {children === null ? <Skeleton height={18} /> : <p className={styles.text}>{children}</p>}
+    </Card>
   );
 }
 
