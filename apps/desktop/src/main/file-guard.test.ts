@@ -4,12 +4,14 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  open as openFile,
   readdir,
   readFile,
   realpath,
   rename,
   rm,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
@@ -20,7 +22,7 @@ import { createFileGuard as create, type FileGuardOptions } from "./file-guard.t
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...original, realpath: vi.fn(original.realpath) };
+  return { ...original, open: vi.fn(original.open), realpath: vi.fn(original.realpath) };
 });
 
 /** Comprobar una carpeta no guarda nada: ese archivo no se llega a crear. */
@@ -318,6 +320,39 @@ describe("con carpetas de verdad", () => {
       await rename(join(dir, "otro.mp4"), path);
       await expect(save("07.mp4", "otra vez")).rejects.toMatchObject({ problem: "foreign-file" });
       expect(await readFile(path, "utf8")).toBe("del Usuario");
+    });
+
+    test("si murió justo antes de crear uno, no toma por suyo el que haya después", async () => {
+      const root = await openAgain();
+      await root.createFolder("Karin");
+      const partial = join(folder, "Karin", "07.part");
+      const never = new Promise<never>(() => {});
+      const died = vi.fn(() => never);
+      vi.mocked(openFile).mockImplementationOnce(died);
+      root.openPartial("Karin", "07.part");
+      await vi.waitFor(() => expect(died).toHaveBeenCalled());
+
+      const foreign = { problem: "foreign-file" };
+      const openPartial = async () => (await openAgain()).openPartial("Karin", "07.part");
+      await writeFile(partial, "del Usuario");
+      await expect(openPartial()).rejects.toMatchObject(foreign);
+      expect(await readFile(partial, "utf8")).toBe("del Usuario");
+      // Vacío, pero de otro momento.
+      await writeFile(partial, "");
+      const later = new Date(Date.now() + 60_000);
+      await utimes(partial, later, later);
+      await expect(openPartial()).rejects.toMatchObject(foreign);
+    });
+
+    test("tampoco toma por suyo uno vacío que ya estaba", async () => {
+      const root = await openAgain();
+      await root.createFolder("Karin");
+      await writeFile(join(folder, "Karin", "07.part"), "");
+      for (const again of [root, await openAgain()]) {
+        await expect(again.openPartial("Karin", "07.part")).rejects.toMatchObject({
+          problem: "foreign-file",
+        });
+      }
     });
 
     test("vuelve a escribir los que creó, también después de reabrir la app", async () => {

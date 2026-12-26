@@ -1,3 +1,4 @@
+import { maxRemovedPageLength } from "@rice-anime/shared";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 
@@ -68,13 +69,29 @@ export function personCheck(frames: FrameContent[]): "asks" | "doubt" | "clear" 
   return frames.length > 0 && frames.every(isClear) ? "clear" : "doubt";
 }
 
-/** Cómo dicen los Servidores que ya no tienen un video. Es lo primero de su línea, no parte de un título. */
-const removedText =
-  /^(?:video removed$|(?:the |this )?(?:file|video) (?:(?:is|was) )?(?:no longer available|not available|not found|unavailable|deleted|removed)\b)/im;
+/**
+ * Cómo dicen los Servidores que ya no tienen un video. Siempre empieza la línea, y un "removed" o un "eliminado"
+ * sin su verbo tiene que terminarla: si no, puede ser parte de un título.
+ */
+const removedTexts = [
+  /^(?:error )?404\W+(?:page |file |video )?not found\W*$/im,
+  /^(?:(?:we're )?sorry\W+)?(?:the |this )?(?:file|video)(?: you(?: a|')re looking for)? (?:(?:(?:is|was|has been) )?(?:no longer available|not available|unavailable|not found)\b|(?:is|was|has been) (?:deleted|removed)\b|(?:deleted|removed)\W*$|(?:doesn't|does not|no longer) exists?\b)/im,
+  /^(?:(?:we're )?sorry\W+)?we (?:can't|cannot|couldn't) find the (?:file|video)\b/im,
+  /^(?:lo sentimos\W+)?(?:el |este )?(?:archivo|v[ií]deo)(?: que buscas)? (?:(?:ya )?no (?:est[áa] )?disponible\b|(?:ya )?no existe\b|no (?:fue )?encontrado\b|(?:fue|ha sido) (?:eliminado|borrado)\b|(?:eliminado|borrado)\W*$)/im,
+  /^(?:lo sentimos\W+)?no (?:se encontró|se ha encontrado|encontramos) el (?:archivo|v[ií]deo)\b/im,
+];
 
-/** Si la página dice que el video ya no está. Muchos lo dicen con un 200, y no con un 404. */
-export function isRemoved([main]: FrameContent[]) {
-  return Boolean(main && removedText.test(main.text) && !/<video\b/i.test(main.html));
+/**
+ * Si la página dice que el video ya no está. Muchos lo dicen con un 200, y no con un 404. No se le cree si
+ * cuenta mucho más, ni si trae un video. Con uno vacío es una duda (`doubt`): su reproductor puede estar por
+ * llenarlo.
+ */
+export function removal([main]: FrameContent[]): "removed" | "doubt" | "no" {
+  if (!main || main.text.length > maxRemovedPageLength) return "no";
+  const text = main.text.replaceAll("’", "'");
+  if (!removedTexts.some((one) => one.test(text))) return "no";
+  if (/<video\b[^>]*\ssrc=|<source\b/i.test(main.html)) return "no";
+  return /<video\b/i.test(main.html) ? "doubt" : "removed";
 }
 
 /** Lo demás lo pone quien descarga, o delata que no es el navegador. */

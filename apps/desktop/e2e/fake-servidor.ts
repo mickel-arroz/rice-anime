@@ -8,8 +8,8 @@ function unmeasurable() {
   return video;
 }
 
-/** Un video a 1080p, y de más de un minuto: uno más corto pasa por un anuncio. */
-export const goodVideo = (dir: string) => sampleMp4(dir, "1920x1080", { seconds: 90, rate: 1 });
+/** Un video a 1080p, y de más de cinco minutos: uno más corto puede no ser el Episodio. */
+export const goodVideo = (dir: string) => sampleMp4(dir, "1920x1080", { seconds: 360, rate: 0.25 });
 
 /** Un Servidor de video falso, con varios reproductores. */
 export function fakeServidor(video = unmeasurable()) {
@@ -33,6 +33,7 @@ export function fakeServidor(video = unmeasurable()) {
       if (url === "/directo") return html('<video src="/video.mp4" autoplay muted></video>');
       // Como MP4Upload, que responde un 200 aunque ya no lo tenga.
       if (url === "/borrado") return html("<title>Video removed</title>Removed from mp4upload.");
+      if (url === "/eliminado") return html("El video fue eliminado.<video></video>");
       // Solo hace caso a un clic de verdad, como VOE.
       if (url === "/con-clic") {
         return html(`<body style="margin:0;height:100vh"><script>

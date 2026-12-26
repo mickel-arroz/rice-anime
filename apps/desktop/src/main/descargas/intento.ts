@@ -1,5 +1,6 @@
 import {
   type FichaRef,
+  maxDoubtfulSeconds,
   maxSilentRetries,
   minSizeRatio,
   type SitioId,
@@ -31,6 +32,7 @@ import {
   type MemoriaDeServidores,
   type SitioDeDescargas,
 } from "./episodio-en-sitios.ts";
+import { readMp4 } from "./mp4.ts";
 import { episodioFileName, episodioOfFile } from "./nombres.ts";
 import { isServidorOf, type Parcial, type ParcialDeArchivo, type Parciales } from "./parciales.ts";
 import { createReintentos, type Fuente, type Reintentos } from "./reintentos.ts";
@@ -134,6 +136,27 @@ export function createIntento(
   async function findOnDisk(root: Root, folder: string) {
     const files = await root.listFiles(folder);
     return files.filter((file) => episodioOfFile(file, episodio, folder) === episodio.number);
+  }
+
+  /** Lo que dura el más largo de los demás Episodios de su Anime, o `null` si no se sabe de ninguno. */
+  async function findLongest(root: Root): Promise<number | null> {
+    const folder = await carpetas.find(root, episodio);
+    if (!folder) return null;
+    let longest: number | null = null;
+    for (const file of await root.listFiles(folder)) {
+      const number = episodioOfFile(file, episodio, folder);
+      if (number === null || number === episodio.number) continue;
+      const read = (position: number, length: number) =>
+        root.readFile(folder, file.name, position, length);
+      // Uno que no se puede leer no dice nada.
+      const video = await readMp4(read, file.sizeBytes).catch(() => null);
+      for (const { seconds } of video?.tracks ?? []) {
+        if (seconds > (longest ?? 0)) longest = seconds;
+      }
+      // Con uno largo ya se sabe que el Anime no es de Episodios cortos.
+      if (longest !== null && longest > maxDoubtfulSeconds) break;
+    }
+    return longest;
   }
 
   /** Lo que quedó a medias de ese Episodio, si se sabe de qué video es. */
@@ -307,6 +330,7 @@ export function createIntento(
         fallaron = fuentes;
       },
       hasInternet: dependencies.hasInternet,
+      longestOnPc: () => findLongest(root),
     });
     for (let found = await search.best(); found; found = await search.best()) {
       signal.throwIfAborted();
