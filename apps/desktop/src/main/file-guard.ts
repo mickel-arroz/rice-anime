@@ -226,20 +226,17 @@ export function createFileGuard({
     if (!(await isOurs(path, handle))) throw new DiskError("foreign-file", path);
   };
 
-  /** Crea ahí un archivo vacío, y lo devuelve; `null` si ya hay uno de la app. Falla si es de otro. */
-  async function createOwn(path: string) {
-    if (await exists(path)) {
-      await assertOurs(path);
-      return null;
-    }
+  /** Si ahí no hay nada, crea un archivo vacío. Falla si lo que hay no es de la app. */
+  async function ensureOwn(path: string) {
+    if (await exists(path)) return assertOurs(path);
     note(path, { creatingAt: Date.now() });
     const handle = await open(path, "wx").catch((error: NodeJS.ErrnoException) => {
       forget(path);
       // Alguien lo creó mientras tanto.
       throw error.code === "EEXIST" ? new DiskError("foreign-file", path, error) : error;
     });
+    await handle.close();
     await remember(path);
-    return handle;
   }
 
   function openRootAt(root: string, freeBytes: number | null): Root {
@@ -304,7 +301,7 @@ export function createFileGuard({
             if ((await stat(path)).size !== sizeBytes) return null;
             // Renombrar reemplaza sin avisar lo que haya: antes se ocupa el nombre con un archivo
             // propio, y eso sí falla si hay uno ajeno. Si ya hay uno propio, sigue entero hasta entonces.
-            await (await createOwn(target))?.close();
+            await ensureOwn(target);
             // Queda un instante sin cubrir: si la carpeta cambia entre esto y renombrar, no se nota.
             await findFolder(folder);
             await assertOurs(path);
@@ -384,7 +381,7 @@ export function createFileGuard({
       openPartial: (folder, name) =>
         onDisk(folder, async () => {
           const path = childOf(await findFolder(folder), name, maxWindowsPath.file);
-          await (await createOwn(path))?.close();
+          await ensureOwn(path);
           const handle = await openChecked(folder, path, "r+");
           // Se vacía después de comprobar que es el de la app, y no al abrirlo.
           await handle.truncate();
