@@ -1,0 +1,38 @@
+name: Algo no funciona
+description: Cuenta un fallo de la app
+body:
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: ¿Qué pasó?
+      description: Qué hiciste, qué esperabas y qué salió. Una captura ayuda mucho.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de rice-anime
+      description: Sale en Ajustes, en "Actualizaciones".
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Sistema
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS
+        - Ubuntu o Debian (.deb)
+        - Otro Linux (AppImage)
+    validations:
+      required: true
+  - type: input
+    id: anime
+    attributes:
+      label: Anime y Episodio
+      description: Si el fallo es con uno en concreto.
+  - type: markdown
+    attributes:
+      value: Este issue es público. No pongas tu correo ni nada privado, y revisa que las capturas tampoco lo enseñen.

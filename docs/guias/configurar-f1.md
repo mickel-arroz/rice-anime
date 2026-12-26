@@ -84,8 +84,6 @@ En esta parte la API y la base de datos corren en tu computadora. Lo único exte
    pnpm install
    ```
 
-   Si el PR de F1 todavía no está fusionado, escribe antes `git fetch` y `git switch feat/f1-base-y-cuentas`.
-
 **Funcionó si** termina con `Done in …`. Todos los comandos que siguen se escriben **en esta carpeta**.
 
 ### A3. Crear el proyecto de Google para desarrollo
@@ -216,7 +214,7 @@ Para apagar todo, pulsa `Ctrl+C` en las dos ventanas.
 | La app dice "Faltan sus credenciales" | `apps/api/.env` no existe, está incompleto o la API arrancó antes de guardarlo. Reiníciala |
 | La app dice "No se pudo conectar con la API" o "Sin conexión" | La ventana de `pnpm dev:api` está cerrada o muestra un error |
 | `EADDRINUSE` al arrancar la API | Ya hay otra API usando el puerto 8787. Ciérrala |
-| La app dice "el navegador solo puede volver a la app instalada" | Estás en macOS o Linux. Ahí el login con Google llega con los instaladores (F5) |
+| La app dice "el navegador solo puede volver a la app instalada" | Estás en macOS o Linux. Ahí el login con Google solo funciona con la app instalada |
 | Aceptaste pero la app no cambia | El navegador bloqueó el enlace. Vuelve a la app, pulsa **Abrir el navegador otra vez** y acepta abrir Electron |
 
 Haz ahora las [comprobaciones manuales](#comprobaciones-manuales) con la app local. Si todo va bien, pasa a la parte B.
@@ -346,7 +344,7 @@ https://rice-anime-api.<tu-subdominio>.workers.dev
 | Google no acepta el dominio en **Authorized domains** | Déjalo vacío y crea el cliente. Si entonces se queja del dominio, revisa que no tenga errores de escritura |
 | Pide página de inicio o política de privacidad | Solo hacen falta para publicar la app (ver abajo). Déjalas vacías |
 
-**¿Hay que pulsar "Publish app"?** No para F1. En "Testing" ya puede entrar cualquier persona, por la excepción explicada en A5. Publicar sirve para que Google muestre el nombre y el logo de la app; mientras tanto puede mostrar solo el dominio. Para eso pide una página web y una política de privacidad en un dominio tuyo.
+**¿Hay que pulsar "Publish app"?** No hace falta. En "Testing" ya puede entrar cualquier persona, por la excepción explicada en A5. Publicar sirve para que Google muestre el nombre y el logo de la app; mientras tanto puede mostrar solo el dominio. Para eso pide una página web y una política de privacidad en un dominio tuyo.
 
 ### B6. Crear las tablas en Turso
 
@@ -356,7 +354,7 @@ https://rice-anime-api.<tu-subdominio>.workers.dev
 pnpm db:migrate:production
 ```
 
-**Funcionó si** termina con `Base de producción al día. Tablas: account, desktop_login_code, dispositivo, session, user, verification`. Se puede repetir sin riesgo: solo aplica lo que falte.
+**Funcionó si** termina con `Base de producción al día. Tablas:` y una lista que empieza por `account` y termina en `verification`. Se puede repetir sin riesgo: solo aplica lo que falte.
 
 | Error | Solución |
 |---|---|
@@ -405,7 +403,7 @@ pnpm db:migrate:production
 
 ### B8. Compilar y abrir la app de producción
 
-**Qué es:** la dirección de la API queda fija dentro de la app al compilarla. Aquí se compila y se abre desde el repo; el instalador se hace con `pnpm package:desktop` ([README](../../README.md#instaladores)).
+**Qué es:** la dirección de la API queda fija dentro de la app al compilarla. Aquí se compila y se abre desde el repo; el instalador se hace con `pnpm package:desktop` ([Instaladores](../publicar.md#instaladores)).
 
 1. Cierra la app de desarrollo si está abierta. Usan los mismos datos y no pueden estar abiertas a la vez.
 2. Escribe:
@@ -512,6 +510,10 @@ No hacen falta para esta guía. Se definen en la terminal antes del comando, por
 - [ ] Compilar la app y entrar en producción (B8).
 - [ ] Revisar el tiempo de CPU (B9).
 
+### Sacar la primera versión
+
+Con la parte B hecha, sigue [Publicar una versión](../publicar.md#publicar-una-versión): guarda la dirección de la API en GitHub, ensaya con una versión de prueba y publica la `1.0.0`.
+
 ### Comprobaciones manuales
 
 Los tests usan un Google falso. Esto solo se puede comprobar con cuentas reales. Hazlo en local y repítelo en producción:
@@ -528,9 +530,9 @@ Los tests usan un Google falso. Esto solo se puede comprobar con cuentas reales.
 - [ ] Otra cuenta de Google, que no esté en ninguna lista de prueba, puede entrar y solo ve sus datos.
 - [ ] `git status` no muestra ningún archivo `.env` ni `.env.production`.
 
-En macOS y Linux el regreso del navegador a la app solo funciona con la app instalada, así que se comprueba en F5. Hasta entonces, en esos sistemas el botón **Iniciar sesión con Google** no abre el navegador: la app explica por qué.
+En macOS y Linux el regreso del navegador a la app solo funciona con la app instalada, así que se comprueba con un instalador. Con la app sin instalar, el botón **Iniciar sesión con Google** no abre el navegador: la app explica por qué.
 
-Si tienes una PC con Linux, falta comprobar ahí el aviso de cifrado. Entra con la sesión de prueba (`pnpm db:seed`, explicado en el [README](../../README.md#base-de-datos-local)):
+Si tienes una PC con Linux, falta comprobar ahí el aviso de cifrado. Entra con la sesión de prueba (`pnpm db:seed`, explicado en [Base de datos local](../desarrollo.md#base-de-datos-local)):
 
 - [ ] Con el llavero del escritorio (GNOME Keyring o KWallet) abierto, el inicio **no** muestra ningún aviso de cifrado, y al reabrir la app sigues dentro.
 - [ ] Sin llavero instalado, o con él desactivado, el inicio avisa que el cifrado es débil.
