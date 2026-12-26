@@ -1,3 +1,4 @@
+import { dayMs, secondMs } from "@rice-anime/shared";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { betterAuth } from "better-auth/minimal";
 import { bearer } from "better-auth/plugins/bearer";
@@ -17,11 +18,10 @@ export interface AuthConfig {
   google?: GoogleClient | undefined;
 }
 
-/** Lo que necesitan las rutas que miran la sesión. */
-export interface RouteDependencies {
-  db: Db;
-  auth: Auth;
-}
+/** Lo que vale una sesión desde la última vez que se renovó. */
+export const sessionLifetimeMs = 7 * dayMs;
+/** Lo que tiene que pasar para renovarla. */
+export const sessionRenewMs = dayMs;
 
 export interface GoogleClient {
   clientId: string;
@@ -60,6 +60,8 @@ export function createAuth(db: Db, { baseUrl, secret, google }: AuthConfig, logE
     socialProviders: google ? { google: googleProvider(google) } : {},
     account: { encryptOAuthTokens: true },
     session: {
+      expiresIn: sessionLifetimeMs / secondMs,
+      updateAge: sessionRenewMs / secondMs,
       additionalFields: { dispositivoId: { type: "string", required: false, input: false } },
     },
     // A donde va el navegador si no se sabe de qué intento de login viene.

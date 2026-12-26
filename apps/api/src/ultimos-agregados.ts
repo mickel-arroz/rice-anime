@@ -7,18 +7,17 @@ import {
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { insertAltas } from "./animes-nuevos.ts";
-import type { RouteDependencies } from "./auth.ts";
 import { publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { episodio, ficha, ultimoAgregado } from "./db/schema.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 /** Los Últimos agregados, los mismos para todos los Usuarios. Los escribe la Revisión. */
-export function ultimosAgregadosRoutes({ db, auth }: RouteDependencies) {
+export function ultimosAgregadosRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
-  routes.get(ultimosAgregadosPath, requireSession({ db, auth }), async (c) => {
+  routes.get(ultimosAgregadosPath, requireSession, async (c) => {
     const found = await db
       .select({
         sitio: ultimoAgregado.sitio,

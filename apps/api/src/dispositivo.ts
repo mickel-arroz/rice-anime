@@ -15,10 +15,9 @@ import {
 import { and, desc, eq, exists, isNull, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { dispositivo, session } from "./db/schema.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { isLinked, type Owner, rejectUnlinked } from "./vinculo.ts";
 
 /** El id del Dispositivo que hace la petición. Responde 400 si falta o no es válido. */
@@ -37,10 +36,10 @@ export function parseDispositivoId(value: string | undefined) {
   return id.data;
 }
 
-export function dispositivoRoutes({ db, auth }: RouteDependencies) {
+export function dispositivoRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
-  routes.put(currentDispositivoPath, requireSession({ db, auth }), async (c) => {
+  routes.put(currentDispositivoPath, requireSession, async (c) => {
     const id = readDispositivoId(c);
     const registration = await readBody(c, dispositivoRegistration);
 
@@ -76,7 +75,7 @@ export function dispositivoRoutes({ db, auth }: RouteDependencies) {
     return c.json(toContract(row));
   });
 
-  routes.put(currentDownloadsPath, requireSession({ db, auth }), async (c) => {
+  routes.put(currentDownloadsPath, requireSession, async (c) => {
     const id = readDispositivoId(c);
     const { enabled } = await readBody(c, downloadsRequest);
 
@@ -92,7 +91,7 @@ export function dispositivoRoutes({ db, auth }: RouteDependencies) {
     return c.json(toContract(row));
   });
 
-  routes.get(dispositivosPath, requireSession({ db, auth }), async (c) => {
+  routes.get(dispositivosPath, requireSession, async (c) => {
     const currentId = readDispositivoId(c);
     const rows = await db
       .select()
@@ -106,7 +105,7 @@ export function dispositivoRoutes({ db, auth }: RouteDependencies) {
     return c.json(rows.map((row) => toVinculado(row, currentId)));
   });
 
-  routes.patch(dispositivoPath(":id"), requireSession({ db, auth }), async (c) => {
+  routes.patch(dispositivoPath(":id"), requireSession, async (c) => {
     const currentId = readDispositivoId(c);
     const id = parseDispositivoId(c.req.param("id"));
     const { name } = await readBody(c, dispositivoRename);

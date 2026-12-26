@@ -35,7 +35,6 @@ import { HTTPException } from "hono/http-exception";
 import { isOfAnime, isPrincipalOf } from "./anime.ts";
 import { findPorLeer } from "./animes-nuevos.ts";
 import { findAtrasados } from "./atraso.ts";
-import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import {
   expectedFrom,
@@ -48,7 +47,7 @@ import {
 import type { Db } from "./db/db.ts";
 import { ficha, revision, seguimiento, ultimoAgregado } from "./db/schema.ts";
 import { ownerOf } from "./dispositivo.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { saveInicio } from "./ultimos-agregados.ts";
 import type { Owner } from "./vinculo.ts";
 
@@ -69,7 +68,7 @@ const noLock = {
 };
 
 /** La Revisión global. La hora es siempre la de la API. */
-export function revisionRoutes({ db, auth }: RouteDependencies) {
+export function revisionRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<RevisionEnv>();
 
   /** Deja en el contexto el Dispositivo que hace la petición. */
@@ -92,7 +91,7 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
   });
 
   // También cubre la ruta sin nada detrás.
-  routes.use(`${revisionPath}/*`, requireSession({ db, auth }), requireDispositivo);
+  routes.use(`${revisionPath}/*`, requireSession, requireDispositivo);
 
   routes.get(revisionPath, async (c) => {
     const [row] = await db.select().from(revision);
@@ -129,7 +128,7 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
   });
 
   /** La trae quien vio volver al Sitio principal después de la Revisión: no hace falta el candado. */
-  routes.put(ultimosAgregadosPath, requireSession({ db, auth }), uploadLimit, async (c) => {
+  routes.put(ultimosAgregadosPath, requireSession, uploadLimit, async (c) => {
     const ultimos = await readBody(c, ultimosAgregadosUpload);
     const isPrincipal = ({ sitio }: Pick<UltimoAgregado, "sitio">) => sitio === sitioPrincipal.id;
     const now = new Date();

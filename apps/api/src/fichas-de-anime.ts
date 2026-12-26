@@ -25,7 +25,6 @@ import {
   readFichas,
 } from "./anime.ts";
 import { findAtraso } from "./atraso.ts";
-import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, readFichaRef, readOtroSitio } from "./catalogo.ts";
 import { type Correccion, correccionStatements, type Siguen } from "./correccion.ts";
@@ -33,19 +32,19 @@ import type { Db } from "./db/db.ts";
 import { isOfFicha, isOfSome } from "./db/de-ficha.ts";
 import { emparejamiento, emparejamientoManual, episodio, ficha, seguimiento } from "./db/schema.ts";
 import { isSearchOutdated } from "./emparejamiento.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 /** Qué Fichas forman un Anime para el Usuario de la sesión, y lo que corrige a mano. Solo le afecta a él. */
-export function fichasDeAnimeRoutes({ db, auth }: RouteDependencies) {
+export function fichasDeAnimeRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
-  routes.get(fichasDeAnimePath(fichaParams), requireSession({ db, auth }), async (c) => {
+  routes.get(fichasDeAnimePath(fichaParams), requireSession, async (c) => {
     const found = await findFichasDeAnime(db, c.var.user.id, readFichaRef(c));
     if (!found) throw new HTTPException(404);
     return c.json<FichasDeAnime>(found);
   });
 
-  routes.put(fichaDeAnimePath(fichaParams, ":otro"), requireSession({ db, auth }), async (c) => {
+  routes.put(fichaDeAnimePath(fichaParams, ":otro"), requireSession, async (c) => {
     const ref = readFichaRef(c);
     const sitio = readOtroSitio(c);
     const { slug, startEpisodio } = await readBody(c, fichaElegida);

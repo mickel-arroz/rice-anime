@@ -1,5 +1,8 @@
 import { inspect } from "node:util";
+import { dayMs, hourMs } from "@rice-anime/shared";
+import { eq } from "drizzle-orm";
 import { expect, test } from "vitest";
+import { session } from "./db/schema.ts";
 import { createTestApi } from "./testing.ts";
 
 test("devuelve el nombre, el correo y la foto del Usuario de la sesión", async () => {
@@ -28,6 +31,33 @@ test("responde 401 sin token, con uno desconocido y con una sesión expirada", a
   expect((await api.app.request("/me")).status).toBe(401);
   expect((await api.requestAs("desconocido", "/me")).status).toBe(401);
   expect((await api.requestAs(expired.token, "/me")).status).toBe(401);
+});
+
+test("borra la sesión expirada con la que se intenta entrar", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession({ expiresAt: new Date(Date.now() - 1000) });
+
+  await api.requestAs(token, "/me");
+
+  expect(await api.db.select().from(session)).toEqual([]);
+});
+
+test.each([
+  [
+    "renueva por 7 días una sesión que no se renueva desde hace un día",
+    6 * dayMs - 1000,
+    7 * dayMs,
+  ],
+  ["no renueva la que se renovó hoy", 6 * dayMs + hourMs, 6 * dayMs + hourMs],
+])("%s", async (_name, left, expected) => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession({ expiresAt: new Date(Date.now() + left) });
+
+  expect((await api.requestAs(token, "/me")).status).toBe(200);
+
+  const [saved] = await api.db.select().from(session).where(eq(session.token, token));
+  const lifetime = (saved?.expiresAt.getTime() ?? 0) - Date.now();
+  expect(Math.abs(lifetime - expected)).toBeLessThan(30_000);
 });
 
 test("cerrar sesión revoca esa sesión y ninguna otra", async () => {

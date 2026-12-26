@@ -2,18 +2,17 @@ import { dispositivoPath } from "@rice-anime/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { RouteDependencies } from "./auth.ts";
 import { dispositivo, session } from "./db/schema.ts";
 import { parseDispositivoId, readDispositivoId } from "./dispositivo.ts";
 import { releaseLock } from "./revision.ts";
-import { requireSession, type SessionEnv } from "./session.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { type Owner, revokeUnlinked } from "./vinculo.ts";
 
 /** Desvincular un Dispositivo desde otro. */
-export function desvincularRoutes({ db, auth }: RouteDependencies) {
+export function desvincularRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
-  routes.delete(dispositivoPath(":id"), requireSession({ db, auth }), async (c) => {
+  routes.delete(dispositivoPath(":id"), requireSession, async (c) => {
     const currentId = readDispositivoId(c);
     const id = parseDispositivoId(c.req.param("id"));
     // Para salir de este está cerrar la sesión.
