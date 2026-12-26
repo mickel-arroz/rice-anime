@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { type EventEmitter, once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
@@ -15,6 +15,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
+import { quitTimeoutMs } from "@rice-anime/shared";
 import type { DesktopApi, Theme } from "../src/shared/ipc.ts";
 
 // Sin barra final: en Windows, `\"` escaparía la comilla y Electron mezclaría la ruta con el
@@ -142,13 +143,61 @@ export const chooseInTray = (app: ElectronApplication, label: string) =>
     setImmediate(() => item?.click());
   }, label);
 
-/** Sale desde la bandeja, y espera a que la app termine. */
-export async function quitFromTray(app: ElectronApplication) {
-  const closed = app.waitForEvent("close");
-  // Puede cerrarse antes de responder.
-  await chooseInTray(app, "Salir").catch(() => {});
-  await closed;
+/** Lo que se le da a la app para terminar lo suyo: lo que ella misma se da, y algo más. */
+const ownEndMs = quitTimeoutMs + 5_000;
+/**
+ * Lo que se le da después al sistema para cerrar el proceso. Con la CPU ocupada del todo, Windows ha tardado
+ * más de un minuto en cerrar un Electron que ya no tenía nada que hacer, hasta con una app vacía.
+ */
+const processEndMs = 120_000;
+
+interface Ending {
+  /** Terminó lo suyo: ver `quit.cjs`. */
+  own: Promise<unknown>;
+  /** Terminó el proceso. */
+  process: Promise<unknown>;
 }
+
+const endings = new WeakMap<ElectronApplication, Ending>();
+
+/** Cuando ese proceso dice que terminó lo suyo. */
+const ownEnd = ({ stderr }: ChildProcess) =>
+  new Promise<void>((resolve) => {
+    let said = "";
+    stderr?.on("data", (chunk) => {
+      said += String(chunk);
+      if (said.includes("La app terminó lo suyo")) resolve();
+    });
+  });
+
+async function within(promise: Promise<unknown>, ms: number, problem: string) {
+  const { promise: tooLate, reject } = Promise.withResolvers<never>();
+  const timer = setTimeout(() => reject(new Error(`${problem} en ${ms / 1000} s`)), ms);
+  await Promise.race([promise, tooLate]).finally(() => clearTimeout(timer));
+}
+
+/** Espera a que termine lo suyo, y después el proceso. Lo que tarde el sistema no le cuenta al test. */
+async function waitForEnd(ending: Ending) {
+  await within(ending.own, ownEndMs, "La app no terminó lo suyo");
+  const info = base.info();
+  // Se lee una vez: al terminar el test, Playwright cuenta el tiempo aparte, y `timeout` no refleja los cambios.
+  const { timeout } = info;
+  const startedAt = Date.now();
+  info.setTimeout(timeout + processEndMs);
+  await within(ending.process, processEndMs, "La app terminó lo suyo, pero su proceso no se cerró");
+  info.setTimeout(timeout + Date.now() - startedAt);
+}
+
+/** Le pide a la app que salga, y espera a que termine. */
+export async function quitWith(app: ElectronApplication, ask: () => Promise<unknown>) {
+  // Puede cerrarse antes de responder.
+  ask().catch(() => {});
+  await waitForEnd(endings.get(app) as Ending);
+}
+
+/** Sale desde la bandeja, y espera a que la app termine. */
+export const quitFromTray = (app: ElectronApplication) =>
+  quitWith(app, () => chooseInTray(app, "Salir"));
 
 interface Fixtures {
   /**
@@ -225,6 +274,18 @@ export const test = base.extend<Fixtures>({
         timeout: 15_000,
       });
       opened.push(app);
+      let hasEnded = false;
+      const ended = new Promise<void>((resolve) => {
+        app.once("close", () => {
+          hasEnded = true;
+          resolve();
+        });
+      });
+      endings.set(app, { own: ownEnd(app.process()), process: ended });
+      const close = app.close.bind(app);
+      app.close = async () => {
+        if (!hasEnded) await quitWith(app, close);
+      };
       // La primera puede ser una oculta de un Sitio, si la Revisión empieza al abrir.
       app.firstWindow = () => ownWindow(app);
       return app;
@@ -245,7 +306,7 @@ export const test = base.extend<Fixtures>({
           env: testEnv(testInfo),
         },
       );
-      await once(second, "exit");
+      await waitForEnd({ own: ownEnd(second), process: once(second, "exit") });
     });
   },
   startApi: async ({}, use) => {
