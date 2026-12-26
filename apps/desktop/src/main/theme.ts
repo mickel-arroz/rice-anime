@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { BrowserWindow, nativeTheme } from "electron";
+import { type BrowserWindow, nativeTheme } from "electron";
 import type { Theme } from "../shared/ipc.ts";
 import { palette } from "../shared/palette.ts";
 import { replaceFile } from "./replace-file.ts";
@@ -14,12 +14,10 @@ export const windowBackground = () =>
  * El tema de Electron decide el `prefers-color-scheme` de la ventana, así que aplicarlo antes de
  * crearla evita que abra con el tema equivocado. Sin elección guardada, sigue al del sistema.
  */
-export function createThemeSetting(file: string) {
+export function createThemeSetting(file: string, getWindow: () => BrowserWindow | null) {
   nativeTheme.themeSource = readTheme(file) ?? "system";
   nativeTheme.on("updated", () => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.setBackgroundColor(windowBackground());
-    }
+    getWindow()?.setBackgroundColor(windowBackground());
   });
 
   return {

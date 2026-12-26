@@ -4,7 +4,8 @@ const minute = 60_000;
 
 /**
  * Cada cuánto se comprueba la sesión. El plan gratuito de Workers da 100.000 peticiones al día para
- * todos los Dispositivos: a este ritmo, uno que nunca se apaga gasta unas 100.
+ * todos los Dispositivos. Cada comprobación son dos, la de la sesión y la de los Seguimientos: a este
+ * ritmo, un Dispositivo que nunca se apaga gasta unas 200, y unas pocas más por la Revisión.
  */
 const connectedMs = 15 * minute;
 /** Si la API no respondió, se prueba más seguido, para recuperarse pronto. */

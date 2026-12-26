@@ -1,0 +1,133 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: inherit;
+  text-align: left;
+}
+
+button.row:hover {
+  border-color: var(--accent);
+}
+
+.cover {
+  flex: none;
+  width: 76px;
+  height: 104px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.text strong {
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text small {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.cells {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+
+.cells > span {
+  display: flex;
+  flex: 0 1 46px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-cell);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cells > .included {
+  border-color: var(--episodio-downloaded);
+  background: var(--episodio-downloaded);
+  color: var(--on-episodio-downloaded);
+}
+
+.cells > .special {
+  flex-basis: 54px;
+  border-style: dashed;
+}
+
+.cells > .special.included {
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+
+.cells > .start {
+  border-color: var(--episodio-new);
+  background: var(--episodio-new);
+  color: var(--on-episodio-new);
+  font-weight: 700;
+}
+
+/* El próximo, que aún no sale. */
+.cells > .upcoming {
+  border-style: dotted;
+  opacity: 0.75;
+}
+
+/* El próximo es además el de inicio: "solo nuevos". */
+.cells > .startNext {
+  border: 2px solid var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+  opacity: 1;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 48px 40px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-card);
+}
+
+.empty h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.empty p {
+  max-width: 52ch;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}

@@ -1,0 +1,103 @@
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 44px;
+  padding: 8px 32px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+}
+
+.text {
+  display: flex;
+  flex: 1 1 420px;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+
+.text strong {
+  font-weight: 500;
+}
+
+.aside {
+  font-size: 12px;
+}
+
+.busy strong {
+  color: var(--ink);
+}
+
+.busy .mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy .mark {
+    animation: none;
+  }
+}
+
+.problem {
+  background: var(--surface);
+}
+
+.problem strong,
+.action strong {
+  font-weight: 700;
+}
+
+.problem strong {
+  color: var(--alert);
+}
+
+.problem .mark {
+  border-color: var(--alert);
+  background: var(--alert);
+}
+
+.action {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.action .mark {
+  background: currentColor;
+}
+
+.button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font-weight: 500;
+}
+
+.problem .button {
+  color: var(--ink);
+}
+
+/* El contorno de siempre no se distingue sobre el fondo de acento. */
+.action .button:focus-visible {
+  outline-color: currentColor;
+}

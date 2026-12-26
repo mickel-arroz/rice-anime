@@ -1,12 +1,26 @@
 import type { Dispositivo, Usuario } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { TokenProtection } from "../../../shared/ipc.ts";
-import { AccountCard } from "../components/AccountCard.tsx";
-import { DispositivoCard } from "../components/DispositivoCard.tsx";
-import { EmptyEpisodioGrid } from "../components/EpisodioGrid.tsx";
-import { HomeLayout } from "../components/HomeLayout.tsx";
+import type { AnimeEncontrado, JkanimeState } from "../../../shared/jkanime.ts";
+import { AccountMenu } from "../components/AccountMenu.tsx";
+import { AnimePanel } from "../components/AnimePanel.tsx";
+import { Button } from "../components/Button.tsx";
+import { DeskLayout } from "../components/DeskLayout.tsx";
 import { Notice } from "../components/Notice.tsx";
-import { apiLost } from "../messages.ts";
+import { PageTitle } from "../components/PageTitle.tsx";
+import { SearchForm } from "../components/SearchForm.tsx";
+import { SearchResults } from "../components/SearchResults.tsx";
+import { SeguimientoList, SeguimientoListLoading } from "../components/SeguimientoList.tsx";
+import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
+import { UltimosAgregados } from "../components/UltimosAgregados.tsx";
+import { momentText } from "../dates.ts";
+import { useAnimeSearch, useJkanimeState } from "../jkanime.ts";
+import { closedChangeFailures } from "../messages.ts";
+import { useRevision } from "../revision.ts";
+import { type Seguimientos, useSeguimientos } from "../seguimientos.ts";
+import { stripFor } from "../strip.ts";
+import { useUltimosAgregados } from "../ultimos-agregados.ts";
+import { useNow } from "../useNow.ts";
 import styles from "./HomeScreen.module.css";
 
 const protectionWarnings: Partial<Record<TokenProtection, string>> = {
@@ -22,7 +36,119 @@ interface HomeScreenProps {
   offline: boolean;
 }
 
+/** Lo que hace falta de un Anime para abrir su detalle. */
+type AnimeAbierto = Pick<AnimeEncontrado, "slug" | "title">;
+
+/** La "Mesa única": todo lo de la app a la vista, en una sola pantalla. */
 export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
+  const [text, setText] = useState("");
+  const { search, start, close } = useAnimeSearch();
+  const jkanime = useJkanimeState();
+  const [opened, setOpened] = useState<AnimeAbierto | null>(null);
+  const seguimientos = useSeguimientos();
+  const ultimosAgregados = useUltimosAgregados();
+
+  return (
+    <DeskLayout
+      search={<SearchForm text={text} onChange={setText} onSearch={start} />}
+      connection={
+        <span className={styles.connection}>
+          <span className={offline ? styles.offline : styles.connected} aria-hidden="true" />
+          {offline ? "Sin conexión" : "Conectado"}
+        </span>
+      }
+      account={<AccountMenu usuario={usuario} dispositivo={dispositivo} />}
+      strip={<HomeStrip offline={offline} jkanime={jkanime} />}
+      aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
+    >
+      {seguimientos.failures
+        // El del detalle abierto se dice en él.
+        .filter(({ slug }) => slug !== opened?.slug)
+        .map(({ slug, title, kind }) => (
+          <Notice
+            key={slug}
+            failure
+            action={
+              <Button variant="secondary" onClick={() => seguimientos.dismissFailure(slug)}>
+                Entendido
+              </Button>
+            }
+          >
+            {closedChangeFailures[kind](title)}
+          </Notice>
+        ))}
+      {search ? (
+        <SearchResults
+          search={search}
+          needsVerification={jkanime.needsVerification}
+          isFollowed={(slug) => seguimientos.find(slug) !== undefined}
+          onRetry={() => start(search.text)}
+          onOpen={setOpened}
+          onClose={() => {
+            setText("");
+            close();
+          }}
+        />
+      ) : (
+        <MisSeguimientos seguimientos={seguimientos} offline={offline} onOpen={setOpened} />
+      )}
+      {opened && (
+        <AnimePanel
+          key={opened.slug}
+          slug={opened.slug}
+          title={opened.title}
+          needsVerification={jkanime.needsVerification}
+          seguimientos={seguimientos}
+          offline={offline}
+          onClose={() => {
+            seguimientos.dismissFailure(opened.slug);
+            setOpened(null);
+          }}
+        />
+      )}
+    </DeskLayout>
+  );
+}
+
+/** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión. */
+function HomeStrip({ offline, jkanime }: { offline: boolean; jkanime: JkanimeState }) {
+  const revision = useRevision();
+  useNow();
+  // La de ahora mismo: con la del último aviso, a una Revisión recién hecha le faltaría de más.
+  const now = new Date();
+  const { notice, canVerify } = stripFor({ offline, jkanime, revision, now });
+  const lastText = () => {
+    if (!revision) return null;
+    const { lastCompletedAt } = revision;
+    if (!lastCompletedAt) return "Sin Revisiones todavía";
+    return `Última Revisión: ${momentText(new Date(lastCompletedAt), now)}`;
+  };
+  return (
+    <StatusStrip
+      notice={notice}
+      action={
+        canVerify && (
+          <StripButton onClick={() => window.riceAnime.openVerification()}>
+            Pasar verificación
+          </StripButton>
+        )
+      }
+      aside={lastText()}
+    />
+  );
+}
+
+interface MisSeguimientosProps {
+  seguimientos: Seguimientos;
+  offline: boolean;
+  onOpen: (anime: AnimeAbierto) => void;
+}
+
+function MisSeguimientos({
+  seguimientos: { seguimientos, failed, retry },
+  offline,
+  onOpen,
+}: MisSeguimientosProps) {
   const [protection, setProtection] = useState<TokenProtection>("encrypted");
 
   useEffect(() => {
@@ -31,34 +157,37 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
 
   const warning = protectionWarnings[protection];
 
+  const content = () => {
+    if (seguimientos) return <SeguimientoList seguimientos={seguimientos} onOpen={onOpen} />;
+    if (failed || offline) {
+      const action = (
+        <Button variant="outline" onClick={retry}>
+          Reintentar
+        </Button>
+      );
+      return (
+        <Notice failure action={action}>
+          No pudimos cargar los Animes que sigues.
+        </Notice>
+      );
+    }
+    return (
+      <>
+        <p role="status" className="visually-hidden">
+          Cargando los Animes que sigues
+        </p>
+        <SeguimientoListLoading />
+      </>
+    );
+  };
+
   return (
-    <HomeLayout
-      connection={
-        <span className={styles.connection}>
-          <span className={offline ? styles.offline : styles.connected} aria-hidden="true" />
-          {offline ? "Sin conexión" : "Conectado"}
-        </span>
-      }
-      aside={
-        <>
-          <AccountCard usuario={usuario} />
-          <DispositivoCard dispositivo={dispositivo} />
-        </>
-      }
-    >
-      <h1 className={styles.greeting}>Hola, {usuario.name}</h1>
-      {offline && <Notice>{apiLost}</Notice>}
+    <>
       {warning && <Notice>{warning}</Notice>}
-      <section className={`${styles.watching} ${styles.empty}`} aria-label="Estoy viendo">
-        <EmptyEpisodioGrid />
-        <div className={styles.watchingText}>
-          <h2>Todavía no sigues ningún Anime</h2>
-          <p>
-            Pronto podrás buscar Animes de jkanime y marcarlos como "Estoy viendo". Sus Episodios
-            nuevos se descargarán solos en esta computadora.
-          </p>
-        </div>
+      <PageTitle>Estoy viendo</PageTitle>
+      <section aria-label="Estoy viendo" aria-busy={!seguimientos && !failed && !offline}>
+        {content()}
       </section>
-    </HomeLayout>
+    </>
   );
 }

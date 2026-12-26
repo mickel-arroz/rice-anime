@@ -49,6 +49,7 @@ En el código, todos están en `apps/desktop/src/renderer/src/styles/tokens.css`
 - Radios: 4 px en casillas, 8 px en botones y avisos, 12 px en tarjetas, 999 px en el botón de tema.
   - Excepciones: 3 px en las casillas pequeñas (la leyenda y la cuadrícula vacía de "Estoy viendo") y 6 px en el Skeleton, salvo donde copia la forma de lo que reemplaza.
 - Objetivos táctiles de al menos 44 px; foco visible con contorno de 2 px del acento oscuro.
+  - Excepciones de F2, donde ese color no se distinguiría de lo que rodea: el botón de la franja en color de acento usa el color de su texto, y la casilla que se elige como Episodio de inicio, `#E8EAF6`.
 - El Skeleton pulsa suavemente y se detiene con "reducir movimiento".
 - Los textos entre corchetes (`[Tu nombre]`, `[Nombre de la PC]`) son datos reales del Usuario y del Dispositivo.
 

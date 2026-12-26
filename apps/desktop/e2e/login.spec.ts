@@ -1,57 +1,7 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { resolve } from "node:path";
 import { text } from "node:stream/consumers";
-import { pathToFileURL } from "node:url";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { createBrowser } from "../../api/src/testing-login.ts";
-import { test as base, greeting, loginButton } from "./fixtures.ts";
-
-const apiEntry = resolve(import.meta.dirname, "../../api/src/local.ts");
-const googleStub = pathToFileURL(resolve(import.meta.dirname, "google-stub.ts")).href;
-
-async function freePort() {
-  const server = createServer().listen(0, "localhost");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, "close");
-  return port;
-}
-
-interface Fixtures {
-  /** Levanta la API local de verdad, con una base nueva y un Google falso. */
-  startRealApi: (options?: { google?: boolean }) => Promise<string>;
-}
-
-const test = base.extend<Fixtures>({
-  startRealApi: async ({ openApp: _ }, use, testInfo) => {
-    const started: ReturnType<typeof spawn>[] = [];
-    await use(async ({ google = true } = {}) => {
-      const port = await freePort();
-      const api = spawn(process.execPath, ["--import", googleStub, apiEntry], {
-        env: {
-          ...process.env,
-          PORT: String(port),
-          LOCAL_DB_PATH: testInfo.outputPath("api.db"),
-          GOOGLE_CLIENT_ID: google ? "cliente-de-prueba" : "",
-          GOOGLE_CLIENT_SECRET: google ? "secreto-de-prueba" : "",
-        },
-        stdio: ["ignore", "pipe", "inherit"],
-      });
-      started.push(api);
-      for await (const line of api.stdout) if (String(line).includes("API local en")) break;
-      return `http://localhost:${port}`;
-    });
-    for (const api of started) {
-      if (api.exitCode !== null) continue;
-      api.kill();
-      await once(api, "exit");
-    }
-  },
-});
+import { home, loginButton, openAccountMenu, test } from "./fixtures.ts";
 
 const waiting = (window: Page) => window.getByText("Termina de iniciar sesión en tu navegador.");
 
@@ -96,7 +46,8 @@ test("inicia sesión en el navegador y el enlace vuelve a la app que ya estaba a
   await window.getByRole("button", { name: "Abrir el navegador otra vez" }).click();
   await openAgain(await browse(apiUrl, await lastOpened()));
 
-  await expect(greeting(window)).toBeVisible();
+  await expect(home(window)).toBeVisible();
+  await openAccountMenu(window);
   await expect(window.getByText("ana@example.com")).toBeVisible();
   await expect(window.getByRole("region", { name: "Este Dispositivo" })).toContainText("Hoy");
   expect(app.windows()).toHaveLength(1);
@@ -122,7 +73,9 @@ test("si no se puede registrar el Dispositivo tras el canje, reintentar entra si
       method: request.method ?? "GET",
       headers: headers as Record<string, string>,
       ...(body && { body }),
-    });
+    }).catch(() => null);
+    // Al terminar el test, la API se cierra antes que la app, que ya empezó una Revisión.
+    if (!answer) return response.destroy();
     response.writeHead(answer.status, { "content-type": "application/json" });
     response.end(await answer.text());
   });
@@ -137,7 +90,7 @@ test("si no se puede registrar el Dispositivo tras el canje, reintentar entra si
 
   broken = false;
   await window.getByRole("button", { name: "Reintentar" }).click();
-  await expect(greeting(window)).toBeVisible();
+  await expect(home(window)).toBeVisible();
 });
 
 test("si el Usuario cancela, la app lo dice y deja reintentar", async ({
@@ -160,7 +113,7 @@ test("si el Usuario cancela, la app lo dice y deja reintentar", async ({
   await loginButton(window).click();
   await expect(waiting(window)).toBeVisible();
   await openAgain(await browse(apiUrl, await lastOpened()));
-  await expect(greeting(window)).toBeVisible();
+  await expect(home(window)).toBeVisible();
 });
 
 test("sin credenciales de Google en la API, la app dice que faltan", async ({

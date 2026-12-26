@@ -1,4 +1,8 @@
 import type { Dispositivo, LoginLinkError, Usuario } from "@rice-anime/shared";
+import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
+import type { RevisionState } from "./revision.ts";
+import type { SeguimientosState } from "./seguimientos.ts";
+import type { UltimosAgregadosState } from "./ultimos-agregados.ts";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
@@ -55,12 +59,55 @@ export interface DesktopRequests {
   /** Foto del Usuario con sesión, como URL `data:`; `null` si no tiene o no se pudo bajar. */
   getPhoto(): Promise<string | null>;
   getTokenProtection(): Promise<TokenProtection>;
+  /**
+   * Busca Animes en jkanime. Si falta la Verificación anti-bots no termina hasta que el Usuario la
+   * pase; mientras tanto lo dice `JkanimeState`. Una búsqueda nueva cancela la anterior.
+   */
+  searchAnimes(text: string): Promise<JkanimeReading<AnimeEncontrado[]>>;
+  cancelSearch(): Promise<void>;
+  /**
+   * Abre el detalle de un Anime: lo guardado y, después, lo que se lee en vivo de jkanime. Llega
+   * por `onAnimeDetailChange`. Abrir otro cancela la lectura del anterior.
+   */
+  openAnime(slug: string): Promise<void>;
+  closeAnime(): Promise<void>;
+  /** Los Seguimientos del Usuario. Los cambios llegan por `onSeguimientosChange`. */
+  getSeguimientos(): Promise<SeguimientosState>;
+  /** Los Últimos agregados. Los cambios llegan por `onUltimosAgregadosChange`. */
+  getUltimosAgregados(): Promise<UltimosAgregadosState>;
+  /** Vuelve a comprobar la conexión y a cargar los Seguimientos y los Últimos agregados. */
+  retryLoading(): Promise<void>;
+  /** Sigue un Anime que ya se leyó, desde ese Episodio de inicio. Devuelve si se pudo guardar. */
+  followAnime(slug: string, startEpisodio: number): Promise<boolean>;
+  /** Deja de seguir un Anime. Devuelve si se pudo guardar. */
+  unfollowAnime(slug: string): Promise<boolean>;
+  /** Estado actual de la lectura de jkanime. Los cambios llegan por `onJkanimeStateChange`. */
+  getJkanimeState(): Promise<JkanimeState>;
+  /** Abre la ventana de la Verificación anti-bots, o la trae al frente. */
+  openVerification(): Promise<void>;
+  /** Cómo va la Revisión, o `null` si aún no se sabe. Los cambios llegan por `onRevisionChange`. */
+  getRevision(): Promise<RevisionState | null>;
 }
 
 /** Todo lo que la ventana ve del proceso principal, como `window.riceAnime`. */
 export interface DesktopApi extends DesktopRequests {
   /** Avisa cada cambio de la sesión. Devuelve la función para dejar de escuchar. */
   onSessionChange(listener: (state: SessionState) => void): () => void;
+  /** Avisa cada cambio de la lectura de jkanime. Devuelve la función para dejar de escuchar. */
+  onJkanimeStateChange(listener: (state: JkanimeState) => void): () => void;
+  /** Avisa cada cambio del detalle abierto. Devuelve la función para dejar de escuchar. */
+  onAnimeDetailChange(listener: (detail: AnimeDetail) => void): () => void;
+  /** Avisa cada cambio de los Seguimientos. Devuelve la función para dejar de escuchar. */
+  onSeguimientosChange(listener: (state: SeguimientosState) => void): () => void;
+  /** Avisa cada cambio de los Últimos agregados. Devuelve la función para dejar de escuchar. */
+  onUltimosAgregadosChange(listener: (state: UltimosAgregadosState) => void): () => void;
+  /** Avisa cada cambio de la Revisión. Devuelve la función para dejar de escuchar. */
+  onRevisionChange(listener: (state: RevisionState | null) => void): () => void;
 }
 
 export const sessionChangedChannel = "session:changed";
+export const jkanimeChangedChannel = "jkanime:changed";
+export const animeDetailChangedChannel = "anime-detail:changed";
+export const seguimientosChangedChannel = "seguimientos:changed";
+export const ultimosAgregadosChangedChannel = "ultimos-agregados:changed";
+export const revisionChangedChannel = "revision:changed";

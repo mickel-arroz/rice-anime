@@ -1,5 +1,13 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  foreignKey,
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 /*
  * Tablas que requiere Better Auth. Sus nombres y columnas los fija la librería: `user` es el
@@ -104,3 +112,94 @@ export const dispositivo = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.userId, table.id] })],
 );
+
+/*
+ * El Catálogo: lo que se leyó de jkanime, guardado una sola vez para todos los Usuarios (ADR 0007).
+ */
+
+export const anime = sqliteTable("anime", {
+  slug: text("slug").primaryKey(),
+  title: text("title").notNull(),
+  imageUrl: text("image_url"),
+  description: text("description"),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  /** Cuántos Episodios tenía la lista de jkanime al leerla completa; `null` si nunca se leyó así. */
+  listedCount: integer("listed_count"),
+  /** El último de esa lista. */
+  listedLast: real("listed_last"),
+  /** Cuándo lo leyó completo una Revisión. */
+  revisedAt: integer("revised_at", { mode: "timestamp_ms" }),
+});
+
+export const episodio = sqliteTable(
+  "episodio",
+  {
+    animeSlug: text("anime_slug")
+      .notNull()
+      .references(() => anime.slug, { onDelete: "cascade" }),
+    /** Tal como lo publica jkanime; puede tener decimales. */
+    number: real("number").notNull(),
+    url: text("url").notNull(),
+    /** Cuándo se detectó por primera vez: hace de fecha de publicación, que jkanime no da. */
+    detectedAt: integer("detected_at", { mode: "timestamp_ms" }).notNull(),
+    /** Episodio especial: su número no es entero. */
+    special: integer("special", { mode: "boolean" })
+      .notNull()
+      .generatedAlwaysAs(sql`"number" <> cast("number" as integer)`, { mode: "virtual" }),
+  },
+  (table) => [primaryKey({ columns: [table.animeSlug, table.number] })],
+);
+
+/** Los Últimos agregados que leyó la última Revisión. Cada lista reemplaza entera a la anterior. */
+export const ultimoAgregado = sqliteTable(
+  "ultimo_agregado",
+  {
+    /** Su lugar en la lista de jkanime, desde el 0. */
+    position: integer("position").primaryKey(),
+    animeSlug: text("anime_slug").notNull(),
+    number: real("number").notNull(),
+    /** La del Episodio en la página de inicio. No es la portada del Anime. */
+    imageUrl: text("image_url"),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.animeSlug, table.number],
+      foreignColumns: [episodio.animeSlug, episodio.number],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * Un Usuario está viendo un Anime. La clave garantiza uno solo por Usuario y Anime, y toda consulta
+ * filtra por Usuario.
+ */
+export const seguimiento = sqliteTable(
+  "seguimiento",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    animeSlug: text("anime_slug")
+      .notNull()
+      .references(() => anime.slug),
+    /** Entero: un Episodio especial no puede ser el de inicio. */
+    startEpisodio: integer("start_episodio").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.animeSlug] })],
+);
+
+/**
+ * La Revisión, que es una para todo el sistema: una sola fila, con su última vez y su candado. Lo
+ * tiene un Dispositivo hasta que termina o expira; como siempre, son su Usuario y su id.
+ */
+export const revision = sqliteTable("revision", {
+  id: integer("id").primaryKey(),
+  lastCompletedAt: integer("last_completed_at", { mode: "timestamp_ms" }),
+  /** Cuándo se guardó la última lista de Últimos agregados, también si la Revisión se canceló. */
+  ultimosAt: integer("ultimos_at", { mode: "timestamp_ms" }),
+  lockUserId: text("lock_user_id"),
+  lockDispositivoId: text("lock_dispositivo_id"),
+  lockTakenAt: integer("lock_taken_at", { mode: "timestamp_ms" }),
+  lockExpiresAt: integer("lock_expires_at", { mode: "timestamp_ms" }),
+});

@@ -2,11 +2,15 @@ import { type HealthResponse, healthPath } from "@rice-anime/shared";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { type AuthConfig, createAuth } from "./auth.ts";
+import { catalogoRoutes } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { desktopLoginRoutes } from "./desktop-login.ts";
 import { dispositivoRoutes } from "./dispositivo.ts";
 import { type LogError, withoutQueryParams } from "./log.ts";
+import { revisionRoutes } from "./revision.ts";
+import { seguimientoRoutes } from "./seguimiento.ts";
 import { sessionRoutes } from "./session.ts";
+import { ultimosAgregadosRoutes } from "./ultimos-agregados.ts";
 
 /** Todo lo que la API necesita de afuera. Cada entrada (Worker, local, tests) arma el suyo. */
 export interface AppDependencies {
@@ -30,6 +34,10 @@ export function createApp({ db, authConfig, ...deps }: AppDependencies) {
   app.route("/", sessionRoutes({ db, auth }));
   app.route("/", desktopLoginRoutes({ db, auth, logError, canUseGoogle: !!authConfig.google }));
   app.route("/", dispositivoRoutes({ db, auth }));
+  app.route("/", catalogoRoutes({ db, auth }));
+  app.route("/", seguimientoRoutes({ db, auth }));
+  app.route("/", revisionRoutes({ db, auth }));
+  app.route("/", ultimosAgregadosRoutes({ db, auth }));
 
   return app;
 }

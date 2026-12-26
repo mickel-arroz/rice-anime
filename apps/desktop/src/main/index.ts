@@ -1,21 +1,43 @@
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { jkanimeUrl as defaultJkanimeUrl } from "@rice-anime/shared";
 import { app, BrowserWindow, safeStorage, shell } from "electron";
-import { type SessionState, sessionChangedChannel } from "../shared/ipc.ts";
+import {
+  animeDetailChangedChannel,
+  type DesktopRequests,
+  jkanimeChangedChannel,
+  revisionChangedChannel,
+  seguimientosChangedChannel,
+  sessionChangedChannel,
+  ultimosAgregadosChangedChannel,
+} from "../shared/ipc.ts";
+import { createAnimeDetail } from "./anime-detail.ts";
 import { createApiClient } from "./api-client.ts";
 import { canReceiveAppLinks, receiveAppLinks, registerAppProtocol } from "./app-links.ts";
+import { createCatalogo } from "./catalogo.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
 import { setDevDockIcon, windowIcon } from "./icon.ts";
 import { registerIpcHandlers } from "./ipc.ts";
+import { createAnimeReader } from "./jkanime/anime.ts";
+import { createJkanimeBrowser } from "./jkanime/browser.ts";
+import { notifyVerification } from "./jkanime/notification.ts";
+import { createAnimeSearch } from "./jkanime/search.ts";
+import { createUltimosAgregadosReader } from "./jkanime/ultimos-agregados.ts";
+import { createJkanimeWindows } from "./jkanime/windows.ts";
 import { downloadPhoto } from "./photo.ts";
+import { createRevision, type Revision } from "./revision.ts";
+import { createSeguimientos } from "./seguimientos.ts";
 import { createSession, type Session } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
 import { createThemeSetting, windowBackground } from "./theme.ts";
 import { createTokenStorage } from "./token-storage.ts";
+import { createUltimosAgregados } from "./ultimos-agregados.ts";
 
 const defaultApiUrl = import.meta.env.MAIN_VITE_API_URL ?? "http://localhost:8787";
 // Una app instalada solo habla con la API que se fijó al compilar.
 const apiUrl = (!app.isPackaged && process.env.RICE_ANIME_API_URL) || defaultApiUrl;
+/** Los tests usan un jkanime falso: nunca se conectan al sitio. */
+const jkanimeUrl = (!app.isPackaged && process.env.RICE_ANIME_JKANIME_URL) || defaultJkanimeUrl;
 /** Sesión sembrada con `pnpm db:seed`, para entrar sin Google. Una app instalada la ignora. */
 const devSessionToken = app.isPackaged ? undefined : process.env.RICE_ANIME_SESSION_TOKEN;
 /**
@@ -23,6 +45,11 @@ const devSessionToken = app.isPackaged ? undefined : process.env.RICE_ANIME_SESS
  * entregan ellos mismos los enlaces.
  */
 const skipProtocol = !app.isPackaged && process.env.RICE_ANIME_SKIP_PROTOCOL === "1";
+
+/** Ya se soltó el candado, o se intentó: la siguiente vez, la app se cierra. */
+let isQuitting = false;
+/** La ventana de la app. Las de jkanime son aparte. */
+let mainWindow: BrowserWindow | null = null;
 
 function createWindow() {
   const window = new BrowserWindow({
@@ -39,6 +66,14 @@ function createWindow() {
     },
   });
 
+  mainWindow = window;
+  window.on("closed", () => {
+    mainWindow = null;
+    // Las de jkanime, ocultas, impedirían que la app terminara. En macOS sigue abierta sin su
+    // ventana, y lo que se está leyendo continúa.
+    if (process.platform !== "darwin") closeJkanimeWindows();
+  });
+
   // La ventana solo muestra la app: no navega a otros sitios ni abre ventanas nuevas.
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
@@ -49,25 +84,32 @@ function createWindow() {
   else window.loadFile(join(import.meta.dirname, "../renderer/index.html"));
 }
 
-/** Trae la app al frente. En macOS puede seguir abierta sin ventanas. */
-function showWindow() {
-  const [window] = BrowserWindow.getAllWindows();
-  if (!window) return createWindow();
-  if (window.isMinimized()) window.restore();
-  window.focus();
+/** Las cierra sin preguntarles: una página de jkanime podría negarse. */
+function closeJkanimeWindows() {
+  for (const window of BrowserWindow.getAllWindows()) if (window !== mainWindow) window.destroy();
 }
 
-function broadcastSession(state: SessionState) {
-  for (const window of BrowserWindow.getAllWindows()) {
-    window.webContents.send(sessionChangedChannel, state);
-  }
+/** Trae la app al frente. En macOS puede seguir abierta sin ventanas. */
+function showWindow() {
+  if (!mainWindow) return createWindow();
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
 }
+
+/** Le cuenta un cambio a la ventana, si está abierta. */
+const sendToWindow =
+  (channel: string) =>
+  (state: unknown): void =>
+    mainWindow?.webContents.send(channel, state);
 
 const apiClient = createApiClient({ baseUrl: apiUrl, fetch });
 
-async function openApp(): Promise<Session> {
+async function openApp(): Promise<{ session: Session; revision: Revision }> {
   setDevDockIcon();
-  const themeSetting = createThemeSetting(join(app.getPath("userData"), "theme.json"));
+  const themeSetting = createThemeSetting(
+    join(app.getPath("userData"), "theme.json"),
+    () => mainWindow,
+  );
   const sessionFile = createTokenStorage({
     file: join(app.getPath("userData"), "session.bin"),
     cipher: safeStorage,
@@ -83,42 +125,126 @@ async function openApp(): Promise<Session> {
       name: computerName(hostname()),
       os: osName(process.platform, process.getSystemVersion()),
     },
-    onChange: broadcastSession,
+    onChange: (state) => {
+      sendToWindow(sessionChangedChannel)(state);
+      seguimientos.sessionChanged(state);
+      ultimosAgregados.sessionChanged(state);
+      revision.sessionChanged(state);
+    },
+  });
+  const jkanime = createJkanimeBrowser({
+    ...createJkanimeWindows(jkanimeUrl),
+    isAppFocused: () => BrowserWindow.getFocusedWindow() !== null,
+    notifyVerification,
+    onStateChange: (state) => {
+      sendToWindow(jkanimeChangedChannel)(state);
+      revision.verificationChanged();
+    },
+  });
+  const animeSearch = createAnimeSearch({ browser: jkanime, siteUrl: jkanimeUrl });
+  const animeReader = createAnimeReader({ browser: jkanime, siteUrl: jkanimeUrl });
+  /** El Catálogo tiene Episodios nuevos de ese Anime: si el Usuario lo sigue, salen en su lista. */
+  const reloadIfFollowed = (slug: string) => {
+    const isFollowed = ({ slug: followed }: { slug: string }) => followed === slug;
+    if (seguimientos.getState().seguimientos?.some(isFollowed)) seguimientos.reload();
+  };
+  const catalogo = createCatalogo({ request: session.request, onEpisodiosSaved: reloadIfFollowed });
+  const animeDetail = createAnimeDetail({
+    reader: animeReader,
+    catalogo,
+    onChange: sendToWindow(animeDetailChangedChannel),
+  });
+  const seguimientos = createSeguimientos({
+    request: session.request,
+    ensureSaved: catalogo.ensureSaved,
+    // Si no hay conexión, la app lo dice; si la hay, la lista se pone al día.
+    onFailure: () => void session.refresh().catch(() => {}),
+    onChange: sendToWindow(seguimientosChangedChannel),
+  });
+  const ultimosAgregados = createUltimosAgregados({
+    request: session.request,
+    onChange: sendToWindow(ultimosAgregadosChangedChannel),
+  });
+  /** La lista es nueva, y trajo Episodios al Catálogo: alguno puede ser de un Anime seguido. */
+  const reloadFromRevision = () => {
+    ultimosAgregados.reload();
+    seguimientos.reload();
+  };
+  const revision = createRevision({
+    request: session.request,
+    reader: animeReader,
+    ultimosReader: createUltimosAgregadosReader({ browser: jkanime, siteUrl: jkanimeUrl }),
+    needsVerification: () => jkanime.getState().needsVerification,
+    onEpisodiosSaved: (slug) => {
+      reloadIfFollowed(slug);
+      animeDetail.refresh(slug);
+    },
+    onUltimosSaved: reloadFromRevision,
+    onRevisedElsewhere: reloadFromRevision,
+    onChange: sendToWindow(revisionChangedChannel),
   });
   if (devSessionToken) await session.start(devSessionToken);
 
-  registerIpcHandlers({
+  const handlers: DesktopRequests = {
     getApiStatus: apiClient.getStatus,
     setTheme: themeSetting.setTheme,
     getSession: session.getState,
     retrySession: session.retry,
     signIn: session.signIn,
     cancelSignIn: session.cancelSignIn,
-    signOut: session.signOut,
+    signOut: async () => {
+      // Sin la sesión ya no podría soltar el candado.
+      await revision.stop();
+      await session.signOut();
+    },
     getPhoto: async () => {
       const state = await session.getState();
       const photoUrl = state.status === "signed-in" ? state.usuario.photoUrl : null;
       return photoUrl && downloadPhoto(photoUrl, fetch);
     },
     getTokenProtection: sessionFile.getProtection,
-  });
+    searchAnimes: animeSearch.search,
+    cancelSearch: async () => animeSearch.cancel(),
+    openAnime: animeDetail.open,
+    closeAnime: async () => animeDetail.close(),
+    getSeguimientos: async () => seguimientos.getState(),
+    getUltimosAgregados: async () => ultimosAgregados.getState(),
+    retryLoading: session.refresh,
+    followAnime: seguimientos.follow,
+    unfollowAnime: seguimientos.unfollow,
+    getJkanimeState: async () => jkanime.getState(),
+    openVerification: async () => jkanime.openVerification(),
+    getRevision: async () => revision.getState(),
+  };
+  registerIpcHandlers(handlers, (sender) => sender === mainWindow?.webContents);
   createWindow();
   app.on("browser-window-focus", watchSession(session));
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (!mainWindow) createWindow();
   });
-  return session;
+  return { session, revision };
+}
+
+/** Al salir cierra las ventanas de jkanime. A mitad de una Revisión, suelta antes el candado. */
+function cleanUpOnQuit(revision: Revision) {
+  app.on("before-quit", (event) => {
+    if (!revision.isRunning() || isQuitting) return closeJkanimeWindows();
+    event.preventDefault();
+    isQuitting = true;
+    revision.stop().finally(() => app.quit());
+  });
 }
 
 // Una sola instancia: el enlace que abre una segunda le llega a la primera.
 if (app.requestSingleInstanceLock()) {
   if (!skipProtocol) registerAppProtocol(app, process.platform);
   const opened = app.whenReady().then(openApp);
+  opened.then(({ revision }) => cleanUpOnQuit(revision));
   receiveAppLinks({
     app,
     argv: process.argv,
     onOpen: async (link) => {
-      const session = await opened;
+      const { session } = await opened;
       showWindow();
       if (link) await session.receiveLink(link);
     },

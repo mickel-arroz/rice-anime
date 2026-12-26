@@ -1,4 +1,4 @@
-/* Tokens de docs/design/f1/README.md. `light-dark()` sigue al tema que fija el proceso principal. */
+/* Tokens de docs/design/f1/README.md y docs/design/f2/README.md. `light-dark()` sigue al tema que fija el proceso principal. */
 :root {
   color-scheme: light dark;
 
@@ -13,6 +13,7 @@
   --on-accent: light-dark(#ffffff, #10132a);
   --focus: #9aa8ff;
   --connected: light-dark(#1f8a57, #6fd3a0);
+  --alert: light-dark(#8a5200, #f2c063);
   --avatar: light-dark(#dde2fa, #262d5c);
   --on-avatar: light-dark(#26338f, #c9d0ff);
   /* El diseño solo define el Skeleton oscuro; el claro es una propuesta. */
@@ -27,6 +28,16 @@
   --episodio-unreleased: #4a5390;
   --on-episodio-unreleased: #7e87bf;
   --episodio-waiting: #1f2550;
+  --episodio-off: rgb(255 255 255 / 8%);
+  /* Las opciones de un desplegable no admiten transparencias. */
+  --episodio-options: #1b2150;
+
+  /* Sobre lo que queda detrás de un panel. */
+  --veil: rgb(5 8 30 / 55%);
+
+  /* Título sobre la imagen de un Anime. */
+  --caption: #10132a;
+  --on-caption: #e8eaf6;
 
   --radius-cell: 4px;
   --radius-control: 8px;

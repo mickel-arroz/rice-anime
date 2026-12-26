@@ -47,10 +47,56 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 ### Cómo se mantiene la sesión
 
 - El token se guarda cifrado en la carpeta de datos de la app (`session.bin`). En Linux, si ningún llavero responde, Electron cifra con una clave fija y pública: la app avisa que el cifrado es débil.
-- Con la app abierta, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación es una sola petición, para no gastar el plan gratuito de Workers.
+- Con la app abierta, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son dos peticiones, la de la sesión y la de los Seguimientos: con la app siempre abierta, unas 200 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión.
 - Si cierras sesión sin conexión, el token pasa, dentro del mismo archivo, a la lista de sesiones cerradas. No sirve para entrar: la app solo lo usa para revocar esa sesión en la API en cuanto puede.
 - Si al cerrar sesión no se puede escribir el archivo, la app lo borra y sigue intentando escribirlo mientras esté abierta. Con el disco fallando y la API sin responder hasta que cierras la app, quedan dos límites: si el archivo se borró, esa sesión ya no se revoca sola; si tampoco se pudo borrar, al reabrir la app sigue iniciada.
 - Un archivo dañado, o de un formato anterior, lleva al login.
+
+### Lectura de jkanime
+
+La app lee jkanime en ventanas ocultas, con una sesión propia. Cuando el sitio pide la Verificación anti-bots, abre una ventana para que la resuelvas a mano y después sigue sola. El porqué está en el [ADR 0002](docs/adr/0002-la-revision-corre-en-el-escritorio.md).
+
+Si jkanime cambia su página, lo que hay que arreglar es `apps/desktop/src/main/jkanime/reader.ts`: funciones puras que se prueban con el HTML real de [`fixtures/`](apps/desktop/src/main/jkanime/fixtures/README.md). Ningún test se conecta al sitio: los de la app compilada usan un jkanime falso, con `RICE_ANIME_JKANIME_URL`, que una app instalada ignora.
+
+### Catálogo
+
+Lo leído de jkanime se guarda en la API, una sola vez para todos los Usuarios ([ADR 0007](docs/adr/0007-catalogo-compartido.md)). Como cualquiera puede escribir en él, el contrato (`packages/shared/src/contract/catalogo.ts`) limita los tamaños y solo acepta imágenes de jkanime. La URL de un Episodio no se sube: la API la saca de su slug y su número, así que no puede llevar a otro.
+
+- La página de un Anime no trae sus Episodios: jkanime los entrega de 16 en 16. La app los pide desde esa misma página, uno tras otro y con pausas.
+- El Catálogo recuerda cuántos Episodios tenía la lista de jkanime la última vez que se leyó completa, y cuál era el último. Con eso se piden solo las páginas que faltan. Si algo no cuadra (menos Episodios que antes, o el último conocido en otro sitio), se lee la lista completa. Una lista que no cuadra con su propio total nunca se guarda.
+- Los Episodios se suben por partes, de menor a mayor. La fecha de primera detección la pone la API y no cambia.
+- Riesgo aceptado: los Usuarios son de confianza, así que la API no comprueba en jkanime lo que le suben. Un Usuario podría añadir un Episodio que no existe, y como nada se borra solo, quedaría para todos: con un 99999 falso, "Solo nuevos" empezaría en el 100000. Se corrige a mano en la base (en Turso, o en `apps/api/local.db`): `delete from episodio where anime_slug = '<slug>' and number = 99999;` y, para que la app relea la lista completa, `update anime set listed_count = null, listed_last = null where slug = '<slug>';`. Quien ya eligió un inicio posterior al último Episodio tiene que volver a elegirlo.
+- Nada se borra del Catálogo: si jkanime quita un Episodio, sigue guardado. Ese Anime se lee completo una vez, y después otra vez solo lo que falta.
+
+### Últimos agregados
+
+La columna de la derecha sale de la API y nunca visita jkanime: la lista la lee cada Revisión en la página de inicio, antes que los Animes seguidos, y reemplaza entera a la anterior.
+
+- La app la pide al entrar y cuando una Revisión la cambia. El estado de la Revisión dice cuándo se guardó la última, así que también se entera de la que dejó otro Dispositivo antes de cancelar.
+- Van en el orden de la página, pestaña por pestaña (Animes, Donghuas y Ovas), sin los Episodios que se repiten ni los de otros sitios.
+- jkanime siempre tiene alguno: si no se encuentra ninguno es que cambió su página, y la Revisión se cancela sin tocar la lista guardada.
+- Lo que el Catálogo no tenía se añade, pero lo que ya tenía no se toca. Del inicio solo se conoce un Episodio de cada Anime: ni su portada (la imagen es la del Episodio), ni su descripción, ni hasta dónde llega su lista.
+- De un Anime que solo se conoce así, el detalle dice "Solo conocemos 1 Episodio" si jkanime falla, y no deja seguirlo hasta leer su lista.
+
+### Seguimientos
+
+- Son de cada Usuario, y la clave de la tabla permite uno solo por Usuario y Anime. Seguir otra vez un Anime ya seguido cambia su Episodio de inicio.
+- "Solo nuevos" guarda el último Episodio no especial más uno; en un Anime sin Episodios es el 1. La API no acepta un inicio posterior a ese.
+- La app los vuelve a cargar cada vez que comprueba la sesión, así que lo cambiado en otro Dispositivo aparece al volver a la ventana o, como mucho, a los 15 minutos.
+- Mientras no se sepa cuál es el último Episodio en jkanime, la app no sugiere ninguno: hay que pulsar una casilla.
+
+### Revisión
+
+Una sola cada 4 horas para todo el sistema. La API guarda la última y un candado de 30 minutos (`apps/api/src/revision.ts`), y la hace el primer Dispositivo que lo tome (`apps/desktop/src/main/revision.ts`).
+
+- La app pregunta al abrir y, cuando ya toca una, cada 15 minutos hasta que alguien la completa. Antes no pregunta: nadie puede empezarla. Con el candado, lee los Últimos agregados y después los Animes seguidos, uno por uno, con 4 segundos de pausa. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
+- Cada parte que se sube renueva el candado: una Revisión larga no lo pierde, y si la computadora se apaga queda libre 30 minutos después de lo último que subió. Subir o terminar sin tenerlo responde 409, y la app se detiene.
+- Solo una Revisión completada mueve la fecha, y la API no la acepta como completada si no subió los Últimos agregados. Si jkanime falla, si nadie pasa la verificación en 10 minutos, o al cerrar la sesión o la app, se cancela y suelta el candado.
+- Lo que alcanzó a leer una Revisión cancelada no se vuelve a leer durante una hora, la retome quien la retome. Los Animes llegan en orden al azar, para que uno que falle siempre no deje sin leer a los demás.
+- La primera vez que una Revisión espera la verificación, notifica si la app no está en primer plano, aunque ya la hubiera pedido una búsqueda.
+- Si jkanime la canceló, la franja lo dice hasta que una Revisión sale bien, aquí o en otro Dispositivo. El fallo de una búsqueda o de un detalle se dice en su sitio y no llega a la franja.
+- Si la verificación se pasa después de cancelar, la Revisión se reintenta en ese momento. Hasta entonces, cada 15 minutos la app solo prueba si jkanime la sigue pidiendo.
+- Las horas son las de la API. La app las traduce a su reloj, que puede estar mal.
 
 ## Producción
 

@@ -22,6 +22,41 @@
       "when": 1798058063200,
       "tag": "0002_desktop_login_code",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798075593324,
+      "tag": "0003_catalogo",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798077607927,
+      "tag": "0004_seguimiento",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798078587764,
+      "tag": "0005_revision",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798079871911,
+      "tag": "0006_ultimos_agregados",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798081745274,
+      "tag": "0007_revision_ultimos",
+      "breakpoints": true
     }
   ]
 }

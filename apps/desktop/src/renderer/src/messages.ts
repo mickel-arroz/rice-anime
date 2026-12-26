@@ -1,10 +1,83 @@
 import type { LoginError } from "../../shared/ipc.ts";
+import type { StripNotice } from "./components/StatusStrip.tsx";
 
 export const apiUnavailable =
   "No se pudo conectar con la API. Revisa tu conexión a internet o inténtalo más tarde.";
 
-export const apiLost =
-  "Se perdió la conexión con la API. Tu sesión sigue abierta y la app se reconectará sola.";
+/** Lo que dice la franja de estado, de más a menos urgente. */
+export const stripNotices = {
+  offline: {
+    tone: "problem",
+    title: "Se perdió la conexión con la API",
+    detail: "Ves lo último que cargó. La app se reconectará sola.",
+  },
+  verification: {
+    tone: "action",
+    title: "jkanime pide una verificación",
+    detail: "Sin ella no podemos buscar ni revisar Episodios nuevos.",
+  },
+  /** Se canceló por ella, y nadie la ha pasado todavía. */
+  missedVerification: {
+    tone: "problem",
+    title: "La Revisión se canceló: faltó pasar la verificación",
+    detail: "Lo intentaremos otra vez en unos 15 min, o pásala ahora.",
+  },
+  unresponsive: {
+    tone: "problem",
+    title: "jkanime no responde",
+    detail: "Lo intentaremos otra vez en unos 15 min. Lo que sigues está guardado.",
+  },
+  changed: {
+    tone: "problem",
+    title: "jkanime cambió su página y la app no puede leerla",
+    detail: "Hace falta una versión nueva de rice-anime. Lo que sigues está guardado.",
+  },
+  revisingElsewhere: { tone: "busy", title: "Otro Dispositivo está revisando jkanime" },
+  firstRevision: { tone: "quiet", title: "La primera Revisión empieza en unos minutos" },
+  /** Ya toca, y empieza en la siguiente comprobación. */
+  revisionDue: { tone: "quiet", title: "La próxima Revisión empieza en unos minutos" },
+} satisfies Record<string, StripNotice>;
+
+/** Por qué no se ve lo que se pidió en vivo a jkanime. */
+export type JkanimeProblem = "verification" | "unresponsive" | "changed";
+
+/** Lo que se dice en el lugar de una búsqueda o un detalle que no se pudo leer. */
+export const jkanimeProblems: Record<JkanimeProblem, { title: string; text: string }> = {
+  verification: {
+    title: "jkanime pide una verificación",
+    text: "Ábrela, resuélvela y volvemos aquí solos, sin que tengas que repetir nada.",
+  },
+  unresponsive: {
+    title: "jkanime no respondió",
+    text: "El sitio puede estar caído o tu conexión puede estar fallando. Lo que sigues está guardado y no se pierde.",
+  },
+  changed: {
+    title: "No pudimos leer la página de jkanime",
+    text: "jkanime cambió su página y esta versión de rice-anime no la entiende. Reintentar no lo arregla: hace falta actualizar la app.",
+  },
+};
+
+/** Lo que se dice sobre los Episodios guardados de un Anime que no se pudo leer en vivo. */
+export const savedAnimeNotice =
+  "Ves los Episodios guardados. No pudimos comprobar si hay más en jkanime.";
+
+/** Por qué no se puede seguir ni dejar de ver. */
+export const offlineSeguimiento =
+  "Para seguir o dejar de ver un Anime hace falta conexión con la API.";
+
+/** Lo que se dice en el detalle cuando un cambio no se pudo guardar. */
+export const changeFailures = {
+  follow: "No pudimos marcarlo como “Estoy viendo”. Inténtalo de nuevo.",
+  unfollow: "No pudimos dejar de seguirlo. Inténtalo de nuevo.",
+};
+
+/** Lo mismo, con el detalle de ese Anime ya cerrado. */
+export const closedChangeFailures = {
+  follow: (title: string) =>
+    `No pudimos marcar “${title}” como “Estoy viendo”. Ábrelo e inténtalo de nuevo.`,
+  unfollow: (title: string) =>
+    `No pudimos dejar de seguir “${title}”. Ábrelo e inténtalo de nuevo.`,
+};
 
 export const loginErrors: Record<LoginError, string> = {
   cancelled: "Cancelaste el inicio de sesión en Google. Puedes intentarlo de nuevo.",

@@ -1,9 +1,12 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import {
   _electron,
   test as base,
@@ -19,16 +22,43 @@ const appDir = resolve(import.meta.dirname, "..");
 // En Node, el paquete `electron` exporta la ruta de su ejecutable.
 const electronPath = createRequire(import.meta.url)("electron") as string;
 
-const testEnv = {
+/** En la PC de quien corre los tests, las ventanas no salen a la vista. En CI, nadie las mira. */
+const offscreen = process.env.CI ? [] : ["-r", resolve(import.meta.dirname, "offscreen.cjs")];
+
+const preloaded = ["-r", resolve(import.meta.dirname, "uncaught.cjs"), ...offscreen];
+const uncaughtFile = (testInfo: TestInfo) => testInfo.outputPath("excepciones.txt");
+
+/** Puerto 1: reservado, nadie escucha ahí. */
+const nowhere = "http://127.0.0.1:1/";
+
+const testEnv = (testInfo: TestInfo) => ({
   ...(process.env as Record<string, string>),
+  RICE_ANIME_UNCAUGHT_FILE: uncaughtFile(testInfo),
+  RICE_ANIME_JKANIME_URL: nowhere,
   // Registrar el protocolo cambiaría el sistema de quien corre los tests.
   RICE_ANIME_SKIP_PROTOCOL: "1",
-};
+});
 
 const appArgs = (testInfo: TestInfo) => [
   appDir,
   `--user-data-dir=${testInfo.outputPath("user-data")}`,
+  // Ninguna ventana sale a internet: ni a jkanime, ni a los sitios que enlazan sus páginas.
+  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
 ];
+
+const apiDir = resolve(import.meta.dirname, "../../api/src");
+const googleStub = pathToFileURL(resolve(import.meta.dirname, "google-stub.ts")).href;
+
+async function freePort() {
+  const server = createServer().listen(0, "localhost");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, "close");
+  return port;
+}
+
+const localDb = (testInfo: TestInfo) => ({ LOCAL_DB_PATH: testInfo.outputPath("api.db") });
 
 interface Fixtures {
   /**
@@ -39,25 +69,37 @@ interface Fixtures {
    */
   openApp: (
     apiUrl: string,
-    options?: { sessionToken?: string; link?: string; deliversLinks?: boolean },
+    options?: {
+      sessionToken?: string;
+      link?: string;
+      deliversLinks?: boolean;
+      /** Dirección del jkanime falso. Sin ella, nada responde. */
+      jkanimeUrl?: string;
+    },
   ) => Promise<ElectronApplication>;
   /** Hace lo que el sistema con un enlace y la app ya abierta. Espera a que la segunda termine. */
   openAgain: (link: string) => Promise<void>;
   /** Levanta una API falsa en un puerto libre y devuelve su URL. */
   startApi: (listener: RequestListener) => Promise<string>;
+  /** Levanta la API local de verdad, con una base nueva y un Google falso. */
+  startRealApi: (options?: { google?: boolean }) => Promise<string>;
+  /** Siembra en esa base una sesión y devuelve su token. */
+  seedSession: () => Promise<string>;
 }
 
 export const test = base.extend<Fixtures>({
   openApp: async ({}, use, testInfo) => {
     const opened: ElectronApplication[] = [];
-    await use(async (apiUrl, { sessionToken = "", link, deliversLinks = true } = {}) => {
+    await use(async (apiUrl, options = {}) => {
+      const { sessionToken = "", link, deliversLinks = true, jkanimeUrl = nowhere } = options;
       const app = await _electron.launch({
-        args: [...appArgs(testInfo), ...(link ? [link] : [])],
+        args: [...preloaded, ...appArgs(testInfo), ...(link ? [link] : [])],
         env: {
-          ...testEnv,
+          ...testEnv(testInfo),
           RICE_ANIME_SKIP_PROTOCOL: deliversLinks ? "1" : "",
           RICE_ANIME_API_URL: apiUrl,
           RICE_ANIME_SESSION_TOKEN: sessionToken,
+          RICE_ANIME_JKANIME_URL: jkanimeUrl,
         },
         // Playwright simula el tema claro si no se le dice que respete el de la app.
         colorScheme: null,
@@ -68,10 +110,17 @@ export const test = base.extend<Fixtures>({
       return app;
     });
     await Promise.all(opened.map((app) => app.close()));
+    const file = uncaughtFile(testInfo);
+    if (!existsSync(file)) return;
+    throw new Error(
+      `Excepciones sin capturar en el proceso principal:\n${readFileSync(file, "utf8")}`,
+    );
   },
   openAgain: async ({}, use, testInfo) => {
     await use(async (link) => {
-      const second = spawn(electronPath, [...appArgs(testInfo), link], { env: testEnv });
+      const second = spawn(electronPath, [...preloaded, ...appArgs(testInfo), link], {
+        env: testEnv(testInfo),
+      });
       await once(second, "exit");
     });
   },
@@ -88,10 +137,56 @@ export const test = base.extend<Fixtures>({
       server.close();
     }
   },
+  startRealApi: async ({ openApp: _ }, use, testInfo) => {
+    const started: ReturnType<typeof spawn>[] = [];
+    await use(async ({ google = true } = {}) => {
+      const port = await freePort();
+      const api = spawn(process.execPath, ["--import", googleStub, resolve(apiDir, "local.ts")], {
+        env: {
+          ...process.env,
+          ...localDb(testInfo),
+          PORT: String(port),
+          GOOGLE_CLIENT_ID: google ? "cliente-de-prueba" : "",
+          GOOGLE_CLIENT_SECRET: google ? "secreto-de-prueba" : "",
+        },
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      started.push(api);
+      for await (const line of api.stdout) if (String(line).includes("API local en")) break;
+      return `http://localhost:${port}`;
+    });
+    for (const api of started) {
+      if (api.exitCode !== null) continue;
+      api.kill();
+      await once(api, "exit");
+    }
+  },
+  seedSession: async ({}, use, testInfo) => {
+    await use(async () => {
+      const seed = [resolve(apiDir, "seed-local.ts")];
+      const env = { ...process.env, ...localDb(testInfo) };
+      const { stdout } = await promisify(execFile)(process.execPath, seed, { env });
+      const token = /RICE_ANIME_SESSION_TOKEN=(\S+)/.exec(stdout)?.[1];
+      if (!token) throw new Error("La siembra no dio un token");
+      return token;
+    });
+  },
 });
 
-/** El inicio, con la sesión de Ana. */
-export const greeting = (window: Page) => window.getByRole("heading", { name: "Hola, Ana Pérez" });
+/** La pantalla con una sesión iniciada. */
+export const home = (window: Page) => window.getByRole("region", { name: "Estoy viendo" });
+
+/** Abre el menú del avatar, con las tarjetas "Tu cuenta" y "Este Dispositivo". */
+export const openAccountMenu = (window: Page) =>
+  window.getByRole("button", { name: "Tu cuenta y este Dispositivo" }).click();
 
 export const loginButton = (window: Page) =>
   window.getByRole("button", { name: "Iniciar sesión con Google" });
+
+/** Vuelve a la ventana dos minutos después, cuando ya toca comprobar la sesión otra vez. */
+export const focusLater = (app: ElectronApplication) =>
+  app.evaluate(({ app }) => {
+    const now = Date.now;
+    Date.now = () => now() + 120_000;
+    app.emit("browser-window-focus");
+  });
