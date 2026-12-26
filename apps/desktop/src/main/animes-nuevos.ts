@@ -60,15 +60,11 @@ export function createAnimesNuevos(options: AnimesNuevosOptions) {
       onFailure();
       return false;
     }
-    const wasLoading = loader.isLoading();
-    loader.cancel();
-    const { animes, ...state } = loader.getState();
-    if (animes) {
-      const change = isDiscarded ? withoutAnime : withAnime;
-      loader.setState({ ...state, animes: change(animes, anime) });
-    }
-    // Lo que se estaba cargando puede ser de antes del cambio.
-    if (wasLoading || !animes) void reload();
+    const change = isDiscarded ? withoutAnime : withAnime;
+    const mustReload = loader.applySaved((state) =>
+      state.animes ? { ...state, animes: change(state.animes, anime) } : state,
+    );
+    if (mustReload) void reload();
     return true;
   }
 
