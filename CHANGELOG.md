@@ -2,7 +2,7 @@
 
 Lo que cambia en cada versión, para quien usa la app. Los números siguen el [versionado semántico](https://semver.org/lang/es/).
 
-## 1.0.0 (sin publicar)
+## 1.0.0 (2026-12-26)
 
 La primera versión.
 
