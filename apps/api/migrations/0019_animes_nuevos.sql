@@ -2,7 +2,6 @@ CREATE TABLE `anime_descartado` (
 	`user_id` text NOT NULL,
 	`sitio` text NOT NULL,
 	`slug` text NOT NULL,
-	`discarded_at` integer NOT NULL,
 	`restored` integer NOT NULL,
 	PRIMARY KEY(`user_id`, `sitio`, `slug`),
 	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade,

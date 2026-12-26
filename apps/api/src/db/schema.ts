@@ -346,7 +346,6 @@ export const animeDescartado = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     ...fichaColumns(),
-    discardedAt: integer("discarded_at", { mode: "timestamp_ms" }).notNull(),
     /** Después lo deshizo. No se borra: así se sabe que ya lo conoce (`descartes.ts`). */
     restored: integer("restored", { mode: "boolean" }).notNull(),
   },
