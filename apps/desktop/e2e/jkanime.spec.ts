@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import type { RequestListener } from "node:http";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { fixture } from "../src/main/sitios/jkanime/testing.ts";
@@ -14,6 +13,7 @@ import {
   mainWindow,
   notifications,
   quitFromTray,
+  quitWith,
   setFocused,
   test,
   trayImage,
@@ -371,7 +371,5 @@ test("al salir de la app no queda nada abierto, aunque una página de jkanime no
   // Chromium solo le hace caso si el Usuario ya tocó la página.
   await verification.locator("body").click({ position: { x: 1, y: 1 } });
 
-  const exited = once(app.process(), "exit");
-  await app.evaluate(({ app }) => app.quit()).catch(() => {});
-  await exited;
+  await quitWith(app, () => app.evaluate(({ app }) => app.quit()));
 });

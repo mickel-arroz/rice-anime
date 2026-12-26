@@ -11,6 +11,7 @@ import {
   notifications,
   openAccountMenu,
   quitFromTray,
+  quitWith,
   test,
   trayMenu,
   trayText,
@@ -75,10 +76,9 @@ test("si se abre mientras se cierra, se cierra y se vuelve a abrir a la vista", 
   });
   await expect.poll(() => trayText(app)).toBe("rice-anime");
   const file = testInfo.outputPath("relaunch.json");
-  const closed = app.waitForEvent("close");
 
-  await app
-    .evaluate(({ app }, file) => {
+  await quitWith(app, () =>
+    app.evaluate(({ app }, file) => {
       // De verdad, saldría en las pantallas de quien corre los tests.
       app.relaunch = (options) => {
         process.getBuiltinModule("node:fs").writeFileSync(file, JSON.stringify(options));
@@ -86,9 +86,8 @@ test("si se abre mientras se cierra, se cierra y se vuelve a abrir a la vista", 
       const { trays } = globalThis as unknown as { trays: { menu: Electron.Menu }[] };
       trays[0]?.menu.items.find(({ label }) => label === "Salir")?.click();
       app.emit("second-instance", {}, [process.execPath]);
-    }, file)
-    .catch(() => {});
-  await closed;
+    }, file),
+  );
 
   const { execPath, args } = JSON.parse(readFileSync(file, "utf8"));
   expect(execPath).toMatch(/electron/i);
@@ -105,12 +104,11 @@ test("al apagar la computadora, la app se detiene y termina sola", async ({
   await closeWindow(app);
 
   // Lo que emite Electron: en Windows, la ventana; en macOS y Linux, el monitor de energía.
-  const closed = app.waitForEvent("close");
   const event = "session-end" as "closed";
-  await (await mainWindow(app))
-    .evaluate((own, event) => own.emit(event, { preventDefault() {} }), event)
-    .catch(() => {});
-  await closed;
+  const own = await mainWindow(app);
+  await quitWith(app, () =>
+    own.evaluate((own, event) => own.emit(event, { preventDefault() {} }), event),
+  );
 });
 
 test("sin bandeja la ventana se minimiza al cerrarla, y Ajustes lo dice una vez", async ({
