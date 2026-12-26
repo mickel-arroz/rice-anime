@@ -148,4 +148,8 @@ pnpm dev:desktop  # la app, en otra terminal
 
 rice-anime no aloja ni distribuye videos, y no tiene relación con AnimeAV1, jkanime ni los dueños de las series. Usa los enlaces que esos sitios publican. Cada persona responde de lo que descarga y de cumplir las leyes de su país.
 
-Incluye [FFmpeg](https://ffmpeg.org) y [yt-dlp](https://github.com/yt-dlp/yt-dlp), cada uno con [su licencia](docs/publicar.md#licencias-de-lo-que-se-incluye).
+## Licencia
+
+El código es libre, con licencia [MIT](LICENSE): puedes usarlo, cambiarlo y compartirlo si conservas el aviso de autoría.
+
+La app incluye [FFmpeg](https://ffmpeg.org) y [yt-dlp](https://github.com/yt-dlp/yt-dlp), cada uno con [su licencia](docs/publicar.md#licencias-de-lo-que-se-incluye).
