@@ -49,7 +49,7 @@ test.each([
     expect(api.ends).toEqual(["cancelled"]);
     expect(api.last).toBe(start - 5 * hour);
     expect(visited).toEqual([`AnimeAV1: ${home}`, `jkanime: ${home}`]);
-    expect(api.names()).not.toContain("PUT /revision/ultimos-agregados");
+    expect(api.names()).not.toContain("PUT /revision/inicio");
     expect(onUltimosSaved).not.toHaveBeenCalled();
     expect(revision.getState()).toMatchObject({ running: null });
 

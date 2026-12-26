@@ -1,7 +1,7 @@
 import type { Ficha, FichasDeAnime, FichaUpload, RevisionLock } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createTestApi } from "./testing.ts";
-import { agregado, open as openRevisor, waitToRevise } from "./testing-animes-nuevos.ts";
+import { alta, open as openRevisor, waitToRevise } from "./testing-animes-nuevos.ts";
 import { open as openPc, type TestApi, upTo, wait } from "./testing-fichas.ts";
 
 /* El tipo y el estado de un Anime: los dice su Sitio, y salen en los Seguimientos y en los Animes nuevos. */
@@ -130,7 +130,7 @@ test("uno finalizado se sigue revisando, y si sale otro Episodio se detecta, sin
       number: 1,
       imageUrl: null,
     };
-    await pc.send("PUT", "/revision/ultimos-agregados", { ultimos: [ultimo], nuevos: [] });
+    await pc.send("PUT", "/revision/inicio", { ultimos: [ultimo], nuevos: [] });
     expect(await pc.upload("/revision/fichas/animeav1/karin", dicho, numbers)).toBe(204);
     expect((await pc.send("POST", "/revision/end", { result: "completed" })).status).toBe(200);
   };
@@ -149,8 +149,8 @@ test("cada Anime nuevo dice su tipo, y una lista que no lo trae no borra el que 
   const pc = await openRevisor(await createTestApi());
   const tipos = async () => (await pc.nuevos()).map(({ slug, tipo }) => [slug, tipo]);
   const [pelicula, otro] = [
-    agregado("pelicula", { tipo: "movie", addedAt: "2026-12-24T08:00:00.000Z" }),
-    agregado("otro", { tipo: undefined, addedAt: "2026-12-23T08:00:00.000Z" }),
+    alta("pelicula", { tipo: "movie", addedAt: "2026-12-24T08:00:00.000Z" }),
+    alta("otro", { tipo: undefined, addedAt: "2026-12-23T08:00:00.000Z" }),
   ];
   await pc.revise([pelicula, otro]);
   expect(await tipos()).toEqual([
@@ -172,10 +172,10 @@ test("cada Anime nuevo dice su tipo, y una lista que no lo trae no borra el que 
 test("de un Anime nuevo sin tipo se lee su Ficha una vez, aunque no lo diga", async () => {
   const pc = await openRevisor(await createTestApi());
   const lista = [
-    { ...agregado("sin-tipo"), tipo: undefined },
-    agregado("con-tipo", { tipo: "ova" }),
+    { ...alta("sin-tipo"), tipo: undefined },
+    alta("con-tipo", { tipo: "ova" }),
     // Ya no es nuevo.
-    { ...agregado("viejo", { addedAt: "2026-10-07T12:00:00.000Z" }), tipo: undefined },
+    { ...alta("viejo", { addedAt: "2026-10-07T12:00:00.000Z" }), tipo: undefined },
   ];
   const ultimos = lista.map(({ sitio, slug, title }) => ({
     ...{ sitio, slug, title, number: 1, imageUrl: null },
@@ -194,7 +194,7 @@ test("dos Fichas del mismo Anime nuevo sin emparejar: vale el tipo de la de Anim
   const enJkanime = {
     ...{ sitio: "jkanime", slug: "karin", title: "Karin", imageUrl: null, tipo: "ova" },
   } as const;
-  const enAnimeav1 = agregado("karin", { title: "Karin", tipo: undefined });
+  const enAnimeav1 = alta("karin", { title: "Karin", tipo: undefined });
   await pc.take();
   await pc.upload(
     [enJkanime, enAnimeav1],

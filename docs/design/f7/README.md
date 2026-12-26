@@ -4,7 +4,7 @@ Diseño para el spec F7 (#57) y su ticket (#58), elegido el 2026-12-25. El dueñ
 
 - **`prototipo.html`**: prototipo navegable. Se abre con doble clic. La barra amarilla cambia de escenario y no es parte del diseño. Los datos son inventados.
 - **`capturas/`**: cada escenario como imagen, a 1100 × 720, con el mismo número que en la barra. Las que terminan en `-claro` son el tema claro; en `-completa`, con la ventana más alta (1100 × 1180); en `-estrecha`, a 700 × 600.
-- **`implementado/`**: los estados que ya están en la app, con el mismo número y datos de prueba: 01 a 03, 05, 06, 14, 15, 19, 20 y 22, todavía sin flechas (#60), "No me interesa" (#61) ni etiquetas (#68); la 28, que las tiene todas; y de la 29 a la 33, los [relacionados](#relacionados). Estas seis no están en el prototipo. Las hace `apps/desktop/playwright.capturas.config.ts`.
+- **`implementado/`**: los estados que ya están en la app, con el mismo número y datos de prueba: de la 01 a la 03, 05, 06, de la 09 a la 15, 19, 20 y 22; la 28, con todas las [etiquetas](#estado-y-tipo); y de la 29 a la 33, los [relacionados](#relacionados). Estas seis no están en el prototipo. Las hace `apps/desktop/playwright.capturas.config.ts`.
 
 Es referencia visual: la app lo implementa en React con los componentes que ya tiene. Los tokens y las reglas de [`f1`](../f1/README.md) a [`f6`](../f6/README.md) siguen vigentes. **No hay tokens nuevos**, salvo los de [los pétalos](#pétalos-de-cerezo).
 
@@ -90,7 +90,7 @@ Capturas: `09`, `10`, `11`.
 
 ### Si no se pudo guardar
 
-Capturas: `12`, `13`, `21`. Todo vuelve a como estaba y se dice arriba de la columna principal, en la lista de `Notice` de `HomeScreen` donde ya salen los fallos de los Seguimientos. Lleva "Entendido". Uno por Anime.
+Capturas: `12`, `13`, `21`. Todo vuelve a como estaba y se dice arriba de la columna principal, en la lista de `Notice` de `HomeScreen` donde ya salen los fallos de los Seguimientos. Lleva "Entendido". Uno por Anime. Si no se ve entero, porque la ventana es pequeña o la página está desplazada, se va hasta él; el pie no lo tapa.
 
 | Qué falló | Qué se ve | Texto |
 |---|---|---|

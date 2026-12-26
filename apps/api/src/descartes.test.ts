@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { createTestApi } from "./testing.ts";
 import {
   ago,
-  agregado,
+  alta,
   minute,
   open as openPc,
   prepareClock,
@@ -31,7 +31,7 @@ const path = "/animes-nuevos/descartes";
 /** Una Revisión trajo esos Animes de AnimeAV1, el primero el más nuevo, y cada uno tiene un Episodio. */
 const revise = async (api: TestApi, ...slugs: string[]) =>
   (await openPc(api)).revise(
-    slugs.map((slug, index) => agregado(slug, { addedAt: ago((index + 1) * minute) })),
+    slugs.map((slug, index) => alta(slug, { addedAt: ago((index + 1) * minute) })),
   );
 
 test("descartar lo quita en todos los Dispositivos del Usuario y no en los de otro, y deshacerlo lo devuelve a su lugar", async () => {
@@ -147,7 +147,7 @@ test("vale también para las Fichas que se juntan sin estar emparejadas", async 
   await pc.take();
   const enJkanime = { sitio: "jkanime", title: "Karin" } as const;
   await pc.upload(
-    [agregado("karin-tv", { ...enJkanime, imageUrl: null, addedAt: ago(0) })],
+    [alta("karin-tv", { ...enJkanime, imageUrl: null, addedAt: ago(0) })],
     [ultimo("karin-tv", 1, enJkanime)],
   );
   await pc.end();
@@ -155,7 +155,7 @@ test("vale también para las Fichas que se juntan sin estar emparejadas", async 
 
   // Vuelve AnimeAV1, donde se llama igual.
   waitToRevise();
-  await pc.revise([agregado("karin", { title: "Karin" })]);
+  await pc.revise([alta("karin", { title: "Karin" })]);
   expect(await pc.nuevos()).toEqual([]);
 
   // Otro Dispositivo que todavía lo tenía a la vista lo descarta por las dos, y lo deshace.
@@ -173,7 +173,7 @@ test("un Anime descartado sigue en los Últimos agregados, y se puede seguir", a
   const api = await createTestApi();
   const pc = await open(api);
   await pc.take();
-  await pc.upload([agregado("karin")], [ultimo("karin", 1)]);
+  await pc.upload([alta("karin")], [ultimo("karin", 1)]);
   await pc.end();
   await pc.discard("animeav1/karin");
 

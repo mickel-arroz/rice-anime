@@ -339,6 +339,7 @@ describe("los Animes relacionados", () => {
           ...{ sitio: "jkanime", slug: "kikansha-no-mahou-wa-tokubetsu-desu" },
           title: "Kikansha no Mahou wa Tokubetsu desu",
           ...{ imageUrl: null, relacion: "Precuela", startDate: null, tipo: "series" },
+          isPrecuela: true,
         },
       ],
     });
@@ -350,7 +351,7 @@ describe("los Animes relacionados", () => {
     expect(animes).toHaveLength(21);
     expect(animes[0]).toMatchObject({
       title: "One Piece: Taose! Kaizoku Ganzack",
-      ...{ relacion: "Adicional", tipo: "ova" },
+      ...{ relacion: "Adicional", isPrecuela: false, tipo: "ova" },
     });
     expect(animes[3]).toMatchObject({ title: "One Piece Film Z", tipo: "movie" });
     expect(animes.slice(13).map(({ slug, relacion }) => [slug, relacion])).toEqual([
@@ -384,6 +385,22 @@ describe("los Animes relacionados", () => {
     expect(read(html)?.animes).toMatchObject([
       { slug: "bleach", title: "Bleach (Musical)", relacion: "Un nombre nuevo", tipo: null },
       { slug: "naruto", title: "Naruto", relacion: null, tipo: null },
+    ]);
+  });
+
+  test("las dos palabras de jkanime para una precuela son la misma, y lo mismo la secuela", () => {
+    // Así está en la página de "Hachimitsu to Clover Specials". "Sucesor" no se ha visto: es su pareja.
+    const html = fixture("anime-corto.html").replace(
+      /<h5 id="aditional".*?<\/a>/s,
+      `<h5 id="aditional" class="font-weight-bold">Predecesor</h5>
+      <a href="https://jkanime.net/hachimitsu-to-clover/">Hachimitsu to Clover (Serie) </a> <br>
+      <h5 id="aditional" class="font-weight-bold">Sucesor</h5>
+      <a href="https://jkanime.net/hachimitsu-to-clover-ii/">Hachimitsu to Clover II (Serie) </a>`,
+    );
+
+    expect(read(html)?.animes).toMatchObject([
+      { slug: "hachimitsu-to-clover", relacion: "Precuela", isPrecuela: true, tipo: "series" },
+      { slug: "hachimitsu-to-clover-ii", relacion: "Secuela", isPrecuela: false },
     ]);
   });
 

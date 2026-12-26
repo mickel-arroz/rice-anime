@@ -1,7 +1,14 @@
-import type { FichaRef, FichaUpload, InicioUpload } from "@rice-anime/shared";
+import type { FichaRef, InicioUpload } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type { AnimeEncontrado, SitioReading } from "../../shared/sitios.ts";
-import type { AnimeOptions, Horario, Lectura, ServidoresLeidos, SitioAdapter } from "./adapter.ts";
+import type {
+  AnimeLeido,
+  AnimeOptions,
+  Horario,
+  Lectura,
+  ServidoresLeidos,
+  SitioAdapter,
+} from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 
 interface SitioReaderOptions {
@@ -46,15 +53,9 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
      */
     readAnime: (
       { slug }: FichaRef,
-      {
-        known,
-        horario = null,
-        onProgress = () => {},
-        onRelacionados = () => {},
-        ...options
-      }: AnimeReadOptions,
-    ): Promise<SitioReading<FichaUpload | null>> =>
-      run(adapter.anime(slug, { known, horario, onProgress, onRelacionados }), options),
+      { known, horario = null, onProgress = () => {}, ...options }: AnimeReadOptions,
+    ): Promise<SitioReading<AnimeLeido | null>> =>
+      run(adapter.anime(slug, { known, horario, onProgress }), options),
 
     /**
      * Lee los Servidores de video de un Episodio. Si el Sitio pide la Verificación anti-bots no la espera ni

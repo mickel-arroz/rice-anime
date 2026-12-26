@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import styles from "./Notice.module.css";
 
 interface NoticeProps {
@@ -7,6 +7,8 @@ interface NoticeProps {
   children: ReactNode;
   /** Algo falló: los lectores de pantalla lo anuncian sin esperar. */
   failure?: boolean;
+  /** Sale por algo que el Usuario acaba de hacer: si no se ve entero, se desplaza hasta él. */
+  reveal?: boolean;
   /** Se espera algo: agrega un punto que pulsa. */
   waiting?: boolean;
   /** Botón con lo que el Usuario puede hacer. */
@@ -15,9 +17,13 @@ interface NoticeProps {
 
 /** Aviso al Usuario; los lectores de pantalla lo anuncian al aparecer. */
 export function Notice(props: NoticeProps) {
-  const { title, children, failure = false, waiting = false, action } = props;
+  const { title, children, failure = false, reveal = false, waiting = false, action } = props;
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (reveal) notice.current?.scrollIntoView({ block: "nearest" });
+  }, [reveal]);
   return (
-    <div className={`${styles.notice} ${title && failure ? styles.problem : ""}`}>
+    <div ref={notice} className={`${styles.notice} ${title && failure ? styles.problem : ""}`}>
       {waiting && <span className={styles.dot} aria-hidden="true" />}
       <p role={failure ? "alert" : "status"}>
         {title && <strong>{title}</strong>} {children}

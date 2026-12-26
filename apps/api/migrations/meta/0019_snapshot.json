@@ -159,6 +159,13 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "restored": {
+          "name": "restored",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
         }
       },
       "indexes": {},

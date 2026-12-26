@@ -117,7 +117,7 @@ async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
     /** Alguien completa una Revisión. */
     revise: async () => {
       await send("POST", "/revision/lock");
-      await send("PUT", "/revision/ultimos-agregados", { ultimos, nuevos: [] });
+      await send("PUT", "/revision/inicio", { ultimos, nuevos: [] });
       await send("POST", "/revision/end", { result: "completed" });
     },
   };

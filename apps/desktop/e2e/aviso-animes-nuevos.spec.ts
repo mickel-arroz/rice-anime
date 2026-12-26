@@ -4,7 +4,7 @@ import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { hourMs } from "@rice-anime/shared";
 import type { DesktopApi } from "../src/shared/ipc.ts";
 import { backdateRevision, type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
-import { type AnimeAgregado, busqueda } from "./fake-animeav1.ts";
+import { type Alta, busqueda } from "./fake-animeav1.ts";
 import { fakeApi } from "./fake-api.ts";
 import {
   catchNotifications,
@@ -18,7 +18,7 @@ import {
   visibleWindows,
 } from "./fixtures.ts";
 import { button, results, search } from "./pantalla.ts";
-import { agregar, cards, nombres, seccion } from "./seccion-animes-nuevos.ts";
+import { agregar, cards, inicioLeido, nombres, seccion } from "./seccion-animes-nuevos.ts";
 
 // La primera Revisión espera a que AnimeAV1 tenga lo que dice cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -64,7 +64,7 @@ function revisiones(opened: Opened) {
   };
   return {
     /** La app hace una, con esos Animes recién añadidos y un Episodio en cada uno. */
-    async aqui(app: ElectronApplication, animes: AnimeAgregado[]) {
+    async aqui(app: ElectronApplication, animes: Alta[]) {
       agregar(
         opened,
         animes.map((anime) => [anime, 1]),
@@ -80,24 +80,13 @@ function revisiones(opened: Opened) {
     /** La hizo otro Dispositivo, y la app se entera cuando le toca comprobar. Antes tiene que saber de alguna. */
     async enOtro(
       app: ElectronApplication,
-      animes: AnimeAgregado[],
+      animes: Alta[],
       /** Lo que hace después, antes de que la app se entere. */
       then = async () => {},
     ) {
       backdateRevision(5 * hourMs);
       await otherDispositivo("POST", "/revision/lock");
-      const list = animes.map(({ id, slug, title, daysAgo }) => ({
-        ...{ sitio: "animeav1", slug, title },
-        imageUrl: `https://cdn.animeav1.com/covers/${id}.jpg`,
-        addedAt: new Date(Date.now() - daysAgo * 24 * hourMs).toISOString(),
-      }));
-      await otherDispositivo("PUT", "/revision/ultimos-agregados", {
-        ultimos: list.map(({ sitio, slug, title }) => ({
-          ...{ sitio, slug, title },
-          ...{ number: 1, imageUrl: null },
-        })),
-        nuevos: list,
-      });
+      await otherDispositivo("PUT", "/revision/inicio", inicioLeido(animes));
       await otherDispositivo("POST", "/revision/end", { result: "completed" });
       await then();
       const [asked, known] = [requests("POST /revision/lock"), await revisionOf(app)];
@@ -227,7 +216,7 @@ test("no avisa de los que se descartaron en otro Dispositivo, tampoco si allí s
   await setFocused(app, false);
   await revisar.aqui(app, [sastre]);
   /** Antes de que esta PC sepa que existen. */
-  const descartar = async ({ slug }: AnimeAgregado, isDiscarded: boolean) =>
+  const descartar = async ({ slug }: Alta, isDiscarded: boolean) =>
     otherDispositivo("PUT", "/animes-nuevos/descartes", {
       ...{ fichas: [{ sitio: "animeav1", slug }], isDiscarded },
     });

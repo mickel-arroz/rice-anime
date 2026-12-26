@@ -6,7 +6,7 @@ import {
 } from "@rice-anime/shared";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { animesAgregadosStatements } from "./animes-nuevos.ts";
+import { altasStatements } from "./animes-nuevos.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
@@ -60,7 +60,7 @@ export async function saveInicio(db: Db, { ultimos, nuevos }: InicioUpload) {
   // En una sola transacción: nadie ve la lista a medias, y un fallo deja la anterior.
   // Las columnas van en el orden de su tabla. `where true` separa el `from` de `on conflict`.
   await db.batch([
-    ...animesAgregadosStatements(db, nuevos, now),
+    ...altasStatements(db, nuevos, now),
     db
       .insert(ficha)
       .select(

@@ -55,8 +55,12 @@ _Avoid_: base de animes, índice
 La lista pública de un **Sitio** con los **Episodios** publicados más recientemente.
 _Avoid_: estrenos, novedades, recientes
 
+**Alta**:
+Un **Anime** que un **Sitio** acaba de sumar a los suyos, tal como lo encuentra la **Revisión**. Puede no tener ningún **Episodio** todavía, y entonces no es un **Anime nuevo**.
+_Avoid_: agregado, añadido, estreno
+
 **Anime nuevo**:
-Un **Anime** que un **Sitio** añadió hace 7 días o menos y que ya tiene algún **Episodio**.
+Un **Anime** que ya tiene algún **Episodio** y que un **Sitio** añadió, o que tuvo el primero, hace 7 días o menos.
 _Avoid_: estreno, novedad, recién agregado
 
 **Descartar**:

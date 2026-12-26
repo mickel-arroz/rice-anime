@@ -12,11 +12,9 @@ import { requireSession, type SessionEnv } from "./session.ts";
 
 /*
  * Los Animes nuevos que un Usuario descartó. Cada uno se guarda por las Fichas que se le conocían, y vale
- * para todas las del Anime. Un descarte deshecho no se borra: se queda con la fecha `restored`, para que sus otros
+ * para todas las del Anime. Un descarte deshecho no se borra: se queda como `restored`, para que sus otros
  * Dispositivos sepan que ya lo conoce y no le avisen.
  */
-
-const restored = new Date(0);
 
 export function descartesRoutes({ db, auth }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
@@ -37,10 +35,10 @@ async function discard(db: Db, userId: string, fichas: FichaRef[]) {
   const saved = await db
     .insert(animeDescartado)
     .select(
-      sql`select ${userId}, ${ficha.sitio}, ${ficha.slug}, ${Date.now()} from ${ficha}
+      sql`select ${userId}, ${ficha.sitio}, ${ficha.slug}, ${Date.now()}, false from ${ficha}
         where ${isOfSome(ficha, fichas)}`,
     )
-    .onConflictDoUpdate({ target: key, set: { discardedAt: sql`excluded.discarded_at` } })
+    .onConflictDoUpdate({ target: key, set: replaced })
     .returning({ slug: animeDescartado.slug });
   return saved.length > 0;
 }
@@ -49,7 +47,7 @@ async function discard(db: Db, userId: string, fichas: FichaRef[]) {
 const restore = (db: Db, userId: string, fichas: FichaRef[]) =>
   db
     .update(animeDescartado)
-    .set({ discardedAt: restored })
+    .set({ restored: true })
     .where(
       and(
         eq(animeDescartado.userId, userId),
@@ -58,13 +56,17 @@ const restore = (db: Db, userId: string, fichas: FichaRef[]) =>
     );
 
 const key = [animeDescartado.userId, animeDescartado.sitio, animeDescartado.slug];
-const lastDiscardedAt = sql<number | null>`max(${animeDescartado.discardedAt})`;
+const replaced = {
+  discardedAt: sql`excluded.discarded_at`,
+  restored: sql`excluded.restored`,
+};
+/** Con una de sus Fichas sin deshacer, el Anime sigue descartado. */
+const areAllRestored = sql`min(${animeDescartado.restored})`;
 
 /** Qué hizo un Usuario con el Anime de una Ficha. `null` si nunca lo descartó. */
 export const descarteOf = (userId: AnyUsuario, ref: FichaRef | FichaColumns) =>
   sql<"discarded" | "restored" | null>`(
-    select case when ${lastDiscardedAt} > ${restored.getTime()} then 'discarded'
-      when ${lastDiscardedAt} is not null then 'restored' end
+    select case ${areAllRestored} when false then 'discarded' when true then 'restored' end
     from ${animeDescartado}
     where ${and(eq(animeDescartado.userId, userId), isOfAnime(animeDescartado, userId, ref))}
   )`;
@@ -75,13 +77,11 @@ export const spreadDescarteStatements = (db: Db, userId: string, fichas: FichaRe
     db
       .insert(animeDescartado)
       .select(
-        sql`select ${animeDescartado.userId}, ${one.sitio}, ${one.slug}, ${lastDiscardedAt}
+        sql`select ${animeDescartado.userId}, ${one.sitio}, ${one.slug},
+            max(${animeDescartado.discardedAt}), ${areAllRestored}
           from ${animeDescartado}
           where ${and(eq(animeDescartado.userId, userId), isOfSome(animeDescartado, fichas))}
           group by ${animeDescartado.userId}`,
       )
-      .onConflictDoUpdate({
-        target: key,
-        set: { discardedAt: sql`excluded.discarded_at` },
-      }),
+      .onConflictDoUpdate({ target: key, set: replaced }),
   );

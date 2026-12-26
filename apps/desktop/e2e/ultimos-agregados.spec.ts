@@ -94,7 +94,7 @@ test("se pone al día cuando otro Dispositivo completa una Revisión", async ({
   await expect(window.getByText("Sin Revisiones todavía")).toBeVisible();
   await restoreClock();
   const ultimo = { sitio: "jkanime", slug: "karin", title: "Karin", number: 6.5, imageUrl: null };
-  await otherDispositivo("PUT", "/revision/ultimos-agregados", {
+  await otherDispositivo("PUT", "/revision/inicio", {
     ultimos: [ultimo],
     nuevos: [],
   });
@@ -113,7 +113,7 @@ test("muestra Skeletons mientras carga, y si la API falla se puede reintentar", 
   // El otro Dispositivo sigue revisando: si revisara la app, la lista cargaría sin "Reintentar".
   await otherDispositivo("POST", "/revision/lock");
   const ultimo = { sitio: "jkanime", slug: "karin", title: "Karin", number: 6.5, imageUrl: null };
-  await otherDispositivo("PUT", "/revision/ultimos-agregados", {
+  await otherDispositivo("PUT", "/revision/inicio", {
     ultimos: [ultimo],
     nuevos: [],
   });

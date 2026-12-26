@@ -1,12 +1,9 @@
-import { type AnimeNuevo, type FichaRef, secondMs } from "@rice-anime/shared";
+import { type AnimeNuevo, deshacerMs, type FichaRef } from "@rice-anime/shared";
 import { useEffect, useReducer, useState } from "react";
 import { noAnimesNuevos } from "../../shared/animes-nuevos.ts";
 import { failedDescartes, noDescartes, reduceDescartes, shownNuevos } from "./descartes.ts";
 import type { Seguimientos } from "./seguimientos.ts";
 import { useMainState } from "./useMainState.ts";
-
-/** Lo que se ofrece "Deshacer", desde el último que se quitó. */
-const offerMs = 10 * secondMs;
 
 /**
  * Los Animes nuevos que se ven, al día, del más nuevo al más antiguo. El que se empieza a seguir o se descarta
@@ -31,7 +28,7 @@ export function useAnimesNuevos(
   // biome-ignore lint/correctness/useExhaustiveDependencies(offerCount): otro que se quita da a todos un plazo nuevo.
   useEffect(() => {
     if (!isOffering || (isShown && isHeld)) return;
-    const timer = setTimeout(() => dispatch({ type: "endOffer" }), isShown ? offerMs : 0);
+    const timer = setTimeout(() => dispatch({ type: "endOffer" }), isShown ? deshacerMs : 0);
     return () => clearTimeout(timer);
   }, [isOffering, offerCount, isShown, isHeld]);
 

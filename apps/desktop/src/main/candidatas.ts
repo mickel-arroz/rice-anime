@@ -41,7 +41,7 @@ export function createCandidatas({ sitios, catalogo }: CandidatasOptions) {
         return canUseSaved ? { status: "read", value: visto(saved) } : reading;
       }
       if (!reading.value) return { status: "read", value: null };
-      const nuevo = onlyNew(saved, reading.value);
+      const nuevo = onlyNew(saved, reading.value.ficha);
       await catalogo.saveFicha(ficha, nuevo);
       return { status: "read", value: merge(saved, nuevo) };
     },

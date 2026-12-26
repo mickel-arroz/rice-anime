@@ -63,17 +63,17 @@ export function useAutostart() {
 }
 
 /** "Avisar de Animes nuevos". */
-export function useAvisosNuevos() {
+export function useAvisosDeAnimesNuevos() {
   /** `null` mientras se pregunta. */
   const [isEnabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
-    window.riceAnime.getAvisosNuevos().then(setEnabled);
+    window.riceAnime.getAvisosDeAnimesNuevos().then(setEnabled);
   }, []);
   return {
     isEnabled,
     toggle() {
       setEnabled(!isEnabled);
-      window.riceAnime.setAvisosNuevos(!isEnabled);
+      window.riceAnime.setAvisosDeAnimesNuevos(!isEnabled);
     },
   };
 }

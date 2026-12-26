@@ -38,16 +38,32 @@ export function planStart(
 /** Si empieza después de todo lo publicado. */
 export const isOnlyNew = ({ start, published }: StartPlan) => start !== null && published === 0;
 
-/**
- * Sigue uno finalizado desde después de su último Episodio: el de inicio no existe, y no se nombra. Se guarda
- * igual, por si su Sitio saca otro.
- */
-export const sigueSoloNuevos = ({
+/** El Episodio de inicio de un Seguimiento. */
+export interface Inicio {
+  number: number;
+  /**
+   * Está finalizado y se sigue desde después de su último Episodio: el de inicio no existe, y no se nombra. Se
+   * guarda igual, por si su Sitio saca otro.
+   */
+  isSoloNuevos: boolean;
+}
+
+export const inicioOf = ({
   estado,
   startEpisodio,
   lastEpisodio,
-}: Pick<Seguimiento, "estado" | "startEpisodio" | "lastEpisodio">) =>
-  estado === "finished" && startEpisodio > (lastEpisodio?.number ?? 0);
+}: Pick<Seguimiento, "estado" | "startEpisodio" | "lastEpisodio">): Inicio => ({
+  number: startEpisodio,
+  isSoloNuevos: estado === "finished" && startEpisodio > (lastEpisodio?.number ?? 0),
+});
+
+/** Desde dónde lo seguiría, para el botón que lo confirma: "Seguir desde el 5". */
+export const desdeText = (plan: StartPlan) =>
+  isOnlyNew(plan) && plan.isFinished ? "solo los nuevos" : `desde el ${plan.start}`;
+
+/** Lo que sigue a cuántos se descargan. De uno finalizado no se espera ninguno más. */
+const yLosQueSalgan = ({ isFinished }: StartPlan) =>
+  isFinished ? "" : " y los que salgan después";
 
 const onlyNewText = ({ start, isFinished }: StartPlan) =>
   isFinished
@@ -64,10 +80,9 @@ export function startText(plan: StartPlan, sitio: string) {
   }
   if (last === null) return `Todavía no hay Episodios: empieza en el ${start}, cuando salga`;
   if (isOnlyNew(plan)) return onlyNewText(plan);
-  const after = plan.isFinished ? "" : " y los que salgan después";
-  if (published === 1) return `Descarga el ${start}${after}`;
+  if (published === 1) return `Descarga el ${start}${yLosQueSalgan(plan)}`;
   const count = isComplete ? published : `al menos ${published}`;
-  return `Descarga ${count} ya publicados${after}`;
+  return `Descarga ${count} ya publicados${yLosQueSalgan(plan)}`;
 }
 
 /** Lo mismo al elegirlo otra vez, porque la Ficha elegida no llega al que tenía. La lista está completa. */
@@ -76,6 +91,5 @@ export function restartText(plan: StartPlan) {
   if (last === null) return `Todavía no hay Episodios: empieza en el ${start}, cuando salga.`;
   if (isOnlyNew(plan)) return `${onlyNewText(plan)}.`;
   const count = published === 1 ? "1 ya publicado" : `${published} ya publicados`;
-  const after = plan.isFinished ? "" : " y los que salgan después";
-  return `Descarga ${count}${after}. Lo que ya tienes no se repite.`;
+  return `Descarga ${count}${yLosQueSalgan(plan)}. Lo que ya tienes no se repite.`;
 }

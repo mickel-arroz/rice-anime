@@ -3,20 +3,20 @@ import { z } from "zod";
 import { createJsonFile } from "./json-file.ts";
 
 const savedSchema = z.object({
-  /**
-   * Hasta cuándo se da por visto todo lo que llega: la primera lista tras completarse una Revisión, si el
-   * Usuario acaba de llegar a este Dispositivo, o la próxima, si acaba de activar los avisos.
-   */
-  callaHasta: z.enum(["revision", "lista"]).nullable(),
+  /** El Usuario acaba de llegar a este Dispositivo: la primera lista tras completarse una Revisión ya estaba. */
+  isFirstTime: z.boolean(),
+  /** Cuándo estaban encendidos los avisos al llegar la última lista, como `enabledAt` del ajuste. */
+  enabledAt: z.number().nullable(),
   /** Las Fichas de los Animes que ya vio, de los que se le avisó o que siguió. Las últimas, al final. */
   vistas: z.array(z.string()),
 });
 
+type Recordado = z.infer<typeof savedSchema>;
+
 export interface AvisosAnimesNuevosOptions {
   /** Donde este Dispositivo recuerda, para ese Usuario, de cuáles no hay que avisar. */
   file: string;
-  /** "Avisar de Animes nuevos". */
-  isEnabled(): boolean;
+  ajuste: Pick<AjusteDeAvisos, "isEnabled" | "enabledAt">;
   /** El Usuario tiene la ventana delante, así que ya los ve. */
   isInFront(): boolean;
   notify(title: string, body: string): void;
@@ -27,17 +27,22 @@ export interface AvisosAnimesNuevosOptions {
  * Dispositivo, aunque después sea otra su Ficha.
  */
 export function createAvisosAnimesNuevos(options: AvisosAnimesNuevosOptions) {
-  const saved = createJsonFile(options.file, savedSchema, { callaHasta: "revision", vistas: [] });
+  const { ajuste } = options;
+  const saved = createJsonFile(options.file, savedSchema, {
+    ...{ isFirstTime: true, enabledAt: ajuste.enabledAt(), vistas: [] },
+  });
   /** Se completó una Revisión, y todavía no se conoce la lista que dejó. */
   let isRevisionPending = false;
 
-  /** Recuerda esas Fichas. Solo escribe si cambia algo. */
-  function remember(fichas: FichaRef[], callaHasta = saved.get().callaHasta) {
+  /** Recuerda esas Fichas, y lo que cambie de lo demás. Solo escribe si hay algo distinto. */
+  function remember(fichas: FichaRef[], next: Omit<Recordado, "vistas"> = saved.get()) {
     const before = saved.get();
     const vistas = [...new Set([...before.vistas, ...fichas.map(fichaKey)])];
-    if (vistas.length === before.vistas.length && callaHasta === before.callaHasta) return;
+    const { isFirstTime, enabledAt } = next;
+    const isSame = isFirstTime === before.isFirstTime && enabledAt === before.enabledAt;
+    if (isSame && vistas.length === before.vistas.length) return;
     try {
-      saved.set({ callaHasta, vistas: vistas.slice(-maxFichasVistas) });
+      saved.set({ isFirstTime, enabledAt, vistas: vistas.slice(-maxFichasVistas) });
     } catch (error) {
       // Mientras la app siga abierta lo sabe. Como mucho, se repite un aviso la próxima vez.
       console.error("No se pudo recordar qué Animes nuevos ya se vieron:", error);
@@ -54,19 +59,22 @@ export function createAvisosAnimesNuevos(options: AvisosAnimesNuevosOptions) {
 
     /** Llegó una lista. Una carga que falló no cuenta. */
     listed(animes: AnimeNuevo[]) {
-      const { callaHasta, vistas } = saved.get();
+      const { isFirstTime, vistas, ...before } = saved.get();
       const isRevision = isRevisionPending;
       isRevisionPending = false;
       const known = new Set(vistas);
       const isKnown = ({ fichas, isRestored }: AnimeNuevo) =>
         isRestored || fichas.some((ficha) => known.has(fichaKey(ficha)));
-      const isSeen = callaHasta !== null || !options.isEnabled() || options.isInFront();
+      // Encendidos desde la última lista: lo que llegó mientras tanto, se sepa ya o no, se da por visto.
+      const enabledAt = ajuste.enabledAt();
+      const isMuted = isFirstTime || !ajuste.isEnabled() || enabledAt !== before.enabledAt;
+      const isSeen = isMuted || options.isInFront();
       // De los que trae una Revisión sin terminar se avisa cuando se complete. De los que ya vio se
       // recuerdan todas sus Fichas: mañana puede quedarle solo la que hoy es nueva.
-      remember(
-        fichasOf(isSeen || isRevision ? animes : animes.filter(isKnown)),
-        callaHasta === "revision" && !isRevision ? callaHasta : null,
-      );
+      remember(fichasOf(isSeen || isRevision ? animes : animes.filter(isKnown)), {
+        isFirstTime: isFirstTime && !isRevision,
+        enabledAt,
+      });
       if (isSeen || !isRevision) return;
       const nuevos = animes.filter((anime) => !isKnown(anime));
       // Ya están guardados: si la app se cierra aquí, no se repite.
@@ -75,9 +83,6 @@ export function createAvisosAnimesNuevos(options: AvisosAnimesNuevosOptions) {
 
     /** El Usuario los tiene delante, los sigue o los descartó: ya los conoce. */
     seen: (animes: Pick<AnimeNuevo, "fichas">[]) => remember(fichasOf(animes)),
-
-    /** Se activaron los avisos. Lo que llegó mientras tanto, se sepa ya o no, se da por visto. */
-    enabled: () => remember([], saved.get().callaHasta ?? "lista"),
   };
 }
 
@@ -87,18 +92,25 @@ interface AjusteDeAvisosOptions {
   onEnabled(): void;
 }
 
+type AjusteDeAvisos = ReturnType<typeof createAjusteDeAvisos>;
+
 /** "Avisar de Animes nuevos": encendido si no se dice otra cosa, y para todos los Usuarios de esta PC. */
 export function createAjusteDeAvisos({ file, onEnabled }: AjusteDeAvisosOptions) {
-  const saved = createJsonFile(file, z.object({ animesNuevos: z.boolean() }), {
-    animesNuevos: true,
-  });
+  const saved = createJsonFile(
+    file,
+    z.object({ animesNuevos: z.boolean(), enabledAt: z.number().nullable() }),
+    { animesNuevos: true, enabledAt: null },
+  );
   const isEnabled = () => saved.get().animesNuevos;
+  /** Cuándo lo encendió el Usuario por última vez. `null` si nunca lo tocó. */
+  const enabledAt = () => saved.get().enabledAt;
   return {
     isEnabled,
+    enabledAt,
     setEnabled(enabled: boolean) {
       if (enabled === isEnabled()) return;
       try {
-        saved.set({ animesNuevos: enabled });
+        saved.set({ animesNuevos: enabled, enabledAt: enabled ? Date.now() : enabledAt() });
       } catch (error) {
         // Vale hasta que se cierre la app.
         console.error("No se pudo recordar si se avisa de los Animes nuevos:", error);

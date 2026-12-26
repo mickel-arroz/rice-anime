@@ -165,7 +165,7 @@ export interface DesktopRequests {
   takeViewRequest(): Promise<RequestedView | null>;
   /** El Anime del que se pidió elegir la Ficha, pulsando una notificación, o `null`. Solo lo dice una vez. */
   takeElegirRequest(): Promise<FichaPorElegir | null>;
-  /** Vuelve a comprobar la conexión y a cargar los Seguimientos y los Últimos agregados. */
+  /** Vuelve a comprobar la conexión y a cargar los Seguimientos, los Últimos agregados y los Animes nuevos. */
   retryLoading(): Promise<void>;
   /** Sigue un Anime que ya se leyó, desde ese Episodio de inicio. Devuelve si se pudo guardar. */
   followAnime(ficha: FichaRef, startEpisodio: number): Promise<boolean>;
@@ -231,9 +231,9 @@ export interface DesktopRequests {
   /** Activa o desactiva "Iniciar con el sistema". */
   setAutostart(enabled: boolean): Promise<AutostartChange>;
   /** Si este Dispositivo avisa de los Animes nuevos con una notificación. */
-  getAvisosNuevos(): Promise<boolean>;
+  getAvisosDeAnimesNuevos(): Promise<boolean>;
   /** Activa o desactiva "Avisar de Animes nuevos". */
-  setAvisosNuevos(enabled: boolean): Promise<void>;
+  setAvisosDeAnimesNuevos(enabled: boolean): Promise<void>;
   /** La versión de la app, y si hay otra. Los cambios llegan por `onActualizacionesChange`. */
   getActualizaciones(): Promise<ActualizacionesState>;
   /** Busca una versión nueva y, si esta copia se actualiza sola, la baja. */

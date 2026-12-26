@@ -27,8 +27,13 @@ const nuevo = (title: string, fichas = [enAnimeav1(title.toLowerCase())]): Anime
 
 /** La app de un Usuario en un Dispositivo, en segundo plano. `reopen` la cierra y la vuelve a abrir. */
 function setUp({ usuario = "ana" } = {}) {
-  const pc = { isInFront: false, isEnabled: true, notified: [] as [string, string][] };
+  const pc = { isInFront: false, notified: [] as [string, string][] };
   const api = { animes: [] as AnimeNuevo[], isDown: false };
+  // El de la PC: es el mismo para todos sus Usuarios.
+  const ajuste = createAjusteDeAvisos({
+    file: join(dir, "avisos.json"),
+    onEnabled: () => void nuevos.reload(),
+  });
   const open = () =>
     createAnimesNuevos({
       request: async () => {
@@ -38,7 +43,7 @@ function setUp({ usuario = "ana" } = {}) {
       ...{ onChange: () => {}, onFailure: () => {} },
       avisos: {
         file: join(dir, `${usuario}.json`),
-        isEnabled: () => pc.isEnabled,
+        ajuste,
         isInFront: () => pc.isInFront,
         notify: (...text) => pc.notified.push(text),
       },
@@ -47,6 +52,7 @@ function setUp({ usuario = "ana" } = {}) {
   const app = {
     pc,
     api,
+    ajuste,
     get nuevos() {
       return nuevos;
     },
@@ -204,12 +210,11 @@ test("no avisa de uno que vuelve porque se dejó de seguir, aunque aquí nunca h
 
 test("apagado no avisa, y al encenderlo tampoco de los que llegaron mientras tanto", async () => {
   const app = await setUpUsada();
-  app.pc.isEnabled = false;
+  app.ajuste.setEnabled(false);
   await app.revisar(gravedad);
   // Este lo dejó otro Dispositivo, y aquí todavía no se sabe.
   app.api.animes = [orbita, gravedad];
-  app.pc.isEnabled = true;
-  app.nuevos.avisosEnabled();
+  app.ajuste.setEnabled(true);
   await vi.waitFor(() => expect(app.nuevos.getState().animes).toHaveLength(2));
   await app.revisar(orbita, gravedad);
   expect(app.avisos()).toEqual([]);
@@ -220,8 +225,9 @@ test("apagado no avisa, y al encenderlo tampoco de los que llegaron mientras tan
 
 test("si se enciende sin conexión, los de antes tampoco se avisan al recuperarla, ni al reabrir la app", async () => {
   const app = await setUpUsada();
+  app.ajuste.setEnabled(false);
   app.api.isDown = true;
-  app.nuevos.avisosEnabled();
+  app.ajuste.setEnabled(true);
   await app.nuevos.reload();
   app.reopen();
   app.api.isDown = false;
@@ -235,10 +241,30 @@ test("si se enciende sin conexión, los de antes tampoco se avisan al recuperarl
 
 test("encenderlo no adelanta el final de la primera vez", async () => {
   const app = setUp();
-  app.nuevos.avisosEnabled();
+  app.ajuste.setEnabled(false);
+  app.ajuste.setEnabled(true);
   await app.sincronizar();
   await app.revisar(gravedad);
   expect(app.avisos()).toEqual([]);
+});
+
+test("al encenderlo tampoco se avisa a otro Usuario de la PC de los que llegaron mientras tanto", async () => {
+  const beto = await setUpUsada({ usuario: "beto" });
+  beto.nuevos.dispose();
+  const ana = await setUpUsada({ usuario: "ana" });
+  ana.ajuste.setEnabled(false);
+  await ana.revisar(gravedad);
+  ana.ajuste.setEnabled(true);
+  ana.nuevos.dispose();
+
+  // Entra Beto, y se completa otra Revisión.
+  const deVuelta = setUp({ usuario: "beto" });
+  await deVuelta.sincronizar(gravedad);
+  await deVuelta.revisar(gravedad);
+  expect(deVuelta.avisos()).toEqual([]);
+
+  await deVuelta.revisar(orbita, gravedad);
+  expect(deVuelta.avisos()).toEqual([["Anime nuevo", "Órbita Baja"]]);
 });
 
 test("lo que recuerda es de cada Usuario", async () => {

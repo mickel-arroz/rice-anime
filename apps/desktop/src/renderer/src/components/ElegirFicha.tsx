@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AnimeEncontrado, AnimeVisto, SitioReading } from "../../../shared/sitios.ts";
 import { useCandidatas } from "../candidatas.ts";
 import { momentInline } from "../dates.ts";
-import { planStart, type StartChoice, sigueSoloNuevos } from "../episodio-inicio.ts";
+import { inicioOf, planStart, type StartChoice } from "../episodio-inicio.ts";
 import { comparedText, conocidaText, fichaAddress, startWith } from "../fichas.ts";
 import { focusIfLost } from "../focus.ts";
 import { offlineSeguimiento } from "../messages.ts";
@@ -79,7 +79,11 @@ export function ElegirFicha(props: ElegirFichaProps) {
   const visto = lectura?.status === "read" ? lectura.value : null;
   const own = props.seguimientoOf(ficha);
   const start = picked && startWith(own, props.seguimientoOf(picked));
-  const failure = saving === "failed" && <SaveFailure />;
+  const failure = saving === "failed" && (
+    <Notice failure reveal title="No pudimos guardar la Ficha">
+      La API no respondió. Inténtalo de nuevo.
+    </Notice>
+  );
 
   if (restart !== null && picked && visto && start !== null) {
     // El de la Ficha del principal, si lo dice.
@@ -92,8 +96,9 @@ export function ElegirFicha(props: ElegirFichaProps) {
         ficha={picked}
         anime={visto}
         plan={planStart(visto.episodios, true, restart, estado)}
-        start={start}
-        isSoloNuevos={own?.startEpisodio === start && sigueSoloNuevos(own)}
+        inicio={
+          own?.startEpisodio === start ? inicioOf(own) : { number: start, isSoloNuevos: false }
+        }
         failure={failure}
         isDownloading={isDownloading}
         isSaving={isSaving}
@@ -170,22 +175,6 @@ export function ElegirFicha(props: ElegirFichaProps) {
         }}
       />
     </SidePanelContent>
-  );
-}
-
-/** No se guardó: se dice arriba, aunque la lista esté desplazada. */
-function SaveFailure() {
-  const notice = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // Devuelve una promesa, que React tomaría por la limpieza del efecto.
-    notice.current?.scrollIntoView({ block: "nearest" });
-  }, []);
-  return (
-    <div ref={notice}>
-      <Notice failure title="No pudimos guardar la Ficha">
-        La API no respondió. Inténtalo de nuevo.
-      </Notice>
-    </div>
   );
 }
 

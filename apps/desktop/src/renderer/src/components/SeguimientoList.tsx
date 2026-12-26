@@ -1,7 +1,7 @@
 import { fichaKey, isSpecial, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
 import { momentText } from "../dates.ts";
 import { countOf, countText, type EnEstaPc, enEstaPcByAnime, type Fuentes } from "../en-esta-pc.ts";
-import { sigueSoloNuevos } from "../episodio-inicio.ts";
+import { inicioOf } from "../episodio-inicio.ts";
 import { etiquetasDe } from "../etiquetas.ts";
 import { useNow } from "../useNow.ts";
 import { Casilla } from "./Casilla.tsx";
@@ -56,8 +56,10 @@ export function SeguimientoList(props: SeguimientoListProps) {
   );
 }
 
-const startText = (seguimiento: Seguimiento) =>
-  sigueSoloNuevos(seguimiento) ? "Solo nuevos" : `Desde el ${seguimiento.startEpisodio}`;
+function startText(seguimiento: Seguimiento) {
+  const { number, isSoloNuevos } = inicioOf(seguimiento);
+  return isSoloNuevos ? "Solo nuevos" : `Desde el ${number}`;
+}
 
 function lastText({ lastEpisodio }: Seguimiento, now: Date) {
   if (!lastEpisodio) return "Todavía no tiene Episodios";

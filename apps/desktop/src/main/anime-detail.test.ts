@@ -3,9 +3,9 @@ import { expect, test, vi } from "vitest";
 import type { AnimeDetail, AnimeEncontrado, SitioReading } from "../shared/sitios.ts";
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createCatalogo } from "./catalogo.ts";
-import type { RelacionadoLeido } from "./sitios/adapter.ts";
+import type { AnimeLeido, RelacionadoLeido } from "./sitios/adapter.ts";
 import type { SitioReader } from "./sitios/sitio-reader.ts";
-import { enJkanime } from "./testing.ts";
+import { animeLeido, enJkanime } from "./testing.ts";
 
 const longAgo = "2026-01-01T00:00:00.000Z";
 const now = "2026-12-23T10:00:00.000Z";
@@ -25,9 +25,11 @@ function setUp({ saved }: { saved?: number[] } = {}) {
     uploads: [] as FichaUpload[],
     /** Lo que se le pidió al lector. */
     reads: [] as ReadOptions[],
-    read: async (_options: ReadOptions): Promise<SitioReading<FichaUpload | null>> => ({
+    read: async (_options: ReadOptions): Promise<SitioReading<AnimeLeido | null>> => ({
       status: "read",
-      value: { ...metadata, episodios: episodios(1, 2, 6.5), listed: { count: 3, last: 6.5 } },
+      value: animeLeido({
+        ...{ ...metadata, episodios: episodios(1, 2, 6.5), listed: { count: 3, last: 6.5 } },
+      }),
     }),
     details: [] as AnimeDetail[],
     /** Lo que se buscó en el Sitio, y lo que responde. */
@@ -122,7 +124,7 @@ test("mientras lee un Anime sin guardar, cuenta sus datos y por dónde va", asyn
 
 test("un Anime guardado se ve enseguida, y solo se piden y se suben los Episodios que faltan", async () => {
   const { world, detail } = setUp({ saved: [1, 2] });
-  const reading = Promise.withResolvers<SitioReading<FichaUpload>>();
+  const reading = Promise.withResolvers<SitioReading<AnimeLeido>>();
   world.read = () => reading.promise;
 
   const opened = detail.open(enJkanime("karin"));
@@ -130,7 +132,7 @@ test("un Anime guardado se ve enseguida, y solo se piden y se suben los Episodio
   expect(world.details).toMatchObject([{ reading: "pending", anime: { title: "Karin" } }]);
   expect(world.reads).toMatchObject([{ known: { count: 2, last: 2 } }]);
 
-  reading.resolve({ status: "read", value: { ...metadata, episodios: episodios(3) } });
+  reading.resolve({ status: "read", value: animeLeido({ ...metadata, episodios: episodios(3) }) });
   await opened;
   expect(world.uploads.map((upload) => upload.episodios)).toEqual([episodios(3)]);
   expect(world.details.at(-1)?.reading).toBe("read");
@@ -153,7 +155,7 @@ test("una lectura sin imagen ni descripción conserva las guardadas", async () =
   const { world, detail } = setUp({ saved: [1] });
   world.read = async () => ({
     status: "read",
-    value: { title: "Karin", imageUrl: null, description: null, episodios: [] },
+    value: animeLeido({ title: "Karin", imageUrl: null, description: null, episodios: [] }),
   });
 
   await detail.open(enJkanime("karin"));
@@ -168,7 +170,10 @@ test.each([
 ] as const)("si lo leído dice que su estado es %s, se ve %s", async (estado, shown) => {
   const { world, detail } = setUp({ saved: [1] });
   world.estado = "airing";
-  world.read = async () => ({ status: "read", value: { ...metadata, estado, episodios: [] } });
+  world.read = async () => ({
+    status: "read",
+    value: animeLeido({ ...metadata, estado, episodios: [] }),
+  });
 
   await detail.open(enJkanime("karin"));
 
@@ -295,7 +300,7 @@ test("si la Revisión guarda Episodios del detalle abierto, los muestra", async 
 
 test("si los guarda mientras el detalle se está leyendo, no se pierden aunque la lectura falle", async () => {
   const { world, detail } = setUp({ saved: [1, 2] });
-  const reading = Promise.withResolvers<SitioReading<FichaUpload>>();
+  const reading = Promise.withResolvers<SitioReading<AnimeLeido>>();
   world.read = () => reading.promise;
   const opened = detail.open(enJkanime("karin"));
   await new Promise((resolve) => setImmediate(resolve));
@@ -342,7 +347,11 @@ test("al leer su lista ya está completa, y el Episodio que se conocía conserva
   const { world, detail } = setUpFromUltimos();
   world.read = async () => ({
     status: "read",
-    value: { ...metadata, episodios: episodios(11, 12), listed: { count: 2, last: 12 } },
+    value: animeLeido({
+      ...metadata,
+      episodios: episodios(11, 12),
+      listed: { count: 2, last: 12 },
+    }),
   });
 
   await detail.open(enJkanime("karin"));
@@ -372,16 +381,19 @@ test("lo guardado en otra parte no reemplaza una lista ya leída por otra incomp
 
 const relacionado = (slug: string, startDate: string | null, own?: Partial<RelacionadoLeido>) => ({
   ...{ sitio: "animeav1" as const, slug, title: `Karin ${slug}`, imageUrl: null },
-  ...{ relacion: null, startDate, ...own },
+  ...{ relacion: null, isPrecuela: false, startDate, ...own },
 });
 
 /** Un Anime de AnimeAV1 cuya página trae esos relacionados. */
 function setUpRelacionados(...animes: RelacionadoLeido[]) {
   const test = setUp();
-  test.world.read = async ({ onRelacionados }) => {
-    onRelacionados?.({ startDate: "2010-01-01", animes });
-    return { status: "read", value: { ...metadata, tipo: "series", episodios: episodios(1) } };
-  };
+  test.world.read = async () => ({
+    status: "read",
+    value: {
+      ficha: { ...metadata, tipo: "series", episodios: episodios(1) },
+      relacionados: { startDate: "2010-01-01", animes },
+    },
+  });
   const open = (slug = "karin") => test.detail.open({ sitio: "animeav1", slug });
   const last = () => test.world.details.at(-1)?.relacionados;
   return { ...test, open, last };
@@ -394,7 +406,7 @@ const encontrado = (slug: string, tipo: AnimeEncontrado["tipo"]): AnimeEncontrad
 test("muestra sus relacionados al terminar de leerlo, y no los sube", async () => {
   const { world, open } = setUpRelacionados(
     relacionado("dos", "2012-01-01", { tipo: "movie" }),
-    relacionado("cero", "2008-01-01", { tipo: "ova", relacion: "Precuela" }),
+    relacionado("cero", "2008-01-01", { tipo: "ova", relacion: "Precuela", isPrecuela: true }),
   );
 
   await open();
@@ -481,12 +493,9 @@ test("al cerrar mientras busca los tipos, no avisa nada más", async () => {
   expect(world.details).toHaveLength(shown);
 });
 
-test("si la lectura falla no hay relacionados, aunque la página los trajera", async () => {
-  const { world, open, last } = setUpRelacionados();
-  world.read = async ({ onRelacionados }) => {
-    onRelacionados?.({ startDate: null, animes: [relacionado("uno", "2012-01-01")] });
-    return { status: "unresponsive" };
-  };
+test("si la lectura falla no hay relacionados", async () => {
+  const { world, open, last } = setUpRelacionados(relacionado("uno", "2012-01-01"));
+  world.read = async () => ({ status: "unresponsive" });
 
   await open();
 

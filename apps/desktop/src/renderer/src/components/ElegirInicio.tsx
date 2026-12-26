@@ -1,7 +1,14 @@
 import { type FichaRef, sitioOf } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { AnimeVisto } from "../../../shared/sitios.ts";
-import { isOnlyNew, restartText, type StartChoice, type StartPlan } from "../episodio-inicio.ts";
+import {
+  desdeText,
+  type Inicio,
+  isOnlyNew,
+  restartText,
+  type StartChoice,
+  type StartPlan,
+} from "../episodio-inicio.ts";
 import { focusIfLost } from "../focus.ts";
 import { offlineSeguimiento } from "../messages.ts";
 import { AnimeHeader, StartQuestion } from "./AnimeHeader.tsx";
@@ -15,9 +22,7 @@ interface ElegirInicioProps {
   anime: AnimeVisto;
   plan: StartPlan;
   /** El que tiene hasta ahora. */
-  start: number;
-  /** Ese no existe, ni se espera: sigue solo los nuevos de un Anime finalizado. */
-  isSoloNuevos: boolean;
+  inicio: Inicio;
   /** El aviso de que no se guardó, si lo hay. */
   failure: ReactNode;
   isDownloading: boolean;
@@ -30,7 +35,7 @@ interface ElegirInicioProps {
 
 /** La Ficha elegida no llega al Episodio de inicio: antes de guardarla se elige otra vez. */
 export function ElegirInicio(props: ElegirInicioProps) {
-  const { ficha, anime, plan, isSaving, offline, onChoose, onBack, onSave } = props;
+  const { ficha, anime, plan, inicio, isSaving, offline, onChoose, onBack, onSave } = props;
   const { name } = sitioOf(ficha.sitio);
   const back = useRef<HTMLButtonElement>(null);
   // El foco va a las casillas, si las hay.
@@ -38,9 +43,9 @@ export function ElegirInicio(props: ElegirInicioProps) {
   const last = anime.episodios.at(-1)?.number;
   const reach = last === undefined ? "todavía no tiene Episodios" : `llega al Episodio ${last}`;
   const onlyNew = isOnlyNew(plan);
-  const save =
-    onlyNew && plan.isFinished ? "Guardar solo los nuevos" : `Guardar desde el ${plan.start}`;
-  const current = props.isSoloNuevos ? "sigues solo los nuevos" : `empiezas en el ${props.start}`;
+  const current = inicio.isSoloNuevos
+    ? "sigues solo los nuevos"
+    : `empiezas en el ${inicio.number}`;
 
   const footer = () => (
     <>
@@ -64,7 +69,7 @@ export function ElegirInicio(props: ElegirInicioProps) {
           disabled={offline || isSaving || plan.start === null}
           onClick={() => plan.start !== null && onSave(plan.start)}
         >
-          {isSaving ? "Guardando" : save}
+          {isSaving ? "Guardando" : `Guardar ${desdeText(plan)}`}
         </Button>
       </div>
     </>

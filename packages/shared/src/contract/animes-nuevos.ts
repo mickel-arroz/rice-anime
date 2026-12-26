@@ -23,12 +23,13 @@ export const animesNuevosPath = "/animes-nuevos";
 export const descartesPath = `${animesNuevosPath}/descartes`;
 /**
  * `GET`: las Fichas de los que falta saber algo para mostrarlos: sus Episodios, su carátula, su tipo o desde
- * cuándo son nuevos. Son de los que trajo la Revisión en curso, o de alguno que ya no está en la lista. Se pide después de leer las seguidas, y solo puede el Dispositivo que tiene el candado.
+ * cuándo son nuevos. Son de los que trajo la Revisión en curso, o de alguno que ya no está en la lista. Se
+ * pide después de leer las seguidas, y solo puede el Dispositivo que tiene el candado.
  */
 export const revisionAnimesNuevosPath = `${revisionPath}${animesNuevosPath}`;
 
-/** Un Anime que un Sitio acaba de añadir, como lo lee la Revisión. */
-export const animeAgregado = fichaRef
+/** Un Alta, como la lee la Revisión. */
+export const alta = fichaRef
   .extend({
     title: z.string().trim().min(1).max(maxTitleLength),
     /** Su carátula, si el Sitio la da ahí. */
@@ -39,11 +40,11 @@ export const animeAgregado = fichaRef
     addedAt: z.iso.datetime().optional(),
   })
   .refine(hasOwnImage, foreignImage);
-export type AnimeAgregado = z.infer<typeof animeAgregado>;
+export type Alta = z.infer<typeof alta>;
 
 /** Puede no haber ninguno. */
-export const animesAgregadosUpload = z
-  .array(animeAgregado)
+export const altasUpload = z
+  .array(alta)
   .max(500)
   .refine((list) => new Set(list.map(fichaKey)).size === list.length, "Repite un Anime");
 

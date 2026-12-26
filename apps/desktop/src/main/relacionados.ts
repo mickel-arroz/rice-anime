@@ -36,9 +36,7 @@ export function lineaDeTiempo(
   if (shown.length === 0) return null;
   /** Sin la fecha del abierto, de lo único que se sabe que salió antes es de sus precuelas. */
   const isAnterior = (one: RelacionadoLeido) =>
-    startDate === null
-      ? one.relacion === "Precuela"
-      : one.startDate !== null && one.startDate < startDate;
+    startDate === null ? one.isPrecuela : one.startDate !== null && one.startDate < startDate;
   return {
     anteriores: shown.filter(isAnterior).map(toRelacionado),
     abierto: { year: yearOf(startDate), tipo: abierto.tipo ?? null },
@@ -50,7 +48,7 @@ export function lineaDeTiempo(
 const noDate = "~";
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const yearOf = (date: string | null) => (date === null ? null : Number(date.slice(0, 4)));
-const toRelacionado = ({ startDate, ...one }: RelacionadoLeido): Relacionado => ({
+const toRelacionado = ({ startDate, isPrecuela: _, ...one }: RelacionadoLeido): Relacionado => ({
   ...one,
   year: yearOf(startDate),
 });
