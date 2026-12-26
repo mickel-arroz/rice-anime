@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { busqueda, onePiece, paginaDe } from "./fake-animeav1.ts";
 import { focusLater, openAccountMenu } from "./fixtures.ts";
-import { button, results, search } from "./pantalla.ts";
+import { button, dock, results, search } from "./pantalla.ts";
 import {
   cards,
   deshacer,
@@ -226,6 +226,24 @@ test("si la API falla, todo vuelve a como estaba y se dice, también con otra vi
   await expect(alert).toContainText(`No pudimos quitar “${gravedad.title}”`);
   await button(window, "rice-anime, ir a Estoy viendo").click();
   await expect(nombres(window)).toHaveText([gravedad.title]);
+});
+
+test("en una ventana pequeña, el aviso de un fallo queda entero sobre el pie", async ({
+  opened,
+}) => {
+  const { window } = await abrir(opened, [gravedad, farero]);
+  await window.setViewportSize({ width: 700, height: 600 });
+  opened.api.failing = descartes;
+  await noMeInteresa(window, farero.title).click();
+  const alert = window.getByRole("main").getByRole("alert");
+  await expect(alert).toBeVisible();
+
+  const bottom = async () => {
+    const box = await alert.boundingBox();
+    return box ? box.y + box.height : Number.POSITIVE_INFINITY;
+  };
+  const top = (await dock(window).boundingBox())?.y ?? 0;
+  await expect.poll(bottom, { timeout: 3000 }).toBeLessThanOrEqual(top);
 });
 
 test("salir de “Estoy viendo” termina la oferta, y abrir un Detalle no", async ({ opened }) => {

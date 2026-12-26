@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { maxTitleLength } from "../constants/catalogo.ts";
-import { animesAgregadosUpload } from "./animes-nuevos.ts";
+import { altasUpload } from "./animes-nuevos.ts";
 import {
   episodioNumber,
   fichaKey,
@@ -22,7 +22,7 @@ export const ultimosAgregadosPath = "/ultimos-agregados";
  * guarda en el Catálogo lo que no tuviera y añade los Animes nuevos a los que ya había. Como lo demás que
  * sube, solo puede el Dispositivo que tiene el candado, y lo renueva.
  */
-export const revisionUltimosAgregadosPath = `${revisionPath}${ultimosAgregadosPath}`;
+export const revisionInicioPath = `${revisionPath}/inicio`;
 
 /** Un Episodio de la lista. */
 export const ultimoAgregado = fichaRef
@@ -51,6 +51,6 @@ export const ultimosAgregadosUpload = ultimosAgregados
 /** Lo que se lee en la página de inicio de un Sitio, en una sola visita. */
 export const inicioUpload = z.object({
   ultimos: ultimosAgregadosUpload,
-  nuevos: animesAgregadosUpload,
+  nuevos: altasUpload,
 });
 export type InicioUpload = z.infer<typeof inicioUpload>;

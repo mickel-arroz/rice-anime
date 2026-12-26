@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
+import { dayMs, type InicioUpload } from "@rice-anime/shared";
 import { type Opened, skipToNextCheck } from "./anime-fixtures.ts";
-import { type AnimeAgregado, inicio, type Publicado, paginaDe } from "./fake-animeav1.ts";
+import { type Alta, coverUrl, inicio, type Publicado, paginaDe } from "./fake-animeav1.ts";
 import { button } from "./pantalla.ts";
 
 /* La sección Animes nuevos del Inicio, y cómo llegan a ella. */
@@ -20,7 +21,7 @@ export const deshacer = (window: Page, title: string) => button(window, `Deshace
 /** AnimeAV1 los añadió, y cada uno tiene ya tantos Episodios. `ultimos`: los que acaba de publicar. */
 export function agregar(
   { animeav1 }: Pick<Opened, "animeav1">,
-  animes: [AnimeAgregado, number][],
+  animes: [Alta, number][],
   ultimos: Publicado[] = [],
 ) {
   animeav1.home = inicio(
@@ -40,20 +41,23 @@ export async function revisar({ api, app }: Pick<Opened, "api" | "app">) {
   await restoreClock();
 }
 
-/** Otro Dispositivo completó una Revisión en la que AnimeAV1 tenía esos, cada uno con su Episodio 1. */
+/** Lo que lee otro Dispositivo en el inicio de AnimeAV1 si tiene esos, cada uno con su Episodio 1. */
+export const inicioLeido = (animes: Alta[]): InicioUpload => ({
+  ultimos: animes.map(({ slug, title }) => ({
+    ...{ sitio: "animeav1", slug, title, number: 1, imageUrl: null },
+  })),
+  nuevos: animes.map(({ id, slug, title, daysAgo }) => ({
+    ...{ sitio: "animeav1", slug, title, imageUrl: coverUrl(id) },
+    addedAt: new Date(Date.now() - daysAgo * dayMs).toISOString(),
+  })),
+});
+
+/** Otro Dispositivo completó una Revisión en la que AnimeAV1 tenía esos. */
 export async function revisarEnOtro(
   { otherDispositivo }: Pick<Opened, "otherDispositivo">,
-  animes: AnimeAgregado[],
+  animes: Alta[],
 ) {
   await otherDispositivo("POST", "/revision/lock/manual");
-  await otherDispositivo("PUT", "/revision/ultimos-agregados", {
-    ultimos: animes.map(({ slug, title }) => ({
-      ...{ sitio: "animeav1", slug, title, number: 1, imageUrl: null },
-    })),
-    nuevos: animes.map(({ slug, title, daysAgo }) => ({
-      ...{ sitio: "animeav1", slug, title, imageUrl: null },
-      addedAt: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
-    })),
-  });
+  await otherDispositivo("PUT", "/revision/inicio", inicioLeido(animes));
   await otherDispositivo("POST", "/revision/end", { result: "completed" });
 }

@@ -12,12 +12,12 @@ import {
   revisionAtrasadosPath,
   revisionEndPath,
   revisionFichaPath,
+  revisionInicioPath,
   revisionLock,
   revisionLockPath,
   revisionManualLockPath,
   revisionPath,
   revisionStatus,
-  revisionUltimosAgregadosPath,
   type UltimoAgregado,
   ultimosAgregadosPath,
 } from "@rice-anime/shared";
@@ -53,7 +53,7 @@ export function createRevisionApi(request: Session["request"]) {
      * el candado.
      */
     saveInicio: async (inicio: InicioUpload) => {
-      const response = await request(revisionUltimosAgregadosPath, json("PUT", inicio));
+      const response = await request(revisionInicioPath, json("PUT", inicio));
       if (!response.ok) throw new ApiError(response.status);
     },
     /** De los Animes nuevos que se subieron, los que falta leer. */

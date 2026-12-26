@@ -10,6 +10,7 @@ import {
 import type { RequestListener } from "node:http";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { colaRecheckMs } from "@rice-anime/shared";
 import { bmp, inspect, sampleHls, sampleMp4 } from "../src/main/descargas/testing.ts";
 import {
   activateDownloads,
@@ -482,11 +483,11 @@ test("sin internet la cola espera sin fallar ni avisar, y sigue sola cuando vuel
   expect(await notifications(app)).toEqual([]);
 
   internet.isDown = false;
-  await enCurso(window).getByRole("button", { name: "Comprobar de nuevo" }).click();
-  await expect(casillas(window)).toHaveText([
-    /^Episodio 11, Descargado/,
-    /^Episodio 12, Descargado/,
-  ]);
+  // Sin pulsar nada.
+  await expect(casillas(window)).toHaveText(
+    [/^Episodio 11, Descargado/, /^Episodio 12, Descargado/],
+    { timeout: colaRecheckMs + 15_000 },
+  );
   expect(readdirSync(files)).toEqual(["11.mp4", "12.mp4"]);
   expect(await notifications(app)).toHaveLength(2);
 });

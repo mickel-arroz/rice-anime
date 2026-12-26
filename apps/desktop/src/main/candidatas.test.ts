@@ -2,7 +2,8 @@ import type { Ficha, FichaRef, FichaUpload } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import type { AnimeEncontrado, SitioReading } from "../shared/sitios.ts";
 import { createCandidatas } from "./candidatas.ts";
-import { enJkanime } from "./testing.ts";
+import type { AnimeLeido } from "./sitios/adapter.ts";
+import { animeLeido, enJkanime } from "./testing.ts";
 
 const ficha = enJkanime("karin");
 const metadata = { title: "Karin", imageUrl: null, description: null };
@@ -20,7 +21,10 @@ const guardada = (complete: boolean, ...numbers: number[]): Ficha => ({
 
 function setUp(saved: Ficha | null = null) {
   const world = {
-    reading: { status: "read", value: leida(1, 2, 3) } as SitioReading<FichaUpload | null>,
+    reading: {
+      status: "read",
+      value: animeLeido(leida(1, 2, 3)),
+    } as SitioReading<AnimeLeido | null>,
     results: { status: "read", value: [] } as SitioReading<AnimeEncontrado[]>,
     uploads: [] as [FichaRef, FichaUpload][],
     signals: [] as AbortSignal[],

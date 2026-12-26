@@ -324,7 +324,7 @@ export const animeNuevo = sqliteTable(
     addedAt: integer("added_at", { mode: "timestamp_ms" }).notNull(),
     /** Cuándo se subió la última lista en la que estaba. */
     listedAt: integer("listed_at", { mode: "timestamp_ms" }).notNull(),
-    /** Cuándo una Revisión leyó su Ficha y no tenía ningún Episodio; `null` si nunca pasó. */
+    /** Cuándo se leyó su Ficha y no tenía ningún Episodio; `null` si nunca pasó. */
     emptyAt: integer("empty_at", { mode: "timestamp_ms" }),
   },
   (table) => [
@@ -337,8 +337,7 @@ export const animeNuevo = sqliteTable(
 );
 
 /**
- * Los Animes nuevos que un Usuario descartó, por las Fichas que tenían. Valen para todas las del Anime. Uno que
- * deshizo se queda, con la fecha 0 (`descartes.ts`).
+ * Los Animes nuevos que un Usuario descartó, por las Fichas que tenían. Valen para todas las del Anime.
  */
 export const animeDescartado = sqliteTable(
   "anime_descartado",
@@ -348,6 +347,8 @@ export const animeDescartado = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     ...fichaColumns(),
     discardedAt: integer("discarded_at", { mode: "timestamp_ms" }).notNull(),
+    /** Después lo deshizo. No se borra: así se sabe que ya lo conoce (`descartes.ts`). */
+    restored: integer("restored", { mode: "boolean" }).notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.sitio, table.slug] }),

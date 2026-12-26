@@ -130,15 +130,14 @@ export function createLectura(options: LecturaOptions) {
 
   /** Lee en los Sitios los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
   async function review(fichas: RevisionFicha[], ejecucion: EjecucionDeRevision) {
-    const { lote, hasNuevos } = await readSeguidas(fichas, ejecucion);
-    if (hasNuevos) await readNuevos(lote, ejecucion);
+    await readNuevos(await readSeguidas(fichas, ejecucion), ejecucion);
   }
 
   /** El Usuario ya sabe que hace falta alguna verificación: no se le pide también la del Sitio de respaldo. */
   const isAskedAny = ({ isAlreadyAsked }: Pick<EjecucionDeRevision, "isAlreadyAsked">) =>
     isAlreadyAsked() || isBlocked(sitioPrincipal.id);
 
-  /** Lee el inicio y las Fichas que sigue algún Usuario. */
+  /** Lee el inicio y las Fichas que sigue algún Usuario. Devuelve cómo se leyeron. */
   async function readSeguidas(fichas: RevisionFicha[], ejecucion: EjecucionDeRevision) {
     const { signal, onStart, onProgress, isAlreadyAsked } = ejecucion;
     const porLeer = fichas.filter(({ alreadyRevised }) => !alreadyRevised);
@@ -166,13 +165,12 @@ export function createLectura(options: LecturaOptions) {
     const { lead, inicio } = await readInicio(lote, { respaldoOptions, isAlreadyAsked });
     await api.saveInicio(inicio);
     onUltimosSaved();
-    const leido = { lote, hasNuevos: inicio.nuevos.length > 0 };
 
     const isLead = lead === sitioPrincipal.id;
     const left = isLead ? await readPrincipal(delPrincipal, lote) : delPrincipal;
     if (isLead && left.length === 0) {
       await readRespaldo(soloEnRespaldo, lote);
-      return leido;
+      return lote;
     }
     // Las del principal que quedan se leen por su otra Ficha, si la tienen, y ellas mismas cuando vuelva.
     const enRespaldo = left.flatMap(({ respaldos }) =>
@@ -187,7 +185,7 @@ export function createLectura(options: LecturaOptions) {
     await readFichas(todas, { ...lote, visit: withOptions(lote.visit, respaldoOptions()) });
     pendiente.fichas = left;
     pendiente.ultimos = !isLead;
-    return leido;
+    return lote;
   }
 
   /** Lo que falta del de respaldo cuando el principal se leyó entero: lo que solo está ahí, y lo atrasado. */
@@ -303,8 +301,8 @@ export function createLectura(options: LecturaOptions) {
         );
         // El Sitio puede haber quitado un Anime: no es un fallo, y los demás siguen.
         if (leido) {
-          await save(ficha, leido);
-          if (leido.episodios.length > 0) onEpisodiosSaved(ficha);
+          await save(ficha, leido.ficha);
+          if (leido.ficha.episodios.length > 0) onEpisodiosSaved(ficha);
         }
       } catch (error) {
         if (!isSitioFailure(error) || !(await isOnlyThatPage(sitio, error, visit))) throw error;

@@ -13,11 +13,21 @@ export const createAnimeav1Adapter = (): SitioAdapter => ({
     const path = `/catalogo?${new URLSearchParams({ search })}`;
     return { path, read: ({ html }) => readSearch(html) };
   },
-  inicio: () => ({ path: "/", read: ({ html }) => readInicio(html) }),
+  inicio: () => ({
+    path: "/",
+    read: ({ html }) => {
+      const inicio = readInicio(html);
+      // Siempre trae alguno: si no se entiende ninguno cambió esa lista, y lo demás sigue sirviendo.
+      if (inicio.nuevos.length === 0) {
+        console.error(`El inicio de ${animeav1.name} no trae los Animes recién añadidos`);
+      }
+      return inicio;
+    },
+  }),
   horario: () => ({ path: "/horario", read: ({ html }) => readHorario(html) }),
-  anime: (slug, { known, horario, onRelacionados }) => ({
+  anime: (slug, { known, horario }) => ({
     path: `/${fichaPaths.animeav1(slug)}`,
-    read: (page) => readAnime(page, { slug, known, horario, onRelacionados }),
+    read: (page) => readAnime(page, { slug, known, horario }),
   }),
   servidores: ({ slug, number }) => ({
     path: `/${episodioPaths.animeav1(slug, number)}`,

@@ -8,7 +8,6 @@ import {
 import type { AnimeDetail, AnimeVisto, LineaDeTiempo } from "../shared/sitios.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createTipos, lineaDeTiempo, type SearchComplemento } from "./relacionados.ts";
-import type { RelacionadosLeidos } from "./sitios/adapter.ts";
 import type { SitioReader } from "./sitios/sitio-reader.ts";
 
 interface AnimeDetailOptions {
@@ -61,7 +60,6 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       opened.saved = await getSaved(ficha);
       if (signal.aborted) return;
       if (opened.saved) show({ anime: visto(opened.saved), reading: "pending" });
-      let relacionados: RelacionadosLeidos = { startDate: null, animes: [] };
       const reading = await reader.readAnime(ficha, {
         known: opened.saved?.listed ?? null,
         signal,
@@ -69,15 +67,12 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
         onProgress: (progress) =>
           opened.saved?.listed ||
           show({ anime: visto(opened.saved), progress, reading: "pending" }),
-        onRelacionados: (leidos) => {
-          relacionados = leidos;
-        },
       });
       const { saved } = opened;
       if (reading.status === "cancelled") return;
       if (reading.status !== "read") return show({ anime: visto(saved), reading: reading.status });
-      const leido = reading.value;
-      if (!leido) return show({ anime: visto(saved), reading: "missing" });
+      if (!reading.value) return show({ anime: visto(saved), reading: "missing" });
+      const { ficha: leido, relacionados } = reading.value;
 
       const nuevo = onlyNew(saved, leido);
       const abierto = { ...ficha, tipo: leido.tipo ?? null };

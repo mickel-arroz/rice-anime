@@ -6,6 +6,7 @@ import {
   comparedText,
   conocidaText,
   episodiosDeAnime,
+  estadoDeAnime,
   fichaAddress,
   fichasCon,
   fichasIntro,
@@ -259,4 +260,28 @@ test("si la candidata también se sigue, sola, manda el inicio del Seguimiento m
   const otra: FichaRef = { sitio: "animeav1", slug: "otro" };
   expect(startWith(own, seguimiento([otra, jk], 3, before))).toBe(25);
   expect(startWith(undefined, undefined)).toBeNull();
+});
+
+test.each([
+  // Lo que se acaba de leer, desde qué Ficha, y lo que dice la API de las que tiene.
+  [
+    "la de jkanime dice otra cosa: vale la de AnimeAV1",
+    "finished",
+    jk,
+    [av1, jk],
+    "airing",
+    "airing",
+  ],
+  ["la de AnimeAV1 se acaba de leer", "finished", av1, [av1, jk], "airing", "finished"],
+  ["la de AnimeAV1 no lo dice", undefined, av1, [av1, jk], "airing", "airing"],
+  ["solo lo dice la de jkanime", "finished", jk, [av1, jk], undefined, "finished"],
+  ["solo está en jkanime, y se acaba de leer", "finished", jk, [jk], "airing", "finished"],
+] as const)("el estado de un Anime: %s", (_case, leido, abierta, fichas, guardado, expected) => {
+  const sitios = [av1, jk].map((one) =>
+    fichas.some(({ sitio }) => sitio === one.sitio) ? fila("own", one) : sin("pending", one),
+  );
+  const deAnime: FichasDeAnime = { sitios, episodios: [], estado: guardado };
+  expect(estadoDeAnime(abierta.sitio, leido, deAnime)).toBe(expected);
+  // Mientras no se sabe qué Fichas tiene, lo que se leyó.
+  expect(estadoDeAnime(abierta.sitio, leido, null)).toBe(leido);
 });

@@ -1,5 +1,5 @@
 import {
-  animesAgregadosUpload,
+  altasUpload,
   type FichaUpload,
   fichaUpload,
   sitios,
@@ -87,15 +87,12 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
   const readSearch = (html: string) => read(adapter.search("karin"), ok(html));
   const readInicio = (html: string) => read(adapter.inicio(), ok(html));
   const readUltimos = async (html: string) => (await readInicio(html)).ultimos;
-  const readAnime = (
+  const readAnime = async (
     { slug, page, answer }: Pick<AnimeCase, "slug" | "page" | "answer">,
     known: FichaUpload["listed"] | null = null,
   ) =>
-    read(
-      adapter.anime(slug, { known, horario: null, onProgress: () => {}, onRelacionados: () => {} }),
-      page,
-      answer,
-    );
+    (await read(adapter.anime(slug, { known, horario: null, onProgress: () => {} }), page, answer))
+      ?.ficha ?? null;
   const episodio = { slug: anime.short.slug, number: 1 };
   const readServidores = (page: Page) => read(adapter.servidores(episodio), page);
   const numbersOf = (leido: FichaUpload | null) => leido?.episodios.map(({ number }) => number);
@@ -114,7 +111,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
     test("los Animes recién añadidos salen de la misma página, como los admite la API", async () => {
       const { nuevos } = await readInicio(found.html);
 
-      expect(animesAgregadosUpload.parse(nuevos)).toEqual(nuevos);
+      expect(altasUpload.parse(nuevos)).toEqual(nuevos);
     });
 
     test("lee un Episodio especial entre los Últimos agregados", async () => {

@@ -13,6 +13,7 @@ import {
   revisionEnd,
   revisionEndPath,
   revisionFichaPath,
+  revisionInicioPath,
   revisionIntervalMs,
   revisionLockMs,
   revisionLockPath,
@@ -20,7 +21,6 @@ import {
   revisionManualMs,
   revisionPath,
   revisionResumeMs,
-  revisionUltimosAgregadosPath,
   sitioPrincipal,
   sitioRespaldo,
   type UltimoAgregado,
@@ -33,7 +33,7 @@ import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { isOfAnime, isPrincipalOf } from "./anime.ts";
-import { findPorLeer, markEmpty } from "./animes-nuevos.ts";
+import { findPorLeer } from "./animes-nuevos.ts";
 import { findAtrasados } from "./atraso.ts";
 import type { RouteDependencies } from "./auth.ts";
 import { readBody } from "./body.ts";
@@ -113,11 +113,10 @@ export function revisionRoutes({ db, auth }: RouteDependencies) {
   routes.put(revisionFichaPath(fichaParams), requireLock, uploadLimit, async (c) => {
     const { ref, upload } = await readFichaUpload(c);
     await saveFicha(db, ref, upload, { isRevision: true });
-    if (upload.listed?.count === 0) await markEmpty(db, ref);
     return c.body(null, 204);
   });
 
-  routes.put(revisionUltimosAgregadosPath, requireLock, uploadLimit, async (c) => {
+  routes.put(revisionInicioPath, requireLock, uploadLimit, async (c) => {
     await saveInicio(db, await readBody(c, inicioUpload));
     // Después de guardarla: quien vea la hora nueva ya encuentra la lista nueva.
     const now = new Date();

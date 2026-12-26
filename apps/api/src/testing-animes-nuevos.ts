@@ -1,4 +1,4 @@
-import type { AnimeAgregado, AnimeNuevo, FichaPorRevisar, RevisionLock } from "@rice-anime/shared";
+import type { Alta, AnimeNuevo, FichaPorRevisar, RevisionLock } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { open as openPc, type TestApi, wait } from "./testing-fichas.ts";
 
@@ -18,7 +18,7 @@ export function prepareClock() {
 export const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
 /** Un Anime de la lista de recién añadidos de AnimeAV1, que se añadió hace un día. */
-export const agregado = (slug: string, changes: Partial<AnimeAgregado> = {}): AnimeAgregado => ({
+export const alta = (slug: string, changes: Partial<Alta> = {}): Alta => ({
   ...{ sitio: "animeav1", slug, title: slug.toUpperCase(), addedAt: ago(day) },
   imageUrl: `https://cdn.animeav1.com/covers/${slug}.jpg`,
   tipo: "series",
@@ -32,7 +32,7 @@ export const waitToRevise = () => wait(15 * minute);
 export async function open(api: TestApi, email?: string) {
   const pc = await openPc(api, email);
   const upload = async (nuevos: unknown, ultimos: unknown = [ultimo("toriko", 9)]) =>
-    (await pc.send("PUT", "/revision/ultimos-agregados", { ultimos, nuevos })).status;
+    (await pc.send("PUT", "/revision/inicio", { ultimos, nuevos })).status;
   /** La Revisión lee esa Ficha entera. */
   const read = (slug: string, numbers: number[], imageUrl: string | null = null) =>
     pc.send("PUT", `/revision/fichas/animeav1/${slug}`, {
@@ -53,7 +53,7 @@ export async function open(api: TestApi, email?: string) {
     end: async (result: "completed" | "cancelled" = "completed") =>
       expect((await pc.send("POST", "/revision/end", { result })).status).toBe(200),
     /** Una Revisión entera que ve esos Animes recién añadidos, cada uno con sus Episodios. */
-    async revise(nuevos: AnimeAgregado[], episodios: number[] = [1]) {
+    async revise(nuevos: Alta[], episodios: number[] = [1]) {
       await pc.send("POST", "/revision/lock/manual");
       expect(await upload(nuevos)).toBe(204);
       for (const { slug } of nuevos) expect((await read(slug, episodios)).status).toBe(204);

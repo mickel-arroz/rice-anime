@@ -1,5 +1,5 @@
 import {
-  type AnimeAgregado,
+  type Alta,
   type AnimeAtrasado,
   type EmparejamientoRequest,
   type FichaPorRevisar,
@@ -86,7 +86,7 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
     lateUltimos: [] as UltimoAgregado[][],
     keepsUltimos: false,
     /** Los Animes recién añadidos que llegaron con cada lista. */
-    nuevos: [] as AnimeAgregado[][],
+    nuevos: [] as Alta[][],
     /** Los que la API pide leer de ellos. */
     porLeer: [] as (FichaRef & Partial<FichaPorRevisar>)[],
     ends: [] as string[],
@@ -160,7 +160,7 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
             ...{ sitio: "animeav1", slug, title: slug, respaldos: respaldosOf(slug), needsSearch },
           })),
         );
-      case "PUT /revision/ultimos-agregados":
+      case "PUT /revision/inicio":
         if (lockNow() !== "here") return conflict();
         renew();
         api.ultimosAt = now();

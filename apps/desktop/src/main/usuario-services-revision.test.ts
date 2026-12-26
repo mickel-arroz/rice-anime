@@ -131,7 +131,7 @@ async function openWhileOtherRevises() {
     animesNuevos: {
       avisos: {
         file: join(dir, "animes-nuevos.json"),
-        ...{ isEnabled: () => true, isInFront: () => false },
+        ...{ ajuste: { isEnabled: () => true, enabledAt: () => null }, isInFront: () => false },
         notify: (_title, body) => world.avisos.push(body),
       },
       ...{ onFailure: ignore, onChange: ignore },

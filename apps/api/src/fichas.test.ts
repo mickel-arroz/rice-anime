@@ -172,7 +172,7 @@ test("la Revisión pide cada Ficha seguida de su Sitio, y los Últimos agregados
     ...{ sitio, slug: "toriko", title: `Toriko en ${sitio}`, number: 7, imageUrl: images[sitio] },
   }));
   const inicio = { ultimos, nuevos: [] };
-  expect((await send("PUT", "/revision/ultimos-agregados", inicio)).status).toBe(204);
+  expect((await send("PUT", "/revision/inicio", inicio)).status).toBe(204);
   expect(await read("/ultimos-agregados")).toEqual(ultimos);
 });
 
@@ -205,8 +205,7 @@ test("rechaza una imagen de otro Sitio, y no guarda nada", async () => {
 
   await read("/revision/lock", "POST");
   const ultimo = { slug: "toriko", title: "Toriko", number: 7, imageUrl: images.jkanime };
-  const upload = (one: object) =>
-    send("PUT", "/revision/ultimos-agregados", { ultimos: [one], nuevos: [] });
+  const upload = (one: object) => send("PUT", "/revision/inicio", { ultimos: [one], nuevos: [] });
   expect((await upload({ ...ultimo, sitio: "animeav1" })).status).toBe(400);
   expect((await upload(ultimo)).status).toBe(400);
   expect(await read("/ultimos-agregados")).toEqual([]);

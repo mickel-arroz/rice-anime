@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { createTestApi } from "./testing.ts";
 import {
   ago,
-  agregado,
+  alta,
   day,
   hour,
   minute,
@@ -23,8 +23,8 @@ test("los Animes que un Sitio acaba de añadir los ve cualquier Usuario, del má
   expect(await beto.nuevos()).toEqual([]);
 
   const [karin, bleach] = [
-    agregado("karin", { addedAt: ago(3 * day) }),
-    agregado("bleach", { addedAt: ago(day) }),
+    alta("karin", { addedAt: ago(3 * day) }),
+    alta("bleach", { addedAt: ago(day) }),
   ];
   await ana.revise([karin, bleach]);
 
@@ -38,7 +38,7 @@ test("los Animes que un Sitio acaba de añadir los ve cualquier Usuario, del má
 
 test("dura 7 días desde que su Sitio lo añadió, con el reloj de la API", async () => {
   const pc = await open(await createTestApi());
-  await pc.revise([agregado("karin", { addedAt: ago(7 * day - minute) })]);
+  await pc.revise([alta("karin", { addedAt: ago(7 * day - minute) })]);
   expect(await pc.slugs()).toEqual(["karin"]);
 
   wait(minute);
@@ -51,25 +51,25 @@ test("el que se añadió hace más de 7 días no entra, y una fecha futura cuent
   const pc = await open(await createTestApi());
   const now = ago(0);
   await pc.revise([
-    agregado("viejo", { addedAt: ago(7 * day + 1) }),
-    agregado("hace-meses", { addedAt: "2026-10-07T12:34:28.884Z" }),
-    agregado("adelantado", { addedAt: ago(-30 * day) }),
+    alta("viejo", { addedAt: ago(7 * day + 1) }),
+    alta("hace-meses", { addedAt: "2026-10-07T12:34:28.884Z" }),
+    alta("adelantado", { addedAt: ago(-30 * day) }),
   ]);
 
   expect(await pc.nuevos()).toMatchObject([{ slug: "adelantado", since: now }]);
   // Leerlo otra vez cuando ya pasó un rato no lo alarga.
   wait(2 * day);
-  await pc.revise([agregado("adelantado", { addedAt: ago(-28 * day) })]);
+  await pc.revise([alta("adelantado", { addedAt: ago(-28 * day) })]);
   expect(await pc.nuevos()).toMatchObject([{ slug: "adelantado", since: now }]);
 });
 
 test("el que todavía no tiene Episodios no sale, y vale cualquiera, empiece por el que empiece", async () => {
   const pc = await open(await createTestApi());
-  await pc.revise([agregado("anunciado")], []);
+  await pc.revise([alta("anunciado")], []);
   waitToRevise();
-  await pc.revise([agregado("segunda-temporada")], [13]);
+  await pc.revise([alta("segunda-temporada")], [13]);
   waitToRevise();
-  await pc.revise([agregado("especial")], [0.5]);
+  await pc.revise([alta("especial")], [0.5]);
 
   expect((await pc.slugs()).sort()).toEqual(["especial", "segunda-temporada"]);
 });
@@ -77,7 +77,7 @@ test("el que todavía no tiene Episodios no sale, y vale cualquiera, empiece por
 test("también sale si su Episodio solo se conoce por los Últimos agregados", async () => {
   const pc = await open(await createTestApi());
   await pc.take();
-  const nuevo = agregado("karin");
+  const nuevo = alta("karin");
   // Se publicó hace menos de media hora: para verlo no se espera.
   await pc.upload([nuevo], [ultimo("karin", 1, { publishedAt: ago(5 * minute) })]);
 
@@ -91,13 +91,13 @@ test("también sale si su Episodio solo se conoce por los Últimos agregados", a
 test("si se vio sin Episodios, cuenta desde que se detecta el primero, y dura sus 7 días completos", async () => {
   const api = await createTestApi();
   const addedAt = ago(day);
-  await (await open(api)).revise([agregado("anunciado", { addedAt })], []);
+  await (await open(api)).revise([alta("anunciado", { addedAt })], []);
   const pc = await openAfter(api, 20 * day);
-  await pc.revise([agregado("anunciado", { addedAt })], []);
+  await pc.revise([alta("anunciado", { addedAt })], []);
   expect(await pc.nuevos()).toEqual([]);
 
   wait(4 * hour);
-  await pc.revise([agregado("anunciado", { addedAt })]);
+  await pc.revise([alta("anunciado", { addedAt })]);
   expect(await pc.nuevos()).toMatchObject([{ slug: "anunciado", since: ago(0) }]);
 
   const later = await openAfter(api, 7 * day);
@@ -108,7 +108,7 @@ test("si se vio sin Episodios, cuenta desde que se detecta el primero, y dura su
 
 test("visto sin Episodios, cuentan desde el primero aunque lleguen varios de golpe, y otro no reinicia el plazo", async () => {
   const pc = await open(await createTestApi());
-  const nuevos = [agregado("anunciado", { addedAt: ago(30 * day) })];
+  const nuevos = [alta("anunciado", { addedAt: ago(30 * day) })];
   await pc.revise(nuevos, []);
   wait(day);
   await pc.revise(nuevos, upTo(12));
@@ -121,10 +121,10 @@ test("visto sin Episodios, cuentan desde el primero aunque lleguen varios de gol
 
 test("el que ya salió de la lista entra cuando un Episodio suyo aparece en los Últimos agregados", async () => {
   const pc = await open(await createTestApi());
-  await pc.revise([agregado("anunciado", { addedAt: ago(30 * day) })], []);
+  await pc.revise([alta("anunciado", { addedAt: ago(30 * day) })], []);
   waitToRevise();
   await pc.take();
-  await pc.upload([agregado("otro")]);
+  await pc.upload([alta("otro")]);
   expect(await pc.porLeer()).toEqual(["otro"]);
   await pc.end();
   expect(await pc.nuevos()).toEqual([]);
@@ -141,11 +141,11 @@ test("visto por primera vez con su primer Episodio en los Últimos agregados, cu
   const api = await createTestApi();
   const pc = await open(api);
   const publishedAt = ago(2 * hour);
-  const anunciado = agregado("anunciado", { addedAt: ago(30 * day) });
-  const recienAnadido = agregado("recien-anadido", { addedAt: ago(hour) });
+  const anunciado = alta("anunciado", { addedAt: ago(30 * day) });
+  const recienAnadido = alta("recien-anadido", { addedAt: ago(hour) });
   await pc.take();
   await pc.upload(
-    [anunciado, recienAnadido, agregado("adelantado", { addedAt: ago(30 * day) })],
+    [anunciado, recienAnadido, alta("adelantado", { addedAt: ago(30 * day) })],
     [
       ultimo("anunciado", 1, { publishedAt }),
       // Se publicó antes de la fecha del Anime: vale la del Anime.
@@ -184,7 +184,7 @@ test("si no se sabe si el de los Últimos agregados es el primero, se lee su Fic
   const pc = await open(await createTestApi());
   const publishedAt = ago(hour);
   const nuevos = ["segunda-temporada", "a-medias"].map((slug) =>
-    agregado(slug, { addedAt: ago(60 * day) }),
+    alta(slug, { addedAt: ago(60 * day) }),
   );
   const ultimos = nuevos.map(({ slug }) => ultimo(slug, 13, { publishedAt }));
   await pc.take();
@@ -204,9 +204,22 @@ test("si no se sabe si el de los Últimos agregados es el primero, se lee su Fic
   expect(await pc.porLeer()).toEqual([]);
 });
 
+test("también cuenta como verlo sin Episodios leerlo tarde, sin el candado", async () => {
+  const pc = await open(await createTestApi());
+  await pc.take();
+  await pc.upload([alta("anunciado", { addedAt: ago(30 * day) })]);
+  await pc.end();
+  // AnimeAV1 pedía la verificación: su Ficha se lee al pasarla.
+  await pc.publish("animeav1/anunciado", []);
+
+  wait(day);
+  await pc.publish("animeav1/anunciado", [1]);
+  expect(await pc.nuevos()).toMatchObject([{ slug: "anunciado", since: ago(0) }]);
+});
+
 test("una lectura que falla o que no llegó al final no cuenta como verlo sin Episodios", async () => {
   const pc = await open(await createTestApi());
-  const nuevos = [agregado("sin-leer"), agregado("a-medias")].map((one) => ({
+  const nuevos = [alta("sin-leer"), alta("a-medias")].map((one) => ({
     ...one,
     addedAt: ago(30 * day),
   }));
@@ -227,12 +240,12 @@ test("abrir el Detalle de uno anunciado no lo hace nuevo, ni le quita sus 7 día
   // Abierto antes de la primera Revisión: sin Episodios, o ya con el primero.
   await pc.publish("animeav1/antiguo", []);
   await pc.publish("animeav1/anunciado", [1]);
-  await pc.revise([agregado("visto-vacio", { addedAt })], []);
+  await pc.revise([alta("visto-vacio", { addedAt })], []);
   waitToRevise();
   await pc.take();
   const publishedAt = ago(hour);
   await pc.upload(
-    ["antiguo", "anunciado"].map((slug) => agregado(slug, { addedAt })),
+    ["antiguo", "anunciado"].map((slug) => alta(slug, { addedAt })),
     [ultimo("antiguo", 9, { publishedAt }), ultimo("anunciado", 1, { publishedAt })],
   );
   expect(await pc.porLeer()).toEqual(["antiguo"]);
@@ -257,7 +270,7 @@ test("abrir el Detalle de un Anime antiguo no lo hace nuevo, aunque el Catálogo
   expect(await pc.nuevos()).toEqual([]);
 
   // Tampoco lo cambia de fecha si es de los de la lista.
-  await pc.revise([agregado("karin", { addedAt: ago(6 * day) })]);
+  await pc.revise([alta("karin", { addedAt: ago(6 * day) })]);
   wait(2 * day);
   await pc.publish("animeav1/karin", upTo(2));
   expect(await pc.nuevos()).toEqual([]);
@@ -265,7 +278,7 @@ test("abrir el Detalle de un Anime antiguo no lo hace nuevo, aunque el Catálogo
 
 test("una Revisión no borra los de la anterior ni les cambia la fecha", async () => {
   const pc = await open(await createTestApi());
-  const [karin, bleach] = [agregado("karin", { addedAt: ago(2 * day) }), agregado("bleach")];
+  const [karin, bleach] = [alta("karin", { addedAt: ago(2 * day) }), alta("bleach")];
   await pc.revise([karin]);
 
   wait(4 * hour);
@@ -285,7 +298,7 @@ test("una Revisión no borra los de la anterior ni les cambia la fecha", async (
 test("al seguirlo deja de salir solo para ese Usuario, y al dejar de seguirlo vuelve", async () => {
   const api = await createTestApi();
   const [ana, beto] = [await open(api), await open(api)];
-  await ana.revise([agregado("karin")]);
+  await ana.revise([alta("karin")]);
 
   await ana.follow("animeav1/karin");
   expect(await ana.slugs()).toEqual([]);
@@ -297,7 +310,7 @@ test("al seguirlo deja de salir solo para ese Usuario, y al dejar de seguirlo vu
 
 test("dice todas las Fichas del Anime, y seguirlo por cualquiera lo quita", async () => {
   const pc = await open(await createTestApi());
-  await pc.revise([agregado("karin")]);
+  await pc.revise([alta("karin")]);
   await pc.publish("jkanime/karin", [1], "KARIN");
   await pc.pair("animeav1/karin", "jkanime/karin");
 
@@ -321,7 +334,7 @@ test("la carátula de la lista no cambia la que ya se conocía, y rellena la que
   await pc.readFicha("karin", [1], imageUrl);
   await pc.readFicha("bleach", [1]);
 
-  await pc.upload([agregado("karin"), agregado("bleach"), agregado("toriko", { imageUrl: null })]);
+  await pc.upload([alta("karin"), alta("bleach"), alta("toriko", { imageUrl: null })]);
   await pc.readFicha("toriko", [1]);
 
   const images = (await pc.nuevos()).map((one) => [one.slug, one.imageUrl]);
@@ -336,7 +349,7 @@ test("un título de más de 200 letras llega entero", async () => {
   const pc = await open(await createTestApi());
   const title = "Reencarné como el farero ".repeat(9).trim();
   await pc.take();
-  await pc.upload([agregado("farero", { title })], [ultimo("farero", 1, { title })]);
+  await pc.upload([alta("farero", { title })], [ultimo("farero", 1, { title })]);
 
   expect(title.length).toBeGreaterThan(200);
   expect(await pc.nuevos()).toMatchObject([{ slug: "farero", title }]);
@@ -345,9 +358,9 @@ test("un título de más de 200 letras llega entero", async () => {
 test("solo los sube quien tiene el candado", async () => {
   const api = await createTestApi();
   const [ana, beto] = [await open(api), await open(api)];
-  expect(await beto.upload([agregado("karin")], [ultimo("karin", 1)])).toBe(409);
+  expect(await beto.upload([alta("karin")], [ultimo("karin", 1)])).toBe(409);
   await ana.take();
-  expect(await beto.upload([agregado("karin")], [ultimo("karin", 1)])).toBe(409);
+  expect(await beto.upload([alta("karin")], [ultimo("karin", 1)])).toBe(409);
   expect((await beto.send("GET", "/revision/animes-nuevos")).status).toBe(409);
 
   expect(await ana.nuevos()).toEqual([]);
@@ -364,9 +377,9 @@ test.each([
 ])("rechaza un Anime nuevo %s, y no guarda nada", async (_case, changes) => {
   const pc = await open(await createTestApi());
   await pc.take();
-  const malo = { ...agregado("karin"), ...changes };
+  const malo = { ...alta("karin"), ...changes };
 
-  expect(await pc.upload([agregado("bleach"), malo], [ultimo("bleach", 1)])).toBe(400);
+  expect(await pc.upload([alta("bleach"), malo], [ultimo("bleach", 1)])).toBe(400);
 
   expect(await pc.nuevos()).toEqual([]);
   expect((await pc.send("GET", "/fichas/animeav1/bleach")).status).toBe(404);
@@ -375,9 +388,9 @@ test.each([
 test("rechaza una lista que repite un Anime, y una subida que no la trae", async () => {
   const pc = await open(await createTestApi());
   await pc.take();
-  expect(await pc.upload([agregado("karin"), agregado("karin")])).toBe(400);
+  expect(await pc.upload([alta("karin"), alta("karin")])).toBe(400);
   expect(await pc.upload(undefined)).toBe(400);
-  expect((await pc.send("PUT", "/revision/ultimos-agregados", [ultimo("a", 1)])).status).toBe(400);
+  expect((await pc.send("PUT", "/revision/inicio", [ultimo("a", 1)])).status).toBe(400);
 });
 
 test("la lista que llega tarde, sin el candado, no trae Animes nuevos", async () => {
@@ -393,19 +406,19 @@ test("la lista que llega tarde, sin el candado, no trae Animes nuevos", async ()
 test("la Revisión pide leer solo los que no tienen Episodios, o van a salir sin carátula", async () => {
   const pc = await open(await createTestApi());
   const hace = (days: number) => ({ addedAt: ago(days * day) });
-  await pc.revise([agregado("ya-leido"), agregado("sin-episodios")], []);
+  await pc.revise([alta("ya-leido"), alta("sin-episodios")], []);
   waitToRevise();
   await pc.take();
   await pc.readFicha("ya-leido", [1]);
   await pc.readFicha("viejo-con-episodios", [1]);
   await pc.upload(
     [
-      agregado("ya-leido"),
-      agregado("nuevo", hace(2)),
-      agregado("viejo-con-episodios", { ...hace(60), imageUrl: null }),
-      agregado("viejo-sin-leer", hace(61)),
-      agregado("en-los-ultimos", hace(3)),
-      agregado("sin-caratula", { ...hace(4), imageUrl: null }),
+      alta("ya-leido"),
+      alta("nuevo", hace(2)),
+      alta("viejo-con-episodios", { ...hace(60), imageUrl: null }),
+      alta("viejo-sin-leer", hace(61)),
+      alta("en-los-ultimos", hace(3)),
+      alta("sin-caratula", { ...hace(4), imageUrl: null }),
     ],
     [ultimo("en-los-ultimos", 1), ultimo("sin-caratula", 1)],
   );
@@ -422,7 +435,7 @@ test("el que sigue sin Episodios se pide en cada Revisión, sin repetirlo si se 
   const pc = await open(await createTestApi());
   const alreadyRevised = async () => {
     await pc.take();
-    await pc.upload([agregado("karin")]);
+    await pc.upload([alta("karin")]);
     const [karin] = await pc.read<FichaPorRevisar[]>("/revision/animes-nuevos");
     return karin?.alreadyRevised;
   };

@@ -86,12 +86,6 @@ export function createAnimesNuevos(options: AnimesNuevosOptions) {
     /** Los que sigue. Si los deja de seguir pueden volver a la lista, y no son una noticia. */
     followed: avisos.seen,
 
-    /** Se activó "Avisar de Animes nuevos". */
-    avisosEnabled() {
-      avisos.enabled();
-      void reload();
-    },
-
     /**
      * Descarta un Anime nuevo, o lo deshace. Devuelve si se pudo guardar. Los cambios de un mismo Anime van
      * uno detrás de otro, en el orden en que se pidieron.

@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { minuteMs } from "@rice-anime/shared";
 import { backdateRevision, card, type Opened, panel, test } from "./anime-fixtures.ts";
-import { type AnimeAgregado, busqueda, onePiece } from "./fake-animeav1.ts";
+import { type Alta, busqueda, onePiece } from "./fake-animeav1.ts";
 import { home } from "./fixtures.ts";
 import { button, search } from "./pantalla.ts";
 import { agregar, cards, noMeInteresa, revisar, seccion } from "./seccion-animes-nuevos.ts";
@@ -113,7 +113,7 @@ test("cada Anime nuevo dice qué es, también a un lector de pantalla, sin cambi
 }) => {
   const { window } = opened;
   const largo = "Una película con un nombre que no cabe en dos líneas de la card, ni de lejos";
-  const animes: [AnimeAgregado, string | null][] = [
+  const animes: [Alta, string | null][] = [
     [{ id: 9001, slug: "serie", title: "Cero Gravedad", daysAgo: 1 }, "Serie"],
     [{ id: 9002, slug: "pelicula", title: largo, daysAgo: 2, category: 2 }, "Película"],
     [{ id: 9003, slug: "especial", title: "Órbita Baja", daysAgo: 3, category: 4 }, "Especial"],

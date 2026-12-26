@@ -105,7 +105,8 @@ const decide = (
 
 /**
  * Una Ficha deja su Anime, que sigue siendo de las demás: con ellas se quedan su Seguimiento, lo que ya se
- * descargó y lo que se pidió. El descarte vale para todas, también para la que se va. En `piden`, las que pueden tener lo que se pidió.
+ * descargó y lo que se pidió. El descarte vale para todas, también para la que se va. En `piden`, las que
+ * pueden tener lo que se pidió.
  */
 function leave(
   db: Db,

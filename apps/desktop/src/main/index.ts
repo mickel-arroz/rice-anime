@@ -285,7 +285,8 @@ async function openApp(): Promise<OpenedApp> {
   const descargador = createDescargador({ ajustes, guard, sitios, abiertos });
   const ajusteDeAvisos = createAjusteDeAvisos({
     file: dataFile("avisos.json"),
-    onEnabled: () => delUsuario.current()?.animesNuevos.avisosEnabled(),
+    // Se da por visto lo que ya haya, no lo que salga después.
+    onEnabled: () => void delUsuario.current()?.animesNuevos.reload(),
   });
   /** La vista de la notificación que se pulsó, hasta que la ventana la abra. */
   let requestedView: RequestedView | null = null;
@@ -340,7 +341,7 @@ async function openApp(): Promise<OpenedApp> {
         animesNuevos: {
           avisos: {
             file: fileOf("animes-nuevos", signedIn),
-            isEnabled: ajusteDeAvisos.isEnabled,
+            ajuste: ajusteDeAvisos,
             isInFront: mainWindow.isInFront,
             notify: (title, body) => notify(title, body, openView("viendo")),
           },
@@ -512,8 +513,8 @@ async function openApp(): Promise<OpenedApp> {
     dismissBandejaNotice: lifecycle.dismissBandejaNotice,
     getAutostart: autostart.isEnabled,
     setAutostart: autostart.setEnabled,
-    getAvisosNuevos: async () => ajusteDeAvisos.isEnabled(),
-    setAvisosNuevos: async (enabled) => ajusteDeAvisos.setEnabled(enabled),
+    getAvisosDeAnimesNuevos: async () => ajusteDeAvisos.isEnabled(),
+    setAvisosDeAnimesNuevos: async (enabled) => ajusteDeAvisos.setEnabled(enabled),
     getActualizaciones: async () => actualizaciones.getState(),
     checkActualizaciones: actualizaciones.check,
     restartToUpdate: async () => actualizaciones.restart(),

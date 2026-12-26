@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { createTestApi } from "./testing.ts";
 import {
   ago,
-  agregado,
+  alta,
   day,
   hour,
   open as openRevisor,
@@ -22,8 +22,8 @@ prepareClock();
 
 const cover = (slug: string) => `https://cdn.jkdesa.com/assets/images/animes/image/${slug}.jpg`;
 
-/** Un Anime que publica Episodios en jkanime. Si uno es el 1, lo estrena. */
-interface Estreno {
+/** Un Anime que publica Episodios en jkanime. Si uno es el 1, ahí es nuevo. */
+interface EnJkanime {
   slug: string;
   title?: string;
   episodios?: number[];
@@ -32,8 +32,8 @@ interface Estreno {
 const conJkanime = (pc: Awaited<ReturnType<typeof openRevisor>>) => ({
   ...pc,
   /** Una Revisión entera con AnimeAV1 caído: lo que trae el inicio de jkanime, que no dice fechas. */
-  async reviseEnJkanime(...estrenos: Estreno[]) {
-    const deJkanime = estrenos.map(({ slug, title = slug.toUpperCase(), episodios = [1] }) => ({
+  async reviseEnJkanime(...nuevos: EnJkanime[]) {
+    const deJkanime = nuevos.map(({ slug, title = slug.toUpperCase(), episodios = [1] }) => ({
       ...{ sitio: "jkanime", slug, title },
       episodios,
     }));
@@ -102,7 +102,7 @@ test("con AnimeAV1 otra vez, la Revisión no pide leer ninguna Ficha de jkanime"
 
   waitToRevise();
   await pc.take();
-  await pc.upload([agregado("bleach")]);
+  await pc.upload([alta("bleach")]);
   expect(await pc.porLeer()).toEqual(["bleach"]);
 });
 
@@ -116,7 +116,7 @@ test.each([
     const start = Date.now();
     await pc.reviseEnJkanime({ slug: "karin-jk", title: "KARIN" });
     wait(enJkanime);
-    const nuevo = agregado("karin", { addedAt: ago(enAnimeav1) });
+    const nuevo = alta("karin", { addedAt: ago(enAnimeav1) });
     await pc.revise([nuevo]);
     await pc.publish("jkanime/karin-jk", [1], "KARIN");
     expect(await pc.pair("animeav1/karin", "jkanime/karin-jk")).toBe("paired");
@@ -137,7 +137,7 @@ test.each([
 
 test("anunciado en AnimeAV1 sin Episodios, cuenta desde que estrena en jkanime", async () => {
   const pc = await open(await createTestApi());
-  const anunciado = agregado("karin", { addedAt: ago(30 * day) });
+  const anunciado = alta("karin", { addedAt: ago(30 * day) });
   await pc.revise([anunciado], []);
   wait(day);
   await pc.reviseEnJkanime({ slug: "karin" });
@@ -151,35 +151,79 @@ test("anunciado en AnimeAV1 sin Episodios, cuenta desde que estrena en jkanime",
   expect(await pc.nuevos()).toMatchObject(expected);
 });
 
-test("emparejar, cambiar o quitar una Ficha después no lo duplica ni reinicia su fecha", async () => {
+test("emparejarlas después no lo duplica ni reinicia su fecha", async () => {
   const pc = await open(await createTestApi());
   const since = ago(0);
   await pc.reviseEnJkanime({ slug: "karin" });
   wait(day);
-  await pc.revise([agregado("karin", { addedAt: ago(0) })]);
+  await pc.revise([alta("karin", { addedAt: ago(0) })]);
   await pc.publish("jkanime/karin", [1], "KARIN");
-  await pc.publish("jkanime/otro", [1], "Otro");
-  const both = [
+  const fichas = [
     { sitio: "animeav1", slug: "karin" },
     { sitio: "jkanime", slug: "karin" },
   ];
-  const [enAnimeav1, enJkanime] = both;
-  const expected = [{ ...enAnimeav1, since, fichas: both }];
+  const expected = [{ ...fichas[0], since, fichas }];
   expect(await pc.nuevos()).toMatchObject(expected);
 
   wait(hour);
   expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
   expect(await pc.nuevos()).toMatchObject(expected);
+});
 
-  // Quitada o cambiada, se sigue llamando igual: no sale aparte.
+test("las que un Usuario separa a mano son dos Animes para él, aunque se llamen igual, y uno para los demás", async () => {
+  const api = await createTestApi();
+  const [ana, beto] = [await open(api), await open(api)];
+  await ana.reviseEnJkanime({ slug: "karin" });
+  waitToRevise();
+  await ana.revise([alta("karin")]);
+  await ana.publish("jkanime/karin", [1], "KARIN");
+  await ana.publish("jkanime/otro", [1], "Otro");
+  expect(await ana.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
+  const juntas = ["animeav1/karin + jkanime/karin"];
+  const separadas = ["jkanime/karin", "animeav1/karin"];
+
+  // La quita.
+  expect(await ana.choose("animeav1/karin", "jkanime")).toBe(200);
+  expect(await ana.animes()).toEqual(separadas);
+  expect(await beto.animes()).toEqual(juntas);
+  // La cambia por otra.
+  expect(await ana.choose("animeav1/karin", "jkanime/otro")).toBe(200);
+  expect(await ana.animes()).toEqual(["jkanime/karin", "animeav1/karin + jkanime/otro"]);
+  expect(await beto.animes()).toEqual(juntas);
+  // La vuelve a poner.
+  expect(await ana.choose("animeav1/karin", "jkanime/karin")).toBe(200);
+  expect(await ana.animes()).toEqual(juntas);
+  // Y la quita desde la otra.
+  expect(await ana.choose("jkanime/karin", "animeav1")).toBe(200);
+  expect(await ana.animes()).toEqual(separadas);
+});
+
+test("lo que un Usuario hace con una de las que separó no vale para la otra", async () => {
+  const pc = await open(await createTestApi());
+  await pc.reviseEnJkanime({ slug: "karin" });
+  waitToRevise();
+  await pc.revise([alta("karin")]);
+  // Nunca se emparejaron: solo se llaman igual, y dice que ahí no está.
   expect(await pc.choose("animeav1/karin", "jkanime")).toBe(200);
-  expect(await pc.nuevos()).toMatchObject(expected);
 
-  await pc.choose("animeav1/karin", "jkanime/karin");
-  expect(await pc.choose("animeav1/karin", "jkanime/otro")).toBe(200);
-  expect(await pc.nuevos()).toMatchObject([
-    { ...enAnimeav1, since, fichas: [enAnimeav1, { sitio: "jkanime", slug: "otro" }, enJkanime] },
-  ]);
+  await pc.follow("jkanime/karin");
+  expect(await pc.animes()).toEqual(["animeav1/karin"]);
+  await pc.unfollow("jkanime/karin");
+  const fichas = [{ sitio: "jkanime", slug: "karin" }];
+  await pc.send("PUT", "/animes-nuevos/descartes", { fichas, isDiscarded: true });
+  expect(await pc.animes()).toEqual(["animeav1/karin"]);
+});
+
+test("el que ya estaba no le quita lo nuevo al que un Usuario separó de él", async () => {
+  const api = await createTestApi();
+  await (await open(api)).publish("jkanime/karin", [1], "Karin");
+  const pc = await openAfter(api, 20 * day);
+  await pc.revise([alta("karin")]);
+  expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
+  expect(await pc.animes()).toEqual([]);
+
+  expect(await pc.choose("animeav1/karin", "jkanime")).toBe(200);
+  expect(await pc.animes()).toEqual(["animeav1/karin"]);
 });
 
 test("seguirlo por cualquiera de sus Fichas lo quita, estén emparejadas o no", async () => {
@@ -187,7 +231,7 @@ test("seguirlo por cualquiera de sus Fichas lo quita, estén emparejadas o no", 
   const [ana, beto] = [await open(api), await open(api)];
   await ana.reviseEnJkanime({ slug: "karin" }, { slug: "bleach-jk", title: "Bleach" });
   waitToRevise();
-  await ana.revise([agregado("karin"), agregado("bleach")]);
+  await ana.revise([alta("karin"), alta("bleach")]);
   await ana.publish("jkanime/bleach-jk", [1], "Bleach");
   expect(await ana.pair("animeav1/bleach", "jkanime/bleach-jk")).toBe("paired");
   const todos = ["animeav1/bleach + jkanime/bleach-jk", "animeav1/karin + jkanime/karin"];
@@ -215,8 +259,8 @@ test("sin emparejar se juntan por su slug o su título, sin emparejarlos en la b
   );
   waitToRevise();
   await pc.revise([
-    agregado("karin", { addedAt: ago(day) }),
-    agregado("demons-crest", { title: "Demons' Crest", addedAt: ago(2 * day) }),
+    alta("karin", { addedAt: ago(day) }),
+    alta("demons-crest", { title: "Demons' Crest", addedAt: ago(2 * day) }),
   ]);
   await pc.publish("animeav1/demons-crest", [1], "Demons' Crest");
 
@@ -243,7 +287,7 @@ test("dos temporadas distintas no se juntan, aunque solo cambie un signo", async
   ] as const;
   await pc.reviseEnJkanime(...temporadas.map(([, , slug, title]) => ({ slug, title })));
   waitToRevise();
-  await pc.revise(temporadas.map(([slug, title]) => agregado(slug, { title })));
+  await pc.revise(temporadas.map(([slug, title]) => alta(slug, { title })));
   for (const [slug, title] of temporadas) await pc.publish(`animeav1/${slug}`, [1], title);
 
   expect((await pc.animes()).sort()).toEqual(
@@ -259,7 +303,7 @@ test("si dos de un Sitio se llaman igual no se elige uno, salvo por su slug", as
   );
   waitToRevise();
   const nuevos = ["ranma-1", "ranma-2", "fruits-1", "fruits-2"];
-  await pc.revise(nuevos.map((slug) => agregado(slug)));
+  await pc.revise(nuevos.map((slug) => alta(slug)));
   for (const slug of nuevos) {
     await pc.publish(`animeav1/${slug}`, [1], slug.startsWith("ranma") ? "Ranma" : "Fruits");
   }
@@ -311,7 +355,7 @@ test("lo que un Usuario corrige a mano no cambia lo que ven los demás", async (
   const [ana, beto] = [await open(api), await open(api)];
   await ana.reviseEnJkanime({ slug: "chibi-vampire" });
   waitToRevise();
-  await ana.revise([agregado("karin")]);
+  await ana.revise([alta("karin")]);
   expect(await ana.choose("animeav1/karin", "jkanime/chibi-vampire")).toBe(200);
 
   expect(await ana.animes()).toEqual(["animeav1/karin + jkanime/chibi-vampire"]);

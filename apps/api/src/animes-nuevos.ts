@@ -1,12 +1,10 @@
 import {
-  type AnimeAgregado,
+  type Alta,
   type AnimeNuevo,
   animeNuevoMs,
   animesNuevosPath,
-  type FichaRef,
   fichaKey,
-  isSameFicha,
-  nameKey,
+  type SitioId,
   sitios,
 } from "@rice-anime/shared";
 import {
@@ -25,17 +23,18 @@ import {
 import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import {
-  anterioresJson,
   bySitio,
   fichasJson,
   isOfAnime,
   isPrincipalOf,
-  readAnteriores,
   readFichas,
+  seasonKey,
+  sitiosDecididosJson,
   tipoOf,
+  twinOf,
 } from "./anime.ts";
 import type { RouteDependencies } from "./auth.ts";
-import { publishedMs } from "./catalogo.ts";
+import { hasNoEpisodios, publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./db/de-ficha.ts";
 import { animeNuevo, episodio, ficha, seguimiento } from "./db/schema.ts";
@@ -57,18 +56,14 @@ export function animesNuevosRoutes({ db, auth }: RouteDependencies) {
   return routes;
 }
 
-/** No se conoce ningún Episodio de esa Ficha. */
-const hasNoEpisodios = (ref: FichaRef | FichaColumns) =>
-  sql`not exists (select 1 from ${episodio} where ${isOfFicha(episodio, ref)})`;
-
 /** `ficha` y `anime_nuevo`, con su nombre o con otro. */
 type FichaTable = FichaColumns & Record<"listedCount", SQLWrapper>;
-type AnimeNuevoTable = FichaColumns & Record<"addedAt" | "emptyAt", SQLWrapper>;
+type AltaTable = FichaColumns & Record<"addedAt" | "emptyAt", SQLWrapper>;
 
-const suyo = alias(episodio, "suyo");
+const suEpisodio = alias(episodio, "su_episodio");
 /** Un dato de todos los Episodios que se conocen de la Ficha de una fila. */
 const ofEpisodios = (table: FichaColumns, value: SQL) =>
-  sql`(select ${value} from ${episodio} as ${suyo} where ${isOfFicha(suyo, table)})`;
+  sql`(select ${value} from ${episodio} as ${suEpisodio} where ${isOfFicha(suEpisodio, table)})`;
 
 /**
  * Cuándo se publicó el primero que se conoce. `null` si no se sabe, porque ya estaba al leer su lista. Uno
@@ -77,8 +72,8 @@ const ofEpisodios = (table: FichaColumns, value: SQL) =>
 const firstPublishedAt = (table: FichaColumns) =>
   ofEpisodios(
     table,
-    sql`case when min(${suyo.number}) = min(case when ${suyo.publishedAt} is not null then ${suyo.number} end)
-      then min(${suyo.publishedAt}) end`,
+    sql`case when min(${suEpisodio.number}) = min(case when ${suEpisodio.publishedAt} is not null then ${suEpisodio.number} end)
+      then min(${suEpisodio.publishedAt}) end`,
   );
 
 /**
@@ -86,38 +81,38 @@ const firstPublishedAt = (table: FichaColumns) =>
  * el 1, hay que haber leído su lista.
  */
 const isFirstKnown = (table: FichaTable) =>
-  sql`(coalesce(${table.listedCount}, 0) > 0 or ${ofEpisodios(table, sql`min(${suyo.number})`)} <= 1)`;
+  sql`(coalesce(${table.listedCount}, 0) > 0 or ${ofEpisodios(table, sql`min(${suEpisodio.number})`)} <= 1)`;
 
 /**
  * Desde cuándo es nueva una Ficha de `anime_nuevo`. Cuenta desde que su Sitio la añadió, salvo que la
  * anunciara antes de tener Episodios: si una Revisión la vio sin ninguno, desde que se detectó el primero; si
  * no, desde que se publicó. Uno que llega después con un número menor no la hace nueva otra vez.
  */
-const fichaSinceOf = (table: AnimeNuevoTable, suya: FichaTable) => {
-  const firstDetectedAt = ofEpisodios(table, sql`min(${suyo.detectedAt})`);
+const fichaSinceOf = (alta: AltaTable, fichaTable: FichaTable) => {
+  const firstDetectedAt = ofEpisodios(alta, sql`min(${suEpisodio.detectedAt})`);
   return sql`case
-      when ${table.emptyAt} is not null then coalesce(${firstDetectedAt}, ${table.addedAt})
-      when ${isFirstKnown(suya)}
-        then max(${table.addedAt}, coalesce(min(${firstPublishedAt(table)}, ${firstDetectedAt}), 0))
-      else ${table.addedAt}
+      when ${alta.emptyAt} is not null then coalesce(${firstDetectedAt}, ${alta.addedAt})
+      when ${isFirstKnown(fichaTable)}
+        then max(${alta.addedAt}, coalesce(min(${firstPublishedAt(alta)}, ${firstDetectedAt}), 0))
+      else ${alta.addedAt}
     end`;
 };
 
-const suya = alias(ficha, "suya");
-const nueva = alias(animeNuevo, "nueva");
+const suFicha = alias(ficha, "ficha_del_anime");
+const suAlta = alias(animeNuevo, "su_alta");
 /**
  * Desde cuándo es nuevo el Anime de una Ficha: la fecha más antigua de las suyas que ya tienen Episodios.
  * La que ningún Sitio trajo como nueva también cuenta, desde el primer Episodio que se le conoce: un Anime
- * que ya estaba no es nuevo porque otro Sitio lo estrene ahora. `null` si ninguna tiene Episodios. La regla
+ * que ya estaba no es nuevo porque otro Sitio lo añada ahora. `null` si ninguna tiene Episodios. La regla
  * está solo aquí y en `fichaSinceOf`.
  */
 const sinceOf = (userId: string, ref: FichaColumns) =>
   sql<number | null>`(
-    select min(case when ${nueva.addedAt} is null
-      then ${ofEpisodios(suya, sql`min(coalesce(${suyo.publishedAt}, ${suyo.detectedAt}))`)}
-      else ${fichaSinceOf(nueva, suya)} end)
-    from ${ficha} as ${suya} left join ${animeNuevo} as ${nueva} on ${isOfFicha(nueva, suya)}
-    where ${and(isOfAnime(suya, userId, ref), not(hasNoEpisodios(suya)))}
+    select min(case when ${suAlta.addedAt} is null
+      then ${ofEpisodios(suFicha, sql`min(coalesce(${suEpisodio.publishedAt}, ${suEpisodio.detectedAt}))`)}
+      else ${fichaSinceOf(suAlta, suFicha)} end)
+    from ${ficha} as ${suFicha} left join ${animeNuevo} as ${suAlta} on ${isOfFicha(suAlta, suFicha)}
+    where ${and(isOfAnime(suFicha, userId, ref), not(hasNoEpisodios(suFicha)))}
   )`;
 
 /** Desde cuándo tiene que contar uno para ser nuevo todavía, con el reloj de la API. */
@@ -125,23 +120,13 @@ const oldestSince = () => Date.now() - animeNuevoMs;
 const isStillNew = (since: SQLWrapper) => sql`${since} >= ${oldestSince()}`;
 
 /** Sin leer su lista no se sabe si es nuevo, o desde cuándo: lo sería si el primero que se conoce lo es. */
-const isUndecided = (table: AnimeNuevoTable, suya: FichaTable) =>
+const isUndecided = (alta: AltaTable, fichaTable: FichaTable) =>
   and(
-    isNull(table.emptyAt),
-    not(isFirstKnown(suya)),
-    sql`${firstPublishedAt(table)} > ${table.addedAt}`,
-    isStillNew(firstPublishedAt(table)),
+    isNull(alta.emptyAt),
+    not(isFirstKnown(fichaTable)),
+    sql`${firstPublishedAt(alta)} > ${alta.addedAt}`,
+    isStillNew(firstPublishedAt(alta)),
   );
-
-/**
- * Con lo que se compara un título para saber si es el mismo Anime: también los signos con los que termina,
- * que es lo único que cambia entre algunas temporadas ("K-On!" y "K-On!!"). `null` si no tiene ninguna letra.
- */
-function seasonKey(title: string) {
-  const key = nameKey(title);
-  const [marks = ""] = /[^\p{L}\p{N}]*$/u.exec(title.normalize("NFKD")) ?? [];
-  return key === "" ? null : `${key} ${marks.replace(/\s/g, "")}`;
-}
 
 const principal = alias(ficha, "principal");
 /** Los Animes de un Usuario que tienen alguna Ficha que cumpla `isWanted`, cada uno una vez. */
@@ -153,7 +138,7 @@ async function findAnimes(db: Db, userId: string, isWanted: SQL | undefined) {
       ...{ sitio: principal.sitio, slug: principal.slug },
       ...{ title: principal.title, imageUrl: principal.imageUrl },
       fichas: fichasJson(userId, principal),
-      anteriores: anterioresJson(userId, principal),
+      decididos: sitiosDecididosJson(userId, principal),
       tipo: tipoOf(userId, principal),
       since: sinceOf(userId, principal),
       isFollowed,
@@ -163,12 +148,12 @@ async function findAnimes(db: Db, userId: string, isWanted: SQL | undefined) {
     .innerJoin(principal, isPrincipalOf(principal, userId, ficha))
     .where(isWanted)
     .groupBy(principal.sitio, principal.slug);
-  return rows.map(({ fichas, anteriores, isFollowed, ...row }) => ({
+  return rows.map(({ fichas, decididos, isFollowed, ...row }) => ({
     ...row,
     name: seasonKey(row.title),
     isFollowed: isFollowed === 1,
     fichas: readFichas(fichas),
-    anteriores: readAnteriores(anteriores) ?? [],
+    decididos: JSON.parse(decididos) as SitioId[],
   }));
 }
 
@@ -178,9 +163,9 @@ type Anime = Awaited<ReturnType<typeof findAnimes>>[number];
 const isListedAsNew = () =>
   isOfAnyFicha(
     ficha,
-    sql`(select ${nueva.sitio}, ${nueva.slug} from ${animeNuevo} as ${nueva}
-      join ${ficha} as ${suya} on ${isOfFicha(suya, nueva)}
-      where ${isStillNew(fichaSinceOf(nueva, suya))})`,
+    sql`(select ${suAlta.sitio}, ${suAlta.slug} from ${animeNuevo} as ${suAlta}
+      join ${ficha} as ${suFicha} on ${isOfFicha(suFicha, suAlta)}
+      where ${isStillNew(fichaSinceOf(suAlta, suFicha))})`,
   );
 
 /**
@@ -201,27 +186,6 @@ const isNamedLike = (animes: Anime[]) =>
       );
     }),
   );
-
-/** ¿Pueden ser el mismo Anime? Un Sitio no lo tiene dos veces, salvo que el Usuario cambiara una por otra. */
-const canBeSame = (a: Anime, b: Anime) => {
-  const wasOf = (one: Anime, other: Anime) =>
-    one.anteriores.some((ficha) => other.fichas.some((suya) => isSameFicha(ficha, suya)));
-  const isShared = a.fichas.some(({ sitio }) => b.fichas.some((suya) => suya.sitio === sitio));
-  return !isShared || wasOf(a, b) || wasOf(b, a);
-};
-
-/** El que es el mismo Anime sin estar emparejado: el del mismo slug o, si no hay, el único con su título. */
-function twinOf(one: Anime, animes: Anime[]) {
-  const find = (anime: Anime) => {
-    const posibles = animes.filter((other) => other !== anime && canBeSame(anime, other));
-    const sameSlug = posibles.find(({ slug }) => slug === anime.slug);
-    if (sameSlug) return sameSlug;
-    const [first, ...rest] = posibles.filter(({ name }) => name !== null && name === anime.name);
-    return rest.length === 0 ? first : undefined;
-  };
-  const twin = find(one);
-  return twin && find(twin) === one ? twin : undefined;
-}
 
 /** Los que ve un Usuario, del más nuevo al más antiguo. */
 async function findAnimesNuevos(db: Db, userId: string): Promise<AnimeNuevo[]> {
@@ -262,17 +226,17 @@ async function findAnimesNuevos(db: Db, userId: string): Promise<AnimeNuevo[]> {
  * no estaba. Volver a verlo no cambia desde cuándo es nuevo. Si su Sitio no dice cuándo lo añadió, cuenta desde
  * que se detectó: ahora, salvo que ya se le conociera algún Episodio.
  */
-export function animesAgregadosStatements(db: Db, agregados: AnimeAgregado[], now: Date) {
+export function altasStatements(db: Db, altas: Alta[], now: Date) {
   // Como un solo JSON y con las columnas en el orden de su tabla, igual que los Últimos agregados.
   const rows = sql`json_each(${JSON.stringify(
-    agregados.map((one) => ({
+    altas.map((one) => ({
       ...one,
       addedAt: publishedMs(one.addedAt, now),
     })),
   )})`;
   const detectedAt = ofEpisodios(
     { sitio: sql`value ->> 'sitio'`, slug: sql`value ->> 'slug'` },
-    sql`min(${suyo.detectedAt})`,
+    sql`min(${suEpisodio.detectedAt})`,
   );
   return [
     db
@@ -305,19 +269,9 @@ export function animesAgregadosStatements(db: Db, agregados: AnimeAgregado[], no
 }
 
 /**
- * Anota que una Revisión leyó esa Ficha y su lista estaba vacía. Si ya se le conoce algún Episodio no se vio
- * sin ellos: es la lista, que todavía no lo trae.
- */
-export const markEmpty = (db: Db, ref: FichaRef) =>
-  db
-    .update(animeNuevo)
-    .set({ emptyAt: new Date() })
-    .where(and(isOfFicha(animeNuevo, ref), isNull(animeNuevo.emptyAt), hasNoEpisodios(ref)));
-
-/**
  * Las Fichas que hay que leer: de los que se subieron desde esa hora, las que no tienen ningún Episodio y las
- * de los que se van a mostrar sin su carátula o su tipo; de cualquiera, también si ya no está en la lista, las que hacen
- * falta para saber desde cuándo es nuevo.
+ * de los que se van a mostrar sin su carátula o su tipo; de cualquiera, también si ya no está en la lista,
+ * las que hacen falta para saber desde cuándo es nuevo.
  */
 export const findPorLeer = (db: Db, listedSince: Date) =>
   db

@@ -184,15 +184,20 @@ test("se abre en lo que más atención pide", () => {
 
 test.each([
   [6.5, {}, "Los especiales no se descargan solos."],
-  [6, { start: undefined }, "No sigues este Anime."],
+  [6, { inicio: undefined }, "No sigues este Anime."],
   [6, {}, "Es anterior al 9, tu Episodio de inicio."],
-  [6, { isSoloNuevos: true }, "Sigues solo los nuevos: lo ya publicado no se descarga."],
+  [
+    6,
+    { inicio: { number: 9, isSoloNuevos: true } },
+    "Sigues solo los nuevos: lo ya publicado no se descarga.",
+  ],
   [9, {}, "Salió antes de que esta PC empezara a descargar."],
   [9, { isDownloading: false }, "Esta PC no descarga sola."],
   [9, { isColaKnown: false }, "No pudimos comprobar qué le toca a esta PC."],
 ])("dice por qué no baja el %d con %o", (number, more, text) => {
   const context = {
-    ...{ start: 9, isSoloNuevos: false, isDownloading: true, isColaKnown: true },
+    inicio: { number: 9, isSoloNuevos: false },
+    ...{ isDownloading: true, isColaKnown: true },
     ...more,
   };
   expect(sinDescargaInfo(number, context).text).toBe(text);
