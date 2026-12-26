@@ -1,4 +1,11 @@
-import { type ReactNode, type RefObject, useId, useLayoutEffect, useRef } from "react";
+import {
+  type ReactNode,
+  type RefCallback,
+  type RefObject,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { useFocusOnRemoval } from "../../focus.ts";
 import { Button } from "./Button.tsx";
 import styles from "./Carrusel.module.css";
@@ -40,30 +47,19 @@ const ignoreHold = () => {};
 export function Carrusel({ cards, ...props }: CarruselProps) {
   const row = useRef<HTMLUListElement>(null);
   const keys = cards.map(({ key }) => key);
-  const onFocusRemoved = useRowFocus(row, keys, props.after);
+  const cardRef = useRowFocus(row, keys, props.after);
   if (cards.length === 0) return null;
-  return <Section {...{ ...props, row, cards, keys, onFocusRemoved }} />;
+  return <Section {...{ ...props, row, cards, keys, cardRef }} />;
 }
 
 interface SectionProps extends CarruselProps {
   row: RefObject<HTMLUListElement | null>;
   keys: string[];
-  onFocusRemoved: () => void;
+  cardRef: RefCallback<HTMLElement>;
 }
 
 function Section(props: SectionProps) {
-  const {
-    title,
-    level = 2,
-    note,
-    labels,
-    cards,
-    initial,
-    after,
-    row,
-    keys,
-    onFocusRemoved,
-  } = props;
+  const { title, level = 2, note, labels, cards, initial, after, row, keys, cardRef } = props;
   const Heading = `h${level}` as const;
   const titleId = useId();
   const section = useRef<HTMLElement>(null);
@@ -79,9 +75,9 @@ function Section(props: SectionProps) {
       </header>
       <ul ref={row} className={styles.row} aria-labelledby={titleId} {...rowProps}>
         {cards.map(({ key, content }) => (
-          <Item key={key} onFocusRemoved={onFocusRemoved}>
+          <li key={key} ref={cardRef}>
             {content}
-          </Item>
+          </li>
         ))}
       </ul>
     </section>
@@ -145,16 +141,3 @@ const Chevron = ({ path }: { path: string }) => (
     <path d={path} />
   </svg>
 );
-
-function Item({ children, onFocusRemoved }: { children: ReactNode; onFocusRemoved: () => void }) {
-  const item = useRef<HTMLLIElement>(null);
-  const notice = useRef(onFocusRemoved);
-  useLayoutEffect(() => {
-    const element = item.current;
-    // React limpia esto antes de quitarla de la página: todavía tiene el foco.
-    return () => {
-      if (element?.contains(document.activeElement)) notice.current();
-    };
-  }, []);
-  return <li ref={item}>{children}</li>;
-}

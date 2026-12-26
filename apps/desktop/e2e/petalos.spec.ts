@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import type { DesktopApi, Theme } from "../src/shared/ipc.ts";
+import type { Theme } from "../src/shared/ipc.ts";
 import { fakeApi } from "./fake-api.ts";
 import {
   chooseInTray,
@@ -8,6 +8,7 @@ import {
   home,
   loginButton,
   mainWindow,
+  setTheme,
   test,
   trayText,
   visibleWindows,
@@ -15,12 +16,6 @@ import {
 import { dock } from "./pantalla.ts";
 
 const petalos = (window: Page) => window.locator("canvas");
-
-const setTheme = (window: Page, theme: Theme) =>
-  window.evaluate(
-    (theme) => (globalThis as unknown as { riceAnime: DesktopApi }).riceAnime.setTheme(theme),
-    theme,
-  );
 
 type Counted = { work: { frames: number; drawn: number } };
 

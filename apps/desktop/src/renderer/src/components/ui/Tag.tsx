@@ -6,10 +6,16 @@ interface TagProps {
   onImage?: boolean;
   /** Llama menos la atención: dice algo que tienen todos. */
   isQuiet?: boolean;
+  isSmall?: boolean;
 }
 
 /** Una etiqueta con borde, que dice algo de un Anime. */
-export function Tag({ children, onImage = false, isQuiet = false }: TagProps) {
-  const look = [styles.tag, onImage && styles.onImage, isQuiet && styles.quiet];
+export function Tag({ children, onImage, isQuiet, isSmall }: TagProps) {
+  const look = [
+    styles.tag,
+    onImage && styles.onImage,
+    isQuiet && styles.quiet,
+    isSmall && styles.small,
+  ];
   return <span className={look.filter(Boolean).join(" ")}>{children}</span>;
 }

@@ -2,18 +2,18 @@ import {
   type FichaDeAnime,
   type FichaElegida,
   type FichaRef,
+  type FichasDeAnime,
   fichaKey,
   maxSearchLength,
   type Seguimiento,
   type Sitio,
-  sitioPrincipal,
 } from "@rice-anime/shared";
 import { useEffect, useRef, useState } from "react";
 import type { AnimeEncontrado, AnimeVisto, SitioReading } from "../../../shared/sitios.ts";
 import { useCandidatas } from "../candidatas.ts";
 import { momentInline } from "../dates.ts";
 import { inicioOf, planStart, type StartChoice } from "../episodio-inicio.ts";
-import { comparedText, conocidaText, fichaAddress, startWith } from "../fichas.ts";
+import { comparedText, conocidaText, estadoDeAnime, fichaAddress, startWith } from "../fichas.ts";
 import { focusIfLost } from "../focus.ts";
 import { offlineSeguimiento } from "../messages.ts";
 import { useNow } from "../useNow.ts";
@@ -35,8 +35,8 @@ interface ElegirFichaProps {
   title: string;
   /** Dónde se elige. */
   sitio: Sitio;
-  /** La que el Anime tiene en el otro Sitio, para comparar. `null` si todavía no se sabe. */
-  conocida: FichaDeAnime | null;
+  /** Las que el Anime tiene. `null` si todavía no se saben. */
+  fichas: FichasDeAnime | null;
   /** Ese Sitio pide la verificación. */
   isBlocked: boolean;
   offline: boolean;
@@ -53,7 +53,9 @@ interface ElegirFichaProps {
  * y no guarda nada hasta que lo confirma.
  */
 export function ElegirFicha(props: ElegirFichaProps) {
-  const { ficha, title, sitio, isBlocked, offline, isDownloading, onSave, onBack } = props;
+  const { ficha, title, sitio, fichas, isBlocked, offline, isDownloading, onSave, onBack } = props;
+  /** La del otro Sitio, para comparar. */
+  const conocida = fichas?.sitios.find((one) => one.sitio !== sitio.id && one.ficha) ?? null;
   const [text, setText] = useState(title.slice(0, maxSearchLength));
   const candidatas = useCandidatas(sitio.id, text);
   const { picked, lectura } = candidatas;
@@ -86,11 +88,7 @@ export function ElegirFicha(props: ElegirFichaProps) {
   );
 
   if (restart !== null && picked && visto && start !== null) {
-    // El de la Ficha del principal, si lo dice.
-    const estado =
-      sitio.id === sitioPrincipal.id
-        ? (visto.estado ?? own?.estado)
-        : (own?.estado ?? visto.estado);
+    const estado = estadoDeAnime(sitio.id, visto.estado, fichas);
     return (
       <ElegirInicio
         ficha={picked}
@@ -156,7 +154,7 @@ export function ElegirFicha(props: ElegirFichaProps) {
         ¿Cuál es este Anime en {sitio.name}?
       </h2>
       {failure}
-      <Conocida conocida={props.conocida} />
+      <Conocida conocida={conocida} />
       <SearchForm
         label={`Buscar este Anime en ${sitio.name}`}
         text={text}
@@ -166,7 +164,7 @@ export function ElegirFicha(props: ElegirFichaProps) {
       <Candidatas
         {...candidatas}
         sitio={sitio}
-        conocida={props.conocida}
+        conocida={conocida}
         isBlocked={isBlocked}
         disabled={isSaving}
         onPick={(candidata) => {

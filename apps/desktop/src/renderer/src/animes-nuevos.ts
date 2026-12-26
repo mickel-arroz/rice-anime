@@ -1,5 +1,5 @@
-import { type AnimeNuevo, deshacerMs, type FichaRef } from "@rice-anime/shared";
-import { useEffect, useReducer, useState } from "react";
+import type { AnimeNuevo, FichaRef } from "@rice-anime/shared";
+import { useCallback, useReducer } from "react";
 import { noAnimesNuevos } from "../../shared/animes-nuevos.ts";
 import { failedDescartes, noDescartes, reduceDescartes, shownNuevos } from "./descartes.ts";
 import type { Seguimientos } from "./seguimientos.ts";
@@ -8,29 +8,15 @@ import { useMainState } from "./useMainState.ts";
 /**
  * Los Animes nuevos que se ven, al día, del más nuevo al más antiguo. El que se empieza a seguir o se descarta
  * sale en el momento, y vuelve si no se pudo guardar. Va en la pantalla, y no en la sección: si algo falla con
- * ella ya cerrada, todavía hay dónde decirlo. `isShown`: la sección está a la vista.
+ * ella ya cerrada, todavía hay dónde decirlo.
  */
-export function useAnimesNuevos(
-  { find, changeOf }: Pick<Seguimientos, "find" | "changeOf">,
-  { isShown }: { isShown: boolean },
-) {
+export function useAnimesNuevos({ find, changeOf }: Pick<Seguimientos, "find" | "changeOf">) {
   const { animes } = useMainState(
     window.riceAnime.onAnimesNuevosChange,
     window.riceAnime.getAnimesNuevos,
     noAnimesNuevos,
   );
   const [descartes, dispatch] = useReducer(reduceDescartes, noDescartes);
-  /** El Usuario tiene el ratón o el foco del teclado en la fila: nada se mueve bajo su mano. */
-  const [isHeld, setIsHeld] = useState(false);
-
-  const { offerCount } = descartes;
-  const isOffering = descartes.list.some(({ isOffered }) => isOffered);
-  // biome-ignore lint/correctness/useExhaustiveDependencies(offerCount): otro que se quita da a todos un plazo nuevo.
-  useEffect(() => {
-    if (!isOffering || (isShown && isHeld)) return;
-    const timer = setTimeout(() => dispatch({ type: "endOffer" }), isShown ? deshacerMs : 0);
-    return () => clearTimeout(timer);
-  }, [isOffering, offerCount, isShown, isHeld]);
 
   async function setDescartado(anime: AnimeNuevo, isDiscarded: boolean) {
     dispatch({ type: "press", anime, isDiscarded });
@@ -54,6 +40,9 @@ export function useAnimesNuevos(
     restore: (anime: AnimeNuevo) => setDescartado(anime, false),
     /** El Usuario ya vio que uno falló. */
     dismissFailure: (anime: AnimeNuevo) => dispatch({ type: "dismiss", anime }),
-    setIsHeld,
+    /** Hay algún hueco con "Deshacer". */
+    isOffering: descartes.list.some(({ isOffered }) => isOffered),
+    offerCount: descartes.offerCount,
+    endOffer: useCallback(() => dispatch({ type: "endOffer" }), []),
   };
 }

@@ -18,7 +18,15 @@ import {
   visibleWindows,
 } from "./fixtures.ts";
 import { button, results, search } from "./pantalla.ts";
-import { agregar, cards, inicioLeido, nombres, seccion } from "./seccion-animes-nuevos.ts";
+import {
+  agregar,
+  cards,
+  deshacer,
+  noMeInteresa,
+  nombres,
+  revisarEnOtro,
+  seccion,
+} from "./seccion-animes-nuevos.ts";
 
 // La primera Revisión espera a que AnimeAV1 tenga lo que dice cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -52,7 +60,7 @@ const revisionOf = async (app: ElectronApplication) =>
  * anterior fue hace 5.
  */
 function revisiones(opened: Opened) {
-  const { api, otherDispositivo } = opened;
+  const { api } = opened;
   const requests = (name: string) => api.requests.filter((one) => one === name).length;
   /** En esa instancia de la app. Al reabrirla, su reloj está en hora. */
   let current: ElectronApplication | undefined;
@@ -85,9 +93,7 @@ function revisiones(opened: Opened) {
       then = async () => {},
     ) {
       backdateRevision(5 * hourMs);
-      await otherDispositivo("POST", "/revision/lock");
-      await otherDispositivo("PUT", "/revision/inicio", inicioLeido(animes));
-      await otherDispositivo("POST", "/revision/end", { result: "completed" });
+      await revisarEnOtro(opened, animes);
       await then();
       const [asked, known] = [requests("POST /revision/lock"), await revisionOf(app)];
       const restoreClock = await later(app);
@@ -176,7 +182,16 @@ test("al pulsarlo se cierran Ajustes y el Detalle, y la página y la fila vuelve
   await clickNotification(app, "Anime nuevo");
   await expect(window.getByRole("dialog")).toHaveCount(0);
   expect(await window.evaluate(() => scrollY)).toBe(0);
-  expect(await fila(window).evaluate((row) => row.scrollLeft)).toBe(0);
+  const left = () => fila(window).evaluate((row) => row.scrollLeft);
+  expect(await left()).toBe(0);
+
+  // Ya en el Inicio, el que se acaba de quitar se puede recuperar igual.
+  await noMeInteresa(window, gravedad.title).click();
+  await fila(window).evaluate((row) => row.scrollTo({ left: 600 }));
+  await expect.poll(left).toBeGreaterThan(0);
+  await clickNotification(app, "Anime nuevo");
+  await expect.poll(left).toBe(0);
+  await expect(deshacer(window, gravedad.title)).toBeVisible();
 
   await openAccountMenu(window);
   await button(window, "Ajustes").click();

@@ -97,9 +97,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const isWorking = isDownloading || hasPendientes(descargas);
   const ultimosAgregados = useUltimosAgregados();
   const isHome = view === "viendo" && !search;
-  const { failures, dismissFailure, ...animesNuevos } = useAnimesNuevos(seguimientos, {
-    isShown: isHome,
-  });
+  const { failures, dismissFailure, ...animesNuevos } = useAnimesNuevos(seguimientos);
   const dispositivos = useDispositivos();
   const main = useRef<HTMLElement>(null);
 
@@ -253,9 +251,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       wide={
         isHome && (
           <AnimesNuevos
-            key={inicios}
             {...animesNuevos}
-            offline={offline}
+            {...{ offline, inicios }}
             after={main}
             onOpen={openAnime}
           />
@@ -269,32 +266,14 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         // El del detalle abierto se dice en él.
         .filter(({ ficha }) => !opened || !isSameFicha(ficha, opened))
         .map(({ ficha, title, kind }) => (
-          <Notice
-            key={fichaKey(ficha)}
-            failure
-            reveal
-            action={
-              <Button variant="secondary" onClick={() => seguimientos.dismissFailure(ficha)}>
-                Entendido
-              </Button>
-            }
-          >
+          <FailureNotice key={fichaKey(ficha)} onDismiss={() => seguimientos.dismissFailure(ficha)}>
             {closedChangeFailures[kind](title)}
-          </Notice>
+          </FailureNotice>
         ))}
       {failures.map(({ anime, kind }) => (
-        <Notice
-          key={fichaKey(anime)}
-          failure
-          reveal
-          action={
-            <Button variant="secondary" onClick={() => dismissFailure(anime)}>
-              Entendido
-            </Button>
-          }
-        >
+        <FailureNotice key={fichaKey(anime)} onDismiss={() => dismissFailure(anime)}>
           {descarteFailures[kind](anime.title)}
-        </Notice>
+        </FailureNotice>
       ))}
       {column()}
       {opened && (
@@ -340,3 +319,18 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     </DeskLayout>
   );
 }
+
+/** Algo que no se pudo guardar, hasta que el Usuario dice que lo vio. */
+const FailureNotice = ({ children, onDismiss }: { children: string; onDismiss: () => void }) => (
+  <Notice
+    failure
+    reveal
+    action={
+      <Button variant="secondary" onClick={onDismiss}>
+        Entendido
+      </Button>
+    }
+  >
+    {children}
+  </Notice>
+);

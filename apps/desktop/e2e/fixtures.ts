@@ -15,6 +15,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
+import type { DesktopApi, Theme } from "../src/shared/ipc.ts";
 
 // Sin barra final: en Windows, `\"` escaparía la comilla y Electron mezclaría la ruta con el
 // argumento siguiente.
@@ -312,6 +313,12 @@ export const openAccountMenu = (window: Page) =>
 
 export const loginButton = (window: Page) =>
   window.getByRole("button", { name: "Iniciar sesión con Google" });
+
+export const setTheme = (window: Page, theme: Theme) =>
+  window.evaluate(
+    (theme) => (globalThis as unknown as { riceAnime: DesktopApi }).riceAnime.setTheme(theme),
+    theme,
+  );
 
 /** Vuelve a la ventana dos minutos después, cuando ya toca comprobar la sesión otra vez. */
 export const focusLater = (app: ElectronApplication) =>

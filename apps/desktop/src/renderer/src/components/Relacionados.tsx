@@ -6,10 +6,10 @@ import type {
   LineaDeTiempo,
   Relacionado,
 } from "../../../shared/sitios.ts";
-import { etiquetasDe } from "../etiquetas.ts";
+import { tipoNames } from "../etiquetas.ts";
 import styles from "./Relacionados.module.css";
-import { AnimeCard } from "./ui/AnimeCard.tsx";
 import { Carrusel } from "./ui/Carrusel.tsx";
+import { CarruselAnimeCard } from "./ui/CarruselAnimeCard.tsx";
 
 interface RelacionadosProps {
   /** El que está abierto. */
@@ -34,20 +34,13 @@ export function Relacionados({ anime, linea, after, onOpen }: RelacionadosProps)
   const hasYears = relacionados.some(({ year }) => year !== null);
   // Con unas sí y otras no, el hueco dice que falta; sin ninguna, solo ocuparía sitio.
   const hasImages = relacionados.some(({ imageUrl }) => imageUrl);
-  const toCard = (one: Relacionado, next: Relacionado | undefined) => ({
+  const toCard = (one: Relacionado, isNextDated: boolean) => ({
     key: fichaKey(one),
-    content: (
-      <EnLaLinea
-        {...one}
-        hasImages={hasImages}
-        isNextDated={next?.year !== null}
-        onOpen={() => onOpen(one)}
-      />
-    ),
+    content: <EnLaLinea {...{ ...one, hasImages, isNextDated }} onOpen={() => onOpen(one)} />,
   });
   const cards = [
     // El último va antes que el abierto.
-    ...anteriores.map((one) => toCard(one, undefined)),
+    ...anteriores.map((one) => toCard(one, true)),
     {
       key: abiertoKey,
       content: (
@@ -58,7 +51,7 @@ export function Relacionados({ anime, linea, after, onOpen }: RelacionadosProps)
         />
       ),
     },
-    ...posteriores.map((one, index) => toCard(one, posteriores[index + 1])),
+    ...posteriores.map((one, index) => toCard(one, posteriores[index + 1]?.year !== null)),
   ];
   return (
     <div className={`${styles.relacionados} ${hasImages ? "" : styles.withoutImages}`}>
@@ -91,11 +84,11 @@ function EnLaLinea(props: EnLaLineaProps) {
   return (
     <div className={look.filter(Boolean).join(" ")}>
       <p className={styles.mark}>{year !== null && <span id={yearId}>{year}</span>}</p>
-      <AnimeCard
+      <CarruselAnimeCard
         {...{ layout: "portrait", title, onOpen }}
         imageUrl={hasImages ? imageUrl : undefined}
         detail={relacion}
-        tags={etiquetasDe({ ...(tipo && { tipo }) })}
+        tag={tipo && tipoNames[tipo]}
         describedBy={year === null ? undefined : yearId}
       />
     </div>

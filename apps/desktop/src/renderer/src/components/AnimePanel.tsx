@@ -171,7 +171,7 @@ export function AnimePanel(props: AnimePanelProps) {
           ficha={ficha}
           title={anime?.title ?? title}
           sitio={elegido}
-          conocida={fichas?.sitios.find((one) => one.sitio !== elegirEn && one.ficha) ?? null}
+          fichas={fichas}
           isBlocked={sitios[elegirEn].isBlocked}
           offline={offline}
           isDownloading={isDownloading}
