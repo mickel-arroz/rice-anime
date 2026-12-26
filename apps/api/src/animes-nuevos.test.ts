@@ -334,6 +334,16 @@ test("dice todas las Fichas del Anime, y seguirlo por cualquiera lo quita", asyn
   expect(await pc.nuevos()).toEqual([]);
 });
 
+test("de uno que está en las dos listas del inicio valen el título y la carátula de la de recién añadidos", async () => {
+  const pc = await open(await createTestApi());
+  const karin = alta("karin", { title: "Karin" });
+  await pc.take();
+  const imageUrl = "https://cdn.animeav1.com/thumbnails/karin.jpg";
+  expect(await pc.upload([karin], [ultimo("karin", 1, { title: "Karin TV", imageUrl })])).toBe(204);
+
+  expect(await pc.nuevos()).toMatchObject([{ title: "Karin", imageUrl: karin.imageUrl }]);
+});
+
 test("la carátula de la lista no cambia la que ya se conocía, y rellena la que faltaba", async () => {
   const pc = await open(await createTestApi());
   const imageUrl = "https://cdn.animeav1.com/covers/otra.jpg";
