@@ -12,12 +12,14 @@ interface DeskLayoutProps {
   children: ReactNode;
   /** Columna derecha. En una ventana muy estrecha, va debajo de la principal. */
   aside: ReactNode;
+  /** Pie fijo, siempre a la vista. */
+  dock?: ReactNode;
   busy?: boolean;
 }
 
 /** Marco de la "Mesa única", igual mientras carga y cuando ya hay datos. */
 export function DeskLayout(props: DeskLayoutProps) {
-  const { search, connection, account, strip, children, aside, busy = false } = props;
+  const { search, connection, account, strip, children, aside, dock, busy = false } = props;
   return (
     <div className={styles.layout} aria-busy={busy}>
       <header className={styles.header}>
@@ -32,6 +34,7 @@ export function DeskLayout(props: DeskLayoutProps) {
         <main className={styles.main}>{children}</main>
         <aside className={styles.aside}>{aside}</aside>
       </div>
+      {dock}
     </div>
   );
 }

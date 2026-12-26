@@ -1,0 +1,60 @@
+.dock {
+  position: sticky;
+  z-index: 10;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 68px;
+  padding: 10px 32px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.dock p {
+  flex: 1;
+  min-width: 0;
+}
+
+.dock strong {
+  display: block;
+  font-size: 14px;
+}
+
+.dock strong,
+.dock .stage {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock .stage {
+  display: block;
+}
+
+.dock > .cell {
+  flex: none;
+  width: 48px;
+  min-height: 48px;
+}
+
+.dock > .count {
+  color: var(--ink-secondary);
+}
+
+.dock > .failed,
+.problem strong,
+.problem .stage {
+  color: var(--alert);
+}
+
+/* Una casilla sin nada. */
+.empty {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 1px dotted var(--episodio-faint);
+  border-radius: var(--radius-cell);
+}

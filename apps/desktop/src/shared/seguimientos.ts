@@ -7,3 +7,6 @@ export interface SeguimientosState {
   /** La última carga falló: puede que lo que se ve no esté al día. */
   failed: boolean;
 }
+
+/** Todavía no se cargó nada. */
+export const noSeguimientos: SeguimientosState = { seguimientos: null, failed: false };

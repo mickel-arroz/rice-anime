@@ -1,0 +1,39 @@
+import {
+  externalDiskHint,
+  falloTitle,
+  folderProblemText,
+  noFolderTitle,
+  noSpaceTitle,
+} from "../../shared/avisos-descargas.ts";
+import type { EpisodioDescarga, FalloReason } from "../../shared/descargas.ts";
+import { notify as show } from "../notify.ts";
+import type { NoticedCause } from "./gestor.ts";
+
+/** Las notificaciones del sistema de las Descargas. `system` es su nombre: "Windows". */
+export function createDescargasNotifier(system: string, onClick: () => void) {
+  const notify = (title: string, body: string) => show(title, body, onClick);
+  const nameOf = ({ title, number }: EpisodioDescarga) => `${title}, Episodio ${number}`;
+
+  return {
+    notifyDownloaded: (episodio: EpisodioDescarga) =>
+      notify("Episodio descargado", nameOf(episodio)),
+
+    notifyFailed: (episodio: EpisodioDescarga, reason: FalloReason) =>
+      notify("Descarga fallida", `${nameOf(episodio)}. ${falloTitle(reason, system)}.`),
+
+    /** La cola quedó parada. */
+    notifyWaiting(cause: NoticedCause) {
+      if (cause.name === "no-space") {
+        return notify(noSpaceTitle(cause.path), "La cola espera. Libera espacio y sigue sola.");
+      }
+      const { path, problem } = cause;
+      const next = problem === "missing" ? externalDiskHint : "La cola espera";
+      notify(
+        noFolderTitle(problem),
+        path === null
+          ? "Elige una en Ajustes y la cola sigue sola."
+          : `${folderProblemText(path, problem)}. ${next}.`,
+      );
+    },
+  };
+}

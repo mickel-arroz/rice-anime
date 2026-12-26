@@ -1,10 +1,14 @@
 import type { Dispositivo, Usuario } from "@rice-anime/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
+import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeEncontrado, JkanimeState } from "../../../shared/jkanime.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
+import { AjustesPanel } from "../components/AjustesPanel.tsx";
 import { AnimePanel } from "../components/AnimePanel.tsx";
 import { Button } from "../components/Button.tsx";
+import { DescargasDock, DescargasOffDock } from "../components/DescargasDock.tsx";
+import { DescargasView } from "../components/DescargasView.tsx";
 import { DeskLayout } from "../components/DeskLayout.tsx";
 import { Notice } from "../components/Notice.tsx";
 import { PageTitle } from "../components/PageTitle.tsx";
@@ -14,6 +18,8 @@ import { SeguimientoList, SeguimientoListLoading } from "../components/Seguimien
 import { StatusStrip, StripButton } from "../components/StatusStrip.tsx";
 import { UltimosAgregados } from "../components/UltimosAgregados.tsx";
 import { momentText } from "../dates.ts";
+import { useDescargas, useEnCursoInfo } from "../descargas.ts";
+import { type Fuentes, fallidasAtendidas } from "../en-esta-pc.ts";
 import { useAnimeSearch, useJkanimeState } from "../jkanime.ts";
 import { closedChangeFailures } from "../messages.ts";
 import { useRevision } from "../revision.ts";
@@ -45,21 +51,124 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const { search, start, close } = useAnimeSearch();
   const jkanime = useJkanimeState();
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
+  const [isDescargasOpen, setDescargasOpen] = useState(false);
+  const [isAjustesOpen, setAjustesOpen] = useState(false);
+  const openAjustes = () => setAjustesOpen(true);
+  const isDownloading = dispositivo.downloadsSince !== null;
+  const system = systemName(dispositivo.os);
   const seguimientos = useSeguimientos();
+  const allDescargas = useDescargas();
+  const descargas = {
+    ...allDescargas,
+    terminadas: fallidasAtendidas(allDescargas.terminadas, seguimientos.seguimientos),
+  };
+  const enCurso = useEnCursoInfo(descargas.current, {
+    needsVerification: jkanime.needsVerification,
+    system,
+  });
+  /** Todavía no se sabe qué le toca a esta PC, y se está preguntando. */
+  const isColaPending =
+    isDownloading && !descargas.current && !descargas.cola && !descargas.failed && !offline;
   const ultimosAgregados = useUltimosAgregados();
+
+  const closeSearch = () => {
+    setText("");
+    close();
+  };
+  const openDescargas = () => {
+    closeSearch();
+    setDescargasOpen(true);
+    window.scrollTo(0, 0);
+  };
+  /** Pulsaron una notificación, quizá con la ventana todavía cerrada. */
+  const openIfRequested = useEffectEvent(async () => {
+    if (!(await window.riceAnime.takeDescargasRequest())) return;
+    setOpened(null);
+    setAjustesOpen(false);
+    openDescargas();
+  });
+  useEffect(() => {
+    openIfRequested();
+    return window.riceAnime.onDescargasRequested(() => openIfRequested());
+  }, []);
+  /** Dentro de Descargas no sale: repetiría lo mismo. */
+  const dock = () => {
+    if (isDescargasOpen) return null;
+    if (!isDownloading) return <DescargasOffDock onOpenAjustes={openAjustes} />;
+    return (
+      <DescargasDock
+        {...descargas}
+        enCurso={enCurso}
+        isColaPending={isColaPending}
+        onOpen={openDescargas}
+      />
+    );
+  };
+  const column = () => {
+    if (search) {
+      return (
+        <SearchResults
+          search={search}
+          needsVerification={jkanime.needsVerification}
+          isFollowed={(slug) => seguimientos.find(slug) !== undefined}
+          onRetry={() => start(search.text)}
+          onOpen={setOpened}
+          onClose={closeSearch}
+        />
+      );
+    }
+    if (isDescargasOpen) {
+      return (
+        <DescargasView
+          {...descargas}
+          enCurso={enCurso}
+          isColaPending={isColaPending}
+          isDownloading={isDownloading}
+          offline={offline}
+          system={system}
+          hasSeguimientos={seguimientos.seguimientos?.length !== 0}
+          onOpenAnime={setOpened}
+          onOpenAjustes={openAjustes}
+          onClose={() => setDescargasOpen(false)}
+        />
+      );
+    }
+    return (
+      <MisSeguimientos
+        seguimientos={seguimientos}
+        descargas={descargas}
+        percent={enCurso?.percent ?? null}
+        offline={offline}
+        onOpen={setOpened}
+      />
+    );
+  };
 
   return (
     <DeskLayout
-      search={<SearchForm text={text} onChange={setText} onSearch={start} />}
+      search={
+        <SearchForm
+          text={text}
+          onChange={setText}
+          onSearch={(text) => {
+            // Al cerrar los resultados se vuelve a "Estoy viendo", como dice su botón.
+            setDescargasOpen(false);
+            start(text);
+          }}
+        />
+      }
       connection={
         <span className={styles.connection}>
           <span className={offline ? styles.offline : styles.connected} aria-hidden="true" />
           {offline ? "Sin conexión" : "Conectado"}
         </span>
       }
-      account={<AccountMenu usuario={usuario} dispositivo={dispositivo} />}
+      account={
+        <AccountMenu usuario={usuario} dispositivo={dispositivo} onOpenAjustes={openAjustes} />
+      }
       strip={<HomeStrip offline={offline} jkanime={jkanime} />}
       aside={<UltimosAgregados {...ultimosAgregados} offline={offline} onOpen={setOpened} />}
+      dock={dock()}
     >
       {seguimientos.failures
         // El del detalle abierto se dice en él.
@@ -77,21 +186,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
             {closedChangeFailures[kind](title)}
           </Notice>
         ))}
-      {search ? (
-        <SearchResults
-          search={search}
-          needsVerification={jkanime.needsVerification}
-          isFollowed={(slug) => seguimientos.find(slug) !== undefined}
-          onRetry={() => start(search.text)}
-          onOpen={setOpened}
-          onClose={() => {
-            setText("");
-            close();
-          }}
-        />
-      ) : (
-        <MisSeguimientos seguimientos={seguimientos} offline={offline} onOpen={setOpened} />
-      )}
+      {column()}
       {opened && (
         <AnimePanel
           key={opened.slug}
@@ -100,10 +195,24 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           needsVerification={jkanime.needsVerification}
           seguimientos={seguimientos}
           offline={offline}
+          isDownloading={isDownloading}
+          descargas={allDescargas}
+          enCurso={enCurso}
+          isColaPending={isColaPending}
+          system={system}
+          onOpenAjustes={openAjustes}
           onClose={() => {
             seguimientos.dismissFailure(opened.slug);
             setOpened(null);
           }}
+        />
+      )}
+      {/* Sobre el detalle, si está abierto: al cerrarlos, se vuelve a él. */}
+      {isAjustesOpen && (
+        <AjustesPanel
+          dispositivo={dispositivo}
+          offline={offline}
+          onClose={() => setAjustesOpen(false)}
         />
       )}
     </DeskLayout>
@@ -140,12 +249,16 @@ function HomeStrip({ offline, jkanime }: { offline: boolean; jkanime: JkanimeSta
 
 interface MisSeguimientosProps {
   seguimientos: Seguimientos;
+  descargas: Fuentes;
+  percent: number | null;
   offline: boolean;
   onOpen: (anime: AnimeAbierto) => void;
 }
 
 function MisSeguimientos({
   seguimientos: { seguimientos, failed, retry },
+  descargas,
+  percent,
   offline,
   onOpen,
 }: MisSeguimientosProps) {
@@ -158,7 +271,7 @@ function MisSeguimientos({
   const warning = protectionWarnings[protection];
 
   const content = () => {
-    if (seguimientos) return <SeguimientoList seguimientos={seguimientos} onOpen={onOpen} />;
+    if (seguimientos) return <SeguimientoList {...{ seguimientos, descargas, percent, onOpen }} />;
     if (failed || offline) {
       const action = (
         <Button variant="outline" onClick={retry}>

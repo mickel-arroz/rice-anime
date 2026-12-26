@@ -1,132 +1,119 @@
 import { isSpecial } from "@rice-anime/shared";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { EpisodioVisto } from "../../../shared/jkanime.ts";
 import { momentText } from "../dates.ts";
-import { episodioCell, episodioLabel, episodioRanges, lastDetection } from "../episodios.ts";
+import { type EnEstaPc, firstOf, sinDescargaInfo, tallyText } from "../en-esta-pc.ts";
+import { episodioRanges, lastDetection } from "../episodios.ts";
 import { useNow } from "../useNow.ts";
+import { CasillaButton, CasillaLegend, CasillaOption, type CasillaState } from "./Casilla.tsx";
+import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./EpisodioPanel.module.css";
+import { EnEstaPcInspection, Inspection } from "./Inspection.tsx";
 import { Skeleton } from "./Skeleton.tsx";
 
-interface EpisodioPanelProps {
+interface EpisodiosProps {
   /** De menor a mayor número. */
   episodios: EpisodioVisto[];
   /** Todavía se comprueba si jkanime tiene más. */
   isUpdating?: boolean;
   /** Son solo los que se conocen: la lista de jkanime nunca se ha leído completa. */
   isPartial?: boolean;
-  /** El Episodio de inicio; `null` si se está eligiendo y todavía no hay ninguno. */
-  start?: number | null | undefined;
-  /** Si está, se elige el Episodio de inicio pulsando su casilla. */
-  onPick?: ((number: number) => void) | undefined;
 }
 
-/** Los Episodios de un Anime: una casilla por cada uno, por tramos si son muchos. */
+interface EpisodioPanelProps extends EpisodiosProps {
+  slug: string;
+  /** El Episodio de inicio, si el Usuario sigue el Anime. */
+  start: number | undefined;
+  /** Lo que hay en esta PC, por número; `null` mientras no se sabe qué le toca. */
+  enPc: ReadonlyMap<number, EnEstaPc> | null;
+  isDownloading: boolean;
+  /** Se sabe qué le toca a esta PC. */
+  isColaKnown: boolean;
+  context: DescargasContext;
+}
+
+/** Los Episodios de un Anime y qué es de cada uno en esta PC. Pulsar una casilla lo cuenta. */
 export function EpisodioPanel(props: EpisodioPanelProps) {
-  const { episodios, isUpdating = false, isPartial = false, start, onPick } = props;
-  const now = useNow();
-  /** `null`: el último tramo, aunque la lista crezca. */
+  const { slug, episodios, start, enPc, isDownloading, isColaKnown, context } = props;
+  const { shown, rangeSelect } = useRange(episodios);
   const [chosen, setChosen] = useState<number | null>(null);
-  const ranges = episodioRanges(episodios);
-  const index = Math.min(chosen ?? Number.POSITIVE_INFINITY, ranges.length - 1);
-  const shown = ranges[index]?.episodios ?? [];
-  const detected = lastDetection(episodios);
-  const cellClass = (number: number) => {
-    const { state, special } = episodioCell(number, start);
-    return [styles.cell, styles[state], special && styles.special].filter(Boolean).join(" ");
+  if (!enPc) {
+    return (
+      <Panel {...props} aside={rangeSelect} isBusy>
+        <Skeleton height={150} />
+      </Panel>
+    );
+  }
+  const known = episodios.flatMap(({ number }) => enPc.get(number) ?? []);
+  const stateOf = (number: number): CasillaState =>
+    enPc.get(number)?.state ?? (isSpecial(number) ? "special" : "off");
+  // Sin nada elegido, se abre en lo que pide atención.
+  const isShown = (one: number | null) => shown.some(({ number }) => number === one);
+  const attention = firstOf(
+    known.filter(({ number }) => isShown(number)),
+    ["failed", "downloading", "missing", "changed"],
+  );
+  const selected = isShown(chosen) ? chosen : (attention?.number ?? null);
+  const tally = tallyText(known);
+
+  const inspection = () => {
+    if (selected === null) {
+      return <Inspection title="Pulsa un Episodio">Verás qué pasó con él en esta PC.</Inspection>;
+    }
+    const episodio = enPc.get(selected);
+    if (episodio) {
+      return (
+        <EnEstaPcInspection
+          slug={slug}
+          episodio={episodio}
+          context={context}
+          isReadOnly={!isDownloading}
+          onAct={() => setChosen(selected)}
+        />
+      );
+    }
+    const { title, text } = sinDescargaInfo(selected, { start, isDownloading, isColaKnown });
+    return <Inspection title={`Episodio ${selected}. ${title}`}>{text}</Inspection>;
   };
 
   return (
-    <section className={styles.panel} aria-label="Episodios">
-      <div className={styles.head}>
-        <p>
-          {isPartial && "Solo conocemos "}
-          {countText(episodios.length)}
-          {detected &&
-            !isPartial &&
-            `, el último detectado ${momentText(detected, now).toLowerCase()}`}
-          {isUpdating && (
-            <span role="status" className={styles.updating}>
-              Buscando más en jkanime
-            </span>
-          )}
-        </p>
-        {ranges.length > 1 && (
-          <select
-            aria-label="Tramo de Episodios"
-            value={index}
-            onChange={(event) => setChosen(Number(event.target.value))}
-          >
-            {ranges.map(({ label }, value) => (
-              <option key={label} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      {onPick ? (
-        <StartPicker
-          episodios={shown}
-          cellClass={cellClass}
-          start={start ?? null}
-          onPick={(number) => {
-            // Si aparecen más Episodios, lo elegido sigue a la vista.
-            setChosen(index);
-            onPick(number);
-          }}
-        />
-      ) : (
-        <ul className={styles.cells}>
-          {shown.map((episodio) => (
-            <li key={episodio.number} className={cellClass(episodio.number)}>
-              <span className="visually-hidden">
-                {episodioName(episodio.number)}
-                {episodio.number === start && ", Episodio de inicio"}
-              </span>
-              <span aria-hidden="true">{episodioLabel(episodio.number)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className={styles.legend} aria-hidden="true">
-        {start !== undefined && (
-          <>
-            <span>
-              <span className={`${styles.swatch} ${styles.start}`} />
-              Episodio de inicio
-            </span>
-            <span>
-              <span className={`${styles.swatch} ${styles.included}`} />
-              Se descargará
-            </span>
-          </>
-        )}
-        {shown.some(({ number }) => isSpecial(number)) && (
-          <span>
-            <span className={`${styles.swatch} ${styles.special}`} />
-            Episodio especial
-          </span>
-        )}
-      </p>
-    </section>
+    <Panel {...props} aside={rangeSelect} detail={tally && `En esta PC: ${tally}`}>
+      <ul className={styles.cells}>
+        {shown.map(({ number }) => (
+          <li key={number}>
+            <CasillaButton
+              number={number}
+              state={stateOf(number)}
+              percent={context.enCurso?.percent ?? null}
+              isStart={number === start}
+              isSelected={number === selected}
+              onSelect={() => setChosen(number)}
+            />
+          </li>
+        ))}
+      </ul>
+      <CasillaLegend
+        states={new Set(shown.map(({ number }) => stateOf(number)))}
+        hasStart={start !== undefined}
+      />
+      {shown.length > 0 && (start !== undefined || known.length > 0) && inspection()}
+    </Panel>
   );
 }
 
-const episodioName = (number: number) =>
-  `Episodio ${number}${isSpecial(number) ? ", especial" : ""}`;
-
-interface StartPickerProps {
-  episodios: EpisodioVisto[];
-  cellClass: (number: number) => string;
+interface StartPanelProps extends EpisodiosProps {
+  /** El elegido, o `null` si todavía no hay ninguno. */
   start: number | null;
   onPick: (number: number) => void;
 }
 
 /**
- * Las casillas como botones de opción: se elige una, con el ratón o con las flechas, y el teclado
- * no tiene que pasar por todas para llegar al pie.
+ * Los Episodios para elegir el de inicio. Son botones de opción: se elige uno, con el ratón o con
+ * las flechas, y el teclado no tiene que pasar por todos para llegar al pie.
  */
-function StartPicker({ episodios, cellClass, start, onPick }: StartPickerProps) {
+export function StartPanel(props: StartPanelProps) {
+  const { episodios, start, onPick } = props;
+  const { shown, rangeSelect, keepRange } = useRange(episodios);
   const group = useRef<HTMLDivElement>(null);
 
   // El botón "Estoy viendo" desaparece al empezar a elegir: el foco sigue en lo que se pregunta.
@@ -138,28 +125,106 @@ function StartPicker({ episodios, cellClass, start, onPick }: StartPickerProps) 
     input?.focus();
   }, []);
 
+  const stateOf = (number: number): CasillaState => {
+    if (isSpecial(number)) return "special";
+    return start !== null && number >= start ? "queued" : "off";
+  };
   return (
-    <div
-      ref={group}
-      className={styles.cells}
-      role="radiogroup"
-      aria-label="¿Desde qué Episodio lo descargamos?"
-    >
-      {episodios.map(({ number }) => (
-        <label key={number} className={cellClass(number)}>
-          <input
-            type="radio"
+    <Panel {...props} aside={rangeSelect}>
+      <div
+        ref={group}
+        className={styles.cells}
+        role="radiogroup"
+        aria-label="¿Desde qué Episodio lo descargamos?"
+      >
+        {shown.map(({ number }) => (
+          <CasillaOption
+            key={number}
             name="episodio-de-inicio"
-            className={styles.radio}
-            aria-label={episodioName(number)}
-            checked={number === start}
+            number={number}
+            state={stateOf(number)}
+            isStart={number === start}
             disabled={isSpecial(number)}
-            onChange={() => onPick(number)}
+            onPick={() => {
+              // Si aparecen más Episodios, lo elegido sigue a la vista.
+              keepRange();
+              onPick(number);
+            }}
           />
-          <span aria-hidden="true">{episodioLabel(number)}</span>
-        </label>
-      ))}
-    </div>
+        ))}
+      </div>
+      <CasillaLegend
+        states={new Set(shown.map(({ number }) => stateOf(number)))}
+        hasStart
+        names={{ queued: "Se descargará" }}
+      />
+    </Panel>
+  );
+}
+
+/** El tramo a la vista, si los Episodios son muchos, y el desplegable para cambiarlo. */
+function useRange(episodios: EpisodioVisto[]) {
+  /** `null`: el último tramo, aunque la lista crezca. */
+  const [chosen, setChosen] = useState<number | null>(null);
+  const ranges = episodioRanges(episodios);
+  const index = Math.min(chosen ?? Number.POSITIVE_INFINITY, ranges.length - 1);
+  return {
+    shown: ranges[index]?.episodios ?? [],
+    keepRange: () => setChosen(index),
+    rangeSelect: ranges.length > 1 && (
+      <select
+        aria-label="Tramo de Episodios"
+        value={index}
+        onChange={(event) => setChosen(Number(event.target.value))}
+      >
+        {ranges.map(({ label }, value) => (
+          <option key={label} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+    ),
+  };
+}
+
+interface PanelProps extends EpisodiosProps {
+  /** Una línea más bajo cuántos hay. */
+  detail?: string;
+  aside: ReactNode;
+  isBusy?: boolean;
+  children: ReactNode;
+}
+
+/** El recuadro, con cuántos Episodios hay. */
+function Panel(props: PanelProps) {
+  const { episodios, isUpdating, isPartial, detail, aside, isBusy = false, children } = props;
+  const now = useNow();
+  const detected = lastDetection(episodios);
+  return (
+    <section className={styles.panel} aria-label="Episodios" aria-busy={isBusy}>
+      <div className={styles.head}>
+        <p>
+          {isPartial && "Solo conocemos "}
+          {countText(episodios.length)}
+          {detected &&
+            !isPartial &&
+            `, el último detectado ${momentText(detected, now).toLowerCase()}`}
+          {detail && (
+            <>
+              .<br />
+              {detail}
+            </>
+          )}
+          {isUpdating && (
+            <span role="status" className={styles.updating}>
+              Buscando más en jkanime
+            </span>
+          )}
+        </p>
+        {aside}
+      </div>
+      {children}
+    </section>
   );
 }
 

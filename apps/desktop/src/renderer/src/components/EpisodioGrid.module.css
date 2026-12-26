@@ -1,3 +1,9 @@
+/* El panel de la entrada es oscuro en los dos temas. */
+.grid,
+.legend {
+  color-scheme: dark;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -6,57 +12,17 @@
 }
 
 .cell {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   aspect-ratio: 1 / 1;
-  border-radius: var(--radius-cell);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.downloaded {
-  background: var(--episodio-downloaded);
-  color: var(--on-episodio-downloaded);
-}
-
-.new {
-  background: var(--episodio-new);
-  color: var(--on-episodio-new);
-  font-weight: 700;
-}
-
-.unreleased {
-  border: 1px solid var(--episodio-unreleased);
-  color: var(--on-episodio-unreleased);
-}
-
-.waitingGrid {
-  opacity: 0.45;
 }
 
 .waiting {
-  background: var(--episodio-waiting);
+  border-radius: var(--radius-cell);
+  background: var(--episodio-off);
+  opacity: 0.6;
 }
 
 .legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
   color: var(--on-panel);
-  font-size: 12px;
-}
-
-.legendItem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
 }
 
 .emptyGrid {

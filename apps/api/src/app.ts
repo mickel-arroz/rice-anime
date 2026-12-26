@@ -4,6 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import { type AuthConfig, createAuth } from "./auth.ts";
 import { catalogoRoutes } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
+import { descargasRoutes } from "./descargas.ts";
 import { desktopLoginRoutes } from "./desktop-login.ts";
 import { dispositivoRoutes } from "./dispositivo.ts";
 import { type LogError, withoutQueryParams } from "./log.ts";
@@ -36,6 +37,7 @@ export function createApp({ db, authConfig, ...deps }: AppDependencies) {
   app.route("/", dispositivoRoutes({ db, auth }));
   app.route("/", catalogoRoutes({ db, auth }));
   app.route("/", seguimientoRoutes({ db, auth }));
+  app.route("/", descargasRoutes({ db, auth }));
   app.route("/", revisionRoutes({ db, auth }));
   app.route("/", ultimosAgregadosRoutes({ db, auth }));
 

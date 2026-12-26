@@ -1,0 +1,342 @@
+import { randomBytes } from "node:crypto";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { createServer, type RequestListener, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type {
+  AnimeEnCola,
+  DescargaRegistrada,
+  DescargaReport,
+  Solicitud,
+} from "@rice-anime/shared";
+import { afterEach, beforeEach, expect, vi } from "vitest";
+import type { DescargaStage, DescargasState } from "../../shared/descargas.ts";
+import type { JkanimeReading } from "../../shared/jkanime.ts";
+import { createFileGuard } from "../file-guard.ts";
+import type { Servidor } from "../jkanime/reader.ts";
+import { signedIn } from "../testing.ts";
+import { createCarpetas } from "./carpetas.ts";
+import { createComprobar } from "./comprobacion.ts";
+import { createDescargar, type OpenedRoot } from "./descargar.ts";
+import { createDescargas } from "./descargas.ts";
+import type { EnlaceDirecto } from "./enlaces.ts";
+import { createParciales } from "./parciales.ts";
+import { createFileTransport, type Transport } from "./transporte.ts";
+
+export const downloading = signedIn({ downloadsSince: "2026-12-24T20:00:00.000Z" });
+
+/** Un MP4 mínimo: lo que lo distingue son sus primeros bytes. */
+export const video = (size = 5000) => {
+  const bytes = Buffer.alloc(size, 1);
+  bytes.write("\0\0\0\x18ftypisom", 0, "latin1");
+  // Un índice vacío, y el resto de datos.
+  bytes.write("\0\0\0\x08moov", 24, "latin1");
+  bytes.writeUInt32BE(size - 32, 32);
+  bytes.write("mdat", 36, "latin1");
+  return bytes;
+};
+
+export const enCola = (slug: string, title: string, ...episodios: number[]): AnimeEnCola => ({
+  slug,
+  title,
+  startEpisodio: 1,
+  episodios,
+  again: [],
+});
+
+/** Una carpeta temporal, nueva en cada test. */
+export let dir: string;
+/** La Carpeta raíz, dentro de ella. */
+export let folder: string;
+let servers: Server[];
+
+/** Prepara cada test del archivo que la llama, y al terminar no deja nada abierto ni en el disco. */
+export function prepareDescargas() {
+  beforeEach(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), "rice-anime-descargas-")));
+    folder = join(dir, "Anime");
+    await mkdir(folder);
+    servers = [];
+    for (const level of ["error", "warn"] as const) {
+      vi.spyOn(console, level).mockImplementation(() => {});
+    }
+  });
+  afterEach(async () => {
+    for (const server of servers) {
+      server.closeAllConnections();
+      server.close();
+    }
+    vi.restoreAllMocks();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
+}
+
+/** Un Servidor de video en esta computadora. */
+export async function openServer(listener: RequestListener) {
+  const server = createServer(listener).listen(0, "127.0.0.1");
+  servers.push(server);
+  await new Promise((resolve) => server.once("listening", resolve));
+  return server;
+}
+/** La dirección de uno que solo tiene un video. */
+export async function serve(listener: RequestListener) {
+  const server = await openServer(listener);
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}/video`;
+}
+export const serveVideo = (size?: number) =>
+  serve((_request, response) => response.end(video(size)));
+
+export const enlace = (url: string, more: Partial<EnlaceDirecto> = {}): EnlaceDirecto => ({
+  url,
+  kind: "file",
+  headers: {},
+  ...more,
+});
+
+/** Una API falsa, que solo quita de la cola lo que se le registra, y pone lo que se le pide. */
+export function fakeApi(...cola: AnimeEnCola[]) {
+  const api = {
+    cola,
+    failing: false,
+    reports: [] as DescargaReport[],
+    /** Lo que se pidió con "Reintentar" o "Volver a descargar". */
+    solicitudes: [] as Solicitud[],
+    /** Lo que la API tiene registrado de cualquier Anime. */
+    registradas: [] as DescargaRegistrada[],
+    request: async (path: string, init?: RequestInit) => {
+      if (path === "/descargas/solicitudes" && !api.failing) {
+        const wanted = JSON.parse(String(init?.body)) as Solicitud;
+        api.solicitudes.push(wanted);
+        const { slug, number, kind } = wanted;
+        const again = kind === "redownload" ? [number] : [];
+        api.cola = [...api.cola, { ...enCola(slug, "Karin", number), again }];
+        return new Response(null, { status: 204 });
+      }
+      if (path === "/descargas/karin" && !api.failing) return Response.json(api.registradas);
+      if (path !== "/descargas") throw new Error(path);
+      if (init?.method !== "POST") return Response.json(api.cola);
+      if (api.failing) throw new Error("Sin conexión");
+      const report = JSON.parse(String(init.body)) as DescargaReport;
+      api.reports.push(report);
+      api.cola = api.cola
+        .map((anime) => ({
+          ...anime,
+          episodios: anime.episodios.filter(
+            (number) => anime.slug !== report.slug || number !== report.number,
+          ),
+        }))
+        .filter(({ episodios }) => episodios.length > 0);
+      return new Response(null, { status: 204 });
+    },
+  };
+  return api;
+}
+
+/** Lo que una Descarga usa del disco, con sus archivos en la carpeta temporal. */
+export function openDisk() {
+  const guard = createFileGuard({
+    platform: process.platform,
+    // La temporal está en AppData: aquí, el del Usuario es otro.
+    home: join(dir, "Ana"),
+    env: {},
+    createdFile: join(dir, "creados.json"),
+  });
+  return {
+    openRoot: async (): Promise<OpenedRoot> => {
+      const opened = await guard.openRoot(folder);
+      return opened.ok ? opened : { ...opened, path: folder };
+    },
+    carpetas: createCarpetas(join(dir, "carpetas.json")),
+    parciales: createParciales(join(dir, "a-medias.json")),
+  };
+}
+
+export interface SetUp {
+  api: ReturnType<typeof fakeApi>;
+  /** El enlace que da cada Servidor de video, por su nombre. */
+  enlaces?: Record<string, EnlaceDirecto | null>;
+  servidores?: Partial<Servidor>[];
+  usuario?: string;
+  /** Las alturas de los videos, por su Servidor. Los demás no se pueden medir. */
+  heights?: Record<string, number>;
+  /** Por defecto, de sobra: solo lo bajan los tests en los que deja de llegar. */
+  stallMs?: number;
+  /** Por defecto, casi no espera entre un intento y otro. */
+  retryMs?: number[];
+  hls?: Transport;
+}
+
+export function setUp({
+  api,
+  enlaces = {},
+  usuario = "ana",
+  stallMs = 10_000,
+  retryMs = [1, 1, 1],
+  heights = {},
+  ...more
+}: SetUp) {
+  const names: Partial<Servidor>[] =
+    more.servidores ?? Object.keys(enlaces).map((name) => ({ name }));
+  const servidores = names.map(({ name = "Uno", sizeBytes = null, playerUrl, tab = null }) => ({
+    name,
+    playerUrl: playerUrl ?? `https://${name}.example/`,
+    sizeBytes,
+    tab,
+  }));
+  const tested = {
+    /** Páginas de Episodio que se leyeron. */
+    pages: [] as string[],
+    page: async (): Promise<JkanimeReading<Servidor[]>> => ({ status: "read", value: servidores }),
+    resolve: async ({ name }: Servidor): Promise<EnlaceDirecto | null> => enlaces[name] ?? null,
+    tried: [] as string[],
+    /** Las notificaciones del sistema. */
+    notified: [] as string[],
+    /** El espacio libre, si no es el de verdad. */
+    freeBytes: null as number | null,
+    states: [] as DescargasState[],
+    online: true,
+    /** El disco de la Carpeta raíz está conectado. */
+    isPlugged: true,
+    /** Las veces que se comprobó la Carpeta raíz, y si hay internet. */
+    rootChecks: 0,
+    internetChecks: 0,
+    /** Los intentos que ya terminaron, también los detenidos. */
+    endedAttempts: 0,
+    /** Las verificaciones que pasó el Usuario para ver los reproductores de jkanime. */
+    verified: [] as string[],
+  };
+  const disk = openDisk();
+  const { carpetas } = disk;
+  const openRoot = async (): Promise<OpenedRoot> => {
+    tested.rootChecks++;
+    if (!tested.isPlugged) return { ok: false, path: folder, problem: "missing" };
+    const opened = await disk.openRoot();
+    const { freeBytes } = tested;
+    return opened.ok && freeBytes !== null
+      ? { ok: true, root: { ...opened.root, freeBytes } }
+      : opened;
+  };
+  const descargar = createDescargar({
+    ...disk,
+    openRoot,
+    readServidores: async ({ slug, number }) => {
+      tested.pages.push(`${slug}/${number}`);
+      return tested.page();
+    },
+    resolve: (_episodio, servidores) =>
+      servidores.map((servidor) => {
+        tested.tried.push(servidor.name);
+        return tested.resolve(servidor);
+      }),
+    measure: async ({ url }) => {
+      const name = Object.keys(enlaces).find((name) => enlaces[name]?.url === url) ?? "";
+      const height = heights[name];
+      const resolution = height ? { width: (height * 16) / 9, height } : null;
+      return { resolution, durationSeconds: null };
+    },
+    hasInternet: async () => {
+      tested.internetChecks++;
+      return tested.online;
+    },
+    passVerification: async (url) => {
+      tested.verified.push(url);
+    },
+    transports: {
+      file: createFileTransport({ fetch, stallMs }),
+      ...(more.hls && { hls: more.hls }),
+    },
+  });
+  const descargas: ReturnType<typeof createDescargas> = createDescargas({
+    request: api.request,
+    comprobar: createComprobar({ openRoot, carpetas }),
+    registroFile: join(dir, `descargas-${usuario}.json`),
+    colaFile: join(dir, `cola-${usuario}.json`),
+    esperas: { retryMs, recheckMs: 20 },
+    descargar: (episodio) => {
+      const intentar = descargar(episodio);
+      return (options) => intentar(options).finally(() => tested.endedAttempts++);
+    },
+    notifyDownloaded: ({ title, number }) => tested.notified.push(`${title}, Episodio ${number}`),
+    notifyFailed: ({ title, number }, reason) =>
+      tested.notified.push(`Falló ${title}, Episodio ${number}: ${reason}`),
+    notifyWaiting: ({ name }) => tested.notified.push(`Espera: ${name}`),
+    onChange: (state) => tested.states.push(state),
+    // El avance va aparte: para los tests es un estado más.
+    onProgress: () => tested.states.push(descargas.getState()),
+  });
+  /** Hace una Sincronización y espera a que no quede nada por hacer. */
+  const sync = async () => {
+    descargas.sessionChecked(downloading);
+    await descargas.synced();
+    await vi.waitFor(() => expect(descargas.getState().current).toBeNull(), 5000);
+  };
+  /** Espera a que termine ese número de intentos, y a lo que la cola haga después. */
+  const attemptsEnded = async (count: number) => {
+    await vi.waitFor(() => expect(tested.endedAttempts).toBe(count));
+    await new Promise(setImmediate);
+  };
+  return { ...tested, tested, descargas, sync, attemptsEnded };
+}
+
+export const files = async (...path: string[]) => (await readdir(join(folder, ...path))).sort();
+
+/** Un Servidor de video que deja seguir una descarga, y se puede cortar a la mitad. */
+export async function serveResumable({
+  bytes = randomVideo(),
+  etag = '"uno"' as string | null,
+} = {}) {
+  const servidor = {
+    bytes,
+    etag,
+    /** Corta tras enviar estos bytes de una respuesta, si no termina antes. */
+    cutAfter: null as number | null,
+    /** En lugar de cortar, se queda sin enviar más. */
+    stalls: false,
+    ignoresRange: false,
+    /** Cuántas veces responde 503 a quien quiere seguir. */
+    failsRange: 0,
+    ranges: [] as (string | undefined)[],
+    url: "",
+  };
+  servidor.url = await serve((request, response) => {
+    const { range } = request.headers;
+    servidor.ranges.push(range);
+    if (range && servidor.failsRange > 0) {
+      servidor.failsRange--;
+      return response.writeHead(503).end();
+    }
+    const { length } = servidor.bytes;
+    const from = servidor.ignoresRange ? 0 : Number(/^bytes=(\d+)-$/.exec(range ?? "")?.[1] ?? 0);
+    response.setHeader("accept-ranges", "bytes").setHeader("content-length", length - from);
+    if (servidor.etag) response.setHeader("etag", servidor.etag);
+    if (range && !servidor.ignoresRange) {
+      response.setHeader("content-range", `bytes ${from}-${length - 1}/${length}`);
+      response.statusCode = 206;
+    }
+    const rest = servidor.bytes.subarray(from);
+    if (servidor.cutAfter === null || rest.length <= servidor.cutAfter) return response.end(rest);
+    response.write(rest.subarray(0, servidor.cutAfter));
+    // Al cortar se pierde lo que la app todavía no leyó: se le da tiempo, también con la PC ocupada.
+    if (!servidor.stalls) setTimeout(() => request.socket.destroy(), 200);
+  });
+  return servidor;
+}
+
+export const MB = 1024 ** 2;
+/** Un video en el que cada parte es distinta. */
+export function randomVideo(size = 3 * MB) {
+  const bytes = randomBytes(size);
+  video(64).copy(bytes, 0, 0, 24);
+  return bytes;
+}
+
+export const karin = () => fakeApi(enCola("karin", "Karin", 1));
+export const finalFile = () => readFile(join(folder, "Karin", "01.mp4"));
+export const stagesOf = <Name extends DescargaStage["name"]>(
+  states: DescargasState[],
+  name: Name,
+) =>
+  states.flatMap(({ current }) =>
+    current?.stage.name === name ? [current.stage as Extract<DescargaStage, { name: Name }>] : [],
+  );

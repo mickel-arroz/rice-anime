@@ -46,6 +46,6 @@
 .title small {
   display: block;
   margin-top: 4px;
-  color: var(--episodio-new);
+  color: var(--episodio-downloading);
   font-size: 12px;
 }

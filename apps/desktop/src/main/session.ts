@@ -1,9 +1,11 @@
 import {
   currentDispositivoPath,
+  currentDownloadsPath,
   currentSessionPath,
   currentUsuarioPath,
   type DesktopTokenRequest,
   type DispositivoRegistration,
+  type DownloadsRequest,
   desktopTokenPath,
   desktopTokenResponse,
   dispositivoIdHeader,
@@ -35,7 +37,7 @@ interface SessionOptions {
 }
 
 type SignedOut = Extract<SessionState, { status: "signed-out" }>;
-type SignedIn = Extract<SessionState, { status: "signed-in" }>;
+export type SignedInSession = Extract<SessionState, { status: "signed-in" }>;
 
 export type Session = ReturnType<typeof createSession>;
 
@@ -101,7 +103,7 @@ export function createSession({
    * Comprueba la sesión con la API. Con el inicio a la vista (`shown`), conserva el Usuario y gasta
    * una sola petición.
    */
-  async function check(shown?: SignedIn) {
+  async function check(shown?: SignedInSession) {
     const { token } = saved;
     const before = state;
     let next: SessionState;
@@ -171,6 +173,18 @@ export function createSession({
     revokeClosed();
   }
 
+  /**
+   * Comprueba en silencio, con la app abierta, que la sesión siga viva, y revoca lo pendiente. No
+   * pasa por la carga.
+   */
+  async function refresh() {
+    await revokeClosed();
+    // Mientras se cierra la sesión, el inicio sigue a la vista sin token.
+    if (saved.token === null) return;
+    if (state?.status === "signed-in") await check(state);
+    else if (state?.status === "unreachable") await check();
+  }
+
   const failLogin = (loginError: LoginError) => setState(signedOut({ loginError }));
 
   /** Canjea el código de un solo uso por el token de una sesión nueva, y entra con él. */
@@ -197,16 +211,25 @@ export function createSession({
     getState,
     start,
 
-    /**
-     * Comprueba en silencio, con la app abierta, que la sesión siga viva, y revoca lo pendiente.
-     * No pasa por la carga.
-     */
-    async refresh() {
-      await revokeClosed();
-      // Mientras se cierra la sesión, el inicio sigue a la vista sin token.
-      if (saved.token === null) return;
-      if (state?.status === "signed-in") await check(state);
-      else if (state?.status === "unreachable") await check();
+    refresh,
+
+    /** Activa o desactiva "Esta PC descarga episodios". Devuelve si se pudo guardar. */
+    async setDownloads(enabled: boolean) {
+      const { token } = saved;
+      const body: DownloadsRequest = { enabled };
+      try {
+        const response = await request(currentDownloadsPath, json("PUT", body));
+        const updated = await readJson(response, dispositivoSchema);
+        if (saved.token === token && state?.status === "signed-in") {
+          setState({ ...state, dispositivo: updated });
+        }
+        return true;
+      } catch (error) {
+        console.error("No se pudo cambiar si esta PC descarga:", error);
+        // Puede que ya no haya conexión, o que el cambio sí se guardara.
+        refresh().catch(() => {});
+        return false;
+      }
     },
 
     /** Si la API dejó algo sin responder y conviene volver a probar pronto. */

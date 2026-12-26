@@ -8,6 +8,9 @@ out/
 test-results/
 playwright-report/
 
+# ffmpeg y yt-dlp, que baja `pnpm tools`
+apps/desktop/tools/
+
 # Bases de datos locales
 *.db
 *.db-shm

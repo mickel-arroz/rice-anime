@@ -27,7 +27,13 @@ function fakeApi() {
         const now = new Date().toISOString();
         const registration = (await json(request)) as object;
         return response.end(
-          JSON.stringify({ id, ...registration, linkedAt: now, lastSeenAt: now }),
+          JSON.stringify({
+            id,
+            ...registration,
+            linkedAt: now,
+            lastSeenAt: now,
+            downloadsSince: null,
+          }),
         );
       }
       if (request.method === "DELETE" && request.url === "/session") {

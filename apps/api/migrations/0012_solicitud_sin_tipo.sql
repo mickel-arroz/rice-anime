@@ -1,0 +1,1 @@
+ALTER TABLE `solicitud` DROP COLUMN `kind`;

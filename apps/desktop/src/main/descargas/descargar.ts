@@ -1,0 +1,176 @@
+import { basename } from "node:path";
+import type { CarpetaProblem } from "../../shared/ajustes.ts";
+import type { Fallo, FalloReason, SavedVideo, WaitCause } from "../../shared/descargas.ts";
+import { DiskError, type Root } from "../file-guard.ts";
+import {
+  createIntento,
+  DescargaError,
+  type EpisodioEnCola,
+  type Intento,
+  type IntentoDependencies,
+  type IntentoOptions,
+  newMemoria,
+  type VideoGuardado,
+} from "./intento.ts";
+import { TransientEnlaceError } from "./servidor-http.ts";
+
+export type DescargaOutcome =
+  | ({ status: "completed" } & VideoGuardado)
+  | { status: "failed"; fallo: Fallo; videoServer: string | null }
+  | Waiting
+  | { status: "cancelled" };
+
+/** No es culpa de este Episodio, y al siguiente le pasaría lo mismo: la cola tiene que esperar. */
+export interface Waiting {
+  status: "waiting";
+  cause: WaitCause;
+  saved: SavedVideo | null;
+  /** Lo que la sigue teniendo parada, o `null` si ya se puede probar otra vez. */
+  recheck(): Promise<WaitCause | null>;
+}
+
+interface IntentarOptions extends Omit<IntentoOptions, "waitForInternet"> {
+  /** Dice lo que la tiene parada, y espera a que se arregle o a que se detenga `signal`. */
+  untilFixed(waiting: Waiting, signal: AbortSignal): Promise<void>;
+}
+
+/** Intenta la Descarga una vez, de principio a fin. Nunca rechaza. */
+export type Intentar = (options: IntentarOptions) => Promise<DescargaOutcome>;
+
+/** Empieza la Descarga de un Episodio. Sus intentos comparten lo que se aprendió en los anteriores. */
+export type Descargar = (episodio: EpisodioEnCola) => Intentar;
+
+/** La Carpeta raíz, recién comprobada, o por qué no se puede usar. */
+export type OpenedRoot =
+  { ok: true; root: Root } | { ok: false; path: string | null; problem: CarpetaProblem };
+
+type ClosedRoot = Extract<OpenedRoot, { ok: false }>;
+
+export type OpenRoot = () => Promise<OpenedRoot>;
+
+interface DescargarDependencies extends IntentoDependencies {
+  openRoot: OpenRoot;
+}
+
+/** Lo que hay que tener libre para un video que no dice cuánto pesa. */
+const usualBytes = 300 * 1024 ** 2;
+
+/** Lo que también pasa si esta PC se queda sin internet. */
+const maybeOffline: readonly FalloReason[] = [
+  "network",
+  "no-link",
+  "jkanime-unresponsive",
+  "jkanime-verification",
+];
+
+export function createDescargar({ openRoot, ...dependencies }: DescargarDependencies): Descargar {
+  const { hasInternet } = dependencies;
+
+  const noFolder = ({ path, problem }: ClosedRoot): WaitCause => ({
+    name: "no-folder",
+    path,
+    problem,
+  });
+  async function checkFolder(): Promise<WaitCause | null> {
+    const opened = await openRoot();
+    return opened.ok ? null : noFolder(opened);
+  }
+  const checkInternet = async (): Promise<WaitCause | null> =>
+    (await hasInternet()) ? null : { name: "no-internet" };
+  async function checkSpace(neededBytes: number | null): Promise<WaitCause | null> {
+    const opened = await openRoot();
+    // Lo que pase con la Carpeta raíz ya lo dirá el siguiente intento.
+    if (!opened.ok) return null;
+    const { freeBytes, path } = opened.root;
+    const missing = (neededBytes ?? usualBytes) - (freeBytes ?? Number.POSITIVE_INFINITY);
+    if (missing <= 0) return null;
+    return { name: "no-space", path, missingBytes: neededBytes === null ? null : missing };
+  }
+
+  /** Sin el disco no se puede mirar lo que hay a medias: vale lo último que se vio. */
+  const waitForFolder = (opened: ClosedRoot, seen: SavedVideo | null): Waiting => ({
+    status: "waiting",
+    cause: noFolder(opened),
+    saved: seen,
+    recheck: checkFolder,
+  });
+
+  /** Qué significa un fallo para la cola. */
+  async function explain(
+    error: unknown,
+    intento: Intento,
+    seen: SavedVideo | null,
+  ): Promise<DescargaOutcome> {
+    const { servidores, videoServer, neededBytes, folder } = intento.progreso;
+    // Al desconectar un disco, el sistema puede dar cualquier error.
+    const opened = await openRoot();
+    if (!opened.ok) return waitForFolder(opened, seen);
+    const { root } = opened;
+    const saved = await intento.findSaved(root);
+    if (error instanceof DiskError && error.problem === "no-space") {
+      const recheck = () => checkSpace(neededBytes);
+      const cause = (await recheck()) ?? { name: "no-space", path: root.path, missingBytes: null };
+      return { status: "waiting", cause, saved, recheck };
+    }
+    const reason = reasonOf(error);
+    const cause = maybeOffline.includes(reason) ? await checkInternet() : null;
+    if (cause) return { status: "waiting", cause, saved, recheck: checkInternet };
+    const path =
+      reason === "foreign-file" && error instanceof DiskError
+        ? basename(error.path)
+        : reason === "not-writable"
+          ? (folder ?? root.path)
+          : null;
+    return { status: "failed", fallo: { reason, servidores, path, saved }, videoServer };
+  }
+
+  return (episodio) => {
+    const memoria = newMemoria();
+    /** Cuánto llevaba la última vez que se supo. */
+    let seen: SavedVideo | null = null;
+    return async ({ onStage, untilFixed, ...more }) => {
+      const options: IntentoOptions = {
+        ...more,
+        waitForInternet: async (signal) => {
+          const cause = await checkInternet();
+          signal.throwIfAborted();
+          if (!cause) return false;
+          await untilFixed(
+            { status: "waiting", cause, saved: null, recheck: checkInternet },
+            signal,
+          );
+          signal.throwIfAborted();
+          return true;
+        },
+        onStage: (stage) => {
+          if (stage.name === "downloading") {
+            const { receivedBytes, totalBytes } = stage;
+            seen = totalBytes === null ? null : { receivedBytes, totalBytes };
+          }
+          onStage(stage);
+        },
+      };
+      const intento = createIntento(dependencies, episodio, memoria, options);
+      try {
+        const opened = await openRoot();
+        if (!opened.ok) return waitForFolder(opened, seen);
+        return { status: "completed", ...(await intento.run(opened.root)) };
+      } catch (error) {
+        if (options.signal.aborted) return { status: "cancelled" };
+        console.error(`No se descargó ${episodio.slug}/${episodio.number}:`, error);
+        const outcome = await explain(error, intento, seen);
+        if (outcome.status === "failed" && options.isLast) dependencies.parciales.exhaust(episodio);
+        return outcome;
+      }
+    };
+  };
+}
+
+function reasonOf(error: unknown): FalloReason {
+  if (error instanceof DescargaError) return error.reason;
+  if (error instanceof TransientEnlaceError) return "network";
+  if (!(error instanceof DiskError)) return "unknown";
+  const { problem } = error;
+  // La Carpeta raíz está: lo que falta es algo suyo, que el siguiente intento vuelve a crear.
+  return problem === "missing" || problem === "no-space" ? "unknown" : problem;
+}

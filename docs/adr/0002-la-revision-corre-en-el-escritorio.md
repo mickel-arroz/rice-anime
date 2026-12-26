@@ -15,3 +15,9 @@ Con el prototipo de `prototype/jkanime-spike` (Electron 45, Windows) y una perso
 - **Un navegador automatizado no pasa el reto.** El navegador integrado de Claude, controlado por CDP, no lo pasó. La app no usa `webContents.debugger` en las ventanas de jkanime ni cambia el user agent, y nunca intenta resolver ni evitar la verificación.
 
 Por eso el Navegador de jkanime (`apps/desktop/src/main/jkanime`) carga cada página en una ventana oculta y, si aparece el reto, espera a que el Usuario lo resuelva en una sola ventana visible.
+
+## Excepción: los reproductores de jkanime
+
+Los reproductores propios de jkanime solo funcionan dentro de la página del Episodio, y hay que pulsar en ella y escuchar su red mientras sigue abierta. El Navegador entrega el HTML y cierra la ventana, así que las Descargas (`apps/desktop/src/main/descargas/reproductores.ts`) cargan esa página en una ventana oculta suya, con la misma partición y la misma configuración de seguridad (`createForeignWindow`).
+
+Lo demás de esta decisión vale igual: si esa página o un reproductor piden el reto, la Descarga espera y el Navegador abre su única ventana visible para que el Usuario lo resuelva. Si después de pasarlo un reproductor lo vuelve a pedir en la misma Descarga, se sigue sin él, para no pedirlo sin fin.

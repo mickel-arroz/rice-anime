@@ -12,7 +12,7 @@ import {
   verificationPage,
   visibleWindows,
 } from "./fake-jkanime.ts";
-import { home, test } from "./fixtures.ts";
+import { home, mainWindow, test } from "./fixtures.ts";
 
 /** API falsa: cualquier sesión es la de Ana. */
 const api: RequestListener = (request, response) => {
@@ -27,6 +27,7 @@ const api: RequestListener = (request, response) => {
             os: "Windows 11",
             linkedAt: now,
             lastSeenAt: now,
+            downloadsSince: null,
           }
         : { id: "u1", name: "Ana Pérez", email: "ana@example.com", photoUrl: null },
     ),
@@ -162,21 +163,20 @@ test("con la app minimizada notifica, y al pulsar la notificación se abre la ve
   site.protected = true;
   const { app, window, jkanimeUrl } = await openWith({ openApp, startApi }, site);
   // La notificación no llega al sistema: se guarda para pulsarla desde el test.
-  await app.evaluate(({ BrowserWindow, Notification }) => {
+  await app.evaluate(({ Notification }) => {
     const shown: Electron.Notification[] = [];
     Object.assign(globalThis, { shown });
     Notification.prototype.show = function () {
       shown.push(this);
     };
-    BrowserWindow.getAllWindows()[0]?.minimize();
   });
+  await (await mainWindow(app)).evaluate((own) => own.minimize());
   const notifications = () =>
     app.evaluate(() =>
       (globalThis as unknown as { shown: Electron.Notification[] }).shown.map(({ title }) => title),
     );
-  await expect
-    .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow() === null))
-    .toBe(true);
+  // En el Linux de la CI no hay gestor de ventanas: minimizada, sigue con el foco hasta que lo toma otra.
+  await setFocused(app, false);
 
   await window.evaluate(() => {
     const { riceAnime } = globalThis as unknown as { riceAnime: DesktopRequests };

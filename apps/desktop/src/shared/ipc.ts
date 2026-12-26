@@ -1,4 +1,6 @@
-import type { Dispositivo, LoginLinkError, Usuario } from "@rice-anime/shared";
+import type { Dispositivo, LoginLinkError, SolicitudKind, Usuario } from "@rice-anime/shared";
+import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "./ajustes.ts";
+import type { DescargaEnCurso, DescargasState } from "./descargas.ts";
 import type { AnimeDetail, AnimeEncontrado, JkanimeReading, JkanimeState } from "./jkanime.ts";
 import type { RevisionState } from "./revision.ts";
 import type { SeguimientosState } from "./seguimientos.ts";
@@ -75,6 +77,23 @@ export interface DesktopRequests {
   getSeguimientos(): Promise<SeguimientosState>;
   /** Los Últimos agregados. Los cambios llegan por `onUltimosAgregadosChange`. */
   getUltimosAgregados(): Promise<UltimosAgregadosState>;
+  /** Las Descargas de esta PC. Los cambios llegan por `onDescargasChange`. */
+  getDescargas(): Promise<DescargasState>;
+  /** Hace una Sincronización. Termina cuando ya se sabe qué le toca a esta PC, o que no se pudo. */
+  syncDescargas(): Promise<void>;
+  /**
+   * Comprueba en el disco los archivos de un Anime y, si aquí se perdió algo, lo completa con lo que
+   * registró la API. Lo que cambie llega por `onDescargasChange`.
+   */
+  checkAnimeDescargas(slug: string, title: string): Promise<void>;
+  /** Pide a la API "Reintentar" o "Volver a descargar" un Episodio. Devuelve si se pudo. */
+  askDescarga(slug: string, number: number, kind: SolicitudKind): Promise<boolean>;
+  /** Cancela la Descarga en curso, si es la de ese Episodio. No vuelve sola. */
+  cancelDescarga(slug: string, number: number): Promise<void>;
+  /** Con la cola parada, mira ya si puede seguir. */
+  resumeDescargas(): Promise<void>;
+  /** Si se pidió abrir Descargas, pulsando una notificación. Solo lo dice una vez. */
+  takeDescargasRequest(): Promise<boolean>;
   /** Vuelve a comprobar la conexión y a cargar los Seguimientos y los Últimos agregados. */
   retryLoading(): Promise<void>;
   /** Sigue un Anime que ya se leyó, desde ese Episodio de inicio. Devuelve si se pudo guardar. */
@@ -87,27 +106,38 @@ export interface DesktopRequests {
   openVerification(): Promise<void>;
   /** Cómo va la Revisión, o `null` si aún no se sabe. Los cambios llegan por `onRevisionChange`. */
   getRevision(): Promise<RevisionState | null>;
+  /**
+   * La Carpeta raíz, recién comprobada en el disco, o `null` si no se ha elegido. Los cambios llegan
+   * por `onCarpetaRaizChange`.
+   */
+  getCarpetaRaiz(): Promise<CarpetaRaiz | null>;
+  /** Abre el selector de carpetas del sistema para elegir la Carpeta raíz. */
+  chooseCarpetaRaiz(): Promise<CarpetaChoice>;
+  /** Activa o desactiva "Esta PC descarga episodios". El cambio llega por `onSessionChange`. */
+  setDownloads(enabled: boolean): Promise<DownloadsChange>;
 }
+
+/** Lo que el proceso principal le avisa a la ventana, cada vez que cambia. Va por un canal con su nombre. */
+export interface DesktopEvents {
+  onSessionChange: SessionState;
+  onJkanimeStateChange: JkanimeState;
+  /** El detalle abierto. */
+  onAnimeDetailChange: AnimeDetail;
+  onSeguimientosChange: SeguimientosState;
+  onUltimosAgregadosChange: UltimosAgregadosState;
+  onDescargasChange: DescargasState;
+  /** Cuánto lleva la que está bajando. Va aparte de lo demás porque llega dos veces por segundo. */
+  onDescargaProgress: DescargaEnCurso;
+  /** Hay un `takeDescargasRequest`. */
+  onDescargasRequested: undefined;
+  onRevisionChange: RevisionState | null;
+  onCarpetaRaizChange: CarpetaRaiz | null;
+}
+
+/** Escucha un aviso. Devuelve la función para dejar de escuchar. */
+export type Subscribe<State> = (listener: (state: State) => void) => () => void;
 
 /** Todo lo que la ventana ve del proceso principal, como `window.riceAnime`. */
-export interface DesktopApi extends DesktopRequests {
-  /** Avisa cada cambio de la sesión. Devuelve la función para dejar de escuchar. */
-  onSessionChange(listener: (state: SessionState) => void): () => void;
-  /** Avisa cada cambio de la lectura de jkanime. Devuelve la función para dejar de escuchar. */
-  onJkanimeStateChange(listener: (state: JkanimeState) => void): () => void;
-  /** Avisa cada cambio del detalle abierto. Devuelve la función para dejar de escuchar. */
-  onAnimeDetailChange(listener: (detail: AnimeDetail) => void): () => void;
-  /** Avisa cada cambio de los Seguimientos. Devuelve la función para dejar de escuchar. */
-  onSeguimientosChange(listener: (state: SeguimientosState) => void): () => void;
-  /** Avisa cada cambio de los Últimos agregados. Devuelve la función para dejar de escuchar. */
-  onUltimosAgregadosChange(listener: (state: UltimosAgregadosState) => void): () => void;
-  /** Avisa cada cambio de la Revisión. Devuelve la función para dejar de escuchar. */
-  onRevisionChange(listener: (state: RevisionState | null) => void): () => void;
-}
-
-export const sessionChangedChannel = "session:changed";
-export const jkanimeChangedChannel = "jkanime:changed";
-export const animeDetailChangedChannel = "anime-detail:changed";
-export const seguimientosChangedChannel = "seguimientos:changed";
-export const ultimosAgregadosChangedChannel = "ultimos-agregados:changed";
-export const revisionChangedChannel = "revision:changed";
+export type DesktopApi = DesktopRequests & {
+  [Name in keyof DesktopEvents]: Subscribe<DesktopEvents[Name]>;
+};

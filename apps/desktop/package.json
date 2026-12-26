@@ -4,12 +4,13 @@
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
-    "dev": "install-electron && electron-vite dev",
+    "dev": "install-electron && pnpm tools && electron-vite dev",
     "build": "electron-vite build",
-    "start": "install-electron && electron-vite preview",
+    "start": "install-electron && pnpm tools && electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
+    "tools": "node scripts/prepare-tools.ts",
     "icons": "node scripts/generate-icons.ts",
-    "smoke": "install-electron && electron-vite build --mode smoke && playwright test"
+    "smoke": "install-electron && pnpm tools && electron-vite build --mode smoke && playwright test"
   },
   "devDependencies": {
     "@fontsource-variable/geist-mono": "^5.3.1",

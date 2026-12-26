@@ -1,15 +1,24 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { copyFile } from "node:fs/promises";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createClient } from "@libsql/client";
 import { inject } from "vitest";
 import { createApp } from "./app.ts";
 import type { GoogleClient } from "./auth.ts";
-import { openFileDb } from "./db/file-db.ts";
+import { createDb } from "./db/db.ts";
 import { seedSession } from "./db/seed.ts";
 
-/** Una API con una base nueva y migrada, solo para el test que la pide. */
+/** Una API con una base nueva y ya migrada, solo para el test que la pide. */
 export async function createTestApi({ google }: { google?: GoogleClient } = {}) {
   // De archivo y no `:memory:`, que rechaza consultas simultáneas a una transacción.
-  const db = await openFileDb(join(inject("dbDir"), `${randomUUID()}.db`));
+  const file = join(inject("dbDir"), `${randomUUID()}.db`);
+  await copyFile(inject("migratedDb"), file);
+  const client = createClient({ url: pathToFileURL(file).href });
+  // Estos datos no tienen que sobrevivir a un apagón, y en CI esperar al disco era casi todo el tiempo.
+  await client.execute("pragma synchronous = off");
+  await client.execute("pragma journal_mode = memory");
+  const db = createDb(client);
   const errors: unknown[] = [];
   const app = createApp({
     db,

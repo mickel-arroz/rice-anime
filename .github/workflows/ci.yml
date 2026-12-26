@@ -29,6 +29,12 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # ffmpeg y yt-dlp, para los tests de las Descargas.
+      - uses: actions/cache@v6
+        with:
+          path: apps/desktop/tools
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/scripts/herramientas.json', 'apps/desktop/scripts/prepare-tools.ts') }}
+      - run: pnpm tools
       - run: pnpm check
       - name: Empaquetar el Worker sin desplegarlo
         run: pnpm --filter @rice-anime/api build
@@ -49,6 +55,12 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # ffmpeg y yt-dlp, para los tests de las Descargas.
+      - uses: actions/cache@v6
+        with:
+          path: apps/desktop/tools
+          key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/scripts/herramientas.json', 'apps/desktop/scripts/prepare-tools.ts') }}
+      - run: pnpm tools
       # Ubuntu 24.04 restringe los espacios de nombres que usa el sandbox de Chromium. Se
       # permiten en el runner para probar la app con el sandbox activo, sin --no-sandbox.
       - if: runner.os == 'Linux'

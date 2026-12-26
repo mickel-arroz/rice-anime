@@ -1,0 +1,647 @@
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import type { RequestListener } from "node:http";
+import { join } from "node:path";
+import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import { bmp, inspect, sampleHls, sampleMp4 } from "../src/main/descargas/testing.ts";
+import {
+  activateDownloads,
+  card,
+  newFolder,
+  type Opened,
+  panel,
+  pickFolder,
+  skipToNextCheck,
+  test,
+} from "./anime-fixtures.ts";
+import { episodioPage, fakeServidor, search, verificationPage } from "./fake-jkanime.ts";
+import { focusLater, home } from "./fixtures.ts";
+
+const dock = (window: Page) => window.getByRole("region", { name: "Descargas" });
+const title = (window: Page) => window.getByRole("heading", { name: "Descargas", exact: true });
+const board = (window: Page) => window.getByRole("region", { name: "Por Anime" });
+const casillas = (window: Page) => board(window).getByRole("button", { name: /^Episodio / });
+const button = (window: Page, name: string) => window.getByRole("button", { name, exact: true });
+
+async function follow(window: Page, start: number) {
+  await card(window).click();
+  await panel(window).getByRole("button", { name: "Estoy viendo" }).click();
+  await panel(window)
+    .getByRole("radio", { name: `Episodio ${start}`, exact: true })
+    .click();
+  await panel(window)
+    .getByRole("button", { name: `Seguir desde el ${start}` })
+    .click();
+  await expect(panel(window).getByRole("button", { name: "Dejar de ver" })).toBeVisible();
+  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+}
+
+const enCurso = (window: Page) => window.getByRole("region", { name: "Descarga en curso" });
+
+/** Guarda las que habrían salido en la pantalla. */
+const catchNotifications = (app: ElectronApplication) =>
+  app.evaluate(({ Notification }) => {
+    const shown: Electron.Notification[] = [];
+    Object.assign(globalThis, { shownNotifications: shown });
+    Notification.prototype.show = function () {
+      shown.push(this);
+    };
+  });
+type Shown = { shownNotifications: Electron.Notification[] };
+const notifications = (app: ElectronApplication) =>
+  app.evaluate(() =>
+    (globalThis as unknown as Shown).shownNotifications.map(({ title, body }) => [title, body]),
+  );
+
+const upload = (...numbers: number[]) => ({
+  title: "One Piece",
+  imageUrl: null,
+  description: null,
+  episodios: numbers.map((number) => ({ number })),
+});
+
+test("al seguir un Anime sus Episodios entran en la cola, del más antiguo al más nuevo", async ({
+  opened: { site, app, window, reopen },
+}) => {
+  // La primera se queda leyendo la página de su Episodio.
+  site.heldEpisodio = new Promise(() => {});
+  const folder = await activateDownloads(app, window);
+  await expect(dock(window)).toContainText("Al día");
+  await follow(window, 9);
+
+  await expect(dock(window)).toContainText("One Piece");
+  await expect(dock(window)).toContainText("3 en cola");
+  await expect(dock(window)).toContainText("Episodio 9, Bajando, Episodio de inicio");
+  // Con unos resultados a la vista, los reemplaza.
+  await button(window, "Ver Descargas").click();
+  await expect(title(window)).toBeVisible();
+  await expect(dock(window)).toHaveCount(0);
+  const main = window.getByRole("main");
+  await expect(main).toContainText(`En ${folder}, `);
+  await expect(main).toContainText("libres. Actualizado ahora. Ajustes");
+  await expect(casillas(window)).toHaveText([
+    /^Episodio 9, Bajando, Episodio de inicio/,
+    /^Episodio 10, En cola/,
+    /^Episodio 11, En cola/,
+    /^Episodio 12, En cola/,
+  ]);
+
+  await casillas(window).nth(1).click();
+  await expect(casillas(window).nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(board(window).getByRole("status")).toHaveText(
+    "Episodio 10. En cola Baja en cuanto terminen los anteriores.",
+  );
+  await button(window, "One Piece").click();
+  await panel(window).getByRole("button", { name: "Dejar de ver" }).click();
+  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+  await expect(main).toContainText("Todavía no hay nada que descargar");
+  await button(window, "Volver a Estoy viendo").click();
+  await expect(home(window)).toBeVisible();
+  await expect(dock(window)).toContainText("Al día");
+
+  await search(window, "one piece");
+  await follow(window, 12);
+  const reopened = await reopen();
+  await expect(dock(reopened)).toContainText("Episodio 12, Bajando");
+});
+
+test("Actualizar y la Sincronización periódica refrescan la cola sin abrir jkanime", async ({
+  opened: { site, api, app, window, otherDispositivo },
+}) => {
+  await activateDownloads(app, window);
+  await follow(window, 12);
+  await button(window, "Ver Descargas").click();
+  await expect(casillas(window)).toHaveCount(1);
+  // La Revisión que empieza al abrir también lee jkanime: que termine antes de contar.
+  await expect.poll(() => api.requests).toContain("POST /revision/end");
+  // Las páginas de Episodio son de las Descargas, no de la Sincronización.
+  const visits = () => site.requests.filter((url) => !/\/\d[\d.]*\/$/.test(url)).length;
+  const before = visits();
+
+  await otherDispositivo("PUT", "/animes/one-piece", upload(13));
+  await button(window, "Actualizar").click();
+  await expect(casillas(window)).toHaveCount(2);
+  await expect(button(window, "Actualizar")).toBeEnabled();
+
+  await otherDispositivo("PUT", "/animes/one-piece", upload(14, 14.5));
+  const restoreClock = await skipToNextCheck(app);
+  await expect(casillas(window)).toHaveCount(3, { timeout: 15_000 });
+  await restoreClock();
+
+  expect(visits()).toBe(before);
+});
+
+test("sin conexión conserva la cola y lo dice; si la API falla, deja actualizar", async ({
+  opened: { api, app, window },
+}) => {
+  await activateDownloads(app, window);
+  await follow(window, 11);
+  await button(window, "Ver Descargas").click();
+  await expect(casillas(window)).toHaveCount(2);
+  const main = window.getByRole("main");
+
+  api.failing = "GET /descargas";
+  await button(window, "Actualizar").click();
+  await expect(main).toContainText("No sabemos si hay Episodios nuevos.");
+  api.failing = null;
+  await button(window, "Actualizar").click();
+  await expect(main).toContainText("Actualizado ahora.");
+
+  api.offline = true;
+  await focusLater(app);
+  await expect(main).toContainText("Lo que ya está en cola sigue bajando.");
+  await expect(main).toContainText("No sabemos si hay Episodios nuevos.");
+  await expect(button(window, "Actualizar")).toBeDisabled();
+  await expect(casillas(window)).toHaveCount(2);
+});
+
+test("mientras carga muestra Skeletons, y si no se pudo cargar lo dice", async ({
+  opened: { api, app, window, reopen },
+}) => {
+  await activateDownloads(app, window);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  api.held = promise;
+  api.failing = "GET /descargas";
+
+  const reopened = await reopen();
+  await expect(home(reopened)).toBeVisible();
+  await expect(dock(reopened)).toHaveCount(0);
+  resolve();
+  await expect(dock(reopened)).toContainText("No pudimos comprobar qué le toca a esta PC.");
+  await button(reopened, "Ver Descargas").click();
+  await expect(reopened.getByRole("alert")).toHaveText(
+    "No pudimos comprobar qué le toca a esta PC.",
+  );
+
+  api.failing = null;
+  await button(reopened, "Actualizar").click();
+  await expect(reopened.getByRole("main")).toContainText("Todavía no hay nada que descargar");
+});
+
+test("si se desactiva la descarga, Descargas ofrece activarla", async ({
+  opened: { app, window },
+}) => {
+  await activateDownloads(app, window);
+  await follow(window, 12);
+  await button(window, "Ver Descargas").click();
+  await button(window, "Ajustes").click();
+  await window.getByRole("switch", { name: "Esta PC descarga episodios" }).click();
+  await window.keyboard.press("Escape");
+
+  await expect(title(window)).toBeVisible();
+  await expect(window.getByRole("main")).toContainText("Esta PC no descarga episodios");
+  await expect(casillas(window)).toHaveCount(0);
+  await pickFolder(app, newFolder("Series"));
+  await button(window, "Activar en Ajustes").click();
+  await expect(window.getByRole("dialog", { name: "Ajustes" })).toBeVisible();
+});
+
+test("baja sola lo que le toca, avisa, y no lo vuelve a bajar aunque se borre", async ({
+  opened: { site, api, app, window, reopen },
+  startApi,
+}) => {
+  const servidor = fakeServidor();
+  const player = await startApi(servidor.listener);
+  site.episodio = episodioPage({ Mp4upload: `${player}/directo` });
+  const page = Promise.withResolvers<void>();
+  const video = Promise.withResolvers<void>();
+  site.heldEpisodio = page.promise;
+  servidor.held = video.promise;
+  await catchNotifications(app);
+  const folder = await activateDownloads(app, window);
+  await follow(window, 11);
+
+  await expect(dock(window)).toContainText("Buscando el enlace");
+  await expect(dock(window)).toContainText("1 en cola");
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText("Buscando el enlace del video");
+  page.resolve();
+  await expect(enCurso(window)).toContainText("50 %");
+  await expect(enCurso(window)).toContainText("1,5 MB de 3 MB.");
+  await expect(enCurso(window)).toContainText("Episodio 11, Bajando, Episodio de inicio");
+  await expect(board(window)).toContainText("1 bajando, 1 en cola");
+  await casillas(window).first().click();
+  await expect(board(window).getByRole("status")).toHaveText("Episodio 11. Bajando");
+  await button(window, "Volver a Estoy viendo").click();
+  await expect(dock(window)).toContainText("Bajando, 50 %");
+  video.resolve();
+
+  await expect(dock(window)).toContainText("Al día Lo último: One Piece, Episodio 12");
+  const files = join(folder, "One Piece");
+  expect(readdirSync(files)).toEqual(["11.mp4", "12.mp4"]);
+  expect(readFileSync(join(files, "11.mp4"))).toHaveLength(servidor.size);
+  expect(await notifications(app)).toEqual([
+    ["Episodio descargado", "One Piece, Episodio 11"],
+    ["Episodio descargado", "One Piece, Episodio 12"],
+  ]);
+  await expect
+    .poll(() => api.requests.filter((request) => request === "POST /descargas"))
+    .toHaveLength(2);
+
+  await app.evaluate(() => {
+    (globalThis as unknown as Shown).shownNotifications[0]?.emit("click");
+  });
+  await expect(title(window)).toBeVisible();
+  await expect(board(window)).toContainText("Al día");
+  await casillas(window).first().click();
+  await expect(board(window).getByRole("status")).toContainText("Episodio 11. Descargado Bajó");
+  await expect(board(window).getByRole("status")).toContainText(join(files, "11.mp4"));
+
+  rmSync(join(files, "11.mp4"));
+  const reopened = await reopen();
+  await expect(dock(reopened)).toContainText("Al día Lo último: One Piece, Episodio 12");
+  await button(reopened, "Ver Descargas").click();
+  await button(reopened, "Actualizar").click();
+  await expect(button(reopened, "Actualizar")).toBeEnabled();
+  expect(servidor.downloads).toBe(2);
+  expect(existsSync(join(files, "11.mp4"))).toBe(false);
+
+  // Lo dice, abierto en él, y solo lo baja si se le pide.
+  await expect(board(reopened)).toContainText("1 no está");
+  await expect(board(reopened).getByRole("status")).toHaveText(
+    "Episodio 11. No está en la carpeta Se borró o se movió. No se baja solo otra vez.",
+  );
+  await button(reopened, "Volver a descargar").click();
+  await expect(board(reopened).getByRole("status")).toContainText("Episodio 11. Descargado Bajó");
+  expect(servidor.downloads).toBe(3);
+  expect(readFileSync(join(files, "11.mp4"))).toHaveLength(servidor.size);
+});
+
+test("el Detalle dice qué hay de cada Episodio en esta PC, y ahí se vuelve a descargar", async ({
+  opened,
+  startApi,
+}) => {
+  const { api, app, window } = opened;
+  const { servidor, release, files } = await openHalfway(opened, startApi);
+  release();
+  await follow(window, 11);
+  await expect(dock(window)).toContainText("Al día Lo último: One Piece, Episodio 12");
+  const followed = window.getByRole("button", { name: "One Piece Estoy viendo", exact: true });
+  const status = panel(window).locator("[aria-pressed=true]");
+  const told = panel(window)
+    .getByRole("status")
+    .filter({ hasText: /^Episodio / });
+  const casilla = (name: RegExp) => panel(window).getByRole("button", { name });
+  const again = panel(window).getByRole("button", { name: "Volver a descargar" });
+
+  // Al abrirlo se comprueba el disco, sin esperar a una Sincronización.
+  writeFileSync(join(files, "11.mp4"), "otra cosa");
+  await followed.click();
+  await expect(panel(window)).toContainText("En esta PC: 1 descargado");
+  await expect(status).toHaveText("Episodio 11, El archivo cambió, Episodio de inicio11");
+  await expect(told).toHaveText(
+    "Episodio 11. El archivo cambió Ya no pesa lo mismo que cuando lo bajamos.",
+  );
+  await casilla(/^Episodio 10, No se descarga/).click();
+  await expect(told).toHaveText(
+    "Episodio 10. Sin descargar Es anterior al 11, tu Episodio de inicio.",
+  );
+  await casilla(/^Episodio 11/).click();
+  expect(servidor.downloads).toBe(2);
+  await again.click();
+  await expect(told).toContainText("Episodio 11. Descargado Bajó");
+  await expect(panel(window)).toContainText("En esta PC: 2 descargados");
+  expect(servidor.downloads).toBe(3);
+  expect(readFileSync(join(files, "11.mp4"))).toHaveLength(servidor.size);
+
+  // Uno que no creó la app no se toca, y se explica.
+  rmSync(join(files, "12.mp4"));
+  writeFileSync(join(files, "Episodio 12.mkv"), "del Usuario");
+  await casilla(/^Episodio 12/).click();
+  await again.click();
+  await expect(told).toHaveText(
+    "Episodio 12. Ya hay un archivo que no creó la app Es Episodio 12.mkv y no lo vamos a sobrescribir. Muévelo o cámbiale el nombre, y reintenta.",
+  );
+  await expect(panel(window)).toContainText("En esta PC: 1 descargado, 1 falló");
+  expect(readdirSync(files).toSorted()).toEqual(["11.mp4", "Episodio 12.mkv"]);
+  expect(readFileSync(join(files, "Episodio 12.mkv"), "utf8")).toBe("del Usuario");
+  expect(servidor.downloads).toBe(3);
+
+  // Al dejar de seguirlo y volver a seguirlo, lo que ya bajó no se repite.
+  rmSync(join(files, "Episodio 12.mkv"));
+  await panel(window).getByRole("button", { name: "Dejar de ver" }).click();
+  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+  await follow(window, 11);
+  await followed.click();
+  await expect(casilla(/^Episodio 11, Descargado/)).toBeVisible();
+  expect(servidor.downloads).toBe(3);
+
+  // Sin conexión no se puede pedir.
+  api.offline = true;
+  await skipToNextCheck(app);
+  await expect(panel(window)).toContainText(
+    "Para seguir, dejar de ver o volver a descargar hace falta conexión con la API.",
+  );
+  await casilla(/^Episodio 11/).click();
+  await expect(again).toBeDisabled();
+});
+
+test("pasa al siguiente Servidor de video sin pulsar en el que pide una persona", async ({
+  opened: { site, app, window },
+  startApi,
+}) => {
+  test.setTimeout(60_000);
+  const servidor = fakeServidor();
+  const player = await startApi(servidor.listener);
+  site.episodio = episodioPage({
+    Mp4upload: `${player}/no-existe`,
+    VOE: `${player}/persona`,
+    Streamwish: `${player}/con-clic`,
+  });
+  const folder = await activateDownloads(app, window);
+  await follow(window, 12);
+
+  // Los que se comparan van a la vez, así que los números pueden pasar de largo.
+  await expect(dock(window)).toContainText(/Servidor de video [2-5] de 11/);
+  await expect(dock(window)).toContainText("Lo último: One Piece, Episodio 12", {
+    timeout: 20_000,
+  });
+  expect(readdirSync(join(folder, "One Piece"))).toEqual(["12.mp4"]);
+  expect(servidor.personClicks).toBe(0);
+  // Las ventanas de los reproductores ya se cerraron.
+  const count = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+  await expect.poll(count).toBe(1);
+});
+
+test("compara los Servidores y baja el de más calidad, aunque sea HLS y de un reproductor de jkanime", async ({
+  opened: { site, app, window, jkanimeUrl },
+  startApi,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  const dir = testInfo.outputPath("videos");
+  mkdirSync(dir);
+  const disguised = Object.entries(sampleHls(dir, "mejor", { size: "1280x720" })).map(
+    ([path, file]) => [path, path.endsWith(".ts") ? Buffer.concat([bmp, file]) : file] as const,
+  );
+  const files: Record<string, Buffer> = {
+    "/v.mp4": sampleMp4(dir, "640x360"),
+    ...sampleHls(dir, "peor"),
+    ...Object.fromEntries(disguised),
+  };
+  const rest = Promise.withResolvers<void>();
+  const origin = await startApi(async ({ url = "" }, response) => {
+    const player = /^\/ver(\/.*)$/.exec(url)?.[1];
+    if (player) {
+      const html = player.endsWith(".mp4")
+        ? `<video src="${player}" autoplay muted></video>`
+        : `<script>fetch("${player}")</script>`;
+      return response.setHeader("content-type", "text/html").end(html);
+    }
+    // Sin el último segmento, la Descarga queda a la vista.
+    if (url === "/mejor-3.ts") await rest.promise;
+    response.setHeader("access-control-allow-origin", "*");
+    response.writeHead(files[url] ? 200 : 404).end(files[url]);
+  });
+  const players = { Mp4upload: `${origin}/ver/v.mp4`, VOE: `${origin}/ver/peor.m3u8` };
+  site.episodio = episodioPage(players, "0.01 MB");
+  // Desu lo da después de pasar la verificación; Magi la pide otra vez, y se sigue sin él.
+  site.protectsPlayers = true;
+  site.players = { um: `<script>fetch("${origin}/mejor.m3u8")</script>`, umv: null };
+  const folder = await activateDownloads(app, window);
+  await follow(window, 12);
+
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText("La Descarga espera a que la pases", {
+    timeout: 20_000,
+  });
+  await enCurso(window).getByRole("button", { name: "Pasar verificación" }).click();
+  const verification = await verificationPage(app, jkanimeUrl);
+  await verification.getByRole("link", { name: "Verifique que es un ser humano" }).click();
+  await expect(enCurso(window)).toContainText("no dice cuánto pesa el archivo", {
+    timeout: 20_000,
+  });
+  await expect(enCurso(window)).not.toContainText("%");
+  rest.resolve();
+  await expect(board(window)).toContainText("Al día", { timeout: 20_000 });
+  const saved = join(folder, "One Piece", "12.mp4");
+  expect(inspect(saved)).toMatchObject({ height: 720, seconds: 4, frames: 96 });
+  const userData = testInfo.outputPath("user-data");
+  const registro = readdirSync(userData).find((name) => name.startsWith("descargas-")) ?? "";
+  expect(JSON.parse(readFileSync(join(userData, registro), "utf8"))).toMatchObject([
+    { status: "completed", videoServer: "Desu" },
+  ]);
+  await expect(button(window, "Pasar verificación")).toHaveCount(0);
+  // Antes y después de la verificación: una para leer los Servidores, y otra con los reproductores.
+  expect(site.requests.filter((url) => url === "/one-piece/12/")).toHaveLength(4);
+});
+
+test("sin internet la cola espera sin fallar ni avisar, y sigue sola cuando vuelve", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window, internet } = opened;
+  const { release, files } = await openHalfway(opened, startApi);
+  release();
+  await card(window).click();
+  await expect(panel(window).getByRole("button", { name: "Estoy viendo" })).toBeEnabled();
+  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+  internet.isDown = true;
+  await follow(window, 11);
+
+  await expect(dock(window)).toContainText(
+    "No hay conexión a internet La cola sigue sola cuando vuelva",
+  );
+  await expect(dock(window)).toContainText("1 en cola");
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText("No hay conexión a internet");
+  await expect(enCurso(window)).toContainText("La cola sigue sola cuando vuelva");
+  await enCurso(window).getByRole("button", { name: "Comprobar de nuevo" }).click();
+  await expect(enCurso(window)).toContainText("No hay conexión a internet");
+  expect(await notifications(app)).toEqual([]);
+
+  internet.isDown = false;
+  await enCurso(window).getByRole("button", { name: "Comprobar de nuevo" }).click();
+  await expect(casillas(window)).toHaveText([
+    /^Episodio 11, Descargado/,
+    /^Episodio 12, Descargado/,
+  ]);
+  expect(readdirSync(files)).toEqual(["11.mp4", "12.mp4"]);
+  expect(await notifications(app)).toHaveLength(2);
+});
+
+test("si jkanime pide la verificación, la Descarga la espera y sigue sola", async ({
+  opened: { site, app, window, jkanimeUrl },
+  startApi,
+}) => {
+  const servidor = fakeServidor();
+  site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
+  await activateDownloads(app, window);
+  await card(window).click();
+  await expect(panel(window).getByRole("button", { name: "Estoy viendo" })).toBeEnabled();
+  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+  site.protected = true;
+  await follow(window, 12);
+
+  await expect(dock(window)).toContainText("Espera la verificación de jkanime");
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText("La Descarga espera a que la pases");
+  await enCurso(window).getByRole("button", { name: "Pasar verificación" }).click();
+  const verification = await verificationPage(app, jkanimeUrl);
+  await verification.getByRole("link", { name: "Verifique que es un ser humano" }).click();
+
+  await expect(window.getByRole("main")).toContainText("Esta PC tiene todos los Episodios");
+  expect(servidor.downloads).toBe(1);
+});
+
+test("al desactivar la descarga se detiene la que está en curso", async ({
+  opened: { site, app, window },
+  startApi,
+}) => {
+  const servidor = fakeServidor();
+  servidor.held = new Promise(() => {});
+  site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
+  const folder = await activateDownloads(app, window);
+  await follow(window, 11);
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText("50 %");
+  await button(window, "Ajustes").click();
+  await window.getByRole("switch", { name: "Esta PC descarga episodios" }).click();
+  await window.keyboard.press("Escape");
+
+  await expect(window.getByRole("main")).toContainText("Esta PC no descarga episodios");
+  await expect(enCurso(window)).toHaveCount(0);
+  expect(readdirSync(join(folder, "One Piece"))).toEqual(["11.part"]);
+  expect(servidor.downloads).toBe(1);
+});
+
+/** Un Servidor de video que entrega la mitad y espera, con la app ya descargando en `folder`. */
+async function openHalfway(
+  { site, app, window }: Pick<Opened, "site" | "app" | "window">,
+  startApi: (listener: RequestListener) => Promise<string>,
+) {
+  const servidor = fakeServidor();
+  const video = Promise.withResolvers<void>();
+  servidor.held = video.promise;
+  site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
+  await catchNotifications(app);
+  const folder = await activateDownloads(app, window);
+  return { servidor, release: video.resolve, folder, files: join(folder, "One Piece") };
+}
+
+const region = (window: Page, name: string) => window.getByRole("region", { name });
+
+test("Cancelar detiene la Descarga, que no vuelve sola; Reintentar la sigue donde quedó", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window, api } = opened;
+  const { servidor, release, files } = await openHalfway(opened, startApi);
+  await follow(window, 12);
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText("50 %");
+  await enCurso(window).getByRole("button", { name: "Cancelar" }).click();
+
+  await expect(enCurso(window)).toHaveCount(0);
+  await expect(board(window)).toContainText("1 cancelada");
+  await casillas(window).first().click();
+  await expect(board(window).getByRole("status")).toHaveText(
+    "Episodio 12. Descarga cancelada La cancelaste. No se baja sola otra vez.",
+  );
+  expect(readdirSync(files)).toEqual(["12.part"]);
+  await expect.poll(() => api.requests).toContain("POST /descargas");
+  await button(window, "Actualizar").click();
+  await expect(button(window, "Actualizar")).toBeEnabled();
+  await expect(board(window)).toContainText("1 cancelada");
+  expect(servidor.downloads).toBe(1);
+
+  release();
+  await button(window, "Reintentar").click();
+  await expect(casillas(window)).toHaveText([/^Episodio 12, Descargado/]);
+  expect(servidor.starts).toEqual([0, servidor.resumeAt]);
+  expect(readFileSync(join(files, "12.mp4"))).toHaveLength(servidor.size);
+  expect(await notifications(app)).toEqual([["Episodio descargado", "One Piece, Episodio 12"]]);
+});
+
+test("una fallida avisa y dice por qué; al arreglarlo, Reintentar la baja", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window } = opened;
+  const { release, files } = await openHalfway(opened, startApi);
+  release();
+  mkdirSync(files);
+  writeFileSync(join(files, "12.part"), "del Usuario");
+  await follow(window, 12);
+
+  await expect(dock(window)).toContainText("1 falló");
+  expect(await notifications(app)).toEqual([
+    ["Descarga fallida", "One Piece, Episodio 12. Ya hay un archivo que no creó la app."],
+  ]);
+  await button(window, "Ver Descargas").click();
+  const fallidas = region(window, "Fallidas");
+  await expect(fallidas).toContainText(
+    "Se intentan otra vez cuando muevas el archivo y pulses su botón.",
+  );
+  await expect(fallidas).toContainText("Episodio 12, Descarga fallida");
+  await expect(fallidas).toContainText(
+    "Ya hay un archivo que no creó la app. Es 12.part y no lo vamos a sobrescribir.",
+  );
+  await expect(board(window)).toContainText("1 falló");
+  await expect(window.getByRole("main")).not.toContainText("Al día");
+  expect(readFileSync(join(files, "12.part"), "utf8")).toBe("del Usuario");
+
+  renameSync(join(files, "12.part"), join(files, "mio.txt"));
+  await fallidas.getByRole("button", { name: "Reintentar" }).click();
+  await expect(casillas(window)).toHaveText([/^Episodio 12, Descargado/]);
+  await expect(fallidas).toHaveCount(0);
+  expect(readdirSync(files).toSorted()).toEqual(["12.mp4", "mio.txt"]);
+});
+
+test("al reabrir la app, la Descarga sigue donde se quedó", async ({ opened, startApi }) => {
+  const { window, reopen } = opened;
+  const { servidor, release, files } = await openHalfway(opened, startApi);
+  await follow(window, 12);
+  await expect(dock(window)).toContainText("Bajando, 50 %");
+
+  const reopened = await reopen();
+  await button(reopened, "Ver Descargas").click();
+  await expect(enCurso(reopened)).toContainText(
+    "Siguió desde el 50 %, donde se quedó al cerrar la app.",
+  );
+  release();
+  await expect(casillas(reopened)).toHaveText([/^Episodio 12, Descargado/]);
+  expect(servidor.starts).toEqual([0, servidor.resumeAt]);
+  expect(readdirSync(files)).toEqual(["12.mp4"]);
+  expect(readFileSync(join(files, "12.mp4"))).toHaveLength(servidor.size);
+});
+
+test("sin la Carpeta raíz la cola espera, avisa una vez y sigue sola cuando vuelve", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window } = opened;
+  const { release, folder, files } = await openHalfway(opened, startApi);
+  release();
+  renameSync(folder, `${folder} desconectada`);
+  await follow(window, 11);
+
+  await expect(dock(window)).toContainText(`No encontramos la Carpeta raíz ${folder} no está`);
+  await expect(dock(window)).toContainText("1 en cola");
+  await button(window, "Ver Descargas").click();
+  await expect(enCurso(window)).toContainText(
+    "Si es un disco externo, conéctalo y la cola sigue sola.",
+  );
+  await expect(enCurso(window).getByRole("button", { name: "Cambiar carpeta" })).toBeVisible();
+  await expect(board(window)).toContainText("La cola espera a la Descarga en curso.");
+  await button(window, "Actualizar").click();
+  await expect(button(window, "Actualizar")).toBeEnabled();
+  expect(await notifications(app)).toEqual([
+    ["No encontramos la Carpeta raíz", `${folder} no está. Si es un disco externo, conéctalo.`],
+  ]);
+
+  renameSync(`${folder} desconectada`, folder);
+  await button(window, "Actualizar").click();
+  await expect(casillas(window)).toHaveText([
+    /^Episodio 11, Descargado/,
+    /^Episodio 12, Descargado/,
+  ]);
+  expect(readdirSync(files)).toEqual(["11.mp4", "12.mp4"]);
+  expect(await notifications(app)).toHaveLength(3);
+});

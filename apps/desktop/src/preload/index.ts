@@ -1,14 +1,5 @@
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
-import {
-  animeDetailChangedChannel,
-  type DesktopApi,
-  type DesktopRequests,
-  jkanimeChangedChannel,
-  revisionChangedChannel,
-  seguimientosChangedChannel,
-  sessionChangedChannel,
-  ultimosAgregadosChangedChannel,
-} from "../shared/ipc.ts";
+import type { DesktopApi, DesktopEvents, DesktopRequests, Subscribe } from "../shared/ipc.ts";
 
 /** Llama a la función del proceso principal con ese nombre. */
 const request =
@@ -16,13 +7,13 @@ const request =
   (...args: Parameters<DesktopRequests[Name]>) =>
     ipcRenderer.invoke(name, ...args) as ReturnType<DesktopRequests[Name]>;
 
-/** Escucha un canal del proceso principal, sin entregarle a la ventana el evento de Electron. */
+/** Escucha el aviso con ese nombre, sin entregarle a la ventana el evento de Electron. */
 const subscribe =
-  <State>(channel: string) =>
-  (listener: (state: State) => void) => {
-    const forward = (_event: IpcRendererEvent, state: State) => listener(state);
-    ipcRenderer.on(channel, forward);
-    return () => ipcRenderer.off(channel, forward);
+  <Name extends keyof DesktopEvents>(name: Name): Subscribe<DesktopEvents[Name]> =>
+  (listener) => {
+    const forward = (_event: IpcRendererEvent, state: DesktopEvents[Name]) => listener(state);
+    ipcRenderer.on(name, forward);
+    return () => ipcRenderer.off(name, forward);
   };
 
 // A mano, para que se vea en un solo sitio qué alcanza la ventana.
@@ -42,18 +33,32 @@ const api: DesktopApi = {
   closeAnime: request("closeAnime"),
   getSeguimientos: request("getSeguimientos"),
   getUltimosAgregados: request("getUltimosAgregados"),
+  getDescargas: request("getDescargas"),
+  syncDescargas: request("syncDescargas"),
+  checkAnimeDescargas: request("checkAnimeDescargas"),
+  askDescarga: request("askDescarga"),
+  cancelDescarga: request("cancelDescarga"),
+  resumeDescargas: request("resumeDescargas"),
+  takeDescargasRequest: request("takeDescargasRequest"),
   retryLoading: request("retryLoading"),
   followAnime: request("followAnime"),
   unfollowAnime: request("unfollowAnime"),
   getJkanimeState: request("getJkanimeState"),
   openVerification: request("openVerification"),
   getRevision: request("getRevision"),
-  onSessionChange: subscribe(sessionChangedChannel),
-  onJkanimeStateChange: subscribe(jkanimeChangedChannel),
-  onAnimeDetailChange: subscribe(animeDetailChangedChannel),
-  onSeguimientosChange: subscribe(seguimientosChangedChannel),
-  onUltimosAgregadosChange: subscribe(ultimosAgregadosChangedChannel),
-  onRevisionChange: subscribe(revisionChangedChannel),
+  getCarpetaRaiz: request("getCarpetaRaiz"),
+  chooseCarpetaRaiz: request("chooseCarpetaRaiz"),
+  setDownloads: request("setDownloads"),
+  onSessionChange: subscribe("onSessionChange"),
+  onJkanimeStateChange: subscribe("onJkanimeStateChange"),
+  onAnimeDetailChange: subscribe("onAnimeDetailChange"),
+  onSeguimientosChange: subscribe("onSeguimientosChange"),
+  onUltimosAgregadosChange: subscribe("onUltimosAgregadosChange"),
+  onDescargasChange: subscribe("onDescargasChange"),
+  onDescargaProgress: subscribe("onDescargaProgress"),
+  onDescargasRequested: subscribe("onDescargasRequested"),
+  onRevisionChange: subscribe("onRevisionChange"),
+  onCarpetaRaizChange: subscribe("onCarpetaRaizChange"),
 };
 
 contextBridge.exposeInMainWorld("riceAnime", api);

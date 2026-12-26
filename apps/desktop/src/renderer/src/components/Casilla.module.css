@@ -1,0 +1,205 @@
+.cell {
+  /* La barra del Episodio de inicio. */
+  --bar: var(--ink);
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-cell);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* En cola: solo el borde y el número. */
+.queued {
+  border-color: var(--episodio-queued);
+  color: var(--episodio-queued);
+}
+
+/* Bajando: el borde de "en cola", que se llena de izquierda a derecha. */
+.downloading {
+  border-color: var(--episodio-queued);
+  color: var(--episodio-queued);
+  font-weight: 700;
+}
+
+.downloading::after {
+  position: absolute;
+  inset: -1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: inherit;
+  background: var(--episodio-downloading);
+  color: var(--on-episodio-downloading);
+  clip-path: inset(0 calc(100% - var(--percent, 50%)) 0 0);
+  content: attr(data-label) / "";
+  transition: clip-path 0.3s linear;
+}
+
+.working {
+  animation: working 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes working {
+  from {
+    opacity: 0.5;
+  }
+}
+
+/* En esta PC: rellena. */
+.downloaded {
+  --bar: var(--on-episodio-downloaded);
+
+  background: var(--episodio-downloaded);
+  color: var(--on-episodio-downloaded);
+}
+
+/* No está en la carpeta: el relleno se quedó en rayas. */
+.missing {
+  border-color: var(--episodio-faint);
+  background: repeating-linear-gradient(135deg, var(--episodio-missing) 0 2px, transparent 2px 7px);
+  color: var(--ink);
+}
+
+/* El archivo cambió: rellena, con la esquina doblada. */
+.changed {
+  --bar: var(--on-episodio-downloaded);
+
+  background: var(--episodio-downloaded);
+  color: var(--on-episodio-downloaded);
+}
+
+/* Falló: borde de aviso, con la esquina doblada. */
+.failed {
+  border-color: var(--episodio-problem);
+  color: var(--episodio-problem);
+}
+
+.failed::before,
+.changed::before {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 13px;
+  height: 13px;
+  border-top-right-radius: inherit;
+  background: var(--episodio-problem);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  content: "";
+}
+
+/* Sobre el relleno, que es igual en los dos temas. */
+.changed::before {
+  background: var(--episodio-changed);
+}
+
+.cancelled {
+  border-color: var(--line);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+/* No se descarga: apagada. */
+.off {
+  background: var(--episodio-off);
+}
+
+.special {
+  border: 1px dashed var(--episodio-faint);
+}
+
+/* "1100.5" no cabe con el tamaño de las demás. */
+.cell.special {
+  font-size: 11px;
+}
+
+.upcoming {
+  border: 1px dotted var(--episodio-faint);
+  opacity: 0.75;
+}
+
+.start.downloading::after {
+  box-shadow: inset 4px 0 0 var(--bar);
+}
+
+.start {
+  box-shadow: inset 4px 0 0 var(--bar);
+  font-weight: 700;
+}
+
+button.cell:hover {
+  border-color: var(--ink);
+}
+
+button.cell[aria-pressed="true"],
+button.cell:focus-visible,
+label.cell:has(.radio:checked),
+label.cell:has(.radio:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+label.cell:has(.radio:not(:disabled):hover) {
+  border-color: var(--ink);
+}
+
+/* Cubre su casilla: recibe los clics y el foco, pero solo se ve la casilla. */
+.radio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.radio:disabled {
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .working {
+    animation: none;
+  }
+
+  .downloading::after {
+    transition: none;
+  }
+}
+
+.legend,
+.legend > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend {
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  font-size: 12px;
+}
+
+.legend .swatch {
+  width: 16px;
+  min-height: 16px;
+  border-radius: 3px;
+}
+
+.legend .start {
+  box-shadow: inset 3px 0 0 var(--bar);
+}
+
+.legend .swatch::before {
+  width: 8px;
+  height: 8px;
+}

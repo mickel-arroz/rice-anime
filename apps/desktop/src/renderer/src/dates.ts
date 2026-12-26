@@ -9,6 +9,13 @@ export function dayText(date: Date, now: Date) {
   return dayFormat.format(date);
 }
 
+/** Desde cuándo pasa algo, a mitad de una frase: "hoy a las 20:39" o "el 3 dic 2026 a las 20:39". */
+export function sinceText(date: Date, now: Date) {
+  const day = dayText(date, now);
+  const isNamed = day === "Hoy" || day === "Ayer";
+  return `${isNamed ? day.toLowerCase() : `el ${day}`} a las ${timeFormat.format(date)}`;
+}
+
 /** Cuánto falta, en minutos completos hacia arriba: "1 h 50 min", "4 h" o "45 min". */
 export function durationText(ms: number) {
   const total = Math.ceil(ms / 60_000);
@@ -21,4 +28,11 @@ export function momentText(date: Date, now: Date) {
   // La hora de la API puede ir un poco adelantada a la de la computadora.
   if (now.getTime() - date.getTime() < 60_000) return "Ahora";
   return `${dayText(date, now)}, ${timeFormat.format(date)}`;
+}
+
+/** Cuánto hace de un momento, a mitad de una frase: "ahora", "hace 4 min" o "hace 2 h". */
+export function agoText(date: Date, now: Date) {
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
+  if (minutes < 1) return "ahora";
+  return minutes < 60 ? `hace ${minutes} min` : `hace ${Math.floor(minutes / 60)} h`;
 }

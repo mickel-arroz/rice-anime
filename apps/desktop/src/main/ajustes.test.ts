@@ -1,0 +1,130 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import type { CarpetaRaiz } from "../shared/ajustes.ts";
+import { createAjustes } from "./ajustes.ts";
+import type { RootCheck } from "./file-guard.ts";
+
+let dir: string;
+let file: string;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "rice-anime-ajustes-"));
+  file = join(dir, "carpeta-raiz.json");
+});
+afterEach(() => rm(dir, { recursive: true, force: true }));
+
+/** Abre la app con un FileGuard falso, que solo acepta las carpetas de `valid`. */
+function openAjustes({ valid = ["/anime"] }: { valid?: string[] } = {}) {
+  const opened = {
+    valid: new Set(valid),
+    /** Lo que se elige en el selector; `null` si se cancela. */
+    picked: null as string | null,
+    /** La carpeta en la que se abrió el selector cada vez. */
+    openedAt: [] as (string | undefined)[],
+    apiWorks: true,
+    /** Lo que se pidió guardar en la API. */
+    saved: [] as boolean[],
+    changes: [] as (CarpetaRaiz | null)[],
+  };
+  const ajustes = createAjustes({
+    file,
+    guard: {
+      checkRoot: async (path): Promise<RootCheck> => {
+        if (opened.valid.has(path)) return { ok: true, path, freeBytes: 1000 };
+        return { ok: false, problem: path === "/" ? "drive-root" : "missing" };
+      },
+    },
+    pickFolder: async (current) => {
+      opened.openedAt.push(current);
+      return opened.picked;
+    },
+    saveDownloads: async (enabled) => {
+      opened.saved.push(enabled);
+      return opened.apiWorks;
+    },
+    onChange: (carpeta) => opened.changes.push(carpeta),
+  });
+  return { ...ajustes, opened };
+}
+
+const anime: CarpetaRaiz = { path: "/anime", problem: null, freeBytes: 1000 };
+
+test("recuerda entre reinicios la Carpeta raíz elegida", async () => {
+  const { getCarpetaRaiz, chooseCarpetaRaiz, opened } = openAjustes();
+  expect(await getCarpetaRaiz()).toBeNull();
+  opened.picked = "/anime";
+
+  expect(await chooseCarpetaRaiz()).toEqual({ status: "chosen", previous: null });
+
+  expect(opened.changes).toEqual([anime]);
+  expect(await getCarpetaRaiz()).toEqual(anime);
+  expect(await openAjustes().getCarpetaRaiz()).toEqual(anime);
+});
+
+test("al cambiarla dice cuál había, y abre el selector en ella", async () => {
+  const { chooseCarpetaRaiz, opened } = openAjustes({ valid: ["/anime", "/series"] });
+  opened.picked = "/anime";
+  await chooseCarpetaRaiz();
+  opened.picked = "/series";
+
+  expect(await chooseCarpetaRaiz()).toEqual({ status: "chosen", previous: "/anime" });
+  // Elegir la misma no es cambiarla.
+  expect(await chooseCarpetaRaiz()).toEqual({ status: "chosen", previous: null });
+
+  expect(opened.openedAt).toEqual([undefined, "/anime", "/series"]);
+});
+
+test("una carpeta rechazada, o cancelar, no quita la que había", async () => {
+  const { getCarpetaRaiz, chooseCarpetaRaiz, opened } = openAjustes();
+  opened.picked = "/anime";
+  await chooseCarpetaRaiz();
+
+  opened.picked = "/";
+  expect(await chooseCarpetaRaiz()).toEqual({
+    status: "rejected",
+    path: "/",
+    problem: "drive-root",
+  });
+  opened.picked = null;
+  expect(await chooseCarpetaRaiz()).toEqual({ status: "cancelled" });
+
+  expect(await getCarpetaRaiz()).toEqual(anime);
+  expect(await openAjustes().getCarpetaRaiz()).toEqual(anime);
+});
+
+test("no se puede activar la descarga sin una Carpeta raíz válida", async () => {
+  const { chooseCarpetaRaiz, setDownloads, opened } = openAjustes();
+  expect(await setDownloads(true)).toBe("no-folder");
+  opened.picked = "/anime";
+  await chooseCarpetaRaiz();
+  // El disco externo se desconectó.
+  opened.valid.clear();
+  expect(await setDownloads(true)).toBe("no-folder");
+  expect(opened.changes.at(-1)).toEqual({ path: "/anime", problem: "missing", freeBytes: null });
+  expect(opened.saved).toEqual([]);
+
+  opened.valid.add("/anime");
+  expect(await setDownloads(true)).toBe("saved");
+
+  expect(opened.saved).toEqual([true]);
+  expect(opened.changes.at(-1)).toEqual(anime);
+});
+
+test("desactivarla no necesita la carpeta, y si la API falla lo dice", async () => {
+  const { setDownloads, opened } = openAjustes();
+
+  expect(await setDownloads(false)).toBe("saved");
+  opened.apiWorks = false;
+  expect(await setDownloads(false)).toBe("failed");
+
+  expect(opened.saved).toEqual([false, false]);
+});
+
+test("un archivo dañado cuenta como no haber elegido ninguna", async () => {
+  for (const content of ["{", "null", '{"path":3}']) {
+    await writeFile(file, content);
+    expect(await openAjustes().getCarpetaRaiz()).toBeNull();
+  }
+});

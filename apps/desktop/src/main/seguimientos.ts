@@ -7,29 +7,26 @@ import {
   seguimientosPath,
   seguimientos as seguimientosSchema,
 } from "@rice-anime/shared";
-import type { SessionState } from "../shared/ipc.ts";
-import type { SeguimientosState } from "../shared/seguimientos.ts";
+import { noSeguimientos, type SeguimientosState } from "../shared/seguimientos.ts";
 import { ApiError, json, readJson } from "./api-client.ts";
 import { createLoader } from "./loader.ts";
-import type { Session } from "./session.ts";
+import type { Session, SignedInSession } from "./session.ts";
 
-interface SeguimientosOptions extends Pick<Session, "request"> {
+export interface SeguimientosOptions extends Pick<Session, "request"> {
   /** Se asegura de que el Anime esté en el Catálogo. Rechaza si no se pudo. */
   ensureSaved(slug: string): Promise<void>;
+  /** Se guardó un cambio en la API. */
+  onSaved(): void;
   /** No se pudo guardar un cambio: puede que ya no haya conexión, o que sí se guardara. */
   onFailure(): void;
   onChange(state: SeguimientosState): void;
 }
 
-const nothing: SeguimientosState = { seguimientos: null, failed: false };
-
-/** Los Seguimientos del Usuario con sesión. La lista y el detalle se pintan con este mismo estado. */
+/** Los Seguimientos de un Usuario. La lista y el detalle se pintan con este mismo estado. */
 export function createSeguimientos(options: SeguimientosOptions) {
-  const { request, ensureSaved, onFailure, onChange } = options;
-  /** El Usuario al que pertenece la lista. */
-  let owner: string | null = null;
+  const { request, ensureSaved, onSaved, onFailure, onChange } = options;
   const loader = createLoader({
-    nothing,
+    nothing: noSeguimientos,
     name: "Seguimientos",
     read: async () => ({
       seguimientos: await readJson(await request(seguimientosPath), seguimientosSchema),
@@ -45,10 +42,9 @@ export function createSeguimientos(options: SeguimientosOptions) {
   ) {
     // Llega por IPC: el tipo no garantiza el valor.
     animeSlug.parse(slug);
-    const usuario = owner;
     try {
       const apply = await send();
-      if (owner !== usuario) return true;
+      onSaved();
       const wasLoading = loader.isLoading();
       loader.cancel();
       const state = loader.getState();
@@ -68,9 +64,7 @@ export function createSeguimientos(options: SeguimientosOptions) {
     getState: loader.getState,
 
     /** Vuelve a pedir la lista; por ejemplo, porque cambió el Catálogo. */
-    reload: async () => {
-      if (owner !== null) await loader.load();
-    },
+    reload: loader.load,
 
     follow: (slug: string, startEpisodio: number) =>
       change(slug, async () => {
@@ -89,16 +83,13 @@ export function createSeguimientos(options: SeguimientosOptions) {
       }),
 
     /**
-     * Sigue a la sesión: cada vez que se comprueba con la API, se pone al día con lo que se haya
-     * hecho en otros Dispositivos. Sin conexión conserva lo último cargado.
+     * Cada vez que la sesión se comprueba con la API, se pone al día con lo que se haya hecho en
+     * otros Dispositivos. Sin conexión conserva lo último cargado.
      */
-    sessionChanged(session: SessionState) {
-      const usuario = session.status === "signed-in" ? session.usuario.id : null;
-      if (usuario !== owner) {
-        owner = usuario;
-        loader.reset();
-      }
-      if (session.status === "signed-in" && !session.offline) loader.load();
+    sessionChecked({ offline }: Pick<SignedInSession, "offline">) {
+      if (!offline) loader.load();
     },
+
+    dispose: loader.dispose,
   };
 }

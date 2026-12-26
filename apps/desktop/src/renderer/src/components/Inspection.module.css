@@ -1,0 +1,30 @@
+.inspect {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 76px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.inspect strong {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.inspect .warning {
+  color: var(--alert);
+}
+
+.inspect > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.inspect button {
+  border-color: var(--panel-control);
+}

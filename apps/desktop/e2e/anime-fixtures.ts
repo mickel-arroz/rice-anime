@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import type { RequestListener } from "node:http";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { answerImages, fakeJkanime, results, search } from "./fake-jkanime.ts";
@@ -16,7 +18,14 @@ async function open(
   { failing }: { failing: string | null },
 ) {
   const site = fakeJkanime();
-  const jkanimeUrl = `${await startApi(site.listener)}/`;
+  /** Lo que hay fuera de esta PC, salvo la API: jkanime y lo que dice si hay internet. */
+  const internet = { isDown: false };
+  const outside = (listener: RequestListener) =>
+    startApi((request, response) =>
+      internet.isDown ? response.destroy() : listener(request, response),
+    );
+  const jkanimeUrl = `${await outside(site.listener)}/`;
+  const onlineUrl = await outside((_request, response) => response.writeHead(204).end());
   const sessionToken = await seedSession();
   // Un intermediario, para poder cortar la conexión con la API.
   const realUrl = await startRealApi();
@@ -49,7 +58,7 @@ async function open(
       response.destroy();
     }
   });
-  const app = await openApp(apiUrl, { sessionToken, jkanimeUrl });
+  const app = await openApp(apiUrl, { sessionToken, jkanimeUrl, onlineUrl });
   const window = await app.firstWindow();
   await answerImages(window);
   await expect(home(window)).toBeVisible();
@@ -58,7 +67,7 @@ async function open(
   /** Cierra la app y la vuelve a abrir, con la sesión que ya tenía. */
   const reopen = async () => {
     await app.close();
-    const reopened = await (await openApp(apiUrl, { jkanimeUrl })).firstWindow();
+    const reopened = await (await openApp(apiUrl, { jkanimeUrl, onlineUrl })).firstWindow();
     await answerImages(reopened);
     return reopened;
   };
@@ -69,11 +78,13 @@ async function open(
     const answer = await (await fetch(new URL(path, realUrl), init)).text();
     return answer && JSON.parse(answer);
   };
-  return { site, api, app, window, jkanimeUrl, reopen, otherDispositivo };
+  return { site, internet, api, app, window, jkanimeUrl, reopen, otherDispositivo };
 }
 
+export type Opened = Awaited<ReturnType<typeof open>>;
+
 export const test = base.extend<{
-  opened: Awaited<ReturnType<typeof open>>;
+  opened: Opened;
   /** `api.failing` desde que se abre la app. */
   failingAtOpen: string | null;
 }>({
@@ -98,4 +109,33 @@ export async function skipToNextCheck(app: ElectronApplication) {
   });
   return () =>
     app.evaluate(() => (globalThis as unknown as { restoreClock(): void }).restoreClock());
+}
+
+/** Lo que el Usuario elige en el selector del sistema. Sin carpeta, lo cancela. */
+export const pickFolder = (app: ElectronApplication, folder: string | null) =>
+  app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: folder === null,
+      filePaths: folder === null ? [] : [folder],
+    });
+  }, folder);
+
+/** Una carpeta nueva y vacía, solo de este test. */
+export function newFolder(name: string) {
+  const folder = base.info().outputPath(name);
+  mkdirSync(folder);
+  return folder;
+}
+
+/** Activa "Esta PC descarga episodios" en una carpeta nueva, y devuelve su ruta. */
+export async function activateDownloads(app: ElectronApplication, window: Page) {
+  const folder = newFolder("Anime");
+  await pickFolder(app, folder);
+  await window.getByRole("button", { name: "Activar", exact: true }).click();
+  const ajustes = window.getByRole("dialog", { name: "Ajustes" });
+  const downloads = ajustes.getByRole("switch", { name: "Esta PC descarga episodios" });
+  await downloads.click();
+  await expect(downloads).toBeChecked();
+  await ajustes.getByRole("button", { name: "Cerrar" }).click();
+  return folder;
 }

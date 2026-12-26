@@ -1,0 +1,99 @@
+import { expect, test } from "vitest";
+import { enlaceKind, headersOf, loadError, personCheck } from "./reproductor.ts";
+
+const response = { resourceType: "media", status: 206, contentType: "video/mp4" };
+const url = "https://cdn.example/v/abc";
+
+test.each([
+  ["un MP4", { url }, "file"],
+  [
+    "un MP4 sin tipo, por su nombre",
+    { url: `${url}/video.mp4?t=1`, contentType: "application/octet-stream" },
+    "file",
+  ],
+  ["una lista HLS", { url: `${url}/master.m3u8`, contentType: "text/plain" }, "hls"],
+  ["una lista HLS por su tipo", { url, contentType: "application/vnd.apple.mpegurl" }, "hls"],
+  [
+    "una página que se llama como un video",
+    { url: `${url}.mp4`, resourceType: "subFrame", contentType: "" },
+    null,
+  ],
+  [
+    "HTML con nombre de video",
+    { url: `${url}.mp4`, contentType: "text/html; charset=utf-8" },
+    null,
+  ],
+  ["un trozo de una lista", { url: `${url}/1.ts`, contentType: "video/mp2t" }, null],
+  ["un trozo fMP4", { url: `${url}/1.m4s` }, null],
+  ["un error", { url, status: 403 }, null],
+  ["un script", { url: `${url}.js`, resourceType: "script", contentType: "text/javascript" }, null],
+  ["un video que no viene de la red", { url: "blob:https://cdn.example/1" }, null],
+])("reconoce %s", (_case, more, kind) => {
+  expect(enlaceKind({ ...response, ...more })).toBe(kind);
+});
+
+const frame = (more: { url?: string; text?: string; html?: string } = {}) => ({
+  url: "https://uno.example/e/1",
+  text: "Mi video",
+  html: '<head><meta name="robots" content="noindex"></head><video></video>',
+  ...more,
+});
+
+test("solo da por clara una página en la que nada sugiere que pida una persona", () => {
+  expect(personCheck([frame(), frame({ url: "about:blank", text: "", html: "" })])).toBe("clear");
+});
+
+test.each([
+  "Haz clic en el botón de reproducción para verificar que eres humano",
+  "Verify you are human by completing the action below",
+  "No soy un robot",
+  "Complete the CAPTCHA",
+])("no se puede usar una página que dice «%s», aunque sea en un marco", (text) => {
+  expect(personCheck([frame(), frame({ text })])).toBe("asks");
+});
+
+test.each([
+  ["un marco que no se puede leer", null],
+  ["un script de captcha", frame({ html: '<script src="https://x.example/recaptcha/api.js">' })],
+  ["un marco de un reto", frame({ url: "https://challenges.cloudflare.com/x", text: "" })],
+  ["una verificación sin más detalles", frame({ text: "Verificando tu navegador" })],
+])("en la duda, por %s, no se pulsa", (_case, doubtful) => {
+  expect(personCheck([frame(), doubtful])).toBe("doubt");
+});
+
+test("sin marcos que leer tampoco se pulsa", () => {
+  expect(personCheck([])).toBe("doubt");
+});
+
+test("repite las cabeceras del reproductor, y no las que delatan otra cosa", () => {
+  const sent = {
+    url,
+    resourceType: "xhr",
+    referrer: "https://uno.example/",
+    headers: { "User-Agent": "Chromium", Range: "bytes=0-", "sec-ch-ua": "x" },
+  };
+  expect(
+    headersOf(sent, [
+      { name: "a", value: "1" },
+      { name: "b", value: "2" },
+    ]),
+  ).toEqual({
+    "user-agent": "Chromium",
+    referer: "https://uno.example/",
+    origin: "https://uno.example",
+    cookie: "a=1; b=2",
+  });
+  expect(headersOf({ ...sent, resourceType: "media", referrer: "" }, [])).toEqual({
+    "user-agent": "Chromium",
+  });
+});
+
+test("que un reproductor no cargue es pasajero si es de la red, y no si es de la página", () => {
+  // Sin internet, y una conexión rechazada, cortada o que tarda.
+  for (const code of [-106, -102, -324, -118, -7, -21]) {
+    expect(loadError(code)).toMatchObject({ name: "TransientEnlaceError", isHostMissing: false });
+  }
+  expect(loadError(-105)).toMatchObject({ isHostMissing: true });
+  // Un certificado que no vale, y la ventana que se perdió.
+  for (const code of [-202, 0]) expect(loadError(code)).toBeNull();
+});

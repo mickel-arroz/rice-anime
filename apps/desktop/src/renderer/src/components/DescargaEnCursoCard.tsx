@@ -1,0 +1,39 @@
+import type { ReactNode } from "react";
+import type { DescargaEnCurso } from "../../../shared/descargas.ts";
+import type { EnCursoInfo } from "../descarga-en-curso.ts";
+import { Casilla } from "./Casilla.tsx";
+import styles from "./DescargaEnCursoCard.module.css";
+
+interface DescargaEnCursoCardProps {
+  current: DescargaEnCurso;
+  info: EnCursoInfo;
+  action: ReactNode;
+}
+
+/** La Descarga en curso, en grande. */
+export function DescargaEnCursoCard({ current, info, action }: DescargaEnCursoCardProps) {
+  return (
+    <section
+      className={`${styles.card} ${info.tone ? styles[info.tone] : ""}`}
+      aria-label="Descarga en curso"
+    >
+      <Casilla
+        number={current.number}
+        state="downloading"
+        percent={info.percent}
+        isStart={current.number === current.startEpisodio}
+        className={styles.cell}
+      />
+      <div className={styles.text}>
+        <h2>{current.title}</h2>
+        {info.warning && <p className={styles.warning}>{info.warning}</p>}
+        <p className={styles.stage}>{info.stage}</p>
+        <p>{info.text}</p>
+      </div>
+      <span role="status" className="visually-hidden">
+        {info.announcement}
+      </span>
+      {action}
+    </section>
+  );
+}

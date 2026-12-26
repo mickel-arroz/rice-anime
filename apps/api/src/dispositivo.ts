@@ -1,10 +1,13 @@
 import {
   currentDispositivoPath,
+  currentDownloadsPath,
   type Dispositivo,
   dispositivoId,
   dispositivoIdHeader,
   dispositivoRegistration,
+  downloadsRequest,
 } from "@rice-anime/shared";
+import { and, eq, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { RouteDependencies } from "./auth.ts";
@@ -37,14 +40,33 @@ export function dispositivoRoutes({ db, auth }: RouteDependencies) {
       .returning();
     if (!row) throw new Error("La base no devolvió el Dispositivo registrado");
 
-    return c.json<Dispositivo>({
-      id: row.id,
-      name: row.name,
-      os: row.os,
-      linkedAt: row.linkedAt.toISOString(),
-      lastSeenAt: row.lastSeenAt.toISOString(),
-    });
+    return c.json(toContract(row));
+  });
+
+  routes.put(currentDownloadsPath, requireSession({ db, auth }), async (c) => {
+    const id = readDispositivoId(c);
+    const { enabled } = await readBody(c, downloadsRequest);
+
+    // Repetir la petición no mueve la fecha: se perderían los Episodios detectados entre medias.
+    const since = sql`coalesce(${dispositivo.downloadsSince}, ${Date.now()})`;
+    const [row] = await db
+      .update(dispositivo)
+      .set({ downloadsSince: enabled ? since : null })
+      .where(and(eq(dispositivo.userId, c.var.user.id), eq(dispositivo.id, id)))
+      .returning();
+    if (!row) throw new HTTPException(404);
+
+    return c.json(toContract(row));
   });
 
   return routes;
 }
+
+const toContract = (row: typeof dispositivo.$inferSelect): Dispositivo => ({
+  id: row.id,
+  name: row.name,
+  os: row.os,
+  linkedAt: row.linkedAt.toISOString(),
+  lastSeenAt: row.lastSeenAt.toISOString(),
+  downloadsSince: row.downloadsSince?.toISOString() ?? null,
+});

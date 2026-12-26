@@ -57,6 +57,41 @@
       "when": 1798081745274,
       "tag": "0007_revision_ultimos",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798085886155,
+      "tag": "0008_dispositivo_descarga",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798086934134,
+      "tag": "0009_descarga",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798088291737,
+      "tag": "0010_descarga_unica",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798089843789,
+      "tag": "0011_solicitud",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798132686043,
+      "tag": "0012_solicitud_sin_tipo",
+      "breakpoints": true
     }
   ]
 }

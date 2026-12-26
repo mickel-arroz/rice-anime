@@ -1,28 +1,20 @@
+import { Casilla, CasillaLegend, type CasillaState } from "./Casilla.tsx";
 import styles from "./EpisodioGrid.module.css";
-
-/** Estado con el que se pinta la casilla de un Episodio. */
-type CellState = "downloaded" | "new" | "unreleased";
 
 const cells = Array.from({ length: 48 }, (_, index) => {
   const number = index + 1;
-  const state: CellState = number < 38 ? "downloaded" : number === 38 ? "new" : "unreleased";
-  return { label: String(number).padStart(2, "0"), state };
+  const state: CasillaState =
+    number < 38 ? "downloaded" : number === 38 ? "downloading" : "upcoming";
+  return { number, state };
 });
-
-const legend: { state: CellState; label: string }[] = [
-  { state: "downloaded", label: "Descargado" },
-  { state: "new", label: "Nuevo, bajando" },
-  { state: "unreleased", label: "Aún no sale" },
-];
+const states = new Set(cells.map(({ state }) => state));
 
 /** Imagen de la app: una cuadrícula de muestra donde cada casilla numerada es un Episodio. */
 export function EpisodioGrid() {
   return (
     <div className={styles.grid} aria-hidden="true">
-      {cells.map(({ label, state }) => (
-        <div key={label} className={`${styles.cell} ${styles[state]}`}>
-          {label}
-        </div>
+      {cells.map(({ number, state }) => (
+        <Casilla key={number} number={number} state={state} percent={46} className={styles.cell} />
       ))}
     </div>
   );
@@ -31,9 +23,9 @@ export function EpisodioGrid() {
 /** La cuadrícula apagada, sin números, mientras se espera algo. */
 export function WaitingEpisodioGrid() {
   return (
-    <div className={`${styles.grid} ${styles.waitingGrid}`} aria-hidden="true">
-      {cells.map(({ label }) => (
-        <div key={label} className={`${styles.cell} ${styles.waiting}`} />
+    <div className={styles.grid} aria-hidden="true">
+      {cells.map(({ number }) => (
+        <div key={number} className={`${styles.cell} ${styles.waiting}`} />
       ))}
     </div>
   );
@@ -56,12 +48,7 @@ export function EmptyEpisodioGrid() {
 export function EpisodioLegend() {
   return (
     <div className={styles.legend}>
-      {legend.map(({ state, label }) => (
-        <span key={state} className={styles.legendItem}>
-          <span className={`${styles.swatch} ${styles[state]}`} />
-          {label}
-        </span>
-      ))}
+      <CasillaLegend states={states} names={{ downloading: "Nuevo, bajando" }} />
     </div>
   );
 }

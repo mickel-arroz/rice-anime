@@ -1,12 +1,24 @@
 import type { Dispositivo } from "@rice-anime/shared";
+import { useCarpetaRaiz } from "../ajustes.ts";
 import { dayText, momentText } from "../dates.ts";
 import { useNow } from "../useNow.ts";
+import { Button } from "./Button.tsx";
 import { Card } from "./Card.tsx";
 import styles from "./DispositivoCard.module.css";
 
+interface DispositivoCardProps {
+  dispositivo: Dispositivo;
+  onOpenAjustes: () => void;
+}
+
 /** "Este Dispositivo": la computadora en la que corre la app. */
-export function DispositivoCard({ dispositivo }: { dispositivo: Dispositivo }) {
+export function DispositivoCard({ dispositivo, onOpenAjustes }: DispositivoCardProps) {
   const now = useNow();
+  const carpeta = useCarpetaRaiz();
+  const downloadsText = () => {
+    if (dispositivo.downloadsSince === null) return "No descarga episodios";
+    return carpeta ? `Descarga en ${carpeta.path}` : "Descarga episodios";
+  };
 
   return (
     <Card aria-labelledby="este-dispositivo">
@@ -22,6 +34,10 @@ export function DispositivoCard({ dispositivo }: { dispositivo: Dispositivo }) {
         <dt>Última vez visto</dt>
         <dd>{momentText(new Date(dispositivo.lastSeenAt), now)}</dd>
       </dl>
+      <p className={styles.downloads}>{downloadsText()}</p>
+      <Button variant="secondary" onClick={onOpenAjustes}>
+        Ajustes
+      </Button>
     </Card>
   );
 }

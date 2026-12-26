@@ -11,6 +11,7 @@ import {
   _electron,
   test as base,
   type ElectronApplication,
+  expect,
   type Page,
   type TestInfo,
 } from "@playwright/test";
@@ -35,6 +36,8 @@ const testEnv = (testInfo: TestInfo) => ({
   ...(process.env as Record<string, string>),
   RICE_ANIME_UNCAUGHT_FILE: uncaughtFile(testInfo),
   RICE_ANIME_JKANIME_URL: nowhere,
+  // Responde siempre, sin salir a internet.
+  RICE_ANIME_ONLINE_URL: "data:,",
   // Registrar el protocolo cambiaría el sistema de quien corre los tests.
   RICE_ANIME_SKIP_PROTOCOL: "1",
 });
@@ -60,6 +63,22 @@ async function freePort() {
 
 const localDb = (testInfo: TestInfo) => ({ LOCAL_DB_PATH: testInfo.outputPath("api.db") });
 
+/** La ventana de la app, y no una de jkanime. */
+async function ownWindow(app: ElectronApplication) {
+  let own: Page | undefined;
+  await expect
+    .poll(() => {
+      own = app.windows().find((page) => page.url().startsWith("file:"));
+      return own !== undefined;
+    })
+    .toBe(true);
+  return own as Page;
+}
+
+/** Esa ventana en Electron. `getAllWindows()` no las da en orden, y puede haber ocultas de jkanime. */
+export const mainWindow = async (app: ElectronApplication) =>
+  app.browserWindow(await app.firstWindow());
+
 interface Fixtures {
   /**
    * Abre la app compilada apuntando a `apiUrl`. Los datos son propios de cada test y empiezan
@@ -75,6 +94,8 @@ interface Fixtures {
       deliversLinks?: boolean;
       /** Dirección del jkanime falso. Sin ella, nada responde. */
       jkanimeUrl?: string;
+      /** Lo que la app pide para saber si hay internet. Sin ella, siempre hay. */
+      onlineUrl?: string | undefined;
     },
   ) => Promise<ElectronApplication>;
   /** Hace lo que el sistema con un enlace y la app ya abierta. Espera a que la segunda termine. */
@@ -91,7 +112,13 @@ export const test = base.extend<Fixtures>({
   openApp: async ({}, use, testInfo) => {
     const opened: ElectronApplication[] = [];
     await use(async (apiUrl, options = {}) => {
-      const { sessionToken = "", link, deliversLinks = true, jkanimeUrl = nowhere } = options;
+      const {
+        sessionToken = "",
+        link,
+        deliversLinks = true,
+        jkanimeUrl = nowhere,
+        onlineUrl,
+      } = options;
       const app = await _electron.launch({
         args: [...preloaded, ...appArgs(testInfo), ...(link ? [link] : [])],
         env: {
@@ -100,6 +127,7 @@ export const test = base.extend<Fixtures>({
           RICE_ANIME_API_URL: apiUrl,
           RICE_ANIME_SESSION_TOKEN: sessionToken,
           RICE_ANIME_JKANIME_URL: jkanimeUrl,
+          ...(onlineUrl && { RICE_ANIME_ONLINE_URL: onlineUrl }),
         },
         // Playwright simula el tema claro si no se le dice que respete el de la app.
         colorScheme: null,
@@ -107,6 +135,8 @@ export const test = base.extend<Fixtures>({
         timeout: 15_000,
       });
       opened.push(app);
+      // La primera puede ser una oculta de jkanime, si la Revisión empieza al abrir.
+      app.firstWindow = () => ownWindow(app);
       return app;
     });
     await Promise.all(opened.map((app) => app.close()));

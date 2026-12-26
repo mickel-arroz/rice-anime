@@ -14,11 +14,20 @@ export interface VerificationWindow {
 }
 
 export interface VerificationOptions {
-  /** Abre jkanime en una ventana visible, para que el Usuario resuelva el reto a mano. */
-  openVerificationWindow(events: VerificationWindowEvents): VerificationWindow;
+  /**
+   * Abre jkanime en una ventana visible, para que el Usuario resuelva el reto a mano. Con `url`, esa
+   * página; si no, la de inicio.
+   */
+  openVerificationWindow(events: VerificationWindowEvents, url: string | null): VerificationWindow;
   isAppFocused(): boolean;
   /** Notificación del sistema: hay que pasar la verificación. */
   notifyVerification(onClick: () => void): void;
+}
+
+interface WaitOptions {
+  prompt: boolean;
+  notifyAgain: boolean;
+  url?: string | null;
 }
 
 /**
@@ -30,7 +39,7 @@ export function createVerification(
   onChange: () => void,
 ) {
   /** Mientras hace falta la verificación, lo que esperan las lecturas pendientes. */
-  let pending: PromiseWithResolvers<void> | null = null;
+  let pending: (PromiseWithResolvers<void> & { url: string | null }) | null = null;
   let window: VerificationWindow | null = null;
 
   const close = () => window?.close();
@@ -38,16 +47,19 @@ export function createVerification(
   const open = () => {
     if (!pending) return;
     if (window) return window.focus();
-    window = openVerificationWindow({
-      onPage: (page) => {
-        if (!isVerificationPage(page)) finish();
+    window = openVerificationWindow(
+      {
+        onPage: (page) => {
+          if (!isVerificationPage(page)) finish();
+        },
+        // Las lecturas pendientes vuelven a probar y cuentan ellas mismas que jkanime no responde.
+        onFailed: finish,
+        onClosed: () => {
+          window = null;
+        },
       },
-      // Las lecturas pendientes vuelven a probar y cuentan ellas mismas que jkanime no responde.
-      onFailed: finish,
-      onClosed: () => {
-        window = null;
-      },
-    });
+      pending.url,
+    );
   };
 
   /** Ya no hace falta: suelta las lecturas pendientes. */
@@ -66,13 +78,15 @@ export function createVerification(
      * Anota que hace falta y devuelve la espera. Con `prompt`, la primera lectura que la encuentra
      * abre la ventana o, si la app está en segundo plano, notifica. Si ya hacía falta, el Usuario
      * tiene el botón "Pasar verificación": solo con `notifyAgain`, y en segundo plano, se le insiste.
+     * Con `url`, la pide solo esa página.
      */
-    wait({ prompt, notifyAgain }: { prompt: boolean; notifyAgain: boolean }): Promise<void> {
+    wait({ prompt, notifyAgain, url = null }: WaitOptions): Promise<void> {
       if (pending) {
+        if (url === null) pending.url = null;
         if (notifyAgain && !isAppFocused()) notifyVerification(open);
         return pending.promise;
       }
-      pending = Promise.withResolvers();
+      pending = { ...Promise.withResolvers<void>(), url };
       const { promise } = pending;
       onChange();
       if (prompt) {
@@ -82,6 +96,13 @@ export function createVerification(
       return promise;
     },
     open,
-    finish,
+    /** Una página se leyó bien. No dice nada de otra que la pida por su cuenta. */
+    pageRead: () => {
+      if (!pending?.url) finish();
+    },
+    /** Ya nadie espera la de esa página. */
+    drop: (url: string) => {
+      if (pending?.url === url) finish();
+    },
   };
 }

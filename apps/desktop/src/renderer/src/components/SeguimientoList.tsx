@@ -1,21 +1,27 @@
-import { nextEpisodio, type Seguimiento } from "@rice-anime/shared";
+import { isSpecial, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
 import { momentText } from "../dates.ts";
-import { episodioCell, episodioLabel } from "../episodios.ts";
+import { type EnEstaPc, enEstaPcByAnime, type Fuentes } from "../en-esta-pc.ts";
 import { useNow } from "../useNow.ts";
 import { AnimeImage } from "./AnimeImage.tsx";
+import { Casilla } from "./Casilla.tsx";
 import { EmptyEpisodioGrid } from "./EpisodioGrid.tsx";
 import styles from "./SeguimientoList.module.css";
 import { Skeleton } from "./Skeleton.tsx";
 
 interface SeguimientoListProps {
   seguimientos: Seguimiento[];
+  descargas: Fuentes;
+  /** Cuánto lleva la que baja, de 0 a 100, si se sabe. */
+  percent: number | null;
   onOpen: (seguimiento: Seguimiento) => void;
 }
 
 /** Los Animes que el Usuario está viendo. Pulsar uno abre su detalle. */
-export function SeguimientoList({ seguimientos, onOpen }: SeguimientoListProps) {
+export function SeguimientoList(props: SeguimientoListProps) {
+  const { seguimientos, descargas, percent, onOpen } = props;
   const now = useNow();
   if (seguimientos.length === 0) return <NoSeguimientos />;
+  const ofAnime = enEstaPcByAnime(descargas);
   return (
     <ul className={styles.list}>
       {seguimientos.map((seguimiento) => (
@@ -29,7 +35,11 @@ export function SeguimientoList({ seguimientos, onOpen }: SeguimientoListProps) 
               <small>
                 Desde el {seguimiento.startEpisodio}. {lastText(seguimiento, now)}
               </small>
-              <RecentEpisodios {...seguimiento} />
+              <RecentEpisodios
+                seguimiento={seguimiento}
+                enPc={ofAnime(seguimiento.slug)}
+                percent={percent}
+              />
             </span>
           </button>
         </li>
@@ -44,23 +54,30 @@ function lastText({ lastEpisodio }: Seguimiento, now: Date) {
   return `Último conocido: ${lastEpisodio.number}, ${detected}`;
 }
 
+interface RecentEpisodiosProps {
+  seguimiento: Seguimiento;
+  enPc: ReadonlyMap<number, EnEstaPc>;
+  percent: number | null;
+}
+
 /** Los últimos Episodios y el próximo. Es un dibujo: lo importante ya lo dice el texto. */
-function RecentEpisodios({ startEpisodio, lastEpisodio, recentEpisodios }: Seguimiento) {
+function RecentEpisodios({ seguimiento, enPc, percent }: RecentEpisodiosProps) {
+  const { startEpisodio, lastEpisodio, recentEpisodios } = seguimiento;
   const next = nextEpisodio(lastEpisodio?.number ?? null);
   return (
     <span className={styles.cells} aria-hidden="true">
-      {recentEpisodios.map((number) => {
-        const { state, special } = episodioCell(number, startEpisodio);
-        const classes = [styles[state], special && styles.special];
-        return (
-          <span key={number} className={classes.filter(Boolean).join(" ")}>
-            {episodioLabel(number)}
-          </span>
-        );
-      })}
-      <span className={`${styles.upcoming} ${startEpisodio >= next ? styles.startNext : ""}`}>
-        {episodioLabel(next)}
-      </span>
+      {recentEpisodios.map((number) => (
+        <Casilla
+          key={number}
+          number={number}
+          state={enPc.get(number)?.state ?? (isSpecial(number) ? "special" : "off")}
+          percent={percent}
+          isStart={number === startEpisodio}
+          className={isSpecial(number) ? styles.special : undefined}
+        />
+      ))}
+      {/* Si es además el de inicio, es "solo nuevos". */}
+      <Casilla number={next} state="upcoming" isStart={startEpisodio >= next} />
     </span>
   );
 }

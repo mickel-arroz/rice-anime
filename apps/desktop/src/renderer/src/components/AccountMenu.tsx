@@ -8,10 +8,11 @@ import { DispositivoCard } from "./DispositivoCard.tsx";
 interface AccountMenuProps {
   usuario: Usuario;
   dispositivo: Dispositivo;
+  onOpenAjustes: () => void;
 }
 
 /** El menú del avatar, con "Tu cuenta" y "Este Dispositivo". Se cierra con Escape o fuera de él. */
-export function AccountMenu({ usuario, dispositivo }: AccountMenuProps) {
+export function AccountMenu({ usuario, dispositivo, onOpenAjustes }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -52,7 +53,15 @@ export function AccountMenu({ usuario, dispositivo }: AccountMenuProps) {
       {open && (
         <div className={styles.popover}>
           <AccountCard usuario={usuario} photo={photo} />
-          <DispositivoCard dispositivo={dispositivo} />
+          <DispositivoCard
+            dispositivo={dispositivo}
+            onOpenAjustes={() => {
+              setOpen(false);
+              // Al cerrar Ajustes, el foco vuelve aquí: su botón ya no está.
+              button.current?.focus();
+              onOpenAjustes();
+            }}
+          />
         </div>
       )}
     </div>

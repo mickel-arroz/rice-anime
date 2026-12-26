@@ -1,6 +1,6 @@
 # Fixtures de jkanime
 
-HTML y respuestas reales de jkanime, para probar el lector sin conectarse al sitio. Se capturaron el 2026-12-23 en una ventana de Electron, con la Verificación anti-bots pasada a mano. El HTML es el del DOM ya ejecutado (`outerHTML`), así que puede tener cambios que hicieron los scripts de la página.
+HTML y respuestas reales de jkanime, para probar el lector sin conectarse al sitio. Se capturaron el 2026-12-23, y las páginas de Episodio el 2026-12-24, en una ventana de Electron, con la Verificación anti-bots pasada a mano. El HTML es el del DOM ya ejecutado (`outerHTML`), así que puede tener cambios que hicieron los scripts de la página.
 
 | Archivo                                                           | Origen                                                                                                                  |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -16,6 +16,11 @@ HTML y respuestas reales de jkanime, para probar el lector sin conectarse al sit
 | `episodios-corto-pagina-1.json`                                   | `POST /ajax/episodes/4956/1`, la única página                                                                           |
 | `episodios-largo-pagina-1.json`, `episodios-largo-pagina-74.json` | `POST /ajax/episodes/201/<página>`, la primera y la última                                                              |
 | `episodios-con-especial.derivada.json`                            | **Derivada** de `episodios-corto-pagina-1.json`: el `number` 7 pasa a 6.5. La muestra no tenía ningún Episodio especial |
+| `episodio-reciente.html`                                          | `/juuou-mujin-dandivine/12/`: 2 reproductores propios de jkanime y 9 externos                                            |
+| `episodio-antiguo.html`                                           | `/one-piece/1/`: con Tengu, y con Desu y Magi repetidos                                                                  |
+| `episodio-con-desuka.html`                                        | `/durarara/1/`: con Desuka                                                                                               |
+
+Los Servidores de video de un Episodio salen de un script: `video[n]` son los reproductores propios de jkanime, cuyo nombre está en el botón con ese `data-id`, y `servers` los externos, con su URL en base64. Mediafire y 1Fichier están en `servers` pero no tienen botón: solo ofrecen una página de descarga. No hay muestra de un Episodio especial, ni de uno sin Servidores.
 
 No se capturó ninguna búsqueda sin resultados de verdad: con un texto inventado, jkanime sugirió otros Animes. Si algún día aparece una página así, debe reemplazar a la derivada.
 
@@ -24,6 +29,7 @@ No se capturó ninguna búsqueda sin resultados de verdad: con un texto inventad
 ## Saneado
 
 - Fuera los scripts, los estilos, los `iframe` y los anuncios. Solo queda, en las páginas de Anime, el script que pide los Episodios, porque de ahí sale el id numérico.
+- En las páginas de Episodio queda también el script con sus Servidores de video. Los ids de los archivos, los slugs, las claves de Mega y los tokens de esas URL son de prueba, y el base64 se volvió a generar con ellos.
 - El token CSRF, el Ray ID, los nonces, los tokens del reto y los nombres generados por Cloudflare están reemplazados por textos de prueba.
 - No hay cookies, IP, ids de analítica ni datos de ningún Usuario.
 

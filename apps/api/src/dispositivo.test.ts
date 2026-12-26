@@ -16,6 +16,16 @@ const register = (api: TestApi, token: string, id: string, name = "PC-DE-ANA", o
     body: JSON.stringify({ name, os }),
   });
 
+const setDownloads = (api: TestApi, token: string, id: string, enabled: unknown) =>
+  api.requestAs(token, "/dispositivo/descarga", {
+    method: "PUT",
+    headers: { "x-dispositivo-id": id, "content-type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+
+const downloadsSince = async (response: Response) =>
+  ((await response.json()) as Dispositivo).downloadsSince;
+
 const rows = (api: TestApi) => api.db.select().from(dispositivo);
 
 /** Deja todos los Dispositivos como vinculados y vistos hace mucho. */
@@ -37,6 +47,7 @@ test("registra el Dispositivo con su nombre, su sistema y sus fechas", async () 
     os: "Windows 11",
     linkedAt: expect.any(String),
     lastSeenAt: expect.any(String),
+    downloadsSince: null,
   });
   expect(Date.parse(body.linkedAt)).toBeGreaterThanOrEqual(before);
   expect(Date.parse(body.lastSeenAt)).toBeGreaterThanOrEqual(before);
@@ -157,4 +168,84 @@ test("registrar con datos inválidos responde 400", async () => {
     400,
   );
   expect(await rows(api)).toEqual([]);
+});
+
+test("activar la descarga guarda desde cuándo, y registrarse otra vez lo conserva", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+  await register(api, token, desktopId);
+  const before = Date.now();
+
+  const response = await setDownloads(api, token, desktopId, true);
+
+  expect(response.status).toBe(200);
+  const since = await downloadsSince(response);
+  expect(Date.parse(since ?? "")).toBeGreaterThanOrEqual(before);
+  expect(await downloadsSince(await register(api, token, desktopId))).toBe(since);
+});
+
+test("activarla cuando ya lo estaba no cambia la fecha", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+  await register(api, token, desktopId);
+  await setDownloads(api, token, desktopId, true);
+  await api.db.update(dispositivo).set({ downloadsSince: longAgo });
+
+  const again = await setDownloads(api, token, desktopId, true);
+
+  expect(await downloadsSince(again)).toBe(longAgo.toISOString());
+});
+
+test("desactivarla deja de descargar, y al volver a activarla cuenta desde ese momento", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+  await register(api, token, desktopId);
+  await setDownloads(api, token, desktopId, true);
+  await api.db.update(dispositivo).set({ downloadsSince: longAgo });
+
+  expect(await downloadsSince(await setDownloads(api, token, desktopId, false))).toBeNull();
+  expect(await downloadsSince(await register(api, token, desktopId))).toBeNull();
+
+  const since = await downloadsSince(await setDownloads(api, token, desktopId, true));
+  expect(Date.parse(since ?? "")).toBeGreaterThan(longAgo.getTime());
+});
+
+test("activarla solo cambia ese Dispositivo de ese Usuario", async () => {
+  const api = await createTestApi();
+  const ana = await api.seedSession({ email: "ana@example.com" });
+  const beto = await api.seedSession({ email: "beto@example.com" });
+  await register(api, ana.token, desktopId);
+  await register(api, ana.token, laptopId);
+  await register(api, beto.token, desktopId);
+
+  await setDownloads(api, ana.token, desktopId, true);
+
+  expect(await downloadsSince(await register(api, ana.token, desktopId))).not.toBeNull();
+  expect(await downloadsSince(await register(api, ana.token, laptopId))).toBeNull();
+  expect(await downloadsSince(await register(api, beto.token, desktopId))).toBeNull();
+
+  await setDownloads(api, beto.token, desktopId, false);
+  expect(await downloadsSince(await register(api, ana.token, desktopId))).not.toBeNull();
+});
+
+test("activarla en un Dispositivo sin registrar, o ajeno, responde 404 y no crea ninguno", async () => {
+  const api = await createTestApi();
+  const ana = await api.seedSession({ email: "ana@example.com" });
+  const beto = await api.seedSession({ email: "beto@example.com" });
+  await register(api, ana.token, desktopId);
+
+  expect((await setDownloads(api, beto.token, desktopId, true)).status).toBe(404);
+
+  expect(await rows(api)).toMatchObject([{ userId: ana.userId, downloadsSince: null }]);
+});
+
+test("activarla sin sesión responde 401, y con datos inválidos, 400", async () => {
+  const api = await createTestApi();
+  const { token } = await api.seedSession();
+  await register(api, token, desktopId);
+
+  expect((await setDownloads(api, "desconocido", desktopId, true)).status).toBe(401);
+  expect((await setDownloads(api, token, "no-es-un-id", true)).status).toBe(400);
+  expect((await setDownloads(api, token, desktopId, "sí")).status).toBe(400);
+  expect(await rows(api)).toMatchObject([{ downloadsSince: null }]);
 });

@@ -17,6 +17,7 @@
     "build": "pnpm -r run build",
     "build:desktop": "pnpm --filter @rice-anime/desktop build",
     "start:desktop": "pnpm --filter @rice-anime/desktop start",
+    "tools": "pnpm --filter @rice-anime/desktop tools",
     "typecheck": "pnpm -r run typecheck",
     "lint": "biome ci .",
     "format": "biome check --write .",

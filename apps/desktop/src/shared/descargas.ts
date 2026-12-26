@@ -1,0 +1,142 @@
+import type { AnimeEnCola, DescargaReason } from "@rice-anime/shared";
+import type { CarpetaProblem } from "./ajustes.ts";
+
+/** Lo que ya bajó de un video, y que no habrá que repetir. */
+export interface SavedVideo {
+  receivedBytes: number;
+  totalBytes: number;
+}
+
+/** De qué Episodio se habla. */
+export interface EpisodioRef {
+  slug: string;
+  number: number;
+}
+export const keyOf = ({ slug, number }: EpisodioRef) => `${slug}/${number}`;
+export const isSameEpisodio = (a: EpisodioRef, b: EpisodioRef) =>
+  a.slug === b.slug && a.number === b.number;
+
+export type FalloReason = Exclude<DescargaReason, "already-on-disk">;
+
+/** Por qué no se pudo bajar un Episodio, con lo que hace falta para explicarlo. */
+export interface Fallo {
+  reason: FalloReason;
+  /** Cuántos Servidores de video tiene jkanime para él, si se llegó a saber. */
+  servidores: number | null;
+  /** La carpeta en la que no se pudo escribir, o el nombre del archivo que estorba. */
+  path: string | null;
+  saved: SavedVideo | null;
+}
+
+/**
+ * Lo que se espera, como mucho, a que un Servidor de video dé su enlace. Con una conexión de 0,2 MB/s
+ * tardan hasta 27 s, y uno que se deja por lento puede ser el de más calidad.
+ */
+export const enlaceTimeoutMs = 60_000;
+
+/** Lo que tiene parada a la cola. No es culpa de ningún Episodio, y sigue sola cuando se arregla. */
+export type WaitCause =
+  /** `path` es la Carpeta raíz. `missingBytes`, lo que falta liberar, si se sabe. */
+  | { name: "no-space"; path: string; missingBytes: number | null }
+  /** No está la Carpeta raíz, o no se puede usar. `path` es `null` si no hay ninguna elegida. */
+  | { name: "no-folder"; path: string | null; problem: CarpetaProblem }
+  /** Esta PC no tiene internet. */
+  | { name: "no-internet" };
+
+/** Las medidas de un video, en píxeles. */
+export interface Resolution {
+  width: number;
+  height: number;
+}
+
+/** En qué va la Descarga en curso. */
+export type DescargaStage =
+  /**
+   * Busca el Enlace directo. `servidor` es el que prueba, desde el 1; `null` mientras lee la página del
+   * Episodio, que puede quedarse esperando la Verificación anti-bots.
+   */
+  | { name: "resolving"; servidor: { position: number; total: number } | null }
+  | {
+      name: "downloading";
+      receivedBytes: number;
+      /** `null` si el Servidor de video no lo dice. */
+      totalBytes: number | null;
+      /** `null` hasta que se pueda medir. */
+      bytesPerSecond: number | null;
+      /** Desde dónde siguió, si no empezó de cero. `sinceClose`: se quedó ahí al cerrar la app. */
+      resumed: { fromBytes: number; sinceClose: boolean } | null;
+    }
+  /** Falló, y se vuelve a intentar sola a esa hora. `retry` es cuál de los `retries` será, desde el 1. */
+  | { name: "retrying"; fallo: Fallo; retry: number; retries: number; at: string }
+  | { name: "waiting"; cause: WaitCause; saved: SavedVideo | null }
+  | { name: "verifying" };
+
+/** Un Episodio que esta PC baja o ya bajó. */
+export interface EpisodioDescarga extends EpisodioRef {
+  title: string;
+  /** El Episodio de inicio de su Seguimiento cuando empezó, si lo seguía. */
+  startEpisodio: number | null;
+}
+
+export interface DescargaEnCurso extends EpisodioDescarga {
+  stage: DescargaStage;
+}
+
+/** Qué le pasó a un archivo después de bajar bien: ya no está, o no pesa lo mismo. */
+export type ArchivoProblem = "missing" | "changed";
+
+/** Una Descarga que bajó bien. */
+export interface Exitosa {
+  /** Dónde está o, si falta, dónde quedó. `null` si no se sabe. */
+  path: string | null;
+  problem: ArchivoProblem | null;
+  /** Ya estaba en el disco, así que no se bajó. */
+  alreadyOnDisk: boolean;
+  finishedAt: string;
+}
+
+/** Una que falló en todos sus intentos. */
+export interface Fallida {
+  status: "failed";
+  fallo: Fallo;
+  attempts: number;
+  finishedAt: string;
+}
+
+/** Una que canceló el Usuario. */
+export interface Cancelada {
+  status: "cancelled";
+  finishedAt: string;
+}
+
+/** Cómo terminaron las Descargas de un Episodio. Siempre hay al menos una de las dos. */
+export interface Terminada extends EpisodioDescarga {
+  /** La última que salió bien. */
+  exitosa: Exitosa | null;
+  /** Lo que se intentó después, o lo único que hubo, si no salió bien. */
+  last: Fallida | Cancelada | null;
+}
+
+/** Las Descargas de esta PC. */
+export interface DescargasState {
+  /**
+   * Lo que le toca, en orden, sin la que está en curso. `null` si no se sabe todavía, o si esta PC no
+   * descarga.
+   */
+  cola: AnimeEnCola[] | null;
+  /** Cuándo fue la última Sincronización que salió bien, según el reloj de esta PC. */
+  syncedAt: string | null;
+  /** La última Sincronización falló: puede haber Episodios nuevos que aquí no se ven. */
+  failed: boolean;
+  current: DescargaEnCurso | null;
+  /** Las que siguen así, porque no volvieron a la cola, de la más reciente a la más antigua. */
+  terminadas: Terminada[];
+}
+
+export const noDescargas: DescargasState = {
+  cola: null,
+  syncedAt: null,
+  failed: false,
+  current: null,
+  terminadas: [],
+};

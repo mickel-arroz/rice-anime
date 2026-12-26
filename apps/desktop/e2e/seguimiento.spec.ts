@@ -46,7 +46,9 @@ test("sigue un Anime desde el Episodio elegido, lo muestra en la lista y lo deja
 
   await expect(button(window, "Dejar de ver")).toBeVisible();
   await expect.poll(() => focusedText(window)).toBe("Dejar de ver");
-  await expect(episodios(window).nth(9)).toContainText("Episodio 9, Episodio de inicio");
+  await expect(episodios(window).nth(9)).toContainText(
+    "Episodio 9, No se descarga, Episodio de inicio",
+  );
   await button(window, "Cerrar").click();
   await expect(results(window).first()).toHaveText("One Piece Estoy viendo");
   await backToSeguimientos(window);
@@ -161,7 +163,8 @@ test("con más de 100 Episodios se elige en cualquier tramo, y abre en el últim
 test("sin conexión no se puede seguir ni dejar de ver, y al volver sí", async ({
   opened: { api, app, window },
 }) => {
-  const explanation = "Para seguir o dejar de ver un Anime hace falta conexión con la API.";
+  const explanation =
+    "Para seguir, dejar de ver o volver a descargar hace falta conexión con la API.";
   await card(window).click();
   await button(window, "Estoy viendo").click();
   await choice(window, 9).click();

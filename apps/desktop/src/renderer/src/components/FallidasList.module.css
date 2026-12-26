@@ -1,0 +1,64 @@
+.section {
+  margin-top: 20px;
+}
+
+.section h2 {
+  margin-bottom: 4px;
+  font-size: 16px;
+}
+
+.section > p,
+.section li p {
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.section ul {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.section li > .cell {
+  flex: none;
+  width: 48px;
+  min-height: 48px;
+}
+
+.section li p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.section li strong {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.section li b {
+  color: var(--alert);
+  font-weight: 500;
+}
+
+.section li button {
+  flex: none;
+}
+
+@media (max-width: 700px) {
+  .section li {
+    flex-wrap: wrap;
+  }
+}

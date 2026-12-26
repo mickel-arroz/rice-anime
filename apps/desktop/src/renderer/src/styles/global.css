@@ -8,6 +8,8 @@ html {
   background: var(--background);
   color: var(--ink);
   font-family: var(--font);
+  /* El pie, que es fijo, no tapa lo que recibe el foco. */
+  scroll-padding-bottom: 84px;
 }
 
 body {

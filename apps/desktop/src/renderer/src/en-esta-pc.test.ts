@@ -1,0 +1,125 @@
+import { expect, test } from "vitest";
+import type { Fallida, Terminada } from "../../shared/descargas.ts";
+import {
+  type EnEstaPcState,
+  enEstaPc,
+  fallidasAtendidas,
+  firstOf,
+  lastDownloaded,
+  sinDescargaInfo,
+  tallyText,
+} from "./en-esta-pc.ts";
+
+const karin = { slug: "karin", title: "Karin", startEpisodio: 1 };
+const finishedAt = "2026-12-24T20:00:00.000Z";
+const failed: Fallida = {
+  ...{ status: "failed", attempts: 4, finishedAt },
+  fallo: { reason: "network", servidores: 5, path: null, saved: null },
+};
+const cancelled = { status: "cancelled", finishedAt } as const;
+type Problem = "missing" | "changed" | null;
+/** Un Episodio que bajó, y cómo está su archivo. */
+const downloaded = (
+  number: number,
+  problem: Problem = null,
+  last: Terminada["last"] = null,
+): Terminada => ({
+  ...{ ...karin, number, last },
+  exitosa: { path: `D:\\Anime\\Karin\\${number}.mp4`, problem, alreadyOnDisk: false, finishedAt },
+});
+const never = (number: number, last: Terminada["last"]): Terminada => ({
+  ...{ ...karin, number, exitosa: null, last },
+});
+
+test("de cada Episodio manda lo pendiente; después, el archivo que está bien, y si no, lo último", () => {
+  const found = enEstaPc("karin", {
+    current: { ...karin, number: 1, stage: { name: "verifying" } },
+    cola: [{ ...karin, episodios: [2], again: [2] }],
+    terminadas: [
+      downloaded(1),
+      downloaded(2),
+      downloaded(3, null, failed),
+      downloaded(4, "missing"),
+      downloaded(5, "changed"),
+      never(6, failed),
+      never(7, cancelled),
+      downloaded(8, "missing", failed),
+      downloaded(9, "missing", cancelled),
+      { ...downloaded(10), slug: "bleach" },
+    ],
+  });
+  const states = [...found.values()].map(({ number, state }) => [number, state]);
+
+  expect(states).toEqual([
+    [1, "downloading"],
+    [2, "queued"],
+    [3, "downloaded"],
+    [4, "missing"],
+    [5, "changed"],
+    [6, "failed"],
+    [7, "cancelled"],
+    [8, "failed"],
+    [9, "cancelled"],
+  ]);
+  expect(found.get(3)).toMatchObject({ last: failed });
+});
+
+test("las fallidas de un Anime que ya no sigue no cuentan, salvo las que pidió sin seguirlo", () => {
+  const followed = never(1, failed);
+  const unfollowed = { ...never(2, failed), slug: "bleach" };
+  const asked = { ...never(3, failed), slug: "naruto", startEpisodio: null };
+  const again = { ...downloaded(4, null, failed), slug: "bleach" };
+  const terminadas = [followed, unfollowed, asked, again];
+
+  // El archivo que ya había bajado sigue ahí.
+  expect(fallidasAtendidas(terminadas, [{ slug: "karin" }])).toEqual([
+    followed,
+    asked,
+    { ...again, last: null },
+  ]);
+  // Todavía no se sabe qué sigue.
+  expect(fallidasAtendidas(terminadas, null)).toEqual(terminadas);
+});
+
+test("lo último que bajó es lo que sigue en su sitio, aunque después fallara volver a bajar otro", () => {
+  const at = (one: Terminada, finishedAt: string): Terminada => ({
+    ...one,
+    exitosa: one.exitosa && { ...one.exitosa, finishedAt },
+  });
+  const terminadas = [
+    never(4, failed),
+    at(downloaded(1, null, failed), "2026-12-24T18:00:00.000Z"),
+    at(downloaded(3, "missing"), "2026-12-24T20:00:00.000Z"),
+    at(downloaded(2), "2026-12-24T19:00:00.000Z"),
+  ];
+  expect(lastDownloaded(terminadas)?.number).toBe(2);
+  expect(lastDownloaded([never(4, failed)])).toBeUndefined();
+});
+
+const all = (...states: EnEstaPcState[]) => states.map((state, number) => ({ number, state }));
+
+test("cuenta lo que hay en esta PC", () => {
+  expect(tallyText(all("downloaded", "downloaded", "queued", "failed", "missing"))).toBe(
+    "2 descargados, 1 en cola, 1 falló",
+  );
+  expect(tallyText(all("downloaded"))).toBe("1 descargado");
+  expect(tallyText(all("missing"))).toBe("");
+});
+
+test("se abre en lo que más atención pide", () => {
+  const order: EnEstaPcState[] = ["failed", "missing"];
+  expect(firstOf(all("downloaded", "missing", "failed"), order)?.number).toBe(2);
+  expect(firstOf(all("downloaded"), order)).toBeUndefined();
+});
+
+test.each([
+  [6.5, {}, "Los especiales no se descargan solos."],
+  [6, { start: undefined }, "No sigues este Anime."],
+  [6, {}, "Es anterior al 9, tu Episodio de inicio."],
+  [9, {}, "Salió antes de que esta PC empezara a descargar."],
+  [9, { isDownloading: false }, "Esta PC no descarga episodios."],
+  [9, { isColaKnown: false }, "No pudimos comprobar qué le toca a esta PC."],
+])("dice por qué no baja el %d con %o", (number, more, text) => {
+  const context = { start: 9, isDownloading: true, isColaKnown: true, ...more };
+  expect(sinDescargaInfo(number, context).text).toBe(text);
+});

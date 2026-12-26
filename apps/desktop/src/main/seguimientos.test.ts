@@ -1,6 +1,5 @@
-import type { Seguimiento, Usuario } from "@rice-anime/shared";
+import type { Seguimiento } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
-import type { SessionState } from "../shared/ipc.ts";
 import type { SeguimientosState } from "../shared/seguimientos.ts";
 import { createSeguimientos } from "./seguimientos.ts";
 
@@ -14,12 +13,6 @@ const entry = (slug: string, startEpisodio = 1): Seguimiento => ({
   lastEpisodio: { number: 12, detectedAt: now },
   recentEpisodios: [11, 12],
 });
-const signedIn = (id = "ana", offline = false): SessionState => ({
-  status: "signed-in",
-  usuario: { id, name: id, email: `${id}@example.com`, photoUrl: null } satisfies Usuario,
-  dispositivo: { id: "d", name: "PC", os: "Linux", linkedAt: now, lastSeenAt: now },
-  offline,
-});
 
 /** Una API falsa que guarda los Seguimientos, y puede retener o fallar cada respuesta. */
 function setUp(...followed: Seguimiento[]) {
@@ -31,6 +24,7 @@ function setUp(...followed: Seguimiento[]) {
     fail: null as "offline" | number | null,
     ensureSaved: async (_slug: string) => {},
     states: [] as SeguimientosState[],
+    onSaved: vi.fn(),
     onFailure: vi.fn(),
   };
   const answer = (path: string, init?: RequestInit) => {
@@ -57,13 +51,14 @@ function setUp(...followed: Seguimiento[]) {
       return response;
     },
     ensureSaved: (slug) => world.ensureSaved(slug),
+    onSaved: world.onSaved,
     onFailure: world.onFailure,
     onChange: (state) => world.states.push(state),
   });
   const slugs = () => seguimientos.getState().seguimientos?.map(({ slug }) => slug);
   /** Con la sesión iniciada y la lista cargada. */
   async function open() {
-    seguimientos.sessionChanged(signedIn());
+    seguimientos.sessionChecked({ offline: false });
     await expect.poll(slugs).toBeDefined();
   }
   return { world, seguimientos, slugs, open };
@@ -73,7 +68,7 @@ test("al iniciar sesión carga la lista, y avisa cuando llega", async () => {
   const { world, seguimientos } = setUp(entry("karin", 9));
   expect(seguimientos.getState()).toEqual({ seguimientos: null, failed: false });
 
-  seguimientos.sessionChanged(signedIn());
+  seguimientos.sessionChecked({ offline: false });
 
   await expect
     .poll(() => world.states.at(-1))
@@ -88,6 +83,7 @@ test("seguir y dejar de ver cambian la lista sin volver a pedirla", async () => 
   expect(seguimientos.getState().seguimientos).toEqual([entry("bleach", 12), entry("karin")]);
   expect(await seguimientos.unfollow("karin")).toBe(true);
   expect(slugs()).toEqual(["bleach"]);
+  expect(world.onSaved).toHaveBeenCalledTimes(2);
 
   expect(world.requests).toEqual([
     "GET /seguimientos",
@@ -128,6 +124,7 @@ test("si no se pudo guardar, lo dice, no cambia la lista y pide comprobar la con
   expect(await seguimientos.follow("bleach", 1)).toBe(false);
 
   expect(slugs()).toEqual(["karin"]);
+  expect(world.onSaved).not.toHaveBeenCalled();
   expect(world.onFailure).toHaveBeenCalledTimes(5);
 });
 
@@ -135,14 +132,14 @@ test("sin conexión conserva lo último cargado, y al volver se pone al día", a
   const { world, seguimientos, slugs, open } = setUp(entry("karin"));
   await open();
   world.fail = "offline";
-  seguimientos.sessionChanged(signedIn("ana", true));
+  seguimientos.sessionChecked({ offline: true });
   expect(slugs()).toEqual(["karin"]);
   expect(world.requests).toHaveLength(1);
 
   world.fail = null;
   // Mientras tanto se cambió en otro Dispositivo.
   world.followed = [entry("bleach")];
-  seguimientos.sessionChanged(signedIn());
+  seguimientos.sessionChecked({ offline: false });
 
   await expect.poll(slugs).toEqual(["bleach"]);
 });
@@ -150,11 +147,11 @@ test("sin conexión conserva lo último cargado, y al volver se pone al día", a
 test("si la carga falla lo dice, sin borrar lo que ya había", async () => {
   const { world, seguimientos } = setUp(entry("karin"));
   world.fail = 500;
-  seguimientos.sessionChanged(signedIn());
+  seguimientos.sessionChecked({ offline: false });
   await expect.poll(() => seguimientos.getState()).toEqual({ seguimientos: null, failed: true });
 
   world.fail = null;
-  seguimientos.sessionChanged(signedIn());
+  seguimientos.sessionChecked({ offline: false });
   await expect
     .poll(() => seguimientos.getState())
     .toEqual({ seguimientos: [entry("karin")], failed: false });
@@ -184,25 +181,25 @@ test("una lista pedida antes de seguir un Anime y recibida después no lo borra"
   expect(slugs()).toEqual(["bleach", "karin"]);
 });
 
-test("al cerrar sesión o entrar otro Usuario no queda nada del anterior", async () => {
-  const { world, seguimientos, slugs, open } = setUp(entry("karin"));
+test("al desecharla no queda nada, ni aparece lo que llega tarde", async () => {
+  const { world, seguimientos, open } = setUp(entry("karin"));
   await open();
   const held = Promise.withResolvers<void>();
   world.hold = () => held.promise;
   const followed = seguimientos.follow("bleach", 1);
   await expect.poll(() => world.requests.at(-1)).toContain("PUT");
 
-  seguimientos.sessionChanged({ status: "signed-out", revocationFailed: false, loginError: null });
-  expect(world.states.at(-1)).toEqual({ seguimientos: null, failed: false });
-  world.hold = async () => {};
-  world.followed = [];
-  seguimientos.sessionChanged(signedIn("beto"));
-  await expect.poll(slugs).toEqual([]);
-  // La respuesta atrasada era para Ana.
+  seguimientos.dispose();
+  const nothing = { seguimientos: null, failed: false };
+  expect(world.states.at(-1)).toEqual(nothing);
+  const shown = world.states.length;
   held.resolve();
   await followed;
+  await seguimientos.reload();
 
-  expect(slugs()).toEqual([]);
+  expect(seguimientos.getState()).toEqual(nothing);
+  expect(world.states).toHaveLength(shown);
+  expect(world.requests.at(-1)).toContain("PUT");
 });
 
 test.each(["../me", "", null])("no acepta el slug %j", async (slug) => {
