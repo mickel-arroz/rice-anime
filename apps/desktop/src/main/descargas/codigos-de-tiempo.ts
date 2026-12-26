@@ -27,7 +27,6 @@ export async function removeBadTimecodes(
 ) {
   try {
     const tracks = await findAv1Samples(file.read, sizeBytes);
-    if (!tracks) return;
     let hasFixed = false;
     for (const samples of tracks) {
       for await (const { position, bytes } of readSamples(file, samples, sizeBytes)) {

@@ -213,11 +213,6 @@ export function createIntento(
   async function save(root: Root, { servidor, enlace }: FoundEnlace, left: LeftVideo | null) {
     const transport = transports[enlace.kind];
     if (!transport) throw new UnusableEnlaceError(`No se sabe bajar ${enlace.kind}`);
-    const assertSize = (bytes: number) => {
-      if (bytes < (servidor.sizeBytes ?? 0) * minSizeRatio) {
-        throw new UnusableEnlaceError("Pesa muy poco para ser el Episodio");
-      }
-    };
     let resumed: Extract<DescargaStage, { name: "downloading" }>["resumed"] = null;
     const origen: Origen = { sitio: servidor.sitio, videoServer: servidor.name };
 
@@ -236,7 +231,7 @@ export function createIntento(
         },
       },
       openFile: async (totalBytes, identity) => {
-        if (totalBytes !== null) assertSize(totalBytes);
+        if (totalBytes !== null) assertSize(servidor, totalBytes);
         // Lo que había resultó ser de otro video.
         resumed = null;
         return openEmpty(root, servidor, totalBytes, identity);
@@ -249,33 +244,27 @@ export function createIntento(
       onSaved: (tramos) => archivo?.setTramos(tramos),
     });
 
-    return finish(video, {
-      check: () => assertSize(video.sizeBytes),
-      onSafe() {
-        const { sizeBytes: totalBytes, extension } = video;
-        const { sitio, name, playerUrl, slug } = servidor;
-        archivo?.set({
-          ...{ sitio, servidor: name, playerUrl, totalBytes, extension },
-          ...{ etag: null, lastModified: null, isExhausted: false },
-          tramos: [{ start: 0, end: totalBytes }],
-          completo: { slug },
-        });
-      },
-    });
+    return finish(video, servidor);
   }
 
   /** Comprueba un video que ya llegó entero, lo arregla si hace falta, y le da su nombre definitivo. */
   async function finish(
     { file, sizeBytes, extension }: Transported,
-    { check, onSafe }: { check?(): void; onSafe?(): void } = {},
-  ) {
+    servidor: ServidorDeSitio,
+  ): Promise<VideoGuardado> {
+    const { sitio, slug, name, playerUrl } = servidor;
     onStage({ name: "verifying" });
     try {
-      check?.();
+      assertSize(servidor, sizeBytes);
       signal.throwIfAborted();
-      if (extension === "mp4") {
-        await removeBadTimecodes(file, sizeBytes, { signal, onSafe: () => onSafe?.() });
-      }
+      const onSafe = () =>
+        archivo?.set({
+          ...{ sitio, servidor: name, playerUrl, totalBytes: sizeBytes, extension },
+          ...{ etag: null, lastModified: null, isExhausted: false },
+          tramos: [{ start: 0, end: sizeBytes }],
+          completo: { slug },
+        });
+      if (extension === "mp4") await removeBadTimecodes(file, sizeBytes, { signal, onSafe });
     } catch (error) {
       await file.close();
       throw error;
@@ -284,17 +273,17 @@ export function createIntento(
     // Terminó, o hay que empezar de cero.
     archivo?.forget();
     if (saved?.sizeBytes !== sizeBytes) throw new DescargaError("incomplete");
-    return saved;
+    return { ...saved, desde: { sitio, slug, videoServer: name } };
   }
 
   /** Termina uno que ya había llegado entero cuando se cerró la app: sin pedir nada a nadie. */
   async function finishLeft(
-    { open, totalBytes: sizeBytes, extension, sitio, servidor }: Parcial & LeftVideo,
+    { open, totalBytes, extension, sitio, servidor: name, playerUrl }: Parcial & LeftVideo,
     slug: string,
-  ): Promise<VideoGuardado> {
-    progreso.videoServer = servidor;
-    const saved = await finish({ file: await open(), sizeBytes, extension });
-    return { ...saved, desde: { sitio, slug, videoServer: servidor } };
+  ) {
+    progreso.videoServer = name;
+    const video = { file: await open(), sizeBytes: totalBytes, extension };
+    return finish(video, { sitio, slug, name, playerUrl, sizeBytes: null, tab: null });
   }
 
   /** Busca el mejor enlace que quede y lo baja. */
@@ -339,10 +328,7 @@ export function createIntento(
       const own = isOwn ? left : null;
       progreso.videoServer = servidor.name;
       try {
-        const saved = await save(root, found, own);
-        const { sitio, slug, name } = servidor;
-        const desde = { sitio, slug, videoServer: name };
-        return { ...saved, desde };
+        return await save(root, found, own);
       } catch (error) {
         if (error instanceof DefectiveVideoError) memoria.defective.push(servidor);
         if (error instanceof TransientEnlaceError && !isDiscarded(memoria, servidor)) {
@@ -405,6 +391,13 @@ function tramosOf({ tramos, totalBytes }: Parcial, sizeBytes: number): readonly 
   }
   const isUsable = tramos.length > 0 && sizeBytes === totalBytes && areValid(tramos, totalBytes);
   return isUsable ? tramos : null;
+}
+
+/** Si el Sitio dice cuánto pesa el Episodio, algo que pese muchísimo menos no lo es. */
+function assertSize({ sizeBytes }: ServidorDeSitio, bytes: number) {
+  if (bytes < (sizeBytes ?? 0) * minSizeRatio) {
+    throw new UnusableEnlaceError("Pesa muy poco para ser el Episodio");
+  }
 }
 
 /** Antes de bajar nada, comprueba que lo que ya hay se pueda reemplazar: que lo creara la app. */

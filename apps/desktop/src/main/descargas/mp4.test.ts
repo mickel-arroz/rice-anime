@@ -62,7 +62,7 @@ test("en un video de más de 4 GB, dice dónde está cada imagen AV1", async () 
     mp4.length,
   );
 
-  expect(tracks?.map((samples) => [...samples])).toEqual([
+  expect(tracks.map((samples) => [...samples])).toEqual([
     [
       { position: 1000, sizeBytes: 10 },
       { position: 1010, sizeBytes: 20 },

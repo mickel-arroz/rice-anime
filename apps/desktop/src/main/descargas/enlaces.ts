@@ -404,15 +404,13 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
 
   /** Todo lo que se puede bajar. Lo siguiente no se busca hasta que se pide. */
   async function* findAll(): AsyncGenerator<FoundEnlace, void> {
-    let waiting: ApartadoError | null = null;
     try {
       yield* findEpisodios();
     } catch (error) {
-      if (!(error instanceof ApartadoError)) throw error;
-      waiting = error;
+      if (error instanceof ApartadoError) yield* rank(doubtful);
+      throw error;
     }
     yield* rank(doubtful);
-    if (waiting) throw waiting;
     if (!lastFailure) return;
     onRetry(noted.map(({ fuente }) => fuente).filter((fuente) => hasRetries(fuente)));
     throw lastFailure;
