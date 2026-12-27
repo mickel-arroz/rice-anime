@@ -82,7 +82,7 @@ export function UltimosAgregadosLoading() {
   return (
     <div className={styles.column}>
       <Heading />
-      <ol className={styles.loading} aria-hidden="true">
+      <ol aria-hidden="true">
         {skeletons.map((index) => (
           <li key={index}>
             <AnimeCardSkeleton layout="compact" />

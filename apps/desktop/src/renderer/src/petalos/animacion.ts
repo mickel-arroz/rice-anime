@@ -147,7 +147,11 @@ export function createAnimacion(canvas: HTMLCanvasElement, content: Element | nu
     configure(next: AjusteDePetalos) {
       ajuste = next;
       colors = readColors();
-      caida.configure({ amount: ajuste.count / 100, size: ajuste.size / 100 });
+      caida.configure({
+        amount: ajuste.count / 100,
+        size: ajuste.size / 100,
+        speed: ajuste.speed / 100,
+      });
       draw();
     },
     stop() {

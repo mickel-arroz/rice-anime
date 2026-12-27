@@ -43,7 +43,7 @@
   min-width: 0;
 }
 
-/* Llega hasta la línea de la columna derecha. Sus botones, hasta donde llega lo de debajo. */
+/* Llega hasta la línea de la columna derecha. Lo suyo, hasta donde llega lo de debajo. */
 .above {
   --carrusel-line: none;
   --carrusel-end: 20px;

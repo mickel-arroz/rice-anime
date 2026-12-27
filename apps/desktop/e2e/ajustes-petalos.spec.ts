@@ -46,6 +46,7 @@ test("se ven en la muestra y en el fondo al cambiarlos, se recuerdan y se restab
 
   await medida(window, "Tamaño").fill("250");
   await medida(window, "Cantidad").fill("300");
+  await medida(window, "Velocidad").fill("200");
   await medida(window, "Transparencia").press("ArrowLeft");
   await expect(medida(window, "Transparencia")).toHaveAttribute("aria-valuetext", "45 %");
   await color(window, "Azul").check();
@@ -62,11 +63,13 @@ test("se ven en la muestra y en el fondo al cambiarlos, se recuerdan y se restab
   await abrir(later);
   await expect(medida(later, "Tamaño")).toHaveValue("250");
   await expect(medida(later, "Cantidad")).toHaveValue("300");
+  await expect(medida(later, "Velocidad")).toHaveValue("200");
   await expect(color(later, "Azul")).toBeChecked();
 
   await restablecer(later).click();
   await expect(medida(later, "Tamaño")).toHaveValue("100");
   await expect(medida(later, "Cantidad")).toHaveValue("100");
+  await expect(medida(later, "Velocidad")).toHaveValue("100");
   await expect(medida(later, "Transparencia")).toHaveValue("50");
   await expect(color(later, "Cerezo, el original")).toBeChecked();
   await expect(restablecer(later)).toBeDisabled();

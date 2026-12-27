@@ -6,8 +6,8 @@
 /* Lo que no cabe a su lado sigue por debajo, a todo el ancho. */
 .cover {
   float: left;
-  width: 156px;
-  height: 222px;
+  width: 177px;
+  height: 252px;
   margin: 0 24px 8px 0;
   border-radius: 8px;
   overflow: hidden;

@@ -16,7 +16,7 @@ afterEach(() => {
 
 const open = (file = join(dir, "petalos.json")) => createAjusteDePetalos(file);
 const azules: AjusteDePetalos = {
-  ...{ isEnabled: true, size: 180, count: 40, transparency: 20, color: "#6f9be8" },
+  ...{ isEnabled: true, size: 180, count: 40, speed: 150, transparency: 20, color: "#6f9be8" },
 };
 
 test("empiezan como los originales, y lo que se elige se recuerda", () => {
@@ -28,6 +28,7 @@ test("empiezan como los originales, y lo que se elige se recuerda", () => {
 test.each([
   { size: 5000 },
   { count: 0 },
+  { speed: 0 },
   { transparency: 100 },
   { color: "url(http://otro.example)" },
 ])("lo que no se puede elegir no se guarda: %o", (wrong) => {

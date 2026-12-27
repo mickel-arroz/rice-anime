@@ -2,6 +2,7 @@ import {
   type Ficha,
   type FichaRef,
   type FichaUpload,
+  fichaKey,
   fichaRef,
   isSameFicha,
 } from "@rice-anime/shared";
@@ -27,6 +28,9 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
   /** El detalle a la vista. */
   let view: DetailView | null = null;
 
+  /** Los géneros de lo que ya se leyó desde que se abrió la app. Así, al volver a abrir uno, nada se mueve. */
+  const generosLeidos = new Map<string, string[]>();
+
   const completeTipos = createTipos(reader.readComplemento);
 
   const close = () => {
@@ -49,7 +53,7 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
         saved: null,
         detail: {
           ...{ ficha, anime: null, progress: null, reading: "pending" },
-          ...{ generos: null, relacionados: null },
+          ...{ generos: generosLeidos.get(fichaKey(ficha)) ?? null, relacionados: null },
         },
         show(changes) {
           if (signal.aborted) return;
@@ -74,6 +78,7 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       if (reading.status !== "read") return show({ reading: reading.status });
       if (!reading.value) return show({ reading: "missing" });
       const { ficha: leido, generos, relacionados } = reading.value;
+      generosLeidos.set(fichaKey(ficha), generos);
 
       const nuevo = onlyNew(saved, leido);
       const abierto = { ...ficha, tipo: leido.tipo };

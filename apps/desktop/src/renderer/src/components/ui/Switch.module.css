@@ -27,13 +27,18 @@
   border-radius: 7px;
 }
 
+.switch:not([aria-disabled="true"]):hover .cells {
+  border-color: var(--ink);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
 .cells::before {
   content: "";
   border-radius: 4px;
   background: var(--control);
 }
 
-.switch[aria-checked="true"] .cells {
+.switch[aria-checked="true"]:not(:hover) .cells {
   border-color: var(--accent);
 }
 

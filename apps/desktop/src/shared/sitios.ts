@@ -132,7 +132,7 @@ export interface AnimeDetail {
   progress: AnimeProgress | null;
   /** `missing`: el Sitio no tiene ese Anime. Los demás fallos son los de `SitioReading`. */
   reading: "pending" | "read" | "missing" | "unresponsive" | "changed" | "verification";
-  /** Como los llama su Sitio. Salen de la última lectura, y no se guardan. `null` si no se ha leído. */
+  /** Como los llama su Sitio. Salen de la última lectura desde que se abrió la app, y no se guardan. `null` sin ninguna. */
   generos: string[] | null;
   /** Sale de la última lectura, y no se guarda. `null` si no se ha leído, o si no hay ningún relacionado. */
   relacionados: LineaDeTiempo | null;

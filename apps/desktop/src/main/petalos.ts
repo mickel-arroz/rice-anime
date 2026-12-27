@@ -14,6 +14,7 @@ const petalosSchema = z.object({
   isEnabled: z.boolean(),
   size: medida("size"),
   count: medida("count"),
+  speed: medida("speed"),
   transparency: medida("transparency"),
   color: z
     .string()

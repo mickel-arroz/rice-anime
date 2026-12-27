@@ -94,14 +94,13 @@ button.framed:hover {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 64px;
   padding: 8px 0;
   font-size: 13px;
 }
 
 .compact .image {
-  width: 72px;
-  height: 44px;
+  width: 115px;
+  height: 70px;
   border-radius: 4px;
 }
 
@@ -121,7 +120,7 @@ button.framed:hover {
   line-height: 1.4;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 
 .compact:hover .title {

@@ -116,7 +116,7 @@ test("al pedir más, menos o más grandes, los que ya caían siguen donde estaba
   const caida = open();
   caida.wait(5);
   const before = positions(caida);
-  caida.configure({ amount: 3, size: 2.5 });
+  caida.configure({ amount: 3, size: 2.5, speed: 1 });
   expect(caida.petalos).toHaveLength(85);
   expect(positions(caida).slice(0, 28)).toEqual(before);
   // Con el triple tampoco se ve entrar a ninguno: el borde crece con ellos.
@@ -125,8 +125,18 @@ test("al pedir más, menos o más grandes, los que ya caían siguen donde estaba
     furthest = Math.max(furthest, ...caida.petalos.map(({ x }) => x - 1100));
   });
   expect(furthest).toBeGreaterThan(margin);
-  caida.configure({ amount: 1, size: 1 });
+  caida.configure({ amount: 1, size: 1, speed: 1 });
   expect(caida.petalos).toHaveLength(28);
+});
+
+test("más rápidos hacen el mismo recorrido en menos tiempo", () => {
+  const [normal, rapida] = [open(), open()];
+  rapida.configure({ amount: 1, size: 1, speed: 2 });
+  for (let frame = 0; frame < 300; frame++) {
+    normal.advance(1 / 30);
+    rapida.advance(1 / 60);
+  }
+  expect(positions(rapida)).toEqual(positions(normal));
 });
 
 test("al cambiar el tamaño de la ventana, su número se ajusta y siguen repartidos", () => {

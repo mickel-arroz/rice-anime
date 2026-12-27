@@ -100,3 +100,41 @@
   letter-spacing: inherit;
   text-align: inherit;
 }
+
+/* Con el ratón encima, y un poco más al pulsar. Uno desactivado no cambia. */
+.button:not([aria-disabled="true"]):hover {
+  --tint: 9%;
+}
+
+.button:not([aria-disabled="true"]):active {
+  --tint: 16%;
+}
+
+.primary:not([aria-disabled="true"]):hover {
+  background: color-mix(in srgb, var(--ink) calc(2 * var(--tint)), var(--accent));
+}
+
+:is(.secondary, .outline, .quiet, .inherit, .icon, .select):not([aria-disabled="true"]):hover {
+  background: color-mix(in srgb, currentColor var(--tint), transparent);
+}
+
+:is(.secondary, .icon, .select):not([aria-disabled="true"]):hover {
+  border-color: var(--ink-secondary);
+}
+
+.quiet:not([aria-disabled="true"]):hover {
+  color: var(--ink);
+}
+
+.link:not([aria-disabled="true"]):hover {
+  text-decoration-thickness: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button {
+    transition:
+      background-color 0.12s ease-out,
+      border-color 0.12s ease-out,
+      color 0.12s ease-out;
+  }
+}

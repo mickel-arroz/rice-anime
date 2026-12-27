@@ -17,6 +17,7 @@ import { Switch } from "./ui/Switch.tsx";
 const medidas: { name: MedidaDePetalos; label: string }[] = [
   { name: "size", label: "Tamaño" },
   { name: "count", label: "Cantidad" },
+  { name: "speed", label: "Velocidad" },
   { name: "transparency", label: "Transparencia" },
 ];
 

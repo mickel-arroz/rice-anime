@@ -55,6 +55,7 @@ export function createCaida(random: () => number = Math.random) {
   let height = 0;
   /** Cuántas veces los originales. */
   let amount = 1;
+  let speed = 1;
   let edge = margin;
   let time = 0;
   let gusts: Gust[] = [];
@@ -149,15 +150,16 @@ export function createCaida(random: () => number = Math.random) {
       adjustCount();
     },
 
-    /** Cuántas veces los originales, en número y en tamaño. Los que ya caen siguen donde estaban. */
-    configure(options: { amount: number; size: number }) {
+    /** Cuántas veces los originales, en número, en tamaño y en velocidad. Los que ya caen siguen donde estaban. */
+    configure(options: { amount: number; size: number; speed: number }) {
       amount = options.amount;
+      speed = options.speed;
       edge = margin * Math.max(options.size, 1);
       adjustCount();
     },
 
     advance(elapsed: number) {
-      const seconds = Math.min(elapsed, maxStep);
+      const seconds = Math.min(elapsed, maxStep) * speed;
       time += seconds;
       blow();
       for (const petalo of petalos) {

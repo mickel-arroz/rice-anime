@@ -11,6 +11,10 @@ test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 const cardWidth = 380;
 const step = cardWidth + 12;
 const margin = 32;
+/** El de la derecha, junto a los Últimos agregados. */
+const endMargin = 20;
+/** La ventana con la que en la fila caben dos cards enteras. */
+const wide = 1480;
 
 const row = (window: Page) => window.getByRole("list", { name: "Animes nuevos" });
 const card = (window: Page, index: number) => button(window, titleOf(index));
@@ -35,7 +39,7 @@ const dejarEnOtro = ({ otherDispositivo }: Opened, index: number) =>
 async function abrir(opened: Opened, count: number, seguidos: number[] = []) {
   const animes = Array.from({ length: count }, (_, index) => animeOf(index));
   const { app, window } = await abrirConNuevos(opened, animes, seguidos.map(animeOf));
-  await resize(app, window, 1100);
+  await resize(app, window, wide);
   return { app, window };
 }
 
@@ -51,6 +55,8 @@ async function resize(app: ElectronApplication, window: Page, width: number, hei
     .toBeLessThan(30);
 }
 
+/** Dónde termina la fila. */
+const endOf = (window: Page) => row(window).evaluate((row) => row.getBoundingClientRect().right);
 const leftOf = async (locator: Locator) => (await locator.boundingBox())?.x ?? Number.NaN;
 /** Por dónde va la fila. */
 const position = (window: Page) => row(window).evaluate((row) => row.scrollLeft);
@@ -74,7 +80,7 @@ test("las flechas salen solo si no caben todas, también al cambiar el ancho de 
 
   // Se van con el foco puesto: pasa a la primera card, que ya se ve.
   await next(window).focus();
-  await resize(app, window, 1100);
+  await resize(app, window, wide);
   await expect(next(window)).toHaveCount(0);
   await expect(card(window, 0)).toBeFocused();
 });
@@ -94,8 +100,7 @@ test("cada flecha avanza las cards que se ven enteras, y en su extremo se desact
   // Al final, la última queda alineada con el borde derecho.
   await next(window).click();
   await expect(next(window)).toBeDisabled();
-  const width = await window.evaluate(() => document.documentElement.clientWidth);
-  await expectLeft(cards(window).last(), width - margin - cardWidth);
+  await expectLeft(cards(window).last(), (await endOf(window)) - endMargin - cardWidth);
   // Sigue a la vista y con el foco, pero no hace nada.
   await expect(next(window)).toBeFocused();
   const atEnd = await position(window);
@@ -159,14 +164,14 @@ test("con el teclado se llega a todas, la que tiene el foco se ve entera, e Intr
   await expect(next(window)).toBeFocused();
   expect(await position(window)).toBe(before);
 
-  const width = await window.evaluate(() => document.documentElement.clientWidth);
+  const end = await endOf(window);
   for (const index of Array(7).keys()) {
     await window.keyboard.press("Tab");
     await expect(card(window, index)).toBeFocused();
     await expect
       .poll(async () => {
         const left = await leftOf(cards(window).nth(index));
-        return left > margin - 2 && left + cardWidth < width - margin + 2;
+        return left > margin - 2 && left + cardWidth < end - endMargin + 2;
       })
       .toBe(true);
     await window.keyboard.press("Tab");

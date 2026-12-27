@@ -427,6 +427,19 @@ test("muestra sus géneros al terminar de leerlo, y no los sube", async () => {
   expect(JSON.stringify(world.uploads)).not.toContain("Misterio");
 });
 
+test("al volver a abrirlo sus géneros ya están, y los de otro no", async () => {
+  const { world, detail, open } = setUpRelacionados();
+  await open();
+  world.details.length = 0;
+
+  await open();
+  expect(world.details[0]?.generos).toEqual(["Drama", "Misterio"]);
+
+  world.read = async () => ({ status: "unresponsive" });
+  await detail.open(enJkanime("karin"));
+  expect(world.details.at(-1)?.generos).toBeNull();
+});
+
 test("muestra sus relacionados al terminar de leerlo, y no los sube", async () => {
   const { world, open } = setUpRelacionados(
     relacionado("dos", "2012-01-01", { tipo: "movie" }),

@@ -24,6 +24,10 @@
   cursor: pointer;
 }
 
+.sample:hover {
+  border-color: var(--ink);
+}
+
 .sample:checked,
 .chosen {
   box-shadow:
