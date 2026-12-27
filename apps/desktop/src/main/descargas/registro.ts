@@ -1,15 +1,11 @@
 import {
   type DescargaRegistrada,
-  type DescargaReport,
   descargaReason,
   descargaReport,
-  descargaReportsResult,
-  descargasTerminadasPath,
   type FichaRef,
   fichaKey,
   hasFicha,
   isSameFicha,
-  maxDescargasPerReport,
   sitioId,
 } from "@rice-anime/shared";
 import { z } from "zod";
@@ -18,17 +14,16 @@ import {
   type EpisodioRef,
   type Fallo,
   isSameEpisodio,
-  keyOf,
   type Terminada,
 } from "../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../shared/sitios.ts";
-import { json, readJson } from "../api-client.ts";
 import { conFichaDeF5, conMotivoDeF5 } from "../datos-de-f5.ts";
 import type { DiskFile } from "../file-guard.ts";
 import { createJsonFile } from "../json-file.ts";
 import type { Session } from "../session.ts";
 import type { Animes } from "./animes.ts";
 import type { ArchivoVisto } from "./comprobacion.ts";
+import { createEnvio, registradaKey } from "./envio.ts";
 
 const falloSchema = z.object({
   reason: conMotivoDeF5(descargaReason.exclude(["already-on-disk"])),
@@ -85,7 +80,7 @@ const registroSchema = conFichaDeF5(
   ),
 );
 type ExitosaRegistrada = z.infer<typeof exitosaSchema>;
-type Registrada = z.infer<typeof registroSchema>[number];
+export type Registrada = z.infer<typeof registroSchema>[number];
 /** Sin lo que solo sabe el registro. Uno a uno, para no perder qué trae cada una. */
 type Nueva<One = Registrada> = One extends unknown ? Omit<One, "sent"> : never;
 
@@ -109,8 +104,6 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
   const vistos = new Map<string, ArchivoVisto>();
   /** Lo que se cuenta de lo guardado y lo visto, hasta que cambie algo. */
   let terminadas: Terminada[] | null = null;
-  let sending: Promise<void> | null = null;
-  let isDisposed = false;
 
   const save = (next: Registrada[]) => {
     terminadas = null;
@@ -125,60 +118,16 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
     const cuenta = animes.cuentaPara(one);
     return hasFicha({ fichas: animes.fichasOf(ficha) }, cuenta);
   };
-  const isOf = (episodio: EpisodioRef) => (one: Registrada) => isSameEpisodio(one, episodio);
-
-  /** Una que no cumple el contrato haría que la API rechazara la petición entera. */
-  function isSendable(one: Registrada) {
-    const { success, error } = descargaReport.safeParse(reportOf(one));
-    if (!success) console.error(`No se puede contar a la API ${keyOf(one)}:`, error);
-    return success;
-  }
-
-  /** Las que la API registró: no conoce los Episodios que no están en el Catálogo. */
-  async function send(some: Registrada[]): Promise<Registrada[]> {
-    try {
-      const response = await request(descargasTerminadasPath, json("POST", some.map(reportOf)));
-      const { unknown } = await readJson(response, descargaReportsResult);
-      const rejected = new Set(unknown);
-      const sent = some.filter((_, index) => !rejected.has(index));
-      if (sent.length < some.length) {
-        const left = some.filter((_, index) => rejected.has(index)).map(keyOf);
-        console.error(`La API no conoce ${left.join(", ")}`);
-      }
-      return sent;
-    } catch (error) {
-      console.error(`No se pudo registrar ${some.map(keyOf).join(", ")}:`, error);
-      return [];
-    }
-  }
-
-  /** Envía las que faltan, de la más antigua a la más reciente. */
-  function flush() {
-    sending ??= sendAll().finally(() => {
-      sending = null;
-    });
-    return sending;
-  }
-
-  async function sendAll() {
-    // Lo que la API rechaza no detiene a lo demás.
-    const tried = new Set<string>();
-    const next = () =>
-      saved
-        .get()
-        .filter((one) => !one.sent && !tried.has(registradaKey(one)))
-        .slice(0, maxDescargasPerReport);
-    for (let some = next(); some.length > 0 && !isDisposed; some = next()) {
-      for (const one of some) tried.add(registradaKey(one));
-      const sendable = some.filter(isSendable);
-      if (sendable.length === 0) continue;
-      const sent = await send(sendable);
-      if (sent.length === 0 || isDisposed) continue;
-      const keys = new Set(sent.map(registradaKey));
+  const envio = createEnvio({
+    request,
+    getUnsent: () => saved.get().filter((one) => !one.sent),
+    markSent(some) {
+      const keys = new Set(some.map(registradaKey));
       save(saved.get().map((one) => (keys.has(registradaKey(one)) ? { ...one, sent: true } : one)));
-      onSent(sent.map((one) => ({ ...animes.cuentaPara(one), number: one.number })));
-    }
-  }
+      onSent(some.map((one) => ({ ...animes.cuentaPara(one), number: one.number })));
+    },
+  });
+  const isOf = (episodio: EpisodioRef) => (one: Registrada) => isSameEpisodio(one, episodio);
 
   /** Guarda todas de una vez, y se las cuenta a la API. */
   function addAll(nuevas: Nueva[]) {
@@ -194,7 +143,7 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
     };
     const others = saved.get().filter((one) => !isReplaced(one));
     save([...others, ...nuevas.map((nueva): Registrada => ({ ...nueva, sent: false }))]);
-    flush();
+    envio.flush();
   }
 
   /** Una por Episodio, de la más reciente a la más antigua. La misma lista mientras no cambie nada. */
@@ -204,7 +153,7 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
   }
 
   return {
-    flush,
+    flush: envio.flush,
 
     add: (nueva: Nueva) => addAll([nueva]),
 
@@ -364,35 +313,11 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
       );
     },
 
-    dispose() {
-      isDisposed = true;
-    },
+    dispose: envio.dispose,
   };
 }
 
 const isExitosa = (one: Registrada): one is ExitosaRegistrada => one.status === "completed";
-
-/** Lo que se le cuenta a la API. */
-function reportOf(one: Registrada): DescargaReport {
-  const { sitio, slug, number, attempts, startedAt, status: result } = one;
-  const comun = { sitio, slug, number, attempts, startedAt, result };
-  switch (one.status) {
-    case "completed": {
-      const { videoServer, sizeBytes, alreadyOnDisk, isRecovered } = one;
-      if (isRecovered) return { ...comun, reason: "already-on-disk", videoServer: null, sizeBytes };
-      return { ...comun, reason: alreadyOnDisk ? "already-on-disk" : null, videoServer, sizeBytes };
-    }
-    case "failed":
-      return {
-        ...comun,
-        reason: one.fallo.reason,
-        videoServer: one.videoServer,
-        sizeBytes: null,
-      };
-    case "cancelled":
-      return { ...comun, reason: null, videoServer: null, sizeBytes: null };
-  }
-}
 
 type FichasDeAnimes = Pick<Animes, "cuentaPara" | "keyOf">;
 /** El Episodio para el que cuenta, el mismo desde cualquier Ficha de su Anime. */
@@ -409,9 +334,6 @@ function quitadaDe(one: Registrada, animes: Pick<Animes, "cuentaPara">): FichaRe
   const { sitio, slug } = one;
   return isSameFicha(animes.cuentaPara(one), one) ? null : { sitio, slug };
 }
-
-/** De qué Descarga se trata, aunque cambie algo de ella. Otra del mismo Episodio empieza a otra hora. */
-const registradaKey = (one: Registrada) => `${keyOf(one)}/${one.startedAt}`;
 
 /** Una por Episodio de cada Anime, de la más reciente a la más antigua. */
 function toTerminadas(
