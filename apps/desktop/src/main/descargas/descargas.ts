@@ -27,6 +27,7 @@ import {
   enColaDesde,
   type Fallo,
   faltanEnEstaPc,
+  isEnColaOf,
   noDescargas,
   ultimasDe,
 } from "../../shared/descargas.ts";
@@ -383,40 +384,21 @@ export function createDescargas(options: DescargasOptions) {
       const { videos, folder } = found;
       if (folder !== null) options.adoptCarpeta(fichas, folder);
       const numbers = anime.episodios.map(({ number }) => number);
-      const enCarpeta = numbers.flatMap((number) => {
-        const video = videos.get(number);
-        return video ? [{ number, video }] : [];
-      });
+      const enCarpeta = new Map(
+        numbers.flatMap((number) => {
+          const video = videos.get(number);
+          return video ? [[number, video] as const] : [];
+        }),
+      );
       const current = gestor.getCurrent();
-      const conExitosa = new Set(
-        registro
-          .getTerminadas()
-          .filter(({ exitosa }) => exitosa)
-          .map(animes.keyOf),
-      );
-      const nuevos = enCarpeta.filter(({ number }) => {
-        const episodio = { ...ficha, number };
-        const isCurrent = current !== null && isSame(episodio, current);
-        return !isCurrent && !conExitosa.has(animes.keyOf(episodio));
-      });
-      // Los que volvieron a la Cola no: se pidió bajarlos otra vez. Ni los que esperan que el Usuario diga qué
-      // hacer con su archivo.
-      const conOtraDespues = new Set(
-        getState()
-          .terminadas.filter(({ exitosa, last }) => exitosa && last && !exitosa.quitada)
-          .map(animes.keyOf),
-      );
-      const recuperados = enCarpeta.filter(({ number }) =>
-        conOtraDespues.has(animes.keyOf({ ...ficha, number })),
-      );
-      const now = new Date().toISOString();
-      registro.recover(ficha, new Map(recuperados.map(({ number, video }) => [number, video])));
-      registro.addAll(
-        nuevos.map(({ number, video: { path, sizeBytes } }) => ({
-          ...{ ...ficha, number, title, startEpisodio },
-          ...{ status: "completed", path, sizeBytes, videoServer: null, alreadyOnDisk: true },
-          ...{ attempts: 1, startedAt: now, finishedAt: now },
-        })),
+      const isEnCola = isEnColaOf(ficha, getState());
+      // Uno que ya bajó y volvió a la cola tampoco se toca: se pidió bajarlo otra vez. De los demás, solo el que
+      // está en curso.
+      const nuevos = registro.found(
+        { ...ficha, title, startEpisodio },
+        enCarpeta,
+        (number, hasExitosa) =>
+          hasExitosa ? isEnCola(number) : current !== null && isSame({ ...ficha, number }, current),
       );
       updateQueue();
       emit();
@@ -428,8 +410,8 @@ export function createDescargas(options: DescargasOptions) {
       const state = getState();
       return {
         status: "done",
-        nuevos: [...nuevos, ...recuperados].map(({ number }) => number).toSorted((a, b) => a - b),
-        enCarpeta: enCarpeta.length,
+        nuevos,
+        enCarpeta: enCarpeta.size,
         faltan: state.cola && faltanEnEstaPc(ficha, numbers, startEpisodio, state),
         enCola: enColaDesde(
           ficha,

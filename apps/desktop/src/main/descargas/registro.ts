@@ -24,6 +24,7 @@ import {
 import type { AnimeConTitulo } from "../../shared/sitios.ts";
 import { ApiError, json, readJson } from "../api-client.ts";
 import { conFichaDeF5, conMotivoDeF5 } from "../datos-de-f5.ts";
+import type { DiskFile } from "../file-guard.ts";
 import { createJsonFile } from "../json-file.ts";
 import type { Session } from "../session.ts";
 import type { Animes } from "./animes.ts";
@@ -192,11 +193,16 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
     flush();
   }
 
+  /** Una por Episodio, de la más reciente a la más antigua. La misma lista mientras no cambie nada. */
+  function getTerminadas() {
+    terminadas ??= toTerminadas(saved.get(), vistos, animes);
+    return terminadas;
+  }
+
   return {
     flush,
 
     add: (nueva: Nueva) => addAll([nueva]),
-    addAll,
 
     /**
      * Terminó aquí, en cualquier Ficha de su Anime, y la API todavía no lo sabe: aunque diga que toca, no hay
@@ -215,11 +221,7 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
       terminadas = null;
     },
 
-    /** Una por Episodio, de la más reciente a la más antigua. La misma lista mientras no cambie nada. */
-    getTerminadas() {
-      terminadas ??= toTerminadas(saved.get(), vistos, animes);
-      return terminadas;
-    },
+    getTerminadas,
 
     /** Las exitosas de cada Ficha, o solo las de un Anime, para comprobar sus archivos. */
     getExitosas(ficha?: FichaRef) {
@@ -281,29 +283,50 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
     },
 
     /**
-     * Se encontró el video de esos Episodios de un Anime, que ya bajaron y con los que después falló o se canceló
-     * otra Descarga: vuelve a valer la exitosa, aquí y en la API.
+     * Se encontraron en el disco los videos de esos Episodios de un Anime. Devuelve los que desde ahora quedan como
+     * descargados, de menor a mayor: los que nunca bajaron bien, y los que sí pero después falló o se canceló otra
+     * Descarga. `isBusy` dice si uno no se toca, porque se está bajando o se pidió otra vez.
      */
-    recover(
-      ficha: FichaRef,
-      videos: ReadonlyMap<number, Pick<ExitosaRegistrada, "path" | "sizeBytes">>,
-    ) {
-      const startedAt = new Date().toISOString();
-      const exitosas = saved
-        .get()
-        .filter(isExitosa)
-        .filter((one) => isOfAnime(one, ficha));
-      // Si hay varias del mismo, la última.
-      const byNumber = new Map(exitosas.map((one) => [one.number, one]));
-      addAll(
-        [...videos].flatMap(([number, { path, sizeBytes }]) => {
-          const exitosa = byNumber.get(number);
-          if (!exitosa) return [];
-          // Una Ficha que se quitó del Anime ya no cuenta para él desde ahora.
-          const suya = { ...exitosa, ...animes.cuentaPara(exitosa) };
-          return { ...suya, path, sizeBytes, startedAt, isRecovered: true };
-        }),
-      );
+    found(
+      { title, startEpisodio, ...ficha }: Pick<Registrada, "title" | "startEpisodio"> & FichaRef,
+      videos: ReadonlyMap<number, Pick<DiskFile, "path" | "sizeBytes">>,
+      isBusy: (number: number, hasExitosa: boolean) => boolean,
+    ): number[] {
+      const now = new Date().toISOString();
+      const conocidas = new Map(getTerminadas().map((one) => [animes.keyOf(one), one]));
+      const nuevas: Nueva[] = [];
+      const recuperadas: Nueva[] = [];
+      for (const [number, { path, sizeBytes }] of videos) {
+        const key = animes.keyOf({ ...ficha, number });
+        const { exitosa, last } = conocidas.get(key) ?? {};
+        if (isBusy(number, Boolean(exitosa))) continue;
+        if (!exitosa) {
+          nuevas.push({
+            ...{ ...ficha, number, title, startEpisodio, status: "completed", path, sizeBytes },
+            ...{
+              videoServer: null,
+              alreadyOnDisk: true,
+              attempts: 1,
+              startedAt: now,
+              finishedAt: now,
+            },
+          });
+          continue;
+        }
+        // Si espera que el Usuario diga qué hacer con su archivo, no.
+        if (!last || exitosa.quitada) continue;
+        const guardada = saved
+          .get()
+          .filter(isExitosa)
+          .findLast((one) => episodioDe(one, animes) === key);
+        if (!guardada) continue;
+        // Una Ficha que se quitó del Anime ya no cuenta para él desde ahora.
+        const suya = { ...guardada, ...animes.cuentaPara(guardada) };
+        recuperadas.push({ ...suya, path, sizeBytes, startedAt: now, isRecovered: true });
+      }
+      const all = [...recuperadas, ...nuevas];
+      addAll(all);
+      return all.map(({ number }) => number).toSorted((a, b) => a - b);
     },
 
     /** Añade las que registró la API de un Anime y aquí no están; por ejemplo, porque se dañó el archivo. */

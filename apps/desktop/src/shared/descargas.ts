@@ -243,7 +243,7 @@ export function isSameAnimeIn(fuentes: Pick<DescargasDeEstaPc, "emparejados">, f
 }
 
 /** Si un Episodio de un Anime está en la cola de esta PC, también si está en curso o espera al Usuario. */
-function isEnColaOf(ficha: FichaRef, fuentes: DescargasDeEstaPc) {
+export function isEnColaOf(ficha: FichaRef, fuentes: DescargasDeEstaPc) {
   const { current, cola, apartados } = fuentes;
   const isOfAnime = isSameAnimeIn(fuentes, ficha);
   const pendientes = new Set(

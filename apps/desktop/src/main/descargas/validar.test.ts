@@ -339,6 +339,57 @@ for (const [result, size] of [
   });
 }
 
+test("los que nunca bajaron y los que hay que recuperar se cuentan a la API en una sola petición", async () => {
+  await putVideos("Karin", fileNames(upTo(4)));
+  const api = fakeApi();
+  const comun = { ...jk, number: 3, videoServer: null, attempts: 1 };
+  api.registradas = [
+    {
+      ...{ ...comun, result: "completed", reason: null, sizeBytes: 5000 },
+      finishedAt: "2026-12-24T20:00:00.000Z",
+    },
+    {
+      ...{ ...comun, result: "cancelled", reason: null, sizeBytes: null },
+      finishedAt: "2026-12-25T20:00:00.000Z",
+    },
+  ];
+  const { descargas, sync } = setUp({ api });
+  await sync();
+
+  expect(await validar(descargas, catalogo(upTo(5)))).toEqual(done(upTo(4), 4, [5]));
+  await vi.waitFor(() => expect(api.reports).toHaveLength(4));
+  expect(api.envios).toEqual([4]);
+});
+
+test("uno de una Ficha que se quitó sigue esperando lo que diga el Usuario, aunque después fallara otra", async () => {
+  await putVideos("Karin", fileNames([1]));
+  const api = fakeApi();
+  const comun = { ...jk, number: 1, videoServer: null, attempts: 1 };
+  api.registradas = [
+    {
+      ...{ ...comun, result: "completed", reason: null, sizeBytes: 5000 },
+      finishedAt: "2026-12-24T20:00:00.000Z",
+    },
+    {
+      ...{ ...comun, result: "failed", reason: "no-link", sizeBytes: null },
+      finishedAt: "2026-12-25T20:00:00.000Z",
+    },
+  ];
+  const { descargas, sync } = setUp({ api });
+  await sync();
+  await descargas.checkAnime(jk, "Karin");
+  descargas.learn([{ fichas: [av1, jk], title: "Karin" }]);
+  const removedAt = new Date().toISOString();
+  descargas.learn([{ fichas: [av1], title: "Karin", anteriores: [{ ...jk, removedAt }] }]);
+  const antes = descargas.getState().terminadas;
+  expect(antes).toMatchObject([{ exitosa: { quitada: jk }, last: { status: "failed" } }]);
+
+  api.registradas = [];
+  expect(await validar(descargas, catalogo([1], [[av1, "Karin"]]))).toEqual(done([], 1, []));
+  expect(descargas.getState().terminadas).toEqual(antes);
+  expect(api.reports).toEqual([]);
+});
+
 test("si se pidió volver a descargarlo sigue en la cola, aunque la anterior fallara y su video esté", async () => {
   await putVideos("Karin", fileNames([1]));
   const { descargas, api } = await openBusy(pedido("karin", "Karin", 1));
