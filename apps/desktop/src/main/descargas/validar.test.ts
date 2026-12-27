@@ -18,6 +18,7 @@ import {
   fakeApi,
   files,
   folder,
+  pedido,
   prepareDescargas,
   serveVideo,
   setUp,
@@ -291,6 +292,65 @@ test("lo que ya bajó no se registra otra vez, aunque aquí se perdiera; solo se
   expect(descargas.getState().terminadas).toMatchObject([
     { number: 1, exitosa: { path, alreadyOnDisk: false, finishedAt: registrada.finishedAt } },
   ]);
+  expect(api.reports).toEqual([]);
+});
+
+for (const [result, size] of [
+  ["failed", 5000],
+  ["failed", 6000],
+  ["cancelled", 6000],
+] as const) {
+  test(`uno que ya bajó, con otra Descarga después (${result}) y su video de ${size} bytes en la carpeta, queda como descargado también en la API`, async () => {
+    await putVideos("Karin", fileNames([1]), size);
+    const api = fakeApi();
+    const comun = { ...jk, number: 1, videoServer: "Uno", attempts: 1 };
+    const finishedAt = "2026-12-24T20:00:00.000Z";
+    api.registradas = [
+      { ...comun, result: "completed", reason: null, sizeBytes: 5000, finishedAt },
+      {
+        ...{ ...comun, result, reason: result === "failed" ? "no-link" : null, sizeBytes: null },
+        finishedAt: "2026-12-25T20:00:00.000Z",
+      },
+    ];
+    const { descargas, sync } = setUp({ api });
+    await sync();
+    await descargas.checkAnime(jk, "Karin");
+    const { ultimas } = descargas.getState();
+    expect(ultimas).toEqual([{ ...jk, finishedAt }]);
+
+    expect(await validar(descargas, catalogo([1, 2]))).toEqual(done([1], 1, [2]));
+    expect(descargados(descargas)).toEqual([1]);
+    await vi.waitFor(() => expect(api.reports).toHaveLength(1));
+    expect(api.reports[0]).toMatchObject({
+      ...{ ...jk, number: 1, result: "completed", reason: "already-on-disk", sizeBytes: size },
+    });
+    // No es una Descarga nueva: su Anime no sube en "Más reciente", y se sigue sabiendo de dónde salió.
+    expect(descargas.getState().ultimas).toEqual(ultimas);
+    expect(descargas.getState().terminadas).toMatchObject([
+      { exitosa: { alreadyOnDisk: false, origen: { videoServer: "Uno" }, finishedAt } },
+    ]);
+
+    expect(await validar(descargas, catalogo([1, 2]))).toEqual(done([], 1, [2]));
+    expect(api.reports).toHaveLength(1);
+  });
+}
+
+test("si se pidió volver a descargarlo sigue en la cola, aunque la anterior fallara y su video esté", async () => {
+  await putVideos("Karin", fileNames([1]));
+  const { descargas, api } = await openBusy(pedido("karin", "Karin", 1));
+  const comun = { ...jk, number: 1, videoServer: null, attempts: 1 };
+  api.registradas = [
+    {
+      ...{ ...comun, result: "completed", reason: null, sizeBytes: 5000 },
+      finishedAt: "2026-12-24T20:00:00.000Z",
+    },
+    {
+      ...{ ...comun, result: "failed", reason: "no-link", sizeBytes: null },
+      finishedAt: "2026-12-25T20:00:00.000Z",
+    },
+  ];
+  expect(await validar(descargas, catalogo([1]))).toEqual(done([], 1, []));
+  expect(descargas.getState().cola).toMatchObject([{ slug: "karin", episodios: [{ number: 1 }] }]);
   expect(api.reports).toEqual([]);
 });
 

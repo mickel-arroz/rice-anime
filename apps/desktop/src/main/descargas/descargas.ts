@@ -391,7 +391,18 @@ export function createDescargas(options: DescargasOptions) {
         const isCurrent = current !== null && isSame(episodio, current);
         return !isCurrent && !conExitosa.has(animes.keyOf(episodio));
       });
+      // Los que volvieron a la Cola no: se pidió bajarlos otra vez. Ni los que esperan que el Usuario diga qué
+      // hacer con su archivo.
+      const conOtraDespues = new Set(
+        getState()
+          .terminadas.filter(({ exitosa, last }) => exitosa && last && !exitosa.quitada)
+          .map(animes.keyOf),
+      );
+      const recuperados = enCarpeta.filter(({ number }) =>
+        conOtraDespues.has(animes.keyOf({ ...ficha, number })),
+      );
       const now = new Date().toISOString();
+      registro.recover(ficha, new Map(recuperados.map(({ number, video }) => [number, video])));
       registro.addAll(
         nuevos.map(({ number, video: { path, sizeBytes } }) => ({
           ...{ ...ficha, number, title, startEpisodio },
@@ -409,7 +420,7 @@ export function createDescargas(options: DescargasOptions) {
       const state = getState();
       return {
         status: "done",
-        nuevos: nuevos.map(({ number }) => number),
+        nuevos: [...nuevos, ...recuperados].map(({ number }) => number).toSorted((a, b) => a - b),
         enCarpeta: enCarpeta.length,
         faltan: state.cola && faltanEnEstaPc(ficha, numbers, startEpisodio, state),
       };

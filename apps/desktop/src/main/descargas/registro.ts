@@ -66,6 +66,11 @@ const exitosaSchema = comun.extend({
   sizeBytes,
   videoServer,
   alreadyOnDisk: z.boolean(),
+  /**
+   * Lo que se intentó después no salió bien, y al Validar se encontró su video. Es la misma Descarga, con su
+   * fecha; a la API se le cuenta como un video que ya estaba en el disco.
+   */
+  isRecovered: z.boolean().optional(),
   /** Salió de una Ficha que ya no es de su Anime, y el Usuario ya dijo qué hacer con el archivo. */
   isAnswered: z.boolean().optional(),
 });
@@ -269,6 +274,32 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
       return hasChanged;
     },
 
+    /**
+     * Se encontró el video de esos Episodios de un Anime, que ya bajaron y con los que después falló o se canceló
+     * otra Descarga: vuelve a valer la exitosa, aquí y en la API.
+     */
+    recover(
+      ficha: FichaRef,
+      videos: ReadonlyMap<number, Pick<ExitosaRegistrada, "path" | "sizeBytes">>,
+    ) {
+      const startedAt = new Date().toISOString();
+      const exitosas = saved
+        .get()
+        .filter(isExitosa)
+        .filter((one) => isOfAnime(one, ficha));
+      // Si hay varias del mismo, la última.
+      const byNumber = new Map(exitosas.map((one) => [one.number, one]));
+      addAll(
+        [...videos].flatMap(([number, { path, sizeBytes }]) => {
+          const exitosa = byNumber.get(number);
+          if (!exitosa) return [];
+          // Una Ficha que se quitó del Anime ya no cuenta para él desde ahora.
+          const suya = { ...exitosa, ...animes.cuentaPara(exitosa) };
+          return { ...suya, path, sizeBytes, startedAt, isRecovered: true };
+        }),
+      );
+    },
+
     /** Añade las que registró la API de un Anime y aquí no están; por ejemplo, porque se dañó el archivo. */
     restore({ title, ...ficha }: AnimeConTitulo, registradas: DescargaRegistrada[]) {
       const missing = registradas.filter(({ result, ...episodio }) => {
@@ -306,7 +337,7 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
   };
 }
 
-const isExitosa = (one: Registrada) => one.status === "completed";
+const isExitosa = (one: Registrada): one is ExitosaRegistrada => one.status === "completed";
 
 /** Lo que se le cuenta a la API. */
 function reportOf(one: Registrada): DescargaReport {
@@ -314,7 +345,8 @@ function reportOf(one: Registrada): DescargaReport {
   const comun = { sitio, slug, number, attempts, startedAt, result };
   switch (one.status) {
     case "completed": {
-      const { videoServer, sizeBytes, alreadyOnDisk } = one;
+      const { videoServer, sizeBytes, alreadyOnDisk, isRecovered } = one;
+      if (isRecovered) return { ...comun, reason: "already-on-disk", videoServer: null, sizeBytes };
       return { ...comun, reason: alreadyOnDisk ? "already-on-disk" : null, videoServer, sizeBytes };
     }
     case "failed":
