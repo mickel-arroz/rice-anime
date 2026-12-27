@@ -6,6 +6,7 @@ import {
   foreignImage,
   hasOwnImage,
   imageUrl,
+  suEstado,
   suTipo,
   tipoDeAnime,
 } from "./catalogo.ts";
@@ -58,6 +59,9 @@ export const animeNuevo = fichaRef.extend({
   title: z.string(),
   imageUrl: z.string().nullable(),
   tipo: suTipo,
+  estado: suEstado,
+  /** Cuántos Episodios se le conocen, especiales incluidos. El que está en varias Fichas cuenta una vez. */
+  episodioCount: z.number().optional(),
   /** Desde cuándo es nuevo, según el reloj de la API. */
   since: z.iso.datetime(),
   /** El Usuario lo descartó y lo deshizo: ya lo conoce, aunque fuera en otro Dispositivo. */

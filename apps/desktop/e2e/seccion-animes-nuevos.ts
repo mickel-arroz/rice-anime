@@ -9,9 +9,14 @@ import { button } from "./pantalla.ts";
 export const seccion = (window: Page) => window.getByRole("region", { name: "Animes nuevos" });
 export const cards = (window: Page) =>
   window.getByRole("list", { name: "Animes nuevos" }).getByRole("listitem");
-/** Los botones que abren su Detalle, con su nombre. Un hueco no tiene. */
+/** La que se acaba de quitar, difuminada. */
+export const quitada = (window: Page, title: string) =>
+  cards(window).filter({ hasText: `Quitaste ${title}` });
+/** Los botones que abren su Detalle, con su nombre. El de una difuminada no cuenta: Playwright no mira `inert`. */
 export const titulos = (window: Page) =>
-  cards(window).getByRole("button", { name: /^(?!No me interesa:|Deshacer:)/ });
+  cards(window)
+    .getByRole("button", { name: /^(?!No me interesa:|Deshacer:)/ })
+    .and(window.locator(":not([inert])"));
 /** El nombre que se ve en cada uno, sin su etiqueta. */
 export const nombres = (window: Page) => titulos(window).locator("[title]");
 export const noMeInteresa = (window: Page, title: string) =>

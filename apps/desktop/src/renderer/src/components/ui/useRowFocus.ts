@@ -25,7 +25,9 @@ export function useRowFocus(
   const giveBack = useEffectEvent(() => {
     if (!holder.current) return;
     const key = standIn(holder.current.key, holder.current.order, keys);
-    const card = key && row.current?.children[keys.indexOf(key)]?.querySelector("button");
+    const card =
+      key &&
+      row.current?.children[keys.indexOf(key)]?.querySelector<HTMLElement>("button:not([inert])");
     (card || after.current)?.focus({ preventScroll: true });
   });
   const follow = useEffectEvent(({ target }: FocusEvent) => {

@@ -68,6 +68,7 @@ test("el que estrena en jkanime sale 7 días desde que se detectó, y verlo otra
   expect(await pc.nuevos()).toEqual([
     {
       ...{ sitio: "jkanime", slug: "karin", title: "Karin", imageUrl: cover("karin"), since },
+      episodioCount: 1,
       fichas: [{ sitio: "jkanime", slug: "karin" }],
     },
   ]);
@@ -124,7 +125,7 @@ test.each([
     const { sitio, slug, title, imageUrl, tipo } = nuevo;
     expect(await pc.nuevos()).toEqual([
       {
-        ...{ sitio, slug, title, imageUrl, tipo },
+        ...{ sitio, slug, title, imageUrl, tipo, episodioCount: 1 },
         since: new Date(start + enJkanime - oldest).toISOString(),
         fichas: [
           { sitio: "animeav1", slug: "karin" },
@@ -134,6 +135,21 @@ test.each([
     ]);
   },
 );
+
+test("dice cuántos Episodios tiene, y cuenta una vez el que está en sus dos Fichas, emparejadas o no", async () => {
+  const pc = await open(await createTestApi());
+  await pc.revise([alta("karin")], [1, 2, 4]);
+  const counts = async () => (await pc.nuevos()).map(({ episodioCount }) => episodioCount);
+  expect(await counts()).toEqual([3]);
+
+  // Aquí falta el 2, y hay otros dos: uno de ellos, especial.
+  await pc.publish("jkanime/karin", [1, 3, 3.5, 4], "KARIN");
+  expect(await pc.animes()).toEqual(["animeav1/karin + jkanime/karin"]);
+  expect(await counts()).toEqual([5]);
+
+  expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
+  expect(await counts()).toEqual([5]);
+});
 
 test("anunciado en AnimeAV1 sin Episodios, cuenta desde que estrena en jkanime", async () => {
   const pc = await open(await createTestApi());

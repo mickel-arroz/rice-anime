@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** Lo que el Usuario ve y hace en la ventana, igual en muchos tests. */
 
@@ -17,6 +17,17 @@ export const results = (window: Page) =>
 
 export const button = (window: Page, name: string) =>
   window.getByRole("button", { name, exact: true });
+
+/** Dónde está y cuánto mide. Con la pantalla ampliada, Chromium da 100,000004 px por 100. */
+export async function boxOf(one: Locator) {
+  const box = await one.boundingBox();
+  if (!box) throw new Error("No está a la vista");
+  const round = (value: number) => Math.round(value * 100) / 100;
+  return {
+    ...{ x: round(box.x), y: round(box.y) },
+    ...{ width: round(box.width), height: round(box.height) },
+  };
+}
 
 /** El aviso de la franja. */
 export const strip = (window: Page) => window.getByRole("status").first();

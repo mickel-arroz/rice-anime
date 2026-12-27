@@ -25,13 +25,13 @@ import { Hono } from "hono";
 import {
   type AnyUsuario,
   bySitio,
-  fichasJson,
+  datosOf,
+  fichasConDatosJson,
   isOfAnime,
   isPrincipalOf,
-  readFichas,
+  readFichasConDatos,
   seasonKey,
   sitiosDecididosJson,
-  tipoOf,
   twinOf,
 } from "./anime.ts";
 import { hasNoEpisodios, publishedMs } from "./catalogo.ts";
@@ -143,9 +143,8 @@ function prepareAnimes(db: Db, isWanted: SQL | undefined) {
     .select({
       ...{ sitio: principal.sitio, slug: principal.slug },
       ...{ title: principal.title, imageUrl: principal.imageUrl },
-      fichas: fichasJson(userId, principal),
+      fichas: fichasConDatosJson(userId, principal),
       decididos: sitiosDecididosJson(userId, principal),
-      tipo: tipoOf(userId, principal),
       since: sinceOf(userId, principal),
       isFollowed,
       descarte: descarteOf(userId, principal),
@@ -160,7 +159,7 @@ function prepareAnimes(db: Db, isWanted: SQL | undefined) {
       ...row,
       name: seasonKey(row.title),
       isFollowed: isFollowed === 1,
-      fichas: readFichas(fichas),
+      fichas: readFichasConDatos(fichas),
       decididos: JSON.parse(decididos) as SitioId[],
     }));
 }
@@ -227,10 +226,10 @@ function prepareAnimesNuevos(db: Db) {
         continue;
       const { sitio, slug, title, imageUrl } = shown;
       const fichas = mismos.flatMap(({ fichas }) => fichas).sort(bySitio);
-      const tipo = mismos.find(({ tipo }) => tipo !== null)?.tipo ?? undefined;
       const isRestored = mismos.some(({ descarte }) => descarte === "restored");
       found.set(fichaKey(shown), {
-        ...{ sitio, slug, title, imageUrl, tipo, fichas, since },
+        ...{ sitio, slug, title, imageUrl, since, ...datosOf(fichas) },
+        fichas: fichas.map(({ sitio, slug }) => ({ sitio, slug })),
         ...(isRestored && { isRestored }),
       });
     }

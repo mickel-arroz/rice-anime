@@ -193,6 +193,26 @@ export const fichasJson = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<string>`(select json_group_array(json_object('sitio', de.sitio, 'slug', de.slug))
     from ${fichasOf(userId, ref)} as de)`;
 
+/** Una Ficha, con lo que ella sola dice de su Anime. */
+interface FichaConDatos extends FichaRef {
+  tipo: TipoDeAnime | null;
+  estado: EstadoDeAnime | null;
+  /** Los números de sus Episodios. */
+  numbers: number[];
+}
+
+/**
+ * Lo de `fichasJson` con los datos de cada una, como un JSON que lee `readFichasConDatos`. Para una lista de
+ * Animes gasta mucho menos que buscar otra vez sus Fichas para cada dato.
+ */
+export const fichasConDatosJson = (userId: AnyUsuario, ref: AnyFicha) =>
+  sql<string>`(select json_group_array(json_object(
+      'sitio', de.sitio, 'slug', de.slug, 'tipo', ${suFicha.tipo}, 'estado', ${suFicha.estado},
+      'numbers', json((select json_group_array(${episodio.number}) from ${episodio}
+        where ${isOfFicha(episodio, suFicha)}))
+    )) from ${fichasOf(userId, ref)} as de
+    join ${ficha} as ${suFicha} on ${suFicha.sitio} = de.sitio and ${suFicha.slug} = de.slug)`;
+
 /** Las que el Usuario quitó de él, como un JSON que lee `readAnteriores`. */
 export const anterioresJson = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<string>`(select json_group_array(json_object('sitio', ${fichaAnterior.otroSitio},
@@ -212,6 +232,24 @@ export const bySitio = (a: Pick<FichaRef, "sitio">, b: Pick<FichaRef, "sitio">) 
   orderOf(a.sitio) - orderOf(b.sitio);
 /** En el orden de los Sitios. */
 export const readFichas = (json: string) => (JSON.parse(json) as FichaRef[]).sort(bySitio);
+
+export const readFichasConDatos = (json: string) =>
+  (JSON.parse(json) as FichaConDatos[]).sort(bySitio);
+
+/**
+ * Lo que se sabe de un Anime por sus Fichas, en el orden de los Sitios: el tipo y el estado, con las reglas de
+ * `tipoOf` y `estadoOf`, y cuántos Episodios tiene. El que está en varias cuenta una vez.
+ */
+export function datosOf(fichas: FichaConDatos[]) {
+  const episodioCount = new Set(fichas.flatMap(({ numbers }) => numbers)).size;
+  const said = <K extends "tipo" | "estado">(name: K) =>
+    fichas.find((one) => one[name] !== null)?.[name] ?? undefined;
+  return {
+    tipo: said("tipo"),
+    estado: episodioCount > 0 ? said("estado") : undefined,
+    episodioCount,
+  };
+}
 
 /**
  * Con lo que se compara un título para saber si es el mismo Anime: también los signos con los que termina,
