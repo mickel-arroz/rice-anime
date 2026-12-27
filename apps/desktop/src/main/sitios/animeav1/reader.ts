@@ -71,10 +71,13 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   const slug = animeSlug($(item).find("a").first().attr("href"));
   const title = $(item).find("h3").first().text().trim();
   if (!slug || !title) return null;
+  // La del recuadro que sale al pasar el ratón. AnimeAV1 ya la trae recortada.
+  const description = $(item).find("p.line-clamp-6").first().text().trim();
   return {
     ...{ sitio: animeav1.id, slug, title },
     imageUrl: links.ownImage($(item).find("img").first().attr("src")),
     tipo: tiposByName.get($(item).find("figure + div").first().text().trim()) ?? null,
+    ...(description && { description: description.slice(0, maxDescriptionLength) }),
   };
 }
 

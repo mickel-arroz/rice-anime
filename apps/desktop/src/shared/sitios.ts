@@ -13,6 +13,8 @@ export interface AnimeEncontrado extends AnimeConTitulo {
    * lo dicen siempre, y los relacionados de AnimeAV1, no.
    */
   tipo?: TipoDeAnime | null;
+  /** Solo la traen los resultados de una búsqueda en AnimeAV1, y no siempre. */
+  description?: string;
 }
 
 /** Una página de los resultados de una búsqueda. */

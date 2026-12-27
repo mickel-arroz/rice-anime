@@ -26,6 +26,8 @@ testAdapter(adapter, {
         title: "One Piece",
         imageUrl: `${covers}/197.jpg`,
         tipo: "series",
+        description:
+          "Apenas sobreviviendo en un barril tras pasar por un terrible remolino en el mar, el despreocupado Monkey D.",
       },
     },
     none: fixture("busqueda-sin-resultados.html"),
@@ -152,6 +154,18 @@ test.each([
 ])("busca %j en el catálogo", (text, path) => {
   expect(adapter.search(text, 1)?.path).toBe(path);
   expect(adapter.search(text, 3)?.path).toBe(`${path}&page=3`);
+});
+
+test.each([
+  ["vacía", '<p class="line-clamp-6"> </p>'],
+  ["que falta", ""],
+])("un resultado con la descripción %s también se lee, sin ella", async (_, description) => {
+  const html = searchPage(1, 1).replace(/<p class="line-clamp-6">.*?<\/p>/s, description);
+  const animes = (await readSearch(1, html))?.animes;
+  expect(animes).toHaveLength(20);
+  expect(animes?.[0]).toMatchObject({ title: "One Piece", tipo: "series" });
+  expect(animes?.[0]).not.toHaveProperty("description");
+  expect(animes?.[1]?.description).toMatch(/^Adéntrate en el detrás de escena/);
 });
 
 /** Lee una página de resultados: esa de esas. */

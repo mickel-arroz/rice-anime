@@ -20,6 +20,8 @@ export function fakeAnimeav1() {
     /** Los textos que se buscaron. */
     searches: [] as string[],
     result: { status: 200, html: fixture("busqueda-sin-resultados.html") },
+    /** Retiene los resultados hasta que se cumpla. */
+    heldResult: Promise.resolve(),
     /** Las otras páginas de lo que se busca, por su número. */
     morePages: {} as Record<string, { status: number; html: string }>,
     /** Retiene esas otras páginas hasta que se cumpla. */
@@ -51,6 +53,7 @@ export function fakeAnimeav1() {
       if (slug) await site.heldAnime;
       const number = isSearch && url.searchParams.get("page");
       if (number) await site.heldMorePages;
+      else if (isSearch) await site.heldResult;
       const episodio = /^\/media\/[\w-]+\/([\d.]+)$/.exec(url.pathname)?.[1];
       const pages: Record<string, typeof noEsta> = {
         "/": site.home,
@@ -195,16 +198,17 @@ export const conRelacionados = (
 };
 
 /**
- * Los resultados de una búsqueda, con esos Animes y lo que es cada uno: "OVA". Son la página `page` de `pages`:
+ * Los resultados de una búsqueda, con esos Animes, lo que es cada uno, "OVA", y su descripción si la tiene. Son la página `page` de `pages`:
  * sin decirlo, la única.
  */
 export const encontrados = (
-  animes: { id: number; slug: string; title: string; tipo: string }[],
+  animes: { id: number; slug: string; title: string; tipo: string; description?: string }[],
   { page = 1, pages = 1 } = {},
 ) => {
   const [article = ""] = /<article.*?<\/article>/s.exec(fixture("busqueda.html")) ?? [];
-  const articles = animes.map(({ id, slug, title, tipo }) =>
+  const articles = animes.map(({ id, slug, title, tipo, description = "" }) =>
     article
+      .replace(/(?<=<p class="line-clamp-6">).*?(?=<\/p>)/s, () => description)
       .replaceAll("/197.jpg", `/${id}.jpg`)
       .replaceAll("/media/one-piece", `/media/${slug}`)
       .replaceAll("One Piece", () => title)

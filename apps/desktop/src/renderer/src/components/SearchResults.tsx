@@ -220,6 +220,7 @@ function Results(props: ResultsProps) {
                 title={anime.title}
                 imageUrl={anime.imageUrl}
                 kind={anime.tipo ? tipoNames[anime.tipo] : undefined}
+                description={anime.description}
                 tags={[
                   ...(seguimientoOf(anime) ? [{ text: "Estoy viendo" }] : []),
                   ...etiquetasDe({ isSoloEnRespaldo: anime.isSoloEnRespaldo }),
