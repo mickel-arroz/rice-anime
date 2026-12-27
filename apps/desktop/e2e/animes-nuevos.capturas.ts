@@ -79,7 +79,9 @@ async function prepare(opened: Opened, own: Alta[], siguiendo = seguidos): Promi
   const upTo = (last: number) =>
     Array.from({ length: last }, (_, index) => ({ number: index + 1 }));
   for (const one of siguiendo) {
-    const { id, sitio = "animeav1", slug, title, last, start = 1, tipo, estado } = one;
+    const { id, sitio = "animeav1", slug, title, last, start = 1 } = one;
+    // `null` es que su Sitio no lo dice: sin ellos, la API no acepta la Ficha.
+    const { tipo = null, estado = null } = one;
     const imageUrl = sitio === "animeav1" ? coverUrl(id) : null;
     await otherDispositivo("PUT", `/fichas/${sitio}/${slug}`, {
       ...{ title, imageUrl, description: null, tipo, estado },
