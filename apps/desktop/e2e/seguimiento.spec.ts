@@ -194,7 +194,7 @@ test("sin conexión no se puede seguir ni dejar de ver, y al volver sí", async 
   opened: { api, app, window },
 }) => {
   const explanation =
-    "Para seguir, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.";
+    "Para seguir, cambiar el inicio, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.";
   await card(window).click();
   await button(window, "Estoy viendo").click();
   await choice(window, 9).click();
