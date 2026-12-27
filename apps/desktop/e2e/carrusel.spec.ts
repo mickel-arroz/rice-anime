@@ -245,7 +245,9 @@ test("al llegar o quitarse Animes, los que se veían siguen en su sitio y con el
   await next(window).click();
   await expectLeft(cards(window).nth(2), margin);
   await card(window, 4).focus();
-  const left = await leftOf(card(window, 4));
+  // Cuando la fila termina de llegar: el último trozo es de menos de un píxel.
+  const left = margin + step;
+  await expect.poll(() => leftOf(card(window, 4))).toBeCloseTo(left, 0);
 
   await dejarEnOtro(opened, 0);
   await enterarse(12);

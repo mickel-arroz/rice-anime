@@ -1,9 +1,9 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { type EstadoDeAnime, minuteMs, type TipoDeAnime } from "@rice-anime/shared";
 import { backdateRevision, card, type Opened, panel, tablero, test } from "./anime-fixtures.ts";
 import { type Alta, busqueda, onePiece } from "./fake-animeav1.ts";
 import { home } from "./fixtures.ts";
-import { button, search } from "./pantalla.ts";
+import { boxOf, button, search } from "./pantalla.ts";
 import {
   abrirConNuevos,
   agregar,
@@ -31,12 +31,6 @@ const ultimas = (window: Page) =>
       .sort((a, b) => a - b)
       .slice(-2),
   );
-
-const boxOf = async (one: Locator) => {
-  const box = await one.boundingBox();
-  if (!box) throw new Error("No está a la vista");
-  return box;
-};
 
 /** Abre One Piece desde la búsqueda y empieza a elegir desde dónde seguirlo. */
 async function elegirInicio({ animeav1, window }: Pick<Opened, "animeav1" | "window">) {
@@ -203,7 +197,7 @@ test("cada Anime nuevo dice lo que se sabe de él, también a un lector de panta
       expect((await boxOf(noMeInteresa(window, title))).x).toBeGreaterThan(end);
     }
     // La cabecera, la fila y sus márgenes.
-    expect((await boxOf(seccion(window))).height).toBe(265);
+    expect((await boxOf(seccion(window))).height).toBeCloseTo(265, 0);
   }
 });
 

@@ -9,6 +9,7 @@ import styles from "./AnimesNuevos.module.css";
 import { AnimeCard } from "./ui/AnimeCard.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Carrusel } from "./ui/Carrusel.tsx";
+import { Icon } from "./ui/Icon.tsx";
 
 interface AnimesNuevosProps
   extends Omit<ReturnType<typeof useAnimesNuevos>, "failures" | "dismissFailure"> {
@@ -121,7 +122,7 @@ function Nuevo({ anime, isFaded, now, offline, onOpen, onDiscard, onRestore }: N
           disabled={offline}
           onClick={isFaded ? onRestore : onDiscard}
         >
-          <Eye isCrossed={!isFaded} />
+          <Icon name={isFaded ? "eye" : "eyeOff"} size={16} />
         </Button>
       </span>
     </div>
@@ -129,26 +130,3 @@ function Nuevo({ anime, isFaded, now, offline, onOpen, onDiscard, onRestore }: N
 }
 
 const episodiosText = (count: number) => (count === 1 ? "1 Episodio" : `${count} Episodios`);
-
-const Eye = ({ isCrossed }: { isCrossed: boolean }) => (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    {isCrossed ? (
-      <path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-2.7 3.6M6.5 6.6A17 17 0 0 0 2.5 12s3.5 7 9.5 7a9.5 9.5 0 0 0 5.3-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
-    ) : (
-      <>
-        <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z" />
-        <circle cx="12" cy="12" r="3" />
-      </>
-    )}
-  </svg>
-);
