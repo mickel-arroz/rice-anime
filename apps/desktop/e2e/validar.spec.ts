@@ -55,7 +55,10 @@ test("al reinstalar, Validar encuentra los 26 que ya estaban, y solo se bajan lo
   await openFollowed(opened, 28);
   await expect(panel(window)).toContainText("A esta PC le faltan 28 Episodios Del 1 al 28");
 
-  // Al seguirlo ya se validó, y la carpeta estaba vacía.
+  // Al seguirlo ya se valida, con la carpeta vacía: cuando termina se pide la cola.
+  const sinceFollowed = () =>
+    api.requests.slice(api.requests.indexOf("PUT /seguimientos/jkanime/one-piece"));
+  await expect.poll(sinceFollowed).toContain("GET /descargas");
   putVideos(folder, "One Piece", ...upTo(26));
   const visits = site.requests.length;
   await inPanel(window, "Validar").click();
