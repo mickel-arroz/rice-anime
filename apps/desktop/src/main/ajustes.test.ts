@@ -27,12 +27,17 @@ function openAjustes({ valid = ["/anime"] }: { valid?: string[] } = {}) {
     /** Lo que se pidió guardar en la API. */
     saved: [] as boolean[],
     changes: [] as (CarpetaRaiz | null)[],
+    /** Las veces que quedó elegida una carpeta. */
+    chosen: 0,
+    freeBytes: 1000,
   };
   const ajustes = createAjustes({
     file,
     guard: {
       checkRoot: async (path): Promise<RootCheck> => {
-        if (opened.valid.has(path)) return { ok: true, path, freeBytes: 1000 };
+        if (opened.valid.has(path)) {
+          return { ok: true, path, freeBytes: opened.freeBytes };
+        }
         return { ok: false, problem: path === "/" ? "drive-root" : "missing" };
       },
     },
@@ -45,6 +50,7 @@ function openAjustes({ valid = ["/anime"] }: { valid?: string[] } = {}) {
       return opened.apiWorks;
     },
     onChange: (carpeta) => opened.changes.push(carpeta),
+    onChosen: () => opened.chosen++,
   });
   return { ...ajustes, opened };
 }
@@ -92,6 +98,23 @@ test("una carpeta rechazada, o cancelar, no quita la que había", async () => {
 
   expect(await getCarpetaRaiz()).toEqual(anime);
   expect(await openAjustes().getCarpetaRaiz()).toEqual(anime);
+});
+
+test("dice que quedó elegida una carpeta, también la misma; no si se cancela, se rechaza o cambia su espacio", async () => {
+  const { getCarpetaRaiz, chooseCarpetaRaiz, opened } = openAjustes();
+  opened.picked = "/anime";
+  await chooseCarpetaRaiz();
+  expect(opened.chosen).toBe(1);
+  await chooseCarpetaRaiz();
+  expect(opened.chosen).toBe(2);
+
+  opened.picked = "/";
+  await chooseCarpetaRaiz();
+  opened.picked = null;
+  await chooseCarpetaRaiz();
+  opened.freeBytes = 500;
+  expect(await getCarpetaRaiz()).toMatchObject({ freeBytes: 500 });
+  expect(opened.chosen).toBe(2);
 });
 
 test("no se puede activar la descarga sin una Carpeta raíz válida", async () => {

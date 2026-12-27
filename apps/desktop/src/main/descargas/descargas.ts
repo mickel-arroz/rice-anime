@@ -332,12 +332,15 @@ export function createDescargas(options: DescargasOptions) {
 
     /**
      * "Validar" un Anime que sigue: marca como descargados los Episodios suyos que ya están en la Carpeta raíz,
-     * y dice cuáles faltan. No descarga nada ni visita ningún Sitio.
+     * y dice cuáles faltan. No descarga nada ni visita ningún Sitio. `signal` avisa de que se eligió otra
+     * Carpeta raíz: desde entonces no guarda ninguna ruta de esta.
      */
     async validar(
       anime: Pick<FichasDeAnime, "sitios" | "episodios">,
       { title, startEpisodio }: Pick<Seguimiento, "title" | "startEpisodio">,
+      signal?: AbortSignal,
     ): Promise<Validacion> {
+      const isCancelled = () => isDisposed || signal?.aborted === true;
       const fichas = anime.sitios.flatMap(({ sitio, ficha }) =>
         ficha ? [{ sitio, slug: ficha.slug, title: ficha.title }] : [],
       );
@@ -348,7 +351,7 @@ export function createDescargas(options: DescargasOptions) {
       const ficha = { sitio, slug };
       const found = await options.buscar(fichas);
       if (found.status !== "read") return found;
-      if (isDisposed) return { status: "failed" };
+      if (isCancelled()) return { status: "failed" };
 
       const { videos } = found;
       const numbers = anime.episodios.map(({ number }) => number);
@@ -380,6 +383,7 @@ export function createDescargas(options: DescargasOptions) {
       emit();
       // La carpeta puede ser otra desde ahora: se vuelve a ver dónde está cada uno.
       await check(ficha);
+      if (isCancelled()) return { status: "failed" };
       if (registro.relocate(ficha, (number) => videos.get(number)?.path)) await check(ficha);
 
       const state = getState();

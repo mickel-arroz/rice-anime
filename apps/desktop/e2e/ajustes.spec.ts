@@ -26,6 +26,7 @@ test("la descarga no se activa hasta elegir la carpeta, y todo sigue igual al re
   // La carpeta va antes que el interruptor.
   await expect(ajustes(window).getByRole("heading", { level: 3 })).toHaveText([
     "Carpeta raíz",
+    "Validar lo que ya tienes",
     "Esta PC descarga episodios",
     "Iniciar con el sistema",
     "Avisar de Animes nuevos",
@@ -97,7 +98,7 @@ test("rechaza las carpetas del sistema y la raíz de un disco, sin quitar la que
   await expect(
     ajustes(window).getByRole("status").filter({ hasText: "Carpeta raíz" }),
   ).toContainText(
-    `Carpeta raíz cambiada Lo que ya bajaste sigue en ${folder}: la app no mueve archivos.`,
+    `Carpeta raíz cambiada Lo que ya bajaste sigue en ${folder}: la app no mueve archivos. Buscamos en la nueva los Episodios de lo que sigues.`,
   );
 });
 
