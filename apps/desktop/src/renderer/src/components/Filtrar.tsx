@@ -1,7 +1,7 @@
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, type RefObject, useRef } from "react";
 import { type Marcados, toggled } from "../filtros.ts";
 import { useFocusOnRemoval } from "../focus.ts";
-import styles from "./Filtrar.module.css";
+import { Empty } from "./Empty.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Icon } from "./ui/Icon.tsx";
 import { Menu } from "./ui/Menu.tsx";
@@ -50,7 +50,7 @@ export function GrupoDeFiltros<T extends string>(props: GrupoDeFiltrosProps<T>) 
       {(Object.keys(names) as T[]).map((one) => (
         <MenuCheckbox
           key={one}
-          isChecked={marcados.has(one)}
+          isChecked={marcados.includes(one)}
           onToggle={() => onChange(toggled(marcados, one))}
         >
           {names[one]}
@@ -64,20 +64,27 @@ interface NingunoPasaProps {
   title: string;
   children: string;
   onClear: () => void;
+  /** Recibe el foco al quitarlos, como en `useFocusOnRemoval`. */
+  next?: RefObject<HTMLElement | null>;
 }
 
 /** Lo que se ve en lugar de la lista si ninguno pasa los filtros. */
-export function NingunoPasa({ title, children, onClear }: NingunoPasaProps) {
+export function NingunoPasa({ title, children, onClear, next }: NingunoPasaProps) {
   const place = useRef<HTMLDivElement>(null);
   // Al quitarlos se va, con su botón.
-  useFocusOnRemoval(place);
+  useFocusOnRemoval(place, next);
   return (
-    <div ref={place} className={styles.empty}>
-      <h2>{title}</h2>
-      <p>{children}</p>
-      <Button variant="secondary" onClick={onClear}>
-        Quitar filtros
-      </Button>
+    <div ref={place}>
+      <Empty
+        title={title}
+        action={
+          <Button variant="secondary" onClick={onClear}>
+            Quitar filtros
+          </Button>
+        }
+      >
+        {children}
+      </Empty>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { TipoDeAnime } from "@rice-anime/shared";
 import type { AnimeEncontrado } from "../../shared/sitios.ts";
+import { type Marcados, passes } from "./filtros.ts";
 
 /** Cuáles se ven, según si el Usuario los sigue. */
 export type Sigo = "all" | "following" | "not-following";
@@ -8,7 +9,7 @@ export type Sigo = "all" | "following" | "not-following";
 export interface FiltroBusqueda {
   sigo: Sigo;
   /** Basta con que sea de uno. Sin ninguno, de cualquiera. */
-  tipos: readonly TipoDeAnime[];
+  tipos: Marcados<TipoDeAnime>;
 }
 
 export const sinFiltro: FiltroBusqueda = { sigo: "all", tipos: [] };
@@ -24,13 +25,5 @@ export function pasaFiltro(
   isFollowed: boolean,
 ) {
   if (sigo !== "all" && isFollowed !== (sigo === "following")) return false;
-  return tipos.length === 0 || (!!tipo && tipos.includes(tipo));
+  return passes(tipos, tipo);
 }
-
-/** El mismo filtro, con ese Tipo si no estaba o sin él si estaba. */
-export const withTipoToggled = (filtro: FiltroBusqueda, tipo: TipoDeAnime): FiltroBusqueda => ({
-  ...filtro,
-  tipos: filtro.tipos.includes(tipo)
-    ? filtro.tipos.filter((one) => one !== tipo)
-    : [...filtro.tipos, tipo],
-});
