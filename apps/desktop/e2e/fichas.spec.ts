@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { activateDownloads, card, episodios, panel, test } from "./anime-fixtures.ts";
+import { activateDownloads, card, episodios, panel, saveInPlace, test } from "./anime-fixtures.ts";
 import { busqueda, episodioWith, onePiece } from "./fake-animeav1.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
@@ -82,7 +82,14 @@ test("elige la Ficha de jkanime aunque numere distinto, y antes de guardarla eli
   await soloNuevos(window).click();
   await expect(button(window, "Guardar solo los nuevos")).toBeVisible();
   await window.getByRole("radio", { name: "Episodio 11", exact: true }).click();
-  await button(window, "Guardar desde el 11").click();
+  await saveInPlace(
+    { api, window },
+    {
+      name: "Guardar desde el 11",
+      beside: "Volver",
+      request: "PUT /fichas/animeav1/one-piece/anime/",
+    },
+  );
   await expect(fichas(window).getByRole("heading", { name: "Fichas" })).toBeFocused();
   await expect(fila(window, "jkanime")).toContainText("Episodios del 1 al 12. La elegiste tú.");
   await expect(fichas(window)).toContainText("Si una es de otro, cámbiala o quítala.");

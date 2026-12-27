@@ -9,7 +9,7 @@ import { busqueda, fakeAnimeav1 } from "./fake-animeav1.ts";
 import { episodioPage, fakeJkanime } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { answerImages, test as base, home } from "./fixtures.ts";
-import { results, searchInJkanime } from "./pantalla.ts";
+import { boxOf, results, searchInJkanime } from "./pantalla.ts";
 
 type AppFixtures = Pick<
   Parameters<Parameters<typeof base>[2]>[0],
@@ -216,6 +216,36 @@ export const inPanel = (window: Page, name: string) =>
 /** La casilla de un Episodio, en el Detalle. */
 export const casilla = (window: Page, number: number) =>
   panel(window).getByRole("button", { name: new RegExp(`^Episodio ${number},`) });
+
+/**
+ * Pulsa ese botón del pie del Detalle y, mientras la API no contesta a `request`, comprueba que lo dice él y que
+ * nada del pie se mueve. `beside` es el de al lado.
+ */
+export async function saveInPlace(
+  { api, window }: Pick<Opened, "api" | "window">,
+  { name, beside, request }: { name: string; beside: string; request: string },
+) {
+  const foot = window.locator("dialog footer");
+  const inFoot = (name: string) => foot.getByRole("button", { name, exact: true });
+  const boxes = async (pressed: string) => ({
+    foot: await boxOf(foot),
+    pressed: await boxOf(inFoot(pressed)),
+    beside: await boxOf(inFoot(beside)),
+  });
+  const { promise, resolve } = Promise.withResolvers<void>();
+  api.slow = request;
+  api.held = promise;
+  // A la vista y quieto antes de medir.
+  await inFoot(name).hover();
+  const before = await boxes(name);
+  await inFoot(name).click();
+  await expect(inFoot("Guardando")).toBeDisabled();
+  await expect(inFoot(beside)).toBeDisabled();
+  expect(await boxes("Guardando")).toEqual(before);
+  api.slow = null;
+  resolve();
+  await expect(inFoot("Guardando")).toHaveCount(0);
+}
 
 /** Los videos salen de un Servidor falso, que los retiene hasta que se cumpla `release`. */
 export async function serveHeld(
