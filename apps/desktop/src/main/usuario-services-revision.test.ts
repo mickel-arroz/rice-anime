@@ -149,7 +149,7 @@ async function openWhileOtherRevises() {
         shareCarpeta: () => false,
         releaseCarpeta: ignore,
         comprobar: async () => null,
-        buscar: async () => ({ status: "no-folder", path: null, problem: "missing" }),
+        buscarVideos: async () => ({ status: "no-folder", path: null, problem: "missing" }),
       },
       ...{ registroFile: join(dir, "registro.json"), colaFile: join(dir, "cola.json") },
       ...{ notifyDownloaded: ignore, notifyFailed: ignore, notifyChoose: ignore },

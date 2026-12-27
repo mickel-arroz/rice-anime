@@ -5,7 +5,7 @@ import type { Carpetas } from "./carpetas.ts";
 import type { OpenRoot } from "./descargar.ts";
 import { episodioOfFile } from "./nombres.ts";
 
-export type Busqueda =
+export type VideosEncontrados =
   /** El video de cada Episodio, por su número. */
   | { status: "read"; videos: ReadonlyMap<number, DiskFile> }
   | Extract<Validacion, { status: "no-folder" | "unreadable" }>;
@@ -14,9 +14,9 @@ export type Busqueda =
  * Busca los videos de un Anime en la Carpeta raíz, por su nombre y con el título de cualquiera de sus Fichas.
  * No mira si están enteros, ni cambia nada en el disco. Lo siguiente que baje irá a la carpeta donde estén.
  */
-export type Buscar = (fichas: AnimeConTitulo[]) => Promise<Busqueda>;
+export type BuscarVideos = (fichas: AnimeConTitulo[]) => Promise<VideosEncontrados>;
 
-interface BuscarDependencies {
+interface BuscarVideosDependencies {
   openRoot: OpenRoot;
   carpetas: Pick<Carpetas, "findAll" | "adopt">;
 }
@@ -32,7 +32,7 @@ interface Carpeta {
 /** Manda la que ya usaba, si tiene algo: puede haber una Descarga a medias en ella. */
 const isUsed = ({ isKnown, files }: Carpeta) => isKnown && files.length > 0;
 
-export function createBuscar({ openRoot, carpetas }: BuscarDependencies): Buscar {
+export function createBuscarVideos({ openRoot, carpetas }: BuscarVideosDependencies): BuscarVideos {
   async function read(root: Root, fichas: AnimeConTitulo[]): Promise<Carpeta[]> {
     const found: Carpeta[] = [];
     for (const { folder, isKnown } of await carpetas.findAll(root, fichas)) {
@@ -41,14 +41,14 @@ export function createBuscar({ openRoot, carpetas }: BuscarDependencies): Buscar
     return found.toSorted((a, b) => Number(isUsed(b)) - Number(isUsed(a)));
   }
 
-  return async function buscar(fichas) {
+  return async function buscarVideos(fichas) {
     const opened = await openRoot();
     if (!opened.ok) return { status: "no-folder", path: opened.path, problem: opened.problem };
     try {
       const found = await read(opened.root, fichas);
       const now = await openRoot();
       // Se eligió otra mientras tanto: lo de esta ya no vale.
-      if (!now.ok || now.root.path !== opened.root.path) return buscar(fichas);
+      if (!now.ok || now.root.path !== opened.root.path) return buscarVideos(fichas);
       const videos = new Map<number, DiskFile>();
       /** A la que irá lo siguiente. */
       let used = found.find(isUsed)?.folder;

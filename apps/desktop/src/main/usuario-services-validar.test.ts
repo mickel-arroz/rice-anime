@@ -12,10 +12,10 @@ import { expect, test, vi } from "vitest";
 import type { CarpetaRaiz } from "../shared/ajustes.ts";
 import type { SitioReading, SitiosState } from "../shared/sitios.ts";
 import type { ValidarTodosState } from "../shared/validar.ts";
+import { createBuscarVideos } from "./descargas/buscar-videos.ts";
 import { createComprobar } from "./descargas/comprobacion.ts";
 import type { OpenRoot } from "./descargas/descargar.ts";
 import { dir, enCola, folder, openDisk, prepareDescargas } from "./descargas/testing-descargas.ts";
-import { createBuscar } from "./descargas/validar.ts";
 import { enJkanime, signedIn } from "./testing.ts";
 import { createUsuarioServices } from "./usuario-services.ts";
 
@@ -158,7 +158,7 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
         },
       ...{ shareCarpeta: disk.carpetas.share, releaseCarpeta: disk.carpetas.release },
       comprobar: createComprobar({ openRoot, carpetas: disk.carpetas }),
-      buscar: createBuscar({ openRoot, carpetas: disk.carpetas }),
+      buscarVideos: createBuscarVideos({ openRoot, carpetas: disk.carpetas }),
       ...{ registroFile: join(dir, "registro.json"), colaFile: join(dir, "cola.json") },
       ...{ notifyDownloaded: ignore, notifyFailed: ignore, notifyChoose: ignore },
       ...{ notifyWaiting: ignore, onChange: ignore, onProgress: ignore },

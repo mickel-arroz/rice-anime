@@ -35,6 +35,7 @@ import type { Validacion } from "../../shared/validar.ts";
 import { json, readJson } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
 import { type AnimeConocido, createAnimes } from "./animes.ts";
+import type { BuscarVideos } from "./buscar-videos.ts";
 import { createCola, filterEpisodios, withoutEpisodios } from "./cola.ts";
 import type { Comprobar } from "./comprobacion.ts";
 import type { Descargar } from "./descargar.ts";
@@ -42,7 +43,6 @@ import type { FindFicha } from "./episodio-en-sitios.ts";
 import { createGestor, type Esperas, type NoticedCause } from "./gestor.ts";
 import type { EpisodioPorBajar } from "./intento.ts";
 import { createRegistro } from "./registro.ts";
-import type { Buscar } from "./validar.ts";
 
 export interface DescargasOptions extends Pick<Session, "request"> {
   /** Espera a que lo leído de una Ficha esté en el Catálogo. Rechaza si no se pudo. */
@@ -55,7 +55,7 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   /** Esa Ficha ya no es del Anime de las demás: deja de usar su carpeta. */
   releaseCarpeta(quitada: FichaRef, siguen: FichaRef[]): void;
   comprobar: Comprobar;
-  buscar: Buscar;
+  buscarVideos: BuscarVideos;
   esperas?: Esperas;
   /** Donde se guarda el registro de este Usuario. */
   registroFile: string;
@@ -375,7 +375,7 @@ export function createDescargas(options: DescargasOptions) {
       if (!principal || !(await restore({ ...principal, title }))) return { status: "failed" };
       const { sitio, slug } = principal;
       const ficha = { sitio, slug };
-      const found = await options.buscar(fichas);
+      const found = await options.buscarVideos(fichas);
       if (found.status !== "read") return found;
       if (isCancelled()) return { status: "failed" };
 

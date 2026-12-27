@@ -20,6 +20,7 @@ import type { SitioReading } from "../../shared/sitios.ts";
 import { createFileGuard } from "../file-guard.ts";
 import type { Servidor, ServidoresLeidos } from "../sitios/adapter.ts";
 import { enJkanime, signedIn } from "../testing.ts";
+import { createBuscarVideos } from "./buscar-videos.ts";
 import { createCarpetas } from "./carpetas.ts";
 import { createComprobar } from "./comprobacion.ts";
 import { createDescargar, type OpenedRoot } from "./descargar.ts";
@@ -28,7 +29,6 @@ import type { EnlaceDirecto } from "./enlaces.ts";
 import type { FichaEnSitio, FindFicha, SitioDeDescargas } from "./episodio-en-sitios.ts";
 import { createParciales } from "./parciales.ts";
 import { createFileTransport, type Transport } from "./transporte.ts";
-import { createBuscar } from "./validar.ts";
 
 export const downloading = signedIn({ downloadsSince: "2026-12-24T20:00:00.000Z" });
 
@@ -399,7 +399,7 @@ export function setUp({
     shareCarpeta: carpetas.share,
     releaseCarpeta: carpetas.release,
     comprobar: createComprobar({ openRoot, carpetas }),
-    buscar: createBuscar({ openRoot, carpetas }),
+    buscarVideos: createBuscarVideos({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),
     esperas: { retryMs, recheckMs: 20 },
