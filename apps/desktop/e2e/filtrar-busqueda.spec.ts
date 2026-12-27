@@ -3,7 +3,7 @@ import { card, episodios, follow, panel, test } from "./anime-fixtures.ts";
 import { textosQueNoSeLeen } from "./contraste.ts";
 import { encontrados, onePiece } from "./fake-animeav1.ts";
 import { setTheme } from "./fixtures.ts";
-import { button, results, search } from "./pantalla.ts";
+import { button, expectMenuFits, results, search } from "./pantalla.ts";
 
 test.use({ searchedAtOpen: false });
 
@@ -167,4 +167,15 @@ test("los filtros siguen al pasar a jkanime, y una búsqueda nueva empieza sin e
   await search(window, "otra");
   await expect(results(window)).toHaveCount(5);
   await expect(filtrar(window)).toHaveAccessibleName("Filtrar");
+});
+
+test("el desplegable cabe entero en cualquier ventana", async ({
+  opened: { animeav1, window },
+}) => {
+  animeav1.result = encontrados(animes);
+  await search(window, "una");
+  await filtrar(window).click();
+  await tipo(window, "OVA").click();
+  await window.keyboard.press("Escape");
+  await expectMenuFits(window, menu(window), () => filtrar(window).click());
 });

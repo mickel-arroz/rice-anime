@@ -3,6 +3,7 @@ import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { newFolder, pickFolder, test } from "./anime-fixtures.ts";
 import { fakeApi } from "./fake-api.ts";
 import { accountItem, home, openAccountMenu } from "./fixtures.ts";
+import { expectMenuFits } from "./pantalla.ts";
 
 test.use({ searchedAtOpen: false });
 
@@ -118,4 +119,8 @@ test("un nombre, un correo y una PC largos se cortan, y se pueden leer enteros",
   }
   const box = await accountMenu(window).locator("..").boundingBox();
   expect(box?.width).toBeLessThanOrEqual(340);
+});
+
+test("cabe entero en cualquier ventana", async ({ opened: { window } }) => {
+  await expectMenuFits(window, accountMenu(window), () => openAccountMenu(window));
 });

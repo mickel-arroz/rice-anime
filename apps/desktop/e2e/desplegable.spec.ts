@@ -1,27 +1,13 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { card, episodios, type Opened, panel, test } from "./anime-fixtures.ts";
 import { busqueda, onePiece } from "./fake-animeav1.ts";
-import { search, tramo } from "./pantalla.ts";
+import { expectMenuFits, search, tramo } from "./pantalla.ts";
 
 test.use({ searchedAtOpen: false });
 
 const tramos = (window: Page) => window.getByRole("menu", { name: "Tramo de Episodios" });
 const opcion = (window: Page, name: string) =>
   tramos(window).getByRole("menuitemradio", { name, exact: true });
-
-/** Si se ve entero en el otro o, sin otro, en la ventana. `toBeInViewport` falla dentro de dos columnas. */
-async function isInside(inner: Locator, outer: Locator | null) {
-  const box = await inner.boundingBox();
-  const size = await inner.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  const frame = outer ? await outer.boundingBox() : { x: 0, y: 0, ...size };
-  if (!box || !frame) return false;
-  return (
-    box.x >= frame.x &&
-    box.y >= frame.y &&
-    box.x + box.width <= frame.x + frame.width &&
-    box.y + box.height <= frame.y + frame.height
-  );
-}
 
 /** Abre el Detalle de One Piece, con esa cantidad de Episodios. */
 async function openLargo({ animeav1, window }: Opened, count: number) {
@@ -134,18 +120,5 @@ test("con muchos tramos cabe entero en cualquier ventana", async ({ opened }) =>
   const { window } = opened;
   await openLargo(opened, 6000);
 
-  for (const [width, height] of [
-    [1100, 720],
-    [520, 480],
-    [1000, 300],
-  ] as const) {
-    await window.setViewportSize({ width, height });
-    await tramo(window).click();
-    const popover = tramos(window).locator("..");
-    await expect.poll(() => isInside(popover, null)).toBe(true);
-    await expect.poll(() => isInside(opcion(window, "5901 a 6000"), popover)).toBe(true);
-    await window.keyboard.press("Home");
-    await expect.poll(() => isInside(opcion(window, "1 a 100"), popover)).toBe(true);
-    await window.keyboard.press("Escape");
-  }
+  await expectMenuFits(window, tramos(window), () => tramo(window).click());
 });

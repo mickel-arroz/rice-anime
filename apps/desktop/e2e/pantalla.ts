@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Lo que el Usuario ve y hace en la ventana, igual en muchos tests. */
 
@@ -27,6 +27,51 @@ export async function boxOf(one: Locator) {
     ...{ x: round(box.x), y: round(box.y) },
     ...{ width: round(box.width), height: round(box.height) },
   };
+}
+
+/** Si se ve entero en el otro o, sin otro, en la ventana. `toBeInViewport` falla dentro de dos columnas. */
+export async function isInside(inner: Locator, outer: Locator | null) {
+  const box = await inner.boundingBox();
+  const size = await inner.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const frame = outer ? await outer.boundingBox() : { x: 0, y: 0, ...size };
+  if (!box || !frame) return false;
+  return (
+    box.x >= frame.x &&
+    box.y >= frame.y &&
+    box.x + box.width <= frame.x + frame.width &&
+    box.y + box.height <= frame.y + frame.height
+  );
+}
+
+/**
+ * Que un desplegable quepa en cualquier ventana: entero en ella, y con sus filas al alcance del teclado. Cada fila
+ * mide 44 px de alto o más. `open` lo abre.
+ */
+export async function expectMenuFits(window: Page, menu: Locator, open: () => Promise<void>) {
+  for (const [width, height] of [
+    [1100, 720],
+    [520, 480],
+    [1000, 300],
+  ] as const) {
+    await window.setViewportSize({ width, height });
+    await open();
+    const popover = menu.locator("..");
+    await expect.poll(() => isInside(popover, null)).toBe(true);
+    const items = menu.locator("[role^=menuitem]");
+    for (const [key, item] of [
+      ["End", items.last()],
+      ["Home", items.first()],
+    ] as const) {
+      await window.keyboard.press(key);
+      await expect(item).toBeFocused();
+      await expect.poll(() => isInside(item, popover)).toBe(true);
+    }
+    for (const item of await items.all()) {
+      expect((await boxOf(item)).height).toBeGreaterThanOrEqual(44);
+    }
+    await window.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
 }
 
 /** El aviso de la franja. */

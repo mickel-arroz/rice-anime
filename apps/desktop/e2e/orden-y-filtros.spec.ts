@@ -4,7 +4,7 @@ import { newFolder, type Opened, pickFolder, test } from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { answerImages, focusLater, home } from "./fixtures.ts";
-import { button, search } from "./pantalla.ts";
+import { button, expectMenuFits, search } from "./pantalla.ts";
 
 /* El orden y los filtros de "Estoy viendo". */
 
@@ -241,4 +241,14 @@ test("cuando termina una Descarga en esta PC, su Anime sube al primer puesto", a
   const panel = window.getByRole("dialog", { name: "One Piece" });
   await panel.getByRole("button", { name: "Descargar los que faltan aquí" }).click();
   await expect(titles(window).first()).toHaveText("One Piece");
+});
+
+test("los desplegables caben enteros en cualquier ventana", async ({ opened }) => {
+  const { window } = await openWith(opened);
+  const menu = (name: string) => window.getByRole("menu", { name });
+  await expectMenuFits(window, menu("Ordenar"), () => ordenar(window).click());
+  await filtrar(window).click();
+  await checkbox(window, "Serie").click();
+  await window.keyboard.press("Escape");
+  await expectMenuFits(window, menu("Filtrar"), () => filtrar(window).click());
 });
