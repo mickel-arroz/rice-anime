@@ -162,20 +162,21 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
 
   async function sendAll() {
     // Lo que la API rechaza no detiene a lo demás.
-    const tried = new Set<Registrada>();
+    const tried = new Set<string>();
     const next = () =>
       saved
         .get()
-        .filter((one) => !one.sent && !tried.has(one))
+        .filter((one) => !one.sent && !tried.has(registradaKey(one)))
         .slice(0, maxDescargasPerReport);
     for (let some = next(); some.length > 0 && !isDisposed; some = next()) {
-      for (const one of some) tried.add(one);
+      for (const one of some) tried.add(registradaKey(one));
       const sendable = some.filter(isSendable);
       if (sendable.length === 0) continue;
-      const sent = new Set(await send(sendable));
-      if (sent.size === 0 || isDisposed) continue;
-      save(saved.get().map((one) => (sent.has(one) ? { ...one, sent: true } : one)));
-      onSent([...sent].map((one) => ({ ...animes.cuentaPara(one), number: one.number })));
+      const sent = await send(sendable);
+      if (sent.length === 0 || isDisposed) continue;
+      const keys = new Set(sent.map(registradaKey));
+      save(saved.get().map((one) => (keys.has(registradaKey(one)) ? { ...one, sent: true } : one)));
+      onSent(sent.map((one) => ({ ...animes.cuentaPara(one), number: one.number })));
     }
   }
 
@@ -257,9 +258,9 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
     setVistos(exitosas: ExitosaRegistrada[], next: ArchivoVisto[]) {
       for (const [index, exitosa] of exitosas.entries()) {
         const visto = next[index];
-        const known = vistos.get(vistoKey(exitosa));
+        const known = vistos.get(registradaKey(exitosa));
         if (!visto || (known?.path === visto.path && known.problem === visto.problem)) continue;
-        vistos.set(vistoKey(exitosa), visto);
+        vistos.set(registradaKey(exitosa), visto);
         terminadas = null;
       }
     },
@@ -270,7 +271,7 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
      */
     relocate(ficha: FichaRef, pathOf: (number: number) => string | undefined) {
       const isLost = (one: ExitosaRegistrada) => {
-        const visto = vistos.get(vistoKey(one));
+        const visto = vistos.get(registradaKey(one));
         return visto ? visto.problem === "missing" : one.path === null;
       };
       let hasChanged = false;
@@ -409,8 +410,8 @@ function quitadaDe(one: Registrada, animes: Pick<Animes, "cuentaPara">): FichaRe
   return isSameFicha(animes.cuentaPara(one), one) ? null : { sitio, slug };
 }
 
-/** Una nueva Descarga del mismo Episodio empieza sin nada visto. */
-const vistoKey = (one: Registrada) => `${keyOf(one)}/${one.startedAt}`;
+/** De qué Descarga se trata, aunque cambie algo de ella. Otra del mismo Episodio empieza a otra hora. */
+const registradaKey = (one: Registrada) => `${keyOf(one)}/${one.startedAt}`;
 
 /** Una por Episodio de cada Anime, de la más reciente a la más antigua. */
 function toTerminadas(
@@ -428,7 +429,7 @@ function toTerminadas(
     const exitosa = same.find(isExitosa);
     // Lo que no salió bien solo cuenta si se intentó después; antes, quizá con otra Ficha, ya no importa.
     const last = latest.status === "completed" ? undefined : latest;
-    const visto = exitosa && vistos.get(vistoKey(exitosa));
+    const visto = exitosa && vistos.get(registradaKey(exitosa));
     return {
       ...{ ...ficha, number, title, startEpisodio },
       exitosa: exitosa

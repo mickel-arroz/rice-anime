@@ -152,6 +152,33 @@ test("si el Usuario los deja así, no se ofrecen más, tampoco al abrir otra vez
   ]);
 });
 
+test("si el Usuario lo deja así mientras se le cuenta a la API, no se le cuenta otra vez", async () => {
+  const api = fakeApi({ ...enCola("karin", title, 1), fichas: [av1, jk] });
+  const { request } = api;
+  const held = Promise.withResolvers<void>();
+  api.request = async (path, init) => {
+    if (path === "/descargas/terminadas") await held.promise;
+    return request(path, init);
+  };
+  const { descargas, sync } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
+  await sync();
+  // Ya no toca en ninguna de las dos.
+  api.cola = [];
+  await descargas.reload();
+  descargas.learn([juntas]);
+  descargas.learn([quitada()]);
+
+  descargas.keepQuitadas(av1);
+  expect(descargas.getState().terminadas).toMatchObject([
+    { number: 1, exitosa: { quitada: null } },
+  ]);
+  held.resolve();
+  await vi.waitFor(() => expect(api.envios).toEqual([1]));
+  await sync();
+
+  expect(api.envios).toEqual([1]);
+});
+
 test("lo que terminó y la API no sabe tampoco se repite desde la Ficha que queda", async () => {
   const api = fakeApi({ ...enCola("karin", title, 1), fichas: [av1, jk] });
   const { request } = api;
