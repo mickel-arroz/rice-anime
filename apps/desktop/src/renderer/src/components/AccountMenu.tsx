@@ -1,10 +1,14 @@
 import type { Dispositivo, Usuario } from "@rice-anime/shared";
-import { useEffect, useRef, useState } from "react";
-import { AccountCard } from "./AccountCard.tsx";
+import { useState } from "react";
+import { systemName } from "../../../shared/avisos-descargas.ts";
+import { useCarpetaRaiz } from "../ajustes.ts";
+import { carpetaTrouble } from "../messages.ts";
 import styles from "./AccountMenu.module.css";
 import { Avatar, usePhoto } from "./Avatar.tsx";
-import { DispositivoCard } from "./DispositivoCard.tsx";
-import { Button } from "./ui/Button.tsx";
+import { Icon } from "./ui/Icon.tsx";
+import { Menu } from "./ui/Menu.tsx";
+import { MenuAction, MenuSeparator } from "./ui/MenuItems.tsx";
+import { Skeleton } from "./ui/Skeleton.tsx";
 
 interface AccountMenuProps {
   usuario: Usuario;
@@ -13,62 +17,89 @@ interface AccountMenuProps {
   onOpenDispositivos: () => void;
 }
 
-/** El menú del avatar, con "Tu cuenta" y "Este Dispositivo". Se cierra con Escape o fuera de él. */
+/** El menú del avatar: quién es el Usuario, qué PC es esta, y lo que no está en ninguna otra parte. */
 export function AccountMenu(props: AccountMenuProps) {
   const { usuario, dispositivo, onOpenAjustes, onOpenDispositivos } = props;
-  const [open, setOpen] = useState(false);
-  const container = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const [isSigningOut, setSigningOut] = useState(false);
   const photo = usePhoto();
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    const closeOutside = (event: Event) => {
-      if (!container.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("focusin", closeOutside);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("focusin", closeOutside);
-    };
-  }, [open]);
-
-  const closeAnd = (action: () => void) => () => {
-    setOpen(false);
-    // El botón pulsado ya no estará. Al cerrar Ajustes, el foco también vuelve aquí.
-    button.current?.focus();
-    action();
-  };
-
   return (
-    <div ref={container} className={styles.menu}>
-      <Button
-        ref={button}
-        variant="plain"
-        aria-label="Tu cuenta y este Dispositivo"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
+    <div className={styles.menu}>
+      <Menu
+        label="Tu cuenta y este Dispositivo"
+        face={{
+          kind: "plain",
+          content: <Avatar name={usuario.name} photo={photo} size="small" />,
+        }}
+        header={
+          <div className={styles.usuario}>
+            <Avatar name={usuario.name} photo={photo} />
+            <div className={styles.text}>
+              <Name>{usuario.name}</Name> <Detail>{usuario.email}</Detail>
+            </div>
+          </div>
+        }
       >
-        <Avatar name={usuario.name} photo={photo} size="small" />
-      </Button>
-      {open && (
-        <div className={styles.popover}>
-          <AccountCard usuario={usuario} photo={photo} />
-          <DispositivoCard
-            dispositivo={dispositivo}
-            onOpenAjustes={closeAnd(onOpenAjustes)}
-            onOpenDispositivos={closeAnd(onOpenDispositivos)}
-          />
-        </div>
-      )}
+        <DispositivoAction dispositivo={dispositivo} onOpenAjustes={onOpenAjustes} />
+        <MenuSeparator />
+        <MenuAction icon={<Icon name="settings" />} onSelect={onOpenAjustes}>
+          Ajustes
+        </MenuAction>
+        <MenuAction icon={<Icon name="dispositivos" />} onSelect={onOpenDispositivos}>
+          Dispositivos
+        </MenuAction>
+        <MenuSeparator />
+        <MenuAction
+          icon={<Icon name="signOut" />}
+          disabled={isSigningOut}
+          onSelect={() => {
+            setSigningOut(true);
+            window.riceAnime.signOut();
+          }}
+        >
+          Cerrar sesión
+        </MenuAction>
+      </Menu>
     </div>
   );
 }
+
+type DispositivoActionProps = Pick<AccountMenuProps, "dispositivo" | "onOpenAjustes">;
+
+/** Esta PC y su Carpeta raíz, que se abre al pulsarla. Si no hay una que sirva, abre Ajustes. */
+function DispositivoAction({ dispositivo, onOpenAjustes }: DispositivoActionProps) {
+  const carpeta = useCarpetaRaiz();
+  const trouble =
+    carpeta === null
+      ? "Falta elegir la carpeta"
+      : carpeta && carpetaTrouble(carpeta, systemName(dispositivo.os));
+
+  return (
+    <MenuAction
+      icon={<Icon name="folder" />}
+      description={trouble ? "Abre Ajustes" : "Abre la Carpeta raíz"}
+      onSelect={async () => {
+        if (!(await window.riceAnime.openCarpetaRaiz())) onOpenAjustes();
+      }}
+    >
+      <span className={styles.text}>
+        <Name>{dispositivo.name}</Name>
+        {carpeta === undefined && <Skeleton height={18} />}
+        {carpeta && <Detail>{carpeta.path}</Detail>}
+        {trouble && <span className={styles.trouble}>{trouble}</span>}
+      </span>
+    </MenuAction>
+  );
+}
+
+/** En una línea. Entero, al pasar el ratón y para el lector de pantalla. */
+const Name = ({ children }: { children: string }) => (
+  <span className={styles.name} title={children}>
+    {children}
+  </span>
+);
+const Detail = ({ children }: { children: string }) => (
+  <span className={styles.detail} title={children}>
+    {children}
+  </span>
+);

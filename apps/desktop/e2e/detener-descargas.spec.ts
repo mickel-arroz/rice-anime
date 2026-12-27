@@ -4,7 +4,7 @@ import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { sampleHls } from "../src/main/descargas/testing.ts";
 import { activateDownloads, follow, type Opened, test } from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
-import { closeWindow, focusLater, openAccountMenu, quitFromTray } from "./fixtures.ts";
+import { accountItem, closeWindow, focusLater, openAccountMenu, quitFromTray } from "./fixtures.ts";
 
 type Way = (app: ElectronApplication, window: Page, opened: Opened) => Promise<void>;
 const ways: Record<string, Way> = {
@@ -15,7 +15,7 @@ const ways: Record<string, Way> = {
   },
   "salir el Usuario": async (_app, window) => {
     await openAccountMenu(window);
-    await window.getByRole("button", { name: "Cerrar sesión" }).click();
+    await accountItem(window, "Cerrar sesión").click();
   },
   "desvincular esta PC desde otra": async (app, window, { otherDispositivo }) => {
     await otherDispositivo("PUT", "/dispositivo", { name: "Laptop", os: "Linux" });

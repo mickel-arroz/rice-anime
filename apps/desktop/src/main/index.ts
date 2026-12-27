@@ -520,6 +520,12 @@ async function openApp(): Promise<OpenedApp> {
     reviseNow: async () => (await delUsuario.current()?.revision.reviseNow()) ?? false,
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,
+    openCarpetaRaiz: async () => {
+      const carpeta = await ajustes.getCarpetaRaiz();
+      if (!carpeta || carpeta.problem) return false;
+      // Si falla, devuelve por qué.
+      return (await shell.openPath(carpeta.path)) === "";
+    },
     setDownloads: ajustes.setDownloads,
     getBandeja: lifecycle.getBandeja,
     dismissBandejaNotice: lifecycle.dismissBandejaNotice,

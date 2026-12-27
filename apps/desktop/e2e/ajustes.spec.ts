@@ -1,7 +1,7 @@
 import { join, parse } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { card, newFolder, panel, pickFolder, test } from "./anime-fixtures.ts";
-import { focusLater, openAccountMenu } from "./fixtures.ts";
+import { accountItem, focusLater, openAccountMenu } from "./fixtures.ts";
 import { dock } from "./pantalla.ts";
 
 const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
@@ -55,8 +55,8 @@ test("la descarga no se activa hasta elegir la carpeta, y todo sigue igual al re
 
   const reopened = await reopen();
   await openAccountMenu(reopened);
-  await expect(reopened.getByText(`Descarga en ${folder}`)).toBeVisible();
-  await reopened.getByRole("button", { name: "Ajustes" }).click();
+  await expect(reopened.getByText(folder)).toBeVisible();
+  await accountItem(reopened, "Ajustes").click();
   await expect(downloads(reopened)).toBeChecked();
 
   await downloads(reopened).click();

@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import { card, episodios, panel, test } from "./anime-fixtures.ts";
 import { focusLater, home } from "./fixtures.ts";
-import { results } from "./pantalla.ts";
+import { chooseTramo, results } from "./pantalla.ts";
 
 const button = (window: Page, name: string | RegExp) =>
   panel(window).getByRole("button", { name, exact: true });
@@ -171,7 +171,7 @@ test("con más de 100 Episodios se elige en cualquier tramo, y abre en el últim
   await button(window, "Estoy viendo").click();
   await expect(choice(window, 124)).toBeChecked();
 
-  await panel(window).getByLabel("Tramo de Episodios").selectOption("1 a 100");
+  await chooseTramo(window, "1 a 100");
   await choice(window, 25).click();
 
   await expect(panel(window)).toContainText("Descarga 100 ya publicados");
