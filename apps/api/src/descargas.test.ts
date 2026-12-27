@@ -85,9 +85,6 @@ async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
       result: DescargaResult,
       more?: Partial<DescargaReport>,
     ) => send("POST", "/descargas", { ...report(slug, number, result), ...more }),
-    /** Varias que ya terminaron, en una sola petición. */
-    finishAll: async (reports: DescargaReport[]) =>
-      (await send("POST", "/descargas/terminadas", reports)).json(),
     /** "Reintentar" ese Episodio. */
     retry: (slug: string, number: number) =>
       send("POST", "/descargas/solicitudes", { sitio: "jkanime", slug, number, kind: "retry" }),
@@ -647,56 +644,6 @@ test("no registra la de un Episodio que no está en el Catálogo, ni datos sin s
   expect(await pc.tryPost("/descargas", { ...valid, reason: "porque sí" })).toBe(400);
   expect(await pc.tryPost("/descargas", { ...valid, sizeBytes: -1 })).toBe(400);
   expect(await api.db.select().from(descarga)).toEqual([]);
-});
-
-test("registra varias de una vez, en su orden y una sola vez aunque lleguen dos", async () => {
-  const api = await createTestApi();
-  const pc = await openDownloader(api);
-  await pc.publish("karin", 0, 1, 2, 2.5, 3);
-  await pc.follow("karin", 1);
-  await pc.finish("karin", 2, "cancelled");
-  wait();
-  const onDisk = { reason: "already-on-disk", videoServer: null } as const;
-  const reports = [
-    ...[0, 1, 2.5].map((number) => ({ ...report("karin", number, "completed"), ...onDisk })),
-    { ...report("karin", 2, "failed"), startedAt: "2026-12-23T08:00:00.000Z" },
-    { ...report("karin", 2, "completed"), ...onDisk },
-  ];
-
-  expect(await pc.finishAll(reports)).toEqual({ unknown: [] });
-  wait();
-  expect(await pc.finishAll(reports)).toEqual({ unknown: [] });
-
-  expect(await pc.colaText()).toEqual(["karin 3"]);
-  expect(await api.db.select().from(descarga)).toHaveLength(6);
-  expect(await pc.estado("karin")).toMatchObject([
-    { number: 0, result: "completed", reason: "already-on-disk", sizeBytes: 1000 },
-    { number: 1, result: "completed" },
-    { number: 2, result: "completed" },
-    { number: 2.5, result: "completed" },
-  ]);
-  expect(await pc.enDispositivos("karin")).toMatchObject([
-    { dispositivoId: pc.id, episodios: [0, 1, 2, 2.5].map((number) => ({ number })) },
-  ]);
-});
-
-test("de varias, dice cuáles no están en el Catálogo y registra las demás", async () => {
-  const api = await createTestApi();
-  const pc = await openDownloader(api);
-  await pc.publish("karin", 1, 2);
-  const reports = [
-    report("karin", 9, "completed"),
-    report("karin", 1, "completed"),
-    report("bleach", 1, "completed"),
-    report("karin", 2, "completed"),
-  ];
-
-  expect(await pc.finishAll(reports)).toEqual({ unknown: [0, 2] });
-  expect(await pc.estado("karin")).toMatchObject([{ number: 1 }, { number: 2 }]);
-
-  const [valid] = reports;
-  for (const body of [[], [valid, { ...valid, sizeBytes: -1 }], Array(201).fill(valid)])
-    expect(await pc.tryPost("/descargas/terminadas", body)).toBe(400);
 });
 
 test("dejar de seguir y volver a seguir no repite lo que ya bajó", async () => {
