@@ -11,6 +11,7 @@ import {
   catchNotifications,
   clickNotification,
   closeWindow,
+  answerImages,
   home,
   mainWindow,
   notifications,
@@ -146,6 +147,7 @@ test("en la bandeja avisa una vez por Revisión, y pulsarlo deja el Inicio en �
   // Reabierta como la arranca el sistema, los conoce. Su ventana todavía no la abrió nadie.
   const reopened = await reopenApp({ isHiddenStart: true });
   await catchNotifications(reopened);
+  await answerImages(await reopened.firstWindow());
   await expect(cards(await reopened.firstWindow())).toHaveCount(2);
   await sabeDeAlguna(await reopened.firstWindow());
   await revisar.enOtro(reopened, [farero, orbita]);
@@ -274,6 +276,7 @@ test("se apaga en Ajustes, sin carpeta ni conexión, y al encenderlo no avisa de
   const reopened = await reopenApp({ isHiddenStart: true });
   const hidden = await reopened.firstWindow();
   await catchNotifications(reopened);
+  await answerImages(hidden);
   await expect(home(hidden)).toBeVisible();
   await sabeDeAlguna(hidden);
   await revisar.enOtro(reopened, [gravedad]);

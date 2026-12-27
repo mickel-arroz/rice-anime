@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { dayMs, type InicioUpload } from "@rice-anime/shared";
 import { type Opened, skipToNextCheck } from "./anime-fixtures.ts";
 import { type Alta, coverUrl, inicio, type Publicado, paginaDe } from "./fake-animeav1.ts";
+import { answerImages } from "./fixtures.ts";
 import { button } from "./pantalla.ts";
 
 /* La sección Animes nuevos del Inicio, y cómo llegan a ella. */
@@ -81,6 +82,8 @@ export async function abrirConNuevos(opened: Opened, animes: Alta[], seguidos: A
   api.failing = null;
   const app = await reopenApp();
   const window = await app.firstWindow();
+  // Sin esto las pide a AnimeAV1 y, al fallar, se van de la card a mitad del test.
+  await answerImages(window);
   await expect(cards(window)).toHaveCount(animes.length - seguidos.length);
   return { app, window };
 }

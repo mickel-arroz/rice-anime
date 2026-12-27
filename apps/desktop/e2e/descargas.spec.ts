@@ -31,6 +31,7 @@ import {
   closeWindow,
   focusLater,
   freeBytesReads,
+  answerImages,
   home,
   notifications,
   quitFromTray,
@@ -607,6 +608,7 @@ test("con la verificación pendiente lo demás sigue bajando, y al pasarla sigue
   // Al cerrar y abrir la app siguen en la cola.
   const reopenedApp = await reopenApp();
   const reopened = await reopenedApp.firstWindow();
+  await answerImages(reopened);
   await expect(dock(reopened)).toContainText("3 Episodios te esperanNo hay nada más en cola.");
   await button(reopened, "Ver Descargas").click();
   await teEsperan(reopened).getByRole("button", { name: "Pasar verificación" }).click();
