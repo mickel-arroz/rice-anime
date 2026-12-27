@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import type { Eleccion } from "../elegir-inicio.ts";
 import type { StartOption } from "../episodio-inicio.ts";
-import { focusIfLost } from "../focus.ts";
+import { focusIfLost, useFocusAfter } from "../focus.ts";
 import { changeFailures, offlineSeguimiento } from "../messages.ts";
 import type { SeguimientoChange } from "../seguimientos.ts";
 import { ConfirmButton, StartOptions } from "./DesdeCuando.tsx";
@@ -23,6 +23,15 @@ interface SeguimientoActionsProps {
   change: SeguimientoChange | undefined;
   offline: boolean;
   closeButton: ReactNode;
+  /** "Elegir sueltos", o `null` si no hay entre cuáles. */
+  sueltos: {
+    disabled: boolean;
+    /** Acaba de salir de elegirlos: el foco vuelve a su botón. */
+    isBack: boolean;
+    /** Se pregunta si también quiere seguir el Anime. */
+    isAsking: boolean;
+    onOpen: () => void;
+  } | null;
   /** "Estoy viendo": empieza a elegir desde cuándo. */
   onFollow: () => void;
   onPickOption: (option: StartOption) => void;
@@ -32,14 +41,21 @@ interface SeguimientoActionsProps {
   onRetry: () => void;
 }
 
-/** El pie del Detalle: seguir el Anime, confirmar el Episodio de inicio o dejar de verlo. */
+/** El pie del Detalle: seguir el Anime, confirmar el Episodio de inicio, dejar de verlo o elegir sueltos. */
 export function SeguimientoActions(props: SeguimientoActionsProps) {
-  const { mode, change, offline, closeButton, onCancel } = props;
+  const { mode, change, offline, closeButton, sueltos, onCancel } = props;
   const mainButton = useRef<HTMLButtonElement>(null);
+  const sueltosButton = useRef<HTMLButtonElement>(null);
   const isSaving = change?.status === "saving";
   const isDisabled = offline || isSaving;
   const { status } = mode;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo al aparecer.
+  useEffect(() => {
+    if (sueltos?.isBack) focusIfLost(sueltosButton);
+  }, []);
+  // Si dice que no, el que los pidió ya no está. Si dice que sí, este tampoco.
+  useFocusAfter(sueltos?.isAsking === true, sueltosButton);
   // El botón que se pulsó cambia por otro: el foco no se pierde.
   // biome-ignore lint/correctness/useExhaustiveDependencies: se comprueba en cada cambio de botones.
   useEffect(() => focusIfLost(mainButton), [status]);
@@ -124,7 +140,19 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
       </p>
       {mode.status !== "choosing" && closeButton}
       {/* Con su clave: si no, "Cancelar" se convertiría en "Dejar de ver" sin soltar el foco. */}
-      <div key={status}>{buttons()}</div>
+      <div key={status}>
+        {sueltos && status !== "choosing" && (
+          <Button
+            ref={sueltosButton}
+            variant="secondary"
+            disabled={sueltos.disabled}
+            onClick={sueltos.onOpen}
+          >
+            Elegir sueltos
+          </Button>
+        )}
+        {buttons()}
+      </div>
     </>
   );
 }

@@ -1,0 +1,9 @@
+.failure {
+  color: var(--alert);
+}
+
+/* Salteados pueden ser muchos: el pie no tapa las casillas. */
+.elegidos {
+  max-height: 60px;
+  overflow-y: auto;
+}

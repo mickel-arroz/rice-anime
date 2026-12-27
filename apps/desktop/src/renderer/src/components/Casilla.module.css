@@ -191,6 +191,53 @@ label.cell:has(.radio:not(:disabled):hover) {
   --border: var(--ink);
 }
 
+/* Al elegir varios: sin el color de su familia, y con un cuadrito que se marca. */
+.check {
+  --tone: var(--ink);
+  --border: var(--control);
+  --border-width: 1px;
+
+  font-weight: 600;
+}
+
+/* La elegida lleva el borde del acento, y solo se rellena su cuadrito. */
+button.check[aria-checked="true"] {
+  --tone: var(--accent);
+  --border: var(--accent);
+  --border-width: 2px;
+}
+
+.box {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--control);
+  border-radius: 4px;
+  color: transparent;
+}
+
+.box > .icon {
+  width: 10px;
+  height: 10px;
+}
+
+.check[aria-checked="true"] > .box {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Ya está, o ya se pidió. */
+.unavailable {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+button.unavailable:hover {
+  --border: var(--tone);
+}
+
 /* Cubre su casilla: recibe los clics y el foco, pero solo se ve la casilla. */
 .radio {
   position: absolute;

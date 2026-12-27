@@ -25,10 +25,10 @@ function subscribeDescargas(setState: Dispatch<SetStateAction<DescargasState>>) 
 }
 
 /**
- * Las Descargas de esta PC, al día, y lo que se les puede pedir. `onFolderRejected`: al pedir algo se
- * eligió una Carpeta raíz que no sirve.
+ * Las Descargas de esta PC, al día, y lo que se les puede pedir. `onUnusableFolder`: se pidió algo y la Carpeta
+ * raíz no sirve. Con la que se acaba de elegir, si es esa; si no, es la que ya había.
  */
-export function useDescargas(onFolderRejected: (choice: CarpetaChoice) => void) {
+export function useDescargas(onUnusableFolder: (rejected: CarpetaChoice | null) => void) {
   const state = useMainState(subscribeDescargas, window.riceAnime.getDescargas, noDescargas);
   const [isSyncing, setSyncing] = useState(false);
   const [isAsking, setAsking] = useState(false);
@@ -42,15 +42,20 @@ export function useDescargas(onFolderRejected: (choice: CarpetaChoice) => void) 
     setSyncing(false);
   }
 
-  /** Hay Carpeta raíz. Si nunca se eligió, antes la pide. */
+  /** Hay una Carpeta raíz que sirve. Si nunca se eligió, antes la pide. */
   async function ensureFolder() {
-    if (await window.riceAnime.getCarpetaRaiz()) return true;
+    const carpeta = await window.riceAnime.getCarpetaRaiz();
+    if (carpeta) {
+      // Por ejemplo, está en un disco sin conectar.
+      if (carpeta.problem !== null) onUnusableFolder(null);
+      return carpeta.problem === null;
+    }
     const choice = await window.riceAnime.chooseCarpetaRaiz();
-    if (choice.status === "rejected") onFolderRejected(choice);
+    if (choice.status === "rejected") onUnusableFolder(choice);
     return choice.status === "chosen";
   }
 
-  /** Pide algo de un Anime. Sin dónde guardarlo, no pide nada. */
+  /** Pide algo de un Anime. Sin dónde guardarlo, no pide nada. Devuelve si quedó pedido. */
   async function askWith(
     ficha: FichaRef,
     kind: keyof typeof askFailures,
@@ -58,11 +63,12 @@ export function useDescargas(onFolderRejected: (choice: CarpetaChoice) => void) 
   ) {
     setAsking(true);
     setAskFailed(null);
-    const isAsked = await ensureFolder()
-      .then((hasFolder) => !hasFolder || send())
-      .catch(() => false);
+    const result = await ensureFolder()
+      .then(async (hasFolder) => (hasFolder ? ((await send()) ? "asked" : "failed") : "no-folder"))
+      .catch(() => "failed");
     setAsking(false);
-    if (!isAsked) setAskFailed({ ficha, text: askFailures[kind] });
+    if (result === "failed") setAskFailed({ ficha, text: askFailures[kind] });
+    return result === "asked";
   }
 
   return {
@@ -71,10 +77,16 @@ export function useDescargas(onFolderRejected: (choice: CarpetaChoice) => void) 
     sync,
     isAsking,
     askFailed,
+    /** El Usuario ya vio que no se pudo pedir, o pasó a otra cosa. */
+    dismissAskFailure: () => setAskFailed(null),
 
     /** "Reintentar", "Volver a descargar" o "Descargar también aquí" un Episodio. */
     ask: (episodio: EpisodioRef, kind: SolicitudKind) =>
       askWith(episodio, kind, () => window.riceAnime.askDescarga(episodio, kind)),
+
+    /** Los Episodios sueltos que se eligieron de un Anime. */
+    askSueltos: (ficha: FichaRef, numbers: number[]) =>
+      askWith(ficha, "sueltos", () => window.riceAnime.askSueltos(ficha, numbers)),
 
     /** "Descargar los que faltan aquí" de un Anime. */
     askFaltan: (ficha: FichaRef) =>

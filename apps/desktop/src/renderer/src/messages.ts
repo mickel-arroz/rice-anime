@@ -177,10 +177,11 @@ export const downloadsManual = "Esta PC no descarga sola. Puedes pedirle Episodi
 export const descargasFailure = "No pudimos comprobar qué le toca a esta PC.";
 
 /** Lo que se dice cuando algo que se pidió a mano no llegó a la API. */
-export const askFailures: Record<SolicitudKind | "faltan" | "quitadas", string> = {
+export const askFailures: Record<SolicitudKind | "sueltos" | "faltan" | "quitadas", string> = {
   retry: "No pudimos ponerla otra vez en la cola. Inténtalo de nuevo.",
   redownload: "No pudimos ponerla otra vez en la cola. Inténtalo de nuevo.",
   download: "No pudimos ponerla en la cola. Inténtalo de nuevo.",
+  sueltos: "No pudimos ponerlos en la cola. Inténtalo de nuevo.",
   faltan: "No pudimos poner en la cola los que faltan. Inténtalo de nuevo.",
   quitadas: "No pudimos ponerlos todos otra vez en la cola. Inténtalo de nuevo.",
 };

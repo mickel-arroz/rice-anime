@@ -1,10 +1,17 @@
 import { type FichaRef, isSpecial, sitioOf } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
-import { type CasillaState, casillaNames } from "../casillas.ts";
+import { casillaNames } from "../casillas.ts";
 import { momentText } from "../dates.ts";
 import type { ElegirInicio } from "../elegir-inicio.ts";
-import { type EnEstaPc, firstOf, sinDescargaInfo, tallyText } from "../en-esta-pc.ts";
+import type { ElegirSueltos } from "../elegir-sueltos.ts";
+import {
+  casillaStateOf,
+  type EnEstaPc,
+  firstOf,
+  sinDescargaInfo,
+  tallyText,
+} from "../en-esta-pc.ts";
 import { type Inicio, inicioText, type StartPlan } from "../episodio-inicio.ts";
 import { episodioRanges, lastDetection } from "../episodios.ts";
 import { downloadsManual } from "../messages.ts";
@@ -18,6 +25,7 @@ import styles from "./EpisodioPanel.module.css";
 import { EnEstaPcInspection, Inspection } from "./Inspection.tsx";
 import { LosQueFaltan } from "./LosQueFaltan.tsx";
 import { MarcasLegend, OtrosDispositivosList, otrosNames } from "./OtrosDispositivos.tsx";
+import { SueltosGrid } from "./SueltosGrid.tsx";
 import { Menu } from "./ui/Menu.tsx";
 import { MenuGroup, MenuRadio } from "./ui/MenuItems.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
@@ -48,6 +56,8 @@ interface EpisodioPanelProps extends EpisodiosProps {
   otros: OtroDispositivo[];
   /** La casilla abierta, y cómo cambiar el Episodio de inicio. */
   elegir: ElegirInicio;
+  /** Pedir varios, o uno solo. */
+  sueltos: ElegirSueltos;
   context: DescargasContext;
 }
 
@@ -57,7 +67,7 @@ interface EpisodioPanelProps extends EpisodiosProps {
  */
 export function EpisodioPanel(props: EpisodioPanelProps) {
   const { ficha, episodios, inicio, enPc, isDownloading, isColaKnown, context } = props;
-  const { faltan, otros, isPartial, elegir } = props;
+  const { faltan, otros, isPartial, elegir, sueltos } = props;
   const { number: chosen, press, keep } = elegir.casilla;
   const { shown, rangeSelect } = useRange(episodios, chosen);
   if (!enPc) {
@@ -68,8 +78,22 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
     );
   }
   const known = episodios.flatMap(({ number }) => enPc.get(number) ?? []);
-  const stateOf = (number: number): CasillaState =>
-    enPc.get(number)?.state ?? (isSpecial(number) ? "special" : "off");
+  const stateOf = (number: number) => casillaStateOf(enPc, number);
+  const percent = context.enCurso?.percent ?? null;
+  const tally = tallyText(known);
+  const detail = tally && `En esta PC: ${tally}`;
+  // Aquí, y no en otro panel, para seguir en el tramo que estaba a la vista.
+  if (sueltos.isOpen) {
+    return (
+      <Panel {...props} aside={rangeSelect} detail={detail}>
+        <SueltosGrid
+          numbers={shown.map(({ number }) => number)}
+          start={inicio?.number}
+          {...{ stateOf, percent, sueltos }}
+        />
+      </Panel>
+    );
+  }
   // Sin nada elegido, se abre en lo que pide atención o, si no hay, en el último.
   const isShown = (one: number) => shown.some(({ number }) => number === one);
   const attention = firstOf(
@@ -78,7 +102,6 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   );
   const selected =
     chosen !== null && isShown(chosen) ? chosen : (attention ?? shown.at(-1))?.number;
-  const tally = tallyText(known);
   const cannotAsk = context.offline || context.isAsking;
   const isElsewhere = (number: number) => otros.some((otro) => isDownloadedIn(otro, number));
   const marcasOf = (number: number) =>
@@ -100,23 +123,24 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       );
     }
     const links = <EpisodioLinks fichas={context.fichasDe(ficha, selected)} number={selected} />;
+    const askButton = (text: string) => (
+      <SteadyButton
+        variant="secondary"
+        disabled={cannotAsk}
+        onClick={() => {
+          keep(selected);
+          sueltos.askOne(selected);
+        }}
+      >
+        {text}
+      </SteadyButton>
+    );
     if (isElsewhere(selected)) {
       return (
         <Inspection
           links={links}
           title={`Episodio ${selected}. No está en esta PC`}
-          action={
-            <SteadyButton
-              variant="secondary"
-              disabled={cannotAsk}
-              onClick={() => {
-                keep(selected);
-                context.ask({ ...ficha, number: selected }, "download");
-              }}
-            >
-              Descargar también aquí
-            </SteadyButton>
-          }
+          action={askButton("Descargar también aquí")}
         >
           Se descargó en otro Dispositivo.
         </Inspection>
@@ -126,14 +150,18 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       ...{ inicio, isDownloading, isColaKnown },
     });
     return (
-      <Inspection title={`Episodio ${selected}. ${title}`} links={links}>
+      <Inspection
+        title={`Episodio ${selected}. ${title}`}
+        links={links}
+        action={askButton("Descargar solo este")}
+      >
         {text}
       </Inspection>
     );
   };
 
   return (
-    <Panel {...props} aside={rangeSelect} detail={tally && `En esta PC: ${tally}`}>
+    <Panel {...props} aside={rangeSelect} detail={detail}>
       {inicio && (
         <InicioLine
           text={inicioText(inicio, lastNumberOf(episodios))}
@@ -151,7 +179,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
             <CasillaButton
               number={number}
               state={stateOf(number)}
-              percent={context.enCurso?.percent ?? null}
+              percent={percent}
               isStart={number === inicio?.number}
               isSelected={number === selected}
               marcas={marcasOf(number)}

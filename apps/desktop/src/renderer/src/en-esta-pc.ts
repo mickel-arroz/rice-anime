@@ -9,6 +9,7 @@ import {
   isSameAnimeIn,
   type Terminada,
 } from "../../shared/descargas.ts";
+import type { CasillaState } from "./casillas.ts";
 import type { Inicio } from "./episodio-inicio.ts";
 import { descargasFailure } from "./messages.ts";
 
@@ -65,6 +66,10 @@ export function enEstaPcByAnime({ terminadas, ...pendientes }: Fuentes) {
   return (ficha: FichaRef) =>
     enEstaPc(ficha, { ...pendientes, terminadas: byAnime.get(animeKey(ficha)) ?? [] });
 }
+
+/** Cómo está la casilla de un Episodio, también si en esta PC no hay nada de él. */
+export const casillaStateOf = (enPc: ReadonlyMap<number, EnEstaPc>, number: number): CasillaState =>
+  enPc.get(number)?.state ?? (isSpecial(number) ? "special" : "off");
 
 function terminadaEnEstaPc({ number, exitosa, last }: Terminada): EnEstaPc {
   if (exitosa?.problem === null) return { number, state: "downloaded", exitosa, last };

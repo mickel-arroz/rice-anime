@@ -118,6 +118,41 @@ export function CasillaOption(options: CasillaOptionProps) {
   );
 }
 
+interface CasillaCheckboxProps extends CasillaProps {
+  isChecked: boolean;
+  /** Es la que recibe el foco con el tabulador. */
+  isTabStop: boolean;
+  /** No se puede marcar, pero sí leer qué es de él. */
+  disabled: boolean;
+  onFocus: () => void;
+  /** `isExtending`: con Mayús, para marcar varios seguidos. */
+  onPress: (isExtending: boolean) => void;
+}
+
+/** La misma, para elegir varios: en lugar del icono de su familia lleva el cuadrito que se marca. */
+export function CasillaCheckbox(options: CasillaCheckboxProps) {
+  const { isChecked, isTabStop, disabled, onFocus, onPress, ...props } = options;
+  const look = casillaLook(props);
+  return (
+    // biome-ignore lint/correctness/noRestrictedElements: su aspecto es el de la casilla, no el de un botón.
+    // biome-ignore lint/a11y/useSemanticElements: la que no se puede marcar también recibe el foco, para leerla.
+    <button
+      type="button"
+      role="checkbox"
+      {...look}
+      className={`${look.className} ${disabled ? styles.unavailable : styles.check}`}
+      aria-checked={isChecked}
+      aria-disabled={disabled}
+      tabIndex={isTabStop ? 0 : -1}
+      data-episodio={props.number}
+      onFocus={onFocus}
+      onClick={(event) => onPress(event.shiftKey)}
+    >
+      <CasillaText {...props} hasBox={!disabled} />
+    </button>
+  );
+}
+
 function casillaLook(props: CasillaProps) {
   const { number, state, isStart, percent = null, isCompact, className } = props;
   const classes = [
@@ -140,7 +175,7 @@ function casillaLook(props: CasillaProps) {
   };
 }
 
-function CasillaText(props: CasillaProps & { alsoIn?: string }) {
+function CasillaText(props: CasillaProps & { alsoIn?: string; hasBox?: boolean }) {
   const { number, state, isStart, wasStart, alsoIn } = props;
   return (
     <>
@@ -155,12 +190,19 @@ function CasillaText(props: CasillaProps & { alsoIn?: string }) {
   );
 }
 
-/** Lo que se ve dentro: el número, el icono de su familia y la bandera. */
-function CasillaDrawing({ number, state, isStart, wasStart }: CasillaProps) {
+/** Lo que se ve dentro: el número, el icono de su familia, o el cuadrito que se marca, y la bandera. */
+function CasillaDrawing(props: CasillaProps & { hasBox?: boolean }) {
+  const { number, state, isStart, wasStart, hasBox = false } = props;
   return (
     <>
       <span aria-hidden="true">{episodioLabel(number)}</span>
-      <Icon path={icons[familiaOf(state)]} />
+      {hasBox ? (
+        <span className={styles.box}>
+          <Icon path={icons.downloaded} />
+        </span>
+      ) : (
+        <Icon path={icons[familiaOf(state)]} />
+      )}
       {(isStart || wasStart) && (
         <span className={`${styles.flag} ${isStart ? "" : styles.was}`}>
           <Icon path={flagIcon} />

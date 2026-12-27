@@ -76,7 +76,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [filtros, setFiltros] = useState(sinFiltros);
   /** Las veces que una notificación abrió el Inicio: cada una estrena la fila de Animes nuevos. */
   const [inicios, setInicios] = useState(0);
-  /** Con la Carpeta raíz que se acaba de elegir y no sirve, si se abrieron por eso. */
+  /** `rejected`: la Carpeta raíz que se acaba de elegir y no sirve, si se abrieron por eso. */
   const [ajustes, setAjustes] = useState<{ rejected: CarpetaChoice | null } | null>(null);
   const openAjustes = () => setAjustes({ rejected: null });
   const isDownloading = dispositivo.downloadsSince !== null;

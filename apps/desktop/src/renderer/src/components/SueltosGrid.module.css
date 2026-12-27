@@ -1,0 +1,11 @@
+.cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  /* Al arrastrar se eligen Episodios, no texto. */
+  user-select: none;
+}

@@ -6,6 +6,8 @@ import { useFolderChoice } from "../ajustes.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { type Eleccion, useElegirInicio } from "../elegir-inicio.ts";
+import { useElegirSueltos } from "../elegir-sueltos.ts";
+import { enEstaPc } from "../en-esta-pc.ts";
 import { inicioOf } from "../episodio-inicio.ts";
 import { episodiosDeAnime, estadoDeAnime } from "../fichas.ts";
 import { useElegirFicha } from "../fichas-de-anime.ts";
@@ -14,6 +16,7 @@ import { useOtrosDispositivos } from "../otros-dispositivos.ts";
 import type { Seguimientos } from "../seguimientos.ts";
 import { useAnimeDetail } from "../sitio.ts";
 import { isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
+import { preguntaText } from "../sueltos.ts";
 import { AnimeEpisodios } from "./AnimeEpisodios.tsx";
 import { AnimeHeader, StartQuestion } from "./AnimeHeader.tsx";
 import styles from "./AnimePanel.module.css";
@@ -23,7 +26,9 @@ import { FichasSection } from "./FichasSection.tsx";
 import { Relacionados } from "./Relacionados.tsx";
 import { type FollowMode, SeguimientoActions } from "./SeguimientoActions.tsx";
 import { SitioNotice } from "./SitioNotice.tsx";
+import { SueltosActions } from "./SueltosActions.tsx";
 import { Button } from "./ui/Button.tsx";
+import { ConfirmDialog } from "./ui/ConfirmDialog.tsx";
 import { Notice } from "./ui/Notice.tsx";
 import { SidePanel, SidePanelContent } from "./ui/SidePanel.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
@@ -102,6 +107,13 @@ export function AnimePanel(props: AnimePanelProps) {
     ...{ canChoose: canFollow, seguimiento, downloadsSince, descargas },
   });
   const { eleccion } = elegirInicio;
+  const enPc = isColaPending ? null : enEstaPc(ficha, descargas);
+  const isUnfollowed = seguimientos.seguimientos !== null && !seguimiento;
+  const sueltos = useElegirSueltos({
+    ...{ ficha, episodios, enPc, descargas },
+    canFollow: isUnfollowed && canFollow,
+  });
+  const askFailure = askFailed && isSameFicha(askFailed.ficha, ficha) && !offline && askFailed.text;
 
   const followMode = (): FollowMode => {
     if (!seguimientos.seguimientos) return { status: "unknown", failed: seguimientos.failed };
@@ -112,8 +124,8 @@ export function AnimePanel(props: AnimePanelProps) {
 
   const deEpisodios = {
     ...{ ficha, fichas, episodios, otros, inicio: seguimiento && inicioOf(seguimiento) },
-    ...{ descargas, enCurso, isColaPending, isDownloading, offline, system, chooseFolder },
-    ...{ elegir: elegirInicio, onElegir: elegir.open },
+    ...{ descargas, enCurso, enPc, isDownloading, offline, system, chooseFolder },
+    ...{ elegir: elegirInicio, sueltos, onElegir: elegir.open },
   };
 
   const confirm = async ({ kind }: Eleccion, start: number) => {
@@ -131,9 +143,13 @@ export function AnimePanel(props: AnimePanelProps) {
           {eleccion && eleccion.plans.from.last !== null && (
             <StartQuestion>¿Desde qué Episodio lo descargamos? Pulsa su casilla.</StartQuestion>
           )}
-          {askFailed && isSameFicha(askFailed.ficha, ficha) && !offline && (
-            <Notice failure>{askFailed.text}</Notice>
+          {sueltos.isOpen && (
+            <StartQuestion>
+              Pulsa los que quieras. Para varios seguidos, arrastra o usa Mayús + clic.
+            </StartQuestion>
           )}
+          {/* Al elegir sueltos se dice en el pie, junto a lo elegido. */}
+          {askFailure && !sueltos.isOpen && <Notice failure>{askFailure}</Notice>}
           {rejection && <Notice failure>{rejection}</Notice>}
           {eleccion ? (
             <StartPanel
@@ -200,33 +216,54 @@ export function AnimePanel(props: AnimePanelProps) {
     );
   }
 
-  /** Mientras se elige el inicio solo se pregunta eso; de uno que no se pudo leer nunca no se sabe nada. */
-  const hasFichas = !eleccion && (anime !== null || problem === "pending" || problem === "read");
+  const isChoosing = eleccion !== null || sueltos.isOpen;
+  /** Mientras se elige solo se pregunta eso; de uno que no se pudo leer nunca no se sabe nada. */
+  const hasFichas = !isChoosing && (anime !== null || problem === "pending" || problem === "read");
   return (
     <SidePanel label={anime?.title ?? title} onClose={onClose}>
       <SidePanelContent
         footRef={foot}
-        footer={(closeButton) => (
-          <SeguimientoActions
-            mode={followMode()}
-            change={seguimientos.changeOf(ficha)}
-            offline={offline}
-            closeButton={closeButton}
-            onFollow={elegirInicio.follow}
-            onPickOption={elegirInicio.pickOption}
-            onCancel={() => {
-              elegirInicio.close();
-              seguimientos.dismissFailure(ficha);
-            }}
-            onConfirm={confirm}
-            onUnfollow={() => {
-              // Pudo empezar a seguirlo otro Dispositivo mientras elegía: al dejarlo no se vuelve a esa elección.
-              elegirInicio.close();
-              seguimientos.unfollow(ficha, anime?.title ?? title);
-            }}
-            onRetry={seguimientos.retry}
-          />
-        )}
+        footer={(closeButton) =>
+          sueltos.isOpen ? (
+            <SueltosActions
+              sueltos={sueltos}
+              failure={askFailure || null}
+              offline={offline}
+              isAsking={descargas.isAsking}
+            />
+          ) : (
+            <SeguimientoActions
+              mode={followMode()}
+              change={seguimientos.changeOf(ficha)}
+              offline={offline}
+              closeButton={closeButton}
+              sueltos={
+                canFollow && episodios.length > 0
+                  ? {
+                      disabled: offline || enPc === null,
+                      isBack: sueltos.wasOpen,
+                      isAsking: sueltos.pregunta !== null,
+                      onOpen: sueltos.open,
+                    }
+                  : null
+              }
+              onFollow={elegirInicio.follow}
+              onPickOption={elegirInicio.pickOption}
+              onCancel={() => {
+                elegirInicio.close();
+                seguimientos.dismissFailure(ficha);
+              }}
+              onConfirm={confirm}
+              onUnfollow={() => {
+                // Pudo empezar a seguirlo otro Dispositivo mientras elegía: al dejarlo no se vuelve a esa elección.
+                elegirInicio.close();
+                sueltos.closePregunta();
+                seguimientos.unfollow(ficha, anime?.title ?? title);
+              }}
+              onRetry={seguimientos.retry}
+            />
+          )
+        }
       >
         {content()}
         {hasFichas && (
@@ -242,10 +279,24 @@ export function AnimePanel(props: AnimePanelProps) {
           />
         )}
         {/* Al final: llegan con la lectura, cuando lo de arriba ya se está mirando. */}
-        {anime && relacionados && !eleccion && (
+        {anime && relacionados && !isChoosing && (
           <Relacionados anime={anime} linea={relacionados} after={foot} onOpen={props.onOpen} />
         )}
       </SidePanelContent>
+      {sueltos.pregunta && (
+        <ConfirmDialog
+          title="¿Quieres seguirlo también?"
+          cancel="No, solo estos"
+          confirm="Sí, elegir desde cuál"
+          onClose={sueltos.closePregunta}
+          onConfirm={() => {
+            sueltos.closePregunta();
+            elegirInicio.follow();
+          }}
+        >
+          <p>{preguntaText(sueltos.pregunta)}</p>
+        </ConfirmDialog>
+      )}
     </SidePanel>
   );
 }
