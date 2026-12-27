@@ -65,7 +65,7 @@ Desinstalar nunca toca la Carpeta raíz: los Episodios se quedan, y también los
 | `.deb`         | `sudo apt remove rice-anime` | La carpeta de datos y, si estaba encendido, el inicio con el sistema |
 | AppImage       | Borrar el archivo            | Lo mismo, el `.desktop` de los enlaces y las actualizaciones bajadas |
 
-Los datos son la sesión, los ajustes y la cola de Descargas. Quien los conserva sigue con la sesión iniciada al volver a instalar la app.
+Los datos son la sesión, los ajustes y la cola de Descargas. Quien los conserva sigue con la sesión iniciada al volver a instalar la app. Quien los borró entra con su cuenta y elige la misma Carpeta raíz: la app busca en ella los Episodios de los Animes que sigue y los marca como descargados, sin bajarlos otra vez.
 
 **Antes de quitarla en macOS o Linux, apaga "Iniciar con el sistema" en Ajustes.** Si ya la quitaste, borra a mano lo que quede:
 

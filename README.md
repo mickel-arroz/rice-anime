@@ -23,6 +23,8 @@ App de escritorio gratuita para Windows, macOS y Linux. Busca en AnimeAV1 y, cua
 ## Qué hace
 
 - **Descarga sola.** Cada 4 horas revisa si salió algo de lo que sigues y lo guarda en tu carpeta, en 1080p cuando lo hay.
+- **Baja también lo que elijas.** Un Episodio o varios sueltos, aunque no sigas el Anime.
+- **Reconoce lo que ya tienes.** Busca en tu carpeta los Episodios de lo que sigues y no los baja otra vez.
 - **Aguanta los cortes.** Si se va internet o apagas la computadora, sigue la próxima vez. Si un Servidor de video falla, prueba con otro.
 - **Te enseña lo nuevo.** El Inicio muestra los Animes recién añadidos y te avisa de ellos. Los que no te interesan se quitan con un clic.
 - **Ordena las temporadas.** En cada Anime ves sus precuelas, secuelas y películas en una línea de tiempo.
@@ -71,7 +73,7 @@ Los avisos de Windows y macOS salen porque la app no lleva una firma de pago. [`
 
 1. Abre rice-anime y pulsa **Iniciar sesión con Google**. Se termina en tu navegador.
 2. Busca un Anime y ábrelo.
-3. Pulsa **Estoy viendo** y elige desde qué Episodio, o **Solo los nuevos**.
+3. Pulsa **Estoy viendo**, elige desde qué Episodio, o **Solo los nuevos**, y confírmalo.
 4. Abajo, pulsa **Activar**, elige la carpeta donde quieres los videos y enciende **Esta PC descarga episodios**.
 
 Ya puedes cerrar la ventana. Para salir del todo, usa **Salir** en el icono de la bandeja.
@@ -112,9 +114,18 @@ Sí, son archivos normales, en una carpeta por Anime. Si borras uno, la app lo n
 </details>
 
 <details>
+<summary><b>Reinstalé la app y mis videos siguen en la carpeta. ¿Los baja otra vez?</b></summary>
+
+No, si los encuentra. Elige la misma carpeta: la app busca ahí los Episodios de los Animes que sigues y los marca como descargados. Para repetirlo, usa **Validar todos** en Ajustes, o **Validar** en un Anime al que le falten.
+
+Se guía por el nombre: una carpeta con el título del Anime y archivos como `07.mp4` o `Episodio 7.mp4`. No comprueba si el video está completo. Si alguno quedó cortado, usa **Volver a descargar**.
+
+</details>
+
+<details>
 <summary><b>¿Qué datos guarda?</b></summary>
 
-En el servidor de rice-anime: tu nombre, correo y foto de Google, los Animes que sigues o descartas, tus computadoras y qué Episodios bajó cada una. Los videos se quedan en tu computadora. No hay anuncios ni analíticas.
+En el servidor de rice-anime: tu nombre, correo y foto de Google, los Animes que sigues o descartas, tus computadoras y qué Episodios tiene cada una. Los videos se quedan en tu computadora. No hay anuncios ni analíticas.
 
 </details>
 
