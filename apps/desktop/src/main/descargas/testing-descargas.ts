@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -364,7 +364,7 @@ export function setUp({
     },
     transports: {
       file: createFileTransport({
-        ...{ fetch, stallMs, retryMs: 20 },
+        ...{ fetch: fetchThenCut, stallMs, retryMs: 20 },
         ...(tramoBytes && { tramoBytes }),
         ...(saveMs && { saveMs }),
       }),
@@ -403,7 +403,7 @@ export function setUp({
   const sync = async () => {
     descargas.sessionChecked(downloading);
     await descargas.synced();
-    await vi.waitFor(() => expect(descargas.getState().current).toBeNull(), 5000);
+    await vi.waitFor(() => expect(descargas.getState().current).toBeNull());
   };
   /** Espera a que termine ese número de intentos, y a lo que la cola haga después. */
   const attemptsEnded = async (count: number) => {
@@ -414,6 +414,36 @@ export function setUp({
 }
 
 export const files = async (...path: string[]) => (await readdir(join(folder, ...path))).sort();
+
+/** Las respuestas de `serveResumable` que se van a cortar. Cada una lleva la suya en esta cabecera. */
+const corteHeader = "x-corte";
+const cortes = new Map<string, { afterBytes: number; cut(): void }>();
+
+/**
+ * El `fetch` de la app. Al cortar se pierde lo que todavía no leyó, y cuánto es depende de lo ocupada que esté
+ * la PC: aquí se corta cuando ya lo leyó todo y pide más.
+ */
+const fetchThenCut: typeof fetch = async (input, init) => {
+  const response = await fetch(input, init);
+  const corte = cortes.get(response.headers.get(corteHeader) ?? "");
+  if (!corte || !response.body) return response;
+  const reader = response.body.getReader();
+  let left = corte.afterBytes;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (left <= 0) corte.cut();
+        const { value } = await reader.read();
+        if (!value) return controller.close();
+        left -= value.length;
+        controller.enqueue(value);
+      },
+      cancel: (reason) => reader.cancel(reason),
+    },
+    { highWaterMark: 0 },
+  );
+  return new Response(body, response);
+};
 
 /** Un Servidor de video que deja seguir una descarga, y se puede cortar a la mitad. */
 export async function serveResumable({
@@ -450,9 +480,12 @@ export async function serveResumable({
     }
     const rest = servidor.bytes.subarray(from);
     if (servidor.cutAfter === null || rest.length <= servidor.cutAfter) return response.end(rest);
+    if (!servidor.stalls) {
+      const id = randomUUID();
+      cortes.set(id, { afterBytes: servidor.cutAfter, cut: () => request.socket.destroy() });
+      response.setHeader(corteHeader, id);
+    }
     response.write(rest.subarray(0, servidor.cutAfter));
-    // Al cortar se pierde lo que la app todavía no leyó: se le da tiempo, también con la PC ocupada.
-    if (!servidor.stalls) setTimeout(() => request.socket.destroy(), 200);
   });
   return servidor;
 }
