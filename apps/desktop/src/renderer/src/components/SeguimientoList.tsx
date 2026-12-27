@@ -31,7 +31,7 @@ export function SeguimientoList(props: SeguimientoListProps) {
         return (
           <li key={fichaKey(seguimiento)}>
             <AnimeCard
-              layout="row"
+              layout="framed"
               title={seguimiento.title}
               tags={etiquetasDe(seguimiento)}
               imageUrl={seguimiento.imageUrl}
@@ -114,7 +114,7 @@ export function SeguimientoListLoading() {
   return (
     <div className={styles.list}>
       {skeletons.map((index) => (
-        <AnimeCardSkeleton key={index} layout="row" />
+        <AnimeCardSkeleton key={index} layout="framed" />
       ))}
     </div>
   );

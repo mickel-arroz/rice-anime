@@ -15,7 +15,8 @@
 .cells {
   display: flex;
   gap: 4px;
-  margin-top: 4px;
+  /* Al final de la card, donde termina la portada. */
+  margin-top: auto;
   overflow: hidden;
 }
 

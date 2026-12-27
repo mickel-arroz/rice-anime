@@ -2,19 +2,18 @@ import { Fragment, type ReactNode } from "react";
 import styles from "./AnimeCard.module.css";
 import { AnimeImage } from "./AnimeImage.tsx";
 import { Skeleton } from "./Skeleton.tsx";
-import { Tag } from "./Tag.tsx";
+import { Tag, type TagTone } from "./Tag.tsx";
 
 /**
- * `row`: a lo ancho, con sitio para más datos. `cover`: la imagen la llena, con el título encima.
- * `compact`: baja, para una columna estrecha.
+ * `framed`: la portada entera a la izquierda, con su margen, y sitio para más datos. `cover`: la imagen la
+ * llena, con el título encima. `compact`: baja, para una columna estrecha.
  */
-type AnimeCardLayout = "row" | "cover" | "compact";
+type AnimeCardLayout = "framed" | "cover" | "compact";
 
 /** Algo que se dice de él en pocas letras. */
 export interface AnimeTag {
   text: string;
-  /** Llama menos la atención. */
-  isQuiet?: boolean;
+  tone?: TagTone;
 }
 
 interface AnimeCardProps {
@@ -46,10 +45,10 @@ export function AnimeCard(props: AnimeCardProps) {
         </span>
         {tags.length > 0 && (
           <span className={styles.tags}>
-            {tags.map(({ text, isQuiet = false }) => (
+            {tags.map(({ text, tone }) => (
               <Fragment key={text}>
                 {" "}
-                <Tag isQuiet={isQuiet}>{text}</Tag>
+                <Tag tone={tone}>{text}</Tag>
               </Fragment>
             ))}
           </span>
@@ -64,15 +63,17 @@ export function AnimeCard(props: AnimeCardProps) {
 /** El hueco de una mientras carga. */
 export function AnimeCardSkeleton({ layout }: { layout: AnimeCardLayout }) {
   switch (layout) {
-    case "row":
+    case "framed":
       return (
-        <div className={`${styles.card} ${styles.row}`}>
-          <Skeleton width={76} height={104} />
+        <div className={`${styles.card} ${styles.framed}`}>
+          <Skeleton width={100} height={150} borderRadius={8} />
           <span className={styles.text}>
-            <Skeleton width="55%" height={18} />
+            <Skeleton width="55%" height={22} />
             <Skeleton width={150} height={20} />
             <Skeleton width="35%" height={13} />
-            <Skeleton height={34} />
+            <span className={styles.atEnd}>
+              <Skeleton height={34} />
+            </span>
           </span>
         </div>
       );
