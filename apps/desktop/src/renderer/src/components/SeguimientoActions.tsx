@@ -29,7 +29,7 @@ interface SeguimientoActionsProps {
     /** Acaba de salir de elegirlos: el foco vuelve a su botón. */
     isBack: boolean;
     /** Se pregunta si también quiere seguir el Anime. */
-    isAsking: boolean;
+    isPreguntaOpen: boolean;
     onOpen: () => void;
   } | null;
   /** "Estoy viendo": empieza a elegir desde cuándo. */
@@ -55,7 +55,7 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
     if (sueltos?.isBack) focusIfLost(sueltosButton);
   }, []);
   // Si dice que no, el que los pidió ya no está. Si dice que sí, este tampoco.
-  useFocusAfter(sueltos?.isAsking === true, sueltosButton);
+  useFocusAfter(sueltos?.isPreguntaOpen === true, sueltosButton);
   // El botón que se pulsó cambia por otro: el foco no se pierde.
   // biome-ignore lint/correctness/useExhaustiveDependencies: se comprueba en cada cambio de botones.
   useEffect(() => focusIfLost(mainButton), [status]);

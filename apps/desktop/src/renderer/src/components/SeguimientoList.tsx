@@ -1,6 +1,13 @@
-import { fichaKey, isSpecial, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
+import { fichaKey, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
 import { momentText } from "../dates.ts";
-import { countOf, countText, type EnEstaPc, enEstaPcByAnime, type Fuentes } from "../en-esta-pc.ts";
+import {
+  casillaStateOf,
+  countOf,
+  countText,
+  type EnEstaPc,
+  enEstaPcByAnime,
+  type Fuentes,
+} from "../en-esta-pc.ts";
 import { inicioOf } from "../episodio-inicio.ts";
 import { etiquetasDe } from "../etiquetas.ts";
 import { useNow } from "../useNow.ts";
@@ -90,7 +97,7 @@ function RecentEpisodios({ seguimiento, enPc, percent }: RecentEpisodiosProps) {
         <Casilla
           key={number}
           number={number}
-          state={enPc.get(number)?.state ?? (isSpecial(number) ? "special" : "off")}
+          state={casillaStateOf(enPc, number)}
           percent={percent}
           isStart={number === startEpisodio}
           isCompact

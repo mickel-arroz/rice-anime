@@ -64,18 +64,12 @@ export const dragFrom = ({ chosen }: Marcados, number: number): Marcados => ({
   isRemoving: chosen.has(number),
 });
 
-/**
- * Lleva el rango hasta ese Episodio. Salta los especiales y los que no se pueden pedir. `focused`: desde el
- * teclado, dónde estaba el foco; si no es donde quedó el rango, sale uno nuevo de ahí.
- */
-export function extendTo(
-  marcados: Marcados,
+/** Arrastra hasta ese Episodio. El rango salta los especiales y los que no se pueden pedir. */
+export function dragTo(
+  { range, before, isRemoving }: Marcados,
   to: number,
   { numbers, canPick }: Elegibles,
-  focused?: number,
 ): Marcados {
-  const { range, before, isRemoving } =
-    focused === undefined || marcados.range?.to === focused ? marcados : moveTo(marcados, focused);
   const from = range?.from ?? to;
   const [first, last] = [Math.min(from, to), Math.max(from, to)];
   const chosen = new Set(before);
@@ -87,6 +81,18 @@ export function extendTo(
     else chosen.add(number);
   }
   return { chosen, range: { from, to }, before, isRemoving };
+}
+
+/**
+ * Con Mayús, marca hasta ese Episodio. `focused`: desde el teclado, dónde estaba el foco; si no es donde quedó
+ * el rango, sale uno nuevo de ahí.
+ */
+export function extendTo(marcados: Marcados, to: number, elegibles: Elegibles, focused?: number) {
+  const { range, isRemoving } = marcados;
+  const from = focused ?? range?.from;
+  // Lo que se quitó arrastrando ya no cuenta: esto solo agrega.
+  const isNew = isRemoving || (focused !== undefined && focused !== range?.to);
+  return dragTo(isNew && from !== undefined ? moveTo(marcados, from) : marcados, to, elegibles);
 }
 
 /** Cuántos lleva, cuáles son, y lo que dice el botón que los pide. */

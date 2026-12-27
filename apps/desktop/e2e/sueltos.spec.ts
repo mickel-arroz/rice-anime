@@ -101,6 +101,10 @@ test("elige salteados con el ratón, bajan en una sola petición y el Anime qued
   await expect(suelto(window, 6.5)).not.toBeChecked();
   await drag(window, 6, 5);
   await expect(pie(window)).toContainText("4 elegidos: el 7, 8, 10 y 11");
+  // Mayús + clic vuelve a marcar, aunque lo último fuera quitar.
+  await suelto(window, 5).click({ modifiers: ["Shift"] });
+  await expect(pie(window)).toContainText("6 elegidos: del 5 al 8, 10 y 11");
+  await drag(window, 6, 5);
   await suelto(window, 6.5).click();
   await expect(pie(window)).toContainText("5 elegidos: el 6.5, 7, 8, 10 y 11");
   await suelto(window, 6.5).click();

@@ -6,6 +6,7 @@ import { casillaStateOf, type EnEstaPc } from "./en-esta-pc.ts";
 import {
   canBeSuelto,
   dragFrom,
+  dragTo,
   extendTo,
   type Marcados,
   moveTo,
@@ -21,7 +22,7 @@ interface ElegirSueltosOptions {
   /** Lo que hay en esta PC, por número; `null` mientras no se sabe qué le toca. */
   enPc: ReadonlyMap<number, EnEstaPc> | null;
   /** Se sabe que el Usuario no sigue el Anime, y puede elegir desde cuándo hacerlo. */
-  canFollow: boolean;
+  canOffer: boolean;
   descargas: Pick<Descargas, "ask" | "askSueltos" | "dismissAskFailure">;
 }
 
@@ -32,7 +33,7 @@ export type ElegirSueltos = ReturnType<typeof useElegirSueltos>;
  * pregunta si también quiere seguirlo.
  */
 export function useElegirSueltos(options: ElegirSueltosOptions) {
-  const { ficha, episodios, enPc, canFollow, descargas } = options;
+  const { ficha, episodios, enPc, canOffer, descargas } = options;
   /** `null` si no está eligiendo. */
   const [marcados, setMarcados] = useState<Marcados | null>(null);
   /** Los que se están pidiendo: al entrar en la cola dejan de poder elegirse. */
@@ -48,7 +49,7 @@ export function useElegirSueltos(options: ElegirSueltosOptions) {
   const change = (next: (marcados: Marcados) => Marcados) =>
     setMarcados((current) => current && next(current));
   const finish = (numbers: number[]) => {
-    if (canFollow) setAsked(numbers);
+    if (canOffer) setAsked(numbers);
   };
   const elegidos = asking ?? sueltosIn(marcados ?? sinMarcar, elegibles);
 
@@ -72,15 +73,16 @@ export function useElegirSueltos(options: ElegirSueltosOptions) {
     press: (number: number) => change((one) => press(one, number, elegibles)),
     moveTo: (number: number) => change((one) => moveTo(one, number)),
     dragFrom: (number: number) => change((one) => dragFrom(one, number)),
+    dragTo: (number: number) => change((one) => dragTo(one, number, elegibles)),
     extendTo: (number: number, focused?: number) =>
       change((one) => extendTo(one, number, elegibles, focused)),
 
     /** Los pone en la cola. Si no se pudo, siguen elegidos. */
     async confirm() {
       setAsking(elegidos);
-      const isSaved = await descargas.askSueltos(ficha, elegidos);
+      const isAsked = await descargas.askSueltos(ficha, elegidos);
       setAsking(null);
-      if (!isSaved) return;
+      if (!isAsked) return;
       setMarcados(null);
       finish(elegidos);
     },
@@ -90,7 +92,7 @@ export function useElegirSueltos(options: ElegirSueltosOptions) {
     },
 
     /** De cuáles se pregunta si también quiere seguir el Anime. Si ya lo sigue, no viene al caso. */
-    pregunta: canFollow ? asked : null,
+    pregunta: canOffer ? asked : null,
     closePregunta: () => setAsked(null),
   };
 }

@@ -52,7 +52,7 @@ export function SueltosGrid({ numbers, stateOf, percent, start, sueltos }: Suelt
     if (!hasDragged.current) sueltos.dragFrom(drag.current.from);
     hasDragged.current = true;
     drag.current.last = to;
-    sueltos.extendTo(to);
+    sueltos.dragTo(to);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     hasDragged.current = false;

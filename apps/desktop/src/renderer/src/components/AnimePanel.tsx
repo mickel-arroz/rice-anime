@@ -111,7 +111,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const isUnfollowed = seguimientos.seguimientos !== null && !seguimiento;
   const sueltos = useElegirSueltos({
     ...{ ficha, episodios, enPc, descargas },
-    canFollow: isUnfollowed && canFollow,
+    canOffer: isUnfollowed && canFollow,
   });
   const askFailure = askFailed && isSameFicha(askFailed.ficha, ficha) && !offline && askFailed.text;
 
@@ -242,7 +242,7 @@ export function AnimePanel(props: AnimePanelProps) {
                   ? {
                       disabled: offline || enPc === null,
                       isBack: sueltos.wasOpen,
-                      isAsking: sueltos.pregunta !== null,
+                      isPreguntaOpen: sueltos.pregunta !== null,
                       onOpen: sueltos.open,
                     }
                   : null

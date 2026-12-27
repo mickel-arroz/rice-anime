@@ -3,6 +3,7 @@ import type { CasillaState } from "./casillas.ts";
 import {
   canBeSuelto,
   dragFrom,
+  dragTo,
   type Elegibles,
   elegidosText,
   extendTo,
@@ -79,13 +80,15 @@ describe("un rango", () => {
   });
 
   test("arrastrar desde uno marcado los desmarca", () => {
-    const drag = (number: number) => (marcados: Marcados) => dragFrom(marcados, number);
-    expect(after(drag(3), extended(5))).toEqual([3, 4, 5]);
-    expect(after(pressed(2), extended(7), drag(6), extended(4))).toEqual([2, 3, 7]);
-    // Después, Mayús + clic vuelve a marcar.
-    expect(after(pressed(2), extended(7), drag(6), extended(4), pressed(11), extended(12))).toEqual(
-      [2, 3, 7, 11, 12],
-    );
+    const drag = (from: number, to: number) => (marcados: Marcados) =>
+      dragTo(dragFrom(marcados, from), to, anime);
+    expect(after(drag(3, 5))).toEqual([3, 4, 5]);
+    const removing = [pressed(2), extended(7), drag(6, 4)];
+    expect(after(...removing)).toEqual([2, 3, 7]);
+    // Después, Mayús vuelve a marcar, y no devuelve los que quitó.
+    expect(after(...removing, extended(12))).toEqual([2, 3, 6, 7, 8, 10, 11, 12]);
+    expect(after(...removing, extended(5, 6))).toEqual([2, 3, 5, 6, 7]);
+    expect(after(...removing, pressed(11), extended(12))).toEqual([2, 3, 7, 11, 12]);
   });
 });
 
