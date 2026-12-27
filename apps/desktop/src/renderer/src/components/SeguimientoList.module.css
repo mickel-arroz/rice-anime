@@ -12,17 +12,22 @@
   font-weight: 500;
 }
 
+/* De la más nueva, a la derecha, a la más antigua. Las que no caben pasan a otra fila, que no se ve. */
 .cells {
   display: flex;
+  flex-flow: row-reverse wrap;
+  justify-content: flex-end;
   gap: 4px;
+  height: 44px;
   /* Al final de la card, donde termina la portada. */
   margin-top: auto;
   overflow: hidden;
 }
 
 .cells > span {
-  flex: 0 1 52px;
-  min-width: 0;
+  /* Más estrecha, "1124" no cabe junto a la bandera. */
+  flex: 1 1 43px;
+  max-width: 52px;
 }
 
 .empty {

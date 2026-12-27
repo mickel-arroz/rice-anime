@@ -151,7 +151,7 @@ function CasillaDrawing({ number, state, isStart }: CasillaProps) {
       <span aria-hidden="true">{episodioLabel(number)}</span>
       <Icon path={icons[familiaOf(state)]} />
       {isStart && (
-        <span className={styles.flag} aria-hidden="true">
+        <span className={styles.flag}>
           <Icon path={flagIcon} />
         </span>
       )}

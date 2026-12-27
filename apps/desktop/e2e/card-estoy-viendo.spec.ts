@@ -90,6 +90,53 @@ test("la portada es 2:3 y va del título al final de las casillas, aunque no hay
   }
 });
 
+test("con la ventana estrecha, los números caben en su casilla y las que sobran son las más antiguas", async ({
+  opened,
+}) => {
+  await seguir(opened);
+  const window = await opened.reopen();
+  await expect(cards(window)).toHaveCount(seguidos.length);
+  const row = cardOf(window, "Faro de Sal").locator("[aria-hidden]:has([aria-hidden])");
+  /** Los que se ven, de izquierda a derecha, y los que pisan el borde de su casilla, la bandera o a otra. */
+  const look = () =>
+    row.evaluate((row) => {
+      const { top, bottom, left, right } = row.getBoundingClientRect();
+      const boxOf = (one: Element | null | undefined) => one?.getBoundingClientRect();
+      const seen = [...row.children]
+        .map((cell) => {
+          const number = [...cell.querySelectorAll("[aria-hidden]")].find((one) => one.textContent);
+          const flag = [...cell.querySelectorAll("svg")][1]?.parentElement;
+          return {
+            text: number?.textContent,
+            cell: boxOf(cell),
+            number: boxOf(number),
+            flag: boxOf(flag),
+          };
+        })
+        .filter(({ cell }) => cell && cell.top >= top - 1 && cell.bottom <= bottom + 1)
+        .sort((a, b) => (a.cell?.left ?? 0) - (b.cell?.left ?? 0));
+      const bad = seen.filter(({ cell, number, flag }, index) => {
+        if (!cell || !number) return true;
+        const previous = seen[index - 1]?.cell?.right ?? left;
+        const from = Math.max(cell.left, flag?.right ?? 0);
+        const isInside = number.left >= from && number.right <= cell.right;
+        return !isInside || cell.left < previous - 1 || cell.right > right + 1;
+      });
+      return { seen: seen.map(({ text }) => text), bad: bad.map(({ text }) => text) };
+    });
+
+  await window.setViewportSize({ width: 1100, height: 900 });
+  const all = (await look()).seen;
+  expect(await look()).toMatchObject({ bad: [] });
+  expect(all.length).toBeGreaterThan(8);
+  expect(all.at(-1)).toBe("1181");
+  await window.setViewportSize({ width: 480, height: 900 });
+  const { seen, bad } = await look();
+  expect(bad).toEqual([]);
+  expect(seen.length).toBeGreaterThan(3);
+  expect(seen).toEqual(all.slice(-seen.length));
+});
+
 test("mientras carga, el hueco de cada card tiene su misma forma", async ({ opened }) => {
   await seguir(opened);
   const { api, reopenApp } = opened;
