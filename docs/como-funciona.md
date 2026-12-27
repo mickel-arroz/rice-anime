@@ -85,6 +85,8 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 - "Solo nuevos" guarda el último Episodio no especial más uno; en un Anime sin Episodios es el 1. La API no acepta un inicio posterior a ese.
 - La app los vuelve a cargar cada vez que comprueba la sesión, así que lo cambiado en otro Dispositivo aparece al volver a la ventana o, como mucho, a los 15 minutos.
 - Mientras no se sepa cuál es el último Episodio de la Ficha con la que se ve el Anime, la app no sugiere ninguno: hay que pulsar una casilla.
+- "Más reciente" usa lo último entre cuándo salió su último Episodio no especial, que lo dice la API, y cuándo terminó la última Descarga exitosa en esta PC, aunque su archivo ya no esté. Sin ninguna de las dos fechas, cuenta cuándo se empezó a seguir. No cuenta un video que ya estaba en el disco, y mientras un Episodio se vuelve a descargar tampoco cuenta su Descarga anterior. Se ordena en la app, así que puede ser distinto en cada PC.
+- El orden se guarda en esta PC (`orden.json`); los filtros duran hasta cerrar la app.
 
 ## Dispositivos
 

@@ -10,6 +10,7 @@ const drawings = {
       <rect x="17" y="9" width="5" height="10" rx="1.5" />
     </>
   ),
+  filter: <path d="M3 5h18l-7 8.5V20l-4-2v-4.500z" />,
   folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   settings: (
     <>
@@ -19,6 +20,7 @@ const drawings = {
     </>
   ),
   signOut: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h9" />,
+  sort: <path d="M7 4v16M3 16l4 4 4-4M14 6h7M14 12h5M14 18h3" />,
 } satisfies Record<string, ReactNode>;
 
 interface IconProps {

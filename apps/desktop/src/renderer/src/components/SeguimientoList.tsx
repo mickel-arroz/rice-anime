@@ -8,6 +8,7 @@ import { Casilla } from "./Casilla.tsx";
 import { EmptyEpisodioGrid } from "./EpisodioGrid.tsx";
 import styles from "./SeguimientoList.module.css";
 import { AnimeCard, AnimeCardSkeleton } from "./ui/AnimeCard.tsx";
+import { SteadyList } from "./ui/SteadyList.tsx";
 
 interface SeguimientoListProps {
   seguimientos: Seguimiento[];
@@ -24,12 +25,14 @@ export function SeguimientoList(props: SeguimientoListProps) {
   if (seguimientos.length === 0) return <NoSeguimientos />;
   const ofAnime = enEstaPcByAnime(descargas);
   return (
-    <ul className={styles.list}>
-      {seguimientos.map((seguimiento) => {
+    <SteadyList
+      className={styles.list}
+      items={seguimientos.map((seguimiento) => {
         const enPc = ofAnime(seguimiento);
         const apartados = countOf([...enPc.values()], "apart");
-        return (
-          <li key={fichaKey(seguimiento)}>
+        return {
+          key: fichaKey(seguimiento),
+          content: (
             <AnimeCard
               layout="framed"
               title={seguimiento.title}
@@ -49,10 +52,10 @@ export function SeguimientoList(props: SeguimientoListProps) {
             >
               <RecentEpisodios seguimiento={seguimiento} enPc={enPc} percent={percent} />
             </AnimeCard>
-          </li>
-        );
+          ),
+        };
       })}
-    </ul>
+    />
   );
 }
 
