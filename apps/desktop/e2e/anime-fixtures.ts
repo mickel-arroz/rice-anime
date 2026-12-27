@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import type { FichaUpload, SitioId } from "@rice-anime/shared";
 import { busqueda, fakeAnimeav1 } from "./fake-animeav1.ts";
 import { episodioPage, fakeJkanime } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
@@ -234,4 +235,37 @@ export function putVideos(folder: string, title: string, ...numbers: number[]) {
   for (const number of numbers) {
     writeFileSync(join(folder, title, `${String(number).padStart(2, "0")}.mp4`), "un video");
   }
+}
+
+interface FichaLeida extends Pick<FichaUpload, "title" | "episodios"> {
+  sitio: SitioId;
+  slug: string;
+  /** Lo que no se dice, su Sitio no lo dice. */
+  imageUrl?: string | null | undefined;
+  tipo?: FichaUpload["tipo"] | undefined;
+  estado?: FichaUpload["estado"] | undefined;
+}
+
+/** Otro Dispositivo leyó esos Episodios de un Anime. El último es el último que tiene. */
+export function readElsewhere({ otherDispositivo }: Opened, leida: FichaLeida) {
+  const { sitio, slug, title, episodios, imageUrl = null, tipo = null, estado = null } = leida;
+  const last = episodios.at(-1)?.number ?? 0;
+  return otherDispositivo("PUT", `/fichas/${sitio}/${slug}`, {
+    ...{ title, imageUrl, description: null, tipo, estado, episodios },
+    listed: { count: last, last },
+  });
+}
+
+/** Otro Dispositivo leyó un Anime y lo siguió. Si es de jkanime, AnimeAV1 no lo tiene. */
+export async function followElsewhere(
+  opened: Opened,
+  { start, ...leida }: FichaLeida & { start: number },
+) {
+  const { sitio, slug } = leida;
+  await readElsewhere(opened, leida);
+  await opened.otherDispositivo("PUT", `/seguimientos/${sitio}/${slug}`, { startEpisodio: start });
+  if (sitio === "animeav1") return;
+  await opened.otherDispositivo("PUT", `/emparejamientos/${sitio}/${slug}/animeav1`, {
+    found: "none",
+  });
 }

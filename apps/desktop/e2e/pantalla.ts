@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { home } from "./fixtures.ts";
 
 /** Lo que el Usuario ve y hace en la ventana, igual en muchos tests. */
 
@@ -14,6 +15,11 @@ export const searchInJkanime = async (window: Page, text: string) => {
 };
 export const results = (window: Page) =>
   window.getByRole("list", { name: "Resultados" }).getByRole("listitem");
+
+/** Las cards de "Estoy viendo". */
+export const cards = (window: Page) => home(window).getByRole("listitem").getByRole("button");
+export const cardOf = (window: Page, title: string) =>
+  cards(window).filter({ has: window.getByTitle(title.trim(), { exact: true }) });
 
 export const button = (window: Page, name: string) =>
   window.getByRole("button", { name, exact: true });

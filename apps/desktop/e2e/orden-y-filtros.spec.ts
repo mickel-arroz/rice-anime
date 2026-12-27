@@ -1,10 +1,17 @@
 import { expect, type Page } from "@playwright/test";
 import type { FichaUpload, SitioId } from "@rice-anime/shared";
-import { newFolder, type Opened, pickFolder, test } from "./anime-fixtures.ts";
+import {
+  followElsewhere,
+  newFolder,
+  type Opened,
+  pickFolder,
+  readElsewhere,
+  test,
+} from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { answerImages, focusLater, home } from "./fixtures.ts";
-import { button, expectMenuFits, search } from "./pantalla.ts";
+import { button, cardOf, cards, expectMenuFits, search } from "./pantalla.ts";
 
 /* El orden y los filtros de "Estoy viendo". */
 
@@ -29,24 +36,20 @@ const recientes = ["Ñandú", "Ajin", "Karin", "Nube"];
 
 const slugOf = (title: string) => title.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
 
-/** Otro Dispositivo leyó ese Episodio de un Anime que se sigue. */
-const publish = ({ otherDispositivo }: Opened, seguido: Seguido, number: number) => {
-  const { sitio = "animeav1", title, hoursAgo, tipo = null, estado = null } = seguido;
-  return otherDispositivo("PUT", `/fichas/${sitio}/${slugOf(title)}`, {
-    ...{ title, imageUrl: null, description: null, tipo, estado },
-    episodios: [{ number, publishedAt: new Date(Date.now() - hoursAgo * hour).toISOString() }],
-    listed: { count: number, last: number },
-  });
+/** Lo que se leyó de un Anime, con ese Episodio. */
+const leidoCon = (number: number, { sitio = "animeav1", ...seguido }: Seguido) => {
+  const { title, hoursAgo, tipo, estado } = seguido;
+  const publishedAt = new Date(Date.now() - hoursAgo * hour).toISOString();
+  return {
+    ...{ sitio, slug: slugOf(title), title, tipo, estado },
+    episodios: [{ number, publishedAt }],
+  };
 };
 
 /** Los siguió otro Dispositivo, y la app se vuelve a abrir. */
 async function openWith(opened: Opened, animes = seguidos) {
   for (const one of animes) {
-    await publish(opened, one, 12);
-    const { sitio = "animeav1", title, start = 13 } = one;
-    await opened.otherDispositivo("PUT", `/seguimientos/${sitio}/${slugOf(title)}`, {
-      startEpisodio: start,
-    });
+    await followElsewhere(opened, { ...leidoCon(12, one), start: one.start ?? 13 });
   }
   const app = await opened.reopenApp();
   const window = await app.firstWindow();
@@ -55,11 +58,7 @@ async function openWith(opened: Opened, animes = seguidos) {
   return { app, window };
 }
 
-const cards = (window: Page) => home(window).getByRole("listitem").getByRole("button");
 const titles = (window: Page) => home(window).getByRole("listitem").locator("[title]");
-const cardOf = (window: Page, title: string) =>
-  cards(window).filter({ has: window.getByTitle(title, { exact: true }) });
-
 const ordenar = (window: Page) => window.getByRole("button", { name: /^Ordenar: / });
 const filtrar = (window: Page) => window.getByRole("button", { name: /^Filtrar(: |$)/ });
 const radio = (window: Page, name: string) =>
@@ -205,7 +204,7 @@ for (const { from, mirando, sube, foco, queda } of subidas) {
     await mirar(window, mirando);
     await cardOf(window, foco).evaluate((one) => one.focus({ preventScroll: true }));
     const before = await topOf(window, queda);
-    await publish(opened, { title: sube, hoursAgo: 1 }, 13);
+    await readElsewhere(opened, leidoCon(13, { title: sube, hoursAgo: 1 }));
     await focusLater(app);
     await expect(titles(window).first()).toHaveText(sube);
     await expect(cardOf(window, foco)).toBeFocused();
@@ -218,7 +217,7 @@ for (const { from, mirando, sube, foco, queda } of subidas) {
 test("desde el principio de la lista, el que sube queda a la vista", async ({ opened }) => {
   const { app, window } = await openWith(opened, muchos);
   const before = await topOf(window, "Anime 01");
-  await publish(opened, { title: "Anime 12", hoursAgo: 1 }, 13);
+  await readElsewhere(opened, leidoCon(13, { title: "Anime 12", hoursAgo: 1 }));
   await focusLater(app);
   await expect(titles(window).first()).toHaveText("Anime 12");
   expect(await topOf(window, "Anime 12")).toBeCloseTo(before, 0);

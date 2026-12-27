@@ -1,9 +1,9 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import type { FichaUpload, SitioId } from "@rice-anime/shared";
-import { type Opened, test } from "./anime-fixtures.ts";
+import { followElsewhere, type Opened, test } from "./anime-fixtures.ts";
 import { coverUrl } from "./fake-animeav1.ts";
 import { answerImages, home, setTheme } from "./fixtures.ts";
-import { boxOf } from "./pantalla.ts";
+import { boxOf, cardOf, cards } from "./pantalla.ts";
 
 /* La card de cada Anime en "Estoy viendo": su portada, y el color de sus etiquetas. */
 
@@ -27,23 +27,13 @@ const seguidos: Seguido[] = [
 ];
 
 /** Los siguió otro Dispositivo. */
-async function seguir({ otherDispositivo }: Opened) {
-  for (const [index, { sitio = "animeav1", title, ...said }] of seguidos.entries()) {
-    const ficha = `${sitio}/anime-${index}`;
-    await otherDispositivo("PUT", `/fichas/${ficha}`, {
-      ...{ title, imageUrl: null, description: null, tipo: null, estado: null, ...said },
-      episodios: Array.from({ length: 20 }, (_, index) => ({ number: 1161 + index })),
-      listed: { count: 1180, last: 1180 },
-    });
-    await otherDispositivo("PUT", `/seguimientos/${ficha}`, { startEpisodio: 1175 });
-    if (sitio === "animeav1") continue;
-    await otherDispositivo("PUT", `/emparejamientos/${ficha}/animeav1`, { found: "none" });
+async function seguir(opened: Opened) {
+  const episodios = Array.from({ length: 20 }, (_, index) => ({ number: 1161 + index }));
+  for (const [index, { sitio = "animeav1", ...said }] of seguidos.entries()) {
+    const ficha = { sitio, slug: `anime-${index}`, ...said };
+    await followElsewhere(opened, { ...ficha, episodios, start: 1175 });
   }
 }
-
-const cards = (window: Page) => home(window).getByRole("listitem").getByRole("button");
-const cardOf = (window: Page, title: string) =>
-  cards(window).filter({ has: window.getByTitle(title.trim(), { exact: true }) });
 
 /** La portada, o su hueco: es lo primero de la card. */
 const portadaOf = (card: Locator) => boxOf(card.locator("[aria-hidden]").first());

@@ -2,7 +2,15 @@ import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
-import { follow, newFolder, type Opened, pickFolder, putVideos, test } from "./anime-fixtures.ts";
+import {
+  follow,
+  followElsewhere,
+  newFolder,
+  type Opened,
+  pickFolder,
+  putVideos,
+  test,
+} from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater, killApp } from "./fixtures.ts";
@@ -17,17 +25,13 @@ const status = (window: Page) => validar(window).getByRole("status");
 const rows = (window: Page) => validar(window).getByRole("listitem");
 const openAjustes = (window: Page) => dock(window).getByRole("button", { name: "Activar" }).click();
 
-/** Sigue esos Animes desde otro Dispositivo, con cuatro Episodios cada uno. */
-async function followElsewhere({ otherDispositivo, app, window }: Opened, ...titles: string[]) {
+/** Sigue en jkanime esos Animes desde otro Dispositivo, con cuatro Episodios cada uno. */
+async function followAll(opened: Opened, ...titles: string[]) {
+  const { app, window } = opened;
+  const episodios = [1, 2, 3, 4].map((number) => ({ number }));
   for (const title of titles) {
     const slug = title.toLowerCase().replaceAll(" ", "-");
-    await otherDispositivo("PUT", `/fichas/jkanime/${slug}`, {
-      ...{ title, imageUrl: null, description: null, tipo: null, estado: null },
-      episodios: [1, 2, 3, 4].map((number) => ({ number })),
-      listed: { count: 4, last: 4 },
-    });
-    await otherDispositivo("PUT", `/seguimientos/jkanime/${slug}`, { startEpisodio: 1 });
-    await otherDispositivo("PUT", `/emparejamientos/jkanime/${slug}/animeav1`, { found: "none" });
+    await followElsewhere(opened, { sitio: "jkanime", slug, title, episodios, start: 1 });
   }
   await focusLater(app);
   for (const title of titles) {
@@ -43,7 +47,7 @@ test.describe("con lo que ya se seguía", () => {
     opened,
   }) => {
     const { app, api, window, reopen } = opened;
-    await followElsewhere(opened, "Bleach", "Karin", "Trigun");
+    await followAll(opened, "Bleach", "Karin", "Trigun");
     await openAjustes(window);
     await expect(validar(window)).toContainText("Para validar, elige antes la Carpeta raíz.");
     await expect(button(window, "Validar todos")).toBeDisabled();
@@ -119,7 +123,7 @@ test.describe("con lo que ya se seguía", () => {
     const app = await reopenApp();
     const window = await app.firstWindow();
     // Karin va en medio, se empiece por donde se empiece.
-    await followElsewhere({ ...opened, app, window }, "Bleach", "Karin", "Trigun");
+    await followAll({ ...opened, app, window }, "Bleach", "Karin", "Trigun");
     const folder = newFolder("Anime");
     putVideos(folder, "Bleach", 1, 2);
     putVideos(folder, "Karin", 1);
@@ -152,7 +156,7 @@ test.describe("con lo que ya se seguía", () => {
     opened,
   }) => {
     const { app, window } = opened;
-    await followElsewhere(opened, "One Piece");
+    await followAll(opened, "One Piece");
     const [primera, segunda] = [newFolder("Primera"), newFolder("Segunda")];
     putVideos(primera, "One Piece", 1);
     putVideos(segunda, "One Piece", 1, 2);
@@ -183,7 +187,7 @@ test.describe("con lo que ya se seguía", () => {
     opened,
   }) => {
     const { app, api, window } = opened;
-    await followElsewhere(opened, "Bleach");
+    await followAll(opened, "Bleach");
     await openAjustes(window);
     api.offline = true;
     await focusLater(app);
