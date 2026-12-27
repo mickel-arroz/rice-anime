@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./CarruselAnimeCard.module.css";
+import { Skeleton } from "./Skeleton.tsx";
 import { Tag } from "./Tag.tsx";
 
 interface CarruselAnimeCardProps {
@@ -65,5 +66,29 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
     >
       {content}
     </button>
+  );
+}
+
+/** Su hueco mientras carga, con el título más largo que cabe: la fila mide lo que la más alta. */
+export function CarruselAnimeCardSkeleton({ hasImage }: { hasImage: boolean }) {
+  return (
+    <div className={styles.card}>
+      {hasImage && (
+        <span className={styles.image}>
+          <Skeleton height="100%" borderRadius={0} />
+        </span>
+      )}
+      <span className={styles.text}>
+        <small>
+          <Skeleton width="55%" height="1.4em" />
+        </small>
+        <span className={styles.title}>
+          <Skeleton height="4.2em" />
+        </span>
+        <span className={styles.tag}>
+          <Skeleton width={48} height={20} />
+        </span>
+      </span>
+    </div>
   );
 }

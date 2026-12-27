@@ -87,6 +87,24 @@ function Section(props: SectionProps) {
   );
 }
 
+interface CarruselLoadingProps extends Pick<CarruselProps, "title" | "level"> {
+  /** Los huecos de sus cards. Los que no caben no se ven. */
+  children: ReactNode[];
+}
+
+/** El hueco de un `Carrusel` mientras carga. Quien lo usa anuncia la carga. */
+export function CarruselLoading({ title, level = 2, children }: CarruselLoadingProps) {
+  const Heading = `h${level}` as const;
+  return (
+    <div className={styles.section}>
+      <div className={styles.header}>
+        <Heading>{title}</Heading>
+      </div>
+      <div className={`${styles.row} ${styles.loading}`}>{children}</div>
+    </div>
+  );
+}
+
 interface ControlsProps extends Pick<SectionProps, "labels" | "row" | "after"> {
   edges: { atStart: boolean; atEnd: boolean };
   onMove: (by: 1 | -1) => void;

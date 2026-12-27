@@ -69,7 +69,11 @@
   scrollbar-width: none;
 }
 
-.row > li {
+.row.loading {
+  overflow: hidden;
+}
+
+.row > * {
   position: relative;
   flex: none;
   width: min(var(--carrusel-card-width, 380px), 100%);

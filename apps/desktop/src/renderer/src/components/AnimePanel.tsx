@@ -1,4 +1,11 @@
-import { type FichaRef, isSameFicha, type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
+import {
+  type FichaRef,
+  isSameFicha,
+  type Sitio,
+  type SitioId,
+  sitioOf,
+  sitioPrincipal,
+} from "@rice-anime/shared";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import type { AnimeConTitulo, AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
@@ -23,7 +30,7 @@ import styles from "./AnimePanel.module.css";
 import { ElegirFicha } from "./ElegirFicha.tsx";
 import { EpisodioPanelLoading } from "./EpisodiosBox.tsx";
 import { FichasSection } from "./FichasSection.tsx";
-import { Relacionados } from "./Relacionados.tsx";
+import { Relacionados, RelacionadosLoading } from "./Relacionados.tsx";
 import { type FollowMode, SeguimientoActions } from "./SeguimientoActions.tsx";
 import { SitioNotice } from "./SitioNotice.tsx";
 import { StartPanel } from "./StartPanel.tsx";
@@ -304,9 +311,13 @@ export function AnimePanel(props: AnimePanelProps) {
           />
         )}
         {/* Al final: llegan con la lectura, cuando lo de arriba ya se está mirando. */}
-        {anime && relacionados && !isChoosing && (
-          <Relacionados anime={anime} linea={relacionados} after={foot} onOpen={props.onOpen} />
-        )}
+        {!isChoosing &&
+          (anime && relacionados ? (
+            <Relacionados anime={anime} linea={relacionados} after={foot} onOpen={props.onOpen} />
+          ) : (
+            // El de respaldo los da sin carátula.
+            problem === "pending" && <RelacionadosLoading hasImages={sitio === sitioPrincipal.id} />
+          ))}
       </SidePanelContent>
       {modo.name === "pregunta" && (
         <ConfirmDialog
