@@ -117,3 +117,7 @@ export function preguntaText(numbers: number[]) {
   const [are, download] = numbers.length === 1 ? ["está", "Baja"] : ["están", "Bajan"];
   return `${which} ya ${are} en la cola. ${download} igual, lo sigas o no. Si lo sigues, ahora eliges desde cuál.`;
 }
+
+/** El botón para no seguirlo. */
+export const noSeguirText = (numbers: number[]) =>
+  numbers.length === 1 ? "No, solo este" : "No, solo estos";

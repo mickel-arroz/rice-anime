@@ -360,7 +360,7 @@ test("uno solo desde su casilla también pregunta, y Reintentar no", async ({
   await casilla(window, 6.5).click();
   await inPanel(window, "Descargar solo este").click();
   await expect(pregunta(window)).toContainText("El 6.5 ya está en la cola.");
-  await pregunta(window).getByRole("button", { name: "No, solo estos" }).click();
+  await pregunta(window).getByRole("button", { name: "No, solo este", exact: true }).click();
   await expect(casilla(window, 6.5)).toContainText("En cola");
 
   await casilla(window, 5).click();

@@ -15,7 +15,7 @@ import { useOtrosDispositivos } from "../otros-dispositivos.ts";
 import type { Seguimientos } from "../seguimientos.ts";
 import { useAnimeDetail } from "../sitio.ts";
 import { isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
-import { preguntaText } from "../sueltos.ts";
+import { noSeguirText, preguntaText } from "../sueltos.ts";
 import { useValidacion } from "../validacion.ts";
 import { AnimeEpisodios } from "./AnimeEpisodios.tsx";
 import { AnimeHeader, StartQuestion } from "./AnimeHeader.tsx";
@@ -311,7 +311,7 @@ export function AnimePanel(props: AnimePanelProps) {
       {modo.name === "pregunta" && (
         <ConfirmDialog
           title="¿Quieres seguirlo también?"
-          cancel="No, solo estos"
+          cancel={noSeguirText(modo.numbers)}
           confirm="Sí, elegir desde cuál"
           onClose={detalle.closePregunta}
           onConfirm={detalle.follow}
