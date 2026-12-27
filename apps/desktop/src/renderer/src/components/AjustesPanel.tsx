@@ -1,7 +1,7 @@
 import type { Dispositivo } from "@rice-anime/shared";
 import { useRef } from "react";
 import type { CarpetaChoice, CarpetaRaiz } from "../../../shared/ajustes.ts";
-import { externalDiskHint, systemName } from "../../../shared/avisos-descargas.ts";
+import { systemName } from "../../../shared/avisos-descargas.ts";
 import { bandejaName } from "../../../shared/bandeja.ts";
 import { sizeText } from "../../../shared/sizes.ts";
 import { useAjustes, useAutostart, useAvisosDeAnimesNuevos, useBandeja } from "../ajustes.ts";
@@ -9,7 +9,7 @@ import { sinceText } from "../dates.ts";
 import { useFocusAfter } from "../focus.ts";
 import {
   autostartFailure,
-  carpetaRejection,
+  carpetaTrouble,
   choiceRejection,
   downloadsFailures,
 } from "../messages.ts";
@@ -206,15 +206,14 @@ interface CarpetaTextProps {
 function CarpetaText({ carpeta, system }: CarpetaTextProps) {
   if (carpeta === undefined) return <Skeleton width={180} height={18} />;
   if (carpeta === null) return <p className={styles.folder}>Sin elegir</p>;
-  const { path, problem, freeBytes } = carpeta;
+  const trouble = carpetaTrouble(carpeta, system);
+  const { path, freeBytes } = carpeta;
   return (
     <>
       <p className={styles.folder}>{path}</p>
-      {problem && (
+      {trouble && (
         <p role="alert" className={styles.problem}>
-          {problem === "missing"
-            ? `No está. ${externalDiskHint}.`
-            : carpetaRejection(problem, path, system)}
+          {trouble}
         </p>
       )}
       {freeBytes !== null && <p className={styles.text}>{sizeText(freeBytes)} libres</p>}

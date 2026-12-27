@@ -4,6 +4,7 @@ import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { test as animeTest } from "./anime-fixtures.ts";
 import { fakeApi } from "./fake-api.ts";
 import {
+  accountItem,
   closeWindow,
   home,
   mainWindow,
@@ -183,5 +184,5 @@ test("el interruptor viene apagado, y dice siempre lo que hay en el sistema", as
 
 async function openAjustes(window: Page) {
   await openAccountMenu(window);
-  await window.getByRole("button", { name: "Ajustes" }).click();
+  await accountItem(window, "Ajustes").click();
 }

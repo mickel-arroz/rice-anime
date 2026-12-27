@@ -2,7 +2,7 @@ import { type ElectronApplication, expect, type Locator, type Page } from "@play
 import type { ActualizacionStatus } from "../src/shared/actualizaciones.ts";
 import { type DescargasState, noDescargas } from "../src/shared/descargas.ts";
 import { fakeApi } from "./fake-api.ts";
-import { home, mainWindow, openAccountMenu, test } from "./fixtures.ts";
+import { accountItem, home, mainWindow, openAccountMenu, test } from "./fixtures.ts";
 
 const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 const card = (window: Page) =>
@@ -64,7 +64,7 @@ const requests = (app: ElectronApplication) =>
 
 async function openAjustes(window: Page) {
   await openAccountMenu(window);
-  await window.getByRole("button", { name: "Ajustes", exact: true }).click();
+  await accountItem(window, "Ajustes").click();
 }
 
 const ready = { name: "ready", version: "1.4.0" } as const;
@@ -312,8 +312,7 @@ test("en una ventana estrecha, el menú del avatar y la tarjeta caben enteros", 
     // Windows cuenta también el borde.
     await expect.poll(() => window.evaluate(() => innerWidth)).toBeLessThan(width + 30);
     await openAccountMenu(window);
-    const account = window.getByRole("region", { name: "Tu cuenta" });
-    const box = await account.boundingBox();
+    const box = await window.getByRole("menu").locator("..").boundingBox();
     expect(box?.x).toBeGreaterThanOrEqual(0);
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
       await window.evaluate(() => innerWidth),

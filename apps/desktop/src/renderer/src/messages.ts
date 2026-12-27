@@ -1,6 +1,7 @@
 import { minuteMs, type SolicitudKind, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
-import type { CarpetaChoice, CarpetaProblem } from "../../shared/ajustes.ts";
+import type { CarpetaChoice, CarpetaProblem, CarpetaRaiz } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
+import { externalDiskHint } from "../../shared/avisos-descargas.ts";
 import type { LoginError } from "../../shared/ipc.ts";
 import type { Caida, NoDisponible } from "../../shared/sitios.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
@@ -191,6 +192,13 @@ export const choiceRejection = (
   { path, problem }: Extract<CarpetaChoice, { status: "rejected" }>,
   system: string,
 ) => ({ title: `No se puede usar ${path}`, text: carpetaRejection(problem, path, system) });
+
+/** Qué le pasa ahora a la Carpeta raíz, que sí servía al elegirla. `null` si está bien. */
+export function carpetaTrouble({ path, problem }: CarpetaRaiz, system: string) {
+  if (problem === null) return null;
+  if (problem === "missing") return `No está. ${externalDiskHint}.`;
+  return carpetaRejection(problem, path, system);
+}
 
 /** Por qué no sirve una carpeta. */
 export function carpetaRejection(problem: CarpetaProblem, path: string, system: string) {

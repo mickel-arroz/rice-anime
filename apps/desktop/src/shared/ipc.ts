@@ -220,6 +220,8 @@ export interface DesktopRequests {
   getCarpetaRaiz(): Promise<CarpetaRaiz | null>;
   /** Abre el selector de carpetas del sistema para elegir la Carpeta raíz. */
   chooseCarpetaRaiz(): Promise<CarpetaChoice>;
+  /** Abre la Carpeta raíz. Devuelve si se pudo: no, si falta elegirla o tiene algún problema. */
+  openCarpetaRaiz(): Promise<boolean>;
   /** Activa o desactiva "Esta PC descarga episodios". El cambio llega por `onSessionChange`. */
   setDownloads(enabled: boolean): Promise<DownloadsChange>;
   /** Si el escritorio muestra iconos de bandeja, preguntado ahora. */

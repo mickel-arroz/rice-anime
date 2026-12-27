@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { activateDownloads, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { coverUrl } from "./fake-animeav1.ts";
-import { openAccountMenu } from "./fixtures.ts";
+import { accountItem, openAccountMenu } from "./fixtures.ts";
 import { button, search } from "./pantalla.ts";
 import {
   agregar,
@@ -75,7 +75,7 @@ test("solo se ve en “Estoy viendo”", async ({ opened }) => {
   await home.click();
   await expect(seccion(window)).toBeVisible();
   await openAccountMenu(window);
-  await button(window, "Dispositivos").click();
+  await accountItem(window, "Dispositivos").click();
   await expect(
     window.getByRole("heading", { name: "Dispositivos", exact: true, level: 1 }),
   ).toBeVisible();

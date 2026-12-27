@@ -49,7 +49,6 @@ test("inicia sesión en el navegador y el enlace vuelve a la app que ya estaba a
   await expect(home(window)).toBeVisible();
   await openAccountMenu(window);
   await expect(window.getByText("ana@example.com")).toBeVisible();
-  await expect(window.getByRole("region", { name: "Este Dispositivo" })).toContainText("Hoy");
   // La Revisión que empieza al entrar abre un momento la suya, oculta.
   await expect.poll(() => app.windows().length).toBe(1);
 });
