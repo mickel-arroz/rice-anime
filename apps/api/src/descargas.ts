@@ -29,6 +29,7 @@ import {
   desc,
   eq,
   exists,
+  getTableColumns,
   gt,
   gte,
   inArray,
@@ -41,7 +42,7 @@ import {
   type SQLWrapper,
   sql,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { alias, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
@@ -371,6 +372,18 @@ async function findToDownload(db: Db, owner: Owner, { number, ...ref }: Omit<Sol
   return found;
 }
 
+/** Lo que va en cada columna de una tabla, en su orden: es el que espera un `insert … select` de Drizzle. */
+const valuesOf = <T extends SQLiteTable>(
+  table: T,
+  values: Record<keyof T["$inferInsert"], SQLWrapper>,
+) =>
+  sql.join(
+    Object.entries(getTableColumns(table))
+      .filter(([, column]) => !column.generated)
+      .map(([name]) => sql`${values[name as keyof typeof values]}`),
+    sql`, `,
+  );
+
 /**
  * Registra Descargas que terminaron, en su orden. No registra la de un Episodio que no está en ninguna Ficha de
  * su Anime, ni ninguna si no existe el Dispositivo.
@@ -433,19 +446,35 @@ async function saveDescargas(
     db
       .insert(episodio)
       .select(
-        // Aquí y abajo, las columnas en el orden de la tabla.
-        sql`select ${ref.sitio}, ${ref.slug}, ${number}, ${fieldOf("url")}, ${now}, null
-          from ${reportsTable} where ${isKnown} and ${isFromFicha}`,
+        sql`select ${valuesOf(episodio, {
+          ...ref,
+          number,
+          url: fieldOf("url"),
+          detectedAt: sql`${now}`,
+          publishedAt: sql`null`,
+        })} from ${reportsTable} where ${isKnown} and ${isFromFicha}`,
       )
       .onConflictDoNothing(),
     db
       .insert(descarga)
       .select(
-        sql`select null, ${userId}, ${dispositivoId}, ${fichaOf("sitio")}, ${fichaOf("slug")},
-            ${animeAt("sitio")}, ${animeAt("slug")}, ${number}, ${fieldOf("result")},
-            ${fieldOf("reason")}, ${fieldOf("videoServer")}, ${fieldOf("attempts")},
-            ${fieldOf("sizeBytes")}, ${fieldOf("startedAt")}, ${now}
-          from ${reportsTable} where ${isKnown} order by report.key`,
+        sql`select ${valuesOf(descarga, {
+          id: sql`null`,
+          userId: sql`${userId}`,
+          dispositivoId: sql`${dispositivoId}`,
+          sitio: fichaOf("sitio"),
+          slug: fichaOf("slug"),
+          animeSitio: animeAt("sitio"),
+          animeSlug: animeAt("slug"),
+          number,
+          result: fieldOf("result"),
+          reason: fieldOf("reason"),
+          videoServer: fieldOf("videoServer"),
+          attempts: fieldOf("attempts"),
+          sizeBytes: fieldOf("sizeBytes"),
+          startedAt: fieldOf("startedAt"),
+          finishedAt: sql`${now}`,
+        })} from ${reportsTable} where ${isKnown} order by report.key`,
       )
       .onConflictDoNothing(),
   ]);
