@@ -6,7 +6,8 @@ import { focusIfLost } from "../focus.ts";
 import { offlineSeguimiento } from "../messages.ts";
 import { AnimeHeader, StartQuestion } from "./AnimeHeader.tsx";
 import { ConfirmButton, StartOptions } from "./DesdeCuando.tsx";
-import { countText, StartPanel } from "./EpisodioPanel.tsx";
+import { countText } from "./EpisodiosBox.tsx";
+import { StartPanel } from "./StartPanel.tsx";
 import { Button } from "./ui/Button.tsx";
 import { SidePanelContent } from "./ui/SidePanel.tsx";
 
