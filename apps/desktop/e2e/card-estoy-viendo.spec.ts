@@ -6,7 +6,8 @@ import { answerImages, home, setTheme } from "./fixtures.ts";
 
 /* La card de cada Anime en "Estoy viendo": su portada, y el color de sus etiquetas. */
 
-test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
+const revision = "POST /revision/lock";
+test.use({ failingAtOpen: revision, searchedAtOpen: false });
 
 const largo = "Reencarné como el Farero Más Débil del Reino, y Ahora la Princesa Dragón ".repeat(3);
 /** Su carátula no carga. */
@@ -144,7 +145,8 @@ test("mientras carga, el hueco de cada card tiene su misma forma", async ({ open
   api.held = new Promise((resolve) => {
     answer = resolve;
   });
-  api.failing = "GET /seguimientos";
+  // Sin Revisión: al terminar recargaría la lista, y "Reintentar" se quitaría solo.
+  api.failing = [revision, "GET /seguimientos"];
   const window = await (await reopenApp()).firstWindow();
   await answerImages(window);
   const hueco = window
@@ -152,7 +154,7 @@ test("mientras carga, el hueco de cada card tiene su misma forma", async ({ open
     .locator("xpath=following-sibling::*[1]/*[1]");
   const [before, portada] = [await boxOf(hueco), await portadaOf(hueco)];
 
-  api.failing = null;
+  api.failing = revision;
   answer();
   await window.getByRole("button", { name: "Reintentar" }).click();
   await expect(cards(window)).toHaveCount(seguidos.length);
