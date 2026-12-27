@@ -203,7 +203,7 @@ function Results(props: ResultsProps) {
       <p role="status" className="visually-hidden">
         {siguiente === "loading"
           ? `Cargando más resultados de ${sitio.name}`
-          : countText(shown.length, animes.length, isFiltered, canHaveMore(siguiente))}
+          : resultsText(shown.length, animes.length, isFiltered, canHaveMore(siguiente))}
       </p>
       {shown.length === 0 ? (
         <NingunoPasa title="Ninguno pasa el filtro" onClear={onQuitarFiltros} next={pageTitle}>
@@ -242,7 +242,7 @@ function Results(props: ResultsProps) {
   );
 }
 
-function countText(shown: number, total: number, isFiltered: boolean, hasMore: boolean) {
+function resultsText(shown: number, total: number, isFiltered: boolean, hasMore: boolean) {
   const found = total === 1 ? "1 Anime encontrado" : `${total} Animes encontrados`;
   if (!isFiltered) return hasMore ? `${found}, y hay más` : found;
   return `Con el filtro, ${shown} de ${found}${hasMore ? ". Puede haber más" : ""}`;

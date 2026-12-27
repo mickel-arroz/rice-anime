@@ -4,6 +4,7 @@ import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { momentText } from "../dates.ts";
 import { episodioRanges, lastDetection } from "../episodios.ts";
 import { downloadsManual } from "../messages.ts";
+import { episodiosText } from "../numeros.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./EpisodiosBox.module.css";
 import { Menu } from "./ui/Menu.tsx";
@@ -100,10 +101,9 @@ export function EpisodiosBox(props: EpisodiosBoxProps) {
   );
 }
 
-export function countText(count: number) {
-  if (count === 0) return "Todavía no tiene Episodios";
-  return count === 1 ? "1 Episodio" : `${count} Episodios`;
-}
+/** Cuántos Episodios tiene un Anime. */
+export const countText = (count: number) =>
+  count === 0 ? "Todavía no tiene Episodios" : episodiosText(count);
 
 /** El mismo hueco mientras se leen los Episodios de un Anime sin guardar. */
 export function EpisodioPanelLoading({ read, total }: { read: number; total: number | null }) {

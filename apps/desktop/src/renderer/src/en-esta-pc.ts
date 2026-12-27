@@ -118,7 +118,7 @@ const counted: Partial<Record<EnEstaPcState, [one: string, many: string]>> = {
   cancelled: ["cancelada", "canceladas"],
 };
 
-export const countText = (state: EnEstaPcState, count: number) =>
+export const stateCountText = (state: EnEstaPcState, count: number) =>
   `${count} ${counted[state]?.[count === 1 ? 0 : 1]}`;
 
 export const countOf = (all: InState[], wanted: EnEstaPcState) =>
@@ -129,7 +129,7 @@ export const attentionText = (all: InState[]) =>
   (Object.keys(counted) as EnEstaPcState[])
     .map((state) => [state, countOf(all, state)] as const)
     .filter(([, count]) => count > 0)
-    .map(([state, count]) => countText(state, count))
+    .map(([state, count]) => stateCountText(state, count))
     .join(", ");
 
 /** Lo principal, para el Detalle: "3 descargados, 3 en cola, 2 te esperan, 1 falló". */
@@ -139,7 +139,7 @@ export function tallyText(all: InState[]) {
     downloaded > 0 && `${downloaded} ${downloaded === 1 ? "descargado" : "descargados"}`,
     ...(["queued", "apart", "failed"] as const).map((state) => {
       const count = countOf(all, state);
-      return count > 0 && countText(state, count);
+      return count > 0 && stateCountText(state, count);
     }),
   ];
   return parts.filter(Boolean).join(", ");

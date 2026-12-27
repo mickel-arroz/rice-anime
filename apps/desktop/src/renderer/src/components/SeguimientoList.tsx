@@ -4,9 +4,9 @@ import { momentText } from "../dates.ts";
 import {
   casillaStateOf,
   countOf,
-  countText,
   type EnEstaPc,
   enEstaPcByAnime,
+  stateCountText,
 } from "../en-esta-pc.ts";
 import { inicioOf } from "../episodio-inicio.ts";
 import { etiquetasDe } from "../etiquetas.ts";
@@ -50,7 +50,7 @@ export function SeguimientoList(props: SeguimientoListProps) {
                   {startText(seguimiento)}. {lastText(seguimiento, now)}
                   {apartados > 0 && (
                     <>
-                      . <span className={styles.apart}>{countText("apart", apartados)}</span>
+                      . <span className={styles.apart}>{stateCountText("apart", apartados)}</span>
                     </>
                   )}
                 </>

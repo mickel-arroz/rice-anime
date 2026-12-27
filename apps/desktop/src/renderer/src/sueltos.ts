@@ -1,6 +1,6 @@
 import { isSpecial } from "@rice-anime/shared";
 import type { CasillaState } from "./casillas.ts";
-import { numbersSentence, numbersText } from "./numeros.ts";
+import { episodiosText, numbersSentence, numbersText } from "./numeros.ts";
 
 /** Los que ya están, o ya se pidieron. Los demás los puede pedir el Usuario, aunque su archivo se borrara. */
 const noElegibles: ReadonlySet<CasillaState> = new Set<CasillaState>([
@@ -108,7 +108,7 @@ export function extendTo(
 export const elegidosText = (numbers: number[]) => ({
   count: numbers.length === 1 ? "1 elegido:" : `${numbers.length} elegidos:`,
   which: numbersText(numbers),
-  confirm: `Descargar ${numbers.length === 1 ? "1 Episodio" : `${numbers.length} Episodios`}`,
+  confirm: `Descargar ${episodiosText(numbers.length)}`,
 });
 
 /** Lo que se dice al preguntar si también quiere seguir el Anime. */

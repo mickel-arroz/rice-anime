@@ -18,3 +18,10 @@ export function numbersText(numbers: number[]) {
 /** Lo mismo, para empezar una frase: "El 7, 8, 10 y 11". */
 export const numbersSentence = (numbers: number[]) =>
   numbersText(numbers).replace(/^./, (first) => first.toUpperCase());
+
+/** "1 Anime", "3 Animes". */
+export const plural = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
+
+/** "1 Episodio", "3 Episodios". */
+export const episodiosText = (count: number) => plural(count, "Episodio", "Episodios");

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { numbersSentence, numbersText } from "./numeros.ts";
+import { episodiosText, numbersSentence, numbersText } from "./numeros.ts";
 
 const upTo = (last: number) => Array.from({ length: last }, (_, index) => index + 1);
 
@@ -14,4 +14,8 @@ test("dice qué Episodios son, y junta los seguidos", () => {
 test("al empezar una frase, con mayúscula", () => {
   expect(numbersSentence([7, 8, 10, 11])).toBe("El 7, 8, 10 y 11");
   expect(numbersSentence(upTo(3))).toBe("Del 1 al 3");
+});
+
+test("cuenta los Episodios, en singular y en plural", () => {
+  expect([0, 1, 12].map(episodiosText)).toEqual(["0 Episodios", "1 Episodio", "12 Episodios"]);
 });

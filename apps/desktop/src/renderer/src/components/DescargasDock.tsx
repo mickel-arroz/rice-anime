@@ -1,6 +1,6 @@
 import type { DescargasState } from "../../../shared/descargas.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
-import { countText, isFallida, lastDownloaded } from "../en-esta-pc.ts";
+import { isFallida, lastDownloaded, stateCountText } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
 import { isWaiting, useEspera } from "../useEspera.ts";
 import { Casilla } from "./Casilla.tsx";
@@ -113,11 +113,13 @@ export function DescargasDock(props: DescargasDockProps) {
           )}
         </>
       )}
-      {count > 0 && <span className={styles.count}>{countText("queued", count)}</span>}
+      {count > 0 && <span className={styles.count}>{stateCountText("queued", count)}</span>}
       {apartado && !isOnlyApartados && (
-        <span className={styles.apart}>{countText("apart", apartados.length)}</span>
+        <span className={styles.apart}>{stateCountText("apart", apartados.length)}</span>
       )}
-      {failedCount > 0 && <span className={styles.failed}>{countText("failed", failedCount)}</span>}
+      {failedCount > 0 && (
+        <span className={styles.failed}>{stateCountText("failed", failedCount)}</span>
+      )}
       <Button variant="secondary" onClick={onOpen}>
         Ver Descargas
       </Button>
@@ -152,7 +154,7 @@ export function DescargasOffDock({ failedCount, onOpen, onOpenAjustes }: Descarg
       </p>
       {failedCount > 0 && (
         <>
-          <span className={styles.failed}>{countText("failed", failedCount)}</span>
+          <span className={styles.failed}>{stateCountText("failed", failedCount)}</span>
           <Button variant="secondary" onClick={onOpen}>
             Ver Descargas
           </Button>

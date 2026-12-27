@@ -4,6 +4,7 @@ import type { useAnimesNuevos } from "../animes-nuevos.ts";
 import { momentInline } from "../dates.ts";
 import { etiquetasDe } from "../etiquetas.ts";
 import { offlineAnimesNuevos } from "../messages.ts";
+import { episodiosText } from "../numeros.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./AnimesNuevos.module.css";
 import { AnimeCard } from "./ui/AnimeCard.tsx";
@@ -128,5 +129,3 @@ function Nuevo({ anime, isFaded, now, offline, onOpen, onDiscard, onRestore }: N
     </div>
   );
 }
-
-const episodiosText = (count: number) => (count === 1 ? "1 Episodio" : `${count} Episodios`);

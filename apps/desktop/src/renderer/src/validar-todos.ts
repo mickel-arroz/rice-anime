@@ -3,7 +3,7 @@ import type { CarpetaRaiz } from "../../shared/ajustes.ts";
 import { folderProblemText } from "../../shared/avisos-descargas.ts";
 import type { DescargasDeEstaPc } from "../../shared/descargas.ts";
 import { type AnimeValidado, noValidarTodos, type Validacion } from "../../shared/validar.ts";
-import { numbersText } from "./numeros.ts";
+import { episodiosText, numbersText, plural } from "./numeros.ts";
 import { useMainState } from "./useMainState.ts";
 import { enColaText, validacionAhora } from "./validacion.ts";
 
@@ -48,7 +48,6 @@ export function faltanAhora(
   return { ...anime, validacion: validacionAhora(anime.validacion, anime, start, fuentes) };
 }
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 const animesText = (count: number) => plural(count, "Anime", "Animes");
 const faltanText = (count: number) => `${count === 1 ? "Falta" : "Faltan"} ${count}`;
 
@@ -68,7 +67,7 @@ export function todosInfo(animes: AnimeValidado[]): string {
     if (hechos.length === 0) return "";
     if (conNuevos.length > 0) {
       const count = sum(conNuevos.map(({ nuevos }) => nuevos.length));
-      return `Encontramos ${plural(count, "Episodio", "Episodios")} en ${animesText(conNuevos.length)}.`;
+      return `Encontramos ${episodiosText(count)} en ${animesText(conNuevos.length)}.`;
     }
     const isEmpty = hechos.every(({ enCarpeta }) => enCarpeta === 0);
     return `No encontramos ninguno ${isEmpty ? "" : "nuevo "}en tu carpeta.`;

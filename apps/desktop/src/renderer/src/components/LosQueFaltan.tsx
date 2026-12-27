@@ -1,6 +1,6 @@
 import type { FichaRef } from "@rice-anime/shared";
 import { useCarpetaRaiz } from "../ajustes.ts";
-import { numbersSentence } from "../numeros.ts";
+import { episodiosText, numbersSentence } from "../numeros.ts";
 import { type ValidacionDeAnime, validacionAhora, validacionInfo } from "../validacion.ts";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./LosQueFaltan.module.css";
@@ -84,7 +84,7 @@ function faltanInfo(numbers: number[]) {
   const { length } = numbers;
   const which = numbersSentence(numbers);
   return {
-    title: `A esta PC ${length === 1 ? "le falta 1 Episodio" : `le faltan ${length} Episodios`}`,
+    title: `A esta PC ${length === 1 ? "le falta" : "le faltan"} ${episodiosText(length)}`,
     text: `${which}, desde tu Episodio de inicio.`,
   };
 }
