@@ -36,7 +36,7 @@ async function follow(window: Page) {
   await panel(window).getByRole("button", { name: "Cerrar" }).click();
 }
 
-test("un título muy largo se lee entero en los resultados, sin tapar la portada", async ({
+test("un título muy largo se corta en los resultados, sin tapar la portada, y se lee entero al abrirlo", async ({
   opened: { animeav1, window },
 }) => {
   const long = `One Piece ${"y un nombre que no se acaba nunca ".repeat(8)}`.trim();
@@ -52,7 +52,7 @@ test("un título muy largo se lee entero en los resultados, sin tapar la portada
 
   const found = window.getByRole("button", { name: long });
   const title = found.getByText(long);
-  expect(await title.evaluate((one) => one.scrollHeight > one.clientHeight)).toBe(false);
+  expect(await title.evaluate((one) => one.scrollHeight > one.clientHeight)).toBe(true);
   const cover = await found.locator("[aria-hidden=true]").first().boundingBox();
   const titleBox = await title.boundingBox();
   if (!cover || !titleBox) throw new Error("No se ve la portada o el título");

@@ -10,6 +10,8 @@ interface ListAnimeCardProps {
   imageUrl: string | null;
   /** Qué es: una serie, una película… Sin él, no se sabe. */
   kind?: string | undefined;
+  /** De qué trata. Se ven las líneas que quepan. */
+  description?: string | undefined;
   /** Lo que lo distingue de los demás. */
   tags: AnimeTag[];
   onOpen: () => void;
@@ -17,29 +19,42 @@ interface ListAnimeCardProps {
 }
 
 /**
- * Un Anime entre otros de nombre parecido: la portada pequeña y el título entero al lado. Pulsarla lo abre. Su
- * nombre es el título con sus etiquetas, y lo que es la describe.
+ * Un Anime entre otros de nombre parecido: la portada pequeña y, al lado, su título y de qué trata. Pulsarla lo
+ * abre. Todas miden lo mismo: lo que no cabe se corta con "…", y el título se lee entero al pasar el ratón. Su
+ * nombre es el título con sus etiquetas, y la describen lo que es y de qué trata.
  */
-export function ListAnimeCard({ title, imageUrl, kind, tags, onOpen, ref }: ListAnimeCardProps) {
+export function ListAnimeCard(props: ListAnimeCardProps) {
+  const { title, imageUrl, kind, description, tags, onOpen, ref } = props;
   const id = useId();
+  const describedBy = [kind && `${id}-kind`, description && `${id}-description`].filter(Boolean);
   return (
     <button
       ref={ref}
       type="button"
       className={styles.card}
       aria-labelledby={tags.length > 0 ? `${id}-title ${id}-tags` : `${id}-title`}
-      aria-describedby={kind && `${id}-kind`}
+      aria-describedby={describedBy.join(" ") || undefined}
       onClick={onOpen}
     >
       <span className={styles.image}>
         <AnimeImage url={imageUrl} />
       </span>
       <span className={styles.text}>
-        <span id={`${id}-title`} className={styles.title}>
-          {title}
+        <span className={`${styles.main} ${description ? styles.described : ""}`}>
+          <span id={`${id}-title`} className={styles.title} title={title}>
+            {title}
+          </span>
+          {kind && <small id={`${id}-kind`}> {kind}</small>}
+          {description && (
+            <span className={styles.rest}>
+              {" "}
+              <span id={`${id}-description`} className={styles.description}>
+                {description}
+              </span>
+            </span>
+          )}
         </span>
-        {kind && <small id={`${id}-kind`}> {kind}</small>}
-        <Tags id={`${id}-tags`} tags={tags} className={styles.tags} />
+        <Tags id={`${id}-tags`} tags={tags} />
       </span>
     </button>
   );
