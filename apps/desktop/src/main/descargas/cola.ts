@@ -10,7 +10,7 @@ import { z } from "zod";
 import {
   type DescargasState,
   type EpisodioRef,
-  isSameEpisodio,
+  keyOf,
   noDescargas,
 } from "../../shared/descargas.ts";
 import { readJson } from "../api-client.ts";
@@ -92,15 +92,14 @@ export function createCola({ file, request, onChange }: ColaOptions) {
     synced: loader.loaded,
 
     /**
-     * La API ya registró esa Descarga: deja de tocar sin esperar a la siguiente Sincronización. Es el mismo
-     * Episodio en cada Ficha de su Anime.
+     * La API ya registró esas Descargas: dejan de tocar sin esperar a la siguiente Sincronización. Cada una
+     * viene con todas las Fichas de su Anime.
      */
-    remove(...episodios: EpisodioRef[]) {
+    remove(episodios: EpisodioRef[]) {
       const state = loader.getState();
       if (state.cola) {
-        const cola = withoutEpisodios(state.cola, (one) =>
-          episodios.some((episodio) => isSameEpisodio(one, episodio)),
-        );
+        const removed = new Set(episodios.map(keyOf));
+        const cola = withoutEpisodios(state.cola, (one) => removed.has(keyOf(one)));
         loader.setState({ ...state, cola });
       }
       // La que se está cargando pudo salir de la API antes que el registro.

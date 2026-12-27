@@ -14,8 +14,8 @@ import {
   sitioPrincipal,
   sitioRespaldo,
 } from "@rice-anime/shared";
+import { type Fuentes, isSameAnimeIn } from "../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../shared/sitios.ts";
-import { type Fuentes, isSameAnimeIn } from "./en-esta-pc.ts";
 
 /** El menor y el mayor de los Episodios de una Ficha. */
 interface RangoDeEpisodios {

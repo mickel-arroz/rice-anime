@@ -146,7 +146,7 @@ test("si la API falla al reabrir la app, sigue con la que se guardó, sin decir 
   const before = setUp();
   before.cola.sessionChecked(downloading);
   await before.cola.synced();
-  before.cola.remove({ ...enJkanime("karin"), number: 1 });
+  before.cola.remove([{ ...enJkanime("karin"), number: 1 }]);
   before.cola.dispose();
 
   const { api, cola } = setUp();

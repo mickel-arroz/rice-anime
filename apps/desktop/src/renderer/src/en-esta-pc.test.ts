@@ -1,10 +1,14 @@
 import { expect, test } from "vitest";
-import { type Fallida, noDescargas, type Terminada } from "../../shared/descargas.ts";
+import {
+  type Fallida,
+  faltanEnEstaPc,
+  noDescargas,
+  type Terminada,
+} from "../../shared/descargas.ts";
 import {
   type EnEstaPcState,
   enEstaPc,
   fallidasAtendidas,
-  faltanEnEstaPc,
   firstOf,
   hasPendientes,
   lastDownloaded,

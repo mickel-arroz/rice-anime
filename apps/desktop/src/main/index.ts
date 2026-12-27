@@ -56,6 +56,7 @@ import { createPlayers } from "./descargas/reproductores.ts";
 import { createResolvedor } from "./descargas/resolvedor.ts";
 import { createFileTransport } from "./descargas/transporte.ts";
 import { createHlsTransport } from "./descargas/transporte-hls.ts";
+import { createBuscar } from "./descargas/validar.ts";
 import { createYtDlp } from "./descargas/yt-dlp.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
 import { createFileGuard, type FileGuard } from "./file-guard.ts";
@@ -164,6 +165,7 @@ function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOpti
   return {
     descargar,
     comprobar: createComprobar({ openRoot, carpetas }),
+    buscar: createBuscar({ openRoot, carpetas }),
     shareCarpeta: carpetas.share,
     releaseCarpeta: carpetas.release,
   };

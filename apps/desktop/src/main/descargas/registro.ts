@@ -3,11 +3,13 @@ import {
   type DescargaReport,
   descargaReason,
   descargaReport,
-  descargasPath,
+  descargaReportsResult,
+  descargasTerminadasPath,
   type FichaRef,
   fichaKey,
   hasFicha,
   isSameFicha,
+  maxDescargasPerReport,
   sitioId,
 } from "@rice-anime/shared";
 import { z } from "zod";
@@ -20,7 +22,7 @@ import {
   type Terminada,
 } from "../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../shared/sitios.ts";
-import { ApiError, json } from "../api-client.ts";
+import { json, readJson } from "../api-client.ts";
 import { conFichaDeF5, conMotivoDeF5 } from "../datos-de-f5.ts";
 import { createJsonFile } from "../json-file.ts";
 import type { Session } from "../session.ts";
@@ -86,8 +88,8 @@ interface RegistroOptions extends Pick<Session, "request"> {
   file: string;
   /** Qué Fichas son el mismo Anime. */
   animes: Pick<Animes, "cuentaPara" | "fichasOf" | "keyOf" | "titleOf">;
-  /** La API ya registró esa Descarga. La Ficha es una de las de su Anime. */
-  onSent(episodio: EpisodioRef): void;
+  /** La API ya registró esas Descargas. La Ficha de cada una es una de las de su Anime. */
+  onSent(episodios: EpisodioRef[]): void;
 }
 
 /**
@@ -119,14 +121,21 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
   };
   const isOf = (episodio: EpisodioRef) => (one: Registrada) => isSameEpisodio(one, episodio);
 
-  async function send(report: DescargaReport) {
+  /** Las que la API registró: no conoce los Episodios que no están en el Catálogo. */
+  async function send(some: Registrada[]): Promise<Registrada[]> {
     try {
-      const response = await request(descargasPath, json("POST", report));
-      if (!response.ok) throw new ApiError(response.status);
-      return true;
+      const response = await request(descargasTerminadasPath, json("POST", some.map(reportOf)));
+      const { unknown } = await readJson(response, descargaReportsResult);
+      const rejected = new Set(unknown);
+      const sent = some.filter((_, index) => !rejected.has(index));
+      if (sent.length < some.length) {
+        const left = some.filter((_, index) => rejected.has(index)).map(keyOf);
+        console.error(`La API no conoce ${left.join(", ")}`);
+      }
+      return sent;
     } catch (error) {
-      console.error(`No se pudo registrar ${keyOf(report)}:`, error);
-      return false;
+      console.error(`No se pudo registrar ${some.map(keyOf).join(", ")}:`, error);
+      return [];
     }
   }
 
@@ -139,34 +148,44 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
   }
 
   async function sendAll() {
-    // Una que la API rechaza no detiene a las demás.
+    // Lo que la API rechaza no detiene a lo demás.
     const tried = new Set<Registrada>();
-    const next = () => saved.get().find((one) => !one.sent && !tried.has(one));
-    for (let one = next(); one && !isDisposed; one = next()) {
-      tried.add(one);
-      const isSent = await send(reportOf(one));
-      if (!isSent || isDisposed) continue;
-      const sent = one;
-      save(saved.get().map((other) => (other === sent ? { ...other, sent: true } : other)));
-      onSent({ ...animes.cuentaPara(one), number: one.number });
+    const next = () =>
+      saved
+        .get()
+        .filter((one) => !one.sent && !tried.has(one))
+        .slice(0, maxDescargasPerReport);
+    for (let some = next(); some.length > 0 && !isDisposed; some = next()) {
+      for (const one of some) tried.add(one);
+      const sent = new Set(await send(some));
+      if (sent.size === 0 || isDisposed) continue;
+      save(saved.get().map((one) => (sent.has(one) ? { ...one, sent: true } : one)));
+      onSent([...sent].map((one) => ({ ...animes.cuentaPara(one), number: one.number })));
     }
+  }
+
+  /** Guarda todas de una vez, y se las cuenta a la API. */
+  function addAll(nuevas: Nueva[]) {
+    if (nuevas.length === 0) return;
+    // Es el mismo, aunque salga de otra Ficha de su Anime. No si es de una que se quitó de él sin que lo
+    // nuevo lo sea: su archivo puede estar en otra carpeta.
+    const placeOf = (one: Nueva) => `${isDeQuitada(one, animes)}/${episodioDe(one, animes)}`;
+    const byPlace = new Map(nuevas.map((nueva) => [placeOf(nueva), nueva]));
+    const isReplaced = (one: Registrada) => {
+      const nueva = byPlace.get(placeOf(one));
+      // Una exitosa es definitiva: si falla volver a descargarla, sigue ahí.
+      return nueva !== undefined && (nueva.status === "completed" || !isExitosa(one));
+    };
+    const others = saved.get().filter((one) => !isReplaced(one));
+    save([...others, ...nuevas.map((nueva): Registrada => ({ ...nueva, sent: false }))]);
+    flush();
   }
 
   return {
     flush,
 
-    add(nueva: Nueva) {
-      // Una exitosa es definitiva: si falla volver a descargarla, sigue ahí.
-      const isReplaced = (one: Registrada) =>
-        // Es el mismo, aunque salga de otra Ficha de su Anime. No si es de una que se quitó de él sin que lo
-        // nuevo lo sea: su archivo puede estar en otra carpeta.
-        episodioDe(one, animes) === episodioDe(nueva, animes) &&
-        isDeQuitada(one, animes) === isDeQuitada(nueva, animes) &&
-        (nueva.status === "completed" || !isExitosa(one));
-      const others = saved.get().filter((one) => !isReplaced(one));
-      save([...others, { ...nueva, sent: false }]);
-      flush();
-    },
+    add: (nueva: Nueva) => addAll([nueva]),
+    addAll,
 
     /**
      * Terminó aquí, en cualquier Ficha de su Anime, y la API todavía no lo sabe: aunque diga que toca, no hay
@@ -227,6 +246,27 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
         vistos.set(vistoKey(exitosa), visto);
         terminadas = null;
       }
+    },
+
+    /**
+     * Dónde está ahora el video de esas exitosas de un Anime, que no estaba donde quedó o no se sabía. Devuelve
+     * si alguna cambió.
+     */
+    relocate(ficha: FichaRef, pathOf: (number: number) => string | undefined) {
+      const isLost = (one: ExitosaRegistrada) => {
+        const visto = vistos.get(vistoKey(one));
+        return visto ? visto.problem === "missing" : one.path === null;
+      };
+      let hasChanged = false;
+      const next = saved.get().map((one) => {
+        if (one.status !== "completed" || !isOfAnime(one, ficha) || !isLost(one)) return one;
+        const path = pathOf(one.number);
+        if (path === undefined || path === one.path) return one;
+        hasChanged = true;
+        return { ...one, path };
+      });
+      if (hasChanged) save(next);
+      return hasChanged;
     },
 
     /** Añade las que registró la API de un Anime y aquí no están; por ejemplo, porque se dañó el archivo. */

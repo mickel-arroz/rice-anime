@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AnimeEnCola, FichaRef } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
@@ -238,6 +238,8 @@ test("al reabrir la app se encuentra el video cuya carpeta solo se anotó para l
   await sync();
   await vi.waitFor(() => expect(api.reports).toHaveLength(1));
   descargas.dispose();
+  // Con otro nombre, solo se reconoce en la carpeta de su Anime.
+  await rename(join(folder, title, "01.mp4"), join(folder, title, "Episodio 1.mp4"));
   // Como la dejaba la versión anterior.
   await writeFile(
     join(dir, "carpetas.json"),
