@@ -88,21 +88,23 @@ function RecentEpisodios({ seguimiento, enPc, percent }: RecentEpisodiosProps) {
   const { estado, startEpisodio, lastEpisodio, recentEpisodios } = seguimiento;
   const next = nextEpisodio(lastEpisodio?.number ?? null);
   return (
-    <span className={styles.cells} aria-hidden="true">
-      {/* Si es además el de inicio, es "solo los nuevos". */}
-      {estado !== "finished" && (
-        <Casilla number={next} state="upcoming" isStart={startEpisodio >= next} isCompact />
-      )}
-      {recentEpisodios.toReversed().map((number) => (
-        <Casilla
-          key={number}
-          number={number}
-          state={casillaStateOf(enPc, number)}
-          percent={percent}
-          isStart={number === startEpisodio}
-          isCompact
-        />
-      ))}
+    <span className={styles.episodios}>
+      {" "}
+      <span className={styles.cells} aria-hidden="true">
+        {/* Si es además el de inicio, es "solo los nuevos". */}
+        {estado !== "finished" && (
+          <Casilla number={next} state="upcoming" isStart={startEpisodio >= next} />
+        )}
+        {recentEpisodios.toReversed().map((number) => (
+          <Casilla
+            key={number}
+            number={number}
+            state={casillaStateOf(enPc, number)}
+            percent={percent}
+            isStart={number === startEpisodio}
+          />
+        ))}
+      </span>
     </span>
   );
 }

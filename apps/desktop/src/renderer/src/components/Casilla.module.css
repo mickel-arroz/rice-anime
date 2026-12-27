@@ -48,17 +48,19 @@
   box-shadow: none;
 }
 
-/* Lo que lleva: una línea en la base. */
+/*
+ * Lo que lleva: una línea en la base. Ocupa la casilla entera para tener su misma curva: con solo el alto de la línea,
+ * las esquinas serían menos redondas y se saldrían.
+ */
 .downloading::after {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 4px;
-  border-radius: 0 0 var(--radius-cell) var(--radius-cell);
-  background: var(--tone);
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(var(--tone), var(--tone)) bottom / 100% var(--percent-height, 4px) no-repeat;
   clip-path: inset(0 calc(100% - var(--percent)) 0 0);
   content: "";
+  pointer-events: none;
   transition: clip-path 0.3s linear;
 }
 
@@ -74,11 +76,6 @@
 
 .cell.long {
   font-size: 11px;
-}
-
-.compact {
-  min-height: 44px;
-  font-size: 12px;
 }
 
 .icon {
@@ -114,21 +111,6 @@
   width: 10px;
   height: 10px;
   stroke-width: 2.8;
-}
-
-/* La bandera va dentro, a la izquierda del número. */
-.compact.start {
-  padding-left: 14px;
-}
-
-.compact > .flag {
-  top: 0;
-  left: 0;
-  width: 16px;
-  height: 16px;
-  border-width: 0 1.5px 1.5px 0;
-  border-radius: var(--radius-cell) 0;
-  background: none;
 }
 
 /* Con marcas debajo, lo demás sube un poco. */

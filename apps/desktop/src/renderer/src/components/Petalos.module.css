@@ -6,6 +6,11 @@
   pointer-events: none;
 }
 
+/* El hueco de la barra, que deja el `html`, no vale para lo que es fijo. */
+:global(html:has(dialog:modal)) .petalos {
+  right: var(--page-scrollbar);
+}
+
 .petalos canvas {
   display: block;
   width: 100%;

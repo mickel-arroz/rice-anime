@@ -105,8 +105,8 @@ test("con la ventana estrecha, los números caben en su casilla y las que sobran
       const bad = seen.filter(({ cell, number, flag }, index) => {
         if (!cell || !number) return true;
         const previous = seen[index - 1]?.cell?.right ?? left;
-        const from = Math.max(cell.left, flag?.right ?? 0);
-        const isInside = number.left >= from && number.right <= cell.right;
+        const isUnderFlag = flag && number.left < flag.right && number.top < flag.bottom - 1;
+        const isInside = number.left >= cell.left && number.right <= cell.right && !isUnderFlag;
         return !isInside || cell.left < previous - 1 || cell.right > right + 1;
       });
       return { seen: seen.map(({ text }) => text), bad: bad.map(({ text }) => text) };
@@ -122,6 +122,48 @@ test("con la ventana estrecha, los números caben en su casilla y las que sobran
   expect(bad).toEqual([]);
   expect(seen.length).toBeGreaterThan(3);
   expect(seen).toEqual(all.slice(-seen.length));
+});
+
+test("la casilla de un Episodio es igual en la card que en el Detalle, también con la bandera", async ({
+  opened,
+}) => {
+  await seguir(opened);
+  const window = await opened.reopen();
+  /** Lo que mide y dónde lleva cada parte, desde su esquina. El ancho lo pone cada cuadrícula. */
+  const look = (casilla: Locator) =>
+    casilla.evaluate((casilla) => {
+      const cell = casilla.getBoundingClientRect();
+      const { fontSize, fontWeight, color, boxShadow, borderRadius } = getComputedStyle(casilla);
+      const [icon, flag] = [...casilla.querySelectorAll("svg")];
+      const number = casilla.querySelector("[aria-hidden]");
+      const middle = (one: Element | null | undefined) => {
+        const box = one?.getBoundingClientRect();
+        if (!box) return null;
+        const aside = box.x + box.width / 2 - cell.x - cell.width / 2;
+        // Lejos del centro, o en él: el signo de un cero no importa.
+        return { aside: Math.abs(Math.round(aside)), y: Math.round(box.y - cell.y) };
+      };
+      const corner = flag?.parentElement?.getBoundingClientRect();
+      return {
+        ...{ fontSize, fontWeight, color, boxShadow, borderRadius },
+        height: cell.height,
+        ...{ number: middle(number), icon: middle(icon) },
+        flag: corner && [corner.x - cell.x, corner.y - cell.y, corner.width].map(Math.round),
+      };
+    });
+  const row = cardOf(window, "Faro de Sal").locator("[aria-hidden]:has([aria-hidden])");
+  const inCard = (number: number) => row.locator("> *").filter({ hasText: `Episodio ${number},` });
+  const [inicio, otra] = [await look(inCard(1175)), await look(inCard(1176))];
+  expect(inicio.flag).toEqual([-6, -6, 18]);
+  // Lo que asoma no se recorta.
+  await expect(row).toHaveCSS("overflow-clip-margin", "6px");
+
+  await cardOf(window, "Faro de Sal").click();
+  const inDetalle = (number: number) =>
+    window.getByRole("dialog").getByRole("button", { name: new RegExp(`^Episodio ${number},`) });
+  await expect(inDetalle(1175)).toBeVisible();
+  expect(await look(inDetalle(1175))).toEqual(inicio);
+  expect(await look(inDetalle(1176))).toEqual(otra);
 });
 
 test("mientras carga, el hueco de cada card tiene su misma forma", async ({ opened }) => {
