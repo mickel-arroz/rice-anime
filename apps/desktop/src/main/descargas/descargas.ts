@@ -442,24 +442,28 @@ export function createDescargas(options: DescargasOptions) {
     },
 
     /**
-     * "Volver a descargar" esos Episodios de un Anime, que salieron de una Ficha que ya no es suya. Devuelve
-     * si se pudieron pedir todos a la API.
+     * "Volver a descargar" esos Episodios de un Anime, que salieron de una Ficha que ya no es suya, en una sola
+     * petición. Devuelve si se pidieron todos.
      */
-    async redownloadQuitadas(wanted: FichaRef, numbers: number[]): Promise<boolean> {
-      const ficha = fichaRef.parse(wanted);
-      const solicitudes = numbers.map((number) =>
-        solicitud.parse({ ...ficha, number, kind: "redownload" }),
-      );
+    async redownloadQuitadas(ficha: FichaRef, numbers: number[]): Promise<boolean> {
+      const { sitio, slug } = ficha;
+      const wanted = sueltosRequest.parse({ sitio, slug, numbers });
       await registro.flush();
-      const asked = new Set<number>();
-      for (const one of solicitudes) {
-        if (registro.isUnsent(one)) continue;
-        const response = await request(solicitudesPath, json("POST", one)).catch(() => null);
-        if (response?.ok) asked.add(one.number);
-      }
-      registro.answer(ficha, (number) => asked.has(number));
-      await cola.reload();
-      return asked.size === solicitudes.length;
+      if (wanted.numbers.some((number) => registro.isUnsent({ sitio, slug, number }))) return false;
+      await post(sueltosPath, wanted);
+      await cola.synced();
+      // La API se salta los que no conoce sin decir cuáles: los pedidos son los que están en la cola.
+      const pedidos = new Set(
+        (cola.getState().cola ?? []).flatMap(({ episodios, ...anime }) =>
+          episodios.flatMap(({ number, isRequested }) =>
+            isRequested ? animes.keyOf({ ...anime, number }) : [],
+          ),
+        ),
+      );
+      const isAsked = (number: number) => pedidos.has(animes.keyOf({ sitio, slug, number }));
+      registro.answer({ sitio, slug }, isAsked);
+      emit();
+      return wanted.numbers.every(isAsked);
     },
 
     /** El Usuario deja así lo que bajó de una Ficha que quitó de ese Anime. */

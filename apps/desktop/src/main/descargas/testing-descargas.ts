@@ -10,6 +10,7 @@ import {
   type DescargaReport,
   descargaReports,
   type FaltanRequest,
+  type FichaAnterior,
   isSameFicha,
   type SitioId,
   type Solicitud,
@@ -143,6 +144,8 @@ export function fakeApi(...cola: AnimeEnCola[]) {
     solicitudes: [] as Solicitud[],
     /** Los Episodios sueltos de cada petición. */
     sueltos: [] as number[][],
+    /** Las Fichas que el Usuario quitó del Anime del que se piden sueltos. */
+    anteriores: undefined as FichaAnterior[] | undefined,
     /** Los que pone en la cola "Descargar los que faltan aquí". */
     faltan: [] as number[],
     /** Lo que la API tiene registrado de cualquier Anime. */
@@ -162,9 +165,12 @@ export function fakeApi(...cola: AnimeEnCola[]) {
         return new Response(null, { status: 204 });
       }
       if (path === "/descargas/solicitudes/sueltos" && !api.failing) {
-        const { slug, numbers } = JSON.parse(String(init?.body)) as SueltosRequest;
+        const { sitio, slug, numbers } = JSON.parse(String(init?.body)) as SueltosRequest;
         api.sueltos.push(numbers);
-        api.cola = [pedido(slug, "Karin", ...numbers)];
+        const known = numbers.filter((number) => !api.unknown.includes(number));
+        const fichas = [{ sitio, slug }];
+        const { anteriores } = api;
+        api.cola = [{ ...pedido(slug, "Karin", ...known), sitio, fichas, anteriores }];
         return new Response(null, { status: 204 });
       }
       if (path === "/descargas/solicitudes/faltan" && !api.failing) {

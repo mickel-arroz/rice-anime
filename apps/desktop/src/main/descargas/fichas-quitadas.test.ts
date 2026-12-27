@@ -52,6 +52,7 @@ async function bajarYQuitar() {
   tested.descargas.learn([antes]);
   const despues = quitada();
   tested.descargas.learn([despues]);
+  api.anteriores = despues.anteriores;
   return { api, ...tested, despues };
 }
 
@@ -113,16 +114,28 @@ test("volver a descargarlos se pide a la API de una vez, y ya no se ofrece", asy
 
   expect(await descargas.redownloadQuitadas(av1, [1, 2])).toBe(true);
 
-  expect(api.solicitudes).toEqual([
-    { ...av1, number: 1, kind: "redownload" },
-    { ...av1, number: 2, kind: "redownload" },
-  ]);
+  expect(api.sueltos).toEqual([[1, 2]]);
+  expect(api.solicitudes).toEqual([]);
   api.cola = [];
   await descargas.reload();
   expect(descargas.getState().terminadas.map(({ exitosa }) => exitosa?.quitada)).toEqual([
     null,
     null,
   ]);
+});
+
+test("si la API no conoce alguno, ese se sigue ofreciendo, y se dice que no se pudo", async () => {
+  const { api, descargas } = await bajarYQuitar();
+  api.unknown = [2];
+
+  expect(await descargas.redownloadQuitadas(av1, [1, 2])).toBe(false);
+
+  api.cola = [];
+  await descargas.reload();
+  const quitadas = descargas
+    .getState()
+    .terminadas.map(({ number, exitosa }) => [number, exitosa?.quitada] as const);
+  expect(Object.fromEntries(quitadas)).toEqual({ 1: null, 2: jk });
 });
 
 test("si la API no responde, se siguen ofreciendo", async () => {
@@ -140,6 +153,7 @@ test("si el Usuario los deja así, no se ofrecen más, tampoco al abrir otra vez
   descargas.keepQuitadas(av1);
 
   expect(api.solicitudes).toEqual([]);
+  expect(api.sueltos).toEqual([]);
   expect(descargas.getState().terminadas).toMatchObject([
     { number: 2, exitosa: { quitada: null } },
     { number: 1, exitosa: { quitada: null } },
