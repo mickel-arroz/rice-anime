@@ -179,12 +179,12 @@ test("un nombre de más de 200 letras se corta en dos líneas, sin tapar la car�
     return found;
   };
   const [corta, larga] = [await box(cards(window).first()), await box(card)];
-  expect({ width: larga.width, height: larga.height }).toEqual({ width: 300, height: 100 });
-  expect({ width: corta.width, height: corta.height }).toEqual({ width: 300, height: 100 });
+  expect({ width: larga.width, height: larga.height }).toEqual({ width: 380, height: 184 });
+  expect({ width: corta.width, height: corta.height }).toEqual({ width: 380, height: 184 });
   const [image, text] = [await box(card.locator("img")), await box(name)];
   expect(text.x).toBeGreaterThanOrEqual(image.x + image.width);
-  // Dos líneas de 14 px, con su interlineado.
-  expect(text.height).toBeLessThan(42);
+  // Dos líneas de 15 px, con su interlineado.
+  expect(text.height).toBeLessThanOrEqual(42);
 });
 
 test("la fila se desplaza de lado sin mover la página, y sin carátula queda el hueco de siempre", async ({

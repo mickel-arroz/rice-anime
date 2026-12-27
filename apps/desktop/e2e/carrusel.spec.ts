@@ -7,8 +7,9 @@ import { abrirConNuevos, cards, noMeInteresa, seguirEnOtro } from "./seccion-ani
 // La primera Revisión la hace otro Dispositivo, con los Animes nuevos de cada test.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 
-/** Lo que mide una card con el espacio que la separa de la siguiente, y el margen de los lados. */
-const step = 312;
+/** Lo que mide una card, con el espacio que la separa de la siguiente, y el margen de los lados. */
+const cardWidth = 380;
+const step = cardWidth + 12;
 const margin = 32;
 
 const row = (window: Page) => window.getByRole("list", { name: "Animes nuevos" });
@@ -60,7 +61,7 @@ const expectLeft = (locator: Locator, left: number) =>
 test("las flechas salen solo si no caben todas, también al cambiar el ancho de la ventana", async ({
   opened,
 }) => {
-  const { app, window } = await abrir(opened, 3);
+  const { app, window } = await abrir(opened, 2);
   await expect(next(window)).toHaveCount(0);
   await expect(previous(window)).toHaveCount(0);
   await expect(skip(window)).toHaveCount(0);
@@ -81,12 +82,12 @@ test("las flechas salen solo si no caben todas, también al cambiar el ancho de 
 test("cada flecha avanza las cards que se ven enteras, y en su extremo se desactiva", async ({
   opened,
 }) => {
-  const { app, window } = await abrir(opened, 8);
+  const { app, window } = await abrir(opened, 6);
   await expect(previous(window)).toBeDisabled();
   await expect(next(window)).toBeEnabled();
 
   await next(window).click();
-  await expectLeft(cards(window).nth(3), margin);
+  await expectLeft(cards(window).nth(2), margin);
   await expect(previous(window)).toBeEnabled();
   await expect(next(window)).toBeEnabled();
 
@@ -94,7 +95,7 @@ test("cada flecha avanza las cards que se ven enteras, y en su extremo se desact
   await next(window).click();
   await expect(next(window)).toBeDisabled();
   const width = await window.evaluate(() => document.documentElement.clientWidth);
-  await expectLeft(cards(window).last(), width - margin - 300);
+  await expectLeft(cards(window).last(), width - margin - cardWidth);
   // Sigue a la vista y con el foco, pero no hace nada.
   await expect(next(window)).toBeFocused();
   const atEnd = await position(window);
@@ -114,7 +115,7 @@ test("cada flecha avanza las cards que se ven enteras, y en su extremo se desact
     button.click();
     button.click();
   });
-  await expectLeft(cards(window).nth(4), margin);
+  await expectLeft(cards(window).nth(2), margin);
 });
 
 test("el gesto lateral mueve la fila y no la página; el vertical, encima de la fila, mueve la página", async ({
@@ -124,10 +125,12 @@ test("el gesto lateral mueve la fila y no la página; el vertical, encima de la 
   await resize(app, window, 700, 500);
   const pageTop = () => window.evaluate(() => scrollY);
   await cards(window).first().hover();
+  // Para ponerle el ratón encima, puede que la página se moviera un poco.
+  const top = await pageTop();
 
   await window.mouse.wheel(500, 0);
   await expect.poll(() => position(window)).toBeGreaterThan(400);
-  expect(await pageTop()).toBe(0);
+  expect(await pageTop()).toBe(top);
   await expect(previous(window)).toBeEnabled();
   await window.mouse.wheel(9000, 0);
   await expect(next(window)).toBeDisabled();
@@ -135,7 +138,7 @@ test("el gesto lateral mueve la fila y no la página; el vertical, encima de la 
 
   const before = await position(window);
   await window.mouse.wheel(0, 60);
-  await expect.poll(pageTop).toBeGreaterThan(40);
+  await expect.poll(pageTop).toBeGreaterThan(top + 40);
   expect(await position(window)).toBe(before);
 });
 
@@ -163,7 +166,7 @@ test("con el teclado se llega a todas, la que tiene el foco se ve entera, e Intr
     await expect
       .poll(async () => {
         const left = await leftOf(cards(window).nth(index));
-        return left > margin - 2 && left + 300 < width - margin + 2;
+        return left > margin - 2 && left + cardWidth < width - margin + 2;
       })
       .toBe(true);
     await window.keyboard.press("Tab");
@@ -220,12 +223,12 @@ test("el movimiento es suave, e instantáneo si se pide menos movimiento", async
     });
   await window.emulateMedia({ reducedMotion: "no-preference" });
   expect(await pressed(next(window))).toBe(0);
-  await expectLeft(cards(window).nth(3), margin);
+  await expectLeft(cards(window).nth(2), margin);
 
   await window.emulateMedia({ reducedMotion: "reduce" });
   expect(await pressed(previous(window))).toBe(0);
   await expect(previous(window)).toBeDisabled();
-  expect(await pressed(next(window))).toBe(3 * step);
+  expect(await pressed(next(window))).toBe(2 * step);
 });
 
 test("al llegar o quitarse Animes, los que se veían siguen en su sitio y con el foco", async ({
@@ -240,27 +243,27 @@ test("al llegar o quitarse Animes, los que se veían siguen en su sitio y con el
     await restoreClock();
   };
   await next(window).click();
-  await expectLeft(cards(window).nth(3), margin);
-  await card(window, 5).focus();
-  const left = await leftOf(card(window, 5));
+  await expectLeft(cards(window).nth(2), margin);
+  await card(window, 4).focus();
+  const left = await leftOf(card(window, 4));
 
   await dejarEnOtro(opened, 0);
   await enterarse(12);
-  expect(await leftOf(card(window, 5))).toBeCloseTo(left, 0);
-  await expect(card(window, 5)).toBeFocused();
+  expect(await leftOf(card(window, 4))).toBeCloseTo(left, 0);
+  await expect(card(window, 4)).toBeFocused();
 
   // El primero, que no se ve, y el que está alineado con el título: el siguiente ocupa su lugar.
   await seguirEnOtro(opened, animeOf(0));
-  await seguirEnOtro(opened, animeOf(4));
+  await seguirEnOtro(opened, animeOf(3));
   await enterarse(10);
-  expect(await leftOf(card(window, 5))).toBeCloseTo(margin, 0);
-  await expect(card(window, 5)).toBeFocused();
+  expect(await leftOf(card(window, 4))).toBeCloseTo(margin, 0);
+  await expect(card(window, 4)).toBeFocused();
 
   // Se quita el que tiene el foco.
-  await seguirEnOtro(opened, animeOf(5));
+  await seguirEnOtro(opened, animeOf(4));
   await enterarse(9);
-  await expect(card(window, 6)).toBeFocused();
-  expect(await leftOf(card(window, 6))).toBeCloseTo(margin, 0);
+  await expect(card(window, 5)).toBeFocused();
+  expect(await leftOf(card(window, 5))).toBeCloseTo(margin, 0);
 });
 
 test("si la fila está al principio, los que llegan salen a la vista", async ({ opened }) => {
@@ -275,17 +278,17 @@ test("si la fila está al principio, los que llegan salen a la vista", async ({ 
 test("el que se quita y vuelve recupera su sitio, sin mover los demás", async ({ opened }) => {
   const { window } = await abrir(opened, 9);
   await next(window).click();
-  await expectLeft(cards(window).nth(3), margin);
+  await expectLeft(cards(window).nth(2), margin);
 
-  await card(window, 3).click();
-  const detail = detalle(window, 3);
+  await card(window, 2).click();
+  const detail = detalle(window, 2);
   await detail.getByRole("button", { name: "Estoy viendo" }).click();
   await detail.getByRole("button", { name: "Seguir desde el 1" }).click();
   await expect(cards(window)).toHaveCount(8);
-  await expectLeft(card(window, 4), margin);
+  await expectLeft(card(window, 3), margin);
   await detail.getByRole("button", { name: "Dejar de ver" }).click();
   await expect(cards(window)).toHaveCount(9);
-  await expectLeft(card(window, 3), margin);
+  await expectLeft(card(window, 2), margin);
 });
 
 test("al cerrar el Detalle de uno que ya no está, el foco pasa al que ocupa su lugar", async ({

@@ -25,15 +25,15 @@ const settle = (anime: AnimeNuevo, isDiscarded: boolean, isSaved: boolean): Desc
 const endOffer: DescarteAction = { type: "endOffer" };
 
 const after = (...actions: DescarteAction[]) => actions.reduce(reduceDescartes, noDescartes);
-/** Lo que se ve, en corto: el hueco de uno es "(bleach)". */
+/** Lo que se ve, en corto: uno difuminado es "(bleach)". */
 const shown = (animes: AnimeNuevo[], ...actions: DescarteAction[]) =>
-  shownNuevos(animes, after(...actions)).map(({ anime, isGap }) =>
-    isGap ? `(${anime.slug})` : anime.slug,
+  shownNuevos(animes, after(...actions)).map(({ anime, isFaded }) =>
+    isFaded ? `(${anime.slug})` : anime.slug,
   );
 const failures = (animes: AnimeNuevo[], ...actions: DescarteAction[]) =>
   failedDescartes(animes, after(...actions)).map(({ anime, kind }) => `${kind} ${anime.slug}`);
 
-test("al pulsar “No me interesa” queda su hueco, y al pulsar “Deshacer” vuelve, sin esperar a la API", () => {
+test("al pulsar “No me interesa” se difumina en su lugar, y al pulsar “Deshacer” vuelve, sin esperar a la API", () => {
   expect(shown(todos)).toEqual(["karin", "bleach", "toriko"]);
   expect(shown(todos, press(bleach, true))).toEqual(["karin", "(bleach)", "toriko"]);
   expect(shown(todos, press(bleach, true), press(bleach, false))).toEqual([
@@ -41,7 +41,7 @@ test("al pulsar “No me interesa” queda su hueco, y al pulsar “Deshacer” 
   ]);
 });
 
-test("el hueco sigue en su lugar aunque la lista nueva ya no lo traiga, y se cierra al terminar la oferta", () => {
+test("el difuminado sigue en su lugar aunque la lista nueva ya no lo traiga, y se va al terminar la oferta", () => {
   const saved = [press(bleach, true), settle(bleach, true, true)];
   expect(shown([karin, toriko], ...saved)).toEqual(["karin", "(bleach)", "toriko"]);
   // Llegó otro más nuevo.
@@ -62,7 +62,7 @@ test("mientras se guarda, una lista que todavía lo trae no lo devuelve, ni una 
   ]);
 });
 
-test("varios huecos a la vez, y el último Anime deja solo el suyo", () => {
+test("varios difuminados a la vez, y al quitar el último Anime queda solo él", () => {
   const dos = [press(karin, true), press(bleach, true)];
   expect(shown(todos, ...dos)).toEqual(["(karin)", "(bleach)", "toriko"]);
   expect(shown(todos, ...dos, press(karin, false))).toEqual(["karin", "(bleach)", "toriko"]);
@@ -82,7 +82,7 @@ test("si falla “No me interesa”, la card vuelve y se dice hasta que se cierr
   expect(shown([karin, toriko], ...failed)).toEqual(["karin", "toriko"]);
 });
 
-test("si falla “Deshacer”, vuelve el hueco con otro plazo, y al terminar sigue fuera", () => {
+test("si falla “Deshacer”, vuelve a difuminarse con otro plazo, y al terminar sigue fuera", () => {
   const discarded = [press(bleach, true), settle(bleach, true, true), endOffer];
   const failed = [...discarded, press(bleach, false), settle(bleach, false, false)];
   expect(shown([karin, toriko], ...failed)).toEqual(["karin", "(bleach)", "toriko"]);

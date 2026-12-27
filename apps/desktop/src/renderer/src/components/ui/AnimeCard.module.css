@@ -50,6 +50,15 @@ button.framed:hover {
   white-space: nowrap;
 }
 
+.framed .twoLines {
+  display: -webkit-box;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .atEnd {
   margin-top: auto;
 }
@@ -63,6 +72,28 @@ button.framed:hover {
 .framed small {
   color: var(--ink-secondary);
   font-size: 12px;
+}
+
+.framed[inert] {
+  border-style: dashed;
+  background: none;
+}
+
+.framed[inert] > * {
+  filter: blur(6px) grayscale(0.6);
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .framed > * {
+    transition:
+      filter 0.25s ease-out,
+      opacity 0.25s ease-out;
+  }
+
+  .framed[inert] > * {
+    transition-duration: 0.35s;
+  }
 }
 
 .cover {
