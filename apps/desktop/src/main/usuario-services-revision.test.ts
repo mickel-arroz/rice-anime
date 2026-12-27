@@ -142,6 +142,7 @@ async function openWhileOtherRevises() {
       ...{ reader: sitios, isAvailable: () => true },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
+    validador: { getCarpetaRaiz: async () => null, onChange: ignore },
     descargas: {
       ...{
         descargar,
