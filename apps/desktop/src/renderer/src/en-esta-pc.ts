@@ -92,12 +92,12 @@ export function fallidasAtendidas(
 export type TerminadaFallida = Terminada & { last: Fallida };
 export const isFallida = (one: Terminada): one is TerminadaFallida => one.last?.status === "failed";
 
-/** El último Episodio que bajó y sigue en su sitio. */
+/** El último Episodio que bajó y sigue en su sitio. No uno que ya estaba en el disco. */
 export function lastDownloaded(terminadas: Terminada[]): Terminada | undefined {
   const at = ({ exitosa }: Terminada) => exitosa?.finishedAt ?? "";
   // Son fechas ISO: por texto quedan en orden.
   return terminadas
-    .filter(({ exitosa }) => exitosa?.problem === null)
+    .filter(({ exitosa }) => exitosa?.problem === null && !exitosa.alreadyOnDisk)
     .toSorted((a, b) => at(b).localeCompare(at(a)))[0];
 }
 

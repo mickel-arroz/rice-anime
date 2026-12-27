@@ -10,6 +10,7 @@
 
 .faltan > p {
   flex: 1 1 240px;
+  overflow-wrap: anywhere;
 }
 
 .faltan strong {
@@ -17,6 +18,25 @@
   color: var(--ink);
 }
 
+.faltan .problem {
+  color: var(--alert);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .faltan button {
+  gap: 8px;
   border-color: var(--panel-control);
+}
+
+.icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

@@ -129,7 +129,7 @@ export const savedAnimeNotice = (sitio: string) =>
 
 /** Por qué no se puede cambiar nada de un Anime. */
 export const offlineSeguimiento =
-  "Para seguir, dejar de ver, cambiar una Ficha o pedir una Descarga hace falta conexión con la API.";
+  "Para seguir, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.";
 
 /** Por qué no se puede quitar un Anime nuevo. */
 export const offlineAnimesNuevos = "Para quitar uno hace falta conexión con la API.";

@@ -473,6 +473,8 @@ async function openApp(): Promise<OpenedApp> {
     askDescarga: async (episodio, kind) =>
       (await delUsuario.current()?.descargas.ask(episodio, kind)) ?? false,
     askFaltan: async (ficha) => (await delUsuario.current()?.descargas.askFaltan(ficha)) ?? false,
+    validarAnime: async (ficha) =>
+      (await delUsuario.current()?.validar(ficha)) ?? { status: "failed" },
     getAnimeEnDispositivos: async (ficha) =>
       (await delUsuario.current()?.enDispositivos.get(ficha)) ?? null,
     cancelDescarga: async (episodio) => delUsuario.current()?.descargas.cancel(episodio),
