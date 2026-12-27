@@ -3,7 +3,7 @@ import { useCarpetaRaiz } from "../ajustes.ts";
 import { numbersText, useValidacion, validacionInfo } from "../validacion.ts";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./LosQueFaltan.module.css";
-import { ScanIcon } from "./ScanIcon.tsx";
+import { Icon } from "./ui/Icon.tsx";
 import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 interface LosQueFaltanProps {
@@ -44,7 +44,7 @@ export function LosQueFaltan({ ficha, numbers, context }: LosQueFaltanProps) {
           disabled={disabled}
           onClick={() => validar()}
         >
-          <ScanIcon />
+          <Icon name="scan" size={16} />
           {status ? "Validar otra vez" : "Validar"}
         </SteadyButton>
         {isFolderProblem && (

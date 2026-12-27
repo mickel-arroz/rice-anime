@@ -5,9 +5,9 @@ import type { AnimeValidado, ValidarTodosState } from "../../../shared/validar.t
 import { validacionInfo } from "../validacion.ts";
 import { animeInfo, faltanAhora, todosInfo, whyNotValidar } from "../validar-todos.ts";
 import { FichaCover } from "./FichaCover.tsx";
-import { ScanIcon } from "./ScanIcon.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Card } from "./ui/Card.tsx";
+import { Icon } from "./ui/Icon.tsx";
 import styles from "./ValidarTodosCard.module.css";
 
 interface ValidarTodosCardProps {
@@ -36,7 +36,7 @@ export function ValidarTodosCard(props: ValidarTodosCardProps) {
           aria-describedby={whyNot ? "validar-todos-no" : undefined}
           onClick={() => window.riceAnime.validarTodos()}
         >
-          <ScanIcon />
+          <Icon name="scan" size={16} />
           {state.status === "done" ? "Validar otra vez" : "Validar todos"}
         </Button>
       </div>
