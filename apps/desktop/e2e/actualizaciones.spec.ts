@@ -3,8 +3,8 @@ import type { ActualizacionStatus } from "../src/shared/actualizaciones.ts";
 import { type DescargasState, noDescargas } from "../src/shared/descargas.ts";
 import { fakeApi } from "./fake-api.ts";
 import { accountItem, home, mainWindow, openAccountMenu, test } from "./fixtures.ts";
+import { ajustes } from "./pantalla.ts";
 
-const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 const card = (window: Page) =>
   ajustes(window).getByRole("region", { name: "Actualizaciones", exact: true });
 const search = (window: Page) =>

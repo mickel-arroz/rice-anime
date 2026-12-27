@@ -18,7 +18,7 @@ import {
   setFocused,
   visibleWindows,
 } from "./fixtures.ts";
-import { button, results, search } from "./pantalla.ts";
+import { ajustes, button, results, search } from "./pantalla.ts";
 import {
   agregar,
   cards,
@@ -35,7 +35,6 @@ test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 test.describe.configure({ timeout: 180_000 });
 
 const fila = (window: Page) => window.getByRole("list", { name: "Animes nuevos" });
-const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 const interruptor = (window: Page) =>
   ajustes(window).getByRole("switch", { name: "Avisar de Animes nuevos" });
 

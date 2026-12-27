@@ -1,10 +1,12 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { busqueda, fakeAnimeav1 } from "./fake-animeav1.ts";
-import { fakeJkanime } from "./fake-jkanime.ts";
+import { episodioPage, fakeJkanime } from "./fake-jkanime.ts";
+import { fakeServidor } from "./fake-servidor.ts";
 import { answerImages, test as base, home } from "./fixtures.ts";
 import { results, searchInJkanime } from "./pantalla.ts";
 
@@ -202,4 +204,31 @@ export async function follow(window: Page, start: number) {
   await inPanel.getByRole("button", { name: `Seguir desde el ${start}` }).click();
   await expect(inPanel.getByRole("button", { name: "Dejar de ver" })).toBeVisible();
   await inPanel.getByRole("button", { name: "Cerrar" }).click();
+}
+
+/** Un botón del Detalle. */
+export const inPanel = (window: Page, name: string) =>
+  panel(window).getByRole("button", { name, exact: true });
+/** La casilla de un Episodio, en el Detalle. */
+export const casilla = (window: Page, number: number) =>
+  panel(window).getByRole("button", { name: new RegExp(`^Episodio ${number},`) });
+
+/** Los videos salen de un Servidor falso, que los retiene hasta que se cumpla `release`. */
+export async function serveHeld(
+  { site }: Pick<Opened, "site">,
+  startApi: (listener: ReturnType<typeof fakeServidor>["listener"]) => Promise<string>,
+) {
+  const servidor = fakeServidor();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  servidor.held = promise;
+  site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
+  return { servidor, release: resolve };
+}
+
+/** Pone en una Carpeta raíz los videos de un Anime que ya estaban. */
+export function putVideos(folder: string, title: string, ...numbers: number[]) {
+  mkdirSync(join(folder, title), { recursive: true });
+  for (const number of numbers) {
+    writeFileSync(join(folder, title, `${String(number).padStart(2, "0")}.mp4`), "un video");
+  }
 }

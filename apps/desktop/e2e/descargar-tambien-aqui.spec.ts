@@ -1,23 +1,27 @@
 import { readdirSync } from "node:fs";
 import { join, parse } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { card, newFolder, type Opened, panel, pickFolder, test } from "./anime-fixtures.ts";
+import {
+  card,
+  casilla,
+  inPanel,
+  newFolder,
+  type Opened,
+  panel,
+  pickFolder,
+  test,
+} from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater } from "./fixtures.ts";
-import { dock } from "./pantalla.ts";
+import { ajustes, dock } from "./pantalla.ts";
 
-const inPanel = (window: Page, name: string) =>
-  panel(window).getByRole("button", { name, exact: true });
-const casilla = (window: Page, number: number) =>
-  panel(window).getByRole("button", { name: new RegExp(`^Episodio ${number},`) });
 const told = (window: Page) =>
   panel(window)
     .getByRole("status")
     .filter({ hasText: /^Episodio / });
 const elsewhere = (window: Page) =>
   panel(window).getByRole("list", { name: "En tus otros Dispositivos" }).getByRole("listitem");
-const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 
 /** Algo que ya pasó con un Episodio en el otro Dispositivo. */
 const finishThere = (

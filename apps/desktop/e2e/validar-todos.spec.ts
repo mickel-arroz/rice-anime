@@ -1,30 +1,21 @@
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
-import { follow, newFolder, type Opened, pickFolder, test } from "./anime-fixtures.ts";
+import { follow, newFolder, type Opened, pickFolder, putVideos, test } from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater, killApp } from "./fixtures.ts";
-import { dock } from "./pantalla.ts";
+import { ajustes, dock } from "./pantalla.ts";
 
 /* "Validar todos", en Ajustes, y cuándo valida la app sola. */
 
-const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 const button = (window: Page, name: string) =>
   ajustes(window).getByRole("button", { name, exact: true });
 const validar = (window: Page) => ajustes(window).getByRole("region", { name: /^Validar/ });
 const status = (window: Page) => validar(window).getByRole("status");
 const rows = (window: Page) => validar(window).getByRole("listitem");
 const openAjustes = (window: Page) => dock(window).getByRole("button", { name: "Activar" }).click();
-
-/** Pone en una Carpeta raíz los videos que ya estaban de un Anime. */
-function putVideos(folder: string, title: string, ...numbers: number[]) {
-  mkdirSync(join(folder, title), { recursive: true });
-  for (const number of numbers) {
-    writeFileSync(join(folder, title, `${String(number).padStart(2, "0")}.mp4`), "un video");
-  }
-}
 
 /** Sigue esos Animes desde otro Dispositivo, con cuatro Episodios cada uno. */
 async function followElsewhere({ otherDispositivo, app, window }: Opened, ...titles: string[]) {

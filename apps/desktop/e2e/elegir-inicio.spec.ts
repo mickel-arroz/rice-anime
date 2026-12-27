@@ -5,38 +5,22 @@ import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import {
   activateDownloads,
   card,
+  casilla,
   episodios,
   follow,
-  type Opened,
+  inPanel,
   panel,
+  serveHeld,
   test,
 } from "./anime-fixtures.ts";
-import { episodioPage } from "./fake-jkanime.ts";
-import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater, home } from "./fixtures.ts";
 import { button, desdeUno, results, soloNuevos } from "./pantalla.ts";
 
 /* Elegir desde cuándo se sigue un Anime, con lo que baja de verdad, y cambiarlo después. */
 
-const inPanel = (window: Page, name: string) =>
-  panel(window).getByRole("button", { name, exact: true });
-const casilla = (window: Page, number: number) =>
-  panel(window).getByRole("button", { name: new RegExp(`^Episodio ${number},`) });
 const choice = (window: Page, number: number) =>
   panel(window).getByRole("radio", { name: `Episodio ${number}`, exact: true });
 const noSeRepite = "No se repite lo que ya bajó, está en camino o tienes en tu carpeta.";
-
-/** Los videos salen de un Servidor falso, que los retiene hasta que se cumpla `release`. */
-async function serveHeld(
-  { site }: Opened,
-  startApi: (listener: ReturnType<typeof fakeServidor>["listener"]) => Promise<string>,
-) {
-  const servidor = fakeServidor();
-  const { promise, resolve } = Promise.withResolvers<void>();
-  servidor.held = promise;
-  site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
-  return { servidor, release: resolve };
-}
 
 /** Abre One Piece, que ya se sigue, desde la búsqueda. */
 const openFollowed = async (window: Page) => {

@@ -1,40 +1,31 @@
-import { mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import {
   card,
+  casilla,
+  inPanel,
   newFolder,
   type Opened,
   otherId,
   panel,
   pickFolder,
+  putVideos,
   test,
 } from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater } from "./fixtures.ts";
-import { dock } from "./pantalla.ts";
+import { ajustes, dock } from "./pantalla.ts";
 
-const inPanel = (window: Page, name: string) =>
-  panel(window).getByRole("button", { name, exact: true });
-const casilla = (window: Page, number: number) =>
-  panel(window).getByRole("button", { name: new RegExp(`^Episodio ${number},`) });
 /** Lo que encontró. */
 const told = (window: Page) =>
   panel(window)
     .getByRole("status")
     .filter({ hasText: /encontramos/i });
 const problem = (window: Page) => panel(window).getByRole("alert");
-const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 
-/** Pone en una Carpeta raíz los videos de One Piece que ya estaban. */
-function putVideos(folder: string, ...numbers: number[]) {
-  mkdirSync(join(folder, "One Piece"), { recursive: true });
-  for (const number of numbers) {
-    writeFileSync(join(folder, "One Piece", `${String(number).padStart(2, "0")}.mp4`), "un video");
-  }
-}
 const upTo = (last: number) => Array.from({ length: last }, (_, index) => index + 1);
 
 /** One Piece tiene esos Episodios, y se sigue desde el 1 con su Detalle abierto. */
@@ -63,7 +54,7 @@ test("al reinstalar, Validar encuentra los 26 que ya estaban, y solo se bajan lo
   await expect(panel(window)).toContainText("A esta PC le faltan 28 Episodios Del 1 al 28");
 
   // Al seguirlo ya se validó, y la carpeta estaba vacía.
-  putVideos(folder, ...upTo(26));
+  putVideos(folder, "One Piece", ...upTo(26));
   const visits = site.requests.length;
   await inPanel(window, "Validar").click();
   await expect(told(window)).toHaveText(
@@ -123,7 +114,7 @@ test("sin Carpeta raíz lo dice y ofrece elegirla; si se desconecta o la API fal
 
   // Al elegirla, valida sin tener que pedirlo otra vez, y dice lo que encontró aunque a la vez valide todos.
   const folder = newFolder("Anime");
-  putVideos(folder, 1);
+  putVideos(folder, "One Piece", 1);
   await pickFolder(app, folder);
   await inPanel(window, "Elegir carpeta").click();
   await expect(told(window)).toHaveText(
@@ -137,7 +128,7 @@ test("sin Carpeta raíz lo dice y ofrece elegirla; si se desconecta o la API fal
   );
   renameSync(`${folder} desconectada`, folder);
 
-  putVideos(folder, 1, 2, 3);
+  putVideos(folder, "One Piece", 1, 2, 3);
   api.failing = "GET /fichas";
   await inPanel(window, "Validar otra vez").click();
   await expect(problem(window)).toContainText("No pudimos validar");

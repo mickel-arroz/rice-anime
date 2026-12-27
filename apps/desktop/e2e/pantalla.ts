@@ -74,6 +74,9 @@ export async function expectMenuFits(window: Page, menu: Locator, open: () => Pr
   }
 }
 
+/** El panel de Ajustes. */
+export const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
+
 /** El aviso de la franja. */
 export const strip = (window: Page) => window.getByRole("status").first();
 

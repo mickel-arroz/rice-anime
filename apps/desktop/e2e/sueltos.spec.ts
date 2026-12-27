@@ -5,50 +5,44 @@ import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import {
   activateDownloads,
   card,
+  casilla,
   follow,
+  inPanel,
   newFolder,
   type Opened,
   panel,
   pickFolder,
+  serveHeld,
   test,
 } from "./anime-fixtures.ts";
 import { textosQueNoSeLeen } from "./contraste.ts";
 import { busqueda, onePiece } from "./fake-animeav1.ts";
-import { episodioPage } from "./fake-jkanime.ts";
-import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater, setTheme } from "./fixtures.ts";
-import { boxOf, chooseTramo, desdeUno, dock, results, search, soloNuevos } from "./pantalla.ts";
+import {
+  ajustes,
+  boxOf,
+  chooseTramo,
+  desdeUno,
+  dock,
+  results,
+  search,
+  soloNuevos,
+} from "./pantalla.ts";
 
 /* Episodios sueltos: elegir los que se quieran de un Anime, y que bajen sin tener que seguirlo. */
 
-const inPanel = (window: Page, name: string) =>
-  panel(window).getByRole("button", { name, exact: true });
-/** Su casilla fuera de ese modo. */
-const casilla = (window: Page, number: number) =>
-  panel(window).getByRole("button", { name: new RegExp(`^Episodio ${number},`) });
-/** Y dentro. */
+/** Su casilla mientras se eligen. */
 const suelto = (window: Page, number: number) =>
   panel(window).getByRole("checkbox", { name: new RegExp(`^Episodio ${number},`) });
 const pie = (window: Page) => panel(window).locator("footer");
 const pregunta = (window: Page) =>
   window.getByRole("alertdialog", { name: "¿Quieres seguirlo también?" });
-const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 const pedidos = ({ api }: Opened) =>
   api.requests.filter((one) => one.startsWith("POST /descargas/solicitudes"));
 
 /** Doce Episodios y el 6.5, que es especial. */
 const withSpecial = () =>
   [...episodiosUpTo(12), { id: 9000, number: 6.5 }].sort((a, b) => a.number - b.number);
-
-type StartApi = (listener: ReturnType<typeof fakeServidor>["listener"]) => Promise<string>;
-/** Los videos salen de un Servidor falso, que los retiene hasta que se cumpla `release`. */
-async function serveHeld({ site }: Opened, startApi: StartApi) {
-  const servidor = fakeServidor();
-  const { promise, resolve } = Promise.withResolvers<void>();
-  servidor.held = promise;
-  site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
-  return resolve;
-}
 
 /** Abre el Detalle de One Piece y empieza a elegir. */
 async function openSueltos(window: Page) {
@@ -75,7 +69,7 @@ test("elige salteados con el ratón, bajan en una sola petición y el Anime qued
 }) => {
   const { app, site, window } = opened;
   site.episodios = withSpecial();
-  const release = await serveHeld(opened, startApi);
+  const { release } = await serveHeld(opened, startApi);
   const folder = newFolder("Anime");
   await pickFolder(app, folder);
 
@@ -232,7 +226,7 @@ test("no se eligen los descargados, y sí el que ya no está en la carpeta", asy
   startApi,
 }) => {
   const { app, window } = opened;
-  (await serveHeld(opened, startApi))();
+  (await serveHeld(opened, startApi)).release();
   const folder = await activateDownloads(app, window);
   await follow(window, 11);
   const files = join(folder, "One Piece");
@@ -352,7 +346,7 @@ test("uno solo desde su casilla también pregunta, y Reintentar no", async ({
 }) => {
   const { app, site, window } = opened;
   site.episodios = withSpecial();
-  const release = await serveHeld(opened, startApi);
+  const { release } = await serveHeld(opened, startApi);
   await pickFolder(app, newFolder("Anime"));
   await card(window).click();
   await casilla(window, 5).click();
