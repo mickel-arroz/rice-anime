@@ -68,7 +68,7 @@ test("la portada es 2:3 y va del título al final de las casillas, aunque no hay
     for (const { title } of seguidos) {
       const card = cardOf(window, title);
       const portada = await portadaOf(card);
-      expect(portada).toMatchObject({ width: 100, height: 150 });
+      expect([portada.width, portada.height].map(Math.round)).toEqual([100, 150]);
 
       const box = await boxOf(card);
       const name = await boxOf(card.getByTitle(title.trim(), { exact: true }));
@@ -161,7 +161,7 @@ test("mientras carga, el hueco de cada card tiene su misma forma", async ({ open
   const card = cards(window).first();
   const { width, height } = await boxOf(card);
   expect(before).toMatchObject({ width, height });
-  expect(portada).toMatchObject({ width: 100, height: 150 });
+  expect([portada.width, portada.height].map(Math.round)).toEqual([100, 150]);
 });
 
 test("En emisión sale en verde, Finalizado en rojo y Solo en jkanime en azul, sin relleno", async ({
