@@ -13,14 +13,8 @@
   line-height: 1.6;
 }
 
-/* El panel es oscuro en los dos temas: dentro mandan los colores oscuros. */
-.card > * {
-  color-scheme: dark;
-}
-
-/* El borde es del panel, que no hereda los colores oscuros de su contenido. */
 .problem {
-  border-color: var(--panel-alert);
+  border-color: var(--alert);
 }
 
 .card > .cell {
@@ -38,7 +32,7 @@
 }
 
 .card > button {
-  border-color: var(--panel-control);
+  border-color: var(--control);
 }
 
 .text {

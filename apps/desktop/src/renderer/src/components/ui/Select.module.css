@@ -1,7 +1,7 @@
 .select {
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid var(--panel-control);
+  border: 1px solid var(--control);
   border-radius: var(--radius-control);
   background: transparent;
   color: inherit;
@@ -9,5 +9,5 @@
 }
 
 .select option {
-  background: var(--panel-options);
+  background: var(--surface);
 }

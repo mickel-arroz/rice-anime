@@ -30,7 +30,7 @@
 
 .faltan button {
   gap: 8px;
-  border-color: var(--panel-control);
+  border-color: var(--control);
 }
 
 .icon {

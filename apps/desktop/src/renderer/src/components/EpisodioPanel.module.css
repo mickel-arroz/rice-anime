@@ -9,11 +9,6 @@
   color: var(--on-panel);
 }
 
-/* El panel es oscuro en los dos temas: dentro mandan los colores oscuros. */
-.panel > * {
-  color-scheme: dark;
-}
-
 .head {
   display: flex;
   flex-wrap: wrap;

@@ -60,6 +60,6 @@
   flex: none;
   width: 48px;
   height: 48px;
-  border: 1px dotted var(--episodio-faint);
+  border: 1px dotted var(--control);
   border-radius: var(--radius-cell);
 }

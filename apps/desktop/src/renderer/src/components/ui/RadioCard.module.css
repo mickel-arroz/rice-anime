@@ -24,7 +24,7 @@
   width: 20px;
   height: 20px;
   margin: 0;
-  border: 2px solid var(--episodio-faint);
+  border: 2px solid var(--control);
   border-radius: 50%;
   appearance: none;
 }

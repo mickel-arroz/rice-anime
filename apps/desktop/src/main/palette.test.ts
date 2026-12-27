@@ -17,38 +17,64 @@ test.each([
   expect(css).toContain(`${token}: light-dark(${light}, ${dark});`.toUpperCase());
 });
 
-test("lo que el tema oscuro cambia es gris: ni negro puro, ni con matiz", () => {
-  const dark = css.slice(css.indexOf("@MEDIA (PREFERS-COLOR-SCHEME: DARK)"));
-  const own = ["--background", "--surface", "--panel", "--avatar", "--on-avatar", "--on-accent"];
-  const colors = [
-    ...own.map((token) => css.split(`${token.toUpperCase()}: LIGHT-DARK(`)[1]?.slice(9, 16)),
-    ...(dark.match(/#[0-9A-F]{6}/g) ?? []),
-  ];
+const themes = ["light", "dark"] as const;
 
-  expect(colors.length).toBeGreaterThan(own.length);
-  for (const color of colors) {
-    expect(color).toMatch(/^#([0-9A-F]{2})\1\1$/);
-    expect(color).not.toBe("#000000");
+/** El color de ese token en ese tema. */
+function colorOf(token: string, theme: (typeof themes)[number]) {
+  const both = new RegExp(`${token}: light-dark\\((#\\w{6}), (#\\w{6})\\)`, "i").exec(css);
+  if (!both) throw new Error(`Sin un color para cada tema: ${token}`);
+  return both[theme === "light" ? 1 : 2] as string;
+}
+
+test("el tema oscuro es gris: ni negro puro, ni con matiz", () => {
+  for (const token of [
+    ...["--background", "--surface", "--panel", "--line", "--skeleton", "--control"],
+    ...["--ink", "--ink-secondary", "--on-panel", "--avatar", "--on-avatar", "--on-accent"],
+  ]) {
+    expect(colorOf(token, "dark"), token).toMatch(/^#([0-9A-F]{2})\1\1$/);
+    expect(colorOf(token, "dark"), token).not.toBe("#000000");
   }
 });
 
-test.each(["light", "dark"] as const)(
+/** Los que se leen: textos, y el número de una casilla. */
+const texts = [
+  ...["--ink", "--ink-secondary", "--on-panel", "--accent", "--alert"],
+  ...["--casilla-downloaded", "--casilla-on-the-way", "--casilla-attention", "--casilla-off"],
+  ...["--en-emision", "--finalizado"],
+];
+
+test.each(themes)(
+  "los textos y las casillas tienen un contraste de 4,5 en cada fondo (%s)",
+  (theme) => {
+    for (const fondo of ["--background", "--surface", "--panel"]) {
+      for (const token of texts) {
+        const ratio = contrast(colorOf(token, theme), colorOf(fondo, theme));
+        expect(ratio, `${token} sobre ${fondo}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    const onAccent = contrast(colorOf("--on-accent", theme), colorOf("--accent", theme));
+    expect(onAccent).toBeGreaterThanOrEqual(4.5);
+  },
+);
+
+test.each(themes)("el borde de un control se distingue en cada fondo (%s)", (theme) => {
+  for (const fondo of ["--background", "--surface", "--panel"]) {
+    const ratio = contrast(colorOf("--control", theme), colorOf(fondo, theme));
+    expect(ratio, fondo).toBeGreaterThanOrEqual(3);
+  }
+});
+
+test.each(themes)(
   "con un pétalo detrás, los textos del fondo conservan un contraste de 4,5 (%s)",
   (theme) => {
-    const dark = css.slice(css.indexOf("@MEDIA (PREFERS-COLOR-SCHEME: DARK)"));
-    const colorOf = (token: string) => {
-      const own = theme === "dark" && new RegExp(`${token}: (#\\w{6})`, "i").exec(dark)?.[1];
-      const both = new RegExp(`${token}: light-dark\\((#\\w{6}), (#\\w{6})`, "i").exec(css);
-      return own || both?.[theme === "light" ? 1 : 2] || "";
-    };
-    const petalo = colorOf("--petalo-tras-texto");
+    const petalo = colorOf("--petalo-tras-texto", theme);
 
-    expect(contrast(petalo, colorOf("--background"))).toBeGreaterThan(1.1);
+    expect(contrast(petalo, colorOf("--background", theme))).toBeGreaterThan(1.1);
     for (const token of ["--ink", "--ink-secondary", "--accent", "--alert"]) {
-      expect(contrast(colorOf(token), petalo), token).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(colorOf(token, theme), petalo), token).toBeGreaterThanOrEqual(4.5);
     }
     // No es un texto: es el punto de "Conectado".
-    expect(contrast(colorOf("--connected"), petalo)).toBeGreaterThanOrEqual(3);
+    expect(contrast(colorOf("--connected", theme), petalo)).toBeGreaterThanOrEqual(3);
   },
 );
 
