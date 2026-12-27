@@ -52,6 +52,7 @@ import {
   isOfAnyAnime,
   isPrincipalOf,
   isSeguimientoOf,
+  publishedAtOf,
   readAnteriores,
   readFichas,
   sitioOrder,
@@ -474,14 +475,6 @@ const isFirstFicha = sql`not exists (
   where ${and(isOfAnime(otroEpisodio, dispositivo.userId, episodio), eq(otroEpisodio.number, episodio.number))}
     and ${sitioOrder(otroEpisodio.sitio)} < ${sitioOrder(episodio.sitio)}
 )`;
-
-/**
- * Cuándo se publicó un Episodio de un Anime: la fecha más antigua entre sus Fichas. Vale 0 si en alguna ya
- * estaba, sin saberse desde cuándo.
- */
-const publishedAtOf = (userId: SQLWrapper, { sitio, slug, number }: typeof episodio) =>
-  sql`(select min(coalesce(${otroEpisodio.publishedAt}, 0)) from ${episodio} as ${otroEpisodio}
-    where ${and(isOfAnime(otroEpisodio, userId, { sitio, slug }), eq(otroEpisodio.number, number))})`;
 
 /**
  * Qué es de un Episodio en un Dispositivo. Son condiciones para una consulta que una a los dos con su

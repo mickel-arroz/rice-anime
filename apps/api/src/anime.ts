@@ -180,11 +180,15 @@ export const detectedAtOf = (
   )`;
 };
 
-/** Cuándo salió un Episodio de un Anime: la fecha más antigua entre sus Fichas, o `null` si ninguna la sabe. */
+/**
+ * Cuándo salió un Episodio de un Anime: la fecha más antigua entre sus Fichas. `null` si en alguna ya estaba, sin
+ * saberse desde cuándo: que otro Sitio lo añada después no lo hace reciente.
+ */
 export const publishedAtOf = (userId: AnyUsuario, { sitio, slug, number }: typeof episodio) => sql<
   number | null
 >`(
-  select min(${otroEpisodio.publishedAt}) from ${episodio} as ${otroEpisodio}
+  select case when count(*) = count(${otroEpisodio.publishedAt}) then min(${otroEpisodio.publishedAt}) end
+  from ${episodio} as ${otroEpisodio}
   where ${and(isOfAnime(otroEpisodio, userId, { sitio, slug }), eq(otroEpisodio.number, number))}
 )`;
 

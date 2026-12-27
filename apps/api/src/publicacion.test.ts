@@ -159,14 +159,14 @@ test("si no se sabe cuándo salió el último, el Seguimiento no lo dice", async
   expect(seguimiento?.lastEpisodio).toEqual({ number: 2, detectedAt: inMinutes(0) });
 });
 
-test("con dos Fichas, el último salió en la fecha más antigua que se conoce", async () => {
+test("con dos Fichas, el último salió en la fecha más antigua; si una ya lo tenía sin fecha, no se sabe", async () => {
   const pc = await open(await createTestApi());
   await upload(pc, "jkanime/karin", [{ number: 1 }, { number: 2 }]);
   await upload(pc, "animeav1/karin", [{ number: 1 }, { number: 2, publishedAt: inMinutes(-90) }]);
-  const known = inMinutes(-90);
   await pc.follow("jkanime/karin");
   await pc.pair("jkanime/karin", "animeav1/karin");
-  expect(await lastPublishedAt(pc)).toBe(known);
+  // En jkanime ya estaba: que el otro Sitio lo añada ahora no lo hace reciente.
+  expect(await lastPublishedAt(pc)).toBeUndefined();
 
   // El 3 sale primero en uno y después en el otro, sea cual sea el principal.
   for (const [number, first, second] of [
