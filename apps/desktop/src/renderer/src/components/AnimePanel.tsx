@@ -270,7 +270,7 @@ export function AnimePanel(props: AnimePanelProps) {
   if (elegirEn) {
     const elegido = sitioOf(elegirEn);
     return (
-      <SidePanel label={`Elegir la Ficha de ${elegido.name}`} onClose={onClose}>
+      <SidePanel label={`Elegir la Ficha de ${elegido.name}`} isWide onClose={onClose}>
         <ElegirFicha
           key={elegirEn}
           ficha={ficha}
@@ -297,7 +297,7 @@ export function AnimePanel(props: AnimePanelProps) {
   /** Mientras se elige solo se pregunta eso; de uno que no se pudo leer nunca no se sabe nada. */
   const hasFichas = !isChoosing && (anime !== null || problem === "pending" || problem === "read");
   return (
-    <SidePanel label={anime?.title ?? title} onClose={onClose}>
+    <SidePanel label={anime?.title ?? title} isWide onClose={onClose}>
       <SidePanelContent footRef={foot} footer={pie}>
         {content()}
         {hasFichas && (

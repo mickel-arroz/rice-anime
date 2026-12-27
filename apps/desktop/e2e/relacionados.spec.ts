@@ -210,7 +210,7 @@ test("aparece sin mover lo que ya se veía, y si no se pueden buscar los tipos n
   animeav1.result = { status: 503, html: "" };
   await button(later, segunda.title).click();
   const panel = detalle(later, segunda.title);
-  const casilla = panel.getByRole("listitem").first();
+  const casilla = panel.getByRole("region", { name: "Episodios" }).getByRole("listitem").first();
   const elegir = panel.getByRole("button", { name: "Elegir la Ficha de jkanime" });
   await expect(elegir).toBeVisible();
   await expect(linea(later)).toHaveCount(0);

@@ -65,3 +65,20 @@ test("en jkanime también salen los géneros", async ({ opened: { window } }) =>
     ...["Acción", "Aventura", "Comedia", "Fantasía", "Shounen", "Super Poderes"],
   ]);
 });
+
+test("el Detalle ocupa el 40 % de una ventana ancha, y en las demás lo que necesita", async ({
+  opened: { window },
+}) => {
+  await card(window).click();
+
+  for (const [width, expected] of [
+    [2560, 1024],
+    [1920, 768],
+    [1100, 680],
+    [700, 644],
+  ] as const) {
+    await window.setViewportSize({ width, height: 900 });
+    const box = await detalle(window).evaluate((panel) => panel.getBoundingClientRect().width);
+    expect(box).toBeCloseTo(expected, 0);
+  }
+});
