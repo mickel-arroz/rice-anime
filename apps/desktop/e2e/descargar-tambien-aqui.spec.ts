@@ -84,7 +84,7 @@ test("dice dónde está cada Episodio, y lo baja también aquí sin activar la d
   await expect(panel(window)).toContainText(
     "Esta PC no descarga sola. Puedes pedirle Episodios a mano.",
   );
-  await expect(casilla(window, 9)).toHaveText(/^Episodio 9, No se descarga, también en Laptop/);
+  await expect(casilla(window, 9)).toHaveText(/^Episodio 9, Sin descargar, también en Laptop/);
   await expect(casilla(window, 12)).not.toContainText("también en");
   await expect(panel(window)).toContainText("Descargado en Laptop");
 
@@ -161,7 +161,7 @@ test("una carpeta que no sirve abre Ajustes con el motivo, y no pide nada", asyn
   expect(api.requests.some((one) => one.startsWith("POST /descargas/solicitudes"))).toBe(false);
   await ajustes(window).getByRole("button", { name: "Cerrar" }).click();
   await expect(panel(window)).toBeVisible();
-  await expect(casilla(window, 10)).toContainText("No se descarga");
+  await expect(casilla(window, 10)).toContainText("Sin descargar");
 });
 
 test("si no se pudo pedir lo dice; si no se sabe lo de los demás, también; y sin conexión no deja", async ({

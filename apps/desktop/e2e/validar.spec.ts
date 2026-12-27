@@ -72,7 +72,7 @@ test("al reinstalar, Validar encuentra los 26 que ya estaban, y solo se bajan lo
   await expect(inPanel(window, "Validar otra vez")).toBeFocused();
   await expect(casilla(window, 1)).toContainText("Descargado");
   await expect(casilla(window, 26)).toContainText("Descargado");
-  await expect(casilla(window, 27)).toContainText("No se descarga");
+  await expect(casilla(window, 27)).toContainText("Sin descargar");
   await casilla(window, 26).click();
   const path = join(folder, "One Piece", "26.mp4");
   await expect(inPanel(window, `Abrir la carpeta del Episodio 26: ${path}`)).toBeVisible();
@@ -119,7 +119,7 @@ test("sin Carpeta raíz lo dice y ofrece elegirla; si se desconecta o la API fal
   await expect(problem(window)).toHaveText(
     "No encontramos la Carpeta raíz No has elegido ninguna.",
   );
-  await expect(casilla(window, 1)).toContainText("No se descarga");
+  await expect(casilla(window, 1)).toContainText("Sin descargar");
 
   // Al elegirla, valida sin tener que pedirlo otra vez, y dice lo que encontró aunque a la vez valide todos.
   const folder = newFolder("Anime");

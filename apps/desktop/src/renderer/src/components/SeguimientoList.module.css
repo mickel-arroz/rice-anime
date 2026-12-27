@@ -8,29 +8,26 @@
 }
 
 .apart {
-  color: var(--accent);
+  color: var(--alert);
   font-weight: 500;
 }
 
+/* De la más nueva, a la derecha, a la más antigua. Las que no caben pasan a otra fila, que no se ve. */
 .cells {
   display: flex;
+  flex-flow: row-reverse wrap;
+  justify-content: flex-end;
   gap: 4px;
+  height: 44px;
   /* Al final de la card, donde termina la portada. */
   margin-top: auto;
   overflow: hidden;
 }
 
 .cells > span {
-  flex: 0 1 46px;
-  min-width: 0;
-  min-height: 34px;
-  font-size: 12px;
-}
-
-/* "1100.5" necesita más sitio. */
-.cells > .special {
-  flex-basis: 54px;
-  font-size: 11px;
+  /* Más estrecha, "1124" no cabe junto a la bandera. */
+  flex: 1 1 43px;
+  max-width: 52px;
 }
 
 .empty {

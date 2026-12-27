@@ -16,7 +16,14 @@ const row = (window: Page) => home(window).getByRole("button", { name: /^One Pie
 const casillas = (window: Page) =>
   row(window).locator("[aria-hidden] [aria-hidden]").allInnerTexts();
 const ultimas = (window: Page) =>
-  casillas(window).then((numbers) => numbers.map((text) => Number.parseInt(text, 10)).slice(-2));
+  casillas(window).then((texts) =>
+    texts
+      .map((text) => Number.parseInt(text, 10))
+      // Los iconos no llevan texto.
+      .filter((number) => !Number.isNaN(number))
+      .sort((a, b) => a - b)
+      .slice(-2),
+  );
 
 /** Abre One Piece desde la búsqueda y empieza a elegir desde dónde seguirlo. */
 async function elegirInicio({ animeav1, window }: Pick<Opened, "animeav1" | "window">) {

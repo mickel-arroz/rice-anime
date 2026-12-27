@@ -1,4 +1,6 @@
 .section {
+  --casilla-behind: var(--background);
+
   margin-top: 20px;
 }
 
@@ -31,8 +33,7 @@
 
 .section li > .cell {
   flex: none;
-  width: 48px;
-  min-height: 48px;
+  width: 50px;
 }
 
 .section li > div {

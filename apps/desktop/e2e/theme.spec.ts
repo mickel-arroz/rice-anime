@@ -71,7 +71,7 @@ test("el tema oscuro es un negro apagado, sin azul; en claro, los paneles son Ni
   const window = await (await openApp(offlineApi)).firstWindow();
   const panel = window.getByRole("region", { name: "Tus episodios" });
   const caption = panel.getByText("Cada casilla es un Episodio.");
-  const legend = panel.getByText("Aún no sale", { exact: true });
+  const legend = panel.getByText("En camino", { exact: true });
   const colors = () =>
     Promise.all([
       window.locator("html").evaluate((html) => getComputedStyle(html).backgroundColor),

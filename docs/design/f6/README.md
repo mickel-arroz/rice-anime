@@ -37,6 +37,8 @@ Las tres están en la rama `prototype/f6-pantallas`, en `docs/design/f6/variante
 
 ### Casilla "Te espera"
 
+**Desde F8** es de la familia "Necesita atención", en ámbar, igual que los textos que la acompañan en Estoy viendo, el pie y su detalle: ver [`docs/design/f8/`](../f8/README.md#familias-de-las-casillas). La franja no cambia.
+
 Es un estado nuevo de `Casilla`: el borde de "En cola" y, arriba a la derecha, un cuadro lleno de 8 px con radio de 2 px, el mismo de la franja. Se distingue por la forma y no solo por el color. En la leyenda dice "Te espera"; para los lectores de pantalla, "Episodio 6, Te espera". Se suma a la barra del Episodio de inicio y a las marcas de F4. Sale en Estoy viendo, el Detalle, Descargas y el pie.
 
 En Estoy viendo, la segunda línea del Anime termina con "2 te esperan" en acento (`08`).
