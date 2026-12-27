@@ -48,7 +48,7 @@ test.describe("en AnimeAV1", () => {
     for (const width of [1100, 700]) {
       await window.setViewportSize({ width, height: 900 });
       const { lines, cover } = await lineas(window);
-      expect([cover.width, cover.height]).toEqual([139, 197]);
+      expect([cover.width, cover.height]).toEqual([156, 222]);
       const beside = lines.filter(({ top }) => top < cover.bottom);
       const below = lines.filter(({ top }) => top > cover.bottom + 8);
       expect([beside.length, below.length].every((count) => count > 1)).toBe(true);

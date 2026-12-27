@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { clearance, nearText } from "./textos.ts";
+import { type Area, clearance as clearanceOf } from "./textos.ts";
+
+/** El más largo de los originales mide 14 px. */
+const reach = 7;
+const nearText = 14;
+const clearance = (areas: Area[], x: number, y: number) => clearanceOf(areas, x, y, reach);
 
 const texto = { left: 100, top: 100, right: 300, bottom: 120 };
 
@@ -19,4 +24,9 @@ test("se enciende poco a poco al alejarse del más cercano", () => {
   expect(clearance([texto, other], 200, 175)).toBeLessThan(clearance([texto], 200, 175));
   expect(clearance([texto], 200, 500)).toBe(1);
   expect(clearance([], 200, 110)).toBe(1);
+});
+
+test("uno más grande se atenúa desde más lejos: su punta no llega encendida al texto", () => {
+  expect(clearanceOf([texto], 200, 140, 7)).toBeGreaterThan(0);
+  expect(clearanceOf([texto], 200, 140, 17.5)).toBe(0);
 });

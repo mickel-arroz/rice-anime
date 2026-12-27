@@ -11,7 +11,16 @@
   right: var(--page-scrollbar);
 }
 
-.petalos canvas {
+.muestra {
+  height: 220px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  overflow: hidden;
+}
+
+.petalos canvas,
+.muestra canvas {
   display: block;
   width: 100%;
   height: 100%;

@@ -69,6 +69,7 @@ import { createLifecycle } from "./lifecycle.ts";
 import { createMainWindow } from "./main-window.ts";
 import { notify } from "./notify.ts";
 import { createAjusteDeOrden } from "./orden.ts";
+import { createAjusteDePetalos } from "./petalos.ts";
 import { downloadPhoto } from "./photo.ts";
 import { createReleasesFeed, releasePage } from "./releases.ts";
 import { createSession, type Session, type SignedInSession } from "./session.ts";
@@ -295,6 +296,7 @@ async function openApp(): Promise<OpenedApp> {
     onEnabled: () => void delUsuario.current()?.animesNuevos.reload(),
   });
   const ajusteDeOrden = createAjusteDeOrden(dataFile("orden.json"));
+  const ajusteDePetalos = createAjusteDePetalos(dataFile("petalos.json"));
   /** La vista de la notificación que se pulsó, hasta que la ventana la abra. */
   let requestedView: RequestedView | null = null;
   const openView = (view: RequestedView) => () => {
@@ -540,6 +542,8 @@ async function openApp(): Promise<OpenedApp> {
     setAvisosDeAnimesNuevos: async (enabled) => ajusteDeAvisos.setEnabled(enabled),
     getOrden: async () => ajusteDeOrden.get(),
     setOrden: async (orden) => ajusteDeOrden.set(orden),
+    getPetalos: async () => ajusteDePetalos.get(),
+    setPetalos: async (petalos) => ajusteDePetalos.set(petalos),
     getActualizaciones: async () => actualizaciones.getState(),
     checkActualizaciones: actualizaciones.check,
     restartToUpdate: async () => actualizaciones.restart(),

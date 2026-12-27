@@ -18,6 +18,7 @@ import { useNow } from "../useNow.ts";
 import { useValidarTodos } from "../validar-todos.ts";
 import { ActualizacionesCard } from "./ActualizacionesCard.tsx";
 import styles from "./AjustesPanel.module.css";
+import { PetalosCard } from "./PetalosCard.tsx";
 import type { DescargaQueSeDetiene } from "./UpdateAction.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Card } from "./ui/Card.tsx";
@@ -42,7 +43,7 @@ interface AjustesPanelProps {
 
 /**
  * Ajustes: en qué carpeta descarga, qué hay ya en ella, si esta PC descarga, si la app arranca sola, si avisa de
- * los Animes nuevos y su versión.
+ * los Animes nuevos, cómo son los pétalos del fondo y su versión.
  */
 export function AjustesPanel(props: AjustesPanelProps) {
   const { dispositivo, offline, rejected, seDetiene, seguimientos, descargas, onClose } = props;
@@ -172,6 +173,7 @@ export function AjustesPanel(props: AjustesPanelProps) {
               ? "Cuando salga alguno y la app esté en segundo plano, te lo dice una notificación. Solo vale para esta PC."
               : "Los sigues viendo en el Inicio. Si lo activas, avisará de los que salgan desde ese momento."}
         </SwitchCard>
+        <PetalosCard />
         <ActualizacionesCard seDetiene={seDetiene} />
       </SidePanelContent>
     </SidePanel>

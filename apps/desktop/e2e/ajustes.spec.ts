@@ -29,6 +29,7 @@ test("la descarga no se activa hasta elegir la carpeta, y todo sigue igual al re
     "Esta PC descarga episodios",
     "Iniciar con el sistema",
     "Avisar de Animes nuevos",
+    "Pétalos del fondo",
     /./,
   ]);
 

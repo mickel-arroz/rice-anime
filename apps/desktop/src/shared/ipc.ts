@@ -18,6 +18,7 @@ import type { BandejaState } from "./bandeja.ts";
 import type { DescargaEnCurso, DescargasState, EpisodioRef, FichaPorElegir } from "./descargas.ts";
 import type { DispositivosState } from "./dispositivos.ts";
 import type { PasoState } from "./emparejador.ts";
+import type { AjusteDePetalos } from "./petalos.ts";
 import type { RevisionState } from "./revision.ts";
 import type { Orden, SeguimientosState } from "./seguimientos.ts";
 import type {
@@ -252,6 +253,9 @@ export interface DesktopRequests {
   /** Cómo se ordena "Estoy viendo" en esta PC. */
   getOrden(): Promise<Orden>;
   setOrden(orden: Orden): Promise<void>;
+  /** Cómo son los pétalos del fondo en esta PC. */
+  getPetalos(): Promise<AjusteDePetalos>;
+  setPetalos(petalos: AjusteDePetalos): Promise<void>;
   /** La versión de la app, y si hay otra. Los cambios llegan por `onActualizacionesChange`. */
   getActualizaciones(): Promise<ActualizacionesState>;
   /** Busca una versión nueva y, si esta copia se actualiza sola, la baja. */

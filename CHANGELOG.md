@@ -14,6 +14,7 @@ Lo que cambia en cada versión, para quien usa la app. Los números siguen el [v
 - **Más Episodios a la vista** en las tarjetas de "Estoy viendo": todos los que caben en su ancho.
 - **"No me interesa" es un botón con un ojo.** Durante unos segundos la tarjeta se queda difuminada en su sitio, por si quieres deshacerlo.
 - **Un solo menú del perfil,** desde el que también se abre la carpeta de los videos.
+- **Tus pétalos:** en Ajustes puedes cambiar su tamaño, cantidad, transparencia y color, verlos en una muestra, quitarlos o volver a los originales.
 - **Aspecto más parejo:** el tema claro es blanco, y las tarjetas, los botones, las listas desplegables y las barras de desplazamiento tienen el mismo estilo en toda la app.
 
 Tu cuenta, los Animes que sigues, lo que ya bajaste y tus ajustes siguen igual.
