@@ -19,8 +19,7 @@ interface DescargasBoardProps {
 /** El tablero: una fila por Anime. Pulsar una casilla dice, bajo su fila, qué es de ese Episodio. */
 export function DescargasBoard({ rows, context, onOpenAnime }: DescargasBoardProps) {
   const [chosen, setChosen] = useState<EpisodioRef | null>(null);
-  const selected = chosen ?? firstProblem(rows);
-  const states = new Set(rows.flatMap(({ cells }) => cells.map(({ state }) => state)));
+  const selected = chosen ?? firstChanged(rows);
   return (
     <div className={styles.board}>
       <ul>
@@ -67,15 +66,20 @@ export function DescargasBoard({ rows, context, onOpenAnime }: DescargasBoardPro
           );
         })}
       </ul>
-      <CasillaLegend states={states} />
+      <CasillaLegend
+        states={rows.flatMap(({ cells }) => cells.map(({ state }) => state))}
+        hasStart={rows.some(({ startEpisodio, cells }) =>
+          cells.some(({ number }) => number === startEpisodio),
+        )}
+      />
     </div>
   );
 }
 
-/** Lo que ya no está como se bajó no se avisa en ningún otro sitio: el tablero se abre en ello. */
-function firstProblem(rows: TableroRow[]): EpisodioRef | null {
+/** Un archivo que cambió no se avisa en ningún otro sitio: el tablero se abre en él. */
+function firstChanged(rows: TableroRow[]): EpisodioRef | null {
   for (const { sitio, slug, cells } of rows) {
-    const found = firstOf(cells, ["missing", "changed"]);
+    const found = firstOf(cells, ["changed"]);
     if (found) return { sitio, slug, number: found.number };
   }
   return null;

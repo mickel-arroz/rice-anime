@@ -33,7 +33,7 @@
 .tag {
   padding: 2px 8px;
   border: 1px solid var(--accent);
-  border-radius: var(--radius-cell);
+  border-radius: 4px;
   color: var(--accent);
   font-size: 12px;
   font-weight: 500;

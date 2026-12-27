@@ -1,4 +1,6 @@
 .dock {
+  --casilla-behind: var(--surface);
+
   position: sticky;
   z-index: 10;
   bottom: 0;
@@ -45,7 +47,7 @@
 }
 
 .dock > .apart {
-  color: var(--accent);
+  color: var(--alert);
   font-weight: 500;
 }
 

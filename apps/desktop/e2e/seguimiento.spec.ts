@@ -47,7 +47,7 @@ test("sigue un Anime desde el Episodio elegido, lo muestra en la lista y lo deja
   await expect(button(window, "Dejar de ver")).toBeVisible();
   await expect.poll(() => focusedText(window)).toBe("Dejar de ver");
   await expect(episodios(window).nth(9)).toContainText(
-    "Episodio 9, No se descarga, Episodio de inicio",
+    "Episodio 9, Sin descargar, Episodio de inicio",
   );
   await button(window, "Cerrar").click();
   await expect(results(window).first()).toHaveText("One Piece Serie Estoy viendo");

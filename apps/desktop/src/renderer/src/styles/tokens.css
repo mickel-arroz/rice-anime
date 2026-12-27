@@ -51,17 +51,6 @@
   --en-emision: light-dark(#0f7a45, #45cf8f);
   --finalizado: light-dark(#c41e36, #ff6f7f);
 
-  /* Los rellenos de las casillas. */
-  --episodio-downloaded: #3a4690;
-  --on-episodio-downloaded: #e8eaf6;
-  --episodio-downloading: #9aa8ff;
-  --on-episodio-downloading: #141414;
-  /* La esquina, sobre el relleno. */
-  --episodio-changed: #f2c063;
-  /* Las rayas. */
-  --episodio-missing: rgb(91 104 192 / 55%);
-  --episodio-off: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 10%));
-
   /* Sobre lo que queda detrás de un panel. */
   --veil: light-dark(rgb(0 0 0 / 38%), rgb(0 0 0 / 60%));
   --shadow: light-dark(rgb(0 0 0 / 20%), rgb(0 0 0 / 50%));
@@ -71,7 +60,7 @@
   --petalo-punta: light-dark(#f0a9be, #e3a5b9);
   --petalo-tras-texto: light-dark(#f4d2dc, #583141);
 
-  --radius-cell: 4px;
+  --radius-cell: 6px;
   --radius-control: 8px;
   --radius-card: 12px;
 }

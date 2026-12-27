@@ -39,6 +39,8 @@ Sigue siendo una sola pantalla, la "Mesa única" de F2, con tres piezas nuevas:
 
 ## Casillas de la cuadrícula
 
+**Desde F8**, el aspecto cambia: valen las familias de [`docs/design/f8/`](../f8/README.md#familias-de-las-casillas). Los estados siguen siendo estos.
+
 Sustituye a las tablas de F1 y F2. Cada aspecto tiene un solo significado, y ninguno depende solo del color. Lámina: `39-casillas.png`.
 
 | Estado | Aspecto | Antes |
