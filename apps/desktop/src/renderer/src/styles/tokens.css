@@ -55,12 +55,6 @@
   --veil: light-dark(rgb(0 0 0 / 38%), rgb(0 0 0 / 60%));
   --shadow: light-dark(rgb(0 0 0 / 20%), rgb(0 0 0 / 50%));
 
-  /* Título sobre la imagen de un Anime: igual en los dos temas. */
-  --caption: #141414;
-  --on-caption: #ededed;
-  --on-caption-secondary: #bdbdbd;
-  --on-caption-accent: #9aa8ff;
-
   /* Los pétalos del fondo, de la base a la punta. Detrás de un texto son de un solo color, más cerca del fondo. */
   --petalo-base: light-dark(#d9839d, #a8667c);
   --petalo-punta: light-dark(#f0a9be, #e3a5b9);

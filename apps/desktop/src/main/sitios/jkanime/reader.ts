@@ -47,6 +47,7 @@ function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEn
   return {
     ...{ sitio: jkanime.id, slug, title },
     imageUrl: links.ownImage($(item).find("[data-setbg]").attr("data-setbg")),
+    tipo: readTipo($(item).find("li.anime").first().text()),
   };
 }
 

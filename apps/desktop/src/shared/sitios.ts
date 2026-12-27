@@ -8,7 +8,10 @@ export interface AnimeConTitulo extends FichaRef {
 /** Un Anime en los resultados de una búsqueda. */
 export interface AnimeEncontrado extends AnimeConTitulo {
   imageUrl: string | null;
-  /** `null` si no se conoce el que dice el Sitio. Sin él, es que ahí no lo dice. */
+  /**
+   * `null` si no se conoce el que dice el Sitio. Sin él, es que ahí no lo dice: los resultados de una búsqueda
+   * lo dicen siempre, y los relacionados de AnimeAV1, no.
+   */
   tipo?: TipoDeAnime | null;
 }
 

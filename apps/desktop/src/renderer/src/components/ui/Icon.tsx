@@ -10,6 +10,7 @@ const drawings = {
       <rect x="17" y="9" width="5" height="10" rx="1.5" />
     </>
   ),
+  filter: <path d="M3 5h18l-7 8.5V20l-4-2v-4.5z" />,
   folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   scan: (
     <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8.5 12l2.5 2.5 4.5-5" />

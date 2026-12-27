@@ -28,6 +28,7 @@ testAdapter(createJkanimeAdapter({ pause: async () => {} }), {
         slug: "one-piece",
         title: "One Piece",
         imageUrl: `${images}/image/one-piece.jpg`,
+        tipo: "series",
       },
     },
     none: fixture("busqueda-sin-resultados.derivada.html"),
