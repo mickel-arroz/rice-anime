@@ -13,27 +13,27 @@
   overflow: hidden;
 }
 
-.row {
+.framed {
   display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 14px;
+  gap: 18px;
+  padding: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--surface);
 }
 
-button.row:hover {
+button.framed:hover {
   border-color: var(--accent);
 }
 
-.row .image {
-  width: 76px;
-  height: 104px;
-  border-radius: 6px;
+/* 2:3, como las de los Sitios. El texto la iguala en alto: del título a lo último de la card. */
+.framed .image {
+  width: 100px;
+  height: 150px;
+  border-radius: 8px;
 }
 
-.row .text {
+.framed .text {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -41,12 +41,17 @@ button.row:hover {
   min-width: 0;
 }
 
-.row .title {
+.framed .title {
   overflow: hidden;
   font-size: 16px;
   font-weight: 700;
+  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.atEnd {
+  margin-top: auto;
 }
 
 .tags {
@@ -55,7 +60,7 @@ button.row:hover {
   gap: 6px;
 }
 
-.row small {
+.framed small {
   color: var(--ink-secondary);
   font-size: 12px;
 }
