@@ -39,8 +39,8 @@ async function open(
   const realUrl = await startRealApi();
   const api = {
     offline: false,
-    /** Peticiones que la API responde con un error, como "PUT /seguimientos". */
-    failing,
+    /** Peticiones que la API responde con un error, como "PUT /seguimientos". Varias, en una lista. */
+    failing: failing as string | string[] | null,
     /** Retiene la respuesta de las que fallan hasta que se cumpla. */
     held: Promise.resolve(),
     /** Las que llegaron, en orden, como "GET /seguimientos". */
@@ -51,7 +51,7 @@ async function open(
     const { host: _, connection: __, "content-length": ___, ...headers } = request.headers;
     const { method = "GET", url = "/" } = request;
     api.requests.push(`${method} ${url}`);
-    if (api.failing && `${method} ${url}`.startsWith(api.failing)) {
+    if ([api.failing ?? []].flat().some((one) => `${method} ${url}`.startsWith(one))) {
       await api.held;
       return response.writeHead(500).end();
     }

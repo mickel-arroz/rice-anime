@@ -6,12 +6,12 @@ import { readAnime, readHorario, readInicio, readSearch, readServidores } from "
 export const createAnimeav1Adapter = (): SitioAdapter => ({
   sitio: animeav1,
   isVerificationPage: isCloudflareChallenge,
-  search: (text) => {
+  search: (text, page) => {
     const search = text.trim().slice(0, maxSearchLength).trim();
     // Sin texto, el catálogo los daría todos.
     if (!search) return null;
-    const path = `/catalogo?${new URLSearchParams({ search })}`;
-    return { path, read: ({ html }) => readSearch(html) };
+    const query = new URLSearchParams({ search, ...(page > 1 && { page: `${page}` }) });
+    return { path: `/catalogo?${query}`, read: ({ html }) => readSearch(html, page) };
   },
   inicio: () => ({
     path: "/",

@@ -119,6 +119,10 @@ test("su sesión es la de siempre: la verificación pasada en una versión anter
   expect(partitionOf(jkanime)).toBe("persist:jkanime");
 });
 
+test("no reparte los resultados en páginas: solo hay una", () => {
+  expect(createJkanimeAdapter().search("karin", 2)).toBeNull();
+});
+
 test("no confunde una búsqueda que solo trae parecidos con la Verificación anti-bots", () => {
   const page = { status: 200, html: fixture("busqueda-aproximada.html") };
   expect(createJkanimeAdapter().isVerificationPage(page)).toBe(false);

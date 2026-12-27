@@ -15,6 +15,14 @@ export interface AnimeEncontrado extends AnimeConTitulo {
   tipo?: TipoDeAnime | null;
 }
 
+/** Una página de los resultados de una búsqueda. */
+export interface PaginaDeBusqueda {
+  /** En el orden del Sitio. */
+  animes: AnimeEncontrado[];
+  /** El número de la siguiente, o `null` si es la última. Sin él, el Sitio no dice si hay otra. */
+  nextPage?: number | null;
+}
+
 /** Un Anime relacionado con el del Detalle. Lo que no se sabe es `null`. */
 export interface Relacionado extends AnimeEncontrado {
   /** Qué es para él, como lo llama su Sitio: "Precuela". */
@@ -62,6 +70,13 @@ export interface SitioState {
  * - `probe`: también solo lo anota, y carga la página en todo caso: quizá ya no la pida.
  */
 export type WhenAsked = "wait" | "ask" | "skip" | "probe";
+
+export interface SearchOptions {
+  /** Sin decirlo, espera la verificación. */
+  whenAsked?: WhenAsked;
+  /** Cuál de sus páginas de resultados. Sin decirlo, la primera. */
+  page?: number;
+}
 
 /** Un Sitio que no se puede leer. */
 export interface Caida {

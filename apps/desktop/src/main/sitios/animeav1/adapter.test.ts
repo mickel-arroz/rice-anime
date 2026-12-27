@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { OpenPage } from "../adapter.ts";
+import { type OpenPage, PageChangedError } from "../adapter.ts";
 import { verificationPage } from "../jkanime/testing.ts";
 import { testAdapter } from "../testing-adapter.ts";
 import { createAnimeav1Adapter } from "./adapter.ts";
-import { fixture } from "./testing.ts";
+import { fixture, searchPage } from "./testing.ts";
 
 const adapter = createAnimeav1Adapter();
 const upTo = (last: number) => Array.from({ length: last }, (_, index) => index + 1);
@@ -19,6 +19,7 @@ testAdapter(adapter, {
       html: fixture("busqueda.html"),
       // Son los de la primera página, de 54.
       count: 20,
+      nextPage: 2,
       first: {
         sitio: "animeav1",
         slug: "one-piece",
@@ -149,7 +150,41 @@ test.each([
   ["  Fate/stay night & más ", "/catalogo?search=Fate%2Fstay+night+%26+m%C3%A1s"],
   ["../media/one-piece#1", "/catalogo?search=..%2Fmedia%2Fone-piece%231"],
 ])("busca %j en el catálogo", (text, path) => {
-  expect(adapter.search(text)?.path).toBe(path);
+  expect(adapter.search(text, 1)?.path).toBe(path);
+  expect(adapter.search(text, 3)?.path).toBe(`${path}&page=3`);
+});
+
+/** Lee una página de resultados: esa de esas. */
+const readSearch = async (page: number, html: string) =>
+  adapter
+    .search("one piece", page)
+    ?.read({ status: 200, html, post: () => Promise.reject(new Error("Sin uso")) });
+
+test.each([
+  [1, 3, 2],
+  [2, 3, 3],
+  [3, 3, null],
+  [1, 1, null],
+])("la página %i de %i de una búsqueda dice que la siguiente es %j", async (page, pages, next) => {
+  expect(await readSearch(page, searchPage(page, pages))).toMatchObject({ nextPage: next });
+});
+
+test("un enlace de otra web, o de otra parte de AnimeAV1, no es otra página de la búsqueda", async () => {
+  const links = searchPage(1, 3);
+  for (const other of ["https://otra.com/catalogo", "/horario"]) {
+    const html = links.replaceAll('href="/catalogo', `href="${other}`);
+    expect(await readSearch(1, html)).toMatchObject({ nextPage: null });
+  }
+});
+
+test("si ya no hay tantas páginas, la que se pide está vacía y es la última", async () => {
+  const none = fixture("busqueda-sin-resultados.html");
+  const html = none.replace("results:[],total:0", "results:[],total:20");
+  expect(html).not.toBe(none);
+
+  expect(await readSearch(2, html)).toEqual({ animes: [], nextPage: null });
+  // En la primera, que falten es que la página cambió.
+  await expect(readSearch(1, html)).rejects.toThrow(PageChangedError);
 });
 
 const readAnime = async (html: string) => {
@@ -520,9 +555,8 @@ describe("los Animes relacionados", () => {
 
 test("los resultados de una búsqueda dicen qué es cada Anime, si se conoce", async () => {
   const html = fixture("busqueda.html").replace(">Especial</div>", ">Musical</div>");
-  const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
 
-  const animes = await adapter.search("one piece")?.read(page);
+  const animes = (await readSearch(1, html))?.animes;
 
   expect(animes?.slice(0, 2)).toMatchObject([
     { slug: "one-piece", tipo: "series" },

@@ -67,7 +67,8 @@ type View = "viendo" | "descargas" | "dispositivos";
 export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [text, setText] = useState("");
   const sitios = useSitiosState();
-  const { search, start, retry, searchRespaldo, backToPrincipal, close } = useAnimeSearch(sitios);
+  const { search, start, loadMore, retry, searchRespaldo, backToPrincipal, close } =
+    useAnimeSearch(sitios);
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
   const paso = usePaso();
   const [view, setView] = useState<View>("viendo");
@@ -173,6 +174,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           sitios={sitios}
           seguimientoOf={seguimientos.find}
           onRetry={() => retry(search)}
+          onLoadMore={() => loadMore(search)}
           onSearchRespaldo={() => searchRespaldo(search)}
           onBackToPrincipal={() => backToPrincipal(search)}
           onOpen={openAnime}

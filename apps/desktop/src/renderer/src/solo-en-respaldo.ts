@@ -1,17 +1,18 @@
-import { isSameTitle, type Seguimiento, searchPageSize, sitioRespaldo } from "@rice-anime/shared";
-import type { AnimeEncontrado, SitioReading } from "../../shared/sitios.ts";
+import { isSameTitle, type Seguimiento, sitioRespaldo } from "@rice-anime/shared";
+import type { AnimeEncontrado, PaginaDeBusqueda, SitioReading } from "../../shared/sitios.ts";
 
 /**
  * Si ese resultado solo está en jkanime, según la misma búsqueda en AnimeAV1. Sin saberlo seguro, no:
- * si no se leyó, o si trae la página llena y puede haber más.
+ * si no se leyó, o si le quedan páginas por cargar.
  */
 export function isSoloEnRespaldo(
   { sitio, slug, title }: AnimeEncontrado,
-  enPrincipal: SitioReading<AnimeEncontrado[]> | null,
+  enPrincipal: SitioReading<PaginaDeBusqueda> | null,
 ) {
   if (sitio !== sitioRespaldo.id || enPrincipal?.status !== "read") return false;
-  if (enPrincipal.value.length >= searchPageSize) return false;
-  return !enPrincipal.value.some((other) => other.slug === slug || isSameTitle(other.title, title));
+  const { animes, nextPage } = enPrincipal.value;
+  if (nextPage !== null) return false;
+  return !animes.some((other) => other.slug === slug || isSameTitle(other.title, title));
 }
 
 /** El texto de la etiqueta de los que solo están allí. */

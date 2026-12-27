@@ -31,6 +31,10 @@ function setUp() {
   };
   const open = (id: SitioId) => ({
     reader: {
+      readPaginaDeBusqueda: async (text: string, page: number) => {
+        calls.push(`${id}: busca ${text}${page > 1 ? `, página ${page}` : ""}`);
+        return answer(id, "búsqueda", { animes: [] });
+      },
       readBusqueda: async (text: string) => {
         calls.push(`${id}: busca ${text}`);
         return answer(id, "búsqueda", []);
@@ -94,6 +98,13 @@ test("busca solo en el Sitio que se le pide", async () => {
   expect(calls).toEqual(["jkanime: busca karin"]);
 });
 
+test("lee la página de la búsqueda que se le pide", async () => {
+  const { calls, sitios } = setUp();
+
+  await sitios.search("animeav1", "karin", { page: 3 });
+  expect(calls).toEqual(["animeav1: busca karin, página 3"]);
+});
+
 /** Los dos Sitios con su lector y su Navegador de verdad. Todas las páginas responden lo mismo. */
 function setUpBusqueda(respond: (visits: number) => Promise<Page>) {
   let visits = 0;
@@ -118,13 +129,17 @@ function setUpBusqueda(respond: (visits: number) => Promise<Page>) {
 }
 const resultados: Page = { status: 200, html: fixture("busqueda-aproximada.html") };
 
-test.each<SitioId>(["jkanime", "animeav1"])(
-  "una búsqueda nueva cancela la anterior, que era en %s",
-  async (previous) => {
+test.each<[SitioId, number]>([
+  ["jkanime", 1],
+  ["animeav1", 1],
+  ["animeav1", 2],
+])(
+  "una búsqueda nueva cancela la anterior, que era en %s y leía la página %i",
+  async (previous, page) => {
     const first = Promise.withResolvers<Page>();
     const sitios = setUpBusqueda(async (visits) => (visits === 1 ? first.promise : resultados));
 
-    const old = sitios.search(previous, "one");
+    const old = sitios.search(previous, "one", { page });
     const latest = sitios.search("jkanime", "karin");
     first.resolve(resultados);
 
@@ -204,10 +219,13 @@ test("un Sitio que no existe se rechaza: llega por IPC", () => {
   expect(calls).toEqual([]);
 });
 
-test("una búsqueda que no es un texto se rechaza: llega por IPC", () => {
+test("una búsqueda que no es un texto, o una página que no existe, se rechaza: llega por IPC", () => {
   const { calls, sitios } = setUp();
 
   expect(() => sitios.search("jkanime", null as unknown as string)).toThrow();
+  for (const page of [0, 1.5, "2" as unknown as number]) {
+    expect(() => sitios.search("animeav1", "karin", { page })).toThrow();
+  }
   expect(calls).toEqual([]);
 });
 
@@ -241,7 +259,10 @@ test.each(["unresponsive", "changed"] as const)(
     await advance(minuteMs + 10 * secondMs);
     expect(visits()).toBe(3);
     expect(why()).toBeNull();
-    expect(await sitios.search("animeav1", "karin")).toEqual({ status: "read", value: [] });
+    expect(await sitios.search("animeav1", "karin")).toEqual({
+      status: "read",
+      value: { animes: [] },
+    });
     // Ya no hay nada que probar.
     await advance(60 * minuteMs);
     expect(visits()).toBe(4);

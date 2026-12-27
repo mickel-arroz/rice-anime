@@ -1,4 +1,4 @@
-import { type SitioId, searchPageSize } from "@rice-anime/shared";
+import type { SitioId } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { AnimeEncontrado } from "../../shared/sitios.ts";
 import { isSoloEnRespaldo, isSoloEnRespaldoSeguido } from "./solo-en-respaldo.ts";
@@ -8,7 +8,8 @@ const anime = (sitio: SitioId, slug: string, title: string): AnimeEncontrado => 
   imageUrl: null,
 });
 const karin = anime("jkanime", "karin", "Karin");
-const read = (...value: AnimeEncontrado[]) => ({ status: "read", value }) as const;
+const read = (...animes: AnimeEncontrado[]) =>
+  ({ status: "read", value: { animes, nextPage: null } }) as const;
 
 test("lo está si AnimeAV1 se leyó entero y no tiene ninguno igual", () => {
   expect(isSoloEnRespaldo(karin, read())).toBe(true);
@@ -28,11 +29,12 @@ test("dos nombres sin letras latinas no son el mismo", () => {
   expect(isSoloEnRespaldo(found, read(anime("animeav1", "dos", "鬼滅の刃")))).toBe(true);
 });
 
-test("no se dice si no se sabe: con la página llena puede haber más, y sin leerla no hay nada", () => {
-  const full = Array.from({ length: searchPageSize }, (_, index) =>
+test("no se dice si no se sabe: si quedan páginas puede estar en ellas, y sin leer no hay nada", () => {
+  const animes = Array.from({ length: 40 }, (_, index) =>
     anime("animeav1", `otro-${index}`, `Otro ${index}`),
   );
-  expect(isSoloEnRespaldo(karin, read(...full))).toBe(false);
+  expect(isSoloEnRespaldo(karin, { status: "read", value: { animes, nextPage: 3 } })).toBe(false);
+  expect(isSoloEnRespaldo(karin, read(...animes))).toBe(true);
   expect(isSoloEnRespaldo(karin, { status: "unresponsive" })).toBe(false);
   expect(isSoloEnRespaldo(karin, null)).toBe(false);
 });

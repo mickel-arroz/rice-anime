@@ -1,4 +1,4 @@
-import { Fragment, useId } from "react";
+import { Fragment, type Ref, useId } from "react";
 import type { AnimeTag } from "./AnimeCard.tsx";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./ListAnimeCard.module.css";
@@ -14,16 +14,18 @@ interface ListAnimeCardProps {
   /** Lo que lo distingue de los demás. */
   tags: AnimeTag[];
   onOpen: () => void;
+  ref?: Ref<HTMLButtonElement> | undefined;
 }
 
 /**
  * Un Anime entre otros de nombre parecido: la portada pequeña y el título entero al lado. Pulsarla lo abre. Su
  * nombre es el título con sus etiquetas, y lo que es la describe.
  */
-export function ListAnimeCard({ title, imageUrl, kind, tags, onOpen }: ListAnimeCardProps) {
+export function ListAnimeCard({ title, imageUrl, kind, tags, onOpen, ref }: ListAnimeCardProps) {
   const id = useId();
   return (
     <button
+      ref={ref}
       type="button"
       className={styles.card}
       aria-labelledby={tags.length > 0 ? `${id}-title ${id}-tags` : `${id}-title`}

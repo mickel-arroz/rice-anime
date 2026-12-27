@@ -17,7 +17,7 @@ import {
 } from "@rice-anime/shared";
 import { type CheerioAPI, load } from "cheerio/slim";
 import { z } from "zod";
-import type { AnimeEncontrado } from "../../../shared/sitios.ts";
+import type { AnimeEncontrado, PaginaDeBusqueda } from "../../../shared/sitios.ts";
 import {
   type AnimeLeido,
   type AnimeOptions,
@@ -37,24 +37,35 @@ const links = createLinks(animeav1);
 
 /**
  * Los Animes de una página de búsqueda. Salen del HTML, porque con resultados los datos de la página
- * son una función, y aquí no se ejecuta nada suyo. Una lista vacía es que AnimeAV1 no encontró ninguno.
+ * son una función, y aquí no se ejecuta nada suyo. Una lista vacía es que AnimeAV1 no encontró ninguno o, si
+ * no es la primera, que ya no hay tantas páginas.
  */
-export function readSearch(html: string): AnimeEncontrado[] {
+export function readSearch(html: string, page: number): PaginaDeBusqueda {
   const $ = load(html);
   const items = $("article").toArray();
   // Sin ninguno en la página, tienen que decirlo también sus datos.
   if (items.length === 0) {
-    readPageData($, noResults);
-    return [];
+    readPageData($, page === 1 ? noResults : noMoreResults);
+    return { animes: [], nextPage: null };
   }
   const animes = items.flatMap((item) => readSearchItem($, item) ?? []);
   if (animes.length === 0) {
     throw new PageChangedError("Los resultados de la búsqueda tienen otra estructura");
   }
-  return animes;
+  const hasNext = $("a")
+    .toArray()
+    .some((link) => searchPageOf($(link).attr("href")) === page + 1);
+  return { animes, nextPage: hasNext ? page + 1 : null };
 }
 
-const noResults = z.object({ results: z.tuple([]), total: z.literal(0) });
+const noMoreResults = z.object({ results: z.tuple([]) });
+const noResults = noMoreResults.extend({ total: z.literal(0) });
+
+/** A qué página de una búsqueda lleva un enlace. */
+function searchPageOf(href: string | undefined) {
+  const url = links.ownUrl(href);
+  return url?.pathname === "/catalogo" ? Number(url.searchParams.get("page")) : null;
+}
 
 function readSearchItem($: CheerioAPI, item: Parameters<CheerioAPI>[0]): AnimeEncontrado | null {
   const slug = animeSlug($(item).find("a").first().attr("href"));
