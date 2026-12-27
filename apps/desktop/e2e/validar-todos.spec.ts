@@ -5,7 +5,7 @@ import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import { follow, newFolder, type Opened, pickFolder, test } from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
-import { focusLater } from "./fixtures.ts";
+import { focusLater, killApp } from "./fixtures.ts";
 import { dock } from "./pantalla.ts";
 
 /* "Validar todos", en Ajustes, y cuándo valida la app sola. */
@@ -117,6 +117,44 @@ test.describe("con lo que ya se seguía", () => {
     await expect(button(reopened, "Validar todos")).toBeEnabled();
     await expect(status(reopened)).toHaveCount(0);
     expect(asked()).toBe(before);
+  });
+
+  test("si su proceso termina de golpe a media validación, lo encontrado queda y no sigue sola al abrir", async ({
+    opened,
+  }) => {
+    const { api, reopenApp, reopen } = opened;
+    // La primera vez que se abre, Chromium tarda unos segundos en guardar la clave con la que se cifra la
+    // sesión: si termina antes, hay que volver a entrar. Al cerrarla bien ya está guardada.
+    const app = await reopenApp();
+    const window = await app.firstWindow();
+    // Karin va en medio, se empiece por donde se empiece.
+    await followElsewhere({ ...opened, app, window }, "Bleach", "Karin", "Trigun");
+    const folder = newFolder("Anime");
+    putVideos(folder, "Bleach", 1, 2);
+    putVideos(folder, "Karin", 1);
+    putVideos(folder, "Trigun", 1, 2);
+    api.held = new Promise(() => {});
+    api.failing = "GET /fichas/jkanime/karin/anime";
+    await openAjustes(window);
+    await pickFolder(app, folder);
+    await button(window, "Elegir carpeta").click();
+    await expect(status(window)).toHaveText("Buscando: 1 de 3 Animes");
+    await killApp(app);
+
+    api.failing = null;
+    const asked = () => api.requests.filter((one) => /^GET \/fichas\/.*\/anime$/.test(one)).length;
+    const before = asked();
+    const reopened = await reopen();
+    await openAjustes(reopened);
+    await expect(button(reopened, "Validar todos")).toBeEnabled();
+    await expect(status(reopened)).toHaveCount(0);
+    expect(asked()).toBe(before);
+
+    // Los 2 del que terminó ya están: solo encuentra los otros.
+    await button(reopened, "Validar todos").click();
+    await expect(status(reopened)).toHaveText(
+      "Encontramos 3 Episodios en 2 Animes. Faltan 7 en 3 Animes.",
+    );
   });
 
   test("al cambiar de carpeta busca en la nueva, y dice qué encontró en ella", async ({

@@ -108,7 +108,7 @@ test("solo nuevos de uno finalizado no nombra un Episodio que no existe, y si sa
   await seguir(window, "Seguir solo los nuevos");
 
   await expect(row(window)).toHaveAccessibleName(
-    /^One Piece Finalizado OVA Solo nuevos\. Último conocido: 12/,
+    /^One Piece Finalizado OVA Solo los nuevos\. Último conocido: 12/,
   );
   expect(await ultimas(window)).toEqual([11, 12]);
   await row(window).click();

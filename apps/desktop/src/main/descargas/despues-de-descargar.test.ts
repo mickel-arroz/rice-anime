@@ -127,6 +127,33 @@ describe("después de descargar", () => {
     });
   });
 
+  test("mientras se vuelve a descargar, su última Descarga exitosa es la de antes, y al terminar la nueva", async () => {
+    const { tested, descargas } = await openDownloaded();
+    const { resolve } = tested;
+    const { ultimas } = descargas.getState();
+    // La del 2, que bajó después.
+    const [dos] = descargas.getState().terminadas;
+    expect(ultimas).toEqual([{ ...enJkanime("karin"), finishedAt: dos?.exitosa?.finishedAt }]);
+
+    const { promise: released, resolve: release } = Promise.withResolvers<void>();
+    tested.resolve = async (...wanted) => {
+      await released;
+      return resolve(...wanted);
+    };
+    await descargas.ask({ ...enJkanime("karin"), number: 2 }, "redownload");
+    await vi.waitFor(() => expect(descargas.getState().current).toMatchObject({ number: 2 }));
+    expect(descargas.getState().terminadas).toMatchObject([{ number: 1 }]);
+    expect(descargas.getState().ultimas).toEqual(ultimas);
+
+    release();
+    await vi.waitFor(() => expect(descargas.getState().terminadas).toHaveLength(2));
+    const [nueva] = descargas.getState().terminadas;
+    expect(nueva?.exitosa?.finishedAt).not.toBe(dos?.exitosa?.finishedAt);
+    expect(descargas.getState().ultimas).toEqual([
+      { ...enJkanime("karin"), finishedAt: nueva?.exitosa?.finishedAt },
+    ]);
+  });
+
   test("Volver a descargar recupera uno que se borró", async () => {
     const { problems, redownload } = await openDownloaded();
     await rm(karinFile("01.mp4"));

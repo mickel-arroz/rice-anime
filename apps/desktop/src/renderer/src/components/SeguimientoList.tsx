@@ -61,7 +61,7 @@ export function SeguimientoList(props: SeguimientoListProps) {
 
 function startText(seguimiento: Seguimiento) {
   const { number, isSoloNuevos } = inicioOf(seguimiento);
-  return isSoloNuevos ? "Solo nuevos" : `Desde el ${number}`;
+  return isSoloNuevos ? "Solo los nuevos" : `Desde el ${number}`;
 }
 
 function lastText({ lastEpisodio }: Seguimiento, now: Date) {
@@ -82,7 +82,7 @@ function RecentEpisodios({ seguimiento, enPc, percent }: RecentEpisodiosProps) {
   const next = nextEpisodio(lastEpisodio?.number ?? null);
   return (
     <span className={styles.cells} aria-hidden="true">
-      {/* Si es además el de inicio, es "solo nuevos". */}
+      {/* Si es además el de inicio, es "solo los nuevos". */}
       {estado !== "finished" && (
         <Casilla number={next} state="upcoming" isStart={startEpisodio >= next} isCompact />
       )}

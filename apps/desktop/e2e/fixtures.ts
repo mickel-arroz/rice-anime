@@ -61,6 +61,8 @@ const appArgs = (testInfo: TestInfo) => [
   "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
   // Con las animaciones de Windows apagadas, como en la CI, Chromium mueve de golpe lo que el CSS pide suave.
   "--enable-smooth-scrolling",
+  // Las medidas no dependen de la escala de la pantalla de quien corre los tests: ampliada, salen decimales.
+  "--force-device-scale-factor=1",
 ];
 
 const apiDir = resolve(import.meta.dirname, "../../api/src");
@@ -176,15 +178,20 @@ async function within(promise: Promise<unknown>, ms: number, problem: string) {
   await Promise.race([promise, tooLate]).finally(() => clearTimeout(timer));
 }
 
-/** Espera a que termine lo suyo, y después el proceso. Lo que tarde el sistema no le cuenta al test. */
+/** Espera a que termine lo suyo, y después el proceso. */
 async function waitForEnd(ending: Ending) {
   await within(ending.own, ownEndMs, "La app no terminó lo suyo");
+  await waitForProcess(ending);
+}
+
+/** Lo que tarde el sistema en cerrar el proceso no le cuenta al test. */
+async function waitForProcess(ending: Ending) {
   const info = base.info();
   // Se lee una vez: al terminar el test, Playwright cuenta el tiempo aparte, y `timeout` no refleja los cambios.
   const { timeout } = info;
   const startedAt = Date.now();
   info.setTimeout(timeout + processEndMs);
-  await within(ending.process, processEndMs, "La app terminó lo suyo, pero su proceso no se cerró");
+  await within(ending.process, processEndMs, "El proceso de la app no se cerró");
   info.setTimeout(timeout + Date.now() - startedAt);
 }
 
@@ -198,6 +205,13 @@ export async function quitWith(app: ElectronApplication, ask: () => Promise<unkn
 /** Sale desde la bandeja, y espera a que la app termine. */
 export const quitFromTray = (app: ElectronApplication) =>
   quitWith(app, () => chooseInTray(app, "Salir"));
+
+/** Termina su proceso de golpe, como el Administrador de tareas: la app no se entera. */
+export async function killApp(app: ElectronApplication) {
+  // Desde dentro: en Windows, `app.process()` es la consola que lo abrió. No llega a responder.
+  app.evaluate(() => process.kill(process.pid, "SIGKILL")).catch(() => {});
+  await waitForProcess(endings.get(app) as Ending);
+}
 
 interface Fixtures {
   /**

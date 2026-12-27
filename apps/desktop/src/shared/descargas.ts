@@ -182,6 +182,11 @@ export interface Terminada extends EpisodioDescarga {
   last: Fallida | Cancelada | null;
 }
 
+/** Cuándo terminó la última Descarga exitosa de una Ficha en esta PC. */
+export interface Ultima extends FichaRef {
+  finishedAt: string;
+}
+
 /** Las Descargas de esta PC. */
 export interface DescargasState {
   /**
@@ -203,6 +208,8 @@ export interface DescargasState {
   current: DescargaEnCurso | null;
   /** Las que siguen así, porque no volvieron a la cola, de la más reciente a la más antigua. */
   terminadas: Terminada[];
+  /** Cuentan también las de los Episodios que ahora se vuelven a descargar, que no están en `terminadas`. */
+  ultimas: Ultima[];
 }
 
 /** La Ficha principal del Anime de una: la misma desde cualquiera de las suyas. */
@@ -270,4 +277,22 @@ export const noDescargas: DescargasState = {
   failed: false,
   current: null,
   terminadas: [],
+  ultimas: [],
 };
+
+/**
+ * La última Descarga exitosa de cada Ficha, esté o no todavía su archivo. No cuenta lo que ya estaba en el
+ * disco.
+ */
+export function ultimasDe(terminadas: Terminada[]): Ultima[] {
+  const byFicha = new Map<string, Ultima>();
+  for (const { sitio, slug, exitosa } of terminadas) {
+    if (!exitosa || exitosa.alreadyOnDisk) continue;
+    const { finishedAt } = exitosa;
+    const key = fichaKey({ sitio, slug });
+    const known = byFicha.get(key);
+    if (known && Date.parse(known.finishedAt) >= Date.parse(finishedAt)) continue;
+    byFicha.set(key, { sitio, slug, finishedAt });
+  }
+  return [...byFicha.values()];
+}

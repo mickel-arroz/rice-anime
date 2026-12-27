@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { DescargasState } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
@@ -37,7 +38,7 @@ function PasoNotice({ title, text }: ReturnType<typeof pasoFinished>) {
 
 interface MisSeguimientosProps {
   seguimientos: Seguimientos;
-  descargas: Fuentes;
+  descargas: Fuentes & Pick<DescargasState, "ultimas">;
   percent: number | null;
   offline: boolean;
   paso: PasoState;

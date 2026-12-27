@@ -13,8 +13,8 @@ import {
 } from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
-import { focusLater } from "./fixtures.ts";
-import { desdeUno, results, soloNuevos } from "./pantalla.ts";
+import { focusLater, home } from "./fixtures.ts";
+import { button, desdeUno, results, soloNuevos } from "./pantalla.ts";
 
 /* Elegir desde cuándo se sigue un Anime, con lo que baja de verdad, y cambiarlo después. */
 
@@ -182,6 +182,78 @@ test("atrasarlo deja en los que faltan lo que ya estaba cuando esta PC empezó a
 
   await expect(panel(window)).toContainText("A esta PC le faltan 3 Episodios Del 10 al 12");
   expect(servidor.downloads).toBe(0);
+});
+
+test("seguir uno finalizado baja lo publicado desde su inicio, y no anuncia ninguno más", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, site, window } = opened;
+  const html = site.anime.html.replaceAll("enemision currently", "enemision finished");
+  site.anime = { status: 200, html };
+  const { servidor, release } = await serveHeld(opened, startApi);
+  release();
+  await activateDownloads(app, window);
+  await card(window).click();
+  await casilla(window, 11).click();
+  await inPanel(window, "Estoy viendo").click();
+  await expect(desdeUno(window)).toHaveAccessibleDescription(`Bajan 2, el 11 y 12. ${noSeRepite}`);
+  await expect(soloNuevos(window)).toHaveAccessibleDescription(
+    "Nada de lo publicado. Está finalizado y no se espera ninguno más.",
+  );
+  await inPanel(window, "Seguir desde el 11").click();
+  for (const number of [11, 12]) {
+    await expect(casilla(window, number)).toContainText("Descargado");
+  }
+  await expect(casilla(window, 13)).toHaveCount(0);
+  expect(servidor.downloads).toBe(2);
+
+  await inPanel(window, "Cambiar el inicio").click();
+  await expect(desdeUno(window)).toHaveAccessibleDescription(`No baja ninguno. ${noSeRepite}`);
+  await soloNuevos(window).click();
+  await inPanel(window, "Guardar solo los nuevos").click();
+  await expect(panel(window)).toContainText("Sigues solo los nuevos");
+  await inPanel(window, "Cerrar").click();
+  await button(window, "Volver a Estoy viendo").click();
+  // Su card lo dice igual.
+  await expect(
+    home(window).getByRole("button", {
+      name: /Finalizado .*Solo los nuevos\. Último conocido: 12/,
+    }),
+  ).toBeVisible();
+});
+
+test("lo que se canceló no se anuncia al cambiar el inicio, ni baja", async ({
+  opened,
+  startApi,
+}) => {
+  const { app, window } = opened;
+  const { servidor, release } = await serveHeld(opened, startApi);
+  await activateDownloads(app, window);
+  await follow(window, 12);
+  await openFollowed(window);
+  await expect(casilla(window, 12)).toContainText("Bajando");
+  await expect.poll(() => servidor.downloads).toBe(1);
+  await inPanel(window, "Cancelar").click();
+  await expect(casilla(window, 12)).toContainText("Descarga cancelada");
+
+  await inPanel(window, "Cambiar el inicio").click();
+  await choice(window, 10).click();
+  await expect(desdeUno(window)).toHaveAccessibleDescription(
+    `Bajan 2, el 10 y 11, y los que salgan después. El 12 no baja solo: queda en los que faltan. ${noSeRepite}`,
+  );
+  await expect(choice(window, 11)).toHaveAccessibleDescription("Bajará");
+  await expect(choice(window, 12)).toHaveAccessibleDescription(
+    "Descarga cancelada, tu inicio actual",
+  );
+  release();
+  await inPanel(window, "Guardar desde el 10").click();
+  for (const number of [10, 11]) {
+    await expect(casilla(window, number)).toContainText("Descargado");
+  }
+  await expect(casilla(window, 12)).toContainText("Descarga cancelada");
+  await expect(panel(window)).toContainText("A esta PC le falta 1 Episodio");
+  expect(servidor.downloads).toBe(3);
 });
 
 test("si no se puede cambiar lo dice y conserva lo elegido, también con el Detalle ya cerrado", async ({
