@@ -28,8 +28,6 @@ interface CasillaProps {
   wasStart?: boolean;
   /** Cuánto lleva la que baja, de 0 a 100: una línea en su base. Si no se sabe, la casilla pulsa. */
   percent?: number | null;
-  /** En una fila que recorta lo que sobra: más baja, y con la bandera dentro. */
-  isCompact?: boolean;
   /** Para darle un tamaño donde no lo pone una cuadrícula. */
   className?: string | undefined;
 }
@@ -154,7 +152,7 @@ export function CasillaCheckbox(options: CasillaCheckboxProps) {
 }
 
 function casillaLook(props: CasillaProps) {
-  const { number, state, isStart, percent = null, isCompact, className } = props;
+  const { number, state, percent = null, className } = props;
   const classes = [
     styles.cell,
     styles[familiaOf(state)],
@@ -163,8 +161,6 @@ function casillaLook(props: CasillaProps) {
     state === "upcoming" && styles.upcoming,
     // "1100.5" no cabe con el tamaño de las demás.
     episodioLabel(number).length > 5 && styles.long,
-    isCompact && styles.compact,
-    isStart && styles.start,
     className,
   ];
   return {

@@ -76,11 +76,6 @@
   font-size: 11px;
 }
 
-.compact {
-  min-height: 44px;
-  font-size: 12px;
-}
-
 .icon {
   flex: none;
   width: 12px;
@@ -114,21 +109,6 @@
   width: 10px;
   height: 10px;
   stroke-width: 2.8;
-}
-
-/* La bandera va dentro, a la izquierda del número. */
-.compact.start {
-  padding-left: 14px;
-}
-
-.compact > .flag {
-  top: 0;
-  left: 0;
-  width: 16px;
-  height: 16px;
-  border-width: 0 1.5px 1.5px 0;
-  border-radius: var(--radius-cell) 0;
-  background: none;
 }
 
 /* Con marcas debajo, lo demás sube un poco. */
