@@ -69,6 +69,7 @@ La sección de arriba sale de la API y nunca visita un Sitio: la Revisión lee l
 
 - Un Anime es nuevo durante 7 días (`animeNuevoMs`) con el reloj de la API: una fecha futura cuenta como la de ese momento. Cuentan desde que su Sitio lo añadió o, si lo anunció antes de tener Episodios, desde que tuvo el primero. Si no dice cuándo, desde que se detectó. La regla está solo en `apps/api/src/animes-nuevos.ts`. Una Revisión suma los suyos a los que ya había, sin cambiarles la fecha, y abrir el Detalle de un Anime antiguo no lo hace nuevo.
 - Hasta que no tiene algún Episodio no sale. Para saberlo, la Revisión lee al final, después de lo que alguien sigue, las Fichas que la API le pide (`GET /revision/animes-nuevos`): las de la lista que no tienen ninguno, las que saldrían sin carátula o sin tipo y, aunque ya no estén en la lista, las que hacen falta para saber desde cuándo son nuevas. La primera puede leer hasta 20. Si una falla, la Revisión se completa y lo prueba la siguiente.
+- Su tipo y su estado son los de su Ficha del primer Sitio que los diga, y sus Episodios, los que se le conocen entre todas. Un Anime cuya Ficha no hizo falta leer puede no tener estado, y contar solo los Episodios que salieron en los Últimos agregados.
 - Que AnimeAV1 deje de traer esa lista no es una caída: se registra, y la Revisión sigue.
 - La app los pide en cada Sincronización, cuando una Revisión los cambia y al cambiar un Seguimiento. Los que sigue el Usuario no salen: el que empieza a seguir desaparece al pulsar, y vuelve si no se pudo guardar.
 
@@ -86,6 +87,8 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 - La app los vuelve a cargar cada vez que comprueba la sesión, así que lo cambiado en otro Dispositivo aparece al volver a la ventana o, como mucho, a los 15 minutos.
 - Mientras no se sepa cuál es el último Episodio de la Ficha con la que se ve el Anime, la app no propone ninguno: hay que pulsar una casilla. Si el Usuario pulsó una antes de "Estoy viendo", se propone esa; la que abre la app sola no cuenta.
 - Lo que dice cada opción, y lo que enseñan las casillas, sale de `planStart` (`apps/desktop/src/renderer/src/episodio-inicio.ts`), que repite en la app la regla de la Cola de la API: si una cambia, la otra también. Lo que esté en la carpeta sin registrar no se sabe hasta que se valida, al empezar a seguirlo: por eso el texto avisa de que no se repite.
+- "Más reciente" usa lo último entre cuándo salió su último Episodio no especial, que lo dice la API, y cuándo terminó la última Descarga exitosa en esta PC, aunque su archivo ya no esté. Sin ninguna de las dos fechas, cuenta cuándo se empezó a seguir. No cuenta un video que ya estaba en el disco, y mientras un Episodio se vuelve a descargar tampoco cuenta su Descarga anterior. Se ordena en la app, así que puede ser distinto en cada PC.
+- El orden se guarda en esta PC (`orden.json`); los filtros duran hasta cerrar la app.
 
 ## Dispositivos
 

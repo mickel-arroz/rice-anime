@@ -19,7 +19,7 @@ import type { DescargaEnCurso, DescargasState, EpisodioRef, FichaPorElegir } fro
 import type { DispositivosState } from "./dispositivos.ts";
 import type { PasoState } from "./emparejador.ts";
 import type { RevisionState } from "./revision.ts";
-import type { SeguimientosState } from "./seguimientos.ts";
+import type { Orden, SeguimientosState } from "./seguimientos.ts";
 import type {
   AnimeDetail,
   AnimeEncontrado,
@@ -246,6 +246,9 @@ export interface DesktopRequests {
   getAvisosDeAnimesNuevos(): Promise<boolean>;
   /** Activa o desactiva "Avisar de Animes nuevos". */
   setAvisosDeAnimesNuevos(enabled: boolean): Promise<void>;
+  /** Cómo se ordena "Estoy viendo" en esta PC. */
+  getOrden(): Promise<Orden>;
+  setOrden(orden: Orden): Promise<void>;
   /** La versión de la app, y si hay otra. Los cambios llegan por `onActualizacionesChange`. */
   getActualizaciones(): Promise<ActualizacionesState>;
   /** Busca una versión nueva y, si esta copia se actualiza sola, la baja. */

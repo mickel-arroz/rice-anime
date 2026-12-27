@@ -85,7 +85,7 @@ function EnLaLinea(props: EnLaLineaProps) {
     <div className={look.filter(Boolean).join(" ")}>
       <p className={styles.mark}>{year !== null && <span id={yearId}>{year}</span>}</p>
       <CarruselAnimeCard
-        {...{ layout: "portrait", title, onOpen }}
+        {...{ title, onOpen }}
         imageUrl={hasImages ? imageUrl : undefined}
         detail={relacion}
         tag={tipo && tipoNames[tipo]}

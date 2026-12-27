@@ -14,7 +14,7 @@ import { countActivos, type FiltroBusqueda, pasaFiltro, sinFiltro } from "../fil
 import { focusIfLost, useFocusOnRemoval } from "../focus.ts";
 import { becauseNoDisponible } from "../messages.ts";
 import { isSoloEnRespaldo, isSoloEnRespaldoSeguido } from "../solo-en-respaldo.ts";
-import { Empty } from "./Empty.tsx";
+import { NingunoPasa } from "./Filtrar.tsx";
 import { FiltrarBusqueda } from "./FiltrarBusqueda.tsx";
 import { PageTitle } from "./PageTitle.tsx";
 import styles from "./SearchResults.module.css";
@@ -188,7 +188,9 @@ function Results(props: ResultsProps) {
         {countText(shown.length, animes.length, countActivos(filtro) > 0)}
       </p>
       {shown.length === 0 ? (
-        <NingunoPasa pageTitle={pageTitle} onQuitarFiltros={onQuitarFiltros} />
+        <NingunoPasa title="Ninguno pasa el filtro" onClear={onQuitarFiltros} next={pageTitle}>
+          Ningún resultado es así. Quita los filtros para verlos todos.
+        </NingunoPasa>
       ) : (
         <ul ref={list} className={styles.results} aria-label="Resultados">
           {shown.map((anime) => (
@@ -214,27 +216,4 @@ function Results(props: ResultsProps) {
 function countText(shown: number, total: number, isFiltered: boolean) {
   const found = total === 1 ? "1 Anime encontrado" : `${total} Animes encontrados`;
   return isFiltered ? `Con el filtro, ${shown} de ${found}` : found;
-}
-
-/** Hay resultados, pero el filtro no deja ninguno a la vista. */
-function NingunoPasa({
-  pageTitle,
-  onQuitarFiltros,
-}: Pick<ResultsProps, "pageTitle" | "onQuitarFiltros">) {
-  const place = useRef<HTMLDivElement>(null);
-  useFocusOnRemoval(place, pageTitle);
-  return (
-    <div ref={place}>
-      <Empty
-        title="Ninguno pasa el filtro"
-        action={
-          <Button variant="secondary" onClick={onQuitarFiltros}>
-            Quitar filtros
-          </Button>
-        }
-      >
-        Ningún resultado es así. Quita los filtros para verlos todos.
-      </Empty>
-    </div>
-  );
 }
