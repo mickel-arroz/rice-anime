@@ -26,12 +26,12 @@ import {
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import {
+  answerImages,
   catchNotifications,
   clickNotification,
   closeWindow,
   focusLater,
   freeBytesReads,
-  answerImages,
   home,
   notifications,
   quitFromTray,

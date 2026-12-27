@@ -8,10 +8,10 @@ import { type Alta, busqueda } from "./fake-animeav1.ts";
 import { fakeApi } from "./fake-api.ts";
 import {
   accountItem,
+  answerImages,
   catchNotifications,
   clickNotification,
   closeWindow,
-  answerImages,
   home,
   mainWindow,
   notifications,
