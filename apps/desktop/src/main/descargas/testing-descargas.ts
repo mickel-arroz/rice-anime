@@ -134,6 +134,12 @@ export function fakeApi(...cola: AnimeEnCola[]) {
     envios: [] as number[],
     /** Los números de los Episodios que no están en el Catálogo. */
     unknown: [] as number[],
+    /** Los números de los Episodios con los que rechaza la petición entera: su informe no cumple el contrato. */
+    invalid: [] as number[],
+    /** Con qué responde al registrar, si no es que sí. */
+    reportsStatus: 200,
+    /** Las veces que rechazó una petición entera. */
+    rejectedReports: 0,
     /** Lo que se pidió con "Reintentar" o "Volver a descargar". */
     solicitudes: [] as Solicitud[],
     /** Los Episodios sueltos de cada petición. */
@@ -172,6 +178,13 @@ export function fakeApi(...cola: AnimeEnCola[]) {
       if (path !== "/descargas/terminadas") throw new Error(path);
       if (api.failing || api.failingReports) throw new Error("Sin conexión");
       const all = JSON.parse(String(init?.body)) as DescargaReport[];
+      const status = all.some(({ number }) => api.invalid.includes(number))
+        ? 400
+        : api.reportsStatus;
+      if (status !== 200) {
+        api.rejectedReports++;
+        return new Response(null, { status });
+      }
       const isKnown = ({ number }: DescargaReport) => !api.unknown.includes(number);
       const reports = all.filter(isKnown);
       api.reports.push(...reports);

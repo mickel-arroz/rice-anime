@@ -389,6 +389,36 @@ test("una que la API no conoce no detiene a las demás, y se vuelve a enviar", a
   await vi.waitFor(() => expect(api.reports.map(({ number }) => number)).toEqual([1, 3, 2]));
 });
 
+test("una que la API rechaza no detiene a las que se envían con ella", async () => {
+  await putVideos("Karin", fileNames(upTo(9)));
+  const api = fakeApi();
+  api.invalid = [6];
+  const { descargas, sync } = setUp({ api });
+  await sync();
+  await validar(descargas, catalogo(upTo(9)));
+
+  const others = upTo(9).filter((number) => number !== 6);
+  await vi.waitFor(() => expect(api.reports.map(({ number }) => number)).toEqual(others));
+  // Se sigue intentando, sin enviar otra vez las demás.
+  api.invalid = [];
+  await sync();
+  await vi.waitFor(() => expect(api.envios.at(-1)).toBe(1));
+  expect(api.reports.map(({ number }) => number)).toEqual([...others, 6]);
+});
+
+test.each([401, 500])("con un error %i no se insiste con cada una", async (status) => {
+  await putVideos("Karin", fileNames(upTo(4)));
+  const api = fakeApi();
+  const { descargas, sync } = setUp({ api });
+  await sync();
+  api.reportsStatus = status;
+  await validar(descargas, catalogo(upTo(4)));
+  await vi.waitFor(() => expect(api.rejectedReports).toBe(1));
+  await new Promise(setImmediate);
+  expect(api.rejectedReports).toBe(1);
+  expect(api.reports).toEqual([]);
+});
+
 test("sin Carpeta raíz, o si no se puede leer, lo dice y no cambia nada", async () => {
   await putVideos("Karin", fileNames([1]));
   const { descargas, sync, tested } = setUp({ api: fakeApi() });

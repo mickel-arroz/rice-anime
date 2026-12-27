@@ -22,7 +22,7 @@ import {
   type Terminada,
 } from "../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../shared/sitios.ts";
-import { json, readJson } from "../api-client.ts";
+import { ApiError, json, readJson } from "../api-client.ts";
 import { conFichaDeF5, conMotivoDeF5 } from "../datos-de-f5.ts";
 import { createJsonFile } from "../json-file.ts";
 import type { Session } from "../session.ts";
@@ -139,6 +139,12 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
       }
       return sent;
     } catch (error) {
+      // Un informe que no cumple el contrato hace que rechace la petición entera: se busca cuál es.
+      if (some.length > 1 && error instanceof ApiError && error.status === 400) {
+        const half = Math.ceil(some.length / 2);
+        const first = await send(some.slice(0, half));
+        return isDisposed ? first : [...first, ...(await send(some.slice(half)))];
+      }
       console.error(`No se pudo registrar ${some.map(keyOf).join(", ")}:`, error);
       return [];
     }
