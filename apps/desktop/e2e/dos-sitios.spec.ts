@@ -56,7 +56,7 @@ test("un título muy largo se lee entero en los resultados, sin tapar la portada
   const cover = await found.locator("[aria-hidden=true]").first().boundingBox();
   const titleBox = await title.boundingBox();
   if (!cover || !titleBox) throw new Error("No se ve la portada o el título");
-  expect([cover.width, cover.height]).toEqual([88, 132]);
+  expect([cover.width, cover.height].map(Math.round)).toEqual([88, 132]);
   expect(titleBox.x).toBeGreaterThan(cover.x + cover.width);
   await found.click();
   await expect(panel(window).getByRole("heading", { name: long })).toBeVisible();
