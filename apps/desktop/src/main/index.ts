@@ -480,6 +480,8 @@ async function openApp(): Promise<OpenedApp> {
       delUsuario.current()?.descargas.checkAnime(ficha, title),
     askDescarga: async (episodio, kind) =>
       (await delUsuario.current()?.descargas.ask(episodio, kind)) ?? false,
+    askSueltos: async (ficha, numbers) =>
+      (await delUsuario.current()?.descargas.askSueltos(ficha, numbers)) ?? false,
     askFaltan: async (ficha) => (await delUsuario.current()?.descargas.askFaltan(ficha)) ?? false,
     validarAnime: async (...args) =>
       (await delUsuario.current()?.validador.validar(...args)) ?? { status: "failed" },

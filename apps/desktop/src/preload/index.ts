@@ -43,6 +43,7 @@ const api: DesktopApi = {
   unlinkDispositivo: request("unlinkDispositivo"),
   checkAnimeDescargas: request("checkAnimeDescargas"),
   askDescarga: request("askDescarga"),
+  askSueltos: request("askSueltos"),
   askFaltan: request("askFaltan"),
   validarAnime: request("validarAnime"),
   getValidarTodos: request("getValidarTodos"),

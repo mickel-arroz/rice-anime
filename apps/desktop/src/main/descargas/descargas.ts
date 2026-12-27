@@ -15,6 +15,8 @@ import {
   type SolicitudKind,
   solicitud,
   solicitudesPath,
+  sueltosPath,
+  sueltosRequest,
 } from "@rice-anime/shared";
 import {
   type DescargaEnCurso,
@@ -274,6 +276,21 @@ export function createDescargas(options: DescargasOptions) {
     return true;
   }
 
+  /**
+   * Antes de pedir Episodios que quizá nunca se pidieron: la API solo acepta los que conoce, y tiene que saber
+   * cómo terminó lo de antes. Devuelve si la Ficha está en el Catálogo.
+   */
+  async function prepare(ficha: FichaRef) {
+    const [isSaved] = await Promise.all([
+      options.ensureSaved(ficha).then(
+        () => true,
+        () => false,
+      ),
+      registro.flush(),
+    ]);
+    return isSaved;
+  }
+
   /** Pide algo a mano a la API, y vuelve a ver qué toca. Devuelve si se pudo pedir. */
   async function post(path: string, wanted: object) {
     const response = await request(path, json("POST", wanted)).catch(() => null);
@@ -401,10 +418,21 @@ export function createDescargas(options: DescargasOptions) {
      */
     async ask(episodio: EpisodioRef, kind: SolicitudKind): Promise<boolean> {
       const wanted = solicitud.parse({ ...episodio, kind });
+      const { sitio, slug } = wanted;
+      if (kind !== "download") await registro.flush();
+      else if (!(await prepare({ sitio, slug }))) return false;
       // Si la API se entera después de cómo terminó, creería que ya se atendió.
-      await registro.flush();
       if (registro.isUnsent(wanted)) return false;
       return post(solicitudesPath, wanted);
+    },
+
+    /** Pide los Episodios sueltos que se eligieron de un Anime. Devuelve si se pudo pedir a la API. */
+    async askSueltos(ficha: FichaRef, numbers: number[]): Promise<boolean> {
+      const { sitio, slug } = ficha;
+      const wanted = sueltosRequest.parse({ sitio, slug, numbers });
+      if (!(await prepare({ sitio, slug }))) return false;
+      if (wanted.numbers.some((number) => registro.isUnsent({ sitio, slug, number }))) return false;
+      return post(sueltosPath, wanted);
     },
 
     /**
@@ -437,15 +465,7 @@ export function createDescargas(options: DescargasOptions) {
     /** "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo pedir a la API. */
     async askFaltan(ficha: FichaRef): Promise<boolean> {
       const wanted = faltanRequest.parse(ficha);
-      // La API pide los que conoce: antes tiene que saber cuáles hay, y cuáles ya bajaron aquí.
-      const [isSaved] = await Promise.all([
-        options.ensureSaved(wanted).then(
-          () => true,
-          () => false,
-        ),
-        registro.flush(),
-      ]);
-      if (!isSaved || registro.hasUnsent(wanted)) return false;
+      if (!(await prepare(wanted)) || registro.hasUnsent(wanted)) return false;
       return post(faltanPath, wanted);
     },
 

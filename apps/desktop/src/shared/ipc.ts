@@ -152,6 +152,8 @@ export interface DesktopRequests {
    * se pudo.
    */
   askDescarga(episodio: EpisodioRef, kind: SolicitudKind): Promise<boolean>;
+  /** Pide a la API los Episodios sueltos que se eligieron de un Anime. Devuelve si se pudo. */
+  askSueltos(ficha: FichaRef, numbers: number[]): Promise<boolean>;
   /** Pide a la API "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo. */
   askFaltan(ficha: FichaRef): Promise<boolean>;
   /**

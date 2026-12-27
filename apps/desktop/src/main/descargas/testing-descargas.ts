@@ -12,6 +12,7 @@ import {
   isSameFicha,
   type SitioId,
   type Solicitud,
+  type SueltosRequest,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import type { DescargaStage, DescargasState, EpisodioRef } from "../../shared/descargas.ts";
@@ -135,6 +136,8 @@ export function fakeApi(...cola: AnimeEnCola[]) {
     unknown: [] as number[],
     /** Lo que se pidió con "Reintentar" o "Volver a descargar". */
     solicitudes: [] as Solicitud[],
+    /** Los Episodios sueltos de cada petición. */
+    sueltos: [] as number[][],
     /** Los que pone en la cola "Descargar los que faltan aquí". */
     faltan: [] as number[],
     /** Lo que la API tiene registrado de cualquier Anime. */
@@ -151,6 +154,12 @@ export function fakeApi(...cola: AnimeEnCola[]) {
           readyAt: null,
         };
         api.cola = [...api.cola, { ...enCola(slug, "Karin"), episodios: [episodio] }];
+        return new Response(null, { status: 204 });
+      }
+      if (path === "/descargas/solicitudes/sueltos" && !api.failing) {
+        const { slug, numbers } = JSON.parse(String(init?.body)) as SueltosRequest;
+        api.sueltos.push(numbers);
+        api.cola = [pedido(slug, "Karin", ...numbers)];
         return new Response(null, { status: 204 });
       }
       if (path === "/descargas/solicitudes/faltan" && !api.failing) {
