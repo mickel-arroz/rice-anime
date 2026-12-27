@@ -15,6 +15,7 @@ import {
 import type { EpisodioVisto } from "../../shared/sitios.ts";
 import type { CasillaState } from "./casillas.ts";
 import { type EnEstaPc, enEstaPc } from "./en-esta-pc.ts";
+import { lastNumberOf } from "./episodios.ts";
 import { numbersSentence, numbersText } from "./numeros.ts";
 
 /** "Desde un Episodio" o "Solo los nuevos". */
@@ -83,7 +84,7 @@ export type StartPlans = Record<StartOption, StartPlan> & { option: StartOption 
  * cuál es el último: el Usuario tiene que pulsar una casilla.
  */
 export function planStart(anime: AnimeElegible, pc: EstaPc, choice: StartChoice): StartPlans {
-  const last = anime.episodios.findLast(({ number }) => !isSpecial(number))?.number ?? null;
+  const last = lastNumberOf(anime.episodios);
   const next = nextEpisodio(last);
   const known = (number: number) => (anime.isComplete ? number : null);
   const planOf = planner(anime, pc, last);

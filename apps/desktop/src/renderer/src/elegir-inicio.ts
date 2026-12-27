@@ -8,6 +8,7 @@ import {
   type StartChoice,
   type StartPlans,
 } from "./episodio-inicio.ts";
+import { lastNumberOf } from "./episodios.ts";
 
 /** Se elige para empezar a seguir el Anime, o para cambiar el inicio del que ya sigue. */
 export type EleccionKind = "follow" | "change";
@@ -73,8 +74,7 @@ export function useElegirInicio(options: ElegirInicioOptions) {
     /** Empieza a elegir otro inicio, desde el que tiene. */
     change() {
       if (!seguimiento) return;
-      const last = anime.episodios.findLast(({ number }) => !isSpecial(number));
-      start("change", choiceOf(seguimiento.startEpisodio, last?.number ?? null));
+      start("change", choiceOf(seguimiento.startEpisodio, lastNumberOf(anime.episodios)));
     },
 
     pickOption: (option: StartChoice["option"]) => choose({ option }),

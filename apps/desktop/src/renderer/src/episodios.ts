@@ -1,4 +1,4 @@
-import { episodioRangeSize } from "@rice-anime/shared";
+import { episodioRangeSize, isSpecial } from "@rice-anime/shared";
 import type { EpisodioVisto } from "../../shared/sitios.ts";
 
 export interface EpisodioRange {
@@ -25,6 +25,10 @@ export function episodioRanges(episodios: EpisodioVisto[]): EpisodioRange[] {
 
 /** El número como se ve en su casilla: "01", "6.5", "1124". */
 export const episodioLabel = (number: number) => String(number).padStart(2, "0");
+
+/** El último no especial, o `null` si no hay ninguno. Van de menor a mayor. */
+export const lastNumberOf = (episodios: Pick<EpisodioVisto, "number">[]) =>
+  episodios.findLast(({ number }) => !isSpecial(number))?.number ?? null;
 
 /** Cuándo se detectó el más reciente, o `null` si la API todavía no puso alguna fecha. */
 export function lastDetection(episodios: EpisodioVisto[]) {

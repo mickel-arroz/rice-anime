@@ -13,7 +13,7 @@ import {
   tallyText,
 } from "../en-esta-pc.ts";
 import { type Inicio, inicioText, type StartPlan } from "../episodio-inicio.ts";
-import { episodioRanges, lastDetection } from "../episodios.ts";
+import { episodioRanges, lastDetection, lastNumberOf } from "../episodios.ts";
 import { downloadsManual } from "../messages.ts";
 import { isDownloadedIn, type OtroDispositivo } from "../otros-dispositivos.ts";
 import { useNow } from "../useNow.ts";
@@ -301,10 +301,6 @@ export function StartPanel(props: StartPanelProps) {
 /** El Episodio que todavía no sale y en el que se empieza, con lo elegido o con lo que tiene. */
 const upcomingIn = ({ start, last }: StartPlan, current: number | undefined) =>
   [start, current].find((one) => one && last !== null && one > last);
-
-/** El último no especial. */
-const lastNumberOf = (episodios: EpisodioVisto[]) =>
-  episodios.findLast(({ number }) => !isSpecial(number))?.number ?? null;
 
 /** El tramo a la vista, si los Episodios son muchos, y el desplegable para cambiarlo. */
 function useRange(episodios: EpisodioVisto[], openIn: number | null) {
