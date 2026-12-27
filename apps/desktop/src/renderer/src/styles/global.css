@@ -67,8 +67,9 @@ h3,
   background-color: var(--ink-secondary);
 }
 
-/* Con un panel encima, lo de detrás no se desplaza. */
+/* Con un panel encima, lo de detrás no se desplaza ni se mueve: su barra se va, y su sitio queda. */
 html:has(dialog:modal) {
+  padding-right: var(--page-scrollbar);
   overflow: hidden;
 }
 
