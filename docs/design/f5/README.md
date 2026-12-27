@@ -41,7 +41,7 @@ En la cabecera queda solo el icono del tema actual, sin texto, en un círculo de
 | Situación | Texto | Botón | Captura |
 |---|---|---|---|
 | Al día | "Al día" "Se buscó hoy, 20:39. La app busca sola al abrirse y cada 24 horas." | | `07` |
-| Buscando | "Buscando actualizaciones" "La última vez fue hoy, 20:39." Si nunca se buscó, "Es la primera vez que se busca." | | `08` |
+| Buscando | El botón dice "Buscando", y sigue lo que se sabía. "Buscando actualizaciones", solo para lectores (F8) | | `08` |
 | Descargando | "Descargando la versión 1.4.0" "46 % de 112 MB. Puedes seguir usando la app." Con una barra | | `09` |
 | Lista | "La versión 1.4.0 está lista" "Reinicia la app para usarla." | Reiniciar para actualizar | `01`, `10` |
 | Con una Descarga en curso | "¿Reiniciar ahora?" "Está bajando Faro de Sal, Episodio 11, y va por el 46 %. Se detiene al cerrar la app y se retoma cuando vuelva a abrirse, aunque puede que empiece de cero." | Ahora no, Reiniciar ahora | `02`, `11` |

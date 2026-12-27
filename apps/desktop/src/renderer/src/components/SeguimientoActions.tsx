@@ -6,6 +6,7 @@ import { changeFailures, offlineSeguimiento } from "../messages.ts";
 import type { SeguimientoChange } from "../seguimientos.ts";
 import { ConfirmButton, StartOptions } from "./DesdeCuando.tsx";
 import styles from "./SeguimientoActions.module.css";
+import { BusyLabel } from "./ui/BusyLabel.tsx";
 import { Button } from "./ui/Button.tsx";
 
 export type FollowMode =
@@ -85,7 +86,9 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
             disabled={isDisabled}
             onClick={props.onUnfollow}
           >
-            Dejar de ver
+            <BusyLabel isBusy={isSaving && change.kind === "unfollow"} busy="Guardando">
+              Dejar de ver
+            </BusyLabel>
           </Button>
         );
       case "not-following":
@@ -114,6 +117,7 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
               verb={kind === "follow" ? "Seguir" : "Guardar"}
               plans={plans}
               disabled={isDisabled}
+              isSaving={isSaving}
               onConfirm={(start) => props.onConfirm(eleccion, start)}
             />
           </>
@@ -137,8 +141,8 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
         <StartOptions plans={mode.eleccion.plans} disabled={isSaving} onPick={props.onPickOption} />
       )}
       {/* Siempre está, aunque vacía: así los lectores de pantalla anuncian lo que cambie. */}
-      <p role="status" className={styles.status}>
-        {isSaving && "Guardando…"}
+      <p role="status" className="visually-hidden">
+        {isSaving && "Guardando"}
       </p>
       {mode.status !== "choosing" && closeButton}
       {/* Con su clave: si no, "Cancelar" se convertiría en "Dejar de ver" sin soltar el foco. */}

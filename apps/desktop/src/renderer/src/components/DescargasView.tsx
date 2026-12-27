@@ -25,6 +25,7 @@ import { Empty } from "./Empty.tsx";
 import { FallidasList } from "./FallidasList.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Notice } from "./ui/Notice.tsx";
+import { QuietLoading } from "./ui/QuietLoading.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
 import { ViewHead } from "./ViewHead.tsx";
 
@@ -182,7 +183,6 @@ function Summary({ syncedAt, failed, isSyncing, offline, onOpenAjustes }: Descar
   const carpeta = useCarpetaRaiz();
   const now = useNow();
   const syncText = () => {
-    if (isSyncing) return "Buscando qué le toca a esta PC";
     if (offline || failed || !syncedAt) return "No sabemos si hay Episodios nuevos";
     return `Actualizado ${agoText(new Date(syncedAt), now)}`;
   };
@@ -191,7 +191,12 @@ function Summary({ syncedAt, failed, isSyncing, offline, onOpenAjustes }: Descar
       {carpeta && `En ${carpeta.path}`}
       {carpeta && carpeta.freeBytes !== null && `, ${sizeText(carpeta.freeBytes)} libres`}
       {carpeta && ". "}
-      <span role="status">{syncText()}</span>.{" "}
+      <span role="status">
+        <QuietLoading loading={isSyncing && "Buscando qué le toca a esta PC"}>
+          {syncText()}
+        </QuietLoading>
+      </span>
+      .{" "}
       <Button variant="link" onClick={onOpenAjustes}>
         Ajustes
       </Button>

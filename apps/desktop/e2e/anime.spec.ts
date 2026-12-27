@@ -1,11 +1,13 @@
-import { type ElectronApplication, expect, type Locator } from "@playwright/test";
+import { type ElectronApplication, expect, type Locator, type Page } from "@playwright/test";
 import { episodiosUpTo, fixture } from "../src/main/sitios/jkanime/testing.ts";
 import { card, episodios, panel, tablero, test } from "./anime-fixtures.ts";
 import { setFocused, verificationPage } from "./fixtures.ts";
-import { chooseTramo } from "./pantalla.ts";
+import { boxOf, chooseTramo, isInside, tramo } from "./pantalla.ts";
 
 /** Si tiene el foco. `toBeFocused` exigiría además que la ventana estuviera al frente. */
 const isFocused = (one: Locator) => one.evaluate((one) => one === document.activeElement);
+/** Que se buscan más Episodios solo lo oyen los lectores de pantalla. */
+const searchingMore = (window: Page) => panel(window).getByText("Buscando más en jkanime");
 const windowCount = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
 
@@ -23,7 +25,7 @@ test("muestra un Anime con todos sus Episodios, y lo guarda para la próxima vez
   await expect(panel(window).getByRole("heading", { name: "One Piece" })).toBeVisible();
   await expect(panel(window)).toContainText("Una historia épica de piratas");
   await expect(tablero(window)).toHaveAttribute("aria-busy", "true");
-  await expect(tablero(window)).toContainText("Leyendo Episodios");
+  await expect(tablero(window).getByText("Leyendo Episodios")).toHaveClass("visually-hidden");
   resolve();
 
   await expect(episodios(window)).toHaveCount(21);
@@ -38,8 +40,45 @@ test("muestra un Anime con todos sus Episodios, y lo guarda para la próxima vez
   site.held = new Promise(() => {});
   await card(window).click();
   await expect(episodios(window)).toHaveCount(21);
-  await expect(panel(window)).toContainText("Buscando más en jkanime");
+  await expect(searchingMore(window)).toHaveClass("visually-hidden");
   await expect.poll(() => site.episodioPages).toEqual([1, 2, 2]);
+});
+
+test("mientras busca más Episodios no se mueve nada, ni al terminar sin nuevos", async ({
+  opened: { site, window },
+}) => {
+  site.episodios = episodiosUpTo(20);
+  await card(window).click();
+  await expect(episodios(window)).toHaveCount(20);
+  await expect(searchingMore(window)).toHaveCount(0);
+  const settled = await boxOf(tablero(window));
+  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+
+  const { promise, resolve } = Promise.withResolvers<void>();
+  site.held = promise;
+  await card(window).click();
+  await expect(searchingMore(window)).toHaveClass("visually-hidden");
+  await expect.poll(() => boxOf(tablero(window))).toEqual(settled);
+  // Todas las medidas que tiene desde aquí hasta que termina.
+  await tablero(window).evaluate((tablero) => {
+    const seen = new Set<string>();
+    Object.assign(globalThis, { seen });
+    const look = () => {
+      const { top, height } = tablero.getBoundingClientRect();
+      seen.add(`${top.toFixed(1)} ${height.toFixed(1)}`);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  resolve();
+  await expect(searchingMore(window)).toHaveCount(0);
+
+  expect(await boxOf(tablero(window))).toEqual(settled);
+  const seen = await window.evaluate(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return [...(globalThis as unknown as { seen: Set<string> }).seen];
+  });
+  expect(seen).toHaveLength(1);
 });
 
 test("se cierra con Cerrar, con Escape o pulsando fuera, y devuelve el foco", async ({
@@ -94,6 +133,27 @@ test("con más de 100 Episodios van por tramos, y abre en el último", async ({
   await chooseTramo(window, "1 a 100");
   await expect(episodios(window)).toHaveCount(100);
   await expect(episodios(window).first()).toContainText("01");
+
+  // El tramo va a la derecha: junto al texto, o debajo si no cabe. Su lista no se sale.
+  for (const [width, height] of [
+    [1100, 720],
+    [700, 600],
+    [420, 600],
+  ] as const) {
+    await window.setViewportSize({ width, height });
+    await expect
+      .poll(async () => {
+        const [button, cells] = [
+          await boxOf(tramo(window)),
+          await boxOf(tablero(window).getByRole("list").first()),
+        ];
+        return Math.abs(button.x + button.width - (cells.x + cells.width));
+      })
+      .toBeLessThan(1);
+    await tramo(window).click();
+    await expect.poll(() => isInside(window.locator("[popover]"), null)).toBe(true);
+    await window.keyboard.press("Escape");
+  }
 });
 
 test("si jkanime falla, un Anime sin guardar muestra el aviso, y se puede reintentar", async ({

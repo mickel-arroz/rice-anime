@@ -17,13 +17,15 @@ export type ValidacionDeAnime = ReturnType<typeof useValidacion>;
  * mientras lo siga.
  */
 export function useValidacion({ sitio, slug }: FichaRef, isFollowed: boolean) {
-  /** `null` si no se ha validado, o si ya no viene al caso. */
-  const [validacion, setValidacion] = useState<Validacion | "searching" | null>(null);
+  /** `null` si no se ha validado, o si ya no viene al caso. Mientras se busca otra vez, la anterior. */
+  const [validacion, setValidacion] = useState<Validacion | null>(null);
+  const [isSearching, setSearching] = useState(false);
   /** Lo que responda una búsqueda anterior ya no cuenta. */
   const search = useRef(0);
   const forget = useCallback(() => {
     search.current += 1;
     setValidacion(null);
+    setSearching(false);
   }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: lo que se supo de otro Anime, o de antes de dejarlo de ver, no vale.
@@ -45,16 +47,19 @@ export function useValidacion({ sitio, slug }: FichaRef, isFollowed: boolean) {
 
   return {
     validacion,
+    isSearching,
     /** `isFolderJustChosen`: la app ya está validando todos en la carpeta que se acaba de elegir. */
     async validar({ isFolderJustChosen = false } = {}) {
       search.current += 1;
       const mine = search.current;
-      setValidacion("searching");
+      setSearching(true);
       const failed = { status: "failed" } as const;
       const found = await window.riceAnime
         .validarAnime({ sitio, slug }, isFolderJustChosen)
         .catch(() => failed);
-      if (search.current === mine) setValidacion(found);
+      if (search.current !== mine) return;
+      setValidacion(found);
+      setSearching(false);
     },
     forget,
   };

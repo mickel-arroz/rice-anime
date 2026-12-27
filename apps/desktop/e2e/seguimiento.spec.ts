@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import { card, episodios, panel, test } from "./anime-fixtures.ts";
 import { focusLater, home } from "./fixtures.ts";
-import { chooseTramo, desdeUno, results, soloNuevos, tramo } from "./pantalla.ts";
+import { boxOf, chooseTramo, desdeUno, results, soloNuevos, tramo } from "./pantalla.ts";
 
 const button = (window: Page, name: string | RegExp) =>
   panel(window).getByRole("button", { name, exact: true });
@@ -49,7 +49,8 @@ test("sigue un Anime desde el Episodio elegido, lo muestra en la lista y lo deja
   await button(window, "Seguir desde el 9").click();
 
   await expect(button(window, "Dejar de ver")).toBeVisible();
-  await expect.poll(() => focusedText(window)).toBe("Dejar de ver");
+  // Con lo que dirá mientras guarda, que no se ve.
+  await expect.poll(() => focusedText(window)).toBe("Dejar de verGuardando");
   await expect(episodios(window).nth(9)).toContainText(
     "Episodio 9, Sin descargar, Episodio de inicio",
   );
@@ -243,8 +244,10 @@ test("si no se pudo guardar lo dice, también con el detalle ya cerrado", async 
   const { promise, resolve } = Promise.withResolvers<void>();
   api.held = promise;
   api.failing = "DELETE /seguimientos";
+  const before = await boxOf(button(window, "Dejar de ver"));
   await button(window, "Dejar de ver").click();
-  await expect(button(window, "Dejar de ver")).toBeDisabled();
+  await expect(button(window, "Guardando")).toBeDisabled();
+  expect(await boxOf(button(window, "Guardando"))).toEqual(before);
   await button(window, "Cerrar").click();
   resolve();
   const notice = window

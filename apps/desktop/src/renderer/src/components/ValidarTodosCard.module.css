@@ -13,6 +13,7 @@
 .row button {
   flex: none;
   gap: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
 .text {
@@ -23,6 +24,11 @@
 
 .text strong {
   display: block;
+}
+
+/* Sus partes se separan como las demás de la tarjeta. */
+.shown {
+  display: contents;
 }
 
 .status {

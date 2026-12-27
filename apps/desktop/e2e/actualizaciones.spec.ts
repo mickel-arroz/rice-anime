@@ -3,7 +3,7 @@ import type { ActualizacionStatus } from "../src/shared/actualizaciones.ts";
 import { type DescargasState, noDescargas } from "../src/shared/descargas.ts";
 import { fakeApi } from "./fake-api.ts";
 import { accountItem, home, mainWindow, openAccountMenu, test } from "./fixtures.ts";
-import { ajustes } from "./pantalla.ts";
+import { ajustes, boxOf } from "./pantalla.ts";
 
 const card = (window: Page) =>
   ajustes(window).getByRole("region", { name: "Actualizaciones", exact: true });
@@ -94,9 +94,13 @@ test("Ajustes dice la versión y en qué va la búsqueda, y la franja calla hast
   await search(window).click();
   expect(await requests(app)).toEqual(["checkActualizaciones"]);
 
+  const before = await boxOf(card(window));
   await tell(app, { name: "checking", known: null });
-  await expect(card(window).getByRole("status")).toHaveText("Buscando actualizaciones");
-  await expect(search(window)).toBeDisabled();
+  // Lo dice el botón. Lo último que se supo sigue a la vista, y nada se mueve.
+  await expect(card(window).getByRole("button", { name: "Buscando", exact: true })).toBeDisabled();
+  await expect(card(window).getByText("Al día", { exact: true })).toBeVisible();
+  await expect(card(window).getByText("Buscando actualizaciones")).toHaveClass("visually-hidden");
+  expect(await boxOf(card(window))).toEqual(before);
 
   const totalBytes = 112 * 1024 ** 2;
   await tell(app, { name: "downloading", version: "1.4.0", percent: 46, totalBytes });

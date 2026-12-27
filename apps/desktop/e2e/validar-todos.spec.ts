@@ -14,7 +14,7 @@ import {
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater, killApp } from "./fixtures.ts";
-import { ajustes, dock } from "./pantalla.ts";
+import { ajustes, boxOf, dock } from "./pantalla.ts";
 
 /* "Validar todos", en Ajustes, y cuándo valida la app sola. */
 
@@ -68,7 +68,10 @@ test.describe("con lo que ya se seguía", () => {
     api.failing = "GET /fichas/jkanime/trigun/anime";
     await button(window, "Elegir carpeta").click();
     await expect(status(window)).toHaveText(/^Buscando: \d de 3 Animes$/);
-    await expect(button(window, "Validar todos")).toBeDisabled();
+    // Se ve solo en el botón.
+    await expect(status(window)).toHaveClass("visually-hidden");
+    const searching = validar(window).getByRole("button", { name: /^Buscando \d de 3$/ });
+    await expect(searching).toBeDisabled();
 
     // Sigue aunque se cierren, y al volver se ve cómo va.
     await button(window, "Cerrar").click();
@@ -91,8 +94,21 @@ test.describe("con lo que ya se seguía", () => {
     );
     await expect(rows(window).filter({ hasText: "Trigun" })).toContainText("No pudimos validarlo.");
 
+    // Al buscar otra vez, lo de antes sigue a la vista y nada se mueve hasta el resultado.
+    const retry = Promise.withResolvers<void>();
     api.failing = null;
+    api.slow = "GET /fichas/jkanime/trigun/anime";
+    api.held = retry.promise;
+    // Antes de medir, a la vista: pulsarlo desplaza el panel.
+    await button(window, "Validar otra vez").hover();
+    const cardBox = await boxOf(validar(window));
+    const buttonBox = await boxOf(button(window, "Validar otra vez"));
     await button(window, "Validar otra vez").click();
+    await expect(searching).toBeDisabled();
+    await expect(validar(window).getByText(/^Encontramos 5 Episodios/)).toBeVisible();
+    expect(await boxOf(validar(window))).toEqual(cardBox);
+    expect(await boxOf(searching)).toEqual(buttonBox);
+    retry.resolve();
     await expect(status(window)).toHaveText(
       "No encontramos ninguno nuevo en tu carpeta. Faltan 7 en 2 Animes.",
     );

@@ -4,7 +4,9 @@ import { episodiosText, numbersSentence } from "../numeros.ts";
 import { type ValidacionDeAnime, validacionAhora, validacionInfo } from "../validacion.ts";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./LosQueFaltan.module.css";
+import { BusyLabel } from "./ui/BusyLabel.tsx";
 import { Icon } from "./ui/Icon.tsx";
+import { QuietLoading } from "./ui/QuietLoading.tsx";
 import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 interface LosQueFaltanProps {
@@ -19,28 +21,37 @@ interface LosQueFaltanProps {
 
 /**
  * Cuántos Episodios le faltan a esta PC de un Anime que sigue, cuáles, y los botones para buscarlos en el disco
- * o pedirlos. Al Validar, lo que encontró.
+ * o pedirlos. Al Validar, lo que encontró; mientras busca, sigue lo que había y solo lo dice el botón.
  */
 export function LosQueFaltan(props: LosQueFaltanProps) {
   const { ficha, numbers, start, context } = props;
   const { offline, isAsking, system, askFaltan, chooseFolder } = context;
-  const { validacion, validar, forget } = props.deValidar;
+  const { validacion, isSearching, validar, forget } = props.deValidar;
   const carpeta = useCarpetaRaiz();
-  if (numbers.length === 0 && !validacion) return null;
-  const isSearching = validacion === "searching";
-  const status = isSearching ? undefined : validacion?.status;
+  const searching = isSearching && "Buscando en tu carpeta";
+  if (numbers.length === 0 && !validacion) {
+    return (
+      searching && (
+        <p role="status" className="visually-hidden">
+          {searching}
+        </p>
+      )
+    );
+  }
+  const status = validacion?.status;
   const isProblem = status !== undefined && status !== "done";
   const isFolderProblem = status === "no-folder" || status === "unreadable";
   const disabled = offline || isAsking || isSearching;
-  const { title, text } = isSearching
-    ? { title: "Buscando en tu carpeta", text: carpeta?.path }
-    : validacion
-      ? validacionInfo(validacionAhora(validacion, ficha, start, context), system)
-      : faltanInfo(numbers);
+  const { title, text } = validacion
+    ? validacionInfo(validacionAhora(validacion, ficha, start, context), system)
+    : faltanInfo(numbers);
+  const role = isProblem ? "alert" : validacion ? "status" : undefined;
   return (
     <div className={styles.faltan}>
-      <p role={isProblem ? "alert" : validacion ? "status" : undefined}>
-        <strong className={isProblem ? styles.problem : undefined}>{title}</strong> {text}
+      <p role={isSearching ? "status" : role}>
+        <QuietLoading loading={searching}>
+          <strong className={isProblem ? styles.problem : undefined}>{title}</strong> {text}
+        </QuietLoading>
       </p>
       <div className={styles.buttons}>
         <SteadyButton
@@ -50,7 +61,9 @@ export function LosQueFaltan(props: LosQueFaltanProps) {
           onClick={() => validar()}
         >
           <Icon name="validar" size={16} />
-          {status ? "Validar otra vez" : "Validar"}
+          <BusyLabel isBusy={isSearching} busy="Buscando">
+            {status ? "Validar otra vez" : "Validar"}
+          </BusyLabel>
         </SteadyButton>
         {isFolderProblem && (
           <SteadyButton
