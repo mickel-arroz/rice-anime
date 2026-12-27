@@ -1,12 +1,11 @@
-import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import { type ElectronApplication, expect, type Locator } from "@playwright/test";
 import { episodiosUpTo, fixture } from "../src/main/sitios/jkanime/testing.ts";
 import { card, episodios, panel, tablero, test } from "./anime-fixtures.ts";
 import { setFocused, verificationPage } from "./fixtures.ts";
 import { chooseTramo } from "./pantalla.ts";
 
-/** Qué botón tiene el foco. `toBeFocused` exigiría además que la ventana estuviera al frente. */
-const focusedButton = (window: Page) =>
-  window.evaluate(() => document.activeElement?.closest("button")?.textContent);
+/** Si tiene el foco. `toBeFocused` exigiría además que la ventana estuviera al frente. */
+const isFocused = (one: Locator) => one.evaluate((one) => one === document.activeElement);
 const windowCount = (app: ElectronApplication) =>
   app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
 
@@ -55,13 +54,13 @@ test("se cierra con Cerrar, con Escape o pulsando fuera, y devuelve el foco", as
   for (const closePanel of closings) {
     await card(window).click();
     await expect(panel(window)).toBeVisible();
-    expect(await focusedButton(window)).toBe("Cerrar");
+    expect(await isFocused(panel(window).getByRole("button", { name: "Cerrar" }))).toBe(true);
     await expect.poll(() => windowCount(app)).toBe(2);
 
     await closePanel();
 
     await expect(panel(window)).toHaveCount(0);
-    expect(await focusedButton(window)).toBe("One Piece");
+    expect(await isFocused(card(window))).toBe(true);
     // La lectura se canceló: su ventana ya no existe.
     await expect.poll(() => windowCount(app)).toBe(1);
   }
