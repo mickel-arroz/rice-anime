@@ -21,7 +21,7 @@ export interface Elegibles {
 }
 
 /** Los Episodios sueltos que lleva elegidos el Usuario. */
-export interface Marcados {
+export interface SueltosMarcados {
   chosen: ReadonlySet<number>;
   /** De dónde sale un rango, y hasta dónde llegó lo último que hizo. `null` si todavía no hizo nada. */
   range: { from: number; to: number } | null;
@@ -31,7 +31,7 @@ export interface Marcados {
   isRemoving: boolean;
 }
 
-export const sinMarcar: Marcados = {
+export const sinMarcar: SueltosMarcados = {
   chosen: new Set(),
   range: null,
   before: new Set(),
@@ -39,37 +39,41 @@ export const sinMarcar: Marcados = {
 };
 
 /** Los elegidos, de menor a mayor, sin los que ya no se pueden pedir. */
-export const sueltosIn = ({ chosen }: Marcados, { numbers, canPick }: Elegibles) =>
+export const sueltosIn = ({ chosen }: SueltosMarcados, { numbers, canPick }: Elegibles) =>
   numbers.filter((number) => chosen.has(number) && canPick(number));
 
 /** Un rango saldrá de ahí. */
-const rangeFrom = (chosen: ReadonlySet<number>, from: number): Marcados => ({
+const rangeFrom = (chosen: ReadonlySet<number>, from: number): SueltosMarcados => ({
   ...{ chosen, before: chosen, isRemoving: false },
   range: { from, to: from },
 });
 
 /** Pulsa un Episodio: lo marca o, si ya lo estaba, lo desmarca. */
-export function press({ chosen }: Marcados, number: number, { canPick }: Elegibles): Marcados {
+export function press(
+  { chosen }: SueltosMarcados,
+  number: number,
+  { canPick }: Elegibles,
+): SueltosMarcados {
   const next = new Set(chosen);
   if (!next.delete(number) && canPick(number)) next.add(number);
   return rangeFrom(next, number);
 }
 
 /** Va a otra casilla sin marcarla. */
-export const moveTo = ({ chosen }: Marcados, number: number) => rangeFrom(chosen, number);
+export const moveTo = ({ chosen }: SueltosMarcados, number: number) => rangeFrom(chosen, number);
 
 /** Empieza a arrastrar desde un Episodio: si ya estaba marcado, desmarca los que recorra. */
-export const dragFrom = ({ chosen }: Marcados, number: number): Marcados => ({
+export const dragFrom = ({ chosen }: SueltosMarcados, number: number): SueltosMarcados => ({
   ...rangeFrom(chosen, number),
   isRemoving: chosen.has(number),
 });
 
 /** Arrastra hasta ese Episodio. El rango salta los especiales y los que no se pueden pedir. */
 export function dragTo(
-  { range, before, isRemoving }: Marcados,
+  { range, before, isRemoving }: SueltosMarcados,
   to: number,
   { numbers, canPick }: Elegibles,
-): Marcados {
+): SueltosMarcados {
   const from = range?.from ?? to;
   const [first, last] = [Math.min(from, to), Math.max(from, to)];
   const chosen = new Set(before);
@@ -87,7 +91,12 @@ export function dragTo(
  * Con Mayús, marca hasta ese Episodio. `focused`: desde el teclado, dónde estaba el foco; si no es donde quedó
  * el rango, sale uno nuevo de ahí.
  */
-export function extendTo(marcados: Marcados, to: number, elegibles: Elegibles, focused?: number) {
+export function extendTo(
+  marcados: SueltosMarcados,
+  to: number,
+  elegibles: Elegibles,
+  focused?: number,
+) {
   const { range, isRemoving } = marcados;
   const from = focused ?? range?.from;
   // Lo que se quitó arrastrando ya no cuenta: esto solo agrega.

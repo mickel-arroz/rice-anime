@@ -82,7 +82,7 @@ export function useElegirInicio(options: ElegirInicioOptions) {
     close: () => setOpen(null),
 
     /** Se acaba de salir de cambiar el inicio. */
-    isBackFromChange: open === null && last === "change",
+    isBack: open === null && last === "change",
 
     casilla: {
       /** La abierta, o `null` si la abre la app. */

@@ -241,7 +241,7 @@ export function AnimePanel(props: AnimePanelProps) {
                 canFollow && episodios.length > 0
                   ? {
                       disabled: offline || enPc === null,
-                      isBack: sueltos.wasOpen,
+                      isBack: sueltos.isBack,
                       isPreguntaOpen: sueltos.pregunta !== null,
                       onOpen: sueltos.open,
                     }

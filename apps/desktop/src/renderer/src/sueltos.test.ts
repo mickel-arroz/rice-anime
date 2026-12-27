@@ -7,10 +7,10 @@ import {
   type Elegibles,
   elegidosText,
   extendTo,
-  type Marcados,
   moveTo,
   preguntaText,
   press,
+  type SueltosMarcados,
   sinMarcar,
   sueltosIn,
 } from "./sueltos.ts";
@@ -20,13 +20,13 @@ const anime: Elegibles = {
   numbers: [1, 2, 3, 4, 5, 6, 6.5, 7, 8, 9, 10, 11, 12],
   canPick: (number) => number !== 9,
 };
-const after = (...steps: ((marcados: Marcados) => Marcados)[]) =>
+const after = (...steps: ((marcados: SueltosMarcados) => SueltosMarcados)[]) =>
   sueltosIn(
     steps.reduce((marcados, step) => step(marcados), sinMarcar),
     anime,
   );
-const pressed = (number: number) => (marcados: Marcados) => press(marcados, number, anime);
-const extended = (to: number, from?: number) => (marcados: Marcados) =>
+const pressed = (number: number) => (marcados: SueltosMarcados) => press(marcados, number, anime);
+const extended = (to: number, from?: number) => (marcados: SueltosMarcados) =>
   extendTo(marcados, to, anime, from);
 
 test("se eligen los que se pueden pedir: ni los descargados ni los que están en la cola", () => {
@@ -80,7 +80,7 @@ describe("un rango", () => {
   });
 
   test("arrastrar desde uno marcado los desmarca", () => {
-    const drag = (from: number, to: number) => (marcados: Marcados) =>
+    const drag = (from: number, to: number) => (marcados: SueltosMarcados) =>
       dragTo(dragFrom(marcados, from), to, anime);
     expect(after(drag(3, 5))).toEqual([3, 4, 5]);
     const removing = [pressed(2), extended(7), drag(6, 4)];

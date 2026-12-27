@@ -8,9 +8,9 @@ import {
   dragFrom,
   dragTo,
   extendTo,
-  type Marcados,
   moveTo,
   press,
+  type SueltosMarcados,
   sinMarcar,
   sueltosIn,
 } from "./sueltos.ts";
@@ -35,7 +35,7 @@ export type ElegirSueltos = ReturnType<typeof useElegirSueltos>;
 export function useElegirSueltos(options: ElegirSueltosOptions) {
   const { ficha, episodios, enPc, canOffer, descargas } = options;
   /** `null` si no está eligiendo. */
-  const [marcados, setMarcados] = useState<Marcados | null>(null);
+  const [marcados, setMarcados] = useState<SueltosMarcados | null>(null);
   /** Los que se están pidiendo: al entrar en la cola dejan de poder elegirse. */
   const [asking, setAsking] = useState<number[] | null>(null);
   /** Los que acaba de pedir de un Anime que no sigue. */
@@ -46,7 +46,7 @@ export function useElegirSueltos(options: ElegirSueltosOptions) {
     numbers: episodios.map(({ number }) => number),
     canPick: (number: number) => enPc !== null && canBeSuelto(casillaStateOf(enPc, number)),
   };
-  const change = (next: (marcados: Marcados) => Marcados) =>
+  const change = (next: (marcados: SueltosMarcados) => SueltosMarcados) =>
     setMarcados((current) => current && next(current));
   const finish = (numbers: number[]) => {
     if (canOffer) setAsked(numbers);
@@ -55,8 +55,8 @@ export function useElegirSueltos(options: ElegirSueltosOptions) {
 
   return {
     isOpen: marcados !== null,
-    /** Ya estuvo eligiendo: al salir, el foco vuelve a su botón. */
-    wasOpen,
+    /** Se acaba de salir de elegir: el foco vuelve a su botón. */
+    isBack: marcados === null && wasOpen,
     open() {
       descargas.dismissAskFailure();
       setMarcados(sinMarcar);

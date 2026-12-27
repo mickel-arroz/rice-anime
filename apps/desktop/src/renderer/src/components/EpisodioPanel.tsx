@@ -165,7 +165,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
           // De una lista incompleta no se sabe entre cuáles se elige.
           onChange={isPartial ? undefined : elegir.change}
           disabled={context.offline}
-          isBack={elegir.isBackFromChange}
+          isBack={elegir.isBack}
         />
       )}
       {/* De una lista incompleta no se sabe cuántos faltan. */}
