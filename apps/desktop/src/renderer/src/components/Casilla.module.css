@@ -48,17 +48,19 @@
   box-shadow: none;
 }
 
-/* Lo que lleva: una línea en la base. */
+/*
+ * Lo que lleva: una línea en la base. Ocupa la casilla entera para tener su misma curva: con solo el alto de la línea,
+ * las esquinas serían menos redondas y se saldrían.
+ */
 .downloading::after {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 4px;
-  border-radius: 0 0 var(--radius-cell) var(--radius-cell);
-  background: var(--tone);
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(var(--tone), var(--tone)) bottom / 100% var(--percent-height, 4px) no-repeat;
   clip-path: inset(0 calc(100% - var(--percent)) 0 0);
   content: "";
+  pointer-events: none;
   transition: clip-path 0.3s linear;
 }
 

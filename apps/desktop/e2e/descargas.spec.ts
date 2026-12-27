@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import type { RequestListener } from "node:http";
 import { join } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { type ElectronApplication, expect, type Locator, type Page } from "@playwright/test";
 import { colaRecheckMs } from "@rice-anime/shared";
 import { bmp, inspect, sampleHls, sampleMp4 } from "../src/main/descargas/testing.ts";
 import {
@@ -100,6 +100,65 @@ test("al seguir un Anime sus Episodios entran en la cola, del más antiguo al m�
   const reopened = await reopen();
   await expect(dock(reopened)).toContainText("Episodio 12, Bajando");
 });
+
+test("la línea de lo que lleva no se sale de su casilla, ni en las esquinas", async ({
+  opened: { site, app, window },
+}) => {
+  site.heldEpisodio = new Promise(() => {});
+  await activateDownloads(app, window);
+  await follow(window, 9);
+  const bajando = (region: Locator) =>
+    region.locator("[style*='--percent']").filter({ hasText: "Bajando" });
+
+  await expect(bajando(dock(window))).toBeVisible();
+  expect(await lineaFuera(app, window, bajando(dock(window)))).toEqual([]);
+  await button(window, "Ver Descargas").click();
+  await expect(bajando(enCurso(window))).toBeVisible();
+  expect(await lineaFuera(app, window, bajando(enCurso(window)))).toEqual([]);
+});
+
+/** Lo que pinta la línea fuera de la forma de su casilla, con lo que lleve de 1 a 100, como "2 %: 3 píxeles". */
+async function lineaFuera(app: ElectronApplication, window: Page, casilla: Locator) {
+  // Sin los pétalos, ni nada a medio animar.
+  await window.emulateMedia({ reducedMotion: "reduce" });
+  const box = await casilla.boundingBox();
+  if (!box) throw new Error("La casilla no está a la vista");
+  const margin = 4;
+  const clip = {
+    x: Math.floor(box.x) - margin,
+    y: Math.floor(box.y) - margin,
+    width: Math.ceil(box.width) + 2 * margin,
+    height: Math.ceil(box.height) + 2 * margin,
+  };
+  /** La casilla con ese estilo, píxel a píxel. */
+  const draw = async (style: Record<string, string>) => {
+    await casilla.evaluate((element: HTMLElement, style) => {
+      for (const [name, value] of Object.entries(style)) element.style.setProperty(name, value);
+    }, style);
+    const png = (await window.screenshot({ clip })).toString("base64");
+    const pixels = await app.evaluate(
+      ({ nativeImage }, png) =>
+        nativeImage.createFromBuffer(Buffer.from(png, "base64")).toBitmap().toString("base64"),
+      png,
+    );
+    return new Uint32Array(new Uint8Array(Buffer.from(pixels, "base64")).buffer);
+  };
+  const changed = (one: Uint32Array, other: Uint32Array) =>
+    new Set([...one.keys()].filter((at) => one[at] !== other[at]));
+
+  // Su forma: lo que cambia al rellenarla.
+  const empty = await draw({ "--percent": "0%", "box-shadow": "none" });
+  const shape = changed(empty, await draw({ background: "magenta" }));
+  await draw({ background: "none" });
+  const outside: string[] = [];
+  for (const percent of [1, 2, 5, 50, 99, 100]) {
+    const line = changed(empty, await draw({ "--percent": `${percent}%` }));
+    if (percent >= 5) expect(line.size).toBeGreaterThan(0);
+    const size = [...line].filter((at) => !shape.has(at)).length;
+    if (size > 0) outside.push(`${percent} %: ${size} píxeles`);
+  }
+  return outside;
+}
 
 test("Actualizar y la Sincronización periódica refrescan la cola sin abrir jkanime", async ({
   opened: { site, api, app, window, otherDispositivo },

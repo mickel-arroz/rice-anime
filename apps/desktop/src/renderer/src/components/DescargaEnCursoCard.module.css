@@ -18,6 +18,8 @@
 }
 
 .card > .cell {
+  --percent-height: 6px;
+
   flex: none;
   width: 96px;
   min-height: 96px;
@@ -30,12 +32,6 @@
 .card > .cell > svg {
   width: 20px;
   height: 20px;
-}
-
-/* La línea de lo que lleva. */
-.card > .cell::after {
-  height: 6px;
-  border-radius: 0 0 8px 8px;
 }
 
 .card > button {
