@@ -19,13 +19,24 @@
   line-height: 1.5;
 }
 
+/* A la derecha, también cuando no cabe junto al texto y baja a otra línea. */
+.aside {
+  margin-left: auto;
+}
+
 .line {
   display: block;
 }
 
-.updating {
-  display: block;
-  font-size: 12px;
+.headLoading {
+  flex: 1;
+  min-width: 0;
+}
+
+.headLoading > span {
+  display: flex;
+  align-items: center;
+  height: 1.5em;
 }
 
 .cells {

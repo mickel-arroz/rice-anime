@@ -13,12 +13,13 @@ import {
   panel,
   pickFolder,
   putVideos,
+  tablero,
   test,
 } from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater } from "./fixtures.ts";
-import { ajustes, dock } from "./pantalla.ts";
+import { ajustes, boxOf, dock } from "./pantalla.ts";
 
 /** Lo que encontró. */
 const told = (window: Page) =>
@@ -166,6 +167,33 @@ test("lo que encontró sigue ahí al volver de elegir algo, y no si cambia la Ca
   );
   await expect(told(window)).toHaveCount(0);
   await expect(inPanel(window, "Validar")).toBeVisible();
+});
+
+test("mientras busca, lo dice solo su botón: sigue lo que había y nada se mueve", async ({
+  opened,
+}) => {
+  const { app, api, window } = opened;
+  const folder = newFolder("Anime");
+  await pickFolder(app, folder);
+  await openFollowed(opened, 3);
+  await inPanel(window, "Validar").click();
+  await inPanel(window, "Elegir carpeta").click();
+  await expect(told(window)).toContainText("No encontramos ninguno en tu carpeta");
+
+  const { promise, resolve } = Promise.withResolvers<void>();
+  api.failing = "GET /fichas";
+  api.held = promise;
+  const before = await boxOf(tablero(window));
+  const beforeButton = await boxOf(inPanel(window, "Validar otra vez"));
+  await inPanel(window, "Validar otra vez").press("Enter");
+  await expect(inPanel(window, "Buscando")).toBeDisabled();
+  await expect(inPanel(window, "Buscando")).toBeFocused();
+  await expect(tablero(window).getByText("No encontramos ninguno en tu carpeta")).toBeVisible();
+  await expect(tablero(window).getByText("Buscando en tu carpeta")).toHaveClass("visually-hidden");
+  expect(await boxOf(tablero(window))).toEqual(before);
+  expect(await boxOf(inPanel(window, "Buscando"))).toEqual(beforeButton);
+  resolve();
+  await expect(problem(window)).toContainText("No pudimos validar");
 });
 
 test("sin conexión no se puede validar, y se dice por qué", async ({ opened }) => {

@@ -253,7 +253,7 @@ export function AnimePanel(props: AnimePanelProps) {
     return (
       <>
         <AnimeHeader {...progress} tag={tag} />
-        <EpisodioPanelLoading read={progress.read} total={progress.total} />
+        <EpisodioPanelLoading isDownloading={isDownloading} />
       </>
     );
   };

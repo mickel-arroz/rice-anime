@@ -87,14 +87,14 @@ export function EpisodiosBox(props: EpisodiosBoxProps) {
             {(!isDownloading || detail) && "."}
             {!isDownloading && <span className={styles.line}>{downloadsManual}</span>}
             {detail && <span className={styles.line}>{detail}</span>}
-            {isUpdating && (
-              <span role="status" className={styles.updating}>
-                Buscando más en {sitioOf(ficha.sitio).name}
-              </span>
-            )}
           </p>
         )}
-        {aside}
+        {isUpdating && (
+          <p role="status" className="visually-hidden">
+            Buscando más en {sitioOf(ficha.sitio).name}
+          </p>
+        )}
+        {aside && <div className={styles.aside}>{aside}</div>}
       </div>
       {children}
     </section>
@@ -106,18 +106,25 @@ export const countText = (count: number) =>
   count === 0 ? "Todavía no tiene Episodios" : episodiosText(count);
 
 /** El mismo hueco mientras se leen los Episodios de un Anime sin guardar. */
-export function EpisodioPanelLoading({ read, total }: { read: number; total: number | null }) {
+export function EpisodioPanelLoading({ isDownloading }: Pick<EpisodiosProps, "isDownloading">) {
   return (
     <section className={styles.panel} aria-label="Episodios" aria-busy="true">
-      <p className={styles.head} role="status">
-        {/* Solo se anuncia al empezar: son muchas páginas seguidas. */}
+      <p role="status" className="visually-hidden">
         Leyendo Episodios
-        {total !== null && (
-          <span aria-hidden="true">
-            {read} de {total}
-          </span>
-        )}
       </p>
+      {/* Las mismas líneas que tendrá al llegar. */}
+      <div className={styles.head}>
+        <div className={styles.headLoading}>
+          <span>
+            <Skeleton width={260} height={13} />
+          </span>
+          {!isDownloading && (
+            <span>
+              <Skeleton width={320} height={13} />
+            </span>
+          )}
+        </div>
+      </div>
       <Skeleton height={150} />
     </section>
   );

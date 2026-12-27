@@ -16,7 +16,15 @@ test.each<[ActualizacionStatus, string]>([
     { name: "up-to-date" },
     "Al día | Se buscó hoy, 20:39. La app busca sola al abrirse y cada 24 horas.",
   ],
-  [{ name: "checking", known: null }, "Buscando actualizaciones | La última vez fue hoy, 20:39."],
+  // Que se busca lo dice el botón.
+  [
+    { name: "checking", known: null },
+    "Se buscó hoy, 20:39 | La app busca sola al abrirse y cada 24 horas.",
+  ],
+  [
+    { name: "checking", known: { name: "ready", version: "1.4.0" } },
+    "La versión 1.4.0 está lista | Reinicia la app para usarla.",
+  ],
   [
     { name: "downloading", version: "1.4.0", percent: 46, totalBytes: 112 * 1024 ** 2 },
     "Descargando la versión 1.4.0 | 46\u00a0% de 112 MB. Puedes seguir usando la app.",
@@ -64,7 +72,7 @@ test.each<[ActualizacionStatus, true | undefined]>([
 
 test("dice cuándo se buscó, también si es la primera vez, ahora mismo u otro día", () => {
   expect(say({ name: "checking", known: null }, null)).toBe(
-    "Buscando actualizaciones | Es la primera vez que se busca.",
+    "Todavía no se ha buscado | La app busca sola al abrirse y cada 24 horas.",
   );
   expect(say({ name: "up-to-date" }, now.toISOString())).toContain("Se buscó ahora mismo.");
   const before = new Date(2026, 11, 3, 20, 39).toISOString();

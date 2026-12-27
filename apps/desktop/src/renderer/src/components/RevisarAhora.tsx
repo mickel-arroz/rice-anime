@@ -1,6 +1,7 @@
 import { type RefObject, useId } from "react";
 import type { RevisarAhoraState } from "../revisar-ahora.ts";
 import styles from "./RevisarAhora.module.css";
+import { BusyLabel } from "./ui/BusyLabel.tsx";
 import { Button } from "./ui/Button.tsx";
 
 interface RevisarAhoraProps extends RevisarAhoraState {
@@ -27,11 +28,9 @@ export function RevisarAhora(props: RevisarAhoraProps) {
         aria-describedby={reason ? reasonId : undefined}
         onClick={onClick}
       >
-        {/* Los dos ocupan el mismo sitio: así no cambia de ancho. */}
-        <span className={styles.labels}>
-          <span className={isRevising ? styles.hidden : undefined}>Revisar ahora</span>
-          <span className={isRevising ? undefined : styles.hidden}>Revisando</span>
-        </span>
+        <BusyLabel isBusy={isRevising} busy="Revisando">
+          Revisar ahora
+        </BusyLabel>
       </Button>
     </>
   );

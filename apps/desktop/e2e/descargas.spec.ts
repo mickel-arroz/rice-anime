@@ -140,6 +140,9 @@ test("al actualizar con el teclado, el foco no se pierde", async ({
   await button(window, "Actualizar").press("Enter");
   await expect(button(window, "Actualizando")).toBeDisabled();
   await expect(button(window, "Actualizando")).toBeFocused();
+  // Lo de la última vez sigue a la vista.
+  await expect(window.getByText(/^Actualizado /)).toBeVisible();
+  await expect(window.getByText("Buscando qué le toca a esta PC")).toHaveClass("visually-hidden");
   resolve();
   await expect(button(window, "Actualizar")).toBeEnabled();
   await expect(button(window, "Actualizar")).toBeFocused();

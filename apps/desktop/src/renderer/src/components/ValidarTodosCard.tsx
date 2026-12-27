@@ -1,10 +1,16 @@
 import { fichaKey, type Seguimiento } from "@rice-anime/shared";
 import type { CarpetaRaiz } from "../../../shared/ajustes.ts";
 import type { DescargasDeEstaPc } from "../../../shared/descargas.ts";
-import type { AnimeValidado, ValidarTodosState } from "../../../shared/validar.ts";
+import {
+  type AnimeValidado,
+  noValidarTodos,
+  type ValidarTodosState,
+} from "../../../shared/validar.ts";
+import { useSettled } from "../useSettled.ts";
 import { validacionInfo } from "../validacion.ts";
 import { animeInfo, canValidarTodos, faltanAhora, todosInfo } from "../validar-todos.ts";
 import { FichaCover } from "./FichaCover.tsx";
+import { BusyLabel } from "./ui/BusyLabel.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Card } from "./ui/Card.tsx";
 import { Icon } from "./ui/Icon.tsx";
@@ -27,6 +33,9 @@ export function ValidarTodosCard(props: ValidarTodosCardProps) {
   const seguidos = seguimientos?.length ?? null;
   const { canValidar, reason } = canValidarTodos({ offline, carpeta, seguidos });
   const isSearching = state.status === "searching";
+  const total = (isSearching ? state.total : null) ?? seguidos ?? 0;
+  // Mientras busca otra vez, lo de la última sigue a la vista.
+  const shown = useSettled(state, isSearching) ?? noValidarTodos;
   return (
     <Card aria-labelledby="validar-todos">
       <div className={styles.row}>
@@ -38,7 +47,13 @@ export function ValidarTodosCard(props: ValidarTodosCardProps) {
           onClick={() => window.riceAnime.validarTodos()}
         >
           <Icon name="validar" size={16} />
-          {state.status === "done" ? "Validar otra vez" : "Validar todos"}
+          <BusyLabel
+            isBusy={isSearching}
+            busy={isSearching && avanceText(state)}
+            widest={`Buscando ${total} de ${total}`}
+          >
+            {shown.status === "done" ? "Validar otra vez" : "Validar todos"}
+          </BusyLabel>
         </Button>
       </div>
       <p className={styles.text}>
@@ -50,30 +65,36 @@ export function ValidarTodosCard(props: ValidarTodosCardProps) {
           {reason}
         </p>
       )}
-      {state.status === "done" ? (
-        <Resultado
-          {...state}
-          animes={state.animes.map((anime) => faltanAhora(anime, seguimientos, descargas))}
-          system={system}
-        />
-      ) : (
-        <Estado state={state} />
+      {isSearching && (
+        <p role="status" className="visually-hidden">
+          {state.total === null ? "Buscando" : `Buscando: ${state.done} de ${state.total} Animes`}
+        </p>
       )}
+      <div className={styles.shown} aria-hidden={isSearching}>
+        {shown.status === "done" ? (
+          <Resultado
+            {...shown}
+            animes={shown.animes.map((anime) => faltanAhora(anime, seguimientos, descargas))}
+            system={system}
+          />
+        ) : (
+          <Estado status={shown.status} />
+        )}
+      </div>
     </Card>
   );
 }
 
-/** Cómo va, o por qué no se validó. */
-function Estado({ state }: { state: Exclude<ValidarTodosState, { status: "done" }> }) {
-  switch (state.status) {
+/** Cuántos van, en el botón. */
+const avanceText = ({ done, total }: Extract<ValidarTodosState, { status: "searching" }>) =>
+  total === null ? "Buscando" : `Buscando ${done} de ${total}`;
+
+/** Por qué no se validó. */
+function Estado({ status }: { status: Exclude<ValidarTodosState["status"], "done"> }) {
+  switch (status) {
     case "idle":
-      return null;
     case "searching":
-      return (
-        <p role="status" className={styles.status}>
-          {state.total === null ? "Buscando" : `Buscando: ${state.done} de ${state.total} Animes`}
-        </p>
-      );
+      return null;
     case "failed":
       return (
         <p role="alert" className={styles.problem}>

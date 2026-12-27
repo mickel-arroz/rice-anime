@@ -4,15 +4,3 @@
   font-size: 12px;
   text-align: right;
 }
-
-.labels {
-  display: grid;
-}
-
-.labels > * {
-  grid-area: 1 / 1;
-}
-
-.hidden {
-  visibility: hidden;
-}

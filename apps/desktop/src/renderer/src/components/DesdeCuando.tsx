@@ -8,6 +8,7 @@ import {
 } from "../episodio-inicio.ts";
 import { focusIfLost } from "../focus.ts";
 import styles from "./DesdeCuando.module.css";
+import { BusyLabel } from "./ui/BusyLabel.tsx";
 import { Button } from "./ui/Button.tsx";
 import { RadioCard } from "./ui/RadioCard.tsx";
 
@@ -83,11 +84,13 @@ interface ConfirmButtonProps {
   verb: string;
   plans: StartPlans;
   disabled: boolean;
+  isSaving: boolean;
   onConfirm: (startEpisodio: number) => void;
 }
 
 /** Confirma lo elegido, y lo dice: "Seguir desde el 5". */
-export function ConfirmButton({ ref, verb, plans, disabled, onConfirm }: ConfirmButtonProps) {
+export function ConfirmButton(props: ConfirmButtonProps) {
+  const { ref, verb, plans, disabled, isSaving, onConfirm } = props;
   const { start } = plans[plans.option];
   return (
     <Button
@@ -96,7 +99,9 @@ export function ConfirmButton({ ref, verb, plans, disabled, onConfirm }: Confirm
       disabled={disabled || start === null}
       onClick={() => start !== null && onConfirm(start)}
     >
-      {start === null ? "Elige un Episodio" : `${verb} ${confirmText(plans)}`}
+      <BusyLabel isBusy={isSaving} busy="Guardando">
+        {start === null ? "Elige un Episodio" : `${verb} ${confirmText(plans)}`}
+      </BusyLabel>
     </Button>
   );
 }

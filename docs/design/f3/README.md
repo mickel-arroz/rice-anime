@@ -150,7 +150,7 @@ Desde F4, lo que se pidió a mano de un Anime que no sigues tampoco vuelve solo:
 | Sin Animes seguidos | "Todavía no hay nada que descargar" y cómo empezar | `09` |
 | Nada pendiente | "Al día. Esta PC tiene todos los Episodios que le tocan" | `08` |
 | Cargando | Skeleton con la forma de lo que viene | `02`, `11`, `37` |
-| Sincronizando | "Actualizando", "Buscando qué le toca a esta PC" | |
+| Sincronizando | El botón dice "Actualizando". Sigue lo de la última vez; "Buscando qué le toca a esta PC", solo para lectores (F8) | |
 
 ### Ajustes
 

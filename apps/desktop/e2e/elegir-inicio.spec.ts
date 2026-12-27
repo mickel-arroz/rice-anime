@@ -10,6 +10,7 @@ import {
   follow,
   inPanel,
   panel,
+  saveInPlace,
   serveHeld,
   test,
 } from "./anime-fixtures.ts";
@@ -54,6 +55,23 @@ test("“Estoy viendo” propone la casilla que pulsó, y cancelar la deja como 
     .click();
   await inPanel(window, "Estoy viendo").click();
   await expect(choice(window, 12)).toBeChecked();
+});
+
+test("al seguirlo y al cambiar el inicio, mientras guarda lo dice su botón y el pie no se mueve", async ({
+  opened,
+}) => {
+  const { window } = opened;
+  const guardar = { beside: "Cancelar", request: "PUT /seguimientos" };
+  await card(window).click();
+  await inPanel(window, "Estoy viendo").click();
+  await choice(window, 5).click();
+  await saveInPlace(opened, { ...guardar, name: "Seguir desde el 5" });
+  await expect(panel(window)).toContainText("Sigues desde el 5");
+
+  await inPanel(window, "Cambiar el inicio").click();
+  await choice(window, 8).click();
+  await saveInPlace(opened, { ...guardar, name: "Guardar desde el 8" });
+  await expect(panel(window)).toContainText("Sigues desde el 8");
 });
 
 test("lo que se anuncia al seguir es lo que baja, sin lo que ya está en la carpeta", async ({

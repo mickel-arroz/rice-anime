@@ -44,7 +44,9 @@ export function ElegirInicioDeFicha(props: ElegirInicioDeFichaProps) {
   const footer = () => (
     <>
       {offline && <p>{offlineSeguimiento}</p>}
-      {isSaving && <p role="status">Guardando…</p>}
+      <p role="status" className="visually-hidden">
+        {isSaving && "Guardando"}
+      </p>
       <StartOptions plans={plans} disabled={isSaving} onPick={(option) => onChoose({ option })} />
       <div>
         <Button ref={back} variant="quiet" disabled={isSaving} onClick={onBack}>
@@ -54,6 +56,7 @@ export function ElegirInicioDeFicha(props: ElegirInicioDeFichaProps) {
           verb="Guardar"
           plans={plans}
           disabled={offline || isSaving}
+          isSaving={isSaving}
           onConfirm={onSave}
         />
       </div>

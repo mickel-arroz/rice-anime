@@ -17,6 +17,7 @@ export const useActualizaciones = () =>
   useMainState(window.riceAnime.onActualizacionesChange, window.riceAnime.getActualizaciones, null);
 
 const searchesAlone = `La app busca sola al abrirse y cada ${hoursText(updateEveryMs)}.`;
+const neverSearched = "Todavía no se ha buscado";
 const retriesAlone = `Revisa tu conexión a internet. La app lo intenta otra vez al abrirse, o en ${hoursText(updateEveryMs)}.`;
 
 const manualInstalls: Record<ManualInstall, string> = {
@@ -82,12 +83,11 @@ export function actualizacionText(state: ActualizacionesState, now: Date): CardT
         text: "Corre desde el código fuente. Solo la app instalada busca actualizaciones.",
       };
     case "never":
-      return { title: "Todavía no se ha buscado", text: searchesAlone };
+      return { title: neverSearched, text: searchesAlone };
+    // Que se busca lo dice el botón. Aquí, lo que ya se sabía.
     case "checking":
-      return {
-        title: "Buscando actualizaciones",
-        text: checked ? `La última vez fue ${checked}.` : "Es la primera vez que se busca.",
-      };
+      if (status.known) return newsText(status.known);
+      return { title: checked ? `Se buscó ${checked}` : neverSearched, text: searchesAlone };
     case "up-to-date":
       return {
         title: "Al día",
