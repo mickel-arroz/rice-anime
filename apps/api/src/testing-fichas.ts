@@ -103,6 +103,9 @@ export async function open(api: TestApi, email = `${randomUUID()}@example.com`) 
       (await send("POST", "/descargas/solicitudes", { ...refOf(ficha), number, kind })).status,
     /** Pide lo que falta de ese Anime. */
     askFaltan: (ficha: string) => ok("POST", "/descargas/solicitudes/faltan", refOf(ficha)),
+    /** Pide esos Episodios sueltos. Devuelve el estado de la respuesta. */
+    askSueltos: async (ficha: string, numbers: number[]) =>
+      (await send("POST", "/descargas/solicitudes/sueltos", { ...refOf(ficha), numbers })).status,
   };
 }
 

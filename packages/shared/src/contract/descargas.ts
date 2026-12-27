@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { maxDescargasPerReport } from "../constants/descargas.ts";
+import { maxDescargasPerReport, maxSueltosPerRequest } from "../constants/descargas.ts";
 import {
   episodioNumber,
   type FichaParams,
@@ -109,6 +109,16 @@ export type Solicitud = z.infer<typeof solicitud>;
 export const faltanPath = `${solicitudesPath}/faltan`;
 export const faltanRequest = fichaRef;
 export type FaltanRequest = z.infer<typeof faltanRequest>;
+
+/**
+ * `POST`: los Episodios sueltos que el Usuario elige de un Anime, lo siga o no. Los que ya están en la cola o no
+ * están en el Catálogo se saltan. De los demás no mira qué pasó antes: no sabe si su archivo sigue en el disco.
+ */
+export const sueltosPath = `${solicitudesPath}/sueltos`;
+export const sueltosRequest = fichaRef.extend({
+  numbers: z.array(episodioNumber).min(1).max(maxSueltosPerRequest),
+});
+export type SueltosRequest = z.infer<typeof sueltosRequest>;
 
 /** Una Descarga que terminó, como la cuenta su Dispositivo. La Ficha es de la que salió. */
 export const descargaReport = fichaRef.extend({

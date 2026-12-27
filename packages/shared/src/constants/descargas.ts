@@ -26,6 +26,8 @@ export const episodioGraceMs = 30 * minuteMs;
 
 /** Cuántas Descargas terminadas caben en una petición. Las demás van en otra. */
 export const maxDescargasPerReport = 200;
+/** Cuántos Episodios sueltos caben en una petición. Ningún Anime tiene tantos. */
+export const maxSueltosPerRequest = 5000;
 
 /* El disco. */
 

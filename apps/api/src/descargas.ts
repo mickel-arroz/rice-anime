@@ -17,8 +17,11 @@ import {
   faltanRequest,
   type Solicitud,
   type SolicitudKind,
+  type SueltosRequest,
   solicitud as solicitudBody,
   solicitudesPath,
+  sueltosPath,
+  sueltosRequest,
 } from "@rice-anime/shared";
 import {
   and,
@@ -34,6 +37,7 @@ import {
   not,
   notExists,
   or,
+  type SQL,
   type SQLWrapper,
   sql,
 } from "drizzle-orm";
@@ -129,6 +133,13 @@ export function descargasRoutes({ db, requireSession }: RouteDependencies) {
     const ref = await readBody(c, faltanRequest);
     const isFollowed = await saveFaltan(db, owner, ref);
     if (!isFollowed) throw new HTTPException(409);
+    return c.body(null, 204);
+  });
+
+  routes.post(sueltosPath, requireSession, uploadLimit, async (c) => {
+    const owner = ownerOf(c);
+    const problem = await saveSueltos(db, owner, await readBody(c, sueltosRequest));
+    if (problem) throw new HTTPException(problem);
     return c.body(null, 204);
   });
 
@@ -272,15 +283,51 @@ async function saveSolicitud(db: Db, owner: Owner, { kind, ...wanted }: Solicitu
  * Pide los Episodios que le faltan de un Anime a un Dispositivo, en una sola escritura. Los que ya están
  * en la cola no se tocan. Devuelve `false` si el Usuario no lo sigue: no hay desde dónde contar.
  */
-async function saveFaltan(db: Db, { userId, dispositivoId }: Owner, ref: FichaRef) {
+async function saveFaltan(db: Db, owner: Owner, ref: FichaRef) {
   const [followed] = await db
     .select({ slug: seguimiento.slug })
     .from(seguimiento)
-    .where(isSeguimientoOf(userId, ref));
+    .where(isSeguimientoOf(owner.userId, ref));
   if (!followed) return false;
-  const { hadCompleted, isPending } = colaConditions(db);
+  await insertSolicitudes(db, owner, ref, ({ hadCompleted }) =>
+    and(
+      gte(episodio.number, seguimiento.startEpisodio),
+      eq(episodio.special, false),
+      not(hadCompleted),
+    ),
+  );
+  return true;
+}
+
+/** Pide Episodios sueltos de un Anime, lo siga o no. Devuelve el error de la respuesta, si no se puede. */
+async function saveSueltos(db: Db, owner: Owner, { numbers, ...ref }: SueltosRequest) {
+  // En un solo JSON, como los Episodios del Catálogo: pueden ser más de mil.
+  const isWanted = sql`${episodio.number} in (select value from json_each(${JSON.stringify(numbers)}))`;
+  const [[found]] = await db.batch([
+    db
+      .select({ dispositivoId: dispositivo.id })
+      .from(ficha)
+      .leftJoin(dispositivo, isLinked(owner.userId, owner.dispositivoId))
+      .where(isOfFicha(ficha, ref)),
+    insertSolicitudes(db, owner, ref, () => isWanted),
+  ]);
+  if (!found) return 404;
+  return found.dispositivoId === null ? 409 : null;
+}
+
+/**
+ * Pide a un Dispositivo los Episodios de un Anime que cumplen `which` y no están ya en su cola, en una sola
+ * escritura.
+ */
+function insertSolicitudes(
+  db: Db,
+  { userId, dispositivoId }: Owner,
+  ref: FichaRef,
+  which: (conditions: ReturnType<typeof colaConditions>) => SQL | undefined,
+) {
+  const conditions = colaConditions(db);
   const requestedAt = new Date();
-  await db
+  return db
     .insert(solicitud)
     .select(
       db
@@ -294,21 +341,18 @@ async function saveFaltan(db: Db, { userId, dispositivoId }: Owner, ref: FichaRe
         })
         .from(dispositivo)
         .innerJoin(episodio, and(isOfAnime(episodio, userId, ref), isFirstFicha))
-        .innerJoin(seguimiento, isSeguimiento)
+        .leftJoin(seguimiento, isSeguimiento)
         .leftJoin(solicitud, isSolicitud)
         .where(
           and(
             isLinked(userId, dispositivoId),
-            gte(episodio.number, seguimiento.startEpisodio),
-            eq(episodio.special, false),
-            not(hadCompleted),
+            which(conditions),
             // Si no descarga solo, sus comparaciones dan NULL, y `not` no lo contaría.
-            sql`(${isPending}) is not true`,
+            sql`(${conditions.isPending}) is not true`,
           ),
         ),
     )
     .onConflictDoUpdate({ target: solicitudKey, set: { requestedAt } });
-  return true;
 }
 
 /**
