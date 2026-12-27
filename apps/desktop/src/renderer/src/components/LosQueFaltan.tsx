@@ -3,6 +3,7 @@ import { useCarpetaRaiz } from "../ajustes.ts";
 import { numbersText, useValidacion, validacionInfo } from "../validacion.ts";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./LosQueFaltan.module.css";
+import { ScanIcon } from "./ScanIcon.tsx";
 import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 interface LosQueFaltanProps {
@@ -41,7 +42,7 @@ export function LosQueFaltan({ ficha, numbers, context }: LosQueFaltanProps) {
           variant={status === "done" ? "quiet" : "secondary"}
           title="Busca en tu carpeta los que ya tengas. No descarga nada."
           disabled={disabled}
-          onClick={validar}
+          onClick={() => validar()}
         >
           <ScanIcon />
           {status ? "Validar otra vez" : "Validar"}
@@ -51,7 +52,7 @@ export function LosQueFaltan({ ficha, numbers, context }: LosQueFaltanProps) {
             variant="secondary"
             disabled={disabled}
             onClick={async () => {
-              if (await chooseFolder()) await validar();
+              if (await chooseFolder()) await validar({ isFolderJustChosen: true });
             }}
           >
             {carpeta ? "Cambiar carpeta" : "Elegir carpeta"}
@@ -81,13 +82,4 @@ function faltanInfo(numbers: number[]) {
     title: `A esta PC ${length === 1 ? "le falta 1 Episodio" : `le faltan ${length} Episodios`}`,
     text: `${which}, desde tu Episodio de inicio.`,
   };
-}
-
-/** Un visor con una marca. */
-function ScanIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" className={styles.icon}>
-      <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8.5 12l2.5 2.5 4.5-5" />
-    </svg>
-  );
 }

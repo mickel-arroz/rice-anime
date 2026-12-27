@@ -313,6 +313,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           offline={offline}
           rejected={ajustes.rejected}
           seDetiene={seDetiene}
+          seguimientos={seguimientos.seguimientos}
+          descargas={allDescargas}
           onClose={() => setAjustes(null)}
         />
       )}

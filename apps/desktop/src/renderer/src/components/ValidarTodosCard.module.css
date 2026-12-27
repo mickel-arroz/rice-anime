@@ -1,0 +1,75 @@
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.row h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.row button {
+  flex: none;
+  gap: 8px;
+}
+
+.text {
+  color: var(--ink-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.text strong {
+  display: block;
+}
+
+.status {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.problem {
+  color: var(--alert);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Con muchos Animes, lo demás de Ajustes sigue cerca. */
+.animes {
+  display: flex;
+  flex-direction: column;
+  max-height: 420px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.anime {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.anime > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.anime strong {
+  font-size: 14px;
+}
+
+.left {
+  flex: none;
+  padding-right: 8px;
+  color: var(--ink-secondary);
+}
