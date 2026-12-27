@@ -60,7 +60,10 @@ export const animeNuevo = fichaRef.extend({
   imageUrl: z.string().nullable(),
   tipo: suTipo,
   estado: suEstado,
-  /** Cuántos Episodios se le conocen, especiales incluidos. El que está en varias Fichas cuenta una vez. */
+  /**
+   * Cuántos Episodios tiene, especiales incluidos. El que está en varias Fichas cuenta una vez. No va si no se ha
+   * leído la lista de ninguna.
+   */
   episodioCount: z.number().optional(),
   /** Desde cuándo es nuevo, según el reloj de la API. */
   since: z.iso.datetime(),

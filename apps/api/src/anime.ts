@@ -197,8 +197,10 @@ export const fichasJson = (userId: AnyUsuario, ref: AnyFicha) =>
 interface FichaConDatos extends FichaRef {
   tipo: TipoDeAnime | null;
   estado: EstadoDeAnime | null;
-  /** Los números de sus Episodios. */
+  /** Los números de los Episodios que se le conocen. */
   numbers: number[];
+  /** Cuántos tenía su lista al leerla, o `null` si no se ha leído. */
+  listedCount: number | null;
 }
 
 /**
@@ -208,7 +210,7 @@ interface FichaConDatos extends FichaRef {
 export const fichasConDatosJson = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<string>`(select json_group_array(json_object(
       'sitio', de.sitio, 'slug', de.slug, 'tipo', ${suFicha.tipo}, 'estado', ${suFicha.estado},
-      'numbers', json((select json_group_array(${episodio.number}) from ${episodio}
+      'listedCount', ${suFicha.listedCount}, 'numbers', json((select json_group_array(${episodio.number}) from ${episodio}
         where ${isOfFicha(episodio, suFicha)}))
     )) from ${fichasOf(userId, ref)} as de
     join ${ficha} as ${suFicha} on ${suFicha.sitio} = de.sitio and ${suFicha.slug} = de.slug)`;
@@ -238,7 +240,8 @@ export const readFichasConDatos = (json: string) =>
 
 /**
  * Lo que se sabe de un Anime por sus Fichas, en el orden de los Sitios: el tipo y el estado, con las reglas de
- * `tipoOf` y `estadoOf`, y cuántos Episodios tiene. El que está en varias cuenta una vez.
+ * `tipoOf` y `estadoOf`, y cuántos Episodios tiene. El que está en varias cuenta una vez. Si no se ha leído la
+ * lista de ninguna, no se sabe cuántos son: solo los que salieron en los Últimos agregados.
  */
 export function datosOf(fichas: FichaConDatos[]) {
   const episodioCount = new Set(fichas.flatMap(({ numbers }) => numbers)).size;
@@ -247,7 +250,9 @@ export function datosOf(fichas: FichaConDatos[]) {
   return {
     tipo: said("tipo"),
     estado: episodioCount > 0 ? said("estado") : undefined,
-    episodioCount,
+    episodioCount: fichas.some(({ listedCount }) => listedCount !== null)
+      ? episodioCount
+      : undefined,
   };
 }
 

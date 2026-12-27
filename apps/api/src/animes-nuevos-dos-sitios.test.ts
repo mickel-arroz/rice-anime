@@ -68,7 +68,6 @@ test("el que estrena en jkanime sale 7 días desde que se detectó, y verlo otra
   expect(await pc.nuevos()).toEqual([
     {
       ...{ sitio: "jkanime", slug: "karin", title: "Karin", imageUrl: cover("karin"), since },
-      episodioCount: 1,
       fichas: [{ sitio: "jkanime", slug: "karin" }],
     },
   ]);
@@ -149,6 +148,18 @@ test("dice cuántos Episodios tiene, y cuenta una vez el que está en sus dos Fi
 
   expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
   expect(await counts()).toEqual([5]);
+});
+
+test("sin haber leído la lista de ninguna de sus Fichas, no dice cuántos Episodios tiene", async () => {
+  const pc = await open(await createTestApi());
+  // En los Últimos agregados salieron el 1 y el 3: puede tener más.
+  await pc.reviseEnJkanime({ slug: "karin", title: "Karin", episodios: [1, 3] });
+  const [anime] = await pc.nuevos();
+  expect(anime).toMatchObject({ slug: "karin" });
+  expect(anime).not.toHaveProperty("episodioCount");
+
+  await pc.publish("jkanime/karin", upTo(3));
+  expect(await pc.nuevos()).toMatchObject([{ slug: "karin", episodioCount: 3 }]);
 });
 
 test("anunciado en AnimeAV1 sin Episodios, cuenta desde que estrena en jkanime", async () => {
