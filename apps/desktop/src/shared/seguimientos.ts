@@ -10,3 +10,7 @@ export interface SeguimientosState {
 
 /** Todavía no se cargó nada. */
 export const noSeguimientos: SeguimientosState = { seguimientos: null, failed: false };
+
+/** Cómo se ordena "Estoy viendo". Queda guardado en el disco: no se cambian. */
+export const ordenes = ["recent", "az", "za"] as const;
+export type Orden = (typeof ordenes)[number];

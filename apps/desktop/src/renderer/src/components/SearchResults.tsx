@@ -14,7 +14,7 @@ import { countActivos, type FiltroBusqueda, pasaFiltro, sinFiltro } from "../fil
 import { focusIfLost, useFocusAfter, useFocusOnRemoval } from "../focus.ts";
 import { becauseNoDisponible, siguienteProblems } from "../messages.ts";
 import { isSoloEnRespaldo, isSoloEnRespaldoSeguido } from "../solo-en-respaldo.ts";
-import { Empty } from "./Empty.tsx";
+import { NingunoPasa } from "./Filtrar.tsx";
 import { FiltrarBusqueda } from "./FiltrarBusqueda.tsx";
 import { PageTitle } from "./PageTitle.tsx";
 import styles from "./SearchResults.module.css";
@@ -207,11 +207,11 @@ function Results(props: ResultsProps) {
           : countText(shown.length, animes.length, isFiltered, canHaveMore(siguiente))}
       </p>
       {shown.length === 0 ? (
-        <NingunoPasa
-          loaded={canHaveMore(siguiente) ? animes.length : null}
-          pageTitle={pageTitle}
-          onQuitarFiltros={onQuitarFiltros}
-        />
+        <NingunoPasa title="Ninguno pasa el filtro" onClear={onQuitarFiltros} next={pageTitle}>
+          {canHaveMore(siguiente)
+            ? `De los ${animes.length} que cargaron, ninguno es así. Puedes cargar más o quitar los filtros.`
+            : "Ningún resultado es así. Quita los filtros para verlos todos."}
+        </NingunoPasa>
       ) : (
         <ul ref={list} className={styles.results} aria-label="Resultados">
           {shown.map((anime) => (
@@ -280,33 +280,6 @@ function CargarMas({ sitio, siguiente, loaded, end, onLoadMore }: CargarMasProps
         </p>
       )}
       {loaded !== null && <p>El filtro mira los {loaded} que ya cargaron. Puede haber más.</p>}
-    </div>
-  );
-}
-
-interface NingunoPasaProps extends Pick<ResultsProps, "pageTitle" | "onQuitarFiltros"> {
-  /** Cuántos cargaron, si puede haber más. */
-  loaded: number | null;
-}
-
-/** Hay resultados, pero el filtro no deja ninguno a la vista. */
-function NingunoPasa({ loaded, pageTitle, onQuitarFiltros }: NingunoPasaProps) {
-  const place = useRef<HTMLDivElement>(null);
-  useFocusOnRemoval(place, pageTitle);
-  return (
-    <div ref={place}>
-      <Empty
-        title="Ninguno pasa el filtro"
-        action={
-          <Button variant="secondary" onClick={onQuitarFiltros}>
-            Quitar filtros
-          </Button>
-        }
-      >
-        {loaded === null
-          ? "Ningún resultado es así. Quita los filtros para verlos todos."
-          : `De los ${loaded} que cargaron, ninguno es así. Puedes cargar más o quitar los filtros.`}
-      </Empty>
     </div>
   );
 }

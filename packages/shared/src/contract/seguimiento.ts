@@ -47,7 +47,14 @@ export const seguimiento = fichaRef.extend({
   startEpisodio: z.number(),
   createdAt: z.iso.datetime(),
   /** El último Episodio no especial del Catálogo, o `null` si no hay ninguno. */
-  lastEpisodio: z.object({ number: z.number(), detectedAt: z.iso.datetime() }).nullable(),
+  lastEpisodio: z
+    .object({
+      number: z.number(),
+      detectedAt: z.iso.datetime(),
+      /** Cuándo salió, si se sabe: no de uno que ya estaba al leer su Anime por primera vez. */
+      publishedAt: z.iso.datetime().optional(),
+    })
+    .nullable(),
   /** Los números de los últimos Episodios, especiales incluidos, de menor a mayor. */
   recentEpisodios: z.array(z.number()),
 });

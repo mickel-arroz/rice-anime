@@ -10,6 +10,15 @@ const drawings = {
       <rect x="17" y="9" width="5" height="10" rx="1.5" />
     </>
   ),
+  eye: (
+    <>
+      <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  eyeOff: (
+    <path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-2.7 3.6M6.5 6.6A17 17 0 0 0 2.5 12s3.5 7 9.5 7a9.5 9.5 0 0 0 5.3-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
+  ),
   filter: <path d="M3 5h18l-7 8.5V20l-4-2v-4.5z" />,
   folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   scan: (
@@ -23,6 +32,7 @@ const drawings = {
     </>
   ),
   signOut: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h9" />,
+  sort: <path d="M7 4v16M3 16l4 4 4-4M14 6h7M14 12h5M14 18h3" />,
 } satisfies Record<string, ReactNode>;
 
 interface IconProps {

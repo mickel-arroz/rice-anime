@@ -3,6 +3,7 @@ import type { FichaUpload, SitioId } from "@rice-anime/shared";
 import { type Opened, test } from "./anime-fixtures.ts";
 import { coverUrl } from "./fake-animeav1.ts";
 import { answerImages, home, setTheme } from "./fixtures.ts";
+import { boxOf } from "./pantalla.ts";
 
 /* La card de cada Anime en "Estoy viendo": su portada, y el color de sus etiquetas. */
 
@@ -43,11 +44,6 @@ const cards = (window: Page) => home(window).getByRole("listitem").getByRole("bu
 const cardOf = (window: Page, title: string) =>
   cards(window).filter({ has: window.getByTitle(title.trim(), { exact: true }) });
 
-const boxOf = async (one: Locator) => {
-  const box = await one.boundingBox();
-  if (!box) throw new Error("No está a la vista");
-  return box;
-};
 /** La portada, o su hueco: es lo primero de la card. */
 const portadaOf = (card: Locator) => boxOf(card.locator("[aria-hidden]").first());
 

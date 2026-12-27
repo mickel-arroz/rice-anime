@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { CarpetaChoice } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
 import type { BandejaState } from "../../shared/bandeja.ts";
+import type { Orden } from "../../shared/seguimientos.ts";
 import { choiceRejection } from "./messages.ts";
 import { useMainState } from "./useMainState.ts";
 
@@ -74,6 +75,22 @@ export function useAvisosDeAnimesNuevos() {
     toggle() {
       setEnabled(!isEnabled);
       window.riceAnime.setAvisosDeAnimesNuevos(!isEnabled);
+    },
+  };
+}
+
+/** Cómo se ordena "Estoy viendo" en esta PC. */
+export function useOrden() {
+  /** `null` mientras se pregunta. */
+  const [orden, setOrden] = useState<Orden | null>(null);
+  useEffect(() => {
+    window.riceAnime.getOrden().then(setOrden);
+  }, []);
+  return {
+    orden,
+    setOrden(next: Orden) {
+      setOrden(next);
+      window.riceAnime.setOrden(next);
     },
   };
 }

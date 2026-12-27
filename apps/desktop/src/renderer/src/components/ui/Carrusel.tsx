@@ -16,7 +16,10 @@ import { useRowScroll } from "./useRowScroll.ts";
 export interface CarruselCard {
   /** La misma mientras sea la misma card, aunque cambie lo que lleva. */
   key: string;
-  /** Si se pueden quitar, con un botón, al menos: el primero recibe el foco si se quita la card de al lado. */
+  /**
+   * Si se pueden quitar, con un botón que se pueda usar, al menos: el primero recibe el foco si se quita la card
+   * de al lado.
+   */
   content: ReactNode;
 }
 
