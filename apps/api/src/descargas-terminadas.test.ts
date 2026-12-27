@@ -77,3 +77,29 @@ test("de varias, dice cuáles no están en el Catálogo y registra las demás", 
   for (const body of [[], [valid, { ...valid, sizeBytes: -1 }], Array(201).fill(valid)])
     expect((await send(pc, body)).status).toBe(400);
 });
+
+test("cada una queda en la Ficha de la que bajó, aunque no se hubiera visto en ella; las del disco, en la que lo tenga", async () => {
+  const pc = await open(await createTestApi());
+  await pc.publish("jkanime/karin", [1, 2, 3, 4]);
+  await pc.publish("animeav1/karin", [1, 2, 3]);
+  expect(await pc.pair("jkanime/karin", "animeav1/karin")).toBe("paired");
+  await pc.publish("jkanime/karin", [5, 6]);
+  const enAnimeav1 = (number: number, reason: DescargaReport["reason"] = null) => ({
+    ...{ ...report("karin", number, "completed"), sitio: "animeav1" as const, reason },
+  });
+  const reports = [
+    enAnimeav1(5),
+    enAnimeav1(6, "already-on-disk"),
+    enAnimeav1(3, "already-on-disk"),
+    report("karin", 2, "completed"),
+    enAnimeav1(7),
+  ];
+
+  expect(await finishAll(pc, reports)).toEqual({ unknown: [4] });
+
+  expect((await estado(pc)).map(({ sitio, number }) => `${sitio} ${number}`)).toEqual([
+    ...["jkanime 2", "animeav1 3", "animeav1 5", "jkanime 6"],
+  ]);
+  const [animeav1] = await pc.fichas("jkanime/karin");
+  expect(animeav1?.ficha?.episodios?.last).toBe(5);
+});

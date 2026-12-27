@@ -372,6 +372,9 @@ async function findToDownload(db: Db, owner: Owner, { number, ...ref }: Omit<Sol
   return found;
 }
 
+const otroEpisodio = alias(episodio, "mismo_episodio");
+const otraAnterior = alias(fichaAnterior, "otra_anterior");
+
 /** Lo que va en cada columna de una tabla, en su orden: es el que espera un `insert … select` de Drizzle. */
 const valuesOf = <T extends SQLiteTable>(
   table: T,
@@ -414,31 +417,31 @@ async function saveDescargas(
   );
   /** Un video que ya estaba en el disco no salió de ninguna Ficha: es de la que tenga ese Episodio. */
   const isFromFicha = sql`${fieldOf("reason")} is not 'already-on-disk'`;
-  /** La suya o, si no tiene ese Episodio, la primera de su Anime que lo tenga. */
-  const fichaOf = (name: keyof FichaRef) =>
-    sql`iif(
-      exists (select 1 from ${episodio} where ${isOfFicha(episodio, ref)} and ${episodio.number} = ${number}),
-      ${ref[name]},
-      (
-        select ${episodio[name]} from ${episodio}
-        where ${isOfAnime(episodio, userId, ref)} and ${episodio.number} = ${number}
-        order by ${sitioOrder(episodio.sitio)} limit 1
-      )
-    )`;
+  /** El de su Ficha o, si no lo tiene, el de la primera de su Anime que lo tenga. */
+  const isSuEpisodio = sql`${episodio}.rowid = coalesce(
+    (
+      select ${otroEpisodio}.rowid from ${episodio} as ${otroEpisodio}
+      where ${and(isOfFicha(otroEpisodio, ref), eq(otroEpisodio.number, number))}
+    ),
+    (
+      select ${otroEpisodio}.rowid from ${episodio} as ${otroEpisodio}
+      where ${and(isOfAnime(otroEpisodio, userId, ref), eq(otroEpisodio.number, number))}
+      order by ${sitioOrder(otroEpisodio.sitio)} limit 1
+    )
+  )`;
   /**
-   * La Ficha del Anime del que era esa cuando empezó, si el Usuario la quitó de él después: el Dispositivo pudo
-   * tardar en contarla.
+   * La Ficha era de otro Anime cuando empezó, y el Usuario la quitó de él después: el Dispositivo pudo tardar en
+   * contarla.
    */
-  const animeAt = (name: keyof FichaRef) =>
-    sql`coalesce((
-      select ${fichaAnterior[name]} from ${fichaAnterior}
-      where ${and(
-        eq(fichaAnterior.userId, userId),
-        isOfFicha({ sitio: fichaAnterior.otroSitio, slug: fichaAnterior.otroSlug }, ref),
-        sql`${fichaAnterior.removedAt} >= ${fieldOf("startedAt")}`,
-      )}
-      order by ${fichaAnterior.removedAt} limit 1
-    ), ${ref[name]})`;
+  const isQuitadaDespues = sql`${fichaAnterior}.rowid = (
+    select ${otraAnterior}.rowid from ${fichaAnterior} as ${otraAnterior}
+    where ${and(
+      eq(otraAnterior.userId, userId),
+      isOfFicha({ sitio: otraAnterior.otroSitio, slug: otraAnterior.otroSlug }, ref),
+      sql`${otraAnterior.removedAt} >= ${fieldOf("startedAt")}`,
+    )}
+    order by ${otraAnterior.removedAt} limit 1
+  )`;
   const [unknown] = await db.batch([
     db.select({ index: sql<number>`report.key` }).from(reportsTable).where(not(isKnown)),
     // Bajó de una Ficha en la que todavía no se había visto, porque la lista que se leyó era la de otra de su
@@ -458,23 +461,29 @@ async function saveDescargas(
     db
       .insert(descarga)
       .select(
-        sql`select ${valuesOf(descarga, {
-          id: sql`null`,
-          userId: sql`${userId}`,
-          dispositivoId: sql`${dispositivoId}`,
-          sitio: fichaOf("sitio"),
-          slug: fichaOf("slug"),
-          animeSitio: animeAt("sitio"),
-          animeSlug: animeAt("slug"),
-          number,
-          result: fieldOf("result"),
-          reason: fieldOf("reason"),
-          videoServer: fieldOf("videoServer"),
-          attempts: fieldOf("attempts"),
-          sizeBytes: fieldOf("sizeBytes"),
-          startedAt: fieldOf("startedAt"),
-          finishedAt: sql`${now}`,
-        })} from ${reportsTable} where ${isKnown} order by report.key`,
+        db
+          .select({
+            id: sql`null`.as("id"),
+            userId: dispositivo.userId,
+            dispositivoId: dispositivo.id,
+            sitio: episodio.sitio,
+            slug: episodio.slug,
+            animeSitio: sql`coalesce(${fichaAnterior.sitio}, ${ref.sitio})`.as("anime_sitio"),
+            animeSlug: sql`coalesce(${fichaAnterior.slug}, ${ref.slug})`.as("anime_slug"),
+            number: episodio.number,
+            result: fieldOf("result").as("result"),
+            reason: fieldOf("reason").as("reason"),
+            videoServer: fieldOf("videoServer").as("video_server"),
+            attempts: fieldOf("attempts").as("attempts"),
+            sizeBytes: fieldOf("sizeBytes").as("size_bytes"),
+            startedAt: fieldOf("startedAt").as("started_at"),
+            finishedAt: sql`${now}`.as("finished_at"),
+          })
+          .from(reportsTable)
+          .innerJoin(dispositivo, isLinked(userId, dispositivoId))
+          .innerJoin(episodio, isSuEpisodio)
+          .leftJoin(fichaAnterior, isQuitadaDespues)
+          .orderBy(sql`report.key`),
       )
       .onConflictDoNothing(),
   ]);
@@ -497,7 +506,6 @@ const isSolicitud = sql`${solicitud}.rowid = (
   order by ${otraSolicitud.requestedAt} desc limit 1
 )`;
 
-const otroEpisodio = alias(episodio, "mismo_episodio");
 /** Un Episodio que está en varias Fichas de su Anime cuenta una vez: en la del primer Sitio. */
 const isFirstFicha = sql`not exists (
   select 1 from ${episodio} as ${otroEpisodio}
