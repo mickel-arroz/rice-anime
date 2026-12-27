@@ -1,6 +1,6 @@
 import type { Seguimiento } from "@rice-anime/shared";
 import { expect, test } from "vitest";
-import type { Exitosa, Terminada } from "../../shared/descargas.ts";
+import { type Exitosa, type Terminada, ultimasDe } from "../../shared/descargas.ts";
 import type { Orden } from "../../shared/seguimientos.ts";
 import { ordenar } from "./orden.ts";
 
@@ -32,7 +32,10 @@ const titles = (
   seguimientos: Seguimiento[],
   terminadas: Terminada[] = [],
   emparejados: Parameters<typeof ordenar>[2]["emparejados"] = [],
-) => ordenar(seguimientos, orden, { terminadas, emparejados }).map(({ title }) => title);
+) =>
+  ordenar(seguimientos, orden, { ultimas: ultimasDe(terminadas), emparejados }).map(
+    ({ title }) => title,
+  );
 
 test("Más reciente cuenta lo último entre cuándo salió su Episodio y cuándo bajó otro aquí", () => {
   const seguidos = [seguido("Bleach", day(10)), seguido("Karin", day(12)), seguido("Toriko")];

@@ -25,6 +25,7 @@ import {
   type Fallo,
   faltanEnEstaPc,
   noDescargas,
+  ultimasDe,
 } from "../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../shared/sitios.ts";
 import type { Validacion } from "../../shared/validar.ts";
@@ -211,13 +212,15 @@ export function createDescargas(options: DescargasOptions) {
       !isCurrent(episodio) &&
       !apart.has(animes.keyOf(episodio)) &&
       !queued.has(animes.keyOf(episodio));
+    const terminadas = registro.getTerminadas();
     return {
       ...state,
       cola: state.cola && left,
       apartados,
       emparejados: animes.getEmparejados(),
       current,
-      terminadas: registro.getTerminadas().filter(isStill),
+      terminadas: terminadas.filter(isStill),
+      ultimas: ultimasDe(terminadas),
     };
   }
 
