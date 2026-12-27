@@ -90,7 +90,7 @@ export function episodiosDeAnime(aLaVista: EpisodioVisto[], fichas: FichasDeAnim
 
 /**
  * Los mismos Episodios, con la fecha en que los detectó la primera de las Fichas del Anime: `detectados` son los
- * de todas ellas. Como en la API, los que no superan lo que ya tenía otra cuentan como detectados, aunque ella
+ * de todas ellas. Es la regla de `detectedAtOf`, en la API, y cambian a la vez: los que no superan lo que ya tenía otra cuentan como detectados, aunque ella
  * se los salte.
  */
 function withEarliestDates(

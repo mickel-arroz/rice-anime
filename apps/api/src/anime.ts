@@ -153,7 +153,8 @@ const firstDetectedAt = (number: SQLWrapper, isWanted: SQLWrapper) =>
     order by ${otroEpisodio.number} limit 1)`;
 /**
  * Cuándo se detectó un Episodio de un Anime: la fecha más antigua entre sus Fichas. Los números que no
- * superan el último que ya se conocía por otra Ficha cuentan como detectados, aunque ella no los tenga.
+ * superan el último que ya se conocía por otra Ficha cuentan como detectados, aunque ella no los tenga. La app lo
+ * repite en `withEarliestDates` con lo que acaba de leer: cambian a la vez.
  */
 export const detectedAtOf = (
   userId: AnyUsuario,
