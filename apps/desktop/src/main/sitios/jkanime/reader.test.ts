@@ -33,7 +33,13 @@ test("descarta los resultados de otros sitios y las imágenes que no son de jkan
     .replaceAll("https://cdn.jkdesa.com/", "https://otro-sitio.example/");
 
   expect(readSearch(html)).toEqual([
-    { sitio: "jkanime", slug: "kamichama-karin", title: "Kamichama Karin", imageUrl: null, tipo: "series" },
+    {
+      sitio: "jkanime",
+      slug: "kamichama-karin",
+      title: "Kamichama Karin",
+      imageUrl: null,
+      tipo: "series",
+    },
   ]);
 });
 
@@ -43,7 +49,9 @@ test("lee el tipo de cada Anime encontrado, y sin conocerlo el Anime sigue salie
   const count = (tipo: string) => tipos.filter((one) => one === tipo).length;
   expect([count("series"), count("special"), count("movie"), count("ova")]).toEqual([5, 9, 4, 4]);
 
-  const unknown = readSearch(html.replaceAll('<li class="anime">OVA</li>', '<li class="anime">Corto</li>'));
+  const unknown = readSearch(
+    html.replaceAll('<li class="anime">OVA</li>', '<li class="anime">Corto</li>'),
+  );
   expect(unknown).toHaveLength(22);
   expect(unknown.filter(({ tipo }) => tipo === null)).toHaveLength(4);
   const missing = readSearch(html.replaceAll(/<li class="anime">.*?<\/li>/g, ""));

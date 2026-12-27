@@ -13,6 +13,8 @@ import {
 type SearchReading = SitioReading<AnimeEncontrado[]> | null;
 
 export interface AnimeSearch {
+  /** La misma mientras el Usuario no busque otra vez, aunque se repita o pase a jkanime. */
+  id: string;
   text: string;
   /** Lo que dio AnimeAV1. */
   principal: SearchReading;
@@ -43,8 +45,8 @@ export function useAnimeSearch(sitios: SitiosState) {
   );
 
   /** Busca en AnimeAV1 y, si no está disponible, en jkanime. */
-  async function start(text: string) {
-    const started: AnimeSearch = { text, principal: null, respaldo: null };
+  async function run({ id, text }: Pick<AnimeSearch, "id" | "text">) {
+    const started: AnimeSearch = { id, text, principal: null, respaldo: null };
     show(started);
     const { searchAnimes, getSitiosState } = window.riceAnime;
     const principal = await searchAnimes(sitioPrincipal.id, text, "ask");
@@ -56,7 +58,7 @@ export function useAnimeSearch(sitios: SitiosState) {
       await searchRespaldo({ ...started, principal }, true, whenAsked);
     }
     // La pasó justo ahora.
-    else if (principal.status === "verification") await start(text);
+    else if (principal.status === "verification") await run(started);
     else show({ ...started, principal });
   }
 
@@ -74,7 +76,7 @@ export function useAnimeSearch(sitios: SitiosState) {
   /** Volvió AnimeAV1: lo que jkanime todavía no pudo dar se busca ahí. */
   const principalIsBack = useEffectEvent(() => {
     if (!search?.respaldo?.isAutomatic) return;
-    if (search.respaldo.reading?.status !== "read") start(search.text);
+    if (search.respaldo.reading?.status !== "read") run(search);
   });
   const isPrincipalDown = noDisponible(sitios[sitioPrincipal.id]) !== null;
   useEffect(() => {
@@ -84,7 +86,7 @@ export function useAnimeSearch(sitios: SitiosState) {
   /** Se pasó la de jkanime, y la búsqueda no la había esperado. */
   const respaldoIsVerified = useEffectEvent(() => {
     if (!search?.respaldo?.isAutomatic) return;
-    if (search.respaldo.reading?.status === "verification") start(search.text);
+    if (search.respaldo.reading?.status === "verification") run(search);
   });
   const { isBlocked } = sitios[sitioRespaldo.id];
   useEffect(() => {
@@ -94,20 +96,18 @@ export function useAnimeSearch(sitios: SitiosState) {
   return {
     search,
     /** Busca en AnimeAV1. Si no está disponible, sigue solo en jkanime. */
-    start,
+    start: (text: string) => run({ id: crypto.randomUUID(), text }),
     /** Busca lo mismo en jkanime, sin olvidar lo que dio AnimeAV1. */
     searchRespaldo: (search: AnimeSearch) => searchRespaldo(search, false),
     /** Vuelve a lo que dio AnimeAV1, sin buscar otra vez si ya se leyó. */
     backToPrincipal(search: AnimeSearch) {
-      if (search.principal?.status !== "read") return start(search.text);
+      if (search.principal?.status !== "read") return run(search);
       show({ ...search, respaldo: null });
       return window.riceAnime.cancelSearch();
     },
     /** Repite la que falló. */
     retry: (search: AnimeSearch) =>
-      search.respaldo && !search.respaldo.isAutomatic
-        ? searchRespaldo(search, false)
-        : start(search.text),
+      search.respaldo && !search.respaldo.isAutomatic ? searchRespaldo(search, false) : run(search),
     close() {
       show(null);
       window.riceAnime.cancelSearch();

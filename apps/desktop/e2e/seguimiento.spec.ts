@@ -50,7 +50,7 @@ test("sigue un Anime desde el Episodio elegido, lo muestra en la lista y lo deja
     "Episodio 9, No se descarga, Episodio de inicio",
   );
   await button(window, "Cerrar").click();
-  await expect(results(window).first()).toHaveText("One Piece Estoy viendo");
+  await expect(results(window).first()).toHaveText("One Piece Serie Estoy viendo");
   await backToSeguimientos(window);
   await expect(row(window)).toContainText("Desde el 9. Último conocido: 12, ahora");
   await expect(row(window).locator("img")).toHaveAttribute("src", /one-piece\.jpg$/);
