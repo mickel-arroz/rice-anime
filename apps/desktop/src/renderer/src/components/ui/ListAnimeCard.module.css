@@ -1,0 +1,54 @@
+.card {
+  display: flex;
+  gap: 16px;
+  width: 100%;
+  /* Las de una misma fila, iguales de altas. */
+  height: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: inherit;
+  text-align: left;
+}
+
+button.card:hover {
+  border-color: var(--accent);
+}
+
+/* 2:3, como las de los Sitios, por largo que sea el título. */
+.image {
+  flex: none;
+  width: 88px;
+  height: 132px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 4px 2px 0;
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.text small {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
