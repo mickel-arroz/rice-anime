@@ -354,6 +354,19 @@ async function saveDescargas(
       .innerJoin(episodio, and(isOfAnime(episodio, userId, ref), eq(episodio.number, number)))
       .where(isLinked(userId, dispositivoId)),
   );
+  /** Un video que ya estaba en el disco no salió de ninguna Ficha: es de la que tenga ese Episodio. */
+  const isFromFicha = sql`${fieldOf("reason")} is not 'already-on-disk'`;
+  /** La suya o, si no tiene ese Episodio, la primera de su Anime que lo tenga. */
+  const fichaOf = (name: keyof FichaRef) =>
+    sql`iif(
+      exists (select 1 from ${episodio} where ${isOfFicha(episodio, ref)} and ${episodio.number} = ${number}),
+      ${ref[name]},
+      (
+        select ${episodio[name]} from ${episodio}
+        where ${isOfAnime(episodio, userId, ref)} and ${episodio.number} = ${number}
+        order by ${sitioOrder(episodio.sitio)} limit 1
+      )
+    )`;
   /**
    * La Ficha del Anime del que era esa cuando empezó, si el Usuario la quitó de él después: el Dispositivo pudo
    * tardar en contarla.
@@ -377,13 +390,13 @@ async function saveDescargas(
       .select(
         // Aquí y abajo, las columnas en el orden de la tabla.
         sql`select ${ref.sitio}, ${ref.slug}, ${number}, ${fieldOf("url")}, ${now}, null
-          from ${reportsTable} where ${isKnown}`,
+          from ${reportsTable} where ${isKnown} and ${isFromFicha}`,
       )
       .onConflictDoNothing(),
     db
       .insert(descarga)
       .select(
-        sql`select null, ${userId}, ${dispositivoId}, ${ref.sitio}, ${ref.slug},
+        sql`select null, ${userId}, ${dispositivoId}, ${fichaOf("sitio")}, ${fichaOf("slug")},
             ${animeAt("sitio")}, ${animeAt("slug")}, ${number}, ${fieldOf("result")},
             ${fieldOf("reason")}, ${fieldOf("videoServer")}, ${fieldOf("attempts")},
             ${fieldOf("sizeBytes")}, ${fieldOf("startedAt")}, ${now}

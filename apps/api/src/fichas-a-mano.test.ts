@@ -265,6 +265,26 @@ test("lo mismo si llega con otras, que cuentan cada una para su Anime", async ()
   expect(await pc.read("/descargas/animeav1/karin")).toMatchObject([{ number: 1 }]);
 });
 
+test("un video que ya estaba en el disco no dice de qué Ficha es: cuenta para la que tiene ese Episodio", async () => {
+  const { pc } = await setUp({ last: 11 });
+  const comun = {
+    ...{ sitio: "animeav1", slug: "karin", result: "completed", reason: "already-on-disk" },
+    ...{ videoServer: null, attempts: 1, sizeBytes: 1000, startedAt: new Date().toISOString() },
+  };
+  await pc.send("POST", "/descargas/terminadas", [
+    { ...comun, number: 11 },
+    { ...comun, number: 12 },
+  ]);
+
+  expect(await pc.read("/descargas/animeav1/karin")).toMatchObject([
+    { sitio: "animeav1", number: 11 },
+    { sitio: "jkanime", number: 12 },
+  ]);
+  // La otra no gana un Episodio que nadie ha visto en ella.
+  const [animeav1] = await pc.fichas("animeav1/karin");
+  expect(animeav1?.ficha?.episodios?.last).toBe(11);
+});
+
 test("al quitar o cambiar una Ficha no entra en la cola nada que ya se conocía", async () => {
   const api = await createTestApi();
   const pc = await open(api);
