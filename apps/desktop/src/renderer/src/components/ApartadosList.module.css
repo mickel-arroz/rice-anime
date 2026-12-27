@@ -1,4 +1,6 @@
 .section {
+  --casilla-behind: var(--background);
+
   margin-top: 20px;
   font-size: 13px;
   line-height: 1.6;
@@ -47,7 +49,7 @@
 /* Las casillas ocupan lo que las del Anime que más tiene, y los nombres quedan alineados. */
 .section .animes {
   display: grid;
-  grid-template-columns: fit-content(250px) minmax(0, 1fr);
+  grid-template-columns: fit-content(274px) minmax(0, 1fr);
   gap: 8px 14px;
   margin-top: 12px;
 }
@@ -62,12 +64,11 @@
 .animes li > span {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
 }
 
 .animes .cell {
-  width: 46px;
-  min-height: 40px;
+  width: 50px;
 }
 
 .animes button {

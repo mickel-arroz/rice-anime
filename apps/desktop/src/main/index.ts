@@ -21,6 +21,7 @@ import type { DesktopEvents, DesktopRequests, RequestedView } from "../shared/ip
 import { noSeguimientos } from "../shared/seguimientos.ts";
 import { noDisponible } from "../shared/sitios.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
+import { noValidarTodos } from "../shared/validar.ts";
 import { createActualizaciones, installMode, type Updater } from "./actualizaciones.ts";
 import { createSelfUpdater } from "./actualizador.ts";
 import { type Ajustes, createAjustes } from "./ajustes.ts";
@@ -284,6 +285,7 @@ async function openApp(): Promise<OpenedApp> {
       sendToWindow("onCarpetaRaizChange")(carpeta);
       if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
     },
+    onChosen: () => delUsuario.current()?.validador.folderChosen(),
   });
   const descargador = createDescargador({ ajustes, guard, sitios, abiertos });
   const ajusteDeAvisos = createAjusteDeAvisos({
@@ -365,6 +367,10 @@ async function openApp(): Promise<OpenedApp> {
           isAvailable: () => noDisponible(sitios.getState()[sitioPrincipal.id]) === null,
           file: fileOf("paso", signedIn),
           onChange: sendToWindow("onPasoChange"),
+        },
+        validador: {
+          getCarpetaRaiz: ajustes.getCarpetaRaiz,
+          onChange: sendToWindow("onValidarTodosChange"),
         },
       }),
   });
@@ -475,8 +481,10 @@ async function openApp(): Promise<OpenedApp> {
     askDescarga: async (episodio, kind) =>
       (await delUsuario.current()?.descargas.ask(episodio, kind)) ?? false,
     askFaltan: async (ficha) => (await delUsuario.current()?.descargas.askFaltan(ficha)) ?? false,
-    validarAnime: async (ficha) =>
-      (await delUsuario.current()?.validar(ficha)) ?? { status: "failed" },
+    validarAnime: async (...args) =>
+      (await delUsuario.current()?.validador.validar(...args)) ?? { status: "failed" },
+    getValidarTodos: async () => delUsuario.current()?.validador.getState() ?? noValidarTodos,
+    validarTodos: async () => delUsuario.current()?.validador.validarTodos(),
     getAnimeEnDispositivos: async (ficha) =>
       (await delUsuario.current()?.enDispositivos.get(ficha)) ?? null,
     cancelDescarga: async (episodio) => delUsuario.current()?.descargas.cancel(episodio),

@@ -41,7 +41,7 @@
 
 .cells {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 46px);
+  grid-template-columns: repeat(auto-fill, 50px);
   gap: 6px;
 }
 

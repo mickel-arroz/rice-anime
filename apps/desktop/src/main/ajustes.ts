@@ -16,11 +16,13 @@ interface AjustesOptions {
   /** Guarda en la API si esta PC descarga. Devuelve si se pudo. */
   saveDownloads(enabled: boolean): Promise<boolean>;
   onChange(carpeta: CarpetaRaiz | null): void;
+  /** El Usuario eligió una que sirve, aunque sea la misma. */
+  onChosen(): void;
 }
 
 /** Los ajustes de esta computadora: su Carpeta raíz, y si descarga. */
 export function createAjustes(options: AjustesOptions) {
-  const { file, guard, pickFolder, saveDownloads, onChange } = options;
+  const { file, guard, pickFolder, saveDownloads, onChange, onChosen } = options;
   const saved = createJsonFile(file, ajustesSchema, { path: null });
   let { path } = saved.get();
   let shown: CarpetaRaiz | null = null;
@@ -59,6 +61,7 @@ export function createAjustes(options: AjustesOptions) {
       saved.set({ path: check.path });
       path = check.path;
       show({ path, problem: null, freeBytes: check.freeBytes });
+      onChosen();
       return { status: "chosen", previous };
     },
 

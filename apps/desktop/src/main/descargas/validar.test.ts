@@ -362,6 +362,25 @@ test("si la Carpeta raíz cambia mientras busca, vale la nueva", async () => {
   ]);
 });
 
+test("si se elige otra justo antes de registrar, no registra las rutas de la anterior", async () => {
+  await putVideos("Karin", fileNames([1]));
+  const api = fakeApi();
+  const { descargas, sync, tested } = setUp({ api });
+  await sync();
+  const carpeta = new AbortController();
+  // La primera vez se abre para buscar, y la segunda, para ver si sigue siendo la misma.
+  tested.onRootOpened = async () => {
+    tested.onRootOpened = async () => carpeta.abort();
+  };
+
+  const seguido = { title: "Karin", startEpisodio: 1 };
+  expect(await descargas.validar(catalogo([1]), seguido, carpeta.signal)).toEqual({
+    status: "failed",
+  });
+  expect(descargas.getState().terminadas).toEqual([]);
+  expect(api.reports).toEqual([]);
+});
+
 test("si no se sabe qué registró la API, o qué está en cola, no lo inventa", async () => {
   await putVideos("Karin", fileNames([1]));
   const api = fakeApi();

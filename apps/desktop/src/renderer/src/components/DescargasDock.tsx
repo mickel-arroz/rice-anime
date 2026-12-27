@@ -129,7 +129,7 @@ export function DescargasDock(props: DescargasDockProps) {
 export function DescargasDockLoading() {
   return (
     <div className={styles.dock} aria-hidden="true">
-      <Skeleton width={48} height={48} borderRadius={4} />
+      <Skeleton width={48} height={48} borderRadius={6} />
       <Skeleton width={200} height={16} />
     </div>
   );

@@ -13,10 +13,13 @@ export function useValidacion(ficha: FichaRef) {
   const [validacion, setValidacion] = useState<Validacion | "searching" | null>(null);
   return {
     validacion,
-    async validar() {
+    /** `isFolderJustChosen`: la app ya está validando todos en la carpeta que se acaba de elegir. */
+    async validar({ isFolderJustChosen = false } = {}) {
       setValidacion("searching");
       const failed = { status: "failed" } as const;
-      setValidacion(await window.riceAnime.validarAnime(ficha).catch(() => failed));
+      setValidacion(
+        await window.riceAnime.validarAnime(ficha, isFolderJustChosen).catch(() => failed),
+      );
     },
     forget: () => setValidacion(null),
   };
