@@ -57,9 +57,9 @@ const fallido = (number: number, reason: Fallida["fallo"]["reason"] = "network")
     fallo: { reason, sitios: [], path: null, saved: null },
   },
 });
-const enCola = (number: number, isRequested = false) => ({
+const enCola = (number: number) => ({
   ...{ ...karin, fichas: [ficha] },
-  episodios: [{ number, isRequested, isAgain: false, readyAt: null }],
+  episodios: [{ number, isRequested: false, isAgain: false, readyAt: null }],
 });
 
 /** Qué bajaría al elegir "Desde un Episodio". */
@@ -135,7 +135,7 @@ test("no cuenta lo que ya bajó, lo que está en la Cola ni lo cancelado", () =>
     descargas: {
       ...noDescargas,
       current: { ...karin, number: 1, stage: { name: "verifying" } },
-      cola: [enCola(2, true)],
+      cola: [enCola(2)],
       terminadas: [bajo(3), bajo(4, "missing"), bajo(5, "changed"), cancelado(6), fallido(7)],
     },
   });
@@ -174,12 +174,38 @@ test("si no queda nada que bajar, lo dice", () => {
 test("adelantar el inicio saca de la Cola los anteriores, menos lo pedido a mano", () => {
   const en = pc({
     followedAt: jueves,
-    descargas: { ...noDescargas, cola: [enCola(2), enCola(3, true), enCola(6)] },
+    descargas: {
+      ...noDescargas,
+      cola: [enCola(2), enCola(3), enCola(6)],
+      pedidos: [{ ...ficha, number: 3 }],
+    },
   });
   const plans = planStart(anime(), en, desde(5));
 
   expect([2, 3, 5, 6].map(plans.from.stateOf)).toEqual(["off", "queued", "queued", "queued"]);
   expect([2, 3, 5, 6].map(plans.new.stateOf)).toEqual(["off", "queued", "off", "off"]);
+});
+
+test("también salen el que está bajando y el que te espera, si no se pidieron a mano", () => {
+  const verification = { name: "verification", sitio: "jkanime" } as const;
+  const con = (pedidos: number[]) =>
+    planStart(
+      anime(),
+      pc({
+        followedAt: jueves,
+        descargas: {
+          ...{ ...noDescargas, cola: [] },
+          current: { ...karin, number: 3, stage: { name: "verifying" } },
+          apartados: [{ ...karin, number: 4, cause: verification, enPrincipal: "no-anime" }],
+          pedidos: pedidos.map((number) => ({ ...ficha, number })),
+        },
+      }),
+      desde(5),
+    ).from;
+
+  expect([3, 4].map(con([]).stateOf)).toEqual(["off", "off"]);
+  expect([3, 4].map(con([3]).stateOf)).toEqual(["downloading", "off"]);
+  expect([3, 4].map(con([4]).stateOf)).toEqual(["off", "apart"]);
 });
 
 test("sin saber qué está en la Cola no da una cifra", () => {

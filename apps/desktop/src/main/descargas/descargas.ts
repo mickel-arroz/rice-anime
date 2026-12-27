@@ -219,6 +219,11 @@ export function createDescargas(options: DescargasOptions) {
       ...state,
       cola: state.cola && left,
       apartados,
+      pedidos: pending().flatMap(({ sitio, slug, episodios }) =>
+        episodios.flatMap(({ number, isRequested }) =>
+          isRequested ? { sitio, slug, number } : [],
+        ),
+      ),
       emparejados: animes.getEmparejados(),
       current,
       terminadas: terminadas.filter(isStill),

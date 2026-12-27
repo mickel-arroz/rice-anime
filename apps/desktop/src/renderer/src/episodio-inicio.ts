@@ -6,7 +6,12 @@ import {
   type Seguimiento,
   sitioOf,
 } from "@rice-anime/shared";
-import { type DescargasState, faltanEnEstaPc, isSameAnimeIn } from "../../shared/descargas.ts";
+import {
+  type DescargasState,
+  type Fuentes,
+  faltanEnEstaPc,
+  isSameAnimeIn,
+} from "../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../shared/sitios.ts";
 import type { CasillaState } from "./casillas.ts";
 import { type EnEstaPc, enEstaPc } from "./en-esta-pc.ts";
@@ -41,7 +46,7 @@ export interface EstaPc {
   downloadsSince: string | null;
   /** Desde cuándo se sigue el Anime, o `null` si todavía no. */
   followedAt: string | null;
-  descargas: Pick<DescargasState, "current" | "cola" | "apartados" | "terminadas" | "emparejados">;
+  descargas: Fuentes & Pick<DescargasState, "pedidos">;
 }
 
 /** Qué pasaría al confirmar una de las dos opciones. */
@@ -125,10 +130,11 @@ function planner(anime: AnimeElegible, pc: EstaPc, last: number | null) {
       sitio: sitioOf(ficha.sitio).name,
       stateOf(number) {
         const state = enPc.get(number)?.state;
-        // Los atrasados anteriores salen de la Cola; lo pedido a mano, no.
-        const isOut = start !== null && number < start && !requested.has(number);
         if (willDownload.has(number)) return "queued";
-        if (state && !(state === "queued" && isOut)) return state;
+        // Los atrasados anteriores salen de la Cola, también el que está en curso o te espera; lo pedido a mano, no.
+        const isInCola = state === "queued" || state === "downloading" || state === "apart";
+        const isOut = isInCola && start !== null && number < start && !requested.has(number);
+        if (state && !isOut) return state;
         return isSpecial(number) ? "special" : "off";
       },
     };
@@ -141,12 +147,9 @@ const canReturn = (one: EnEstaPc | undefined) =>
   // Volvería a fallar mientras el Usuario no mueva ese archivo.
   (one.state === "failed" && one.last.fallo.reason !== "foreign-file");
 
-/** Los de la Cola que se pidieron a mano. */
-function requestedIn(ficha: FichaRef, descargas: EstaPc["descargas"]) {
-  const isOfAnime = isSameAnimeIn(descargas, ficha);
-  const episodios = (descargas.cola ?? []).filter(isOfAnime).flatMap(({ episodios }) => episodios);
-  return new Set(episodios.filter((one) => one.isRequested).map(({ number }) => number));
-}
+/** Los de un Anime que se pidieron a mano. */
+const requestedIn = (ficha: FichaRef, descargas: EstaPc["descargas"]) =>
+  new Set(descargas.pedidos.filter(isSameAnimeIn(descargas, ficha)).map(({ number }) => number));
 
 /** El Episodio de inicio de un Seguimiento. */
 export interface Inicio {

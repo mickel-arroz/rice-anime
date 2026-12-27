@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AnimeEnCola } from "@rice-anime/shared";
 import { describe, expect, test, vi } from "vitest";
-import { signedIn } from "../testing.ts";
+import { enJkanime, signedIn } from "../testing.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 import {
   dir,
@@ -426,6 +426,7 @@ describe("la cola", () => {
     api.cola = [
       { ...karin, episodios: episodios.map((one) => ({ ...one, isRequested: one.number === 1 })) },
     ];
+    expect(descargas.getState().pedidos).toEqual([]);
     await descargas.reload();
     const { length } = states;
     for (const session of [signedIn(), downloading, signedIn()]) {
@@ -433,7 +434,10 @@ describe("la cola", () => {
       await descargas.synced();
     }
 
-    expect(descargas.getState()).toMatchObject({ cola: [], current: { number: 1 } });
+    expect(descargas.getState()).toMatchObject({
+      ...{ cola: [], current: { number: 1 } },
+      pedidos: [{ ...enJkanime("karin"), number: 1 }],
+    });
     expect(states.slice(length).every(({ current }) => current?.number === 1)).toBe(true);
     expect(pages).toEqual(["karin/1"]);
     descargas.stop();

@@ -196,6 +196,8 @@ export interface DescargasState {
   cola: AnimeEnCola[] | null;
   /** Los que esperan algo del Usuario, en el orden de la cola. */
   apartados: EpisodioApartado[];
+  /** Todo lo que se pidió a mano y no ha terminado, también si está en curso o espera algo del Usuario. */
+  pedidos: EpisodioRef[];
   /**
    * Las Fichas de cada Anime que tiene más de una. Lo de aquí puede ser de cualquiera de ellas: el mismo
    * número es el mismo Episodio.
@@ -272,6 +274,7 @@ export const fichasIn = (emparejados: FichaRef[][], { sitio, slug }: FichaRef): 
 export const noDescargas: DescargasState = {
   cola: null,
   apartados: [],
+  pedidos: [],
   emparejados: [],
   syncedAt: null,
   failed: false,
