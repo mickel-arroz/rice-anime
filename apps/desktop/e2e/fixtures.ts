@@ -61,6 +61,8 @@ const appArgs = (testInfo: TestInfo) => [
   "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
   // Con las animaciones de Windows apagadas, como en la CI, Chromium mueve de golpe lo que el CSS pide suave.
   "--enable-smooth-scrolling",
+  // Las medidas no dependen de la escala de la pantalla de quien corre los tests: ampliada, salen decimales.
+  "--force-device-scale-factor=1",
 ];
 
 const apiDir = resolve(import.meta.dirname, "../../api/src");
