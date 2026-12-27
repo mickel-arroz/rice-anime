@@ -26,7 +26,7 @@ import { focusIfLost } from "../focus.ts";
 import { offlineSeguimiento } from "../messages.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./ElegirFicha.module.css";
-import { ElegirInicio } from "./ElegirInicio.tsx";
+import { ElegirInicioDeFicha } from "./ElegirInicioDeFicha.tsx";
 import { FichaCover } from "./FichaCover.tsx";
 import { SearchForm } from "./SearchForm.tsx";
 import { SitioNotice } from "./SitioNotice.tsx";
@@ -103,7 +103,7 @@ export function ElegirFicha(props: ElegirFichaProps) {
     const { episodios, deOtras, emparejados } = conFichaElegida(picked, visto.episodios, fichas);
     const { startEpisodio } = seguido;
     return (
-      <ElegirInicio
+      <ElegirInicioDeFicha
         ficha={picked}
         anime={visto}
         plans={planStart(

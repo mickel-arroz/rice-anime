@@ -11,7 +11,7 @@ import { StartPanel } from "./StartPanel.tsx";
 import { Button } from "./ui/Button.tsx";
 import { SidePanelContent } from "./ui/SidePanel.tsx";
 
-interface ElegirInicioProps {
+interface ElegirInicioDeFichaProps {
   /** La Ficha elegida, y lo que se leyó de ella. */
   ficha: FichaRef;
   anime: AnimeVisto;
@@ -29,7 +29,7 @@ interface ElegirInicioProps {
 }
 
 /** La Ficha elegida no llega al Episodio de inicio: antes de guardarla se elige otra vez. */
-export function ElegirInicio(props: ElegirInicioProps) {
+export function ElegirInicioDeFicha(props: ElegirInicioDeFichaProps) {
   const { ficha, anime, plans, inicio, isSaving, offline, onChoose, onBack, onSave } = props;
   const { name } = sitioOf(ficha.sitio);
   const back = useRef<HTMLButtonElement>(null);
