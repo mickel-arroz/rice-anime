@@ -98,11 +98,11 @@ test("solo nuevos de uno finalizado no nombra un Episodio que no existe, y si sa
   const { animeav1, window } = opened;
   animeav1.anime = onePiece(12, { isFinished: true, category: 3 });
   await elegirInicio(opened);
-  await expect(panel(window)).toContainText("Descarga el 12");
+  await expect(panel(window)).toContainText("Desde un Episodio: el 12");
   await expect(panel(window)).not.toContainText("los que salgan después");
-  await panel(window).getByRole("button", { name: "Solo nuevos" }).click();
+  await panel(window).getByRole("radio", { name: "Solo los nuevos" }).click();
   await expect(panel(window)).toContainText(
-    "Solo nuevos: nada de lo publicado. Está finalizado y no se espera ninguno más",
+    "Nada de lo publicado. Está finalizado y no se espera ninguno más.",
   );
   await expect(panel(window)).not.toContainText(episodio13);
   await seguir(window, "Seguir solo los nuevos");

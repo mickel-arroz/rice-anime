@@ -4,6 +4,7 @@ import type { Terminada } from "../../shared/descargas.ts";
 import {
   availableIn,
   comparedText,
+  conFichaElegida,
   conocidaText,
   episodiosDeAnime,
   estadoDeAnime,
@@ -11,9 +12,9 @@ import {
   fichasCon,
   fichasIntro,
   fichaText,
+  oldestWith,
   quitadasOffer,
   removalText,
-  startWith,
 } from "./fichas.ts";
 
 const lastDetectedAt = "2026-12-24T20:51:00.000Z";
@@ -139,14 +140,42 @@ test("los Episodios de un Anime son también los que solo tiene su otra Ficha", 
     { number: 1, detectedAt: jueves },
     { number: 3, detectedAt: null },
   ];
-  expect(episodiosDeAnime(aLaVista, conEpisodios(1, 2, 12))).toEqual([
-    { number: 1, detectedAt: jueves },
-    { number: 2, detectedAt: lunes },
-    { number: 3, detectedAt: null },
-    { number: 12, detectedAt: lunes },
+  expect(episodiosDeAnime(aLaVista, conEpisodios(1, 2, 12)).map(({ number }) => number)).toEqual([
+    1, 2, 3, 12,
   ]);
   // Mientras no se saben sus Fichas, los que hay.
   expect(episodiosDeAnime(aLaVista, null)).toBe(aLaVista);
+});
+
+test("un Episodio se detectó cuando lo tuvo la primera de sus Fichas, o cuando ella ya iba más adelante", () => {
+  const aLaVista = [
+    { number: 1, detectedAt: jueves },
+    { number: 3, detectedAt: null },
+    { number: 13, detectedAt: jueves },
+    { number: 14, detectedAt: null },
+  ];
+  // La otra se salta el 3, pero el lunes ya tenía el 12.
+  expect(episodiosDeAnime(aLaVista, conEpisodios(1, 12))).toEqual([
+    { number: 1, detectedAt: lunes },
+    { number: 3, detectedAt: lunes },
+    { number: 12, detectedAt: lunes },
+    { number: 13, detectedAt: jueves },
+    { number: 14, detectedAt: null },
+  ]);
+});
+
+test("con la Ficha elegida, el Anime tiene sus Episodios y los de la del otro Sitio, y no los de la que quita", () => {
+  const conQuitada: FichasDeAnime = {
+    sitios: [fila("own", av1, episodios(1, 4)), fila("chosen", jk, episodios(1, 30))],
+    episodios: [1, 2, 4, 30].map((number) => ({ number, detectedAt: lunes })),
+  };
+  const elegida: FichaRef = { sitio: "jkanime", slug: "otra" };
+  const leidos = [1, 2, 3, 31].map((number) => ({ number, detectedAt: null }));
+
+  const con = conFichaElegida(elegida, leidos, conQuitada);
+  expect(con.episodios.map(({ detectedAt }) => detectedAt)).toEqual([lunes, lunes, lunes, null]);
+  expect(con.deOtras.map(({ number }) => number)).toEqual([1, 2, 4]);
+  expect(con.emparejados).toEqual([av1, elegida]);
 });
 
 test("un Episodio que ninguna Ficha tiene no está, aunque las dos tengan uno anterior y otro posterior", () => {
@@ -253,13 +282,13 @@ const seguimiento = (
 test("si la candidata también se sigue, sola, manda el inicio del Seguimiento más antiguo", () => {
   const own = seguimiento([av1], 25, "2026-12-02T10:00:00.000Z");
   const before = "2026-12-01T10:00:00.000Z";
-  expect(startWith(own, undefined)).toBe(25);
-  expect(startWith(own, seguimiento([jk], 3, before))).toBe(3);
-  expect(startWith(own, seguimiento([jk], 3, "2026-12-03T10:00:00.000Z"))).toBe(25);
+  expect(oldestWith(own, undefined)?.startEpisodio).toBe(25);
+  expect(oldestWith(own, seguimiento([jk], 3, before))?.startEpisodio).toBe(3);
+  expect(oldestWith(own, seguimiento([jk], 3, "2026-12-03T10:00:00.000Z"))?.startEpisodio).toBe(25);
   // La de otro Anime con dos Fichas deja su Seguimiento allí.
   const otra: FichaRef = { sitio: "animeav1", slug: "otro" };
-  expect(startWith(own, seguimiento([otra, jk], 3, before))).toBe(25);
-  expect(startWith(undefined, undefined)).toBeNull();
+  expect(oldestWith(own, seguimiento([otra, jk], 3, before))?.startEpisodio).toBe(25);
+  expect(oldestWith(undefined, undefined)).toBeUndefined();
 });
 
 test.each([

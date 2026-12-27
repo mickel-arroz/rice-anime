@@ -4,6 +4,7 @@ import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { atrasoNotice } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
+import type { ElegirInicio } from "../elegir-inicio.ts";
 import { enEstaPc } from "../en-esta-pc.ts";
 import type { Inicio } from "../episodio-inicio.ts";
 import { availableIn, fichasCon, quitadasOffer } from "../fichas.ts";
@@ -37,6 +38,8 @@ interface AnimeEpisodiosProps {
   /** El nombre del sistema: "Windows". */
   system: string;
   otros: OtroDispositivo[];
+  /** La casilla abierta, y cómo cambiar el Episodio de inicio. */
+  elegir: ElegirInicio;
   /** Devuelve si quedó elegida otra Carpeta raíz. */
   chooseFolder: () => Promise<boolean>;
   /** Abre la elección de su Ficha en ese Sitio. */
@@ -45,7 +48,7 @@ interface AnimeEpisodiosProps {
 
 /** Los Episodios de un Anime y qué es de cada uno, con lo que haya que decir antes de ellos. */
 export function AnimeEpisodios(props: AnimeEpisodiosProps) {
-  const { ficha, fichas, episodios, inicio, otros, onElegir } = props;
+  const { ficha, fichas, episodios, inicio, otros, elegir, onElegir } = props;
   const { isUpdating = false, isPartial = false } = props;
   const { descargas, enCurso, isColaPending, isDownloading, offline, system, chooseFolder } = props;
   const now = useNow();
@@ -82,7 +85,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
         />
       )}
       <EpisodioPanel
-        {...{ isUpdating, isPartial, ficha, episodios, inicio, isDownloading, otros }}
+        {...{ isUpdating, isPartial, ficha, episodios, inicio, isDownloading, otros, elegir }}
         enPc={isColaPending ? null : enEstaPc(ficha, descargas)}
         isColaKnown={descargas.cola !== null}
         faltan={faltanEnEstaPc(ficha, numbers, inicio?.number, descargas)}

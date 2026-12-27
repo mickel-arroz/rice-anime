@@ -1,16 +1,18 @@
 import { type FichaRef, isSpecial, sitioOf } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
-import type { CasillaState } from "../casillas.ts";
+import { type CasillaState, casillaNames } from "../casillas.ts";
 import { momentText } from "../dates.ts";
+import type { ElegirInicio } from "../elegir-inicio.ts";
 import { type EnEstaPc, firstOf, sinDescargaInfo, tallyText } from "../en-esta-pc.ts";
-import type { Inicio } from "../episodio-inicio.ts";
+import { type Inicio, inicioText, type StartPlan } from "../episodio-inicio.ts";
 import { episodioRanges, lastDetection } from "../episodios.ts";
 import { downloadsManual } from "../messages.ts";
 import { isDownloadedIn, type OtroDispositivo } from "../otros-dispositivos.ts";
 import { useNow } from "../useNow.ts";
-import { CasillaButton, CasillaLegend, CasillaOption } from "./Casilla.tsx";
+import { Casilla, CasillaButton, CasillaLegend, CasillaOption } from "./Casilla.tsx";
 import type { DescargasContext } from "./DescargaButton.tsx";
+import { InicioLine } from "./DesdeCuando.tsx";
 import { EpisodioLinks } from "./EpisodioLinks.tsx";
 import styles from "./EpisodioPanel.module.css";
 import { EnEstaPcInspection, Inspection } from "./Inspection.tsx";
@@ -44,6 +46,8 @@ interface EpisodioPanelProps extends EpisodiosProps {
   faltan: number[];
   /** Los demás Dispositivos del Usuario, y lo que tienen de este Anime. */
   otros: OtroDispositivo[];
+  /** La casilla abierta, y cómo cambiar el Episodio de inicio. */
+  elegir: ElegirInicio;
   context: DescargasContext;
 }
 
@@ -53,9 +57,9 @@ interface EpisodioPanelProps extends EpisodiosProps {
  */
 export function EpisodioPanel(props: EpisodioPanelProps) {
   const { ficha, episodios, inicio, enPc, isDownloading, isColaKnown, context } = props;
-  const { faltan, otros, isPartial } = props;
-  const { shown, rangeSelect } = useRange(episodios);
-  const [chosen, setChosen] = useState<number | null>(null);
+  const { faltan, otros, isPartial, elegir } = props;
+  const { number: chosen, press, keep } = elegir.casilla;
+  const { shown, rangeSelect } = useRange(episodios, chosen);
   if (!enPc) {
     return (
       <Panel {...props} aside={rangeSelect} isBusy>
@@ -91,7 +95,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
           ficha={ficha}
           episodio={episodio}
           context={context}
-          onAct={() => setChosen(selected)}
+          onAct={() => keep(selected)}
         />
       );
     }
@@ -106,7 +110,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
               variant="secondary"
               disabled={cannotAsk}
               onClick={() => {
-                setChosen(selected);
+                keep(selected);
                 context.ask({ ...ficha, number: selected }, "download");
               }}
             >
@@ -130,6 +134,15 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
 
   return (
     <Panel {...props} aside={rangeSelect} detail={tally && `En esta PC: ${tally}`}>
+      {inicio && (
+        <InicioLine
+          text={inicioText(inicio, lastNumberOf(episodios))}
+          // De una lista incompleta no se sabe entre cuáles se elige.
+          onChange={isPartial ? undefined : elegir.change}
+          disabled={context.offline}
+          isBack={elegir.isBackFromChange}
+        />
+      )}
       {/* De una lista incompleta no se sabe cuántos faltan. */}
       {!isPartial && inicio && <LosQueFaltan ficha={ficha} numbers={faltan} context={context} />}
       <ul className={styles.cells}>
@@ -143,7 +156,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
               isSelected={number === selected}
               marcas={marcasOf(number)}
               alsoIn={otrosNames(otros, number)}
-              onSelect={() => setChosen(number)}
+              onSelect={() => press(number)}
             />
           </li>
         ))}
@@ -166,8 +179,12 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
 interface StartPanelProps extends EpisodiosProps {
   /** Cuántos hay, si no se dice como siempre. */
   summary?: string;
-  /** El elegido, o `null` si todavía no hay ninguno. */
-  start: number | null;
+  /** Qué pasaría con lo que lleva elegido. */
+  plan: StartPlan;
+  /** El Episodio de inicio que tiene, si está cambiándolo. */
+  current?: number | undefined;
+  /** Cuánto lleva la que baja, de 0 a 100, si se sabe. */
+  percent?: number | null;
   onPick: (number: number) => void;
 }
 
@@ -176,13 +193,18 @@ interface StartPanelProps extends EpisodiosProps {
  * las flechas, y el teclado no tiene que pasar por todos para llegar al pie.
  */
 export function StartPanel(props: StartPanelProps) {
-  const { episodios, start, onPick } = props;
-  const { shown, rangeSelect, keepRange } = useRange(episodios);
+  const { episodios, plan, current, percent = null, onPick } = props;
+  const { start, option } = plan;
+  const { shown, isLast, rangeSelect, keepRange } = useRange(episodios, start);
   const group = useRef<HTMLDivElement>(null);
 
-  // El botón "Estoy viendo" desaparece al empezar a elegir: el foco sigue en lo que se pregunta.
+  // El botón que lo abrió desaparece: el foco sigue en lo que se pregunta. Con "Solo los nuevos", es esa opción.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo al empezar a elegir.
   useEffect(() => {
-    group.current?.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus();
+    if (option === "new") return;
+    const inputs = group.current;
+    const first = inputs?.querySelector("input:checked") ?? inputs?.querySelector("input:enabled");
+    if (first instanceof HTMLElement) first.focus();
   }, []);
   // Va al elegido, que puede saberse después. Si el Usuario ya está en otra parte, no lo mueve.
   const hasStart = start !== null;
@@ -191,10 +213,20 @@ export function StartPanel(props: StartPanelProps) {
     group.current.querySelector<HTMLInputElement>("input:checked")?.focus();
   }, [hasStart]);
 
-  const stateOf = (number: number): CasillaState => {
-    if (isSpecial(number)) return "special";
-    return start !== null && number >= start ? "queued" : "off";
-  };
+  const { stateOf } = plan;
+  /** El que no ha salido, si se empieza en él. De uno finalizado no se espera, y no se nombra. */
+  const next = isLast && !plan.isFinished && upcomingIn(plan, current);
+  const states = shown.map(({ number }) => stateOf(number));
+  if (next) states.push("upcoming");
+  const isShown = (one: number | null | undefined) =>
+    one === next || shown.some(({ number }) => number === one);
+  const describe = (number: number) =>
+    [
+      plan.bajan.includes(number) ? "Bajará" : casillaNames[stateOf(number)],
+      number === current && "tu inicio actual",
+    ]
+      .filter(Boolean)
+      .join(", ");
   return (
     <Panel {...props} aside={rangeSelect}>
       <div
@@ -209,7 +241,10 @@ export function StartPanel(props: StartPanelProps) {
             name="episodio-de-inicio"
             number={number}
             state={stateOf(number)}
+            percent={percent}
+            description={describe(number)}
             isStart={number === start}
+            wasStart={number === current}
             disabled={isSpecial(number)}
             onPick={() => {
               // Si aparecen más Episodios, lo elegido sigue a la vista.
@@ -218,20 +253,46 @@ export function StartPanel(props: StartPanelProps) {
             }}
           />
         ))}
+        {next && (
+          <Casilla
+            number={next}
+            state="upcoming"
+            isStart={next === start}
+            wasStart={next === current}
+          />
+        )}
       </div>
-      <CasillaLegend states={shown.map(({ number }) => stateOf(number))} hasStart />
+      <CasillaLegend
+        states={states}
+        hasStart={isShown(start)}
+        hadStart={current !== undefined && current !== start && isShown(current)}
+      />
     </Panel>
   );
 }
 
+/** El Episodio que todavía no sale y en el que se empieza, con lo elegido o con lo que tiene. */
+const upcomingIn = ({ start, last }: StartPlan, current: number | undefined) =>
+  [start, current].find((one) => one && last !== null && one > last);
+
+/** El último no especial. */
+const lastNumberOf = (episodios: EpisodioVisto[]) =>
+  episodios.findLast(({ number }) => !isSpecial(number))?.number ?? null;
+
 /** El tramo a la vista, si los Episodios son muchos, y el desplegable para cambiarlo. */
-function useRange(episodios: EpisodioVisto[]) {
-  /** `null`: el último tramo, aunque la lista crezca. */
-  const [chosen, setChosen] = useState<number | null>(null);
+function useRange(episodios: EpisodioVisto[], openIn: number | null) {
   const ranges = episodioRanges(episodios);
+  /** `null`: el último tramo, aunque la lista crezca. Al abrirse, el de ese Episodio. */
+  const [chosen, setChosen] = useState<number | null>(() => {
+    const index = ranges.findIndex(({ episodios }) =>
+      episodios.some(({ number }) => number === openIn),
+    );
+    return index === -1 ? null : index;
+  });
   const index = Math.min(chosen ?? Number.POSITIVE_INFINITY, ranges.length - 1);
   return {
     shown: ranges[index]?.episodios ?? [],
+    isLast: index === ranges.length - 1,
     keepRange: () => setChosen(index),
     rangeSelect: ranges.length > 1 && (
       <Menu label="Tramo de Episodios" value={ranges[index]?.label} face={{ kind: "value" }}>

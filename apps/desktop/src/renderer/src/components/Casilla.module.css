@@ -108,6 +108,12 @@
   pointer-events: none;
 }
 
+.flag.was {
+  border-style: dashed;
+  border-color: var(--ink-secondary);
+  color: var(--ink-secondary);
+}
+
 .flag > .icon {
   width: 10px;
   height: 10px;
@@ -237,6 +243,13 @@ label.cell:has(.radio:not(:disabled):hover) {
 
 .swatch.start {
   --tone: var(--ink);
+}
+
+.swatch.was {
+  --tone: var(--ink-secondary);
+
+  border: 1.5px dashed var(--border);
+  box-shadow: none;
 }
 
 .swatch > .icon {

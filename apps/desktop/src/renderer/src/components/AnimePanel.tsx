@@ -1,11 +1,12 @@
 import { type FichaRef, isSameFicha, type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import type { AnimeConTitulo, AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
 import { useFolderChoice } from "../ajustes.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import { inicioOf, planStart, type StartChoice } from "../episodio-inicio.ts";
+import { type Eleccion, useElegirInicio } from "../elegir-inicio.ts";
+import { inicioOf } from "../episodio-inicio.ts";
 import { episodiosDeAnime, estadoDeAnime } from "../fichas.ts";
 import { useElegirFicha } from "../fichas-de-anime.ts";
 import { savedAnimeNotice } from "../messages.ts";
@@ -40,8 +41,8 @@ interface AnimePanelProps {
   seguimientos: Seguimientos;
   /** Sin conexión con la API no se puede seguir ni dejar de ver. */
   offline: boolean;
-  /** Esta PC es un Dispositivo descargador. */
-  isDownloading: boolean;
+  /** Desde cuándo descarga sola esta PC, o `null` si no lo hace. */
+  downloadsSince: string | null;
   descargas: Descargas;
   /** Lo que se dice de la que está en curso. */
   enCurso: EnCursoInfo | null;
@@ -63,7 +64,8 @@ export function AnimePanel(props: AnimePanelProps) {
   const { sitio, slug } = props.ficha;
   const ficha = { sitio, slug };
   const { name: sitioName } = sitioOf(sitio);
-  const { descargas, enCurso, isColaPending, isDownloading, system } = props;
+  const { descargas, enCurso, isColaPending, downloadsSince, system } = props;
+  const isDownloading = downloadsSince !== null;
   const { detail, retry } = useAnimeDetail(ficha);
   const { anime = null, progress = null, reading = "pending", relacionados = null } = detail ?? {};
   const foot = useRef<HTMLElement>(null);
@@ -86,30 +88,38 @@ export function AnimePanel(props: AnimePanelProps) {
   });
   const { fichas, elegirEn } = elegir;
 
-  /** Lo elegido mientras se pregunta el Episodio de inicio; `null` si no se está preguntando. */
-  const [choice, setChoice] = useState<StartChoice | null>(null);
   /** De una lista incompleta no se sabe ni el último Episodio ni los demás: aún no se elige. */
   const canFollow = anime?.complete === true;
   /** Los de todas sus Fichas: el último puede tenerlo solo la que no se está viendo. */
   const episodios = episodiosDeAnime(anime?.episodios ?? [], fichas);
   const isUpToDate =
     (reading === "read" || reading === "missing") && (fichas !== null || elegir.failed);
-  const plan =
-    canFollow && !seguimiento && choice !== null
-      ? planStart(episodios, isUpToDate, choice, estadoDeAnime(sitio, anime.estado, fichas))
-      : null;
+  const elegirInicio = useElegirInicio({
+    anime: {
+      ...{ ficha, episodios, isComplete: isUpToDate },
+      estado: estadoDeAnime(sitio, anime?.estado, fichas),
+    },
+    ...{ canChoose: canFollow, seguimiento, downloadsSince, descargas },
+  });
+  const { eleccion } = elegirInicio;
 
   const followMode = (): FollowMode => {
     if (!seguimientos.seguimientos) return { status: "unknown", failed: seguimientos.failed };
+    if (eleccion) return { status: "choosing", eleccion };
     if (seguimiento) return { status: "following" };
-    if (plan) return { status: "choosing", plan };
     return { status: "not-following", canFollow };
   };
 
   const deEpisodios = {
     ...{ ficha, fichas, episodios, otros, inicio: seguimiento && inicioOf(seguimiento) },
     ...{ descargas, enCurso, isColaPending, isDownloading, offline, system, chooseFolder },
-    onElegir: elegir.open,
+    ...{ elegir: elegirInicio, onElegir: elegir.open },
+  };
+
+  const confirm = async ({ kind }: Eleccion, start: number) => {
+    const save = kind === "follow" ? seguimientos.follow : seguimientos.changeStart;
+    // Si falla, sigue a la vista lo que había elegido.
+    if (await save(ficha, anime?.title ?? title, start)) elegirInicio.close();
   };
 
   const content = () => {
@@ -118,21 +128,23 @@ export function AnimePanel(props: AnimePanelProps) {
         <>
           <AnimeHeader {...anime} tag={tag} />
           <SavedNotice sitio={sitioOf(sitio)} problem={problem} />
-          {plan && plan.last !== null && (
+          {eleccion && eleccion.plans.from.last !== null && (
             <StartQuestion>¿Desde qué Episodio lo descargamos? Pulsa su casilla.</StartQuestion>
           )}
           {askFailed && isSameFicha(askFailed.ficha, ficha) && !offline && (
             <Notice failure>{askFailed.text}</Notice>
           )}
           {rejection && <Notice failure>{rejection}</Notice>}
-          {plan ? (
+          {eleccion ? (
             <StartPanel
               ficha={ficha}
               episodios={episodios}
               isUpdating={problem === "pending"}
               isDownloading={isDownloading}
-              start={plan.start}
-              onPick={setChoice}
+              plan={eleccion.plans[eleccion.plans.option]}
+              current={eleccion.current?.startEpisodio}
+              percent={enCurso?.percent ?? null}
+              onPick={elegirInicio.pickEpisodio}
             />
           ) : (
             <AnimeEpisodios {...deEpisodios} isUpdating={problem === "pending"} />
@@ -174,7 +186,8 @@ export function AnimePanel(props: AnimePanelProps) {
           fichas={fichas}
           isBlocked={sitios[elegirEn].isBlocked}
           offline={offline}
-          isDownloading={isDownloading}
+          downloadsSince={downloadsSince}
+          descargas={descargas}
           seguimientoOf={seguimientos.find}
           onSave={async (elegida) => {
             const isSaved = await elegir.choose(elegirEn, elegida);
@@ -188,27 +201,27 @@ export function AnimePanel(props: AnimePanelProps) {
   }
 
   /** Mientras se elige el inicio solo se pregunta eso; de uno que no se pudo leer nunca no se sabe nada. */
-  const hasFichas = !plan && (anime !== null || problem === "pending" || problem === "read");
+  const hasFichas = !eleccion && (anime !== null || problem === "pending" || problem === "read");
   return (
     <SidePanel label={anime?.title ?? title} onClose={onClose}>
       <SidePanelContent
         footRef={foot}
         footer={(closeButton) => (
           <SeguimientoActions
-            sitio={sitioName}
             mode={followMode()}
             change={seguimientos.changeOf(ficha)}
             offline={offline}
             closeButton={closeButton}
-            onChoose={setChoice}
-            onCancel={() => setChoice(null)}
-            onFollow={async (start) => {
-              // Si falla, sigue a la vista lo que había elegido.
-              if (await seguimientos.follow(ficha, anime?.title ?? title, start)) setChoice(null);
+            onFollow={elegirInicio.follow}
+            onPickOption={elegirInicio.pickOption}
+            onCancel={() => {
+              elegirInicio.close();
+              seguimientos.dismissFailure(ficha);
             }}
+            onConfirm={confirm}
             onUnfollow={() => {
-              // Si lo vuelve a seguir, se pregunta desde cero.
-              setChoice(null);
+              // Pudo empezar a seguirlo otro Dispositivo mientras elegía: al dejarlo no se vuelve a esa elección.
+              elegirInicio.close();
               seguimientos.unfollow(ficha, anime?.title ?? title);
             }}
             onRetry={seguimientos.retry}
@@ -229,7 +242,7 @@ export function AnimePanel(props: AnimePanelProps) {
           />
         )}
         {/* Al final: llegan con la lectura, cuando lo de arriba ya se está mirando. */}
-        {anime && relacionados && !plan && (
+        {anime && relacionados && !eleccion && (
           <Relacionados anime={anime} linea={relacionados} after={foot} onOpen={props.onOpen} />
         )}
       </SidePanelContent>

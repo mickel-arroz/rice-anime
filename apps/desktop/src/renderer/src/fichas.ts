@@ -81,9 +81,33 @@ export function fichaText({ sitio, estado, ficha }: FichaDeAnime) {
  */
 export function episodiosDeAnime(aLaVista: EpisodioVisto[], fichas: FichasDeAnime | null) {
   if (!fichas) return aLaVista;
+  const hasOtra = fichas.sitios.filter(({ ficha }) => ficha).length > 1;
+  const vistos = withEarliestDates(aLaVista, fichas.episodios, hasOtra);
   const seen = new Set(aLaVista.map(({ number }) => number));
   const deOtras = fichas.episodios.filter(({ number }) => !seen.has(number));
-  return [...aLaVista, ...deOtras].sort((a, b) => a.number - b.number);
+  return [...vistos, ...deOtras].sort((a, b) => a.number - b.number);
+}
+
+/**
+ * Los mismos Episodios, con la fecha en que los detectó la primera de las Fichas del Anime: `detectados` son los
+ * de todas ellas. Como en la API, los que no superan lo que ya tenía otra cuentan como detectados, aunque ella
+ * se los salte.
+ */
+function withEarliestDates(
+  episodios: EpisodioVisto[],
+  detectados: FichasDeAnime["episodios"],
+  hasOtra: boolean,
+) {
+  // Los dos van de menor a mayor: basta con recorrerlos una vez.
+  let index = 0;
+  return episodios.map((episodio): EpisodioVisto => {
+    while ((detectados[index]?.number ?? Number.POSITIVE_INFINITY) < episodio.number) index++;
+    const known = detectados[index];
+    if (!known || (known.number !== episodio.number && !hasOtra)) return episodio;
+    const { detectedAt } = episodio;
+    const isEarlier = !detectedAt || Date.parse(known.detectedAt) < Date.parse(detectedAt);
+    return isEarlier ? { ...episodio, detectedAt: known.detectedAt } : episodio;
+  });
 }
 
 /**
@@ -155,15 +179,33 @@ export function comparedText(candidata: RangoDeEpisodios | null, conocida: Ficha
 }
 
 /**
- * El Episodio de inicio del Anime con esa candidata: si ella se sigue aparte, los dos Seguimientos se unen y
- * queda el más antiguo. `null` si no se sigue ninguno.
+ * El Seguimiento del Anime con esa candidata: si ella se sigue aparte, los dos se unen y queda el más antiguo.
+ * `undefined` si no se sigue ninguno.
  */
-export function startWith(own: Seguimiento | undefined, deCandidata: Seguimiento | undefined) {
+export function oldestWith(own: Seguimiento | undefined, deCandidata: Seguimiento | undefined) {
   const isAlone = deCandidata?.fichas.length === 1;
-  const [oldest] = [own, isAlone ? deCandidata : undefined]
+  return [own, isAlone ? deCandidata : undefined]
     .filter((one) => one !== undefined)
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  return oldest?.startEpisodio ?? null;
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0];
+}
+
+/**
+ * Cómo quedarían los Episodios de un Anime con esa Ficha en su Sitio, en lugar de la que tenga: los de ella y
+ * los que tiene por la del otro Sitio.
+ */
+export function conFichaElegida(
+  elegida: FichaRef,
+  episodios: EpisodioVisto[],
+  fichas: FichasDeAnime | null,
+) {
+  const otra = fichas?.sitios.find(({ sitio, ficha }) => sitio !== elegida.sitio && ficha);
+  if (!fichas || !otra?.ficha) return { episodios, deOtras: [], emparejados: [elegida] };
+  const { slug, episodios: tramo } = otra.ficha;
+  const deOtras = fichas.episodios.filter(
+    ({ number }) => tramo && number >= tramo.first && number <= tramo.last,
+  );
+  const emparejados = [{ sitio: otra.sitio, slug }, elegida];
+  return { episodios: withEarliestDates(episodios, fichas.episodios, true), deOtras, emparejados };
 }
 
 /** Qué pasa al quitar la Ficha de un Sitio. */

@@ -185,7 +185,7 @@ test("si no se pudo pedir lo dice; si no se sabe lo de los demás, también; y s
   api.offline = true;
   await focusLater(app);
   await expect(panel(window)).toContainText(
-    "Para seguir, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.",
+    "Para seguir, cambiar el inicio, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.",
   );
   await expect(inPanel(window, "Descargar también aquí")).toBeDisabled();
   await expect(inPanel(window, "Descargar los que faltan aquí")).toBeDisabled();

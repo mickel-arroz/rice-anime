@@ -83,9 +83,10 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 ## Seguimientos
 
 - Son de cada Usuario, y la clave de la tabla permite uno solo por Usuario y Anime. Seguir otra vez un Anime ya seguido cambia su Episodio de inicio.
-- "Solo nuevos" guarda el último Episodio no especial más uno; en un Anime sin Episodios es el 1. La API no acepta un inicio posterior a ese.
+- "Solo los nuevos" guarda el último Episodio no especial más uno; en un Anime sin Episodios es el 1. La API no acepta un inicio posterior a ese.
 - La app los vuelve a cargar cada vez que comprueba la sesión, así que lo cambiado en otro Dispositivo aparece al volver a la ventana o, como mucho, a los 15 minutos.
-- Mientras no se sepa cuál es el último Episodio de la Ficha con la que se ve el Anime, la app no sugiere ninguno: hay que pulsar una casilla.
+- Mientras no se sepa cuál es el último Episodio de la Ficha con la que se ve el Anime, la app no propone ninguno: hay que pulsar una casilla. Si el Usuario pulsó una antes de "Estoy viendo", se propone esa; la que abre la app sola no cuenta.
+- Lo que dice cada opción, y lo que enseñan las casillas, sale de `planStart` (`apps/desktop/src/renderer/src/episodio-inicio.ts`), que repite en la app la regla de la Cola de la API: si una cambia, la otra también. Lo que esté en la carpeta sin registrar no se sabe hasta que se valida, al empezar a seguirlo: por eso el texto avisa de que no se repite.
 - "Más reciente" usa lo último entre cuándo salió su último Episodio no especial, que lo dice la API, y cuándo terminó la última Descarga exitosa en esta PC, aunque su archivo ya no esté. Sin ninguna de las dos fechas, cuenta cuándo se empezó a seguir. No cuenta un video que ya estaba en el disco, y mientras un Episodio se vuelve a descargar tampoco cuenta su Descarga anterior. Se ordena en la app, así que puede ser distinto en cada PC.
 - El orden se guarda en esta PC (`orden.json`); los filtros duran hasta cerrar la app.
 
@@ -119,7 +120,7 @@ Una sola cada 4 horas para todo el sistema, o antes si alguien pulsa "Revisar ah
 ## Descargas
 
 - Qué le toca a cada Dispositivo lo calcula la API (`apps/api/src/descargas.ts`): los Episodios atrasados, si es un Dispositivo descargador, y sus Solicitudes, como los define el [glosario](../GLOSSARY.md). De los atrasados, los de un Anime que ya seguías cuentan solo si se detectaron después de activar "Esta PC descarga episodios"; los de uno que empiezas a seguir después, desde su Episodio de inicio.
-- Bajar el Episodio de inicio de un Anime que ya seguías no añade los Episodios detectados antes de activar la descarga: el Seguimiento sigue siendo anterior. Para pedirlos, deja de seguirlo y síguelo otra vez.
+- Bajar el Episodio de inicio de un Anime que ya seguías no añade los Episodios detectados antes de activar la descarga: el Seguimiento sigue siendo anterior. Quedan en "Los que faltan", y se piden desde el Detalle.
 - La Sincronización va con la comprobación de la sesión: al abrir, cada 15 minutos, al volver a la ventana y con "Actualizar". También se repite al seguir o dejar de ver un Anime y cuando una lectura de un Sitio trae Episodios nuevos. Nunca consulta un Sitio.
 - El registro de Descargas es de cada Usuario y Dispositivo, y no depende del Seguimiento: dejar de seguir un Anime no lo borra ([ADR 0004](adr/0004-registro-de-descargas-por-dispositivo.md)).
 - Cada Dispositivo baja lo suyo de uno en uno (`apps/desktop/src/main/descargas/`). `gestor.ts` lleva la cola y los estados, `intento.ts` hace cada intento, `resolvedor.ts` saca el Enlace directo escuchando la red del reproductor en una ventana oculta, y `transporte.ts` lo baja.

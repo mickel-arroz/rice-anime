@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useId } from "react";
 import {
   type CasillaState,
   casillaNames,
@@ -24,6 +24,8 @@ interface CasillaProps {
   state: CasillaState;
   /** Es el Episodio de inicio: una bandera en la esquina, que se suma a cualquier estado. */
   isStart?: boolean;
+  /** Es el Episodio de inicio que tiene, mientras elige otro: la bandera, a trazos. */
+  wasStart?: boolean;
   /** Cuánto lleva la que baja, de 0 a 100: una línea en su base. Si no se sabe, la casilla pulsa. */
   percent?: number | null;
   /** En una fila que recorta lo que sobra: más baja, y con la bandera dentro. */
@@ -84,12 +86,16 @@ export function Marca({ isFilled }: { isFilled: boolean | null }) {
 interface CasillaOptionProps extends CasillaProps {
   /** El grupo de opciones. */
   name: string;
+  /** Lo que se oye tras su número. */
+  description: string;
   disabled: boolean;
   onPick: () => void;
 }
 
 /** La misma, como opción de un grupo: la elegida es el Episodio de inicio. */
-export function CasillaOption({ name, disabled, onPick, ...props }: CasillaOptionProps) {
+export function CasillaOption(options: CasillaOptionProps) {
+  const { name, description, disabled, onPick, ...props } = options;
+  const about = useId();
   const { number, state, isStart = false } = props;
   return (
     <label {...casillaLook(props)}>
@@ -99,10 +105,14 @@ export function CasillaOption({ name, disabled, onPick, ...props }: CasillaOptio
         name={name}
         className={styles.radio}
         aria-label={`Episodio ${number}${state === "special" ? `, ${casillaNames.special}` : ""}`}
+        aria-describedby={about}
         checked={isStart}
         disabled={disabled}
         onChange={onPick}
       />
+      <span id={about} className="visually-hidden">
+        {description}
+      </span>
       <CasillaDrawing {...props} />
     </label>
   );
@@ -131,12 +141,13 @@ function casillaLook(props: CasillaProps) {
 }
 
 function CasillaText(props: CasillaProps & { alsoIn?: string }) {
-  const { number, state, isStart, alsoIn } = props;
+  const { number, state, isStart, wasStart, alsoIn } = props;
   return (
     <>
       <span className="visually-hidden">
         Episodio {number}, {casillaNames[state]}
         {isStart && ", Episodio de inicio"}
+        {wasStart && ", tu inicio actual"}
         {alsoIn && `, también en ${alsoIn}`}
       </span>
       <CasillaDrawing {...props} />
@@ -145,13 +156,13 @@ function CasillaText(props: CasillaProps & { alsoIn?: string }) {
 }
 
 /** Lo que se ve dentro: el número, el icono de su familia y la bandera. */
-function CasillaDrawing({ number, state, isStart }: CasillaProps) {
+function CasillaDrawing({ number, state, isStart, wasStart }: CasillaProps) {
   return (
     <>
       <span aria-hidden="true">{episodioLabel(number)}</span>
       <Icon path={icons[familiaOf(state)]} />
-      {isStart && (
-        <span className={styles.flag}>
+      {(isStart || wasStart) && (
+        <span className={`${styles.flag} ${isStart ? "" : styles.was}`}>
           <Icon path={flagIcon} />
         </span>
       )}
@@ -172,10 +183,13 @@ interface CasillaLegendProps {
   states: Iterable<CasillaState>;
   /** Explica también la bandera del Episodio de inicio. */
   hasStart?: boolean;
+  /** Y la del que tiene, mientras elige otro. */
+  hadStart?: boolean;
 }
 
 /** Qué significa cada familia de las que hay a la vista. */
-export function CasillaLegend({ states, hasStart = false }: CasillaLegendProps) {
+export function CasillaLegend(props: CasillaLegendProps) {
+  const { states, hasStart = false, hadStart = false } = props;
   const familias = familiasIn(states);
   if (familias.length === 0 && !hasStart) return null;
   return (
@@ -183,6 +197,11 @@ export function CasillaLegend({ states, hasStart = false }: CasillaLegendProps) 
       {hasStart && (
         <LegendItem className={styles.start} icon={flagIcon}>
           Episodio de inicio
+        </LegendItem>
+      )}
+      {hadStart && (
+        <LegendItem className={`${styles.start} ${styles.was}`} icon={flagIcon}>
+          Tu inicio actual
         </LegendItem>
       )}
       {familias.map((familia) => (
