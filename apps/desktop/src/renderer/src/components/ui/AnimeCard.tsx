@@ -1,20 +1,14 @@
-import { Fragment, type ReactNode, useId } from "react";
+import { type ReactNode, useId } from "react";
 import styles from "./AnimeCard.module.css";
 import { AnimeImage } from "./AnimeImage.tsx";
 import { Skeleton } from "./Skeleton.tsx";
-import { Tag, type TagTone } from "./Tag.tsx";
+import { type AnimeTag, Tags } from "./Tags.tsx";
 
 /**
  * `framed`: la portada entera a la izquierda, con su margen, y sitio para más datos. `compact`: baja, para
  * una columna estrecha.
  */
 type AnimeCardLayout = "framed" | "compact";
-
-/** Algo que se dice de él en pocas letras. */
-export interface AnimeTag {
-  text: string;
-  tone?: TagTone;
-}
 
 interface AnimeCardProps {
   layout: AnimeCardLayout;
@@ -68,16 +62,7 @@ export function AnimeCard(props: AnimeCardProps) {
         >
           {title}
         </span>
-        {tags.length > 0 && (
-          <span id={tagsId} className={styles.tags}>
-            {tags.map(({ text, tone }) => (
-              <Fragment key={text}>
-                {" "}
-                <Tag tone={tone}>{text}</Tag>
-              </Fragment>
-            ))}
-          </span>
-        )}
+        <Tags id={tagsId} tags={tags} />
         {detail && (
           <small id={detailId} className={children ? undefined : styles.atEnd}>
             {" "}

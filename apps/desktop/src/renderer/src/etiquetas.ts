@@ -1,5 +1,5 @@
 import type { EstadoDeAnime, Seguimiento, TipoDeAnime } from "@rice-anime/shared";
-import type { AnimeTag } from "./components/ui/AnimeCard.tsx";
+import type { AnimeTag } from "./components/ui/Tags.tsx";
 import { soloEnRespaldo } from "./solo-en-respaldo.ts";
 
 export const estadoNames: Record<EstadoDeAnime, string> = {

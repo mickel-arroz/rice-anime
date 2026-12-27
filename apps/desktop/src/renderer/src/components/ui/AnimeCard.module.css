@@ -63,12 +63,6 @@ button.framed:hover {
   margin-top: auto;
 }
 
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .framed small {
   color: var(--ink-secondary);
   font-size: 12px;

@@ -1,9 +1,8 @@
-import { Fragment, type Ref, useId } from "react";
-import type { AnimeTag } from "./AnimeCard.tsx";
+import { type Ref, useId } from "react";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./ListAnimeCard.module.css";
 import { Skeleton } from "./Skeleton.tsx";
-import { Tag } from "./Tag.tsx";
+import { type AnimeTag, Tags } from "./Tags.tsx";
 
 interface ListAnimeCardProps {
   title: string;
@@ -40,16 +39,7 @@ export function ListAnimeCard({ title, imageUrl, kind, tags, onOpen, ref }: List
           {title}
         </span>
         {kind && <small id={`${id}-kind`}> {kind}</small>}
-        {tags.length > 0 && (
-          <span id={`${id}-tags`} className={styles.tags}>
-            {tags.map(({ text, tone }) => (
-              <Fragment key={text}>
-                {" "}
-                <Tag tone={tone}>{text}</Tag>
-              </Fragment>
-            ))}
-          </span>
-        )}
+        <Tags id={`${id}-tags`} tags={tags} className={styles.tags} />
       </span>
     </button>
   );

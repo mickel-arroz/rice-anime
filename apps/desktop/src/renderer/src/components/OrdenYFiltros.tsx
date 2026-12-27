@@ -34,15 +34,15 @@ export function OrdenYFiltros(props: OrdenYFiltrosProps) {
         <GrupoDeFiltros
           title="Tipo"
           names={tipoNames}
-          marcados={filtros.tipo}
-          onChange={(tipo) => onFiltrosChange({ ...filtros, tipo })}
+          marcados={filtros.tipos}
+          onChange={(tipos) => onFiltrosChange({ ...filtros, tipos })}
         />
         <MenuSeparator />
         <GrupoDeFiltros
           title="Estado"
           names={estadoNames}
-          marcados={filtros.estado}
-          onChange={(estado) => onFiltrosChange({ ...filtros, estado })}
+          marcados={filtros.estados}
+          onChange={(estados) => onFiltrosChange({ ...filtros, estados })}
         />
       </Filtrar>
     </>

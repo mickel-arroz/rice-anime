@@ -47,8 +47,5 @@ button.card:hover {
 }
 
 .tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
   margin-top: auto;
 }

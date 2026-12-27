@@ -10,19 +10,24 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import type { AnimeEncontrado, NoDisponible, SitiosState } from "../../../shared/sitios.ts";
 import { type AnimeSearch, type Busqueda, busquedaFor, type Siguiente } from "../busqueda.ts";
 import { etiquetasDe, tipoNames } from "../etiquetas.ts";
-import { countActivos, type FiltroBusqueda, pasaFiltro, sinFiltro } from "../filtro-busqueda.ts";
+import {
+  countOfFiltrosDeBusqueda,
+  type FiltrosDeBusqueda,
+  pasaFiltrosDeBusqueda,
+  sinFiltrosDeBusqueda,
+} from "../filtros-de-busqueda.ts";
 import { focusIfLost, useFocusAfter, useFocusOnRemoval } from "../focus.ts";
 import { becauseNoDisponible, siguienteProblems } from "../messages.ts";
 import { isSoloEnRespaldo, isSoloEnRespaldoSeguido } from "../solo-en-respaldo.ts";
 import { NingunoPasa } from "./Filtrar.tsx";
 import { FiltrarBusqueda } from "./FiltrarBusqueda.tsx";
-import { PageTitle } from "./PageTitle.tsx";
 import styles from "./SearchResults.module.css";
 import { SitioNotice } from "./SitioNotice.tsx";
 import { Button } from "./ui/Button.tsx";
 import { ListAnimeCard, ListAnimeCardSkeleton } from "./ui/ListAnimeCard.tsx";
 import { Notice } from "./ui/Notice.tsx";
 import { useRowFocus } from "./ui/useRowFocus.ts";
+import { ViewHead } from "./ViewHead.tsx";
 
 /** Un resultado, y si se sabe que solo está en jkanime. */
 type Resultado = AnimeEncontrado & { isSoloEnRespaldo: boolean };
@@ -47,27 +52,21 @@ interface SearchResultsProps {
 export function SearchResults(props: SearchResultsProps) {
   const { search, sitios, onBackToPrincipal, onSearchRespaldo, onClose } = props;
   const title = useRef<HTMLHeadingElement>(null);
-  const [filtro, setFiltro] = useState(sinFiltro);
+  const [filtros, setFiltros] = useState(sinFiltrosDeBusqueda);
   const { origen, contenido, ofreceRespaldo } = busquedaFor(search, sitios);
   const hasResults = contenido.name === "results" && contenido.animes.length > 0;
   return (
     <>
-      <div className={styles.head}>
-        <PageTitle ref={title}>Resultados de “{search.text}”</PageTitle>
-        <div className={styles.actions}>
-          {hasResults && <FiltrarBusqueda filtro={filtro} onChange={setFiltro} />}
-          <Button variant="secondary" onClick={onClose}>
-            Volver a Estoy viendo
-          </Button>
-        </div>
-      </div>
+      <ViewHead title={`Resultados de “${search.text}”`} titleRef={title} onClose={onClose}>
+        {hasResults && <FiltrarBusqueda filtros={filtros} onChange={setFiltros} />}
+      </ViewHead>
       {origen && <DeRespaldo {...origen} pageTitle={title} onBack={onBackToPrincipal} />}
       <Content
         {...props}
         contenido={contenido}
-        filtro={filtro}
+        filtros={filtros}
         pageTitle={title}
-        onQuitarFiltros={() => setFiltro(sinFiltro)}
+        onQuitarFiltros={() => setFiltros(sinFiltrosDeBusqueda)}
       />
       {ofreceRespaldo && <BuscarEnRespaldo hasResults={hasResults} onSearch={onSearchRespaldo} />}
     </>
@@ -173,7 +172,7 @@ interface ResultsProps extends Pick<SearchResultsProps, "seguimientoOf" | "onLoa
   /** Los de todas las páginas que ya cargaron. */
   animes: Resultado[];
   siguiente: Siguiente;
-  filtro: FiltroBusqueda;
+  filtros: FiltrosDeBusqueda;
   /** Recibe el foco si se va la última card, o el botón que quita los filtros. */
   pageTitle: RefObject<HTMLHeadingElement | null>;
   onQuitarFiltros: () => void;
@@ -184,11 +183,11 @@ const canHaveMore = (siguiente: Siguiente) => siguiente !== "none" && siguiente 
 
 /** Los que pasan el filtro, en el orden del Sitio, y cómo cargar más. */
 function Results(props: ResultsProps) {
-  const { sitio, animes, siguiente, filtro, seguimientoOf, pageTitle, onQuitarFiltros } = props;
+  const { sitio, animes, siguiente, filtros, seguimientoOf, pageTitle, onQuitarFiltros } = props;
   const list = useRef<HTMLUListElement>(null);
-  const isFiltered = countActivos(filtro) > 0;
+  const isFiltered = countOfFiltrosDeBusqueda(filtros) > 0;
   const isShown = (anime: Resultado) =>
-    pasaFiltro(filtro, anime, seguimientoOf(anime) !== undefined);
+    pasaFiltrosDeBusqueda(filtros, anime, seguimientoOf(anime) !== undefined);
   const shown = animes.filter(isShown);
   /** Cuántos había al pedir la última página: detrás van los que trajo. */
   const [countBefore, setCountBefore] = useState(animes.length);

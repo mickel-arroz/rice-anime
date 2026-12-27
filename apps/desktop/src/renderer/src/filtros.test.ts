@@ -9,8 +9,8 @@ const animes: { title: string; tipo?: TipoDeAnime; estado?: EstadoDeAnime }[] = 
   { title: "Sin tipo", estado: "airing" },
   { title: "Sin estado", tipo: "movie" },
 ];
-const titles = (tipo: TipoDeAnime[], estado: EstadoDeAnime[]) =>
-  filtrar(animes, { tipo, estado }).map(({ title }) => title);
+const titles = (tipos: TipoDeAnime[], estados: EstadoDeAnime[]) =>
+  filtrar(animes, { tipos, estados }).map(({ title }) => title);
 
 test("varios del mismo grupo suman, y entre Tipo y Estado se cumplen los dos", () => {
   expect(filtrar(animes, sinFiltros)).toEqual(animes);
@@ -26,8 +26,8 @@ test("uno del que no se sabe el Tipo o el Estado no pasa un filtro de eso", () =
 });
 
 test("marcar uno lo añade y volver a marcarlo lo quita, y se cuentan los de los dos grupos", () => {
-  const tipo = toggled(toggled(sinFiltros.tipo, "movie"), "ova");
-  expect(countOfFiltros({ tipo, estado: toggled(sinFiltros.estado, "airing") })).toBe(3);
-  expect(toggled(tipo, "movie")).toEqual(["ova"]);
+  const tipos = toggled(toggled(sinFiltros.tipos, "movie"), "ova");
+  expect(countOfFiltros({ tipos, estados: toggled(sinFiltros.estados, "airing") })).toBe(3);
+  expect(toggled(tipos, "movie")).toEqual(["ova"]);
   expect(countOfFiltros(sinFiltros)).toBe(0);
 });

@@ -1,5 +1,10 @@
 import { tipoNames } from "../etiquetas.ts";
-import { countActivos, type FiltroBusqueda, type Sigo, sinFiltro } from "../filtro-busqueda.ts";
+import {
+  countOfFiltrosDeBusqueda,
+  type FiltrosDeBusqueda,
+  type Sigo,
+  sinFiltrosDeBusqueda,
+} from "../filtros-de-busqueda.ts";
 import { Filtrar, GrupoDeFiltros } from "./Filtrar.tsx";
 import { MenuGroup, MenuRadio, MenuSeparator } from "./ui/MenuItems.tsx";
 
@@ -11,19 +16,19 @@ const sigoNames: Record<Sigo, string> = {
 const sigos: Sigo[] = ["all", "following", "not-following"];
 
 interface FiltrarBusquedaProps {
-  filtro: FiltroBusqueda;
-  onChange: (filtro: FiltroBusqueda) => void;
+  filtros: FiltrosDeBusqueda;
+  onChange: (filtros: FiltrosDeBusqueda) => void;
 }
 
 /** El botón que filtra los resultados de una búsqueda. */
-export const FiltrarBusqueda = ({ filtro, onChange }: FiltrarBusquedaProps) => (
-  <Filtrar count={countActivos(filtro)} onClear={() => onChange(sinFiltro)}>
+export const FiltrarBusqueda = ({ filtros, onChange }: FiltrarBusquedaProps) => (
+  <Filtrar count={countOfFiltrosDeBusqueda(filtros)} onClear={() => onChange(sinFiltrosDeBusqueda)}>
     <MenuGroup>
       {sigos.map((sigo) => (
         <MenuRadio
           key={sigo}
-          isChecked={filtro.sigo === sigo}
-          onSelect={() => onChange({ ...filtro, sigo })}
+          isChecked={filtros.sigo === sigo}
+          onSelect={() => onChange({ ...filtros, sigo })}
         >
           {sigoNames[sigo]}
         </MenuRadio>
@@ -33,8 +38,8 @@ export const FiltrarBusqueda = ({ filtro, onChange }: FiltrarBusquedaProps) => (
     <GrupoDeFiltros
       title="Tipo"
       names={tipoNames}
-      marcados={filtro.tipos}
-      onChange={(tipos) => onChange({ ...filtro, tipos })}
+      marcados={filtros.tipos}
+      onChange={(tipos) => onChange({ ...filtros, tipos })}
     />
   </Filtrar>
 );
