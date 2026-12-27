@@ -22,6 +22,8 @@ Lo que cuesta: "No me interesa" se repite en cada card. Las tres están en la ra
 
 ## Estructura
 
+**Desde F8**, el que se quita no deja un hueco: se queda su card, difuminada, con un ojo para deshacerlo. Ver [`docs/design/f8/`](../f8/README.md#comportamiento).
+
 | Pieza | Dónde | Contenido |
 |---|---|---|
 | Animes nuevos | Entre la franja y las dos columnas, a todo el ancho | Título, flechas y una fila de cards |
@@ -39,6 +41,8 @@ Lo que cuesta: "No me interesa" se repite en cada card. Las tres están en la ra
 ## La sección
 
 Capturas: `01` a `06`.
+
+**Desde F8** cambian las flechas, que ya no son redondas, la forma de la card, "No me interesa", que es un ojo, y el hueco, que ya no existe: ver [`docs/design/f8/`](../f8/README.md#lo-elegido).
 
 | Pieza | Medidas |
 |---|---|
@@ -72,6 +76,8 @@ Capturas: `01` a `06`.
 ## "No me interesa" y "Deshacer"
 
 Capturas: `09`, `10`, `11`.
+
+**Desde F8**, donde aquí dice "hueco" está la card difuminada, y "Deshacer" es su ojo abierto: ver [`docs/design/f8/`](../f8/README.md#comportamiento). El plazo y lo demás siguen igual.
 
 1. Al pulsar "No me interesa", la card se cambia **en el momento** por el hueco, sin esperar a la API. Las demás no se mueven.
 2. "Deshacer" devuelve la card a su sitio, también en el momento.
@@ -217,6 +223,8 @@ En el tema claro gastan lo mismo.
 El código está en `components/Petalos.tsx` y `petalos/`.
 
 ## Estado y tipo
+
+**Desde F8**, "En emisión" va en verde y "Finalizado" en rojo, con tokens propios, y las cards de la búsqueda llevan su tipo: ver [`docs/design/f8/`](../f8/README.md#colores). "Solo nuevos" se llama "Solo los nuevos" y es una de las dos opciones que salen al pulsar "Estoy viendo": sus textos son los de `episodio-inicio.ts`.
 
 Los pidió el dueño el 2026-12-25 (#68): saber si un Anime que sigue ya terminó, y si es una serie, una película o una OVA, con etiquetas "que sigan el mismo estilo de mi proyecto". No están en el prototipo. **El dueño aún no ha visto cómo quedaron.** Captura: `implementado/28-etiquetas`.
 

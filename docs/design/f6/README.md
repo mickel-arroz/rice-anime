@@ -226,6 +226,8 @@ Cada candidata lleva portada, título y dirección, que distingue las que se lla
 
 ### Elegir otra vez el Episodio de inicio
 
+**Desde F8**, "Solo nuevos" se llama "Solo los nuevos" y es una de las dos opciones de arriba, no un botón del pie: ver [`docs/design/f8/`](../f8/README.md).
+
 Captura: `43`. Sale al pulsar "Usar esta Ficha" si su último Episodio es menor que el de inicio, **antes de guardar nada**. Es el `StartPanel` de F2, con estos textos:
 
 - "La Ficha de AnimeAV1 llega al Episodio 12, y tú empiezas en el 25. Nada cambia hasta que guardes."

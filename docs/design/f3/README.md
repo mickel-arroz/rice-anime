@@ -32,9 +32,9 @@ Sigue siendo una sola pantalla, la "Mesa única" de F2, con tres piezas nuevas:
 - **Tablero "Por Anime":** cubre la cola y lo reciente. Una fila por Anime con casillas; al pulsar una, debajo de su fila sale qué pasó y su botón, igual que en el Detalle.
   - **Orden de las filas:** el Anime que está bajando, después los de la cola en su orden, y después por actividad más reciente.
   - **Casillas:** todo lo pendiente o con problemas, y los últimos 8 descargados de cada Anime. El resto se ve en el Detalle, que se abre pulsando el título.
-  - **Al abrir:** queda elegida la primera que falte o haya cambiado. Las que fallaron ya se explican arriba.
+  - **Al abrir:** queda elegida la primera que falte o haya cambiado. Las que fallaron ya se explican arriba. **Desde F8** solo se abre en la que cambió: un video que se borró es lo normal, ver [`docs/design/f8/`](../f8/README.md#familias-de-las-casillas).
 - **Actualizar:** hace una Sincronización. Bajo el título se dice cuándo fue la última.
-- **Detalle de Anime:** las casillas se pulsan y, bajo la cuadrícula, sale qué pasó con ese Episodio y su botón. Al abrir ya hay una elegida: la primera que falló; si no, la que está bajando; si no, una que falte o haya cambiado. La portada mide 104 × 148 px, para que todo quepa sin desplazarse.
+- **Detalle de Anime:** las casillas se pulsan y, bajo la cuadrícula, sale qué pasó con ese Episodio y su botón. Al abrir ya hay una elegida: la primera que falló; si no, la que está bajando; si no, una que falte o haya cambiado. **Desde F8**, una que falte ya no cuenta, por lo mismo. La portada mide 104 × 148 px, para que todo quepa sin desplazarse.
 - **Activar por primera vez:** al pulsar el interruptor sin Carpeta raíz se abre el selector del sistema. Con una carpeta válida se activa; si se cancela o se rechaza, sigue desactivado.
 
 ## Casillas de la cuadrícula

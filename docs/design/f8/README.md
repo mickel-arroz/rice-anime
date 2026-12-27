@@ -53,7 +53,7 @@ Los fondos del modo claro. El modo oscuro no cambia los suyos.
 | `--line` | `#cdd4e4` |
 | `--skeleton` | `#e2e6f0` |
 
-El menor contraste medido en textos y casillas es 5,0:1. No se midieron los iconos sueltos ni el texto desactivado.
+El menor contraste medido en textos y casillas es 5,0:1. No se midieron los iconos sueltos. El texto desactivado no tiene mínimo: al elegir Episodios sueltos, el de las casillas que no se pueden marcar queda entre 2,3:1 y 4,1:1.
 
 ## Comportamiento
 
