@@ -3,8 +3,9 @@ import type { CarpetaRaiz } from "../../shared/ajustes.ts";
 import { folderProblemText } from "../../shared/avisos-descargas.ts";
 import type { Fuentes } from "../../shared/descargas.ts";
 import { type AnimeValidado, noValidarTodos, type Validacion } from "../../shared/validar.ts";
+import { numbersText } from "./numeros.ts";
 import { useMainState } from "./useMainState.ts";
-import { enColaText, numbersText, validacionAhora } from "./validacion.ts";
+import { enColaText, validacionAhora } from "./validacion.ts";
 
 /** Cómo va "Validar todos", aunque se cierre Ajustes. */
 export const useValidarTodos = () =>

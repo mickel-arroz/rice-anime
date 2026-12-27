@@ -1,6 +1,7 @@
 import type { FichaRef } from "@rice-anime/shared";
 import { useCarpetaRaiz } from "../ajustes.ts";
-import { numbersText, useValidacion, validacionAhora, validacionInfo } from "../validacion.ts";
+import { numbersSentence } from "../numeros.ts";
+import { useValidacion, validacionAhora, validacionInfo } from "../validacion.ts";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./LosQueFaltan.module.css";
 import { Icon } from "./ui/Icon.tsx";
@@ -79,7 +80,7 @@ export function LosQueFaltan({ ficha, numbers, start, context }: LosQueFaltanPro
 
 function faltanInfo(numbers: number[]) {
   const { length } = numbers;
-  const which = numbersText(numbers).replace(/^./, (first) => first.toUpperCase());
+  const which = numbersSentence(numbers);
   return {
     title: `A esta PC ${length === 1 ? "le falta 1 Episodio" : `le faltan ${length} Episodios`}`,
     text: `${which}, desde tu Episodio de inicio.`,

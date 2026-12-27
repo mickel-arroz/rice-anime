@@ -227,7 +227,7 @@ const offer = (
 test("dos Episodios de la Ficha que quitó", () => {
   expect(offer([bajado(10), bajado(9), bajado(8, null)])).toEqual({
     title: "2 Episodios salieron de la Ficha que quitaste",
-    text: "El 9 y el 10 pueden ser de otro Anime. Al volver a descargarlos, cada archivo se reemplaza cuando el nuevo está entero.",
+    text: "El 9 y 10 pueden ser de otro Anime. Al volver a descargarlos, cada archivo se reemplaza cuando el nuevo está entero.",
     keep: "Dejarlos así",
     redownload: { text: "Volver a descargar los 2", numbers: [9, 10] },
   });
@@ -246,15 +246,13 @@ test("más de tres seguidos se dicen como un tramo, y si no lo son, uno a uno", 
   expect(offer([9, 10, 11, 12, 13, 14].map((n) => bajado(n)))?.text).toMatch(
     /^Del 9 al 14 pueden ser de otro Anime\./,
   );
-  expect(offer([1, 3, 5, 8].map((n) => bajado(n)))?.text).toMatch(
-    /^El 1, el 3, el 5 y el 8 pueden/,
-  );
+  expect(offer([1, 3, 5, 8].map((n) => bajado(n)))?.text).toMatch(/^El 1, 3, 5 y 8 pueden/);
 });
 
 test("solo se ofrece volver a bajar los que alguna de sus Fichas tiene", () => {
   expect(offer([bajado(9), bajado(10)], { has: (number) => number === 9 })).toMatchObject({
     title: "2 Episodios salieron de la Ficha que quitaste",
-    text: "El 9 y el 10 pueden ser de otro Anime. El 10 no está en las Fichas que quedan. Al volver a descargar el 9, el archivo se reemplaza cuando el nuevo está entero.",
+    text: "El 9 y 10 pueden ser de otro Anime. El 10 no está en las Fichas que quedan. Al volver a descargar el 9, el archivo se reemplaza cuando el nuevo está entero.",
     redownload: { text: "Volver a descargar el 9", numbers: [9] },
   });
   expect(offer([bajado(9)], { has: () => false })).toEqual({

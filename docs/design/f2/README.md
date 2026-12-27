@@ -24,7 +24,7 @@ No hay secciones ni menú: todo está en una sola pantalla.
 
 - **Cuenta y Este Dispositivo:** las tarjetas del Inicio de F1 pasan al menú del avatar.
 - **Buscar:** solo al enviar el formulario, nunca mientras se escribe, para visitar jkanime lo mínimo.
-- **Episodio de inicio:** no hay diálogo. "Estoy viendo" convierte la cuadrícula del panel en selector, con el último Episodio no especial ya marcado. El Usuario pulsa otra casilla o "Solo nuevos", y confirma con "Seguir desde el N". Los especiales no se pueden elegir. **Desde F8** se elige antes entre "Desde un Episodio" y "Solo los nuevos", y cada opción dice qué bajará: ver [`docs/design/f8/`](../f8/README.md).
+- **Episodio de inicio:** no hay diálogo. "Estoy viendo" convierte la cuadrícula del panel en selector, con el último Episodio no especial ya marcado. El Usuario pulsa otra casilla o "Solo nuevos", y confirma con "Seguir desde el N". Los especiales no se pueden elegir. **Desde F8** se elige antes entre "Desde un Episodio" y "Solo los nuevos", y cada opción dice qué bajará: ver [`docs/como-funciona.md`](../../como-funciona.md#seguimientos).
 - **Animes largos:** la cuadrícula va por tramos de 100 Episodios y abre en el último.
 
 ## Avisos

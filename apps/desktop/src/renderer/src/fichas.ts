@@ -5,7 +5,6 @@ import {
   type FichasDeAnime,
   fichaUrl,
   hasFicha,
-  isSpecial,
   maxEpisodiosApart,
   otroSitio,
   type Seguimiento,
@@ -16,6 +15,7 @@ import {
 } from "@rice-anime/shared";
 import { type Fuentes, isSameAnimeIn } from "../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../shared/sitios.ts";
+import { numbersSentence } from "./numeros.ts";
 
 /** El menor y el mayor de los Episodios de una Ficha. */
 interface RangoDeEpisodios {
@@ -273,7 +273,7 @@ function redownloadName(numbers: number[], available: number[]) {
 }
 
 function offerText(numbers: number[], available: number[], gone: number[]) {
-  const doubt = `${numbersText(numbers)} ${numbers.length === 1 ? "puede" : "pueden"} ser de otro Anime`;
+  const doubt = `${numbersSentence(numbers)} ${numbers.length === 1 ? "puede" : "pueden"} ser de otro Anime`;
   const missing = "en las Fichas que quedan";
   if (available.length === 0) {
     return `${doubt}, y no ${numbers.length === 1 ? "está" : "están"} ${missing}.`;
@@ -286,19 +286,9 @@ function offerText(numbers: number[], available: number[], gone: number[]) {
   return [
     `${doubt}.`,
     gone.length > 0 &&
-      `${numbersText(gone)} no ${gone.length === 1 ? "está" : "están"} ${missing}.`,
+      `${numbersSentence(gone)} no ${gone.length === 1 ? "está" : "están"} ${missing}.`,
     `Al volver a ${again}, ${isOne ? "el" : "cada"} archivo se reemplaza cuando el nuevo está entero.`,
   ]
     .filter(Boolean)
     .join(" ");
-}
-
-/** "El 9", "El 9 y el 10" o, si son más de tres seguidos, "Del 9 al 14". De menor a mayor. */
-function numbersText(numbers: number[]) {
-  const [first = 0, last = 0] = [numbers.at(0), numbers.at(-1)];
-  const isRun = !numbers.some(isSpecial) && last - first === numbers.length - 1;
-  if (isRun && numbers.length > 3) return `Del ${first} al ${last}`;
-  const all = numbers.map((number) => `el ${number}`);
-  const text = all.length > 1 ? `${all.slice(0, -1).join(", ")} y ${all.at(-1)}` : `${all[0]}`;
-  return `E${text.slice(1)}`;
 }

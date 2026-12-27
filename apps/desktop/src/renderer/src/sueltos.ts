@@ -1,6 +1,6 @@
 import { isSpecial } from "@rice-anime/shared";
 import type { CasillaState } from "./casillas.ts";
-import { numbersText } from "./validacion.ts";
+import { numbersSentence, numbersText } from "./numeros.ts";
 
 /** Los que ya están, o ya se pidieron. Los demás los puede pedir el Usuario, aunque su archivo se borrara. */
 const noElegibles: ReadonlySet<CasillaState> = new Set<CasillaState>([
@@ -104,7 +104,7 @@ export const elegidosText = (numbers: number[]) => ({
 
 /** Lo que se dice al preguntar si también quiere seguir el Anime. */
 export function preguntaText(numbers: number[]) {
-  const which = numbersText(numbers).replace(/^./, (first) => first.toUpperCase());
+  const which = numbersSentence(numbers);
   const [are, download] = numbers.length === 1 ? ["está", "Baja"] : ["están", "Bajan"];
   return `${which} ya ${are} en la cola. ${download} igual, lo sigas o no. Si lo sigues, ahora eliges desde cuál.`;
 }

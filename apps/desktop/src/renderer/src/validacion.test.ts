@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Validacion } from "../../shared/validar.ts";
-import { numbersText, validacionInfo } from "./validacion.ts";
+import { validacionInfo } from "./validacion.ts";
 
 type Done = Extract<Validacion, { status: "done" }>;
 const upTo = (last: number) => Array.from({ length: last }, (_, index) => index + 1);
@@ -9,14 +9,6 @@ const info = (validacion: Validacion) => {
   const { title, text } = validacionInfo(validacion, "Windows");
   return `${title}. ${text}`;
 };
-
-test("dice qué Episodios son, y junta los seguidos", () => {
-  expect(numbersText([25])).toBe("el 25");
-  expect(numbersText([25, 26])).toBe("el 25 y 26");
-  expect(numbersText(upTo(24))).toBe("del 1 al 24");
-  expect(numbersText([7, 8, 10, 11])).toBe("el 7, 8, 10 y 11");
-  expect(numbersText([...upTo(3), 5, 7.5, 9, 10, 11])).toBe("del 1 al 3, 5, 7.5 y del 9 al 11");
-});
 
 test("al terminar dice cuántos encontró y cuáles faltan", () => {
   const nuevos = upTo(24);

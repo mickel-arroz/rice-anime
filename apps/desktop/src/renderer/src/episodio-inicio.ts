@@ -15,7 +15,7 @@ import {
 import type { EpisodioVisto } from "../../shared/sitios.ts";
 import type { CasillaState } from "./casillas.ts";
 import { type EnEstaPc, enEstaPc } from "./en-esta-pc.ts";
-import { numbersText } from "./validacion.ts";
+import { numbersSentence, numbersText } from "./numeros.ts";
 
 /** "Desde un Episodio" o "Solo los nuevos". */
 export type StartOption = "from" | "new";
@@ -227,7 +227,7 @@ function publishedText({ bajan, quedan, hasOthers, isComplete, isFinished }: Sta
     return `Bajan ${atLeast}${bajan.length}, ${numbersText(bajan)}${later}.`;
   };
   const left = () => {
-    const which = numbersText(quedan).replace(/^./, (first) => first.toUpperCase());
+    const which = numbersSentence(quedan);
     return quedan.length === 1
       ? `${which} no baja solo: queda en los que faltan.`
       : `${which} no bajan solos: quedan en los que faltan.`;

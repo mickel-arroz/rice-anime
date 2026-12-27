@@ -34,7 +34,7 @@ Apunta el número de lo que no salga como dice. Solo bajan dos videos.
 **4. Buscar y seguir en jkanime.** Busca `umayuru`, pulsa **Buscar en jkanime**, abre **Umayuru: Full Gate!** y síguelo desde el último.
    - Lleva la marca "Solo en jkanime", muestra sus Episodios y baja el último.
 
-**5. Elegir la Ficha a mano.** Busca `cheat fuyo majutsushi`, pulsa **Buscar en jkanime**, abre el que empieza por "Tsuihou sareta Cheat Fuyo Majutsushi" y síguelo con **Solo los nuevos** (**desde F8** se llama así y sale al pulsar "Estoy viendo", ver [`docs/design/f8/`](../design/f8/README.md)). Abajo, en **Fichas**, junto a AnimeAV1, pulsa **Elegir** y busca `chii fuyo`.
+**5. Elegir la Ficha a mano.** Busca `cheat fuyo majutsushi`, pulsa **Buscar en jkanime**, abre el que empieza por "Tsuihou sareta Cheat Fuyo Majutsushi" y síguelo con **Solo los nuevos** (**desde F8** se llama así y sale al pulsar "Estoy viendo"). Abajo, en **Fichas**, junto a AnimeAV1, pulsa **Elegir** y busca `chii fuyo`.
    - Aparece, y al guardarla el Anime pasa a usar AnimeAV1. El nombre de cada Sitio abre ahí la página del Anime.
 
 **6. Revisar ahora.** Cuando el botón se active, 15 minutos después de la última Revisión, púlsalo.
