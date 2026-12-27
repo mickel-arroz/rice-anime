@@ -392,3 +392,60 @@ test("de uno Finalizado también se pregunta, y deja elegir solo los nuevos", as
   await expect(panel(window)).toContainText("Sigues solo los nuevos");
   expect(pedidos(opened)).toEqual(["POST /descargas/solicitudes/sueltos"]);
 });
+
+test("al salir, el foco vuelve a su botón aunque antes se cambiara el inicio", async ({
+  opened: { window },
+}) => {
+  await follow(window, 12);
+  await results(window).getByRole("button", { name: "One Piece Estoy viendo" }).click();
+  await inPanel(window, "Cambiar el inicio").click();
+  await inPanel(window, "Cancelar").click();
+  await expect(inPanel(window, "Cambiar el inicio")).toBeFocused();
+  await inPanel(window, "Elegir sueltos").click();
+  await inPanel(window, "Cancelar").click();
+  await expect(inPanel(window, "Elegir sueltos")).toBeFocused();
+});
+
+test("mientras se pide uno no se empieza a elegir otra cosa: la pregunta no llega encima", async ({
+  opened,
+  startApi,
+}) => {
+  const { api, app, window } = opened;
+  await serveHeld(opened, startApi);
+  await pickFolder(app, newFolder("Anime"));
+  const { promise, resolve } = Promise.withResolvers<void>();
+  api.held = promise;
+  api.slow = "POST /descargas/solicitudes";
+  await card(window).click();
+  await casilla(window, 5).click();
+  await inPanel(window, "Descargar solo este").click();
+  await expect(inPanel(window, "Elegir sueltos")).toBeDisabled();
+  await expect(inPanel(window, "Estoy viendo")).toBeDisabled();
+  resolve();
+  await pregunta(window).getByRole("button", { name: "Sí, elegir desde cuál" }).click();
+  await expect(desdeUno(window)).toHaveAccessibleName("Desde un Episodio: el 5");
+  await inPanel(window, "Cancelar").click();
+  await expect(inPanel(window, "Elegir sueltos")).toBeEnabled();
+});
+
+test("si otro Dispositivo lo sigue y lo deja de ver, no vuelve lo que se elegía antes", async ({
+  opened: { app, window, otherDispositivo },
+}) => {
+  await card(window).click();
+  await inPanel(window, "Estoy viendo").click();
+  await otherDispositivo("PUT", "/dispositivo", { name: "Laptop", os: "macOS 15.1" });
+  await otherDispositivo("PUT", "/seguimientos/jkanime/one-piece", { startEpisodio: 3 });
+  await focusLater(app);
+  await expect(inPanel(window, "Dejar de ver")).toBeVisible();
+  await inPanel(window, "Elegir sueltos").click();
+  await suelto(window, 5).click();
+  // Hasta que se sabe que lo dejó de ver, la leyenda lo nombra.
+  const inicio = panel(window).getByText("Episodio de inicio", { exact: true });
+  await expect(inicio).not.toHaveCount(0);
+  await otherDispositivo("DELETE", "/seguimientos/jkanime/one-piece");
+  await focusLater(app);
+  await expect(inicio).toHaveCount(0);
+  await expect(suelto(window, 5)).toBeChecked();
+  await inPanel(window, "Cancelar").click();
+  await expect(inPanel(window, "Estoy viendo")).toBeVisible();
+});

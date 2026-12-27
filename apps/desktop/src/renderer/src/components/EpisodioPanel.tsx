@@ -3,8 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { casillaNames } from "../casillas.ts";
 import { momentText } from "../dates.ts";
-import type { ElegirInicio } from "../elegir-inicio.ts";
-import type { ElegirSueltos } from "../elegir-sueltos.ts";
+import type { DetalleDeAnime } from "../detalle.ts";
 import {
   casillaStateOf,
   type EnEstaPc,
@@ -54,10 +53,8 @@ interface EpisodioPanelProps extends EpisodiosProps {
   faltan: number[];
   /** Los demás Dispositivos del Usuario, y lo que tienen de este Anime. */
   otros: OtroDispositivo[];
-  /** La casilla abierta, y cómo cambiar el Episodio de inicio. */
-  elegir: ElegirInicio;
-  /** Pedir varios, o uno solo. */
-  sueltos: ElegirSueltos;
+  /** Lo que hace el Usuario con ellos, y la casilla abierta. */
+  detalle: DetalleDeAnime;
   context: DescargasContext;
 }
 
@@ -67,8 +64,8 @@ interface EpisodioPanelProps extends EpisodiosProps {
  */
 export function EpisodioPanel(props: EpisodioPanelProps) {
   const { ficha, episodios, inicio, enPc, isDownloading, isColaKnown, context } = props;
-  const { faltan, otros, isPartial, elegir, sueltos } = props;
-  const { number: chosen, press, keep } = elegir.casilla;
+  const { faltan, otros, isPartial, detalle } = props;
+  const { number: chosen, press, keep } = detalle.casilla;
   const { shown, rangeSelect } = useRange(episodios, chosen);
   if (!enPc) {
     return (
@@ -83,13 +80,13 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   const tally = tallyText(known);
   const detail = tally && `En esta PC: ${tally}`;
   // Aquí, y no en otro panel, para seguir en el tramo que estaba a la vista.
-  if (sueltos.isOpen) {
+  if (detalle.modo.name === "sueltos") {
     return (
       <Panel {...props} aside={rangeSelect} detail={detail}>
         <SueltosGrid
           numbers={shown.map(({ number }) => number)}
           start={inicio?.number}
-          {...{ stateOf, percent, sueltos }}
+          {...{ stateOf, percent, sueltos: detalle.modo.sueltos }}
         />
       </Panel>
     );
@@ -124,10 +121,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       <SteadyButton
         variant="secondary"
         disabled={cannotAsk}
-        onClick={() => {
-          keep(selected);
-          sueltos.askOne(selected);
-        }}
+        onClick={() => detalle.askOne(selected)}
       >
         {text}
       </SteadyButton>
@@ -163,9 +157,9 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
         <InicioLine
           text={inicioText(inicio, lastNumberOf(episodios))}
           // De una lista incompleta no se sabe entre cuáles se elige.
-          onChange={isPartial ? undefined : elegir.change}
+          onChange={isPartial ? undefined : detalle.change}
           disabled={context.offline}
-          isBack={elegir.isBack}
+          isBack={detalle.vuelveDe === "change"}
         />
       )}
       {/* De una lista incompleta no se sabe cuántos faltan. */}

@@ -43,7 +43,9 @@ async function open(
     offline: false,
     /** Peticiones que la API responde con un error, como "PUT /seguimientos". Varias, en una lista. */
     failing: failing as string | string[] | null,
-    /** Retiene la respuesta de las que fallan hasta que se cumpla. */
+    /** Las que responde bien, pero también retenidas, como "POST /descargas". */
+    slow: null as string | null,
+    /** Retiene la respuesta de las que fallan, y de las de `slow`, hasta que se cumpla. */
     held: Promise.resolve(),
     /** Las que llegaron, en orden, como "GET /seguimientos". */
     requests: [] as string[],
@@ -58,6 +60,7 @@ async function open(
       return response.writeHead(500).end();
     }
     const body = method === "GET" ? null : await text(request);
+    if (api.slow && `${method} ${url}`.startsWith(api.slow)) await api.held;
     try {
       const init = { method, headers: headers as Record<string, string>, body };
       const answer = await fetch(new URL(url, realUrl), init);

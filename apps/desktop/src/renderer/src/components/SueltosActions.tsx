@@ -1,11 +1,11 @@
-import type { ElegirSueltos } from "../elegir-sueltos.ts";
+import type { Sueltos } from "../detalle.ts";
 import { offlineSeguimiento } from "../messages.ts";
 import { elegidosText } from "../sueltos.ts";
 import styles from "./SueltosActions.module.css";
 import { Button } from "./ui/Button.tsx";
 
 interface SueltosActionsProps {
-  sueltos: ElegirSueltos;
+  sueltos: Sueltos;
   /** Por qué no se pudieron pedir. */
   failure: string | null;
   offline: boolean;

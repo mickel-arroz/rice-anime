@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useId, useRef, useState } from "react";
 import type { CasillaState } from "../casillas.ts";
-import type { ElegirSueltos } from "../elegir-sueltos.ts";
+import type { Sueltos } from "../detalle.ts";
 import { CasillaCheckbox, CasillaLegend } from "./Casilla.tsx";
 import styles from "./SueltosGrid.module.css";
 
@@ -12,7 +12,7 @@ interface SueltosGridProps {
   percent: number | null;
   /** El Episodio de inicio, si sigue el Anime. */
   start: number | undefined;
-  sueltos: ElegirSueltos;
+  sueltos: Sueltos;
 }
 
 /**

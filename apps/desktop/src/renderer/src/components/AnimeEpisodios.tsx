@@ -4,8 +4,7 @@ import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { atrasoNotice } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import type { ElegirInicio } from "../elegir-inicio.ts";
-import type { ElegirSueltos } from "../elegir-sueltos.ts";
+import type { DetalleDeAnime } from "../detalle.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
 import type { Inicio } from "../episodio-inicio.ts";
 import { availableIn, fichasCon, quitadasOffer } from "../fichas.ts";
@@ -39,9 +38,8 @@ interface AnimeEpisodiosProps {
   /** El nombre del sistema: "Windows". */
   system: string;
   otros: OtroDispositivo[];
-  /** La casilla abierta, y cómo cambiar el Episodio de inicio. */
-  elegir: ElegirInicio;
-  sueltos: ElegirSueltos;
+  /** Lo que hace el Usuario con ellos. */
+  detalle: DetalleDeAnime;
   /** Devuelve si quedó elegida otra Carpeta raíz. */
   chooseFolder: () => Promise<boolean>;
   /** Abre la elección de su Ficha en ese Sitio. */
@@ -50,17 +48,19 @@ interface AnimeEpisodiosProps {
 
 /** Los Episodios de un Anime y qué es de cada uno, con lo que haya que decir antes de ellos. */
 export function AnimeEpisodios(props: AnimeEpisodiosProps) {
-  const { ficha, fichas, episodios, inicio, otros, elegir, sueltos, onElegir } = props;
+  const { ficha, fichas, episodios, inicio, otros, detalle, onElegir } = props;
   const { isUpdating = false, isPartial = false } = props;
   const { descargas, enCurso, enPc, isDownloading, offline, system, chooseFolder } = props;
   const now = useNow();
+  /** Mientras elige sueltos solo se pregunta eso. */
+  const isPickingSueltos = detalle.modo.name === "sueltos";
   const isAvailable = availableIn(episodios, fichas !== null);
   const offer = quitadasOffer(ficha, isAvailable, descargas);
   const atraso = fichas && atrasoNotice(fichas, isAvailable, now);
   const numbers = episodios.map(({ number }) => number);
   return (
     <div className={styles.episodios} tabIndex={-1}>
-      {atraso && !sueltos.isOpen && (
+      {atraso && !isPickingSueltos && (
         <Notice
           title={atraso.title}
           action={
@@ -78,7 +78,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
           {atraso.text}
         </Notice>
       )}
-      {offer && !sueltos.isOpen && (
+      {offer && !isPickingSueltos && (
         <QuitadasNotice
           offer={offer}
           cannotAsk={offline || descargas.isAsking}
@@ -88,7 +88,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
       )}
       <EpisodioPanel
         {...{ isUpdating, isPartial, ficha, episodios, inicio, isDownloading, otros }}
-        {...{ elegir, sueltos, enPc }}
+        {...{ detalle, enPc }}
         isColaKnown={descargas.cola !== null}
         faltan={pendientesEnEstaPc(ficha, numbers, inicio?.number, descargas).faltan}
         context={{

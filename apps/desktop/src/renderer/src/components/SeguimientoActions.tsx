@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
-import type { Eleccion } from "../elegir-inicio.ts";
+import type { Eleccion } from "../detalle.ts";
 import type { StartOption } from "../episodio-inicio.ts";
 import { focusIfLost, useFocusAfter } from "../focus.ts";
 import { changeFailures, offlineSeguimiento } from "../messages.ts";
@@ -22,6 +22,8 @@ interface SeguimientoActionsProps {
   /** El cambio que se está guardando, o que no se pudo guardar. */
   change: SeguimientoChange | undefined;
   offline: boolean;
+  /** Se están pidiendo Episodios: después puede venir la pregunta de si también quiere seguirlo. */
+  isAsking: boolean;
   closeButton: ReactNode;
   /** "Elegir sueltos", o `null` si no hay entre cuáles. */
   sueltos: {
@@ -43,7 +45,7 @@ interface SeguimientoActionsProps {
 
 /** El pie del Detalle: seguir el Anime, confirmar el Episodio de inicio, dejar de verlo o elegir sueltos. */
 export function SeguimientoActions(props: SeguimientoActionsProps) {
-  const { mode, change, offline, closeButton, sueltos, onCancel } = props;
+  const { mode, change, offline, isAsking, closeButton, sueltos, onCancel } = props;
   const mainButton = useRef<HTMLButtonElement>(null);
   const sueltosButton = useRef<HTMLButtonElement>(null);
   const isSaving = change?.status === "saving";
@@ -92,7 +94,7 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
             <Button
               ref={mainButton}
               variant="primary"
-              disabled={isDisabled}
+              disabled={isDisabled || isAsking}
               onClick={props.onFollow}
             >
               Estoy viendo
@@ -145,7 +147,7 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
           <Button
             ref={sueltosButton}
             variant="secondary"
-            disabled={sueltos.disabled}
+            disabled={sueltos.disabled || isAsking}
             onClick={sueltos.onOpen}
           >
             Elegir sueltos
