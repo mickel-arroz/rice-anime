@@ -166,7 +166,7 @@ describe("un video AV1 con códigos de tiempo mal escritos", withPrograms, () =>
     if (done.status !== "completed") throw new Error(done.status);
 
     const comprobar = createComprobar(disk);
-    const esperado = { number: 1, name: "01.mp4", sizeBytes: done.sizeBytes };
+    const esperado = { number: 1, folder: "Karin", name: "01.mp4", sizeBytes: done.sizeBytes };
     expect(await comprobar(episodio, [esperado])).toEqual([{ path: saved(), problem: null }]);
     // Y lo puede reemplazar si se vuelve a descargar.
     const opened = await disk.openRoot();

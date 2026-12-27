@@ -130,13 +130,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   return (
     <Panel {...props} aside={rangeSelect} detail={tally && `En esta PC: ${tally}`}>
       {/* De una lista incompleta no se sabe cuántos faltan. */}
-      {!isPartial && (
-        <LosQueFaltan
-          numbers={faltan}
-          disabled={cannotAsk}
-          onAsk={() => context.askFaltan(ficha)}
-        />
-      )}
+      {!isPartial && inicio && <LosQueFaltan ficha={ficha} numbers={faltan} context={context} />}
       <ul className={styles.cells}>
         {shown.map(({ number }) => (
           <li key={number}>

@@ -22,8 +22,8 @@ export function etiquetasDe(
 ): AnimeTag[] {
   const { estado, tipo, isSoloEnRespaldo } = anime;
   return [
-    ...(estado ? [{ text: estadoNames[estado], isQuiet: estado === "finished" }] : []),
-    ...(tipo ? [{ text: tipoNames[tipo], isQuiet: true }] : []),
+    ...(estado ? [{ text: estadoNames[estado], tone: estado }] : []),
+    ...(tipo ? [{ text: tipoNames[tipo], tone: "quiet" as const }] : []),
     ...(isSoloEnRespaldo ? [{ text: soloEnRespaldo }] : []),
   ];
 }

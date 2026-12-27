@@ -1,15 +1,18 @@
 import { type FichaRef, fichaKey, isSpecial, type Seguimiento } from "@rice-anime/shared";
 import {
+  animeKeyIn,
   type Cancelada,
-  type DescargasState,
   type EpisodioApartado,
   type Exitosa,
   type Fallida,
-  principalIn,
+  type Fuentes,
+  isSameAnimeIn,
   type Terminada,
 } from "../../shared/descargas.ts";
 import type { Inicio } from "./episodio-inicio.ts";
 import { descargasFailure } from "./messages.ts";
+
+export type { Fuentes };
 
 /** Qué hay de un Episodio en esta PC. */
 export type EnEstaPc = { number: number } & (
@@ -23,24 +26,6 @@ export type EnEstaPc = { number: number } & (
   | { state: "apart"; apartado: EpisodioApartado }
 );
 export type EnEstaPcState = EnEstaPc["state"];
-
-export type Fuentes = Pick<
-  DescargasState,
-  "current" | "cola" | "apartados" | "terminadas" | "emparejados"
->;
-
-/** Con qué se compara si dos cosas son del mismo Anime, aunque sean de Fichas distintas. */
-function animeKeyIn({ emparejados }: Pick<Fuentes, "emparejados">) {
-  const principalOf = principalIn(emparejados);
-  return (ficha: FichaRef) => fichaKey(principalOf(ficha));
-}
-
-/** Si algo es del mismo Anime que esa Ficha. */
-export function isSameAnimeIn(fuentes: Pick<Fuentes, "emparejados">, ficha: FichaRef) {
-  const animeKey = animeKeyIn(fuentes);
-  const wanted = animeKey(ficha);
-  return (one: FichaRef) => animeKey(one) === wanted;
-}
 
 /** Hay algo bajando, en cola o que espera al Usuario. */
 export const hasPendientes = ({
@@ -71,29 +56,6 @@ export function enEstaPc(ficha: FichaRef, fuentes: Fuentes) {
   }
   for (const one of terminadas) if (isOfAnime(one)) add(terminadaEnEstaPc(one));
   return found;
-}
-
-/**
- * Los que le faltan de un Anime a esta PC, en su orden: los no especiales desde el Episodio de inicio, sin
- * Descarga exitosa aquí y que no estén ya en cola ni esperen al Usuario. Ninguno si no lo sigue, o si no se
- * sabe qué está en cola.
- */
-export function faltanEnEstaPc(
-  ficha: FichaRef,
-  numbers: number[],
-  start: number | undefined,
-  fuentes: Fuentes,
-): number[] {
-  const { current, cola, apartados, terminadas } = fuentes;
-  if (start === undefined || !cola) return [];
-  const isOfAnime = isSameAnimeIn(fuentes, ficha);
-  const out = new Set(
-    cola.filter(isOfAnime).flatMap(({ episodios }) => episodios.map(({ number }) => number)),
-  );
-  if (current && isOfAnime(current)) out.add(current.number);
-  for (const one of apartados) if (isOfAnime(one)) out.add(one.number);
-  for (const one of terminadas) if (one.exitosa && isOfAnime(one)) out.add(one.number);
-  return numbers.filter((number) => number >= start && !isSpecial(number) && !out.has(number));
 }
 
 /** Todo lo que hay en esta PC de muchos Animes: cada uno mira solo lo suyo, porque en total pueden ser miles. */
@@ -130,12 +92,12 @@ export function fallidasAtendidas(
 export type TerminadaFallida = Terminada & { last: Fallida };
 export const isFallida = (one: Terminada): one is TerminadaFallida => one.last?.status === "failed";
 
-/** El último Episodio que bajó y sigue en su sitio. */
+/** El último Episodio que bajó y sigue en su sitio. No uno que ya estaba en el disco. */
 export function lastDownloaded(terminadas: Terminada[]): Terminada | undefined {
   const at = ({ exitosa }: Terminada) => exitosa?.finishedAt ?? "";
   // Son fechas ISO: por texto quedan en orden.
   return terminadas
-    .filter(({ exitosa }) => exitosa?.problem === null)
+    .filter(({ exitosa }) => exitosa?.problem === null && !exitosa.alreadyOnDisk)
     .toSorted((a, b) => at(b).localeCompare(at(a)))[0];
 }
 

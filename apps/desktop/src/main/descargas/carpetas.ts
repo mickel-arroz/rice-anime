@@ -27,10 +27,13 @@ export function createCarpetas(file: string) {
     return folder;
   };
   /** Las que usan los demás Animes, en minúsculas: hay sistemas que no las distinguen. */
-  const taken = (ficha: FichaRef) =>
-    Object.values(saved.get())
-      .filter((folder) => folder !== saved.get()[fichaKey(ficha)])
+  const taken = (...fichas: FichaRef[]) => {
+    const known = saved.get();
+    const own = fichas.map((ficha) => known[fichaKey(ficha)]);
+    return Object.values(known)
+      .filter((folder) => !own.includes(folder))
       .map((folder) => folder.toLowerCase());
+  };
 
   return {
     /** Las Fichas que usan esa carpeta. */
@@ -65,12 +68,32 @@ export function createCarpetas(file: string) {
       const known = saved.get()[fichaKey(anime)];
       if (known !== undefined && folders.includes(known)) return known;
       const others = taken(anime);
-      const free = folders.filter((folder) => !others.includes(folder.toLowerCase()));
-      const found =
-        free.find((folder) => folder === nameWithSitio(anime)) ??
-        free.find((folder) => folder === nameWithSlug(anime)) ??
-        free.find((folder) => isCarpetaOf(folder, anime));
+      const found = findByName(foldersWithout(folders, others), anime);
       return found === undefined ? null : remember(anime, found);
+    },
+
+    /**
+     * Todas las de un Anime, con el título de cada una de sus Fichas: primero las que ya usaba alguna
+     * (`isKnown`). No recuerda ninguna.
+     */
+    async findAll(root: Root, fichas: AnimeConTitulo[]) {
+      const folders = await root.listFolders();
+      const known = fichas.map((ficha) => saved.get()[fichaKey(ficha)]);
+      const free = foldersWithout(folders, taken(...fichas));
+      const byName = fichas.map((ficha) => findByName(free, ficha));
+      return [...new Set([...known, ...byName])].flatMap((folder) =>
+        folder !== undefined && folders.includes(folder)
+          ? [{ folder, isKnown: known.includes(folder) }]
+          : [],
+      );
+    },
+
+    /** Desde ahora, esa es la de todas las Fichas de un Anime. */
+    adopt(fichas: FichaRef[], folder: string) {
+      const known = saved.get();
+      if (fichas.every((ficha) => known[fichaKey(ficha)] === folder)) return;
+      const added = fichas.map((ficha) => [fichaKey(ficha), folder]);
+      saved.set({ ...known, ...Object.fromEntries(added) });
     },
 
     /** Crea la de un Anime que no tiene. */
@@ -88,6 +111,15 @@ export function createCarpetas(file: string) {
     },
   };
 }
+
+const foldersWithout = (folders: string[], others: string[]) =>
+  folders.filter((folder) => !others.includes(folder.toLowerCase()));
+
+/** La carpeta que por su nombre es la de ese Anime. */
+const findByName = (folders: string[], anime: AnimeConTitulo) =>
+  folders.find((folder) => folder === nameWithSitio(anime)) ??
+  folders.find((folder) => folder === nameWithSlug(anime)) ??
+  folders.find((folder) => isCarpetaOf(folder, anime));
 
 /** El nombre con el slug añadido. De uno muy largo queda el final, que es donde suelen cambiar. */
 const nameWithSlug = (anime: AnimeConTitulo) =>

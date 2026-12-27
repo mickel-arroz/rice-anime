@@ -1,10 +1,10 @@
 import { type FichaRef, type FichasDeAnime, type SitioId, sitioRespaldo } from "@rice-anime/shared";
-import { fichasIn } from "../../../shared/descargas.ts";
+import { faltanEnEstaPc, fichasIn } from "../../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { atrasoNotice } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import { enEstaPc, faltanEnEstaPc } from "../en-esta-pc.ts";
+import { enEstaPc } from "../en-esta-pc.ts";
 import type { Inicio } from "../episodio-inicio.ts";
 import { availableIn, fichasCon, quitadasOffer } from "../fichas.ts";
 import type { OtroDispositivo } from "../otros-dispositivos.ts";

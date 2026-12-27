@@ -44,6 +44,7 @@ const api: DesktopApi = {
   checkAnimeDescargas: request("checkAnimeDescargas"),
   askDescarga: request("askDescarga"),
   askFaltan: request("askFaltan"),
+  validarAnime: request("validarAnime"),
   getAnimeEnDispositivos: request("getAnimeEnDispositivos"),
   cancelDescarga: request("cancelDescarga"),
   resumeDescargas: request("resumeDescargas"),

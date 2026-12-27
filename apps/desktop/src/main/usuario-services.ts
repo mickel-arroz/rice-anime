@@ -1,5 +1,6 @@
-import { type EmparejamientoResult, type FichaRef, hasFicha } from "@rice-anime/shared";
+import { type EmparejamientoResult, type FichaRef, fichaRef, hasFicha } from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
+import type { Validacion } from "../shared/validar.ts";
 import { type AnimesNuevosOptions, createAnimesNuevos } from "./animes-nuevos.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createDescargas, type Descargas, type DescargasOptions } from "./descargas/descargas.ts";
@@ -197,6 +198,16 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     /** Espera a que termine la Sincronización en curso, si la hay. */
     async synced() {
       await Promise.all([descargas.synced(), dispositivos.synced()]);
+    },
+
+    /** "Validar" un Anime que sigue, desde cualquiera de sus Fichas. */
+    async validar(wanted: FichaRef): Promise<Validacion> {
+      // Llega por IPC: el tipo no garantiza el valor.
+      const ficha = fichaRef.parse(wanted);
+      const { seguimientos: seguidos } = seguimientos.getState();
+      const seguido = seguidos?.find((one) => hasFicha(one, ficha));
+      const anime = seguido && (await fichasDeAnime.get(ficha));
+      return anime ? descargas.validar(anime, seguido) : { status: "failed" };
     },
 
     /** El Catálogo tiene Episodios nuevos de esa Ficha, que el Usuario puede seguir o no. */

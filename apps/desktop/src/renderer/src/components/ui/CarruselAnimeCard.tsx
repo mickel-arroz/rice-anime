@@ -45,7 +45,7 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
         </span>
         <span id={`${id}-tag`} className={styles.tag}>
           {tag && (
-            <Tag isQuiet isSmall>
+            <Tag tone="quiet" isSmall>
               {tag}
             </Tag>
           )}

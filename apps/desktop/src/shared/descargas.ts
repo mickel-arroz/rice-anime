@@ -3,6 +3,7 @@ import {
   type DescargaReason,
   type FichaRef,
   fichaKey,
+  isSpecial,
   type SitioId,
 } from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
@@ -211,6 +212,48 @@ export function principalIn(emparejados: FichaRef[][]) {
   );
   return ({ sitio, slug }: FichaRef): FichaRef =>
     principales.get(fichaKey({ sitio, slug })) ?? { sitio, slug };
+}
+
+/** Lo que dice en qué está cada Episodio en esta PC. */
+export type Fuentes = Pick<
+  DescargasState,
+  "current" | "cola" | "apartados" | "terminadas" | "emparejados"
+>;
+
+/** Con qué se compara si dos cosas son del mismo Anime, aunque sean de Fichas distintas. */
+export function animeKeyIn({ emparejados }: Pick<Fuentes, "emparejados">) {
+  const principalOf = principalIn(emparejados);
+  return (ficha: FichaRef) => fichaKey(principalOf(ficha));
+}
+
+/** Si algo es del mismo Anime que esa Ficha. */
+export function isSameAnimeIn(fuentes: Pick<Fuentes, "emparejados">, ficha: FichaRef) {
+  const animeKey = animeKeyIn(fuentes);
+  const wanted = animeKey(ficha);
+  return (one: FichaRef) => animeKey(one) === wanted;
+}
+
+/**
+ * Los que le faltan de un Anime a esta PC, en su orden: los no especiales desde el Episodio de inicio, sin
+ * Descarga exitosa aquí y que no estén ya en cola ni esperen al Usuario. Ninguno si no lo sigue, o si no se
+ * sabe qué está en cola.
+ */
+export function faltanEnEstaPc(
+  ficha: FichaRef,
+  numbers: number[],
+  start: number | undefined,
+  fuentes: Fuentes,
+): number[] {
+  const { current, cola, apartados, terminadas } = fuentes;
+  if (start === undefined || !cola) return [];
+  const isOfAnime = isSameAnimeIn(fuentes, ficha);
+  const out = new Set(
+    cola.filter(isOfAnime).flatMap(({ episodios }) => episodios.map(({ number }) => number)),
+  );
+  if (current && isOfAnime(current)) out.add(current.number);
+  for (const one of apartados) if (isOfAnime(one)) out.add(one.number);
+  for (const one of terminadas) if (one.exitosa && isOfAnime(one)) out.add(one.number);
+  return numbers.filter((number) => number >= start && !isSpecial(number) && !out.has(number));
 }
 
 /** Las Fichas del Anime de una, con la principal primero. Solo ella, si no tiene más. */
