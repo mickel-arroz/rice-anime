@@ -35,7 +35,7 @@ export function StartOptions({ plans, disabled, onPick }: StartOptionsProps) {
     { plan: plans.new, title: "Solo los nuevos" },
   ];
   return (
-    <>
+    <section className={styles.choice}>
       <div ref={group} className={styles.options} role="radiogroup" aria-label="Desde cuándo">
         {cards.map(({ plan, title }) => (
           <OptionCard
@@ -53,7 +53,7 @@ export function StartOptions({ plans, disabled, onPick }: StartOptionsProps) {
       <p role="status" className="visually-hidden">
         {optionText(chosen)}
       </p>
-    </>
+    </section>
   );
 }
 

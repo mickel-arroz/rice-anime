@@ -31,6 +31,10 @@ export const teEsperan = (window: Page) => window.getByRole("region", { name: "T
 export const board = (window: Page) => window.getByRole("region", { name: "Por Anime" });
 export const casillas = (window: Page) => board(window).getByRole("button", { name: /^Episodio / });
 
+/** Las dos opciones al elegir desde cuándo se sigue un Anime. */
+export const soloNuevos = (window: Page) => window.getByRole("radio", { name: "Solo los nuevos" });
+export const desdeUno = (window: Page) => window.getByRole("radio", { name: /^Desde un Episodio/ });
+
 /** Los tramos de un Anime largo, en su Detalle. */
 export const tramo = (window: Page) =>
   window.getByRole("button", { name: /^Tramo de Episodios: / });

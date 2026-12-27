@@ -1,11 +1,14 @@
+.choice {
+  flex: 1 1 100%;
+}
+
 .options {
   display: grid;
-  flex: 1 1 100%;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 620px) {
   .options {
     grid-template-columns: 1fr;
   }

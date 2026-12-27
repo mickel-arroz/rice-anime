@@ -123,7 +123,8 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
         {isSaving && "Guardando…"}
       </p>
       {mode.status !== "choosing" && closeButton}
-      <div>{buttons()}</div>
+      {/* Con su clave: si no, "Cancelar" se convertiría en "Dejar de ver" sin soltar el foco. */}
+      <div key={status}>{buttons()}</div>
     </>
   );
 }

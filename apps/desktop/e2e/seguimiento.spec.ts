@@ -2,11 +2,12 @@ import { expect, type Page } from "@playwright/test";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import { card, episodios, panel, test } from "./anime-fixtures.ts";
 import { focusLater, home } from "./fixtures.ts";
-import { chooseTramo, results } from "./pantalla.ts";
+import { chooseTramo, desdeUno, results, soloNuevos, tramo } from "./pantalla.ts";
 
 const button = (window: Page, name: string | RegExp) =>
   panel(window).getByRole("button", { name, exact: true });
-const choices = (window: Page) => panel(window).getByRole("radio");
+const choices = (window: Page) => panel(window).getByRole("radio", { name: /^Episodio / });
+const chosen = (window: Page) => choices(window).and(window.getByRole("radio", { checked: true }));
 const choice = (window: Page, number: number) =>
   panel(window).getByRole("radio", { name: `Episodio ${number}`, exact: true });
 const row = (window: Page) => home(window).getByRole("button", { name: /^One Piece/ });
@@ -29,19 +30,22 @@ test("sigue un Anime desde el Episodio elegido, lo muestra en la lista y lo deja
   await card(window).click();
   await button(window, "Estoy viendo").click();
 
-  // Sugiere el último, y el especial no se puede elegir.
+  // Propone el último, y el especial no se puede elegir.
   await expect(choices(window)).toHaveCount(13);
   await expect(choice(window, 12)).toBeChecked();
   await expect.poll(() => focusedText(window)).toBe("Episodio 12");
   await expect(panel(window).getByRole("radio", { name: "Episodio 6.5, especial" })).toBeDisabled();
-  await expect(panel(window)).toContainText("Descarga el 12 y los que salgan después");
+  await expect(desdeUno(window)).toHaveAccessibleName("Desde un Episodio: el 12");
+  // Esta PC no descarga sola: no se anuncia que baje algo en ella.
+  await expect(desdeUno(window)).toHaveAccessibleDescription(
+    "Aquí no baja nada: esta PC no descarga sola. En las que sí, desde el 12.",
+  );
 
   // Con el teclado: las flechas saltan el especial.
   for (let i = 0; i < 6; i++) await window.keyboard.press("ArrowLeft");
   await expect(choice(window, 6)).toBeChecked();
-  await expect(panel(window)).toContainText("Descarga 7 ya publicados y los que salgan después");
+  await expect(desdeUno(window)).toHaveAccessibleName("Desde un Episodio: el 6");
   await choice(window, 9).click();
-  await expect(panel(window)).toContainText("Descarga 4 ya publicados y los que salgan después");
   await button(window, "Seguir desde el 9").click();
 
   await expect(button(window, "Dejar de ver")).toBeVisible();
@@ -90,14 +94,18 @@ test("solo nuevos empieza en el próximo, y sigue ahí al reabrir la app", async
 }) => {
   await card(window).click();
   await button(window, "Estoy viendo").click();
-  await button(window, "Solo nuevos").click();
-  await expect(panel(window)).toContainText("Solo nuevos: nada de lo publicado, empieza en el 13");
-  await expect(panel(window).getByRole("radio", { checked: true })).toHaveCount(0);
-  await button(window, "Desde el último").click();
-  await expect(choice(window, 12)).toBeChecked();
-  await button(window, "Solo nuevos").click();
-  await button(window, "Seguir desde el 13").click();
+  await choice(window, 9).click();
+  await soloNuevos(window).click();
+  await expect(soloNuevos(window)).toHaveAccessibleDescription(/desde el 13, cuando salga\.$/);
+  await expect(chosen(window)).toHaveCount(0);
+  await expect(panel(window)).toContainText("Episodio 13, Aún no sale, Episodio de inicio");
+  // Al volver a la otra sigue el que había elegido.
+  await desdeUno(window).click();
+  await expect(choice(window, 9)).toBeChecked();
+  await soloNuevos(window).click();
+  await button(window, "Seguir solo los nuevos").click();
   await expect(button(window, "Dejar de ver")).toBeVisible();
+  await expect(panel(window)).toContainText("Sigues solo los nuevos, desde el 13");
 
   const reopened = await reopen();
   await expect(row(reopened)).toContainText("Desde el 13. Último conocido: 12");
@@ -108,9 +116,9 @@ test("un Anime sin Episodios se sigue desde el 1", async ({ opened: { site, wind
   await card(window).click();
   await button(window, "Estoy viendo").click();
   await expect(panel(window)).toContainText(
-    "Todavía no hay Episodios: empieza en el 1, cuando salga",
+    "Todavía no hay Episodios: empieza en el 1, cuando salga.",
   );
-  await expect(button(window, "Solo nuevos")).toHaveCount(0);
+  await expect(soloNuevos(window)).toHaveCount(0);
   await button(window, "Seguir desde el 1").click();
   await button(window, "Cerrar").click();
   await backToSeguimientos(window);
@@ -129,17 +137,16 @@ test("mientras se leen más Episodios no sugiere un último falso, ni pierde lo 
   await card(window).click();
 
   await button(window, "Estoy viendo").click();
-  await expect(panel(window).getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(chosen(window)).toHaveCount(0);
   await expect(panel(window)).toContainText("Todavía no sabemos cuál es el último Episodio");
   await expect(button(window, "Elige un Episodio")).toBeDisabled();
-  await expect(button(window, "Solo nuevos")).toBeDisabled();
+  await expect(soloNuevos(window)).toBeDisabled();
   await choice(window, 11).click();
-  await expect(panel(window)).toContainText("Descarga al menos 2 ya publicados");
   resolve();
 
   await expect(choices(window)).toHaveCount(14);
   await expect(choice(window, 11)).toBeChecked();
-  await expect(panel(window)).toContainText("Descarga 4 ya publicados y los que salgan después");
+  await expect(soloNuevos(window)).toBeEnabled();
   await button(window, "Seguir desde el 11").click();
   await expect(button(window, "Dejar de ver")).toBeVisible();
 });
@@ -174,8 +181,13 @@ test("con más de 100 Episodios se elige en cualquier tramo, y abre en el últim
   await chooseTramo(window, "1 a 100");
   await choice(window, 25).click();
 
-  await expect(panel(window)).toContainText("Descarga 100 ya publicados");
   await expect(choice(window, 25)).toBeChecked();
+  await button(window, "Seguir desde el 25").click();
+
+  // Al cambiarlo se abre en el tramo del que tiene.
+  await button(window, "Cambiar el inicio").click();
+  await expect(choice(window, 25)).toBeChecked();
+  await expect(tramo(window)).toHaveAccessibleName(/1 a 100/);
 });
 
 test("sin conexión no se puede seguir ni dejar de ver, y al volver sí", async ({

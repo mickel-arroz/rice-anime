@@ -71,7 +71,7 @@ Los avisos de Windows y macOS salen porque la app no lleva una firma de pago. [`
 
 1. Abre rice-anime y pulsa **Iniciar sesión con Google**. Se termina en tu navegador.
 2. Busca un Anime y ábrelo.
-3. Pulsa **Estoy viendo** y elige desde qué Episodio, o **Solo nuevos**.
+3. Pulsa **Estoy viendo** y elige desde qué Episodio, o **Solo los nuevos**.
 4. Abajo, pulsa **Activar**, elige la carpeta donde quieres los videos y enciende **Esta PC descarga episodios**.
 
 Ya puedes cerrar la ventana. Para salir del todo, usa **Salir** en el icono de la bandeja.
