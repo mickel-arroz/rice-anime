@@ -148,6 +148,7 @@ async function openWhileOtherRevises() {
         descargar,
         shareCarpeta: () => false,
         releaseCarpeta: ignore,
+        adoptCarpeta: ignore,
         comprobar: async () => null,
         buscarVideos: async () => ({ status: "no-folder", path: null, problem: "missing" }),
       },

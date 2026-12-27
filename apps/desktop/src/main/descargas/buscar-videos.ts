@@ -6,19 +6,22 @@ import type { OpenRoot } from "./descargar.ts";
 import { episodioOfFile } from "./nombres.ts";
 
 export type VideosEncontrados =
-  /** El video de cada Episodio, por su número. */
-  | { status: "read"; videos: ReadonlyMap<number, DiskFile> }
+  /**
+   * El video de cada Episodio, por su número. `folder` es la carpeta del Anime desde ahora: donde están o, si no
+   * hay ninguno, la que ya usaba. `null` si no tiene.
+   */
+  | { status: "read"; videos: ReadonlyMap<number, DiskFile>; folder: string | null }
   | Extract<Validacion, { status: "no-folder" | "unreadable" }>;
 
 /**
  * Busca los videos de un Anime en la Carpeta raíz, por su nombre y con el título de cualquiera de sus Fichas.
- * No mira si están enteros, ni cambia nada en el disco. Lo siguiente que baje irá a la carpeta donde estén.
+ * No mira si están enteros, ni cambia nada en el disco, ni recuerda la carpeta.
  */
 export type BuscarVideos = (fichas: AnimeConTitulo[]) => Promise<VideosEncontrados>;
 
 interface BuscarVideosDependencies {
   openRoot: OpenRoot;
-  carpetas: Pick<Carpetas, "findAll" | "adopt">;
+  carpetas: Pick<Carpetas, "findAll">;
 }
 
 /** Una carpeta del Anime, y lo que hay en ella. */
@@ -41,17 +44,13 @@ export function createBuscarVideos({ openRoot, carpetas }: BuscarVideosDependenc
     return found.toSorted((a, b) => Number(isUsed(b)) - Number(isUsed(a)));
   }
 
-  return async function buscarVideos(fichas) {
+  return async (fichas) => {
     const opened = await openRoot();
     if (!opened.ok) return { status: "no-folder", path: opened.path, problem: opened.problem };
     try {
       const found = await read(opened.root, fichas);
-      const now = await openRoot();
-      // Se eligió otra mientras tanto: lo de esta ya no vale.
-      if (!now.ok || now.root.path !== opened.root.path) return buscarVideos(fichas);
       const videos = new Map<number, DiskFile>();
-      /** A la que irá lo siguiente. */
-      let used = found.find(isUsed)?.folder;
+      let used = found.find(isUsed)?.folder ?? null;
       for (const { folder, files } of found) {
         for (const file of files) {
           const number = numberOf(file, fichas, folder);
@@ -60,8 +59,7 @@ export function createBuscarVideos({ openRoot, carpetas }: BuscarVideosDependenc
           if (!videos.has(number)) videos.set(number, file);
         }
       }
-      if (used !== undefined) carpetas.adopt(fichas, used);
-      return { status: "read", videos };
+      return { status: "read", videos, folder: used };
     } catch (error) {
       if (!(error instanceof DiskError)) throw error;
       console.error("No se pudo buscar en la Carpeta raíz:", error);

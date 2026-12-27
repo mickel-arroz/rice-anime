@@ -68,8 +68,10 @@ const fileNames = (numbers: number[]) =>
   numbers.map((number) => `${String(number).padStart(2, "0")}.mp4`);
 
 type Descargas = ReturnType<typeof setUp>["descargas"];
+/** Nadie elige otra Carpeta raíz. */
+const { signal } = new AbortController();
 const validar = (descargas: Descargas, anime: FichasDeAnime, startEpisodio = 1) =>
-  descargas.validar(anime, { title: "Karin", startEpisodio });
+  descargas.validar(anime, { title: "Karin", startEpisodio }, signal);
 const done = (
   nuevos: number[],
   enCarpeta: number,
@@ -437,33 +439,15 @@ test("sin Carpeta raíz, o si no se puede leer, lo dice y no cambia nada", async
   expect(descargas.getState().terminadas).toEqual([]);
 });
 
-test("si la Carpeta raíz cambia mientras busca, vale la nueva", async () => {
-  await putVideos("Karin", fileNames([1, 2]));
-  const nueva = join(dir, "Nueva");
-  await mkdir(join(nueva, "Karin"), { recursive: true });
-  await writeFile(join(nueva, "Karin", "02.mp4"), video());
-  const { descargas, sync, tested } = setUp({ api: fakeApi() });
-  await sync();
-  tested.onRootOpened = async () => {
-    tested.folder = nueva;
-  };
-
-  expect(await validar(descargas, catalogo([1, 2]))).toEqual(done([2], 1, [1]));
-  expect(descargas.getState().terminadas).toMatchObject([
-    { number: 2, exitosa: { path: join(nueva, "Karin", "02.mp4") } },
-  ]);
-});
-
-test("si se elige otra justo antes de registrar, no registra las rutas de la anterior", async () => {
+test("si se elige otra Carpeta raíz mientras busca, no guarda nada de la anterior", async () => {
   await putVideos("Karin", fileNames([1]));
+  const carpetas = JSON.stringify({ "jkanime/bleach": "Bleach" });
+  await writeFile(join(dir, "carpetas.json"), carpetas);
   const api = fakeApi();
   const { descargas, sync, tested } = setUp({ api });
   await sync();
   const carpeta = new AbortController();
-  // La primera vez se abre para buscar, y la segunda, para ver si sigue siendo la misma.
-  tested.onRootOpened = async () => {
-    tested.onRootOpened = async () => carpeta.abort();
-  };
+  tested.onRootOpened = async () => carpeta.abort();
 
   const seguido = { title: "Karin", startEpisodio: 1 };
   expect(await descargas.validar(catalogo([1]), seguido, carpeta.signal)).toEqual({
@@ -471,6 +455,8 @@ test("si se elige otra justo antes de registrar, no registra las rutas de la ant
   });
   expect(descargas.getState().terminadas).toEqual([]);
   expect(api.reports).toEqual([]);
+  // Tampoco dónde estaban: lo siguiente no tiene por qué ir ahí.
+  expect(await readFile(join(dir, "carpetas.json"), "utf8")).toBe(carpetas);
 });
 
 test("si no se sabe qué registró la API, o qué está en cola, no lo inventa", async () => {

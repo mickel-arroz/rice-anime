@@ -54,6 +54,8 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   shareCarpeta(fichas: FichaRef[]): boolean;
   /** Esa Ficha ya no es del Anime de las demás: deja de usar su carpeta. */
   releaseCarpeta(quitada: FichaRef, siguen: FichaRef[]): void;
+  /** Los videos de ese Anime están en esa carpeta: lo siguiente que baje irá a ella. */
+  adoptCarpeta(fichas: FichaRef[], folder: string): void;
   comprobar: Comprobar;
   buscarVideos: BuscarVideos;
   esperas?: Esperas;
@@ -359,14 +361,13 @@ export function createDescargas(options: DescargasOptions) {
     /**
      * "Validar" un Anime que sigue: marca como descargados los Episodios suyos que ya están en la Carpeta raíz,
      * y dice cuáles faltan. No descarga nada ni visita ningún Sitio. `signal` avisa de que se eligió otra
-     * Carpeta raíz: desde entonces no guarda ninguna ruta de esta.
+     * Carpeta raíz, o salió el Usuario: desde entonces no guarda nada de esta.
      */
     async validar(
       anime: Pick<FichasDeAnime, "sitios" | "episodios">,
       { title, startEpisodio }: Pick<Seguimiento, "title" | "startEpisodio">,
-      signal?: AbortSignal,
+      signal: AbortSignal,
     ): Promise<Validacion> {
-      const isCancelled = () => isDisposed || signal?.aborted === true;
       const fichas = anime.sitios.flatMap(({ sitio, ficha }) =>
         ficha ? [{ sitio, slug: ficha.slug, title: ficha.title }] : [],
       );
@@ -376,10 +377,11 @@ export function createDescargas(options: DescargasOptions) {
       const { sitio, slug } = principal;
       const ficha = { sitio, slug };
       const found = await options.buscarVideos(fichas);
+      if (signal.aborted) return { status: "failed" };
       if (found.status !== "read") return found;
-      if (isCancelled()) return { status: "failed" };
 
-      const { videos } = found;
+      const { videos, folder } = found;
+      if (folder !== null) options.adoptCarpeta(fichas, folder);
       const numbers = anime.episodios.map(({ number }) => number);
       const enCarpeta = numbers.flatMap((number) => {
         const video = videos.get(number);
@@ -420,7 +422,7 @@ export function createDescargas(options: DescargasOptions) {
       emit();
       // La carpeta puede ser otra desde ahora: se vuelve a ver dónde está cada uno.
       await check(ficha);
-      if (isCancelled()) return { status: "failed" };
+      if (signal.aborted) return { status: "failed" };
       if (registro.relocate(ficha, (number) => videos.get(number)?.path)) await check(ficha);
 
       const state = getState();

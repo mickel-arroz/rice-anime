@@ -58,6 +58,8 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
     /** Espera antes de responder qué Fichas tiene un Anime, por su slug. */
     beforeFichas: async (_slug: string) => {},
     root: folder as string | null,
+    /** Lo que pasa justo después de abrir la Carpeta raíz, una sola vez. */
+    onRootOpened: null as (() => void) | null,
     states: [] as ValidarTodosState[],
     /** Lo que se intentó bajar. */
     downloads: [] as string[],
@@ -118,8 +120,14 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
     if (path === null) return null;
     return { path, problem: existsSync(path) ? null : "missing", freeBytes: null };
   };
-  const openRoot: OpenRoot = async () =>
-    world.root === null ? { ok: false, path: null, problem: "missing" } : disk.openRoot(world.root);
+  const openRoot: OpenRoot = async () => {
+    if (world.root === null) return { ok: false, path: null, problem: "missing" };
+    const opened = await disk.openRoot(world.root);
+    const { onRootOpened } = world;
+    world.onRootOpened = null;
+    onRootOpened?.();
+    return opened;
+  };
   const ignore = () => {};
   const fine = { needsVerification: false, isBlocked: false, caida: null };
   const nothing = async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] });
@@ -157,6 +165,7 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
           return new Promise(ignore);
         },
       ...{ shareCarpeta: disk.carpetas.share, releaseCarpeta: disk.carpetas.release },
+      adoptCarpeta: disk.carpetas.adopt,
       comprobar: createComprobar({ openRoot, carpetas: disk.carpetas }),
       buscarVideos: createBuscarVideos({ openRoot, carpetas: disk.carpetas }),
       ...{ registroFile: join(dir, "registro.json"), colaFile: join(dir, "cola.json") },
@@ -328,39 +337,46 @@ test("sin ningún Seguimiento no hay nada que decir, y sin conexión no valida y
   services.dispose();
 });
 
-test("cambiar de carpeta mientras valida empieza otra vez en la nueva, y no registra nada más de la anterior", async () => {
-  const nueva = join(dir, "Nueva");
-  await putVideos(folder, "Karin", 1);
-  await putVideos(folder, "Bleach", 1);
-  await putVideos(nueva, "Karin", 1, 2);
-  await putVideos(nueva, "Bleach", 2);
-  const opened = open({ seguimientos: tres });
-  const { world, validador, services, signIn, finished } = opened;
-  await signIn();
-  world.beforeFichas = async (slug) => {
-    if (slug !== "bleach") return;
-    world.beforeFichas = async () => {};
-    world.root = nueva;
-    validador.folderChosen();
-  };
+test.each(["mientras pregunta sus Fichas", "mientras busca en la carpeta"])(
+  "cambiar de carpeta mientras valida (%s) empieza otra vez en la nueva, y no registra nada más de la anterior",
+  async (when) => {
+    const nueva = join(dir, "Nueva");
+    await putVideos(folder, "Karin", 1);
+    await putVideos(folder, "Bleach", 1);
+    await putVideos(nueva, "Karin", 1, 2);
+    await putVideos(nueva, "Bleach", 2);
+    const opened = open({ seguimientos: tres });
+    const { world, validador, services, signIn, finished } = opened;
+    await signIn();
+    world.beforeFichas = async (slug) => {
+      if (slug !== "bleach") return;
+      world.beforeFichas = async () => {};
+      const change = () => {
+        world.root = nueva;
+        validador.folderChosen();
+      };
+      if (when === "mientras busca en la carpeta") world.onRootOpened = change;
+      else change();
+    };
 
-  validador.validarTodos();
+    validador.validarTodos();
 
-  await vi.waitFor(() => expect(world.root).toBe(nueva));
-  expect(await finished()).toEqual({
-    // El 1 ya lo había registrado: solo cambia dónde está.
-    Karin: { nuevos: [2], faltan: [3, 4] },
-    Bleach: { nuevos: [2], faltan: [1, 3, 4] },
-    Trigun: { nuevos: [], faltan: [1, 2, 3, 4] },
-  });
-  expect(opened.paths()).toEqual({
-    "karin/1": join(nueva, "Karin", "01.mp4"),
-    "karin/2": join(nueva, "Karin", "02.mp4"),
-    "bleach/2": join(nueva, "Bleach", "02.mp4"),
-  });
-  expect(world.states.filter(({ status }) => status === "done")).toHaveLength(1);
-  services.dispose();
-});
+    await vi.waitFor(() => expect(world.root).toBe(nueva));
+    expect(await finished()).toEqual({
+      // El 1 ya lo había registrado: solo cambia dónde está.
+      Karin: { nuevos: [2], faltan: [3, 4] },
+      Bleach: { nuevos: [2], faltan: [1, 3, 4] },
+      Trigun: { nuevos: [], faltan: [1, 2, 3, 4] },
+    });
+    expect(opened.paths()).toEqual({
+      "karin/1": join(nueva, "Karin", "01.mp4"),
+      "karin/2": join(nueva, "Karin", "02.mp4"),
+      "bleach/2": join(nueva, "Bleach", "02.mp4"),
+    });
+    expect(world.states.filter(({ status }) => status === "done")).toHaveLength(1);
+    services.dispose();
+  },
+);
 
 test("al empezar a seguir uno lo valida antes de ver qué le toca, y no baja lo que ya estaba", async () => {
   await putVideos(folder, "Karin", 1, 2);

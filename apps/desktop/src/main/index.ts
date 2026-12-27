@@ -170,6 +170,7 @@ function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOpti
     buscarVideos: createBuscarVideos({ openRoot, carpetas }),
     shareCarpeta: carpetas.share,
     releaseCarpeta: carpetas.release,
+    adoptCarpeta: carpetas.adopt,
   };
 }
 

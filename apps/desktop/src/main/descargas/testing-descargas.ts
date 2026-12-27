@@ -398,6 +398,7 @@ export function setUp({
     ensureSaved: ({ slug }) => tested.ensureSaved(slug),
     shareCarpeta: carpetas.share,
     releaseCarpeta: carpetas.release,
+    adoptCarpeta: carpetas.adopt,
     comprobar: createComprobar({ openRoot, carpetas }),
     buscarVideos: createBuscarVideos({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
