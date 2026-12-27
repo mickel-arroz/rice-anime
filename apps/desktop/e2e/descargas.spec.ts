@@ -117,7 +117,7 @@ test("la línea de lo que lleva no se sale de su casilla, ni en las esquinas", a
   expect(await lineaFuera(app, window, bajando(enCurso(window)))).toEqual([]);
 });
 
-/** Lo que pinta la línea fuera de la forma de su casilla, con lo que lleve de 1 a 100, como "2 %: 3 píxeles". */
+/** Lo que pinta la línea fuera de la forma de su casilla, con lo que lleve de 1 a 100, como "2 %: 4,55" (x, y). */
 async function lineaFuera(app: ElectronApplication, window: Page, casilla: Locator) {
   // Sin los pétalos, ni nada a medio animar.
   await window.emulateMedia({ reducedMotion: "reduce" });
@@ -141,10 +141,23 @@ async function lineaFuera(app: ElectronApplication, window: Page, casilla: Locat
         nativeImage.createFromBuffer(Buffer.from(png, "base64")).toBitmap().toString("base64"),
       png,
     );
-    return new Uint32Array(new Uint8Array(Buffer.from(pixels, "base64")).buffer);
+    return Buffer.from(pixels, "base64");
   };
-  const changed = (one: Uint32Array, other: Uint32Array) =>
-    new Set([...one.keys()].filter((at) => one[at] !== other[at]));
+  // Dibujar dos veces lo mismo puede cambiar un poco un borde: eso no se ve, y arriba no hay línea.
+  const visible = 16;
+  const base = clip.height - margin - 12;
+  /** Los píxeles de la base que se ven distintos, como "4,55". */
+  const changed = (one: Buffer, other: Buffer) => {
+    const width = one.length / 4 / clip.height;
+    const found = new Set<string>();
+    for (const [at, value] of one.entries()) {
+      const pixel = Math.floor(at / 4);
+      const y = Math.floor(pixel / width);
+      if (y < base || Math.abs(value - (other[at] ?? 0)) < visible) continue;
+      found.add(`${pixel % width},${y}`);
+    }
+    return found;
+  };
 
   // Su forma: lo que cambia al rellenarla.
   const empty = await draw({ "--percent": "0%", "box-shadow": "none" });
@@ -154,8 +167,8 @@ async function lineaFuera(app: ElectronApplication, window: Page, casilla: Locat
   for (const percent of [1, 2, 5, 50, 99, 100]) {
     const line = changed(empty, await draw({ "--percent": `${percent}%` }));
     if (percent >= 5) expect(line.size).toBeGreaterThan(0);
-    const size = [...line].filter((at) => !shape.has(at)).length;
-    if (size > 0) outside.push(`${percent} %: ${size} píxeles`);
+    const beyond = [...line].filter((pixel) => !shape.has(pixel));
+    if (beyond.length > 0) outside.push(`${percent} %: ${beyond.join(" ")}`);
   }
   return outside;
 }
