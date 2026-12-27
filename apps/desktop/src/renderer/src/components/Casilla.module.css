@@ -57,11 +57,11 @@
   inset: 0;
   border-radius: inherit;
   background:
-    linear-gradient(var(--tone), var(--tone)) bottom / 100% var(--percent-height, 4px) no-repeat;
-  clip-path: inset(0 calc(100% - var(--percent)) 0 0);
+    linear-gradient(var(--tone), var(--tone)) bottom left / var(--percent)
+    var(--percent-height, 4px) no-repeat;
   content: "";
   pointer-events: none;
-  transition: clip-path 0.3s linear;
+  transition: background-size 0.3s linear;
 }
 
 .working {
