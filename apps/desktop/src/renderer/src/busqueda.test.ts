@@ -19,7 +19,10 @@ const changed = { status: "changed" } as const;
 const verification = { status: "verification" } as const;
 const cancelled = { status: "cancelled" } as const;
 type Reading = AnimeSearch["principal"];
-const solo = (principal: Reading): AnimeSearch => ({ text: "karin", principal, respaldo: null });
+const solo = (principal: Reading): AnimeSearch => ({
+  ...{ id: "una", text: "karin" },
+  ...{ principal, respaldo: null },
+});
 const enRespaldo = (principal: Reading, reading: Reading, isAutomatic: boolean): AnimeSearch => ({
   ...solo(principal),
   respaldo: { reading, isAutomatic },

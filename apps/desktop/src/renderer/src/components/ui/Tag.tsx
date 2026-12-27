@@ -8,14 +8,12 @@ export type TagTone = "accent" | "airing" | "finished" | "quiet";
 
 interface TagProps {
   children: string;
-  /** Sobre una imagen, con los mismos colores en los dos temas. */
-  onImage?: boolean;
   tone?: TagTone | undefined;
   isSmall?: boolean;
 }
 
 /** Una etiqueta con borde y sin relleno, que dice algo de un Anime. */
-export function Tag({ children, onImage, tone = "accent", isSmall }: TagProps) {
-  const look = [styles.tag, styles[tone], onImage && styles.onImage, isSmall && styles.small];
+export function Tag({ children, tone = "accent", isSmall }: TagProps) {
+  const look = [styles.tag, styles[tone], isSmall && styles.small];
   return <span className={look.filter(Boolean).join(" ")}>{children}</span>;
 }

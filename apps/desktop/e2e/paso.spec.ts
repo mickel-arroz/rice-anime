@@ -71,7 +71,7 @@ test("pasa a AnimeAV1 los que están claros, y cuenta cuáles no", async ({ open
   await expect(results(window).first()).toContainText("Estoy viendo");
   await button(window, "Buscar en jkanime").click();
   await expect(results(window)).toHaveCount(22);
-  await expect(results(window).first()).toHaveText("One Piece Estoy viendo");
+  await expect(results(window).first()).toHaveText("One Piece Serie Estoy viendo");
   await results(window).first().getByRole("button").click();
   await expect(panel(window).locator("img").first()).toHaveAttribute(
     "src",

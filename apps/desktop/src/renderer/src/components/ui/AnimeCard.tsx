@@ -5,10 +5,10 @@ import { Skeleton } from "./Skeleton.tsx";
 import { Tag, type TagTone } from "./Tag.tsx";
 
 /**
- * `framed`: la portada entera a la izquierda, con su margen, y sitio para más datos. `cover`: la imagen la
- * llena, con el título encima. `compact`: baja, para una columna estrecha.
+ * `framed`: la portada entera a la izquierda, con su margen, y sitio para más datos. `compact`: baja, para
+ * una columna estrecha.
  */
-type AnimeCardLayout = "framed" | "cover" | "compact";
+type AnimeCardLayout = "framed" | "compact";
 
 /** Algo que se dice de él en pocas letras. */
 export interface AnimeTag {
@@ -107,8 +107,6 @@ export function AnimeCardSkeleton({ layout }: { layout: AnimeCardLayout }) {
           </span>
         </div>
       );
-    case "cover":
-      return <Skeleton height={240} borderRadius={8} />;
     case "compact":
       return (
         <div className={`${styles.card} ${styles.compact}`}>
