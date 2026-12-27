@@ -235,7 +235,13 @@ test.each([
 test("sin su ficha técnica, un Anime se lee igual", () => {
   const html = fixture("anime-corto.html").replaceAll("anime_data", "otra");
 
-  expect(readAnime({ status: 200, html })).toMatchObject({ tipo: null, estado: null });
+  expect(readAnime({ status: 200, html })).toMatchObject({ tipo: null, estado: null, generos: [] });
+});
+
+test("lee los géneros una vez, y los que no llevan acento se dejan como los escribe jkanime", () => {
+  expect(readAnime({ status: 200, html: fixture("anime-largo.html") })?.generos).toEqual([
+    ...["Acción", "Aventura", "Comedia", "Fantasía", "Shounen", "Super Poderes"],
+  ]);
 });
 
 test("lee los metadatos de un Anime del cuerpo de su página, no del título para buscadores", () => {
@@ -246,7 +252,7 @@ test("lee los metadatos de un Anime del cuerpo de su página, no del título par
     imageUrl:
       "https://cdn.jkdesa.com/assets/images/animes/image/kikansha-no-mahou-wa-tokubetsu-desu-2nd-season.jpg",
     description: "Segunda temporada de Kikansha no Mahou wa Tokubetsu desu",
-    ...{ tipo: "series", estado: "finished" },
+    ...{ tipo: "series", estado: "finished", generos: ["Acción", "Fantasía"] },
     relacionados: expect.objectContaining({ startDate: null }),
     list: { id: "4956", token: "token-de-prueba" },
   });

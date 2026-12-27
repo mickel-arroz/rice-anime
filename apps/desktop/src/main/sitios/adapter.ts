@@ -58,10 +58,14 @@ export interface AnimeOptions {
   onProgress(progress: AnimeProgress): void;
 }
 
+/** Un género más largo no es un género: la página cambió. */
+export const maxGeneroLength = 40;
+
 export interface AnimeLeido {
   /** Lo que se guarda en el Catálogo, con sus Episodios de menor a mayor. */
   ficha: FichaUpload;
-  /** Solo se muestran. */
+  /** Solo se muestran, igual que los relacionados. */
+  generos: string[];
   relacionados: RelacionadosLeidos;
 }
 

@@ -22,6 +22,7 @@ import {
   type AnimeLeido,
   type AnimeOptions,
   type Horario,
+  maxGeneroLength,
   type Page,
   PageChangedError,
   type RelacionadosLeidos,
@@ -284,6 +285,15 @@ function readRelacionados(media: Record<string, unknown>): RelacionadosLeidos {
   return { startDate: startDate.parse(media.startDate), animes };
 }
 
+const genero = z.object({ name: z.string().trim().min(1).max(maxGeneroLength) });
+
+/** Los géneros de la página de un Anime. Si cambian, lo demás sigue sirviendo. */
+function readGeneros(media: Record<string, unknown>): string[] {
+  const items = Array.isArray(media.genres) ? media.genres : [];
+  const names = items.flatMap((item) => genero.safeParse(item).data?.name ?? []);
+  return [...new Set(names)];
+}
+
 interface ReadAnimeOptions extends Pick<AnimeOptions, "known" | "horario"> {
   slug: string;
 }
@@ -318,7 +328,7 @@ export function readAnime(
     })),
     listed,
   };
-  return { ficha, relacionados: readRelacionados(media) };
+  return { ficha, generos: readGeneros(media), relacionados: readRelacionados(media) };
 }
 
 /** Un Anime que todavía va a sacar Episodios, cada tantos días. */

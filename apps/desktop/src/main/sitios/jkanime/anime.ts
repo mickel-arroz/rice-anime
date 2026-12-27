@@ -13,14 +13,14 @@ export async function readAnimeWithEpisodios(
 ): Promise<AnimeLeido | null> {
   const found = readAnime(page);
   if (!found) return null;
-  const { list, relacionados, ...metadata } = found;
-  onProgress({ ...metadata, read: 0, total: null });
+  const { list, relacionados, generos, ...metadata } = found;
+  onProgress({ ...metadata, generos, read: 0, total: null });
   const { numbers, listed } = await readNumbers(openList(page, list, pause), known, (read, total) =>
-    onProgress({ ...metadata, read, total }),
+    onProgress({ ...metadata, generos, read, total }),
   );
   return {
     ficha: { ...metadata, episodios: numbers.map((number) => ({ number })), listed },
-    relacionados,
+    ...{ generos, relacionados },
   };
 }
 

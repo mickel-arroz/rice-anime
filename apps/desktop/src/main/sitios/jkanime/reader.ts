@@ -15,6 +15,7 @@ import { type CheerioAPI, load } from "cheerio/slim";
 import { z } from "zod";
 import type { AnimeEncontrado } from "../../../shared/sitios.ts";
 import {
+  maxGeneroLength,
   type Page,
   PageChangedError,
   type RelacionadosLeidos,
@@ -140,6 +141,7 @@ export interface AnimePage {
   description: string | null;
   tipo: TipoDeAnime | null;
   estado: EstadoDeAnime | null;
+  generos: string[];
   relacionados: RelacionadosLeidos;
   /** Lo que pide jkanime para dar la lista de Episodios. */
   list: { id: string; token: string };
@@ -154,7 +156,25 @@ function readDatos($: CheerioAPI) {
   const tipo = datos.find('li[rel="tipo"]').contents().not("span").text();
   const estado = datos.find(".enemision");
   const [, found = null] = Object.entries(estados).find(([name]) => estado.hasClass(name)) ?? [];
-  return { tipo: readTipo(tipo), estado: found };
+  return { tipo: readTipo(tipo), estado: found, generos: readGeneros($, datos) };
+}
+
+/** Los que jkanime escribe sin su acento. Los demás se dejan como los escribe. */
+const acentuados = new Map([
+  ["Accion", "Acción"],
+  ["Fantasia", "Fantasía"],
+  ["Historico", "Histórico"],
+  ["Musica", "Música"],
+  ["Psicologico", "Psicológico"],
+]);
+
+function readGeneros($: CheerioAPI, datos: ReturnType<CheerioAPI>): string[] {
+  const names = datos
+    .find('li a[href*="/genero/"]')
+    .toArray()
+    .map((link) => $(link).text().trim())
+    .filter((name) => name !== "" && name.length <= maxGeneroLength);
+  return [...new Set(names.map((name) => acentuados.get(name) ?? name))];
 }
 
 const precuela = "Precuela";

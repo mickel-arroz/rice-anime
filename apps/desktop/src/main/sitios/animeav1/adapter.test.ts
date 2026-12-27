@@ -497,12 +497,23 @@ describe("la fecha prevista del siguiente Episodio", () => {
   });
 });
 
+const leer = (html: string) => {
+  const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
+  const options = { known: null, horario: null, onProgress: () => {} };
+  return adapter.anime("sword-art-online-ii", options).read(page);
+};
+
+test("lee los géneros de un Anime, y si cambian se lee todo lo demás", async () => {
+  const html = fixture("anime-con-especial.html");
+  const expected = ["Acción", "Aventura", "Fantasía", "Romance"];
+  expect((await leer(html))?.generos).toEqual(expected);
+
+  const changed = await leer(html.replace("genres:[", "otros:["));
+  expect(changed).toMatchObject({ generos: [], ficha: { title: "Sword Art Online II" } });
+});
+
 describe("los Animes relacionados", () => {
-  const readRelacionados = async (html: string) => {
-    const page: OpenPage = { status: 200, html, post: () => Promise.reject(new Error("Sin uso")) };
-    const options = { known: null, horario: null, onProgress: () => {} };
-    return (await adapter.anime("sword-art-online-ii", options).read(page))?.relacionados;
-  };
+  const readRelacionados = async (html: string) => (await leer(html))?.relacionados;
   const sao = fixture("anime-con-especial.html");
 
   test("salen de la página del Anime, con su relación, su fecha y su carátula", async () => {

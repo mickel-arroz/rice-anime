@@ -47,7 +47,10 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       const { signal } = current;
       const opened: DetailView = {
         saved: null,
-        detail: { ficha, anime: null, progress: null, reading: "pending", relacionados: null },
+        detail: {
+          ...{ ficha, anime: null, progress: null, reading: "pending" },
+          ...{ generos: null, relacionados: null },
+        },
         show(changes) {
           if (signal.aborted) return;
           opened.detail = { ...opened.detail, progress: null, ...changes };
@@ -70,12 +73,12 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       if (reading.status === "cancelled") return;
       if (reading.status !== "read") return show({ reading: reading.status });
       if (!reading.value) return show({ reading: "missing" });
-      const { ficha: leido, relacionados } = reading.value;
+      const { ficha: leido, generos, relacionados } = reading.value;
 
       const nuevo = onlyNew(saved, leido);
       const abierto = { ...ficha, tipo: leido.tipo };
       const linea = lineaDeTiempo(abierto, relacionados, new Date().toISOString().slice(0, 10));
-      show({ anime: merge(saved, nuevo), reading: "read", relacionados: linea });
+      show({ anime: merge(saved, nuevo), reading: "read", generos, relacionados: linea });
       const save = async () => {
         await catalogo.saveFicha(ficha, nuevo);
         if (nuevo.episodios.length === 0 || signal.aborted) return;

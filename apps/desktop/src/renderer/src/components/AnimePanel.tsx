@@ -25,7 +25,7 @@ import { isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts"
 import { noSeguirText, preguntaText } from "../sueltos.ts";
 import { useValidacion } from "../validacion.ts";
 import { AnimeEpisodios } from "./AnimeEpisodios.tsx";
-import { AnimeHeader, StartQuestion } from "./AnimeHeader.tsx";
+import { AnimeHeader, AnimeHeaderLoading, StartQuestion } from "./AnimeHeader.tsx";
 import styles from "./AnimePanel.module.css";
 import { ElegirFicha } from "./ElegirFicha.tsx";
 import { EpisodioPanelLoading } from "./EpisodiosBox.tsx";
@@ -90,6 +90,8 @@ export function AnimePanel(props: AnimePanelProps) {
   const foot = useRef<HTMLElement>(null);
   // Lo pendiente espera a la verificación: hasta entonces no va a llegar nada nuevo.
   const problem = reading === "pending" && sitios[sitio].isBlocked ? "verification" : reading;
+  // Si no se pudieron leer, no se dice nada.
+  const generos = detail?.generos ?? (problem === "pending" ? null : []);
 
   const { askFailed } = descargas;
   useEffect(() => {
@@ -235,7 +237,7 @@ export function AnimePanel(props: AnimePanelProps) {
     if (anime?.complete) {
       return (
         <>
-          <AnimeHeader {...anime} tag={tag} />
+          <AnimeHeader {...anime} {...{ tag, generos }} />
           <SavedNotice sitio={sitioOf(sitio)} problem={problem} />
           {ayuda}
           {rejection && <Notice failure>{rejection}</Notice>}
@@ -246,7 +248,7 @@ export function AnimePanel(props: AnimePanelProps) {
     if (problem !== "pending" && problem !== "read") {
       return (
         <>
-          {anime && <AnimeHeader {...anime} tag={tag} />}
+          {anime && <AnimeHeader {...anime} {...{ tag, generos }} />}
           {problem === "missing" ? (
             <Notice>{sitioName} ya no tiene este Anime.</Notice>
           ) : (
@@ -359,14 +361,7 @@ function LoadingAnime({ sitio }: { sitio: string }) {
       <p role="status" className="visually-hidden">
         Leyendo el Anime en {sitio}
       </p>
-      <div className={styles.head}>
-        <Skeleton width={104} height={148} borderRadius={8} />
-        <div className={styles.headLoading}>
-          <Skeleton width="70%" height={26} />
-          <Skeleton height={14} />
-          <Skeleton width="90%" height={14} />
-        </div>
-      </div>
+      <AnimeHeaderLoading />
       <Skeleton height={260} borderRadius={12} />
     </div>
   );

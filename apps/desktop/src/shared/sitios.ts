@@ -103,6 +103,7 @@ type AnimeMetadata = Omit<FichaUpload, "episodios" | "listed" | "expected" | "ti
 
 /** Cómo va la lectura de un Anime: sus datos llegan antes que sus Episodios. */
 export interface AnimeProgress extends AnimeMetadata {
+  generos: string[];
   read: number;
   /** `null` hasta que el Sitio dice cuántos hay. */
   total: number | null;
@@ -131,6 +132,8 @@ export interface AnimeDetail {
   progress: AnimeProgress | null;
   /** `missing`: el Sitio no tiene ese Anime. Los demás fallos son los de `SitioReading`. */
   reading: "pending" | "read" | "missing" | "unresponsive" | "changed" | "verification";
+  /** Como los llama su Sitio. Salen de la última lectura, y no se guardan. `null` si no se ha leído. */
+  generos: string[] | null;
   /** Sale de la última lectura, y no se guarda. `null` si no se ha leído, o si no hay ningún relacionado. */
   relacionados: LineaDeTiempo | null;
 }
