@@ -7,5 +7,5 @@
 }
 
 .cover:empty {
-  border: 1px dashed var(--episodio-faint);
+  border: 1px dashed var(--control);
 }

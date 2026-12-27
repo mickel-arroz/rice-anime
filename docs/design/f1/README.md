@@ -22,44 +22,37 @@ Tipografía, desde el 2026-12-25 (la pidió el dueño; antes era Geist Mono en t
 - Un título va en Geist Mono, con la clase `plain-title`, si es el nombre de un Anime (lo pone el Sitio: puede ser largo o traer signos raros) o si mide menos de **16 px**: por debajo, los trazos de Geist Pixel quedan demasiado finos.
 - Las dos van dentro de la app. La única página web propia, la del login que no se pudo completar, lleva la suya incrustada.
 
-Desde el 2026-12-25 el tema oscuro es gris neutro sobre un negro apagado. El dueño lo pidió así: "que el color de modo oscuro sea principal el negro, no ese morado o violeta, me gusta un negro apagado". El azul queda para el acento y las casillas. Los prototipos y las capturas de F1 a F6 llevan el oscuro anterior, y en los README de F2 y F3 los colores oscuros de fondos, bordes y textos son también los de antes. El tema claro no cambió.
+Desde el 2026-12-25 el tema oscuro es gris neutro sobre un negro apagado. El dueño lo pidió así: "que el color de modo oscuro sea principal el negro, no ese morado o violeta, me gusta un negro apagado". El azul queda para el acento y las casillas. Los prototipos y las capturas de F1 a F6 llevan el oscuro anterior, y en los README de F2 y F3 los colores oscuros de fondos, bordes y textos son también los de antes. El tema claro lo cambió [F8](../f8/README.md): página blanca con Niebla suave, sin azul marino, y grises neutros en los textos.
 
 | Token | Claro | Oscuro |
 |---|---|---|
-| Fondo | `#EEF0F4` | `#141414` |
-| Superficie (tarjetas) | `#FFFFFF` | `#1E1E1E` |
-| Panel de la cuadrícula | `#1B2150` | `#0D0D0D` |
-| Tinta | `#161A33` | `#EDEDED` |
-| Tinta secundaria | `#4F5570` | `#A8A8A8` |
-| Línea | `#C9CDDB` | `#3D3D3D` |
-| Acento | `#3346C8` (texto encima `#FFFFFF`) | `#9AA8FF` (texto encima `#141414`) |
+| Fondo | `#FFFFFF` | `#141414` |
+| Superficie (tarjetas) | `#F5F7FA` | `#1E1E1E` |
+| Panel | `#EEF1F6` | `#0D0D0D` |
+| Tinta | `#0F0F0F` | `#EDEDED` |
+| Tinta secundaria | `#595959` | `#A8A8A8` |
+| Texto del panel | `#595959` | `#BDBDBD` |
+| Línea | `#CDD4E4` | `#3D3D3D` |
+| Borde de un control, y de una casilla sin nada (`--control`) | `#8A8A8A` | `#757575` |
+| Acento | `#2438D6` (texto encima `#FFFFFF`) | `#9AA8FF` (texto encima `#141414`) |
 | Conectado | `#1F8A57` | `#6FD3A0` |
-| Skeleton | `#D5D9E6` (**propuesta**, ver abajo) | `#2E2E2E` |
-| Avatar sin foto | `#DDE2FA` (iniciales `#26338F`) | `#363636` (iniciales `#DEDEDE`) |
+| Skeleton | `#E2E6F0` | `#2E2E2E` |
+| Avatar sin foto | `#E2E6F0` (iniciales `#3D3D3D`) | `#363636` (iniciales `#DEDEDE`) |
 
-**Pendiente de confirmar:** los diseños aprobados solo muestran el Skeleton en oscuro. El color claro, `#D5D9E6`, es una propuesta de la implementación y espera el visto bueno del dueño del proyecto.
+Los colores de las familias de casillas, de En emisión y de Finalizado están en [F8](../f8/README.md#colores): `--casilla-downloaded`, `--casilla-on-the-way`, `--casilla-attention`, `--casilla-off`, `--en-emision` y `--finalizado`.
 
-El panel de la cuadrícula es oscuro en los dos temas, pero azul en el claro y gris en el oscuro. Los rellenos de las casillas no cambian:
+El título sobre una imagen es igual en los dos temas (`--caption` `#141414`, `--on-caption` `#EDEDED`). El velo tras un panel es negro al 38 % en claro y al 60 % en oscuro, y la sombra del menú de la cuenta, al 20 % y al 50 %.
 
-| Token | En el tema claro | En el tema oscuro | Texto encima |
-|---|---|---|---|
-| Texto del panel | `#B9C0E6` | `#BDBDBD` | — |
-| Borde de los controles (`--panel-control`) | `#4A5390` | `#666666` | — |
-| Casilla descargada | `#3A4690` | igual | `#E8EAF6` |
-| Casilla nueva | `#9AA8FF` | igual | `#10132A`; en oscuro, `#141414` |
-| Bordes punteados, como el de la que aún no sale (`--episodio-faint`) | `#7E87BF` | `#8C8C8C` | — |
-| Casilla apagada (`--episodio-off`) | blanco al 8 % | blanco al 10 % | — |
-
-También son grises en oscuro el título sobre una imagen (`--caption` `#141414`, `--on-caption` `#EDEDED`), el velo tras un panel (negro al 60 %) y la sombra del menú de la cuenta (negro al 50 %).
+El icono de la app conserva el azul de la marca, `#3346C8`: no cambia con el acento.
 
 En el código, todos están en `apps/desktop/src/renderer/src/styles/tokens.css`.
 
 ## Reglas
 
-- Radios: 4 px en casillas, 8 px en botones y avisos, 12 px en tarjetas, 999 px en el botón de tema.
+- Radios: 4 px en casillas, 8 px en botones y avisos, 12 px en tarjetas. Ningún botón es redondo, salvo la foto de perfil.
   - Excepciones: 3 px en las casillas pequeñas (la leyenda y la cuadrícula vacía de "Estoy viendo") y 6 px en el Skeleton, salvo donde copia la forma de lo que reemplaza.
-- Objetivos táctiles de al menos 44 px; foco visible con contorno de 2 px del acento oscuro.
-  - Excepciones de F2, donde ese color no se distinguiría de lo que rodea: el botón de la franja en color de acento usa el color de su texto, y la casilla que se elige como Episodio de inicio, `#E8EAF6`.
+- Objetivos táctiles de al menos 44 px; foco visible con contorno de 2 px del acento.
+  - Excepciones de F2, donde ese color no se distinguiría de lo que rodea: el botón de la franja en color de acento usa el color de su texto, y la casilla que se elige como Episodio de inicio, el de la tinta.
 - El Skeleton pulsa suavemente y se detiene con "reducir movimiento".
 - Los textos entre corchetes (`[Tu nombre]`, `[Nombre de la PC]`) son datos reales del Usuario y del Dispositivo.
 

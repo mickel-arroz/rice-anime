@@ -23,14 +23,14 @@
   width: 56px;
   height: 30px;
   padding: 3px;
-  border: 1px solid var(--episodio-faint);
+  border: 1px solid var(--control);
   border-radius: 7px;
 }
 
 .cells::before {
   content: "";
   border-radius: 4px;
-  background: var(--episodio-faint);
+  background: var(--control);
 }
 
 .switch[aria-checked="true"] .cells {

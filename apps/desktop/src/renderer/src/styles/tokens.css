@@ -1,4 +1,4 @@
-/* Tokens de docs/design/f1/README.md, f2/README.md y f3/README.md. `light-dark()` sigue al tema que fija el proceso principal. */
+/* Tokens de docs/design/. Los colores, de f8/README.md. `light-dark()` sigue al tema que fija el proceso principal. */
 /* Los pétalos se dibujan en un lienzo: declarados como colores, al leerlos ya son los del tema. */
 @property --petalo-base {
   syntax: "<color>";
@@ -23,50 +23,54 @@
   /* Los títulos. Los signos que no tiene salen en la otra. */
   --font-display: "Geist Pixel Variable", var(--font);
 
-  --background: light-dark(#eef0f4, #141414);
-  --surface: light-dark(#ffffff, #1e1e1e);
-  --ink: light-dark(#161a33, #e8eaf6);
-  --ink-secondary: light-dark(#4f5570, #a3a9c7);
-  --line: light-dark(#c9cddb, #343a66);
-  --accent: light-dark(#3346c8, #9aa8ff);
+  /* El tema oscuro es gris neutro sobre un negro apagado, y el claro, Niebla suave sobre blanco: el azul queda para el acento. */
+  --background: light-dark(#ffffff, #141414);
+  --surface: light-dark(#f5f7fa, #1e1e1e);
+  --panel: light-dark(#eef1f6, #0d0d0d);
+  --line: light-dark(#cdd4e4, #3d3d3d);
+  --skeleton: light-dark(#e2e6f0, #2e2e2e);
+  --ink: light-dark(#0f0f0f, #ededed);
+  --ink-secondary: light-dark(#595959, #a8a8a8);
+  --on-panel: light-dark(#595959, #bdbdbd);
+  /* El borde de un control, donde `--line` no se distinguiría. */
+  --control: light-dark(#8a8a8a, #757575);
+  --accent: light-dark(#2438d6, #9aa8ff);
   --on-accent: light-dark(#ffffff, #141414);
-  --focus: #9aa8ff;
   --connected: light-dark(#1f8a57, #6fd3a0);
   --alert: light-dark(#8a5200, #f2c063);
-  --avatar: light-dark(#dde2fa, #363636);
-  --on-avatar: light-dark(#26338f, #dedede);
-  /* El diseño solo define el Skeleton oscuro; el claro es una propuesta. */
-  --skeleton: light-dark(#d5d9e6, #262b52);
+  --avatar: light-dark(#e2e6f0, #363636);
+  --on-avatar: light-dark(#3d3d3d, #dedede);
 
-  --panel: light-dark(#1b2150, #0d0d0d);
-  --on-panel: #b9c0e6;
-  /* El borde de los controles de un panel. */
-  --panel-control: #4a5390;
-  /* El `--alert` oscuro: el panel lo es en los dos temas. */
-  --panel-alert: #f2c063;
+  /* Las cuatro familias de casillas, para el borde, el número y el icono. */
+  --casilla-downloaded: light-dark(#14703f, #4fbf8a);
+  --casilla-on-the-way: light-dark(#2438d6, #9aa8ff);
+  --casilla-attention: light-dark(#8a5200, #f2c063);
+  --casilla-off: light-dark(#5a5a5a, #a3a3a3);
+
+  /* El Estado de un Anime. El rojo es solo de Finalizado: los fallos van en `--alert`. */
+  --en-emision: light-dark(#0f7a45, #45cf8f);
+  --finalizado: light-dark(#c41e36, #ff6f7f);
+
+  /* Los rellenos de las casillas. */
   --episodio-downloaded: #3a4690;
   --on-episodio-downloaded: #e8eaf6;
-  --episodio-queued: light-dark(#3346c8, #9aa8ff);
   --episodio-downloading: #9aa8ff;
-  --on-episodio-downloading: #10132a;
-  --episodio-problem: var(--alert);
+  --on-episodio-downloading: #141414;
   /* La esquina, sobre el relleno. */
-  --episodio-changed: var(--panel-alert);
+  --episodio-changed: #f2c063;
   /* Las rayas. */
   --episodio-missing: rgb(91 104 192 / 55%);
-  --episodio-off: light-dark(rgb(22 26 51 / 6%), rgb(255 255 255 / 8%));
-  /* Bordes de lo que todavía no tiene nada. */
-  --episodio-faint: light-dark(#6b7190, #7e87bf);
-  /* Las opciones de un desplegable no admiten transparencias. */
-  --panel-options: #1b2150;
+  --episodio-off: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 10%));
 
   /* Sobre lo que queda detrás de un panel. */
-  --veil: rgb(5 8 30 / 55%);
-  --shadow: rgb(5 8 30 / 35%);
+  --veil: light-dark(rgb(0 0 0 / 38%), rgb(0 0 0 / 60%));
+  --shadow: light-dark(rgb(0 0 0 / 20%), rgb(0 0 0 / 50%));
 
-  /* Título sobre la imagen de un Anime. */
-  --caption: #10132a;
-  --on-caption: #e8eaf6;
+  /* Título sobre la imagen de un Anime: igual en los dos temas. */
+  --caption: #141414;
+  --on-caption: #ededed;
+  --on-caption-secondary: #bdbdbd;
+  --on-caption-accent: #9aa8ff;
 
   /* Los pétalos del fondo, de la base a la punta. Detrás de un texto son de un solo color, más cerca del fondo. */
   --petalo-base: light-dark(#d9839d, #a8667c);
@@ -76,32 +80,4 @@
   --radius-cell: 4px;
   --radius-control: 8px;
   --radius-card: 12px;
-  --radius-pill: 999px;
-}
-
-/*
- * El tema oscuro es gris neutro sobre un negro apagado: el azul queda para el acento y las casillas. Estos
- * no caben en el `light-dark()` de arriba: ahí, su color oscuro es el de los paneles del tema claro, que
- * siguen siendo azules.
- */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #ededed;
-    --ink-secondary: #a8a8a8;
-    --line: #3d3d3d;
-    --skeleton: #2e2e2e;
-
-    --on-panel: #bdbdbd;
-    --panel-control: #666666;
-    --panel-options: #1e1e1e;
-    --on-episodio-downloading: #141414;
-    --episodio-off: rgb(255 255 255 / 10%);
-    --episodio-faint: #8c8c8c;
-
-    --veil: rgb(0 0 0 / 60%);
-    --shadow: rgb(0 0 0 / 50%);
-
-    --caption: #141414;
-    --on-caption: #ededed;
-  }
 }

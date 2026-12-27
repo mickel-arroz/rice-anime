@@ -57,7 +57,7 @@
 .bar {
   display: block;
   height: 10px;
-  border: 1px solid var(--episodio-queued);
+  border: 1px solid var(--accent);
   border-radius: 3px;
   overflow: hidden;
 }
@@ -65,7 +65,7 @@
 .bar > span {
   display: block;
   height: 100%;
-  background: var(--episodio-queued);
+  background: var(--accent);
 }
 
 .actions {
