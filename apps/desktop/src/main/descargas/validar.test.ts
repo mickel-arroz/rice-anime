@@ -444,24 +444,28 @@ test("una que la API no conoce no detiene a las demás, y se vuelve a enviar", a
   await vi.waitFor(() => expect(api.reports.map(({ number }) => number)).toEqual([1, 3, 2]));
 });
 
-test("una que la API rechaza no detiene a las que se envían con ella", async () => {
-  await putVideos("Karin", fileNames(upTo(9)));
-  const api = fakeApi();
-  api.invalid = [6];
-  const { descargas, sync } = setUp({ api });
+test("una que no cumple el contrato no detiene a las que se envían con ella", async () => {
+  const api = fakeApi(enCola("karin", "Karin", 6));
+  api.failingReports = true;
+  // La API no acepta un nombre tan largo.
+  const servidor = "Uno".repeat(20);
+  const enlaces = { [servidor]: enlace(await serveVideo()) };
+  const { descargas, sync } = setUp({ api, enlaces });
   await sync();
+  api.failingReports = false;
+  const others = upTo(9).filter((number) => number !== 6);
+  await putVideos("Karin", fileNames(others));
   await validar(descargas, catalogo(upTo(9)));
 
-  const others = upTo(9).filter((number) => number !== 6);
   await vi.waitFor(() => expect(api.reports.map(({ number }) => number)).toEqual(others));
-  // Se sigue intentando, sin enviar otra vez las demás.
-  api.invalid = [];
+  expect(descargados(descargas)).toEqual(upTo(9));
+  // Tampoco se repite: aquí ya bajó.
   await sync();
-  await vi.waitFor(() => expect(api.envios.at(-1)).toBe(1));
-  expect(api.reports.map(({ number }) => number)).toEqual([...others, 6]);
+  expect(api.envios).toEqual([8]);
+  expect(api.rejectedReports).toBe(0);
 });
 
-test.each([401, 500])("con un error %i no se insiste con cada una", async (status) => {
+test.each([400, 401, 500])("con un error %i no se insiste con cada una", async (status) => {
   await putVideos("Karin", fileNames(upTo(4)));
   const api = fakeApi();
   const { descargas, sync } = setUp({ api });

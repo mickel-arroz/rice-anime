@@ -22,7 +22,7 @@ import {
   type Terminada,
 } from "../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../shared/sitios.ts";
-import { ApiError, json, readJson } from "../api-client.ts";
+import { json, readJson } from "../api-client.ts";
 import { conFichaDeF5, conMotivoDeF5 } from "../datos-de-f5.ts";
 import type { DiskFile } from "../file-guard.ts";
 import { createJsonFile } from "../json-file.ts";
@@ -127,6 +127,13 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
   };
   const isOf = (episodio: EpisodioRef) => (one: Registrada) => isSameEpisodio(one, episodio);
 
+  /** Una que no cumple el contrato haría que la API rechazara la petición entera. */
+  function isSendable(one: Registrada) {
+    const { success, error } = descargaReport.safeParse(reportOf(one));
+    if (!success) console.error(`No se puede contar a la API ${keyOf(one)}:`, error);
+    return success;
+  }
+
   /** Las que la API registró: no conoce los Episodios que no están en el Catálogo. */
   async function send(some: Registrada[]): Promise<Registrada[]> {
     try {
@@ -140,12 +147,6 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
       }
       return sent;
     } catch (error) {
-      // Un informe que no cumple el contrato hace que rechace la petición entera: se busca cuál es.
-      if (some.length > 1 && error instanceof ApiError && error.status === 400) {
-        const half = Math.ceil(some.length / 2);
-        const first = await send(some.slice(0, half));
-        return isDisposed ? first : [...first, ...(await send(some.slice(half)))];
-      }
       console.error(`No se pudo registrar ${some.map(keyOf).join(", ")}:`, error);
       return [];
     }
@@ -169,7 +170,9 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
         .slice(0, maxDescargasPerReport);
     for (let some = next(); some.length > 0 && !isDisposed; some = next()) {
       for (const one of some) tried.add(one);
-      const sent = new Set(await send(some));
+      const sendable = some.filter(isSendable);
+      if (sendable.length === 0) continue;
+      const sent = new Set(await send(sendable));
       if (sent.size === 0 || isDisposed) continue;
       save(saved.get().map((one) => (sent.has(one) ? { ...one, sent: true } : one)));
       onSent([...sent].map((one) => ({ ...animes.cuentaPara(one), number: one.number })));

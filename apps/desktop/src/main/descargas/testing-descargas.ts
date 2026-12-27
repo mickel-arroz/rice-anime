@@ -8,6 +8,7 @@ import {
   type AnimeEnCola,
   type DescargaRegistrada,
   type DescargaReport,
+  descargaReports,
   type FaltanRequest,
   isSameFicha,
   type SitioId,
@@ -134,8 +135,6 @@ export function fakeApi(...cola: AnimeEnCola[]) {
     envios: [] as number[],
     /** Los números de los Episodios que no están en el Catálogo. */
     unknown: [] as number[],
-    /** Los números de los Episodios con los que rechaza la petición entera: su informe no cumple el contrato. */
-    invalid: [] as number[],
     /** Con qué responde al registrar, si no es que sí. */
     reportsStatus: 200,
     /** Las veces que rechazó una petición entera. */
@@ -178,9 +177,7 @@ export function fakeApi(...cola: AnimeEnCola[]) {
       if (path !== "/descargas/terminadas") throw new Error(path);
       if (api.failing || api.failingReports) throw new Error("Sin conexión");
       const all = JSON.parse(String(init?.body)) as DescargaReport[];
-      const status = all.some(({ number }) => api.invalid.includes(number))
-        ? 400
-        : api.reportsStatus;
+      const status = descargaReports.safeParse(all).success ? api.reportsStatus : 400;
       if (status !== 200) {
         api.rejectedReports++;
         return new Response(null, { status });
