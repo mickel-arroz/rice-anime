@@ -2,6 +2,7 @@ import { type ElectronApplication, expect, type Page } from "@playwright/test";
 import { episodiosUpTo, fixture } from "../src/main/sitios/jkanime/testing.ts";
 import { card, episodios, panel, tablero, test } from "./anime-fixtures.ts";
 import { setFocused, verificationPage } from "./fixtures.ts";
+import { chooseTramo } from "./pantalla.ts";
 
 /** Qué botón tiene el foco. `toBeFocused` exigiría además que la ventana estuviera al frente. */
 const focusedButton = (window: Page) =>
@@ -91,7 +92,7 @@ test("con más de 100 Episodios van por tramos, y abre en el último", async ({
   await expect(episodios(window)).toHaveCount(24);
   await expect(episodios(window).first()).toContainText("101");
 
-  await panel(window).getByLabel("Tramo de Episodios").selectOption("1 a 100");
+  await chooseTramo(window, "1 a 100");
   await expect(episodios(window)).toHaveCount(100);
   await expect(episodios(window).first()).toContainText("01");
 });

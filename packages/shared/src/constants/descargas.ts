@@ -24,6 +24,9 @@ export const tableroDownloadedCount = 8;
  */
 export const episodioGraceMs = 30 * minuteMs;
 
+/** Cuántas Descargas terminadas caben en una petición. Las demás van en otra. */
+export const maxDescargasPerReport = 200;
+
 /* El disco. */
 
 /** Con menos espacio libre en el disco de la Carpeta raíz no empieza ni se reanuda ninguna Descarga. */

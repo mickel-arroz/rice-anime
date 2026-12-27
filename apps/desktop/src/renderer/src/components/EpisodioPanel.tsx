@@ -1,6 +1,7 @@
 import { type FichaRef, isSpecial, sitioOf } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
+import type { CasillaState } from "../casillas.ts";
 import { momentText } from "../dates.ts";
 import { type EnEstaPc, firstOf, sinDescargaInfo, tallyText } from "../en-esta-pc.ts";
 import type { Inicio } from "../episodio-inicio.ts";
@@ -8,14 +9,15 @@ import { episodioRanges, lastDetection } from "../episodios.ts";
 import { downloadsManual } from "../messages.ts";
 import { isDownloadedIn, type OtroDispositivo } from "../otros-dispositivos.ts";
 import { useNow } from "../useNow.ts";
-import { CasillaButton, CasillaLegend, CasillaOption, type CasillaState } from "./Casilla.tsx";
+import { CasillaButton, CasillaLegend, CasillaOption } from "./Casilla.tsx";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import { EpisodioLinks } from "./EpisodioLinks.tsx";
 import styles from "./EpisodioPanel.module.css";
 import { EnEstaPcInspection, Inspection } from "./Inspection.tsx";
 import { LosQueFaltan } from "./LosQueFaltan.tsx";
 import { MarcasLegend, OtrosDispositivosList, otrosNames } from "./OtrosDispositivos.tsx";
-import { Select } from "./ui/Select.tsx";
+import { Menu } from "./ui/Menu.tsx";
+import { MenuGroup, MenuRadio } from "./ui/MenuItems.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
 import { SteadyButton } from "./ui/SteadyButton.tsx";
 
@@ -129,13 +131,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   return (
     <Panel {...props} aside={rangeSelect} detail={tally && `En esta PC: ${tally}`}>
       {/* De una lista incompleta no se sabe cuántos faltan. */}
-      {!isPartial && (
-        <LosQueFaltan
-          numbers={faltan}
-          disabled={cannotAsk}
-          onAsk={() => context.askFaltan(ficha)}
-        />
-      )}
+      {!isPartial && inicio && <LosQueFaltan ficha={ficha} numbers={faltan} context={context} />}
       <ul className={styles.cells}>
         {shown.map(({ number }) => (
           <li key={number}>
@@ -153,7 +149,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
         ))}
       </ul>
       <CasillaLegend
-        states={new Set(shown.map(({ number }) => stateOf(number)))}
+        states={shown.map(({ number }) => stateOf(number))}
         hasStart={inicio !== undefined}
       />
       {otros.some(({ episodios }) => episodios.status === "known") && (
@@ -223,11 +219,7 @@ export function StartPanel(props: StartPanelProps) {
           />
         ))}
       </div>
-      <CasillaLegend
-        states={new Set(shown.map(({ number }) => stateOf(number)))}
-        hasStart
-        names={{ queued: "Se descargará" }}
-      />
+      <CasillaLegend states={shown.map(({ number }) => stateOf(number))} hasStart />
     </Panel>
   );
 }
@@ -242,12 +234,19 @@ function useRange(episodios: EpisodioVisto[]) {
     shown: ranges[index]?.episodios ?? [],
     keepRange: () => setChosen(index),
     rangeSelect: ranges.length > 1 && (
-      <Select
-        label="Tramo de Episodios"
-        options={ranges.map(({ label }) => label)}
-        selected={index}
-        onSelect={setChosen}
-      />
+      <Menu label="Tramo de Episodios" value={ranges[index]?.label} face={{ kind: "value" }}>
+        <MenuGroup isWide>
+          {ranges.map(({ label }, position) => (
+            <MenuRadio
+              key={label}
+              isChecked={position === index}
+              onSelect={() => setChosen(position)}
+            >
+              {label}
+            </MenuRadio>
+          ))}
+        </MenuGroup>
+      </Menu>
     ),
   };
 }

@@ -15,6 +15,7 @@ import {
 import { busqueda, enEmision, episodioWith, onePiece } from "./fake-animeav1.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import {
+  accountItem,
   focusLater,
   home,
   loginButton,
@@ -223,7 +224,7 @@ test("al cerrar la sesión o la app a mitad de una Revisión, suelta el candado"
 
   await expect(strip(reopened)).toHaveText("Revisando AnimeAV1 0 de 1 Anime");
   await openAccountMenu(reopened);
-  await reopened.getByRole("button", { name: "Cerrar sesión" }).click();
+  await accountItem(reopened, "Cerrar sesión").click();
   await expect(loginButton(reopened)).toBeVisible();
   // Con la sesión cerrada ya no se puede preguntar: se mira lo que pidió la app, y en qué orden.
   const [end, session] = ["POST /revision/end", "DELETE /session"].map((name) =>

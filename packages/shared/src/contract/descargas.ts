@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { maxDescargasPerReport } from "../constants/descargas.ts";
 import {
   episodioNumber,
   type FichaParams,
@@ -123,6 +124,18 @@ export const descargaReport = fichaRef.extend({
   startedAt: z.iso.datetime(),
 });
 export type DescargaReport = z.infer<typeof descargaReport>;
+
+/**
+ * `POST`: registra varias que terminaron, de la más antigua a la más reciente. Como con una sola, repetirlo no
+ * las registra dos veces.
+ */
+export const descargasTerminadasPath = `${descargasPath}/terminadas`;
+export const descargaReports = z.array(descargaReport).min(1).max(maxDescargasPerReport);
+export const descargaReportsResult = z.object({
+  /** El lugar en la lista de las que no se registraron: su Episodio no está en el Catálogo. */
+  unknown: z.array(z.int()),
+});
+export type DescargaReportsResult = z.infer<typeof descargaReportsResult>;
 
 /**
  * `GET`: cómo terminó la última Descarga de cada Episodio de un Anime en ese Dispositivo. Si no fue

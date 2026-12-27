@@ -22,7 +22,7 @@
                 "elements": {
                   "button": "Usa `Button` de components/ui.",
                   "input": "Usa `Input` de components/ui.",
-                  "select": "Usa `Select` de components/ui."
+                  "select": "Usa `Menu` de components/ui."
                 }
               }
             }

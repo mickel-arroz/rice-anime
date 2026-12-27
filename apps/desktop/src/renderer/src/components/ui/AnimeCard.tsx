@@ -102,7 +102,7 @@ export function AnimeCardSkeleton({ layout }: { layout: AnimeCardLayout }) {
             <Skeleton width={150} height={20} />
             <Skeleton width="35%" height={13} />
             <span className={styles.atEnd}>
-              <Skeleton height={34} />
+              <Skeleton height={44} />
             </span>
           </span>
         </div>

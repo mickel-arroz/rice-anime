@@ -56,6 +56,7 @@ import { createPlayers } from "./descargas/reproductores.ts";
 import { createResolvedor } from "./descargas/resolvedor.ts";
 import { createFileTransport } from "./descargas/transporte.ts";
 import { createHlsTransport } from "./descargas/transporte-hls.ts";
+import { createBuscar } from "./descargas/validar.ts";
 import { createYtDlp } from "./descargas/yt-dlp.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
 import { createFileGuard, type FileGuard } from "./file-guard.ts";
@@ -164,6 +165,7 @@ function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOpti
   return {
     descargar,
     comprobar: createComprobar({ openRoot, carpetas }),
+    buscar: createBuscar({ openRoot, carpetas }),
     shareCarpeta: carpetas.share,
     releaseCarpeta: carpetas.release,
   };
@@ -471,6 +473,8 @@ async function openApp(): Promise<OpenedApp> {
     askDescarga: async (episodio, kind) =>
       (await delUsuario.current()?.descargas.ask(episodio, kind)) ?? false,
     askFaltan: async (ficha) => (await delUsuario.current()?.descargas.askFaltan(ficha)) ?? false,
+    validarAnime: async (ficha) =>
+      (await delUsuario.current()?.validar(ficha)) ?? { status: "failed" },
     getAnimeEnDispositivos: async (ficha) =>
       (await delUsuario.current()?.enDispositivos.get(ficha)) ?? null,
     cancelDescarga: async (episodio) => delUsuario.current()?.descargas.cancel(episodio),
@@ -508,6 +512,12 @@ async function openApp(): Promise<OpenedApp> {
     reviseNow: async () => (await delUsuario.current()?.revision.reviseNow()) ?? false,
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,
+    openCarpetaRaiz: async () => {
+      const carpeta = await ajustes.getCarpetaRaiz();
+      if (!carpeta || carpeta.problem) return false;
+      // Si falla, devuelve por qué.
+      return (await shell.openPath(carpeta.path)) === "";
+    },
     setDownloads: ajustes.setDownloads,
     getBandeja: lifecycle.getBandeja,
     dismissBandejaNotice: lifecycle.dismissBandejaNotice,

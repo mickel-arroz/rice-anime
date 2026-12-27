@@ -2,6 +2,7 @@ import type { FichaRef } from "@rice-anime/shared";
 import type { ReactNode } from "react";
 import type { Exitosa } from "../../../shared/descargas.ts";
 import { apartadoInfo } from "../apartados.ts";
+import { casillaNames, familiaOf } from "../casillas.ts";
 import { momentInline } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { EnEstaPc } from "../en-esta-pc.ts";
@@ -9,7 +10,6 @@ import { falloInfo } from "../fallos.ts";
 import { origenText } from "../origen.ts";
 import { useEspera } from "../useEspera.ts";
 import { useNow } from "../useNow.ts";
-import { casillaNames } from "./Casilla.tsx";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
 import { EpisodioLinks } from "./EpisodioLinks.tsx";
 import styles from "./Inspection.module.css";
@@ -17,8 +17,8 @@ import { Button } from "./ui/Button.tsx";
 
 interface InspectionProps {
   title: string;
-  /** `warning`: el título avisa de un problema. `action`: espera algo del Usuario. */
-  tone?: "warning" | "action" | undefined;
+  /** El título avisa de un problema, o de que espera algo del Usuario. */
+  needsAttention?: boolean;
   children?: ReactNode;
   /** Cómo va la que baja. */
   progress?: string | undefined;
@@ -28,12 +28,14 @@ interface InspectionProps {
 }
 
 /** Qué es del Episodio elegido, bajo sus casillas. */
-export function Inspection({ title, tone, children, progress, links, action }: InspectionProps) {
+export function Inspection(props: InspectionProps) {
+  const { title, needsAttention, children, progress, links, action } = props;
   return (
     <div className={styles.inspect}>
       <div>
         <p role="status">
-          <strong className={tone && styles[tone]}>{title}</strong> {children}
+          <strong className={needsAttention ? styles.attention : undefined}>{title}</strong>{" "}
+          {children}
         </p>
         {/* Fuera del aviso: los lectores de pantalla dirían cada porcentaje. */}
         {progress && <p>{progress}</p>}
@@ -88,11 +90,10 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
       }
     }
   };
-  const isProblem = state === "missing" || state === "changed" || warning !== undefined;
   return (
     <Inspection
       title={`Episodio ${number}. ${warning ?? apartado?.title ?? casillaNames[state]}`}
-      tone={apartado ? "action" : isProblem ? "warning" : undefined}
+      needsAttention={familiaOf(state) === "attention" || warning !== undefined}
       progress={enCurso ? progressText(enCurso) : undefined}
       links={
         <>

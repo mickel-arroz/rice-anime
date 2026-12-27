@@ -29,6 +29,7 @@ import type {
   WhenAsked,
 } from "./sitios.ts";
 import type { UltimosAgregadosState } from "./ultimos-agregados.ts";
+import type { Validacion } from "./validar.ts";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
@@ -152,6 +153,8 @@ export interface DesktopRequests {
   askDescarga(episodio: EpisodioRef, kind: SolicitudKind): Promise<boolean>;
   /** Pide a la API "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo. */
   askFaltan(ficha: FichaRef): Promise<boolean>;
+  /** "Validar" un Anime que se sigue: marca como descargados los que ya están en la Carpeta raíz. */
+  validarAnime(ficha: FichaRef): Promise<Validacion>;
   /**
    * Qué pasó con cada Episodio de un Anime en los Dispositivos del Usuario, o lo último que se supo si
    * la API no responde. `null` si no se sabe nada.
@@ -220,6 +223,8 @@ export interface DesktopRequests {
   getCarpetaRaiz(): Promise<CarpetaRaiz | null>;
   /** Abre el selector de carpetas del sistema para elegir la Carpeta raíz. */
   chooseCarpetaRaiz(): Promise<CarpetaChoice>;
+  /** Abre la Carpeta raíz. Devuelve si se pudo: no, si falta elegirla o tiene algún problema. */
+  openCarpetaRaiz(): Promise<boolean>;
   /** Activa o desactiva "Esta PC descarga episodios". El cambio llega por `onSessionChange`. */
   setDownloads(enabled: boolean): Promise<DownloadsChange>;
   /** Si el escritorio muestra iconos de bandeja, preguntado ahora. */

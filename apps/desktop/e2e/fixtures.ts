@@ -368,9 +368,12 @@ export const test = base.extend<Fixtures>({
 /** La pantalla con una sesión iniciada. */
 export const home = (window: Page) => window.getByRole("region", { name: "Estoy viendo" });
 
-/** Abre el menú del avatar, con las tarjetas "Tu cuenta" y "Este Dispositivo". */
+/** Abre el menú del avatar. */
 export const openAccountMenu = (window: Page) =>
   window.getByRole("button", { name: "Tu cuenta y este Dispositivo" }).click();
+/** Las filas que hacen algo, con ese menú abierto. */
+export const accountItem = (window: Page, name: string | RegExp) =>
+  window.getByRole("menuitem", { name, exact: true });
 
 export const loginButton = (window: Page) =>
   window.getByRole("button", { name: "Iniciar sesión con Google" });

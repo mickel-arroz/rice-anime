@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { busqueda, onePiece } from "./fake-animeav1.ts";
-import { focusLater, openAccountMenu } from "./fixtures.ts";
+import { accountItem, focusLater, openAccountMenu } from "./fixtures.ts";
 import { button, dock, results, search } from "./pantalla.ts";
 import {
   abrirConNuevos,
@@ -329,7 +329,7 @@ test("si la API falla, todo vuelve a como estaba y se dice, también con otra vi
   api.held = promise;
   await noMeInteresa(window, gravedad.title).click();
   await openAccountMenu(window);
-  await button(window, "Dispositivos").click();
+  await accountItem(window, "Dispositivos").click();
   await expect(seccion(window)).toHaveCount(0);
   resolve();
   await expect(alert).toContainText(`No pudimos quitar “${gravedad.title}”`);

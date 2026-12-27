@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import { card, episodios, panel, test } from "./anime-fixtures.ts";
 import { focusLater, home } from "./fixtures.ts";
-import { results } from "./pantalla.ts";
+import { chooseTramo, results } from "./pantalla.ts";
 
 const button = (window: Page, name: string | RegExp) =>
   panel(window).getByRole("button", { name, exact: true });
@@ -47,7 +47,7 @@ test("sigue un Anime desde el Episodio elegido, lo muestra en la lista y lo deja
   await expect(button(window, "Dejar de ver")).toBeVisible();
   await expect.poll(() => focusedText(window)).toBe("Dejar de ver");
   await expect(episodios(window).nth(9)).toContainText(
-    "Episodio 9, No se descarga, Episodio de inicio",
+    "Episodio 9, Sin descargar, Episodio de inicio",
   );
   await button(window, "Cerrar").click();
   await expect(results(window).first()).toHaveText("One Piece Estoy viendo");
@@ -171,7 +171,7 @@ test("con más de 100 Episodios se elige en cualquier tramo, y abre en el últim
   await button(window, "Estoy viendo").click();
   await expect(choice(window, 124)).toBeChecked();
 
-  await panel(window).getByLabel("Tramo de Episodios").selectOption("1 a 100");
+  await chooseTramo(window, "1 a 100");
   await choice(window, 25).click();
 
   await expect(panel(window)).toContainText("Descarga 100 ya publicados");
@@ -182,7 +182,7 @@ test("sin conexión no se puede seguir ni dejar de ver, y al volver sí", async 
   opened: { api, app, window },
 }) => {
   const explanation =
-    "Para seguir, dejar de ver, cambiar una Ficha o pedir una Descarga hace falta conexión con la API.";
+    "Para seguir, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.";
   await card(window).click();
   await button(window, "Estoy viendo").click();
   await choice(window, 9).click();

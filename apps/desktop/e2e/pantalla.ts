@@ -30,3 +30,11 @@ export const teEsperan = (window: Page) => window.getByRole("region", { name: "T
 /** El tablero por Anime, en Descargas. */
 export const board = (window: Page) => window.getByRole("region", { name: "Por Anime" });
 export const casillas = (window: Page) => board(window).getByRole("button", { name: /^Episodio / });
+
+/** Los tramos de un Anime largo, en su Detalle. */
+export const tramo = (window: Page) =>
+  window.getByRole("button", { name: /^Tramo de Episodios: / });
+export const chooseTramo = async (window: Page, name: string) => {
+  await tramo(window).click();
+  await window.getByRole("menuitemradio", { name, exact: true }).click();
+};
