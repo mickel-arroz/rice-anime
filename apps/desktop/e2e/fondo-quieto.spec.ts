@@ -69,6 +69,30 @@ async function seguirVarios(opened: Opened) {
   return window;
 }
 
+test("en la búsqueda caben tres cards por fila como mucho, y llenan el ancho", async ({
+  opened: { window },
+}) => {
+  for (const [width, columns] of [
+    [700, 1],
+    [1300, 2],
+    [1620, 3],
+    [1920, 3],
+    [3840, 3],
+  ] as const) {
+    await window.setViewportSize({ width, height: 900 });
+    const { count, free } = await results(window).evaluateAll((all) => {
+      const boxes = all.map((one) => one.getBoundingClientRect());
+      const right = all[0]?.parentElement?.getBoundingClientRect().right ?? 0;
+      return {
+        count: new Set(boxes.map(({ x }) => x)).size,
+        free: right - Math.max(...boxes.map((box) => box.right)),
+      };
+    });
+    expect({ width, count }).toEqual({ width, count: columns });
+    expect(free).toBeCloseTo(0, 0);
+  }
+});
+
 test("al abrir un Anime de la búsqueda, las columnas de detrás no cambian con ningún ancho", async ({
   opened: { window },
 }) => {

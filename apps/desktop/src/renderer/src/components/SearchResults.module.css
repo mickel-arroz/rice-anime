@@ -1,7 +1,11 @@
+/* Las que quepan de 360 px, y tres como mucho: ninguna mide menos de un tercio. */
 .results {
+  --gap: 12px;
+  --third: calc((100% - 2 * var(--gap)) / 3);
+
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(max(var(--third), min(360px, 100%)), 1fr));
+  gap: var(--gap);
   margin: 0;
   padding: 0;
   list-style: none;
