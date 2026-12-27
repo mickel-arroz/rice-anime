@@ -22,6 +22,8 @@ Los datos de una página están en su último script, dentro de `kit.start(...)`
 
 Los Servidores de un Episodio están en `embeds`, por idioma: `SUB` es la versión subtitulada y `DUB` la doblada. Si falta una, su clave no está.
 
+Una búsqueda enlaza a sus otras páginas al final de los resultados, con `page` en la ruta. Solo está guardada la primera, de 3: los enlaces de las demás son derivados, y los pone `searchLinks`, en `../testing.ts`. Tampoco se ha visto una página más allá de la última: se supone como la de una búsqueda sin resultados, con su `total`.
+
 No hay muestra de su Verificación anti-bots: no la ha pedido. Usa Cloudflare, como jkanime, y los tests usan la de jkanime.
 
 ## Saneado

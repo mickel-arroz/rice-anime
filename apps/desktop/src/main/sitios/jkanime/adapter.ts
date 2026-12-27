@@ -21,9 +21,10 @@ export const createJkanimeAdapter = ({
 }: JkanimeOptions = {}): SitioAdapter => ({
   sitio: jkanime,
   isVerificationPage: isCloudflareChallenge,
-  search: (text) => {
-    const path = searchPath(text);
-    return path === null ? null : { path, read: ({ html }) => readSearch(html) };
+  search: (text, page) => {
+    // Corta la lista en 30, sin decirlo ni enlazar más: no se sabe si hay otros.
+    const path = page === 1 ? searchPath(text) : null;
+    return path === null ? null : { path, read: ({ html }) => ({ animes: readSearch(html) }) };
   },
   inicio: () => ({ path: "/", read: ({ html }) => readInicio(html) }),
   horario: () => null,

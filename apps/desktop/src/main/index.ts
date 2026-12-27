@@ -458,7 +458,7 @@ async function openApp(): Promise<OpenedApp> {
       return photoUrl && downloadPhoto(photoUrl, fetch);
     },
     getTokenProtection: sessionFile.getProtection,
-    searchAnimes: async (sitio, text, whenAsked) => sitios.search(sitio, text, whenAsked),
+    searchAnimes: async (sitio, text, options) => sitios.search(sitio, text, options),
     cancelSearch: async () => sitios.cancelSearch(),
     openAnime: animeDetail.open,
     closeAnime: async () => animeDetail.close(),

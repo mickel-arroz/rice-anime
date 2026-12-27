@@ -30,7 +30,8 @@ interface AnimeCase {
 /** Las páginas guardadas de un Sitio, y lo que hay en ellas. Lo esperado se escribe mirándolas, sin el lector. */
 export interface AdapterFixtures {
   search: {
-    found: { html: string; count: number; first: AnimeEncontrado };
+    /** Sin `nextPage`, el Sitio no dice si hay otra página. */
+    found: { html: string; count: number; first: AnimeEncontrado; nextPage?: number };
     none: string;
     /** Páginas que no son una búsqueda, o ya no se entienden. */
     changed: Record<string, string>;
@@ -84,7 +85,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
     };
     return lectura.read({ ...page, post });
   };
-  const readSearch = (html: string) => read(adapter.search("karin"), ok(html));
+  const readSearch = (html: string) => read(adapter.search("karin", 1), ok(html));
   const readInicio = (html: string) => read(adapter.inicio(), ok(html));
   const readUltimos = async (html: string) => (await readInicio(html)).ultimos;
   const readAnime = async (
@@ -197,21 +198,22 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
     });
 
     test("lee el slug, el título y la imagen de cada Anime encontrado, en el orden de la página", async () => {
-      const { html, count, first } = search.found;
-      const animes = await readSearch(html);
+      const { html, count, first, nextPage } = search.found;
+      const { animes, ...leida } = await readSearch(html);
 
       expect(animes).toHaveLength(count);
       expect(animes[0]).toEqual(first);
       expect(new Set(animes.map(({ slug }) => slug)).size).toBe(count);
       expect(animes.filter(({ imageUrl }) => !isOwnImage(imageUrl))).toEqual([]);
+      expect(leida).toEqual(nextPage === undefined ? {} : { nextPage });
     });
 
     test("una búsqueda sin Animes devuelve una lista vacía", async () => {
-      expect(await readSearch(search.none)).toEqual([]);
+      expect((await readSearch(search.none)).animes).toEqual([]);
     });
 
     test.each(["", "   "])("con el texto %j no hay nada que buscar", (text) => {
-      expect(adapter.search(text)).toBeNull();
+      expect(adapter.search(text, 1)).toBeNull();
     });
 
     test.each(Object.entries(search.changed))(

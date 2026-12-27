@@ -72,6 +72,13 @@ export const becauseNoDisponible: Record<NoDisponible, string> = {
   verification: `porque ${principal} pide una verificación que falta pasar`,
 };
 
+/** Por qué no llegó la página siguiente de una búsqueda. Se dice bajo lo que ya cargó. */
+export const siguienteProblems = (sitio: string): Record<NoDisponible, string> => ({
+  unresponsive: `${sitio} no respondió. Lo que ya cargó sigue aquí.`,
+  changed: `No pudimos leer la página siguiente de ${sitio}. Si vuelve a pasar, hace falta actualizar la app.`,
+  verification: `${sitio} pide una verificación. Cuando la pases, vuelve a intentarlo.`,
+});
+
 /** De dónde salen los Últimos agregados mientras no se puede leer el Sitio principal. */
 export const ultimosDeRespaldo = `De ${respaldo}, mientras ${principal} no está disponible.`;
 

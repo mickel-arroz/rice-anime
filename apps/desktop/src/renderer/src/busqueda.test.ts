@@ -1,7 +1,7 @@
 import { porSitio, type Sitio, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
 import { expect, test } from "vitest";
-import type { AnimeEncontrado, SitioState } from "../../shared/sitios.ts";
-import { type AnimeSearch, type Busqueda, busquedaFor } from "./busqueda.ts";
+import type { AnimeEncontrado, PaginaDeBusqueda, SitioState } from "../../shared/sitios.ts";
+import { type AnimeSearch, type Busqueda, busquedaFor, withPage } from "./busqueda.ts";
 
 const bien: SitioState = { needsVerification: false, isBlocked: false, caida: null };
 const bloqueado: SitioState = { ...bien, needsVerification: true, isBlocked: true };
@@ -13,14 +13,15 @@ const caido = (cause: "unresponsive" | "changed"): SitioState => ({
 const anime: AnimeEncontrado = {
   ...{ sitio: "jkanime", slug: "karin", title: "Karin", imageUrl: null },
 };
-const read = (...value: AnimeEncontrado[]) => ({ status: "read" as const, value });
+const pagina = (value: PaginaDeBusqueda) => ({ status: "read" as const, value });
+const read = (...animes: AnimeEncontrado[]) => pagina({ animes });
 const unresponsive = { status: "unresponsive" } as const;
 const changed = { status: "changed" } as const;
 const verification = { status: "verification" } as const;
 const cancelled = { status: "cancelled" } as const;
 type Reading = AnimeSearch["principal"];
 const solo = (principal: Reading): AnimeSearch => ({
-  ...{ id: "una", text: "karin" },
+  ...{ id: "una", text: "karin", siguiente: null },
   ...{ principal, respaldo: null },
 });
 const enRespaldo = (principal: Reading, reading: Reading, isAutomatic: boolean): AnimeSearch => ({
@@ -36,7 +37,7 @@ const loading = (sitio = jk) => ({ name: "loading", sitio }) as const;
 const problem = (problem: "unresponsive" | "changed" | "verification", sitio = jk) =>
   ({ name: "problem", sitio, problem }) as const;
 const results = (animes: AnimeEncontrado[], sitio = jk) =>
-  ({ name: "results", sitio, animes }) as const;
+  ({ name: "results", sitio, animes, siguiente: "unknown" }) as const;
 
 type Case = [
   what: string,
@@ -147,3 +148,57 @@ test.each<Case>([
     ...shown,
   });
 });
+
+const siguienteOf = (search: AnimeSearch) => {
+  const { contenido } = busquedaFor(
+    search,
+    porSitio(() => bien),
+  );
+  return contenido.name === "results" ? contenido.siguiente : null;
+};
+const conMas = pagina({ animes: [anime], nextPage: 2 });
+
+test("dice si se puede cargar otra página, si ya se está cargando o si falló", () => {
+  expect(siguienteOf(solo(read(anime)))).toBe("unknown");
+  expect(siguienteOf(solo(pagina({ animes: [anime], nextPage: null })))).toBe("none");
+  expect(siguienteOf(solo(conMas))).toBe("ready");
+  expect(siguienteOf({ ...solo(conMas), siguiente: "loading" })).toBe("loading");
+  expect(siguienteOf({ ...solo(conMas), siguiente: "unresponsive" })).toBe("unresponsive");
+});
+
+const otro = (slug: string): AnimeEncontrado => ({ ...anime, slug, title: slug });
+
+test("otra página se añade al final, sin repetir Animes, y dice cuál es la siguiente", () => {
+  const loading: AnimeSearch = { ...solo(conMas), siguiente: "loading" };
+  const second = pagina({ animes: [otro("b"), anime, otro("a"), otro("b")], nextPage: 3 });
+
+  expect(withPage(loading, second)).toEqual(
+    solo(pagina({ animes: [anime, otro("b"), otro("a")], nextPage: 3 })),
+  );
+});
+
+test("una página que solo trae repetidos no es la última", () => {
+  const next = withPage(solo(conMas), pagina({ animes: [anime], nextPage: 3 }));
+
+  expect(siguienteOf(next)).toBe("ready");
+  expect(next).toEqual(solo(pagina({ animes: [anime], nextPage: 3 })));
+});
+
+test("se añade a lo que se muestra: lo de un Sitio no se mezcla con lo del otro", () => {
+  const search = enRespaldo(conMas, conMas, false);
+  const last = pagina({ animes: [otro("a")], nextPage: null });
+
+  expect(withPage(search, last)).toEqual(
+    enRespaldo(conMas, pagina({ animes: [anime, otro("a")], nextPage: null }), false),
+  );
+});
+
+test.each([unresponsive, changed, verification])(
+  "si falla ($status), lo cargado sigue y se puede volver a pedir",
+  (failed) => {
+    const loading: AnimeSearch = { ...solo(conMas), siguiente: "loading" };
+
+    expect(withPage(loading, failed)).toEqual({ ...solo(conMas), siguiente: failed.status });
+    expect(withPage(loading, cancelled)).toEqual(solo(conMas));
+  },
+);
