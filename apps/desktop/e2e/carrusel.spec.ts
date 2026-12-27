@@ -68,6 +68,8 @@ test("las flechas salen solo si no caben todas, también al cambiar el ancho de 
   await resize(app, window, 700);
   await expect(next(window)).toBeVisible();
   await expect(previous(window)).toBeVisible();
+  // Con la forma de los demás botones.
+  await expect(next(window)).toHaveCSS("border-radius", "8px");
 
   // Se van con el foco puesto: pasa a la primera card, que ya se ve.
   await next(window).focus();
