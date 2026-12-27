@@ -11,7 +11,7 @@ Diseños aprobados por el dueño del proyecto el 2026-12-23 para el spec F1 (#1)
 
 ## Identidad
 
-La imagen propia de la app es una **cuadrícula de casillas numeradas**: cada casilla es un Episodio. Llena = descargado, clara = nuevo bajando, solo borde = aún no sale. Aparece en el login y, vacía, en "Estoy viendo". Desde F3, "aún no sale" lleva el borde punteado: ver [`docs/design/f3/`](../f3/README.md#casillas-de-la-cuadrícula).
+La imagen propia de la app es una **cuadrícula de casillas numeradas**: cada casilla es un Episodio. Llena = descargado, clara = nuevo bajando, solo borde = aún no sale. Aparece en el login y, vacía, en "Estoy viendo". **Desde F8** ninguna va llena: ver [`docs/design/f8/`](../f8/README.md#familias-de-las-casillas).
 
 ## Tokens
 
@@ -49,7 +49,7 @@ En el código, todos están en `apps/desktop/src/renderer/src/styles/tokens.css`
 
 ## Reglas
 
-- Radios: 4 px en casillas, 8 px en botones y avisos, 12 px en tarjetas. Ningún botón es redondo, salvo la foto de perfil.
+- Radios: 6 px en casillas (4 px hasta F8), 8 px en botones y avisos, 12 px en tarjetas. Ningún botón es redondo, salvo la foto de perfil.
   - Excepciones: 3 px en las casillas pequeñas (la leyenda y la cuadrícula vacía de "Estoy viendo") y 6 px en el Skeleton, salvo donde copia la forma de lo que reemplaza.
 - Objetivos táctiles de al menos 44 px; foco visible con contorno de 2 px del acento.
   - Excepciones de F2, donde ese color no se distinguiría de lo que rodea: el botón de la franja en color de acento usa el color de su texto, y la casilla que se elige como Episodio de inicio, el de la tinta.

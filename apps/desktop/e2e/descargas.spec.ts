@@ -281,8 +281,12 @@ test("baja sola lo que le toca, avisa, y no lo vuelve a bajar aunque se borre", 
   expect(servidor.downloads).toBe(2);
   expect(existsSync(join(files, "11.mp4"))).toBe(false);
 
-  // Lo dice, abierto en él, y solo lo baja si se le pide.
+  // Lo dice sin abrirse en él, porque borrar lo ya visto es normal, y solo lo baja si se le pide.
   await expect(board(reopened)).toContainText("1 no está");
+  await expect(board(reopened).getByRole("status")).toHaveCount(0);
+  await board(reopened)
+    .getByRole("button", { name: /^Episodio 11, No está en la carpeta/ })
+    .click();
   await expect(board(reopened).getByRole("status")).toHaveText(
     "Episodio 11. No está en la carpeta Se borró o se movió. No se baja solo otra vez.",
   );
@@ -314,10 +318,14 @@ test("el Detalle dice qué hay de cada Episodio en esta PC, y ahí se vuelve a d
   await followed.click();
   await expect(panel(window)).toContainText("En esta PC: 1 descargado");
   await expect(status).toHaveText("Episodio 11, El archivo cambió, Episodio de inicio11");
+  // La leyenda explica las familias que hay a la vista: "En camino" no está.
+  await expect(
+    panel(window).getByText("Episodio de inicioDescargadoNecesita atenciónNo se descarga"),
+  ).toBeVisible();
   await expect(told).toHaveText(
     "Episodio 11. El archivo cambió Ya no pesa lo mismo que cuando lo bajamos.",
   );
-  await casilla(/^Episodio 10, No se descarga/).click();
+  await casilla(/^Episodio 10, Sin descargar/).click();
   await expect(told).toHaveText(
     "Episodio 10. Sin descargar Es anterior al 11, tu Episodio de inicio.",
   );

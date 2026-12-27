@@ -8,7 +8,7 @@
 }
 
 .apart {
-  color: var(--accent);
+  color: var(--alert);
   font-weight: 500;
 }
 
@@ -20,16 +20,8 @@
 }
 
 .cells > span {
-  flex: 0 1 46px;
+  flex: 0 1 52px;
   min-width: 0;
-  min-height: 34px;
-  font-size: 12px;
-}
-
-/* "1100.5" necesita más sitio. */
-.cells > .special {
-  flex-basis: 54px;
-  font-size: 11px;
 }
 
 .empty {

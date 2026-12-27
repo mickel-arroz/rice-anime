@@ -21,14 +21,21 @@
   flex: none;
   width: 96px;
   min-height: 96px;
-  border-width: 2px;
+  gap: 8px;
   border-radius: 8px;
   font-size: 28px;
   letter-spacing: -0.02em;
 }
 
+.card > .cell > svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* La línea de lo que lleva. */
 .card > .cell::after {
-  inset: -2px;
+  height: 6px;
+  border-radius: 0 0 8px 8px;
 }
 
 .card > button {

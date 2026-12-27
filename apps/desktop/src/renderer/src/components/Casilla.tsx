@@ -1,58 +1,38 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { EnEstaPcState } from "../en-esta-pc.ts";
+import {
+  type CasillaState,
+  casillaNames,
+  type Familia,
+  familiaNames,
+  familiaOf,
+  familiasIn,
+} from "../casillas.ts";
 import { episodioLabel } from "../episodios.ts";
 import styles from "./Casilla.module.css";
 
-/** Qué es de un Episodio. Cada aspecto tiene un solo significado. */
-export type CasillaState =
-  | EnEstaPcState
-  /** No se descarga: anterior al de inicio, o de un Anime sin seguir. */
-  | "off"
-  | "special"
-  /** Aún no sale. */
-  | "upcoming";
-
-/** El estado, como lo dicen los lectores de pantalla y el texto de un Episodio elegido. */
-export const casillaNames: Record<CasillaState, string> = {
-  downloaded: "Descargado",
-  downloading: "Bajando",
-  queued: "En cola",
-  apart: "Te espera",
-  failed: "Descarga fallida",
-  missing: "No está en la carpeta",
-  changed: "El archivo cambió",
-  cancelled: "Descarga cancelada",
-  off: "No se descarga",
-  special: "especial",
-  upcoming: "Aún no sale",
+/** El icono de cada familia: se distinguen también sin el color. */
+const icons: Record<Familia, string> = {
+  downloaded: "M4 12.5l5.5 5.5L20 6.5",
+  onTheWay: "M12 4v15M5.5 12.5L12 19l6.5-6.5",
+  attention: "M12 4v10M12 19.5v.01",
+  off: "M5 12h14",
 };
-
-/** Los de la leyenda, en su orden. Una casilla apagada se explica sola. */
-const legendNames: Partial<Record<CasillaState, string>> = {
-  downloaded: casillaNames.downloaded,
-  downloading: casillaNames.downloading,
-  queued: casillaNames.queued,
-  apart: casillaNames.apart,
-  failed: "Falló",
-  missing: casillaNames.missing,
-  changed: casillaNames.changed,
-  cancelled: "Cancelada",
-  special: "Especial",
-  upcoming: casillaNames.upcoming,
-};
+const flagIcon = "M6 21V4M6 4h12l-3 4.5L18 13H6";
 
 interface CasillaProps {
   number: number;
   state: CasillaState;
-  /** Es el Episodio de inicio: una barra a la izquierda, que se suma a cualquier estado. */
+  /** Es el Episodio de inicio: una bandera en la esquina, que se suma a cualquier estado. */
   isStart?: boolean;
-  /** Cuánto lleva la que baja, de 0 a 100. Si no se sabe, no se llena: pulsa. */
+  /** Cuánto lleva la que baja, de 0 a 100: una línea en su base. Si no se sabe, la casilla pulsa. */
   percent?: number | null;
+  /** En una fila que recorta lo que sobra: más baja, y con la bandera dentro. */
+  isCompact?: boolean;
   /** Para darle un tamaño donde no lo pone una cuadrícula. */
   className?: string | undefined;
 }
 
-/** La casilla de un Episodio: el sitio para un archivo, que se llena cuando está en esta PC. */
+/** La casilla de un Episodio. El color y el icono dicen su familia; el estado exacto se oye, o se lee al pulsarla. */
 export function Casilla(props: CasillaProps) {
   return (
     <span {...casillaLook(props)}>
@@ -123,32 +103,35 @@ export function CasillaOption({ name, disabled, onPick, ...props }: CasillaOptio
         disabled={disabled}
         onChange={onPick}
       />
-      <span aria-hidden="true">{episodioLabel(number)}</span>
+      <CasillaDrawing {...props} />
     </label>
   );
 }
 
-function casillaLook({ number, state, isStart, percent = null, className }: CasillaProps) {
-  const label = episodioLabel(number);
-  const isWorking = state === "downloading" && percent === null;
+function casillaLook(props: CasillaProps) {
+  const { number, state, isStart, percent = null, isCompact, className } = props;
   const classes = [
     styles.cell,
-    styles[state],
+    styles[familiaOf(state)],
+    state === "downloading" && styles.downloading,
+    state === "downloading" && percent === null && styles.working,
+    state === "upcoming" && styles.upcoming,
+    // "1100.5" no cabe con el tamaño de las demás.
+    episodioLabel(number).length > 5 && styles.long,
+    isCompact && styles.compact,
     isStart && styles.start,
-    isWorking && styles.working,
     className,
   ];
   return {
     className: classes.filter(Boolean).join(" "),
-    // El relleno repite el número, con el color que se lee sobre él.
     ...(state === "downloading" && {
-      "data-label": label,
       style: { "--percent": `${percent ?? 0}%` } as CSSProperties,
     }),
   };
 }
 
-function CasillaText({ number, state, isStart, alsoIn }: CasillaProps & { alsoIn?: string }) {
+function CasillaText(props: CasillaProps & { alsoIn?: string }) {
+  const { number, state, isStart, alsoIn } = props;
   return (
     <>
       <span className="visually-hidden">
@@ -156,48 +139,73 @@ function CasillaText({ number, state, isStart, alsoIn }: CasillaProps & { alsoIn
         {isStart && ", Episodio de inicio"}
         {alsoIn && `, también en ${alsoIn}`}
       </span>
-      <span aria-hidden="true">{episodioLabel(number)}</span>
+      <CasillaDrawing {...props} />
     </>
+  );
+}
+
+/** Lo que se ve dentro: el número, el icono de su familia y la bandera. */
+function CasillaDrawing({ number, state, isStart }: CasillaProps) {
+  return (
+    <>
+      <span aria-hidden="true">{episodioLabel(number)}</span>
+      <Icon path={icons[familiaOf(state)]} />
+      {isStart && (
+        <span className={styles.flag} aria-hidden="true">
+          <Icon path={flagIcon} />
+        </span>
+      )}
+    </>
+  );
+}
+
+function Icon({ path }: { path: string }) {
+  return (
+    <svg className={styles.icon} viewBox="0 0 24 24" aria-hidden="true">
+      <path d={path} />
+    </svg>
   );
 }
 
 interface CasillaLegendProps {
   /** Los que hay a la vista. */
-  states: ReadonlySet<CasillaState>;
-  /** Explica también la barra del Episodio de inicio. */
+  states: Iterable<CasillaState>;
+  /** Explica también la bandera del Episodio de inicio. */
   hasStart?: boolean;
-  /** Los que aquí se llaman de otra forma. */
-  names?: Partial<Record<CasillaState, string>>;
 }
 
-/** Qué significa cada aspecto. */
-export function CasillaLegend({ states, hasStart = false, names }: CasillaLegendProps) {
-  const shown = (Object.keys(legendNames) as CasillaState[]).filter((state) => states.has(state));
-  if (shown.length === 0 && !hasStart) return null;
+/** Qué significa cada familia de las que hay a la vista. */
+export function CasillaLegend({ states, hasStart = false }: CasillaLegendProps) {
+  const familias = familiasIn(states);
+  if (familias.length === 0 && !hasStart) return null;
   return (
     <p className={styles.legend} aria-hidden="true">
       {hasStart && (
-        <LegendItem className={`${styles.off} ${styles.start}`}>Episodio de inicio</LegendItem>
+        <LegendItem className={styles.start} icon={flagIcon}>
+          Episodio de inicio
+        </LegendItem>
       )}
-      {shown.map((state) => (
-        <LegendItem key={state} className={styles[state]}>
-          {names?.[state] ?? legendNames[state]}
+      {familias.map((familia) => (
+        <LegendItem key={familia} className={styles[familia]} icon={icons[familia]}>
+          {familiaNames[familia]}
         </LegendItem>
       ))}
     </p>
   );
 }
 
-function LegendItem({
-  className,
-  children,
-}: {
+interface LegendItemProps {
   className: string | undefined;
+  icon: string;
   children: ReactNode;
-}) {
+}
+
+function LegendItem({ className, icon, children }: LegendItemProps) {
   return (
     <span>
-      <span className={`${styles.cell} ${styles.swatch} ${className}`} />
+      <span className={`${styles.cell} ${styles.swatch} ${className}`}>
+        <Icon path={icon} />
+      </span>
       {children}
     </span>
   );

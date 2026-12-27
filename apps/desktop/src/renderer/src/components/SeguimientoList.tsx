@@ -86,12 +86,12 @@ function RecentEpisodios({ seguimiento, enPc, percent }: RecentEpisodiosProps) {
           state={enPc.get(number)?.state ?? (isSpecial(number) ? "special" : "off")}
           percent={percent}
           isStart={number === startEpisodio}
-          className={isSpecial(number) ? styles.special : undefined}
+          isCompact
         />
       ))}
       {/* Si es además el de inicio, es "solo nuevos". */}
       {estado !== "finished" && (
-        <Casilla number={next} state="upcoming" isStart={startEpisodio >= next} />
+        <Casilla number={next} state="upcoming" isStart={startEpisodio >= next} isCompact />
       )}
     </span>
   );

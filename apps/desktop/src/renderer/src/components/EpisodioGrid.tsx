@@ -1,4 +1,5 @@
-import { Casilla, CasillaLegend, type CasillaState } from "./Casilla.tsx";
+import type { CasillaState } from "../casillas.ts";
+import { Casilla, CasillaLegend } from "./Casilla.tsx";
 import styles from "./EpisodioGrid.module.css";
 
 const cells = Array.from({ length: 48 }, (_, index) => {
@@ -7,7 +8,6 @@ const cells = Array.from({ length: 48 }, (_, index) => {
     number < 38 ? "downloaded" : number === 38 ? "downloading" : "upcoming";
   return { number, state };
 });
-const states = new Set(cells.map(({ state }) => state));
 
 /** Imagen de la app: una cuadrícula de muestra donde cada casilla numerada es un Episodio. */
 export function EpisodioGrid() {
@@ -44,11 +44,11 @@ export function EmptyEpisodioGrid() {
   );
 }
 
-/** Explica qué significa cada tipo de casilla de `EpisodioGrid`. */
+/** Explica las familias de las casillas de `EpisodioGrid`. */
 export function EpisodioLegend() {
   return (
     <div className={styles.legend}>
-      <CasillaLegend states={states} names={{ downloading: "Nuevo, bajando" }} />
+      <CasillaLegend states={cells.map(({ state }) => state)} />
     </div>
   );
 }
