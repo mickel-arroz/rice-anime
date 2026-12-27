@@ -18,8 +18,8 @@ import type { Session, SignedInSession } from "./session.ts";
 export interface SeguimientosOptions extends Pick<Session, "request"> {
   /** Se asegura de que la Ficha esté en el Catálogo. Rechaza si no se pudo. */
   ensureSaved(ficha: FichaRef): Promise<void>;
-  /** Se guardó un cambio en la API. */
-  onSaved(): void;
+  /** Se guardó un cambio en la API. `empezado`: el que no seguía y empezó a seguir, si fue eso. */
+  onSaved(empezado: Seguimiento | null): void;
   /** No se pudo guardar un cambio: puede que ya no haya conexión, o que sí se guardara. */
   onFailure(): void;
   onChange(state: SeguimientosState): void;
@@ -46,9 +46,11 @@ export function createSeguimientos(options: SeguimientosOptions) {
   ) {
     // Llega por IPC: el tipo no garantiza el valor.
     const ficha = fichaRef.parse(wanted);
+    // Cambiar el Episodio de inicio es la misma petición.
+    const isKnown = loader.getState().seguimientos?.some((one) => hasFicha(one, ficha)) ?? false;
     try {
       const saved = await send(ficha);
-      onSaved();
+      onSaved(isKnown ? null : saved);
       // Vale para todo el Anime, y la respuesta puede traer Fichas suyas que aquí no se conocían.
       const changed = [ficha, ...(saved?.fichas ?? [])];
       const mustReload = loader.applySaved((state) => {
@@ -71,6 +73,9 @@ export function createSeguimientos(options: SeguimientosOptions) {
 
     /** Vuelve a pedir la lista; por ejemplo, porque cambió el Catálogo. */
     reload: loader.load,
+
+    /** Espera a la carga en curso, si la hay. */
+    loaded: loader.loaded,
 
     follow: (wanted: FichaRef, startEpisodio: number) =>
       change(wanted, async (ficha) => {

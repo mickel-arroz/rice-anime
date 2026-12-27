@@ -55,7 +55,6 @@ test("al reinstalar, Validar encuentra los 26 que ya estaban, y solo se bajan lo
   const servidor = fakeServidor();
   site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
   const folder = newFolder("Anime");
-  putVideos(folder, ...upTo(26));
   await pickFolder(app, folder);
   await dock(window).getByRole("button", { name: "Activar" }).click();
   await ajustes(window).getByRole("button", { name: "Elegir carpeta" }).click();
@@ -63,6 +62,8 @@ test("al reinstalar, Validar encuentra los 26 que ya estaban, y solo se bajan lo
   await openFollowed(opened, 28);
   await expect(panel(window)).toContainText("A esta PC le faltan 28 Episodios Del 1 al 28");
 
+  // Al seguirlo ya se validó, y la carpeta estaba vacía.
+  putVideos(folder, ...upTo(26));
   const visits = site.requests.length;
   await inPanel(window, "Validar").click();
   await expect(told(window)).toHaveText(
@@ -120,12 +121,13 @@ test("sin Carpeta raíz lo dice y ofrece elegirla; si se desconecta o la API fal
   );
   await expect(casilla(window, 1)).toContainText("Sin descargar");
 
-  // Al elegirla, valida sin tener que pedirlo otra vez.
+  // Al elegirla, valida sin tener que pedirlo otra vez, y dice lo que encontró aunque a la vez valide todos.
   const folder = newFolder("Anime");
+  putVideos(folder, 1);
   await pickFolder(app, folder);
   await inPanel(window, "Elegir carpeta").click();
   await expect(told(window)).toHaveText(
-    "No encontramos ninguno en tu carpeta Faltan 3: del 1 al 3.",
+    "Encontramos 1 en tu carpeta Marcamos como descargado el 1. Faltan 2: el 2 y 3.",
   );
 
   renameSync(folder, `${folder} desconectada`);
@@ -142,7 +144,7 @@ test("sin Carpeta raíz lo dice y ofrece elegirla; si se desconecta o la API fal
   api.failing = null;
   await inPanel(window, "Validar otra vez").click();
   await expect(told(window)).toHaveText(
-    "Encontramos 3 en tu carpeta Marcamos como descargados del 1 al 3. Ya no falta ninguno.",
+    "Encontramos 2 en tu carpeta Marcamos como descargados el 2 y 3. Ya no falta ninguno.",
   );
 });
 

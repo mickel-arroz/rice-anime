@@ -45,6 +45,8 @@ const api: DesktopApi = {
   askDescarga: request("askDescarga"),
   askFaltan: request("askFaltan"),
   validarAnime: request("validarAnime"),
+  getValidarTodos: request("getValidarTodos"),
+  validarTodos: request("validarTodos"),
   getAnimeEnDispositivos: request("getAnimeEnDispositivos"),
   cancelDescarga: request("cancelDescarga"),
   resumeDescargas: request("resumeDescargas"),
@@ -97,6 +99,7 @@ const api: DesktopApi = {
   onRevisionChange: subscribe("onRevisionChange"),
   onPasoChange: subscribe("onPasoChange"),
   onCarpetaRaizChange: subscribe("onCarpetaRaizChange"),
+  onValidarTodosChange: subscribe("onValidarTodosChange"),
   onActualizacionesChange: subscribe("onActualizacionesChange"),
 };
 
