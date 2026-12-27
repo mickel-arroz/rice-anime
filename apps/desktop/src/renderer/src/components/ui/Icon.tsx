@@ -1,0 +1,45 @@
+import type { ReactNode } from "react";
+
+const drawings = {
+  check: <path d="M4 12.5l5.5 5.5L20 6.5" />,
+  chevronDown: <path d="M6 9l6 6 6-6" />,
+  dispositivos: (
+    <>
+      <rect x="2" y="5" width="13" height="10" rx="2" />
+      <path d="M6 19h6" />
+      <rect x="17" y="9" width="5" height="10" rx="1.5" />
+    </>
+  ),
+  folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
+  settings: (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="8" cy="17" r="2" />
+    </>
+  ),
+  signOut: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h9" />,
+} satisfies Record<string, ReactNode>;
+
+interface IconProps {
+  name: keyof typeof drawings;
+  size?: number;
+  strokeWidth?: number;
+}
+
+/** Un dibujo del color del texto. No dice nada a un lector de pantalla: el nombre lo pone quien lo lleva. */
+export const Icon = ({ name, size = 18, strokeWidth = 2 }: IconProps) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={strokeWidth}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {drawings[name]}
+  </svg>
+);
