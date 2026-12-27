@@ -68,6 +68,7 @@ const api: DesktopApi = {
   reviseNow: request("reviseNow"),
   getCarpetaRaiz: request("getCarpetaRaiz"),
   chooseCarpetaRaiz: request("chooseCarpetaRaiz"),
+  openCarpetaRaiz: request("openCarpetaRaiz"),
   setDownloads: request("setDownloads"),
   getBandeja: request("getBandeja"),
   dismissBandejaNotice: request("dismissBandejaNotice"),

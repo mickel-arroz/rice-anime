@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import { fakeApi } from "./fake-api.ts";
 import {
+  accountItem,
   catchNotifications,
   chooseInTray,
   clickTray,
@@ -123,7 +124,7 @@ test("sin bandeja la ventana se minimiza al cerrarla, y Ajustes lo dice una vez"
   expect(await trayText(app)).toBeNull();
 
   await openAccountMenu(window);
-  await window.getByRole("button", { name: "Ajustes" }).click();
+  await accountItem(window, "Ajustes").click();
   const ajustes = window.getByRole("dialog", { name: "Ajustes" });
   const notice = ajustes.getByText("Tu escritorio no muestra iconos de bandeja");
   await expect(notice).toBeVisible();
@@ -141,7 +142,7 @@ test("sin bandeja la ventana se minimiza al cerrarla, y Ajustes lo dice una vez"
   const reopened = await openApp(apiUrl, { hasTray: false });
   const newWindow = await reopened.firstWindow();
   await openAccountMenu(newWindow);
-  await newWindow.getByRole("button", { name: "Ajustes" }).click();
+  await accountItem(newWindow, "Ajustes").click();
   await expect(
     newWindow.getByText("rice-anime arranca con la ventana minimizada al encender la computadora."),
   ).toBeVisible();

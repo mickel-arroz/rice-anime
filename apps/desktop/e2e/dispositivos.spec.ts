@@ -1,7 +1,7 @@
 import { hostname } from "node:os";
 import { expect, type Page } from "@playwright/test";
 import { activateDownloads, type Opened, otherId, test } from "./anime-fixtures.ts";
-import { focusLater, home, loginButton, openAccountMenu } from "./fixtures.ts";
+import { accountItem, focusLater, home, loginButton, openAccountMenu } from "./fixtures.ts";
 import { results } from "./pantalla.ts";
 
 const thisName = hostname().replace(/\.local$/, "");
@@ -19,7 +19,7 @@ const homeButton = (window: Page) =>
 /** Los abre desde el menú del avatar. */
 async function openDispositivos(window: Page) {
   await openAccountMenu(window);
-  await window.getByRole("button", { name: "Dispositivos", exact: true }).click();
+  await accountItem(window, "Dispositivos").click();
   await expect(title(window)).toBeVisible();
 }
 
@@ -79,9 +79,7 @@ test("lista mis Dispositivos y renombra cualquiera, y el nombre se ve igual en l
   await button(window, "Guardar").click();
   await expect(mine).toContainText("PC del cuartoEste Dispositivo");
   await openAccountMenu(window);
-  await expect(window.getByRole("region", { name: "Este Dispositivo" })).toContainText(
-    "PC del cuarto",
-  );
+  await expect(accountItem(window, /^PC del cuarto/)).toBeVisible();
 });
 
 test("si no se pudo renombrar lo dice y conserva lo escrito, y sin conexión no deja", async ({

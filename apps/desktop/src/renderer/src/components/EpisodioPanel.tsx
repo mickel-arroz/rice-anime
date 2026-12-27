@@ -16,7 +16,8 @@ import styles from "./EpisodioPanel.module.css";
 import { EnEstaPcInspection, Inspection } from "./Inspection.tsx";
 import { LosQueFaltan } from "./LosQueFaltan.tsx";
 import { MarcasLegend, OtrosDispositivosList, otrosNames } from "./OtrosDispositivos.tsx";
-import { Select } from "./ui/Select.tsx";
+import { Menu } from "./ui/Menu.tsx";
+import { MenuGroup, MenuRadio } from "./ui/MenuItems.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
 import { SteadyButton } from "./ui/SteadyButton.tsx";
 
@@ -233,12 +234,19 @@ function useRange(episodios: EpisodioVisto[]) {
     shown: ranges[index]?.episodios ?? [],
     keepRange: () => setChosen(index),
     rangeSelect: ranges.length > 1 && (
-      <Select
-        label="Tramo de Episodios"
-        options={ranges.map(({ label }) => label)}
-        selected={index}
-        onSelect={setChosen}
-      />
+      <Menu label="Tramo de Episodios" value={ranges[index]?.label} face={{ kind: "value" }}>
+        <MenuGroup isWide>
+          {ranges.map(({ label }, position) => (
+            <MenuRadio
+              key={label}
+              isChecked={position === index}
+              onSelect={() => setChosen(position)}
+            >
+              {label}
+            </MenuRadio>
+          ))}
+        </MenuGroup>
+      </Menu>
     ),
   };
 }

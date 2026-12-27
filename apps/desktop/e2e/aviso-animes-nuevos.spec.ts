@@ -7,6 +7,7 @@ import { backdateRevision, type Opened, skipToNextCheck, test } from "./anime-fi
 import { type Alta, busqueda } from "./fake-animeav1.ts";
 import { fakeApi } from "./fake-api.ts";
 import {
+  accountItem,
   catchNotifications,
   clickNotification,
   closeWindow,
@@ -194,13 +195,13 @@ test("al pulsarlo se cierran Ajustes y el Detalle, y la página y la fila vuelve
   await expect(deshacer(window, gravedad.title)).toBeVisible();
 
   await openAccountMenu(window);
-  await button(window, "Ajustes").click();
+  await accountItem(window, "Ajustes").click();
   await expect(ajustes(window)).toBeVisible();
   await clickNotification(app, "Anime nuevo");
   await expect(ajustes(window)).toHaveCount(0);
 
   await openAccountMenu(window);
-  await button(window, "Dispositivos").click();
+  await accountItem(window, "Dispositivos").click();
   await expect(seccion(window)).toHaveCount(0);
   await clickNotification(app, "Anime nuevo");
   await expect(seccion(window)).toBeVisible();
@@ -255,7 +256,7 @@ test("se apaga en Ajustes, sin carpeta ni conexión, y al encenderlo no avisa de
   api.offline = true;
   const openAjustes = async (window: Page) => {
     await openAccountMenu(window);
-    await button(window, "Ajustes").click();
+    await accountItem(window, "Ajustes").click();
   };
   await openAjustes(window);
   await expect(ajustes(window)).toContainText("Sin elegir");
@@ -313,7 +314,7 @@ test("los ajustes que dejó F6 en la computadora se conservan", async ({
     true,
   );
   await openAccountMenu(window);
-  await button(window, "Ajustes").click();
+  await accountItem(window, "Ajustes").click();
   await expect(ajustes(window)).toContainText(folder);
   await expect(interruptor(window)).toBeChecked();
   await interruptor(window).click();

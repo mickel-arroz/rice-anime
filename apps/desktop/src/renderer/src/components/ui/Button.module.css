@@ -59,6 +59,8 @@
 }
 
 .icon {
+  /* Para el punto de un aviso. */
+  position: relative;
   flex: none;
   width: 44px;
   height: 44px;
@@ -66,6 +68,16 @@
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ink);
+}
+
+.select {
+  justify-content: space-between;
+  min-width: 158px;
+  min-height: 44px;
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--control);
+  background: transparent;
+  color: inherit;
 }
 
 .link,
