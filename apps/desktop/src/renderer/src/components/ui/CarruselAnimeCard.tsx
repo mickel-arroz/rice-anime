@@ -4,11 +4,6 @@ import styles from "./CarruselAnimeCard.module.css";
 import { Tag } from "./Tag.tsx";
 
 interface CarruselAnimeCardProps {
-  /**
-   * `poster`: la imagen a la izquierda, de arriba abajo, y sitio para un botón bajo el título. `portrait`: la
-   * imagen arriba y el texto debajo.
-   */
-  layout: "poster" | "portrait";
   title: string;
   /** Con `null` se ve un hueco. Sin ella, no se le deja sitio. */
   imageUrl?: string | null | undefined;
@@ -23,13 +18,12 @@ interface CarruselAnimeCardProps {
 }
 
 /**
- * Un Anime en un `Carrusel`. Pulsarla lo abre. Para no oírlo todo en cada una, su nombre es solo el título, y lo
+ * Un Anime en un `Carrusel`, con la imagen arriba y el texto debajo. Pulsarla lo abre. Para no oírlo todo en cada una, su nombre es solo el título, y lo
  * demás la describe.
  */
 export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
-  const { layout, title, imageUrl, detail, tag, describedBy, onOpen } = props;
+  const { title, imageUrl, detail, tag, describedBy, onOpen } = props;
   const id = useId();
-  const className = `${styles.card} ${styles[layout]}`;
   const content = (
     <>
       {imageUrl !== undefined && (
@@ -55,7 +49,7 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
   );
   if (!onOpen) {
     return (
-      <div className={className} aria-current="true">
+      <div className={styles.card} aria-current="true">
         {content}
       </div>
     );
@@ -64,7 +58,7 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
   return (
     <button
       type="button"
-      className={className}
+      className={styles.card}
       aria-labelledby={`${id}-title`}
       aria-describedby={description.join(" ")}
       onClick={onOpen}

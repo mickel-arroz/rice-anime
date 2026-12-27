@@ -30,7 +30,7 @@ test("los Animes que un Sitio acaba de añadir los ve cualquier Usuario, del má
 
   expect(await beto.nuevos()).toEqual(
     [bleach, karin].map(({ sitio, slug, title, imageUrl, tipo, addedAt }) => ({
-      ...{ sitio, slug, title, imageUrl, tipo, since: addedAt },
+      ...{ sitio, slug, title, imageUrl, tipo, since: addedAt, episodioCount: 1 },
       fichas: [{ sitio, slug }],
     })),
   );

@@ -202,3 +202,24 @@ test("dos Fichas del mismo Anime nuevo sin emparejar: vale el tipo de la de Anim
   await pc.upload([{ ...enAnimeav1, tipo: "special" }]);
   expect(await pc.nuevos()).toMatchObject([{ sitio: "animeav1", tipo: "special" }]);
 });
+
+test("cada Anime nuevo dice su estado, el de la Ficha de AnimeAV1 o, si no lo dice, el de la otra", async () => {
+  const api = await createTestApi();
+  const revisor = await openRevisor(api);
+  const pc = await open(api);
+  await revisor.revise([alta("karin", { title: "Karin" })]);
+  const estados = async () => (await revisor.nuevos()).map(({ estado }) => estado);
+  // Ningún Sitio lo ha dicho.
+  expect(await estados()).toEqual([undefined]);
+
+  await pc.dice("jkanime/karin", finalizado, [1]);
+  // Sin emparejar, porque se llaman igual.
+  expect(await estados()).toEqual(["finished"]);
+  await pc.dice("animeav1/karin", enEmision, [1]);
+  expect(await estados()).toEqual(["airing"]);
+
+  expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
+  expect(await estados()).toEqual(["airing"]);
+  await pc.dice("animeav1/karin", { tipo: "series", estado: null }, [1]);
+  expect(await estados()).toEqual(["finished"]);
+});

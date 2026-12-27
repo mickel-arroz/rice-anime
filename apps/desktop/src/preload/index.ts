@@ -78,6 +78,8 @@ const api: DesktopApi = {
   setAutostart: request("setAutostart"),
   getAvisosDeAnimesNuevos: request("getAvisosDeAnimesNuevos"),
   setAvisosDeAnimesNuevos: request("setAvisosDeAnimesNuevos"),
+  getOrden: request("getOrden"),
+  setOrden: request("setOrden"),
   getActualizaciones: request("getActualizaciones"),
   checkActualizaciones: request("checkActualizaciones"),
   restartToUpdate: request("restartToUpdate"),

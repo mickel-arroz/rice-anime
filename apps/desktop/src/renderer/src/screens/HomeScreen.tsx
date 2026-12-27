@@ -10,6 +10,7 @@ import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { FichaPorElegir } from "../../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
+import { useOrden } from "../ajustes.ts";
 import { useAnimesNuevos } from "../animes-nuevos.ts";
 import { useAnimeSearch } from "../busqueda.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
@@ -31,6 +32,7 @@ import { Notice } from "../components/ui/Notice.tsx";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
 import { fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
+import { sinFiltros } from "../filtros.ts";
 import { closedChangeFailures, descarteFailures } from "../messages.ts";
 import { usePaso } from "../paso.ts";
 import { useSeguimientos } from "../seguimientos.ts";
@@ -69,6 +71,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
   const paso = usePaso();
   const [view, setView] = useState<View>("viendo");
+  const orden = useOrden();
+  const [filtros, setFiltros] = useState(sinFiltros);
   /** Las veces que una notificación abrió el Inicio: cada una estrena la fila de Animes nuevos. */
   const [inicios, setInicios] = useState(0);
   /** Con la Carpeta raíz que se acaba de elegir y no sirve, si se abrieron por eso. */
@@ -215,6 +219,9 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         percent={enCurso?.percent ?? null}
         offline={offline}
         paso={paso}
+        orden={orden}
+        filtros={filtros}
+        onFiltrosChange={setFiltros}
         onOpen={openAnime}
       />
     );

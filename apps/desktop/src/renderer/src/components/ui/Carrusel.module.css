@@ -72,8 +72,8 @@
 .row > li {
   position: relative;
   flex: none;
-  width: min(var(--carrusel-card-width, 300px), 100%);
-  height: var(--carrusel-card-height, 100px);
+  width: min(var(--carrusel-card-width, 380px), 100%);
+  height: var(--carrusel-card-height, 184px);
 }
 
 @media (prefers-reduced-motion: no-preference) {

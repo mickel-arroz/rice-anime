@@ -40,7 +40,7 @@ export function useAnimesNuevos({ find, changeOf }: Pick<Seguimientos, "find" | 
     restore: (anime: AnimeNuevo) => setDescartado(anime, false),
     /** El Usuario ya vio que uno falló. */
     dismissFailure: (anime: AnimeNuevo) => dispatch({ type: "dismiss", anime }),
-    /** Hay algún hueco con "Deshacer". */
+    /** Hay alguno difuminado, con "Deshacer". */
     isOffering: descartes.list.some(({ isOffered }) => isOffered),
     offerCount: descartes.offerCount,
     endOffer: useCallback(() => dispatch({ type: "endOffer" }), []),
