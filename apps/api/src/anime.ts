@@ -180,6 +180,15 @@ export const detectedAtOf = (
   )`;
 };
 
+/** Cuándo salió un Episodio de un Anime: la fecha más antigua entre sus Fichas, o `null` si ninguna la sabe. */
+export const publishedAtOf = (
+  userId: AnyUsuario,
+  { sitio, slug, number }: typeof episodio,
+) => sql<number | null>`(
+  select min(${otroEpisodio.publishedAt}) from ${episodio} as ${otroEpisodio}
+  where ${and(isOfAnime(otroEpisodio, userId, { sitio, slug }), eq(otroEpisodio.number, number))}
+)`;
+
 /** Las Fichas del Anime de una Ficha, como un JSON que lee `readFichas`. */
 export const fichasJson = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<string>`(select json_group_array(json_object('sitio', de.sitio, 'slug', de.slug))
