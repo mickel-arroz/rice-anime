@@ -252,7 +252,7 @@ test("baja sola lo que le toca, avisa, y no lo vuelve a bajar aunque se borre", 
     ["Episodio descargado", "One Piece, Episodio 12"],
   ]);
   await expect
-    .poll(() => api.requests.filter((request) => request === "POST /descargas"))
+    .poll(() => api.requests.filter((request) => request === "POST /descargas/terminadas"))
     .toHaveLength(2);
 
   await clickNotification(app, "Episodio descargado");
@@ -364,7 +364,7 @@ test("el Detalle dice qué hay de cada Episodio en esta PC, y ahí se vuelve a d
   api.offline = true;
   await skipToNextCheck(app);
   await expect(panel(window)).toContainText(
-    "Para seguir, dejar de ver, cambiar una Ficha o pedir una Descarga hace falta conexión con la API.",
+    "Para seguir, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.",
   );
   await casilla(/^Episodio 11/).click();
   await expect(again).toBeDisabled();
@@ -676,7 +676,7 @@ test("Cancelar detiene la Descarga, que no vuelve sola; Reintentar la sigue dond
     "Episodio 12. Descarga cancelada La cancelaste. No se baja sola otra vez.",
   );
   expect(readdirSync(files)).toEqual(["12.part"]);
-  await expect.poll(() => api.requests).toContain("POST /descargas");
+  await expect.poll(() => api.requests).toContain("POST /descargas/terminadas");
   await button(window, "Actualizar").click();
   await expect(button(window, "Actualizar")).toBeEnabled();
   await expect(board(window)).toContainText("1 cancelada");

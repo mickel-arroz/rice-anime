@@ -27,6 +27,7 @@ import type { EnlaceDirecto } from "./enlaces.ts";
 import type { FichaEnSitio, FindFicha, SitioDeDescargas } from "./episodio-en-sitios.ts";
 import { createParciales } from "./parciales.ts";
 import { createFileTransport, type Transport } from "./transporte.ts";
+import { createBuscar } from "./validar.ts";
 
 export const downloading = signedIn({ downloadsSince: "2026-12-24T20:00:00.000Z" });
 
@@ -113,12 +114,25 @@ export const enlace = (url: string, more: Partial<EnlaceDirecto> = {}): EnlaceDi
   ...more,
 });
 
+/** De los que se puede preguntar qué se registró. */
+const animeDescargasPaths = [
+  "/descargas/jkanime/karin",
+  "/descargas/jkanime/bleach",
+  "/descargas/animeav1/chibi-vampire",
+];
+
 /** Una API falsa, que solo quita de la cola lo que se le registra, y pone lo que se le pide. */
 export function fakeApi(...cola: AnimeEnCola[]) {
   const api = {
     cola,
     failing: false,
+    /** No responde al registrar lo que terminó. */
+    failingReports: false,
     reports: [] as DescargaReport[],
+    /** Cuántas registró en cada petición. */
+    envios: [] as number[],
+    /** Los números de los Episodios que no están en el Catálogo. */
+    unknown: [] as number[],
     /** Lo que se pidió con "Reintentar" o "Volver a descargar". */
     solicitudes: [] as Solicitud[],
     /** Los que pone en la cola "Descargar los que faltan aquí". */
@@ -144,22 +158,26 @@ export function fakeApi(...cola: AnimeEnCola[]) {
         api.cola = [pedido(slug, "Karin", ...api.faltan)];
         return new Response(null, { status: 204 });
       }
-      if (path === "/descargas/jkanime/karin" && !api.failing)
-        return Response.json(api.registradas);
-      if (path !== "/descargas") throw new Error(path);
-      if (init?.method !== "POST") return Response.json(api.cola);
-      if (api.failing) throw new Error("Sin conexión");
-      const report = JSON.parse(String(init.body)) as DescargaReport;
-      api.reports.push(report);
+      if (animeDescargasPaths.includes(path) && !api.failing) return Response.json(api.registradas);
+      if (path === "/descargas") return Response.json(api.cola);
+      if (path !== "/descargas/terminadas") throw new Error(path);
+      if (api.failing || api.failingReports) throw new Error("Sin conexión");
+      const all = JSON.parse(String(init?.body)) as DescargaReport[];
+      const isKnown = ({ number }: DescargaReport) => !api.unknown.includes(number);
+      const reports = all.filter(isKnown);
+      api.reports.push(...reports);
+      api.envios.push(reports.length);
+      const isReported = (anime: AnimeEnCola, number: number) =>
+        reports.some((one) => isSameFicha(anime, one) && number === one.number);
       api.cola = api.cola
         .map((anime) => ({
           ...anime,
-          episodios: anime.episodios.filter(
-            ({ number }) => !isSameFicha(anime, report) || number !== report.number,
-          ),
+          episodios: anime.episodios.filter(({ number }) => !isReported(anime, number)),
         }))
         .filter(({ episodios }) => episodios.length > 0);
-      return new Response(null, { status: 204 });
+      return Response.json({
+        unknown: all.flatMap((one, index) => (isKnown(one) ? [] : [index])),
+      });
     },
   };
   return api;
@@ -181,12 +199,12 @@ export function openDisk() {
     appFolders: [],
   });
   return {
-    openRoot: async (): Promise<OpenedRoot> => {
-      const opened = await guard.openRoot(folder);
+    openRoot: async (root = folder): Promise<OpenedRoot> => {
+      const opened = await guard.openRoot(root);
       // El espacio no es el de verdad: los tests no pueden depender de lo lleno que esté este disco.
       return opened.ok
         ? { ok: true, root: { ...opened.root, freeBytes: plentyBytes } }
-        : { ...opened, path: folder };
+        : { ...opened, path: root };
     },
     carpetas: createCarpetas(join(dir, "carpetas.json")),
     parciales: createParciales(join(dir, "a-medias.json")),
@@ -283,6 +301,10 @@ export function setUp({
     online: true,
     /** El disco de la Carpeta raíz está conectado. */
     isPlugged: true,
+    /** La Carpeta raíz, si ya no es la del principio. */
+    folder: undefined as string | undefined,
+    /** Lo que pasa justo después de abrir la Carpeta raíz, una sola vez. */
+    onRootOpened: undefined as (() => Promise<void>) | undefined,
     /** Las veces que se comprobó la Carpeta raíz, y si hay internet. */
     rootChecks: 0,
     internetChecks: 0,
@@ -300,8 +322,10 @@ export function setUp({
   const openRoot = async (): Promise<OpenedRoot> => {
     tested.rootChecks++;
     if (!tested.isPlugged) return { ok: false, path: folder, problem: "missing" };
-    const opened = await disk.openRoot();
-    const { freeBytes } = tested;
+    const opened = await disk.openRoot(tested.folder);
+    const { freeBytes, onRootOpened } = tested;
+    tested.onRootOpened = undefined;
+    await onRootOpened?.();
     return opened.ok ? { ok: true, root: { ...opened.root, freeBytes } } : opened;
   };
   const sitio = (id: SitioId): SitioDeDescargas => ({
@@ -353,6 +377,7 @@ export function setUp({
     shareCarpeta: carpetas.share,
     releaseCarpeta: carpetas.release,
     comprobar: createComprobar({ openRoot, carpetas }),
+    buscar: createBuscar({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),
     esperas: { retryMs, recheckMs: 20 },

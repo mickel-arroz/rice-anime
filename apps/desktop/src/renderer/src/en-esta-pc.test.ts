@@ -1,10 +1,14 @@
 import { expect, test } from "vitest";
-import { type Fallida, noDescargas, type Terminada } from "../../shared/descargas.ts";
+import {
+  type Fallida,
+  faltanEnEstaPc,
+  noDescargas,
+  type Terminada,
+} from "../../shared/descargas.ts";
 import {
   type EnEstaPcState,
   enEstaPc,
   fallidasAtendidas,
-  faltanEnEstaPc,
   firstOf,
   hasPendientes,
   lastDownloaded,
@@ -160,6 +164,12 @@ test("lo último que bajó es lo que sigue en su sitio, aunque después fallara 
     at(downloaded(2), "2026-12-24T19:00:00.000Z"),
   ];
   expect(lastDownloaded(terminadas)?.number).toBe(2);
+  // Uno que se encontró en el disco no bajó.
+  const { exitosa, ...one } = downloaded(5);
+  const encontrado = { ...one, exitosa: exitosa && { ...exitosa, alreadyOnDisk: true } };
+  expect(lastDownloaded([at(encontrado, "2026-12-24T21:00:00.000Z"), ...terminadas])?.number).toBe(
+    2,
+  );
   expect(lastDownloaded([never(4, failed)])).toBeUndefined();
 });
 

@@ -1,15 +1,17 @@
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import {
   type AnimeEnCola,
   animeDescargas,
   animeDescargasPath,
   episodioGraceMs,
   type FichaRef,
+  type FichasDeAnime,
   faltanPath,
   faltanRequest,
   fichaKey,
   fichaRef,
   hasFicha,
+  type Seguimiento,
   type SolicitudKind,
   solicitud,
   solicitudesPath,
@@ -21,9 +23,11 @@ import {
   type EpisodioDescarga,
   type EpisodioRef,
   type Fallo,
+  faltanEnEstaPc,
   noDescargas,
 } from "../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../shared/sitios.ts";
+import type { Validacion } from "../../shared/validar.ts";
 import { json, readJson } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
 import { type AnimeConocido, createAnimes } from "./animes.ts";
@@ -34,6 +38,7 @@ import type { FindFicha } from "./episodio-en-sitios.ts";
 import { createGestor, type Esperas, type NoticedCause } from "./gestor.ts";
 import type { EpisodioPorBajar } from "./intento.ts";
 import { createRegistro } from "./registro.ts";
+import type { Buscar } from "./validar.ts";
 
 export interface DescargasOptions extends Pick<Session, "request"> {
   /** Espera a que lo leído de una Ficha esté en el Catálogo. Rechaza si no se pudo. */
@@ -46,6 +51,7 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   /** Esa Ficha ya no es del Anime de las demás: deja de usar su carpeta. */
   releaseCarpeta(quitada: FichaRef, siguen: FichaRef[]): void;
   comprobar: Comprobar;
+  buscar: Buscar;
   esperas?: Esperas;
   /** Donde se guarda el registro de este Usuario. */
   registroFile: string;
@@ -83,8 +89,12 @@ export function createDescargas(options: DescargasOptions) {
     file: registroFile,
     request,
     animes,
-    onSent: (episodio) =>
-      cola.remove(...animes.fichasOf(episodio).map((ficha) => ({ ...episodio, ...ficha }))),
+    onSent: (episodios) =>
+      cola.remove(
+        episodios.flatMap((episodio) =>
+          animes.fichasOf(episodio).map((ficha) => ({ ...episodio, ...ficha })),
+        ),
+      ),
   });
   const gestor = createGestor({
     descargar,
@@ -125,8 +135,8 @@ export function createDescargas(options: DescargasOptions) {
   const askedToChoose = new Set<string>();
   /** Las del último aviso. */
   let emitted = registro.getTerminadas();
-  /** Las Fichas de las que ya se vio lo que registró la API. */
-  const restored = new Set<string>();
+  /** Las Fichas de las que se ve, o ya se vio, lo que registró la API: si se pudo. */
+  const restored = new Map<string, Promise<boolean>>();
   let isDisposed = false;
 
   /** Se queda con qué Fichas son el mismo Anime. Devuelve si cambió algo. */
@@ -225,6 +235,7 @@ export function createDescargas(options: DescargasOptions) {
         anime,
         exitosas.map(({ path, number, sizeBytes }) => ({
           number,
+          folder: path && basename(dirname(path)),
           name: path && basename(path),
           sizeBytes,
         })),
@@ -236,22 +247,31 @@ export function createDescargas(options: DescargasOptions) {
     if (registro.getTerminadas() !== emitted) emit();
   }
 
-  /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. */
-  async function restore(anime: AnimeConTitulo) {
+  /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. Devuelve si se sabe. */
+  function restore(anime: AnimeConTitulo): Promise<boolean> {
     const key = fichaKey(anime);
-    if (restored.has(key)) return;
-    restored.add(key);
+    const known = restored.get(key);
+    if (known) return known;
+    const reading = readRegistradas(anime);
+    restored.set(key, reading);
+    return reading;
+  }
+
+  async function readRegistradas(anime: AnimeConTitulo) {
+    const key = fichaKey(anime);
     try {
       const response = await request(animeDescargasPath(anime));
       const registradas = await readJson(response, animeDescargas);
-      if (isDisposed) return;
+      if (isDisposed) return false;
       registro.restore(anime, registradas);
-      await check(anime);
     } catch (error) {
       // Se vuelve a intentar la próxima vez que se abra.
       restored.delete(key);
       console.error(`No se pudo comprobar el registro de ${key}:`, error);
+      return false;
     }
+    await check(anime);
+    return true;
   }
 
   /** Pide algo a mano a la API, y vuelve a ver qué toca. Devuelve si se pudo pedir. */
@@ -308,6 +328,67 @@ export function createDescargas(options: DescargasOptions) {
     async checkAnime(ficha: FichaRef, title: string) {
       const anime = { ...fichaRef.parse(ficha), title: String(title) };
       await Promise.all([restore(anime), check(anime)]);
+    },
+
+    /**
+     * "Validar" un Anime que sigue: marca como descargados los Episodios suyos que ya están en la Carpeta raíz,
+     * y dice cuáles faltan. No descarga nada ni visita ningún Sitio.
+     */
+    async validar(
+      anime: Pick<FichasDeAnime, "sitios" | "episodios">,
+      { title, startEpisodio }: Pick<Seguimiento, "title" | "startEpisodio">,
+    ): Promise<Validacion> {
+      const fichas = anime.sitios.flatMap(({ sitio, ficha }) =>
+        ficha ? [{ sitio, slug: ficha.slug, title: ficha.title }] : [],
+      );
+      const [principal] = fichas;
+      // Sin saber qué bajó ya, se registraría otra vez.
+      if (!principal || !(await restore({ ...principal, title }))) return { status: "failed" };
+      const { sitio, slug } = principal;
+      const ficha = { sitio, slug };
+      const found = await options.buscar(fichas);
+      if (found.status !== "read") return found;
+      if (isDisposed) return { status: "failed" };
+
+      const { videos } = found;
+      const numbers = anime.episodios.map(({ number }) => number);
+      const enCarpeta = numbers.flatMap((number) => {
+        const video = videos.get(number);
+        return video ? [{ number, video }] : [];
+      });
+      const current = gestor.getCurrent();
+      const conExitosa = new Set(
+        registro
+          .getTerminadas()
+          .filter(({ exitosa }) => exitosa)
+          .map(animes.keyOf),
+      );
+      const nuevos = enCarpeta.filter(({ number }) => {
+        const episodio = { ...ficha, number };
+        const isCurrent = current !== null && isSame(episodio, current);
+        return !isCurrent && !conExitosa.has(animes.keyOf(episodio));
+      });
+      const now = new Date().toISOString();
+      registro.addAll(
+        nuevos.map(({ number, video: { path, sizeBytes } }) => ({
+          ...{ ...ficha, number, title, startEpisodio },
+          ...{ status: "completed", path, sizeBytes, videoServer: null, alreadyOnDisk: true },
+          ...{ attempts: 1, startedAt: now, finishedAt: now },
+        })),
+      );
+      updateQueue();
+      emit();
+      // La carpeta puede ser otra desde ahora: se vuelve a ver dónde está cada uno.
+      await check(ficha);
+      if (registro.relocate(ficha, (number) => videos.get(number)?.path)) await check(ficha);
+
+      const state = getState();
+      return {
+        status: "done",
+        nuevos: nuevos.map(({ number }) => number),
+        enCarpeta: enCarpeta.length,
+        faltan: state.cola && faltanEnEstaPc(ficha, numbers, startEpisodio, state),
+      };
     },
 
     /**

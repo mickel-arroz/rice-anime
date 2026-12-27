@@ -5,13 +5,16 @@ import {
   animeEnDispositivosPath,
   type DescargaRegistrada,
   type DescargaReport,
+  type DescargaReportsResult,
   descargaReport,
+  descargaReports,
   descargasPath,
+  descargasTerminadasPath,
   episodioGraceMs,
+  episodioUrl,
   type FichaRef,
   faltanPath,
   faltanRequest,
-  isSameFicha,
   type Solicitud,
   type SolicitudKind,
   solicitud as solicitudBody,
@@ -50,7 +53,7 @@ import {
   sitioOrder,
 } from "./anime.ts";
 import { readBody } from "./body.ts";
-import { fichaParams, insertEpisodios, readFichaRef } from "./catalogo.ts";
+import { fichaParams, readFichaRef, uploadLimit } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import {
@@ -102,9 +105,15 @@ export function descargasRoutes({ db, requireSession }: RouteDependencies) {
   routes.post(descargasPath, requireSession, async (c) => {
     const owner = ownerOf(c);
     const report = await readBody(c, descargaReport);
-    const isSaved = await saveDescarga(db, owner, report);
-    if (!isSaved) throw new HTTPException(404);
+    const { unknown } = await saveDescargas(db, owner, [report]);
+    if (unknown.length > 0) throw new HTTPException(404);
     return c.body(null, 204);
+  });
+
+  routes.post(descargasTerminadasPath, requireSession, uploadLimit, async (c) => {
+    const owner = ownerOf(c);
+    const reports = await readBody(c, descargaReports);
+    return c.json<DescargaReportsResult>(await saveDescargas(db, owner, reports));
   });
 
   routes.post(solicitudesPath, requireSession, async (c) => {
@@ -317,49 +326,85 @@ async function findToDownload(db: Db, owner: Owner, { number, ...ref }: Omit<Sol
   return found;
 }
 
-/** Registra una Descarga que terminó. Devuelve `false` si no existe el Dispositivo o el Episodio. */
-async function saveDescarga(db: Db, owner: Owner, { startedAt, ...report }: DescargaReport) {
-  const { sitio, slug, number } = report;
-  const found = await findToDownload(db, owner, { sitio, slug, number });
-  if (!found) return false;
-  // Bajó de una Ficha en la que todavía no se había visto, porque la lista que se leyó era la de otra de su
-  // Anime: si bajó, ahí está.
-  if (!isSameFicha(found, report))
-    await insertEpisodios(db, { sitio, slug }, [{ number }], new Date());
-  const started = new Date(startedAt);
-  const delAnime = (await findAnimeAt(db, owner.userId, report, started)) ?? report;
-  await db
-    .insert(descarga)
-    .values({
-      ...owner,
-      ...report,
-      ...{ animeSitio: delAnime.sitio, animeSlug: delAnime.slug },
-      startedAt: started,
-      finishedAt: new Date(),
-    })
-    .onConflictDoNothing();
-  return true;
-}
-
 /**
- * Una Ficha del Anime del que era esa cuando empezó una Descarga, si el Usuario la quitó de él después: el
- * Dispositivo pudo tardar en contarla.
+ * Registra Descargas que terminaron, en su orden. No registra la de un Episodio que no está en ninguna Ficha de
+ * su Anime, ni ninguna si no existe el Dispositivo.
  */
-async function findAnimeAt(db: Db, userId: string, ref: FichaRef, at: Date) {
-  const { sitio, slug, otroSitio, otroSlug, removedAt } = fichaAnterior;
-  const [found] = await db
-    .select({ sitio, slug })
-    .from(fichaAnterior)
-    .where(
-      and(
+async function saveDescargas(
+  db: Db,
+  { userId, dispositivoId }: Owner,
+  reports: DescargaReport[],
+): Promise<DescargaReportsResult> {
+  const now = Date.now();
+  // En un solo JSON, como los Episodios del Catálogo: pueden ser cientos.
+  const rows = reports.map(({ startedAt, ...report }) => ({
+    ...report,
+    startedAt: Date.parse(startedAt),
+    url: episodioUrl(report, report.number),
+  }));
+  const reportsTable = sql`json_each(${JSON.stringify(rows)}) as report`;
+  const fieldOf = (name: keyof (typeof rows)[number]) =>
+    sql`(report.value ->> ${sql.raw(`'${name}'`)})`;
+  const ref = { sitio: fieldOf("sitio"), slug: fieldOf("slug") };
+  const number = fieldOf("number");
+  const isKnown = exists(
+    db
+      .select({ number: episodio.number })
+      .from(dispositivo)
+      .innerJoin(episodio, and(isOfAnime(episodio, userId, ref), eq(episodio.number, number)))
+      .where(isLinked(userId, dispositivoId)),
+  );
+  /** Un video que ya estaba en el disco no salió de ninguna Ficha: es de la que tenga ese Episodio. */
+  const isFromFicha = sql`${fieldOf("reason")} is not 'already-on-disk'`;
+  /** La suya o, si no tiene ese Episodio, la primera de su Anime que lo tenga. */
+  const fichaOf = (name: keyof FichaRef) =>
+    sql`iif(
+      exists (select 1 from ${episodio} where ${isOfFicha(episodio, ref)} and ${episodio.number} = ${number}),
+      ${ref[name]},
+      (
+        select ${episodio[name]} from ${episodio}
+        where ${isOfAnime(episodio, userId, ref)} and ${episodio.number} = ${number}
+        order by ${sitioOrder(episodio.sitio)} limit 1
+      )
+    )`;
+  /**
+   * La Ficha del Anime del que era esa cuando empezó, si el Usuario la quitó de él después: el Dispositivo pudo
+   * tardar en contarla.
+   */
+  const animeAt = (name: keyof FichaRef) =>
+    sql`coalesce((
+      select ${fichaAnterior[name]} from ${fichaAnterior}
+      where ${and(
         eq(fichaAnterior.userId, userId),
-        isOfFicha({ sitio: otroSitio, slug: otroSlug }, ref),
-        gte(removedAt, at),
-      ),
-    )
-    .orderBy(asc(removedAt))
-    .limit(1);
-  return found;
+        isOfFicha({ sitio: fichaAnterior.otroSitio, slug: fichaAnterior.otroSlug }, ref),
+        sql`${fichaAnterior.removedAt} >= ${fieldOf("startedAt")}`,
+      )}
+      order by ${fichaAnterior.removedAt} limit 1
+    ), ${ref[name]})`;
+  const [unknown] = await db.batch([
+    db.select({ index: sql<number>`report.key` }).from(reportsTable).where(not(isKnown)),
+    // Bajó de una Ficha en la que todavía no se había visto, porque la lista que se leyó era la de otra de su
+    // Anime: si bajó, ahí está.
+    db
+      .insert(episodio)
+      .select(
+        // Aquí y abajo, las columnas en el orden de la tabla.
+        sql`select ${ref.sitio}, ${ref.slug}, ${number}, ${fieldOf("url")}, ${now}, null
+          from ${reportsTable} where ${isKnown} and ${isFromFicha}`,
+      )
+      .onConflictDoNothing(),
+    db
+      .insert(descarga)
+      .select(
+        sql`select null, ${userId}, ${dispositivoId}, ${fichaOf("sitio")}, ${fichaOf("slug")},
+            ${animeAt("sitio")}, ${animeAt("slug")}, ${number}, ${fieldOf("result")},
+            ${fieldOf("reason")}, ${fieldOf("videoServer")}, ${fieldOf("attempts")},
+            ${fieldOf("sizeBytes")}, ${fieldOf("startedAt")}, ${now}
+          from ${reportsTable} where ${isKnown} order by report.key`,
+      )
+      .onConflictDoNothing(),
+  ]);
+  return { unknown: unknown.map(({ index }) => index) };
 }
 
 /** El Seguimiento del Anime de un Episodio, del Usuario de un Dispositivo. */
