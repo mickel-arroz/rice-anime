@@ -7,8 +7,8 @@ import {
   sitioOf,
 } from "@rice-anime/shared";
 import {
+  type DescargasDeEstaPc,
   type DescargasState,
-  type Fuentes,
   faltanEnEstaPc,
   isSameAnimeIn,
 } from "../../shared/descargas.ts";
@@ -46,7 +46,7 @@ export interface EstaPc {
   downloadsSince: string | null;
   /** Desde cuándo se sigue el Anime, o `null` si todavía no. */
   followedAt: string | null;
-  descargas: Fuentes & Pick<DescargasState, "pedidos">;
+  descargas: DescargasDeEstaPc & Pick<DescargasState, "pedidos">;
 }
 
 /** Qué pasaría al confirmar una de las dos opciones. */

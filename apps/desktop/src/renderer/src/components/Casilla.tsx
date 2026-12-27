@@ -9,15 +9,15 @@ import {
 } from "../casillas.ts";
 import { episodioLabel } from "../episodios.ts";
 import styles from "./Casilla.module.css";
+import { Icon, type IconName } from "./ui/Icon.tsx";
 
 /** El icono de cada familia: se distinguen también sin el color. */
-const icons: Record<Familia, string> = {
-  downloaded: "M4 12.5l5.5 5.5L20 6.5",
-  onTheWay: "M12 4v15M5.5 12.5L12 19l6.5-6.5",
-  attention: "M12 4v10M12 19.5v.01",
-  off: "M5 12h14",
+const icons: Record<Familia, IconName> = {
+  downloaded: "check",
+  onTheWay: "arrowDown",
+  attention: "attention",
+  off: "minus",
 };
-const flagIcon = "M6 21V4M6 4h12l-3 4.5L18 13H6";
 
 interface CasillaProps {
   number: number;
@@ -198,27 +198,21 @@ function CasillaDrawing(props: CasillaProps & { hasBox?: boolean }) {
       <span aria-hidden="true">{episodioLabel(number)}</span>
       {hasBox ? (
         <span className={styles.box}>
-          <Icon path={icons.downloaded} />
+          <CasillaIcon name="check" />
         </span>
       ) : (
-        <Icon path={icons[familiaOf(state)]} />
+        <CasillaIcon name={icons[familiaOf(state)]} />
       )}
       {(isStart || wasStart) && (
         <span className={`${styles.flag} ${isStart ? "" : styles.was}`}>
-          <Icon path={flagIcon} />
+          <CasillaIcon name="flag" />
         </span>
       )}
     </>
   );
 }
 
-function Icon({ path }: { path: string }) {
-  return (
-    <svg className={styles.icon} viewBox="0 0 24 24" aria-hidden="true">
-      <path d={path} />
-    </svg>
-  );
-}
+const CasillaIcon = ({ name }: { name: IconName }) => <Icon name={name} className={styles.icon} />;
 
 interface CasillaLegendProps {
   /** Los que hay a la vista. */
@@ -237,12 +231,12 @@ export function CasillaLegend(props: CasillaLegendProps) {
   return (
     <p className={styles.legend} aria-hidden="true">
       {hasStart && (
-        <LegendItem className={styles.start} icon={flagIcon}>
+        <LegendItem className={styles.start} icon="flag">
           Episodio de inicio
         </LegendItem>
       )}
       {hadStart && (
-        <LegendItem className={`${styles.start} ${styles.was}`} icon={flagIcon}>
+        <LegendItem className={`${styles.start} ${styles.was}`} icon="flag">
           Tu inicio actual
         </LegendItem>
       )}
@@ -257,7 +251,7 @@ export function CasillaLegend(props: CasillaLegendProps) {
 
 interface LegendItemProps {
   className: string | undefined;
-  icon: string;
+  icon: IconName;
   children: ReactNode;
 }
 
@@ -265,7 +259,7 @@ function LegendItem({ className, icon, children }: LegendItemProps) {
   return (
     <span>
       <span className={`${styles.cell} ${styles.swatch} ${className}`}>
-        <Icon path={icon} />
+        <CasillaIcon name={icon} />
       </span>
       {children}
     </span>

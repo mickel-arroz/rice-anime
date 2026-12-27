@@ -1,9 +1,9 @@
 import type { Seguimiento } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { CarpetaRaiz } from "../../shared/ajustes.ts";
-import { type Fuentes, noDescargas } from "../../shared/descargas.ts";
+import { type DescargasDeEstaPc, noDescargas } from "../../shared/descargas.ts";
 import type { AnimeValidado, Validacion } from "../../shared/validar.ts";
-import { animeInfo, faltanAhora, todosInfo, whyNotValidar } from "./validar-todos.ts";
+import { animeInfo, canValidarTodos, faltanAhora, todosInfo } from "./validar-todos.ts";
 
 const upTo = (last: number) => Array.from({ length: last }, (_, index) => index + 1);
 const encontrados = (
@@ -82,7 +82,7 @@ test("lo que faltaba deja de contar cuando está en cola, ya bajó o se dejó de
   const karin = { sitio: "jkanime", slug: "karin" } as const;
   const seguido = { ...karin, fichas: [karin], startEpisodio: 1 } as Seguimiento;
   const validado = anime("karin", encontrados([1], [2, 3], 1, [4]));
-  const fuentes: Fuentes = {
+  const fuentes: DescargasDeEstaPc = {
     ...noDescargas,
     cola: [
       {
@@ -106,9 +106,13 @@ test("lo que faltaba deja de contar cuando está en cola, ya bajó o se dejó de
 
 test("dice por qué no se puede validar", () => {
   const carpeta: CarpetaRaiz = { path: "E:\\Anime", problem: null, freeBytes: 1 };
-  const why = (more: Partial<Parameters<typeof whyNotValidar>[0]>) =>
-    whyNotValidar({ offline: false, carpeta, seguidos: 3, ...more });
-  expect(why({})).toBeNull();
+  const can = (more: Partial<Parameters<typeof canValidarTodos>[0]>) =>
+    canValidarTodos({ offline: false, carpeta, seguidos: 3, ...more });
+  const why = (more: Parameters<typeof can>[0]) => {
+    const { canValidar, reason } = can(more);
+    return !canValidar && reason;
+  };
+  expect(can({})).toEqual({ canValidar: true, reason: null });
   expect(why({ offline: true, carpeta: null })).toBe(
     "Sin conexión con la API no se puede validar.",
   );
@@ -119,5 +123,5 @@ test("dice por qué no se puede validar", () => {
   expect(why({ seguidos: 0 })).toBe("Todavía no sigues ningún Anime.");
   expect(why({ seguidos: null })).toBe("Todavía no sabemos qué Animes sigues.");
   // Mientras se comprueba la carpeta, no se puede, pero no hay nada que explicar.
-  expect(why({ carpeta: undefined })).toBe("");
+  expect(can({ carpeta: undefined })).toEqual({ canValidar: false, reason: null });
 });

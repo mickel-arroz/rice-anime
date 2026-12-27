@@ -85,11 +85,7 @@
   flex: none;
   width: 12px;
   height: 12px;
-  fill: none;
-  stroke: currentColor;
   stroke-width: 3.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 /* El Episodio de inicio: una bandera solo con borde. Tapa la esquina con lo que hay detrás de la casilla, sin llegar al número. */

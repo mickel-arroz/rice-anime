@@ -1,9 +1,9 @@
 import { fichaKey, type Seguimiento } from "@rice-anime/shared";
 import type { CarpetaRaiz } from "../../../shared/ajustes.ts";
-import type { Fuentes } from "../../../shared/descargas.ts";
+import type { DescargasDeEstaPc } from "../../../shared/descargas.ts";
 import type { AnimeValidado, ValidarTodosState } from "../../../shared/validar.ts";
 import { validacionInfo } from "../validacion.ts";
-import { animeInfo, faltanAhora, todosInfo, whyNotValidar } from "../validar-todos.ts";
+import { animeInfo, canValidarTodos, faltanAhora, todosInfo } from "../validar-todos.ts";
 import { FichaCover } from "./FichaCover.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Card } from "./ui/Card.tsx";
@@ -17,14 +17,15 @@ interface ValidarTodosCardProps {
   /** `null` si no se conocen. */
   seguimientos: Seguimiento[] | null;
   /** Lo que hay ahora en esta PC, para no dar por perdido lo que ya se pidió. */
-  descargas: Fuentes;
+  descargas: DescargasDeEstaPc;
   system: string;
 }
 
 /** "Validar todos": busca en la Carpeta raíz lo que ya se tiene de cada Anime que se sigue. */
 export function ValidarTodosCard(props: ValidarTodosCardProps) {
   const { state, offline, carpeta, seguimientos, descargas, system } = props;
-  const whyNot = whyNotValidar({ offline, carpeta, seguidos: seguimientos?.length ?? null });
+  const seguidos = seguimientos?.length ?? null;
+  const { canValidar, reason } = canValidarTodos({ offline, carpeta, seguidos });
   const isSearching = state.status === "searching";
   return (
     <Card aria-labelledby="validar-todos">
@@ -32,11 +33,11 @@ export function ValidarTodosCard(props: ValidarTodosCardProps) {
         <h3 id="validar-todos">Validar lo que ya tienes</h3>
         <Button
           variant="secondary"
-          disabled={isSearching || whyNot !== null}
-          aria-describedby={whyNot ? "validar-todos-no" : undefined}
+          disabled={isSearching || !canValidar}
+          aria-describedby={reason ? "validar-todos-no" : undefined}
           onClick={() => window.riceAnime.validarTodos()}
         >
-          <Icon name="scan" size={16} />
+          <Icon name="validar" size={16} />
           {state.status === "done" ? "Validar otra vez" : "Validar todos"}
         </Button>
       </div>
@@ -44,9 +45,9 @@ export function ValidarTodosCard(props: ValidarTodosCardProps) {
         Busca en tu carpeta los Episodios de lo que sigues y los marca como descargados. No descarga
         ni borra nada.
       </p>
-      {whyNot && !isSearching && (
+      {reason && !isSearching && (
         <p id="validar-todos-no" className={styles.text}>
-          {whyNot}
+          {reason}
         </p>
       )}
       {state.status === "done" ? (

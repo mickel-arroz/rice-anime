@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import type { DescargasState } from "../../../shared/descargas.ts";
+import type { DescargasDeEstaPc, DescargasState } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
 import type { useOrden } from "../ajustes.ts";
-import type { Fuentes } from "../en-esta-pc.ts";
 import { type Filtros, filtrar, sinFiltros } from "../filtros.ts";
 import { ordenar } from "../orden.ts";
 import { pasoFinished } from "../paso.ts";
@@ -38,7 +37,7 @@ function PasoNotice({ title, text }: ReturnType<typeof pasoFinished>) {
 
 interface MisSeguimientosProps {
   seguimientos: Seguimientos;
-  descargas: Fuentes & Pick<DescargasState, "ultimas">;
+  descargas: DescargasDeEstaPc & Pick<DescargasState, "ultimas">;
   percent: number | null;
   offline: boolean;
   paso: PasoState;

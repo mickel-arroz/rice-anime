@@ -47,7 +47,7 @@ export function LosQueFaltan({ ficha, numbers, start, context }: LosQueFaltanPro
           disabled={disabled}
           onClick={() => validar()}
         >
-          <Icon name="scan" size={16} />
+          <Icon name="validar" size={16} />
           {status ? "Validar otra vez" : "Validar"}
         </SteadyButton>
         {isFolderProblem && (

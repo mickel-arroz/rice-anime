@@ -1,4 +1,5 @@
 import { fichaKey, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
+import type { DescargasDeEstaPc } from "../../../shared/descargas.ts";
 import { momentText } from "../dates.ts";
 import {
   casillaStateOf,
@@ -6,7 +7,6 @@ import {
   countText,
   type EnEstaPc,
   enEstaPcByAnime,
-  type Fuentes,
 } from "../en-esta-pc.ts";
 import { inicioOf } from "../episodio-inicio.ts";
 import { etiquetasDe } from "../etiquetas.ts";
@@ -19,7 +19,7 @@ import { SteadyList } from "./ui/SteadyList.tsx";
 
 interface SeguimientoListProps {
   seguimientos: Seguimiento[];
-  descargas: Fuentes;
+  descargas: DescargasDeEstaPc;
   /** Cuánto lleva la que baja, de 0 a 100, si se sabe. */
   percent: number | null;
   onOpen: (seguimiento: Seguimiento) => void;

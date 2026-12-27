@@ -1,6 +1,10 @@
 import { type FichaRef, fichaKey, tableroDownloadedCount } from "@rice-anime/shared";
-import { type EpisodioDescarga, principalIn } from "../../shared/descargas.ts";
-import { attentionText, type EnEstaPc, enEstaPcByAnime, type Fuentes } from "./en-esta-pc.ts";
+import {
+  type DescargasDeEstaPc,
+  type EpisodioDescarga,
+  principalIn,
+} from "../../shared/descargas.ts";
+import { attentionText, type EnEstaPc, enEstaPcByAnime } from "./en-esta-pc.ts";
 
 export interface TableroRow extends FichaRef {
   title: string;
@@ -15,7 +19,7 @@ export interface TableroRow extends FichaRef {
  * Las filas del tablero: el Anime que está bajando, los de la cola en su orden, los que esperan al
  * Usuario, y después los de actividad más reciente.
  */
-export function tableroRows(fuentes: Fuentes): TableroRow[] {
+export function tableroRows(fuentes: DescargasDeEstaPc): TableroRow[] {
   const { current, cola, apartados, terminadas } = fuentes;
   const ofAnime = enEstaPcByAnime(fuentes);
   const principalOf = principalIn(fuentes.emparejados);

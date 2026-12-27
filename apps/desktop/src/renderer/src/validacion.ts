@@ -5,7 +5,7 @@ import {
   folderProblemText,
   noFolderTitle,
 } from "../../shared/avisos-descargas.ts";
-import { enColaDesde, type Fuentes, faltanEnEstaPc } from "../../shared/descargas.ts";
+import { type DescargasDeEstaPc, enColaDesde, faltanEnEstaPc } from "../../shared/descargas.ts";
 import type { Validacion } from "../../shared/validar.ts";
 import { numbersText } from "./numeros.ts";
 
@@ -35,7 +35,7 @@ export function validacionAhora(
   validacion: Validacion,
   ficha: FichaRef,
   start: number | undefined,
-  fuentes: Fuentes,
+  fuentes: DescargasDeEstaPc,
 ): Validacion {
   if (validacion.status !== "done" || !validacion.faltan || !fuentes.cola) return validacion;
   const numbers = [...validacion.faltan, ...validacion.enCola].toSorted((a, b) => a - b);

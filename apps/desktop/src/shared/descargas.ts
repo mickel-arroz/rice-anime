@@ -224,26 +224,26 @@ export function principalIn(emparejados: FichaRef[][]) {
 }
 
 /** Lo que dice en qué está cada Episodio en esta PC. */
-export type Fuentes = Pick<
+export type DescargasDeEstaPc = Pick<
   DescargasState,
   "current" | "cola" | "apartados" | "terminadas" | "emparejados"
 >;
 
 /** Con qué se compara si dos cosas son del mismo Anime, aunque sean de Fichas distintas. */
-export function animeKeyIn({ emparejados }: Pick<Fuentes, "emparejados">) {
+export function animeKeyIn({ emparejados }: Pick<DescargasDeEstaPc, "emparejados">) {
   const principalOf = principalIn(emparejados);
   return (ficha: FichaRef) => fichaKey(principalOf(ficha));
 }
 
 /** Si algo es del mismo Anime que esa Ficha. */
-export function isSameAnimeIn(fuentes: Pick<Fuentes, "emparejados">, ficha: FichaRef) {
+export function isSameAnimeIn(fuentes: Pick<DescargasDeEstaPc, "emparejados">, ficha: FichaRef) {
   const animeKey = animeKeyIn(fuentes);
   const wanted = animeKey(ficha);
   return (one: FichaRef) => animeKey(one) === wanted;
 }
 
 /** Si un Episodio de un Anime está en la cola de esta PC, también si está en curso o espera al Usuario. */
-function isEnColaOf(ficha: FichaRef, fuentes: Fuentes) {
+function isEnColaOf(ficha: FichaRef, fuentes: DescargasDeEstaPc) {
   const { current, cola, apartados } = fuentes;
   const isOfAnime = isSameAnimeIn(fuentes, ficha);
   const pendientes = new Set(
@@ -261,7 +261,7 @@ export function enColaDesde(
   ficha: FichaRef,
   numbers: number[],
   start: number | undefined,
-  fuentes: Fuentes,
+  fuentes: DescargasDeEstaPc,
 ): number[] {
   if (start === undefined) return [];
   const isEnCola = isEnColaOf(ficha, fuentes);
@@ -277,7 +277,7 @@ export function faltanEnEstaPc(
   ficha: FichaRef,
   numbers: number[],
   start: number | undefined,
-  fuentes: Fuentes,
+  fuentes: DescargasDeEstaPc,
 ): number[] {
   if (start === undefined || !fuentes.cola) return [];
   const isOfAnime = isSameAnimeIn(fuentes, ficha);

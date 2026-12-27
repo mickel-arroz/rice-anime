@@ -1,13 +1,17 @@
 import { episodioGraceMs, type FichaRef, minuteMs } from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
-import { type FichaPorElegir, fichasIn } from "../../../shared/descargas.ts";
+import {
+  type DescargasDeEstaPc,
+  type FichaPorElegir,
+  fichasIn,
+} from "../../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
 import { sizeText } from "../../../shared/sizes.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import { type Fuentes, hasPendientes, isFallida } from "../en-esta-pc.ts";
+import { hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
 import { tableroRows } from "../tablero.ts";
 import { isWaiting } from "../useEspera.ts";
@@ -64,7 +68,8 @@ export function DescargasView(props: DescargasViewProps) {
 }
 
 /** Hay algo que mostrar aunque esta PC no descargue sola. */
-const hasDescargas = (fuentes: Fuentes) => hasPendientes(fuentes) || fuentes.terminadas.length > 0;
+const hasDescargas = (fuentes: DescargasDeEstaPc) =>
+  hasPendientes(fuentes) || fuentes.terminadas.length > 0;
 
 interface ContentProps extends DescargasViewProps {
   viewTitle: RefObject<HTMLHeadingElement | null>;

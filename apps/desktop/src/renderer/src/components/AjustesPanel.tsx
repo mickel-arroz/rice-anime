@@ -3,7 +3,7 @@ import { useRef } from "react";
 import type { CarpetaChoice, CarpetaRaiz } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import { bandejaName } from "../../../shared/bandeja.ts";
-import type { Fuentes } from "../../../shared/descargas.ts";
+import type { DescargasDeEstaPc } from "../../../shared/descargas.ts";
 import { sizeText } from "../../../shared/sizes.ts";
 import { useAjustes, useAutostart, useAvisosDeAnimesNuevos, useBandeja } from "../ajustes.ts";
 import { sinceText } from "../dates.ts";
@@ -36,7 +36,7 @@ interface AjustesPanelProps {
   seDetiene: DescargaQueSeDetiene;
   /** Lo que sigue, o `null` si no se sabe, y qué hay de ello en esta PC. */
   seguimientos: Seguimiento[] | null;
-  descargas: Fuentes;
+  descargas: DescargasDeEstaPc;
   onClose: () => void;
 }
 

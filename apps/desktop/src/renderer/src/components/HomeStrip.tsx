@@ -1,9 +1,9 @@
 import { useRef } from "react";
+import type { DescargasDeEstaPc } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
 import type { SitiosState } from "../../../shared/sitios.ts";
 import { useActualizaciones } from "../actualizaciones.ts";
 import { momentText } from "../dates.ts";
-import type { Fuentes } from "../en-esta-pc.ts";
 import { revisarAhoraFor } from "../revisar-ahora.ts";
 import { useReviseNow, useRevision } from "../revision.ts";
 import { stripFor } from "../strip.ts";
@@ -15,7 +15,7 @@ import { type DescargaQueSeDetiene, UpdateAction } from "./UpdateAction.tsx";
 interface HomeStripProps {
   offline: boolean;
   sitios: SitiosState;
-  descargas: Fuentes;
+  descargas: DescargasDeEstaPc;
   paso: PasoState;
   seDetiene: DescargaQueSeDetiene;
 }

@@ -1,7 +1,7 @@
 import { hasFicha, type Seguimiento } from "@rice-anime/shared";
 import type { CarpetaRaiz } from "../../shared/ajustes.ts";
 import { folderProblemText } from "../../shared/avisos-descargas.ts";
-import type { Fuentes } from "../../shared/descargas.ts";
+import type { DescargasDeEstaPc } from "../../shared/descargas.ts";
 import { type AnimeValidado, noValidarTodos, type Validacion } from "../../shared/validar.ts";
 import { numbersText } from "./numeros.ts";
 import { useMainState } from "./useMainState.ts";
@@ -15,7 +15,7 @@ export const useValidarTodos = () =>
     noValidarTodos,
   );
 
-interface WhyNotOptions {
+interface CanValidarOptions {
   offline: boolean;
   /** `undefined` mientras se comprueba en el disco. */
   carpeta: CarpetaRaiz | null | undefined;
@@ -23,22 +23,25 @@ interface WhyNotOptions {
   seguidos: number | null;
 }
 
-/** Por qué no se pueden validar todos, o `null` si se puede. Vacío si todavía no se sabe. */
-export function whyNotValidar({ offline, carpeta, seguidos }: WhyNotOptions): string | null {
-  if (offline) return "Sin conexión con la API no se puede validar.";
-  if (carpeta === undefined) return "";
-  if (carpeta === null) return "Para validar, elige antes la Carpeta raíz.";
+/** Si se pueden validar todos y, si no, por qué. `reason` es `null` si se puede, o si todavía no se sabe. */
+export function canValidarTodos(options: CanValidarOptions) {
+  const { offline, carpeta, seguidos } = options;
+  const no = (reason: string | null) => ({ canValidar: false, reason });
+  if (offline) return no("Sin conexión con la API no se puede validar.");
+  if (carpeta === undefined) return no(null);
+  if (carpeta === null) return no("Para validar, elige antes la Carpeta raíz.");
   const { path, problem } = carpeta;
-  if (problem) return `No se puede validar: ${folderProblemText(path, problem)}.`;
-  if (seguidos === null) return "Todavía no sabemos qué Animes sigues.";
-  return seguidos === 0 ? "Todavía no sigues ningún Anime." : null;
+  if (problem) return no(`No se puede validar: ${folderProblemText(path, problem)}.`);
+  if (seguidos === null) return no("Todavía no sabemos qué Animes sigues.");
+  if (seguidos === 0) return no("Todavía no sigues ningún Anime.");
+  return { canValidar: true, reason: null };
 }
 
 /** Lo de `validacionAhora` para uno de los Animes. Si ya no lo sigue, no le falta ninguno. */
 export function faltanAhora(
   anime: AnimeValidado,
   seguimientos: Seguimiento[] | null,
-  fuentes: Fuentes,
+  fuentes: DescargasDeEstaPc,
 ): AnimeValidado {
   if (!seguimientos) return anime;
   const start = seguimientos.find((one) => hasFicha(one, anime))?.startEpisodio;

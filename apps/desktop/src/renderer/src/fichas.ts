@@ -13,7 +13,7 @@ import {
   sitioPrincipal,
   sitioRespaldo,
 } from "@rice-anime/shared";
-import { type Fuentes, isSameAnimeIn } from "../../shared/descargas.ts";
+import { type DescargasDeEstaPc, isSameAnimeIn } from "../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../shared/sitios.ts";
 import { numbersSentence } from "./numeros.ts";
 
@@ -232,7 +232,7 @@ export interface QuitadasOffer {
 export function quitadasOffer(
   ficha: FichaRef,
   isAvailable: (number: number) => boolean,
-  fuentes: Fuentes,
+  fuentes: DescargasDeEstaPc,
 ): QuitadasOffer | null {
   const { current, cola, terminadas, emparejados } = fuentes;
   const isOfAnime = isSameAnimeIn(fuentes, ficha);

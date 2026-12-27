@@ -2,18 +2,16 @@ import { type FichaRef, fichaKey, isSpecial, type Seguimiento } from "@rice-anim
 import {
   animeKeyIn,
   type Cancelada,
+  type DescargasDeEstaPc,
   type EpisodioApartado,
   type Exitosa,
   type Fallida,
-  type Fuentes,
   isSameAnimeIn,
   type Terminada,
 } from "../../shared/descargas.ts";
 import type { CasillaState } from "./casillas.ts";
 import type { Inicio } from "./episodio-inicio.ts";
 import { descargasFailure } from "./messages.ts";
-
-export type { Fuentes };
 
 /** Qué hay de un Episodio en esta PC. */
 export type EnEstaPc = { number: number } & (
@@ -33,14 +31,14 @@ export const hasPendientes = ({
   current,
   cola,
   apartados,
-}: Pick<Fuentes, "current" | "cola" | "apartados">) =>
+}: Pick<DescargasDeEstaPc, "current" | "cola" | "apartados">) =>
   current !== null || (cola?.length ?? 0) > 0 || apartados.length > 0;
 
 /**
  * Todo lo que hay de un Anime en esta PC, por número y desde cualquiera de sus Fichas: manda lo que está
  * por bajar; después, el archivo que sigue bien, y si no, lo último que pasó.
  */
-export function enEstaPc(ficha: FichaRef, fuentes: Fuentes) {
+export function enEstaPc(ficha: FichaRef, fuentes: DescargasDeEstaPc) {
   const { current, cola, apartados, terminadas } = fuentes;
   const isOfAnime = isSameAnimeIn(fuentes, ficha);
   const found = new Map<number, EnEstaPc>();
@@ -60,7 +58,7 @@ export function enEstaPc(ficha: FichaRef, fuentes: Fuentes) {
 }
 
 /** Todo lo que hay en esta PC de muchos Animes: cada uno mira solo lo suyo, porque en total pueden ser miles. */
-export function enEstaPcByAnime({ terminadas, ...pendientes }: Fuentes) {
+export function enEstaPcByAnime({ terminadas, ...pendientes }: DescargasDeEstaPc) {
   const animeKey = animeKeyIn(pendientes);
   const byAnime = Map.groupBy(terminadas, animeKey);
   return (ficha: FichaRef) =>
