@@ -219,7 +219,11 @@ export function AnimePanel(props: AnimePanelProps) {
               seguimientos.dismissFailure(ficha);
             }}
             onConfirm={confirm}
-            onUnfollow={() => seguimientos.unfollow(ficha, anime?.title ?? title)}
+            onUnfollow={() => {
+              // Pudo empezar a seguirlo otro Dispositivo mientras elegía: al dejarlo no se vuelve a esa elección.
+              elegirInicio.close();
+              seguimientos.unfollow(ficha, anime?.title ?? title);
+            }}
             onRetry={seguimientos.retry}
           />
         )}

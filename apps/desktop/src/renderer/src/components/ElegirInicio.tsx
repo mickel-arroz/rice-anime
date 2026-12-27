@@ -43,6 +43,7 @@ export function ElegirInicio(props: ElegirInicioProps) {
   const footer = () => (
     <>
       {offline && <p>{offlineSeguimiento}</p>}
+      {isSaving && <p role="status">Guardando…</p>}
       <StartOptions plans={plans} disabled={isSaving} onPick={(option) => onChoose({ option })} />
       <div>
         <Button ref={back} variant="quiet" disabled={isSaving} onClick={onBack}>
