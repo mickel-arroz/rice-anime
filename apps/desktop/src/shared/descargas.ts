@@ -256,37 +256,30 @@ export function isEnColaOf(ficha: FichaRef, fuentes: DescargasDeEstaPc) {
   return (number: number) => pendientes.has(number);
 }
 
-/** De esos Episodios de un Anime que sigue, los no especiales desde el de inicio que están en la cola. */
-export function enColaDesde(
-  ficha: FichaRef,
-  numbers: number[],
-  start: number | undefined,
-  fuentes: DescargasDeEstaPc,
-): number[] {
-  if (start === undefined) return [];
-  const isEnCola = isEnColaOf(ficha, fuentes);
-  return numbers.filter((number) => number >= start && !isSpecial(number) && isEnCola(number));
-}
-
 /**
- * Los que le faltan de un Anime a esta PC, en su orden: los no especiales desde el Episodio de inicio, sin
- * Descarga exitosa aquí y que no estén ya en cola ni esperen al Usuario. Ninguno si no lo sigue, o si no se
- * sabe qué está en cola.
+ * De esos Episodios de un Anime, los no especiales desde el Episodio de inicio que esta PC no tiene, en su orden.
+ * `faltan`: sin Descarga exitosa aquí, y que no están en la cola; ninguno si no se sabe qué está en ella.
+ * `enCola`: los que ya están, también si bajan o esperan al Usuario. Ninguno de los dos si no lo sigue.
  */
-export function faltanEnEstaPc(
+export function pendientesEnEstaPc(
   ficha: FichaRef,
   numbers: number[],
   start: number | undefined,
   fuentes: DescargasDeEstaPc,
-): number[] {
-  if (start === undefined || !fuentes.cola) return [];
+): { faltan: number[]; enCola: number[] } {
+  if (start === undefined) return { faltan: [], enCola: [] };
   const isOfAnime = isSameAnimeIn(fuentes, ficha);
   const isEnCola = isEnColaOf(ficha, fuentes);
   const bajados = new Set(
     fuentes.terminadas.filter((one) => one.exitosa && isOfAnime(one)).map(({ number }) => number),
   );
-  const isOut = (number: number) => isSpecial(number) || isEnCola(number) || bajados.has(number);
-  return numbers.filter((number) => number >= start && !isOut(number));
+  const desdeInicio = numbers.filter((number) => number >= start && !isSpecial(number));
+  return {
+    faltan: fuentes.cola
+      ? desdeInicio.filter((number) => !isEnCola(number) && !bajados.has(number))
+      : [],
+    enCola: desdeInicio.filter(isEnCola),
+  };
 }
 
 /** Las Fichas del Anime de una, con la principal primero. Solo ella, si no tiene más. */

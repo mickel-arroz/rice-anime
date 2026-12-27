@@ -1,5 +1,5 @@
 import { type FichaRef, type FichasDeAnime, type SitioId, sitioRespaldo } from "@rice-anime/shared";
-import { faltanEnEstaPc, fichasIn } from "../../../shared/descargas.ts";
+import { fichasIn, pendientesEnEstaPc } from "../../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { atrasoNotice } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
@@ -90,7 +90,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
         {...{ isUpdating, isPartial, ficha, episodios, inicio, isDownloading, otros }}
         {...{ elegir, sueltos, enPc }}
         isColaKnown={descargas.cola !== null}
-        faltan={faltanEnEstaPc(ficha, numbers, inicio?.number, descargas)}
+        faltan={pendientesEnEstaPc(ficha, numbers, inicio?.number, descargas).faltan}
         context={{
           ...descargas,
           ...{ enCurso, offline, system, chooseFolder },

@@ -24,11 +24,10 @@ import {
   type EpisodioApartado,
   type EpisodioDescarga,
   type EpisodioRef,
-  enColaDesde,
   type Fallo,
-  faltanEnEstaPc,
   isEnColaOf,
   noDescargas,
+  pendientesEnEstaPc,
   ultimasDe,
 } from "../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../shared/sitios.ts";
@@ -408,17 +407,14 @@ export function createDescargas(options: DescargasOptions) {
       if (registro.relocate(ficha, (number) => videos.get(number)?.path)) await check(ficha);
 
       const state = getState();
+      const { faltan, enCola } = pendientesEnEstaPc(ficha, numbers, startEpisodio, state);
       return {
         status: "done",
         nuevos,
         enCarpeta: enCarpeta.size,
-        faltan: state.cola && faltanEnEstaPc(ficha, numbers, startEpisodio, state),
-        enCola: enColaDesde(
-          ficha,
-          numbers.filter((number) => !videos.has(number)),
-          startEpisodio,
-          state,
-        ),
+        faltan: state.cola && faltan,
+        // Uno que se vuelve a descargar, y sigue en la carpeta, no falta.
+        enCola: enCola.filter((number) => !videos.has(number)),
       };
     },
 

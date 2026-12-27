@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import {
   type Fallida,
-  faltanEnEstaPc,
   noDescargas,
+  pendientesEnEstaPc,
   type Terminada,
 } from "../../shared/descargas.ts";
 import {
@@ -115,9 +115,13 @@ test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni 
   };
   const numbers = [1, 2, 3, 4, 5, 5.5, 6, 7, 8, 9, 10];
 
-  expect(faltanEnEstaPc(karin, numbers, 2, fuentes)).toEqual([2, 7, 8, 9]);
-  expect(faltanEnEstaPc(karin, numbers, undefined, fuentes)).toEqual([]);
-  expect(faltanEnEstaPc(karin, numbers, 2, { ...fuentes, cola: null })).toEqual([]);
+  const enTotal = { faltan: [2, 7, 8, 9], enCola: [3, 4, 10] };
+  expect(pendientesEnEstaPc(karin, numbers, 2, fuentes)).toEqual(enTotal);
+  const nada = { faltan: [], enCola: [] };
+  expect(pendientesEnEstaPc(karin, numbers, undefined, fuentes)).toEqual(nada);
+  // Sin saber qué está en la cola tampoco se sabe qué falta; sí lo que baja y lo que espera.
+  const sinCola = pendientesEnEstaPc(karin, numbers, 2, { ...fuentes, cola: null });
+  expect(sinCola).toEqual({ faltan: [], enCola: [3, 10] });
 });
 
 test("hay algo pendiente si algo baja, está en cola o espera al Usuario", () => {
@@ -253,7 +257,7 @@ test("lo de un Anime con dos Fichas es de las dos, y cada uno conserva su fallo"
       [6, "failed"],
     ]);
     expect(found.slice(-2)).toMatchObject([{ last: failed }, { last: otro }]);
-    expect(faltanEnEstaPc(ficha, [1, 2, 3, 4, 5, 6, 7], 1, fuentes)).toEqual([2, 6, 7]);
+    expect(pendientesEnEstaPc(ficha, [1, 2, 3, 4, 5, 6, 7], 1, fuentes).faltan).toEqual([2, 6, 7]);
   }
 });
 

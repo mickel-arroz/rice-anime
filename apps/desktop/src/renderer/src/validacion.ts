@@ -5,7 +5,7 @@ import {
   folderProblemText,
   noFolderTitle,
 } from "../../shared/avisos-descargas.ts";
-import { type DescargasDeEstaPc, enColaDesde, faltanEnEstaPc } from "../../shared/descargas.ts";
+import { type DescargasDeEstaPc, pendientesEnEstaPc } from "../../shared/descargas.ts";
 import type { Validacion } from "../../shared/validar.ts";
 import { numbersText } from "./numeros.ts";
 
@@ -39,11 +39,7 @@ export function validacionAhora(
 ): Validacion {
   if (validacion.status !== "done" || !validacion.faltan || !fuentes.cola) return validacion;
   const numbers = [...validacion.faltan, ...validacion.enCola].toSorted((a, b) => a - b);
-  return {
-    ...validacion,
-    faltan: faltanEnEstaPc(ficha, numbers, start, fuentes),
-    enCola: enColaDesde(ficha, numbers, start, fuentes),
-  };
+  return { ...validacion, ...pendientesEnEstaPc(ficha, numbers, start, fuentes) };
 }
 
 /** Lo que se dice si todos los que faltan ya están en la cola. */

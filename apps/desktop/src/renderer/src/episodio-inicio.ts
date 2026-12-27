@@ -9,8 +9,8 @@ import {
 import {
   type DescargasDeEstaPc,
   type DescargasState,
-  faltanEnEstaPc,
   isSameAnimeIn,
+  pendientesEnEstaPc,
 } from "../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../shared/sitios.ts";
 import type { CasillaState } from "./casillas.ts";
@@ -115,12 +115,13 @@ function planner(anime: AnimeElegible, pc: EstaPc, last: number | null) {
       .filter((episodio) => isAtrasado(episodio) && canReturn(enPc.get(episodio.number)))
       .map(({ number }) => number);
     const willDownload = new Set(bajan);
-    const quedan = faltanEnEstaPc(
+    const { faltan } = pendientesEnEstaPc(
       ficha,
       desdeInicio.map(({ number }) => number),
       start ?? undefined,
       descargas,
-    ).filter((number) => !willDownload.has(number));
+    );
+    const quedan = faltan.filter((number) => !willDownload.has(number));
     return {
       ...{ option, start, last, bajan, quedan, isComplete },
       hasOthers: desdeInicio.length > bajan.length + quedan.length,
