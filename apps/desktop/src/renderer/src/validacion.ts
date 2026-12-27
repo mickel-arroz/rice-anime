@@ -1,5 +1,6 @@
 import type { FichaRef } from "@rice-anime/shared";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CarpetaRaiz } from "../../shared/ajustes.ts";
 import {
   externalDiskHint,
   folderProblemText,
@@ -9,21 +10,53 @@ import { type DescargasDeEstaPc, pendientesEnEstaPc } from "../../shared/descarg
 import type { Validacion } from "../../shared/validar.ts";
 import { numbersText } from "./numeros.ts";
 
-/** Qué pasó al Validar un Anime, mientras se le busca y al terminar. */
-export function useValidacion(ficha: FichaRef) {
+export type ValidacionDeAnime = ReturnType<typeof useValidacion>;
+
+/**
+ * Qué pasó al Validar un Anime, mientras se le busca y al terminar. Solo vale para esa Ficha, en esa Carpeta raíz y
+ * mientras lo siga.
+ */
+export function useValidacion({ sitio, slug }: FichaRef, isFollowed: boolean) {
   /** `null` si no se ha validado, o si ya no viene al caso. */
   const [validacion, setValidacion] = useState<Validacion | "searching" | null>(null);
+  /** Lo que responda una búsqueda anterior ya no cuenta. */
+  const search = useRef(0);
+  const forget = useCallback(() => {
+    search.current += 1;
+    setValidacion(null);
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lo que se supo de otro Anime, o de antes de dejarlo de ver, no vale.
+  useEffect(() => {
+    let path: string | null | undefined;
+    // No espera a que se pinte: al elegir otra carpeta, se valida en cuanto se sabe.
+    const learn = (carpeta: CarpetaRaiz | null) => {
+      const next = carpeta?.path ?? null;
+      if (path !== undefined && next !== path) forget();
+      path = next;
+    };
+    const unsubscribe = window.riceAnime.onCarpetaRaizChange(learn);
+    window.riceAnime.getCarpetaRaiz().then(learn);
+    return () => {
+      unsubscribe();
+      forget();
+    };
+  }, [sitio, slug, isFollowed, forget]);
+
   return {
     validacion,
     /** `isFolderJustChosen`: la app ya está validando todos en la carpeta que se acaba de elegir. */
     async validar({ isFolderJustChosen = false } = {}) {
+      search.current += 1;
+      const mine = search.current;
       setValidacion("searching");
       const failed = { status: "failed" } as const;
-      setValidacion(
-        await window.riceAnime.validarAnime(ficha, isFolderJustChosen).catch(() => failed),
-      );
+      const found = await window.riceAnime
+        .validarAnime({ sitio, slug }, isFolderJustChosen)
+        .catch(() => failed);
+      if (search.current === mine) setValidacion(found);
     },
-    forget: () => setValidacion(null),
+    forget,
   };
 }
 

@@ -16,6 +16,7 @@ import type { Seguimientos } from "../seguimientos.ts";
 import { useAnimeDetail } from "../sitio.ts";
 import { isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
 import { preguntaText } from "../sueltos.ts";
+import { useValidacion } from "../validacion.ts";
 import { AnimeEpisodios } from "./AnimeEpisodios.tsx";
 import { AnimeHeader, StartQuestion } from "./AnimeHeader.tsx";
 import styles from "./AnimePanel.module.css";
@@ -114,6 +115,8 @@ export function AnimePanel(props: AnimePanelProps) {
     isFollowed: seguimientos.seguimientos && seguimiento !== undefined,
   });
   const { modo } = detalle;
+  // Aquí, y no junto a sus botones: lo que encontró sigue ahí al volver de elegir algo.
+  const deValidar = useValidacion(ficha, seguimiento !== undefined);
   const askFailure = askFailed && isSameFicha(askFailed.ficha, ficha) && !offline && askFailed.text;
 
   const followMode = (): FollowMode => {
@@ -126,7 +129,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const deEpisodios = {
     ...{ ficha, fichas, episodios, otros, inicio: seguimiento && inicioOf(seguimiento) },
     ...{ descargas, enCurso, enPc, isDownloading, offline, system, chooseFolder },
-    ...{ detalle, onElegir: elegir.open },
+    ...{ detalle, deValidar, onElegir: elegir.open },
   };
 
   const confirm = async ({ kind }: Eleccion, start: number) => {

@@ -10,6 +10,7 @@ import type { Inicio } from "../episodio-inicio.ts";
 import { availableIn, fichasCon, quitadasOffer } from "../fichas.ts";
 import type { OtroDispositivo } from "../otros-dispositivos.ts";
 import { useNow } from "../useNow.ts";
+import type { ValidacionDeAnime } from "../validacion.ts";
 import styles from "./AnimeEpisodios.module.css";
 import { EpisodioPanel } from "./EpisodioPanel.tsx";
 import { QuitadasNotice } from "./QuitadasNotice.tsx";
@@ -40,6 +41,7 @@ interface AnimeEpisodiosProps {
   otros: OtroDispositivo[];
   /** Lo que hace el Usuario con ellos. */
   detalle: DetalleDeAnime;
+  deValidar: ValidacionDeAnime;
   /** Devuelve si quedó elegida otra Carpeta raíz. */
   chooseFolder: () => Promise<boolean>;
   /** Abre la elección de su Ficha en ese Sitio. */
@@ -89,6 +91,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
       <EpisodioPanel
         {...{ isUpdating, isPartial, ficha, episodios, inicio, isDownloading, otros }}
         {...{ detalle, enPc }}
+        deValidar={props.deValidar}
         isColaKnown={descargas.cola !== null}
         faltan={pendientesEnEstaPc(ficha, numbers, inicio?.number, descargas).faltan}
         context={{

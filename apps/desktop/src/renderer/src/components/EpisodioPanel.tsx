@@ -16,6 +16,7 @@ import { episodioRanges, lastDetection, lastNumberOf } from "../episodios.ts";
 import { downloadsManual } from "../messages.ts";
 import { isDownloadedIn, type OtroDispositivo } from "../otros-dispositivos.ts";
 import { useNow } from "../useNow.ts";
+import type { ValidacionDeAnime } from "../validacion.ts";
 import { Casilla, CasillaButton, CasillaLegend, CasillaOption } from "./Casilla.tsx";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import { InicioLine } from "./DesdeCuando.tsx";
@@ -55,6 +56,7 @@ interface EpisodioPanelProps extends EpisodiosProps {
   otros: OtroDispositivo[];
   /** Lo que hace el Usuario con ellos, y la casilla abierta. */
   detalle: DetalleDeAnime;
+  deValidar: ValidacionDeAnime;
   context: DescargasContext;
 }
 
@@ -164,7 +166,12 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       )}
       {/* De una lista incompleta no se sabe cuántos faltan. */}
       {!isPartial && inicio && (
-        <LosQueFaltan ficha={ficha} numbers={faltan} start={inicio.number} context={context} />
+        <LosQueFaltan
+          {...{ ficha, context }}
+          numbers={faltan}
+          start={inicio.number}
+          deValidar={props.deValidar}
+        />
       )}
       <ul className={styles.cells}>
         {shown.map(({ number }) => (

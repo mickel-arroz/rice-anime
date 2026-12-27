@@ -1,7 +1,7 @@
 import type { FichaRef } from "@rice-anime/shared";
 import { useCarpetaRaiz } from "../ajustes.ts";
 import { numbersSentence } from "../numeros.ts";
-import { useValidacion, validacionAhora, validacionInfo } from "../validacion.ts";
+import { type ValidacionDeAnime, validacionAhora, validacionInfo } from "../validacion.ts";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./LosQueFaltan.module.css";
 import { Icon } from "./ui/Icon.tsx";
@@ -13,6 +13,7 @@ interface LosQueFaltanProps {
   numbers: number[];
   /** El Episodio de inicio. */
   start: number;
+  deValidar: ValidacionDeAnime;
   context: DescargasContext;
 }
 
@@ -20,9 +21,10 @@ interface LosQueFaltanProps {
  * Cuántos Episodios le faltan a esta PC de un Anime que sigue, cuáles, y los botones para buscarlos en el disco
  * o pedirlos. Al Validar, lo que encontró.
  */
-export function LosQueFaltan({ ficha, numbers, start, context }: LosQueFaltanProps) {
+export function LosQueFaltan(props: LosQueFaltanProps) {
+  const { ficha, numbers, start, context } = props;
   const { offline, isAsking, system, askFaltan, chooseFolder } = context;
-  const { validacion, validar, forget } = useValidacion(ficha);
+  const { validacion, validar, forget } = props.deValidar;
   const carpeta = useCarpetaRaiz();
   if (numbers.length === 0 && !validacion) return null;
   const isSearching = validacion === "searching";

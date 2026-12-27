@@ -2,6 +2,7 @@ import { readdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
+import type { DesktopApi } from "../src/shared/ipc.ts";
 import {
   card,
   casilla,
@@ -137,6 +138,34 @@ test("sin Carpeta raíz lo dice y ofrece elegirla; si se desconecta o la API fal
   await expect(told(window)).toHaveText(
     "Encontramos 2 en tu carpeta Marcamos como descargados el 2 y 3. Ya no falta ninguno.",
   );
+});
+
+test("lo que encontró sigue ahí al volver de elegir algo, y no si cambia la Carpeta raíz", async ({
+  opened,
+}) => {
+  const { app, window } = opened;
+  const folder = newFolder("Anime");
+  putVideos(folder, "One Piece", 1);
+  await pickFolder(app, folder);
+  await openFollowed(opened, 3);
+  await inPanel(window, "Validar").click();
+  await inPanel(window, "Elegir carpeta").click();
+  const found = "Encontramos 1 en tu carpeta Marcamos como descargado el 1. Faltan 2: el 2 y 3.";
+  await expect(told(window)).toHaveText(found);
+
+  for (const eleccion of ["Cambiar el inicio", "Elegir sueltos"]) {
+    await inPanel(window, eleccion).click();
+    await expect(told(window)).toHaveCount(0);
+    await inPanel(window, "Cancelar").click();
+    await expect(told(window)).toHaveText(found);
+  }
+
+  await pickFolder(app, newFolder("Otra"));
+  await window.evaluate(() =>
+    (globalThis as unknown as { riceAnime: DesktopApi }).riceAnime.chooseCarpetaRaiz(),
+  );
+  await expect(told(window)).toHaveCount(0);
+  await expect(inPanel(window, "Validar")).toBeVisible();
 });
 
 test("sin conexión no se puede validar, y se dice por qué", async ({ opened }) => {
