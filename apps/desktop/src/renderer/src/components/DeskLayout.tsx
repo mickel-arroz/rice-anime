@@ -12,12 +12,12 @@ interface DeskLayoutProps {
   account: ReactNode;
   /** Franja de estado, bajo la cabecera. */
   strip?: ReactNode;
-  /** A todo el ancho de la ventana, entre la franja y las columnas. */
-  wide?: ReactNode;
+  /** Encima de la columna principal, y de borde a borde de ella. */
+  above?: ReactNode;
   children: ReactNode;
   /** La columna principal, para llevar ahí el foco. */
   main?: RefObject<HTMLElement | null>;
-  /** Columna derecha. En una ventana muy estrecha, va debajo de la principal. */
+  /** Columna derecha, desde la franja hasta el final. En una ventana muy estrecha, va debajo de la principal. */
   aside: ReactNode;
   /** Pie fijo, siempre a la vista. */
   dock?: ReactNode;
@@ -26,7 +26,7 @@ interface DeskLayoutProps {
 
 /** Marco de la "Mesa única", igual mientras carga y cuando ya hay datos. */
 export function DeskLayout(props: DeskLayoutProps) {
-  const { onHome, search, connection, account, strip, wide, children } = props;
+  const { onHome, search, connection, account, strip, above, children } = props;
   const { main, aside, dock, busy = false } = props;
   return (
     <div className={styles.layout} aria-busy={busy}>
@@ -46,11 +46,13 @@ export function DeskLayout(props: DeskLayoutProps) {
         {account}
       </header>
       {strip}
-      {wide}
       <div className={styles.columns}>
-        <main ref={main} tabIndex={-1} className={styles.main}>
-          {children}
-        </main>
+        <div className={styles.center}>
+          <div className={styles.above}>{above}</div>
+          <main ref={main} tabIndex={-1} className={styles.main}>
+            {children}
+          </main>
+        </div>
         <aside className={styles.aside}>{aside}</aside>
       </div>
       {dock}

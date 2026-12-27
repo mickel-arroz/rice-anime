@@ -1,6 +1,6 @@
 .section {
   padding: 12px 0;
-  border-top: 1px solid var(--line);
+  border-top: var(--carrusel-line, 1px solid var(--line));
 }
 
 /* El alto de sus botones, también sin ellos: nada salta al quitarlos. */
@@ -10,7 +10,7 @@
   align-items: center;
   gap: 8px 14px;
   min-height: 44px;
-  padding: 0 32px;
+  padding: 0 var(--carrusel-end, 32px) 0 32px;
 }
 
 .header :is(h2, h3) {

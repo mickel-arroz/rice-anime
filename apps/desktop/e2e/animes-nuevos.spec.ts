@@ -208,3 +208,28 @@ test("la fila se desplaza de lado sin mover la página, y sin carátula queda el
     await window.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(0);
 });
+
+test("los Últimos agregados van a su derecha desde arriba, y ninguna card pasa por debajo", async ({
+  opened,
+}) => {
+  const { window } = opened;
+  agregar(opened, [
+    [gravedad, 1],
+    [sastre, 13],
+    [farero, 2],
+  ]);
+  await revisar(opened);
+  await expect(cards(window)).toHaveCount(3);
+  for (const width of [1100, 1920]) {
+    await window.setViewportSize({ width, height: 900 });
+    const [nuevos, main, aside] = await Promise.all([
+      boxOf(seccion(window)),
+      boxOf(window.getByRole("main")),
+      boxOf(window.getByRole("complementary")),
+    ]);
+    expect(aside.y).toBeCloseTo(nuevos.y, 0);
+    expect(aside.x).toBeCloseTo(nuevos.x + nuevos.width, 0);
+    expect(aside.y + aside.height).toBeGreaterThanOrEqual(main.y + main.height);
+    expect(main.y).toBeGreaterThanOrEqual(nuevos.y + nuevos.height);
+  }
+});

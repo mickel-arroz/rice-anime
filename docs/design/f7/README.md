@@ -292,7 +292,7 @@ Los nombres son los de `apps/desktop/src/renderer/src/` al terminar F6.
 | Interruptor | `Card` y `Switch`, en `AjustesPanel` |
 | Notificación | `notify` (`main/notify.ts`) |
 | Foco | `focusIfLost` y `useFocusOnRemoval`. `useModal` ya devuelve el foco a la card, salvo si desapareció |
-| Marco | `DeskLayout`, con un hueco nuevo entre `strip` y `.columns` |
+| Marco | `DeskLayout`, encima de la columna principal (`above`). Desde F8, Últimos agregados ocupa toda la columna derecha, a su lado |
 
 **Piezas nuevas:** el carrusel, en `components/ui`, que recibe el título, las cards y los nombres de las flechas, y no conoce los Animes; la sección, que lo usa; y el hueco con "Deshacer".
 

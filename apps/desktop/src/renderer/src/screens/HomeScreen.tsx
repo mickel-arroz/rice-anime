@@ -259,7 +259,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       }
       strip={<HomeStrip {...{ offline, sitios, descargas, paso, seDetiene }} />}
-      wide={
+      above={
         isHome && (
           <AnimesNuevos
             {...animesNuevos}

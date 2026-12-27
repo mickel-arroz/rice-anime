@@ -50,7 +50,7 @@ test.describe("en AnimeAV1", () => {
       const { lines, cover } = await lineas(window);
       expect([cover.width, cover.height]).toEqual([156, 222]);
       const beside = lines.filter(({ top }) => top < cover.bottom);
-      const below = lines.filter(({ top }) => top > cover.bottom + 8);
+      const below = lines.filter(({ top }) => top > cover.bottom + 12);
       expect([beside.length, below.length].every((count) => count > 1)).toBe(true);
       expect(beside.every(({ left }) => left > cover.right)).toBe(true);
       expect(below.every(({ left }) => Math.abs(left - cover.left) < 1)).toBe(true);
