@@ -16,5 +16,7 @@ export const jkanimeListPageSize = 16;
 
 /** Cuántos Episodios recientes trae cada Seguimiento de la lista. */
 export const recentEpisodiosCount = 9;
+/** Cuántos trae como mucho, con los anteriores a esos: los que caben en su card en una pantalla 4K. */
+export const cardEpisodiosCount = 64;
 /** Cuántos Episodios muestra la cuadrícula a la vez. */
 export const episodioRangeSize = 100;

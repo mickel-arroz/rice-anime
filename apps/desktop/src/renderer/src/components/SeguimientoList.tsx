@@ -83,9 +83,15 @@ interface RecentEpisodiosProps {
   percent: number | null;
 }
 
-/** Los últimos Episodios y el próximo, si se espera alguno. Es un dibujo: lo importante ya lo dice el texto. */
+/** Los últimos Episodios que quepan y el próximo, si se espera alguno. Es un dibujo: lo importante ya lo dice el texto. */
 function RecentEpisodios({ seguimiento, enPc, percent }: RecentEpisodiosProps) {
-  const { estado, startEpisodio, lastEpisodio, recentEpisodios } = seguimiento;
+  const {
+    estado,
+    startEpisodio,
+    lastEpisodio,
+    recentEpisodios,
+    previousEpisodios = [],
+  } = seguimiento;
   const next = nextEpisodio(lastEpisodio?.number ?? null);
   return (
     <span className={styles.episodios}>
@@ -95,7 +101,7 @@ function RecentEpisodios({ seguimiento, enPc, percent }: RecentEpisodiosProps) {
         {estado !== "finished" && (
           <Casilla number={next} state="upcoming" isStart={startEpisodio >= next} />
         )}
-        {recentEpisodios.toReversed().map((number) => (
+        {[...previousEpisodios, ...recentEpisodios].toReversed().map((number) => (
           <Casilla
             key={number}
             number={number}

@@ -1,4 +1,5 @@
 import {
+  cardEpisodiosCount,
   type FichaRef,
   nextEpisodio,
   recentEpisodiosCount,
@@ -139,7 +140,7 @@ const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
         select json_group_array(number) from (
           select distinct number from episodio
           where ${isOfAnime(episodio, userId, seguimiento)}
-          order by number desc limit ${recentEpisodiosCount}
+          order by number desc limit ${cardEpisodiosCount}
         )
       )`,
     })
@@ -150,6 +151,8 @@ const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
 
 function toSeguimiento(found: Awaited<ReturnType<typeof selectSeguimientos>>[number]): Seguimiento {
   const { last, recent, createdAt, ...row } = found;
+  const episodios = (JSON.parse(recent) as number[]).sort((a, b) => a - b);
+  const previousEpisodios = episodios.slice(0, -recentEpisodiosCount);
   return {
     ...row,
     tipo: row.tipo ?? undefined,
@@ -158,6 +161,7 @@ function toSeguimiento(found: Awaited<ReturnType<typeof selectSeguimientos>>[num
     anteriores: readAnteriores(row.anteriores),
     createdAt: createdAt.toISOString(),
     lastEpisodio: last === null ? null : readLast(last),
-    recentEpisodios: (JSON.parse(recent) as number[]).sort((a, b) => a - b),
+    recentEpisodios: episodios.slice(-recentEpisodiosCount),
+    ...(previousEpisodios.length > 0 && { previousEpisodios }),
   };
 }

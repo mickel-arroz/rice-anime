@@ -57,6 +57,11 @@ export const seguimiento = fichaRef.extend({
     .nullable(),
   /** Los números de los últimos Episodios, especiales incluidos, de menor a mayor. */
   recentEpisodios: z.array(z.number()),
+  /**
+   * Los anteriores a esos, si los hay, para una card ancha. Van aparte porque la 1.0.0 dibuja todos los recientes,
+   * quepan o no.
+   */
+  previousEpisodios: z.array(z.number()).optional(),
 });
 export type Seguimiento = z.infer<typeof seguimiento>;
 

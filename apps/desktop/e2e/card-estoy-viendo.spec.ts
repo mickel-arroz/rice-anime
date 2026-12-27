@@ -124,6 +124,43 @@ test("con la ventana estrecha, los números caben en su casilla y las que sobran
   expect(seen).toEqual(all.slice(-seen.length));
 });
 
+test("con la ventana ancha salen todos los Episodios que caben, y no más hueco a la derecha que a la izquierda", async ({
+  opened,
+}) => {
+  const upTo = (last: number) =>
+    Array.from({ length: last }, (_, index) => ({ number: index + 1 }));
+  const cortos = { sitio: "animeav1", slug: "corto", title: "Corto", estado: "finished" } as const;
+  await followElsewhere(opened, { ...cortos, episodios: upTo(13), start: 13 });
+  const largos = { sitio: "animeav1", slug: "largo", title: "Largo", estado: "finished" } as const;
+  await followElsewhere(opened, { ...largos, episodios: upTo(120), start: 1 });
+  const window = await opened.reopen();
+  await expect(cards(window)).toHaveCount(2);
+
+  /** Las que se ven en su fila, y lo que queda libre hasta el borde de la card. */
+  const look = async (title: string) => {
+    const card = cardOf(window, title);
+    const row = card.locator("[aria-hidden]:has([aria-hidden])");
+    const { y } = await boxOf(row);
+    const cells = await Promise.all((await row.locator("> *").all()).map(boxOf));
+    const seen = cells.filter((cell) => cell.y < y + 10);
+    const box = await boxOf(card);
+    const right = Math.max(...seen.map((cell) => cell.x + cell.width));
+    return {
+      count: seen.length,
+      left: (await boxOf(row)).x - box.x,
+      free: box.x + box.width - right,
+    };
+  };
+  for (const width of [1100, 1920, 3840]) {
+    await window.setViewportSize({ width, height: 900 });
+    const { count, left, free } = await look("Largo");
+    expect(count).toBeGreaterThan(width / 70 - 7);
+    expect(free).toBeLessThanOrEqual(left);
+  }
+  await window.setViewportSize({ width: 1920, height: 900 });
+  expect((await look("Corto")).count).toBe(13);
+});
+
 test("la casilla de un Episodio es igual en la card que en el Detalle, también con la bandera", async ({
   opened,
 }) => {
