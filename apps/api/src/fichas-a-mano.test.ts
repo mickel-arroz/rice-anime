@@ -244,6 +244,27 @@ test("una Descarga que empezó antes de quitar su Ficha cuenta para el Anime, au
   expect(await pc.cola()).toEqual([]);
 });
 
+test("lo mismo si llega con otras, que cuentan cada una para su Anime", async () => {
+  const { pc } = await setUp({ startEpisodio: 11 });
+  const before = new Date().toISOString();
+  wait();
+  await pc.choose("jkanime/karin", "animeav1");
+  wait();
+  const comun = {
+    ...{ result: "completed", reason: null, videoServer: null, attempts: 1, sizeBytes: null },
+  };
+  const response = await pc.send("POST", "/descargas/terminadas", [
+    { ...comun, sitio: "animeav1", slug: "karin", number: 12, startedAt: before },
+    { ...comun, sitio: "animeav1", slug: "karin", number: 1, startedAt: new Date().toISOString() },
+  ]);
+
+  expect(await response.json()).toEqual({ unknown: [] });
+  expect(await pc.read("/descargas/jkanime/karin")).toMatchObject([
+    { sitio: "animeav1", number: 12 },
+  ]);
+  expect(await pc.read("/descargas/animeav1/karin")).toMatchObject([{ number: 1 }]);
+});
+
 test("al quitar o cambiar una Ficha no entra en la cola nada que ya se conocía", async () => {
   const api = await createTestApi();
   const pc = await open(api);

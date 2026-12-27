@@ -166,6 +166,7 @@ test("el historial se conserva, y al volver a entrar es un Dispositivo nuevo sin
   expect(await enDispositivos()).toEqual([]);
   await expectUnlinked(await laptop.send("GET", "/descargas"));
   await expectUnlinked(await laptop.send("POST", "/descargas", { ...report, number: 2 }));
+  await expectUnlinked(await laptop.send("POST", "/descargas/terminadas", [report]));
   const kind: SolicitudKind = "redownload";
   await expectUnlinked(
     await laptop.send("POST", "/descargas/solicitudes", {
