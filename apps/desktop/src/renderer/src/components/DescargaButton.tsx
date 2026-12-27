@@ -3,13 +3,15 @@ import type { FichaPorElegir } from "../../../shared/descargas.ts";
 import { apartadoInfo } from "../apartados.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import type { EnEstaPc } from "../en-esta-pc.ts";
+import type { EnEstaPc, Fuentes } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
 import { ApartadoButton } from "./ApartadoButton.tsx";
 import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 /** Con qué se dice qué es de cada Episodio, y qué se puede hacer con él. */
-export interface DescargasContext extends Pick<Descargas, "isAsking" | "ask" | "askFaltan"> {
+export interface DescargasContext
+  extends Fuentes,
+    Pick<Descargas, "isAsking" | "ask" | "askFaltan"> {
   /** Lo que se dice de la Descarga en curso. */
   enCurso: EnCursoInfo | null;
   offline: boolean;

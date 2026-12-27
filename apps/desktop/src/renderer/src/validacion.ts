@@ -5,6 +5,7 @@ import {
   folderProblemText,
   noFolderTitle,
 } from "../../shared/avisos-descargas.ts";
+import { enColaDesde, type Fuentes, faltanEnEstaPc } from "../../shared/descargas.ts";
 import type { Validacion } from "../../shared/validar.ts";
 
 /** Qué pasó al Validar un Anime, mientras se le busca y al terminar. */
@@ -42,11 +43,34 @@ export function numbersText(numbers: number[]) {
   return text.startsWith("del") ? text : `el ${text}`;
 }
 
-/** Lo que se dice al terminar. `faltan` son los de ahora; `system`, el nombre del sistema: "Windows". */
-export function validacionInfo(validacion: Validacion, faltan: number[], system: string) {
+/**
+ * El mismo resultado, con lo que falta ahora: lo que estaba en la cola pudo bajar o fallar, y lo que faltaba,
+ * pedirse. `start` es el Episodio de inicio, si todavía lo sigue.
+ */
+export function validacionAhora(
+  validacion: Validacion,
+  ficha: FichaRef,
+  start: number | undefined,
+  fuentes: Fuentes,
+): Validacion {
+  if (validacion.status !== "done" || !validacion.faltan || !fuentes.cola) return validacion;
+  const numbers = [...validacion.faltan, ...validacion.enCola].toSorted((a, b) => a - b);
+  return {
+    ...validacion,
+    faltan: faltanEnEstaPc(ficha, numbers, start, fuentes),
+    enCola: enColaDesde(ficha, numbers, start, fuentes),
+  };
+}
+
+/** Lo que se dice si todos los que faltan ya están en la cola. */
+export const enColaText = (count: number) =>
+  count === 1 ? "El que falta ya está en la cola." : `Los ${count} que faltan ya están en la cola.`;
+
+/** Lo que se dice al terminar. `system` es el nombre del sistema: "Windows". */
+export function validacionInfo(validacion: Validacion, system: string) {
   switch (validacion.status) {
     case "done":
-      return doneInfo(validacion, faltan);
+      return doneInfo(validacion);
     case "no-folder": {
       const { path, problem } = validacion;
       const hint = path !== null && problem === "missing" ? ` ${externalDiskHint}.` : "";
@@ -65,13 +89,15 @@ export function validacionInfo(validacion: Validacion, faltan: number[], system:
   }
 }
 
-function doneInfo(done: Extract<Validacion, { status: "done" }>, faltan: number[]) {
-  const { nuevos, enCarpeta } = done;
+function doneInfo(done: Extract<Validacion, { status: "done" }>) {
+  const { nuevos, enCarpeta, faltan, enCola } = done;
   const count = nuevos.length;
   const left = () => {
     // Sin saber qué está en cola, tampoco se sabe qué falta.
-    if (!done.faltan) return "";
-    if (faltan.length === 0) return "Ya no falta ninguno.";
+    if (!faltan) return "";
+    if (faltan.length === 0) {
+      return enCola.length > 0 ? enColaText(enCola.length) : "Ya no falta ninguno.";
+    }
     return `${faltan.length === 1 ? "Falta" : "Faltan"} ${faltan.length}: ${numbersText(faltan)}.`;
   };
   const found = () => {

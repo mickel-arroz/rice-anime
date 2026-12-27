@@ -156,6 +156,10 @@ export function firstOf<One extends InState>(all: One[], states: EnEstaPcState[]
   return undefined;
 }
 
+/** En el que se abre el Detalle, si alguno pide atención. Un video que se borró o se movió es algo normal. */
+export const pideAtencion = <One extends InState>(all: One[]) =>
+  firstOf(all, ["apart", "failed", "downloading", "changed"]);
+
 interface SinDescargaContext {
   /** Si el Usuario sigue el Anime. */
   inicio: Inicio | undefined;

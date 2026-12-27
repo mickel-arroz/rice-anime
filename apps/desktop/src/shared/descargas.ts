@@ -242,6 +242,32 @@ export function isSameAnimeIn(fuentes: Pick<Fuentes, "emparejados">, ficha: Fich
   return (one: FichaRef) => animeKey(one) === wanted;
 }
 
+/** Si un Episodio de un Anime está en la cola de esta PC, también si está en curso o espera al Usuario. */
+function isEnColaOf(ficha: FichaRef, fuentes: Fuentes) {
+  const { current, cola, apartados } = fuentes;
+  const isOfAnime = isSameAnimeIn(fuentes, ficha);
+  const pendientes = new Set(
+    (cola ?? [])
+      .filter(isOfAnime)
+      .flatMap(({ episodios }) => episodios.map(({ number }) => number)),
+  );
+  if (current && isOfAnime(current)) pendientes.add(current.number);
+  for (const one of apartados) if (isOfAnime(one)) pendientes.add(one.number);
+  return (number: number) => pendientes.has(number);
+}
+
+/** De esos Episodios de un Anime que sigue, los no especiales desde el de inicio que están en la cola. */
+export function enColaDesde(
+  ficha: FichaRef,
+  numbers: number[],
+  start: number | undefined,
+  fuentes: Fuentes,
+): number[] {
+  if (start === undefined) return [];
+  const isEnCola = isEnColaOf(ficha, fuentes);
+  return numbers.filter((number) => number >= start && !isSpecial(number) && isEnCola(number));
+}
+
 /**
  * Los que le faltan de un Anime a esta PC, en su orden: los no especiales desde el Episodio de inicio, sin
  * Descarga exitosa aquí y que no estén ya en cola ni esperen al Usuario. Ninguno si no lo sigue, o si no se
@@ -253,16 +279,14 @@ export function faltanEnEstaPc(
   start: number | undefined,
   fuentes: Fuentes,
 ): number[] {
-  const { current, cola, apartados, terminadas } = fuentes;
-  if (start === undefined || !cola) return [];
+  if (start === undefined || !fuentes.cola) return [];
   const isOfAnime = isSameAnimeIn(fuentes, ficha);
-  const out = new Set(
-    cola.filter(isOfAnime).flatMap(({ episodios }) => episodios.map(({ number }) => number)),
+  const isEnCola = isEnColaOf(ficha, fuentes);
+  const bajados = new Set(
+    fuentes.terminadas.filter((one) => one.exitosa && isOfAnime(one)).map(({ number }) => number),
   );
-  if (current && isOfAnime(current)) out.add(current.number);
-  for (const one of apartados) if (isOfAnime(one)) out.add(one.number);
-  for (const one of terminadas) if (one.exitosa && isOfAnime(one)) out.add(one.number);
-  return numbers.filter((number) => number >= start && !isSpecial(number) && !out.has(number));
+  const isOut = (number: number) => isSpecial(number) || isEnCola(number) || bajados.has(number);
+  return numbers.filter((number) => number >= start && !isOut(number));
 }
 
 /** Las Fichas del Anime de una, con la principal primero. Solo ella, si no tiene más. */

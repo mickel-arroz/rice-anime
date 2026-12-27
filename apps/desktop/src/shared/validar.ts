@@ -11,6 +11,8 @@ export type Validacion =
       enCarpeta: number;
       /** Los que todavía le faltan a esta PC, en su orden. `null` si no se sabe qué está en cola. */
       faltan: number[] | null;
+      /** Los que tampoco están en la carpeta, pero ya están en la cola, en su orden. */
+      enCola: number[];
     }
   /** No hay Carpeta raíz, o no se puede usar: no cambió nada. `path` es `null` si no hay ninguna elegida. */
   | { status: "no-folder"; path: string | null; problem: CarpetaProblem }

@@ -24,6 +24,7 @@ import {
   type EpisodioApartado,
   type EpisodioDescarga,
   type EpisodioRef,
+  enColaDesde,
   type Fallo,
   faltanEnEstaPc,
   noDescargas,
@@ -428,6 +429,12 @@ export function createDescargas(options: DescargasOptions) {
         nuevos: [...nuevos, ...recuperados].map(({ number }) => number).toSorted((a, b) => a - b),
         enCarpeta: enCarpeta.length,
         faltan: state.cola && faltanEnEstaPc(ficha, numbers, startEpisodio, state),
+        enCola: enColaDesde(
+          ficha,
+          numbers.filter((number) => !videos.has(number)),
+          startEpisodio,
+          state,
+        ),
       };
     },
 

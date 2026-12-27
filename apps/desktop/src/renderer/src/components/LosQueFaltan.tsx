@@ -1,6 +1,6 @@
 import type { FichaRef } from "@rice-anime/shared";
 import { useCarpetaRaiz } from "../ajustes.ts";
-import { numbersText, useValidacion, validacionInfo } from "../validacion.ts";
+import { numbersText, useValidacion, validacionAhora, validacionInfo } from "../validacion.ts";
 import type { DescargasContext } from "./DescargaButton.tsx";
 import styles from "./LosQueFaltan.module.css";
 import { Icon } from "./ui/Icon.tsx";
@@ -10,6 +10,8 @@ interface LosQueFaltanProps {
   ficha: FichaRef;
   /** De menor a mayor. */
   numbers: number[];
+  /** El Episodio de inicio. */
+  start: number;
   context: DescargasContext;
 }
 
@@ -17,7 +19,7 @@ interface LosQueFaltanProps {
  * Cuántos Episodios le faltan a esta PC de un Anime que sigue, cuáles, y los botones para buscarlos en el disco
  * o pedirlos. Al Validar, lo que encontró.
  */
-export function LosQueFaltan({ ficha, numbers, context }: LosQueFaltanProps) {
+export function LosQueFaltan({ ficha, numbers, start, context }: LosQueFaltanProps) {
   const { offline, isAsking, system, askFaltan, chooseFolder } = context;
   const { validacion, validar, forget } = useValidacion(ficha);
   const carpeta = useCarpetaRaiz();
@@ -30,7 +32,7 @@ export function LosQueFaltan({ ficha, numbers, context }: LosQueFaltanProps) {
   const { title, text } = isSearching
     ? { title: "Buscando en tu carpeta", text: carpeta?.path }
     : validacion
-      ? validacionInfo(validacion, numbers, system)
+      ? validacionInfo(validacionAhora(validacion, ficha, start, context), system)
       : faltanInfo(numbers);
   return (
     <div className={styles.faltan}>

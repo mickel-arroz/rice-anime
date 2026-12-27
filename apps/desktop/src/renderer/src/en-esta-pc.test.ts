@@ -12,6 +12,7 @@ import {
   firstOf,
   hasPendientes,
   lastDownloaded,
+  pideAtencion,
   sinDescargaInfo,
   tallyText,
 } from "./en-esta-pc.ts";
@@ -260,4 +261,10 @@ test("lo que falló en una Ficha cuenta mientras siga el Anime, sea por cuál se
   const terminadas = [never(1, failed)];
   expect(fallidasAtendidas(terminadas, [{ fichas: lasDos }])).toEqual(terminadas);
   expect(fallidasAtendidas(terminadas, [{ fichas: [enAnimeAV1] }])).toEqual([]);
+});
+
+test("el Detalle se abre en lo que pide atención, y un video que se borró no la pide", () => {
+  expect(pideAtencion(all("downloaded", "missing", "queued", "cancelled"))).toBeUndefined();
+  expect(pideAtencion(all("missing", "changed"))?.number).toBe(1);
+  expect(pideAtencion(all("downloading", "failed", "apart"))?.number).toBe(2);
 });

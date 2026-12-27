@@ -10,7 +10,8 @@ const encontrados = (
   nuevos: number[],
   faltan: number[] | null,
   enCarpeta = nuevos.length,
-): Validacion => ({ status: "done", nuevos, enCarpeta, faltan });
+  enCola: number[] = [],
+): Validacion => ({ status: "done", nuevos, enCarpeta, faltan, enCola });
 const anime = (slug: string, validacion: Validacion): AnimeValidado => ({
   ...{ sitio: "jkanime", slug, title: slug, imageUrl: null, validacion },
 });
@@ -27,6 +28,16 @@ test("dice en total cuántos encontró y cuántos faltan, y en cuántos Animes",
   expect(todos(encontrados([1, 2], []))).toBe(
     "Encontramos 2 Episodios en 1 Anime. No falta ninguno.",
   );
+});
+
+test("si los que faltan ya están en la cola, no dice que no falte ninguno", () => {
+  expect(todos(encontrados([1], [], 1, [2, 3]), encontrados([], [], 5, [6]))).toBe(
+    "Encontramos 1 Episodio en 1 Anime. Los 3 que faltan ya están en la cola.",
+  );
+  expect(todos(encontrados([1], [], 1, [2]))).toBe(
+    "Encontramos 1 Episodio en 1 Anime. El que falta ya está en la cola.",
+  );
+  expect(animeInfo(encontrados([1], [], 1, [2, 3]), "Windows").left).toBe("2 en la cola");
 });
 
 test("si no hay nada nuevo no dice que la carpeta esté vacía cuando no lo está", () => {
@@ -70,7 +81,7 @@ test("de cada Anime dice qué encontró, cuántos le faltan y, si falló, por qu
 test("lo que faltaba deja de contar cuando está en cola, ya bajó o se dejó de seguir", () => {
   const karin = { sitio: "jkanime", slug: "karin" } as const;
   const seguido = { ...karin, fichas: [karin], startEpisodio: 1 } as Seguimiento;
-  const validado = anime("karin", encontrados([1], [2, 3, 4]));
+  const validado = anime("karin", encontrados([1], [2, 3], 1, [4]));
   const fuentes: Fuentes = {
     ...noDescargas,
     cola: [
@@ -82,14 +93,15 @@ test("lo que faltaba deja de contar cuando está en cola, ya bajó o se dejó de
   };
   const left = (seguimientos: Seguimiento[] | null, now = fuentes) => {
     const { validacion } = faltanAhora(validado, seguimientos, now);
-    return validacion.status === "done" && validacion.faltan;
+    return validacion.status === "done" && [validacion.faltan, validacion.enCola];
   };
-  expect(left([seguido])).toEqual([3, 4]);
-  expect(left([{ ...seguido, startEpisodio: 4 }])).toEqual([4]);
-  expect(left([])).toEqual([]);
+  // El 4 estaba en la cola, y ya no: si no bajó, falta.
+  expect(left([seguido])).toEqual([[3, 4], [2]]);
+  expect(left([{ ...seguido, startEpisodio: 4 }])).toEqual([[4], []]);
+  expect(left([])).toEqual([[], []]);
   // Mientras no se sepa, vale lo que se dijo al validar.
-  expect(left(null)).toEqual([2, 3, 4]);
-  expect(left([seguido], { ...fuentes, cola: null })).toEqual([2, 3, 4]);
+  expect(left(null)).toEqual([[2, 3], [4]]);
+  expect(left([seguido], { ...fuentes, cola: null })).toEqual([[2, 3], [4]]);
 });
 
 test("dice por qué no se puede validar", () => {

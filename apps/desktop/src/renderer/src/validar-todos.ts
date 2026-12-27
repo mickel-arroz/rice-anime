@@ -1,10 +1,10 @@
 import { hasFicha, type Seguimiento } from "@rice-anime/shared";
 import type { CarpetaRaiz } from "../../shared/ajustes.ts";
 import { folderProblemText } from "../../shared/avisos-descargas.ts";
-import { type Fuentes, faltanEnEstaPc } from "../../shared/descargas.ts";
+import type { Fuentes } from "../../shared/descargas.ts";
 import { type AnimeValidado, noValidarTodos, type Validacion } from "../../shared/validar.ts";
 import { useMainState } from "./useMainState.ts";
-import { numbersText } from "./validacion.ts";
+import { enColaText, numbersText, validacionAhora } from "./validacion.ts";
 
 /** Cómo va "Validar todos", aunque se cierre Ajustes. */
 export const useValidarTodos = () =>
@@ -33,19 +33,15 @@ export function whyNotValidar({ offline, carpeta, seguidos }: WhyNotOptions): st
   return seguidos === 0 ? "Todavía no sigues ningún Anime." : null;
 }
 
-/** El mismo resultado, sin los que faltaban al validar y ya no: están en cola, bajaron, o no los sigue. */
+/** Lo de `validacionAhora` para uno de los Animes. Si ya no lo sigue, no le falta ninguno. */
 export function faltanAhora(
   anime: AnimeValidado,
   seguimientos: Seguimiento[] | null,
   fuentes: Fuentes,
 ): AnimeValidado {
-  const { validacion } = anime;
-  if (validacion.status !== "done" || !validacion.faltan || !seguimientos || !fuentes.cola) {
-    return anime;
-  }
+  if (!seguimientos) return anime;
   const start = seguimientos.find((one) => hasFicha(one, anime))?.startEpisodio;
-  const faltan = faltanEnEstaPc(anime, validacion.faltan, start, fuentes);
-  return { ...anime, validacion: { ...validacion, faltan } };
+  return { ...anime, validacion: validacionAhora(anime.validacion, anime, start, fuentes) };
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -77,7 +73,9 @@ export function todosInfo(animes: AnimeValidado[]): string {
     if (conFaltan.length > 0) {
       return `${faltanText(sum(conFaltan))} en ${animesText(conFaltan.length)}.`;
     }
-    return isKnown ? "No falta ninguno." : "";
+    if (!isKnown) return "";
+    const enCola = sum(hechos.map(({ enCola }) => enCola.length));
+    return enCola > 0 ? enColaText(enCola) : "No falta ninguno.";
   };
   const wrong = fallidos > 0 && `No pudimos validar ${animesText(fallidos)}.`;
   return [found(), left(), wrong].filter(Boolean).join(" ");
@@ -87,11 +85,12 @@ export function todosInfo(animes: AnimeValidado[]): string {
 export function animeInfo(validacion: Validacion, system: string): { text: string; left: string } {
   switch (validacion.status) {
     case "done": {
-      const { nuevos, enCarpeta, faltan } = validacion;
+      const { nuevos, enCarpeta, faltan, enCola } = validacion;
       const nothing = enCarpeta === 0 ? "Nada en la carpeta." : "Nada nuevo en la carpeta.";
       const text = nuevos.length > 0 ? `Encontramos ${numbersText(nuevos)}.` : nothing;
       if (!faltan) return { text, left: "" };
-      return { text, left: faltan.length > 0 ? faltanText(faltan.length) : "No falta ninguno" };
+      if (faltan.length > 0) return { text, left: faltanText(faltan.length) };
+      return { text, left: enCola.length > 0 ? `${enCola.length} en la cola` : "No falta ninguno" };
     }
     case "unreadable":
       return { text: `${system} no dejó leer ${validacion.path}.`, left: "" };

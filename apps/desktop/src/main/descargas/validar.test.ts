@@ -70,10 +70,12 @@ const fileNames = (numbers: number[]) =>
 type Descargas = ReturnType<typeof setUp>["descargas"];
 const validar = (descargas: Descargas, anime: FichasDeAnime, startEpisodio = 1) =>
   descargas.validar(anime, { title: "Karin", startEpisodio });
-const done = (nuevos: number[], enCarpeta: number, faltan: number[] | null): Validacion => ({
-  ...{ status: "done", nuevos },
-  ...{ enCarpeta, faltan },
-});
+const done = (
+  nuevos: number[],
+  enCarpeta: number,
+  faltan: number[] | null,
+  enCola: number[] = [],
+): Validacion => ({ status: "done", nuevos, enCarpeta, faltan, enCola });
 /** Lo que está bien descargado, de menor a mayor. */
 const descargados = (descargas: Descargas) =>
   descargas
@@ -233,7 +235,7 @@ test("uno en cola sale de ella; la que está en curso no se toca", async () => {
   await putVideos("Karin", fileNames([1, 2]));
   await putVideos("Bleach", ["01.mp4"]);
 
-  expect(await validar(descargas, catalogo([1, 2, 3]))).toEqual(done([1, 2], 2, []));
+  expect(await validar(descargas, catalogo([1, 2, 3]))).toEqual(done([1, 2], 2, [], [3]));
   expect(descargas.getState()).toMatchObject({
     current: { slug: "bleach", number: 1 },
     cola: [{ slug: "karin", episodios: [{ number: 3 }] }],

@@ -8,7 +8,7 @@ import type { ElegirSueltos } from "../elegir-sueltos.ts";
 import {
   casillaStateOf,
   type EnEstaPc,
-  firstOf,
+  pideAtencion,
   sinDescargaInfo,
   tallyText,
 } from "../en-esta-pc.ts";
@@ -96,10 +96,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   }
   // Sin nada elegido, se abre en lo que pide atención o, si no hay, en el último.
   const isShown = (one: number) => shown.some(({ number }) => number === one);
-  const attention = firstOf(
-    known.filter(({ number }) => isShown(number)),
-    ["apart", "failed", "downloading", "missing", "changed"],
-  );
+  const attention = pideAtencion(known.filter(({ number }) => isShown(number)));
   const selected =
     chosen !== null && isShown(chosen) ? chosen : (attention ?? shown.at(-1))?.number;
   const cannotAsk = context.offline || context.isAsking;
@@ -172,7 +169,9 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
         />
       )}
       {/* De una lista incompleta no se sabe cuántos faltan. */}
-      {!isPartial && inicio && <LosQueFaltan ficha={ficha} numbers={faltan} context={context} />}
+      {!isPartial && inicio && (
+        <LosQueFaltan ficha={ficha} numbers={faltan} start={inicio.number} context={context} />
+      )}
       <ul className={styles.cells}>
         {shown.map(({ number }) => (
           <li key={number}>

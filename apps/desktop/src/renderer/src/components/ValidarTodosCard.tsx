@@ -92,7 +92,7 @@ function Estado({ state }: { state: Exclude<ValidarTodosState, { status: "done" 
 type ResultadoProps = Extract<ValidarTodosState, { status: "done" }> & { system: string };
 
 function Resultado({ animes, total, problem, system }: ResultadoProps) {
-  const stopped = problem && validacionInfo(problem, [], system);
+  const stopped = problem && validacionInfo(problem, system);
   return (
     <>
       {stopped && (
