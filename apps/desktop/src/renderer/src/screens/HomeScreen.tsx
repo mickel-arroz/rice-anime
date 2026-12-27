@@ -286,7 +286,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           elegirEn={opened.elegirEn ?? null}
           seguimientos={seguimientos}
           offline={offline}
-          isDownloading={isDownloading}
+          downloadsSince={dispositivo.downloadsSince}
           descargas={allDescargas}
           enCurso={enCurso}
           isColaPending={isColaPending}

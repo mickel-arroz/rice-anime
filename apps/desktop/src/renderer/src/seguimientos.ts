@@ -1,4 +1,4 @@
-import { type FichaRef, fichaKey, hasFicha } from "@rice-anime/shared";
+import { type FichaRef, fichaKey, hasFicha, type Seguimiento } from "@rice-anime/shared";
 import { useState } from "react";
 import { noSeguimientos } from "../../shared/seguimientos.ts";
 import { useMainState } from "./useMainState.ts";
@@ -7,7 +7,10 @@ import { useMainState } from "./useMainState.ts";
 export interface SeguimientoChange {
   ficha: FichaRef;
   title: string;
-  kind: "follow" | "unfollow";
+  /** `start`: el Episodio de inicio de uno que ya sigue. */
+  kind: "follow" | "start" | "unfollow";
+  /** Con el Seguimiento así, o sin él, el cambio está hecho. */
+  isDone: (seguimiento: Seguimiento | undefined) => boolean;
   status: "saving" | "failed";
 }
 
@@ -47,8 +50,7 @@ export function useSeguimientos() {
   /** El cambio en curso o fallido de una Ficha. Un fallo que al final sí se guardó no cuenta. */
   function changeOf(ficha: FichaRef) {
     const change = changes.get(fichaKey(ficha));
-    const isDone = (change?.kind === "follow") === (find(ficha) !== undefined);
-    return change?.status === "failed" && isDone ? undefined : change;
+    return change?.status === "failed" && change.isDone(find(ficha)) ? undefined : change;
   }
 
   return {
@@ -60,11 +62,22 @@ export function useSeguimientos() {
     failures: [...changes.values()].filter(({ ficha }) => changeOf(ficha)?.status === "failed"),
     retry: () => window.riceAnime.retryLoading(),
     follow: (ficha: FichaRef, title: string, startEpisodio: number) =>
-      save({ ficha, title, kind: "follow" }, () =>
+      save({ ficha, title, kind: "follow", isDone: (one) => one !== undefined }, () =>
         window.riceAnime.followAnime(ficha, startEpisodio),
       ),
+    /** Cambia el Episodio de inicio de uno que ya sigue. Si otro Dispositivo lo dejó de ver, ya da igual. */
+    changeStart: (ficha: FichaRef, title: string, startEpisodio: number) =>
+      save(
+        {
+          ...{ ficha, title, kind: "start" },
+          isDone: (one) => one === undefined || one.startEpisodio === startEpisodio,
+        },
+        () => window.riceAnime.followAnime(ficha, startEpisodio),
+      ),
     unfollow: (ficha: FichaRef, title: string) =>
-      save({ ficha, title, kind: "unfollow" }, () => window.riceAnime.unfollowAnime(ficha)),
+      save({ ficha, title, kind: "unfollow", isDone: (one) => one === undefined }, () =>
+        window.riceAnime.unfollowAnime(ficha),
+      ),
     /** El Usuario ya vio que un cambio falló. */
     dismissFailure(ficha: FichaRef) {
       if (changes.get(fichaKey(ficha))?.status === "failed") setChange(ficha, null);

@@ -146,6 +146,7 @@ export const descarteFailures = {
 /** Lo que se dice en el detalle cuando un cambio no se pudo guardar. */
 export const changeFailures = {
   follow: "No pudimos marcarlo como “Estoy viendo”. Inténtalo de nuevo.",
+  start: "No pudimos cambiar tu Episodio de inicio. Sigue el que tenías. Inténtalo de nuevo.",
   unfollow: "No pudimos dejar de seguirlo. Inténtalo de nuevo.",
 };
 
@@ -153,6 +154,8 @@ export const changeFailures = {
 export const closedChangeFailures = {
   follow: (title: string) =>
     `No pudimos marcar “${title}” como “Estoy viendo”. Ábrelo e inténtalo de nuevo.`,
+  start: (title: string) =>
+    `No pudimos cambiar tu Episodio de inicio de “${title}”. Ábrelo e inténtalo de nuevo.`,
   unfollow: (title: string) =>
     `No pudimos dejar de seguir “${title}”. Ábrelo e inténtalo de nuevo.`,
 };
