@@ -25,15 +25,13 @@ const appDir = resolve(import.meta.dirname, "..");
 // En Node, el paquete `electron` exporta la ruta de su ejecutable.
 const electronPath = createRequire(import.meta.url)("electron") as string;
 
-/** En la PC de quien corre los tests, las ventanas no salen a la vista. En CI, nadie las mira. */
-const offscreen = process.env.CI ? [] : ["-r", resolve(import.meta.dirname, "offscreen.cjs")];
+/** En la PC de quien corre los tests, las ventanas no salen a la vista. En CI nadie las mira, pero se tapan. */
+const windows = process.env.CI ? "real-mouse.cjs" : "offscreen.cjs";
 
 const preloaded = [
-  ...["uncaught.cjs", "quit.cjs", "tray.cjs", "login-items.cjs", "disk-space.cjs"].flatMap(
-    (file) => ["-r", resolve(import.meta.dirname, file)],
-  ),
-  ...offscreen,
-];
+  ...["uncaught.cjs", "quit.cjs", "tray.cjs"],
+  ...["login-items.cjs", "disk-space.cjs", windows],
+].flatMap((file) => ["-r", resolve(import.meta.dirname, file)]);
 const uncaughtFile = (testInfo: TestInfo) => testInfo.outputPath("excepciones.txt");
 
 /** Puerto 1: reservado, nadie escucha ahí. */
