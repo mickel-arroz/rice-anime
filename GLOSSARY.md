@@ -108,7 +108,7 @@ La marca de que un **Usuario** está viendo un **Anime**, con su **Episodio de i
 _Avoid_: lista, watchlist, favorito, "Estoy viendo" (fuera de la interfaz)
 
 **Episodio de inicio**:
-El primer **Episodio** de un **Seguimiento** que la app descarga sola; el **Usuario** lo elige al seguir el **Anime**.
+El primer **Episodio** de un **Seguimiento** que la app descarga sola; el **Usuario** lo elige al seguir el **Anime** y puede cambiarlo después.
 _Avoid_: episodio base, punto de partida
 
 **Episodio atrasado**:
@@ -120,7 +120,7 @@ El intento de guardar un **Episodio** en la **Carpeta raíz** de un **Dispositiv
 _Avoid_: job, tarea de descarga
 
 **Descarga exitosa**:
-Una **Descarga** que terminó y quedó registrada; ese **Episodio** no se vuelve a descargar solo en ese **Dispositivo**, aunque el archivo se borre o se mueva.
+Una **Descarga** que terminó y quedó registrada, o un video que ya estaba en la **Carpeta raíz** y se encontró al **Validar**; ese **Episodio** no se vuelve a descargar solo en ese **Dispositivo**, aunque el archivo se borre o se mueva.
 _Avoid_: completado, bajado
 
 **Descarga fallida**:
@@ -146,6 +146,14 @@ _Avoid_: petición, orden
 **Los que faltan**:
 Los **Episodios** no especiales de un **Seguimiento**, desde su **Episodio de inicio**, que un **Dispositivo** no tiene: allí no hay una **Descarga exitosa** ni están en su **Cola**. Cuenta también los que fallaron, los cancelados y los detectados antes de que descargara. El **Usuario** los pide todos a la vez, con una **Solicitud** para cada uno.
 _Avoid_: faltantes, pendientes; no son lo mismo que los **Episodios atrasados**
+
+**Episodios sueltos**:
+Los **Episodios** que el **Usuario** elige de un **Anime** para descargar solo esos, seguidos o salteados, con una **Solicitud** para cada uno. No necesitan **Seguimiento** ni cambian el **Episodio de inicio**.
+_Avoid_: capítulos sueltos, selección
+
+**Validar**:
+Buscar en la **Carpeta raíz** los **Episodios** de un **Anime** que ya están ahí y registrarlos como **Descargas exitosas**, con su ruta. Solo añade: no quita ninguna, no descarga los que falten y no toca los archivos.
+_Avoid_: escanear, importar, comprobar, **Revisión** (que mira los **Sitios**, no el disco)
 
 **Revisión**:
 Una pasada en la que un **Dispositivo** consulta en los **Sitios** cada **Anime** con algún **Seguimiento** para actualizar el **Catálogo**; hay una cada 4 horas para todo el sistema, y el **Usuario** puede pedirla antes.
