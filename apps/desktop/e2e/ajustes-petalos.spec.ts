@@ -10,7 +10,8 @@ const abrir = async (window: Page) => {
   await accountItem(window, "Ajustes").click();
   await seccion(window).scrollIntoViewIfNeeded();
 };
-const seccion = (window: Page) => ajustes(window).getByRole("region", { name: "Pétalos del fondo" });
+const seccion = (window: Page) =>
+  ajustes(window).getByRole("region", { name: "Pétalos del fondo" });
 const medida = (window: Page, name: string) => seccion(window).getByRole("slider", { name });
 const color = (window: Page, name: string) => seccion(window).getByRole("radio", { name });
 const interruptor = (window: Page) => seccion(window).getByRole("switch");
