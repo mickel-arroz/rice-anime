@@ -6,19 +6,23 @@ import {
   sitioPrincipal,
   sitioRespaldo,
 } from "@rice-anime/shared";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { AnimeEncontrado, NoDisponible, SitiosState } from "../../../shared/sitios.ts";
 import { type AnimeSearch, type Busqueda, busquedaFor } from "../busqueda.ts";
+import { etiquetasDe, tipoNames } from "../etiquetas.ts";
+import { countActivos, type FiltroBusqueda, pasaFiltro, sinFiltro } from "../filtro-busqueda.ts";
 import { focusIfLost, useFocusOnRemoval } from "../focus.ts";
 import { becauseNoDisponible } from "../messages.ts";
-import { isSoloEnRespaldo, isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
+import { isSoloEnRespaldo, isSoloEnRespaldoSeguido } from "../solo-en-respaldo.ts";
+import { Empty } from "./Empty.tsx";
+import { FiltrarBusqueda } from "./FiltrarBusqueda.tsx";
 import { PageTitle } from "./PageTitle.tsx";
 import styles from "./SearchResults.module.css";
 import { SitioNotice } from "./SitioNotice.tsx";
-import { AnimeCard, AnimeCardSkeleton } from "./ui/AnimeCard.tsx";
 import { Button } from "./ui/Button.tsx";
+import { ListAnimeCard, ListAnimeCardSkeleton } from "./ui/ListAnimeCard.tsx";
 import { Notice } from "./ui/Notice.tsx";
-import { Tag } from "./ui/Tag.tsx";
+import { useRowFocus } from "./ui/useRowFocus.ts";
 
 /** Un resultado, y si se sabe que solo está en jkanime. */
 type Resultado = AnimeEncontrado & { isSoloEnRespaldo: boolean };
@@ -35,27 +39,36 @@ interface SearchResultsProps {
   onClose: () => void;
 }
 
-/** Los resultados de una búsqueda, en el lugar de "Estoy viendo". Son siempre de un solo Sitio. */
+/**
+ * Los resultados de una búsqueda, en el lugar de "Estoy viendo". Son siempre de un solo Sitio. Los filtros duran
+ * lo que esa búsqueda: otra lleva otra `key`.
+ */
 export function SearchResults(props: SearchResultsProps) {
   const { search, sitios, onBackToPrincipal, onSearchRespaldo, onClose } = props;
   const title = useRef<HTMLHeadingElement>(null);
+  const [filtro, setFiltro] = useState(sinFiltro);
   const { origen, contenido, ofreceRespaldo } = busquedaFor(search, sitios);
+  const hasResults = contenido.name === "results" && contenido.animes.length > 0;
   return (
     <>
       <div className={styles.head}>
         <PageTitle ref={title}>Resultados de “{search.text}”</PageTitle>
-        <Button variant="secondary" onClick={onClose}>
-          Volver a Estoy viendo
-        </Button>
+        <div className={styles.actions}>
+          {hasResults && <FiltrarBusqueda filtro={filtro} onChange={setFiltro} />}
+          <Button variant="secondary" onClick={onClose}>
+            Volver a Estoy viendo
+          </Button>
+        </div>
       </div>
       {origen && <DeRespaldo {...origen} pageTitle={title} onBack={onBackToPrincipal} />}
-      <Content {...props} contenido={contenido} />
-      {ofreceRespaldo && (
-        <BuscarEnRespaldo
-          hasResults={contenido.name === "results" && contenido.animes.length > 0}
-          onSearch={onSearchRespaldo}
-        />
-      )}
+      <Content
+        {...props}
+        contenido={contenido}
+        filtro={filtro}
+        pageTitle={title}
+        onQuitarFiltros={() => setFiltro(sinFiltro)}
+      />
+      {ofreceRespaldo && <BuscarEnRespaldo hasResults={hasResults} onSearch={onSearchRespaldo} />}
     </>
   );
 }
@@ -109,11 +122,12 @@ function BuscarEnRespaldo({ hasResults, onSearch }: { hasResults: boolean; onSea
   );
 }
 
-interface ContentProps extends SearchResultsProps {
+interface ContentProps extends SearchResultsProps, Omit<ResultsProps, "animes"> {
   contenido: Busqueda["contenido"];
 }
 
-function Content({ contenido, search, seguimientoOf, onRetry, onOpen }: ContentProps) {
+function Content({ contenido, search, onRetry, ...props }: ContentProps) {
+  const { seguimientoOf, onOpen, filtro, pageTitle, onQuitarFiltros } = props;
   const { sitio } = contenido;
   if (contenido.name === "loading") return <LoadingResults sitio={sitio} />;
   if (contenido.name === "problem")
@@ -133,7 +147,7 @@ function Content({ contenido, search, seguimientoOf, onRetry, onOpen }: ContentP
       isSoloEnRespaldo(anime, search.principal),
     ),
   }));
-  return <Results animes={animes} seguimientoOf={seguimientoOf} onOpen={onOpen} />;
+  return <Results {...{ animes, filtro, seguimientoOf, pageTitle, onQuitarFiltros, onOpen }} />;
 }
 
 const skeletons = Array.from({ length: 8 }, (_, index) => index);
@@ -145,7 +159,7 @@ function LoadingResults({ sitio }: { sitio: Sitio }) {
         Buscando en {sitio.name}
       </p>
       {skeletons.map((index) => (
-        <AnimeCardSkeleton key={index} layout="cover" />
+        <ListAnimeCardSkeleton key={index} />
       ))}
     </div>
   );
@@ -153,34 +167,74 @@ function LoadingResults({ sitio }: { sitio: Sitio }) {
 
 interface ResultsProps extends Pick<SearchResultsProps, "seguimientoOf" | "onOpen"> {
   animes: Resultado[];
+  filtro: FiltroBusqueda;
+  /** Recibe el foco si se va la última card, o el botón que quita los filtros. */
+  pageTitle: RefObject<HTMLHeadingElement | null>;
+  onQuitarFiltros: () => void;
 }
 
-function Results({ animes, seguimientoOf, onOpen }: ResultsProps) {
+/** Los que pasan el filtro, en el orden del Sitio. */
+function Results(props: ResultsProps) {
+  const { animes, filtro, seguimientoOf, pageTitle, onQuitarFiltros, onOpen } = props;
+  const list = useRef<HTMLUListElement>(null);
+  const shown = animes.filter((anime) =>
+    pasaFiltro(filtro, anime, seguimientoOf(anime) !== undefined),
+  );
+  // Al dejar de seguir uno en su Detalle, el filtro puede quitar la card que lo abrió.
+  const cardRef = useRowFocus(list, shown.map(fichaKey), pageTitle);
   return (
     <>
       <p role="status" className="visually-hidden">
-        {animes.length === 1 ? "1 Anime encontrado" : `${animes.length} Animes encontrados`}
+        {countText(shown.length, animes.length, countActivos(filtro) > 0)}
       </p>
-      <ul className={styles.results} aria-label="Resultados">
-        {animes.map((anime) => (
-          <li key={fichaKey(anime)}>
-            <AnimeCard
-              layout="cover"
-              title={anime.title}
-              imageUrl={anime.imageUrl}
-              detail={seguimientoOf(anime) && "Estoy viendo"}
-              onOpen={() => onOpen(anime)}
-            >
-              {anime.isSoloEnRespaldo && (
-                <>
-                  {" "}
-                  <Tag onImage>{soloEnRespaldo}</Tag>
-                </>
-              )}
-            </AnimeCard>
-          </li>
-        ))}
-      </ul>
+      {shown.length === 0 ? (
+        <NingunoPasa pageTitle={pageTitle} onQuitarFiltros={onQuitarFiltros} />
+      ) : (
+        <ul ref={list} className={styles.results} aria-label="Resultados">
+          {shown.map((anime) => (
+            <li key={fichaKey(anime)} ref={cardRef}>
+              <ListAnimeCard
+                title={anime.title}
+                imageUrl={anime.imageUrl}
+                kind={anime.tipo ? tipoNames[anime.tipo] : undefined}
+                tags={[
+                  ...(seguimientoOf(anime) ? [{ text: "Estoy viendo" }] : []),
+                  ...etiquetasDe({ isSoloEnRespaldo: anime.isSoloEnRespaldo }),
+                ]}
+                onOpen={() => onOpen(anime)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
     </>
+  );
+}
+
+function countText(shown: number, total: number, isFiltered: boolean) {
+  const found = total === 1 ? "1 Anime encontrado" : `${total} Animes encontrados`;
+  return isFiltered ? `Con el filtro, ${shown} de ${found}` : found;
+}
+
+/** Hay resultados, pero el filtro no deja ninguno a la vista. */
+function NingunoPasa({
+  pageTitle,
+  onQuitarFiltros,
+}: Pick<ResultsProps, "pageTitle" | "onQuitarFiltros">) {
+  const place = useRef<HTMLDivElement>(null);
+  useFocusOnRemoval(place, pageTitle);
+  return (
+    <div ref={place}>
+      <Empty
+        title="Ninguno pasa el filtro"
+        action={
+          <Button variant="secondary" onClick={onQuitarFiltros}>
+            Quitar filtros
+          </Button>
+        }
+      >
+        Ningún resultado es así. Quita los filtros para verlos todos.
+      </Empty>
+    </div>
   );
 }

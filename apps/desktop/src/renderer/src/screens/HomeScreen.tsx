@@ -167,6 +167,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     if (search) {
       return (
         <SearchResults
+          // Una búsqueda nueva empieza sin filtros.
+          key={search.id}
           search={search}
           sitios={sitios}
           seguimientoOf={seguimientos.find}
