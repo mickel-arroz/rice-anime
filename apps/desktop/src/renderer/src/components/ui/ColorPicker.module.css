@@ -12,6 +12,7 @@
 
 .sample {
   flex: none;
+  box-sizing: border-box;
   width: 36px;
   height: 36px;
   margin: 0;
@@ -24,10 +25,6 @@
   cursor: pointer;
 }
 
-.sample:hover {
-  border-color: var(--ink);
-}
-
 .sample:checked,
 .chosen {
   box-shadow:
@@ -35,21 +32,9 @@
     0 0 0 5px var(--accent);
 }
 
-.sample::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
-
-.sample::-webkit-color-swatch {
-  border: none;
-}
-
 /* Mientras no se usa, enseña que puede ser cualquiera. */
 .any {
   background: conic-gradient(#e36, #ea3, #5b5, #3bc, #56e, #b4d, #e36);
-}
-
-.any::-webkit-color-swatch {
-  visibility: hidden;
 }
 
 .other {
@@ -57,4 +42,9 @@
   align-items: center;
   gap: 8px;
   cursor: pointer;
+}
+
+.sample:hover,
+.other:hover .sample {
+  border-color: var(--ink);
 }

@@ -1,5 +1,6 @@
 import { useId } from "react";
 import styles from "./ColorPicker.module.css";
+import { ColorPopover } from "./ColorPopover.tsx";
 
 export interface ColorOption<Value> {
   label: string;
@@ -17,7 +18,7 @@ interface ColorPickerProps<Value> {
   onChange: (value: Value | string) => void;
 }
 
-/** Varios colores preparados, y otro cualquiera con el selector del sistema. */
+/** Varios colores preparados, y otro cualquiera. */
 export function ColorPicker<Value extends string | null>(props: ColorPickerProps<Value>) {
   const { label, options, value, fallback, onChange } = props;
   const name = useId();
@@ -38,15 +39,16 @@ export function ColorPicker<Value extends string | null>(props: ColorPickerProps
           style={{ background: one.sample }}
         />
       ))}
-      <label className={styles.other}>
-        <input
-          type="color"
-          className={`${styles.sample} ${isOther ? styles.chosen : styles.any}`}
-          value={value ?? fallback}
-          onChange={({ target }) => onChange(target.value)}
-        />
-        Otro color
-      </label>
+      <ColorPopover label="Otro color" color={value ?? fallback} onChange={onChange}>
+        <span className={styles.other}>
+          <span
+            className={`${styles.sample} ${isOther ? styles.chosen : styles.any}`}
+            style={isOther ? { background: value ?? fallback } : undefined}
+          />
+          Otro color
+          {isOther && <span className="visually-hidden">elegido: {value}</span>}
+        </span>
+      </ColorPopover>
     </div>
   );
 }

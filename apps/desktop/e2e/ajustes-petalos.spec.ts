@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./anime-fixtures.ts";
-import { accountItem, openAccountMenu } from "./fixtures.ts";
+import { textosQueNoSeLeen } from "./contraste.ts";
+import { accountItem, openAccountMenu, setTheme } from "./fixtures.ts";
 import { ajustes } from "./pantalla.ts";
 
 /* "Pétalos del fondo", en Ajustes. */
@@ -14,6 +15,9 @@ const seccion = (window: Page) =>
   ajustes(window).getByRole("region", { name: "Pétalos del fondo" });
 const medida = (window: Page, name: string) => seccion(window).getByRole("slider", { name });
 const color = (window: Page, name: string) => seccion(window).getByRole("radio", { name });
+const otroColor = (window: Page) => seccion(window).getByRole("button", { name: "Otro color" });
+const selector = (window: Page) => window.getByRole("dialog", { name: "Otro color" });
+const campo = (window: Page, name: string) => selector(window).getByRole("textbox", { name });
 const interruptor = (window: Page) => seccion(window).getByRole("switch");
 const restablecer = (window: Page) =>
   seccion(window).getByRole("button", { name: "Restablecer los originales" });
@@ -100,9 +104,79 @@ test("un color cualquiera también vale, y con menos movimiento la muestra se qu
   await abrir(window);
   await expect(fondo(window)).toHaveCount(0);
   await expect(seccion(window)).toContainText("Tu sistema pide menos movimiento");
-  await seccion(window).getByLabel("Otro color").fill("#2040ff");
+  await otroColor(window).click();
+  await campo(window, "Hexadecimal").fill("#2040ff");
   await expect.poll(async () => (await pintado(muestra(window))).isBlue).toBe(true);
   const still = await pintado(muestra(window));
   await window.waitForTimeout(500);
   expect(await pintado(muestra(window))).toEqual(still);
+});
+
+test("“Otro color” se elige arrastrando, con las flechas o escribiéndolo, y Escape solo cierra el selector", async ({
+  opened: { window },
+}) => {
+  await abrir(window);
+  const hex = campo(window, "Hexadecimal");
+  await otroColor(window).click();
+  await expect(hex).toHaveValue("#e3a5b9");
+  const area = selector(window).getByRole("slider", { name: "Saturación y brillo" });
+  await expect(area).toBeFocused();
+  // Abrirlo no elige nada.
+  await expect(color(window, "Cerezo, el original")).toBeChecked();
+
+  // La esquina del color más vivo, saliéndose.
+  const box = await area.boundingBox();
+  if (!box) throw new Error("No está a la vista");
+  await window.mouse.move(box.x + 20, box.y + 60);
+  await window.mouse.down();
+  await window.mouse.move(box.x + box.width + 30, box.y - 30);
+  await window.mouse.up();
+  await selector(window).getByRole("slider", { name: "Tono" }).fill("240");
+  await expect(hex).toHaveValue("#0000ff");
+  await expect(color(window, "Cerezo, el original")).not.toBeChecked();
+  await expect.poll(async () => (await pintado(fondo(window))).isBlue).toBe(true);
+
+  // Hasta el blanco y de vuelta, sin perder el tono.
+  await area.focus();
+  for (const _ of Array(10)) await window.keyboard.press("Shift+ArrowLeft");
+  await expect(hex).toHaveValue("#ffffff");
+  for (const _ of Array(10)) await window.keyboard.press("Shift+ArrowRight");
+  await expect(hex).toHaveValue("#0000ff");
+
+  await campo(window, "Verde").fill("128");
+  await expect(hex).toHaveValue("#0080ff");
+  // A medias no cambia nada, y al salir vuelve a decir el que hay.
+  await hex.fill("#00");
+  await expect(hex).toHaveAttribute("aria-invalid", "true");
+  await expect(campo(window, "Verde")).toHaveValue("128");
+  await campo(window, "Verde").focus();
+  await expect(hex).toHaveValue("#0080ff");
+
+  await window.keyboard.press("Escape");
+  await expect(selector(window)).toHaveCount(0);
+  await expect(ajustes(window)).toBeVisible();
+  await expect(otroColor(window)).toBeFocused();
+  await expect(otroColor(window)).toHaveAccessibleName("Otro color elegido: #0080ff");
+});
+
+test("el selector de color cabe entero en cualquier ventana, y se lee en los dos temas", async ({
+  opened: { window },
+}) => {
+  await abrir(window);
+  for (const [width, height] of [
+    [1100, 860],
+    [700, 600],
+    [480, 720],
+  ] as const) {
+    await window.setViewportSize({ width, height });
+    await otroColor(window).scrollIntoViewIfNeeded();
+    await otroColor(window).click();
+    await expect(selector(window)).toBeInViewport({ ratio: 1 });
+    expect(await selector(window).evaluate((one) => one.scrollHeight - one.clientHeight)).toBe(0);
+    for (const theme of ["light", "dark"] as const) {
+      await setTheme(window, theme);
+      expect(await textosQueNoSeLeen(window)).toEqual([]);
+    }
+    await window.keyboard.press("Escape");
+  }
 });

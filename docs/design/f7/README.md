@@ -222,7 +222,7 @@ En el tema claro gastan lo mismo.
 
 El código está en `components/Petalos.tsx` y `petalos/`.
 
-**Desde F8**, Ajustes deja quitarlos y cambiar su tamaño (del 50 al 250 %), cantidad (del 20 al 300 %), velocidad (del 20 al 300 %), transparencia (del 0 al 90 %; la original es el 50 %) y color, con una muestra a tamaño real y un botón para volver a los originales. Lo de aquí arriba son los originales. Con otro color, el de detrás de un texto se calcula para no pasar el contraste del original con el fondo (`petalos/colores.ts`), así que los textos se leen igual. Vale para esta PC (`petalos.json`).
+**Desde F8**, Ajustes deja quitarlos y cambiar su tamaño (del 50 al 250 %), cantidad (del 20 al 300 %), velocidad (del 20 al 300 %), transparencia (del 0 al 90 %; la original es el 50 %) y color (cinco preparados u otro cualquiera, con un selector propio: `ui/ColorPopover.tsx`), con una muestra a tamaño real y un botón para volver a los originales. Lo de aquí arriba son los originales. Con otro color, el de detrás de un texto se calcula para no pasar el contraste del original con el fondo (`petalos/colores.ts`), así que los textos se leen igual. Vale para esta PC (`petalos.json`).
 
 ## Estado y tipo
 
