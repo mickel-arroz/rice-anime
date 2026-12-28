@@ -32,6 +32,36 @@ test("la app empaquetada abre en el login", async () => {
   expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
 });
 
+test("lo que cifra nada más estrenarla se puede leer aunque se cierre de golpe", async ({
+  browserName: _,
+}, testInfo) => {
+  test.skip(process.platform !== "win32", "En los demás sistemas, la clave no la guarda Chromium");
+  const options = {
+    args: [
+      `--user-data-dir=${testInfo.outputPath("recien-estrenada")}`,
+      ...(process.env.CI ? [] : ["--hidden"]),
+    ],
+    env: { RICE_ANIME_SKIP_PROTOCOL: "1" },
+  };
+  const first = await launch(unpackedProgram(), options);
+  const encrypted = await first.evaluate(async ({ safeStorage }) =>
+    (await safeStorage.encryptStringAsync("la sesión")).toString("base64"),
+  );
+  const closed = first.waitForEvent("close");
+  // No llega a responder.
+  first.evaluate(() => process.kill(process.pid, "SIGKILL")).catch(() => {});
+  await closed;
+
+  const second = await launch(unpackedProgram(), options);
+  const { result } = await second.evaluate(
+    ({ safeStorage }, encrypted) =>
+      safeStorage.decryptStringAsync(Buffer.from(encrypted, "base64")),
+    encrypted,
+  );
+  await second.close();
+  expect(result).toBe("la sesión");
+});
+
 test("lleva el nombre y la versión que se pidieron al empaquetar", async () => {
   const about = await app.evaluate(({ app }) => ({ name: app.name, version: app.getVersion() }));
   expect(about).toEqual({ name: "rice-anime", version: packageVersion(process.env) });
