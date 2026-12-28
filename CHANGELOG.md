@@ -12,6 +12,7 @@ Lo que cambia en cada versión, para quien usa la app. Los números siguen el [v
 - **Búsqueda en lista,** con el tipo de cada Anime y cuáles ya sigues, en tarjetas de la misma altura. Se puede filtrar y, en AnimeAV1, leer de qué trata cada uno y cargar más resultados.
 - **Un Detalle más completo:** enseña los géneros, con una portada más grande y la descripción a todo el ancho.
 - **Más Episodios a la vista** en las tarjetas de "Estoy viendo": todos los que caben en su ancho.
+- **Animes nuevos más completos:** en AnimeAV1 dicen su estado y cuántos Episodios tienen.
 - **"No me interesa" es un botón con un ojo.** Durante unos segundos la tarjeta se queda difuminada en su sitio, por si quieres deshacerlo.
 - **Descargas más rápidas y constantes:** MP4Upload baja con el doble de conexiones, y si alguna se corta se recupera sola en lugar de perderse hasta el final del video.
 - **Un solo menú del perfil,** desde el que también se abre la carpeta de los videos.
