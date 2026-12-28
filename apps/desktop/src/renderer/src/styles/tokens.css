@@ -55,6 +55,11 @@
   --veil: light-dark(rgb(0 0 0 / 38%), rgb(0 0 0 / 60%));
   --shadow: light-dark(rgb(0 0 0 / 20%), rgb(0 0 0 / 50%));
 
+  /* La flor de la marca, sin el fondo de su icono: en claro, más oscura para que se distinga. */
+  --flor-petals: light-dark(#c26a84, #d9a3b1);
+  --flor-folds: light-dark(#a34d69, #c08396);
+  --flor-grains: light-dark(#ffffff, #f3efe8);
+
   /* Los pétalos del fondo, de la base a la punta. Detrás de un texto son de un solo color, más cerca del fondo. */
   --petalo-base: light-dark(#d9839d, #a8667c);
   --petalo-punta: light-dark(#f0a9be, #e3a5b9);

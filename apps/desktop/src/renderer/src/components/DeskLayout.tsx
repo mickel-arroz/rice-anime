@@ -1,10 +1,11 @@
 import type { ReactNode, RefObject } from "react";
 import styles from "./DeskLayout.module.css";
+import { Marca } from "./Marca.tsx";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 import { Button } from "./ui/Button.tsx";
 
 interface DeskLayoutProps {
-  /** Vuelve a "Estoy viendo", como dice el título. Sin él, el título es solo un texto. */
+  /** Vuelve a "Estoy viendo", como dice la marca. Sin él, la marca no se pulsa. */
   onHome?: () => void;
   search: ReactNode;
   /** Estado de la conexión con la API. */
@@ -31,13 +32,13 @@ export function DeskLayout(props: DeskLayoutProps) {
   return (
     <div className={styles.layout} aria-busy={busy}>
       <header className={styles.header}>
-        <span className={`display ${styles.brand}`}>
+        <span className={styles.brand}>
           {onHome ? (
             <Button variant="plain" aria-label="rice-anime, ir a Estoy viendo" onClick={onHome}>
-              rice-anime
+              <Marca size={36} />
             </Button>
           ) : (
-            "rice-anime"
+            <Marca size={36} />
           )}
         </span>
         <search className={styles.search}>{search}</search>

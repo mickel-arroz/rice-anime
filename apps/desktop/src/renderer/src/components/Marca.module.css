@@ -1,0 +1,11 @@
+.petals {
+  fill: var(--flor-petals);
+}
+
+.folds {
+  fill: var(--flor-folds);
+}
+
+.grains {
+  fill: var(--flor-grains);
+}

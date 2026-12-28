@@ -228,7 +228,6 @@ animeTest(
   "los nombres de Anime van en Geist Mono, también donde son un título",
   async ({ opened: { window } }) => {
     const heading = (name: string) => window.getByRole("heading", { name, exact: true });
-    expect(await drawnWith(button(window, "rice-anime, ir a Estoy viendo"))).toEqual(pixel);
     expect(await drawnWith(heading("Resultados de “one piece”"))).toEqual(pixel);
     await card(window).click();
     await expect(heading("Fichas")).toBeVisible();
