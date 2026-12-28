@@ -1,9 +1,11 @@
 /**
  * La Flor de granos, el dibujo de la marca: una flor de cerezo con granos de arroz por estambres. Son los
  * trazos de docs/design/f8/iconos/sakura/, en una caja de `florBox` de lado. De aquí salen los iconos
- * (`scripts/generate-icons.ts`) y la marca de la ventana.
+ * (`apps/desktop/scripts/generate-icons.ts`), la marca de la ventana y la de las páginas del navegador.
  */
 export const florBox = 64;
+/** Ajustada a la flor, sin el aire que deja su caja: así queda en línea con lo de al lado. */
+export const florViewBox = "6.4 7.2 51.2 51.2";
 
 export const flor = {
   petals:

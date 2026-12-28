@@ -3,6 +3,7 @@ export * from "./constants/busqueda.ts";
 export * from "./constants/catalogo.ts";
 export * from "./constants/descargas.ts";
 export * from "./constants/emparejamiento.ts";
+export * from "./constants/flor.ts";
 export * from "./constants/revision.ts";
 export * from "./constants/sesion.ts";
 export * from "./constants/sitios.ts";

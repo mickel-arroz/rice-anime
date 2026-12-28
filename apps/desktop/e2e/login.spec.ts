@@ -1,6 +1,6 @@
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import { createBrowser } from "../../api/src/testing-login.ts";
+import { createBrowser, linkIn } from "../../api/src/testing-login.ts";
 import { home, loginButton, openAccountMenu, test } from "./fixtures.ts";
 
 const waiting = (window: Page) => window.getByText("Termina de iniciar sesión en tu navegador.");
@@ -24,7 +24,11 @@ async function captureBrowser(app: ElectronApplication) {
  */
 async function browse(apiUrl: string, loginUrl: string, answer = "code=codigo-de-google") {
   const browser = createBrowser((path, init) => fetch(new URL(path, apiUrl), init));
-  const open = async (url: string) => (await browser.open(url)).headers.get("location") ?? "";
+  /** A donde lleva esa página: a otra o, si es la última, a la app. */
+  const open = async (url: string) => {
+    const response = await browser.open(url);
+    return response.headers.get("location") ?? linkIn(await response.text());
+  };
   const next = await open(loginUrl);
   if (!next.startsWith("https://accounts.google.com/")) return next;
   const state = new URL(next).searchParams.get("state");

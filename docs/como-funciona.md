@@ -225,7 +225,7 @@ Sin instalar, se anota aparte (`rice-anime-dev`) y arranca lo último que se com
 
 ## Iniciar sesión con Google
 
-El login se abre en el navegador del sistema y vuelve a la app por un enlace `rice-anime://`. Para probarlo con Google de verdad, sigue la [parte A de la guía](guias/configurar-f1.md#parte-a-probar-el-inicio-de-sesión-en-tu-pc). Sin esas credenciales la API lo avisa al arrancar, y la app dice que faltan.
+El login se abre en el navegador del sistema y vuelve a la app por un enlace `rice-anime://`. La última página lo abre cuando ya cargó, dice que se puede cerrar la pestaña y deja un botón por si el navegador no abrió la app. Una página no puede cerrar una pestaña que no abrió ella. Para probarlo con Google de verdad, sigue la [parte A de la guía](guias/configurar-f1.md#parte-a-probar-el-inicio-de-sesión-en-tu-pc). Sin esas credenciales la API lo avisa al arrancar, y la app dice que faltan.
 
 En desarrollo, el enlace de vuelta **solo funciona en Windows**: macOS y Linux solo entregan los enlaces `rice-anime://` a una app instalada. En esos sistemas, sin instalar, la app lo explica en vez de abrir el navegador; entra con la sesión de prueba de `pnpm db:seed`.
 

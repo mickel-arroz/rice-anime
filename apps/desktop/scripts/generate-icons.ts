@@ -1,12 +1,12 @@
 /**
- * Genera los iconos de la app y el favicon a partir de `src/shared/flor.ts`. Los archivos generados
+ * Genera los iconos de la app y el favicon a partir de `flor.ts`, de `packages/shared`. Los archivos generados
  * se versionan: solo hay que correrlo (`pnpm --filter @rice-anime/desktop icons`) si cambia la
  * marca o la paleta.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
-import { flor, florBox, florSmall } from "../src/shared/flor.ts";
+import { flor, florBox, florSmall } from "@rice-anime/shared";
 import { palette } from "../src/shared/palette.ts";
 
 const root = resolve(import.meta.dirname, "..");

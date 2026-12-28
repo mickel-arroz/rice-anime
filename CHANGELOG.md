@@ -4,6 +4,7 @@ Lo que cambia en cada versión, para quien usa la app. Los números siguen el [v
 
 ## 1.1.0 (fecha pendiente)
 
+- **Al iniciar sesión,** la pestaña del navegador ya no se queda cargando: dice que terminaste y que puedes cerrarla.
 - **Icono nuevo:** una flor de cerezo con granos de arroz, en la app, la bandeja y la cabecera. La página para iniciar sesión también se rediseñó.
 - **Validar:** la app reconoce los Episodios que ya están en tu carpeta y no los baja otra vez, por ejemplo después de reinstalarla. Lo hace sola al elegir la carpeta y al empezar a seguir un Anime, o cuando se lo pidas, de uno o de todos. Se guía por el nombre de los archivos, y no borra ni mueve nada.
 - **Episodios sueltos:** elige los que quieras de un Anime, seguidos o salteados, y bájalos sin tener que seguirlo.

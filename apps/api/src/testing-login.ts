@@ -40,6 +40,10 @@ export function createFakeGoogle(clientId: string, profile: GoogleProfile = {}) 
 
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
+/** El enlace que abre la app desde una página del login, o nada si no lo lleva. */
+export const linkIn = (html: string) =>
+  (/<a id="app" href="([^"]+)"/.exec(html)?.[1] ?? "").replaceAll("&amp;", "&");
+
 /** Navegador del sistema: conserva las cookies entre las páginas de la API, y no sigue redirecciones. */
 export function createBrowser(
   request: (path: string, init: RequestInit) => Response | Promise<Response>,
