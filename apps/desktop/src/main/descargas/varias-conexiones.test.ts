@@ -104,6 +104,8 @@ const expectSaved = async ({ bytes }: Servidor) =>
 /** Lo que se contó del avance, en orden. */
 const progress = ({ states }: ReturnType<typeof open>) =>
   stagesOf(states, "downloading").map(({ receivedBytes }) => receivedBytes);
+/** Lo que ya le llegó a la app. Lo enviado no sirve para saberlo: en una máquina lenta va muy por delante. */
+const arrived = (opened: ReturnType<typeof open>) => progress(opened).at(-1) ?? 0;
 const maxOpen = ({ pedidos }: Servidor) => Math.max(...pedidos.map((pedido) => pedido.open));
 /** Espera a que haya bajado al menos eso, y cierra la app. */
 async function closeAfter(opened: ReturnType<typeof open>, bytes: number) {
@@ -271,17 +273,17 @@ describe("un MP4 con varias conexiones", () => {
   });
 
   test("si falla también con una sola, gasta un reintento y sigue desde donde quedó", async () => {
-    const servidor = await serveSlowly();
+    const servidor = await serveSlowly({ bytes: randomVideo(12 * MB) });
     let isDown = false;
     servidor.intercept = (pedido) => isDown && refuse(pedido, 503);
     servidor.onSend = () => {
-      const sent = servidor.pedidos.reduce((sum, pedido) => sum + pedido.sent, 0);
-      if (isDown || sent < 3 * MB) return;
+      if (isDown || arrived(opened) <= MB) return;
       isDown = true;
       servidor.onSend = () => {};
       for (const { request } of servidor.open) request.socket.destroy();
     };
-    const { sync, states, tested, api } = open(servidor);
+    const opened = open(servidor);
+    const { sync, states, tested, api } = opened;
     const { resolve } = tested;
     tested.resolve = async (one) => {
       if (servidor.pedidos.length > 0) isDown = false;
@@ -302,16 +304,16 @@ describe("un MP4 con varias conexiones", () => {
   });
 
   test("sin internet a la mitad espera, sin gastar nada, y sigue donde iba", async () => {
-    const servidor = await serveSlowly();
-    const { descargas, tested, api, states } = open(servidor);
+    const servidor = await serveSlowly({ bytes: randomVideo(12 * MB) });
+    const opened = open(servidor);
+    const { descargas, tested, api, states } = opened;
     servidor.intercept = ({ request }) => {
       if (tested.online) return false;
       request.socket.destroy();
       return true;
     };
     servidor.onSend = () => {
-      const sent = servidor.pedidos.reduce((sum, pedido) => sum + pedido.sent, 0);
-      if (sent < 3 * MB) return;
+      if (arrived(opened) <= MB) return;
       servidor.onSend = () => {};
       tested.online = false;
       for (const { request } of servidor.open) request.socket.destroy();
