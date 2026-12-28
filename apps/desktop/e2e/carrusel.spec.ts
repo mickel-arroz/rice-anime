@@ -250,9 +250,15 @@ test("al llegar o quitarse Animes, los que se veían siguen en su sitio y con el
   await next(window).click();
   await expectLeft(cards(window).nth(2), margin);
   await card(window, 4).focus();
-  // Cuando la fila termina de llegar: el último trozo es de menos de un píxel.
-  const left = margin + step;
-  await expect.poll(() => leftOf(card(window, 4))).toBeCloseTo(left, 0);
+  // Con el foco, la fila se para donde esté: puede faltarle un píxel para llegar.
+  let left = Number.NaN;
+  await expect
+    .poll(async () => {
+      const before = left;
+      left = await leftOf(card(window, 4));
+      return left === before;
+    })
+    .toBe(true);
 
   await dejarEnOtro(opened, 0);
   await enterarse(12);
@@ -263,14 +269,14 @@ test("al llegar o quitarse Animes, los que se veían siguen en su sitio y con el
   await seguirEnOtro(opened, animeOf(0));
   await seguirEnOtro(opened, animeOf(3));
   await enterarse(10);
-  expect(await leftOf(card(window, 4))).toBeCloseTo(margin, 0);
+  expect(await leftOf(card(window, 4))).toBeCloseTo(left - step, 0);
   await expect(card(window, 4)).toBeFocused();
 
   // Se quita el que tiene el foco.
   await seguirEnOtro(opened, animeOf(4));
   await enterarse(9);
   await expect(card(window, 5)).toBeFocused();
-  expect(await leftOf(card(window, 5))).toBeCloseTo(margin, 0);
+  expect(await leftOf(card(window, 5))).toBeCloseTo(left - step, 0);
 });
 
 test("si la fila está al principio, los que llegan salen a la vista", async ({ opened }) => {

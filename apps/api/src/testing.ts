@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { copyFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createClient } from "@libsql/client";
+import { type Client, createClient } from "@libsql/client";
 import { inject } from "vitest";
 import { createApp } from "./app.ts";
 import type { GoogleClient } from "./auth.ts";
@@ -15,12 +15,19 @@ interface TestApiOptions {
   from?: string;
 }
 
+/**
+ * libsql 0.5.29 cierra dos veces cada conexión que se libera, también con `close()`, y en Windows eso
+ * a veces tumba el proceso (#94). Aquí se quedan abiertas hasta que Vitest lo termina.
+ */
+const neverFreed: Client[] = [];
+
 /** Una API con su propia base, solo para el test que la pide. */
 export async function createTestApi({ google, from = inject("migratedDb") }: TestApiOptions = {}) {
   // De archivo y no `:memory:`, que rechaza consultas simultáneas a una transacción.
   const file = join(inject("dbDir"), `${randomUUID()}.db`);
   await copyFile(from, file);
   const client = createClient({ url: pathToFileURL(file).href });
+  neverFreed.push(client);
   // Estos datos no tienen que sobrevivir a un apagón, y en CI esperar al disco era casi todo el tiempo.
   await client.execute("pragma synchronous = off");
   await client.execute("pragma journal_mode = memory");
