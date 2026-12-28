@@ -13,6 +13,7 @@ Lo que cambia en cada versión, para quien usa la app. Los números siguen el [v
 - **Un Detalle más completo:** enseña los géneros, con una portada más grande y la descripción a todo el ancho.
 - **Más Episodios a la vista** en las tarjetas de "Estoy viendo": todos los que caben en su ancho.
 - **"No me interesa" es un botón con un ojo.** Durante unos segundos la tarjeta se queda difuminada en su sitio, por si quieres deshacerlo.
+- **Descargas más rápidas y constantes:** MP4Upload baja con el doble de conexiones, y si alguna se corta se recupera sola en lugar de perderse hasta el final del video.
 - **Un solo menú del perfil,** desde el que también se abre la carpeta de los videos.
 - **Tus pétalos:** en Ajustes puedes cambiar su tamaño, cantidad, velocidad, transparencia y color, verlos en una muestra, quitarlos o volver a los originales.
 - **Últimos agregados, de arriba abajo:** ocupan toda la columna derecha, y Animes nuevos queda a su lado, encima de Estoy viendo.

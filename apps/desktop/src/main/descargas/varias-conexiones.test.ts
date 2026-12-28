@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import type { PartialFile } from "../file-guard.ts";
 import { enJkanime } from "../testing.ts";
+import { createConexionesPorServidor } from "./conexiones.ts";
 import { createDescargar } from "./descargar.ts";
 import type { SitioDeDescargas } from "./episodio-en-sitios.ts";
 import {
@@ -335,6 +336,156 @@ describe("un MP4 con varias conexiones", () => {
   });
 });
 
+describe("MP4Upload, con 8 conexiones", () => {
+  const openEn = (servidor: Servidor, more: Partial<SetUp> = {}) => {
+    const api = karin();
+    const enlaces = { MP4Upload: enlace(servidor.url) };
+    return { api, ...setUp({ api, enlaces, tramoBytes: MB / 2, ...more }) };
+  };
+  const long = () => serveSlowly({ bytes: randomVideo(12 * MB) });
+  const cutAll = ({ open }: Servidor) => {
+    for (const { request } of open) request.socket.destroy();
+  };
+  const sentBy = ({ pedidos }: Servidor) => pedidos.reduce((sum, { sent }) => sum + sent, 0);
+
+  test("se baja con 8 a la vez, nunca más, y queda idéntico", async () => {
+    const servidor = await long();
+    const opened = openEn(servidor);
+    await opened.sync();
+
+    await expectSaved(servidor);
+    expect(maxOpen(servidor)).toBe(8);
+    expect(stagesOf(opened.states, "retrying")).toEqual([]);
+  });
+
+  test.each([429, 503, 403])(
+    "si responde %i a más de cinco, sigue con cinco sin gastar un reintento",
+    async (status) => {
+      const servidor = await long();
+      servidor.intercept = (pedido) => pedido.open > 5 && refuse(pedido, status);
+      const opened = openEn(servidor);
+      await opened.sync();
+
+      await expectSaved(servidor);
+      expect(stagesOf(opened.states, "retrying")).toEqual([]);
+      // Las que se abrieron de más al empezar, y ninguna después.
+      expect(servidor.pedidos.filter((pedido) => pedido.open > 5).length).toBeLessThanOrEqual(6);
+    },
+  );
+
+  test("si se cortan las 8 a la vez, sigue con una y va recuperando las demás", async () => {
+    const servidor = await long();
+    let cutAt = 0;
+    servidor.onSend = () => {
+      if (cutAt || servidor.open.size < 8 || sentBy(servidor) < 2 * MB) return;
+      cutAt = servidor.pedidos.length;
+      cutAll(servidor);
+    };
+    const opened = openEn(servidor, { conexionWaits: { recoverMs: 5 } });
+    await opened.sync();
+
+    await expectSaved(servidor);
+    expect(stagesOf(opened.states, "retrying")).toEqual([]);
+    const after = servidor.pedidos.slice(cutAt).map(({ open }) => open);
+    expect(after[0]).toBe(1);
+    expect(Math.max(...after)).toBe(8);
+  });
+
+  test("si nos bloquea por abrir muchas, el intento siguiente no las vuelve a abrir", async () => {
+    const servidor = await long();
+    let isBlocked = false;
+    let blocks = 0;
+    /** Cuántas había abiertas al llegar cada una, después del bloqueo. */
+    const after: number[] = [];
+    servidor.intercept = (pedido) => {
+      if (pedido.open > 6 && !isBlocked) {
+        isBlocked = true;
+        blocks++;
+        refuse(pedido, 429);
+        cutAll(servidor);
+        return true;
+      }
+      if (isBlocked) return refuse(pedido, 429);
+      if (blocks > 0) after.push(pedido.open);
+      return false;
+    };
+    const opened = openEn(servidor);
+    const { tested } = opened;
+    const { resolve } = tested;
+    tested.resolve = async (one) => {
+      // El bloqueo se levanta antes del siguiente intento.
+      if (servidor.pedidos.length > 0) isBlocked = false;
+      return resolve(one);
+    };
+    await opened.sync();
+
+    await expectSaved(servidor);
+    expect(blocks).toBe(1);
+    expect(Math.max(...after)).toBeLessThan(6);
+    expect(stagesOf(opened.states, "retrying").length).toBeLessThanOrEqual(1);
+  });
+
+  test("si acepta conexiones y deja de enviar, se rinde: no lo intenta sin fin", async () => {
+    const servidor = await long();
+    servidor.intercept = ({ isWhole, start, end, response }) => {
+      const { length } = servidor.bytes;
+      const headers = { etag: '"uno"', "accept-ranges": "bytes" };
+      if (isWhole) {
+        response.writeHead(200, { ...headers, "content-length": length });
+        response.write(servidor.bytes.subarray(0, MB));
+      } else {
+        response.writeHead(206, {
+          ...{ ...headers, "content-length": end - start },
+          "content-range": `bytes ${start}-${end - 1}/${length}`,
+        });
+        response.flushHeaders();
+      }
+      return true;
+    };
+    const opened = openEn(servidor, { stallMs: 80, conexionWaits: { recoverMs: 5, refusedMs: 5 } });
+    await opened.sync();
+
+    await vi.waitFor(() => expect(opened.api.reports).toMatchObject([{ result: "failed" }]));
+    expect(servidor.open.size).toBe(0);
+  });
+
+  test.each([1, 2, 3, 4, 5, 6])(
+    "con cortes, rechazos y parones al azar, el video queda idéntico (%i)",
+    async (seed) => {
+      let state = seed * 7919;
+      const random = () => {
+        state = (state * 48271) % 2147483647;
+        return state / 2147483647;
+      };
+      const servidor = await long();
+      let failures = 0;
+      const fails = (isTurn: boolean) => isTurn && failures < 40 && ++failures > 0;
+      let asked = 0;
+      servidor.intercept = (pedido) => {
+        if (pedido.isWhole) return false;
+        if (!fails(asked++ % 4 === seed % 4)) return false;
+        // La última ni responde: la suelta quien la pidió.
+        const status = [429, 503, 403][Math.floor(random() * 4)];
+        return status === undefined || refuse(pedido, status);
+      };
+      servidor.onSend = ({ request }) => {
+        if (fails(random() < 0.01)) request.socket.destroy();
+      };
+      const opened = openEn(servidor, {
+        ...{ stallMs: 150, saveMs: 20 },
+        conexionWaits: { recoverMs: 20, refusedMs: 60 },
+      });
+      await opened.sync();
+
+      await expectSaved(servidor);
+      expect(failures).toBeGreaterThan(5);
+      expect(maxOpen(servidor)).toBeLessThanOrEqual(8);
+      expect(await files("Karin")).toEqual(["01.mp4"]);
+      await vi.waitFor(() => expect(servidor.open.size).toBe(0));
+    },
+  );
+});
+
 describe("un MP4 a medias, con varios tramos", () => {
   /** Queda con huecos: el primero va más lento que los demás. */
   async function leaveWithHoles(servidor: Servidor) {
@@ -513,6 +664,7 @@ test("un intento no empieza hasta que el anterior soltó el archivo, aunque sea 
     sitios: { animeav1: sitio, jkanime: sitio },
     measure: async () => null,
     hasInternet: async () => true,
+    conexionesDe: createConexionesPorServidor(),
     transports: { file: createFileTransport({ fetch, tramoBytes: MB }) },
   });
   /** Cada Usuario tiene su cola, y todas bajan con lo mismo. */
@@ -570,6 +722,7 @@ test("solo da por guardado lo que ya no se pierde con un apagón", async () => {
       saved.push({ sizeBytes: bytesOf(tramos), isDurable });
     },
     waitForInternet: async () => false,
+    conexiones: createConexionesPorServidor()("Uno"),
   });
 
   expect(saved.length).toBeGreaterThan(3);

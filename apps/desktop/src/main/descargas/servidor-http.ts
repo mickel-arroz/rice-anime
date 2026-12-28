@@ -20,14 +20,22 @@ export class TransientEnlaceError extends Error {
   readonly isHostMissing: boolean;
   /** Su página cargó y no dio ningún video a tiempo: puede ser lento, o no tenerlo. */
   readonly isSilent: boolean;
+  /** Respondió que ahora no: no es un corte. */
+  readonly isRefusal: boolean;
 
   constructor(
     message: string,
-    options: { cause?: unknown; isHostMissing?: boolean; isSilent?: boolean } = {},
+    options: {
+      cause?: unknown;
+      isHostMissing?: boolean;
+      isSilent?: boolean;
+      isRefusal?: boolean;
+    } = {},
   ) {
     super(message, options);
     this.isHostMissing = options.isHostMissing ?? false;
     this.isSilent = options.isSilent ?? false;
+    this.isRefusal = options.isRefusal ?? false;
   }
 }
 
@@ -45,7 +53,7 @@ export function announcedSize(headers: Headers) {
 /** Lo que significa una respuesta que no trae lo que se pidió. */
 export const statusError = (status: number) =>
   isTransientStatus(status)
-    ? new TransientEnlaceError(`Respondió ${status}`)
+    ? new TransientEnlaceError(`Respondió ${status}`, { isRefusal: true })
     : new UnusableEnlaceError(`Respondió ${status}`, { isGone: true });
 
 export const isTransientStatus = (status: number) =>

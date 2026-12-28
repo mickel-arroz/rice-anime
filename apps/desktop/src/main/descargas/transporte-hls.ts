@@ -23,11 +23,11 @@ interface HlsTransportOptions extends HlsOptions {
  */
 export const createHlsTransport =
   ({ ffmpeg, patienceMs = segmentPatienceMs, ...hlsOptions }: HlsTransportOptions): Transport =>
-  async (enlace, { signal, openFile, onProgress, waitForInternet }) => {
+  async (enlace, { signal, openFile, onProgress, waitForInternet, conexiones }) => {
     // Lo primero que falla detiene lo demás. Con un segmento perdido, ffmpeg seguiría sin quejarse.
     const failed = new AbortController();
     const stopped = AbortSignal.any([signal, failed.signal]);
-    const client = createHlsClient(enlace, stopped, hlsOptions);
+    const client = createHlsClient(enlace, stopped, { ...hlsOptions, conexiones });
     const relevo = await openRelevo();
     let file: PartialFile | undefined;
     let writtenBytes = 0;

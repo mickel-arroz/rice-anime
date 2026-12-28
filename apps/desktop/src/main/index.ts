@@ -49,6 +49,7 @@ import { createBuscarVideos } from "./descargas/buscar-videos.ts";
 import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
 import { createComprobar } from "./descargas/comprobacion.ts";
+import { createConexionesPorServidor } from "./descargas/conexiones.ts";
 import { createDescargar, type OpenRoot } from "./descargas/descargar.ts";
 import type { SitioDeDescargas } from "./descargas/episodio-en-sitios.ts";
 import { findHerramientas, preparedDir } from "./descargas/herramientas.ts";
@@ -160,6 +161,7 @@ function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOpti
     measure: herramientas
       ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
       : async () => null,
+    conexionesDe: createConexionesPorServidor(),
     transports: {
       file: createFileTransport({ fetch }),
       ...(herramientas && { hls: createHlsTransport({ fetch, ffmpeg: herramientas.ffmpeg }) }),

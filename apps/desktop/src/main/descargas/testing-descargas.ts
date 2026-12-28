@@ -25,6 +25,7 @@ import { enJkanime, signedIn } from "../testing.ts";
 import { createBuscarVideos } from "./buscar-videos.ts";
 import { createCarpetas } from "./carpetas.ts";
 import { createComprobar } from "./comprobacion.ts";
+import { createConexionesPorServidor } from "./conexiones.ts";
 import { createDescargar, type OpenedRoot } from "./descargar.ts";
 import { createDescargas } from "./descargas.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
@@ -259,6 +260,7 @@ export interface SetUp {
   hls?: Transport;
   /** Lo que pide cada conexión de una vez. Por defecto, más de lo que pesa un video de prueba. */
   tramoBytes?: number;
+  conexionWaits?: Parameters<typeof createConexionesPorServidor>[0];
   /** Cada cuánto se guarda qué hay ya de un MP4. */
   saveMs?: number;
 }
@@ -272,6 +274,7 @@ export function setUp({
   heights = {},
   durations = {},
   tramoBytes,
+  conexionWaits,
   saveMs,
   ...more
 }: SetUp) {
@@ -387,6 +390,7 @@ export function setUp({
       tested.internetChecks++;
       return tested.online;
     },
+    conexionesDe: createConexionesPorServidor(conexionWaits),
     transports: {
       file: createFileTransport({
         ...{ fetch: fetchThenCut, stallMs, retryMs: 20 },

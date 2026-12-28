@@ -158,6 +158,15 @@ export const resumeOverlapBytes = mib;
  */
 export const maxConexiones = 4;
 /**
+ * Los que admiten otras, por su nombre en minúsculas. MP4Upload limita la velocidad de cada una: con 8 baja
+ * cerca del doble que con 4, y con 10, lo mismo que con 8. En los demás, 8 no mejoran nada.
+ */
+export const conexionesPorServidor: Readonly<Record<string, number>> = { mp4upload: 8 };
+/** Lo que tiene que seguir llegando el video para volver a abrir una conexión que se cortó. */
+export const recoverConexionMs = 15 * secondMs;
+/** Lo mismo con una que el Servidor rechazó: insistir pronto es buscar que nos bloquee. */
+export const retryConexionMs = minuteMs;
+/**
  * Lo que pide cada conexión de un MP4 de una vez. Más pequeño, serían muchas peticiones; más grande, al
  * final se esperaría por una sola, y habría que escribir muy lejos de lo que ya hay.
  */

@@ -61,9 +61,8 @@ export async function bringInTramos(
   { file, identity, tramos, leftEnds, ...started }: StartedInTramos,
   { onProgress, onSaved, ...options }: BringOptions,
 ): Promise<Transported> {
-  const { connect, conexiones, stopped, stop, retryMs } = options;
+  const { connect, conexiones, stopped, stop, retryMs, tramoBytes } = options;
   const { totalBytes, extension } = identity;
-  const nextBytes = () => (conexiones.isSingle() ? Number.POSITIVE_INFINITY : options.tramoBytes);
 
   /** Lo anota cuando seguro que está en el disco: al revés, un apagón dejaría anotado un hueco. */
   async function save() {
@@ -89,7 +88,7 @@ export async function bringInTramos(
     // La primera se pidió sin rango: trae el video entero.
     const hasMore = tramo.end < totalBytes && connection.response.status === 200;
     const isPending = () =>
-      tramo.start < tramo.end || (hasMore && tramos.extend(tramo, nextBytes()));
+      tramo.start < tramo.end || (hasMore && tramos.extend(tramo, tramoBytes));
     for (let chunk = first; isPending(); ) {
       if (chunk.length === 0) {
         const next = await connection.read();
@@ -100,6 +99,7 @@ export async function bringInTramos(
       const part = chunk.subarray(0, tramo.end - tramo.start);
       await file.write(part, tramo.start);
       tramos.wrote(tramo, part.length);
+      if (conexiones.arrived()) risen.resolve();
       onProgress(tramos.receivedBytes(), totalBytes);
       saveSometimes();
       chunk = chunk.subarray(part.length);
@@ -109,6 +109,8 @@ export async function bringInTramos(
   }
 
   const running = new Set<Promise<void>>();
+  /** Cabe otra conexión, sin que haya terminado ninguna. */
+  let risen = Promise.withResolvers<void>();
   let hasFailed = false;
   /** Se encarga de un tramo. Solo falla si no se puede seguir. */
   async function bring(conexion: Conexion, tramo: Tramo, opened?: Incoming) {
@@ -117,12 +119,13 @@ export async function bringInTramos(
       incoming ??= await openTramo(tramo, { connect, identity, leftEnds, read: file.read });
       await receive(incoming, tramo);
     } catch (error) {
-      const isRefusal =
+      const isCut = error instanceof TransientEnlaceError && !error.isRefusal;
+      const isOfServidor =
         error instanceof TransientEnlaceError ||
         error instanceof UnusableEnlaceError ||
         error instanceof RangeIgnoredError;
-      if (stopped.aborted || !isRefusal) throw error;
-      if (!conexion.giveUp()) {
+      if (stopped.aborted || !isOfServidor) throw error;
+      if (!conexion.giveUp(!isCut)) {
         // Ya dio una parte del video: el enlace servía, y otro del mismo Servidor puede valer.
         throw error instanceof UnusableEnlaceError
           ? new TransientEnlaceError("El enlace caducó a la mitad", { cause: error })
@@ -143,7 +146,7 @@ export async function bringInTramos(
   /** Pone a trabajar las conexiones que quepan, si queda algo de lo que encargarse. */
   function bringMore() {
     while (true) {
-      const tramo = tramos.take(nextBytes());
+      const tramo = tramos.take(tramoBytes);
       const conexion = tramo && conexiones.take();
       if (conexion) run(conexion, tramo);
       else return tramo && tramos.release(tramo);
@@ -157,7 +160,8 @@ export async function bringInTramos(
     const first = conexiones.take();
     if (first) run(first, started.tramo, started);
     for (bringMore(); running.size > 0; bringMore()) {
-      await Promise.race(running);
+      await Promise.race([...running, risen.promise]);
+      risen = Promise.withResolvers();
       // Fallaron todas: antes de seguir con una sola, un respiro.
       const hasStopped = running.size === 0 && hasFailed && !tramos.isWhole();
       if (hasStopped) await sleep(retryMs, undefined, { signal: stopped });
