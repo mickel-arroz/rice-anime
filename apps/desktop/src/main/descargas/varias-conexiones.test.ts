@@ -51,6 +51,8 @@ async function serveSlowly({ bytes = randomVideo(6 * MB), etag = '"uno"' as stri
     intercept: (_pedido: Pedido): boolean => false,
     /** Mira lo que se va enviando. */
     onSend: (_pedido: Pedido) => {},
+    /** Deja de enviar mientras devuelva `true`. */
+    isPaused: () => false,
     /** Entre un trozo de 64 KB y otro. */
     everyMs: 4,
     pedidos: [] as Pedido[],
@@ -76,6 +78,10 @@ async function serveSlowly({ bytes = randomVideo(6 * MB), etag = '"uno"' as stri
     }
     const send = () => {
       if (response.destroyed) return;
+      if (servidor.isPaused()) {
+        setTimeout(send, servidor.everyMs);
+        return;
+      }
       const chunk = servidor.bytes.subarray(start + pedido.sent, end).subarray(0, 64 * 1024);
       pedido.sent += chunk.length;
       response.write(chunk);
@@ -104,6 +110,23 @@ const expectSaved = async ({ bytes }: Servidor) =>
 /** Lo que se contó del avance, en orden. */
 const progress = ({ states }: ReturnType<typeof open>) =>
   stagesOf(states, "downloading").map(({ receivedBytes }) => receivedBytes);
+const sentBy = ({ pedidos }: Servidor) => pedidos.reduce((sum, { sent }) => sum + sent, 0);
+const cutAll = ({ open }: Servidor) => {
+  for (const { request } of open) request.socket.destroy();
+};
+/**
+ * Corta todas las conexiones cuando a la app ya le llegó más de 1 MB. Hasta entonces no se envían más
+ * de 3: lo enviado puede ir muy por delante de lo que llegó, según la velocidad de la máquina.
+ */
+function cutHalfway(servidor: Servidor, opened: ReturnType<typeof open>, beforeCut: () => void) {
+  servidor.isPaused = () => {
+    if ((progress(opened).at(-1) ?? 0) <= MB) return sentBy(servidor) >= 3 * MB;
+    servidor.isPaused = () => false;
+    beforeCut();
+    cutAll(servidor);
+    return true;
+  };
+}
 const maxOpen = ({ pedidos }: Servidor) => Math.max(...pedidos.map((pedido) => pedido.open));
 /** Espera a que haya bajado al menos eso, y cierra la app. */
 async function closeAfter(opened: ReturnType<typeof open>, bytes: number) {
@@ -274,14 +297,11 @@ describe("un MP4 con varias conexiones", () => {
     const servidor = await serveSlowly();
     let isDown = false;
     servidor.intercept = (pedido) => isDown && refuse(pedido, 503);
-    servidor.onSend = () => {
-      const sent = servidor.pedidos.reduce((sum, pedido) => sum + pedido.sent, 0);
-      if (isDown || sent < 3 * MB) return;
+    const opened = open(servidor);
+    cutHalfway(servidor, opened, () => {
       isDown = true;
-      servidor.onSend = () => {};
-      for (const { request } of servidor.open) request.socket.destroy();
-    };
-    const { sync, states, tested, api } = open(servidor);
+    });
+    const { sync, states, tested, api } = opened;
     const { resolve } = tested;
     tested.resolve = async (one) => {
       if (servidor.pedidos.length > 0) isDown = false;
@@ -303,19 +323,16 @@ describe("un MP4 con varias conexiones", () => {
 
   test("sin internet a la mitad espera, sin gastar nada, y sigue donde iba", async () => {
     const servidor = await serveSlowly();
-    const { descargas, tested, api, states } = open(servidor);
+    const opened = open(servidor);
+    const { descargas, tested, api, states } = opened;
     servidor.intercept = ({ request }) => {
       if (tested.online) return false;
       request.socket.destroy();
       return true;
     };
-    servidor.onSend = () => {
-      const sent = servidor.pedidos.reduce((sum, pedido) => sum + pedido.sent, 0);
-      if (sent < 3 * MB) return;
-      servidor.onSend = () => {};
+    cutHalfway(servidor, opened, () => {
       tested.online = false;
-      for (const { request } of servidor.open) request.socket.destroy();
-    };
+    });
     descargas.sessionChecked(downloading);
     await vi.waitFor(
       () =>
@@ -323,13 +340,13 @@ describe("un MP4 con varias conexiones", () => {
           name: "waiting",
           cause: { name: "no-internet" },
         }),
-      5000,
+      20_000,
     );
     const [waiting] = stagesOf(states, "waiting");
     const saved = waiting?.saved?.receivedBytes ?? 0;
     expect(saved).toBeGreaterThan(MB);
     tested.online = true;
-    await vi.waitFor(() => expect(api.reports).toMatchObject([{ attempts: 1 }]), 5000);
+    await vi.waitFor(() => expect(api.reports).toMatchObject([{ attempts: 1 }]), 20_000);
 
     await expectSaved(servidor);
     expect(stagesOf(states, "downloading").at(-1)?.resumed?.fromBytes).toBe(saved);
@@ -343,10 +360,6 @@ describe("MP4Upload, con 8 conexiones", () => {
     return { api, ...setUp({ api, enlaces, tramoBytes: MB / 2, ...more }) };
   };
   const long = () => serveSlowly({ bytes: randomVideo(12 * MB) });
-  const cutAll = ({ open }: Servidor) => {
-    for (const { request } of open) request.socket.destroy();
-  };
-  const sentBy = ({ pedidos }: Servidor) => pedidos.reduce((sum, { sent }) => sum + sent, 0);
 
   test("se baja con 8 a la vez, nunca más, y queda idéntico", async () => {
     const servidor = await long();
