@@ -4,10 +4,21 @@
   padding: 2px 8px;
   border: 1px solid;
   border-radius: 4px;
-  color: var(--accent);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+.accent {
+  color: var(--accent);
+}
+
+.airing {
+  color: var(--en-emision);
+}
+
+.finished {
+  color: var(--finalizado);
 }
 
 .quiet {
@@ -18,9 +29,4 @@
 .small {
   padding: 1px 7px;
   font-size: 11px;
-}
-
-.onImage {
-  margin-top: 8px;
-  color: var(--episodio-downloading);
 }

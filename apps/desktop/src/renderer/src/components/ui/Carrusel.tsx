@@ -16,7 +16,10 @@ import { useRowScroll } from "./useRowScroll.ts";
 export interface CarruselCard {
   /** La misma mientras sea la misma card, aunque cambie lo que lleva. */
   key: string;
-  /** Si se pueden quitar, con un botón, al menos: el primero recibe el foco si se quita la card de al lado. */
+  /**
+   * Si se pueden quitar, con un botón que se pueda usar, al menos: el primero recibe el foco si se quita la card
+   * de al lado.
+   */
   content: ReactNode;
 }
 
@@ -81,6 +84,24 @@ function Section(props: SectionProps) {
         ))}
       </ul>
     </section>
+  );
+}
+
+interface CarruselLoadingProps extends Pick<CarruselProps, "title" | "level"> {
+  /** Los huecos de sus cards. Los que no caben no se ven. */
+  children: ReactNode[];
+}
+
+/** El hueco de un `Carrusel` mientras carga. Quien lo usa anuncia la carga. */
+export function CarruselLoading({ title, level = 2, children }: CarruselLoadingProps) {
+  const Heading = `h${level}` as const;
+  return (
+    <div className={styles.section}>
+      <div className={styles.header}>
+        <Heading>{title}</Heading>
+      </div>
+      <div className={`${styles.row} ${styles.loading}`}>{children}</div>
+    </div>
   );
 }
 

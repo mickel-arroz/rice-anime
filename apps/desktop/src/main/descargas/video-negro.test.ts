@@ -5,6 +5,7 @@ import type { DescargaStage } from "../../shared/descargas.ts";
 import { DiskError, type PartialFile } from "../file-guard.ts";
 import { enJkanime } from "../testing.ts";
 import { createComprobar } from "./comprobacion.ts";
+import { createConexionesPorServidor } from "./conexiones.ts";
 import { createDescargar } from "./descargar.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import type { SitioDeDescargas } from "./episodio-en-sitios.ts";
@@ -88,6 +89,7 @@ function download(one: EnlaceDirecto, onFix: OnFix = async () => {}) {
     sitios: { animeav1: sitio, jkanime: sitio },
     measure: async () => ({ resolution: null, durationSeconds: null }),
     hasInternet: async () => true,
+    conexionesDe: createConexionesPorServidor(),
     transports: {
       file: createFileTransport({ fetch }),
       hls: createHlsTransport({ fetch, ffmpeg, retryMs: 10 }),
@@ -166,7 +168,7 @@ describe("un video AV1 con códigos de tiempo mal escritos", withPrograms, () =>
     if (done.status !== "completed") throw new Error(done.status);
 
     const comprobar = createComprobar(disk);
-    const esperado = { number: 1, name: "01.mp4", sizeBytes: done.sizeBytes };
+    const esperado = { number: 1, folder: "Karin", name: "01.mp4", sizeBytes: done.sizeBytes };
     expect(await comprobar(episodio, [esperado])).toEqual([{ path: saved(), problem: null }]);
     // Y lo puede reemplazar si se vuelve a descargar.
     const opened = await disk.openRoot();

@@ -1,4 +1,6 @@
+import { type AjusteDePetalos, petalosOriginales } from "../../../shared/petalos.ts";
 import { createCaida, type Petalo } from "./caida.ts";
+import { degradado, readColor, trasTexto } from "./colores.ts";
 import { type Area, clearance, findTextos } from "./textos.ts";
 
 /** Un pétalo de un píxel de largo: estrecho en la base, ancho arriba y con su muesca en la punta. */
@@ -22,16 +24,25 @@ function facing({ tilt }: Petalo) {
   return Math.sign(cosine || 1) * (minWidth + (1 - minWidth) * Math.abs(cosine));
 }
 
+/** Lo opaco que es uno según lo cerca que está. Con la transparencia original, entre 0,2 y 0,8. */
+export function opacityOf({ depth }: Pick<Petalo, "depth">, transparency: number) {
+  const original = 0.2 + 0.6 * depth;
+  const strength = 2 * (1 - transparency / 100);
+  return strength <= 1 ? original * strength : original + (1 - original) * (strength - 1);
+}
+
 /**
- * Pétalos que caen en ese lienzo, del tamaño de la ventana, y se atenúan detrás de los textos de `content`.
+ * Pétalos que caen en ese lienzo y se atenúan detrás de los textos de `content`, si lo ocupa todo él. Con
+ * `null`, no hay ninguno delante.
  * Solo se mueven mientras se ve la ventana, que lo dice `setShown`: si no, no queda nada en marcha, y al volver
  * siguen donde estaban.
  */
-export function createAnimacion(canvas: HTMLCanvasElement, content: Element) {
+export function createAnimacion(canvas: HTMLCanvasElement, content: Element | null) {
   const context = canvas.getContext("2d") as CanvasRenderingContext2D;
   const shape = new Path2D(outline);
 
   const caida = createCaida();
+  let ajuste = petalosOriginales;
   let colors = readColors();
   let textos: Area[] = [];
   let textosAt = 0;
@@ -44,23 +55,38 @@ export function createAnimacion(canvas: HTMLCanvasElement, content: Element) {
 
   function readColors() {
     const style = getComputedStyle(canvas);
+    const original = style.getPropertyValue("--petalo-tras-texto");
+    const own = ajuste.color === null ? null : readColor(ajuste.color);
+    const { base, punta } = own
+      ? degradado(own)
+      : {
+          base: style.getPropertyValue("--petalo-base"),
+          punta: style.getPropertyValue("--petalo-punta"),
+        };
     const fill = context.createLinearGradient(0, 0.5, 0, -0.5);
-    fill.addColorStop(0, style.getPropertyValue("--petalo-base"));
-    fill.addColorStop(1, style.getPropertyValue("--petalo-punta"));
-    return { fill, behindText: style.getPropertyValue("--petalo-tras-texto") };
+    fill.addColorStop(0, base);
+    fill.addColorStop(1, punta);
+    const fondo = readColor(getComputedStyle(document.documentElement).backgroundColor);
+    return {
+      fill,
+      behindText: own ? trasTexto(own, { fondo, original: readColor(original) }) : original,
+    };
   }
 
   function drawPetalo(petalo: Petalo) {
-    const { x, y, length, depth, turn, axis } = petalo;
+    const { x, y, turn, axis } = petalo;
+    const length = petalo.length * (ajuste.size / 100);
     context.setTransform(scale, 0, 0, scale, x * scale, y * scale);
     context.rotate(turn);
     context.scale(length, length * facing(petalo));
     context.rotate(axis);
-    // Siempre opaco por debajo: dos pétalos que se cruzan tras un texto no suman su color.
-    context.globalAlpha = 1;
+    // Opaco por debajo, salvo que se quieran más transparentes: dos que se cruzan tras un texto no suman su color.
+    context.globalAlpha = Math.min(1, 2 * (1 - ajuste.transparency / 100));
     context.fillStyle = colors.behindText;
     context.fill(shape);
-    context.globalAlpha = (0.2 + 0.6 * depth) * clearance(textos, x + scrollX, y + scrollY);
+    context.globalAlpha =
+      opacityOf(petalo, ajuste.transparency) *
+      clearance(textos, x + scrollX, y + scrollY, length / 2);
     context.fillStyle = colors.fill;
     context.fill(shape);
   }
@@ -117,9 +143,15 @@ export function createAnimacion(canvas: HTMLCanvasElement, content: Element) {
       isShown = shown;
       followVisibility();
     },
-    /** Cambió el tema: los mismos pétalos, donde estaban, con los colores del nuevo. */
-    recolor() {
+    /** Cambió el tema o el ajuste: los mismos pétalos, donde estaban, con el aspecto nuevo. */
+    configure(next: AjusteDePetalos) {
+      ajuste = next;
       colors = readColors();
+      caida.configure({
+        amount: ajuste.count / 100,
+        size: ajuste.size / 100,
+        speed: ajuste.speed / 100,
+      });
       draw();
     },
     stop() {

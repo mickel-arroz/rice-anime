@@ -1,74 +1,51 @@
 /**
- * Genera los iconos de la app y el favicon a partir de `brand/logo.svg`. Los archivos generados
- * se versionan: solo hay que correrlo (`pnpm --filter @rice-anime/desktop icons`) si cambia el
- * logo o la paleta.
+ * Genera los iconos de la app y el favicon a partir de `flor.ts`, de `packages/shared`. Los archivos generados
+ * se versionan: solo hay que correrlo (`pnpm --filter @rice-anime/desktop icons`) si cambia la
+ * marca o la paleta.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
+import { flor, florBox, florSmall } from "@rice-anime/shared";
 import { palette } from "../src/shared/palette.ts";
 
 const root = resolve(import.meta.dirname, "..");
-const logo = readFileSync(resolve(root, "brand/logo.svg"), "utf8");
-const paths = logo.match(/<path [^>]*>/g)?.join("");
-if (!paths) throw new Error("brand/logo.svg no tiene trazos");
 
-const light = { tile: palette.accent.light, glyph: palette.onAccent.light };
-/** El azul de la marca, y no el negro del tema oscuro. */
-const dark = { tile: palette.accent.dark, glyph: "#10132A" };
+/** Los colores de la marca, los mismos en los dos temas: el fondo la separa de cualquier barra. */
+const colors = { tile: "#3a2430", petal: "#d9a3b1", fold: "#c08396", grain: "#f3efe8" };
 
-/** Cómo se dibuja el logo, en unidades de su caja de 24x24. */
-interface Drawing {
-  /** Cuánto del fondo ocupa la caja. */
-  scale: number;
-  stroke: number;
-  /** Altura del logo que cae en el centro del fondo. El dibujo va de 3 a 20: su centro es 11.5. */
-  centerY: number;
-}
-const regular: Drawing = { scale: 0.72, stroke: 2, centerY: 11.5 };
-/** De 20 a 32 px: menos aire y trazo más grueso, para que se lea. */
-const small: Drawing = { scale: 0.86, stroke: 2.4, centerY: 11.5 };
-/** A 16 px los trazos miden 2 px justos y caen sobre la cuadrícula de píxeles. */
-const tiny: Drawing = { scale: 1, stroke: 3, centerY: 12 };
-
-function drawingFor(size: number) {
-  if (size <= 16) return tiny;
-  return size <= 32 ? small : regular;
-}
-
-/** Cómo colocar los trazos en el centro de un lienzo de 100x100, con un fondo de lado `side`. */
-function placeLogo({ scale, centerY }: Drawing, side = 100) {
-  const zoom = (side * scale) / 24;
-  return `translate(${round(50 - 12 * zoom)} ${round(50 - centerY * zoom)}) scale(${round(zoom)})`;
-}
-
-/** Icono en un lienzo de 100x100. `margin` es el aire transparente alrededor del fondo. */
-function iconSvg(drawing: Drawing, { margin = 0, themed = false } = {}) {
-  const side = 100 - margin * 2;
-  const style = themed
-    ? `<style>@media (prefers-color-scheme:dark){.t{fill:${dark.tile}}.g{stroke:${dark.glyph}}}</style>`
-    : "";
+/** El icono en una caja de `florBox`, con el dibujo que se lee en ese tamaño. */
+function drawing(size: number) {
+  const tile = `<rect width="${florBox}" height="${florBox}" rx="14" fill="${colors.tile}"/>`;
+  if (size <= 24) {
+    return `${tile}<path fill="${colors.petal}" d="${florSmall.petals}"/><path fill="${colors.tile}" d="${florSmall.grains}"/>`;
+  }
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>rice-anime</title>${style}` +
-    `<rect class="t" x="${margin}" y="${margin}" width="${side}" height="${side}" rx="${round(side * 0.225)}" fill="${light.tile}"/>` +
-    `<g class="g" transform="${placeLogo(drawing, side)}" fill="none" stroke="${light.glyph}" stroke-width="${drawing.stroke}" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>\n`
+    `${tile}<path fill="${colors.petal}" d="${flor.petals}"/>` +
+    `<path fill="${colors.fold}" d="${flor.folds}"/><path fill="${colors.grain}" d="${flor.grains}"/>`
   );
 }
 
-function round(value: number) {
-  return Number(value.toFixed(3));
+/** Lo de una caja de `florBox`, en un lienzo de 100x100. `margin` es el aire transparente alrededor. */
+function place(content: string, margin = 0) {
+  return `<g transform="translate(${margin} ${margin}) scale(${(100 - margin * 2) / florBox})">${content}</g>`;
+}
+
+function iconSvg(size: number, margin = 0) {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>rice-anime</title>` +
+    `${place(drawing(size), margin)}</svg>\n`
+  );
 }
 
 /** La marca de la esquina: dice el estado con su forma, y no solo con su color. */
 type Badge = "circle" | "square";
 
 /**
- * El icono de la bandeja. Lleva los colores del tema oscuro, que se ven en una barra clara o en una
- * oscura. Con `template` es la plantilla de la barra de menús de macOS: solo cuenta lo opaco, y el
+ * El icono de la bandeja. Con `template` es la plantilla de la barra de menús de macOS: solo cuenta lo opaco, y el
  * sistema pone el color.
  */
 function trayPng(size: number, badge?: Badge, { template = false } = {}) {
-  const drawing = template ? { ...regular, scale: 1 } : drawingFor(size);
   /** En píxeles enteros, para que los bordes salgan nítidos. */
   const units = (part: number) => (Math.max(1, Math.round(size * part)) * 100) / size;
   const side = units(0.4);
@@ -83,17 +60,17 @@ function trayPng(size: number, badge?: Badge, { template = false } = {}) {
   const badgeColor = badge === "circle" ? palette.accent.dark : palette.alert.dark;
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` +
-    // Un hueco alrededor de la marca la separa del logo sobre cualquier fondo.
-    `<mask id="hueco"><rect width="100" height="100" fill="#fff"/>${shape(gap, "#000")}</mask><g mask="url(#hueco)">` +
-    (template ? "" : `<rect width="100" height="100" rx="22.5" fill="${dark.tile}"/>`) +
-    `<g transform="${placeLogo(drawing)}" fill="none" stroke="${template ? "#000" : dark.glyph}" stroke-width="${drawing.stroke}" stroke-linecap="round" stroke-linejoin="round">${paths}</g></g>` +
+    // Un hueco alrededor de la marca la separa de la flor sobre cualquier fondo.
+    `<mask id="hueco"><rect width="100" height="100" fill="#fff"/>${template ? place(`<path d="${florSmall.grains}"/>`) : ""}${shape(gap, "#000")}</mask>` +
+    `<g mask="url(#hueco)">${place(template ? `<path d="${florSmall.petals}"/>` : drawing(size))}</g>` +
     `${shape(0, template ? "#000" : badgeColor)}</svg>`;
   return new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng();
 }
 
 function png(size: number, margin = 0) {
-  const svg = iconSvg(drawingFor(size), { margin });
-  return new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng();
+  return new Resvg(iconSvg(size, margin), { fitTo: { mode: "width", value: size } })
+    .render()
+    .asPng();
 }
 
 /** ICO con un PNG por tamaño, que Windows admite desde Vista. */
@@ -169,4 +146,4 @@ for (const [name, badge] of trayIcons) {
   write(`build/bandeja/${name}-mac.png`, trayPng(18, badge, { template: true }));
   write(`build/bandeja/${name}-mac@2x.png`, trayPng(36, badge, { template: true }));
 }
-write("src/renderer/public/favicon.svg", iconSvg(small, { themed: true }));
+write("src/renderer/public/favicon.svg", iconSvg(16));

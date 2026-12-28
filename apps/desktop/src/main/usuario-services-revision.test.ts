@@ -142,12 +142,15 @@ async function openWhileOtherRevises() {
       ...{ reader: sitios, isAvailable: () => true },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
+    validador: { getCarpetaRaiz: async () => null, onChange: ignore },
     descargas: {
       ...{
         descargar,
         shareCarpeta: () => false,
         releaseCarpeta: ignore,
+        adoptCarpeta: ignore,
         comprobar: async () => null,
+        buscarVideos: async () => ({ status: "no-folder", path: null, problem: "missing" }),
       },
       ...{ registroFile: join(dir, "registro.json"), colaFile: join(dir, "cola.json") },
       ...{ notifyDownloaded: ignore, notifyFailed: ignore, notifyChoose: ignore },

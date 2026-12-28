@@ -29,7 +29,7 @@ interface Gust {
 const areaPerPetalo = 28_000;
 const maxPetalos = 60;
 
-/** Lo que sobresale de la ventana antes de volver a entrar por el otro lado: nunca se le ve aparecer. */
+/** Lo que sobresale de la ventana, al tamaño original, antes de volver a entrar por el otro lado: nunca se le ve aparecer. */
 export const margin = 16;
 
 /** Tras una pausa, el siguiente paso no intenta recuperar el tiempo perdido. */
@@ -53,9 +53,20 @@ export function createCaida(random: () => number = Math.random) {
   const seeds = { x: random(), y: random(), depth: random() };
   let width = 0;
   let height = 0;
+  /** Cuántas veces los originales. */
+  let amount = 1;
+  let speed = 1;
+  let edge = margin;
   let time = 0;
   let gusts: Gust[] = [];
   let nextGustAt = between(2, 6);
+
+  function adjustCount() {
+    const originales = Math.min(maxPetalos, (width * height) / areaPerPetalo);
+    const count = Math.round(originales * amount);
+    while (petalos.length < count) petalos.push(createPetalo(petalos.length));
+    petalos.length = count;
+  }
 
   function createPetalo(index: number): Petalo {
     const depth = spread(index, 0.618, seeds.depth);
@@ -115,12 +126,12 @@ export function createCaida(random: () => number = Math.random) {
 
   /** El que se va vuelve por el lado contrario, a otra altura: así siempre hay los mismos, y repartidos. */
   function reenter(petalo: Petalo) {
-    if (petalo.y > height + margin || petalo.y < -margin) {
-      petalo.y = petalo.y < 0 ? height + margin : -margin;
+    if (petalo.y > height + edge || petalo.y < -edge) {
+      petalo.y = petalo.y < 0 ? height + edge : -edge;
       petalo.x = between(0, width);
     }
-    if (petalo.x > width + margin || petalo.x < -margin) {
-      petalo.x = petalo.x < 0 ? width + margin : -margin;
+    if (petalo.x > width + edge || petalo.x < -edge) {
+      petalo.x = petalo.x < 0 ? width + edge : -edge;
       petalo.y = between(0, height);
     }
   }
@@ -136,13 +147,19 @@ export function createCaida(random: () => number = Math.random) {
       }
       width = newWidth;
       height = newHeight;
-      const count = Math.min(maxPetalos, Math.round((width * height) / areaPerPetalo));
-      while (petalos.length < count) petalos.push(createPetalo(petalos.length));
-      petalos.length = count;
+      adjustCount();
+    },
+
+    /** Cuántas veces los originales, en número, en tamaño y en velocidad. Los que ya caen siguen donde estaban. */
+    configure(options: { amount: number; size: number; speed: number }) {
+      amount = options.amount;
+      speed = options.speed;
+      edge = margin * Math.max(options.size, 1);
+      adjustCount();
     },
 
     advance(elapsed: number) {
-      const seconds = Math.min(elapsed, maxStep);
+      const seconds = Math.min(elapsed, maxStep) * speed;
       time += seconds;
       blow();
       for (const petalo of petalos) {

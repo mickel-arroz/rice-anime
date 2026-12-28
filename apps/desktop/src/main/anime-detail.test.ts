@@ -107,7 +107,7 @@ test("un Anime sin guardar se lee completo, se muestra y se sube", async () => {
 
 test("mientras lee un Anime sin guardar, cuenta sus datos y por dónde va", async () => {
   const { world, detail } = setUp();
-  const progress = { ...metadata, estado: null, read: 16, total: 40 };
+  const progress = { ...metadata, estado: null, generos: ["Drama"], read: 16, total: 40 };
   world.read = async ({ onProgress }) => {
     onProgress?.(progress);
     return { status: "unresponsive" };
@@ -116,10 +116,23 @@ test("mientras lee un Anime sin guardar, cuenta sus datos y por dónde va", asyn
   await detail.open(enJkanime("karin"));
 
   expect(world.details).toEqual([
-    { ficha: enJkanime("karin"), anime: null, progress, reading: "pending", relacionados: null },
     {
       ficha: enJkanime("karin"),
-      ...{ anime: null, progress: null, reading: "unresponsive", relacionados: null },
+      anime: null,
+      progress,
+      reading: "pending",
+      generos: null,
+      relacionados: null,
+    },
+    {
+      ficha: enJkanime("karin"),
+      ...{
+        anime: null,
+        progress: null,
+        reading: "unresponsive",
+        generos: null,
+        relacionados: null,
+      },
     },
   ]);
 });
@@ -203,7 +216,7 @@ test("si jkanime no tiene el Anime, lo dice sin tratarlo como un fallo", async (
   expect(world.details).toEqual([
     {
       ficha: enJkanime("karin"),
-      ...{ anime: null, progress: null, reading: "missing", relacionados: null },
+      ...{ anime: null, progress: null, reading: "missing", generos: null, relacionados: null },
     },
   ]);
 });
@@ -326,7 +339,7 @@ function setUpFromUltimos() {
 
 test("de un Anime conocido por los Últimos agregados dice que su lista no está completa", async () => {
   const { world, detail } = setUpFromUltimos();
-  const progress = { ...metadata, estado: null, read: 16, total: 40 };
+  const progress = { ...metadata, estado: null, generos: [], read: 16, total: 40 };
   world.read = async ({ onProgress }) => {
     onProgress?.(progress);
     return { status: "unresponsive" };
@@ -392,6 +405,7 @@ function setUpRelacionados(...animes: RelacionadoLeido[]) {
     status: "read",
     value: {
       ficha: { ...leido, tipo: "series", episodios: episodios(1) },
+      generos: ["Drama", "Misterio"],
       relacionados: { startDate: "2010-01-01", animes },
     },
   });
@@ -402,6 +416,28 @@ function setUpRelacionados(...animes: RelacionadoLeido[]) {
 const encontrado = (slug: string, tipo: AnimeEncontrado["tipo"]): AnimeEncontrado => ({
   ...{ sitio: "animeav1", slug, title: slug, imageUrl: null },
   ...(tipo !== undefined && { tipo }),
+});
+
+test("muestra sus géneros al terminar de leerlo, y no los sube", async () => {
+  const { world, open } = setUpRelacionados();
+
+  await open();
+
+  expect(world.details.at(-1)?.generos).toEqual(["Drama", "Misterio"]);
+  expect(JSON.stringify(world.uploads)).not.toContain("Misterio");
+});
+
+test("al volver a abrirlo sus géneros ya están, y los de otro no", async () => {
+  const { world, detail, open } = setUpRelacionados();
+  await open();
+  world.details.length = 0;
+
+  await open();
+  expect(world.details[0]?.generos).toEqual(["Drama", "Misterio"]);
+
+  world.read = async () => ({ status: "unresponsive" });
+  await detail.open(enJkanime("karin"));
+  expect(world.details.at(-1)?.generos).toBeNull();
 });
 
 test("muestra sus relacionados al terminar de leerlo, y no los sube", async () => {

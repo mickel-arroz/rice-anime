@@ -28,6 +28,7 @@ testAdapter(createJkanimeAdapter({ pause: async () => {} }), {
         slug: "one-piece",
         title: "One Piece",
         imageUrl: `${images}/image/one-piece.jpg`,
+        tipo: "series",
       },
     },
     none: fixture("busqueda-sin-resultados.derivada.html"),
@@ -116,6 +117,10 @@ testAdapter(createJkanimeAdapter({ pause: async () => {} }), {
 
 test("su sesión es la de siempre: la verificación pasada en una versión anterior sigue valiendo", () => {
   expect(partitionOf(jkanime)).toBe("persist:jkanime");
+});
+
+test("no reparte los resultados en páginas: solo hay una", () => {
+  expect(createJkanimeAdapter().search("karin", 2)).toBeNull();
 });
 
 test("no confunde una búsqueda que solo trae parecidos con la Verificación anti-bots", () => {

@@ -37,6 +37,8 @@ Las tres están en la rama `prototype/f6-pantallas`, en `docs/design/f6/variante
 
 ### Casilla "Te espera"
 
+**Desde F8** es de la familia "Necesita atención", en ámbar, igual que los textos que la acompañan en Estoy viendo, el pie y su detalle: ver [`docs/design/f8/`](../f8/README.md#familias-de-las-casillas). La franja no cambia.
+
 Es un estado nuevo de `Casilla`: el borde de "En cola" y, arriba a la derecha, un cuadro lleno de 8 px con radio de 2 px, el mismo de la franja. Se distingue por la forma y no solo por el color. En la leyenda dice "Te espera"; para los lectores de pantalla, "Episodio 6, Te espera". Se suma a la barra del Episodio de inicio y a las marcas de F4. Sale en Estoy viendo, el Detalle, Descargas y el pie.
 
 En Estoy viendo, la segunda línea del Anime termina con "2 te esperan" en acento (`08`).
@@ -223,6 +225,8 @@ Cada candidata lleva portada, título y dirección, que distingue las que se lla
 - **"No está en jkanime"** también los devuelve a la cola: se prueba lo que queda de AnimeAV1 y, si nada sirve, fallan con su motivo. Si ya había una Ficha de ese Sitio, equivale a quitarla.
 
 ### Elegir otra vez el Episodio de inicio
+
+**Desde F8**, "Solo nuevos" se llama "Solo los nuevos" y es una de las dos opciones de arriba, no un botón del pie: ver [`docs/como-funciona.md`](../../como-funciona.md#seguimientos).
 
 Captura: `43`. Sale al pulsar "Usar esta Ficha" si su último Episodio es menor que el de inicio, **antes de guardar nada**. Es el `StartPanel` de F2, con estos textos:
 

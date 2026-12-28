@@ -11,7 +11,7 @@ interface Descarte {
   isSavedAsDiscarded: boolean;
   /** Los cambios que todavía se están guardando. */
   savingCount: number;
-  /** Queda su hueco, con "Deshacer". */
+  /** Sigue en su lugar, difuminado y con "Deshacer". */
   isOffered: boolean;
   /** El último cambio no se pudo guardar, y volvió a como estaba. */
   isFailed: boolean;
@@ -19,7 +19,7 @@ interface Descarte {
 
 export interface Descartes {
   list: Descarte[];
-  /** Los huecos que hubo hasta ahora. Con cada uno, el plazo de todos vuelve a empezar. */
+  /** Los que se difuminaron hasta ahora. Con cada uno, el plazo de todos vuelve a empezar. */
   offerCount: number;
 }
 
@@ -83,8 +83,8 @@ function settled(
 
 export interface NuevoALaVista {
   anime: AnimeNuevo;
-  /** Se acaba de quitar, y en su lugar queda el hueco. */
-  isGap: boolean;
+  /** Se acaba de quitar, y todavía se puede deshacer. */
+  isFaded: boolean;
 }
 
 /** Lo que se ve de la última lista que se cargó, que puede no saber todavía lo que pulsó el Usuario. */
@@ -96,7 +96,7 @@ export function shownNuevos(animes: AnimeNuevo[], { list }: Descartes): NuevoALa
   }
   return shown.map((anime) => {
     const descarte = current.find((one) => isSameAnime(one.anime, anime));
-    return { anime: descarte?.anime ?? anime, isGap: descarte?.isOffered ?? false };
+    return { anime: descarte?.anime ?? anime, isFaded: descarte?.isOffered ?? false };
   });
 }
 

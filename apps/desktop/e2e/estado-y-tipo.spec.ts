@@ -1,10 +1,17 @@
 import { expect, type Page } from "@playwright/test";
-import { minuteMs } from "@rice-anime/shared";
+import { type EstadoDeAnime, minuteMs, type TipoDeAnime } from "@rice-anime/shared";
 import { backdateRevision, card, type Opened, panel, tablero, test } from "./anime-fixtures.ts";
 import { type Alta, busqueda, onePiece } from "./fake-animeav1.ts";
 import { home } from "./fixtures.ts";
-import { button, search } from "./pantalla.ts";
-import { agregar, cards, noMeInteresa, revisar, seccion } from "./seccion-animes-nuevos.ts";
+import { boxOf, button, search } from "./pantalla.ts";
+import {
+  abrirConNuevos,
+  agregar,
+  cards,
+  noMeInteresa,
+  revisar,
+  seccion,
+} from "./seccion-animes-nuevos.ts";
 
 /* Si un Anime sigue en emisión o ya terminó, y qué es: una serie, una película, una OVA… */
 
@@ -16,7 +23,14 @@ const row = (window: Page) => home(window).getByRole("button", { name: /^One Pie
 const casillas = (window: Page) =>
   row(window).locator("[aria-hidden] [aria-hidden]").allInnerTexts();
 const ultimas = (window: Page) =>
-  casillas(window).then((numbers) => numbers.map((text) => Number.parseInt(text, 10)).slice(-2));
+  casillas(window).then((texts) =>
+    texts
+      .map((text) => Number.parseInt(text, 10))
+      // Los iconos no llevan texto.
+      .filter((number) => !Number.isNaN(number))
+      .sort((a, b) => a - b)
+      .slice(-2),
+  );
 
 /** Abre One Piece desde la búsqueda y empieza a elegir desde dónde seguirlo. */
 async function elegirInicio({ animeav1, window }: Pick<Opened, "animeav1" | "window">) {
@@ -84,17 +98,17 @@ test("solo nuevos de uno finalizado no nombra un Episodio que no existe, y si sa
   const { animeav1, window } = opened;
   animeav1.anime = onePiece(12, { isFinished: true, category: 3 });
   await elegirInicio(opened);
-  await expect(panel(window)).toContainText("Descarga el 12");
+  await expect(panel(window)).toContainText("Desde un Episodio: el 12");
   await expect(panel(window)).not.toContainText("los que salgan después");
-  await panel(window).getByRole("button", { name: "Solo nuevos" }).click();
+  await panel(window).getByRole("radio", { name: "Solo los nuevos" }).click();
   await expect(panel(window)).toContainText(
-    "Solo nuevos: nada de lo publicado. Está finalizado y no se espera ninguno más",
+    "Nada de lo publicado. Está finalizado y no se espera ninguno más.",
   );
   await expect(panel(window)).not.toContainText(episodio13);
   await seguir(window, "Seguir solo los nuevos");
 
   await expect(row(window)).toHaveAccessibleName(
-    /^One Piece Finalizado OVA Solo nuevos\. Último conocido: 12/,
+    /^One Piece Finalizado OVA Solo los nuevos\. Último conocido: 12/,
   );
   expect(await ultimas(window)).toEqual([11, 12]);
   await row(window).click();
@@ -112,14 +126,88 @@ test("solo nuevos de uno finalizado no nombra un Episodio que no existe, y si sa
   expect(await ultimas(window)).toEqual([12, 13]);
 });
 
-test("cada Anime nuevo dice qué es, también a un lector de pantalla, sin cambiar el alto de la fila", async ({
+test("cada Anime nuevo dice lo que se sabe de él, también a un lector de pantalla, sin cambiar el alto de la fila", async ({
+  opened,
+}) => {
+  const { otherDispositivo } = opened;
+  const largo = "Una película con un nombre que no cabe en dos líneas de la card, ni de lejos";
+  const animes: (Alta & {
+    tipo: TipoDeAnime | null;
+    estado: EstadoDeAnime | null;
+    last: number;
+  })[] = [
+    {
+      ...{ id: 9001, slug: "especial", title: "Órbita Baja", daysAgo: 0 },
+      ...{ tipo: "special", estado: "airing", last: 3 },
+    },
+    {
+      ...{ id: 9002, slug: "pelicula", title: largo, daysAgo: 1 },
+      ...{ tipo: "movie", estado: "finished", last: 1 },
+    },
+    {
+      ...{ id: 9003, slug: "otro", title: "La Lintérnaga", daysAgo: 3 },
+      ...{ tipo: null, estado: null, last: 1 },
+    },
+  ];
+  // Alguien abrió su Detalle.
+  for (const { slug, title, tipo, estado, last } of animes) {
+    await otherDispositivo("PUT", `/fichas/animeav1/${slug}`, {
+      ...{ title, imageUrl: null, description: null, tipo, estado },
+      episodios: Array.from({ length: last }, (_, index) => ({ number: index + 1 })),
+      listed: { count: last, last },
+    });
+  }
+  const { window } = await abrirConNuevos(opened, animes);
+
+  const said = [
+    /^En emisión Especial 3 Episodios Salió (ahora|hoy, \d\d:\d\d)$/,
+    /^Finalizado Película 1 Episodio Salió ayer, \d\d:\d\d$/,
+    /^1 Episodio Salió \d+ \p{L}+ \d{4}, \d\d:\d\d$/u,
+  ];
+  for (const width of [1100, 700]) {
+    await window.setViewportSize({ width, height: 720 });
+    for (const [index, { title }] of animes.entries()) {
+      const own = cards(window).nth(index);
+      const opener = own.getByRole("button", { name: title, exact: true });
+      await expect(opener).toHaveAccessibleDescription(said[index] ?? "");
+      const card = await boxOf(own);
+      expect(card).toMatchObject({ width: 380, height: 184 });
+      const portada = await boxOf(opener.locator("[aria-hidden]").first());
+      expect(portada).toMatchObject({ width: 100, height: 150 });
+      const [name, detail] = [
+        await boxOf(own.getByTitle(title, { exact: true })),
+        await boxOf(own.getByText("Salió")),
+      ];
+      // Del título al final de la portada, sin pisarse ni llegar al ojo.
+      expect(name.y).toBeCloseTo(portada.y, 0);
+      expect(detail.y + detail.height).toBeCloseTo(portada.y + portada.height, 0);
+      for (const tag of await opener
+        .getByText(/^(En emisión|Finalizado|Especial|Película)$/)
+        .all()) {
+        const box = await boxOf(tag);
+        expect(box.y).toBeGreaterThanOrEqual(name.y + name.height);
+        expect(box.y + box.height).toBeLessThanOrEqual(detail.y);
+        expect(box.x + box.width).toBeLessThan(card.x + card.width);
+      }
+      const end = await own.getByText("Salió").evaluate((detail) => {
+        const text = document.createRange();
+        text.selectNodeContents(detail);
+        return text.getBoundingClientRect().right;
+      });
+      expect((await boxOf(noMeInteresa(window, title))).x).toBeGreaterThan(end);
+    }
+    // La cabecera, la fila y sus márgenes.
+    expect((await boxOf(seccion(window))).height).toBeCloseTo(264, 0);
+  }
+});
+
+test("lo que dice AnimeAV1 en su inicio de cada Anime nuevo basta para su tipo, salvo que no se conozca", async ({
   opened,
 }) => {
   const { window } = opened;
-  const largo = "Una película con un nombre que no cabe en dos líneas de la card, ni de lejos";
   const animes: [Alta, string | null][] = [
     [{ id: 9001, slug: "serie", title: "Cero Gravedad", daysAgo: 1 }, "Serie"],
-    [{ id: 9002, slug: "pelicula", title: largo, daysAgo: 2, category: 2 }, "Película"],
+    [{ id: 9002, slug: "pelicula", title: "Grotesco", daysAgo: 2, category: 2 }, "Película"],
     [{ id: 9003, slug: "especial", title: "Órbita Baja", daysAgo: 3, category: 4 }, "Especial"],
     // Una categoría que la app no conoce.
     [{ id: 9004, slug: "otro", title: "La Lintérnaga", daysAgo: 4, category: 99 }, null],
@@ -130,33 +218,7 @@ test("cada Anime nuevo dice qué es, también a un lector de pantalla, sin cambi
   );
   await revisar(opened);
   await expect(cards(window)).toHaveCount(animes.length);
-
-  for (const width of [1100, 700]) {
-    await window.setViewportSize({ width, height: 720 });
-    for (const [index, [{ title }, tipo]] of animes.entries()) {
-      const own = cards(window).nth(index);
-      const opener = own.getByRole("button", { name: title, exact: true });
-      await expect(opener).toHaveAccessibleDescription(tipo ?? "");
-      const [box, name] = [await own.boundingBox(), await own.getByTitle(title).boundingBox()];
-      expect(box).toMatchObject({ width: 300, height: 100 });
-      if (!tipo || !box || !name) continue;
-      const tag = await own.getByText(tipo, { exact: true }).boundingBox();
-      if (!tag) throw new Error("No está a la vista");
-      expect(tag.y).toBeGreaterThanOrEqual(name.y + name.height);
-      expect(tag.y + tag.height).toBeLessThan(box.y + box.height);
-      // Al lado de lo que dice el botón, sin tocarlo.
-      const end = await noMeInteresa(window, title).evaluate((button) => {
-        const text = document.createRange();
-        text.selectNodeContents(button);
-        return text.getBoundingClientRect().right;
-      });
-      expect(tag.x).toBeGreaterThan(end + 8);
-    }
-    // La cabecera, la fila y sus márgenes, como antes de las etiquetas.
-    expect((await seccion(window).boundingBox())?.height).toBe(181);
-  }
-
-  // El hueco de uno que se quita solo dice su nombre.
-  await noMeInteresa(window, largo).click();
-  await expect(cards(window).nth(1)).toHaveText(`Quitaste ${largo}Deshacer`);
+  const tipos = cards(window).getByText(/^(Serie|Película|OVA|ONA|Especial)$/);
+  await expect(tipos).toHaveText(animes.flatMap(([, tipo]) => tipo ?? []));
+  await expect(cards(window).last().getByText("1 Episodio")).toBeVisible();
 });

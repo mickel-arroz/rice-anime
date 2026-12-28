@@ -1,0 +1,90 @@
+/* Todas miden lo mismo, digan lo que digan: el texto se reparte lo que mide la portada. */
+.card {
+  display: flex;
+  gap: 16px;
+  width: 100%;
+  height: 154px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: inherit;
+  text-align: left;
+}
+
+button.card:hover {
+  border-color: var(--accent);
+}
+
+/* 2:3, como las de los Sitios, por largo que sea el título. */
+.image {
+  flex: none;
+  width: 88px;
+  height: 132px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 2px 4px 0 0;
+}
+
+/* Lo que dejan las etiquetas. Las líneas del título se cuentan con su altura (`cqh`). */
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  container-type: size;
+}
+
+.title,
+.description {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+}
+
+/* Las que quepan, sin contar el Tipo y su separación: 21 px. */
+.title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  -webkit-line-clamp: round(down, (100cqh - 21px) / 20px, 1);
+}
+
+/* Con descripción deja sitio para dos líneas de ella, 41 px con su separación, y se queda con 2 como poco. */
+.described .title {
+  -webkit-line-clamp: max(2, round(down, (100cqh - 62px) / 20px, 1));
+}
+
+.main small {
+  flex: none;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* Lo que queda libre, que puede no llegar a una línea. */
+.rest {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+}
+
+/* Solo líneas enteras. */
+.description {
+  max-height: round(down, 100cqh, 18px);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  -webkit-line-clamp: max(1, round(down, 100cqh / 18px, 1));
+}

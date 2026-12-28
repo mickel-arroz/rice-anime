@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { maxDescargasPerReport, maxSueltosPerRequest } from "../constants/descargas.ts";
 import {
   episodioNumber,
   type FichaParams,
@@ -109,6 +110,16 @@ export const faltanPath = `${solicitudesPath}/faltan`;
 export const faltanRequest = fichaRef;
 export type FaltanRequest = z.infer<typeof faltanRequest>;
 
+/**
+ * `POST`: los Episodios sueltos que el Usuario elige de un Anime, lo siga o no. Los que ya están en la cola o no
+ * están en el Catálogo se saltan. De los demás no mira qué pasó antes: no sabe si su archivo sigue en el disco.
+ */
+export const sueltosPath = `${solicitudesPath}/sueltos`;
+export const sueltosRequest = fichaRef.extend({
+  numbers: z.array(episodioNumber).min(1).max(maxSueltosPerRequest),
+});
+export type SueltosRequest = z.infer<typeof sueltosRequest>;
+
 /** Una Descarga que terminó, como la cuenta su Dispositivo. La Ficha es de la que salió. */
 export const descargaReport = fichaRef.extend({
   number: episodioNumber,
@@ -123,6 +134,18 @@ export const descargaReport = fichaRef.extend({
   startedAt: z.iso.datetime(),
 });
 export type DescargaReport = z.infer<typeof descargaReport>;
+
+/**
+ * `POST`: registra varias que terminaron, de la más antigua a la más reciente. Como con una sola, repetirlo no
+ * las registra dos veces.
+ */
+export const descargasTerminadasPath = `${descargasPath}/terminadas`;
+export const descargaReports = z.array(descargaReport).min(1).max(maxDescargasPerReport);
+export const descargaReportsResult = z.object({
+  /** El lugar en la lista de las que no se registraron: su Episodio no está en el Catálogo. */
+  unknown: z.array(z.int()),
+});
+export type DescargaReportsResult = z.infer<typeof descargaReportsResult>;
 
 /**
  * `GET`: cómo terminó la última Descarga de cada Episodio de un Anime en ese Dispositivo. Si no fue

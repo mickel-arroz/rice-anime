@@ -1,6 +1,12 @@
 import type { RequestListener } from "node:http";
 import { dayMs } from "@rice-anime/shared";
-import { animePage, fixture, upTo } from "../src/main/sitios/animeav1/testing.ts";
+import {
+  animePage,
+  fixture,
+  searchLinks,
+  searchPage,
+  upTo,
+} from "../src/main/sitios/animeav1/testing.ts";
 import { askVerification, isVerified, solveVerification } from "./fake-verificacion.ts";
 
 /**
@@ -14,6 +20,12 @@ export function fakeAnimeav1() {
     /** Los textos que se buscaron. */
     searches: [] as string[],
     result: { status: 200, html: fixture("busqueda-sin-resultados.html") },
+    /** Retiene los resultados hasta que se cumpla. */
+    heldResult: Promise.resolve(),
+    /** Las otras páginas de lo que se busca, por su número. */
+    morePages: {} as Record<string, { status: number; html: string }>,
+    /** Retiene esas otras páginas hasta que se cumpla. */
+    heldMorePages: Promise.resolve(),
     anime: { status: 200, html: fixture("anime-largo.html") },
     /** Las de los que no son como los demás, por su slug. */
     otherAnimes: {} as Record<string, { status: number; html: string }>,
@@ -39,11 +51,14 @@ export function fakeAnimeav1() {
       const slug = /^\/media\/([\w-]+)$/.exec(url.pathname)?.[1];
       if (url.pathname === "/") site.homeVisits++;
       if (slug) await site.heldAnime;
+      const number = isSearch && url.searchParams.get("page");
+      if (number) await site.heldMorePages;
+      else if (isSearch) await site.heldResult;
       const episodio = /^\/media\/[\w-]+\/([\d.]+)$/.exec(url.pathname)?.[1];
       const pages: Record<string, typeof noEsta> = {
         "/": site.home,
         "/horario": site.horario,
-        "/catalogo": site.result,
+        "/catalogo": number ? (site.morePages[number] ?? noEsta) : site.result,
       };
       const anime = slug && (site.otherAnimes[slug] ?? site.anime);
       const page =
@@ -182,19 +197,25 @@ export const conRelacionados = (
   };
 };
 
-/** Los resultados de una búsqueda, con esos Animes y lo que es cada uno: "OVA". */
+/**
+ * Los resultados de una búsqueda, con esos Animes, lo que es cada uno, "OVA", y su descripción si la tiene. Son la página `page` de `pages`:
+ * sin decirlo, la única.
+ */
 export const encontrados = (
-  animes: { id: number; slug: string; title: string; tipo: string }[],
+  animes: { id: number; slug: string; title: string; tipo: string; description?: string }[],
+  { page = 1, pages = 1 } = {},
 ) => {
   const [article = ""] = /<article.*?<\/article>/s.exec(fixture("busqueda.html")) ?? [];
-  const articles = animes.map(({ id, slug, title, tipo }) =>
+  const articles = animes.map(({ id, slug, title, tipo, description = "" }) =>
     article
+      .replace(/(?<=<p class="line-clamp-6">).*?(?=<\/p>)/s, () => description)
       .replaceAll("/197.jpg", `/${id}.jpg`)
       .replaceAll("/media/one-piece", `/media/${slug}`)
       .replaceAll("One Piece", () => title)
       .replaceAll("TV Anime", tipo),
   );
-  return { status: 200, html: articles.join("\n") };
+  const links = pages > 1 ? searchLinks(page, pages) : "";
+  return { status: 200, html: articles.join("\n") + links };
 };
 
 /**
@@ -216,10 +237,10 @@ export function enEmision(last: number, daysAgo: number) {
 /** Lo que responde de un Anime que no tiene. */
 export const noEsta = { status: 404, html: fixture("no-encontrada.html") };
 
-/** Los primeros resultados de buscar "one piece". Trae 20, la página llena. */
+/** Los primeros resultados de buscar "one piece". Trae 20, la página llena, y con menos no hay otra. */
 export function busqueda(count = 20) {
   let kept = 0;
-  const html = fixture("busqueda.html").replace(/<article.*?<\/article>/gs, (article) =>
+  const html = searchPage(1, count < 20 ? 1 : 3).replace(/<article.*?<\/article>/gs, (article) =>
     ++kept > count ? "" : article,
   );
   return { status: 200, html };

@@ -147,7 +147,7 @@ test("en una ventana estrecha se encoge y, si no cabe, va debajo", async ({
   const boxes = async () => {
     const [main, aside] = await Promise.all([
       window.getByRole("main").boundingBox(),
-      column(window).boundingBox(),
+      column(window).getByRole("heading").boundingBox(),
     ]);
     if (!main || !aside) throw new Error("Falta una columna");
     return { main, aside };

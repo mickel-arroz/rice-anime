@@ -1,8 +1,8 @@
 import type { EstadoDeAnime, Seguimiento, TipoDeAnime } from "@rice-anime/shared";
-import type { AnimeTag } from "./components/ui/AnimeCard.tsx";
+import type { AnimeTag } from "./components/ui/Tags.tsx";
 import { soloEnRespaldo } from "./solo-en-respaldo.ts";
 
-const estadoNames: Record<EstadoDeAnime, string> = {
+export const estadoNames: Record<EstadoDeAnime, string> = {
   airing: "En emisión",
   finished: "Finalizado",
 };
@@ -22,8 +22,8 @@ export function etiquetasDe(
 ): AnimeTag[] {
   const { estado, tipo, isSoloEnRespaldo } = anime;
   return [
-    ...(estado ? [{ text: estadoNames[estado], isQuiet: estado === "finished" }] : []),
-    ...(tipo ? [{ text: tipoNames[tipo], isQuiet: true }] : []),
+    ...(estado ? [{ text: estadoNames[estado], tone: estado }] : []),
+    ...(tipo ? [{ text: tipoNames[tipo], tone: "quiet" as const }] : []),
     ...(isSoloEnRespaldo ? [{ text: soloEnRespaldo }] : []),
   ];
 }

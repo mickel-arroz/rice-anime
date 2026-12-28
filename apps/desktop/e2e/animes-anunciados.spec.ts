@@ -55,7 +55,7 @@ test("visto por primera vez con su primer Episodio recién publicado sale, y uno
   await revisar(opened);
 
   await expect(nombres(window)).toHaveText([glaciar.title]);
-  // Del 9 no se sabe si es el primero hasta leer su Ficha. Del 1, sí.
+  // Del 9 no se sabe si es el primero hasta leer su Ficha. Del 1, sí: se lee por su estado, una vez.
   expect(animeav1.requests).toContain("/media/veterano");
-  expect(animeav1.requests).not.toContain("/media/glaciar");
+  expect(animeav1.requests.filter((url) => url === "/media/glaciar")).toHaveLength(1);
 });

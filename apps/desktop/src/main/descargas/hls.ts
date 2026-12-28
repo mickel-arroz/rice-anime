@@ -11,7 +11,7 @@ import {
   segmentRetryMs,
 } from "@rice-anime/shared";
 import type { Resolution } from "../../shared/descargas.ts";
-import { createConexiones } from "./conexiones.ts";
+import { type Conexiones, createConexiones } from "./conexiones.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { type MediaList, type Part, readMaster, readMedia } from "./lista-hls.ts";
 import { inspectBoxes } from "./mp4.ts";
@@ -65,12 +65,16 @@ export interface HlsVideo {
 export function createHlsClient(
   enlace: EnlaceDirecto,
   signal: AbortSignal,
-  { fetch, stallMs = descargaStallMs, retryMs = segmentRetryMs }: HlsOptions,
+  {
+    fetch,
+    stallMs = descargaStallMs,
+    retryMs = segmentRetryMs,
+    // Las comparten todas sus listas: el video y el audio salen del mismo Servidor.
+    conexiones = createConexiones(),
+  }: HlsOptions & { conexiones?: Conexiones },
 ) {
   const { cookie: _, ...withoutCookie } = enlace.headers;
   const { origin } = new URL(enlace.url);
-  /** Las comparten todas sus listas: el video y el audio salen del mismo Servidor. */
-  const conexiones = createConexiones();
 
   /** La pide cuando le toca una conexión. Si falla habiendo otras, desde ahora habrá menos. */
   async function requestOnce(
@@ -81,12 +85,12 @@ export function createHlsClient(
     const conexion = await conexiones.wait(signal, isUrgent);
     onStart?.();
     try {
-      return await requestNow(part, maxBytes);
+      const answer = await requestNow(part, maxBytes);
+      conexiones.arrived();
+      return answer;
     } catch (error) {
-      const isRefusal =
-        error instanceof TransientEnlaceError ||
-        (error instanceof UnusableEnlaceError && error.isGone);
-      if (isRefusal) conexion.giveUp();
+      if (error instanceof TransientEnlaceError) conexion.giveUp(error.isRefusal);
+      else if (error instanceof UnusableEnlaceError && error.isGone) conexion.giveUp(true);
       throw error;
     } finally {
       conexion.release();

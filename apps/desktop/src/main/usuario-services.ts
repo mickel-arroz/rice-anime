@@ -12,6 +12,7 @@ import { createRevision, type RevisionOptions } from "./revision.ts";
 import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
 import type { Session, SignedInSession } from "./session.ts";
 import { createUltimosAgregados, type UltimosAgregadosOptions } from "./ultimos-agregados.ts";
+import { createValidador, type ValidadorOptions } from "./validador.ts";
 
 interface Disposable {
   /** La sesión se comprobó con la API, también la primera vez. */
@@ -84,6 +85,7 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
   >;
   emparejador: Omit<EmparejadorOptions, "request" | "isBusy" | "onSearched">;
   catalogo: Pick<Catalogo, "ensureSaved">;
+  validador: Pick<ValidadorOptions, "getCarpetaRaiz" | "onChange">;
 }
 
 /** Los servicios de un Usuario, y lo que cada uno provoca en los demás. */
@@ -105,12 +107,14 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     ...options.seguimientos,
     request,
     ensureSaved,
-    onSaved() {
-      descargas.reload();
+    async onSaved(empezado) {
       // El que sigue deja de ser nuevo para él, y el que deja de seguir puede volver a serlo.
       animesNuevos.reload();
       // Lo que se empieza a seguir desde el de respaldo se busca en el principal.
       emparejador.check();
+      // Lo que ya tenía en el disco se registra antes de ver qué le toca: así no se baja otra vez.
+      if (empezado) await validador.followed(empezado);
+      descargas.reload();
     },
     onChange(state) {
       descargas.learn(state.seguimientos ?? []);
@@ -177,10 +181,24 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     isBusy: revision.isRunning,
     onSearched,
   });
+  const validador = createValidador({
+    ...options.validador,
+    getSeguidos: () => seguimientos.getState().seguimientos,
+    async loadSeguidos() {
+      await seguimientos.loaded();
+      if (seguimientos.getState().seguimientos) return;
+      void seguimientos.reload();
+      await seguimientos.loaded();
+    },
+    async validar(seguido, signal) {
+      const anime = await fichasDeAnime.get(seguido);
+      return anime ? descargas.validar(anime, seguido, signal) : { status: "failed" };
+    },
+  });
   // El último: la primera Revisión va antes que buscar los Animes.
   const all: Disposable[] = [
     ...[seguimientos, ultimosAgregados, animesNuevos, descargas, dispositivos],
-    ...[revision, emparejador],
+    ...[validador, revision, emparejador],
   ];
 
   return {
@@ -193,6 +211,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     enDispositivos,
     revision,
     emparejador,
+    validador,
 
     /** Espera a que termine la Sincronización en curso, si la hay. */
     async synced() {
@@ -212,6 +231,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     /** Se cierra la app: detiene lo que está en curso, para seguir la próxima vez. */
     stop() {
       emparejador.dispose();
+      validador.dispose();
       return Promise.all([descargas.stop(), revision.stop()]);
     },
 

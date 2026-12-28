@@ -309,6 +309,42 @@ describe("los reintentos y la reanudación", () => {
     await expect(descargas.askFaltan(enJkanime("../karin"))).rejects.toThrow();
   });
 
+  test("los sueltos se piden juntos, con la Ficha ya en el Catálogo, y bajan en orden", async () => {
+    const api = fakeApi();
+    const { descargas, pages, tested } = setUp({
+      api,
+      enlaces: { Uno: enlace(await serveVideo()) },
+    });
+    descargas.sessionChecked(signedIn());
+    const { ensureSaved } = tested;
+    tested.ensureSaved = async () => {
+      throw new Error("Sin guardar");
+    };
+    expect(await descargas.askSueltos(enJkanime("karin"), [2, 6.5])).toBe(false);
+    expect(await descargas.ask({ ...enJkanime("karin"), number: 1 }, "download")).toBe(false);
+    expect(api).toMatchObject({ sueltos: [], solicitudes: [] });
+
+    tested.ensureSaved = ensureSaved;
+    expect(await descargas.askSueltos(enJkanime("karin"), [2, 6.5])).toBe(true);
+    expect(api.sueltos).toEqual([[2, 6.5]]);
+    await vi.waitFor(() => expect(api.reports).toHaveLength(2));
+    expect(pages).toEqual(["karin/2", "karin/6.5"]);
+    await expect(descargas.askSueltos(enJkanime("../karin"), [1])).rejects.toThrow();
+    await expect(descargas.askSueltos(enJkanime("karin"), [])).rejects.toThrow();
+  });
+
+  test("no pide sueltos si la API no sabe aún cómo terminó alguno de ellos, y sí los demás", async () => {
+    const { descargas, sync, tested, api } = open(await serveVideo());
+    tested.resolve = async () => null;
+    api.failingReports = true;
+    await sync();
+    expect(await descargas.askSueltos(enJkanime("karin"), [1, 2])).toBe(false);
+    expect(api.sueltos).toEqual([]);
+
+    expect(await descargas.askSueltos(enJkanime("karin"), [2])).toBe(true);
+    expect(api.sueltos).toEqual([[2]]);
+  });
+
   test("no pide los que faltan si la API no sabe aún que alguno ya bajó aquí", async () => {
     const { descargas, sync, api } = open(await serveVideo());
     api.failing = true;

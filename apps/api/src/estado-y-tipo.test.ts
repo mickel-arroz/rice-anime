@@ -163,11 +163,16 @@ test("cada Anime nuevo dice su tipo, y una lista que no lo trae no borra el que 
   ]);
 });
 
-test("de un Anime nuevo sin tipo se lee su Ficha una vez, aunque no lo diga", async () => {
+test("de un Anime nuevo sin tipo o estado se lee su Ficha una vez, aunque no los diga, y en jkanime solo por el tipo", async () => {
   const pc = await openRevisor(await createTestApi());
+  const imageUrl = "https://cdn.jkdesa.com/assets/images/animes/image/uno.jpg";
+  const enJkanime = { sitio: "jkanime", tipo: "ova", imageUrl } as const;
   const lista = [
     { ...alta("sin-tipo"), tipo: undefined },
+    // En AnimeAV1 le falta el estado.
     alta("con-tipo", { tipo: "ova" }),
+    alta("en-jkanime", enJkanime),
+    { ...alta("en-jkanime-sin-tipo", enJkanime), tipo: undefined },
     // Ya no es nuevo.
     { ...alta("viejo", { addedAt: "2026-10-07T12:00:00.000Z" }), tipo: undefined },
   ];
@@ -177,10 +182,11 @@ test("de un Anime nuevo sin tipo se lee su Ficha una vez, aunque no lo diga", as
   }));
   await pc.take();
   await pc.upload(lista, ultimos);
-  expect(await pc.porLeer()).toEqual(["sin-tipo"]);
+  expect(await pc.porLeer()).toEqual(["con-tipo", "en-jkanime-sin-tipo", "sin-tipo"]);
 
+  await pc.readFicha("con-tipo", [1]);
   await pc.readFicha("sin-tipo", [1]);
-  expect(await pc.porLeer()).toEqual([]);
+  expect(await pc.porLeer()).toEqual(["en-jkanime-sin-tipo"]);
 });
 
 test("dos Fichas del mismo Anime nuevo sin emparejar: vale el tipo de la de AnimeAV1 o, si falta, el otro", async () => {
@@ -201,4 +207,54 @@ test("dos Fichas del mismo Anime nuevo sin emparejar: vale el tipo de la de Anim
 
   await pc.upload([{ ...enAnimeav1, tipo: "special" }]);
   expect(await pc.nuevos()).toMatchObject([{ sitio: "animeav1", tipo: "special" }]);
+});
+
+test("cada Anime nuevo dice su estado, el de la Ficha de AnimeAV1 o, si no lo dice, el de la otra", async () => {
+  const api = await createTestApi();
+  const revisor = await openRevisor(api);
+  const pc = await open(api);
+  await revisor.revise([alta("karin", { title: "Karin" })]);
+  const estados = async () => (await revisor.nuevos()).map(({ estado }) => estado);
+  // Ningún Sitio lo ha dicho.
+  expect(await estados()).toEqual([undefined]);
+
+  await pc.dice("jkanime/karin", finalizado, [1]);
+  // Sin emparejar, porque se llaman igual.
+  expect(await estados()).toEqual(["finished"]);
+  await pc.dice("animeav1/karin", enEmision, [1]);
+  expect(await estados()).toEqual(["airing"]);
+
+  expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
+  expect(await estados()).toEqual(["airing"]);
+  await pc.dice("animeav1/karin", { tipo: "series", estado: null }, [1]);
+  expect(await estados()).toEqual(["finished"]);
+});
+
+test("un Anime dice lo mismo en los Animes nuevos que al seguirlo", async () => {
+  const api = await createTestApi();
+  const revisor = await openRevisor(api);
+  const pc = await open(api);
+  await revisor.revise([alta("karin", { title: "Karin" })]);
+  await pc.dice("jkanime/karin", finalizado, [1]);
+  expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
+
+  const nada = { tipo: null, estado: null };
+  const casos = [enEmision, finalizado, nada, { ...nada, tipo: "ova" as const }].flatMap(
+    (principal) => [nada, enEmision, finalizado].map((respaldo) => ({ principal, respaldo })),
+  );
+  type Leido = { [Name in keyof Dicho]?: Dicho[Name] | undefined };
+  const dichosEn = async (read: () => Promise<Leido[]>) => {
+    const dichos: Leido[] = [];
+    for (const { principal, respaldo } of casos) {
+      await pc.dice("animeav1/karin", principal, [1]);
+      await pc.dice("jkanime/karin", respaldo, [1]);
+      const [one] = await read();
+      dichos.push({ tipo: one?.tipo, estado: one?.estado });
+    }
+    return dichos;
+  };
+  const enNuevos = await dichosEn(() => revisor.nuevos());
+  await pc.follow("animeav1/karin");
+  expect(enNuevos).toEqual(await dichosEn(pc.dichos));
+  expect(enNuevos).toContainEqual({ tipo: "ova", estado: "finished" });
 });

@@ -1,13 +1,15 @@
 import { type FichaRef, fichaKey, isSpecial, type Seguimiento } from "@rice-anime/shared";
 import {
+  animeKeyIn,
   type Cancelada,
-  type DescargasState,
+  type DescargasDeEstaPc,
   type EpisodioApartado,
   type Exitosa,
   type Fallida,
-  principalIn,
+  isSameAnimeIn,
   type Terminada,
 } from "../../shared/descargas.ts";
+import type { CasillaState } from "./casillas.ts";
 import type { Inicio } from "./episodio-inicio.ts";
 import { descargasFailure } from "./messages.ts";
 
@@ -24,37 +26,19 @@ export type EnEstaPc = { number: number } & (
 );
 export type EnEstaPcState = EnEstaPc["state"];
 
-export type Fuentes = Pick<
-  DescargasState,
-  "current" | "cola" | "apartados" | "terminadas" | "emparejados"
->;
-
-/** Con qué se compara si dos cosas son del mismo Anime, aunque sean de Fichas distintas. */
-function animeKeyIn({ emparejados }: Pick<Fuentes, "emparejados">) {
-  const principalOf = principalIn(emparejados);
-  return (ficha: FichaRef) => fichaKey(principalOf(ficha));
-}
-
-/** Si algo es del mismo Anime que esa Ficha. */
-export function isSameAnimeIn(fuentes: Pick<Fuentes, "emparejados">, ficha: FichaRef) {
-  const animeKey = animeKeyIn(fuentes);
-  const wanted = animeKey(ficha);
-  return (one: FichaRef) => animeKey(one) === wanted;
-}
-
 /** Hay algo bajando, en cola o que espera al Usuario. */
 export const hasPendientes = ({
   current,
   cola,
   apartados,
-}: Pick<Fuentes, "current" | "cola" | "apartados">) =>
+}: Pick<DescargasDeEstaPc, "current" | "cola" | "apartados">) =>
   current !== null || (cola?.length ?? 0) > 0 || apartados.length > 0;
 
 /**
  * Todo lo que hay de un Anime en esta PC, por número y desde cualquiera de sus Fichas: manda lo que está
  * por bajar; después, el archivo que sigue bien, y si no, lo último que pasó.
  */
-export function enEstaPc(ficha: FichaRef, fuentes: Fuentes) {
+export function enEstaPc(ficha: FichaRef, fuentes: DescargasDeEstaPc) {
   const { current, cola, apartados, terminadas } = fuentes;
   const isOfAnime = isSameAnimeIn(fuentes, ficha);
   const found = new Map<number, EnEstaPc>();
@@ -73,36 +57,17 @@ export function enEstaPc(ficha: FichaRef, fuentes: Fuentes) {
   return found;
 }
 
-/**
- * Los que le faltan de un Anime a esta PC, en su orden: los no especiales desde el Episodio de inicio, sin
- * Descarga exitosa aquí y que no estén ya en cola ni esperen al Usuario. Ninguno si no lo sigue, o si no se
- * sabe qué está en cola.
- */
-export function faltanEnEstaPc(
-  ficha: FichaRef,
-  numbers: number[],
-  start: number | undefined,
-  fuentes: Fuentes,
-): number[] {
-  const { current, cola, apartados, terminadas } = fuentes;
-  if (start === undefined || !cola) return [];
-  const isOfAnime = isSameAnimeIn(fuentes, ficha);
-  const out = new Set(
-    cola.filter(isOfAnime).flatMap(({ episodios }) => episodios.map(({ number }) => number)),
-  );
-  if (current && isOfAnime(current)) out.add(current.number);
-  for (const one of apartados) if (isOfAnime(one)) out.add(one.number);
-  for (const one of terminadas) if (one.exitosa && isOfAnime(one)) out.add(one.number);
-  return numbers.filter((number) => number >= start && !isSpecial(number) && !out.has(number));
-}
-
 /** Todo lo que hay en esta PC de muchos Animes: cada uno mira solo lo suyo, porque en total pueden ser miles. */
-export function enEstaPcByAnime({ terminadas, ...pendientes }: Fuentes) {
+export function enEstaPcByAnime({ terminadas, ...pendientes }: DescargasDeEstaPc) {
   const animeKey = animeKeyIn(pendientes);
   const byAnime = Map.groupBy(terminadas, animeKey);
   return (ficha: FichaRef) =>
     enEstaPc(ficha, { ...pendientes, terminadas: byAnime.get(animeKey(ficha)) ?? [] });
 }
+
+/** Cómo está la casilla de un Episodio, también si en esta PC no hay nada de él. */
+export const casillaStateOf = (enPc: ReadonlyMap<number, EnEstaPc>, number: number): CasillaState =>
+  enPc.get(number)?.state ?? (isSpecial(number) ? "special" : "off");
 
 function terminadaEnEstaPc({ number, exitosa, last }: Terminada): EnEstaPc {
   if (exitosa?.problem === null) return { number, state: "downloaded", exitosa, last };
@@ -130,12 +95,12 @@ export function fallidasAtendidas(
 export type TerminadaFallida = Terminada & { last: Fallida };
 export const isFallida = (one: Terminada): one is TerminadaFallida => one.last?.status === "failed";
 
-/** El último Episodio que bajó y sigue en su sitio. */
+/** El último Episodio que bajó y sigue en su sitio. No uno que ya estaba en el disco. */
 export function lastDownloaded(terminadas: Terminada[]): Terminada | undefined {
   const at = ({ exitosa }: Terminada) => exitosa?.finishedAt ?? "";
   // Son fechas ISO: por texto quedan en orden.
   return terminadas
-    .filter(({ exitosa }) => exitosa?.problem === null)
+    .filter(({ exitosa }) => exitosa?.problem === null && !exitosa.alreadyOnDisk)
     .toSorted((a, b) => at(b).localeCompare(at(a)))[0];
 }
 
@@ -153,7 +118,7 @@ const counted: Partial<Record<EnEstaPcState, [one: string, many: string]>> = {
   cancelled: ["cancelada", "canceladas"],
 };
 
-export const countText = (state: EnEstaPcState, count: number) =>
+export const stateCountText = (state: EnEstaPcState, count: number) =>
   `${count} ${counted[state]?.[count === 1 ? 0 : 1]}`;
 
 export const countOf = (all: InState[], wanted: EnEstaPcState) =>
@@ -164,7 +129,7 @@ export const attentionText = (all: InState[]) =>
   (Object.keys(counted) as EnEstaPcState[])
     .map((state) => [state, countOf(all, state)] as const)
     .filter(([, count]) => count > 0)
-    .map(([state, count]) => countText(state, count))
+    .map(([state, count]) => stateCountText(state, count))
     .join(", ");
 
 /** Lo principal, para el Detalle: "3 descargados, 3 en cola, 2 te esperan, 1 falló". */
@@ -174,7 +139,7 @@ export function tallyText(all: InState[]) {
     downloaded > 0 && `${downloaded} ${downloaded === 1 ? "descargado" : "descargados"}`,
     ...(["queued", "apart", "failed"] as const).map((state) => {
       const count = countOf(all, state);
-      return count > 0 && countText(state, count);
+      return count > 0 && stateCountText(state, count);
     }),
   ];
   return parts.filter(Boolean).join(", ");
@@ -188,6 +153,10 @@ export function firstOf<One extends InState>(all: One[], states: EnEstaPcState[]
   }
   return undefined;
 }
+
+/** En el que se abre el Detalle, si alguno pide atención. Un video que se borró o se movió es algo normal. */
+export const pideAtencion = <One extends InState>(all: One[]) =>
+  firstOf(all, ["apart", "failed", "downloading", "changed"]);
 
 interface SinDescargaContext {
   /** Si el Usuario sigue el Anime. */

@@ -15,8 +15,8 @@ import { type Context, Hono } from "hono";
 import type { Auth } from "./auth.ts";
 import type { Db } from "./db/db.ts";
 import { desktopLoginCode, session } from "./db/schema.ts";
-import { geistMono } from "./geist-mono.ts";
 import type { LogError } from "./log.ts";
+import { desktopDonePath, loginPage } from "./login-pages.ts";
 
 const callbackPath = "/desktop/callback";
 /** A donde Better Auth manda el navegador cuando el login falla. */
@@ -104,6 +104,10 @@ function browserRoutes({ db, getAuth, logError, canUseGoogle }: DesktopLoginOpti
     returnError(c, c.req.query("error") === "access_denied" ? "cancelled" : "failed"),
   );
 
+  routes.get(desktopDonePath, (c) =>
+    loginPage(c, { title: "Aquí ya terminaste", message: canClose }),
+  );
+
   return routes;
 }
 
@@ -144,10 +148,26 @@ function forwardCookies(c: Context, headers: Headers) {
   for (const cookie of headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });
 }
 
+/** Abre la app con el resultado, y deja en la pestaña una página que dice que ya se puede cerrar. */
 function returnToApp(c: Context, query: LoginLinkQuery) {
-  c.header("cache-control", "no-store");
-  return c.redirect(`${loginLink}?${new URLSearchParams(query)}`);
+  const link = `${loginLink}?${new URLSearchParams(query)}`;
+  return loginPage(
+    c,
+    "code" in query
+      ? {
+          title: "Listo, vuelve a rice-anime",
+          message: `${canClose} Si la app no se abrió sola, usa el botón.`,
+          link,
+        }
+      : {
+          title: "No se inició la sesión",
+          message: "En rice-anime verás qué pasó y podrás intentarlo de nuevo.",
+          link,
+        },
+  );
 }
+
+const canClose = "Ya puedes cerrar esta pestaña.";
 
 function returnError(c: Context, error: LoginLinkError) {
   const state = desktopLoginQuery.shape.state.safeParse(c.req.query("state"));
@@ -156,18 +176,12 @@ function returnError(c: Context, error: LoginLinkError) {
 
 /** Sin un `state`, la app no podría saber que el enlace es suyo: se explica en el navegador. */
 function unknownAttempt(c: Context) {
-  return c.html(
-    `<!doctype html>
-<html lang="es">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>rice-anime</title>
-<style>
-@font-face { font-family: "Geist Mono"; src: url(${geistMono}) format("woff2"); }
-body { font-family: "Geist Mono", ui-monospace, monospace; }
-</style>
-<p>No pudimos completar el inicio de sesión. Vuelve a rice-anime e inténtalo de nuevo.</p>
-</html>`,
+  return loginPage(
+    c,
+    {
+      title: "No pudimos completar el inicio de sesión",
+      message: "Vuelve a rice-anime e inténtalo de nuevo.",
+    },
     400,
   );
 }

@@ -1,64 +1,69 @@
+/* Nada va relleno: el color de la familia va en el borde, el número y el icono. */
 .cell {
-  /* La barra del Episodio de inicio. */
-  --bar: var(--ink);
+  --tone: var(--casilla-off);
+  --border: var(--tone);
+  --border-width: 1.5px;
 
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 46px;
+  /* Deja sitio a la bandera arriba y a las marcas abajo. */
+  gap: 2px;
+  /* Cuadrada siempre, mida lo que mida. */
+  aspect-ratio: 1;
   padding: 0;
-  border: 1px solid transparent;
+  border: none;
   border-radius: var(--radius-cell);
-  background: transparent;
-  color: var(--ink-secondary);
+  background: none;
+  box-shadow: inset 0 0 0 var(--border-width) var(--border);
+  color: var(--tone);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
-/* En cola: solo el borde y el número. */
-.queued {
-  border-color: var(--episodio-queued);
-  color: var(--episodio-queued);
+.downloaded {
+  --tone: var(--casilla-downloaded);
 }
 
-/* Te espera: el borde de "en cola", con un cuadro lleno como el de la franja. */
-.apart {
-  border-color: var(--episodio-queued);
-  color: var(--episodio-queued);
+.onTheWay {
+  --tone: var(--casilla-on-the-way);
 }
 
-.apart::before {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: currentColor;
-  content: "";
+.attention {
+  --tone: var(--casilla-attention);
 }
 
-/* Bajando: el borde de "en cola", que se llena de izquierda a derecha. */
-.downloading {
-  border-color: var(--episodio-queued);
-  color: var(--episodio-queued);
-  font-weight: 700;
+.off {
+  --border: var(--line);
+  --border-width: 1px;
+
+  font-weight: 500;
 }
 
+/* Aún no sale. */
+.upcoming {
+  border: var(--border-width) dashed var(--border);
+  box-shadow: none;
+}
+
+/*
+ * Lo que lleva: una línea en la base. Ocupa la casilla entera para tener su misma curva: con solo el alto de la línea,
+ * las esquinas serían menos redondas y se saldrían.
+ */
 .downloading::after {
   position: absolute;
-  inset: -1px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  inset: 0;
   border-radius: inherit;
-  background: var(--episodio-downloading);
-  color: var(--on-episodio-downloading);
-  clip-path: inset(0 calc(100% - var(--percent, 50%)) 0 0);
-  content: attr(data-label) / "";
-  transition: clip-path 0.3s linear;
+  background:
+    linear-gradient(var(--tone), var(--tone)) bottom left / var(--percent)
+    var(--percent-height, 4px) no-repeat;
+  content: "";
+  pointer-events: none;
+  transition: background-size 0.3s linear;
 }
 
 .working {
@@ -71,87 +76,47 @@
   }
 }
 
-/* En esta PC: rellena. */
-.downloaded {
-  --bar: var(--on-episodio-downloaded);
-
-  background: var(--episodio-downloaded);
-  color: var(--on-episodio-downloaded);
-}
-
-/* No está en la carpeta: el relleno se quedó en rayas. */
-.missing {
-  border-color: var(--episodio-faint);
-  background: repeating-linear-gradient(135deg, var(--episodio-missing) 0 2px, transparent 2px 7px);
-  color: var(--ink);
-}
-
-/* El archivo cambió: rellena, con la esquina doblada. */
-.changed {
-  --bar: var(--on-episodio-downloaded);
-
-  background: var(--episodio-downloaded);
-  color: var(--on-episodio-downloaded);
-}
-
-/* Falló: borde de aviso, con la esquina doblada. */
-.failed {
-  border-color: var(--episodio-problem);
-  color: var(--episodio-problem);
-}
-
-.failed::before,
-.changed::before {
-  position: absolute;
-  top: -1px;
-  right: -1px;
-  width: 13px;
-  height: 13px;
-  border-top-right-radius: inherit;
-  background: var(--episodio-problem);
-  clip-path: polygon(0 0, 100% 0, 100% 100%);
-  content: "";
-}
-
-/* Sobre el relleno, que es igual en los dos temas. */
-.changed::before {
-  background: var(--episodio-changed);
-}
-
-.cancelled {
-  border-color: var(--line);
-  text-decoration: line-through;
-  text-decoration-thickness: 2px;
-}
-
-/* No se descarga: apagada. */
-.off {
-  background: var(--episodio-off);
-}
-
-.special {
-  border: 1px dashed var(--episodio-faint);
-}
-
-/* "1100.5" no cabe con el tamaño de las demás. */
-.cell.special {
+.cell.long {
   font-size: 11px;
 }
 
-.upcoming {
-  border: 1px dotted var(--episodio-faint);
-  opacity: 0.75;
+.icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  stroke-width: 3.2;
 }
 
-/* Con marcas debajo, el número sube un poco. */
-.marked,
-.marked.downloading::after {
-  padding-bottom: 7px;
+/* El Episodio de inicio: una bandera solo con borde. Tapa la esquina con lo que hay detrás de la casilla, sin llegar al número. */
+.flag {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-cell);
+  background: var(--casilla-behind, var(--panel));
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.flag.was {
+  border-style: dashed;
+  border-color: var(--ink-secondary);
+  color: var(--ink-secondary);
+}
+
+.flag > .icon {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2.8;
 }
 
 .marcas {
   position: absolute;
-  z-index: 1;
   right: 5px;
   bottom: 5px;
   left: 5px;
@@ -172,24 +137,20 @@
 }
 
 .marcas > .hollow {
-  opacity: 0.3;
+  opacity: 0.45;
+}
+
+/* Sobre la línea de lo que lleva. */
+.downloading > .marcas {
+  bottom: 7px;
 }
 
 .unknown {
   visibility: hidden;
 }
 
-.start.downloading::after {
-  box-shadow: inset 4px 0 0 var(--bar);
-}
-
-.start {
-  box-shadow: inset 4px 0 0 var(--bar);
-  font-weight: 700;
-}
-
 button.cell:hover {
-  border-color: var(--ink);
+  --border: var(--ink);
 }
 
 button.cell[aria-pressed="true"],
@@ -201,7 +162,54 @@ label.cell:has(.radio:focus-visible) {
 }
 
 label.cell:has(.radio:not(:disabled):hover) {
-  border-color: var(--ink);
+  --border: var(--ink);
+}
+
+/* Al elegir varios: sin el color de su familia, y con un cuadrito que se marca. */
+.check {
+  --tone: var(--ink);
+  --border: var(--control);
+  --border-width: 1px;
+
+  font-weight: 600;
+}
+
+/* La elegida lleva el borde del acento, y solo se rellena su cuadrito. */
+button.check[aria-checked="true"] {
+  --tone: var(--accent);
+  --border: var(--accent);
+  --border-width: 2px;
+}
+
+.box {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--control);
+  border-radius: 4px;
+  color: transparent;
+}
+
+.box > .icon {
+  width: 10px;
+  height: 10px;
+}
+
+.check[aria-checked="true"] > .box {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Ya está, o ya se pidió. */
+.unavailable {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+button.unavailable:hover {
+  --border: var(--tone);
 }
 
 /* Cubre su casilla: recibe los clics y el foco, pero solo se ve la casilla. */
@@ -243,21 +251,28 @@ label.cell:has(.radio:not(:disabled):hover) {
 }
 
 .legend .swatch {
-  width: 16px;
-  min-height: 16px;
+  flex: none;
+  width: 18px;
   border-radius: 3px;
 }
 
-.legend .start {
-  box-shadow: inset 3px 0 0 var(--bar);
+/* Tan pequeña, la línea de la casilla no se distinguiría. */
+.swatch.off {
+  --border: var(--control);
 }
 
-.legend .swatch::before {
-  width: 8px;
-  height: 8px;
+.swatch.start {
+  --tone: var(--ink);
 }
 
-.legend .swatch.apart::before {
-  top: 3px;
-  right: 3px;
+.swatch.was {
+  --tone: var(--ink-secondary);
+
+  border: 1.5px dashed var(--border);
+  box-shadow: none;
+}
+
+.swatch > .icon {
+  width: 11px;
+  height: 11px;
 }

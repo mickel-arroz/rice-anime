@@ -1,21 +1,24 @@
-import type { Dispositivo } from "@rice-anime/shared";
+import type { Dispositivo, Seguimiento } from "@rice-anime/shared";
 import { useRef } from "react";
 import type { CarpetaChoice, CarpetaRaiz } from "../../../shared/ajustes.ts";
-import { externalDiskHint, systemName } from "../../../shared/avisos-descargas.ts";
+import { systemName } from "../../../shared/avisos-descargas.ts";
 import { bandejaName } from "../../../shared/bandeja.ts";
+import type { DescargasDeEstaPc } from "../../../shared/descargas.ts";
 import { sizeText } from "../../../shared/sizes.ts";
 import { useAjustes, useAutostart, useAvisosDeAnimesNuevos, useBandeja } from "../ajustes.ts";
 import { sinceText } from "../dates.ts";
 import { useFocusAfter } from "../focus.ts";
 import {
   autostartFailure,
-  carpetaRejection,
+  carpetaTrouble,
   choiceRejection,
   downloadsFailures,
 } from "../messages.ts";
 import { useNow } from "../useNow.ts";
+import { useValidarTodos } from "../validar-todos.ts";
 import { ActualizacionesCard } from "./ActualizacionesCard.tsx";
 import styles from "./AjustesPanel.module.css";
+import { PetalosCard } from "./PetalosCard.tsx";
 import type { DescargaQueSeDetiene } from "./UpdateAction.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Card } from "./ui/Card.tsx";
@@ -23,6 +26,7 @@ import { Notice } from "./ui/Notice.tsx";
 import { SidePanel, SidePanelContent } from "./ui/SidePanel.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
 import { Switch } from "./ui/Switch.tsx";
+import { ValidarTodosCard } from "./ValidarTodosCard.tsx";
 
 interface AjustesPanelProps {
   dispositivo: Dispositivo;
@@ -31,19 +35,23 @@ interface AjustesPanelProps {
   /** Una Carpeta raíz que se acaba de elegir fuera de aquí, y no sirve. */
   rejected: CarpetaChoice | null;
   seDetiene: DescargaQueSeDetiene;
+  /** Lo que sigue, o `null` si no se sabe, y qué hay de ello en esta PC. */
+  seguimientos: Seguimiento[] | null;
+  descargas: DescargasDeEstaPc;
   onClose: () => void;
 }
 
 /**
- * Ajustes: en qué carpeta descarga, si esta PC descarga, si la app arranca sola, si avisa de los Animes nuevos
- * y su versión.
+ * Ajustes: en qué carpeta descarga, qué hay ya en ella, si esta PC descarga, si la app arranca sola, si avisa de
+ * los Animes nuevos, cómo son los pétalos del fondo y su versión.
  */
 export function AjustesPanel(props: AjustesPanelProps) {
-  const { dispositivo, offline, rejected, seDetiene, onClose } = props;
+  const { dispositivo, offline, rejected, seDetiene, seguimientos, descargas, onClose } = props;
   const { carpeta, failure, choice, isSaving, choose, toggle, isDownloading } = useAjustes(
     dispositivo,
     rejected,
   );
+  const validarTodos = useValidarTodos();
   const { bandeja, dismissNotice } = useBandeja();
   const autostart = useAutostart();
   const avisosDeAnimesNuevos = useAvisosDeAnimesNuevos();
@@ -118,13 +126,22 @@ export function AjustesPanel(props: AjustesPanelProps) {
               {carpeta ? "Cambiar carpeta" : "Elegir carpeta"}
             </Button>
           </div>
-          <ChoiceNotice choice={choice} current={carpeta} system={system} />
+          <ChoiceNotice
+            choice={choice}
+            current={carpeta}
+            system={system}
+            isValidated={validarTodos.status !== "offline"}
+          />
           <p className={styles.text}>
             La app crea una carpeta por Anime y nombra cada archivo con su número. Solo escribe aquí
             dentro y nunca borra nada.
           </p>
           <pre className={styles.tree}>{treeText(carpeta?.path ?? "Tu carpeta")}</pre>
         </Card>
+        <ValidarTodosCard
+          state={validarTodos}
+          {...{ offline, carpeta, seguimientos, descargas, system }}
+        />
         <Card aria-labelledby="esta-pc-descarga">
           <div className={styles.row}>
             <h3 id="esta-pc-descarga">Esta PC descarga episodios</h3>
@@ -156,6 +173,7 @@ export function AjustesPanel(props: AjustesPanelProps) {
               ? "Cuando salga alguno y la app esté en segundo plano, te lo dice una notificación. Solo vale para esta PC."
               : "Los sigues viendo en el Inicio. Si lo activas, avisará de los que salgan desde ese momento."}
         </SwitchCard>
+        <PetalosCard />
         <ActualizacionesCard seDetiene={seDetiene} />
       </SidePanelContent>
     </SidePanel>
@@ -206,15 +224,14 @@ interface CarpetaTextProps {
 function CarpetaText({ carpeta, system }: CarpetaTextProps) {
   if (carpeta === undefined) return <Skeleton width={180} height={18} />;
   if (carpeta === null) return <p className={styles.folder}>Sin elegir</p>;
-  const { path, problem, freeBytes } = carpeta;
+  const trouble = carpetaTrouble(carpeta, system);
+  const { path, freeBytes } = carpeta;
   return (
     <>
       <p className={styles.folder}>{path}</p>
-      {problem && (
+      {trouble && (
         <p role="alert" className={styles.problem}>
-          {problem === "missing"
-            ? `No está. ${externalDiskHint}.`
-            : carpetaRejection(problem, path, system)}
+          {trouble}
         </p>
       )}
       {freeBytes !== null && <p className={styles.text}>{sizeText(freeBytes)} libres</p>}
@@ -226,10 +243,12 @@ interface ChoiceNoticeProps {
   choice: CarpetaChoice | null;
   current: CarpetaRaiz | null | undefined;
   system: string;
+  /** Al cambiarla se buscó en ella. Sin conexión no se puede. */
+  isValidated: boolean;
 }
 
 /** Cómo terminó el último cambio de carpeta, si hay algo que decir. */
-function ChoiceNotice({ choice, current, system }: ChoiceNoticeProps) {
+function ChoiceNotice({ choice, current, system, isValidated }: ChoiceNoticeProps) {
   if (choice?.status === "rejected") {
     const { title, text } = choiceRejection(choice, system);
     return (
@@ -242,8 +261,9 @@ function ChoiceNotice({ choice, current, system }: ChoiceNoticeProps) {
   if (choice?.status === "chosen" && choice.previous !== null) {
     return (
       <Notice title="Carpeta raíz cambiada">
-        Lo que ya bajaste sigue en {choice.previous}: la app no mueve archivos. Esos Episodios
-        saldrán como “No está en la carpeta” y no se bajarán solos otra vez.
+        Lo que ya bajaste sigue en {choice.previous}: la app no mueve archivos.
+        {isValidated && " Buscamos en la nueva los Episodios de lo que sigues."} Los que no estén en
+        la nueva saldrán como “No está en la carpeta” y no se bajarán solos otra vez.
       </Notice>
     );
   }

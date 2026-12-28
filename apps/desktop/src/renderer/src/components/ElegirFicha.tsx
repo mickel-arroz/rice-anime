@@ -12,13 +12,21 @@ import { useEffect, useRef, useState } from "react";
 import type { AnimeEncontrado, AnimeVisto, SitioReading } from "../../../shared/sitios.ts";
 import { useCandidatas } from "../candidatas.ts";
 import { momentInline } from "../dates.ts";
+import type { Descargas } from "../descargas.ts";
 import { inicioOf, planStart, type StartChoice } from "../episodio-inicio.ts";
-import { comparedText, conocidaText, estadoDeAnime, fichaAddress, startWith } from "../fichas.ts";
+import {
+  comparedText,
+  conFichaElegida,
+  conocidaText,
+  estadoDeAnime,
+  fichaAddress,
+  oldestWith,
+} from "../fichas.ts";
 import { focusIfLost } from "../focus.ts";
 import { offlineSeguimiento } from "../messages.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./ElegirFicha.module.css";
-import { ElegirInicio } from "./ElegirInicio.tsx";
+import { ElegirInicioDeFicha } from "./ElegirInicioDeFicha.tsx";
 import { FichaCover } from "./FichaCover.tsx";
 import { SearchForm } from "./SearchForm.tsx";
 import { SitioNotice } from "./SitioNotice.tsx";
@@ -40,8 +48,9 @@ interface ElegirFichaProps {
   /** Ese Sitio pide la verificación. */
   isBlocked: boolean;
   offline: boolean;
-  /** Esta PC es un Dispositivo descargador. */
-  isDownloading: boolean;
+  /** Desde cuándo descarga sola esta PC, o `null` si no lo hace. */
+  downloadsSince: string | null;
+  descargas: Descargas;
   seguimientoOf: (ficha: FichaRef) => Seguimiento | undefined;
   /** Guarda lo elegido y, si se pudo, cierra. Devuelve si se pudo. */
   onSave: (elegida: FichaElegida) => Promise<boolean>;
@@ -53,7 +62,8 @@ interface ElegirFichaProps {
  * y no guarda nada hasta que lo confirma.
  */
 export function ElegirFicha(props: ElegirFichaProps) {
-  const { ficha, title, sitio, fichas, isBlocked, offline, isDownloading, onSave, onBack } = props;
+  const { ficha, title, sitio, fichas, isBlocked, offline, downloadsSince, descargas } = props;
+  const { onSave, onBack } = props;
   /** La del otro Sitio, para comparar. */
   const conocida = fichas?.sitios.find((one) => one.sitio !== sitio.id && one.ficha) ?? null;
   const [text, setText] = useState(title.slice(0, maxSearchLength));
@@ -80,28 +90,40 @@ export function ElegirFicha(props: ElegirFichaProps) {
 
   const visto = lectura?.status === "read" ? lectura.value : null;
   const own = props.seguimientoOf(ficha);
-  const start = picked && startWith(own, props.seguimientoOf(picked));
+  /** El que queda con la elegida. */
+  const seguido = picked && oldestWith(own, props.seguimientoOf(picked));
   const failure = saving === "failed" && (
     <Notice failure reveal title="No pudimos guardar la Ficha">
       La API no respondió. Inténtalo de nuevo.
     </Notice>
   );
 
-  if (restart !== null && picked && visto && start !== null) {
+  if (restart !== null && picked && visto && seguido) {
     const estado = estadoDeAnime(sitio.id, visto.estado, fichas);
+    const { episodios, deOtras, emparejados } = conFichaElegida(picked, visto.episodios, fichas);
+    const { startEpisodio } = seguido;
     return (
-      <ElegirInicio
+      <ElegirInicioDeFicha
         ficha={picked}
         anime={visto}
-        plan={planStart(visto.episodios, true, restart, estado)}
+        plans={planStart(
+          { ficha: picked, episodios, deOtras, isComplete: true, estado },
+          {
+            ...{ downloadsSince, followedAt: seguido.createdAt },
+            descargas: { ...descargas, emparejados: [...descargas.emparejados, emparejados] },
+          },
+          restart,
+        )}
         inicio={
-          own?.startEpisodio === start ? inicioOf(own) : { number: start, isSoloNuevos: false }
+          own?.startEpisodio === startEpisodio
+            ? inicioOf(own)
+            : { number: startEpisodio, isSoloNuevos: false }
         }
         failure={failure}
-        isDownloading={isDownloading}
+        isDownloading={downloadsSince !== null}
         isSaving={isSaving}
         offline={offline}
-        onChoose={setRestart}
+        onChoose={(choice) => setRestart({ ...restart, ...choice })}
         onBack={() => {
           setSaving(null);
           setRestart(null);
@@ -114,9 +136,9 @@ export function ElegirFicha(props: ElegirFichaProps) {
   const confirm = () => {
     if (!picked || !visto) return;
     const last = visto.episodios.at(-1)?.number ?? 0;
-    if (start !== null && last < start) {
+    if (seguido && last < seguido.startEpisodio) {
       setSaving(null);
-      setRestart("last");
+      setRestart({ option: "from", from: null });
     } else save({ slug: picked.slug });
   };
 

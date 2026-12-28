@@ -6,7 +6,7 @@ import {
   videoSignatureBytes,
 } from "@rice-anime/shared";
 import type { LeftPartial, PartialFile } from "../file-guard.ts";
-import { createConexiones } from "./conexiones.ts";
+import { type Conexiones, createConexiones, createCupo } from "./conexiones.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import { readMp4 } from "./mp4.ts";
 import type { Parcial } from "./parciales.ts";
@@ -55,6 +55,8 @@ export interface TransportOptions {
   onSaved(tramos: readonly Tramo[]): void;
   /** Si no hay internet, lo dice y espera a que vuelva o a que se detenga `signal`. Devuelve si hizo falta. */
   waitForInternet(signal: AbortSignal): Promise<boolean>;
+  /** Las que se pueden abrir a la vez con ese Servidor. */
+  conexiones: Conexiones;
   /** Lo que quedó a medias de este Servidor. Quien no sepa seguirlo empieza de cero. */
   left?: LeftVideo | null;
 }
@@ -99,7 +101,10 @@ export const createFileTransport =
   }: FileTransportOptions): Transport =>
   async ({ url, headers }, options) => {
     const { signal, left } = options;
-    async function bring(from: LeftVideo | null, max?: number): Promise<Transported> {
+    async function bring(
+      from: LeftVideo | null,
+      conexiones = options.conexiones,
+    ): Promise<Transported> {
       // Al terminar, bien o mal, no queda ninguna conexión abierta.
       const ended = new AbortController();
       const stopped = AbortSignal.any([signal, ended.signal]);
@@ -114,7 +119,6 @@ export const createFileTransport =
           (from && (await resume(from, connect, tramoBytes))) ??
           (await start(options, connect, tramoBytes));
         if (!isInTramos(started)) return await bringWhole(started, options);
-        const conexiones = createConexiones(max);
         const more = {
           connect,
           conexiones,
@@ -136,7 +140,7 @@ export const createFileTransport =
       if (!isRangeIgnored && !(error instanceof OtherVideoError)) throw error;
       console.warn(`Se empieza de cero: ${error.message}`);
       // A quien no da los trozos que se le piden, se le pide entero.
-      return bring(null, isRangeIgnored ? 1 : undefined);
+      return bring(null, isRangeIgnored ? createConexiones(createCupo(1)) : undefined);
     }
   };
 

@@ -48,7 +48,8 @@ La primera versión es la `1.0.0`. Después, con [versionado semántico](https:/
 ### Cada vez
 
 1. En [`CHANGELOG.md`](../CHANGELOG.md), escribe qué cambia para quien usa la app, con la versión y la fecha, y fusiónalo.
-2. Desde el commit que se publica:
+2. Si la API cambió desde la última versión, [ponla en producción](#producción) **antes que la app**, desde el mismo commit: `pnpm db:migrate:production` si hay migraciones nuevas, y después `pnpm deploy:api`. La API nueva tiene que servir también a las apps ya instaladas: su contrato solo añade. Al revés no funciona: una app nueva puede pedirle a la API anterior algo que no tiene. Abre una copia instalada de la versión anterior y comprueba que sigue bien.
+3. Desde el commit que se publica:
 
    ```bash
    git tag v1.2.0
@@ -57,9 +58,9 @@ La primera versión es la `1.0.0`. Después, con [versionado semántico](https:/
 
    La versión de la app sale del tag. Con un guion (`v1.2.0-beta.1`) es de prueba, y sale marcada como _pre-release_.
 
-3. Espera a que termine **Publicar** en la pestaña Actions. Pasa los tests, prueba la app empaquetada en cada sistema y solo entonces crea el borrador. Si algo falla, no lo crea.
-4. En [Releases](https://github.com/mickel-arroz/rice-anime/releases), abre el borrador y revisa las notas. Las novedades son los commits `feat` y `fix` desde la última versión publicada, sin los de la API: cámbialas por lo que escribiste en `CHANGELOG.md`. Baja al menos un instalador y pruébalo.
-5. Pulsa **Publish release**, con _Set as the latest release_ marcado: es la versión a la que se actualizan las copias instaladas.
+4. Espera a que termine **Publicar** en la pestaña Actions. Pasa los tests, prueba la app empaquetada en cada sistema y solo entonces crea el borrador. Si algo falla, no lo crea.
+5. En [Releases](https://github.com/mickel-arroz/rice-anime/releases), abre el borrador y revisa las notas. Las novedades son los commits `feat` y `fix` desde la última versión publicada, sin los de la API: cámbialas por lo que escribiste en `CHANGELOG.md`. Baja al menos un instalador y pruébalo.
+6. Pulsa **Publish release**, con _Set as the latest release_ marcado: es la versión a la que se actualizan las copias instaladas.
 
 ### Si algo falla
 

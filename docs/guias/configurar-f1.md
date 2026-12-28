@@ -448,6 +448,7 @@ pnpm db:migrate:production
 | El código de la API | `pnpm deploy:api` |
 | La base (hay archivos nuevos en `apps/api/migrations`) | `pnpm db:migrate:production` y **después** `pnpm deploy:api` |
 | Un valor de `apps/api/.env.production` | `pnpm deploy:api` |
+| La API y la app a la vez | Primero la API, y después [la versión de la app](../publicar.md#cada-vez) |
 | El subdominio de Cloudflare | Repite B4, B5.3, B5.4, B7 y B8 |
 | Se filtró un secreto | Crea uno nuevo donde salió el anterior, ponlo en el archivo, despliega y borra o invalida el viejo |
 

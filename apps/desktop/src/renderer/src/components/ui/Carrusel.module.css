@@ -1,6 +1,6 @@
 .section {
   padding: 12px 0;
-  border-top: 1px solid var(--line);
+  border-top: var(--carrusel-line, 1px solid var(--line));
 }
 
 /* El alto de sus botones, también sin ellos: nada salta al quitarlos. */
@@ -10,7 +10,7 @@
   align-items: center;
   gap: 8px 14px;
   min-height: 44px;
-  padding: 0 32px;
+  padding: 0 var(--carrusel-end, 32px) 0 32px;
 }
 
 .header :is(h2, h3) {
@@ -62,18 +62,22 @@
   display: flex;
   gap: 12px;
   margin: 0;
-  padding: 6px 32px;
+  padding: 6px var(--carrusel-end, 32px) 6px 32px;
   overflow-x: auto;
   list-style: none;
-  scroll-padding-inline: 32px;
+  scroll-padding-inline: 32px var(--carrusel-end, 32px);
   scrollbar-width: none;
 }
 
-.row > li {
+.row.loading {
+  overflow: hidden;
+}
+
+.row > * {
   position: relative;
   flex: none;
-  width: min(var(--carrusel-card-width, 300px), 100%);
-  height: var(--carrusel-card-height, 100px);
+  width: min(var(--carrusel-card-width, 380px), 100%);
+  height: var(--carrusel-card-height, 184px);
 }
 
 @media (prefers-reduced-motion: no-preference) {

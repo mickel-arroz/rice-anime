@@ -4,6 +4,7 @@ import type { Terminada } from "../../shared/descargas.ts";
 import {
   availableIn,
   comparedText,
+  conFichaElegida,
   conocidaText,
   episodiosDeAnime,
   estadoDeAnime,
@@ -11,9 +12,9 @@ import {
   fichasCon,
   fichasIntro,
   fichaText,
+  oldestWith,
   quitadasOffer,
   removalText,
-  startWith,
 } from "./fichas.ts";
 
 const lastDetectedAt = "2026-12-24T20:51:00.000Z";
@@ -139,14 +140,42 @@ test("los Episodios de un Anime son también los que solo tiene su otra Ficha", 
     { number: 1, detectedAt: jueves },
     { number: 3, detectedAt: null },
   ];
-  expect(episodiosDeAnime(aLaVista, conEpisodios(1, 2, 12))).toEqual([
-    { number: 1, detectedAt: jueves },
-    { number: 2, detectedAt: lunes },
-    { number: 3, detectedAt: null },
-    { number: 12, detectedAt: lunes },
+  expect(episodiosDeAnime(aLaVista, conEpisodios(1, 2, 12)).map(({ number }) => number)).toEqual([
+    1, 2, 3, 12,
   ]);
   // Mientras no se saben sus Fichas, los que hay.
   expect(episodiosDeAnime(aLaVista, null)).toBe(aLaVista);
+});
+
+test("un Episodio se detectó cuando lo tuvo la primera de sus Fichas, o cuando ella ya iba más adelante", () => {
+  const aLaVista = [
+    { number: 1, detectedAt: jueves },
+    { number: 3, detectedAt: null },
+    { number: 13, detectedAt: jueves },
+    { number: 14, detectedAt: null },
+  ];
+  // La otra se salta el 3, pero el lunes ya tenía el 12.
+  expect(episodiosDeAnime(aLaVista, conEpisodios(1, 12))).toEqual([
+    { number: 1, detectedAt: lunes },
+    { number: 3, detectedAt: lunes },
+    { number: 12, detectedAt: lunes },
+    { number: 13, detectedAt: jueves },
+    { number: 14, detectedAt: null },
+  ]);
+});
+
+test("con la Ficha elegida, el Anime tiene sus Episodios y los de la del otro Sitio, y no los de la que quita", () => {
+  const conQuitada: FichasDeAnime = {
+    sitios: [fila("own", av1, episodios(1, 4)), fila("chosen", jk, episodios(1, 30))],
+    episodios: [1, 2, 4, 30].map((number) => ({ number, detectedAt: lunes })),
+  };
+  const elegida: FichaRef = { sitio: "jkanime", slug: "otra" };
+  const leidos = [1, 2, 3, 31].map((number) => ({ number, detectedAt: null }));
+
+  const con = conFichaElegida(elegida, leidos, conQuitada);
+  expect(con.episodios.map(({ detectedAt }) => detectedAt)).toEqual([lunes, lunes, lunes, null]);
+  expect(con.deOtras.map(({ number }) => number)).toEqual([1, 2, 4]);
+  expect(con.emparejados).toEqual([av1, elegida]);
 });
 
 test("un Episodio que ninguna Ficha tiene no está, aunque las dos tengan uno anterior y otro posterior", () => {
@@ -198,7 +227,7 @@ const offer = (
 test("dos Episodios de la Ficha que quitó", () => {
   expect(offer([bajado(10), bajado(9), bajado(8, null)])).toEqual({
     title: "2 Episodios salieron de la Ficha que quitaste",
-    text: "El 9 y el 10 pueden ser de otro Anime. Al volver a descargarlos, cada archivo se reemplaza cuando el nuevo está entero.",
+    text: "El 9 y 10 pueden ser de otro Anime. Al volver a descargarlos, cada archivo se reemplaza cuando el nuevo está entero.",
     keep: "Dejarlos así",
     redownload: { text: "Volver a descargar los 2", numbers: [9, 10] },
   });
@@ -217,15 +246,13 @@ test("más de tres seguidos se dicen como un tramo, y si no lo son, uno a uno", 
   expect(offer([9, 10, 11, 12, 13, 14].map((n) => bajado(n)))?.text).toMatch(
     /^Del 9 al 14 pueden ser de otro Anime\./,
   );
-  expect(offer([1, 3, 5, 8].map((n) => bajado(n)))?.text).toMatch(
-    /^El 1, el 3, el 5 y el 8 pueden/,
-  );
+  expect(offer([1, 3, 5, 8].map((n) => bajado(n)))?.text).toMatch(/^El 1, 3, 5 y 8 pueden/);
 });
 
 test("solo se ofrece volver a bajar los que alguna de sus Fichas tiene", () => {
   expect(offer([bajado(9), bajado(10)], { has: (number) => number === 9 })).toMatchObject({
     title: "2 Episodios salieron de la Ficha que quitaste",
-    text: "El 9 y el 10 pueden ser de otro Anime. El 10 no está en las Fichas que quedan. Al volver a descargar el 9, el archivo se reemplaza cuando el nuevo está entero.",
+    text: "El 9 y 10 pueden ser de otro Anime. El 10 no está en las Fichas que quedan. Al volver a descargar el 9, el archivo se reemplaza cuando el nuevo está entero.",
     redownload: { text: "Volver a descargar el 9", numbers: [9] },
   });
   expect(offer([bajado(9)], { has: () => false })).toEqual({
@@ -253,13 +280,13 @@ const seguimiento = (
 test("si la candidata también se sigue, sola, manda el inicio del Seguimiento más antiguo", () => {
   const own = seguimiento([av1], 25, "2026-12-02T10:00:00.000Z");
   const before = "2026-12-01T10:00:00.000Z";
-  expect(startWith(own, undefined)).toBe(25);
-  expect(startWith(own, seguimiento([jk], 3, before))).toBe(3);
-  expect(startWith(own, seguimiento([jk], 3, "2026-12-03T10:00:00.000Z"))).toBe(25);
+  expect(oldestWith(own, undefined)?.startEpisodio).toBe(25);
+  expect(oldestWith(own, seguimiento([jk], 3, before))?.startEpisodio).toBe(3);
+  expect(oldestWith(own, seguimiento([jk], 3, "2026-12-03T10:00:00.000Z"))?.startEpisodio).toBe(25);
   // La de otro Anime con dos Fichas deja su Seguimiento allí.
   const otra: FichaRef = { sitio: "animeav1", slug: "otro" };
-  expect(startWith(own, seguimiento([otra, jk], 3, before))).toBe(25);
-  expect(startWith(undefined, undefined)).toBeNull();
+  expect(oldestWith(own, seguimiento([otra, jk], 3, before))?.startEpisodio).toBe(25);
+  expect(oldestWith(undefined, undefined)).toBeUndefined();
 });
 
 test.each([

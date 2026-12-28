@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { DescargaStage, WaitCause } from "../../shared/descargas.ts";
 import { enJkanime } from "../testing.ts";
 import { createMeasure } from "./calidad.ts";
+import { createConexionesPorServidor } from "./conexiones.ts";
 import { createDescargar } from "./descargar.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
 import type { SitioDeDescargas } from "./episodio-en-sitios.ts";
@@ -102,6 +103,7 @@ async function download(
     sitios: { animeav1: sitio, jkanime: sitio },
     measure: createMeasure({ fetch, ffprobe, stallMs, retryMs: 10 }),
     hasInternet: async () => isOnline(),
+    conexionesDe: createConexionesPorServidor(),
     transports: {
       file: createFileTransport({ fetch, stallMs }),
       hls: createHlsTransport({ fetch, ffmpeg, stallMs, retryMs: 10, patienceMs }),

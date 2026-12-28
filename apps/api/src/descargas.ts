@@ -5,17 +5,23 @@ import {
   animeEnDispositivosPath,
   type DescargaRegistrada,
   type DescargaReport,
+  type DescargaReportsResult,
   descargaReport,
+  descargaReports,
   descargasPath,
+  descargasTerminadasPath,
   episodioGraceMs,
+  episodioUrl,
   type FichaRef,
   faltanPath,
   faltanRequest,
-  isSameFicha,
   type Solicitud,
   type SolicitudKind,
+  type SueltosRequest,
   solicitud as solicitudBody,
   solicitudesPath,
+  sueltosPath,
+  sueltosRequest,
 } from "@rice-anime/shared";
 import {
   and,
@@ -23,6 +29,7 @@ import {
   desc,
   eq,
   exists,
+  getTableColumns,
   gt,
   gte,
   inArray,
@@ -31,10 +38,11 @@ import {
   not,
   notExists,
   or,
+  type SQL,
   type SQLWrapper,
   sql,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { alias, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
@@ -45,12 +53,13 @@ import {
   isOfAnyAnime,
   isPrincipalOf,
   isSeguimientoOf,
+  publishedAtOf,
   readAnteriores,
   readFichas,
   sitioOrder,
 } from "./anime.ts";
 import { readBody } from "./body.ts";
-import { fichaParams, insertEpisodios, readFichaRef } from "./catalogo.ts";
+import { fichaParams, readFichaRef, uploadLimit } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import {
@@ -102,9 +111,15 @@ export function descargasRoutes({ db, requireSession }: RouteDependencies) {
   routes.post(descargasPath, requireSession, async (c) => {
     const owner = ownerOf(c);
     const report = await readBody(c, descargaReport);
-    const isSaved = await saveDescarga(db, owner, report);
-    if (!isSaved) throw new HTTPException(404);
+    const { unknown } = await saveDescargas(db, owner, [report]);
+    if (unknown.length > 0) throw new HTTPException(404);
     return c.body(null, 204);
+  });
+
+  routes.post(descargasTerminadasPath, requireSession, uploadLimit, async (c) => {
+    const owner = ownerOf(c);
+    const reports = await readBody(c, descargaReports);
+    return c.json<DescargaReportsResult>(await saveDescargas(db, owner, reports));
   });
 
   routes.post(solicitudesPath, requireSession, async (c) => {
@@ -120,6 +135,13 @@ export function descargasRoutes({ db, requireSession }: RouteDependencies) {
     const ref = await readBody(c, faltanRequest);
     const isFollowed = await saveFaltan(db, owner, ref);
     if (!isFollowed) throw new HTTPException(409);
+    return c.body(null, 204);
+  });
+
+  routes.post(sueltosPath, requireSession, uploadLimit, async (c) => {
+    const owner = ownerOf(c);
+    const problem = await saveSueltos(db, owner, await readBody(c, sueltosRequest));
+    if (problem) throw new HTTPException(problem);
     return c.body(null, 204);
   });
 
@@ -263,15 +285,51 @@ async function saveSolicitud(db: Db, owner: Owner, { kind, ...wanted }: Solicitu
  * Pide los Episodios que le faltan de un Anime a un Dispositivo, en una sola escritura. Los que ya están
  * en la cola no se tocan. Devuelve `false` si el Usuario no lo sigue: no hay desde dónde contar.
  */
-async function saveFaltan(db: Db, { userId, dispositivoId }: Owner, ref: FichaRef) {
+async function saveFaltan(db: Db, owner: Owner, ref: FichaRef) {
   const [followed] = await db
     .select({ slug: seguimiento.slug })
     .from(seguimiento)
-    .where(isSeguimientoOf(userId, ref));
+    .where(isSeguimientoOf(owner.userId, ref));
   if (!followed) return false;
-  const { hadCompleted, isPending } = colaConditions(db);
+  await insertSolicitudes(db, owner, ref, ({ hadCompleted }) =>
+    and(
+      gte(episodio.number, seguimiento.startEpisodio),
+      eq(episodio.special, false),
+      not(hadCompleted),
+    ),
+  );
+  return true;
+}
+
+/** Pide Episodios sueltos de un Anime, lo siga o no. Devuelve el error de la respuesta, si no se puede. */
+async function saveSueltos(db: Db, owner: Owner, { numbers, ...ref }: SueltosRequest) {
+  // En un solo JSON, como los Episodios del Catálogo: pueden ser más de mil.
+  const isWanted = sql`${episodio.number} in (select value from json_each(${JSON.stringify(numbers)}))`;
+  const [[found]] = await db.batch([
+    db
+      .select({ dispositivoId: dispositivo.id })
+      .from(ficha)
+      .leftJoin(dispositivo, isLinked(owner.userId, owner.dispositivoId))
+      .where(isOfFicha(ficha, ref)),
+    insertSolicitudes(db, owner, ref, () => isWanted),
+  ]);
+  if (!found) return 404;
+  return found.dispositivoId === null ? 409 : null;
+}
+
+/**
+ * Pide a un Dispositivo los Episodios de un Anime que cumplen `which` y no están ya en su cola, en una sola
+ * escritura.
+ */
+function insertSolicitudes(
+  db: Db,
+  { userId, dispositivoId }: Owner,
+  ref: FichaRef,
+  which: (conditions: ReturnType<typeof colaConditions>) => SQL | undefined,
+) {
+  const conditions = colaConditions(db);
   const requestedAt = new Date();
-  await db
+  return db
     .insert(solicitud)
     .select(
       db
@@ -285,21 +343,18 @@ async function saveFaltan(db: Db, { userId, dispositivoId }: Owner, ref: FichaRe
         })
         .from(dispositivo)
         .innerJoin(episodio, and(isOfAnime(episodio, userId, ref), isFirstFicha))
-        .innerJoin(seguimiento, isSeguimiento)
+        .leftJoin(seguimiento, isSeguimiento)
         .leftJoin(solicitud, isSolicitud)
         .where(
           and(
             isLinked(userId, dispositivoId),
-            gte(episodio.number, seguimiento.startEpisodio),
-            eq(episodio.special, false),
-            not(hadCompleted),
+            which(conditions),
             // Si no descarga solo, sus comparaciones dan NULL, y `not` no lo contaría.
-            sql`(${isPending}) is not true`,
+            sql`(${conditions.isPending}) is not true`,
           ),
         ),
     )
     .onConflictDoUpdate({ target: solicitudKey, set: { requestedAt } });
-  return true;
 }
 
 /**
@@ -317,49 +372,122 @@ async function findToDownload(db: Db, owner: Owner, { number, ...ref }: Omit<Sol
   return found;
 }
 
-/** Registra una Descarga que terminó. Devuelve `false` si no existe el Dispositivo o el Episodio. */
-async function saveDescarga(db: Db, owner: Owner, { startedAt, ...report }: DescargaReport) {
-  const { sitio, slug, number } = report;
-  const found = await findToDownload(db, owner, { sitio, slug, number });
-  if (!found) return false;
-  // Bajó de una Ficha en la que todavía no se había visto, porque la lista que se leyó era la de otra de su
-  // Anime: si bajó, ahí está.
-  if (!isSameFicha(found, report))
-    await insertEpisodios(db, { sitio, slug }, [{ number }], new Date());
-  const started = new Date(startedAt);
-  const delAnime = (await findAnimeAt(db, owner.userId, report, started)) ?? report;
-  await db
-    .insert(descarga)
-    .values({
-      ...owner,
-      ...report,
-      ...{ animeSitio: delAnime.sitio, animeSlug: delAnime.slug },
-      startedAt: started,
-      finishedAt: new Date(),
-    })
-    .onConflictDoNothing();
-  return true;
-}
+const otroEpisodio = alias(episodio, "mismo_episodio");
+const otraAnterior = alias(fichaAnterior, "otra_anterior");
+
+/** Lo que va en cada columna de una tabla, en su orden: es el que espera un `insert … select` de Drizzle. */
+const valuesOf = <T extends SQLiteTable>(
+  table: T,
+  values: Record<keyof T["$inferInsert"], SQLWrapper>,
+) =>
+  sql.join(
+    Object.entries(getTableColumns(table))
+      .filter(([, column]) => !column.generated)
+      .map(([name]) => sql`${values[name as keyof typeof values]}`),
+    sql`, `,
+  );
 
 /**
- * Una Ficha del Anime del que era esa cuando empezó una Descarga, si el Usuario la quitó de él después: el
- * Dispositivo pudo tardar en contarla.
+ * Registra Descargas que terminaron, en su orden. No registra la de un Episodio que no está en ninguna Ficha de
+ * su Anime, ni ninguna si no existe el Dispositivo.
  */
-async function findAnimeAt(db: Db, userId: string, ref: FichaRef, at: Date) {
-  const { sitio, slug, otroSitio, otroSlug, removedAt } = fichaAnterior;
-  const [found] = await db
-    .select({ sitio, slug })
-    .from(fichaAnterior)
-    .where(
-      and(
-        eq(fichaAnterior.userId, userId),
-        isOfFicha({ sitio: otroSitio, slug: otroSlug }, ref),
-        gte(removedAt, at),
-      ),
+async function saveDescargas(
+  db: Db,
+  { userId, dispositivoId }: Owner,
+  reports: DescargaReport[],
+): Promise<DescargaReportsResult> {
+  const now = Date.now();
+  // En un solo JSON, como los Episodios del Catálogo: pueden ser cientos.
+  const rows = reports.map(({ startedAt, ...report }) => ({
+    ...report,
+    startedAt: Date.parse(startedAt),
+    url: episodioUrl(report, report.number),
+  }));
+  const reportsTable = sql`json_each(${JSON.stringify(rows)}) as report`;
+  const fieldOf = (name: keyof (typeof rows)[number]) =>
+    sql`(report.value ->> ${sql.raw(`'${name}'`)})`;
+  const ref = { sitio: fieldOf("sitio"), slug: fieldOf("slug") };
+  const number = fieldOf("number");
+  const isKnown = exists(
+    db
+      .select({ number: episodio.number })
+      .from(dispositivo)
+      .innerJoin(episodio, and(isOfAnime(episodio, userId, ref), eq(episodio.number, number)))
+      .where(isLinked(userId, dispositivoId)),
+  );
+  /** Un video que ya estaba en el disco no salió de ninguna Ficha: es de la que tenga ese Episodio. */
+  const isFromFicha = sql`${fieldOf("reason")} is not 'already-on-disk'`;
+  /** El de su Ficha o, si no lo tiene, el de la primera de su Anime que lo tenga. */
+  const isSuEpisodio = sql`${episodio}.rowid = coalesce(
+    (
+      select ${otroEpisodio}.rowid from ${episodio} as ${otroEpisodio}
+      where ${and(isOfFicha(otroEpisodio, ref), eq(otroEpisodio.number, number))}
+    ),
+    (
+      select ${otroEpisodio}.rowid from ${episodio} as ${otroEpisodio}
+      where ${and(isOfAnime(otroEpisodio, userId, ref), eq(otroEpisodio.number, number))}
+      order by ${sitioOrder(otroEpisodio.sitio)} limit 1
     )
-    .orderBy(asc(removedAt))
-    .limit(1);
-  return found;
+  )`;
+  /**
+   * La Ficha era de otro Anime cuando empezó, y el Usuario la quitó de él después: el Dispositivo pudo tardar en
+   * contarla.
+   */
+  const isQuitadaDespues = sql`${fichaAnterior}.rowid = (
+    select ${otraAnterior}.rowid from ${fichaAnterior} as ${otraAnterior}
+    where ${and(
+      eq(otraAnterior.userId, userId),
+      isOfFicha({ sitio: otraAnterior.otroSitio, slug: otraAnterior.otroSlug }, ref),
+      sql`${otraAnterior.removedAt} >= ${fieldOf("startedAt")}`,
+    )}
+    order by ${otraAnterior.removedAt} limit 1
+  )`;
+  const [unknown] = await db.batch([
+    db.select({ index: sql<number>`report.key` }).from(reportsTable).where(not(isKnown)),
+    // Bajó de una Ficha en la que todavía no se había visto, porque la lista que se leyó era la de otra de su
+    // Anime: si bajó, ahí está.
+    db
+      .insert(episodio)
+      .select(
+        sql`select ${valuesOf(episodio, {
+          ...ref,
+          number,
+          url: fieldOf("url"),
+          detectedAt: sql`${now}`,
+          publishedAt: sql`null`,
+        })} from ${reportsTable} where ${isKnown} and ${isFromFicha}`,
+      )
+      .onConflictDoNothing(),
+    db
+      .insert(descarga)
+      .select(
+        db
+          .select({
+            id: sql`null`.as("id"),
+            userId: dispositivo.userId,
+            dispositivoId: dispositivo.id,
+            sitio: episodio.sitio,
+            slug: episodio.slug,
+            animeSitio: sql`coalesce(${fichaAnterior.sitio}, ${ref.sitio})`.as("anime_sitio"),
+            animeSlug: sql`coalesce(${fichaAnterior.slug}, ${ref.slug})`.as("anime_slug"),
+            number: episodio.number,
+            result: fieldOf("result").as("result"),
+            reason: fieldOf("reason").as("reason"),
+            videoServer: fieldOf("videoServer").as("video_server"),
+            attempts: fieldOf("attempts").as("attempts"),
+            sizeBytes: fieldOf("sizeBytes").as("size_bytes"),
+            startedAt: fieldOf("startedAt").as("started_at"),
+            finishedAt: sql`${now}`.as("finished_at"),
+          })
+          .from(reportsTable)
+          .innerJoin(dispositivo, isLinked(userId, dispositivoId))
+          .innerJoin(episodio, isSuEpisodio)
+          .leftJoin(fichaAnterior, isQuitadaDespues)
+          .orderBy(sql`report.key`),
+      )
+      .onConflictDoNothing(),
+  ]);
+  return { unknown: unknown.map(({ index }) => index) };
 }
 
 /** El Seguimiento del Anime de un Episodio, del Usuario de un Dispositivo. */
@@ -378,21 +506,12 @@ const isSolicitud = sql`${solicitud}.rowid = (
   order by ${otraSolicitud.requestedAt} desc limit 1
 )`;
 
-const otroEpisodio = alias(episodio, "mismo_episodio");
 /** Un Episodio que está en varias Fichas de su Anime cuenta una vez: en la del primer Sitio. */
 const isFirstFicha = sql`not exists (
   select 1 from ${episodio} as ${otroEpisodio}
   where ${and(isOfAnime(otroEpisodio, dispositivo.userId, episodio), eq(otroEpisodio.number, episodio.number))}
     and ${sitioOrder(otroEpisodio.sitio)} < ${sitioOrder(episodio.sitio)}
 )`;
-
-/**
- * Cuándo se publicó un Episodio de un Anime: la fecha más antigua entre sus Fichas. Vale 0 si en alguna ya
- * estaba, sin saberse desde cuándo.
- */
-const publishedAtOf = (userId: SQLWrapper, { sitio, slug, number }: typeof episodio) =>
-  sql`(select min(coalesce(${otroEpisodio.publishedAt}, 0)) from ${episodio} as ${otroEpisodio}
-    where ${and(isOfAnime(otroEpisodio, userId, { sitio, slug }), eq(otroEpisodio.number, number))})`;
 
 /**
  * Qué es de un Episodio en un Dispositivo. Son condiciones para una consulta que una a los dos con su

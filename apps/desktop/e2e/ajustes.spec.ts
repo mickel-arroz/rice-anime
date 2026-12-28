@@ -1,10 +1,9 @@
 import { join, parse } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { card, newFolder, panel, pickFolder, test } from "./anime-fixtures.ts";
-import { focusLater, openAccountMenu } from "./fixtures.ts";
-import { dock } from "./pantalla.ts";
+import { accountItem, focusLater, openAccountMenu } from "./fixtures.ts";
+import { ajustes, dock } from "./pantalla.ts";
 
-const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 const downloads = (window: Page) =>
   ajustes(window).getByRole("switch", { name: "Esta PC descarga episodios" });
 const button = (window: Page, name: string) =>
@@ -26,9 +25,11 @@ test("la descarga no se activa hasta elegir la carpeta, y todo sigue igual al re
   // La carpeta va antes que el interruptor.
   await expect(ajustes(window).getByRole("heading", { level: 3 })).toHaveText([
     "Carpeta raíz",
+    "Validar lo que ya tienes",
     "Esta PC descarga episodios",
     "Iniciar con el sistema",
     "Avisar de Animes nuevos",
+    "Pétalos del fondo",
     /./,
   ]);
 
@@ -54,8 +55,8 @@ test("la descarga no se activa hasta elegir la carpeta, y todo sigue igual al re
 
   const reopened = await reopen();
   await openAccountMenu(reopened);
-  await expect(reopened.getByText(`Descarga en ${folder}`)).toBeVisible();
-  await reopened.getByRole("button", { name: "Ajustes" }).click();
+  await expect(reopened.getByText(folder)).toBeVisible();
+  await accountItem(reopened, "Ajustes").click();
   await expect(downloads(reopened)).toBeChecked();
 
   await downloads(reopened).click();
@@ -97,7 +98,7 @@ test("rechaza las carpetas del sistema y la raíz de un disco, sin quitar la que
   await expect(
     ajustes(window).getByRole("status").filter({ hasText: "Carpeta raíz" }),
   ).toContainText(
-    `Carpeta raíz cambiada Lo que ya bajaste sigue en ${folder}: la app no mueve archivos.`,
+    `Carpeta raíz cambiada Lo que ya bajaste sigue en ${folder}: la app no mueve archivos. Buscamos en la nueva los Episodios de lo que sigues.`,
   );
 });
 

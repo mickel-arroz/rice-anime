@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { fixture as jkanimeFixture } from "../src/main/sitios/jkanime/testing.ts";
 import { card, type Opened, test } from "./anime-fixtures.ts";
 import {
@@ -29,6 +29,12 @@ const segunda = { id: 9103, slug: "faro-2", title: "Faro de Sal 2", startDate: "
 const tercera = { id: 9104, slug: "faro-3", title: "Faro de Sal 3", startDate: "2025-10-03" };
 const anunciada = { id: 9105, slug: "faro-4", title: "Faro de Sal 4", startDate: "2999-01-01" };
 const sinFecha = { id: 9106, slug: "faro-corto", title: "Faro de Sal: Corto", startDate: null };
+
+/** El panel ya terminó de entrar. */
+const entered = (panel: Locator) =>
+  panel.evaluate((dialog) =>
+    Promise.all(dialog.getAnimations().map(({ finished }) => finished)).then(() => {}),
+  );
 
 type Obra = Omit<EnRelacionados, "relation">;
 const pagina = ({ id, slug, title, startDate }: Obra, relacionados: EnRelacionados[] = []) =>
@@ -149,6 +155,42 @@ test("sin relacionados, o si la página no se pudo leer, no hay sección", async
   await expect(window.getByText("Relacionados")).toHaveCount(0);
 });
 
+test("mientras se leen hay un hueco con su forma, que se quita si no tiene ninguno", async ({
+  opened,
+}) => {
+  const { animeav1, window } = opened;
+  publicar(opened);
+  await window.setViewportSize({ width: 1100, height: 1300 });
+  await search(window, "faro de sal");
+  for (const [{ title }, count] of [
+    [segunda, 5],
+    [pelicula, 0],
+  ] as const) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    animeav1.heldAnime = promise;
+    await button(window, title).click();
+    const cargando = detalle(window, title).locator("[aria-busy=true]").filter({
+      hasText: "Buscando los relacionados",
+    });
+    await expect(cargando.getByRole("heading", { name: "Relacionados" })).toBeVisible();
+    await expect(linea(window)).toHaveCount(0);
+    await entered(detalle(window, title));
+    const hueco = await cargando.boundingBox();
+
+    resolve();
+    await expect(detalle(window, title)).toContainText("12 Episodios");
+    await expect(cargando).toHaveCount(0);
+    await expect(enLinea(window)).toHaveCount(count);
+    if (count > 0) {
+      const now = await linea(window).boundingBox();
+      expect([now?.x, now?.width]).toEqual([hueco?.x, hueco?.width]);
+      // Con títulos de una o dos líneas mide algo menos, pero nunca más: no empuja nada.
+      expect(now?.height).toBeLessThanOrEqual(hueco?.height ?? 0);
+    } else await expect(window.getByText("Relacionados")).toHaveCount(0);
+    await window.keyboard.press("Escape");
+  }
+});
+
 test("aparece sin mover lo que ya se veía, y si no se pueden buscar los tipos no se dice", async ({
   opened,
 }) => {
@@ -168,14 +210,11 @@ test("aparece sin mover lo que ya se veía, y si no se pueden buscar los tipos n
   animeav1.result = { status: 503, html: "" };
   await button(later, segunda.title).click();
   const panel = detalle(later, segunda.title);
-  const casilla = panel.getByRole("listitem").first();
+  const casilla = panel.getByRole("region", { name: "Episodios" }).getByRole("listitem").first();
   const elegir = panel.getByRole("button", { name: "Elegir la Ficha de jkanime" });
   await expect(elegir).toBeVisible();
   await expect(linea(later)).toHaveCount(0);
-  // El panel ya terminó de entrar.
-  await panel.evaluate((dialog) =>
-    Promise.all(dialog.getAnimations().map(({ finished }) => finished)),
-  );
+  await entered(panel);
   const scrollbar = () =>
     casilla.evaluate((item) => {
       let body = item.parentElement;
@@ -186,8 +225,8 @@ test("aparece sin mover lo que ya se veía, y si no se pueden buscar los tipos n
 
   resolve();
   await expect(enLinea(later)).toHaveCount(5);
-  // Va debajo de todo lo demás, y aunque ahora haga falta desplazarse, nada se estrecha.
-  expect([hadScrollbar, await scrollbar()]).toEqual([false, true]);
+  // Va debajo de todo lo demás, y su hueco ya hacía que hubiera que desplazarse.
+  expect([hadScrollbar, await scrollbar()]).toEqual([true, true]);
   const now = await casilla.boundingBox();
   expect([now?.x, now?.width]).toEqual([before?.x, before?.width]);
   const [last, section] = [await elegir.boundingBox(), await linea(later).boundingBox()];

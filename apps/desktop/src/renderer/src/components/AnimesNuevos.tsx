@@ -1,14 +1,16 @@
 import { type AnimeNuevo, deshacerMs, fichaKey } from "@rice-anime/shared";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { useAnimesNuevos } from "../animes-nuevos.ts";
-import { tipoNames } from "../etiquetas.ts";
-import { useFocusHandOver } from "../focus.ts";
+import { momentInline } from "../dates.ts";
+import { etiquetasDe } from "../etiquetas.ts";
 import { offlineAnimesNuevos } from "../messages.ts";
+import { episodiosText } from "../numeros.ts";
+import { useNow } from "../useNow.ts";
 import styles from "./AnimesNuevos.module.css";
+import { AnimeCard } from "./ui/AnimeCard.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Carrusel } from "./ui/Carrusel.tsx";
-import { CarruselAnimeCard } from "./ui/CarruselAnimeCard.tsx";
-import { ShortTitle } from "./ui/ShortTitle.tsx";
+import { Icon } from "./ui/Icon.tsx";
 
 interface AnimesNuevosProps
   extends Omit<ReturnType<typeof useAnimesNuevos>, "failures" | "dismissFailure"> {
@@ -32,6 +34,7 @@ export function AnimesNuevos(props: AnimesNuevosProps) {
   const { isOffering, offerCount, endOffer } = props;
   /** El Usuario tiene el ratón o el foco del teclado en la fila: nada se mueve bajo su mano. */
   const [isHeld, setIsHeld] = useState(false);
+  const now = useNow();
 
   // Las que quedaran de antes, o llegaran con la sección cerrada, ya terminaron.
   useLayoutEffect(endOffer, [endOffer]);
@@ -42,11 +45,11 @@ export function AnimesNuevos(props: AnimesNuevosProps) {
     return () => clearTimeout(timer);
   }, [isOffering, offerCount, isHeld, endOffer]);
 
-  const cards = nuevos.map(({ anime, isGap }) => ({
+  const cards = nuevos.map(({ anime, isFaded }) => ({
     key: fichaKey(anime),
     content: (
       <Nuevo
-        {...{ anime, isGap, offline }}
+        {...{ anime, isFaded, now, offline }}
         onOpen={() => onOpen(anime)}
         onDiscard={() => discard(anime)}
         onRestore={() => restore(anime)}
@@ -66,57 +69,63 @@ export function AnimesNuevos(props: AnimesNuevosProps) {
 
 interface NuevoProps {
   anime: AnimeNuevo;
-  isGap: boolean;
+  /** Se acaba de quitar. */
+  isFaded: boolean;
+  now: Date;
   offline: boolean;
   onOpen: () => void;
   onDiscard: () => void;
   onRestore: () => void;
 }
 
-/** La card de uno o, si se acaba de quitar, su hueco. */
-function Nuevo({ anime, isGap, offline, onOpen, onDiscard, onRestore }: NuevoProps) {
+/** La card de uno, con el ojo que lo quita. Si se acaba de quitar, se difumina, y el mismo ojo lo devuelve. */
+function Nuevo({ anime, isFaded, now, offline, onOpen, onDiscard, onRestore }: NuevoProps) {
   const place = useRef<HTMLDivElement>(null);
-  const handOver = useFocusHandOver(place);
-  const { title } = anime;
+  const eye = useRef<HTMLButtonElement>(null);
+  const { title, imageUrl, episodioCount } = anime;
+  const action = isFaded ? "Deshacer" : "No me interesa";
+
+  // Si no se pudo deshacer, el foco puede estar ya en la card, que deja de admitirlo.
+  useLayoutEffect(() => {
+    if (isFaded && place.current?.contains(document.activeElement)) eye.current?.focus();
+  }, [isFaded]);
+
   return (
     <div ref={place} className={styles.nuevo}>
-      {isGap ? (
-        <div className={styles.gap}>
-          <p>
-            Quitaste <ShortTitle>{title}</ShortTitle>
-          </p>
-          <Button
-            ref={handOver}
-            variant="outline"
-            aria-label={`Deshacer: ${title}`}
-            disabled={offline}
-            onClick={onRestore}
-          >
-            Deshacer
-          </Button>
-        </div>
-      ) : (
-        <>
-          <CarruselAnimeCard
-            layout="poster"
-            title={title}
-            tag={anime.tipo && tipoNames[anime.tipo]}
-            imageUrl={anime.imageUrl}
-            onOpen={onOpen}
-          />
-          <span className={styles.discard}>
-            <Button
-              ref={handOver}
-              variant="quiet"
-              aria-label={`No me interesa: ${title}`}
-              disabled={offline}
-              onClick={onDiscard}
-            >
-              No me interesa
-            </Button>
+      <AnimeCard
+        layout="framed"
+        titleLines={2}
+        isNamedByTitle
+        {...{ title, imageUrl, isFaded, onOpen }}
+        tags={etiquetasDe(anime)}
+        detail={
+          <span className={styles.detail}>
+            {episodioCount && (
+              <>
+                {episodiosText(episodioCount)}
+                <br />
+              </>
+            )}
+            Salió {momentInline(new Date(anime.since), now)}
           </span>
-        </>
-      )}
+        }
+      />
+      {/* Siempre en la página: así un lector de pantalla dice lo que llega. */}
+      <span className="visually-hidden" aria-live="polite">
+        {isFaded && `Quitaste ${title}`}
+      </span>
+      <span className={styles.eye}>
+        <Button
+          ref={eye}
+          variant="icon"
+          aria-label={`${action}: ${title}`}
+          title={action}
+          disabled={offline}
+          onClick={isFaded ? onRestore : onDiscard}
+        >
+          <Icon name={isFaded ? "eye" : "eyeOff"} size={16} />
+        </Button>
+      </span>
     </div>
   );
 }

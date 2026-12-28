@@ -13,27 +13,27 @@
   overflow: hidden;
 }
 
-.row {
+.framed {
   display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 14px;
+  gap: 18px;
+  padding: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--surface);
 }
 
-button.row:hover {
+button.framed:hover {
   border-color: var(--accent);
 }
 
-.row .image {
-  width: 76px;
-  height: 104px;
-  border-radius: 6px;
+/* 2:3, como las de los Sitios. El texto la iguala en alto: del título a lo último de la card. */
+.framed .image {
+  width: 100px;
+  height: 150px;
+  border-radius: 8px;
 }
 
-.row .text {
+.framed .text {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -41,81 +41,66 @@ button.row:hover {
   min-width: 0;
 }
 
-.row .title {
+.framed .title {
   overflow: hidden;
   font-size: 16px;
   font-weight: 700;
+  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.framed .twoLines {
+  display: -webkit-box;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.row small {
+.atEnd {
+  margin-top: auto;
+}
+
+.framed small {
   color: var(--ink-secondary);
   font-size: 12px;
 }
 
-.cover {
-  position: relative;
-  display: block;
-  height: 240px;
-  border-radius: 8px;
-  overflow: hidden;
+.framed[inert] {
+  border-style: dashed;
+  background: none;
 }
 
-.cover .image {
-  height: 100%;
+.framed[inert] > * {
+  filter: blur(6px) grayscale(0.6);
+  opacity: 0.4;
 }
 
-/* Sobre la imagen, con los mismos colores en los dos temas. */
-.cover .text {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  padding: 12px 14px;
-  background: var(--caption);
-  color: var(--on-caption);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
+@media (prefers-reduced-motion: no-preference) {
+  .framed > * {
+    transition:
+      filter 0.25s ease-out,
+      opacity 0.25s ease-out;
+  }
 
-/* Sin un máximo, un título largo taparía la imagen. */
-.cover .title,
-.compact .title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}
-
-.cover small {
-  display: block;
-  margin-top: 4px;
-  color: var(--on-panel);
-  font-size: 12px;
-  font-weight: 400;
+  .framed[inert] > * {
+    transition-duration: 0.35s;
+  }
 }
 
 .compact {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 64px;
   padding: 8px 0;
   font-size: 13px;
 }
 
 .compact .image {
-  width: 72px;
-  height: 44px;
+  width: 115px;
+  height: 70px;
   border-radius: 4px;
 }
 
@@ -128,11 +113,14 @@ button.row:hover {
 }
 
 .compact .title {
+  display: -webkit-box;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   line-height: 1.4;
   overflow-wrap: anywhere;
-  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .compact:hover .title {

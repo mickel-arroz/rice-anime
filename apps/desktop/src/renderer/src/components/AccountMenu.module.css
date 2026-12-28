@@ -1,5 +1,4 @@
 .menu {
-  position: relative;
   /* En una ventana estrecha la cabecera se parte: a la izquierda, el menú se saldría de ella. */
   margin-left: auto;
 }
@@ -9,18 +8,40 @@
   border-radius: 50%;
 }
 
-.popover {
-  position: absolute;
-  z-index: 20;
-  top: 54px;
-  right: 0;
+.usuario {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 320px;
-  max-width: calc(100vw - 64px);
+  align-items: center;
+  gap: 12px;
+  min-width: 260px;
 }
 
-.popover > * {
-  box-shadow: 0 16px 40px var(--shadow);
+.text {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.name,
+.detail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.detail {
+  color: var(--ink-secondary);
+}
+
+.trouble {
+  display: block;
+  color: var(--alert);
+  white-space: normal;
 }

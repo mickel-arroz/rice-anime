@@ -6,19 +6,28 @@ import {
   sitioPrincipal,
   sitioRespaldo,
 } from "@rice-anime/shared";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { AnimeEncontrado, NoDisponible, SitiosState } from "../../../shared/sitios.ts";
-import { type AnimeSearch, type Busqueda, busquedaFor } from "../busqueda.ts";
-import { focusIfLost, useFocusOnRemoval } from "../focus.ts";
-import { becauseNoDisponible } from "../messages.ts";
-import { isSoloEnRespaldo, isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
-import { PageTitle } from "./PageTitle.tsx";
+import { type AnimeSearch, type Busqueda, busquedaFor, type Siguiente } from "../busqueda.ts";
+import { etiquetasDe, tipoNames } from "../etiquetas.ts";
+import {
+  countOfFiltrosDeBusqueda,
+  type FiltrosDeBusqueda,
+  pasaFiltrosDeBusqueda,
+  sinFiltrosDeBusqueda,
+} from "../filtros-de-busqueda.ts";
+import { focusIfLost, useFocusAfter, useFocusOnRemoval } from "../focus.ts";
+import { becauseNoDisponible, siguienteProblems } from "../messages.ts";
+import { isSoloEnRespaldo, isSoloEnRespaldoSeguido } from "../solo-en-respaldo.ts";
+import { NingunoPasa } from "./Filtrar.tsx";
+import { FiltrarBusqueda } from "./FiltrarBusqueda.tsx";
 import styles from "./SearchResults.module.css";
 import { SitioNotice } from "./SitioNotice.tsx";
-import { AnimeCard, AnimeCardSkeleton } from "./ui/AnimeCard.tsx";
 import { Button } from "./ui/Button.tsx";
+import { ListAnimeCard, ListAnimeCardSkeleton } from "./ui/ListAnimeCard.tsx";
 import { Notice } from "./ui/Notice.tsx";
-import { Tag } from "./ui/Tag.tsx";
+import { useRowFocus } from "./ui/useRowFocus.ts";
+import { ViewHead } from "./ViewHead.tsx";
 
 /** Un resultado, y si se sabe que solo está en jkanime. */
 type Resultado = AnimeEncontrado & { isSoloEnRespaldo: boolean };
@@ -29,33 +38,37 @@ interface SearchResultsProps {
   /** El del Anime, lo siga por la Ficha que lo siga. */
   seguimientoOf: (ficha: FichaRef) => Seguimiento | undefined;
   onRetry: () => void;
+  onLoadMore: () => void;
   onSearchRespaldo: () => void;
   onBackToPrincipal: () => void;
   onOpen: (anime: Resultado) => void;
   onClose: () => void;
 }
 
-/** Los resultados de una búsqueda, en el lugar de "Estoy viendo". Son siempre de un solo Sitio. */
+/**
+ * Los resultados de una búsqueda, en el lugar de "Estoy viendo". Son siempre de un solo Sitio. Los filtros duran
+ * lo que esa búsqueda: otra lleva otra `key`.
+ */
 export function SearchResults(props: SearchResultsProps) {
   const { search, sitios, onBackToPrincipal, onSearchRespaldo, onClose } = props;
   const title = useRef<HTMLHeadingElement>(null);
+  const [filtros, setFiltros] = useState(sinFiltrosDeBusqueda);
   const { origen, contenido, ofreceRespaldo } = busquedaFor(search, sitios);
+  const hasResults = contenido.name === "results" && contenido.animes.length > 0;
   return (
     <>
-      <div className={styles.head}>
-        <PageTitle ref={title}>Resultados de “{search.text}”</PageTitle>
-        <Button variant="secondary" onClick={onClose}>
-          Volver a Estoy viendo
-        </Button>
-      </div>
+      <ViewHead title={`Resultados de “${search.text}”`} titleRef={title} onClose={onClose}>
+        {hasResults && <FiltrarBusqueda filtros={filtros} onChange={setFiltros} />}
+      </ViewHead>
       {origen && <DeRespaldo {...origen} pageTitle={title} onBack={onBackToPrincipal} />}
-      <Content {...props} contenido={contenido} />
-      {ofreceRespaldo && (
-        <BuscarEnRespaldo
-          hasResults={contenido.name === "results" && contenido.animes.length > 0}
-          onSearch={onSearchRespaldo}
-        />
-      )}
+      <Content
+        {...props}
+        contenido={contenido}
+        filtros={filtros}
+        pageTitle={title}
+        onQuitarFiltros={() => setFiltros(sinFiltrosDeBusqueda)}
+      />
+      {ofreceRespaldo && <BuscarEnRespaldo hasResults={hasResults} onSearch={onSearchRespaldo} />}
     </>
   );
 }
@@ -109,11 +122,14 @@ function BuscarEnRespaldo({ hasResults, onSearch }: { hasResults: boolean; onSea
   );
 }
 
-interface ContentProps extends SearchResultsProps {
+interface ContentProps
+  extends SearchResultsProps,
+    Omit<ResultsProps, "animes" | "sitio" | "siguiente"> {
   contenido: Busqueda["contenido"];
 }
 
-function Content({ contenido, search, seguimientoOf, onRetry, onOpen }: ContentProps) {
+function Content({ contenido, search, onRetry, ...props }: ContentProps) {
+  const { seguimientoOf } = props;
   const { sitio } = contenido;
   if (contenido.name === "loading") return <LoadingResults sitio={sitio} />;
   if (contenido.name === "problem")
@@ -133,7 +149,7 @@ function Content({ contenido, search, seguimientoOf, onRetry, onOpen }: ContentP
       isSoloEnRespaldo(anime, search.principal),
     ),
   }));
-  return <Results animes={animes} seguimientoOf={seguimientoOf} onOpen={onOpen} />;
+  return <Results {...props} {...{ sitio, animes }} siguiente={contenido.siguiente} />;
 }
 
 const skeletons = Array.from({ length: 8 }, (_, index) => index);
@@ -145,42 +161,125 @@ function LoadingResults({ sitio }: { sitio: Sitio }) {
         Buscando en {sitio.name}
       </p>
       {skeletons.map((index) => (
-        <AnimeCardSkeleton key={index} layout="cover" />
+        <ListAnimeCardSkeleton key={index} />
       ))}
     </div>
   );
 }
 
-interface ResultsProps extends Pick<SearchResultsProps, "seguimientoOf" | "onOpen"> {
+interface ResultsProps extends Pick<SearchResultsProps, "seguimientoOf" | "onLoadMore" | "onOpen"> {
+  sitio: Sitio;
+  /** Los de todas las páginas que ya cargaron. */
   animes: Resultado[];
+  siguiente: Siguiente;
+  filtros: FiltrosDeBusqueda;
+  /** Recibe el foco si se va la última card, o el botón que quita los filtros. */
+  pageTitle: RefObject<HTMLHeadingElement | null>;
+  onQuitarFiltros: () => void;
 }
 
-function Results({ animes, seguimientoOf, onOpen }: ResultsProps) {
+/** Quedan páginas por cargar, o las últimas no se pudieron leer. */
+const canHaveMore = (siguiente: Siguiente) => siguiente !== "none" && siguiente !== "unknown";
+
+/** Los que pasan el filtro, en el orden del Sitio, y cómo cargar más. */
+function Results(props: ResultsProps) {
+  const { sitio, animes, siguiente, filtros, seguimientoOf, pageTitle, onQuitarFiltros } = props;
+  const list = useRef<HTMLUListElement>(null);
+  const isFiltered = countOfFiltrosDeBusqueda(filtros) > 0;
+  const isShown = (anime: Resultado) =>
+    pasaFiltrosDeBusqueda(filtros, anime, seguimientoOf(anime) !== undefined);
+  const shown = animes.filter(isShown);
+  /** Cuántos había al pedir la última página: detrás van los que trajo. */
+  const [countBefore, setCountBefore] = useState(animes.length);
+  const firstNew = animes.slice(countBefore).find(isShown);
+  /** Con la última página se va "Cargar más". Si tenía el foco, pasa a lo primero que llegó. */
+  const arrived = useRef<HTMLButtonElement>(null);
+  const end = useRef<HTMLParagraphElement>(null);
+  useFocusAfter(siguiente === "loading", firstNew ? arrived : end, true);
+  // Al dejar de seguir uno en su Detalle, el filtro puede quitar la card que lo abrió.
+  const cardRef = useRowFocus(list, shown.map(fichaKey), pageTitle);
   return (
     <>
       <p role="status" className="visually-hidden">
-        {animes.length === 1 ? "1 Anime encontrado" : `${animes.length} Animes encontrados`}
+        {siguiente === "loading"
+          ? `Cargando más resultados de ${sitio.name}`
+          : resultsText(shown.length, animes.length, isFiltered, canHaveMore(siguiente))}
       </p>
-      <ul className={styles.results} aria-label="Resultados">
-        {animes.map((anime) => (
-          <li key={fichaKey(anime)}>
-            <AnimeCard
-              layout="cover"
-              title={anime.title}
-              imageUrl={anime.imageUrl}
-              detail={seguimientoOf(anime) && "Estoy viendo"}
-              onOpen={() => onOpen(anime)}
-            >
-              {anime.isSoloEnRespaldo && (
-                <>
-                  {" "}
-                  <Tag onImage>{soloEnRespaldo}</Tag>
-                </>
-              )}
-            </AnimeCard>
-          </li>
-        ))}
-      </ul>
+      {shown.length === 0 ? (
+        <NingunoPasa title="Ninguno pasa el filtro" onClear={onQuitarFiltros} next={pageTitle}>
+          {canHaveMore(siguiente)
+            ? `De los ${animes.length} que cargaron, ninguno es así. Puedes cargar más o quitar los filtros.`
+            : "Ningún resultado es así. Quita los filtros para verlos todos."}
+        </NingunoPasa>
+      ) : (
+        <ul ref={list} className={styles.results} aria-label="Resultados">
+          {shown.map((anime) => (
+            <li key={fichaKey(anime)} ref={cardRef}>
+              <ListAnimeCard
+                ref={anime === firstNew ? arrived : undefined}
+                title={anime.title}
+                imageUrl={anime.imageUrl}
+                kind={anime.tipo ? tipoNames[anime.tipo] : undefined}
+                description={anime.description}
+                tags={[
+                  ...(seguimientoOf(anime) ? [{ text: "Estoy viendo" }] : []),
+                  ...etiquetasDe({ isSoloEnRespaldo: anime.isSoloEnRespaldo }),
+                ]}
+                onOpen={() => props.onOpen(anime)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <CargarMas
+        {...{ sitio, siguiente, end }}
+        loaded={isFiltered ? animes.length : null}
+        onLoadMore={() => {
+          setCountBefore(animes.length);
+          props.onLoadMore();
+        }}
+      />
     </>
+  );
+}
+
+function resultsText(shown: number, total: number, isFiltered: boolean, hasMore: boolean) {
+  const found = total === 1 ? "1 Anime encontrado" : `${total} Animes encontrados`;
+  if (!isFiltered) return hasMore ? `${found}, y hay más` : found;
+  return `Con el filtro, ${shown} de ${found}${hasMore ? ". Puede haber más" : ""}`;
+}
+
+interface CargarMasProps extends Pick<ResultsProps, "sitio" | "siguiente" | "onLoadMore"> {
+  /** Cuántos mira el filtro, si hay alguno puesto. */
+  loaded: number | null;
+  /** Lo que dice que no hay más, para llevarle el foco. */
+  end: RefObject<HTMLParagraphElement | null>;
+}
+
+/** El pie de los resultados. Solo se lee otra página si el Usuario lo pide. */
+function CargarMas({ sitio, siguiente, loaded, end, onLoadMore }: CargarMasProps) {
+  if (siguiente === "unknown") return null;
+  if (siguiente === "none") {
+    return (
+      <p ref={end} tabIndex={-1} className={styles.more}>
+        No hay más resultados.
+      </p>
+    );
+  }
+  const isLoading = siguiente === "loading";
+  const problem = isLoading || siguiente === "ready" ? null : siguiente;
+  return (
+    <div className={styles.more}>
+      <Button variant="secondary" disabled={isLoading} onClick={onLoadMore}>
+        {isLoading && <span className={styles.spinner} aria-hidden="true" />}
+        {isLoading ? "Cargando" : problem ? "Reintentar" : "Cargar más"}
+      </Button>
+      {problem && (
+        <p role="alert" className={styles.problem}>
+          {siguienteProblems(sitio.name)[problem]}
+        </p>
+      )}
+      {loaded !== null && <p>El filtro mira los {loaded} que ya cargaron. Puede haber más.</p>}
+    </div>
   );
 }

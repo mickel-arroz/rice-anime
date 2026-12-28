@@ -1,0 +1,55 @@
+.panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  color: var(--on-panel);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* A la derecha, también cuando no cabe junto al texto y baja a otra línea. */
+.aside {
+  margin-left: auto;
+}
+
+.line {
+  display: block;
+}
+
+.headLoading {
+  flex: 1;
+  min-width: 0;
+}
+
+.headLoading > span {
+  display: flex;
+  align-items: center;
+  height: 1.5em;
+}
+
+.cells {
+  display: grid;
+  /* Del mismo tamaño que en "Estoy viendo". Lo que sobra se reparte entre ellas. */
+  grid-template-columns: repeat(auto-fill, 50px);
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cells > li {
+  display: grid;
+}

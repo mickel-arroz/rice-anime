@@ -13,7 +13,7 @@ import {
   setFocused,
   verificationPage,
 } from "./fixtures.ts";
-import { board, button, casillas, search, teEsperan } from "./pantalla.ts";
+import { board, button, casillas, search, soloNuevos, teEsperan } from "./pantalla.ts";
 
 // La primera Revisión no se mezcla con lo que se prueba: cada test la deja pasar si la necesita.
 test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
@@ -163,8 +163,8 @@ test("lo que AnimeAV1 lleva 2 días sin publicar lo trae la Revisión de jkanime
   await search(window, "one piece");
   await card(window).click();
   await button(window, "Estoy viendo").click();
-  await button(window, "Solo nuevos").click();
-  await button(window, "Seguir desde el 12").click();
+  await soloNuevos(window).click();
+  await button(window, "Seguir solo los nuevos").click();
   await expect(button(window, "Dejar de ver")).toBeVisible();
   await panel(window).getByRole("button", { name: "Cerrar" }).click();
   expect(site.requests).toEqual([]);
@@ -192,8 +192,8 @@ test("si para lo atrasado no está claro cuál es en jkanime, el Detalle lo dice
   await search(window, "one piece");
   await card(window).click();
   await button(window, "Estoy viendo").click();
-  await button(window, "Solo nuevos").click();
-  await button(window, "Seguir desde el 9").click();
+  await soloNuevos(window).click();
+  await button(window, "Seguir solo los nuevos").click();
   await expect(button(window, "Dejar de ver")).toBeVisible();
   const notice = panel(window).getByText("AnimeAV1 va atrasado con este Anime");
   await expect(notice).toHaveCount(0);

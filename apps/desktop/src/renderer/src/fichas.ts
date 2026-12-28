@@ -5,7 +5,6 @@ import {
   type FichasDeAnime,
   fichaUrl,
   hasFicha,
-  isSpecial,
   maxEpisodiosApart,
   otroSitio,
   type Seguimiento,
@@ -14,8 +13,9 @@ import {
   sitioPrincipal,
   sitioRespaldo,
 } from "@rice-anime/shared";
+import { type DescargasDeEstaPc, isSameAnimeIn } from "../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../shared/sitios.ts";
-import { type Fuentes, isSameAnimeIn } from "./en-esta-pc.ts";
+import { numbersSentence } from "./numeros.ts";
 
 /** El menor y el mayor de los Episodios de una Ficha. */
 interface RangoDeEpisodios {
@@ -81,9 +81,33 @@ export function fichaText({ sitio, estado, ficha }: FichaDeAnime) {
  */
 export function episodiosDeAnime(aLaVista: EpisodioVisto[], fichas: FichasDeAnime | null) {
   if (!fichas) return aLaVista;
+  const hasOtra = fichas.sitios.filter(({ ficha }) => ficha).length > 1;
+  const vistos = withEarliestDates(aLaVista, fichas.episodios, hasOtra);
   const seen = new Set(aLaVista.map(({ number }) => number));
   const deOtras = fichas.episodios.filter(({ number }) => !seen.has(number));
-  return [...aLaVista, ...deOtras].sort((a, b) => a.number - b.number);
+  return [...vistos, ...deOtras].sort((a, b) => a.number - b.number);
+}
+
+/**
+ * Los mismos Episodios, con la fecha en que los detectó la primera de las Fichas del Anime: `detectados` son los
+ * de todas ellas. Es la regla de `detectedAtOf`, en la API, y cambian a la vez: los que no superan lo que ya tenía otra cuentan como detectados, aunque ella
+ * se los salte.
+ */
+function withEarliestDates(
+  episodios: EpisodioVisto[],
+  detectados: FichasDeAnime["episodios"],
+  hasOtra: boolean,
+) {
+  // Los dos van de menor a mayor: basta con recorrerlos una vez.
+  let index = 0;
+  return episodios.map((episodio): EpisodioVisto => {
+    while ((detectados[index]?.number ?? Number.POSITIVE_INFINITY) < episodio.number) index++;
+    const known = detectados[index];
+    if (!known || (known.number !== episodio.number && !hasOtra)) return episodio;
+    const { detectedAt } = episodio;
+    const isEarlier = !detectedAt || Date.parse(known.detectedAt) < Date.parse(detectedAt);
+    return isEarlier ? { ...episodio, detectedAt: known.detectedAt } : episodio;
+  });
 }
 
 /**
@@ -155,15 +179,33 @@ export function comparedText(candidata: RangoDeEpisodios | null, conocida: Ficha
 }
 
 /**
- * El Episodio de inicio del Anime con esa candidata: si ella se sigue aparte, los dos Seguimientos se unen y
- * queda el más antiguo. `null` si no se sigue ninguno.
+ * El Seguimiento del Anime con esa candidata: si ella se sigue aparte, los dos se unen y queda el más antiguo.
+ * `undefined` si no se sigue ninguno.
  */
-export function startWith(own: Seguimiento | undefined, deCandidata: Seguimiento | undefined) {
+export function oldestWith(own: Seguimiento | undefined, deCandidata: Seguimiento | undefined) {
   const isAlone = deCandidata?.fichas.length === 1;
-  const [oldest] = [own, isAlone ? deCandidata : undefined]
+  return [own, isAlone ? deCandidata : undefined]
     .filter((one) => one !== undefined)
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  return oldest?.startEpisodio ?? null;
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0];
+}
+
+/**
+ * Cómo quedarían los Episodios de un Anime con esa Ficha en su Sitio, en lugar de la que tenga: los de ella y
+ * los que tiene por la del otro Sitio.
+ */
+export function conFichaElegida(
+  elegida: FichaRef,
+  episodios: EpisodioVisto[],
+  fichas: FichasDeAnime | null,
+) {
+  const otra = fichas?.sitios.find(({ sitio, ficha }) => sitio !== elegida.sitio && ficha);
+  if (!fichas || !otra?.ficha) return { episodios, deOtras: [], emparejados: [elegida] };
+  const { slug, episodios: tramo } = otra.ficha;
+  const deOtras = fichas.episodios.filter(
+    ({ number }) => tramo && number >= tramo.first && number <= tramo.last,
+  );
+  const emparejados = [{ sitio: otra.sitio, slug }, elegida];
+  return { episodios: withEarliestDates(episodios, fichas.episodios, true), deOtras, emparejados };
 }
 
 /** Qué pasa al quitar la Ficha de un Sitio. */
@@ -190,7 +232,7 @@ export interface QuitadasOffer {
 export function quitadasOffer(
   ficha: FichaRef,
   isAvailable: (number: number) => boolean,
-  fuentes: Fuentes,
+  fuentes: DescargasDeEstaPc,
 ): QuitadasOffer | null {
   const { current, cola, terminadas, emparejados } = fuentes;
   const isOfAnime = isSameAnimeIn(fuentes, ficha);
@@ -231,7 +273,7 @@ function redownloadName(numbers: number[], available: number[]) {
 }
 
 function offerText(numbers: number[], available: number[], gone: number[]) {
-  const doubt = `${numbersText(numbers)} ${numbers.length === 1 ? "puede" : "pueden"} ser de otro Anime`;
+  const doubt = `${numbersSentence(numbers)} ${numbers.length === 1 ? "puede" : "pueden"} ser de otro Anime`;
   const missing = "en las Fichas que quedan";
   if (available.length === 0) {
     return `${doubt}, y no ${numbers.length === 1 ? "está" : "están"} ${missing}.`;
@@ -244,19 +286,9 @@ function offerText(numbers: number[], available: number[], gone: number[]) {
   return [
     `${doubt}.`,
     gone.length > 0 &&
-      `${numbersText(gone)} no ${gone.length === 1 ? "está" : "están"} ${missing}.`,
+      `${numbersSentence(gone)} no ${gone.length === 1 ? "está" : "están"} ${missing}.`,
     `Al volver a ${again}, ${isOne ? "el" : "cada"} archivo se reemplaza cuando el nuevo está entero.`,
   ]
     .filter(Boolean)
     .join(" ");
-}
-
-/** "El 9", "El 9 y el 10" o, si son más de tres seguidos, "Del 9 al 14". De menor a mayor. */
-function numbersText(numbers: number[]) {
-  const [first = 0, last = 0] = [numbers.at(0), numbers.at(-1)];
-  const isRun = !numbers.some(isSpecial) && last - first === numbers.length - 1;
-  if (isRun && numbers.length > 3) return `Del ${first} al ${last}`;
-  const all = numbers.map((number) => `el ${number}`);
-  const text = all.length > 1 ? `${all.slice(0, -1).join(", ")} y ${all.at(-1)}` : `${all[0]}`;
-  return `E${text.slice(1)}`;
 }

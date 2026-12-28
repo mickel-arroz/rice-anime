@@ -38,8 +38,38 @@ h3,
   font-family: var(--font);
 }
 
-/* Con un panel encima, lo de detrás no se desplaza. */
+/*
+ * El scroll de toda la app: delgado, sin flechas y sin fondo. Con `scrollbar-width`, Windows conserva las flechas,
+ * y ganaría a esto.
+ */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+/* El borde transparente lo hace más delgado de lo que se puede agarrar. */
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 5px;
+  background: var(--control) content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ink-secondary);
+}
+
+/* Con un panel encima, lo de detrás no se desplaza ni se mueve: su barra se va, y su sitio queda. */
 html:has(dialog:modal) {
+  padding-right: var(--page-scrollbar);
   overflow: hidden;
 }
 
@@ -49,7 +79,7 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 

@@ -1,4 +1,5 @@
 import {
+  cardEpisodiosCount,
   type FichaRef,
   nextEpisodio,
   recentEpisodiosCount,
@@ -21,6 +22,7 @@ import {
   isOfAnime,
   isPrincipalOf,
   isSeguimientoOf,
+  publishedAtOf,
   readAnteriores,
   readFichas,
   tipoOf,
@@ -91,11 +93,32 @@ export function seguimientoRoutes({ db, requireSession }: RouteDependencies) {
   return routes;
 }
 
-/** Subconsulta con un dato del último Episodio no especial de un Anime. */
+/** Subconsulta con lo que se pida del último Episodio no especial de un Anime. */
 const lastEpisodio = (data: SQLWrapper, userId: AnyUsuario, ref: FichaRef | typeof seguimiento) =>
-  sql`select ${data} from ${episodio}
+  // Primero se busca cuál es: al ordenar, SQLite calcularía `data` de todos.
+  sql`select ${data} from (
+    select sitio, slug, number, detected_at from ${episodio}
     where ${isOfAnime(episodio, userId, ref)} and not ${episodio.special}
-    order by ${episodio.number} desc limit 1`;
+    order by ${episodio.number} desc limit 1
+  ) as ${episodio}`;
+
+/** Un Episodio, como un JSON que lee `readLast`. */
+const lastJson = (userId: AnyUsuario) =>
+  sql`json_object('number', ${episodio.number}, 'detectedAt', ${detectedAtOf(userId, episodio)},
+    'publishedAt', ${publishedAtOf(userId, episodio)})`;
+
+function readLast(json: string): Seguimiento["lastEpisodio"] {
+  const { number, detectedAt, publishedAt } = JSON.parse(json) as {
+    number: number;
+    detectedAt: number;
+    publishedAt: number | null;
+  };
+  return {
+    number,
+    detectedAt: new Date(detectedAt).toISOString(),
+    ...(publishedAt !== null && { publishedAt: new Date(publishedAt).toISOString() }),
+  };
+}
 
 /** Los Seguimientos de un Usuario, uno por Anime, o solo el del Anime de una Ficha. */
 const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
@@ -112,15 +135,12 @@ const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
       estado: estadoOf(userId, seguimiento),
       startEpisodio: seguimiento.startEpisodio,
       createdAt: seguimiento.createdAt,
-      last: sql<number | null>`(${lastEpisodio(episodio.number, userId, seguimiento)})`,
-      lastDetectedAt: sql<
-        number | null
-      >`(${lastEpisodio(detectedAtOf(userId, episodio), userId, seguimiento)})`,
+      last: sql<string | null>`(${lastEpisodio(lastJson(userId), userId, seguimiento)})`,
       recent: sql<string>`(
         select json_group_array(number) from (
           select distinct number from episodio
           where ${isOfAnime(episodio, userId, seguimiento)}
-          order by number desc limit ${recentEpisodiosCount}
+          order by number desc limit ${cardEpisodiosCount}
         )
       )`,
     })
@@ -130,7 +150,9 @@ const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
     .orderBy(desc(seguimiento.createdAt), ficha.slug, ficha.sitio);
 
 function toSeguimiento(found: Awaited<ReturnType<typeof selectSeguimientos>>[number]): Seguimiento {
-  const { last, lastDetectedAt, recent, createdAt, ...row } = found;
+  const { last, recent, createdAt, ...row } = found;
+  const episodios = (JSON.parse(recent) as number[]).sort((a, b) => a - b);
+  const previousEpisodios = episodios.slice(0, -recentEpisodiosCount);
   return {
     ...row,
     tipo: row.tipo ?? undefined,
@@ -138,10 +160,8 @@ function toSeguimiento(found: Awaited<ReturnType<typeof selectSeguimientos>>[num
     fichas: readFichas(row.fichas),
     anteriores: readAnteriores(row.anteriores),
     createdAt: createdAt.toISOString(),
-    lastEpisodio:
-      last === null || lastDetectedAt === null
-        ? null
-        : { number: last, detectedAt: new Date(lastDetectedAt).toISOString() },
-    recentEpisodios: (JSON.parse(recent) as number[]).sort((a, b) => a - b),
+    lastEpisodio: last === null ? null : readLast(last),
+    recentEpisodios: episodios.slice(-recentEpisodiosCount),
+    ...(previousEpisodios.length > 0 && { previousEpisodios }),
   };
 }

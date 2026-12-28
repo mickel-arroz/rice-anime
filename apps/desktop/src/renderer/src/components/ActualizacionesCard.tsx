@@ -5,10 +5,13 @@ import {
 } from "../../../shared/actualizaciones.ts";
 import { actualizacionText, useActualizaciones } from "../actualizaciones.ts";
 import { useNow } from "../useNow.ts";
+import { useSettled } from "../useSettled.ts";
 import styles from "./ActualizacionesCard.module.css";
 import { type DescargaQueSeDetiene, UpdateAction } from "./UpdateAction.tsx";
+import { BusyLabel } from "./ui/BusyLabel.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Card } from "./ui/Card.tsx";
+import { QuietLoading } from "./ui/QuietLoading.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
 import { SteadyButton } from "./ui/SteadyButton.tsx";
 
@@ -17,8 +20,10 @@ export function ActualizacionesCard({ seDetiene }: { seDetiene: DescargaQueSeDet
   const state = useActualizaciones();
   const isUnsupported = state?.status.name === "unsupported";
   const canSearch = state && !isUnsupported && !isUpdating(state.status);
-  // Mientras se busca otra vez, la tarjeta dice eso, y la que ya hay sigue en la franja.
-  const news = canSearch ? versionNueva(state.status)?.name : null;
+  const isChecking = state?.status.name === "checking";
+  // Mientras se busca otra vez, lo de la última sigue a la vista.
+  const shown = useSettled(state, isChecking) ?? state;
+  const news = shown && versionNueva(shown.status)?.name;
 
   return (
     <Card aria-labelledby="actualizaciones">
@@ -38,16 +43,18 @@ export function ActualizacionesCard({ seDetiene }: { seDetiene: DescargaQueSeDet
           disabled={!canSearch}
           onClick={() => window.riceAnime.checkActualizaciones()}
         >
-          Buscar actualizaciones
+          <BusyLabel isBusy={isChecking} busy="Buscando">
+            Buscar actualizaciones
+          </BusyLabel>
         </Button>
       </div>
-      {state && <Status state={state} />}
+      {shown && <Status state={shown} isChecking={isChecking} />}
       {news && <UpdateAction name={news} seDetiene={seDetiene} button={CardButton} />}
     </Card>
   );
 }
 
-function Status({ state }: { state: ActualizacionesState }) {
+function Status({ state, isChecking }: { state: ActualizacionesState; isChecking: boolean }) {
   useNow();
   // La de ahora mismo: la del último aviso puede ir por detrás de la búsqueda que acaba de terminar.
   const { title, text, isFailure, warning } = actualizacionText(state, new Date());
@@ -55,10 +62,10 @@ function Status({ state }: { state: ActualizacionesState }) {
   return (
     <>
       <p
-        role={isFailure ? "alert" : "status"}
+        role={isFailure && !isChecking ? "alert" : "status"}
         className={`${styles.status} ${isFailure ? styles.failure : ""}`}
       >
-        {title}
+        <QuietLoading loading={isChecking && "Buscando actualizaciones"}>{title}</QuietLoading>
       </p>
       {status.name === "downloading" && (
         <span

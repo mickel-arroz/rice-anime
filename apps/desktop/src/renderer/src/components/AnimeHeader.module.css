@@ -1,19 +1,16 @@
 .head {
-  display: flex;
-  gap: 24px;
+  display: flow-root;
+  overflow-wrap: anywhere;
 }
 
+/* Lo que no cabe a su lado sigue por debajo, a todo el ancho. */
 .cover {
-  flex: none;
-  width: 104px;
-  height: 148px;
+  float: left;
+  width: 177px;
+  height: 252px;
+  margin: 0 24px 8px 0;
   border-radius: 8px;
   overflow: hidden;
-}
-
-.headText {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .head h2 {
@@ -29,9 +26,27 @@
   line-height: 1.6;
 }
 
-/* Tras la etiqueta. */
-.head span + p {
-  margin-top: 10px;
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.tags ul {
+  display: contents;
+  list-style: none;
+}
+
+/* El hueco del texto, a su lado y no por debajo. */
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lines .tags {
+  margin: 0;
 }
 
 .question {

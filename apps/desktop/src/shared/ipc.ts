@@ -18,17 +18,20 @@ import type { BandejaState } from "./bandeja.ts";
 import type { DescargaEnCurso, DescargasState, EpisodioRef, FichaPorElegir } from "./descargas.ts";
 import type { DispositivosState } from "./dispositivos.ts";
 import type { PasoState } from "./emparejador.ts";
+import type { AjusteDePetalos } from "./petalos.ts";
 import type { RevisionState } from "./revision.ts";
-import type { SeguimientosState } from "./seguimientos.ts";
+import type { Orden, SeguimientosState } from "./seguimientos.ts";
 import type {
   AnimeDetail,
   AnimeEncontrado,
   AnimeVisto,
+  PaginaDeBusqueda,
+  SearchOptions,
   SitioReading,
   SitiosState,
-  WhenAsked,
 } from "./sitios.ts";
 import type { UltimosAgregadosState } from "./ultimos-agregados.ts";
+import type { Validacion, ValidarTodosState } from "./validar.ts";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
@@ -102,13 +105,13 @@ export interface DesktopRequests {
   /**
    * Busca Animes en un Sitio, y en ningún otro. Si falta su Verificación anti-bots no termina hasta que
    * el Usuario la pase, a no ser que `whenAsked` diga otra cosa; mientras tanto lo dice `SitiosState`. Una
-   * búsqueda nueva cancela la anterior.
+   * búsqueda nueva cancela la anterior, y otra página de la misma también.
    */
   searchAnimes(
     sitio: SitioId,
     text: string,
-    whenAsked?: WhenAsked,
-  ): Promise<SitioReading<AnimeEncontrado[]>>;
+    options?: SearchOptions,
+  ): Promise<SitioReading<PaginaDeBusqueda>>;
   cancelSearch(): Promise<void>;
   /**
    * Abre el detalle de un Anime: lo guardado y, después, lo que se lee en vivo de su Sitio. Llega
@@ -150,8 +153,19 @@ export interface DesktopRequests {
    * se pudo.
    */
   askDescarga(episodio: EpisodioRef, kind: SolicitudKind): Promise<boolean>;
+  /** Pide a la API los Episodios sueltos que se eligieron de un Anime. Devuelve si se pudo. */
+  askSueltos(ficha: FichaRef, numbers: number[]): Promise<boolean>;
   /** Pide a la API "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo. */
   askFaltan(ficha: FichaRef): Promise<boolean>;
+  /**
+   * "Validar" un Anime que se sigue: marca como descargados los que ya están en la Carpeta raíz.
+   * `isFolderJustChosen`: se acaba de elegir, y por eso ya se están validando todos.
+   */
+  validarAnime(ficha: FichaRef, isFolderJustChosen?: boolean): Promise<Validacion>;
+  /** Cómo va "Validar todos". Los cambios llegan por `onValidarTodosChange`. */
+  getValidarTodos(): Promise<ValidarTodosState>;
+  /** Valida todos los que se siguen. Si ya está en ello, no empieza otra vez. */
+  validarTodos(): Promise<void>;
   /**
    * Qué pasó con cada Episodio de un Anime en los Dispositivos del Usuario, o lo último que se supo si
    * la API no responde. `null` si no se sabe nada.
@@ -220,6 +234,8 @@ export interface DesktopRequests {
   getCarpetaRaiz(): Promise<CarpetaRaiz | null>;
   /** Abre el selector de carpetas del sistema para elegir la Carpeta raíz. */
   chooseCarpetaRaiz(): Promise<CarpetaChoice>;
+  /** Abre la Carpeta raíz. Devuelve si se pudo: no, si falta elegirla o tiene algún problema. */
+  openCarpetaRaiz(): Promise<boolean>;
   /** Activa o desactiva "Esta PC descarga episodios". El cambio llega por `onSessionChange`. */
   setDownloads(enabled: boolean): Promise<DownloadsChange>;
   /** Si el escritorio muestra iconos de bandeja, preguntado ahora. */
@@ -234,6 +250,12 @@ export interface DesktopRequests {
   getAvisosDeAnimesNuevos(): Promise<boolean>;
   /** Activa o desactiva "Avisar de Animes nuevos". */
   setAvisosDeAnimesNuevos(enabled: boolean): Promise<void>;
+  /** Cómo se ordena "Estoy viendo" en esta PC. */
+  getOrden(): Promise<Orden>;
+  setOrden(orden: Orden): Promise<void>;
+  /** Cómo son los pétalos del fondo en esta PC. */
+  getPetalos(): Promise<AjusteDePetalos>;
+  setPetalos(petalos: AjusteDePetalos): Promise<void>;
   /** La versión de la app, y si hay otra. Los cambios llegan por `onActualizacionesChange`. */
   getActualizaciones(): Promise<ActualizacionesState>;
   /** Busca una versión nueva y, si esta copia se actualiza sola, la baja. */
@@ -269,6 +291,7 @@ export interface DesktopEvents {
   onRevisionChange: RevisionState | null;
   onPasoChange: PasoState;
   onCarpetaRaizChange: CarpetaRaiz | null;
+  onValidarTodosChange: ValidarTodosState;
   onActualizacionesChange: ActualizacionesState;
 }
 

@@ -1,62 +1,93 @@
 .layout {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   min-height: 100vh;
 }
 
 .panel {
-  display: flex;
-  flex: 1 1 460px;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 40px;
-  min-width: 0;
-  padding: 56px 56px 48px;
+  display: grid;
+  place-items: center;
+  padding: 48px;
   background: var(--panel);
 }
 
-.waiting {
-  justify-content: center;
+.sample {
+  display: grid;
+  gap: 32px;
+  width: 100%;
+  max-width: 600px;
+}
+
+.about {
+  display: grid;
+  gap: 12px;
+}
+
+.heading {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .caption {
-  max-width: 34ch;
+  max-width: 46ch;
   color: var(--on-panel);
   font-size: 14px;
   line-height: 1.6;
 }
 
 .main {
-  display: flex;
-  flex: 1 1 420px;
-  flex-direction: column;
-  min-width: 0;
-  padding: 40px 56px 56px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  /* Arriba y abajo, sitio para el botón del tema: así el contenido queda centrado. */
+  padding: 72px 48px;
 }
 
 .toolbar {
-  display: flex;
-  justify-content: flex-end;
+  position: absolute;
+  top: 24px;
+  right: 32px;
 }
 
 .content {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  gap: 32px;
+  display: grid;
+  gap: 28px;
+  width: 100%;
   max-width: 440px;
 }
 
+.brand {
+  display: grid;
+  gap: 24px;
+}
+
 .title {
-  font-size: 44px;
+  font-size: 48px;
   font-weight: 700;
   line-height: 1.05;
 }
 
 .footer {
-  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
   color: var(--ink-secondary);
   font-size: 12px;
   line-height: 1.6;
+}
+
+/* En una ventana estrecha, lo que hace falta para entrar va primero. */
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .main {
+    order: -1;
+  }
+
+  .main,
+  .panel {
+    padding-inline: 32px;
+  }
 }

@@ -16,6 +16,7 @@ test("lee el slug, el título y la imagen de cada Anime encontrado, en el orden 
     slug: "one-piece",
     title: "One Piece",
     imageUrl: "https://cdn.jkdesa.com/assets/images/animes/image/one-piece.jpg",
+    tipo: "series",
   });
   expect(animes[21]?.title).toMatch(/^Toriko & One Piece & Dragon Ball Z Super Colla/);
 });
@@ -32,8 +33,29 @@ test("descarta los resultados de otros sitios y las imágenes que no son de jkan
     .replaceAll("https://cdn.jkdesa.com/", "https://otro-sitio.example/");
 
   expect(readSearch(html)).toEqual([
-    { sitio: "jkanime", slug: "kamichama-karin", title: "Kamichama Karin", imageUrl: null },
+    {
+      sitio: "jkanime",
+      slug: "kamichama-karin",
+      title: "Kamichama Karin",
+      imageUrl: null,
+      tipo: "series",
+    },
   ]);
+});
+
+test("lee el tipo de cada Anime encontrado, y sin conocerlo el Anime sigue saliendo", () => {
+  const html = fixture("busqueda.html");
+  const tipos = readSearch(html).map(({ tipo }) => tipo);
+  const count = (tipo: string) => tipos.filter((one) => one === tipo).length;
+  expect([count("series"), count("special"), count("movie"), count("ova")]).toEqual([5, 9, 4, 4]);
+
+  const unknown = readSearch(
+    html.replaceAll('<li class="anime">OVA</li>', '<li class="anime">Corto</li>'),
+  );
+  expect(unknown).toHaveLength(22);
+  expect(unknown.filter(({ tipo }) => tipo === null)).toHaveLength(4);
+  const missing = readSearch(html.replaceAll(/<li class="anime">.*?<\/li>/g, ""));
+  expect(missing.map(({ tipo }) => tipo)).toEqual(Array(22).fill(null));
 });
 
 test("lee los Últimos agregados en el orden de la página, con la imagen de cada Episodio", () => {
@@ -213,7 +235,13 @@ test.each([
 test("sin su ficha técnica, un Anime se lee igual", () => {
   const html = fixture("anime-corto.html").replaceAll("anime_data", "otra");
 
-  expect(readAnime({ status: 200, html })).toMatchObject({ tipo: null, estado: null });
+  expect(readAnime({ status: 200, html })).toMatchObject({ tipo: null, estado: null, generos: [] });
+});
+
+test("lee los géneros una vez, y los que no llevan acento se dejan como los escribe jkanime", () => {
+  expect(readAnime({ status: 200, html: fixture("anime-largo.html") })?.generos).toEqual([
+    ...["Acción", "Aventura", "Comedia", "Fantasía", "Shounen", "Super Poderes"],
+  ]);
 });
 
 test("lee los metadatos de un Anime del cuerpo de su página, no del título para buscadores", () => {
@@ -224,7 +252,7 @@ test("lee los metadatos de un Anime del cuerpo de su página, no del título par
     imageUrl:
       "https://cdn.jkdesa.com/assets/images/animes/image/kikansha-no-mahou-wa-tokubetsu-desu-2nd-season.jpg",
     description: "Segunda temporada de Kikansha no Mahou wa Tokubetsu desu",
-    ...{ tipo: "series", estado: "finished" },
+    ...{ tipo: "series", estado: "finished", generos: ["Acción", "Fantasía"] },
     relacionados: expect.objectContaining({ startDate: null }),
     list: { id: "4956", token: "token-de-prueba" },
   });

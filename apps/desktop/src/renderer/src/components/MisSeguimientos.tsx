@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
+import type { DescargasDeEstaPc, DescargasState } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
-import type { Fuentes } from "../en-esta-pc.ts";
+import type { useOrden } from "../ajustes.ts";
+import { type Filtros, filtrar, sinFiltros } from "../filtros.ts";
+import { ordenar } from "../orden.ts";
 import { pasoFinished } from "../paso.ts";
 import type { Seguimientos } from "../seguimientos.ts";
-import { PageTitle } from "./PageTitle.tsx";
+import { NingunoPasa } from "./Filtrar.tsx";
+import { OrdenYFiltros } from "./OrdenYFiltros.tsx";
 import { SeguimientoList, SeguimientoListLoading } from "./SeguimientoList.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Notice } from "./ui/Notice.tsx";
+import { TitleRow } from "./ViewHead.tsx";
 
 const protectionWarnings: Partial<Record<TokenProtection, string>> = {
   weak: "Tu sesión se guarda con un cifrado débil, porque este sistema no tiene un llavero disponible. Instala uno, como GNOME Keyring o KWallet, para protegerla.",
@@ -32,10 +37,13 @@ function PasoNotice({ title, text }: ReturnType<typeof pasoFinished>) {
 
 interface MisSeguimientosProps {
   seguimientos: Seguimientos;
-  descargas: Fuentes;
+  descargas: DescargasDeEstaPc & Pick<DescargasState, "ultimas">;
   percent: number | null;
   offline: boolean;
   paso: PasoState;
+  orden: ReturnType<typeof useOrden>;
+  filtros: Filtros;
+  onFiltrosChange: (filtros: Filtros) => void;
   onOpen: (anime: AnimeConTitulo) => void;
 }
 
@@ -46,6 +54,9 @@ export function MisSeguimientos({
   percent,
   offline,
   paso,
+  orden: { orden, setOrden },
+  filtros,
+  onFiltrosChange,
   onOpen,
 }: MisSeguimientosProps) {
   const [protection, setProtection] = useState<TokenProtection>("encrypted");
@@ -57,8 +68,26 @@ export function MisSeguimientos({
   const warning = protectionWarnings[protection];
 
   const content = () => {
-    if (seguimientos) return <SeguimientoList {...{ seguimientos, descargas, percent, onOpen }} />;
-    if (failed || offline) {
+    if (seguimientos && orden) {
+      const visibles = filtrar(seguimientos, filtros);
+      if (seguimientos.length > 0 && visibles.length === 0) {
+        return (
+          <NingunoPasa
+            title="Ninguno de los que sigues es así"
+            onClear={() => onFiltrosChange(sinFiltros)}
+          >
+            Prueba con otro Tipo o Estado, o quita los filtros para verlos todos.
+          </NingunoPasa>
+        );
+      }
+      return (
+        <SeguimientoList
+          seguimientos={ordenar(visibles, orden, descargas)}
+          {...{ descargas, percent, onOpen }}
+        />
+      );
+    }
+    if (!seguimientos && (failed || offline)) {
       const action = (
         <Button variant="outline" onClick={retry}>
           Reintentar
@@ -84,7 +113,12 @@ export function MisSeguimientos({
     <>
       {warning && <Notice>{warning}</Notice>}
       {paso?.status === "finished" && <PasoNotice {...pasoFinished(paso)} />}
-      <PageTitle>Estoy viendo</PageTitle>
+      <TitleRow title="Estoy viendo">
+        {/* Sin ninguno, no hay nada que ordenar. */}
+        {orden && seguimientos && seguimientos.length > 0 && (
+          <OrdenYFiltros {...{ orden, filtros, onFiltrosChange }} onOrdenChange={setOrden} />
+        )}
+      </TitleRow>
       <section aria-label="Estoy viendo" aria-busy={!seguimientos && !failed && !offline}>
         {content()}
       </section>

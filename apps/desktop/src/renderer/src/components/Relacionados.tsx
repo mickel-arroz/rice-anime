@@ -8,8 +8,8 @@ import type {
 } from "../../../shared/sitios.ts";
 import { tipoNames } from "../etiquetas.ts";
 import styles from "./Relacionados.module.css";
-import { Carrusel } from "./ui/Carrusel.tsx";
-import { CarruselAnimeCard } from "./ui/CarruselAnimeCard.tsx";
+import { Carrusel, CarruselLoading } from "./ui/Carrusel.tsx";
+import { CarruselAnimeCard, CarruselAnimeCardSkeleton } from "./ui/CarruselAnimeCard.tsx";
 
 interface RelacionadosProps {
   /** El que está abierto. */
@@ -26,6 +26,9 @@ const labels = {
   skip: "Saltar los relacionados",
 };
 const abiertoKey = "abierto";
+const title = "Relacionados";
+const lookOf = (hasImages: boolean) =>
+  `${styles.relacionados} ${hasImages ? "" : styles.withoutImages}`;
 
 /** Los Animes relacionados con el del Detalle, en una línea de tiempo en la que él tiene su lugar. */
 export function Relacionados({ anime, linea, after, onOpen }: RelacionadosProps) {
@@ -54,9 +57,9 @@ export function Relacionados({ anime, linea, after, onOpen }: RelacionadosProps)
     ...posteriores.map((one, index) => toCard(one, posteriores[index + 1]?.year !== null)),
   ];
   return (
-    <div className={`${styles.relacionados} ${hasImages ? "" : styles.withoutImages}`}>
+    <div className={lookOf(hasImages)}>
       <Carrusel
-        title="Relacionados"
+        title={title}
         level={3}
         note={!hasYears && "Su Sitio no da las fechas: delante van solo las precuelas."}
         {...{ labels, cards, after }}
@@ -85,12 +88,33 @@ function EnLaLinea(props: EnLaLineaProps) {
     <div className={look.filter(Boolean).join(" ")}>
       <p className={styles.mark}>{year !== null && <span id={yearId}>{year}</span>}</p>
       <CarruselAnimeCard
-        {...{ layout: "portrait", title, onOpen }}
+        {...{ title, onOpen }}
         imageUrl={hasImages ? imageUrl : undefined}
         detail={relacion}
         tag={tipo && tipoNames[tipo]}
         describedBy={year === null ? undefined : yearId}
       />
+    </div>
+  );
+}
+
+const skeletons = Array.from({ length: 6 }, (_, index) => index);
+
+/** Su hueco mientras se lee la página del Anime: hasta entonces no se sabe si tiene alguno. */
+export function RelacionadosLoading({ hasImages }: { hasImages: boolean }) {
+  return (
+    <div className={lookOf(hasImages)} aria-busy="true">
+      <p role="status" className="visually-hidden">
+        Buscando los relacionados
+      </p>
+      <CarruselLoading title={title} level={3}>
+        {skeletons.map((index) => (
+          <div key={index} className={styles.place}>
+            <p className={styles.mark} />
+            <CarruselAnimeCardSkeleton hasImage={hasImages} />
+          </div>
+        ))}
+      </CarruselLoading>
     </div>
   );
 }

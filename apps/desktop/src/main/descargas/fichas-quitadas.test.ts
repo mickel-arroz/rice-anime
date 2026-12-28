@@ -52,6 +52,7 @@ async function bajarYQuitar() {
   tested.descargas.learn([antes]);
   const despues = quitada();
   tested.descargas.learn([despues]);
+  api.anteriores = despues.anteriores;
   return { api, ...tested, despues };
 }
 
@@ -113,16 +114,28 @@ test("volver a descargarlos se pide a la API de una vez, y ya no se ofrece", asy
 
   expect(await descargas.redownloadQuitadas(av1, [1, 2])).toBe(true);
 
-  expect(api.solicitudes).toEqual([
-    { ...av1, number: 1, kind: "redownload" },
-    { ...av1, number: 2, kind: "redownload" },
-  ]);
+  expect(api.sueltos).toEqual([[1, 2]]);
+  expect(api.solicitudes).toEqual([]);
   api.cola = [];
   await descargas.reload();
   expect(descargas.getState().terminadas.map(({ exitosa }) => exitosa?.quitada)).toEqual([
     null,
     null,
   ]);
+});
+
+test("si la API no conoce alguno, ese se sigue ofreciendo, y se dice que no se pudo", async () => {
+  const { api, descargas } = await bajarYQuitar();
+  api.unknown = [2];
+
+  expect(await descargas.redownloadQuitadas(av1, [1, 2])).toBe(false);
+
+  api.cola = [];
+  await descargas.reload();
+  const quitadas = descargas
+    .getState()
+    .terminadas.map(({ number, exitosa }) => [number, exitosa?.quitada] as const);
+  expect(Object.fromEntries(quitadas)).toEqual({ 1: null, 2: jk });
 });
 
 test("si la API no responde, se siguen ofreciendo", async () => {
@@ -140,6 +153,7 @@ test("si el Usuario los deja así, no se ofrecen más, tampoco al abrir otra vez
   descargas.keepQuitadas(av1);
 
   expect(api.solicitudes).toEqual([]);
+  expect(api.sueltos).toEqual([]);
   expect(descargas.getState().terminadas).toMatchObject([
     { number: 2, exitosa: { quitada: null } },
     { number: 1, exitosa: { quitada: null } },
@@ -150,6 +164,33 @@ test("si el Usuario los deja así, no se ofrecen más, tampoco al abrir otra vez
     { ...av1, number: 2, exitosa: { quitada: null } },
     { ...av1, number: 1, exitosa: { quitada: null } },
   ]);
+});
+
+test("si el Usuario lo deja así mientras se le cuenta a la API, no se le cuenta otra vez", async () => {
+  const api = fakeApi({ ...enCola("karin", title, 1), fichas: [av1, jk] });
+  const { request } = api;
+  const held = Promise.withResolvers<void>();
+  api.request = async (path, init) => {
+    if (path === "/descargas/terminadas") await held.promise;
+    return request(path, init);
+  };
+  const { descargas, sync } = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
+  await sync();
+  // Ya no toca en ninguna de las dos.
+  api.cola = [];
+  await descargas.reload();
+  descargas.learn([juntas]);
+  descargas.learn([quitada()]);
+
+  descargas.keepQuitadas(av1);
+  expect(descargas.getState().terminadas).toMatchObject([
+    { number: 1, exitosa: { quitada: null } },
+  ]);
+  held.resolve();
+  await vi.waitFor(() => expect(api.envios).toEqual([1]));
+  await sync();
+
+  expect(api.envios).toEqual([1]);
 });
 
 test("lo que terminó y la API no sabe tampoco se repite desde la Ficha que queda", async () => {

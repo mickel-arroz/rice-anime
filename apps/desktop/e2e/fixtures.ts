@@ -25,15 +25,13 @@ const appDir = resolve(import.meta.dirname, "..");
 // En Node, el paquete `electron` exporta la ruta de su ejecutable.
 const electronPath = createRequire(import.meta.url)("electron") as string;
 
-/** En la PC de quien corre los tests, las ventanas no salen a la vista. En CI, nadie las mira. */
-const offscreen = process.env.CI ? [] : ["-r", resolve(import.meta.dirname, "offscreen.cjs")];
+/** En la PC de quien corre los tests, las ventanas no salen a la vista. En CI nadie las mira, pero se tapan. */
+const windows = process.env.CI ? "real-mouse.cjs" : "offscreen.cjs";
 
 const preloaded = [
-  ...["uncaught.cjs", "quit.cjs", "tray.cjs", "login-items.cjs", "disk-space.cjs"].flatMap(
-    (file) => ["-r", resolve(import.meta.dirname, file)],
-  ),
-  ...offscreen,
-];
+  ...["uncaught.cjs", "quit.cjs", "tray.cjs"],
+  ...["login-items.cjs", "disk-space.cjs", windows],
+].flatMap((file) => ["-r", resolve(import.meta.dirname, file)]);
 const uncaughtFile = (testInfo: TestInfo) => testInfo.outputPath("excepciones.txt");
 
 /** Puerto 1: reservado, nadie escucha ahí. */
@@ -61,6 +59,8 @@ const appArgs = (testInfo: TestInfo) => [
   "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
   // Con las animaciones de Windows apagadas, como en la CI, Chromium mueve de golpe lo que el CSS pide suave.
   "--enable-smooth-scrolling",
+  // Las medidas no dependen de la escala de la pantalla de quien corre los tests: ampliada, salen decimales.
+  "--force-device-scale-factor=1",
 ];
 
 const apiDir = resolve(import.meta.dirname, "../../api/src");
@@ -176,15 +176,20 @@ async function within(promise: Promise<unknown>, ms: number, problem: string) {
   await Promise.race([promise, tooLate]).finally(() => clearTimeout(timer));
 }
 
-/** Espera a que termine lo suyo, y después el proceso. Lo que tarde el sistema no le cuenta al test. */
+/** Espera a que termine lo suyo, y después el proceso. */
 async function waitForEnd(ending: Ending) {
   await within(ending.own, ownEndMs, "La app no terminó lo suyo");
+  await waitForProcess(ending);
+}
+
+/** Lo que tarde el sistema en cerrar el proceso no le cuenta al test. */
+async function waitForProcess(ending: Ending) {
   const info = base.info();
   // Se lee una vez: al terminar el test, Playwright cuenta el tiempo aparte, y `timeout` no refleja los cambios.
   const { timeout } = info;
   const startedAt = Date.now();
   info.setTimeout(timeout + processEndMs);
-  await within(ending.process, processEndMs, "La app terminó lo suyo, pero su proceso no se cerró");
+  await within(ending.process, processEndMs, "El proceso de la app no se cerró");
   info.setTimeout(timeout + Date.now() - startedAt);
 }
 
@@ -198,6 +203,13 @@ export async function quitWith(app: ElectronApplication, ask: () => Promise<unkn
 /** Sale desde la bandeja, y espera a que la app termine. */
 export const quitFromTray = (app: ElectronApplication) =>
   quitWith(app, () => chooseInTray(app, "Salir"));
+
+/** Termina su proceso de golpe, como el Administrador de tareas: la app no se entera. */
+export async function killApp(app: ElectronApplication) {
+  // Desde dentro: en Windows, `app.process()` es la consola que lo abrió. No llega a responder.
+  app.evaluate(() => process.kill(process.pid, "SIGKILL")).catch(() => {});
+  await waitForProcess(endings.get(app) as Ending);
+}
 
 interface Fixtures {
   /**
@@ -368,9 +380,12 @@ export const test = base.extend<Fixtures>({
 /** La pantalla con una sesión iniciada. */
 export const home = (window: Page) => window.getByRole("region", { name: "Estoy viendo" });
 
-/** Abre el menú del avatar, con las tarjetas "Tu cuenta" y "Este Dispositivo". */
+/** Abre el menú del avatar. */
 export const openAccountMenu = (window: Page) =>
   window.getByRole("button", { name: "Tu cuenta y este Dispositivo" }).click();
+/** Las filas que hacen algo, con ese menú abierto. */
+export const accountItem = (window: Page, name: string | RegExp) =>
+  window.getByRole("menuitem", { name, exact: true });
 
 export const loginButton = (window: Page) =>
   window.getByRole("button", { name: "Iniciar sesión con Google" });

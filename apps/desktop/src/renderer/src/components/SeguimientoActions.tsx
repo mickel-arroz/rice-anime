@@ -1,15 +1,12 @@
 import { type ReactNode, useEffect, useRef } from "react";
-import {
-  desdeText,
-  isOnlyNew,
-  type StartChoice,
-  type StartPlan,
-  startText,
-} from "../episodio-inicio.ts";
-import { focusIfLost } from "../focus.ts";
+import type { Eleccion } from "../detalle.ts";
+import type { StartOption } from "../episodio-inicio.ts";
+import { focusIfLost, useFocusAfter } from "../focus.ts";
 import { changeFailures, offlineSeguimiento } from "../messages.ts";
 import type { SeguimientoChange } from "../seguimientos.ts";
+import { ConfirmButton, StartOptions } from "./DesdeCuando.tsx";
 import styles from "./SeguimientoActions.module.css";
+import { BusyLabel } from "./ui/BusyLabel.tsx";
 import { Button } from "./ui/Button.tsx";
 
 export type FollowMode =
@@ -18,31 +15,50 @@ export type FollowMode =
   | { status: "following" }
   /** `canFollow`: ya se ven sus Episodios, así que se puede elegir el de inicio. */
   | { status: "not-following"; canFollow: boolean }
-  | { status: "choosing"; plan: StartPlan };
+  /** Elige desde cuándo, para empezar a seguirlo o para cambiar su inicio. */
+  | { status: "choosing"; eleccion: Eleccion };
 
 interface SeguimientoActionsProps {
-  /** El nombre del Sitio de esa Ficha. */
-  sitio: string;
   mode: FollowMode;
   /** El cambio que se está guardando, o que no se pudo guardar. */
   change: SeguimientoChange | undefined;
   offline: boolean;
+  /** Se están pidiendo Episodios: después puede venir la pregunta de si también quiere seguirlo. */
+  isAsking: boolean;
   closeButton: ReactNode;
-  onChoose: (choice: StartChoice) => void;
+  /** "Elegir sueltos", o `null` si no hay entre cuáles. */
+  sueltos: {
+    disabled: boolean;
+    /** Acaba de salir de elegirlos: el foco vuelve a su botón. */
+    isBack: boolean;
+    /** Se pregunta si también quiere seguir el Anime. */
+    isPreguntaOpen: boolean;
+    onOpen: () => void;
+  } | null;
+  /** "Estoy viendo": empieza a elegir desde cuándo. */
+  onFollow: () => void;
+  onPickOption: (option: StartOption) => void;
   onCancel: () => void;
-  onFollow: (startEpisodio: number) => void;
+  onConfirm: (eleccion: Eleccion, startEpisodio: number) => void;
   onUnfollow: () => void;
   onRetry: () => void;
 }
 
-/** El pie del Detalle: seguir el Anime, confirmar el Episodio de inicio o dejar de verlo. */
+/** El pie del Detalle: seguir el Anime, confirmar el Episodio de inicio, dejar de verlo o elegir sueltos. */
 export function SeguimientoActions(props: SeguimientoActionsProps) {
-  const { sitio, mode, change, offline, closeButton, onChoose, onCancel } = props;
+  const { mode, change, offline, isAsking, closeButton, sueltos, onCancel } = props;
   const mainButton = useRef<HTMLButtonElement>(null);
+  const sueltosButton = useRef<HTMLButtonElement>(null);
   const isSaving = change?.status === "saving";
   const isDisabled = offline || isSaving;
   const { status } = mode;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo al aparecer.
+  useEffect(() => {
+    if (sueltos?.isBack) focusIfLost(sueltosButton);
+  }, []);
+  // Si dice que no, el que los pidió ya no está. Si dice que sí, este tampoco.
+  useFocusAfter(sueltos?.isPreguntaOpen === true, sueltosButton);
   // El botón que se pulsó cambia por otro: el foco no se pierde.
   // biome-ignore lint/correctness/useExhaustiveDependencies: se comprueba en cada cambio de botones.
   useEffect(() => focusIfLost(mainButton), [status]);
@@ -70,7 +86,9 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
             disabled={isDisabled}
             onClick={props.onUnfollow}
           >
-            Dejar de ver
+            <BusyLabel isBusy={isSaving && change.kind === "unfollow"} busy="Guardando">
+              Dejar de ver
+            </BusyLabel>
           </Button>
         );
       case "not-following":
@@ -79,36 +97,29 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
             <Button
               ref={mainButton}
               variant="primary"
-              disabled={isDisabled}
-              onClick={() => onChoose("last")}
+              disabled={isDisabled || isAsking}
+              onClick={props.onFollow}
             >
               Estoy viendo
             </Button>
           )
         );
       case "choosing": {
-        const { plan } = mode;
-        const { start } = plan;
-        const onlyNew = isOnlyNew(plan);
+        const { eleccion } = mode;
+        const { kind, plans } = eleccion;
         return (
           <>
-            {plan.last !== null && (
-              <Button
-                variant="outline"
-                disabled={isSaving || !plan.isComplete}
-                onClick={() => onChoose(onlyNew ? "last" : "new")}
-              >
-                {onlyNew ? "Desde el último" : "Solo nuevos"}
-              </Button>
-            )}
-            <Button
-              ref={mainButton}
-              variant="primary"
-              disabled={isDisabled || start === null}
-              onClick={() => start !== null && props.onFollow(start)}
-            >
-              {start === null ? "Elige un Episodio" : `Seguir ${desdeText(plan)}`}
+            <Button variant="quiet" disabled={isSaving} onClick={onCancel}>
+              Cancelar
             </Button>
+            <ConfirmButton
+              ref={mainButton}
+              verb={kind === "follow" ? "Seguir" : "Guardar"}
+              plans={plans}
+              disabled={isDisabled}
+              isSaving={isSaving}
+              onConfirm={(start) => props.onConfirm(eleccion, start)}
+            />
           </>
         );
       }
@@ -126,15 +137,24 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
       {mode.status === "unknown" && mode.failed && !offline && (
         <p role="alert">No pudimos comprobar si ya sigues este Anime.</p>
       )}
+      {mode.status === "choosing" && (
+        <StartOptions plans={mode.eleccion.plans} disabled={isSaving} onPick={props.onPickOption} />
+      )}
       {/* Siempre está, aunque vacía: así los lectores de pantalla anuncian lo que cambie. */}
-      <p role="status" className={styles.status}>
-        {isSaving ? "Guardando…" : mode.status === "choosing" && startText(mode.plan, sitio)}
+      <p role="status" className="visually-hidden">
+        {isSaving && "Guardando"}
       </p>
       {mode.status !== "choosing" && closeButton}
-      <div>
-        {mode.status === "choosing" && (
-          <Button variant="quiet" disabled={isSaving} onClick={onCancel}>
-            Cancelar
+      {/* Con su clave: si no, "Cancelar" se convertiría en "Dejar de ver" sin soltar el foco. */}
+      <div key={status}>
+        {sueltos && status !== "choosing" && (
+          <Button
+            ref={sueltosButton}
+            variant="secondary"
+            disabled={sueltos.disabled || isAsking}
+            onClick={sueltos.onOpen}
+          >
+            Elegir sueltos
           </Button>
         )}
         {buttons()}

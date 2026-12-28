@@ -30,7 +30,7 @@ test("los Animes que un Sitio acaba de añadir los ve cualquier Usuario, del má
 
   expect(await beto.nuevos()).toEqual(
     [bleach, karin].map(({ sitio, slug, title, imageUrl, tipo, addedAt }) => ({
-      ...{ sitio, slug, title, imageUrl, tipo, since: addedAt },
+      ...{ sitio, slug, title, imageUrl, tipo, since: addedAt, episodioCount: 1 },
       fichas: [{ sitio, slug }],
     })),
   );
@@ -255,7 +255,7 @@ test("abrir el Detalle de uno anunciado no lo hace nuevo, ni le quita sus 7 día
     ["antiguo", "anunciado"].map((slug) => alta(slug, { addedAt })),
     [ultimo("antiguo", 9, { publishedAt }), ultimo("anunciado", 1, { publishedAt })],
   );
-  expect(await pc.porLeer()).toEqual(["antiguo"]);
+  expect(await pc.porLeer()).toEqual(["antiguo", "anunciado"]);
   await pc.readFicha("antiguo", upTo(9));
   await pc.end();
   expect(await pc.nuevos()).toMatchObject([{ slug: "anunciado", since: publishedAt }]);
@@ -420,7 +420,7 @@ test("la lista que llega tarde, sin el candado, no trae Animes nuevos", async ()
   expect(await pc.nuevos()).toEqual([]);
 });
 
-test("la Revisión pide leer solo los que no tienen Episodios, o van a salir sin carátula", async () => {
+test("la Revisión pide leer los que no tienen Episodios y, una vez, los que van a salir sin algún dato", async () => {
   const pc = await open(await createTestApi());
   const hace = (days: number) => ({ addedAt: ago(days * day) });
   await pc.revise([alta("ya-leido"), alta("sin-episodios")], []);
@@ -434,15 +434,17 @@ test("la Revisión pide leer solo los que no tienen Episodios, o van a salir sin
       alta("nuevo", hace(2)),
       alta("viejo-con-episodios", { ...hace(60), imageUrl: null }),
       alta("viejo-sin-leer", hace(61)),
-      alta("en-los-ultimos", hace(3)),
+      alta("en-los-ultimos", { ...hace(3), tipo: "series" }),
       alta("sin-caratula", { ...hace(4), imageUrl: null }),
     ],
     [ultimo("en-los-ultimos", 1), ultimo("sin-caratula", 1)],
   );
 
   // El que ya no está en la lista de su Sitio no se vuelve a mirar.
-  expect(await pc.porLeer()).toEqual(["nuevo", "sin-caratula", "viejo-sin-leer"]);
+  expect(await pc.porLeer()).toEqual(["nuevo", "en-los-ultimos", "sin-caratula", "viejo-sin-leer"]);
   await pc.readFicha("nuevo", [1]);
+  // Su Sitio no dice el Estado: no se vuelve a preguntar.
+  await pc.readFicha("en-los-ultimos", [1]);
   await pc.readFicha("viejo-sin-leer", [1]);
   await pc.readFicha("sin-caratula", [1], { imageUrl: "https://cdn.animeav1.com/covers/9.jpg" });
   expect(await pc.porLeer()).toEqual([]);

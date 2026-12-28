@@ -8,9 +8,10 @@ const linkedAt = "2026-12-23T10:00:00.000Z";
 /** La Ficha de jkanime con ese slug. */
 export const enJkanime = (slug: string): FichaRef => ({ sitio: "jkanime", slug });
 
-/** Lo que se lee en su Sitio de un Anime sin relacionados. */
+/** Lo que se lee en su Sitio de un Anime sin géneros ni relacionados. */
 export const animeLeido = (ficha: FichaUpload): AnimeLeido => ({
   ficha,
+  generos: [],
   relacionados: { startDate: null, animes: [] },
 });
 

@@ -1,12 +1,15 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import type { FichaUpload, SitioId } from "@rice-anime/shared";
 import { busqueda, fakeAnimeav1 } from "./fake-animeav1.ts";
-import { fakeJkanime } from "./fake-jkanime.ts";
+import { episodioPage, fakeJkanime } from "./fake-jkanime.ts";
+import { fakeServidor } from "./fake-servidor.ts";
 import { answerImages, test as base, home } from "./fixtures.ts";
-import { results, searchInJkanime } from "./pantalla.ts";
+import { boxOf, results, searchInJkanime } from "./pantalla.ts";
 
 type AppFixtures = Pick<
   Parameters<Parameters<typeof base>[2]>[0],
@@ -39,9 +42,11 @@ async function open(
   const realUrl = await startRealApi();
   const api = {
     offline: false,
-    /** Peticiones que la API responde con un error, como "PUT /seguimientos". */
-    failing,
-    /** Retiene la respuesta de las que fallan hasta que se cumpla. */
+    /** Peticiones que la API responde con un error, como "PUT /seguimientos". Varias, en una lista. */
+    failing: failing as string | string[] | null,
+    /** Las que responde bien, pero también retenidas, como "POST /descargas". */
+    slow: null as string | null,
+    /** Retiene la respuesta de las que fallan, y de las de `slow`, hasta que se cumpla. */
     held: Promise.resolve(),
     /** Las que llegaron, en orden, como "GET /seguimientos". */
     requests: [] as string[],
@@ -51,11 +56,12 @@ async function open(
     const { host: _, connection: __, "content-length": ___, ...headers } = request.headers;
     const { method = "GET", url = "/" } = request;
     api.requests.push(`${method} ${url}`);
-    if (api.failing && `${method} ${url}`.startsWith(api.failing)) {
+    if ([api.failing ?? []].flat().some((one) => `${method} ${url}`.startsWith(one))) {
       await api.held;
       return response.writeHead(500).end();
     }
     const body = method === "GET" ? null : await text(request);
+    if (api.slow && `${method} ${url}`.startsWith(api.slow)) await api.held;
     try {
       const init = { method, headers: headers as Record<string, string>, body };
       const answer = await fetch(new URL(url, realUrl), init);
@@ -89,26 +95,28 @@ async function open(
     await answerImages(reopened);
     return reopened;
   };
-  /** Otra computadora tiene otra sesión. Se abre la primera vez que haga falta. */
-  let otherToken: Promise<string> | undefined;
-  /** Lo que ve, o hace, otro Dispositivo del mismo Usuario. */
-  const otherDispositivo = async (method: string, path: string, data?: unknown) => {
-    otherToken ??= seedSession();
-    const headers = { authorization: `Bearer ${await otherToken}`, "x-dispositivo-id": otherId };
-    const init = { method, headers, ...(data !== undefined && { body: JSON.stringify(data) }) };
-    const response = await fetch(new URL(path, realUrl), init);
-    const answer = await response.text();
-    // Un 401 es lo que ve un Dispositivo desvinculado. Con cualquier otro fallo, no hizo lo que dice el test.
-    if (!response.ok && response.status !== 401) {
-      throw new Error(
-        `El otro Dispositivo recibió un ${response.status} de ${method} ${path}: ${answer}`,
-      );
-    }
-    return answer && JSON.parse(answer);
+  /** Lo que ve, o hace, otra computadora del mismo Usuario. Su sesión se abre la primera vez que haga falta. */
+  const createDispositivo = (id: string) => {
+    let token: Promise<string> | undefined;
+    return async (method: string, path: string, data?: unknown) => {
+      token ??= seedSession();
+      const headers = { authorization: `Bearer ${await token}`, "x-dispositivo-id": id };
+      const init = { method, headers, ...(data !== undefined && { body: JSON.stringify(data) }) };
+      const response = await fetch(new URL(path, realUrl), init);
+      const answer = await response.text();
+      // Un 401 es lo que ve un Dispositivo desvinculado. Con cualquier otro fallo, no hizo lo que dice el test.
+      if (!response.ok && response.status !== 401) {
+        throw new Error(
+          `El otro Dispositivo recibió un ${response.status} de ${method} ${path}: ${answer}`,
+        );
+      }
+      return answer && JSON.parse(answer);
+    };
   };
+  const otherDispositivo = createDispositivo(otherId);
   return {
     ...{ animeav1, site, internet, api, app, window, animeav1Url, jkanimeUrl },
-    ...{ reopen, reopenApp, otherDispositivo },
+    ...{ reopen, reopenApp, otherDispositivo, createDispositivo },
   };
 }
 
@@ -202,4 +210,94 @@ export async function follow(window: Page, start: number) {
   await inPanel.getByRole("button", { name: `Seguir desde el ${start}` }).click();
   await expect(inPanel.getByRole("button", { name: "Dejar de ver" })).toBeVisible();
   await inPanel.getByRole("button", { name: "Cerrar" }).click();
+}
+
+/** Un botón del Detalle. */
+export const inPanel = (window: Page, name: string) =>
+  panel(window).getByRole("button", { name, exact: true });
+/** La casilla de un Episodio, en el Detalle. */
+export const casilla = (window: Page, number: number) =>
+  panel(window).getByRole("button", { name: new RegExp(`^Episodio ${number},`) });
+
+/**
+ * Pulsa ese botón del pie del Detalle y, mientras la API no contesta a `request`, comprueba que lo dice él y que
+ * nada del pie se mueve. `beside` es el de al lado.
+ */
+export async function saveInPlace(
+  { api, window }: Pick<Opened, "api" | "window">,
+  { name, beside, request }: { name: string; beside: string; request: string },
+) {
+  const foot = window.locator("dialog footer");
+  const inFoot = (name: string) => foot.getByRole("button", { name, exact: true });
+  const boxes = async (pressed: string) => ({
+    foot: await boxOf(foot),
+    pressed: await boxOf(inFoot(pressed)),
+    beside: await boxOf(inFoot(beside)),
+  });
+  const { promise, resolve } = Promise.withResolvers<void>();
+  api.slow = request;
+  api.held = promise;
+  // A la vista y quieto antes de medir.
+  await inFoot(name).hover();
+  const before = await boxes(name);
+  await inFoot(name).click();
+  await expect(inFoot("Guardando")).toBeDisabled();
+  await expect(inFoot(beside)).toBeDisabled();
+  expect(await boxes("Guardando")).toEqual(before);
+  api.slow = null;
+  resolve();
+  await expect(inFoot("Guardando")).toHaveCount(0);
+}
+
+/** Los videos salen de un Servidor falso, que los retiene hasta que se cumpla `release`. */
+export async function serveHeld(
+  { site }: Pick<Opened, "site">,
+  startApi: (listener: ReturnType<typeof fakeServidor>["listener"]) => Promise<string>,
+) {
+  const servidor = fakeServidor();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  servidor.held = promise;
+  site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
+  return { servidor, release: resolve };
+}
+
+/** Pone en una Carpeta raíz los videos de un Anime que ya estaban. */
+export function putVideos(folder: string, title: string, ...numbers: number[]) {
+  mkdirSync(join(folder, title), { recursive: true });
+  for (const number of numbers) {
+    writeFileSync(join(folder, title, `${String(number).padStart(2, "0")}.mp4`), "un video");
+  }
+}
+
+interface FichaLeida extends Pick<FichaUpload, "title" | "episodios"> {
+  sitio: SitioId;
+  slug: string;
+  /** Lo que no se dice, su Sitio no lo dice. */
+  imageUrl?: string | null | undefined;
+  tipo?: FichaUpload["tipo"] | undefined;
+  estado?: FichaUpload["estado"] | undefined;
+}
+
+/** Otro Dispositivo leyó esos Episodios de un Anime. El último es el último que tiene. */
+export function readElsewhere({ otherDispositivo }: Opened, leida: FichaLeida) {
+  const { sitio, slug, title, episodios, imageUrl = null, tipo = null, estado = null } = leida;
+  const last = episodios.at(-1)?.number ?? 0;
+  return otherDispositivo("PUT", `/fichas/${sitio}/${slug}`, {
+    ...{ title, imageUrl, description: null, tipo, estado, episodios },
+    listed: { count: last, last },
+  });
+}
+
+/** Otro Dispositivo leyó un Anime y lo siguió. Si es de jkanime, AnimeAV1 no lo tiene. */
+export async function followElsewhere(
+  opened: Opened,
+  { start, ...leida }: FichaLeida & { start: number },
+) {
+  const { sitio, slug } = leida;
+  await readElsewhere(opened, leida);
+  await opened.otherDispositivo("PUT", `/seguimientos/${sitio}/${slug}`, { startEpisodio: start });
+  if (sitio === "animeav1") return;
+  await opened.otherDispositivo("PUT", `/emparejamientos/${sitio}/${slug}/animeav1`, {
+    found: "none",
+  });
 }

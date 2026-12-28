@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 import { activateDownloads, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { coverUrl } from "./fake-animeav1.ts";
-import { openAccountMenu } from "./fixtures.ts";
-import { button, search } from "./pantalla.ts";
+import { accountItem, openAccountMenu } from "./fixtures.ts";
+import { boxOf, button, search } from "./pantalla.ts";
 import {
   agregar,
   cards,
@@ -75,7 +75,7 @@ test("solo se ve en “Estoy viendo”", async ({ opened }) => {
   await home.click();
   await expect(seccion(window)).toBeVisible();
   await openAccountMenu(window);
-  await button(window, "Dispositivos").click();
+  await accountItem(window, "Dispositivos").click();
   await expect(
     window.getByRole("heading", { name: "Dispositivos", exact: true, level: 1 }),
   ).toBeVisible();
@@ -173,18 +173,13 @@ test("un nombre de más de 200 letras se corta en dos líneas, sin tapar la car�
   const card = cards(window).nth(1);
   const name = card.getByTitle(farero.title);
   await expect(name).toHaveText(farero.title);
-  const box = async (locator: typeof card) => {
-    const found = await locator.boundingBox();
-    if (!found) throw new Error("No está a la vista");
-    return found;
-  };
-  const [corta, larga] = [await box(cards(window).first()), await box(card)];
-  expect({ width: larga.width, height: larga.height }).toEqual({ width: 300, height: 100 });
-  expect({ width: corta.width, height: corta.height }).toEqual({ width: 300, height: 100 });
-  const [image, text] = [await box(card.locator("img")), await box(name)];
+  const [corta, larga] = [await boxOf(cards(window).first()), await boxOf(card)];
+  expect({ width: larga.width, height: larga.height }).toEqual({ width: 380, height: 184 });
+  expect({ width: corta.width, height: corta.height }).toEqual({ width: 380, height: 184 });
+  const [image, text] = [await boxOf(card.locator("img")), await boxOf(name)];
   expect(text.x).toBeGreaterThanOrEqual(image.x + image.width);
-  // Dos líneas de 14 px, con su interlineado.
-  expect(text.height).toBeLessThan(42);
+  // Dos líneas de 15 px, con su interlineado.
+  expect(text.height).toBeLessThanOrEqual(42);
 });
 
 test("la fila se desplaza de lado sin mover la página, y sin carátula queda el hueco de siempre", async ({
@@ -212,4 +207,29 @@ test("la fila se desplaza de lado sin mover la página, y sin carátula queda el
   expect(
     await window.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(0);
+});
+
+test("los Últimos agregados van a su derecha desde arriba, y ninguna card pasa por debajo", async ({
+  opened,
+}) => {
+  const { window } = opened;
+  agregar(opened, [
+    [gravedad, 1],
+    [sastre, 13],
+    [farero, 2],
+  ]);
+  await revisar(opened);
+  await expect(cards(window)).toHaveCount(3);
+  for (const width of [1100, 1920]) {
+    await window.setViewportSize({ width, height: 900 });
+    const [nuevos, main, aside] = await Promise.all([
+      boxOf(seccion(window)),
+      boxOf(window.getByRole("main")),
+      boxOf(window.getByRole("complementary")),
+    ]);
+    expect(aside.y).toBeCloseTo(nuevos.y, 0);
+    expect(aside.x).toBeCloseTo(nuevos.x + nuevos.width, 0);
+    expect(aside.y + aside.height).toBeGreaterThanOrEqual(main.y + main.height);
+    expect(main.y).toBeGreaterThanOrEqual(nuevos.y + nuevos.height);
+  }
 });

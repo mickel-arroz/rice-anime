@@ -18,6 +18,7 @@ import type { Servidor } from "../sitios/adapter.ts";
 import type { Measure } from "./calidad.ts";
 import type { Carpetas } from "./carpetas.ts";
 import { removeBadTimecodes } from "./codigos-de-tiempo.ts";
+import type { Conexiones } from "./conexiones.ts";
 import {
   type EnlaceDirecto,
   type FoundEnlace,
@@ -53,6 +54,8 @@ export interface IntentoDependencies {
   measure: Measure;
   /** Cómo se baja cada tipo de enlace. Los de un tipo que no está no se usan. */
   transports: Partial<Record<EnlaceDirecto["kind"], Transport>>;
+  /** Las que se pueden abrir a la vez con ese Servidor de video. */
+  conexionesDe(servidor: string): Conexiones;
   /** Si esta PC tiene internet, comprobado en el momento. */
   hasInternet(): Promise<boolean>;
 }
@@ -116,7 +119,7 @@ export function createIntento(
   memoria: Memoria,
   { findFicha, signal, onStage, maxRetries, waitForInternet }: IntentoOptions,
 ) {
-  const { carpetas, parciales, sitios, measure, transports } = dependencies;
+  const { carpetas, parciales, sitios, measure, transports, conexionesDe } = dependencies;
   const progreso: Progreso = {
     folder: null,
     videoServer: null,
@@ -219,6 +222,7 @@ export function createIntento(
     const video = await transport(enlace, {
       signal,
       waitForInternet,
+      conexiones: conexionesDe(servidor.name),
       left: left && {
         ...left,
         open: async () => {

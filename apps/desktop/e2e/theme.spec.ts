@@ -1,8 +1,9 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { palette } from "../src/shared/palette.ts";
-import { test as animeTest, card } from "./anime-fixtures.ts";
-import { loginButton, mainWindow, test } from "./fixtures.ts";
-import { button } from "./pantalla.ts";
+import { activateDownloads, test as animeTest, card, follow, panel } from "./anime-fixtures.ts";
+import { textosQueNoSeLeen } from "./contraste.ts";
+import { loginButton, mainWindow, setTheme, test } from "./fixtures.ts";
+import { button, casillas } from "./pantalla.ts";
 
 const offlineApi = "http://127.0.0.1:1";
 const background = { claro: palette.background.light, oscuro: palette.background.dark };
@@ -64,13 +65,13 @@ test("el interruptor cambia el tema y la elección sobrevive a reiniciar la app"
   }
 });
 
-test("el tema oscuro es un negro apagado, sin azul; en claro, los paneles siguen azules", async ({
+test("el tema oscuro es un negro apagado, sin azul; en claro, los paneles son Niebla suave", async ({
   openApp,
 }) => {
   const window = await (await openApp(offlineApi)).firstWindow();
   const panel = window.getByRole("region", { name: "Tus episodios" });
   const caption = panel.getByText("Cada casilla es un Episodio.");
-  const legend = panel.getByText("Aún no sale", { exact: true });
+  const legend = panel.getByText("En camino", { exact: true });
   const colors = () =>
     Promise.all([
       window.locator("html").evaluate((html) => getComputedStyle(html).backgroundColor),
@@ -94,12 +95,93 @@ test("el tema oscuro es un negro apagado, sin azul; en claro, los paneles siguen
 
   await change("oscuro");
   await expect(toggleFrom(window, "claro")).toBeVisible();
-  expect((await colors()).slice(2)).toEqual([
-    "rgb(27, 33, 80)",
-    "rgb(185, 192, 230)",
-    "rgb(185, 192, 230)",
+  expect(await colors()).toEqual([
+    "rgb(255, 255, 255)",
+    "rgb(15, 15, 15)",
+    "rgb(238, 241, 246)",
+    "rgb(89, 89, 89)",
+    "rgb(89, 89, 89)",
   ]);
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(window, theme);
+    await expect.poll(() => textosQueNoSeLeen(window), theme).toEqual([]);
+  }
 });
+
+animeTest(
+  "todo se lee en los dos temas: la búsqueda, el Detalle, Descargas y Ajustes",
+  async ({ opened: { site, app, window } }) => {
+    // La primera se queda leyendo la página de su Episodio.
+    site.heldEpisodio = new Promise(() => {});
+    await window.emulateMedia({ reducedMotion: "reduce" });
+    const expectReadable = async (screen: string) => {
+      for (const theme of ["light", "dark"] as const) {
+        await setTheme(window, theme);
+        await expect.poll(() => textosQueNoSeLeen(window), `${screen}, ${theme}`).toEqual([]);
+      }
+    };
+    await expectReadable("Búsqueda");
+    await activateDownloads(app, window);
+    await follow(window, 9);
+
+    await window.getByRole("button", { name: "One Piece Estoy viendo", exact: true }).click();
+    await expect(panel(window)).toContainText("en cola");
+    await expectReadable("Detalle");
+    await panel(window).getByRole("button", { name: "Cerrar" }).click();
+
+    await button(window, "Ver Descargas").click();
+    await casillas(window).nth(1).click();
+    await expectReadable("Descargas");
+    await button(window, "Ajustes").click();
+    await expect(window.getByRole("dialog", { name: "Ajustes" })).toBeVisible();
+    await expectReadable("Ajustes");
+  },
+);
+
+animeTest("ningún botón es redondo, salvo la foto de perfil", async ({ opened: { window } }) => {
+  const round = () =>
+    window.getByRole("button").evaluateAll((buttons) =>
+      buttons
+        .filter((button) => {
+          const { width, height } = button.getBoundingClientRect();
+          const radius = getComputedStyle(button).borderRadius;
+          const px = Number.parseFloat(radius) * (radius.endsWith("%") ? height / 100 : 1);
+          return px > 0 && px >= Math.min(width, height) / 2;
+        })
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    );
+  await expect(window.getByRole("button", { name: /^Cambiar a tema/ })).toBeVisible();
+  expect(await round()).toEqual([expect.stringMatching(/^Tu cuenta/)]);
+});
+
+animeTest(
+  "el scroll es delgado y transparente en la página y en un panel, en los dos temas",
+  async ({ opened: { window } }) => {
+    /** El ancho del scroll de la página, o del primero de un panel, y el fondo de su recorrido. */
+    const scrollbar = (isPanel: boolean) =>
+      window.evaluate((isPanel) => {
+        const page = document.documentElement;
+        const inside = [...document.querySelectorAll<HTMLElement>("dialog:modal *")];
+        const scroller = inside.find((one) => getComputedStyle(one).overflowY === "auto");
+        const one = isPanel ? scroller : page;
+        if (!one) throw new Error("Nada se desplaza");
+        return {
+          width: (isPanel ? one.offsetWidth : innerWidth) - one.clientWidth,
+          track: getComputedStyle(one, "::-webkit-scrollbar-track").backgroundColor,
+          arrows: getComputedStyle(one, "::-webkit-scrollbar-button").display,
+        };
+      }, isPanel);
+    const thin = { width: 10, track: "rgba(0, 0, 0, 0)", arrows: "none" };
+    for (const theme of ["light", "dark"] as const) {
+      await setTheme(window, theme);
+      await expect.poll(() => scrollbar(false)).toEqual(thin);
+      await card(window).click();
+      await expect(panel(window)).toBeVisible();
+      await expect.poll(() => scrollbar(true)).toEqual(thin);
+      await panel(window).getByRole("button", { name: "Cerrar" }).click();
+    }
+  },
+);
 
 /** Las fuentes con las que se dibuja de verdad ese texto, sin las que el CSS pide y no están. */
 async function drawnWith(text: Locator) {
@@ -146,7 +228,6 @@ animeTest(
   "los nombres de Anime van en Geist Mono, también donde son un título",
   async ({ opened: { window } }) => {
     const heading = (name: string) => window.getByRole("heading", { name, exact: true });
-    expect(await drawnWith(button(window, "rice-anime, ir a Estoy viendo"))).toEqual(pixel);
     expect(await drawnWith(heading("Resultados de “one piece”"))).toEqual(pixel);
     await card(window).click();
     await expect(heading("Fichas")).toBeVisible();

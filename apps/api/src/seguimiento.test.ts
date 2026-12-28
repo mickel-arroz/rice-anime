@@ -68,14 +68,14 @@ test("seguir un Anime lo agrega a la lista, con su Episodio de inicio y el últi
   expect(await ana.list()).toEqual([followed]);
 });
 
-test("de un Anime largo, la lista trae solo los últimos nueve Episodios", async () => {
+test("de un Anime largo, la lista trae los últimos nueve Episodios, y aparte los anteriores que caben en su card", async () => {
   const { ana } = await setUp();
   await ana.read("one-piece", upTo(120));
   await ana.follow("one-piece", 3);
 
-  expect((await ana.list())[0]?.recentEpisodios).toEqual([
-    112, 113, 114, 115, 116, 117, 118, 119, 120,
-  ]);
+  const [seguido] = await ana.list();
+  expect(seguido?.recentEpisodios).toEqual([112, 113, 114, 115, 116, 117, 118, 119, 120]);
+  expect(seguido?.previousEpisodios).toEqual(upTo(111).slice(-55));
 });
 
 test("el último Episodio conocido y su fecha se ponen al día con el Catálogo", async () => {

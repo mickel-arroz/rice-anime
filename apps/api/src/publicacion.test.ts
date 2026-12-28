@@ -127,3 +127,56 @@ test("el que se conoce por los Últimos agregados también espera", async () => 
     [5, inMinutes(30)],
   ]);
 });
+
+/* Un Seguimiento también dice cuándo salió su último Episodio: con eso se ordena "Más reciente". */
+
+const lastPublishedAt = async (pc: Pc) => (await pc.seguimientos())[0]?.lastEpisodio?.publishedAt;
+
+test("un Seguimiento dice cuándo salió su último Episodio, sin contar los especiales", async () => {
+  const pc = await open(await createTestApi());
+  const publishedAt = inMinutes(-90);
+  await upload(pc, "animeav1/karin", [
+    { number: 1, publishedAt: inMinutes(-5) },
+    { number: 2.5, publishedAt: inMinutes(-1) },
+    { number: 2, publishedAt },
+  ]);
+  const followed = await (await pc.follow("animeav1/karin")).json();
+  const lastEpisodio = { number: 2, detectedAt: inMinutes(0), publishedAt };
+  expect(followed).toMatchObject({ lastEpisodio });
+  expect(await pc.seguimientos()).toMatchObject([{ lastEpisodio }]);
+
+  // El que aparece sin que su Sitio diga la hora salió cuando se vio.
+  wait();
+  await upload(pc, "animeav1/karin", [{ number: 3 }]);
+  expect(await lastPublishedAt(pc)).toBe(inMinutes(0));
+});
+
+test("si no se sabe cuándo salió el último, el Seguimiento no lo dice", async () => {
+  const pc = await open(await createTestApi());
+  await upload(pc, "animeav1/karin", [{ number: 1, publishedAt: inMinutes(-90) }, { number: 2 }]);
+  await pc.follow("animeav1/karin");
+  const [seguimiento] = await pc.seguimientos();
+  expect(seguimiento?.lastEpisodio).toEqual({ number: 2, detectedAt: inMinutes(0) });
+});
+
+test("con dos Fichas, el último salió en la fecha más antigua; si una ya lo tenía sin fecha, no se sabe", async () => {
+  const pc = await open(await createTestApi());
+  await upload(pc, "jkanime/karin", [{ number: 1 }, { number: 2 }]);
+  await upload(pc, "animeav1/karin", [{ number: 1 }, { number: 2, publishedAt: inMinutes(-90) }]);
+  await pc.follow("jkanime/karin");
+  await pc.pair("jkanime/karin", "animeav1/karin");
+  // En jkanime ya estaba: que el otro Sitio lo añada ahora no lo hace reciente.
+  expect(await lastPublishedAt(pc)).toBeUndefined();
+
+  // El 3 sale primero en uno y después en el otro, sea cual sea el principal.
+  for (const [number, first, second] of [
+    [3, "jkanime/karin", "animeav1/karin"],
+    [4, "animeav1/karin", "jkanime/karin"],
+  ] as const) {
+    await upload(pc, first, [{ number }]);
+    const publishedAt = inMinutes(0);
+    wait();
+    await upload(pc, second, [{ number }]);
+    expect(await lastPublishedAt(pc)).toBe(publishedAt);
+  }
+});

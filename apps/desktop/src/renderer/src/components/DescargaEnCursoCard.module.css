@@ -13,32 +13,29 @@
   line-height: 1.6;
 }
 
-/* El panel es oscuro en los dos temas: dentro mandan los colores oscuros. */
-.card > * {
-  color-scheme: dark;
-}
-
-/* El borde es del panel, que no hereda los colores oscuros de su contenido. */
 .problem {
-  border-color: var(--panel-alert);
+  border-color: var(--alert);
 }
 
 .card > .cell {
+  --percent-height: 6px;
+
   flex: none;
   width: 96px;
   min-height: 96px;
-  border-width: 2px;
+  gap: 8px;
   border-radius: 8px;
   font-size: 28px;
   letter-spacing: -0.02em;
 }
 
-.card > .cell::after {
-  inset: -2px;
+.card > .cell > svg {
+  width: 20px;
+  height: 20px;
 }
 
 .card > button {
-  border-color: var(--panel-control);
+  border-color: var(--control);
 }
 
 .text {

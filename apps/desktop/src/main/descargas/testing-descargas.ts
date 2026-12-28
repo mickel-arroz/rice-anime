@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -8,10 +8,13 @@ import {
   type AnimeEnCola,
   type DescargaRegistrada,
   type DescargaReport,
+  descargaReports,
   type FaltanRequest,
+  type FichaAnterior,
   isSameFicha,
   type SitioId,
   type Solicitud,
+  type SueltosRequest,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import type { DescargaStage, DescargasState, EpisodioRef } from "../../shared/descargas.ts";
@@ -19,8 +22,10 @@ import type { SitioReading } from "../../shared/sitios.ts";
 import { createFileGuard } from "../file-guard.ts";
 import type { Servidor, ServidoresLeidos } from "../sitios/adapter.ts";
 import { enJkanime, signedIn } from "../testing.ts";
+import { createBuscarVideos } from "./buscar-videos.ts";
 import { createCarpetas } from "./carpetas.ts";
 import { createComprobar } from "./comprobacion.ts";
+import { createConexionesPorServidor } from "./conexiones.ts";
 import { createDescargar, type OpenedRoot } from "./descargar.ts";
 import { createDescargas } from "./descargas.ts";
 import type { EnlaceDirecto } from "./enlaces.ts";
@@ -113,14 +118,35 @@ export const enlace = (url: string, more: Partial<EnlaceDirecto> = {}): EnlaceDi
   ...more,
 });
 
+/** De los que se puede preguntar qué se registró. */
+const animeDescargasPaths = [
+  "/descargas/jkanime/karin",
+  "/descargas/jkanime/bleach",
+  "/descargas/animeav1/chibi-vampire",
+];
+
 /** Una API falsa, que solo quita de la cola lo que se le registra, y pone lo que se le pide. */
 export function fakeApi(...cola: AnimeEnCola[]) {
   const api = {
     cola,
     failing: false,
+    /** No responde al registrar lo que terminó. */
+    failingReports: false,
     reports: [] as DescargaReport[],
+    /** Cuántas registró en cada petición. */
+    envios: [] as number[],
+    /** Los números de los Episodios que no están en el Catálogo. */
+    unknown: [] as number[],
+    /** Con qué responde al registrar, si no es que sí. */
+    reportsStatus: 200,
+    /** Las veces que rechazó una petición entera. */
+    rejectedReports: 0,
     /** Lo que se pidió con "Reintentar" o "Volver a descargar". */
     solicitudes: [] as Solicitud[],
+    /** Los Episodios sueltos de cada petición. */
+    sueltos: [] as number[][],
+    /** Las Fichas que el Usuario quitó del Anime del que se piden sueltos. */
+    anteriores: undefined as FichaAnterior[] | undefined,
     /** Los que pone en la cola "Descargar los que faltan aquí". */
     faltan: [] as number[],
     /** Lo que la API tiene registrado de cualquier Anime. */
@@ -139,27 +165,45 @@ export function fakeApi(...cola: AnimeEnCola[]) {
         api.cola = [...api.cola, { ...enCola(slug, "Karin"), episodios: [episodio] }];
         return new Response(null, { status: 204 });
       }
+      if (path === "/descargas/solicitudes/sueltos" && !api.failing) {
+        const { sitio, slug, numbers } = JSON.parse(String(init?.body)) as SueltosRequest;
+        api.sueltos.push(numbers);
+        const known = numbers.filter((number) => !api.unknown.includes(number));
+        const fichas = [{ sitio, slug }];
+        const { anteriores } = api;
+        api.cola = [{ ...pedido(slug, "Karin", ...known), sitio, fichas, anteriores }];
+        return new Response(null, { status: 204 });
+      }
       if (path === "/descargas/solicitudes/faltan" && !api.failing) {
         const { slug } = JSON.parse(String(init?.body)) as FaltanRequest;
         api.cola = [pedido(slug, "Karin", ...api.faltan)];
         return new Response(null, { status: 204 });
       }
-      if (path === "/descargas/jkanime/karin" && !api.failing)
-        return Response.json(api.registradas);
-      if (path !== "/descargas") throw new Error(path);
-      if (init?.method !== "POST") return Response.json(api.cola);
-      if (api.failing) throw new Error("Sin conexión");
-      const report = JSON.parse(String(init.body)) as DescargaReport;
-      api.reports.push(report);
+      if (animeDescargasPaths.includes(path) && !api.failing) return Response.json(api.registradas);
+      if (path === "/descargas") return Response.json(api.cola);
+      if (path !== "/descargas/terminadas") throw new Error(path);
+      if (api.failing || api.failingReports) throw new Error("Sin conexión");
+      const all = JSON.parse(String(init?.body)) as DescargaReport[];
+      const status = descargaReports.safeParse(all).success ? api.reportsStatus : 400;
+      if (status !== 200) {
+        api.rejectedReports++;
+        return new Response(null, { status });
+      }
+      const isKnown = ({ number }: DescargaReport) => !api.unknown.includes(number);
+      const reports = all.filter(isKnown);
+      api.reports.push(...reports);
+      api.envios.push(reports.length);
+      const isReported = (anime: AnimeEnCola, number: number) =>
+        reports.some((one) => isSameFicha(anime, one) && number === one.number);
       api.cola = api.cola
         .map((anime) => ({
           ...anime,
-          episodios: anime.episodios.filter(
-            ({ number }) => !isSameFicha(anime, report) || number !== report.number,
-          ),
+          episodios: anime.episodios.filter(({ number }) => !isReported(anime, number)),
         }))
         .filter(({ episodios }) => episodios.length > 0);
-      return new Response(null, { status: 204 });
+      return Response.json({
+        unknown: all.flatMap((one, index) => (isKnown(one) ? [] : [index])),
+      });
     },
   };
   return api;
@@ -181,12 +225,12 @@ export function openDisk() {
     appFolders: [],
   });
   return {
-    openRoot: async (): Promise<OpenedRoot> => {
-      const opened = await guard.openRoot(folder);
+    openRoot: async (root = folder): Promise<OpenedRoot> => {
+      const opened = await guard.openRoot(root);
       // El espacio no es el de verdad: los tests no pueden depender de lo lleno que esté este disco.
       return opened.ok
         ? { ok: true, root: { ...opened.root, freeBytes: plentyBytes } }
-        : { ...opened, path: folder };
+        : { ...opened, path: root };
     },
     carpetas: createCarpetas(join(dir, "carpetas.json")),
     parciales: createParciales(join(dir, "a-medias.json")),
@@ -216,6 +260,7 @@ export interface SetUp {
   hls?: Transport;
   /** Lo que pide cada conexión de una vez. Por defecto, más de lo que pesa un video de prueba. */
   tramoBytes?: number;
+  conexionWaits?: Parameters<typeof createConexionesPorServidor>[0];
   /** Cada cuánto se guarda qué hay ya de un MP4. */
   saveMs?: number;
 }
@@ -229,6 +274,7 @@ export function setUp({
   heights = {},
   durations = {},
   tramoBytes,
+  conexionWaits,
   saveMs,
   ...more
 }: SetUp) {
@@ -283,6 +329,10 @@ export function setUp({
     online: true,
     /** El disco de la Carpeta raíz está conectado. */
     isPlugged: true,
+    /** La Carpeta raíz, si ya no es la del principio. */
+    folder: undefined as string | undefined,
+    /** Lo que pasa justo después de abrir la Carpeta raíz, una sola vez. */
+    onRootOpened: undefined as (() => Promise<void>) | undefined,
     /** Las veces que se comprobó la Carpeta raíz, y si hay internet. */
     rootChecks: 0,
     internetChecks: 0,
@@ -300,8 +350,10 @@ export function setUp({
   const openRoot = async (): Promise<OpenedRoot> => {
     tested.rootChecks++;
     if (!tested.isPlugged) return { ok: false, path: folder, problem: "missing" };
-    const opened = await disk.openRoot();
-    const { freeBytes } = tested;
+    const opened = await disk.openRoot(tested.folder);
+    const { freeBytes, onRootOpened } = tested;
+    tested.onRootOpened = undefined;
+    await onRootOpened?.();
     return opened.ok ? { ok: true, root: { ...opened.root, freeBytes } } : opened;
   };
   const sitio = (id: SitioId): SitioDeDescargas => ({
@@ -338,9 +390,10 @@ export function setUp({
       tested.internetChecks++;
       return tested.online;
     },
+    conexionesDe: createConexionesPorServidor(conexionWaits),
     transports: {
       file: createFileTransport({
-        ...{ fetch, stallMs, retryMs: 20 },
+        ...{ fetch: fetchThenCut, stallMs, retryMs: 20 },
         ...(tramoBytes && { tramoBytes }),
         ...(saveMs && { saveMs }),
       }),
@@ -352,7 +405,9 @@ export function setUp({
     ensureSaved: ({ slug }) => tested.ensureSaved(slug),
     shareCarpeta: carpetas.share,
     releaseCarpeta: carpetas.release,
+    adoptCarpeta: carpetas.adopt,
     comprobar: createComprobar({ openRoot, carpetas }),
+    buscarVideos: createBuscarVideos({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),
     esperas: { retryMs, recheckMs: 20 },
@@ -378,7 +433,7 @@ export function setUp({
   const sync = async () => {
     descargas.sessionChecked(downloading);
     await descargas.synced();
-    await vi.waitFor(() => expect(descargas.getState().current).toBeNull(), 5000);
+    await vi.waitFor(() => expect(descargas.getState().current).toBeNull());
   };
   /** Espera a que termine ese número de intentos, y a lo que la cola haga después. */
   const attemptsEnded = async (count: number) => {
@@ -389,6 +444,36 @@ export function setUp({
 }
 
 export const files = async (...path: string[]) => (await readdir(join(folder, ...path))).sort();
+
+/** Las respuestas de `serveResumable` que se van a cortar. Cada una lleva la suya en esta cabecera. */
+const corteHeader = "x-corte";
+const cortes = new Map<string, { afterBytes: number; cut(): void }>();
+
+/**
+ * El `fetch` de la app. Al cortar se pierde lo que todavía no leyó, y cuánto es depende de lo ocupada que esté
+ * la PC: aquí se corta cuando ya lo leyó todo y pide más.
+ */
+const fetchThenCut: typeof fetch = async (input, init) => {
+  const response = await fetch(input, init);
+  const corte = cortes.get(response.headers.get(corteHeader) ?? "");
+  if (!corte || !response.body) return response;
+  const reader = response.body.getReader();
+  let left = corte.afterBytes;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (left <= 0) corte.cut();
+        const { value } = await reader.read();
+        if (!value) return controller.close();
+        left -= value.length;
+        controller.enqueue(value);
+      },
+      cancel: (reason) => reader.cancel(reason),
+    },
+    { highWaterMark: 0 },
+  );
+  return new Response(body, response);
+};
 
 /** Un Servidor de video que deja seguir una descarga, y se puede cortar a la mitad. */
 export async function serveResumable({
@@ -425,9 +510,12 @@ export async function serveResumable({
     }
     const rest = servidor.bytes.subarray(from);
     if (servidor.cutAfter === null || rest.length <= servidor.cutAfter) return response.end(rest);
+    if (!servidor.stalls) {
+      const id = randomUUID();
+      cortes.set(id, { afterBytes: servidor.cutAfter, cut: () => request.socket.destroy() });
+      response.setHeader(corteHeader, id);
+    }
     response.write(rest.subarray(0, servidor.cutAfter));
-    // Al cortar se pierde lo que la app todavía no leyó: se le da tiempo, también con la PC ocupada.
-    if (!servidor.stalls) setTimeout(() => request.socket.destroy(), 200);
   });
   return servidor;
 }

@@ -1,24 +1,13 @@
-/* El panel de la entrada es oscuro en los dos temas. */
-.grid,
-.legend {
-  color-scheme: dark;
-}
-
 .grid {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 8px;
-  max-width: 520px;
-}
-
-.cell {
-  aspect-ratio: 1 / 1;
 }
 
 .waiting {
+  aspect-ratio: 1;
   border-radius: var(--radius-cell);
-  background: var(--episodio-off);
-  opacity: 0.6;
+  border: 1px solid var(--line);
 }
 
 .legend {

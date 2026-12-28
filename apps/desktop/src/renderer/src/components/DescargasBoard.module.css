@@ -6,11 +6,6 @@
   line-height: 1.5;
 }
 
-/* El panel es oscuro en los dos temas: dentro mandan los colores oscuros. */
-.board > * {
-  color-scheme: dark;
-}
-
 .board ul {
   margin: 0 0 16px;
   padding: 0;
@@ -46,7 +41,7 @@
 
 .cells {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 46px);
+  grid-template-columns: repeat(auto-fill, 50px);
   gap: 6px;
 }
 

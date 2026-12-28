@@ -8,8 +8,21 @@ export interface AnimeConTitulo extends FichaRef {
 /** Un Anime en los resultados de una búsqueda. */
 export interface AnimeEncontrado extends AnimeConTitulo {
   imageUrl: string | null;
-  /** `null` si no se conoce el que dice el Sitio. Sin él, es que ahí no lo dice. */
+  /**
+   * `null` si no se conoce el que dice el Sitio. Sin él, es que ahí no lo dice: los resultados de una búsqueda
+   * lo dicen siempre, y los relacionados de AnimeAV1, no.
+   */
   tipo?: TipoDeAnime | null;
+  /** Solo la traen los resultados de una búsqueda en AnimeAV1, y no siempre. */
+  description?: string;
+}
+
+/** Una página de los resultados de una búsqueda. */
+export interface PaginaDeBusqueda {
+  /** En el orden del Sitio. */
+  animes: AnimeEncontrado[];
+  /** El número de la siguiente, o `null` si es la última. Sin él, el Sitio no dice si hay otra. */
+  nextPage?: number | null;
 }
 
 /** Un Anime relacionado con el del Detalle. Lo que no se sabe es `null`. */
@@ -60,6 +73,13 @@ export interface SitioState {
  */
 export type WhenAsked = "wait" | "ask" | "skip" | "probe";
 
+export interface SearchOptions {
+  /** Sin decirlo, espera la verificación. */
+  whenAsked?: WhenAsked;
+  /** Cuál de sus páginas de resultados. Sin decirlo, la primera. */
+  page?: number;
+}
+
 /** Un Sitio que no se puede leer. */
 export interface Caida {
   /** No responde, o cambió su página y hace falta una versión nueva. */
@@ -83,6 +103,7 @@ type AnimeMetadata = Omit<FichaUpload, "episodios" | "listed" | "expected" | "ti
 
 /** Cómo va la lectura de un Anime: sus datos llegan antes que sus Episodios. */
 export interface AnimeProgress extends AnimeMetadata {
+  generos: string[];
   read: number;
   /** `null` hasta que el Sitio dice cuántos hay. */
   total: number | null;
@@ -111,6 +132,8 @@ export interface AnimeDetail {
   progress: AnimeProgress | null;
   /** `missing`: el Sitio no tiene ese Anime. Los demás fallos son los de `SitioReading`. */
   reading: "pending" | "read" | "missing" | "unresponsive" | "changed" | "verification";
+  /** Como los llama su Sitio. Salen de la última lectura desde que se abrió la app, y no se guardan. `null` sin ninguna. */
+  generos: string[] | null;
   /** Sale de la última lectura, y no se guarda. `null` si no se ha leído, o si no hay ningún relacionado. */
   relacionados: LineaDeTiempo | null;
 }

@@ -1,7 +1,7 @@
 import { fichaKey } from "@rice-anime/shared";
 import type { ArchivoProblem } from "../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../shared/sitios.ts";
-import { DiskError, type DiskFile } from "../file-guard.ts";
+import { DiskError, type DiskFile, type Root } from "../file-guard.ts";
 import type { Carpetas } from "./carpetas.ts";
 import type { OpenRoot } from "./descargar.ts";
 import { episodioOfFile } from "./nombres.ts";
@@ -9,6 +9,8 @@ import { episodioOfFile } from "./nombres.ts";
 /** El archivo de una Descarga exitosa, como quedó al terminar. Lo que no se sabe es `null`. */
 export interface ArchivoEsperado {
   number: number;
+  /** La carpeta donde quedó, dentro de la Carpeta raíz. */
+  folder: string | null;
   name: string | null;
   sizeBytes: number | null;
 }
@@ -34,29 +36,21 @@ interface ComprobarDependencies {
 }
 
 export function createComprobar({ openRoot, carpetas }: ComprobarDependencies): Comprobar {
-  /** Los archivos de su carpeta, y cómo se llama. */
-  async function open(
-    anime: AnimeConTitulo,
-  ): Promise<{ folder: string; files: DiskFile[] } | null> {
-    const opened = await openRoot();
-    if (!opened.ok) return null;
-    const folder = await carpetas.find(opened.root, anime);
-    return folder === null
-      ? { folder: "", files: [] }
-      : { folder, files: await opened.root.listFiles(folder) };
-  }
-
   return async (anime, esperados) => {
     try {
-      const opened = await open(anime);
-      if (!opened) return null;
-      const { folder, files } = opened;
+      const opened = await openRoot();
+      if (!opened.ok) return null;
+      const { root } = opened;
+      const folder = await carpetas.find(root, anime);
+      const files = folder === null ? [] : await root.listFiles(folder);
       const byName = new Map(files.map((file) => [file.name, file]));
-      const byNumber = Map.groupBy(files, (file) => episodioOfFile(file, anime, folder));
-      return esperados.map(({ number, name, sizeBytes }) => {
+      const byNumber = Map.groupBy(files, (file) => episodioOfFile(file, anime, folder ?? ""));
+      const enOtras = await listOthers(root, folder, esperados);
+      return esperados.map(({ number, name, sizeBytes, ...esperado }) => {
         // Se le pudo cambiar el nombre sin que deje de ser el mismo.
         const own = name === null ? undefined : byName.get(name);
-        const found = [...(own ? [own] : []), ...(byNumber.get(number) ?? [])];
+        const other = enOtras.get(esperado.folder)?.find((file) => file.name === name);
+        const found = [own, ...(byNumber.get(number) ?? []), other].filter((file) => !!file);
         const same = found.find((file) => sizeBytes === null || file.sizeBytes === sizeBytes);
         const file = same ?? found[0];
         return { path: file?.path ?? null, problem: same ? null : file ? "changed" : "missing" };
@@ -67,4 +61,19 @@ export function createComprobar({ openRoot, carpetas }: ComprobarDependencies): 
       return null;
     }
   };
+}
+
+/**
+ * Lo que hay en las demás carpetas donde quedó alguno: al Validar, puede que el Anime tuviera videos en la que
+ * lleva el título de otra de sus Fichas.
+ */
+async function listOthers(root: Root, folder: string | null, esperados: ArchivoEsperado[]) {
+  const wanted = new Set(esperados.map((one) => one.folder));
+  wanted.delete(folder);
+  const found = new Map<string | null, DiskFile[]>();
+  if (wanted.size === 0) return found;
+  for (const other of await root.listFolders()) {
+    if (wanted.has(other)) found.set(other, await root.listFiles(other));
+  }
+  return found;
 }

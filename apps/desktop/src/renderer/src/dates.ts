@@ -5,7 +5,7 @@ const shortDayFormat = new Intl.DateTimeFormat("es", { day: "numeric", month: "s
 const timeFormat = new Intl.DateTimeFormat("es", { hour: "2-digit", minute: "2-digit" });
 
 /** El día de una fecha, visto desde `now`: "Hoy", "Ayer" o "3 dic 2026". */
-export function dayText(date: Date, now: Date) {
+function dayText(date: Date, now: Date) {
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   if (date.toDateString() === now.toDateString()) return "Hoy";
   if (date.toDateString() === yesterday.toDateString()) return "Ayer";

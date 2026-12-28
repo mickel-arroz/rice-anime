@@ -2,6 +2,7 @@ import {
   type Ficha,
   type FichaRef,
   type FichaUpload,
+  fichaKey,
   fichaRef,
   isSameFicha,
 } from "@rice-anime/shared";
@@ -27,6 +28,9 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
   /** El detalle a la vista. */
   let view: DetailView | null = null;
 
+  /** Los géneros de lo que ya se leyó desde que se abrió la app. Así, al volver a abrir uno, nada se mueve. */
+  const generosLeidos = new Map<string, string[]>();
+
   const completeTipos = createTipos(reader.readComplemento);
 
   const close = () => {
@@ -47,7 +51,10 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       const { signal } = current;
       const opened: DetailView = {
         saved: null,
-        detail: { ficha, anime: null, progress: null, reading: "pending", relacionados: null },
+        detail: {
+          ...{ ficha, anime: null, progress: null, reading: "pending" },
+          ...{ generos: generosLeidos.get(fichaKey(ficha)) ?? null, relacionados: null },
+        },
         show(changes) {
           if (signal.aborted) return;
           opened.detail = { ...opened.detail, progress: null, ...changes };
@@ -70,12 +77,13 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       if (reading.status === "cancelled") return;
       if (reading.status !== "read") return show({ reading: reading.status });
       if (!reading.value) return show({ reading: "missing" });
-      const { ficha: leido, relacionados } = reading.value;
+      const { ficha: leido, generos, relacionados } = reading.value;
+      generosLeidos.set(fichaKey(ficha), generos);
 
       const nuevo = onlyNew(saved, leido);
       const abierto = { ...ficha, tipo: leido.tipo };
       const linea = lineaDeTiempo(abierto, relacionados, new Date().toISOString().slice(0, 10));
-      show({ anime: merge(saved, nuevo), reading: "read", relacionados: linea });
+      show({ anime: merge(saved, nuevo), reading: "read", generos, relacionados: linea });
       const save = async () => {
         await catalogo.saveFicha(ficha, nuevo);
         if (nuevo.episodios.length === 0 || signal.aborted) return;

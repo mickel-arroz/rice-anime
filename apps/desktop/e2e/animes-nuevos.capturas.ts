@@ -1,6 +1,12 @@
 import { expect } from "@playwright/test";
 import type { EstadoDeAnime, TipoDeAnime } from "@rice-anime/shared";
-import { activateDownloads, type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
+import {
+  activateDownloads,
+  followElsewhere,
+  type Opened,
+  skipToNextCheck,
+  test,
+} from "./anime-fixtures.ts";
 import { type Abierta, capture, prepareWindow } from "./capturas.ts";
 import { type Alta, busqueda, coverUrl, paginaDe } from "./fake-animeav1.ts";
 import { button, results, search } from "./pantalla.ts";
@@ -81,14 +87,8 @@ async function prepare(opened: Opened, own: Alta[], siguiendo = seguidos): Promi
   for (const one of siguiendo) {
     const { id, sitio = "animeav1", slug, title, last, start = 1, tipo, estado } = one;
     const imageUrl = sitio === "animeav1" ? coverUrl(id) : null;
-    await otherDispositivo("PUT", `/fichas/${sitio}/${slug}`, {
-      ...{ title, imageUrl, description: null, tipo, estado },
-      episodios: upTo(last).slice(-20),
-      listed: { count: last, last },
-    });
-    await otherDispositivo("PUT", `/seguimientos/${sitio}/${slug}`, { startEpisodio: start });
-    if (sitio === "animeav1") continue;
-    await otherDispositivo("PUT", `/emparejamientos/${sitio}/${slug}/animeav1`, { found: "none" });
+    const ficha = { sitio, slug, title, imageUrl, tipo, estado };
+    await followElsewhere(opened, { ...ficha, episodios: upTo(last).slice(-20), start });
   }
   await otherDispositivo("POST", "/revision/lock/manual");
   const ultimo = ({ id, slug, title }: Omit<Alta, "daysAgo">, number: number) => ({

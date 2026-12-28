@@ -80,7 +80,7 @@ test("busca al pedirlo, no al escribir ni al buscar en AnimeAV1, y muestra image
 
   await expect(window.getByRole("heading", { name: "Resultados de “one piece”" })).toBeVisible();
   await expect(results(window)).toHaveCount(22);
-  await expect(results(window).first()).toHaveText("One Piece Solo en jkanime");
+  await expect(results(window).first()).toHaveText("One Piece Serie Solo en jkanime");
   const image = results(window).first().locator("img");
   await expect(image).toHaveAttribute(
     "src",

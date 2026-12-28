@@ -1,12 +1,12 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { activateDownloads, card, episodios, panel, test } from "./anime-fixtures.ts";
+import { activateDownloads, card, episodios, panel, saveInPlace, test } from "./anime-fixtures.ts";
 import { busqueda, episodioWith, onePiece } from "./fake-animeav1.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { catchLinks, home } from "./fixtures.ts";
-import { button, search, searchInJkanime } from "./pantalla.ts";
+import { button, search, searchInJkanime, soloNuevos } from "./pantalla.ts";
 
 // Las Fichas solo cambian a mano: la app no llega a saber qué hay que emparejar.
 test.use({ failingAtOpen: "GET /emparejamientos", searchedAtOpen: false });
@@ -79,10 +79,17 @@ test("elige la Ficha de jkanime aunque numere distinto, y antes de guardarla eli
   expect(saves()).toEqual([]);
 
   await usar(window).click();
-  await button(window, "Solo nuevos").click();
-  await expect(button(window, "Guardar desde el 13")).toBeVisible();
+  await soloNuevos(window).click();
+  await expect(button(window, "Guardar solo los nuevos")).toBeVisible();
   await window.getByRole("radio", { name: "Episodio 11", exact: true }).click();
-  await button(window, "Guardar desde el 11").click();
+  await saveInPlace(
+    { api, window },
+    {
+      name: "Guardar desde el 11",
+      beside: "Volver",
+      request: "PUT /fichas/animeav1/one-piece/anime/",
+    },
+  );
   await expect(fichas(window).getByRole("heading", { name: "Fichas" })).toBeFocused();
   await expect(fila(window, "jkanime")).toContainText("Episodios del 1 al 12. La elegiste tú.");
   await expect(fichas(window)).toContainText("Si una es de otro, cámbiala o quítala.");
@@ -103,8 +110,8 @@ test("al elegir otra vez el inicio manda el estado de AnimeAV1, aunque se siguie
   await searchInJkanime(window, "one piece");
   await card(window).click();
   await button(window, "Estoy viendo").click();
-  await button(window, "Solo nuevos").click();
-  await button(window, "Seguir desde el 13").click();
+  await soloNuevos(window).click();
+  await button(window, "Seguir solo los nuevos").click();
   await expect(button(window, "Dejar de ver")).toBeVisible();
   await panel(window).getByRole("button", { name: "Cerrar" }).click();
 
@@ -114,7 +121,7 @@ test("al elegir otra vez el inicio manda el estado de AnimeAV1, aunque se siguie
   await candidatas(window).first().click();
   await usar(window).click();
   await expect(elegir(window, "jkanime")).toContainText("tú empiezas en el 13.");
-  await button(window, "Solo nuevos").click();
+  await soloNuevos(window).click();
   await expect(elegir(window, "jkanime")).toContainText(
     "Está finalizado y no se espera ninguno más.",
   );

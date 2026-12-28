@@ -1,14 +1,10 @@
 import { useId } from "react";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./CarruselAnimeCard.module.css";
+import { Skeleton } from "./Skeleton.tsx";
 import { Tag } from "./Tag.tsx";
 
 interface CarruselAnimeCardProps {
-  /**
-   * `poster`: la imagen a la izquierda, de arriba abajo, y sitio para un botón bajo el título. `portrait`: la
-   * imagen arriba y el texto debajo.
-   */
-  layout: "poster" | "portrait";
   title: string;
   /** Con `null` se ve un hueco. Sin ella, no se le deja sitio. */
   imageUrl?: string | null | undefined;
@@ -23,13 +19,12 @@ interface CarruselAnimeCardProps {
 }
 
 /**
- * Un Anime en un `Carrusel`. Pulsarla lo abre. Para no oírlo todo en cada una, su nombre es solo el título, y lo
+ * Un Anime en un `Carrusel`, con la imagen arriba y el texto debajo. Pulsarla lo abre. Para no oírlo todo en cada una, su nombre es solo el título, y lo
  * demás la describe.
  */
 export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
-  const { layout, title, imageUrl, detail, tag, describedBy, onOpen } = props;
+  const { title, imageUrl, detail, tag, describedBy, onOpen } = props;
   const id = useId();
-  const className = `${styles.card} ${styles[layout]}`;
   const content = (
     <>
       {imageUrl !== undefined && (
@@ -45,7 +40,7 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
         </span>
         <span id={`${id}-tag`} className={styles.tag}>
           {tag && (
-            <Tag isQuiet isSmall>
+            <Tag tone="quiet" isSmall>
               {tag}
             </Tag>
           )}
@@ -55,7 +50,7 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
   );
   if (!onOpen) {
     return (
-      <div className={className} aria-current="true">
+      <div className={styles.card} aria-current="true">
         {content}
       </div>
     );
@@ -64,12 +59,36 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
   return (
     <button
       type="button"
-      className={className}
+      className={styles.card}
       aria-labelledby={`${id}-title`}
       aria-describedby={description.join(" ")}
       onClick={onOpen}
     >
       {content}
     </button>
+  );
+}
+
+/** Su hueco mientras carga, con el título más largo que cabe: la fila mide lo que la más alta. */
+export function CarruselAnimeCardSkeleton({ hasImage }: { hasImage: boolean }) {
+  return (
+    <div className={styles.card}>
+      {hasImage && (
+        <span className={styles.image}>
+          <Skeleton height="100%" borderRadius={0} />
+        </span>
+      )}
+      <span className={styles.text}>
+        <small>
+          <Skeleton width="55%" height="1.4em" />
+        </small>
+        <span className={styles.title}>
+          <Skeleton height="4.2em" />
+        </span>
+        <span className={styles.tag}>
+          <Skeleton width={48} height={20} />
+        </span>
+      </span>
+    </div>
   );
 }

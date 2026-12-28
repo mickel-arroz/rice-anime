@@ -4,7 +4,7 @@ import { hostname } from "node:os";
 import { json } from "node:stream/consumers";
 import { expect } from "@playwright/test";
 import type { DesktopRequests } from "../src/shared/ipc.ts";
-import { focusLater, home, loginButton, openAccountMenu, test } from "./fixtures.ts";
+import { accountItem, focusLater, home, loginButton, openAccountMenu, test } from "./fixtures.ts";
 
 const token = "token-de-prueba";
 
@@ -79,7 +79,7 @@ test("con una sesión guardada abre en el inicio, y al cerrarla vuelve al login"
   await openAccountMenu(window);
   await expect(window.getByText("Ana Pérez")).toBeVisible();
   await expect(window.getByText("ana@example.com")).toBeVisible();
-  await window.getByRole("button", { name: "Cerrar sesión" }).click();
+  await accountItem(window, "Cerrar sesión").click();
   await expect(loginButton(window)).toBeVisible();
   expect(api.valid).toBe(false);
   await second.close();
@@ -97,12 +97,8 @@ test("el inicio muestra este Dispositivo, con el mismo id aunque se cierre sesi�
   const firstWindow = await first.firstWindow();
 
   await openAccountMenu(firstWindow);
-  const card = firstWindow.getByRole("region", { name: "Este Dispositivo" });
-  await expect(card).toContainText(hostname().replace(/\.local$/, ""));
-  await expect(card).toContainText(/Sistema(Windows 1[01]|macOS [\d.]+|Linux)/);
-  await expect(card).toContainText("VinculadoHoy");
-  await expect(card).toContainText("Última vez vistoAhora");
-  await firstWindow.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(firstWindow.getByRole("menu")).toContainText(hostname().replace(/\.local$/, ""));
+  await accountItem(firstWindow, "Cerrar sesión").click();
   await expect(loginButton(firstWindow)).toBeVisible();
   await first.close();
 
@@ -227,7 +223,7 @@ test("cerrar sesión sin conexión la deja pendiente, y al reabrir la app se rev
 
   broken = true;
   await openAccountMenu(window);
-  await window.getByRole("button", { name: "Cerrar sesión" }).click();
+  await accountItem(window, "Cerrar sesión").click();
   await expect(window.getByText("no pudimos avisarle a la API")).toBeVisible();
   await first.close();
   const pending = testInfo.outputPath("user-data", "session.bin");

@@ -1,18 +1,22 @@
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import {
   type AnimeEnCola,
   animeDescargas,
   animeDescargasPath,
   episodioGraceMs,
   type FichaRef,
+  type FichasDeAnime,
   faltanPath,
   faltanRequest,
   fichaKey,
   fichaRef,
   hasFicha,
+  type Seguimiento,
   type SolicitudKind,
   solicitud,
   solicitudesPath,
+  sueltosPath,
+  sueltosRequest,
 } from "@rice-anime/shared";
 import {
   type DescargaEnCurso,
@@ -21,12 +25,17 @@ import {
   type EpisodioDescarga,
   type EpisodioRef,
   type Fallo,
+  isEnColaOf,
   noDescargas,
+  pendientesEnEstaPc,
+  ultimasDe,
 } from "../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../shared/sitios.ts";
+import type { Validacion } from "../../shared/validar.ts";
 import { json, readJson } from "../api-client.ts";
 import type { Session, SignedInSession } from "../session.ts";
 import { type AnimeConocido, createAnimes } from "./animes.ts";
+import type { BuscarVideos } from "./buscar-videos.ts";
 import { createCola, filterEpisodios, withoutEpisodios } from "./cola.ts";
 import type { Comprobar } from "./comprobacion.ts";
 import type { Descargar } from "./descargar.ts";
@@ -45,7 +54,10 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   shareCarpeta(fichas: FichaRef[]): boolean;
   /** Esa Ficha ya no es del Anime de las demás: deja de usar su carpeta. */
   releaseCarpeta(quitada: FichaRef, siguen: FichaRef[]): void;
+  /** Los videos de ese Anime están en esa carpeta: lo siguiente que baje irá a ella. */
+  adoptCarpeta(fichas: FichaRef[], folder: string): void;
   comprobar: Comprobar;
+  buscarVideos: BuscarVideos;
   esperas?: Esperas;
   /** Donde se guarda el registro de este Usuario. */
   registroFile: string;
@@ -83,8 +95,12 @@ export function createDescargas(options: DescargasOptions) {
     file: registroFile,
     request,
     animes,
-    onSent: (episodio) =>
-      cola.remove(...animes.fichasOf(episodio).map((ficha) => ({ ...episodio, ...ficha }))),
+    onSent: (episodios) =>
+      cola.remove(
+        episodios.flatMap((episodio) =>
+          animes.fichasOf(episodio).map((ficha) => ({ ...episodio, ...ficha })),
+        ),
+      ),
   });
   const gestor = createGestor({
     descargar,
@@ -125,8 +141,8 @@ export function createDescargas(options: DescargasOptions) {
   const askedToChoose = new Set<string>();
   /** Las del último aviso. */
   let emitted = registro.getTerminadas();
-  /** Las Fichas de las que ya se vio lo que registró la API. */
-  const restored = new Set<string>();
+  /** Las Fichas de las que se ve, o ya se vio, lo que registró la API: si se pudo. */
+  const restored = new Map<string, Promise<boolean>>();
   let isDisposed = false;
 
   /** Se queda con qué Fichas son el mismo Anime. Devuelve si cambió algo. */
@@ -201,13 +217,20 @@ export function createDescargas(options: DescargasOptions) {
       !isCurrent(episodio) &&
       !apart.has(animes.keyOf(episodio)) &&
       !queued.has(animes.keyOf(episodio));
+    const terminadas = registro.getTerminadas();
     return {
       ...state,
       cola: state.cola && left,
       apartados,
+      pedidos: pending().flatMap(({ sitio, slug, episodios }) =>
+        episodios.flatMap(({ number, isRequested }) =>
+          isRequested ? { sitio, slug, number } : [],
+        ),
+      ),
       emparejados: animes.getEmparejados(),
       current,
-      terminadas: registro.getTerminadas().filter(isStill),
+      terminadas: terminadas.filter(isStill),
+      ultimas: ultimasDe(terminadas),
     };
   }
 
@@ -225,6 +248,7 @@ export function createDescargas(options: DescargasOptions) {
         anime,
         exitosas.map(({ path, number, sizeBytes }) => ({
           number,
+          folder: path && basename(dirname(path)),
           name: path && basename(path),
           sizeBytes,
         })),
@@ -236,22 +260,46 @@ export function createDescargas(options: DescargasOptions) {
     if (registro.getTerminadas() !== emitted) emit();
   }
 
-  /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. */
-  async function restore(anime: AnimeConTitulo) {
+  /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. Devuelve si se sabe. */
+  function restore(anime: AnimeConTitulo): Promise<boolean> {
     const key = fichaKey(anime);
-    if (restored.has(key)) return;
-    restored.add(key);
+    const known = restored.get(key);
+    if (known) return known;
+    const reading = readRegistradas(anime);
+    restored.set(key, reading);
+    return reading;
+  }
+
+  async function readRegistradas(anime: AnimeConTitulo) {
+    const key = fichaKey(anime);
     try {
       const response = await request(animeDescargasPath(anime));
       const registradas = await readJson(response, animeDescargas);
-      if (isDisposed) return;
+      if (isDisposed) return false;
       registro.restore(anime, registradas);
-      await check(anime);
     } catch (error) {
       // Se vuelve a intentar la próxima vez que se abra.
       restored.delete(key);
       console.error(`No se pudo comprobar el registro de ${key}:`, error);
+      return false;
     }
+    await check(anime);
+    return true;
+  }
+
+  /**
+   * Antes de pedir Episodios que quizá nunca se pidieron: la API solo acepta los que conoce, y tiene que saber
+   * cómo terminó lo de antes. Devuelve si la Ficha está en el Catálogo.
+   */
+  async function prepare(ficha: FichaRef) {
+    const [isSaved] = await Promise.all([
+      options.ensureSaved(ficha).then(
+        () => true,
+        () => false,
+      ),
+      registro.flush(),
+    ]);
+    return isSaved;
   }
 
   /** Pide algo a mano a la API, y vuelve a ver qué toca. Devuelve si se pudo pedir. */
@@ -311,36 +359,111 @@ export function createDescargas(options: DescargasOptions) {
     },
 
     /**
+     * "Validar" un Anime que sigue: marca como descargados los Episodios suyos que ya están en la Carpeta raíz,
+     * y dice cuáles faltan. No descarga nada ni visita ningún Sitio. `signal` avisa de que se eligió otra
+     * Carpeta raíz, o salió el Usuario: desde entonces no guarda nada de esta.
+     */
+    async validar(
+      anime: Pick<FichasDeAnime, "sitios" | "episodios">,
+      { title, startEpisodio }: Pick<Seguimiento, "title" | "startEpisodio">,
+      signal: AbortSignal,
+    ): Promise<Validacion> {
+      const fichas = anime.sitios.flatMap(({ sitio, ficha }) =>
+        ficha ? [{ sitio, slug: ficha.slug, title: ficha.title }] : [],
+      );
+      const [principal] = fichas;
+      // Sin saber qué bajó ya, se registraría otra vez.
+      if (!principal || !(await restore({ ...principal, title }))) return { status: "failed" };
+      const { sitio, slug } = principal;
+      const ficha = { sitio, slug };
+      const found = await options.buscarVideos(fichas);
+      if (signal.aborted) return { status: "failed" };
+      if (found.status !== "read") return found;
+
+      const { videos, folder } = found;
+      if (folder !== null) options.adoptCarpeta(fichas, folder);
+      const numbers = anime.episodios.map(({ number }) => number);
+      const enCarpeta = new Map(
+        numbers.flatMap((number) => {
+          const video = videos.get(number);
+          return video ? [[number, video] as const] : [];
+        }),
+      );
+      const current = gestor.getCurrent();
+      const isEnCola = isEnColaOf(ficha, getState());
+      // Uno que ya bajó y volvió a la cola tampoco se toca: se pidió bajarlo otra vez. De los demás, solo el que
+      // está en curso.
+      const nuevos = registro.found(
+        { ...ficha, title, startEpisodio },
+        enCarpeta,
+        (number, hasExitosa) =>
+          hasExitosa ? isEnCola(number) : current !== null && isSame({ ...ficha, number }, current),
+      );
+      updateQueue();
+      emit();
+      // La carpeta puede ser otra desde ahora: se vuelve a ver dónde está cada uno.
+      await check(ficha);
+      if (signal.aborted) return { status: "failed" };
+      if (registro.relocate(ficha, (number) => videos.get(number)?.path)) await check(ficha);
+
+      const state = getState();
+      const { faltan, enCola } = pendientesEnEstaPc(ficha, numbers, startEpisodio, state);
+      return {
+        status: "done",
+        nuevos,
+        enCarpeta: enCarpeta.size,
+        faltan: state.cola && faltan,
+        // Uno que se vuelve a descargar, y sigue en la carpeta, no falta.
+        enCola: enCola.filter((number) => !videos.has(number)),
+      };
+    },
+
+    /**
      * "Reintentar", "Volver a descargar" o "Descargar también aquí" un Episodio. Devuelve si se pudo
      * pedir a la API.
      */
     async ask(episodio: EpisodioRef, kind: SolicitudKind): Promise<boolean> {
       const wanted = solicitud.parse({ ...episodio, kind });
+      const { sitio, slug } = wanted;
+      if (kind !== "download") await registro.flush();
+      else if (!(await prepare({ sitio, slug }))) return false;
       // Si la API se entera después de cómo terminó, creería que ya se atendió.
-      await registro.flush();
       if (registro.isUnsent(wanted)) return false;
       return post(solicitudesPath, wanted);
     },
 
+    /** Pide los Episodios sueltos que se eligieron de un Anime. Devuelve si se pudo pedir a la API. */
+    async askSueltos(ficha: FichaRef, numbers: number[]): Promise<boolean> {
+      const { sitio, slug } = ficha;
+      const wanted = sueltosRequest.parse({ sitio, slug, numbers });
+      if (!(await prepare({ sitio, slug }))) return false;
+      if (wanted.numbers.some((number) => registro.isUnsent({ sitio, slug, number }))) return false;
+      return post(sueltosPath, wanted);
+    },
+
     /**
-     * "Volver a descargar" esos Episodios de un Anime, que salieron de una Ficha que ya no es suya. Devuelve
-     * si se pudieron pedir todos a la API.
+     * "Volver a descargar" esos Episodios de un Anime, que salieron de una Ficha que ya no es suya, en una sola
+     * petición. Devuelve si se pidieron todos.
      */
-    async redownloadQuitadas(wanted: FichaRef, numbers: number[]): Promise<boolean> {
-      const ficha = fichaRef.parse(wanted);
-      const solicitudes = numbers.map((number) =>
-        solicitud.parse({ ...ficha, number, kind: "redownload" }),
-      );
+    async redownloadQuitadas(ficha: FichaRef, numbers: number[]): Promise<boolean> {
+      const { sitio, slug } = ficha;
+      const wanted = sueltosRequest.parse({ sitio, slug, numbers });
       await registro.flush();
-      const asked = new Set<number>();
-      for (const one of solicitudes) {
-        if (registro.isUnsent(one)) continue;
-        const response = await request(solicitudesPath, json("POST", one)).catch(() => null);
-        if (response?.ok) asked.add(one.number);
-      }
-      registro.answer(ficha, (number) => asked.has(number));
-      await cola.reload();
-      return asked.size === solicitudes.length;
+      if (wanted.numbers.some((number) => registro.isUnsent({ sitio, slug, number }))) return false;
+      await post(sueltosPath, wanted);
+      await cola.synced();
+      // La API se salta los que no conoce sin decir cuáles: los pedidos son los que están en la cola.
+      const pedidos = new Set(
+        (cola.getState().cola ?? []).flatMap(({ episodios, ...anime }) =>
+          episodios.flatMap(({ number, isRequested }) =>
+            isRequested ? animes.keyOf({ ...anime, number }) : [],
+          ),
+        ),
+      );
+      const isAsked = (number: number) => pedidos.has(animes.keyOf({ sitio, slug, number }));
+      registro.answer({ sitio, slug }, isAsked);
+      emit();
+      return wanted.numbers.every(isAsked);
     },
 
     /** El Usuario deja así lo que bajó de una Ficha que quitó de ese Anime. */
@@ -352,15 +475,7 @@ export function createDescargas(options: DescargasOptions) {
     /** "Descargar los que faltan aquí" de un Anime. Devuelve si se pudo pedir a la API. */
     async askFaltan(ficha: FichaRef): Promise<boolean> {
       const wanted = faltanRequest.parse(ficha);
-      // La API pide los que conoce: antes tiene que saber cuáles hay, y cuáles ya bajaron aquí.
-      const [isSaved] = await Promise.all([
-        options.ensureSaved(wanted).then(
-          () => true,
-          () => false,
-        ),
-        registro.flush(),
-      ]);
-      if (!isSaved || registro.hasUnsent(wanted)) return false;
+      if (!(await prepare(wanted)) || registro.hasUnsent(wanted)) return false;
       return post(faltanPath, wanted);
     },
 

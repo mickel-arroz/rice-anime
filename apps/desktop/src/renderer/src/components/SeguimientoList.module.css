@@ -8,28 +8,43 @@
 }
 
 .apart {
-  color: var(--accent);
+  color: var(--alert);
   font-weight: 500;
 }
 
-.cells {
+/*
+ * Las casillas van al final de la card, donde termina la portada. Si el texto no les deja sitio, suben hasta 8 px, lo
+ * que las separa de él, antes de hacer más alta la card.
+ */
+.episodios {
   display: flex;
-  gap: 4px;
-  margin-top: 4px;
-  overflow: hidden;
+  flex: 1 0 44px;
+  align-items: flex-end;
+  min-height: 0;
+}
+
+/*
+ * De la más nueva, a la derecha, a la más antigua, como las del Detalle. Las que no caben pasan a otra fila, que no
+ * se ve: está más abajo de lo que se deja asomar a una bandera.
+ */
+.cells {
+  --casilla-behind: var(--surface);
+
+  display: flex;
+  flex-flow: row-reverse wrap;
+  flex: 1;
+  align-content: flex-start;
+  justify-content: flex-end;
+  gap: 16px 6px;
+  height: 50px;
+  min-width: 0;
+  overflow: clip;
+  overflow-clip-margin: 6px;
 }
 
 .cells > span {
-  flex: 0 1 46px;
-  min-width: 0;
-  min-height: 34px;
-  font-size: 12px;
-}
-
-/* "1100.5" necesita más sitio. */
-.cells > .special {
-  flex-basis: 54px;
-  font-size: 11px;
+  flex: none;
+  width: 50px;
 }
 
 .empty {

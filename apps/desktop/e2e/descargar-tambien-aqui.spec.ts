@@ -1,23 +1,27 @@
 import { readdirSync } from "node:fs";
 import { join, parse } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { card, newFolder, type Opened, panel, pickFolder, test } from "./anime-fixtures.ts";
+import {
+  card,
+  casilla,
+  inPanel,
+  newFolder,
+  type Opened,
+  panel,
+  pickFolder,
+  test,
+} from "./anime-fixtures.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater } from "./fixtures.ts";
-import { dock } from "./pantalla.ts";
+import { ajustes, dock } from "./pantalla.ts";
 
-const inPanel = (window: Page, name: string) =>
-  panel(window).getByRole("button", { name, exact: true });
-const casilla = (window: Page, number: number) =>
-  panel(window).getByRole("button", { name: new RegExp(`^Episodio ${number},`) });
 const told = (window: Page) =>
   panel(window)
     .getByRole("status")
     .filter({ hasText: /^Episodio / });
 const elsewhere = (window: Page) =>
   panel(window).getByRole("list", { name: "En tus otros Dispositivos" }).getByRole("listitem");
-const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 
 /** Algo que ya pasó con un Episodio en el otro Dispositivo. */
 const finishThere = (
@@ -84,7 +88,7 @@ test("dice dónde está cada Episodio, y lo baja también aquí sin activar la d
   await expect(panel(window)).toContainText(
     "Esta PC no descarga sola. Puedes pedirle Episodios a mano.",
   );
-  await expect(casilla(window, 9)).toHaveText(/^Episodio 9, No se descarga, también en Laptop/);
+  await expect(casilla(window, 9)).toHaveText(/^Episodio 9, Sin descargar, también en Laptop/);
   await expect(casilla(window, 12)).not.toContainText("también en");
   await expect(panel(window)).toContainText("Descargado en Laptop");
 
@@ -161,7 +165,7 @@ test("una carpeta que no sirve abre Ajustes con el motivo, y no pide nada", asyn
   expect(api.requests.some((one) => one.startsWith("POST /descargas/solicitudes"))).toBe(false);
   await ajustes(window).getByRole("button", { name: "Cerrar" }).click();
   await expect(panel(window)).toBeVisible();
-  await expect(casilla(window, 10)).toContainText("No se descarga");
+  await expect(casilla(window, 10)).toContainText("Sin descargar");
 });
 
 test("si no se pudo pedir lo dice; si no se sabe lo de los demás, también; y sin conexión no deja", async ({
@@ -185,7 +189,7 @@ test("si no se pudo pedir lo dice; si no se sabe lo de los demás, también; y s
   api.offline = true;
   await focusLater(app);
   await expect(panel(window)).toContainText(
-    "Para seguir, dejar de ver, cambiar una Ficha o pedir una Descarga hace falta conexión con la API.",
+    "Para seguir, cambiar el inicio, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.",
   );
   await expect(inPanel(window, "Descargar también aquí")).toBeDisabled();
   await expect(inPanel(window, "Descargar los que faltan aquí")).toBeDisabled();

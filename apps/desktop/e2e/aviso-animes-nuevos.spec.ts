@@ -7,6 +7,8 @@ import { backdateRevision, type Opened, skipToNextCheck, test } from "./anime-fi
 import { type Alta, busqueda } from "./fake-animeav1.ts";
 import { fakeApi } from "./fake-api.ts";
 import {
+  accountItem,
+  answerImages,
   catchNotifications,
   clickNotification,
   closeWindow,
@@ -17,7 +19,7 @@ import {
   setFocused,
   visibleWindows,
 } from "./fixtures.ts";
-import { button, results, search } from "./pantalla.ts";
+import { ajustes, button, results, search } from "./pantalla.ts";
 import {
   agregar,
   cards,
@@ -34,7 +36,6 @@ test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 test.describe.configure({ timeout: 180_000 });
 
 const fila = (window: Page) => window.getByRole("list", { name: "Animes nuevos" });
-const ajustes = (window: Page) => window.getByRole("dialog", { name: "Ajustes" });
 const interruptor = (window: Page) =>
   ajustes(window).getByRole("switch", { name: "Avisar de Animes nuevos" });
 
@@ -146,6 +147,7 @@ test("en la bandeja avisa una vez por Revisi贸n, y pulsarlo deja el Inicio en 鈥
   // Reabierta como la arranca el sistema, los conoce. Su ventana todav铆a no la abri贸 nadie.
   const reopened = await reopenApp({ isHiddenStart: true });
   await catchNotifications(reopened);
+  await answerImages(await reopened.firstWindow());
   await expect(cards(await reopened.firstWindow())).toHaveCount(2);
   await sabeDeAlguna(await reopened.firstWindow());
   await revisar.enOtro(reopened, [farero, orbita]);
@@ -194,13 +196,13 @@ test("al pulsarlo se cierran Ajustes y el Detalle, y la p谩gina y la fila vuelve
   await expect(deshacer(window, gravedad.title)).toBeVisible();
 
   await openAccountMenu(window);
-  await button(window, "Ajustes").click();
+  await accountItem(window, "Ajustes").click();
   await expect(ajustes(window)).toBeVisible();
   await clickNotification(app, "Anime nuevo");
   await expect(ajustes(window)).toHaveCount(0);
 
   await openAccountMenu(window);
-  await button(window, "Dispositivos").click();
+  await accountItem(window, "Dispositivos").click();
   await expect(seccion(window)).toHaveCount(0);
   await clickNotification(app, "Anime nuevo");
   await expect(seccion(window)).toBeVisible();
@@ -255,7 +257,7 @@ test("se apaga en Ajustes, sin carpeta ni conexi贸n, y al encenderlo no avisa de
   api.offline = true;
   const openAjustes = async (window: Page) => {
     await openAccountMenu(window);
-    await button(window, "Ajustes").click();
+    await accountItem(window, "Ajustes").click();
   };
   await openAjustes(window);
   await expect(ajustes(window)).toContainText("Sin elegir");
@@ -274,6 +276,7 @@ test("se apaga en Ajustes, sin carpeta ni conexi贸n, y al encenderlo no avisa de
   const reopened = await reopenApp({ isHiddenStart: true });
   const hidden = await reopened.firstWindow();
   await catchNotifications(reopened);
+  await answerImages(hidden);
   await expect(home(hidden)).toBeVisible();
   await sabeDeAlguna(hidden);
   await revisar.enOtro(reopened, [gravedad]);
@@ -313,7 +316,7 @@ test("los ajustes que dej贸 F6 en la computadora se conservan", async ({
     true,
   );
   await openAccountMenu(window);
-  await button(window, "Ajustes").click();
+  await accountItem(window, "Ajustes").click();
   await expect(ajustes(window)).toContainText(folder);
   await expect(interruptor(window)).toBeChecked();
   await interruptor(window).click();

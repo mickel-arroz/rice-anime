@@ -6,7 +6,7 @@ Cómo está organizado el código, cómo se arranca y qué comprobaciones hay qu
 
 - `apps/desktop`: app de escritorio (Electron, React y Vite).
 - `apps/api`: API (Hono sobre Cloudflare Workers).
-- `packages/shared`: lo que comparten las dos: el contrato de la API (`src/contract`) y las constantes, por temas (`src/constants`). Los tiempos, los límites y los órdenes de la API y del escritorio van ahí, aunque los use un solo módulo. Lo que solo cambia cómo se ve algo, como los fotogramas de una animación, se queda junto a su dibujo.
+- `packages/shared`: lo que comparten las dos: el contrato de la API (`src/contract`) y las constantes, por temas (`src/constants`). Los tiempos, los límites y los órdenes de la API y del escritorio van ahí, aunque los use un solo módulo. Lo que solo cambia cómo se ve algo, como los fotogramas de una animación, se queda junto a su dibujo. Lo de `components/ui` también se queda ahí, como el tiempo para escribir varias letras en un desplegable: esa carpeta no conoce la app ni importa `@rice-anime/*`.
 
 ## Arrancar
 
@@ -39,7 +39,7 @@ pnpm db:seed      # siembra un Usuario de prueba con una sesión nueva
 
 ## Iconos
 
-El icono de la app, los de la bandeja y el favicon salen de `apps/desktop/brand/logo.svg`. Los archivos generados (`apps/desktop/build/` y `favicon.svg`) se versionan: si cambias el logo o la paleta, corre `pnpm --filter @rice-anime/desktop icons` y súbelos también.
+El icono de la app, los de la bandeja y el favicon salen de `packages/shared/src/constants/flor.ts`, como la marca de la ventana. Los archivos generados (`apps/desktop/build/` y `favicon.svg`) se versionan: si cambias la flor o la paleta, corre `pnpm --filter @rice-anime/desktop icons` y súbelos también.
 
 ## Comprobaciones
 

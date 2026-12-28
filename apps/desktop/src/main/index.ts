@@ -21,6 +21,7 @@ import type { DesktopEvents, DesktopRequests, RequestedView } from "../shared/ip
 import { noSeguimientos } from "../shared/seguimientos.ts";
 import { noDisponible } from "../shared/sitios.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
+import { noValidarTodos } from "../shared/validar.ts";
 import { createActualizaciones, installMode, type Updater } from "./actualizaciones.ts";
 import { createSelfUpdater } from "./actualizador.ts";
 import { type Ajustes, createAjustes } from "./ajustes.ts";
@@ -44,9 +45,11 @@ import { createAutostart } from "./autostart.ts";
 import { createAjusteDeAvisos } from "./avisos-animes-nuevos.ts";
 import { createCandidatas } from "./candidatas.ts";
 import { createCatalogo } from "./catalogo.ts";
+import { createBuscarVideos } from "./descargas/buscar-videos.ts";
 import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
 import { createComprobar } from "./descargas/comprobacion.ts";
+import { createConexionesPorServidor } from "./descargas/conexiones.ts";
 import { createDescargar, type OpenRoot } from "./descargas/descargar.ts";
 import type { SitioDeDescargas } from "./descargas/episodio-en-sitios.ts";
 import { findHerramientas, preparedDir } from "./descargas/herramientas.ts";
@@ -66,6 +69,8 @@ import { registerIpcHandlers } from "./ipc.ts";
 import { createLifecycle } from "./lifecycle.ts";
 import { createMainWindow } from "./main-window.ts";
 import { notify } from "./notify.ts";
+import { createAjusteDeOrden } from "./orden.ts";
+import { createAjusteDePetalos } from "./petalos.ts";
 import { downloadPhoto } from "./photo.ts";
 import { createReleasesFeed, releasePage } from "./releases.ts";
 import { createSession, type Session, type SignedInSession } from "./session.ts";
@@ -156,6 +161,7 @@ function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOpti
     measure: herramientas
       ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
       : async () => null,
+    conexionesDe: createConexionesPorServidor(),
     transports: {
       file: createFileTransport({ fetch }),
       ...(herramientas && { hls: createHlsTransport({ fetch, ffmpeg: herramientas.ffmpeg }) }),
@@ -164,8 +170,10 @@ function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOpti
   return {
     descargar,
     comprobar: createComprobar({ openRoot, carpetas }),
+    buscarVideos: createBuscarVideos({ openRoot, carpetas }),
     shareCarpeta: carpetas.share,
     releaseCarpeta: carpetas.release,
+    adoptCarpeta: carpetas.adopt,
   };
 }
 
@@ -281,6 +289,7 @@ async function openApp(): Promise<OpenedApp> {
       sendToWindow("onCarpetaRaizChange")(carpeta);
       if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
     },
+    onChosen: () => delUsuario.current()?.validador.folderChosen(),
   });
   const descargador = createDescargador({ ajustes, guard, sitios, abiertos });
   const ajusteDeAvisos = createAjusteDeAvisos({
@@ -288,6 +297,8 @@ async function openApp(): Promise<OpenedApp> {
     // Se da por visto lo que ya haya, no lo que salga después.
     onEnabled: () => void delUsuario.current()?.animesNuevos.reload(),
   });
+  const ajusteDeOrden = createAjusteDeOrden(dataFile("orden.json"));
+  const ajusteDePetalos = createAjusteDePetalos(dataFile("petalos.json"));
   /** La vista de la notificación que se pulsó, hasta que la ventana la abra. */
   let requestedView: RequestedView | null = null;
   const openView = (view: RequestedView) => () => {
@@ -361,6 +372,10 @@ async function openApp(): Promise<OpenedApp> {
           isAvailable: () => noDisponible(sitios.getState()[sitioPrincipal.id]) === null,
           file: fileOf("paso", signedIn),
           onChange: sendToWindow("onPasoChange"),
+        },
+        validador: {
+          getCarpetaRaiz: ajustes.getCarpetaRaiz,
+          onChange: sendToWindow("onValidarTodosChange"),
         },
       }),
   });
@@ -450,7 +465,7 @@ async function openApp(): Promise<OpenedApp> {
       return photoUrl && downloadPhoto(photoUrl, fetch);
     },
     getTokenProtection: sessionFile.getProtection,
-    searchAnimes: async (sitio, text, whenAsked) => sitios.search(sitio, text, whenAsked),
+    searchAnimes: async (sitio, text, options) => sitios.search(sitio, text, options),
     cancelSearch: async () => sitios.cancelSearch(),
     openAnime: animeDetail.open,
     closeAnime: async () => animeDetail.close(),
@@ -470,7 +485,13 @@ async function openApp(): Promise<OpenedApp> {
       delUsuario.current()?.descargas.checkAnime(ficha, title),
     askDescarga: async (episodio, kind) =>
       (await delUsuario.current()?.descargas.ask(episodio, kind)) ?? false,
+    askSueltos: async (ficha, numbers) =>
+      (await delUsuario.current()?.descargas.askSueltos(ficha, numbers)) ?? false,
     askFaltan: async (ficha) => (await delUsuario.current()?.descargas.askFaltan(ficha)) ?? false,
+    validarAnime: async (...args) =>
+      (await delUsuario.current()?.validador.validar(...args)) ?? { status: "failed" },
+    getValidarTodos: async () => delUsuario.current()?.validador.getState() ?? noValidarTodos,
+    validarTodos: async () => delUsuario.current()?.validador.validarTodos(),
     getAnimeEnDispositivos: async (ficha) =>
       (await delUsuario.current()?.enDispositivos.get(ficha)) ?? null,
     cancelDescarga: async (episodio) => delUsuario.current()?.descargas.cancel(episodio),
@@ -508,6 +529,12 @@ async function openApp(): Promise<OpenedApp> {
     reviseNow: async () => (await delUsuario.current()?.revision.reviseNow()) ?? false,
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,
+    openCarpetaRaiz: async () => {
+      const carpeta = await ajustes.getCarpetaRaiz();
+      if (!carpeta || carpeta.problem) return false;
+      // Si falla, devuelve por qué.
+      return (await shell.openPath(carpeta.path)) === "";
+    },
     setDownloads: ajustes.setDownloads,
     getBandeja: lifecycle.getBandeja,
     dismissBandejaNotice: lifecycle.dismissBandejaNotice,
@@ -515,6 +542,10 @@ async function openApp(): Promise<OpenedApp> {
     setAutostart: autostart.setEnabled,
     getAvisosDeAnimesNuevos: async () => ajusteDeAvisos.isEnabled(),
     setAvisosDeAnimesNuevos: async (enabled) => ajusteDeAvisos.setEnabled(enabled),
+    getOrden: async () => ajusteDeOrden.get(),
+    setOrden: async (orden) => ajusteDeOrden.set(orden),
+    getPetalos: async () => ajusteDePetalos.get(),
+    setPetalos: async (petalos) => ajusteDePetalos.set(petalos),
     getActualizaciones: async () => actualizaciones.getState(),
     checkActualizaciones: actualizaciones.check,
     restartToUpdate: async () => actualizaciones.restart(),

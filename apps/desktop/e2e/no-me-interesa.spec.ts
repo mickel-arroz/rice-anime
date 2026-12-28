@@ -1,7 +1,7 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { type Opened, skipToNextCheck, test } from "./anime-fixtures.ts";
 import { busqueda, onePiece } from "./fake-animeav1.ts";
-import { focusLater, openAccountMenu } from "./fixtures.ts";
+import { accountItem, focusLater, openAccountMenu } from "./fixtures.ts";
 import { button, dock, results, search } from "./pantalla.ts";
 import {
   abrirConNuevos,
@@ -9,6 +9,7 @@ import {
   deshacer,
   noMeInteresa,
   nombres,
+  quitada,
   seccion,
   titulos,
 } from "./seccion-animes-nuevos.ts";
@@ -30,6 +31,8 @@ const piece = { id: 9004, slug: "one-piece", title: "One Piece", daysAgo: 1 };
 /** La app, con esos Animes nuevos y nada bajo el ratón. */
 async function abrir(opened: Opened, animes: (typeof gravedad)[]) {
   const { app, window } = await abrirConNuevos(opened, animes);
+  // En la fila caben dos cards enteras, junto a los Últimos agregados.
+  await window.setViewportSize({ width: 1480, height: 720 });
   // Solo importa el plazo de la oferta: así no hay que esperarlo.
   await window.clock.install();
   return { app, window };
@@ -48,23 +51,67 @@ const pasar = async (window: Page, seconds: number) => {
   await window.waitForTimeout(100);
 };
 
-test("“No me interesa” deja su hueco en el momento, y “Deshacer” devuelve la card a su sitio", async ({
+/** Dónde está cada cosa de cada card. */
+const lugares = (window: Page) =>
+  cards(window).evaluateAll((cards) =>
+    cards.map((card) =>
+      [card, ...card.querySelectorAll("button, button :not(svg *)")].map((one) => {
+        const { x, y, width, height } = one.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round).join(" ");
+      }),
+    ),
+  );
+/** Cómo se ven la portada y el texto de una card, y su borde. */
+const aspecto = (card: Locator) =>
+  card.evaluate((card) => {
+    const button = card.querySelector("button");
+    return {
+      filters: [...(button?.children ?? [])].map((part) => getComputedStyle(part).filter),
+      border: button && getComputedStyle(button).borderStyle,
+    };
+  });
+/** Lo que Chromium le da de un Anime a un lector de pantalla, en esta sección. */
+async function leido(window: Page, title: string) {
+  const session = await window.context().newCDPSession(window);
+  const { nodes } = await session.send("Accessibility.getFullAXTree");
+  await session.detach();
+  const parents = new Map(nodes.map((node) => [node.nodeId, node]));
+  const isInRow = (node: (typeof nodes)[number] | undefined): boolean =>
+    node !== undefined &&
+    ((node.role?.value === "list" && node.name?.value === "Animes nuevos") ||
+      isInRow(parents.get(node.parentId ?? "")));
+  return (
+    nodes
+      .filter((node) => !node.ignored && node.name?.value.includes(title) && isInRow(node))
+      .map(({ role, name }) => `${role?.value}: ${name?.value}`)
+      // Chromium repite cada texto, por líneas.
+      .filter((text) => !text.startsWith("InlineTextBox"))
+      .sort()
+  );
+}
+const nitida = { filters: ["none", "none"], border: "solid" };
+const blur = "blur(6px) grayscale(0.6)";
+const difuminada = { filters: [blur, blur], border: "dashed" };
+
+test("“No me interesa” difumina la card en su sitio, sin que nada se mueva, y “Deshacer” la devuelve", async ({
   opened,
 }) => {
   const { api } = opened;
   const { window } = await abrir(opened, [gravedad, sastre, farero]);
-  const left = (await cards(window).last().boundingBox())?.x;
+  const before = await lugares(window);
+  await expect(noMeInteresa(window, sastre.title)).toHaveAttribute("title", "No me interesa");
 
   // La API todavía no contestó.
   await noMeInteresa(window, sastre.title).click();
-  await expect(cards(window).nth(1)).toHaveText(`Quitaste ${sastre.title}Deshacer`);
-  await expect(cards(window)).toHaveCount(3);
-  expect((await cards(window).last().boundingBox())?.x).toBe(left);
+  await expect.poll(() => aspecto(cards(window).nth(1))).toEqual(difuminada);
+  expect(await lugares(window)).toEqual(before);
   await expect(deshacer(window, sastre.title)).toBeFocused();
+  await expect(deshacer(window, sastre.title)).toHaveAttribute("title", "Deshacer");
   await expect.poll(() => enOtro(opened)).toEqual([gravedad.title, farero.title]);
 
   await deshacer(window, sastre.title).click();
   await expect(nombres(window)).toHaveText([gravedad.title, sastre.title, farero.title]);
+  await expect.poll(() => aspecto(cards(window).nth(1))).toEqual(nitida);
   await expect(noMeInteresa(window, sastre.title)).toBeFocused();
   await expect.poll(() => enOtro(opened)).toEqual([gravedad.title, sastre.title, farero.title]);
 
@@ -76,14 +123,69 @@ test("“No me interesa” deja su hueco en el momento, y “Deshacer” devuelv
   await expect.poll(() => api.requests.filter((one) => one === descartes)).toHaveLength(2);
   await expect.poll(() => enOtro(opened)).toHaveLength(3);
 
-  // Uno de nombre muy largo no agranda el hueco.
+  // Uno de nombre muy largo tampoco mueve nada. No cabía entero: la fila se desplaza antes.
+  await noMeInteresa(window, farero.title).hover();
+  const scrolled = await lugares(window);
   await noMeInteresa(window, farero.title).click();
-  const box = await cards(window).last().boundingBox();
-  expect([box?.width, box?.height]).toEqual([300, 100]);
   await expect(deshacer(window, farero.title)).toBeVisible();
+  expect(await lugares(window)).toEqual(scrolled);
 });
 
-test("un solo plazo de 10 segundos para todos los huecos, que se para con el ratón en la fila", async ({
+test("de la card difuminada solo funciona el ojo, y un lector de pantalla oye qué Anime se quitó", async ({
+  opened,
+}) => {
+  const { window } = await abrir(opened, [gravedad, sastre]);
+  await noMeInteresa(window, gravedad.title).click();
+  await expect(quitada(window, gravedad.title)).toHaveCount(1);
+  await expect
+    .poll(() => leido(window, gravedad.title))
+    .toEqual([`StaticText: Quitaste ${gravedad.title}`, `button: Deshacer: ${gravedad.title}`]);
+  // Ya estaba en la página: si llegara con su texto, puede que no lo dijera.
+  const aviso = (index: number) => cards(window).nth(index).locator("[aria-live=polite]");
+  await expect(aviso(0)).toHaveText(`Quitaste ${gravedad.title}`);
+  await expect(aviso(1)).toHaveText("");
+
+  const box = await cards(window).first().boundingBox();
+  if (!box) throw new Error("No está a la vista");
+  for (const [x, y] of [
+    [60, 90],
+    [200, 30],
+  ] as const) {
+    await window.mouse.click(box.x + x, box.y + y);
+  }
+  await expect(window.getByRole("dialog")).toHaveCount(0);
+  await expect(deshacer(window, gravedad.title)).toBeVisible();
+
+  // Con el teclado se pasa de una card a otra por el ojo.
+  await titulos(window).focus();
+  await window.keyboard.press("Shift+Tab");
+  await expect(deshacer(window, gravedad.title)).toBeFocused();
+  await window.keyboard.press("Shift+Tab");
+  await expect(cards(window).locator(":focus")).toHaveCount(0);
+});
+
+test("se difumina poco a poco, y de golpe si se pide menos movimiento", async ({ opened }) => {
+  const { window } = await abrir(opened, [gravedad]);
+  /** Lo que se está moviendo nada más pulsar. */
+  const moving = (button: Locator) =>
+    button.evaluate(async (button: HTMLElement) => {
+      button.click();
+      await new Promise(requestAnimationFrame);
+      return button.closest("li")?.getAnimations({ subtree: true }).length;
+    });
+  await window.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await moving(noMeInteresa(window, gravedad.title))).toBeGreaterThan(0);
+  await expect.poll(() => aspecto(cards(window).first())).toEqual(difuminada);
+  expect(await moving(deshacer(window, gravedad.title))).toBeGreaterThan(0);
+  await expect.poll(() => aspecto(cards(window).first())).toEqual(nitida);
+
+  await window.emulateMedia({ reducedMotion: "reduce" });
+  expect(await moving(noMeInteresa(window, gravedad.title))).toBe(0);
+  expect(await aspecto(cards(window).first())).toEqual(difuminada);
+  expect(await moving(deshacer(window, gravedad.title))).toBe(0);
+});
+
+test("un solo plazo de 10 segundos para todas las difuminadas, que se para con el ratón en la fila", async ({
   opened,
 }) => {
   const { window } = await abrir(opened, [gravedad, sastre, farero]);
@@ -164,7 +266,7 @@ test("si era el último, la sección sigue a la vista hasta que termina la ofert
   await expect(window.getByRole("main")).toBeFocused();
 });
 
-test("si el foco ya no estaba en el hueco, al terminar la oferta no pasa a otra card", async ({
+test("si el foco ya no estaba en la difuminada, al terminar la oferta no pasa a otra card", async ({
   opened,
 }) => {
   const { window } = await abrir(opened, [gravedad, sastre]);
@@ -191,7 +293,7 @@ test("si la API falla, todo vuelve a como estaba y se dice, también con otra vi
   await noMeInteresa(window, sastre.title).click();
   await expect(deshacer(window, sastre.title)).toBeFocused();
 
-  // Llega una lista que todavía lo trae: el hueco sigue ahí.
+  // Llega una lista que todavía lo trae: sigue difuminada.
   const loads = () => api.requests.filter((one) => one === "GET /animes-nuevos").length;
   const loaded = loads();
   await focusLater(app);
@@ -220,7 +322,7 @@ test("si la API falla, todo vuelve a como estaba y se dice, también con otra vi
   await button(window, "Entendido").click();
   await expect(alert).toHaveCount(0);
 
-  // El hueco vuelve con otros 10 segundos.
+  // Vuelve a difuminarse con otros 10 segundos.
   await soltar(window);
   await pasar(window, 11);
   await expect(cards(window)).toHaveCount(1);
@@ -229,12 +331,45 @@ test("si la API falla, todo vuelve a como estaba y se dice, también con otra vi
   api.held = promise;
   await noMeInteresa(window, gravedad.title).click();
   await openAccountMenu(window);
-  await button(window, "Dispositivos").click();
+  await accountItem(window, "Dispositivos").click();
   await expect(seccion(window)).toHaveCount(0);
   resolve();
   await expect(alert).toContainText(`No pudimos quitar “${gravedad.title}”`);
   await button(window, "rice-anime, ir a Estoy viendo").click();
   await expect(nombres(window)).toHaveText([gravedad.title]);
+});
+
+test("si falla “Deshacer” con el foco ya en su card, pasa al ojo, también al cerrar su Detalle", async ({
+  opened,
+}) => {
+  const { api } = opened;
+  const { window } = await abrir(opened, [gravedad, sastre]);
+  const card = button(window, gravedad.title);
+  await noMeInteresa(window, gravedad.title).click();
+  await expect.poll(() => enOtro(opened)).toEqual([sastre.title]);
+  api.failing = descartes;
+  /** Pulsa "Deshacer", hace eso, y entonces falla. */
+  const fallarTras = async (action: () => Promise<void>) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    api.held = promise;
+    await deshacer(window, gravedad.title).click();
+    await card.focus();
+    await action();
+    resolve();
+    await expect(quitada(window, gravedad.title)).toHaveCount(1);
+  };
+
+  await fallarTras(() => expect(card).toBeFocused());
+  await expect(deshacer(window, gravedad.title)).toBeFocused();
+
+  const detail = window.getByRole("dialog", { name: gravedad.title });
+  await fallarTras(async () => {
+    await window.keyboard.press("Enter");
+    await expect(detail).toBeVisible();
+  });
+  await window.keyboard.press("Escape");
+  await expect(detail).toHaveCount(0);
+  await expect(deshacer(window, gravedad.title)).toBeFocused();
 });
 
 test("en una ventana pequeña, el aviso de un fallo queda entero sobre el pie", async ({

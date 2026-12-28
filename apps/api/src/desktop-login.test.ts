@@ -3,7 +3,7 @@ import type { Usuario } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { account, session } from "./db/schema.ts";
 import { createTestApi } from "./testing.ts";
-import { createBrowser, createFakeGoogle, type GoogleProfile } from "./testing-login.ts";
+import { createBrowser, createFakeGoogle, type GoogleProfile, linkIn } from "./testing-login.ts";
 
 const google = { clientId: "cliente-de-prueba", clientSecret: "secreto-de-prueba" };
 const random = () => randomBytes(32).toString("base64url");
@@ -26,6 +26,9 @@ const browserFor = ({ app }: TestApi) => createBrowser((path, init) => app.reque
 
 const locationOf = (response: Response) => new URL(response.headers.get("location") ?? "");
 
+/** El enlace con el que esa página abre la app. */
+const appLink = async (response: Response) => new URL(linkIn(await response.text()));
+
 /** Lo que hace la app antes de abrir el navegador. */
 function createAttempt() {
   const verifier = random();
@@ -42,8 +45,7 @@ async function logIn(api: TestApi, answer = "code=codigo-de-google") {
   const back = await browser.open(
     `/api/auth/callback/google?${answer}&state=${toGoogle.searchParams.get("state")}`,
   );
-  const response = await browser.open(back.headers.get("location") ?? "");
-  const link = locationOf(response);
+  const link = await appLink(await browser.open(back.headers.get("location") ?? ""));
   return { ...attempt, browser, toGoogle, link, code: link.searchParams.get("code") ?? "" };
 }
 
@@ -186,7 +188,7 @@ test("si la base falla durante el login, la app se entera", async () => {
   const { state, loginUrl } = createAttempt();
   api.db.$client.close();
 
-  const link = locationOf(await browserFor(api).open(loginUrl));
+  const link = await appLink(await browserFor(api).open(loginUrl));
 
   expect(Object.fromEntries(link.searchParams)).toEqual({ state, error: "failed" });
   expect(api.errors).not.toEqual([]);
@@ -196,9 +198,34 @@ test("sin credenciales de Google, la app se entera de que faltan", async () => {
   const api = await createTestApi();
   const { state, loginUrl } = createAttempt();
 
-  const link = locationOf(await browserFor(api).open(loginUrl));
+  const link = await appLink(await browserFor(api).open(loginUrl));
 
   expect(Object.fromEntries(link.searchParams)).toEqual({ state, error: "not_configured" });
+});
+
+test("al terminar, la pestaña abre la app y dice que ya se puede cerrar; recargarla no la abre otra vez", async () => {
+  const api = await createTestApi({ google });
+  const { browser } = await logIn(api);
+  const { loginUrl } = createAttempt();
+  const failed = await browserFor(await createTestApi()).open(loginUrl);
+  expect(failed.status).toBe(200);
+  expect(await failed.text()).toContain("No se inició la sesión");
+
+  const attempt = createAttempt();
+  const toGoogle = locationOf(await browser.open(attempt.loginUrl));
+  const back = await browser.open(
+    `/api/auth/callback/google?code=otro&state=${toGoogle.searchParams.get("state")}`,
+  );
+  const page = await browser.open(back.headers.get("location") ?? "");
+  // Lleva el código: no se guarda, y solo corre lo suyo.
+  expect(page.headers.get("cache-control")).toBe("no-store");
+  expect(page.headers.get("content-security-policy")).toContain("default-src 'none'");
+  const html = await page.text();
+  expect(html).toContain("Ya puedes cerrar esta pestaña.");
+  const [, done = ""] = /replaceState\(null, "", "([^"]+)"\)/.exec(html) ?? [];
+  const reloaded = await (await browser.open(done)).text();
+  expect(reloaded).toContain("Ya puedes cerrar esta pestaña.");
+  expect(linkIn(reloaded)).toBe("");
 });
 
 test("sin un state conocido, el navegador lo explica y no abre la app", async () => {
@@ -227,7 +254,7 @@ test("terminar el login sin haber pasado por Google no da un código", async () 
   const api = await createTestApi({ google });
   const { state, loginUrl } = createAttempt();
 
-  const link = locationOf(
+  const link = await appLink(
     await browserFor(api).open(loginUrl.replace("/desktop/login", "/desktop/callback")),
   );
 

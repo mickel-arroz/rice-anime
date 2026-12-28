@@ -36,7 +36,7 @@ async function follow(window: Page) {
   await panel(window).getByRole("button", { name: "Cerrar" }).click();
 }
 
-test("un título muy largo se corta y deja ver la imagen; entero sale en el Detalle", async ({
+test("un título muy largo se corta en los resultados, sin tapar la portada, y se lee entero al abrirlo", async ({
   opened: { animeav1, window },
 }) => {
   const long = `One Piece ${"y un nombre que no se acaba nunca ".repeat(8)}`.trim();
@@ -51,10 +51,13 @@ test("un título muy largo se corta y deja ver la imagen; entero sale en el Deta
   await search(window, "one piece");
 
   const found = window.getByRole("button", { name: long });
-  const caption = found.getByText(long);
-  await expect(caption).toHaveAttribute("title", long);
-  const [cardBox, captionBox] = [await found.boundingBox(), await caption.boundingBox()];
-  expect(captionBox?.height).toBeLessThan((cardBox?.height ?? 0) / 3);
+  const title = found.getByText(long);
+  expect(await title.evaluate((one) => one.scrollHeight > one.clientHeight)).toBe(true);
+  const cover = await found.locator("[aria-hidden=true]").first().boundingBox();
+  const titleBox = await title.boundingBox();
+  if (!cover || !titleBox) throw new Error("No se ve la portada o el título");
+  expect([cover.width, cover.height].map(Math.round)).toEqual([88, 132]);
+  expect(titleBox.x).toBeGreaterThan(cover.x + cover.width);
   await found.click();
   await expect(panel(window).getByRole("heading", { name: long })).toBeVisible();
 });
@@ -82,7 +85,7 @@ test("busca y sigue un Anime en cada Sitio, y jkanime solo se visita si se le pi
   expect(site.searches).toEqual(["/buscar/one piece/"]);
   expect(animeav1.searches).toHaveLength(1);
   // El que AnimeAV1 también tiene no lleva la marca.
-  await expect(results(window).first()).toHaveText("One Piece");
+  await expect(results(window).first()).toHaveText("One Piece Serie");
   const onlyThere = results(window).filter({ hasText: "Solo en jkanime" }).first();
   await onlyThere.getByRole("button").click();
   await expect(panel(window).getByText("Solo en jkanime")).toBeVisible();

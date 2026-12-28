@@ -1,13 +1,17 @@
 import { episodioGraceMs, type FichaRef, minuteMs } from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
-import { type FichaPorElegir, fichasIn } from "../../../shared/descargas.ts";
+import {
+  type DescargasDeEstaPc,
+  type FichaPorElegir,
+  fichasIn,
+} from "../../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
 import { sizeText } from "../../../shared/sizes.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import { type Fuentes, hasPendientes, isFallida } from "../en-esta-pc.ts";
+import { hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
 import { tableroRows } from "../tablero.ts";
 import { isWaiting } from "../useEspera.ts";
@@ -21,6 +25,7 @@ import { Empty } from "./Empty.tsx";
 import { FallidasList } from "./FallidasList.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Notice } from "./ui/Notice.tsx";
+import { QuietLoading } from "./ui/QuietLoading.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
 import { ViewHead } from "./ViewHead.tsx";
 
@@ -64,7 +69,8 @@ export function DescargasView(props: DescargasViewProps) {
 }
 
 /** Hay algo que mostrar aunque esta PC no descargue sola. */
-const hasDescargas = (fuentes: Fuentes) => hasPendientes(fuentes) || fuentes.terminadas.length > 0;
+const hasDescargas = (fuentes: DescargasDeEstaPc) =>
+  hasPendientes(fuentes) || fuentes.terminadas.length > 0;
 
 interface ContentProps extends DescargasViewProps {
   viewTitle: RefObject<HTMLHeadingElement | null>;
@@ -177,7 +183,6 @@ function Summary({ syncedAt, failed, isSyncing, offline, onOpenAjustes }: Descar
   const carpeta = useCarpetaRaiz();
   const now = useNow();
   const syncText = () => {
-    if (isSyncing) return "Buscando qué le toca a esta PC";
     if (offline || failed || !syncedAt) return "No sabemos si hay Episodios nuevos";
     return `Actualizado ${agoText(new Date(syncedAt), now)}`;
   };
@@ -186,7 +191,12 @@ function Summary({ syncedAt, failed, isSyncing, offline, onOpenAjustes }: Descar
       {carpeta && `En ${carpeta.path}`}
       {carpeta && carpeta.freeBytes !== null && `, ${sizeText(carpeta.freeBytes)} libres`}
       {carpeta && ". "}
-      <span role="status">{syncText()}</span>.{" "}
+      <span role="status">
+        <QuietLoading loading={isSyncing && "Buscando qué le toca a esta PC"}>
+          {syncText()}
+        </QuietLoading>
+      </span>
+      .{" "}
       <Button variant="link" onClick={onOpenAjustes}>
         Ajustes
       </Button>

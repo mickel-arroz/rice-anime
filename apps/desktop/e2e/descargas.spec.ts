@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import type { RequestListener } from "node:http";
 import { join } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { type ElectronApplication, expect, type Locator, type Page } from "@playwright/test";
 import { colaRecheckMs } from "@rice-anime/shared";
 import { bmp, inspect, sampleHls, sampleMp4 } from "../src/main/descargas/testing.ts";
 import {
@@ -26,6 +26,7 @@ import {
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import {
+  answerImages,
   catchNotifications,
   clickNotification,
   closeWindow,
@@ -100,6 +101,78 @@ test("al seguir un Anime sus Episodios entran en la cola, del más antiguo al m�
   await expect(dock(reopened)).toContainText("Episodio 12, Bajando");
 });
 
+test("la línea de lo que lleva no se sale de su casilla, ni en las esquinas", async ({
+  opened: { site, app, window },
+}) => {
+  site.heldEpisodio = new Promise(() => {});
+  await activateDownloads(app, window);
+  await follow(window, 9);
+  const bajando = (region: Locator) =>
+    region.locator("[style*='--percent']").filter({ hasText: "Bajando" });
+
+  await expect(bajando(dock(window))).toBeVisible();
+  expect(await lineaFuera(app, window, bajando(dock(window)))).toEqual([]);
+  await button(window, "Ver Descargas").click();
+  await expect(bajando(enCurso(window))).toBeVisible();
+  expect(await lineaFuera(app, window, bajando(enCurso(window)))).toEqual([]);
+});
+
+/** Lo que pinta la línea fuera de la forma de su casilla, con lo que lleve de 1 a 100, como "2 %: 4,55" (x, y). */
+async function lineaFuera(app: ElectronApplication, window: Page, casilla: Locator) {
+  // Sin los pétalos, ni nada a medio animar.
+  await window.emulateMedia({ reducedMotion: "reduce" });
+  const box = await casilla.boundingBox();
+  if (!box) throw new Error("La casilla no está a la vista");
+  const margin = 4;
+  const clip = {
+    x: Math.floor(box.x) - margin,
+    y: Math.floor(box.y) - margin,
+    width: Math.ceil(box.width) + 2 * margin,
+    height: Math.ceil(box.height) + 2 * margin,
+  };
+  /** La casilla con ese estilo, píxel a píxel. */
+  const draw = async (style: Record<string, string>) => {
+    await casilla.evaluate((element: HTMLElement, style) => {
+      for (const [name, value] of Object.entries(style)) element.style.setProperty(name, value);
+    }, style);
+    const png = (await window.screenshot({ clip })).toString("base64");
+    const pixels = await app.evaluate(
+      ({ nativeImage }, png) =>
+        nativeImage.createFromBuffer(Buffer.from(png, "base64")).toBitmap().toString("base64"),
+      png,
+    );
+    return Buffer.from(pixels, "base64");
+  };
+  // Dibujar dos veces lo mismo puede cambiar un poco un borde: eso no se ve, y arriba no hay línea.
+  const visible = 16;
+  const base = clip.height - margin - 12;
+  /** Los píxeles de la base que se ven distintos, como "4,55". */
+  const changed = (one: Buffer, other: Buffer) => {
+    const width = one.length / 4 / clip.height;
+    const found = new Set<string>();
+    for (const [at, value] of one.entries()) {
+      const pixel = Math.floor(at / 4);
+      const y = Math.floor(pixel / width);
+      if (y < base || Math.abs(value - (other[at] ?? 0)) < visible) continue;
+      found.add(`${pixel % width},${y}`);
+    }
+    return found;
+  };
+
+  // Su forma: lo que cambia al rellenarla.
+  const empty = await draw({ "--percent": "0%", "box-shadow": "none" });
+  const shape = changed(empty, await draw({ background: "magenta" }));
+  await draw({ background: "none" });
+  const outside: string[] = [];
+  for (const percent of [1, 2, 5, 50, 99, 100]) {
+    const line = changed(empty, await draw({ "--percent": `${percent}%` }));
+    if (percent >= 5) expect(line.size).toBeGreaterThan(0);
+    const beyond = [...line].filter((pixel) => !shape.has(pixel));
+    if (beyond.length > 0) outside.push(`${percent} %: ${beyond.join(" ")}`);
+  }
+  return outside;
+}
+
 test("Actualizar y la Sincronización periódica refrescan la cola sin abrir jkanime", async ({
   opened: { site, api, app, window, otherDispositivo },
 }) => {
@@ -139,6 +212,9 @@ test("al actualizar con el teclado, el foco no se pierde", async ({
   await button(window, "Actualizar").press("Enter");
   await expect(button(window, "Actualizando")).toBeDisabled();
   await expect(button(window, "Actualizando")).toBeFocused();
+  // Lo de la última vez sigue a la vista.
+  await expect(window.getByText(/^Actualizado /)).toBeVisible();
+  await expect(window.getByText("Buscando qué le toca a esta PC")).toHaveClass("visually-hidden");
   resolve();
   await expect(button(window, "Actualizar")).toBeEnabled();
   await expect(button(window, "Actualizar")).toBeFocused();
@@ -252,7 +328,7 @@ test("baja sola lo que le toca, avisa, y no lo vuelve a bajar aunque se borre", 
     ["Episodio descargado", "One Piece, Episodio 12"],
   ]);
   await expect
-    .poll(() => api.requests.filter((request) => request === "POST /descargas"))
+    .poll(() => api.requests.filter((request) => request === "POST /descargas/terminadas"))
     .toHaveLength(2);
 
   await clickNotification(app, "Episodio descargado");
@@ -281,8 +357,12 @@ test("baja sola lo que le toca, avisa, y no lo vuelve a bajar aunque se borre", 
   expect(servidor.downloads).toBe(2);
   expect(existsSync(join(files, "11.mp4"))).toBe(false);
 
-  // Lo dice, abierto en él, y solo lo baja si se le pide.
+  // Lo dice sin abrirse en él, porque borrar lo ya visto es normal, y solo lo baja si se le pide.
   await expect(board(reopened)).toContainText("1 no está");
+  await expect(board(reopened).getByRole("status")).toHaveCount(0);
+  await board(reopened)
+    .getByRole("button", { name: /^Episodio 11, No está en la carpeta/ })
+    .click();
   await expect(board(reopened).getByRole("status")).toHaveText(
     "Episodio 11. No está en la carpeta Se borró o se movió. No se baja solo otra vez.",
   );
@@ -314,10 +394,14 @@ test("el Detalle dice qué hay de cada Episodio en esta PC, y ahí se vuelve a d
   await followed.click();
   await expect(panel(window)).toContainText("En esta PC: 1 descargado");
   await expect(status).toHaveText("Episodio 11, El archivo cambió, Episodio de inicio11");
+  // La leyenda explica las familias que hay a la vista: "En camino" no está.
+  await expect(
+    panel(window).getByText("Episodio de inicioDescargadoNecesita atenciónNo se descarga"),
+  ).toBeVisible();
   await expect(told).toHaveText(
     "Episodio 11. El archivo cambió Ya no pesa lo mismo que cuando lo bajamos.",
   );
-  await casilla(/^Episodio 10, No se descarga/).click();
+  await casilla(/^Episodio 10, Sin descargar/).click();
   await expect(told).toHaveText(
     "Episodio 10. Sin descargar Es anterior al 11, tu Episodio de inicio.",
   );
@@ -356,7 +440,7 @@ test("el Detalle dice qué hay de cada Episodio en esta PC, y ahí se vuelve a d
   api.offline = true;
   await skipToNextCheck(app);
   await expect(panel(window)).toContainText(
-    "Para seguir, dejar de ver, cambiar una Ficha o pedir una Descarga hace falta conexión con la API.",
+    "Para seguir, cambiar el inicio, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.",
   );
   await casilla(/^Episodio 11/).click();
   await expect(again).toBeDisabled();
@@ -599,6 +683,7 @@ test("con la verificación pendiente lo demás sigue bajando, y al pasarla sigue
   // Al cerrar y abrir la app siguen en la cola.
   const reopenedApp = await reopenApp();
   const reopened = await reopenedApp.firstWindow();
+  await answerImages(reopened);
   await expect(dock(reopened)).toContainText("3 Episodios te esperanNo hay nada más en cola.");
   await button(reopened, "Ver Descargas").click();
   await teEsperan(reopened).getByRole("button", { name: "Pasar verificación" }).click();
@@ -668,7 +753,7 @@ test("Cancelar detiene la Descarga, que no vuelve sola; Reintentar la sigue dond
     "Episodio 12. Descarga cancelada La cancelaste. No se baja sola otra vez.",
   );
   expect(readdirSync(files)).toEqual(["12.part"]);
-  await expect.poll(() => api.requests).toContain("POST /descargas");
+  await expect.poll(() => api.requests).toContain("POST /descargas/terminadas");
   await button(window, "Actualizar").click();
   await expect(button(window, "Actualizar")).toBeEnabled();
   await expect(board(window)).toContainText("1 cancelada");

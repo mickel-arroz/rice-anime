@@ -10,11 +10,11 @@ import {
 } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type {
-  AnimeEncontrado,
+  PaginaDeBusqueda,
+  SearchOptions,
   SitioReading,
   SitioState,
   SitiosState,
-  WhenAsked,
 } from "../../shared/sitios.ts";
 import type { ServidoresLeidos } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
@@ -96,9 +96,9 @@ export function createSitios(
   }
 
   /** Busca en un Sitio. Que falle un título no quiere decir que falle el Sitio principal: lo dice su inicio. */
-  async function readSearch(
+  async function readSearch<T>(
     id: SitioId,
-    run: (reader: Abierto["reader"]) => Promise<SitioReading<AnimeEncontrado[]>>,
+    run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
     limitMs?: number,
   ) {
     const reading = await read(id, { isGeneral: id !== sitioPrincipal.id }, run);
@@ -110,15 +110,27 @@ export function createSitios(
   return {
     getState: (): SitiosState => porSitio(stateOf),
 
-    /** Busca Animes en uno. Hay una sola búsqueda a la vez, sea del Sitio que sea: la nueva cancela la anterior. */
-    search(id: SitioId, text: string, whenAsked?: WhenAsked) {
+    /**
+     * Busca Animes en uno, y lee una página. Hay una sola búsqueda a la vez, sea del Sitio que sea: la nueva
+     * cancela la anterior, y otra página también.
+     */
+    search(
+      id: SitioId,
+      text: string,
+      { whenAsked, page = 1 }: SearchOptions = {},
+    ): Promise<SitioReading<PaginaDeBusqueda>> {
       parse(id);
       cancelSearch();
       // También llega por IPC.
       if (typeof text !== "string") throw new TypeError("La búsqueda no es un texto");
+      if (!Number.isSafeInteger(page) || page < 1) throw new TypeError("Esa página no existe");
       searching = new AbortController();
       const options = { ...(whenAsked && { whenAsked }), signal: searching.signal };
-      return readSearch(id, (reader) => reader.readBusqueda(text, options), sitioConfirmMs);
+      return readSearch(
+        id,
+        (reader) => reader.readPaginaDeBusqueda(text, page, options),
+        sitioConfirmMs,
+      );
     },
     cancelSearch,
     /** Busca aparte de la búsqueda de Inicio: ninguna cancela a la otra. */

@@ -1,6 +1,6 @@
 import type { FichaUpload, InicioUpload, ListedEpisodios, Sitio } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
-import type { AnimeEncontrado, AnimeProgress, Relacionado } from "../../shared/sitios.ts";
+import type { AnimeProgress, PaginaDeBusqueda, Relacionado } from "../../shared/sitios.ts";
 
 /**
  * Lo que hay que saber de un Sitio: qué páginas tiene, cómo se leen y qué tiene de particular. No abre
@@ -12,8 +12,11 @@ export interface SitioAdapter {
   /** ¿Es su Verificación anti-bots, en vez de lo que se le pidió? */
   isVerificationPage(page: Page): boolean;
 
-  /** Los Animes con ese nombre; ninguno es una lista vacía. `null` si el texto no tiene nada que buscar. */
-  search(text: string): Lectura<AnimeEncontrado[]> | null;
+  /**
+   * Una página de los Animes con ese nombre, desde la 1; ninguno es una lista vacía. `null` si el texto no
+   * tiene nada que buscar, o si el Sitio no los reparte en páginas y se pide otra.
+   */
+  search(text: string, page: number): Lectura<PaginaDeBusqueda> | null;
   /**
    * Lo que dice su página de inicio: los Últimos agregados, en su orden y sin repetir ninguno, que nunca son
    * una lista vacía, y los Animes nuevos que se saben con ella. Que no traiga estos no es un fallo del
@@ -55,10 +58,14 @@ export interface AnimeOptions {
   onProgress(progress: AnimeProgress): void;
 }
 
+/** Un género más largo no es un género: la página cambió. */
+export const maxGeneroLength = 40;
+
 export interface AnimeLeido {
   /** Lo que se guarda en el Catálogo, con sus Episodios de menor a mayor. */
   ficha: FichaUpload;
-  /** Solo se muestran. */
+  /** Solo se muestran, igual que los relacionados. */
+  generos: string[];
   relacionados: RelacionadosLeidos;
 }
 

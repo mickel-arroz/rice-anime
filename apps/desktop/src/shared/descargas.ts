@@ -3,6 +3,7 @@ import {
   type DescargaReason,
   type FichaRef,
   fichaKey,
+  isSpecial,
   type SitioId,
 } from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
@@ -181,6 +182,11 @@ export interface Terminada extends EpisodioDescarga {
   last: Fallida | Cancelada | null;
 }
 
+/** Cuándo terminó la última Descarga exitosa de una Ficha en esta PC. */
+export interface Ultima extends FichaRef {
+  finishedAt: string;
+}
+
 /** Las Descargas de esta PC. */
 export interface DescargasState {
   /**
@@ -190,6 +196,8 @@ export interface DescargasState {
   cola: AnimeEnCola[] | null;
   /** Los que esperan algo del Usuario, en el orden de la cola. */
   apartados: EpisodioApartado[];
+  /** Todo lo que se pidió a mano y no ha terminado, también si está en curso o espera algo del Usuario. */
+  pedidos: EpisodioRef[];
   /**
    * Las Fichas de cada Anime que tiene más de una. Lo de aquí puede ser de cualquiera de ellas: el mismo
    * número es el mismo Episodio.
@@ -202,6 +210,8 @@ export interface DescargasState {
   current: DescargaEnCurso | null;
   /** Las que siguen así, porque no volvieron a la cola, de la más reciente a la más antigua. */
   terminadas: Terminada[];
+  /** Cuentan también las de los Episodios que ahora se vuelven a descargar, que no están en `terminadas`. */
+  ultimas: Ultima[];
 }
 
 /** La Ficha principal del Anime de una: la misma desde cualquiera de las suyas. */
@@ -213,6 +223,65 @@ export function principalIn(emparejados: FichaRef[][]) {
     principales.get(fichaKey({ sitio, slug })) ?? { sitio, slug };
 }
 
+/** Lo que dice en qué está cada Episodio en esta PC. */
+export type DescargasDeEstaPc = Pick<
+  DescargasState,
+  "current" | "cola" | "apartados" | "terminadas" | "emparejados"
+>;
+
+/** Con qué se compara si dos cosas son del mismo Anime, aunque sean de Fichas distintas. */
+export function animeKeyIn({ emparejados }: Pick<DescargasDeEstaPc, "emparejados">) {
+  const principalOf = principalIn(emparejados);
+  return (ficha: FichaRef) => fichaKey(principalOf(ficha));
+}
+
+/** Si algo es del mismo Anime que esa Ficha. */
+export function isSameAnimeIn(fuentes: Pick<DescargasDeEstaPc, "emparejados">, ficha: FichaRef) {
+  const animeKey = animeKeyIn(fuentes);
+  const wanted = animeKey(ficha);
+  return (one: FichaRef) => animeKey(one) === wanted;
+}
+
+/** Si un Episodio de un Anime está en la cola de esta PC, también si está en curso o espera al Usuario. */
+export function isEnColaOf(ficha: FichaRef, fuentes: DescargasDeEstaPc) {
+  const { current, cola, apartados } = fuentes;
+  const isOfAnime = isSameAnimeIn(fuentes, ficha);
+  const pendientes = new Set(
+    (cola ?? [])
+      .filter(isOfAnime)
+      .flatMap(({ episodios }) => episodios.map(({ number }) => number)),
+  );
+  if (current && isOfAnime(current)) pendientes.add(current.number);
+  for (const one of apartados) if (isOfAnime(one)) pendientes.add(one.number);
+  return (number: number) => pendientes.has(number);
+}
+
+/**
+ * De esos Episodios de un Anime, los no especiales desde el Episodio de inicio que esta PC no tiene, en su orden.
+ * `faltan`: sin Descarga exitosa aquí, y que no están en la cola; ninguno si no se sabe qué está en ella.
+ * `enCola`: los que ya están, también si bajan o esperan al Usuario. Ninguno de los dos si no lo sigue.
+ */
+export function pendientesEnEstaPc(
+  ficha: FichaRef,
+  numbers: number[],
+  start: number | undefined,
+  fuentes: DescargasDeEstaPc,
+): { faltan: number[]; enCola: number[] } {
+  if (start === undefined) return { faltan: [], enCola: [] };
+  const isOfAnime = isSameAnimeIn(fuentes, ficha);
+  const isEnCola = isEnColaOf(ficha, fuentes);
+  const bajados = new Set(
+    fuentes.terminadas.filter((one) => one.exitosa && isOfAnime(one)).map(({ number }) => number),
+  );
+  const desdeInicio = numbers.filter((number) => number >= start && !isSpecial(number));
+  return {
+    faltan: fuentes.cola
+      ? desdeInicio.filter((number) => !isEnCola(number) && !bajados.has(number))
+      : [],
+    enCola: desdeInicio.filter(isEnCola),
+  };
+}
+
 /** Las Fichas del Anime de una, con la principal primero. Solo ella, si no tiene más. */
 export const fichasIn = (emparejados: FichaRef[][], { sitio, slug }: FichaRef): FichaRef[] =>
   emparejados.find((fichas) => fichas.some((one) => one.sitio === sitio && one.slug === slug)) ?? [
@@ -222,9 +291,28 @@ export const fichasIn = (emparejados: FichaRef[][], { sitio, slug }: FichaRef): 
 export const noDescargas: DescargasState = {
   cola: null,
   apartados: [],
+  pedidos: [],
   emparejados: [],
   syncedAt: null,
   failed: false,
   current: null,
   terminadas: [],
+  ultimas: [],
 };
+
+/**
+ * La última Descarga exitosa de cada Ficha, esté o no todavía su archivo. No cuenta lo que ya estaba en el
+ * disco.
+ */
+export function ultimasDe(terminadas: Terminada[]): Ultima[] {
+  const byFicha = new Map<string, Ultima>();
+  for (const { sitio, slug, exitosa } of terminadas) {
+    if (!exitosa || exitosa.alreadyOnDisk) continue;
+    const { finishedAt } = exitosa;
+    const key = fichaKey({ sitio, slug });
+    const known = byFicha.get(key);
+    if (known && Date.parse(known.finishedAt) >= Date.parse(finishedAt)) continue;
+    byFicha.set(key, { sitio, slug, finishedAt });
+  }
+  return [...byFicha.values()];
+}

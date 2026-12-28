@@ -1,6 +1,6 @@
 import type { FichaRef, InicioUpload } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
-import type { AnimeEncontrado, SitioReading } from "../../shared/sitios.ts";
+import type { AnimeEncontrado, PaginaDeBusqueda, SitioReading } from "../../shared/sitios.ts";
 import type {
   AnimeLeido,
   AnimeOptions,
@@ -27,14 +27,28 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
   const run = <T>(lectura: Lectura<T>, options: ReadOptions): Promise<SitioReading<T>> =>
     browser.read(new URL(lectura.path, siteUrl).href, lectura.read, options);
 
+  /** Busca Animes por nombre, y lee una página de sus resultados. */
+  async function readPaginaDeBusqueda(
+    text: string,
+    page: number,
+    options: ReadOptions,
+  ): Promise<SitioReading<PaginaDeBusqueda>> {
+    const lectura = adapter.search(text, page);
+    return lectura
+      ? run(lectura, options)
+      : { status: "read", value: { animes: [], nextPage: null } };
+  }
+
   return {
-    /** Busca Animes por nombre. */
+    readPaginaDeBusqueda,
+
+    /** Lo mismo, con solo los Animes de la primera. */
     async readBusqueda(
       text: string,
       options: ReadOptions,
     ): Promise<SitioReading<AnimeEncontrado[]>> {
-      const lectura = adapter.search(text);
-      return lectura ? run(lectura, options) : { status: "read", value: [] };
+      const reading = await readPaginaDeBusqueda(text, 1, options);
+      return reading.status === "read" ? { ...reading, value: reading.value.animes } : reading;
     },
 
     /** Lee su página de inicio: los Últimos agregados y los Animes recién añadidos. */

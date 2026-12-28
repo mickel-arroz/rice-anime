@@ -24,6 +24,11 @@ export const tableroDownloadedCount = 8;
  */
 export const episodioGraceMs = 30 * minuteMs;
 
+/** Cuántas Descargas terminadas caben en una petición. Las demás van en otra. */
+export const maxDescargasPerReport = 200;
+/** Cuántos Episodios sueltos caben en una petición. Ningún Anime tiene tantos. */
+export const maxSueltosPerRequest = 5000;
+
 /* El disco. */
 
 /** Con menos espacio libre en el disco de la Carpeta raíz no empieza ni se reanuda ninguna Descarga. */
@@ -152,6 +157,15 @@ export const resumeOverlapBytes = mib;
  * 1,5 y 2,8 veces lo que baja una. Hay Servidores que rechazan más.
  */
 export const maxConexiones = 4;
+/**
+ * Los que admiten otras, por su nombre en minúsculas. MP4Upload limita la velocidad de cada una: con 8 baja
+ * cerca del doble que con 4, y con 10, lo mismo que con 8. En los demás, 8 no mejoran nada.
+ */
+export const conexionesPorServidor: Readonly<Record<string, number>> = { mp4upload: 8 };
+/** Lo que tiene que seguir llegando el video para volver a abrir una conexión que se cortó. */
+export const recoverConexionMs = 15 * secondMs;
+/** Lo mismo con una que el Servidor rechazó: insistir pronto es buscar que nos bloquee. */
+export const retryConexionMs = minuteMs;
 /**
  * Lo que pide cada conexión de un MP4 de una vez. Más pequeño, serían muchas peticiones; más grande, al
  * final se esperaría por una sola, y habría que escribir muy lejos de lo que ya hay.

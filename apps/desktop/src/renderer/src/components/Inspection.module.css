@@ -16,12 +16,8 @@
   font-size: 14px;
 }
 
-.inspect .warning {
+.inspect .attention {
   color: var(--alert);
-}
-
-.inspect .action {
-  color: var(--accent);
 }
 
 .inspect > div {
@@ -30,5 +26,5 @@
 }
 
 .inspect button {
-  border-color: var(--panel-control);
+  border-color: var(--control);
 }

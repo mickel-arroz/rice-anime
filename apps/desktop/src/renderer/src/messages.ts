@@ -1,6 +1,7 @@
 import { minuteMs, type SolicitudKind, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
-import type { CarpetaChoice, CarpetaProblem } from "../../shared/ajustes.ts";
+import type { CarpetaChoice, CarpetaProblem, CarpetaRaiz } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
+import { externalDiskHint } from "../../shared/avisos-descargas.ts";
 import type { LoginError } from "../../shared/ipc.ts";
 import type { Caida, NoDisponible } from "../../shared/sitios.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
@@ -71,6 +72,13 @@ export const becauseNoDisponible: Record<NoDisponible, string> = {
   verification: `porque ${principal} pide una verificación que falta pasar`,
 };
 
+/** Por qué no llegó la página siguiente de una búsqueda. Se dice bajo lo que ya cargó. */
+export const siguienteProblems = (sitio: string): Record<NoDisponible, string> => ({
+  unresponsive: `${sitio} no respondió. Lo que ya cargó sigue aquí.`,
+  changed: `No pudimos leer la página siguiente de ${sitio}. Si vuelve a pasar, hace falta actualizar la app.`,
+  verification: `${sitio} pide una verificación. Cuando la pases, vuelve a intentarlo.`,
+});
+
 /** De dónde salen los Últimos agregados mientras no se puede leer el Sitio principal. */
 export const ultimosDeRespaldo = `De ${respaldo}, mientras ${principal} no está disponible.`;
 
@@ -129,7 +137,7 @@ export const savedAnimeNotice = (sitio: string) =>
 
 /** Por qué no se puede cambiar nada de un Anime. */
 export const offlineSeguimiento =
-  "Para seguir, dejar de ver, cambiar una Ficha o pedir una Descarga hace falta conexión con la API.";
+  "Para seguir, cambiar el inicio, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.";
 
 /** Por qué no se puede quitar un Anime nuevo. */
 export const offlineAnimesNuevos = "Para quitar uno hace falta conexión con la API.";
@@ -145,6 +153,7 @@ export const descarteFailures = {
 /** Lo que se dice en el detalle cuando un cambio no se pudo guardar. */
 export const changeFailures = {
   follow: "No pudimos marcarlo como “Estoy viendo”. Inténtalo de nuevo.",
+  start: "No pudimos cambiar tu Episodio de inicio. Sigue el que tenías. Inténtalo de nuevo.",
   unfollow: "No pudimos dejar de seguirlo. Inténtalo de nuevo.",
 };
 
@@ -152,6 +161,8 @@ export const changeFailures = {
 export const closedChangeFailures = {
   follow: (title: string) =>
     `No pudimos marcar “${title}” como “Estoy viendo”. Ábrelo e inténtalo de nuevo.`,
+  start: (title: string) =>
+    `No pudimos cambiar tu Episodio de inicio de “${title}”. Ábrelo e inténtalo de nuevo.`,
   unfollow: (title: string) =>
     `No pudimos dejar de seguir “${title}”. Ábrelo e inténtalo de nuevo.`,
 };
@@ -166,10 +177,11 @@ export const downloadsManual = "Esta PC no descarga sola. Puedes pedirle Episodi
 export const descargasFailure = "No pudimos comprobar qué le toca a esta PC.";
 
 /** Lo que se dice cuando algo que se pidió a mano no llegó a la API. */
-export const askFailures: Record<SolicitudKind | "faltan" | "quitadas", string> = {
+export const askFailures: Record<SolicitudKind | "sueltos" | "faltan" | "quitadas", string> = {
   retry: "No pudimos ponerla otra vez en la cola. Inténtalo de nuevo.",
   redownload: "No pudimos ponerla otra vez en la cola. Inténtalo de nuevo.",
   download: "No pudimos ponerla en la cola. Inténtalo de nuevo.",
+  sueltos: "No pudimos ponerlos en la cola. Inténtalo de nuevo.",
   faltan: "No pudimos poner en la cola los que faltan. Inténtalo de nuevo.",
   quitadas: "No pudimos ponerlos todos otra vez en la cola. Inténtalo de nuevo.",
 };
@@ -191,6 +203,13 @@ export const choiceRejection = (
   { path, problem }: Extract<CarpetaChoice, { status: "rejected" }>,
   system: string,
 ) => ({ title: `No se puede usar ${path}`, text: carpetaRejection(problem, path, system) });
+
+/** Qué le pasa ahora a la Carpeta raíz, que sí servía al elegirla. `null` si está bien. */
+export function carpetaTrouble({ path, problem }: CarpetaRaiz, system: string) {
+  if (problem === null) return null;
+  if (problem === "missing") return `No está. ${externalDiskHint}.`;
+  return carpetaRejection(problem, path, system);
+}
 
 /** Por qué no sirve una carpeta. */
 export function carpetaRejection(problem: CarpetaProblem, path: string, system: string) {

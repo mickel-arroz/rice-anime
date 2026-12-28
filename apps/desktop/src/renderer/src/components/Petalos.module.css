@@ -6,7 +6,21 @@
   pointer-events: none;
 }
 
-.petalos canvas {
+/* El hueco de la barra, que deja el `html`, no vale para lo que es fijo. */
+:global(html:has(dialog:modal)) .petalos {
+  right: var(--page-scrollbar);
+}
+
+.muestra {
+  height: 220px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  overflow: hidden;
+}
+
+.petalos canvas,
+.muestra canvas {
   display: block;
   width: 100%;
   height: 100%;

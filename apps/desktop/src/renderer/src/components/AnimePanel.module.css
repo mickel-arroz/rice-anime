@@ -3,15 +3,3 @@
   flex-direction: column;
   gap: 24px;
 }
-
-.head {
-  display: flex;
-  gap: 24px;
-}
-
-.headLoading {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 10px;
-}

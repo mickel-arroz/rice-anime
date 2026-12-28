@@ -1,0 +1,13 @@
+.cells {
+  display: grid;
+  /* Del mismo tamaño que en "Estoy viendo". Lo que sobra se reparte entre ellas. */
+  grid-template-columns: repeat(auto-fill, 50px);
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  /* Al arrastrar se eligen Episodios, no texto. */
+  user-select: none;
+}

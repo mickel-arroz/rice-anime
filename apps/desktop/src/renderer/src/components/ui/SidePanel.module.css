@@ -1,5 +1,7 @@
 .panel {
-  width: min(680px, 92vw);
+  --panel-width: 680px;
+
+  width: min(var(--panel-width), 92vw);
   max-width: none;
   height: 100%;
   max-height: none;
@@ -10,6 +12,11 @@
   background: var(--background);
   color: var(--ink);
   animation: enter 0.22s ease-out;
+}
+
+/* Dos quintos de la ventana, si es ancha. */
+.wide {
+  --panel-width: max(680px, 40vw);
 }
 
 .panel::backdrop {

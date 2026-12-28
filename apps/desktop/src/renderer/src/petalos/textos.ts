@@ -5,10 +5,10 @@ export interface Area {
   bottom: number;
 }
 
-/** A menos de esto de un texto, el pétalo ya va atenuado del todo: cabe entero y lo que avanza en un paso. */
-export const nearText = 14;
-/** A partir de esto, tiene todo su color. */
-const farFromText = 50;
+/** Lo que avanza en un paso. */
+const stepAhead = 7;
+/** Lo que tarda en recuperar todo su color. */
+const fadeLength = 36;
 
 const isOpaque = (element: Element) => {
   const { backgroundColor } = getComputedStyle(element);
@@ -19,7 +19,8 @@ const isOpaque = (element: Element) => {
  * Dónde están los textos e iconos que van directamente sobre el fondo, en coordenadas de la página. Los de una
  * card o un panel no cuentan: su relleno ya tapa los pétalos.
  */
-export function findTextos(root: Element): Area[] {
+export function findTextos(root: Element | null): Area[] {
+  if (!root) return [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       if (node instanceof SVGSVGElement) return NodeFilter.FILTER_ACCEPT;
@@ -46,13 +47,16 @@ export function findTextos(root: Element): Area[] {
   return areas;
 }
 
-/** De 0, detrás de un texto, a 1, lejos de todos. Es continuo: el pétalo se atenúa y vuelve poco a poco. */
-export function clearance(areas: readonly Area[], x: number, y: number) {
+/**
+ * De 0, detrás de un texto, a 1, lejos de todos. Es continuo: el pétalo se atenúa y vuelve poco a poco. `reach`
+ * es lo que mide desde su centro: antes de tocar el texto, ya va atenuado entero.
+ */
+export function clearance(areas: readonly Area[], x: number, y: number, reach: number) {
   let nearest = Number.POSITIVE_INFINITY;
   for (const { left, top, right, bottom } of areas) {
     const distance = Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
     nearest = Math.min(nearest, distance);
   }
-  const progress = Math.min(Math.max((nearest - nearText) / (farFromText - nearText), 0), 1);
+  const progress = Math.min(Math.max((nearest - reach - stepAhead) / fadeLength, 0), 1);
   return progress * progress * (3 - 2 * progress);
 }
