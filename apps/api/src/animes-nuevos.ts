@@ -271,8 +271,8 @@ export function insertAltas(db: Db, altas: Alta[], now: Date) {
 
 /**
  * Las Fichas que hay que leer: de los que se subieron desde esa hora, las que no tienen ningún Episodio y las
- * de los que se van a mostrar sin su carátula o su tipo; de cualquiera, también si ya no está en la lista,
- * las que hacen falta para saber desde cuándo es nuevo.
+ * de los que se van a mostrar sin su carátula, su tipo, su estado o cuántos Episodios tienen; de cualquiera,
+ * también si ya no está en la lista, las que hacen falta para saber desde cuándo es nuevo.
  */
 export const findPorLeer = (db: Db, listedSince: Date) =>
   db
@@ -292,8 +292,21 @@ export const findPorLeer = (db: Db, listedSince: Date) =>
             hasNoEpisodios(animeNuevo),
             and(
               isStillNew(fichaSinceOf(animeNuevo, ficha)),
-              // El tipo, una sola vez: puede que su Sitio no lo diga, o que use uno que no se conoce.
-              or(isNull(ficha.imageUrl), and(isNull(ficha.tipo), isNull(ficha.revisedAt))),
+              // Lo demás que dice su card, una sola vez: puede que su Sitio no lo diga, o que use uno que no se conoce.
+              or(
+                isNull(ficha.imageUrl),
+                and(
+                  isNull(ficha.revisedAt),
+                  or(
+                    isNull(ficha.tipo),
+                    // Por esto solo no se visita jkanime, que puede pedir una verificación.
+                    and(
+                      eq(ficha.sitio, "animeav1"),
+                      or(isNull(ficha.estado), isNull(ficha.listedCount)),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),

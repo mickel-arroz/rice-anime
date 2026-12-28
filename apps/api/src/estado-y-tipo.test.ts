@@ -163,11 +163,16 @@ test("cada Anime nuevo dice su tipo, y una lista que no lo trae no borra el que 
   ]);
 });
 
-test("de un Anime nuevo sin tipo se lee su Ficha una vez, aunque no lo diga", async () => {
+test("de un Anime nuevo sin tipo o estado se lee su Ficha una vez, aunque no los diga, y en jkanime solo por el tipo", async () => {
   const pc = await openRevisor(await createTestApi());
+  const imageUrl = "https://cdn.jkdesa.com/assets/images/animes/image/uno.jpg";
+  const enJkanime = { sitio: "jkanime", tipo: "ova", imageUrl } as const;
   const lista = [
     { ...alta("sin-tipo"), tipo: undefined },
+    // En AnimeAV1 le falta el estado.
     alta("con-tipo", { tipo: "ova" }),
+    alta("en-jkanime", enJkanime),
+    { ...alta("en-jkanime-sin-tipo", enJkanime), tipo: undefined },
     // Ya no es nuevo.
     { ...alta("viejo", { addedAt: "2026-10-07T12:00:00.000Z" }), tipo: undefined },
   ];
@@ -177,10 +182,11 @@ test("de un Anime nuevo sin tipo se lee su Ficha una vez, aunque no lo diga", as
   }));
   await pc.take();
   await pc.upload(lista, ultimos);
-  expect(await pc.porLeer()).toEqual(["sin-tipo"]);
+  expect(await pc.porLeer()).toEqual(["con-tipo", "en-jkanime-sin-tipo", "sin-tipo"]);
 
+  await pc.readFicha("con-tipo", [1]);
   await pc.readFicha("sin-tipo", [1]);
-  expect(await pc.porLeer()).toEqual([]);
+  expect(await pc.porLeer()).toEqual(["en-jkanime-sin-tipo"]);
 });
 
 test("dos Fichas del mismo Anime nuevo sin emparejar: vale el tipo de la de AnimeAV1 o, si falta, el otro", async () => {
