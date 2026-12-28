@@ -45,6 +45,7 @@ import { createAutostart } from "./autostart.ts";
 import { createAjusteDeAvisos } from "./avisos-animes-nuevos.ts";
 import { createCandidatas } from "./candidatas.ts";
 import { createCatalogo } from "./catalogo.ts";
+import { createKeyAndQuit, ensureCipherKey, onlyCreatesKey } from "./clave-de-cifrado.ts";
 import { createBuscarVideos } from "./descargas/buscar-videos.ts";
 import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
@@ -584,8 +585,15 @@ async function openApp(): Promise<OpenedApp> {
 // notificaciones ni agrupa la ventana con su acceso.
 if (app.isPackaged && process.platform === "win32") app.setAppUserModelId(appId);
 
-// Una sola instancia: el enlace que abre una segunda le llega a la primera.
-if (app.requestSingleInstanceLock()) {
+if (onlyCreatesKey(process.argv)) {
+  void createKeyAndQuit(app, safeStorage);
+  // Una sola instancia: el enlace que abre una segunda le llega a la primera.
+} else if (app.requestSingleInstanceLock()) {
+  ensureCipherKey({
+    userData: app.getPath("userData"),
+    // Sin empaquetar, Electron necesita que le digan qué app abrir.
+    args: app.isPackaged ? [] : [app.getAppPath()],
+  });
   if (!skipProtocol) {
     const { execPath, env } = process;
     const desktopName = installAppImageLinks({ execPath, env, home: homedir() });

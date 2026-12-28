@@ -4,7 +4,15 @@ import { hostname } from "node:os";
 import { json } from "node:stream/consumers";
 import { expect } from "@playwright/test";
 import type { DesktopRequests } from "../src/shared/ipc.ts";
-import { accountItem, focusLater, home, loginButton, openAccountMenu, test } from "./fixtures.ts";
+import {
+  accountItem,
+  focusLater,
+  home,
+  killApp,
+  loginButton,
+  openAccountMenu,
+  test,
+} from "./fixtures.ts";
 
 const token = "token-de-prueba";
 
@@ -85,6 +93,18 @@ test("con una sesión guardada abre en el inicio, y al cerrarla vuelve al login"
   await second.close();
 
   await expect(loginButton(await (await openApp(apiUrl)).firstWindow())).toBeVisible();
+});
+
+test("si la app se cierra de golpe nada más estrenarla, la sesión sigue iniciada", async ({
+  openApp,
+  startApi,
+}) => {
+  const apiUrl = await startApi(fakeApi().listener);
+  const first = await openApp(apiUrl, { sessionToken: token });
+  await expect(home(await first.firstWindow())).toBeVisible();
+  await killApp(first);
+
+  await expect(home(await (await openApp(apiUrl)).firstWindow())).toBeVisible();
 });
 
 test("el inicio muestra este Dispositivo, con el mismo id aunque se cierre sesión y se reabra", async ({

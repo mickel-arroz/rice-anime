@@ -2,6 +2,10 @@
 
 Lo que cambia en cada versión, para quien usa la app. Los números siguen el [versionado semántico](https://semver.org/lang/es/).
 
+## 1.1.1 (fecha pendiente)
+
+- **La sesión no se pierde en Windows** si la app se cierra de golpe nada más abrirla por primera vez.
+
 ## 1.1.0 (2026-12-27)
 
 - **Validar:** la app reconoce los Episodios que ya están en tu carpeta y no los baja otra vez, por ejemplo después de reinstalarla. Lo hace sola al elegir la carpeta y al empezar a seguir un Anime, o cuando se lo pidas, de uno o de todos. Se guía por el nombre de los archivos, y no borra ni mueve nada.
