@@ -31,6 +31,8 @@ const piece = { id: 9004, slug: "one-piece", title: "One Piece", daysAgo: 1 };
 /** La app, con esos Animes nuevos y nada bajo el ratón. */
 async function abrir(opened: Opened, animes: (typeof gravedad)[]) {
   const { app, window } = await abrirConNuevos(opened, animes);
+  // En la fila caben dos cards enteras, junto a los Últimos agregados.
+  await window.setViewportSize({ width: 1480, height: 720 });
   // Solo importa el plazo de la oferta: así no hay que esperarlo.
   await window.clock.install();
   return { app, window };

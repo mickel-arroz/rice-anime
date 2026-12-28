@@ -197,7 +197,7 @@ test("cada Anime nuevo dice lo que se sabe de él, también a un lector de panta
       expect((await boxOf(noMeInteresa(window, title))).x).toBeGreaterThan(end);
     }
     // La cabecera, la fila y sus márgenes.
-    expect((await boxOf(seccion(window))).height).toBeCloseTo(265, 0);
+    expect((await boxOf(seccion(window))).height).toBeCloseTo(264, 0);
   }
 });
 

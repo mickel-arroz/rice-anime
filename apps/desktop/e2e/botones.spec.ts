@@ -13,8 +13,6 @@ test("los botones cambian con el ratón encima en los dos temas, y uno desactiva
     await setTheme(window, theme);
     const one = button(window, "Ver Descargas").or(button(window, "Activar"));
     await window.mouse.move(0, 0);
-    // El cambio de tema también tiene su transición.
-    await window.waitForTimeout(300);
     const still = await backgroundOf(one);
     await one.hover();
     await expect.poll(() => backgroundOf(one)).not.toBe(still);

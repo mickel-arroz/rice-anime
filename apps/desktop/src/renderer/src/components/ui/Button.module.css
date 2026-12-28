@@ -130,11 +130,11 @@
   text-decoration-thickness: 2px;
 }
 
+/* Solo con el ratón encima, y sin el color del texto: al cambiar de tema se sigue leyendo en todo momento. */
 @media (prefers-reduced-motion: no-preference) {
-  .button {
+  .button:hover {
     transition:
       background-color 0.12s ease-out,
-      border-color 0.12s ease-out,
-      color 0.12s ease-out;
+      border-color 0.12s ease-out;
   }
 }
