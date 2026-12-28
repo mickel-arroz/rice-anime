@@ -39,7 +39,6 @@
 .dock > .cell {
   flex: none;
   width: 48px;
-  min-height: 48px;
 }
 
 .dock > .count {

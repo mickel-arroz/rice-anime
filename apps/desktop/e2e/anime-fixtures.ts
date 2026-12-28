@@ -95,26 +95,28 @@ async function open(
     await answerImages(reopened);
     return reopened;
   };
-  /** Otra computadora tiene otra sesión. Se abre la primera vez que haga falta. */
-  let otherToken: Promise<string> | undefined;
-  /** Lo que ve, o hace, otro Dispositivo del mismo Usuario. */
-  const otherDispositivo = async (method: string, path: string, data?: unknown) => {
-    otherToken ??= seedSession();
-    const headers = { authorization: `Bearer ${await otherToken}`, "x-dispositivo-id": otherId };
-    const init = { method, headers, ...(data !== undefined && { body: JSON.stringify(data) }) };
-    const response = await fetch(new URL(path, realUrl), init);
-    const answer = await response.text();
-    // Un 401 es lo que ve un Dispositivo desvinculado. Con cualquier otro fallo, no hizo lo que dice el test.
-    if (!response.ok && response.status !== 401) {
-      throw new Error(
-        `El otro Dispositivo recibió un ${response.status} de ${method} ${path}: ${answer}`,
-      );
-    }
-    return answer && JSON.parse(answer);
+  /** Lo que ve, o hace, otra computadora del mismo Usuario. Su sesión se abre la primera vez que haga falta. */
+  const createDispositivo = (id: string) => {
+    let token: Promise<string> | undefined;
+    return async (method: string, path: string, data?: unknown) => {
+      token ??= seedSession();
+      const headers = { authorization: `Bearer ${await token}`, "x-dispositivo-id": id };
+      const init = { method, headers, ...(data !== undefined && { body: JSON.stringify(data) }) };
+      const response = await fetch(new URL(path, realUrl), init);
+      const answer = await response.text();
+      // Un 401 es lo que ve un Dispositivo desvinculado. Con cualquier otro fallo, no hizo lo que dice el test.
+      if (!response.ok && response.status !== 401) {
+        throw new Error(
+          `El otro Dispositivo recibió un ${response.status} de ${method} ${path}: ${answer}`,
+        );
+      }
+      return answer && JSON.parse(answer);
+    };
   };
+  const otherDispositivo = createDispositivo(otherId);
   return {
     ...{ animeav1, site, internet, api, app, window, animeav1Url, jkanimeUrl },
-    ...{ reopen, reopenApp, otherDispositivo },
+    ...{ reopen, reopenApp, otherDispositivo, createDispositivo },
   };
 }
 

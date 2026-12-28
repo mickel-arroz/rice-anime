@@ -14,7 +14,7 @@ export function EpisodioGrid() {
   return (
     <div className={styles.grid} aria-hidden="true">
       {cells.map(({ number, state }) => (
-        <Casilla key={number} number={number} state={state} percent={46} className={styles.cell} />
+        <Casilla key={number} number={number} state={state} percent={46} />
       ))}
     </div>
   );
@@ -25,7 +25,7 @@ export function WaitingEpisodioGrid() {
   return (
     <div className={styles.grid} aria-hidden="true">
       {cells.map(({ number }) => (
-        <div key={number} className={`${styles.cell} ${styles.waiting}`} />
+        <div key={number} className={styles.waiting} />
       ))}
     </div>
   );

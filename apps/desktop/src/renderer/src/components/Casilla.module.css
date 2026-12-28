@@ -9,8 +9,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-height: 52px;
+  /* Deja sitio a la bandera arriba y a las marcas abajo. */
+  gap: 2px;
+  /* Cuadrada siempre, mida lo que mida. */
+  aspect-ratio: 1;
   padding: 0;
   border: none;
   border-radius: var(--radius-cell);
@@ -113,12 +115,6 @@
   stroke-width: 2.8;
 }
 
-/* Con marcas debajo, lo demás sube un poco. */
-.marked {
-  min-height: 58px;
-  padding-bottom: 8px;
-}
-
 .marcas {
   position: absolute;
   right: 5px;
@@ -146,7 +142,7 @@
 
 /* Sobre la línea de lo que lleva. */
 .downloading > .marcas {
-  bottom: 8px;
+  bottom: 7px;
 }
 
 .unknown {
@@ -257,7 +253,6 @@ button.unavailable:hover {
 .legend .swatch {
   flex: none;
   width: 18px;
-  min-height: 18px;
   border-radius: 3px;
 }
 

@@ -53,16 +53,9 @@ interface CasillaButtonProps extends CasillaProps {
 /** La misma, que se pulsa para ver qué pasó con ese Episodio. */
 export function CasillaButton(props: CasillaButtonProps) {
   const { isSelected, marcas = [], alsoIn = "", onSelect, ...casilla } = props;
-  const look = casillaLook(casilla);
   return (
     // biome-ignore lint/correctness/noRestrictedElements: su aspecto es el de la casilla, no el de un botón.
-    <button
-      type="button"
-      {...look}
-      className={`${look.className} ${marcas.length > 0 ? styles.marked : ""}`}
-      aria-pressed={isSelected}
-      onClick={onSelect}
-    >
+    <button type="button" {...casillaLook(casilla)} aria-pressed={isSelected} onClick={onSelect}>
       <CasillaText {...casilla} alsoIn={alsoIn} />
       {marcas.length > 0 && (
         <span className={styles.marcas} aria-hidden="true">

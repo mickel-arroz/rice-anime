@@ -5,11 +5,8 @@
   max-width: 520px;
 }
 
-.cell {
-  aspect-ratio: 1 / 1;
-}
-
 .waiting {
+  aspect-ratio: 1;
   border-radius: var(--radius-cell);
   border: 1px solid var(--line);
 }
