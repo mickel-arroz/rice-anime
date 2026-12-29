@@ -4,7 +4,7 @@ import { inPanel, type Opened, panel, readElsewhere, test } from "./anime-fixtur
 import { textosQueNoSeLeen } from "./contraste.ts";
 import { coverUrl } from "./fake-animeav1.ts";
 import { answerImages, focusLater, home, setTheme } from "./fixtures.ts";
-import { boxOf, button, isInside } from "./pantalla.ts";
+import { boxOf, button, expectMenuFits, isInside, search } from "./pantalla.ts";
 
 /* La lista "Vistos", debajo de "Estoy viendo". */
 
@@ -18,6 +18,7 @@ const card = (window: Page, title: string) =>
   lista(window).getByRole("button", { name: title, exact: true });
 const titles = (window: Page) =>
   lista(window)
+    .getByRole("listitem")
     .locator("[title]")
     .evaluateAll((all) => all.map((one) => one.getAttribute("title")));
 const encabezado = (window: Page) =>
@@ -116,7 +117,11 @@ test("el botón “Vistos” baja hasta la lista, con el ratón y con el teclado
     await expect.poll(isAtTop).toBe(true);
     await expect(encabezado(window)).toBeFocused();
   }
-  // Lo siguiente es el primero de la lista.
+  // Lo siguiente son sus controles, y después el primero de la lista.
+  await window.keyboard.press("Tab");
+  await expect(ordenar(window)).toBeFocused();
+  await window.keyboard.press("Tab");
+  await expect(filtrar(window)).toBeFocused();
   await window.keyboard.press("Tab");
   await expect(card(window, nameOf(9))).toBeFocused();
 });
@@ -198,4 +203,121 @@ test("cabe en cualquier ventana y se lee en los dos temas", async ({ opened }) =
     await setTheme(window, theme);
     expect(await textosQueNoSeLeen(window)).toEqual([]);
   }
+});
+
+/* Su orden y sus filtros. */
+
+const ordenar = (window: Page) => lista(window).getByRole("button", { name: /^Ordenar: / });
+const filtrar = (window: Page) => lista(window).getByRole("button", { name: /^Filtrar(: |$)/ });
+const radio = (window: Page, name: string) =>
+  window.getByRole("menuitemradio", { name, exact: true });
+const checkbox = (window: Page, name: string) =>
+  window.getByRole("menuitemcheckbox", { name, exact: true });
+
+const variados: [title: string, calificacion: number, tipo: FichaUpload["tipo"]][] = [
+  ["Karin", 4, "series"],
+  ["Ñandú", 5, "movie"],
+  ["Ajin", 2.5, "series"],
+  ["Nube", 4.5, "series"],
+];
+const alMarcar = ["Nube", "Ajin", "Ñandú", "Karin"];
+
+/** Los marcó otro Dispositivo, en ese orden, y la app se vuelve a abrir. */
+async function abrirVariados(opened: Opened) {
+  for (const [index, [title, calificacion, tipo]] of variados.entries()) {
+    const slug = `variado-${index}`;
+    await readElsewhere(opened, {
+      ...{ sitio: "animeav1", slug, title, tipo, estado: "finished" },
+      ...{ imageUrl: coverUrl(index + 1), episodios: [{ number: 1 }] },
+    });
+    await opened.otherDispositivo("PUT", `/vistos/animeav1/${slug}`, { calificacion });
+  }
+  const { window } = await reabrir(opened);
+  await expect(cards(window)).toHaveCount(variados.length);
+  return window;
+}
+const expectTitles = (window: Page, expected: string[]) =>
+  expect.poll(() => titles(window)).toEqual(expected);
+
+test("se ordena por últimos marcados, Calificación o nombre, y el orden se conserva al reabrir", async ({
+  opened,
+}) => {
+  let window = await abrirVariados(opened);
+  await expectTitles(window, alMarcar);
+  await expect(ordenar(window)).toHaveAccessibleName("Ordenar: Últimos marcados");
+
+  await ordenar(window).click();
+  await expect(radio(window, "Últimos marcados")).toBeChecked();
+  await radio(window, "Por nombre").click();
+  await expectTitles(window, ["Ajin", "Karin", "Nube", "Ñandú"]);
+  await expect(ordenar(window)).toBeFocused();
+
+  // Con el teclado.
+  await window.keyboard.press("ArrowDown");
+  await expect(radio(window, "Por nombre")).toBeFocused();
+  await window.keyboard.press("ArrowUp");
+  await window.keyboard.press("Enter");
+  await expectTitles(window, ["Ñandú", "Nube", "Karin", "Ajin"]);
+  await expect(ordenar(window)).toHaveAccessibleName("Ordenar: Mejor calificados");
+  await filtrar(window).click();
+  await checkbox(window, "Serie").click();
+  await expectTitles(window, ["Nube", "Karin", "Ajin"]);
+
+  // Los filtros no se recuerdan.
+  window = await opened.reopen();
+  await expectTitles(window, ["Ñandú", "Nube", "Karin", "Ajin"]);
+  await expect(ordenar(window)).toHaveAccessibleName("Ordenar: Mejor calificados");
+  await expect(filtrar(window)).toHaveAccessibleName("Filtrar");
+});
+
+test("se filtra por Calificación y por Tipo a la vez, y si no queda ninguno se quitan de una vez", async ({
+  opened,
+}) => {
+  const window = await abrirVariados(opened);
+  const dot = filtrar(window).locator("span");
+  await expect(dot).toHaveCount(0);
+
+  // Con el teclado: empieza en la primera opción, y el menú sigue abierto para marcar más.
+  await filtrar(window).press("Enter");
+  await expect(checkbox(window, "5 estrellas")).toBeFocused();
+  await window.keyboard.press("ArrowDown");
+  await window.keyboard.press("Enter");
+  await expect(checkbox(window, "4 y 4,5")).toBeChecked();
+  await expectTitles(window, ["Nube", "Karin"]);
+  await checkbox(window, "Menos de 3").click();
+  await expectTitles(window, ["Nube", "Ajin", "Karin"]);
+  await checkbox(window, "Película").click();
+  await expect(filtrar(window)).toHaveAccessibleName("Filtrar: 3 activos");
+  await expect(dot).toBeVisible();
+  await expect(lista(window)).toContainText("Ninguno de tus vistos es así");
+  await expect(lista(window)).not.toContainText("Todavía no has marcado ninguno");
+  await window.keyboard.press("Escape");
+  await expect(filtrar(window)).toBeFocused();
+
+  // Siguen puestos al volver de una búsqueda.
+  await search(window, "one piece");
+  await button(window, "Volver a Estoy viendo").click();
+  await expect(filtrar(window)).toHaveAccessibleName("Filtrar: 3 activos");
+
+  // El foco no se pierde con el botón.
+  await lista(window).getByRole("button", { name: "Quitar filtros" }).press("Enter");
+  await expectTitles(window, alMarcar);
+  await expect(filtrar(window)).toHaveAccessibleName("Filtrar");
+  await expect(encabezado(window)).toBeFocused();
+});
+
+test("sin ningún Visto no hay controles, y con alguno sus menús caben en cualquier ventana", async ({
+  opened,
+}) => {
+  await expect(lista(opened.window)).toContainText("Todavía no has marcado ninguno");
+  await expect(ordenar(opened.window)).toHaveCount(0);
+  await expect(filtrar(opened.window)).toHaveCount(0);
+
+  const window = await abrirVariados(opened);
+  const menu = (name: string) => window.getByRole("menu", { name });
+  await expectMenuFits(window, menu("Ordenar"), () => ordenar(window).click());
+  await filtrar(window).click();
+  await checkbox(window, "Serie").click();
+  await window.keyboard.press("Escape");
+  await expectMenuFits(window, menu("Filtrar"), () => filtrar(window).click());
 });

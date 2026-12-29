@@ -85,6 +85,8 @@ const api: DesktopApi = {
   setAvisosDeAnimesNuevos: request("setAvisosDeAnimesNuevos"),
   getOrden: request("getOrden"),
   setOrden: request("setOrden"),
+  getOrdenDeVistos: request("getOrdenDeVistos"),
+  setOrdenDeVistos: request("setOrdenDeVistos"),
   getPetalos: request("getPetalos"),
   setPetalos: request("setPetalos"),
   getActualizaciones: request("getActualizaciones"),
