@@ -1,10 +1,5 @@
 import * as fs from "node:fs/promises";
-
-/**
- * Cuántas operaciones de archivos hay a la vez. Node las hace en cuatro hilos, los mismos en los que busca los
- * nombres de internet, hasta dos a la vez: así esos dos siempre están libres, aunque el disco no responda.
- */
-const maxOperations = 2;
+import { maxFileOperations } from "@rice-anime/shared";
 
 /** Lo que se hace con un archivo abierto. */
 export type OpenFile = Pick<
@@ -19,7 +14,7 @@ export function createArchivos() {
 
   /** Espera su turno, por orden, y hace una sola operación: si hiciera otra dentro, podría esperarse a sí misma. */
   async function inTurn<T>(operation: () => Promise<T>): Promise<T> {
-    if (running < maxOperations) running++;
+    if (running < maxFileOperations) running++;
     // Quien termina deja su sitio al siguiente.
     else await new Promise<void>((resolve) => waiting.push(resolve));
     try {

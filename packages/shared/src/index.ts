@@ -1,4 +1,5 @@
 export * from "./constants/animes-nuevos.ts";
+export * from "./constants/archivos.ts";
 export * from "./constants/busqueda.ts";
 export * from "./constants/catalogo.ts";
 export * from "./constants/descargas.ts";

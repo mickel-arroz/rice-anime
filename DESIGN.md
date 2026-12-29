@@ -319,6 +319,7 @@ Discretos: solo la acción principal va rellena. El radio es de 8px.
 - **Secondary:** borde de línea, 44px. Es el de casi todo.
 - **Outline:** borde y texto de acento, para lo que se sugiere. **Quiet:** sin borde, para salir.
 - **Icon:** cuadrado de 44px. **Select:** enseña lo elegido y abre una lista. **Link:** dentro de un texto. **Inherit** y **plain** toman el aspecto de donde están.
+- **"¿Visto?":** en el Detalle, borde y texto de acento, 34px de alto y 14px, aunque se pulsa en 44px. Marcado enseña un visto bueno, las estrellas y el número. Su tinte, al pasar el ratón y con la ventana abierta, es del 12 %.
 - **Hover y active:** un tinte del 9 % y del 16 %, en 0,12 s. Si el botón va relleno, se mezcla con su relleno.
 - **Disabled:** opacidad de 0,6. Conserva el foco (`aria-disabled`).
 
@@ -343,6 +344,13 @@ Discretos: solo la acción principal va rellena. El radio es de 8px.
 - **Franja de estado:** 44px como mínimo, bajo la cabecera. Normal, en marcha, problema (ámbar) y acción (fondo de acento, la única vez que se rellena).
 - **Menú:** un solo contenedor con filas de 44px.
 - **Pie de Descargas:** lo que baja ahora, siempre a la vista.
+
+### Estrellas
+
+Cinco, con su contorno siempre a la vista, que se llenan desde la izquierda de media en media.
+
+- **Fijas:** 15px, del color del texto.
+- **Para elegir:** 36px, cada una en 48px y sin huecos, con el acento. La mitad izquierda da la media. Al pasar el ratón enseñan la que quedaría, con opacidad de 0,65. Un clic guarda.
 
 ### Casilla de Episodio
 

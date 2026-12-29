@@ -19,7 +19,7 @@ export const revisionFollowMs = minuteMs;
 export const revisionTickMs = 10 * secondMs;
 /** Entre una página de un Sitio y la siguiente. */
 export const revisionPauseMs = 4 * secondMs;
-/** Si falla un Sitio al leer lo que faltó de una Revisión, lo que se espera para repetirlo. Cada vez, el doble. */
+/** Si falla un Sitio, o la API, con lo que faltó de una Revisión, lo que se espera para repetirlo. Cada vez, el doble. */
 export const revisionRetryMs = minuteMs;
 /** Lo que se espera, como mucho, entre una vez y otra. */
 export const revisionMaxRetryMs = 15 * minuteMs;
