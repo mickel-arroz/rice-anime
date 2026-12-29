@@ -7,10 +7,10 @@ export const minAuthSecretLength = 32;
 
 /**
  * Cada cuánto se comprueba la sesión. El plan gratuito de Workers da 100.000 peticiones al día para
- * todos los Dispositivos. Cada comprobación es además una Sincronización, y son cinco: la sesión, los
- * Seguimientos, los Animes nuevos, los Dispositivos y lo que le toca a este, que puede ser algo pedido a
- * mano. A este ritmo, uno que nunca se apaga gasta unas 500, y unas pocas más por la Revisión y por cada
- * Descarga.
+ * todos los Dispositivos. Cada comprobación es además una Sincronización, y son seis: la sesión, los
+ * Seguimientos, los Vistos, los Animes nuevos, los Dispositivos y lo que le toca a este, que puede ser algo
+ * pedido a mano. A este ritmo, uno que nunca se apaga gasta unas 600, y unas pocas más por la Revisión y por
+ * cada Descarga.
  */
 export const sessionCheckMs = 15 * minuteMs;
 /** Lo que se espera tras un fallo antes de intentarlo otra vez. Solo si también falla se dice "Sin conexión". */
