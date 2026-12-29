@@ -2,11 +2,13 @@ import type { ReactNode } from "react";
 import type { AnimeVisto } from "../../../shared/sitios.ts";
 import styles from "./AnimeHeader.module.css";
 import { AnimeImage } from "./ui/AnimeImage.tsx";
-import { Skeleton } from "./ui/Skeleton.tsx";
+import { Skeleton, SkeletonText } from "./ui/Skeleton.tsx";
 import { Tag } from "./ui/Tag.tsx";
 import type { AnimeTag } from "./ui/Tags.tsx";
 
 interface AnimeHeaderProps extends Pick<AnimeVisto, "title" | "imageUrl" | "description"> {
+  /** Se está leyendo: su descripción puede cambiar, y hasta saberlo sale su hueco. */
+  isUpdating?: boolean;
   /** Su Estado, su Tipo y dónde está. */
   tags?: AnimeTag[];
   /** `null` mientras se leen. */
@@ -17,7 +19,8 @@ interface AnimeHeaderProps extends Pick<AnimeVisto, "title" | "imageUrl" | "desc
 
 /** La portada y el título de un Anime, arriba de su panel. La descripción larga sigue debajo de la portada. */
 export function AnimeHeader(props: AnimeHeaderProps) {
-  const { title, imageUrl, description, tags = [], generos = [], visto } = props;
+  const { title, imageUrl, description, isUpdating = false } = props;
+  const { tags = [], generos = [], visto } = props;
   return (
     <div className={styles.head}>
       <span className={styles.cover}>
@@ -35,7 +38,11 @@ export function AnimeHeader(props: AnimeHeaderProps) {
         <TagRow label="Géneros" tags={generos.map((text) => ({ text, tone: "quiet" }))} />
       )}
       {visto}
-      {description && <p>{description}</p>}
+      {isUpdating ? (
+        <DescriptionLoading saved={description} />
+      ) : (
+        description && <p>{description}</p>
+      )}
     </div>
   );
 }
@@ -63,6 +70,15 @@ const TagsLoading = ({ widths }: { widths: number[] }) => (
   </div>
 );
 
+/** Lo que ocupa una descripción corriente. */
+const deDescripcion = "Lo que ocupa una descripción. ".repeat(14).trim();
+/** El hueco de la descripción, con la forma de la guardada: si no cambió, al salir nada se mueve. */
+const DescriptionLoading = ({ saved }: { saved: string | null }) => (
+  <p aria-hidden="true">
+    <SkeletonText>{saved || deDescripcion}</SkeletonText>
+  </p>
+);
+
 /** El hueco de la cabecera entera, mientras no se sabe nada del Anime. */
 export const AnimeHeaderLoading = () => (
   <div className={styles.head}>
@@ -73,9 +89,8 @@ export const AnimeHeaderLoading = () => (
       <Skeleton width="70%" height={26} />
       <TagsLoading widths={deTags} />
       <TagsLoading widths={deGeneros} />
-      <Skeleton height={14} />
-      <Skeleton width="90%" height={14} />
     </div>
+    <DescriptionLoading saved={null} />
   </div>
 );
 

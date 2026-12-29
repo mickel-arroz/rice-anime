@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calificacionStep, maxCalificacion, minCalificacion } from "../constants/vistos.ts";
 import { type FichaParams, fichaParamsPath, fichaRef, suEstado, suTipo } from "./catalogo.ts";
 import { seguimiento } from "./seguimiento.ts";
 
@@ -16,12 +17,6 @@ export const vistosPath = "/vistos";
  * salvo que ya se siga otra vez. Responde con `vistoQuitado`. Repetirlo no hace nada más.
  */
 export const vistoPath = (ficha: FichaParams) => `${vistosPath}/${fichaParamsPath(ficha)}`;
-
-/** Las estrellas que puede tener una Calificación. */
-export const minCalificacion = 1;
-export const maxCalificacion = 5;
-/** De cuánto en cuánto van. */
-export const calificacionStep = 0.5;
 
 export const calificacion = z
   .number()

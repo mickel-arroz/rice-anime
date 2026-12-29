@@ -61,6 +61,7 @@ test("guarda un Anime con sus Episodios y devuelve su detalle, en orden y con lo
     imageUrl,
     description: "Una vampira que produce sangre.",
     listed: null,
+    expected: null,
     episodios: [
       { number: 6, detectedAt },
       { number: 6.5, detectedAt },
@@ -71,6 +72,15 @@ test("guarda un Anime con sus Episodios y devuelve su detalle, en orden y con lo
   for (const date of [updatedAt, ...rest.episodios.map((episodio) => episodio.detectedAt)]) {
     expect(Date.parse(date)).toBeGreaterThanOrEqual(before);
   }
+});
+
+test("dice cuál es el siguiente Episodio que se espera", async () => {
+  const { upload, detail } = await setUp();
+  const expected = { number: 11, at: "2026-12-30T15:00:00.000Z" };
+
+  await upload(karin({ expected }));
+
+  expect((await detail()).expected).toEqual(expected);
 });
 
 test("leer dos veces el mismo Anime no duplica nada y conserva la primera detección", async () => {

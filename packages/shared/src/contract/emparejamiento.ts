@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { maxEpisodiosApart } from "../constants/emparejamiento.ts";
+import { isSameTitle } from "../fichas.ts";
 import { type FichaParams, fichaParamsPath, fichaRef, fichaSlug } from "./catalogo.ts";
 
 /*
@@ -38,16 +39,6 @@ export type EmparejamientoResult = z.infer<typeof emparejamientoResult>;
 /** Lo que decidió la API: un candidato que no es claro queda como `unclear`. */
 export const emparejamiento = z.object({ result: emparejamientoResult });
 export type Emparejamiento = z.infer<typeof emparejamiento>;
-
-/** Con lo que se comparan dos nombres. Solo quedan letras, sin acentos y en minúsculas, y números. */
-export const nameKey = (name: string) =>
-  name
-    .normalize("NFKD")
-    .replace(/[^\p{L}\p{N}]/gu, "")
-    .toLowerCase();
-
-/** ¿Es el mismo título? Uno sin ninguna letra ni número no se parece a ninguno. */
-export const isSameTitle = (a: string, b: string) => nameKey(a) !== "" && nameKey(a) === nameKey(b);
 
 /** El primer Episodio de una Ficha y el último, por su número. */
 export interface Numeracion {
