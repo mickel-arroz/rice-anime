@@ -16,16 +16,21 @@ export interface EsperaOptions {
 
 export type Espera = ReturnType<typeof createEspera>;
 
+/** Lo que puede fallar: un Sitio, o la API. */
+type Falible = SitioId | "api";
+
 /**
- * Cuándo se puede volver a leer de cada Sitio lo que faltó de una Revisión, si ya falló al leerlo. Sin
- * internet, cuando vuelva. Si falla el Sitio, cada vez más tarde, o en cuanto se sepa que volvió.
+ * Cuándo se puede volver a leer de cada Sitio lo que faltó de una Revisión, si ya falló al leerlo, y volver a
+ * usar la API para lo que se cortó por ella. Sin internet, cuando vuelva. Si falla el Sitio o la API, cada vez
+ * más tarde, o en cuanto se sepa que volvió.
  */
 export function createEspera({ sitios, hasInternet }: EsperaOptions) {
-  const esperas = porSitio(() => ({ failures: 0, retryAt: 0, wasUnavailable: false }));
+  const nueva = () => ({ failures: 0, retryAt: 0, wasUnavailable: false });
+  const esperas = { ...porSitio(nueva), api: nueva() };
   let isOffline = false;
   let internetAskedAt = 0;
 
-  const isWaiting = (id: SitioId) => isOffline || Date.now() < esperas[id].retryAt;
+  const isWaiting = (id: Falible) => isOffline || Date.now() < esperas[id].retryAt;
 
   /** Pregunta si hay internet. Si no, no se lee nada hasta que vuelva. */
   async function checkInternet() {
@@ -42,22 +47,29 @@ export function createEspera({ sitios, hasInternet }: EsperaOptions) {
   }
 
   /** Falló otra vez, aunque lo cuenten dos a la vez. */
-  async function failed(id: SitioId) {
+  async function failed(id: Falible) {
     if (!(await checkInternet()) || isWaiting(id)) return;
     const espera = esperas[id];
     const waitMs = Math.min(revisionRetryMs * 2 ** espera.failures, revisionMaxRetryMs);
     espera.failures++;
     espera.retryAt = Date.now() + waitMs;
-    bringForward(id);
+    if (id !== "api") bringForward(id);
+  }
+
+  /** Se sabe que volvió, y por tanto que hay internet: ya no se espera. */
+  function returned(id: Falible) {
+    esperas[id].retryAt = 0;
+    isOffline = false;
   }
 
   return {
     isWaiting,
     checkInternet,
     failed,
+    returned,
 
     /** Se leyó bien: si vuelve a fallar, se empieza por la espera más corta. */
-    succeeded(id: SitioId) {
+    succeeded(id: Falible) {
       Object.assign(esperas[id], { failures: 0, retryAt: 0 });
     },
 
@@ -67,10 +79,7 @@ export function createEspera({ sitios, hasInternet }: EsperaOptions) {
       for (const { id } of todos) {
         const espera = esperas[id];
         const isUnavailable = noDisponible(state[id]) !== null;
-        if (espera.wasUnavailable && !isUnavailable) {
-          espera.retryAt = 0;
-          isOffline = false;
-        }
+        if (espera.wasUnavailable && !isUnavailable) returned(id);
         espera.wasUnavailable = isUnavailable;
         const { caida } = state[id];
         if (espera.failures === 0 || !caida || Date.parse(caida.retryAt) <= espera.retryAt)
@@ -81,14 +90,12 @@ export function createEspera({ sitios, hasInternet }: EsperaOptions) {
       }
     },
 
-    /** Mira cada cierto rato si volvió internet. Entonces ya no se espera más a ningún Sitio. */
+    /** Mira cada cierto rato si volvió internet. Entonces ya no se espera más a nadie. */
     async tick() {
       if (!isOffline || Date.now() - internetAskedAt < revisionInternetMs) return;
       if (!(await checkInternet())) return;
-      for (const { id } of todos) {
-        esperas[id].retryAt = Date.now();
-        bringForward(id);
-      }
+      for (const espera of Object.values(esperas)) espera.retryAt = Date.now();
+      for (const { id } of todos) bringForward(id);
     },
   };
 }
