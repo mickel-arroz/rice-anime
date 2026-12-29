@@ -6,8 +6,10 @@ import type {
   FichaRef,
   FichasDeAnime,
   LoginLinkError,
+  OrdenDeVistos,
   SitioId,
   SolicitudKind,
+  TandaDeVistosQuery,
   Usuario,
 } from "@rice-anime/shared";
 import type { ActualizacionesState } from "./actualizaciones.ts";
@@ -32,7 +34,7 @@ import type {
 } from "./sitios.ts";
 import type { UltimosAgregadosState } from "./ultimos-agregados.ts";
 import type { Validacion, ValidarTodosState } from "./validar.ts";
-import type { OrdenDeVistos, VistosState } from "./vistos.ts";
+import type { TandaLeida, VistosState } from "./vistos.ts";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
@@ -192,8 +194,10 @@ export interface DesktopRequests {
   followAnime(ficha: FichaRef, startEpisodio: number): Promise<boolean>;
   /** Deja de seguir un Anime. Devuelve si se pudo guardar. */
   unfollowAnime(ficha: FichaRef): Promise<boolean>;
-  /** Los Vistos del Usuario. Los cambios llegan por `onVistosChange`. */
+  /** Lo que se sabe de todos los Vistos del Usuario. Los cambios llegan por `onVistosChange`. */
   getVistos(): Promise<VistosState>;
+  /** Una tanda de la lista "Vistos". */
+  getTandaDeVistos(query: TandaDeVistosQuery): Promise<TandaLeida>;
   /** Marca un Anime como Visto, y lo deja de seguir. Devuelve si se pudo guardar. */
   markVisto(ficha: FichaRef, calificacion: number): Promise<boolean>;
   /** Cambia solo la Calificación de un Visto. Devuelve si se pudo guardar: no, si ya no lo es. */

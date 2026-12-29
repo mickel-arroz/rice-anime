@@ -60,6 +60,7 @@ const api: DesktopApi = {
   followAnime: request("followAnime"),
   unfollowAnime: request("unfollowAnime"),
   getVistos: request("getVistos"),
+  getTandaDeVistos: request("getTandaDeVistos"),
   markVisto: request("markVisto"),
   rateVisto: request("rateVisto"),
   removeVisto: request("removeVisto"),

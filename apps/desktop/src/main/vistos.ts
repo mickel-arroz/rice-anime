@@ -3,16 +3,20 @@ import {
   fichaKey,
   fichaRef,
   hasFicha,
+  indiceDeVistos,
   type Seguimiento,
-  type Visto,
+  type TandaDeVistosQuery,
+  tandaDeVistos,
+  tandaDeVistosPath,
+  type VistoEnIndice,
+  vistoGuardado,
   vistoPath,
   vistoQuitado,
   vistoRequest,
-  visto as vistoSchema,
+  vistosEtag,
   vistosPath,
-  vistos as vistosSchema,
 } from "@rice-anime/shared";
-import { noVistos, type VistosState } from "../shared/vistos.ts";
+import { noVistos, type TandaLeida, type VistosState } from "../shared/vistos.ts";
 import { ApiError, json, readJson } from "./api-client.ts";
 import { createLoader } from "./loader.ts";
 import type { Session, SignedInSession } from "./session.ts";
@@ -21,7 +25,7 @@ export interface VistosOptions extends Pick<Session, "request"> {
   /** Se asegura de que la Ficha esté en el Catálogo. Rechaza si no se pudo. */
   ensureSaved(ficha: FichaRef): Promise<void>;
   /** Se marcó uno en la API, que además lo dejó de seguir. */
-  onSaved(visto: Visto): void;
+  onSaved(visto: VistoEnIndice): void;
   /** A uno se le quitó la marca en la API. `seguimiento`: con el que queda, o `null` si no se sigue. */
   onRemoved(seguimiento: Seguimiento | null): void;
   /** No se pudo guardar un cambio: puede que ya no haya conexión, o que sí se guardara. */
@@ -32,24 +36,37 @@ export interface VistosOptions extends Pick<Session, "request"> {
 /** Los Vistos de un Usuario. */
 export function createVistos(options: VistosOptions) {
   const { request, ensureSaved, onSaved, onRemoved, onFailure, onChange } = options;
-  const loader = createLoader({
+  const loader = createLoader<VistosState>({
     nothing: noVistos,
     name: "Vistos",
-    read: async () => ({
-      vistos: await readJson(await request(vistosPath), vistosSchema),
-      failed: false,
-    }),
+    async read(): Promise<VistosState> {
+      const known: VistosState = loader.getState();
+      const headers = known.vistos ? { "if-none-match": vistosEtag(known.version) } : {};
+      const response = await request(vistosPath, { headers });
+      // Nada cambió desde la última vez, que es lo normal.
+      if (known.vistos && response.status === 304) return known;
+      return { ...(await readJson(response, indiceDeVistos)), failed: false };
+    },
     onChange,
   });
 
-  /** Aplica a la lista un cambio que ya está en la API. */
-  const applySaved = (change: (all: Visto[]) => Visto[]) => {
+  /** Aplica un cambio que ya está en la API, que quedó en esa versión; `null` si no la dijo. */
+  const applySaved = (
+    version: number | null,
+    change: (all: VistoEnIndice[]) => VistoEnIndice[],
+  ) => {
+    const before = loader.getState();
+    // Si se saltó alguna, otro Dispositivo cambió algo más: con la que se tenía, la próxima carga lo trae.
+    const isNext = version === before.version + 1;
     const mustReload = loader.applySaved((state) =>
-      state.vistos ? { ...state, vistos: change(state.vistos) } : state,
+      state.vistos
+        ? { ...state, vistos: change(state.vistos), version: isNext ? version : state.version }
+        : state,
     );
-    if (mustReload) loader.load();
+    if (mustReload || (version !== null && !isNext)) loader.load();
   };
-  const isOf = (visto: Visto) => (one: Visto) => visto.fichas.some((ficha) => hasFicha(one, ficha));
+  const isOf = (visto: VistoEnIndice) => (one: VistoEnIndice) =>
+    visto.fichas.some((ficha) => hasFicha(one, ficha));
 
   return {
     getState: loader.getState,
@@ -60,6 +77,21 @@ export function createVistos(options: VistosOptions) {
     /** Espera a la carga en curso, si la hay. */
     loaded: loader.loaded,
 
+    /** Unos cuantos de la lista, con lo que enseña su card. */
+    async tanda(query: TandaDeVistosQuery): Promise<TandaLeida> {
+      try {
+        const response = await request(tandaDeVistosPath(query));
+        if (response.status === 409) return { status: "changed" };
+        const tanda = await readJson(response, tandaDeVistos);
+        // Otro Dispositivo cambió algo, y aquí todavía no se sabía.
+        if (tanda.version > loader.getState().version) loader.load();
+        return { status: "read", tanda };
+      } catch (error) {
+        console.error("No se pudieron cargar más Vistos:", error);
+        return { status: "failed" };
+      }
+    },
+
     /** Marca un Anime con esa Calificación. Devuelve si se pudo guardar. */
     async mark(wanted: FichaRef, calificacion: number) {
       // Llega por IPC: el tipo no garantiza el valor.
@@ -67,13 +99,13 @@ export function createVistos(options: VistosOptions) {
       const body = vistoRequest.parse({ calificacion });
       try {
         await ensureSaved(ficha);
-        const saved = await readJson(
+        const { version, visto: saved } = await readJson(
           await request(vistoPath(ficha), json("PUT", body)),
-          vistoSchema,
+          vistoGuardado,
         );
         onSaved(saved);
         const isSaved = isOf(saved);
-        applySaved((all) => [saved, ...all.filter((one) => !isSaved(one))]);
+        applySaved(version, (all) => [saved, ...all.filter((one) => !isSaved(one))]);
         return true;
       } catch (error) {
         console.error(`No se pudo marcar como Visto ${fichaKey(ficha)}:`, error);
@@ -87,18 +119,18 @@ export function createVistos(options: VistosOptions) {
       const ficha = fichaRef.parse(wanted);
       const body = vistoRequest.parse({ calificacion });
       try {
-        const saved = await readJson(
+        const { version, visto: saved } = await readJson(
           await request(vistoPath(ficha), json("PATCH", body)),
-          vistoSchema,
+          vistoGuardado,
         );
         const isSaved = isOf(saved);
-        applySaved((all) => all.map((one) => (isSaved(one) ? saved : one)));
+        applySaved(version, (all) => all.map((one) => (isSaved(one) ? saved : one)));
         return true;
       } catch (error) {
         console.error(`No se pudo cambiar la Calificación de ${fichaKey(ficha)}:`, error);
         // Otro Dispositivo lo quitó. Se sabe ya, antes de decir que falló.
         if (error instanceof ApiError && error.status === 404) {
-          applySaved((all) => all.filter((one) => !hasFicha(one, ficha)));
+          applySaved(null, (all) => all.filter((one) => !hasFicha(one, ficha)));
         }
         onFailure();
         return false;
@@ -110,8 +142,8 @@ export function createVistos(options: VistosOptions) {
       const ficha = fichaRef.parse(wanted);
       try {
         const response = await request(vistoPath(ficha), { method: "DELETE" });
-        const seguimiento = await readJson(response, vistoQuitado);
-        applySaved((all) => all.filter((one) => !hasFicha(one, ficha)));
+        const { version, seguimiento } = await readJson(response, vistoQuitado);
+        applySaved(version, (all) => all.filter((one) => !hasFicha(one, ficha)));
         onRemoved(seguimiento);
         return true;
       } catch (error) {

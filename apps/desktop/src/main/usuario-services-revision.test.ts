@@ -6,7 +6,7 @@ import {
   minuteMs,
   type RevisionStatus,
   secondMs,
-  type Visto,
+  type VistoEnIndice,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SitioReading, SitiosState } from "../shared/sitios.ts";
@@ -51,7 +51,7 @@ async function openWhileOtherRevises() {
     /** Los que da la API, y los avisos que salieron. */
     animesNuevos: [] as AnimeNuevo[],
     avisos: [] as string[],
-    vistos: [] as Visto[],
+    vistos: [] as VistoEnIndice[],
     /** Las veces que se intentó bajar el Episodio. */
     attempts: 0,
     /** Lo que falta buscar en AnimeAV1, y las Fichas que se visitaron ahí. */
@@ -82,7 +82,7 @@ async function openWhileOtherRevises() {
       world.nuevos++;
       return world.animesNuevos;
     },
-    "GET /vistos": () => world.vistos,
+    "GET /vistos": () => ({ version: world.vistos.length, vistos: world.vistos }),
     "GET /emparejamientos/faltan/animeav1": () => world.faltan,
     "PUT /seguimientos/jkanime/bleach": () => {
       world.faltan = [{ ...enJkanime("bleach"), title: "Bleach" }];
@@ -287,7 +287,7 @@ test("no se avisa de un Anime nuevo que ya es Visto", async () => {
   await advance(2 * minuteMs);
   const bleach = { ...enJkanime("bleach"), fichas: [enJkanime("bleach")], title: "Bleach" };
   const now = new Date().toISOString();
-  world.vistos = [{ ...bleach, imageUrl: null, calificacion: 4, markedAt: now }];
+  world.vistos = [{ fichas: bleach.fichas, calificacion: 4, markedAt: now }];
   world.animesNuevos = [{ ...bleach, imageUrl: null, since: now }];
   services.sessionChecked(downloading);
   Object.assign(world, { last: Date.now(), running: null });

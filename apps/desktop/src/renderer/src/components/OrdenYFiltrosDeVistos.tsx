@@ -1,4 +1,4 @@
-import type { OrdenDeVistos } from "../../../shared/vistos.ts";
+import type { OrdenDeVistos } from "@rice-anime/shared";
 import { tipoNames } from "../etiquetas.ts";
 import {
   countOfFiltrosDeVistos,

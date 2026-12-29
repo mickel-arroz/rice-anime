@@ -1,4 +1,4 @@
-import { type FichaRef, fichaKey, type Visto } from "@rice-anime/shared";
+import { type FichaRef, fichaKey, type VistoEnIndice } from "@rice-anime/shared";
 import { type RefObject, useId } from "react";
 import type {
   AnimeConTitulo,
@@ -18,7 +18,7 @@ interface RelacionadosProps {
   linea: LineaDeTiempo;
   /** Lo que viene después. */
   after: RefObject<HTMLElement | null>;
-  vistoOf: (ficha: FichaRef) => Visto | undefined;
+  vistoOf: (ficha: FichaRef) => VistoEnIndice | undefined;
   onOpen: (anime: AnimeConTitulo) => void;
 }
 
@@ -84,7 +84,7 @@ interface EnLaLineaProps extends Pick<Relacionado, "relacion" | "year" | "tipo">
   /** Se sabe que el siguiente salió después. */
   isNextDated: boolean;
   /** Si el Usuario ya lo vio. Del que está abierto no se dice: ya lo dice su Detalle. */
-  visto?: Visto | undefined;
+  visto?: VistoEnIndice | undefined;
   /** Sin él, es el que está abierto. */
   onOpen?: () => void;
 }

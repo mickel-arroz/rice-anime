@@ -9,6 +9,8 @@
   /* Con la portada del Detalle, sin estirarla, y el borde de la card. */
   --card-width: calc(var(--cover-width) + 2px);
   --card-image-height: var(--cover-height);
+  /* Siempre el sitio de tres líneas: todas miden lo mismo, y al llegar otra tanda nada se mueve. */
+  --card-title-height: 4.2em;
   --gap: 12px;
   display: grid;
   grid-template-columns: repeat(auto-fill, var(--card-width));
@@ -23,12 +25,19 @@
   list-style: none;
 }
 
+.card {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
 /* Pueden ser cientos: las que no se ven no se dibujan. El margen deja sitio al contorno del foco. */
 .list > li {
   display: flex;
   min-width: 0;
   content-visibility: auto;
-  contain-intrinsic-size: auto 360px;
+  /* El de una card sin nada más que su título y sus estrellas. */
+  contain-intrinsic-size: auto calc(var(--cover-height) + 106px);
   overflow-clip-margin: 6px;
 }
 
@@ -36,6 +45,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  /* La de su hueco mientras carga. */
+  height: 20px;
   font-size: 13px;
 }
 

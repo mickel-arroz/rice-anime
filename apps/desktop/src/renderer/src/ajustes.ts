@@ -1,10 +1,9 @@
-import type { Dispositivo } from "@rice-anime/shared";
+import type { Dispositivo, OrdenDeVistos } from "@rice-anime/shared";
 import { useCallback, useEffect, useState } from "react";
 import type { CarpetaChoice } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
 import type { BandejaState } from "../../shared/bandeja.ts";
 import type { Orden } from "../../shared/seguimientos.ts";
-import type { OrdenDeVistos } from "../../shared/vistos.ts";
 import { choiceRejection } from "./messages.ts";
 import { useMainState } from "./useMainState.ts";
 

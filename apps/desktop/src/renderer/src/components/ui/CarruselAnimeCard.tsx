@@ -85,7 +85,8 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
 }
 
 /** Su hueco mientras carga, con el título más largo que cabe: la fila mide lo que la más alta. */
-export function CarruselAnimeCardSkeleton({ hasImage }: { hasImage: boolean }) {
+export function CarruselAnimeCardSkeleton(props: { hasImage: boolean; hasDetail?: boolean }) {
+  const { hasImage, hasDetail = true } = props;
   return (
     <div className={styles.card}>
       {hasImage && (
@@ -94,9 +95,11 @@ export function CarruselAnimeCardSkeleton({ hasImage }: { hasImage: boolean }) {
         </span>
       )}
       <span className={styles.text}>
-        <small>
-          <Skeleton width="55%" height="1.4em" />
-        </small>
+        {hasDetail && (
+          <small>
+            <Skeleton width="55%" height="1.4em" />
+          </small>
+        )}
         <span className={styles.title}>
           <Skeleton height="4.2em" />
         </span>

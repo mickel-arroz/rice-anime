@@ -3,7 +3,7 @@ import {
   type SolicitudKind,
   sitioPrincipal,
   sitioRespaldo,
-  type Visto,
+  type VistoEnIndice,
 } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaProblem, CarpetaRaiz } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
@@ -162,7 +162,7 @@ export function alMarcarText(enCola: number) {
 
 /** Qué pasa al quitarle la marca a un Visto. `startEpisodio`: con el que volvería a "Estoy viendo". */
 export function alQuitarText(
-  { calificacion, startEpisodio }: Pick<Visto, "calificacion" | "startEpisodio">,
+  { calificacion, startEpisodio }: Pick<VistoEnIndice, "calificacion" | "startEpisodio">,
   isFollowed: boolean,
 ) {
   const borra = `Se borra tu calificación de ${calificacionNumber(calificacion)}.`;

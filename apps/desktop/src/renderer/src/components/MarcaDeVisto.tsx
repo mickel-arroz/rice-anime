@@ -1,9 +1,9 @@
-import type { Visto } from "@rice-anime/shared";
+import type { VistoEnIndice } from "@rice-anime/shared";
 import { Estrellas } from "./Estrellas.tsx";
 import styles from "./MarcaDeVisto.module.css";
 import { Icon } from "./ui/Icon.tsx";
 
-interface MarcaDeVistoProps extends Pick<Visto, "calificacion"> {
+interface MarcaDeVistoProps extends Pick<VistoEnIndice, "calificacion"> {
   /** Para una card estrecha. */
   isSmall?: boolean;
 }

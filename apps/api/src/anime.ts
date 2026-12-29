@@ -137,6 +137,14 @@ export const estadoOf = (userId: AnyUsuario, ref: AnyFicha) =>
     null
   )`;
 
+/** El tipo de un Anime: el de su Ficha del primer Sitio que lo dice, o `null` si ninguna. */
+export const tipoOf = (userId: AnyUsuario, ref: AnyFicha) =>
+  sql<TipoDeAnime | null>`(
+    select ${suFicha.tipo} from ${ficha} as ${suFicha}
+    where ${isOfAnime(suFicha, userId, ref)} and ${suFicha.tipo} is not null
+    order by ${sitioOrder(suFicha.sitio)} limit 1
+  )`;
+
 const otroSeguimiento = alias(seguimiento, "otro_seguimiento");
 /**
  * La fila del Seguimiento de un Anime. Si el Usuario seguía dos de sus Fichas antes de que se

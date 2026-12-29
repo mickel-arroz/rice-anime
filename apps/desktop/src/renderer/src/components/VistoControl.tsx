@@ -1,4 +1,4 @@
-import type { Visto } from "@rice-anime/shared";
+import type { VistoEnIndice } from "@rice-anime/shared";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -22,7 +22,7 @@ import styles from "./VistoControl.module.css";
 
 interface VistoControlProps {
   /** `undefined` si no lo marcó. */
-  visto: Visto | undefined;
+  visto: VistoEnIndice | undefined;
   /** El que se está guardando, o que no se pudo guardar. */
   change: VistoChange | undefined;
   /** Se puede marcar: terminó y no es Visto. */
@@ -37,8 +37,8 @@ interface VistoControlProps {
   /** Los cuatro devuelven si se pudo guardar. */
   onMark: (calificacion: number) => Promise<boolean>;
   onRate: (calificacion: number) => Promise<boolean>;
-  onFinish: (visto: Visto) => Promise<boolean>;
-  onRemove: (visto: Visto) => Promise<boolean>;
+  onFinish: (visto: VistoEnIndice) => Promise<boolean>;
+  onRemove: (visto: VistoEnIndice) => Promise<boolean>;
   /** El Usuario ya vio que no se pudo guardar. */
   onDismissFailure: () => void;
 }
@@ -96,7 +96,7 @@ export function VistoControl(props: VistoControlProps) {
     if (visto) save(props.onRate(calificacion), `Calificación cambiada: ${text}`);
     else save(props.onMark(calificacion), `Marcado como Visto, con ${text}`);
   };
-  const finish = (visto: Visto) => {
+  const finish = (visto: VistoEnIndice) => {
     const text = calificacionText(visto.calificacion);
     save(props.onFinish(visto), `Salió de “Estoy viendo”. Sigue como Visto, con ${text}`);
   };
@@ -251,7 +251,7 @@ interface EstrellasWindowProps
   /** Vuelve de decir que no se quite. */
   isBack: boolean;
   onPick: (calificacion: number) => void;
-  onFinish: (visto: Visto) => void;
+  onFinish: (visto: VistoEnIndice) => void;
   onAskRemove: () => void;
   /** El Usuario la cierra: el foco vuelve al botón. */
   onClose: () => void;
@@ -311,7 +311,7 @@ function EstrellasWindow(props: EstrellasWindowProps) {
 }
 
 interface QuitarWindowProps extends VentanaProps, Pick<VistoControlProps, "change" | "isFollowed"> {
-  visto: Visto;
+  visto: VistoEnIndice;
   /** El Usuario prefiere dejarlo: vuelve a las estrellas. */
   onKeep: () => void;
   onRemove: () => void;
