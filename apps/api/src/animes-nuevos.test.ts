@@ -315,6 +315,21 @@ test("al seguirlo deja de salir solo para ese Usuario, y al dejar de seguirlo vu
   expect(await ana.slugs()).toEqual(["karin"]);
 });
 
+test("un Visto que no se sigue sigue saliendo", async () => {
+  const pc = await open(await createTestApi());
+  await pc.revise([alta("karin")]);
+  await pc.send("PUT", "/fichas/animeav1/karin", {
+    ...{ title: "karin", description: null, imageUrl: null, tipo: "series", estado: "finished" },
+    ...{ episodios: [{ number: 1 }], listed: { count: 1, last: 1 } },
+  });
+  await pc.follow("animeav1/karin");
+  expect(await pc.slugs()).toEqual([]);
+
+  const { status } = await pc.send("PUT", "/vistos/animeav1/karin", { calificacion: 4 });
+  expect(status).toBe(200);
+  expect(await pc.slugs()).toEqual(["karin"]);
+});
+
 test("dice todas las Fichas del Anime, y seguirlo por cualquiera lo quita", async () => {
   const pc = await open(await createTestApi());
   await pc.revise([alta("karin")]);

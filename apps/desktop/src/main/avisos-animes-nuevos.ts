@@ -1,5 +1,12 @@
-import { type AnimeNuevo, type FichaRef, fichaKey, maxFichasVistas } from "@rice-anime/shared";
+import {
+  type AnimeNuevo,
+  type FichaRef,
+  fichaKey,
+  maxFichasVistas,
+  type Visto,
+} from "@rice-anime/shared";
 import { z } from "zod";
+import { findVisto } from "../shared/vistos.ts";
 import { createJsonFile } from "./json-file.ts";
 
 const savedSchema = z.object({
@@ -57,14 +64,16 @@ export function createAvisosAnimesNuevos(options: AvisosAnimesNuevosOptions) {
       isRevisionPending = true;
     },
 
-    /** Llegó una lista. Una carga que falló no cuenta. */
-    listed(animes: AnimeNuevo[]) {
+    /** Llegó una lista. Una carga que falló no cuenta. De un Visto no se avisa: ya lo conoce. */
+    listed(animes: AnimeNuevo[], vistosDelUsuario: Visto[] | null) {
       const { isFirstTime, vistas, ...before } = saved.get();
       const isRevision = isRevisionPending;
       isRevisionPending = false;
       const known = new Set(vistas);
       const isKnown = ({ fichas, isRestored }: AnimeNuevo) =>
-        isRestored || fichas.some((ficha) => known.has(fichaKey(ficha)));
+        isRestored ||
+        fichas.some((ficha) => known.has(fichaKey(ficha))) ||
+        findVisto(vistosDelUsuario, fichas) !== undefined;
       // Encendidos desde la última lista: lo que llegó mientras tanto, se sepa ya o no, se da por visto.
       const enabledAt = ajuste.enabledAt();
       const isMuted = isFirstTime || !ajuste.isEnabled() || enabledAt !== before.enabledAt;

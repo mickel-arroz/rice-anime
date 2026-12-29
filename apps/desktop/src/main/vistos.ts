@@ -44,6 +44,9 @@ export function createVistos(options: VistosOptions) {
     /** Vuelve a pedir la lista; por ejemplo, porque un Anime tiene otras Fichas. */
     reload: loader.load,
 
+    /** Espera a la carga en curso, si la hay. */
+    loaded: loader.loaded,
+
     /** Marca un Anime con esa Calificación. Devuelve si se pudo guardar. */
     async mark(wanted: FichaRef, calificacion: number) {
       // Llega por IPC: el tipo no garantiza el valor.

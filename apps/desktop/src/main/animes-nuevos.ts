@@ -13,6 +13,7 @@ import {
   withAnime,
   withoutAnime,
 } from "../shared/animes-nuevos.ts";
+import type { VistosState } from "../shared/vistos.ts";
 import { ApiError, json, readJson } from "./api-client.ts";
 import {
   type AvisosAnimesNuevosOptions,
@@ -23,6 +24,8 @@ import type { Session, SignedInSession } from "./session.ts";
 
 export interface AnimesNuevosOptions extends Pick<Session, "request"> {
   avisos: AvisosAnimesNuevosOptions;
+  /** Los suyos: salen en la lista, pero no se avisa de ellos. `loaded` espera a que se conozcan. */
+  vistos: { getState(): Pick<VistosState, "vistos">; loaded(): Promise<void> };
   /** No se pudo guardar un cambio: puede que ya no haya conexión, o que sí se guardara. */
   onFailure(): void;
   onChange(state: AnimesNuevosState): void;
@@ -30,7 +33,7 @@ export interface AnimesNuevosOptions extends Pick<Session, "request"> {
 
 /** Los Animes nuevos del Usuario, que guarda la API. Nunca visita un Sitio: eso lo hace la Revisión. */
 export function createAnimesNuevos(options: AnimesNuevosOptions) {
-  const { request, onFailure, onChange } = options;
+  const { request, vistos, onFailure, onChange } = options;
   const avisos = createAvisosAnimesNuevos(options.avisos);
   const loader = createLoader({
     nothing: noAnimesNuevos,
@@ -43,7 +46,11 @@ export function createAnimesNuevos(options: AnimesNuevosOptions) {
   });
 
   async function reload() {
-    if (await loader.load()) avisos.listed(loader.getState().animes ?? []);
+    if (!(await loader.load())) return;
+    await vistos.loaded();
+    const { animes } = loader.getState();
+    // `null` si mientras tanto salió el Usuario.
+    if (animes) avisos.listed(animes, vistos.getState().vistos);
   }
 
   /** El último cambio de cada Anime que todavía se está guardando. */
