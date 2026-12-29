@@ -1,0 +1,1 @@
+CREATE INDEX `ficha_title_idx` ON `ficha` (`sitio`,lower("title"));

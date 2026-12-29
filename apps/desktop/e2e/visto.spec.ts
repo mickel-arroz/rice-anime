@@ -504,6 +504,7 @@ test("al quitar la marca pregunta, y vuelve a Estoy viendo desde su Episodio de 
   await inPanel(window, "Cerrar").click();
   await button(window, "Volver a Estoy viendo").click();
   await expect(cardOf(window, "One Piece")).toHaveCount(1);
+  await button(window, "Ver vistos").click();
   await expect(window.getByRole("region", { name: "Vistos", exact: true })).toContainText(
     "Todavía no has marcado ninguno",
   );

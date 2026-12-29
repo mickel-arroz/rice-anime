@@ -13,14 +13,13 @@ import { HTTPException } from "hono/http-exception";
 import {
   type AnyUsuario,
   estadoOf,
-  fichasJson,
+  fichasYEstadoJson,
   isOfAnime,
   isPrincipalOf,
   isSeguimientoOf,
   isVistoOf,
   isVistoQueGuarda,
-  readFichas,
-  tipoOf,
+  readFichasYEstado,
 } from "./anime.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, readFichaRef } from "./catalogo.ts";
@@ -44,10 +43,8 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
     const ref = readFichaRef(c);
     const userId = c.var.user.id;
     const { calificacion } = await readBody(c, vistoRequest);
-    const [found] = await db.select({ slug: ficha.slug }).from(ficha).where(isOfFicha(ficha, ref));
+    const [, marked, , , [saved], [found]] = await markVisto(db, userId, ref, calificacion);
     if (!found) throw new HTTPException(404);
-
-    const [, marked, , , [saved]] = await markVisto(db, userId, ref, calificacion);
     // No está finalizado: lo dice su Sitio, o no dice nada.
     if (marked.rowsAffected === 0 || !saved) throw new HTTPException(409);
     return c.json<Visto>(toVisto(saved));
@@ -79,7 +76,7 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
 
 /**
  * Marca el Anime y deja de seguirlo, todo a la vez: nunca queda en los dos, ni en ninguno. Si no está finalizado
- * no cambia nada. Lo que estaba en la cola de sus Dispositivos termina de bajar.
+ * o no está en el Catálogo, no cambia nada. Lo que estaba en la cola de sus Dispositivos termina de bajar.
  */
 function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number) {
   const isFinished = eq(estadoOf(userId, ref), "finished");
@@ -127,6 +124,7 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number) 
       .delete(seguimiento)
       .where(and(eq(seguimiento.userId, userId), isOfAnime(seguimiento, userId, ref), isFinished)),
     selectVistos(db, userId, ref),
+    db.select({ slug: ficha.slug }).from(ficha).where(isOfFicha(ficha, ref)),
   ]);
 }
 
@@ -158,11 +156,9 @@ const selectVistos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
     .select({
       sitio: ficha.sitio,
       slug: ficha.slug,
-      fichas: fichasJson(userId, visto),
+      fichas: fichasYEstadoJson(userId, visto),
       title: ficha.title,
       imageUrl: ficha.imageUrl,
-      tipo: tipoOf(userId, visto),
-      estado: estadoOf(userId, visto),
       calificacion: visto.calificacion,
       markedAt: visto.markedAt,
       startEpisodio: guardado.startEpisodio,
@@ -175,9 +171,7 @@ const selectVistos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
 
 const toVisto = (row: Awaited<ReturnType<typeof selectVistos>>[number]): Visto => ({
   ...row,
-  fichas: readFichas(row.fichas),
-  tipo: row.tipo ?? undefined,
-  estado: row.estado ?? undefined,
+  ...readFichasYEstado(row.fichas),
   markedAt: row.markedAt.toISOString(),
   startEpisodio: row.startEpisodio ?? undefined,
 });

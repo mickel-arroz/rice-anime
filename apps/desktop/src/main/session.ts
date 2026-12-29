@@ -297,10 +297,10 @@ export function createSession({
   }
 
   /**
-   * Comprueba la sesión porque algo acaba de fallar. Si ya había una comprobación en marcha y va bien, se repite: la conexión pudo irse
+   * Como `refresh`, pero con lo que pasa ahora: si ya había una comprobación en marcha y va bien, la repite. La conexión pudo irse
    * después de que la API le respondiera.
    */
-  async function refreshAfterFailure() {
+  async function refreshNow() {
     const wasChecking = checking !== undefined;
     await refresh();
     if (wasChecking && state?.status === "signed-in" && !state.offline) await refresh();
@@ -333,7 +333,7 @@ export function createSession({
     start,
 
     refresh,
-    refreshAfterFailure,
+    refreshNow,
 
     /** Se cierra la app: no deja ningún intento esperando. */
     stop() {
@@ -355,7 +355,7 @@ export function createSession({
       } catch (error) {
         console.error("No se pudo cambiar si esta PC descarga:", error);
         // Puede que ya no haya conexión, o que el cambio sí se guardara.
-        refreshAfterFailure().catch(() => {});
+        refreshNow().catch(() => {});
         return false;
       }
     },

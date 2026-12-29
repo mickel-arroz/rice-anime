@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type Ref, useEffect, useState } from "react";
 import type { DescargasDeEstaPc, DescargasState } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
@@ -12,7 +12,6 @@ import { NingunoPasa } from "./Filtrar.tsx";
 import { OrdenYFiltros } from "./OrdenYFiltros.tsx";
 import { SeguimientoList, SeguimientoListLoading } from "./SeguimientoList.tsx";
 import { Button } from "./ui/Button.tsx";
-import { Icon } from "./ui/Icon.tsx";
 import { Notice } from "./ui/Notice.tsx";
 import { TitleRow } from "./ViewHead.tsx";
 
@@ -46,8 +45,9 @@ interface MisSeguimientosProps {
   filtros: Filtros;
   onFiltrosChange: (filtros: Filtros) => void;
   onOpen: (anime: AnimeConTitulo) => void;
-  /** Baja hasta la lista "Vistos". */
-  onGoToVistos: () => void;
+  /** Su botón, para darle el foco. */
+  verVistos: Ref<HTMLButtonElement>;
+  onVerVistos: () => void;
 }
 
 /** "Estoy viendo", con lo que haya que decir antes. */
@@ -61,7 +61,8 @@ export function MisSeguimientos({
   filtros,
   onFiltrosChange,
   onOpen,
-  onGoToVistos,
+  verVistos,
+  onVerVistos,
 }: MisSeguimientosProps) {
   const [protection, setProtection] = useState<TokenProtection>("encrypted");
 
@@ -118,9 +119,8 @@ export function MisSeguimientos({
       {warning && <Notice>{warning}</Notice>}
       {paso?.status === "finished" && <PasoNotice {...pasoFinished(paso)} />}
       <TitleRow title="Estoy viendo">
-        <Button variant="secondary" onClick={onGoToVistos}>
-          Vistos
-          <Icon name="arrowDown" size={15} />
+        <Button ref={verVistos} variant="secondary" onClick={onVerVistos}>
+          Ver vistos
         </Button>
         {/* Sin ninguno, no hay nada que ordenar. */}
         {orden && seguimientos && seguimientos.length > 0 && (
