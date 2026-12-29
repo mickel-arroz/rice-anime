@@ -54,6 +54,15 @@ test("pausar", async ({ opened, startApi }) => {
   await inspect(cancelled, "2-cancelada");
   await inspect(cancelled + 1, "2-bajando");
   await inspect(12, "2-en-cola");
+  // Con sitio, las acciones van a la derecha.
+  await window.setViewportSize({ width: 1700, height: 900 });
+  await board(window)
+    .getByRole("status")
+    .evaluate((one) => one.scrollIntoView({ block: "center" }));
+  await window.waitForTimeout(300);
+  await window.screenshot({
+    path: join(process.env.CAPTURAS_DIR ?? "test-results", "2-en-cola-ancha.png"),
+  });
   await board(window).getByRole("button", { name: "Pausar", exact: true }).click();
   await expect(cell(12)).toContainText("En pausa");
   await cell(12).click();
