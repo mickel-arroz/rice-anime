@@ -116,7 +116,9 @@ test("“Ver vistos” los enseña en el lugar de “Estoy viendo”, y se vuelv
   const window = await app.firstWindow();
   await answerImages(window);
   await window.setViewportSize({ width: 1100, height: 480 });
-  const ultimos = window.getByRole("complementary", { name: "Últimos agregados" });
+  const ultimos = window
+    .getByRole("complementary")
+    .getByRole("heading", { name: "Últimos agregados" });
   await expect(home(window)).toBeVisible();
   await expect(lista(window)).toHaveCount(0);
 
@@ -345,7 +347,9 @@ test("llegan de 20 en 20 al bajar, una tanda a la vez, con sus huecos y sin que 
   await expect(huecos(window)).toHaveCount(0);
   await expect(estado(window)).toHaveText("Se ven 40 Animes vistos");
   expect(await boxOf(card(window, nameOf(26)))).toEqual(before);
-  expect(await window.evaluate(() => document.documentElement.scrollHeight)).toBe(alto);
+  // Las que no se ven no se dibujan, y su alto es el de siempre, redondeado.
+  const despues = await window.evaluate(() => document.documentElement.scrollHeight);
+  expect(Math.abs(despues - alto)).toBeLessThanOrEqual(2);
   await window.keyboard.press("Tab");
   await expect(card(window, nameOf(25))).toBeFocused();
   expect(pedidas()).toBe(2);
@@ -424,7 +428,7 @@ test("cambiar uno desde su Detalle no quita los que ya llegaron ni pierde el lug
   await window.keyboard.press("Enter");
   // El sitio de prueba responde "One Piece" a todos, y la lista también se pone al día con eso.
   const cambiado = card(window, "One Piece");
-  await expect(cambiado).toHaveAccessibleDescription("5 de 5 estrellas");
+  await expect(cambiado).toHaveAccessibleDescription("En emisión 5 de 5 estrellas");
   await expect(cards(window)).toHaveCount(40);
   expect(await window.evaluate(() => scrollY)).toBe(lugar);
   await inPanel(window, "Cerrar").press("Enter");

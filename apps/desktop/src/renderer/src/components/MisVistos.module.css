@@ -36,7 +36,8 @@
   display: flex;
   min-width: 0;
   content-visibility: auto;
-  contain-intrinsic-size: auto 360px;
+  /* El de una card sin nada más que su título y sus estrellas. */
+  contain-intrinsic-size: auto calc(var(--cover-height) + 106px);
   overflow-clip-margin: 6px;
 }
 
