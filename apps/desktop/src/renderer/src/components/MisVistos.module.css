@@ -6,9 +6,11 @@
 }
 
 .list {
+  --gap: 12px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 12px;
+  /* Las que quepan de 150 px, y 7 como mucho: ninguna mide menos que un séptimo de la fila. */
+  grid-template-columns: repeat(auto-fill, minmax(max(150px, (100% - 6 * var(--gap)) / 7), 1fr));
+  gap: var(--gap);
   margin: 0;
   padding: 0;
   list-style: none;

@@ -244,6 +244,11 @@ test("cabe en cualquier ventana y se lee en los dos temas", async ({ opened }) =
       width,
     );
   }
+  // Por ancha que sea, 7 por fila.
+  await window.setViewportSize({ width: 3000, height: 900 });
+  const tops = (await Promise.all((await cards(window).all()).map(boxOf))).map(({ y }) => y);
+  expect(tops.filter((y) => y === tops[0])).toHaveLength(7);
+
   for (const theme of ["light", "dark"] as const) {
     await setTheme(window, theme);
     expect(await textosQueNoSeLeen(window)).toEqual([]);
