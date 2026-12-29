@@ -3,7 +3,7 @@ import type { DescargasDeEstaPc, FichaPorElegir } from "../../../shared/descarga
 import { apartadoInfo } from "../apartados.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import type { EnEstaPc } from "../en-esta-pc.ts";
+import { type EnEstaPc, hasPendientes } from "../en-esta-pc.ts";
 import { falloInfo } from "../fallos.ts";
 import { ApartadoButton } from "./ApartadoButton.tsx";
 import { SteadyButton } from "./ui/SteadyButton.tsx";
@@ -11,7 +11,7 @@ import { SteadyButton } from "./ui/SteadyButton.tsx";
 /** Con qué se dice qué es de cada Episodio, y qué se puede hacer con él. */
 export interface DescargasContext
   extends DescargasDeEstaPc,
-    Pick<Descargas, "isAsking" | "ask" | "askFaltan"> {
+    Pick<Descargas, "isTodoEnPausa" | "isAsking" | "ask" | "askFaltan"> {
   /** Lo que se dice de la Descarga en curso. */
   enCurso: EnCursoInfo | null;
   offline: boolean;
@@ -31,10 +31,13 @@ interface DescargaButtonProps {
   context: DescargasContext;
   /** Antes de hacer nada, porque después el Episodio pasa a otro estado. */
   onAct?: (() => void) | undefined;
+  /** Ofrece también adelantar uno que no está en la cola. */
+  canGoFirst?: boolean;
 }
 
-/** Lo que se puede hacer con un Episodio en esta PC, si se puede algo. */
-export function DescargaButton({ ficha, episodio, context, onAct }: DescargaButtonProps) {
+/** Lo que se puede hacer con un Episodio en esta PC, si se puede algo: un botón, o dos. */
+export function DescargaButton(props: DescargaButtonProps) {
+  const { ficha, episodio, context, onAct, canGoFirst = false } = props;
   const { sitio, slug } = ficha;
   const asked = { sitio, slug, number: episodio.number };
   const { enCurso, offline, system, isAsking, ask, chooseFolder } = context;
@@ -51,6 +54,44 @@ export function DescargaButton({ ficha, episodio, context, onAct }: DescargaButt
     </SteadyButton>
   );
   const retry = () => ask(asked, "retry");
+  const nowButton = (onClick: () => unknown, disabled = false) => (
+    <SteadyButton
+      key="ahora"
+      variant="outline"
+      disabled={disabled}
+      onClick={() => {
+        onAct?.();
+        onClick();
+      }}
+    >
+      Descargar ahora
+    </SteadyButton>
+  );
+  // El mismo botón al pausar y al reanudar: así conserva el foco.
+  const pausaButton = (isPaused: boolean) => (
+    <SteadyButton
+      key="pausa"
+      variant="secondary"
+      onClick={() => {
+        onAct?.();
+        window.riceAnime.setPausa(asked, !isPaused);
+      }}
+    >
+      {isPaused ? "Reanudar" : "Pausar"}
+    </SteadyButton>
+  );
+  const downloadNow = () => window.riceAnime.downloadNow(asked);
+  /** Antes hay que devolverlo a la cola. Sin nada más en ella, "Reintentar" ya empieza enseguida. */
+  const retryButtons = () => (
+    <>
+      {canGoFirst &&
+        hasPendientes(context) &&
+        nowButton(async () => {
+          if (await retry()) await downloadNow();
+        }, offline || isAsking)}
+      {askButton("Reintentar", retry)}
+    </>
+  );
   /** Según en qué va. */
   const enCursoButton = () => {
     switch (enCurso?.action) {
@@ -72,9 +113,12 @@ export function DescargaButton({ ficha, episodio, context, onAct }: DescargaButt
           window.riceAnime.cancelDescarga(asked);
         };
         return (
-          <SteadyButton variant="secondary" onClick={cancel}>
-            Cancelar
-          </SteadyButton>
+          <>
+            {pausaButton(false)}
+            <SteadyButton variant="secondary" onClick={cancel}>
+              Cancelar
+            </SteadyButton>
+          </>
         );
       }
       default:
@@ -83,7 +127,14 @@ export function DescargaButton({ ficha, episodio, context, onAct }: DescargaButt
   };
   switch (episodio.state) {
     case "queued":
-      return null;
+    case "paused":
+      return (
+        <>
+          {nowButton(downloadNow)}
+          {/* Con todo en pausa, reanudar uno es descargarlo ahora. */}
+          {!context.isTodoEnPausa && pausaButton(episodio.state === "paused")}
+        </>
+      );
     case "apart":
       return (
         <ApartadoButton
@@ -95,14 +146,14 @@ export function DescargaButton({ ficha, episodio, context, onAct }: DescargaButt
       return enCursoButton();
     case "failed": {
       const { action } = falloInfo(episodio.last, system);
-      if (action === "retry") return askButton("Reintentar", retry);
+      if (action === "retry") return retryButtons();
       if (action !== "change-folder") return null;
       return askButton("Cambiar carpeta", async () => {
         if (await chooseFolder()) await retry();
       });
     }
     case "cancelled":
-      return askButton("Reintentar", retry);
+      return retryButtons();
     default:
       return askButton("Volver a descargar", () => ask(asked, "redownload"));
   }

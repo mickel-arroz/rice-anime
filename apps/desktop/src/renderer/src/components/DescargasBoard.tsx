@@ -16,12 +16,24 @@ interface DescargasBoardProps {
   onOpenAnime: (anime: TableroRow) => void;
 }
 
-/** El tablero: una fila por Anime. Pulsar una casilla dice, bajo su fila, qué es de ese Episodio. */
+/**
+ * El tablero: una fila por Anime. Pulsar una casilla dice, bajo su fila, qué es de ese Episodio. Pulsarla otra vez lo
+ * cierra.
+ */
 export function DescargasBoard({ rows, context, onOpenAnime }: DescargasBoardProps) {
-  const [chosen, setChosen] = useState<EpisodioRef | null>(null);
-  const selected = chosen ?? firstChanged(rows);
+  /** `undefined` hasta que se pulsa alguna; `null`, ninguna. */
+  const [chosen, setChosen] = useState<EpisodioRef | null>();
+  const selected = chosen === undefined ? firstChanged(rows) : chosen;
   return (
     <div className={styles.board}>
+      <div className={styles.legend}>
+        <CasillaLegend
+          states={rows.flatMap(({ cells }) => cells.map(({ state }) => state))}
+          hasStart={rows.some(({ startEpisodio, cells }) =>
+            cells.some(({ number }) => number === startEpisodio),
+          )}
+        />
+      </div>
       <ul>
         {rows.map((row) => {
           const { sitio, slug, title, startEpisodio, cells, summary } = row;
@@ -48,7 +60,9 @@ export function DescargasBoard({ rows, context, onOpenAnime }: DescargasBoardPro
                     percent={context.enCurso?.percent ?? null}
                     isStart={number === startEpisodio}
                     isSelected={inspected ? number === inspected.number : false}
-                    onSelect={() => setChosen({ sitio, slug, number })}
+                    onSelect={() =>
+                      setChosen(number === inspected?.number ? null : { sitio, slug, number })
+                    }
                   />
                 ))}
               </div>
@@ -66,12 +80,6 @@ export function DescargasBoard({ rows, context, onOpenAnime }: DescargasBoardPro
           );
         })}
       </ul>
-      <CasillaLegend
-        states={rows.flatMap(({ cells }) => cells.map(({ state }) => state))}
-        hasStart={rows.some(({ startEpisodio, cells }) =>
-          cells.some(({ number }) => number === startEpisodio),
-        )}
-      />
     </div>
   );
 }

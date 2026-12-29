@@ -71,13 +71,15 @@ interface Empezada {
   intentar: Intentar;
   startedAt: Date;
   attempts: number;
+  /** El último intento falló, y el siguiente es un reintento: cuenta cuando empieza. */
+  isRetrying: boolean;
 }
 
 interface Current {
   state: DescargaEnCurso;
   controller: AbortController;
-  /** La canceló el Usuario. Si no, se detuvo porque ya no toca. */
-  isCancelled: boolean;
+  /** Por qué la detuvo el Usuario. `null` si sigue, o si se detuvo porque ya no toca. */
+  stoppedBy: "cancel" | "pausa" | null;
 }
 
 /** La cola de Descargas de un Usuario: hace una a la vez, en orden, y dice cómo va. */
@@ -85,6 +87,8 @@ export function createGestor(options: GestorOptions) {
   const { descargar, findFicha, onChange, onProgress, onFinished, onWaiting, onApart } = options;
   const { retryMs, recheckMs } = options.esperas ?? usualEsperas;
   let queue: EpisodioPorBajar[] = [];
+  /** Los de la cola que el Usuario puso en pausa. */
+  let pausados: ReadonlySet<string> = new Set();
   let current: Current | null = null;
   let isWorking = false;
   /** Se cumple cuando no queda nada en marcha. */
@@ -127,6 +131,8 @@ export function createGestor(options: GestorOptions) {
    */
   async function tryAll(empezada: Empezada, signal: AbortSignal, report: ReportStage) {
     while (true) {
+      if (empezada.isRetrying) empezada.attempts++;
+      empezada.isRetrying = false;
       report({ name: "resolving", probando: null });
       const outcome = await empezada.intentar({
         signal,
@@ -150,9 +156,9 @@ export function createGestor(options: GestorOptions) {
         retries: retryMs.length,
         at: new Date(Date.now() + wait).toISOString(),
       });
+      empezada.isRetrying = true;
       await sleep(wait, signal);
       if (signal.aborted) return outcome;
-      empezada.attempts++;
     }
   }
 
@@ -184,6 +190,7 @@ export function createGestor(options: GestorOptions) {
       intentar: descargar({ ...episodio, isAgain }, findFicha),
       startedAt: new Date(),
       attempts: 1,
+      isRetrying: false,
     };
     empezadas.set(key, empezada);
     const controller = new AbortController();
@@ -191,7 +198,7 @@ export function createGestor(options: GestorOptions) {
     const doing: Current = {
       state: { ...episodio, stage: { name: "resolving", probando: null } },
       controller,
-      isCancelled: false,
+      stoppedBy: null,
     };
     current = doing;
     const reporter = createStageReporter((stage) => {
@@ -226,8 +233,16 @@ export function createGestor(options: GestorOptions) {
     onChange();
   }
 
-  /** El primero que no espera al Usuario. */
-  const findNext = () => queue.find((one) => !apartados.has(keyOf(one)));
+  /** El primero que no espera al Usuario ni está en pausa. */
+  const findNext = () =>
+    queue.find((one) => !apartados.has(keyOf(one)) && !pausados.has(keyOf(one)));
+
+  /** El Usuario detiene la que está en curso, si no se estaba deteniendo ya. */
+  function stopCurrent(stoppedBy: NonNullable<Current["stoppedBy"]>) {
+    if (!current || current.controller.signal.aborted) return;
+    current.stoppedBy = stoppedBy;
+    current.controller.abort();
+  }
 
   async function runAll() {
     isWorking = true;
@@ -245,10 +260,11 @@ export function createGestor(options: GestorOptions) {
     work();
   }
 
-  /** Lo que hay que bajar, en orden. Detiene la que está en curso si ya no toca. */
-  function setQueue(next: EpisodioPorBajar[]) {
+  /** Lo que hay que bajar, en orden. Detiene la que está en curso si ya no toca o si está en pausa. */
+  function setQueue(next: EpisodioPorBajar[], enPausa: EpisodioRef[] = []) {
     if (isStopped) return;
     queue = next;
+    pausados = new Set(enPausa.map(keyOf));
     const keys = new Set(next.map(keyOf));
     for (const key of empezadas.keys()) if (!keys.has(key)) empezadas.delete(key);
     for (const [key, { controller }] of apartados) {
@@ -258,14 +274,15 @@ export function createGestor(options: GestorOptions) {
     }
     const doing = current;
     if (doing && !next.some((one) => isSameEpisodio(one, doing.state))) doing.controller.abort();
+    if (doing && pausados.has(keyOf(doing.state))) stopCurrent("pausa");
     resume();
   }
 
   return {
     getCurrent(): DescargaEnCurso | null {
       if (!current) return null;
-      const { state, controller, isCancelled } = current;
-      return controller.signal.aborted && !isCancelled ? null : state;
+      const { state, controller, stoppedBy } = current;
+      return controller.signal.aborted && stoppedBy !== "cancel" ? null : state;
     },
 
     /** Los que esperan al Usuario, en el orden de la cola. */
@@ -310,24 +327,25 @@ export function createGestor(options: GestorOptions) {
 
     /** Cancela la que está en curso, si es esa. */
     cancel(episodio: EpisodioRef) {
-      if (!current || current.controller.signal.aborted || !isSameEpisodio(current.state, episodio))
-        return;
-      current.isCancelled = true;
-      current.controller.abort();
+      if (current && isSameEpisodio(current.state, episodio)) stopCurrent("cancel");
     },
+
+    /** La que está en curso vuelve a la cola, y sigue la primera que toque. */
+    yieldCurrent: () => stopCurrent("pausa"),
   };
 }
 
 type ReportStage = (stage: DescargaStage) => void;
 
 /** Cómo queda registrada, o `null` si no terminó: quien la detuvo ya no la quiere. */
-function finalOf(outcome: DescargaOutcome, { controller, isCancelled }: Current) {
+function finalOf(outcome: DescargaOutcome, { controller, stoppedBy }: Current) {
   if (!controller.signal.aborted) {
     return outcome.status === "completed" || outcome.status === "failed" ? outcome : null;
   }
-  if (!isCancelled) return null;
+  if (stoppedBy === null) return null;
   // Pudo terminar justo a la vez: el archivo ya está en su sitio.
-  return outcome.status === "completed" ? outcome : ({ status: "cancelled" } as const);
+  if (outcome.status === "completed") return outcome;
+  return stoppedBy === "cancel" ? ({ status: "cancelled" } as const) : null;
 }
 
 /**

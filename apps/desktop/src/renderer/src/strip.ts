@@ -28,7 +28,7 @@ interface StripInput {
   /** La API dejó de responder. */
   offline: boolean;
   sitios: SitiosState;
-  descargas: Pick<DescargasState, "current" | "cola" | "apartados">;
+  descargas: Pick<DescargasState, "current" | "cola" | "pausados" | "apartados">;
   revision: RevisionState | null;
   /** El de los Animes al Sitio principal. */
   paso: PasoState;

@@ -1,30 +1,113 @@
+/* Se ordena según su propio ancho: sale en Descargas y en el Detalle. */
 .inspect {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 76px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+  container-type: inline-size;
+}
+
+/* Una hoja sobre el hueco de las casillas. */
+.sheet {
+  --tone: var(--casilla-off);
+
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  color: var(--ink-secondary);
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
-.inspect strong {
+.downloaded {
+  --tone: var(--casilla-downloaded);
+}
+
+.onTheWay {
+  --tone: var(--casilla-on-the-way);
+}
+
+.attention {
+  --tone: var(--casilla-attention);
+}
+
+/* Como su casilla: solo con borde. */
+.mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1.5px solid var(--tone);
+  border-radius: var(--radius-cell);
+  color: var(--tone);
+}
+
+.text strong {
   display: block;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
-.inspect .attention {
-  color: var(--alert);
+.state {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--tone);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
-.inspect > div {
-  flex: 1;
-  min-width: 0;
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
-.inspect button {
-  border-color: var(--control);
+.actions:empty {
+  display: none;
+}
+
+/* Los datos, bajo el texto. */
+.data {
+  display: flex;
+  grid-column: 2 / -1;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.data > div {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+  justify-items: start;
+}
+
+.data svg {
+  margin-top: 2px;
+}
+
+/* Los botones no caben al lado sin estrechar el texto: bajan, y lo demás usa todo el ancho. */
+@container (max-width: 620px) {
+  .sheet {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .data,
+  .actions {
+    grid-column: 1 / -1;
+  }
+
+  .actions {
+    order: 1;
+    justify-content: flex-start;
+    margin-top: 10px;
+  }
 }

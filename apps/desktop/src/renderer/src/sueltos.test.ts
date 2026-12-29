@@ -32,7 +32,8 @@ const extended = (to: number, from?: number) => (marcados: SueltosMarcados) =>
 test("se eligen los que se pueden pedir: ni los descargados ni los que están en la cola", () => {
   const canPick = {
     ...{ off: true, special: true, failed: true, cancelled: true, missing: true, changed: true },
-    ...{ downloaded: false, downloading: false, queued: false, apart: false, upcoming: false },
+    ...{ downloaded: false, downloading: false, queued: false, paused: false },
+    ...{ apart: false, upcoming: false },
   } satisfies Record<CasillaState, boolean>;
   for (const [state, expected] of Object.entries(canPick)) {
     expect(canBeSuelto(state as CasillaState), state).toBe(expected);

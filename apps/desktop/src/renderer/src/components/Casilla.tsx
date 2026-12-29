@@ -12,9 +12,10 @@ import styles from "./Casilla.module.css";
 import { Icon, type IconName } from "./ui/Icon.tsx";
 
 /** El icono de cada familia: se distinguen también sin el color. */
-const icons: Record<Familia, IconName> = {
+export const familiaIcons: Record<Familia, IconName> = {
   downloaded: "check",
   onTheWay: "arrowDown",
+  paused: "pause",
   attention: "attention",
   off: "minus",
 };
@@ -190,7 +191,7 @@ function CasillaDrawing(props: CasillaProps & { hasBox?: boolean }) {
           <CasillaIcon name="check" />
         </span>
       ) : (
-        <CasillaIcon name={icons[familiaOf(state)]} />
+        <CasillaIcon name={familiaIcons[familiaOf(state)]} />
       )}
       {(isStart || wasStart) && (
         <span className={`${styles.flag} ${isStart ? "" : styles.was}`}>
@@ -230,7 +231,7 @@ export function CasillaLegend(props: CasillaLegendProps) {
         </LegendItem>
       )}
       {familias.map((familia) => (
-        <LegendItem key={familia} className={styles[familia]} icon={icons[familia]}>
+        <LegendItem key={familia} className={styles[familia]} icon={familiaIcons[familia]}>
           {familiaNames[familia]}
         </LegendItem>
       ))}

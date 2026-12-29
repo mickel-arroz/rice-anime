@@ -174,6 +174,12 @@ export interface DesktopRequests {
   getAnimeEnDispositivos(ficha: FichaRef): Promise<AnimeEnDispositivo[] | null>;
   /** Cancela la Descarga en curso, si es la de ese Episodio. No vuelve sola. */
   cancelDescarga(episodio: EpisodioRef): Promise<void>;
+  /** Pausa toda la Cola de esta PC, también la que está en curso y lo que llegue después, o la reanuda. */
+  setPausaDeTodo(isPaused: boolean): Promise<void>;
+  /** Pausa un Episodio de la Cola, o lo reanuda. La Cola sigue con los demás. */
+  setPausa(episodio: EpisodioRef, isPaused: boolean): Promise<void>;
+  /** Empieza ya con ese Episodio de la Cola, aunque todo esté en pausa. El que estaba en curso vuelve a la Cola. */
+  downloadNow(episodio: EpisodioRef): Promise<void>;
   /** Con la cola parada, mira ya si puede seguir. */
   resumeDescargas(): Promise<void>;
   /** La vista que se pidió abrir, pulsando una notificación, o `null`. Solo lo dice una vez. */

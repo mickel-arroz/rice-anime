@@ -22,9 +22,13 @@ const drawings = {
     <path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-2.7 3.6M6.5 6.6A17 17 0 0 0 2.5 12s3.5 7 9.5 7a9.5 9.5 0 0 0 5.3-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
   ),
   flag: <path d="M6 21V4M6 4h12l-3 4.5L18 13H6" />,
+  external: (
+    <path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+  ),
   filter: <path d="M3 5h18l-7 8.5V20l-4-2v-4.5z" />,
   folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   minus: <path d="M5 12h14" />,
+  pause: <path d="M8 5v14M16 5v14" />,
   settings: (
     <>
       <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
