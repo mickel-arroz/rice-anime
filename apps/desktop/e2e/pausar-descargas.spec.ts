@@ -121,6 +121,23 @@ test("Descargar ahora se adelanta: la que estaba en curso vuelve a la cola y sig
   expect(servidor.starts).toEqual([0, 0, servidor.resumeAt, 0]);
 });
 
+test("Descargar ahora trae de vuelta una cancelada y la pone la primera", async ({
+  opened,
+  startApi,
+}) => {
+  const { window } = opened;
+  const { servidor, release } = await openHalfway(opened, startApi, 11);
+  await enCurso(window).getByRole("button", { name: "Cancelar" }).click();
+  await expect(casillas(window)).toHaveText([/^Episodio 11, Descarga c/, /^Episodio 12, Bajando/]);
+  await expect(enCurso(window)).toContainText("50 %");
+  await casillas(window).first().click();
+  await inBoard(window, "Descargar ahora").click();
+  await expect(casillas(window)).toHaveText([/^Episodio 11, Bajando/, /^Episodio 12, En cola/]);
+  release();
+  await expect(casillas(window)).toHaveText([/^Episodio 11, Desc/, /^Episodio 12, Descargado/]);
+  expect(servidor.starts).toEqual([0, 0, servidor.resumeAt, servidor.resumeAt]);
+});
+
 test("pulsar el Episodio elegido lo cierra, también con el teclado", async ({
   opened: { site, app, window },
 }) => {

@@ -16,7 +16,8 @@
   background: var(--background);
   color: var(--ink-secondary);
   font-size: 13px;
-  line-height: 1.5;
+  /* En píxeles enteros: con decimales, lo que va debajo queda a medio píxel. */
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 
@@ -48,7 +49,7 @@
   color: var(--ink);
   font-size: 16px;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 22px;
 }
 
 .state {
@@ -57,7 +58,7 @@
   color: var(--tone);
   font-size: 13px;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 20px;
 }
 
 .actions {

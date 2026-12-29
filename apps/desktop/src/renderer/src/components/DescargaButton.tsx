@@ -85,7 +85,7 @@ export function DescargaButton(props: DescargaButtonProps) {
   const retryButtons = () => (
     <>
       {canGoFirst &&
-        hasPendientes(context) &&
+        (hasPendientes(context) || context.isTodoEnPausa) &&
         nowButton(async () => {
           if (await retry()) await downloadNow();
         }, offline || isAsking)}
