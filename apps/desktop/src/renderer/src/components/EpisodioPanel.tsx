@@ -1,3 +1,5 @@
+import { memo } from "react";
+import type { CasillaState } from "../casillas.ts";
 import type { DetalleDeAnime } from "../detalle.ts";
 import { casillaStateOf, type EnEstaPc, pideAtencion, tallyText } from "../en-esta-pc.ts";
 import { type Inicio, inicioText } from "../episodio-inicio.ts";
@@ -67,15 +69,10 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   }
   // Sin nada elegido, se abre en lo que pide atención o, si no hay, en el último.
   const isShown = (one: number) => shown.some(({ number }) => number === one);
-  const attention = pideAtencion(known.filter(({ number }) => isShown(number)));
+  const attention = pideAtencion(shown.flatMap(({ number }) => enPc.get(number) ?? []));
   const selected =
     chosen !== null && isShown(chosen) ? chosen : (attention ?? shown.at(-1))?.number;
   const isElsewhere = (number: number) => otros.some((otro) => isDownloadedIn(otro, number));
-  const marcasOf = (number: number) =>
-    otros.map((otro) => ({
-      id: otro.id,
-      isFilled: otro.episodios.status === "known" ? isDownloadedIn(otro, number) : null,
-    }));
 
   const inspection = (selected: number) => {
     const episodio = enPc.get(selected);
@@ -119,15 +116,14 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       <ul className={styles.cells}>
         {shown.map(({ number }) => (
           <li key={number}>
-            <CasillaButton
+            <CasillaDeEpisodio
               number={number}
               state={stateOf(number)}
-              percent={percent}
+              percent={stateOf(number) === "downloading" ? percent : null}
               isStart={number === inicio?.number}
               isSelected={number === selected}
-              marcas={marcasOf(number)}
-              alsoIn={otrosNames(otros, number)}
-              onSelect={() => press(number)}
+              otros={otros}
+              onPress={press}
             />
           </li>
         ))}
@@ -146,3 +142,33 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
     </EpisodiosBox>
   );
 }
+
+interface CasillaDeEpisodioProps {
+  number: number;
+  state: CasillaState;
+  percent: number | null;
+  isStart: boolean;
+  isSelected: boolean;
+  otros: OtroDispositivo[];
+  onPress: (number: number) => void;
+}
+
+/**
+ * La de un Episodio, con lo suyo en los demás Dispositivos. Solo se vuelve a pintar si cambia algo de ella: al
+ * abrirse, el Detalle se pinta varias veces seguidas, y son hasta cien.
+ */
+const CasillaDeEpisodio = memo(function CasillaDeEpisodio(props: CasillaDeEpisodioProps) {
+  const { otros, onPress, ...casilla } = props;
+  const { number } = casilla;
+  return (
+    <CasillaButton
+      {...casilla}
+      marcas={otros.map((otro) => ({
+        id: otro.id,
+        isFilled: otro.episodios.status === "known" ? isDownloadedIn(otro, number) : null,
+      }))}
+      alsoIn={otrosNames(otros, number)}
+      onSelect={() => onPress(number)}
+    />
+  );
+});

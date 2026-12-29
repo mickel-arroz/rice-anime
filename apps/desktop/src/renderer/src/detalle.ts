@@ -1,5 +1,5 @@
 import type { Seguimiento } from "@rice-anime/shared";
-import { useReducer } from "react";
+import { useCallback, useReducer } from "react";
 import type { Descargas } from "./descargas.ts";
 import { casillaStateOf, type EnEstaPc } from "./en-esta-pc.ts";
 import {
@@ -81,6 +81,8 @@ export function useDetalle(options: DetalleOptions) {
   const { anime, canChoose, seguimiento, isFollowed, enPc, downloadsSince, descargas } = options;
   const { ficha, episodios } = anime;
   const [{ modo, casilla, vuelveDe }, dispatch] = useReducer(reduceDetalle, alAbrir);
+  /** Siempre la misma: así, las casillas que no cambian no se vuelven a pintar. */
+  const pressCasilla = useCallback((number: number) => dispatch({ type: "press", number }), []);
   // Se cierra, y no solo se oculta: si no, volvería cuando otro Dispositivo deshiciera su cambio.
   if (!isVigente(modo, isFollowed)) dispatch({ type: "expire" });
   const canFollow = isFollowed === false && canChoose;
@@ -172,7 +174,7 @@ export function useDetalle(options: DetalleOptions) {
     casilla: {
       /** La abierta, o `null` si la abre la app. */
       number: casilla?.number ?? null,
-      press: (number: number) => dispatch({ type: "press", number }),
+      press: pressCasilla,
       keep: (number: number) => dispatch({ type: "keep", number }),
     },
   };
