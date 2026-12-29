@@ -32,6 +32,7 @@ import type {
 } from "./sitios.ts";
 import type { UltimosAgregadosState } from "./ultimos-agregados.ts";
 import type { Validacion, ValidarTodosState } from "./validar.ts";
+import type { VistosState } from "./vistos.ts";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
@@ -185,6 +186,10 @@ export interface DesktopRequests {
   followAnime(ficha: FichaRef, startEpisodio: number): Promise<boolean>;
   /** Deja de seguir un Anime. Devuelve si se pudo guardar. */
   unfollowAnime(ficha: FichaRef): Promise<boolean>;
+  /** Los Vistos del Usuario. Los cambios llegan por `onVistosChange`. */
+  getVistos(): Promise<VistosState>;
+  /** Marca un Anime como Visto, y lo deja de seguir. Devuelve si se pudo guardar. */
+  markVisto(ficha: FichaRef, calificacion: number): Promise<boolean>;
   /** Qué hay de un Anime en cada Sitio, para el Usuario. `null` si la API no responde. */
   getFichasDeAnime(ficha: FichaRef): Promise<FichasDeAnime | null>;
   /**
@@ -278,6 +283,7 @@ export interface DesktopEvents {
   /** El detalle abierto. */
   onAnimeDetailChange: AnimeDetail;
   onSeguimientosChange: SeguimientosState;
+  onVistosChange: VistosState;
   onUltimosAgregadosChange: UltimosAgregadosState;
   onAnimesNuevosChange: AnimesNuevosState;
   onDescargasChange: DescargasState;
