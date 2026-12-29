@@ -209,6 +209,41 @@ test("la versión cambia con todo lo que cambia un Visto, y solo la de quien lo 
   expect(await otro.indice()).toEqual(deOtro);
 });
 
+test("también si el inicio de un Sitio dice otro Tipo o trae la portada que faltaba, y no si dice lo mismo", async () => {
+  const { pc } = await setUp();
+  await pc.marcar("animeav1/karin");
+  const imageUrl = "https://cdn.animeav1.com/covers/1.jpg";
+  const leer = async (tipo: string, imageUrl: string | null) => {
+    wait(24 * 60 * 60_000);
+    const ficha = { sitio: "animeav1", slug: "karin", title: "Karin" };
+    for (const [method, path, body] of [
+      ["POST", "/revision/lock"],
+      [
+        "PUT",
+        "/revision/inicio",
+        {
+          ultimos: [{ ...ficha, number: 1, imageUrl: null }],
+          nuevos: [{ ...ficha, imageUrl, tipo }],
+        },
+      ],
+      ["POST", "/revision/end", { result: "completed" }],
+    ] as const) {
+      expect((await pc.send(method, path, body)).ok, path).toBe(true);
+    }
+  };
+  let { version } = await pc.indice();
+  for (const [tipo, image, isChange] of [
+    ["series", null, false],
+    ["movie", null, true],
+    ["movie", imageUrl, true],
+    ["movie", imageUrl, false],
+  ] as const) {
+    await leer(tipo, image);
+    expect((await pc.siCambio(version)).status).toBe(isChange ? 200 : 304);
+    ({ version } = await pc.indice());
+  }
+});
+
 test("cada cambio propio dice en qué versión quedó: la siguiente, si nadie más cambió nada", async () => {
   const { pc } = await setUp();
   expect((await pc.indice()).version).toBe(0);

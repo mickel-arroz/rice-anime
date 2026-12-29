@@ -17,6 +17,7 @@ import {
   vistosEtag,
   vistosPath,
   vistosPorTanda,
+  vistoTerminadoPath,
 } from "@rice-anime/shared";
 import { and, between, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -83,6 +84,16 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
     return c.json<VistoGuardado>({ version: readVersion(version), visto: toEnIndice(saved) });
   });
 
+  routes.post(vistoTerminadoPath(fichaParams), requireSession, async (c) => {
+    const [, marked, , , [saved], , , version] = await markVisto(
+      ...([db, c.var.user.id, readFichaRef(c), null] as const),
+    );
+    // Otro Dispositivo pudo quitarlo: no se vuelve a marcar.
+    if (!saved) throw new HTTPException(404);
+    if (marked.rowsAffected === 0) throw new HTTPException(409);
+    return c.json<VistoGuardado>({ version: readVersion(version), visto: toEnIndice(saved) });
+  });
+
   routes.patch(vistoPath(fichaParams), requireSession, async (c) => {
     const ref = readFichaRef(c);
     const userId = c.var.user.id;
@@ -114,17 +125,29 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
 
 /**
  * Marca el Anime y deja de seguirlo, todo a la vez: nunca queda en los dos, ni en ninguno. Si no está finalizado
- * o no está en el Catálogo, no cambia nada. Lo que estaba en la cola de sus Dispositivos termina de bajar.
+ * o no está en el Catálogo, no cambia nada. Lo que estaba en la cola de sus Dispositivos termina de bajar. Sin
+ * Calificación, solo vale para uno que ya es Visto, y conserva la suya.
  */
-function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number) {
+function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number | null) {
   const isFinished = eq(estadoOf(userId, ref), "finished");
   const now = Date.now();
   // Si ya marcó el Anime desde otra Ficha, es ese el que cambia.
-  const suFicha = sql`(
-    select ${visto.sitio} as sitio, ${visto.slug} as slug, 0 as lugar
-      from ${visto} where ${isVistoOf(userId, ref)}
-    union all select ${ref.sitio}, ${ref.slug}, 1 order by lugar limit 1
-  )`;
+  const suVisto = sql`select ${visto.sitio} as sitio, ${visto.slug} as slug,
+      ${visto.calificacion} as calificacion, ${visto.ratedAt} as rated_at, 0 as lugar
+    from ${visto} where ${isVistoOf(userId, ref)}`;
+  const suFicha =
+    calificacion === null
+      ? sql`(${suVisto})`
+      : sql`(${suVisto} union all select ${ref.sitio}, ${ref.slug}, null, null, 1 order by lugar limit 1)`;
+  const rated =
+    calificacion === null
+      ? sql`de.calificacion, ${now}, de.rated_at`
+      : sql`${calificacion}, ${now}, ${now}`;
+  // Se mira con él ya marcado: "Ya lo terminé" no deja de seguir uno que otro Dispositivo quitó.
+  const isMarked = and(
+    isFinished,
+    sql`exists (select 1 from ${visto} where ${isVistoDe(userId, ref)})`,
+  );
   return db.batch([
     // Si lo sigue, vuelve con ese Seguimiento, y no con uno que guardara cualquiera de sus Vistos.
     db
@@ -140,7 +163,7 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number) 
     db
       .insert(visto)
       .select(
-        sql`select ${userId}, de.sitio, de.slug, ${calificacion}, ${now}, ${now},
+        sql`select ${userId}, de.sitio, de.slug, ${rated},
             ${seguimiento.startEpisodio}, ${seguimiento.createdAt}
           from ${suFicha} as de left join ${seguimiento} on ${isSeguimientoOf(userId, ref)}
           where ${isFinished}`,
@@ -157,10 +180,10 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number) 
           followedAt: sql`coalesce(excluded.followed_at, ${visto.followedAt})`,
         },
       }),
-    keepCola(db, userId, ref, isFinished),
+    keepCola(db, userId, ref, isMarked),
     db
       .delete(seguimiento)
-      .where(and(eq(seguimiento.userId, userId), isOfAnime(seguimiento, userId, ref), isFinished)),
+      .where(and(eq(seguimiento.userId, userId), isOfAnime(seguimiento, userId, ref), isMarked)),
     selectIndice(db, userId, ref),
     db.select({ slug: ficha.slug }).from(ficha).where(isOfFicha(ficha, ref)),
     bumpVistosOf(db, userId),

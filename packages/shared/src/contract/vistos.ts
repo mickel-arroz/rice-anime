@@ -40,6 +40,12 @@ export const vistosEtag = (version: number) => `"${version}"`;
  * salvo que ya se siga otra vez. Responde con `vistoQuitado`. Repetirlo no hace nada más.
  */
 export const vistoPath = (ficha: FichaParams) => `${vistosPath}/${fichaParamsPath(ficha)}`;
+/**
+ * `POST`: "Ya lo terminé". Deja de seguir uno que ya es Visto, que pasa a recién marcado con la Calificación que
+ * tenga. Si no lo es, responde 404, y si no está finalizado, 409. Repetirlo no hace nada más. Responde con
+ * `vistoGuardado`.
+ */
+export const vistoTerminadoPath = (ficha: FichaParams) => `${vistoPath(ficha)}/terminado`;
 
 export const calificacion = z
   .number()
