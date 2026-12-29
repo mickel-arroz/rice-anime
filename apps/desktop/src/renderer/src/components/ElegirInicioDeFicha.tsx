@@ -79,7 +79,7 @@ export function ElegirInicioDeFicha(props: ElegirInicioDeFichaProps) {
         episodios={anime.episodios}
         summary={`${countText(anime.episodios.length)} en ${name}`}
         isDownloading={props.isDownloading}
-        plan={plans[plans.option]}
+        plan={plans.chosen}
         onPick={(from) => onChoose({ option: "from", from })}
       />
     </SidePanelContent>

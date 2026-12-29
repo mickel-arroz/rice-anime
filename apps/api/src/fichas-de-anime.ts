@@ -23,6 +23,7 @@ import {
   fichasJson,
   readAnteriores,
   readFichas,
+  tipoOf,
 } from "./anime.ts";
 import { findAtraso } from "./atraso.ts";
 import { readBody } from "./body.ts";
@@ -124,7 +125,11 @@ async function findFichasDeAnime(
       .innerJoin(ficha, isOfFicha(ficha, emparejamiento))
       .where(isOfFicha(emparejamiento, ref)),
     db
-      .select({ anteriores: anterioresJson(userId, ref), estado: estadoOf(userId, ref) })
+      .select({
+        anteriores: anterioresJson(userId, ref),
+        tipo: tipoOf(userId, ref),
+        estado: estadoOf(userId, ref),
+      })
       .from(ficha)
       .where(isOfFicha(ficha, ref)),
   ]);
@@ -159,6 +164,7 @@ async function findFichasDeAnime(
       number,
       detectedAt: detectedAt.toISOString(),
     })),
+    tipo: deAnime?.tipo ?? undefined,
     estado: deAnime?.estado ?? undefined,
     anteriores: readAnteriores(deAnime?.anteriores ?? "[]"),
     atraso: await findAtraso(db, userId, ref),

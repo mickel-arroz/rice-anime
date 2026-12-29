@@ -165,7 +165,8 @@ export const ficha = fichaRef.extend({
   imageUrl: z.string().nullable(),
   description: z.string().nullable(),
   updatedAt: z.iso.datetime(),
-  /** El que dice su Sitio, si se sabe. */
+  /** Los que dice su Sitio, si se saben. */
+  tipo: suTipo,
   estado: suEstado,
   /** `null` si su lista todavía no se ha leído completa. */
   listed: listedEpisodios.nullable(),
