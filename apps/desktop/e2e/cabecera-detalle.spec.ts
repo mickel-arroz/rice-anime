@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { card, follow, inPanel, type Opened, test } from "./anime-fixtures.ts";
 import { busqueda, encontrados, noEsta, onePiece } from "./fake-animeav1.ts";
 import { setTheme } from "./fixtures.ts";
-import { boxOf, button, cards, results, search, searchInJkanime } from "./pantalla.ts";
+import { boxOf, button, cards, entered, results, search, searchInJkanime } from "./pantalla.ts";
 
 /* Lo de arriba del Detalle: la portada, el título, las etiquetas, los géneros y la descripción. */
 
@@ -67,6 +67,7 @@ test.describe("en AnimeAV1", () => {
     animeav1.anime = anime;
     await card(window).click();
     await expect(inPanel(window, "Estoy viendo")).toBeVisible();
+    await entered(detalle(window));
   };
 
   test("su Estado y su Tipo van en una línea, y los géneros en la de abajo; también si se sigue", async ({
