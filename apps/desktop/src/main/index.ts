@@ -327,7 +327,7 @@ async function openApp(): Promise<OpenedApp> {
   const fileOf = (name: string, { usuario, dispositivo }: SignedInSession) =>
     dataFile(`${name}-${encodeURIComponent(usuario.id)}-${dispositivo.id}.json`);
   /** Algo no se pudo guardar. Si no hay conexión, la app lo dice; si la hay, sus listas se ponen al día. */
-  const checkSession = () => void session.refresh().catch(() => {});
+  const checkSession = () => void session.refreshAfterFailure().catch(() => {});
   const delUsuario = createPerUsuario({
     request: session.request,
     create: (request, signedIn) =>
