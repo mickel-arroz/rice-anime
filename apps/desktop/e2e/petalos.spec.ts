@@ -8,6 +8,7 @@ import {
   home,
   loginButton,
   mainWindow,
+  setFocused,
   setTheme,
   test,
   trayText,
@@ -154,6 +155,28 @@ test.describe("con la sesión iniciada", () => {
     await expectFalling(window);
     // Un solo bucle, aunque se haya parado y seguido dos veces.
     expect((await workDone(window)).frames).toBeLessThanOrEqual(60);
+  });
+
+  test("con otro programa delante siguen, y si la tapa del todo se paran donde estaban", async () => {
+    await setFocused(app, false);
+    await countWork(window);
+    await expectFalling(window);
+
+    // Playwright le dice a la página que siempre se ve: aquí se le dice lo que Chromium con la ventana tapada.
+    const setCovered = (isCovered: boolean) =>
+      window.evaluate(
+        (state) => {
+          Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+        },
+        isCovered ? "hidden" : "visible",
+      );
+    await setCovered(true);
+    const before = await readPetalos(window);
+    expect(await workDone(window)).toEqual(none);
+    expect(await readPetalos(window)).toEqual(before);
+    await setCovered(false);
+    await expectFalling(window);
   });
 
   test("al cambiar de tema son los mismos, donde estaban, con otros colores", async () => {
