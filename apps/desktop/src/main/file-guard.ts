@@ -1,6 +1,6 @@
 import { type BigIntStats, constants } from "node:fs";
 import { posix, win32 } from "node:path";
-import { maxFileCreationMs, maxWindowsPath } from "@rice-anime/shared";
+import { maxFileCreationMs, maxWindowsPath, readBlockBytes } from "@rice-anime/shared";
 import { z } from "zod";
 import type { CarpetaProblem } from "../shared/ajustes.ts";
 import { createArchivos, type OpenFile } from "./archivos.ts";
@@ -476,14 +476,11 @@ export function createFileGuard({
   return guard;
 }
 
-/** Lo que se lee de un archivo de una vez. */
-const readBytes = 64 * 1024;
-
 /** Lo que hay en un archivo desde ese byte: esos, o menos si se acaba. */
 async function readFrom(handle: OpenFile, start: number, length: number): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   for (let done = 0; done < length; ) {
-    const buffer = Buffer.alloc(Math.min(length - done, readBytes));
+    const buffer = Buffer.alloc(Math.min(length - done, readBlockBytes));
     const { bytesRead } = await handle.read({ buffer, position: start + done });
     if (bytesRead === 0) break;
     chunks.push(buffer.subarray(0, bytesRead));

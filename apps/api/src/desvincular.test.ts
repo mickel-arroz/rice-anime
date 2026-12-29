@@ -13,6 +13,8 @@ const pcId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001";
 const laptopId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002";
 const newId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0003";
 const unlinkedBody = { reason: "Dispositivo desvinculado" };
+/** Una sesión de antes de asociarlas. Si se creara en el mismo milisegundo en que se desvincula, no lo sería. */
+const anterior = { dispositivoId: null, createdAt: new Date(Date.now() - 60_000) };
 
 type TestApi = Awaited<ReturnType<typeof createTestApi>>;
 
@@ -245,7 +247,7 @@ test("una sesión anterior a asociarlas se cierra en la siguiente petición de e
   const pc = await open(api, pcId);
   const laptop = await open(api, laptopId);
   // Como quedaron todas al aplicar la migración.
-  await api.db.update(session).set({ dispositivoId: null });
+  await api.db.update(session).set(anterior);
 
   expect((await pc.unlink(laptopId)).status).toBe(204);
   await expectUnlinked(await laptop.send("GET", "/me"));
@@ -259,7 +261,7 @@ test("una sesión anterior queda asociada cuando su Dispositivo se registra otra
   const api = await createTestApi();
   const pc = await open(api, pcId);
   const laptop = await open(api, laptopId);
-  await api.db.update(session).set({ dispositivoId: null });
+  await api.db.update(session).set(anterior);
 
   await laptop.register();
   await pc.unlink(laptopId);
@@ -275,10 +277,7 @@ test("registrarse mientras se desvincula nunca lo deja vinculado ni con una sesi
     const id = `0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f10${turn}0`;
     const laptop = await open(api, id);
     // La peor: sin asociar todavía.
-    await api.db
-      .update(session)
-      .set({ dispositivoId: null })
-      .where(eq(session.token, laptop.token));
+    await api.db.update(session).set(anterior).where(eq(session.token, laptop.token));
 
     const [, unlinked] = await Promise.all([
       laptop.register(),

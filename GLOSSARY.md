@@ -152,7 +152,7 @@ Un **Episodio** de la **Cola** que espera algo del **Usuario** mientras los dem�
 _Avoid_: bloqueado, pausado, fallido
 
 **Solicitud**:
-Lo que un **Usuario** pide a mano para un **Episodio** en un **Dispositivo**: reintentar una **Descarga** que no salió bien, volver a descargar una exitosa, o descargar también ahí uno que no tiene. Lo pone en la **Cola**, aunque no sea un **Dispositivo descargador**.
+Lo que un **Usuario** pide a mano para un **Episodio** en un **Dispositivo**: reintentar una **Descarga** que no salió bien, volver a descargar una exitosa, o descargar también ahí uno que no tiene. Lo pone en la **Cola**, aunque no sea un **Dispositivo descargador**. También lo son, sin pedirlos uno a uno, los **Episodios atrasados** que ya estaban en la **Cola** al marcar su **Anime** como **Visto**: así terminan de bajar.
 _Avoid_: petición, orden
 
 **Los que faltan**:

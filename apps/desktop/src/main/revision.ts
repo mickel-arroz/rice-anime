@@ -8,12 +8,15 @@ import {
 import type { RevisionRunning, RevisionState } from "../shared/revision.ts";
 import type { NoDisponible } from "../shared/sitios.ts";
 import { createRevisionApi, isLockLost } from "./revision-api.ts";
+import { createEspera, type EsperaOptions } from "./revision-espera.ts";
 import { createLectura, type LecturaOptions } from "./revision-lectura.ts";
 import { RevisionStopped, type StopReason } from "./revision-visitas.ts";
 import type { SignedInSession } from "./session.ts";
 import { sleep } from "./sleep.ts";
 
-export interface RevisionOptions extends Omit<LecturaOptions, "api"> {
+export interface RevisionOptions
+  extends Omit<LecturaOptions, "api" | "espera">,
+    Pick<EsperaOptions, "hasInternet"> {
   /** Este Dispositivo completó una Revisión. */
   onCompleted(): void;
   /** Otro Dispositivo completó una Revisión (`isCompleted`), o solo subió otros Últimos agregados. */
@@ -44,7 +47,8 @@ type Execution = (signal: AbortSignal, answered: (answer: LockAnswer) => void) =
 export function createRevision(options: RevisionOptions) {
   const { onCompleted, onRevisedElsewhere, onPendienteRead, onChange } = options;
   const api = createRevisionApi(options.request);
-  const lectura = createLectura({ ...options, api });
+  const espera = createEspera(options);
+  const lectura = createLectura({ ...options, api, espera });
 
   let state: RevisionState | null = null;
   /** Lo último que se conoce, con las horas de la API. `null` si aún no se sabe nada. */
@@ -118,9 +122,12 @@ export function createRevision(options: RevisionOptions) {
 
   /** Lee lo que faltó, si ya se puede y no hay que esperar para repetirlo. */
   function checkMissed() {
+    if (espera.isWaiting("api")) return;
     // El otro Sitio pudo volver mientras tanto.
     if (lectura.canReadPendiente())
       start(readMissed, (ended) => ended === "again" && checkMissed());
+    // No quedó nada que la API no dejara subir.
+    else if (!apiFailed) espera.succeeded("api");
   }
 
   /**
@@ -131,6 +138,7 @@ export function createRevision(options: RevisionOptions) {
     if (offline === null || stopped || current) return "failed";
     const controller = new AbortController();
     const { promise: lock, resolve: answered } = Promise.withResolvers<LockAnswer>();
+    apiFailed = false;
     const ended = execute(controller.signal, answered)
       .catch((error: unknown) => {
         if (!(error instanceof RevisionStopped)) {
@@ -141,9 +149,10 @@ export function createRevision(options: RevisionOptions) {
         if (state?.running?.by === "here") setState({ ...state, running: null });
         return "done" as const;
       })
-      .then((result) => {
+      .then(async (result) => {
         // Si ya lo dijo, esto no lo cambia.
         answered("failed");
+        if (apiFailed && !stopped) await espera.failed("api");
         current = null;
         onEnd(result);
       });
@@ -153,7 +162,6 @@ export function createRevision(options: RevisionOptions) {
 
   /** Una Revisión, si se consigue el candado. `again` si hay que repetirla ya. */
   const run: Execution = async (signal, answered) => {
-    apiFailed = false;
     let { status, fichas } = await api.takeLock(isManual);
     if (!fichas && status.running === "here") {
       // Quedó tomado de una ejecución que se cortó, por ejemplo porque se apagó la computadora.
@@ -237,10 +245,15 @@ export function createRevision(options: RevisionOptions) {
     if (status && !current) showOthers(status);
   }
 
-  /** Repite lo que faltó, si ya acabó su espera. Si falló la API, se retoma cuando vuelva. */
+  /**
+   * Repite lo que faltó, si ya acabó su espera. Si falló la API, primero se le pregunta, para no visitar un
+   * Sitio en vano. Se deja para la siguiente comprobación si ya toca una Revisión, y si no hay conexión, para
+   * cuando vuelva.
+   */
   async function retryMissed() {
-    await lectura.tick();
+    await espera.tick();
     if (!apiFailed) checkMissed();
+    else if (!offline && !isDue() && !espera.isWaiting("api")) check();
   }
 
   const timer = setInterval(() => {
@@ -260,6 +273,7 @@ export function createRevision(options: RevisionOptions) {
       const isBack = offline === true && !session.offline;
       offline = session.offline;
       // Al volver la conexión se retoma lo que se cortó, sin esperar a la siguiente comprobación.
+      if (isBack) espera.returned("api");
       if (isFirst || (isBack && apiFailed)) check();
     },
 
@@ -277,7 +291,7 @@ export function createRevision(options: RevisionOptions) {
      * reintenta en ese momento. Si se completó, se lee lo que faltó del que volvió.
      */
     sitiosChanged() {
-      lectura.sitiosChanged();
+      espera.sitiosChanged();
       if (cancelledBy && lectura.canRead()) {
         cancelledBy = null;
         check();

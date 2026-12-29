@@ -72,7 +72,7 @@ export function seguimientoRoutes({ db, requireSession }: RouteDependencies) {
         }),
       selectSeguimientos(db, userId, ref),
     ]);
-    // Se guarda y se lee a la vez: siempre está.
+    // Solo falta si, desde la primera lectura, la Ficha que seguía dejó de ser del mismo Anime.
     if (!saved) throw new HTTPException(409);
     return c.json<Seguimiento>(toSeguimiento(saved));
   });

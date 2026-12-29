@@ -6,7 +6,7 @@ import {
   type SitioId,
   type Usuario,
 } from "@rice-anime/shared";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { FichaPorElegir } from "../../../shared/descargas.ts";
@@ -102,10 +102,11 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   };
   const openElegir = ({ en, ...anime }: FichaPorElegir) => openAnime({ ...anime, elegirEn: en });
   const allDescargas = useDescargas((rejected) => setAjustes({ rejected }));
-  const descargas = {
-    ...allDescargas,
-    terminadas: fallidasAtendidas(allDescargas.terminadas, seguimientos.seguimientos),
-  };
+  const terminadas = useMemo(
+    () => fallidasAtendidas(allDescargas.terminadas, seguimientos.seguimientos),
+    [allDescargas.terminadas, seguimientos.seguimientos],
+  );
+  const descargas = { ...allDescargas, terminadas };
   const enCurso = useEnCursoInfo(descargas.current, { system });
   /** Lo que se detendría al reiniciar para actualizar. */
   const seDetiene = { current: descargas.current, percent: enCurso?.percent ?? null };

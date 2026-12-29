@@ -16,7 +16,7 @@ import type { RevisionRunning } from "../shared/revision.ts";
 import { noDisponible } from "../shared/sitios.ts";
 import { emparejar, type Visitar } from "./emparejar.ts";
 import type { RevisionApi } from "./revision-api.ts";
-import { createEspera, type EsperaOptions } from "./revision-espera.ts";
+import type { Espera } from "./revision-espera.ts";
 import {
   askOnly,
   createVisits,
@@ -31,7 +31,7 @@ import type { Horario } from "./sitios/adapter.ts";
 import type { ReadOptions } from "./sitios/browser.ts";
 import type { Sitios } from "./sitios/sitios.ts";
 
-export interface LecturaOptions extends Pick<Session, "request">, Omit<EsperaOptions, "sitios"> {
+export interface LecturaOptions extends Pick<Session, "request"> {
   /** Los cambios de su estado van a `sitiosChanged`, en la Revisión. */
   sitios: Pick<
     Sitios,
@@ -46,6 +46,8 @@ export interface LecturaOptions extends Pick<Session, "request">, Omit<EsperaOpt
     | "saveInicio"
     | "saveLateUltimosAgregados"
   >;
+  /** La de la Revisión, que también cuenta los fallos de la API. */
+  espera: Espera;
   /** El Catálogo ya tiene Episodios de esa Ficha que antes no tenía. */
   onEpisodiosSaved(ficha: FichaRef): void;
   /** Hay una lista nueva de Últimos agregados, y sus Episodios están en el Catálogo. Quizá, Animes nuevos. */
@@ -135,11 +137,10 @@ async function drain<T>(cola: T[], one: (next: T) => Promise<void>) {
  * de los Animes nuevos, que todavía no sigue nadie. Recuerda lo que no pudo leer.
  */
 export function createLectura(options: LecturaOptions) {
-  const { request, sitios, api, onEpisodiosSaved, onUltimosSaved, onSearched } = options;
+  const { request, sitios, api, espera, onEpisodiosSaved, onUltimosSaved, onSearched } = options;
   const isBlocked = (id: SitioId) => sitios.getState()[id].isBlocked;
   const isUnavailable = (id: SitioId) => noDisponible(sitios.getState()[id]) !== null;
   let pendiente = nada();
-  const espera = createEspera(options);
 
   /** Lee en los Sitios los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
   async function review(fichas: RevisionFicha[], ejecucion: EjecucionDeRevision) {
@@ -496,7 +497,5 @@ export function createLectura(options: LecturaOptions) {
     canRead: () => !isUnavailable(sitioPrincipal.id) || !isUnavailable(sitioRespaldo.id),
     /** Faltó algo de un Sitio que ya se puede usar, y no hay que esperar para repetirlo. */
     canReadPendiente: () => todosLosSitios.some(({ id }) => canReadPendienteDe(id)),
-    sitiosChanged: espera.sitiosChanged,
-    tick: espera.tick,
   };
 }

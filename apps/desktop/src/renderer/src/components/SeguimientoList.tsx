@@ -1,4 +1,5 @@
 import { fichaKey, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
+import { memo } from "react";
 import type { DescargasDeEstaPc } from "../../../shared/descargas.ts";
 import { momentText } from "../dates.ts";
 import {
@@ -26,7 +27,7 @@ interface SeguimientoListProps {
 }
 
 /** Los Animes que el Usuario está viendo. Pulsar uno abre su detalle. */
-export function SeguimientoList(props: SeguimientoListProps) {
+export const SeguimientoList = memo(function SeguimientoList(props: SeguimientoListProps) {
   const { seguimientos, descargas, percent, onOpen } = props;
   const now = useNow();
   if (seguimientos.length === 0) return <NoSeguimientos />;
@@ -64,7 +65,7 @@ export function SeguimientoList(props: SeguimientoListProps) {
       })}
     />
   );
-}
+});
 
 function startText(seguimiento: Seguimiento) {
   const { number, isSoloNuevos } = inicioOf(seguimiento);
