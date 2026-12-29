@@ -3,7 +3,7 @@ import { readElsewhere, test } from "./anime-fixtures.ts";
 import { capture, prepareWindow } from "./capturas.ts";
 import { coverUrl } from "./fake-animeav1.ts";
 
-/* La lista "Vistos": llena, entera, vacía, cargando, sin poder cargarse, y con su orden y sus filtros. */
+/* La lista "Vistos": llena, entera, vacía, cargando, sin poder cargarse, con su orden y sus filtros, y por tandas. */
 
 const revision = "POST /revision/lock";
 test.use({ failingAtOpen: revision, searchedAtOpen: false });
@@ -83,4 +83,42 @@ test("Vistos", async ({ opened }) => {
   await marcarOpcion("OVA");
   await later.keyboard.press("Escape");
   await capture(abierta, "ninguno-pasa", { estrecha: true });
+});
+
+test("Vistos, por tandas", async ({ opened }) => {
+  const { api, reopen, otherDispositivo } = opened;
+  for (let index = 0; index < 45; index++) {
+    const [title, calificacion] = vistos[index % vistos.length] ?? ["Cobre", 3.5];
+    const ficha = { sitio: "animeav1", slug: `visto-${index}` } as const;
+    const leida = { ...ficha, title, imageUrl: coverUrl(index + 1), episodios: [{ number: 1 }] };
+    await readElsewhere(opened, { ...leida, tipo: "series", estado: "finished" });
+    await otherDispositivo("PUT", `/vistos/${ficha.sitio}/${ficha.slug}`, { calificacion });
+  }
+  const window = await reopen();
+  await prepareWindow(window);
+  await window.setViewportSize({ width: 1100, height: 720 });
+  const lista = window.getByRole("region", { name: "Vistos", exact: true });
+  await window.getByRole("button", { name: "Ver vistos" }).click();
+  const cards = lista.getByRole("listitem").getByRole("button");
+  await expect(cards).toHaveCount(20);
+  let release = () => {};
+  api.held = new Promise((resolve) => {
+    release = resolve;
+  });
+  api.slow = "GET /vistos/tanda";
+  const bajar = { estrecha: true, before: () => cards.last().scrollIntoViewIfNeeded() };
+  await bajar.before();
+  await expect(lista.getByRole("status")).toHaveText("Cargando más Animes vistos");
+  const abierta = { app: opened.app, window };
+  await capture(abierta, "tanda-cargando", bajar);
+  api.slow = null;
+  api.failing = [revision, "GET /vistos/tanda"];
+  release();
+  await expect(cards).toHaveCount(40);
+  await cards.last().scrollIntoViewIfNeeded();
+  await expect(lista.getByRole("alert")).toBeVisible();
+  await capture(abierta, "tanda-no-se-pudo-cargar", {
+    estrecha: true,
+    before: () => lista.getByRole("alert").scrollIntoViewIfNeeded(),
+  });
 });

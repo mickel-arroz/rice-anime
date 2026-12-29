@@ -46,7 +46,7 @@ En el lugar de "Estoy viendo", como Dispositivos: la abre "Ver vistos", junto a 
 
 - **Cada Anime:** su portada, su título, sus estrellas y el número. Al pulsarlo se abre su Detalle.
 - **Portada:** del mismo tamaño que en el Detalle, 177 × 252 px, sin estirarse. **Por fila:** las que quepan, y 7 como mucho.
-- **Cuántos:** todos, sin botón ni páginas. La lista llega entera de la API en una sola petición, y las portadas se piden al acercarse a ellas. Lo eligió el dueño el 2026-12-29; antes eran 8 y un botón.
+- **Cuántos:** todos, sin botón ni páginas, de 20 en 20. Al llegar al último se piden a la API los 20 siguientes, y mientras tanto se ven sus huecos, tantos como vayan a llegar y del tamaño de las cards. Nunca se piden dos tandas a la vez. Si una falla, lo que ya se ve sigue ahí, con "Reintentar" debajo. Las portadas se piden al acercarse a ellas. Lo eligió el dueño el 2026-12-29; antes eran 8 y un botón.
 - **Orden:** Últimos marcados, que es el inicial, Mejor calificados o Por nombre.
 - **Filtros:** por Calificación (5; 4 y 4,5; 3 y 3,5; menos de 3) y por Tipo. Un filtro activo se avisa con un punto, como en el buscador.
 - **Estados:** vacía, cargando, no se pudo cargar y sin resultados con esos filtros.
