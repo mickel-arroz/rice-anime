@@ -127,7 +127,7 @@ test("dos comprobaciones no corren a la vez: la segunda espera a la que ya está
   expect(states).toEqual([signedIn]);
 });
 
-describe("si algo falla con una comprobación ya en marcha", () => {
+describe("si algo falla, o se vuelve a la ventana, con una comprobación ya en marcha", () => {
   test("y esa va bien, se comprueba otra vez: la conexión pudo irse después", async () => {
     const { session, states, api } = await openSignedIn();
     const before = Promise.withResolvers<void>();
@@ -135,7 +135,7 @@ describe("si algo falla con una comprobación ya en marcha", () => {
     api.hold = before.promise;
     const first = session.refresh();
     await vi.advanceTimersByTimeAsync(0);
-    const failed = [session.refreshAfterFailure(), session.refreshAfterFailure()];
+    const failed = [session.refreshNow(), session.refreshNow()];
     await vi.advanceTimersByTimeAsync(0);
     api.hold = after.promise;
     before.resolve();
@@ -157,7 +157,7 @@ describe("si algo falla con una comprobación ya en marcha", () => {
     api.failure = "offline";
     const first = session.refresh();
     await vi.advanceTimersByTimeAsync(0);
-    const failed = session.refreshAfterFailure();
+    const failed = session.refreshNow();
     await vi.advanceTimersByTimeAsync(2_000);
     await Promise.all([first, failed]);
 
