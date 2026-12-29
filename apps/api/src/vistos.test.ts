@@ -1,0 +1,223 @@
+import type { FichaUpload, Visto } from "@rice-anime/shared";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { visto } from "./db/schema.ts";
+import { createTestApi } from "./testing.ts";
+import { open as openPc, type TestApi, upTo, wait } from "./testing-fichas.ts";
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-24T10:00Z") }));
+afterEach(() => void vi.useRealTimers());
+
+const imageUrl = "https://cdn.animeav1.com/covers/1.jpg";
+
+/** Un Dispositivo que marca Animes como Vistos. */
+const open = async (api: TestApi, email?: string) => {
+  const pc = await openPc(api, email);
+  return {
+    ...pc,
+    /** Alguien leyó esa Ficha en su Sitio, que dice que está así. */
+    dice: async (ficha: string, estado: FichaUpload["estado"], numbers = upTo(12)) => {
+      const { status } = await pc.send("PUT", `/fichas/${ficha}`, {
+        ...{ title: "Karin", description: null, tipo: "series", estado },
+        imageUrl: ficha.startsWith("animeav1/") ? imageUrl : null,
+        episodios: numbers.map((number) => ({ number })),
+        listed: { count: numbers.length, last: numbers.at(-1) ?? null },
+      });
+      expect(status).toBe(204);
+    },
+    /** Lo marca. Devuelve el estado de la respuesta. */
+    mark: async (ficha: string, calificacion: unknown = 4.5) =>
+      (await pc.send("PUT", `/vistos/${ficha}`, { calificacion })).status,
+    vistos: () => pc.read<Visto[]>("/vistos"),
+  };
+};
+
+/** Karin, finalizado en AnimeAV1. */
+async function setUp() {
+  const api = await createTestApi();
+  const pc = await open(api);
+  await pc.dice("animeav1/karin", "finished");
+  return { api, pc };
+}
+
+test("marcar uno que se sigue lo pasa de los Seguimientos a los Vistos, con su Calificación y su Episodio de inicio", async () => {
+  const { pc } = await setUp();
+  await pc.follow("animeav1/karin", 3);
+  expect(await pc.vistos()).toEqual([]);
+  wait();
+  const markedAt = new Date().toISOString();
+
+  const response = await pc.send("PUT", "/vistos/animeav1/karin", { calificacion: 4.5 });
+
+  expect(response.status).toBe(200);
+  const marked = await response.json();
+  expect(marked).toEqual({
+    ...{ sitio: "animeav1", slug: "karin", fichas: [{ sitio: "animeav1", slug: "karin" }] },
+    ...{ title: "Karin", imageUrl, tipo: "series", estado: "finished" },
+    ...{ calificacion: 4.5, markedAt, startEpisodio: 3 },
+  });
+  expect(await pc.vistos()).toEqual([marked]);
+  expect(await pc.seguimientos()).toEqual([]);
+});
+
+test("se marca uno que no se sigue, y entonces no hay Episodio de inicio al que volver", async () => {
+  const { pc } = await setUp();
+  expect(await pc.mark("animeav1/karin", 1)).toBe(200);
+  const [marked] = await pc.vistos();
+  expect(marked).toMatchObject({ calificacion: 1 });
+  expect(marked).not.toHaveProperty("startEpisodio");
+});
+
+test("repetirlo, incluso a la vez, no lo duplica, y no olvida desde qué Episodio se seguía ni cuándo se marcó", async () => {
+  const { api, pc } = await setUp();
+  await pc.follow("animeav1/karin", 3);
+  const [{ createdAt } = { createdAt: "" }] = await pc.seguimientos();
+  wait();
+  expect(await Promise.all([pc.mark("animeav1/karin", 4), pc.mark("animeav1/karin", 4)])).toEqual([
+    200, 200,
+  ]);
+  const [first] = await pc.vistos();
+  wait();
+  expect(await pc.mark("animeav1/karin", 2.5)).toBe(200);
+
+  expect(await pc.vistos()).toEqual([{ ...first, calificacion: 2.5, startEpisodio: 3 }]);
+  // La fecha del Seguimiento también se guarda: con ella volvería a "Estoy viendo".
+  const [row] = await api.db.select().from(visto);
+  expect(row?.followedAt?.toISOString()).toBe(createdAt);
+});
+
+test("si se volvió a seguir, marcarlo otra vez guarda el nuevo Episodio de inicio", async () => {
+  const { pc } = await setUp();
+  await pc.follow("animeav1/karin", 3);
+  await pc.mark("animeav1/karin");
+  await pc.follow("animeav1/karin", 7);
+  // Seguirlo de nuevo no le quita la marca.
+  expect(await pc.vistos()).toHaveLength(1);
+
+  await pc.mark("animeav1/karin");
+
+  expect(await pc.vistos()).toMatchObject([{ startEpisodio: 7 }]);
+  expect(await pc.seguimientos()).toEqual([]);
+});
+
+test("vale para todas las Fichas del Anime: quita el Seguimiento de cualquiera, y no hay un Visto por cada una", async () => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/karin", "finished");
+  await pc.follow("jkanime/karin", 2);
+  wait();
+  await pc.follow("animeav1/karin", 5);
+  expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
+
+  expect(await pc.mark("jkanime/karin", 3)).toBe(200);
+  expect(await pc.seguimientos()).toEqual([]);
+  expect(await pc.mark("animeav1/karin", 4)).toBe(200);
+
+  expect(await pc.vistos()).toMatchObject([
+    {
+      ...{ sitio: "animeav1", calificacion: 4 },
+      // El más antiguo de los dos.
+      startEpisodio: 2,
+      fichas: [
+        { sitio: "animeav1", slug: "karin" },
+        { sitio: "jkanime", slug: "karin" },
+      ],
+    },
+  ]);
+});
+
+test("de dos Fichas marcadas antes de emparejarse, cuenta la que se calificó más tarde", async () => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/karin", "finished");
+  await pc.mark("animeav1/karin", 2);
+  wait();
+  await pc.mark("jkanime/karin", 5);
+  await pc.pair("animeav1/karin", "jkanime/karin");
+
+  expect(await pc.vistos()).toMatchObject([{ sitio: "animeav1", calificacion: 5 }]);
+});
+
+test.each([
+  ["en emisión", "airing", upTo(12)],
+  ["sin Estado", null, upTo(12)],
+  ["sin Episodios", "finished", []],
+] as const)("uno %s no se puede marcar, y se sigue viendo", async (_case, estado, numbers) => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/bleach", estado, [...numbers]);
+  await pc.follow("jkanime/bleach");
+
+  expect(await pc.mark("jkanime/bleach")).toBe(409);
+
+  expect(await pc.vistos()).toEqual([]);
+  expect(await pc.seguimientos()).toHaveLength(1);
+});
+
+test("el Estado es el del Anime: manda el Sitio principal, aunque se marque desde la otra Ficha", async () => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/karin", "airing");
+  await pc.pair("animeav1/karin", "jkanime/karin");
+  expect(await pc.mark("jkanime/karin")).toBe(200);
+
+  // Si vuelve a emitirse, lo marcado sigue ahí.
+  await pc.dice("animeav1/karin", "airing");
+  expect(await pc.vistos()).toMatchObject([{ estado: "airing", calificacion: 4.5 }]);
+  expect(await pc.mark("jkanime/karin", 1)).toBe(409);
+  expect(await pc.vistos()).toMatchObject([{ calificacion: 4.5 }]);
+});
+
+test.each([0, 0.5, 5.5, 3.2, -1, "4", null])(
+  "rechaza %j como Calificación",
+  async (calificacion) => {
+    const { pc } = await setUp();
+    expect(await pc.mark("animeav1/karin", calificacion)).toBe(400);
+    expect(await pc.vistos()).toEqual([]);
+  },
+);
+
+test("la base misma impide una Calificación que no vale", async () => {
+  const { api, pc } = await setUp();
+  await pc.mark("animeav1/karin");
+  for (const calificacion of [0.5, 5.5, 3.2]) {
+    await expect(api.db.update(visto).set({ calificacion })).rejects.toThrow();
+  }
+  for (const calificacion of [1, 1.5, 5]) await api.db.update(visto).set({ calificacion });
+});
+
+test("no se puede marcar un Anime que no está en el Catálogo, ni con un slug inválido", async () => {
+  const { pc } = await setUp();
+  expect(await pc.mark("animeav1/bleach")).toBe(404);
+  expect(await pc.mark("animeav1/a.b")).toBe(400);
+});
+
+test("un Usuario no ve ni cambia lo de otro, y lo suyo llega a sus otros Dispositivos", async () => {
+  const { api, pc } = await setUp();
+  await pc.follow("animeav1/karin");
+  const otro = await open(api);
+  await otro.follow("animeav1/karin");
+  await pc.mark("animeav1/karin", 4);
+
+  expect(await otro.vistos()).toEqual([]);
+  expect(await otro.seguimientos()).toHaveLength(1);
+  await otro.mark("animeav1/karin", 1);
+  expect(await pc.vistos()).toMatchObject([{ calificacion: 4 }]);
+
+  const laptop = await open(api, pc.email);
+  expect(await laptop.vistos()).toEqual(await pc.vistos());
+});
+
+test("los Vistos van del más reciente al más antiguo", async () => {
+  const { pc } = await setUp();
+  for (const ficha of ["jkanime/bleach", "animeav1/karin", "jkanime/toriko"]) {
+    await pc.dice(ficha, "finished");
+    wait();
+    await pc.mark(ficha);
+  }
+  expect((await pc.vistos()).map(({ slug }) => slug)).toEqual(["toriko", "karin", "bleach"]);
+});
+
+test("sin sesión responde 401 y no cambia nada", async () => {
+  const { api, pc } = await setUp();
+  const body = JSON.stringify({ calificacion: 5 });
+  expect((await api.app.request("/vistos")).status).toBe(401);
+  const init = { method: "PUT", body };
+  expect((await api.app.request("/vistos/animeav1/karin", init)).status).toBe(401);
+  expect(await pc.vistos()).toEqual([]);
+});

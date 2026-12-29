@@ -357,6 +357,7 @@ export function setUp({
   revision = createRevision({
     request: api.request,
     sitios,
+    hasInternet: async () => internet.isUp,
     onEpisodiosSaved: ({ slug }) => saved.push(slug),
     onUltimosSaved,
     onCompleted,

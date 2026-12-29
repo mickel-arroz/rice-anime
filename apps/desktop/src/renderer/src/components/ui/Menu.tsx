@@ -3,7 +3,6 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
-  useEffect,
   useEffectEvent,
   useId,
   useLayoutEffect,
@@ -14,6 +13,7 @@ import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 import styles from "./Menu.module.css";
 import { itemsOf, useMenuKeys } from "./menuKeys.ts";
+import { useLeaveOutside } from "./useLeaveOutside.ts";
 
 /**
  * Lo que se ve en el botón: lo elegido y una flecha (`value`); un icono, con un punto si hay algo que no se
@@ -137,23 +137,7 @@ function Popover({ button, letter, label, header, children, onClose, onLeave }: 
     return () => placement.disconnect();
   }, [button]);
 
-  const leaveIfOutside = useEffectEvent(({ target }: PointerEvent) => {
-    if (!(target instanceof Node)) return;
-    if (popover.current?.contains(target) || button.current?.contains(target)) return;
-    onLeave();
-    // El foco se mueve al terminar de pulsar. Si lo pulsado no lo admite, vuelve al botón.
-    requestAnimationFrame(() => {
-      const focused = document.activeElement;
-      const isTaken =
-        focused instanceof HTMLElement && (focused.tabIndex >= 0 || focused.closest("[popover]"));
-      if (!isTaken) button.current?.focus({ preventScroll: true });
-    });
-  });
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => leaveIfOutside(event);
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, []);
+  useLeaveOutside(popover, button, onLeave);
 
   const onKeyDown = (event: KeyboardEvent) => {
     // El navegador sigue desde el botón, que ya tiene el foco.

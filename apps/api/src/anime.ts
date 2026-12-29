@@ -17,6 +17,7 @@ import {
   ficha,
   fichaAnterior,
   seguimiento,
+  visto,
 } from "./db/schema.ts";
 
 /*
@@ -143,6 +144,18 @@ export const isSeguimientoOf = (userId: AnyUsuario, ref: AnyFicha) =>
     select ${otroSeguimiento}.rowid from ${seguimiento} as ${otroSeguimiento}
     where ${otroSeguimiento.userId} = ${userId} and ${isOfAnime(otroSeguimiento, userId, ref)}
     order by ${otroSeguimiento.createdAt}, ${sitioOrder(otroSeguimiento.sitio)} limit 1
+  )`;
+
+const otroVisto = alias(visto, "otro_visto");
+/**
+ * La fila del Visto de un Anime. Si el Usuario marcó dos de sus Fichas antes de que se emparejaran, es el que
+ * calificó más tarde.
+ */
+export const isVistoOf = (userId: AnyUsuario, ref: AnyFicha) =>
+  sql`${visto}.rowid = (
+    select ${otroVisto}.rowid from ${visto} as ${otroVisto}
+    where ${otroVisto.userId} = ${userId} and ${isOfAnime(otroVisto, userId, ref)}
+    order by ${otroVisto.ratedAt} desc, ${sitioOrder(otroVisto.sitio)} limit 1
   )`;
 
 const otroEpisodio = alias(episodio, "otro_episodio");

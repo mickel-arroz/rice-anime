@@ -148,6 +148,13 @@
       "when": 1798232290362,
       "tag": "0020_estado_y_tipo",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798555511594,
+      "tag": "0021_visto",
+      "breakpoints": true
     }
   ]
 }
