@@ -296,6 +296,16 @@ export function createSession({
     else if (state?.status === "unreachable") await check();
   }
 
+  /**
+   * Comprueba la sesión porque algo acaba de fallar. Si ya había una comprobación en marcha y va bien, se repite: la conexión pudo irse
+   * después de que la API le respondiera.
+   */
+  async function refreshAfterFailure() {
+    const wasChecking = checking !== undefined;
+    await refresh();
+    if (wasChecking && state?.status === "signed-in" && !state.offline) await refresh();
+  }
+
   const failLogin = (loginError: LoginError) => setState(signedOut({ loginError }));
 
   /** Canjea el código de un solo uso por el token de una sesión nueva, y entra con él. */
@@ -323,6 +333,7 @@ export function createSession({
     start,
 
     refresh,
+    refreshAfterFailure,
 
     /** Se cierra la app: no deja ningún intento esperando. */
     stop() {
@@ -344,7 +355,7 @@ export function createSession({
       } catch (error) {
         console.error("No se pudo cambiar si esta PC descarga:", error);
         // Puede que ya no haya conexión, o que el cambio sí se guardara.
-        refresh().catch(() => {});
+        refreshAfterFailure().catch(() => {});
         return false;
       }
     },
