@@ -9,6 +9,7 @@ import {
   open,
   prepareRevision,
   progressOf,
+  second,
 } from "./testing-revision.ts";
 
 prepareRevision();
@@ -89,6 +90,56 @@ test("si la API falla al subir lo que faltó, lo vuelve a leer cuando vuelve la 
   await advance(minute);
 
   expect(api.lateUploads.map(([slug]) => slug)).toEqual(["toriko", "naruto"]);
+});
+
+test.each(["offline", 500] as const)(
+  "si la API falla un momento al subir lo que faltó (%s), lo repite sola, aunque la sesión no lo note",
+  async (fail) => {
+    const { api, jkanime } = await openWithMissed();
+    api.fail = fail;
+    jkanime.solve();
+    await advance(second);
+    expect(api.lateUploads).toEqual([]);
+
+    api.fail = null;
+    await advance(2 * minute);
+
+    expect(api.lateUploads.map(([slug]) => slug)).toEqual(["toriko", "naruto"]);
+    expect(api.ends).toEqual(["completed"]);
+  },
+);
+
+test("si la API no deja subirlo, lo repite cada vez más tarde, y al salir bien empieza de nuevo", async () => {
+  const { api, jkanime } = await openWithMissed();
+  const asked = jkanime.visits.length;
+  api.hold = async (name) => {
+    api.fail = name.startsWith("PUT") ? 500 : null;
+  };
+  /** Los minutos entre una lectura y la siguiente, desde esa visita. */
+  const waits = (from: number) => {
+    const times = jkanime.visits.slice(from).map(([time]) => time);
+    return times.slice(1).map((time, i) => (time - (times[i] ?? 0)) / 60);
+  };
+  jkanime.solve();
+  await advance(50 * minute);
+  expect(waits(asked)).toEqual([1, 2, 4, 8, 15, 15]);
+
+  api.hold = async () => {};
+  api.fail = null;
+  await advance(15 * minute);
+  expect(api.lateUploads.map(([slug]) => slug)).toEqual(["toriko", "naruto"]);
+
+  // Con la siguiente Revisión vuelve a pasar lo mismo.
+  jkanime.respond = () => verificationPage;
+  await advance(3 * hour);
+  expect(api.ends).toEqual(["completed", "completed"]);
+  api.hold = async (name) => {
+    api.fail = name.startsWith("PUT") ? 500 : null;
+  };
+  const again = jkanime.visits.length;
+  jkanime.solve();
+  await advance(8 * minute);
+  expect(waits(again)).toEqual([1, 2, 4]);
 });
 
 test("mientras nadie la pase, las siguientes Revisiones no visitan jkanime ni insisten", async () => {

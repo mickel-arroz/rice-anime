@@ -149,6 +149,38 @@ test("si la API se cae a mitad de una pedida a mano, al volver sigue donde iba",
   expect(api.ends).toEqual(["cancelled", "completed"]);
 });
 
+test("si la API falla un momento a mitad de una pedida a mano, sigue sola donde iba", async () => {
+  const { api, site, revision } = await openRevised();
+  await revision.reviseNow();
+  await advance(9 * second);
+  api.fail = 500;
+  await advance(10 * second);
+  expect(revision.getState()?.running).toBeNull();
+
+  api.fail = null;
+  await advance(2 * minute);
+
+  expect(site.slugs().slice(4)).toEqual([home, horario, "karin", "toriko"]);
+  expect(api.ends).toEqual(["cancelled", "completed"]);
+});
+
+test("si a mitad de una pedida a mano se va internet, no pregunta nada a la API hasta que vuelva", async () => {
+  const { api, internet, revision } = await openRevised();
+  await revision.reviseNow();
+  await advance(9 * second);
+  api.fail = "offline";
+  internet.isUp = false;
+  await advance(10 * second);
+  const { length } = api.requests;
+  await advance(hour);
+  expect(api.requests).toHaveLength(length);
+
+  api.fail = null;
+  internet.isUp = true;
+  await advance(minute);
+  expect(api.ends).toEqual(["completed"]);
+});
+
 test("tras completar una a mano, volver la conexión no empieza otra", async () => {
   const { api, site, jkanime, revision } = await open(
     { slugs: ["bleach"], respaldo: ["karin"] },
