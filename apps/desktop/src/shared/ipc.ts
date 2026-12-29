@@ -32,7 +32,7 @@ import type {
 } from "./sitios.ts";
 import type { UltimosAgregadosState } from "./ultimos-agregados.ts";
 import type { Validacion, ValidarTodosState } from "./validar.ts";
-import type { VistosState } from "./vistos.ts";
+import type { OrdenDeVistos, VistosState } from "./vistos.ts";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
@@ -264,6 +264,9 @@ export interface DesktopRequests {
   /** Cómo se ordena "Estoy viendo" en esta PC. */
   getOrden(): Promise<Orden>;
   setOrden(orden: Orden): Promise<void>;
+  /** Cómo se ordena "Vistos" en esta PC. */
+  getOrdenDeVistos(): Promise<OrdenDeVistos>;
+  setOrdenDeVistos(orden: OrdenDeVistos): Promise<void>;
   /** Cómo son los pétalos del fondo en esta PC. */
   getPetalos(): Promise<AjusteDePetalos>;
   setPetalos(petalos: AjusteDePetalos): Promise<void>;
