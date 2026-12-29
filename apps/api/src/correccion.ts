@@ -1,7 +1,8 @@
 import type { FichaRef, SitioId } from "@rice-anime/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { sitioOrder } from "./anime.ts";
+import { alias } from "drizzle-orm/sqlite-core";
+import { isVistoQueGuarda, sitioOrder } from "./anime.ts";
 import type { Db } from "./db/db.ts";
 import { type FichaColumns, isOfFicha, isOfSome } from "./db/de-ficha.ts";
 import {
@@ -11,6 +12,7 @@ import {
   emparejamientoManual as manual,
   seguimiento,
   solicitud,
+  visto,
 } from "./db/schema.ts";
 import { spreadDescarteStatements } from "./descartes.ts";
 
@@ -103,9 +105,10 @@ const decide = (
       set: { otroSlug: otro.slug, chosen },
     });
 
+const guardado = alias(visto, "guardado");
 /**
- * Una Ficha deja su Anime, que sigue siendo de las demás: con ellas se quedan su Seguimiento, lo que ya se
- * descargó y lo que se pidió. El descarte vale para todas, también para la que se va. En `piden`, las que
+ * Una Ficha deja su Anime, que sigue siendo de las demás: con ellas se quedan su Seguimiento, su Visto, lo que ya
+ * se descargó y lo que se pidió. El descarte vale para todas, también para la que se va. En `piden`, las que
  * pueden tener lo que se pidió.
  */
 function leave(
@@ -117,6 +120,8 @@ function leave(
 ): Statements {
   const [first] = siguen;
   const removedAt = new Date();
+  const isVistoDelAnime = (table: typeof visto) =>
+    and(eq(table.userId, userId), isOfSome(table, [quitada, ...siguen]));
   return [
     // El del Anime es el más antiguo de los que tuviera.
     db
@@ -138,6 +143,30 @@ function leave(
     db
       .delete(seguimiento)
       .where(and(eq(seguimiento.userId, userId), isOfFicha(seguimiento, quitada))),
+
+    // El calificado más tarde, con el Seguimiento más antiguo de los que guardaran.
+    db
+      .insert(visto)
+      .select(
+        sql`select ${visto.userId}, ${first.sitio}, ${first.slug},
+          ${visto.calificacion}, ${visto.markedAt}, ${visto.ratedAt},
+          ${guardado.startEpisodio}, ${guardado.followedAt}
+          from ${visto} left join ${visto} as ${guardado}
+            on ${isVistoQueGuarda(guardado, isVistoDelAnime)}
+          where ${isVistoDelAnime(visto)}
+          order by ${desc(visto.ratedAt)}, ${sitioOrder(visto.sitio)} limit 1`,
+      )
+      .onConflictDoUpdate({
+        target: [visto.userId, visto.sitio, visto.slug],
+        set: {
+          calificacion: sql`excluded.calificacion`,
+          markedAt: sql`excluded.marked_at`,
+          ratedAt: sql`excluded.rated_at`,
+          startEpisodio: sql`excluded.start_episodio`,
+          followedAt: sql`excluded.followed_at`,
+        },
+      }),
+    db.delete(visto).where(and(eq(visto.userId, userId), isOfFicha(visto, quitada))),
 
     db
       .update(descarga)
