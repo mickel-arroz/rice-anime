@@ -362,6 +362,7 @@ async function openApp(): Promise<OpenedApp> {
         },
         revision: {
           sitios,
+          hasInternet,
           onEpisodiosSaved: (ficha) => {
             delUsuario.current()?.episodiosSaved(ficha);
             animeDetail.refresh(ficha);

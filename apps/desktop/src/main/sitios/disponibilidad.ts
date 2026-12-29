@@ -104,6 +104,14 @@ export function createDisponibilidad(options: DisponibilidadOptions) {
     },
     report,
 
+    /** Si está caído, cambia hasta cuándo descansa: entonces se prueba otra vez. */
+    restUntil(time: number) {
+      if (!caida) return;
+      retryAt = time;
+      caida = { ...caida, retryAt: new Date(time).toISOString() };
+      onChange();
+    },
+
     /** Empezó a hacer falta su verificación, o dejó de hacer falta. */
     verificationChanged: watch,
   };
