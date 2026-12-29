@@ -29,3 +29,9 @@
   flex-direction: column;
   gap: 12px;
 }
+
+/* Lo que mide "Reanudar todo": al cambiar de texto, los de al lado no se mueven. */
+.pausaDeTodo {
+  display: grid;
+  min-width: 148px;
+}

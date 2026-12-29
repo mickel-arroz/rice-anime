@@ -22,6 +22,7 @@ Es un prototipo desechable: vale lo que se ve y cómo responde, no su código. D
 |---|---|
 | Descargado | Descargado |
 | En camino | Bajando, En cola, Aún no sale (con borde discontinuo) |
+| En pausa | En pausa (gris, con el borde entero; añadida en F9, #125) |
 | Necesita atención | Te espera, Descarga fallida, El archivo cambió |
 | No se descarga | Sin descargar, Cancelada, No está en la carpeta, Especial |
 

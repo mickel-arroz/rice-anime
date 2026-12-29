@@ -98,7 +98,7 @@ export function DescargasDock(props: DescargasDockProps) {
           <p>
             <strong>{isTodoEnPausa ? "Todo en pausa" : pausado?.title}</strong>
             <span className={styles.stage}>
-              {isTodoEnPausa ? "No baja nada hasta que lo reanudes." : "En pausa"}
+              {isTodoEnPausa ? "Hasta que lo reanudes" : "En pausa"}
             </span>
           </p>
         </>

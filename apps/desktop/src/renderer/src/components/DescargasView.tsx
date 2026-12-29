@@ -87,9 +87,11 @@ function PausaDeTodoButton(props: DescargasViewProps) {
   const isPaused = isTodoEnPausa || (!current && status === "paused");
   if (!isPaused && !current && status === "empty") return null;
   return (
-    <SteadyButton variant="secondary" onClick={() => window.riceAnime.setPausaDeTodo(!isPaused)}>
-      {isPaused ? "Reanudar todo" : "Pausar todo"}
-    </SteadyButton>
+    <span className={styles.pausaDeTodo}>
+      <SteadyButton variant="secondary" onClick={() => window.riceAnime.setPausaDeTodo(!isPaused)}>
+        {isPaused ? "Reanudar todo" : "Pausar todo"}
+      </SteadyButton>
+    </span>
   );
 }
 
