@@ -100,7 +100,7 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 - Un Visto se puede volver a seguir, y "Dejar de ver" no le quita la marca. "Ya lo terminé" es marcarlo otra vez con la Calificación que tenía: sale de "Estoy viendo" y pasa a recién marcado. Solo se ofrece si está finalizado, porque la API no marca otra cosa.
 - Quitar la marca (`DELETE`) borra el Visto con su Calificación y, en la misma escritura, vuelve a crear el Seguimiento que se quitó al marcarlo, con su Episodio de inicio y su fecha. Por eso lo que salió mientras tanto cuenta como atrasado y baja, y lo que ya bajó no. Si ya se sigue otra vez, ese Seguimiento no cambia. La API responde con el Seguimiento que queda, y la app hace con él lo mismo que al empezar a seguirlo: antes de descargar, registra lo que ya esté en el disco.
 - La app los carga como los Seguimientos: al entrar, en cada Sincronización y después de cada cambio.
-- La lista "Vistos" del Inicio se ordena en la app por cuándo se marcó cada uno por primera vez: cambiar su Calificación no lo mueve. Los de una misma fecha van por su Ficha, siempre igual.
+- La lista "Vistos" del Inicio se ordena y se filtra en la app. "Últimos marcados" usa cuándo se marcó cada uno por primera vez, o cuándo se terminó otra vez: cambiar su Calificación no lo mueve. Los empates de "Mejor calificados" van por nombre, y los que quedan, por su Ficha: siempre igual. Su orden se guarda en el mismo `orden.json`, y sus filtros también duran hasta cerrar la app.
 
 ## Dispositivos
 
