@@ -286,7 +286,12 @@ export function AnimePanel(props: AnimePanelProps) {
     if (anime?.complete) {
       return (
         <>
-          <AnimeHeader {...anime} {...{ tags, generos }} visto={vistoControl} />
+          <AnimeHeader
+            {...anime}
+            {...{ tags, generos }}
+            isUpdating={problem === "pending"}
+            visto={vistoControl}
+          />
           <SavedNotice sitio={sitioOf(sitio)} problem={problem} />
           {ayuda}
           {rejection && <Notice failure>{rejection}</Notice>}

@@ -30,7 +30,7 @@ const windows = process.env.CI ? "real-mouse.cjs" : "offscreen.cjs";
 
 const preloaded = [
   ...["uncaught.cjs", "quit.cjs", "tray.cjs"],
-  ...["login-items.cjs", "disk-space.cjs", windows],
+  ...["login-items.cjs", "disk-space.cjs", "no-page.cjs", windows],
 ].flatMap((file) => ["-r", resolve(import.meta.dirname, file)]);
 const uncaughtFile = (testInfo: TestInfo) => testInfo.outputPath("excepciones.txt");
 
@@ -234,6 +234,8 @@ interface Fixtures {
       hasTray?: boolean;
       /** Como la arranca el sistema al iniciar la sesión. */
       isHiddenStart?: boolean;
+      /** Con `false`, la ventana se abre sin su página y no le pide nada a la app; `firstWindow` no responde. */
+      hasPage?: boolean;
     },
   ) => Promise<ElectronApplication>;
   /**
@@ -262,6 +264,7 @@ export const test = base.extend<Fixtures>({
         onlineUrl,
         hasTray = true,
         isHiddenStart = false,
+        hasPage = true,
       } = options;
       const app = await _electron.launch({
         args: [
@@ -279,6 +282,7 @@ export const test = base.extend<Fixtures>({
           RICE_ANIME_JKANIME_URL: jkanimeUrl,
           RICE_ANIME_TRAY: hasTray ? "supported" : "missing",
           ...(onlineUrl && { RICE_ANIME_ONLINE_URL: onlineUrl }),
+          ...(!hasPage && { RICE_ANIME_NO_PAGE: "1" }),
         },
         // Playwright simula el tema claro si no se le dice que respete el de la app.
         colorScheme: null,

@@ -1,3 +1,5 @@
+import { videoBlockMs } from "@rice-anime/shared";
+
 /** El enlace no es el video del Episodio, o el Servidor no lo entrega: hay que buscar otro. */
 export class UnusableEnlaceError extends Error {
   override name = "UnusableEnlaceError";
@@ -77,6 +79,45 @@ function createStallLimit(signal: AbortSignal, stallMs: number) {
     /** Llegó algo. */
     refresh: () => void timer.refresh(),
     stop: () => clearTimeout(timer),
+  };
+}
+
+/**
+ * Lee lo que llega en trozos más grandes, empezando por lo que ya se leyó: el siguiente, de hasta `maxBytes`, o
+ * `null` si ya llegó todo. Lo que llegó no espera más de `videoBlockMs`, y si la conexión falla se da antes.
+ */
+export function readInBlocks({ read }: Connection, first: Uint8Array) {
+  let rest = first;
+  /** Lo que se pidió y todavía no se usó. Si falló, lo dice la siguiente lectura. */
+  let pending: Promise<Uint8Array | null> | null = null;
+
+  return async (maxBytes: number): Promise<Uint8Array | null> => {
+    const chunks: Uint8Array[] = [];
+    const late = Promise.withResolvers<null>();
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      for (let missing = maxBytes; missing > 0; ) {
+        if (rest.length === 0) {
+          pending ??= read();
+          const hasSome = chunks.length > 0;
+          const next = await (hasSome
+            ? Promise.race([pending.catch(() => null), late.promise])
+            : pending);
+          if (!next) break;
+          pending = null;
+          rest = next;
+        }
+        const part = rest.subarray(0, missing);
+        rest = rest.subarray(part.length);
+        missing -= part.length;
+        if (part.length > 0) chunks.push(part);
+        if (chunks.length > 0) timer ??= setTimeout(late.resolve, videoBlockMs, null);
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    const [only] = chunks;
+    return chunks.length > 1 ? Buffer.concat(chunks) : (only ?? null);
   };
 }
 

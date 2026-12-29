@@ -95,7 +95,7 @@ export async function saveFicha(
   const [before] = await db
     .select({
       ...{ listedLast: ficha.listedLast, title: ficha.title },
-      ...{ tipo: ficha.tipo, estado: ficha.estado },
+      ...{ tipo: ficha.tipo, estado: ficha.estado, imageUrl: ficha.imageUrl },
     })
     .from(ficha)
     .where(isOfFicha(ficha, ref));
@@ -118,9 +118,10 @@ export async function saveFicha(
   /** Cambia algo que se ve de ella en "Vistos". */
   const isChanged =
     before !== undefined &&
-    (["title", "tipo", "estado"] as const).some(
-      (name) => metadata[name] !== undefined && metadata[name] !== before[name],
-    );
+    ((metadata.imageUrl !== null && metadata.imageUrl !== before.imageUrl) ||
+      (["title", "tipo", "estado"] as const).some(
+        (name) => metadata[name] !== undefined && metadata[name] !== before[name],
+      ));
   // En una sola transacción: nunca queda una Ficha a medias por un fallo.
   await db.batch([
     db
@@ -198,6 +199,8 @@ function prepareFicha(db: Db) {
       updatedAt: ficha.updatedAt,
       listedCount: ficha.listedCount,
       listedLast: ficha.listedLast,
+      expectedNumber: ficha.expectedNumber,
+      expectedAt: ficha.expectedAt,
       episodios: sql<string>`(
         select json_group_array(json_array(number, ${detectedAtOf(userId, episodio, wanted)}))
         from ${episodio} where ${isOfFicha(episodio, wanted)}
@@ -223,6 +226,8 @@ type FichaRow = Pick<
   | "updatedAt"
   | "listedCount"
   | "listedLast"
+  | "expectedNumber"
+  | "expectedAt"
 > & { episodios: string };
 
 function toFicha(ref: FichaRef, found: FichaRow): Ficha {
@@ -235,6 +240,7 @@ function toFicha(ref: FichaRef, found: FichaRow): Ficha {
     tipo: found.tipo ?? undefined,
     estado: found.estado ?? undefined,
     listed: listedFrom(found),
+    expected: expectedFrom(found),
     updatedAt: found.updatedAt.toISOString(),
     episodios: readEpisodios(found.episodios),
   };

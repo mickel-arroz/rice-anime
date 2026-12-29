@@ -2,7 +2,6 @@ import { z } from "zod";
 import {
   episodio,
   type FichaParams,
-  type FichaRef,
   fichaAnterior,
   fichaPath,
   fichaSlug,
@@ -86,10 +85,6 @@ export const fichasDeAnime = z.object({
     .optional(),
 });
 export type FichasDeAnime = z.infer<typeof fichasDeAnime>;
-
-/** Las que tiene el Anime, en el orden de los Sitios. */
-export const refsOf = ({ sitios }: Pick<FichasDeAnime, "sitios">): FichaRef[] =>
-  sitios.flatMap(({ sitio, ficha }) => (ficha ? [{ sitio, slug: ficha.slug }] : []));
 
 export const fichaElegida = z.object({
   /** `null`: el Anime no está en ese Sitio. */

@@ -62,6 +62,58 @@ test.describe("en AnimeAV1", () => {
     }
   });
 
+  test("mientras se lee, la descripción es un hueco, y lo de debajo no salta al llegar", async ({
+    opened,
+  }) => {
+    const { animeav1, window } = opened;
+    const con = (synopsis: string) => {
+      const page = onePiece(12);
+      const html = page.html.replace(/synopsis:"(?:[^"\\]|\\.)*"/, `synopsis:"${synopsis}"`);
+      return { ...page, html };
+    };
+    const hueco = detalle(window).locator("p[aria-hidden=true]:has(> span[aria-hidden=true])");
+    const descripcion = detalle(window).locator("p:not([aria-hidden])");
+    const abrirSinLeer = async (anime: typeof animeav1.anime) => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      animeav1.anime = anime;
+      animeav1.heldAnime = promise;
+      await card(window).click();
+      await entered(detalle(window));
+      await expect(hueco).toBeVisible();
+      return resolve;
+    };
+    animeav1.result = busqueda(1);
+    await search(window, "one piece");
+
+    const primera = "Había una vez un faro que contaba historias. ".repeat(12).trim();
+    let leer = await abrirSinLeer(con(primera));
+    leer();
+    await expect(descripcion.filter({ hasText: primera })).toBeVisible();
+    await expect(hueco).toHaveCount(0);
+    await inPanel(window, "Cerrar").click();
+
+    // Ya guardada: el hueco mide lo mismo que ella, y si no cambió nada se mueve.
+    leer = await abrirSinLeer(con(primera));
+    const antes = await boxOf(hueco);
+    leer();
+    await expect(hueco).toHaveCount(0);
+    expect(await boxOf(descripcion.filter({ hasText: primera }))).toEqual(antes);
+    await inPanel(window, "Cerrar").click();
+
+    // La guardada no se llega a ver si ya es otra.
+    leer = await abrirSinLeer(con("Ahora cuenta otra cosa."));
+    await expect(descripcion.filter({ hasText: primera })).toHaveCount(0);
+    leer();
+    await expect(descripcion.filter({ hasText: "Ahora cuenta otra cosa." })).toBeVisible();
+    await inPanel(window, "Cerrar").click();
+
+    // Si no se puede leer, sale la guardada.
+    leer = await abrirSinLeer({ status: 500, html: "" });
+    leer();
+    await expect(descripcion.filter({ hasText: "Ahora cuenta otra cosa." })).toBeVisible();
+    await expect(hueco).toHaveCount(0);
+  });
+
   /** Lo abre desde la búsqueda, con lo que dice de él su Sitio. */
   const abrir = async ({ animeav1, window }: Opened, anime: typeof animeav1.anime) => {
     animeav1.anime = anime;

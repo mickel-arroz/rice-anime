@@ -12,3 +12,10 @@ export function Skeleton({ width = "100%", height, borderRadius }: SkeletonProps
     <span className={styles.skeleton} style={{ width, height, borderRadius }} aria-hidden="true" />
   );
 }
+
+/** El hueco de un texto, con la forma de otro: una barra por cada línea que ocuparía. */
+export const SkeletonText = ({ children }: { children: string }) => (
+  <span className={styles.text} aria-hidden="true">
+    {children}
+  </span>
+);

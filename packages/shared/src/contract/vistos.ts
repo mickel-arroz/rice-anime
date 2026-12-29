@@ -9,9 +9,9 @@ import {
   tramosDeCalificacion,
   vistosPorTanda,
 } from "../constants/vistos.ts";
+import { fichaKey } from "../fichas.ts";
 import {
   type FichaParams,
-  fichaKey,
   fichaParamsPath,
   fichaRef,
   suEstado,

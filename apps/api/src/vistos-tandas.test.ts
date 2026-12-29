@@ -12,6 +12,7 @@ interface Anime {
   title?: string;
   tipo?: "series" | "movie" | null;
   estado?: "finished" | "airing";
+  imageUrl?: string | null;
   calificacion?: number;
 }
 
@@ -19,10 +20,10 @@ const open = async (api: TestApi, email?: string) => {
   const pc = await openPc(api, email);
   const dice = (
     ficha: string,
-    { title = ficha, tipo = "series", estado = "finished" }: Anime = {},
+    { title = ficha, tipo = "series", estado = "finished", imageUrl = null }: Anime = {},
   ) =>
     pc.send("PUT", `/fichas/${ficha}`, {
-      ...{ title, tipo, estado, imageUrl: null, description: null },
+      ...{ title, tipo, estado, imageUrl, description: null },
       episodios: [{ number: 1 }],
       listed: { count: 1, last: 1 },
     });
@@ -176,6 +177,14 @@ test("la versión cambia con todo lo que cambia un Visto, y solo la de quien lo 
     ["quitar", () => pc.send("DELETE", "/vistos/jkanime/toriko")],
     ["volver a emisión", () => pc.dice("jkanime/karin", { estado: "airing" })],
     ["otro título", () => pc.dice("jkanime/karin", { estado: "airing", title: "Karin" })],
+    [
+      "otra portada",
+      () =>
+        pc.dice("jkanime/karin", {
+          ...{ estado: "airing", title: "Karin" },
+          imageUrl: "https://cdn.jkdesa.com/karin.jpg",
+        }),
+    ],
     [
       "emparejarlo",
       async () => {

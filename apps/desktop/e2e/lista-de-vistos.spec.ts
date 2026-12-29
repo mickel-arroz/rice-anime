@@ -116,9 +116,7 @@ test("“Ver vistos” los enseña en el lugar de “Estoy viendo”, y se vuelv
   const window = await app.firstWindow();
   await answerImages(window);
   await window.setViewportSize({ width: 1100, height: 480 });
-  const ultimos = window
-    .getByRole("complementary")
-    .getByRole("heading", { name: "Últimos agregados" });
+  const ultimos = window.getByRole("heading", { name: "Últimos agregados" });
   await expect(home(window)).toBeVisible();
   await expect(lista(window)).toHaveCount(0);
 
