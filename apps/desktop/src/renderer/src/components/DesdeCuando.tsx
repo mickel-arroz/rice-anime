@@ -18,10 +18,13 @@ interface StartOptionsProps {
   onPick: (option: StartOption) => void;
 }
 
-/** "Desde un Episodio" o "Solo los nuevos", y qué bajará con cada una. El Episodio se elige en sus casillas. */
+/**
+ * "Desde un Episodio" o "Solo los nuevos", y qué bajará con cada una. El Episodio se elige en sus casillas. De uno
+ * finalizado no hay opciones: solo dice desde cuál, y qué bajará.
+ */
 export function StartOptions({ plans, disabled, onPick }: StartOptionsProps) {
   const group = useRef<HTMLDivElement>(null);
-  const chosen = plans[plans.option];
+  const { chosen } = plans;
 
   // Si no hay una casilla elegida que lo reciba.
   useEffect(() => {
@@ -31,6 +34,13 @@ export function StartOptions({ plans, disabled, onPick }: StartOptionsProps) {
   // Sin Episodios no hay nada entre lo que elegir.
   if (chosen.last === null) return <p role="status">{optionText(chosen)}</p>;
   const { start } = plans.from;
+  if (!plans.new) {
+    return (
+      <p role="status" className={styles.option}>
+        {start !== null && <strong>Desde el Episodio {start}</strong>} {optionText(chosen)}
+      </p>
+    );
+  }
   const cards = [
     { plan: plans.from, title: `Desde un Episodio${start === null ? "" : `: el ${start}`}` },
     { plan: plans.new, title: "Solo los nuevos" },
@@ -43,7 +53,7 @@ export function StartOptions({ plans, disabled, onPick }: StartOptionsProps) {
             key={plan.option}
             plan={plan}
             title={title}
-            isChecked={plan.option === plans.option}
+            isChecked={plan === chosen}
             // De una lista a medio leer no se sabe cuáles son los nuevos.
             disabled={disabled || (plan.option === "new" && plan.start === null)}
             onPick={() => onPick(plan.option)}
@@ -91,7 +101,7 @@ interface ConfirmButtonProps {
 /** Confirma lo elegido, y lo dice: "Seguir desde el 5". */
 export function ConfirmButton(props: ConfirmButtonProps) {
   const { ref, verb, plans, disabled, isSaving, onConfirm } = props;
-  const { start } = plans[plans.option];
+  const { start } = plans.chosen;
   return (
     <Button
       ref={ref}

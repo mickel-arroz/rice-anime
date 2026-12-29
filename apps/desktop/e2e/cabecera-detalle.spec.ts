@@ -1,13 +1,18 @@
 import { expect, type Page } from "@playwright/test";
-import { card, test } from "./anime-fixtures.ts";
-import { encontrados, onePiece } from "./fake-animeav1.ts";
-import { button, search } from "./pantalla.ts";
+import { card, follow, inPanel, type Opened, test } from "./anime-fixtures.ts";
+import { busqueda, encontrados, noEsta, onePiece } from "./fake-animeav1.ts";
+import { setTheme } from "./fixtures.ts";
+import { boxOf, button, cards, results, search, searchInJkanime } from "./pantalla.ts";
 
-/* Lo de arriba del Detalle: la portada, el título, los géneros y la descripción. */
+/* Lo de arriba del Detalle: la portada, el título, las etiquetas, los géneros y la descripción. */
 
 const detalle = (window: Page) => window.getByRole("dialog");
 const generos = (window: Page) =>
   detalle(window).getByRole("list", { name: "Géneros" }).getByRole("listitem");
+
+/** Su Estado, su Tipo y si solo está en jkanime. */
+const etiquetas = (window: Page) =>
+  detalle(window).getByRole("list", { name: "Sobre este Anime" }).getByRole("listitem");
 
 /** Las líneas de la descripción, y la portada. */
 const lineas = (window: Page) =>
@@ -55,6 +60,91 @@ test.describe("en AnimeAV1", () => {
       expect(beside.every(({ left }) => left > cover.right)).toBe(true);
       expect(below.every(({ left }) => Math.abs(left - cover.left) < 1)).toBe(true);
     }
+  });
+
+  /** Lo abre desde la búsqueda, con lo que dice de él su Sitio. */
+  const abrir = async ({ animeav1, window }: Opened, anime: typeof animeav1.anime) => {
+    animeav1.anime = anime;
+    await card(window).click();
+    await expect(inPanel(window, "Estoy viendo")).toBeVisible();
+  };
+
+  test("su Estado y su Tipo van en una línea, y los géneros en la de abajo; también si se sigue", async ({
+    opened,
+  }) => {
+    const { animeav1, window } = opened;
+    animeav1.result = busqueda(1);
+    await search(window, "one piece");
+    await abrir(opened, onePiece(12));
+    await expect(etiquetas(window)).toHaveText(["En emisión", "Serie"]);
+    await inPanel(window, "Cerrar").click();
+
+    await abrir(opened, onePiece(12, { isFinished: true, category: 3 }));
+    await expect(etiquetas(window)).toHaveText(["Finalizado", "OVA"]);
+    await expect(inPanel(window, "¿Visto?")).toBeVisible();
+    // Se distingue de un género solo por el color, que es el de "Solo en jkanime".
+    const tipo = etiquetas(window).getByText("OVA");
+    const genero = generos(window).getByText("Acción");
+    for (const [theme, color] of [
+      ["light", "rgb(36, 56, 214)"],
+      ["dark", "rgb(154, 168, 255)"],
+    ] as const) {
+      await setTheme(window, theme);
+      await expect(tipo).toHaveCSS("color", color);
+      await expect(tipo).toHaveCSS("border-color", color);
+      await expect(tipo).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(genero).not.toHaveCSS("color", color);
+    }
+    const [estado, deTipo, deGenero] = [
+      await boxOf(etiquetas(window).first()),
+      await boxOf(tipo),
+      await boxOf(genero),
+    ];
+    expect(deTipo.y).toBe(estado.y);
+    expect(deTipo.height).toBe(deGenero.height);
+    expect(deGenero.x).toBe(estado.x);
+    expect(deGenero.y).toBe(estado.y + estado.height + 10);
+
+    await inPanel(window, "Cerrar").click();
+    await follow(window, 12);
+    await button(window, "Volver a Estoy viendo").click();
+    await cards(window).first().click();
+    await expect(etiquetas(window)).toHaveText(["Finalizado", "OVA"]);
+  });
+
+  test("lo que no se sabe no sale ni deja hueco", async ({ opened }) => {
+    const { animeav1, window } = opened;
+    animeav1.result = busqueda(1);
+    await search(window, "one piece");
+    // Una categoría que la app no conoce, y sin Episodios: no ha comenzado.
+    await abrir(opened, onePiece(0, { category: 99 }));
+    await expect(generos(window)).toHaveCount(4);
+    await expect(etiquetas(window)).toHaveCount(0);
+    const titulo = await boxOf(detalle(window).getByRole("heading", { level: 2 }));
+    const { x, y } = await boxOf(generos(window).first());
+    // Al lado de la portada, y pegado al título.
+    expect({ x, y }).toEqual({ x: titulo.x + 177 + 24, y: titulo.y + titulo.height + 10 });
+    await inPanel(window, "Cerrar").click();
+
+    const { status, html } = onePiece(12);
+    await abrir(opened, { status, html: html.replace(/genres:\[.*?\]/s, "genres:[]") });
+    await expect(etiquetas(window)).toHaveText(["En emisión", "Serie"]);
+    await expect(generos(window)).toHaveCount(0);
+    // La primera línea que haya va en el mismo sitio.
+    expect(await boxOf(etiquetas(window).first())).toMatchObject({ x, y });
+  });
+
+  test("el de jkanime lo dice al final de esa línea si solo está ahí", async ({ opened }) => {
+    const { animeav1, window } = opened;
+    animeav1.anime = noEsta;
+    await searchInJkanime(window, "one piece");
+    await results(window)
+      .filter({ hasText: "Solo en jkanime" })
+      .first()
+      .getByRole("button")
+      .click();
+    await expect(etiquetas(window)).toHaveText(["En emisión", "Serie", "Solo en jkanime"]);
+    await expect(generos(window).first()).toHaveText("Acción");
   });
 });
 

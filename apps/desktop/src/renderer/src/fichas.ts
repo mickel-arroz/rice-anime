@@ -1,5 +1,4 @@
 import {
-  type EstadoDeAnime,
   type FichaDeAnime,
   type FichaRef,
   type FichasDeAnime,
@@ -14,7 +13,7 @@ import {
   sitioRespaldo,
 } from "@rice-anime/shared";
 import { type DescargasDeEstaPc, isSameAnimeIn } from "../../shared/descargas.ts";
-import type { EpisodioVisto } from "../../shared/sitios.ts";
+import type { AnimeVisto, EpisodioVisto } from "../../shared/sitios.ts";
 import { numbersSentence } from "./numeros.ts";
 
 /** El menor y el mayor de los Episodios de una Ficha. */
@@ -111,18 +110,22 @@ function withEarliestDates(
 }
 
 /**
- * El estado de un Anime cuando se acaba de leer su Ficha de ese Sitio: como en la API, manda la del Sitio
- * principal, si lo dice. `fichas` es `null` si no se saben.
+ * El Tipo y el Estado de un Anime cuando se acaba de leer su Ficha de ese Sitio: como en la API, manda la del
+ * Sitio principal, si los dice. `fichas` es `null` si no se saben.
  */
-export function estadoDeAnime(
+export function dichoDeAnime(
   sitio: SitioId,
-  leido: EstadoDeAnime | null | undefined,
+  leido: Pick<FichasDeAnime, "tipo" | "estado"> | Pick<AnimeVisto, "tipo" | "estado"> | null,
   fichas: FichasDeAnime | null,
 ) {
   const isDeRespaldo = fichas?.sitios.some(
     (one) => one.sitio === sitioPrincipal.id && one.sitio !== sitio && one.ficha,
   );
-  return isDeRespaldo ? (fichas?.estado ?? leido) : (leido ?? fichas?.estado);
+  const [first, then] = isDeRespaldo ? [fichas, leido] : [leido, fichas];
+  return {
+    tipo: first?.tipo ?? then?.tipo ?? undefined,
+    estado: first?.estado ?? then?.estado ?? undefined,
+  };
 }
 
 /**

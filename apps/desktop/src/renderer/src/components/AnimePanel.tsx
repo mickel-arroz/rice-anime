@@ -15,13 +15,14 @@ import type { Descargas } from "../descargas.ts";
 import { type Eleccion, useDetalle } from "../detalle.ts";
 import { enColaCount, enEstaPc } from "../en-esta-pc.ts";
 import { inicioOf } from "../episodio-inicio.ts";
-import { episodiosDeAnime, estadoDeAnime } from "../fichas.ts";
+import { etiquetasDe } from "../etiquetas.ts";
+import { dichoDeAnime, episodiosDeAnime } from "../fichas.ts";
 import { useElegirFicha } from "../fichas-de-anime.ts";
 import { offlineVistos, savedAnimeNotice, vistoEnEmision } from "../messages.ts";
 import { useOtrosDispositivos } from "../otros-dispositivos.ts";
 import type { Seguimientos } from "../seguimientos.ts";
 import { useAnimeDetail } from "../sitio.ts";
-import { isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
+import { isSoloEnRespaldoSeguido } from "../solo-en-respaldo.ts";
 import { noSeguirText, preguntaText } from "../sueltos.ts";
 import { useValidacion } from "../validacion.ts";
 import type { Vistos } from "../vistos.ts";
@@ -104,7 +105,6 @@ export function AnimePanel(props: AnimePanelProps) {
   const otros = useOtrosDispositivos(ficha, props.dispositivos);
   const { rejection, chooseFolder } = useFolderChoice(system);
   const seguimiento = seguimientos.find(ficha);
-  const tag = isSoloEnRespaldoSeguido(seguimiento, props.isSoloEnRespaldo) ? soloEnRespaldo : null;
   const elegir = useElegirFicha(ficha, {
     ...{ anime, offline, followed: seguimiento?.fichas },
     elegirEn: props.elegirEn ?? null,
@@ -119,7 +119,17 @@ export function AnimePanel(props: AnimePanelProps) {
   const isUpToDate =
     (reading === "read" || reading === "missing") && (fichas !== null || elegir.failed);
   const enPc = isColaPending ? null : enEstaPc(ficha, descargas);
-  const estado = estadoDeAnime(sitio, anime?.estado, fichas);
+  const { tipo, estado } = dichoDeAnime(sitio, anime, fichas);
+  /** Sin ningún Episodio no ha comenzado, diga lo que diga su Sitio. */
+  const hasEpisodios = episodios.length > 0 || Boolean(progress?.total);
+  const tags = etiquetasDe(
+    {
+      estado: (hasEpisodios && (estado ?? progress?.estado)) || undefined,
+      tipo: tipo ?? progress?.tipo ?? undefined,
+      isSoloEnRespaldo: isSoloEnRespaldoSeguido(seguimiento, props.isSoloEnRespaldo),
+    },
+    "accent",
+  );
   const detalle = useDetalle({
     anime: {
       ...{ ficha, episodios, isComplete: isUpToDate, estado },
@@ -235,7 +245,7 @@ export function AnimePanel(props: AnimePanelProps) {
           casillas: (
             <StartPanel
               {...{ ficha, episodios, isUpdating, isDownloading }}
-              plan={plans[plans.option]}
+              plan={plans.chosen}
               current={current?.startEpisodio}
               percent={enCurso?.percent ?? null}
               onPick={(from) => detalle.choose({ option: "from", from })}
@@ -276,7 +286,7 @@ export function AnimePanel(props: AnimePanelProps) {
     if (anime?.complete) {
       return (
         <>
-          <AnimeHeader {...anime} {...{ tag, generos }} visto={vistoControl} />
+          <AnimeHeader {...anime} {...{ tags, generos }} visto={vistoControl} />
           <SavedNotice sitio={sitioOf(sitio)} problem={problem} />
           {ayuda}
           {rejection && <Notice failure>{rejection}</Notice>}
@@ -287,7 +297,7 @@ export function AnimePanel(props: AnimePanelProps) {
     if (problem !== "pending" && problem !== "read") {
       return (
         <>
-          {anime && <AnimeHeader {...anime} {...{ tag, generos }} visto={vistoControl} />}
+          {anime && <AnimeHeader {...anime} {...{ tags, generos }} visto={vistoControl} />}
           {problem === "missing" ? (
             <Notice>{sitioName} ya no tiene este Anime.</Notice>
           ) : (
@@ -300,7 +310,7 @@ export function AnimePanel(props: AnimePanelProps) {
     if (!progress) return <LoadingAnime sitio={sitioName} />;
     return (
       <>
-        <AnimeHeader {...progress} tag={tag} visto={vistoControl} />
+        <AnimeHeader {...progress} tags={tags} visto={vistoControl} />
         <EpisodioPanelLoading isDownloading={isDownloading} />
       </>
     );

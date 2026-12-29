@@ -375,7 +375,9 @@ test("uno solo desde su casilla también pregunta, y Reintentar no", async ({
   await expect(inPanel(window, "Estoy viendo")).toBeVisible();
 });
 
-test("de uno Finalizado también se pregunta, y deja elegir solo los nuevos", async ({ opened }) => {
+test("de uno Finalizado también se pregunta, y solo se elige desde qué Episodio", async ({
+  opened,
+}) => {
   const { animeav1, app, window } = opened;
   animeav1.anime = onePiece(12, { isFinished: true });
   animeav1.result = busqueda(1);
@@ -385,12 +387,10 @@ test("de uno Finalizado también se pregunta, y deja elegir solo los nuevos", as
   await suelto(window, 4).click();
   await inPanel(window, "Descargar 1 Episodio").click();
   await pregunta(window).getByRole("button", { name: "Sí, elegir desde cuál" }).click();
-  await soloNuevos(window).click();
-  await expect(soloNuevos(window)).toHaveAccessibleDescription(
-    "Nada de lo publicado. Está finalizado y no se espera ninguno más.",
-  );
-  await inPanel(window, "Seguir solo los nuevos").click();
-  await expect(panel(window)).toContainText("Sigues solo los nuevos");
+  await expect(panel(window)).toContainText("Desde el Episodio 12");
+  await expect(soloNuevos(window)).toHaveCount(0);
+  await inPanel(window, "Seguir desde el 12").click();
+  await expect(panel(window)).toContainText("Sigues desde el 12");
   expect(pedidos(opened)).toEqual(["POST /descargas/solicitudes/sueltos"]);
 });
 

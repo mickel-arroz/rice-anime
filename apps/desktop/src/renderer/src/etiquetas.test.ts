@@ -13,6 +13,11 @@ test("primero su estado, después su tipo, y al final si solo está en jkanime",
   ]);
 });
 
+test("el tipo es tranquilo, salvo donde se pida destacarlo", () => {
+  expect(etiquetasDe({ tipo: "ona" })).toEqual([{ text: "ONA", tone: "quiet" }]);
+  expect(etiquetasDe({ tipo: "ona" }, "accent")).toEqual([{ text: "ONA", tone: "accent" }]);
+});
+
 test("lo que no se sabe no lleva etiqueta", () => {
   expect(texts({ isSoloEnRespaldo: false })).toEqual([]);
   expect(texts({ tipo: "movie" })).toEqual(["Película"]);
