@@ -116,7 +116,8 @@
 }
 
 :is(.secondary, .outline, .quiet, .inherit, .icon, .select):not([aria-disabled="true"]):hover {
-  background: color-mix(in srgb, currentColor var(--tint), transparent);
+  /* `--fill` es el relleno de uno que lo lleva por estar donde está: el tinte va encima, no en su lugar. */
+  background: color-mix(in srgb, currentColor var(--tint), var(--fill, transparent));
 }
 
 :is(.secondary, .icon, .select):not([aria-disabled="true"]):hover {
