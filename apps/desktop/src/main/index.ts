@@ -528,6 +528,7 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.seguimientos.unfollow(ficha)) ?? false,
     getVistos: async () => delUsuario.current()?.vistos.getState() ?? noVistos,
     markVisto: async (...args) => (await delUsuario.current()?.vistos.mark(...args)) ?? false,
+    rateVisto: async (...args) => (await delUsuario.current()?.vistos.rate(...args)) ?? false,
     getFichasDeAnime: async (ficha) =>
       (await delUsuario.current()?.fichasDeAnime.get(ficha)) ?? null,
     chooseFicha: async (...args) =>

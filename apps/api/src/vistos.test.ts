@@ -27,6 +27,9 @@ const open = async (api: TestApi, email?: string) => {
     /** Lo marca. Devuelve el estado de la respuesta. */
     mark: async (ficha: string, calificacion: unknown = 4.5) =>
       (await pc.send("PUT", `/vistos/${ficha}`, { calificacion })).status,
+    /** Cambia la Calificación. Devuelve el estado de la respuesta. */
+    rate: async (ficha: string, calificacion: unknown) =>
+      (await pc.send("PATCH", `/vistos/${ficha}`, { calificacion })).status,
     vistos: () => pc.read<Visto[]>("/vistos"),
     /** La cola con todo: qué se pidió a mano y qué se vuelve a descargar. */
     colaEntera: () => pc.read<AnimeEnCola[]>("/descargas"),
@@ -118,6 +121,81 @@ test("si se volvió a seguir, marcarlo otra vez guarda el nuevo Episodio de inic
   expect(await pc.seguimientos()).toEqual([]);
 });
 
+test("al terminarlo otra vez pasa a recién marcado, y repetirlo no lo mueve más", async () => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/bleach", "finished");
+  await pc.mark("animeav1/karin", 3);
+  wait();
+  await pc.mark("jkanime/bleach");
+  wait();
+  await pc.follow("animeav1/karin");
+  wait();
+  const markedAt = new Date().toISOString();
+  await pc.mark("animeav1/karin", 3);
+  wait();
+  await pc.mark("animeav1/karin", 3);
+
+  const all = await pc.vistos();
+  expect(all.map(({ slug }) => slug)).toEqual(["karin", "bleach"]);
+  expect(all[0]).toMatchObject({ calificacion: 3, markedAt });
+});
+
+test("dejar de verlo no le quita la marca", async () => {
+  const { pc } = await setUp();
+  await pc.mark("animeav1/karin", 3);
+  const marked = await pc.vistos();
+  await pc.follow("animeav1/karin");
+  expect((await pc.send("DELETE", "/seguimientos/animeav1/karin")).ok).toBe(true);
+  expect(await pc.seguimientos()).toEqual([]);
+  expect(await pc.vistos()).toEqual(marked);
+});
+
+test("cambiar la Calificación solo cambia eso, aunque lo vea otra vez o vuelva a emisión", async () => {
+  const { pc } = await setUp();
+  await pc.follow("animeav1/karin", 3);
+  await pc.mark("animeav1/karin", 4);
+  const [marked] = await pc.vistos();
+  await pc.follow("animeav1/karin", 7);
+  const seguimientos = await pc.seguimientos();
+  await pc.dice("animeav1/karin", "airing");
+  wait();
+
+  const response = await pc.send("PATCH", "/vistos/animeav1/karin", { calificacion: 2.5 });
+
+  expect(response.status).toBe(200);
+  const changed = { ...marked, estado: "airing", calificacion: 2.5 };
+  expect(await response.json()).toEqual(changed);
+  expect(await pc.vistos()).toEqual([changed]);
+  expect(await pc.seguimientos()).toMatchObject(
+    seguimientos.map(({ slug, startEpisodio, createdAt }) => ({ slug, startEpisodio, createdAt })),
+  );
+  // Repetirlo da lo mismo.
+  expect(await pc.rate("animeav1/karin", 2.5)).toBe(200);
+  expect(await pc.vistos()).toEqual([changed]);
+});
+
+test("se cambia desde cualquiera de sus Fichas, y cuenta la que se acaba de cambiar", async () => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/karin", "finished");
+  await pc.mark("animeav1/karin", 2);
+  wait();
+  await pc.mark("jkanime/karin", 5);
+  await pc.pair("animeav1/karin", "jkanime/karin");
+  wait();
+  expect(await pc.rate("animeav1/karin", 1.5)).toBe(200);
+  expect(await pc.vistos()).toMatchObject([{ calificacion: 1.5 }]);
+});
+
+test("cambiar la de uno que no es Visto falla, y no lo marca", async () => {
+  const { api, pc } = await setUp();
+  const otro = await open(api);
+  await otro.mark("animeav1/karin", 4);
+  expect(await pc.rate("animeav1/karin", 1)).toBe(404);
+  expect(await pc.rate("animeav1/bleach", 1)).toBe(404);
+  expect(await pc.vistos()).toEqual([]);
+  expect(await otro.vistos()).toMatchObject([{ calificacion: 4 }]);
+});
+
 test("vale para todas las Fichas del Anime: quita el Seguimiento de cualquiera, y no hay un Visto por cada una", async () => {
   const { pc } = await setUp();
   await pc.dice("jkanime/karin", "finished");
@@ -188,6 +266,9 @@ test.each([0, 0.5, 5.5, 3.2, -1, "4", null])(
     const { pc } = await setUp();
     expect(await pc.mark("animeav1/karin", calificacion)).toBe(400);
     expect(await pc.vistos()).toEqual([]);
+    await pc.mark("animeav1/karin", 4);
+    expect(await pc.rate("animeav1/karin", calificacion)).toBe(400);
+    expect(await pc.vistos()).toMatchObject([{ calificacion: 4 }]);
   },
 );
 
@@ -236,8 +317,10 @@ test("sin sesión responde 401 y no cambia nada", async () => {
   const { api, pc } = await setUp();
   const body = JSON.stringify({ calificacion: 5 });
   expect((await api.app.request("/vistos")).status).toBe(401);
-  const init = { method: "PUT", body };
-  expect((await api.app.request("/vistos/animeav1/karin", init)).status).toBe(401);
+  for (const method of ["PUT", "PATCH"]) {
+    const response = await api.app.request("/vistos/animeav1/karin", { method, body });
+    expect(response.status).toBe(401);
+  }
   expect(await pc.vistos()).toEqual([]);
 });
 

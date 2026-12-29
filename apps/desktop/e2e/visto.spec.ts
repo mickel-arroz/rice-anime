@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, type Page } from "@playwright/test";
 import {
   activateDownloads,
@@ -26,11 +27,20 @@ test.use({ failingAtOpen: "POST /revision/lock", searchedAtOpen: false });
 const boton = (window: Page) => inPanel(window, "¿Visto?");
 const ventana = (window: Page) =>
   window.getByRole("dialog", { name: "¿Cuántas estrellas le das?" });
-const estrellas = (window: Page) =>
-  ventana(window).getByRole("slider", { name: "Tu calificación" });
+const estrellas = (window: Page) => panel(window).getByRole("slider", { name: "Tu calificación" });
+/** Una vez marcado, el botón dice su Calificación. */
+const marcado = (window: Page) => panel(window).getByRole("button", { name: /^Visto/ });
+const suVentana = (window: Page) => window.getByRole("dialog", { name: "Tu calificación" });
+const terminar = (window: Page) => suVentana(window).getByRole("button", { name: "Ya lo terminé" });
 /** Lo que dice el Detalle de la que ya le dio. */
 const calificada = (window: Page, calificacion: string) =>
   panel(window).getByRole("img", { name: `${calificacion} de 5 estrellas`, exact: true });
+/** Lo quita otro Dispositivo: la API todavía no tiene cómo pedirlo (ticket 116). */
+function desmarcar() {
+  const db = new DatabaseSync(test.info().outputPath("api.db"), { timeout: 5000 });
+  db.exec("delete from visto");
+  db.close();
+}
 /** El punto de las estrellas que da esa Calificación. */
 const punto = (calificacion: number) => ({ x: calificacion * 48 - 12, y: 24 });
 /** Cuánto se ve lleno de cada estrella, de 0 a 1. */
@@ -51,6 +61,28 @@ async function abrir({ animeav1, window }: Opened, { isFinished = true } = {}) {
   await search(window, "one piece");
   await card(window).click();
   await expect(casilla(window, 12)).toBeVisible();
+}
+
+/** Lo que se le pidió a la API de los Vistos, sin las lecturas. */
+const cambios = ({ api }: Opened) =>
+  api.requests.filter((one) => one.includes("/vistos") && !one.startsWith("GET"));
+
+/** Abre One Piece y lo marca con esa Calificación. */
+async function marcar(opened: Opened, calificacion: number) {
+  const { window } = opened;
+  await abrir(opened);
+  await boton(window).click();
+  await estrellas(window).click({ position: punto(calificacion) });
+  await expect(marcado(window)).toBeVisible();
+}
+
+/** Sale uno más, y su Sitio vuelve a decir que está en emisión. */
+async function vuelveAEmision({ animeav1, window }: Opened) {
+  await inPanel(window, "Cerrar").click();
+  animeav1.anime = onePiece(13, { isFinished: false });
+  // Si lo sigue, su botón también lo dice.
+  await window.getByRole("button", { name: /^One Piece/ }).click();
+  await expect(casilla(window, 13)).toBeVisible();
 }
 
 async function seguir(window: Page) {
@@ -226,6 +258,154 @@ test("si falla con el Detalle ya cerrado, se dice en la pantalla", async ({ open
   await card(window).click();
   await expect(boton(window)).toBeVisible();
   await expect(ventana(window)).toHaveCount(0);
+});
+
+test("un clic cambia la Calificación, y lo que se vuelve a ver sigue en Estoy viendo", async ({
+  opened,
+}) => {
+  const { window } = opened;
+  await marcar(opened, 3.5);
+  await expect(marcado(window)).toBeFocused();
+
+  // Sin seguirlo solo están las estrellas, con la que tenía.
+  await marcado(window).click();
+  await expect(suVentana(window)).toBeVisible();
+  await expect(estrellas(window)).toBeFocused();
+  await expect(estrellas(window)).toHaveAttribute("aria-valuetext", "3,5 de 5 estrellas");
+  await expect(terminar(window)).toHaveCount(0);
+  await window.keyboard.press("Escape");
+  await expect(suVentana(window)).toHaveCount(0);
+  await expect(marcado(window)).toBeFocused();
+
+  await seguir(window);
+  await expect(calificada(window, "3,5")).toBeVisible();
+  await marcado(window).click();
+  await expect(terminar(window)).toBeVisible();
+  await expect(suVentana(window)).not.toContainText("Sale de");
+  await estrellas(window).click({ position: punto(5) });
+  await expect(calificada(window, "5")).toBeVisible();
+  await expect(suVentana(window)).toHaveCount(0);
+  await expect(marcado(window)).toBeFocused();
+  await expect(panel(window).getByRole("status")).toContainText([
+    "Calificación cambiada: 5 de 5 estrellas",
+  ]);
+  await expect(inPanel(window, "Dejar de ver")).toBeVisible();
+
+  // Dejar de verlo tampoco le quita la marca.
+  await inPanel(window, "Dejar de ver").click();
+  await expect(inPanel(window, "Estoy viendo")).toBeVisible();
+  await expect(calificada(window, "5")).toBeVisible();
+  expect(cambios(opened)).toEqual([
+    "PUT /vistos/animeav1/one-piece",
+    "PATCH /vistos/animeav1/one-piece",
+  ]);
+});
+
+test("Ya lo terminé lo saca de Estoy viendo con la Calificación que tenía, y si falla lo dice", async ({
+  opened,
+}) => {
+  const { api, window } = opened;
+  const { keyboard } = window;
+  await marcar(opened, 4.5);
+  await seguir(window);
+  api.failing = "PUT /vistos";
+  await marcado(window).click();
+  // Con el teclado: después de las estrellas.
+  await expect(estrellas(window)).toBeFocused();
+  await keyboard.press("Tab");
+  await expect(terminar(window)).toBeFocused();
+  await keyboard.press("Enter");
+  await expect(suVentana(window).getByRole("alert")).toHaveText(
+    "No se pudo guardar. Inténtalo otra vez.",
+  );
+  await expect(inPanel(window, "Dejar de ver")).toBeVisible();
+
+  api.failing = null;
+  await terminar(window).click();
+  await expect(suVentana(window)).toHaveCount(0);
+  await expect(marcado(window)).toBeFocused();
+  await expect(inPanel(window, "Estoy viendo")).toBeVisible();
+  await expect(calificada(window, "4,5")).toBeVisible();
+  await expect(panel(window).getByRole("status")).toContainText([
+    "Salió de “Estoy viendo”. Sigue como Visto, con 4,5 de 5 estrellas",
+  ]);
+});
+
+test("si no se pudo cambiar lo dice, y sigue la que eligió, también con el Detalle cerrado", async ({
+  opened,
+}) => {
+  const { api, window } = opened;
+  await marcar(opened, 2);
+  api.failing = "PATCH /vistos";
+  await marcado(window).click();
+  await window.keyboard.press("4");
+  await window.keyboard.press("Enter");
+  await expect(suVentana(window).getByRole("alert")).toHaveText(
+    "No se pudo guardar. Tu calificación sigue aquí: inténtalo otra vez.",
+  );
+  await expect(estrellas(window)).toHaveAttribute("aria-valuetext", "4 de 5 estrellas");
+  // La guardada sigue siendo la de antes.
+  await expect(calificada(window, "2")).toBeVisible();
+
+  const { promise, resolve } = Promise.withResolvers<void>();
+  api.held = promise;
+  await window.keyboard.press("Enter");
+  await expect(estrellas(window)).toBeDisabled();
+  await window.keyboard.press("Escape");
+  await inPanel(window, "Cerrar").click();
+  resolve();
+  await expect(
+    window.getByText(
+      "No pudimos cambiar tu calificación de “One Piece”. Ábrelo e inténtalo de nuevo.",
+    ),
+  ).toBeVisible();
+});
+
+for (const isFinished of [true, false]) {
+  test(`si otro Dispositivo ya lo desmarcó, cambiarla falla y no lo vuelve a marcar${isFinished ? "" : ", aunque volviera a emisión"}`, async ({
+    opened,
+  }) => {
+    const { window } = opened;
+    await marcar(opened, 3);
+    if (!isFinished) {
+      await vuelveAEmision(opened);
+    }
+    desmarcar();
+    await marcado(window).click();
+    await estrellas(window).click({ position: punto(5) });
+
+    await expect(panel(window).getByRole("alert")).toHaveText(
+      "No se guardó: lo quitaste de Vistos en otro Dispositivo.",
+    );
+    await expect(marcado(window)).toHaveCount(0);
+    await expect(estrellas(window)).toHaveCount(0);
+    await expect(panel(window).locator(":focus")).toHaveCount(1);
+    for (const theme of ["light", "dark"] as const) {
+      await setTheme(window, theme);
+      expect(await textosQueNoSeLeen(window)).toEqual([]);
+    }
+    expect(cambios(opened).filter((one) => one.startsWith("PUT"))).toHaveLength(1);
+    await expect(boton(window)).toHaveCount(isFinished ? 1 : 0);
+    if (!isFinished) return;
+    // Marcarlo otra vez es cosa suya, y empieza sin ninguna elegida.
+    await boton(window).click();
+    await expect(estrellas(window)).toHaveAttribute("aria-valuetext", "Sin elegir");
+    await expect(panel(window).getByRole("alert")).toHaveCount(0);
+  });
+}
+
+test("si volvió a emisión se puede cambiar la Calificación, pero no decir que lo terminó", async ({
+  opened,
+}) => {
+  const { window } = opened;
+  await marcar(opened, 3);
+  await seguir(window);
+  await vuelveAEmision(opened);
+  await marcado(window).click();
+  await expect(estrellas(window)).toBeFocused();
+  await expect(terminar(window)).toHaveCount(0);
+  await estrellas(window).click({ position: punto(1.5) });
+  await expect(calificada(window, "1,5")).toBeVisible();
 });
 
 test("en uno en emisión no sale el botón, y el pie dice por qué", async ({ opened }) => {
