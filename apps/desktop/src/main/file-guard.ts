@@ -157,7 +157,8 @@ export function createFileGuard({
    */
   const forbiddenFolders = [
     ...appFolders.map((path): ForbiddenFolder => ({ path, problem: "app" })),
-    ...findSystemFolders({ platform, home, env }).map(
+    // Casi todas las variables dicen el sitio de siempre: la misma se mira una vez.
+    ...[...new Set(findSystemFolders({ platform, home, env }))].map(
       (path): ForbiddenFolder => ({ path, problem: "system" }),
     ),
   ];
