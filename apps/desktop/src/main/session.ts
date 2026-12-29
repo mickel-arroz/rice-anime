@@ -11,6 +11,7 @@ import {
   dispositivoIdHeader,
   dispositivo as dispositivoSchema,
   dispositivoUnlinked,
+  sessionSecondTryMs,
   usuario as usuarioSchema,
 } from "@rice-anime/shared";
 import type { LoginError, SessionState } from "../shared/ipc.ts";
@@ -37,6 +38,18 @@ interface SessionOptions {
   canReceiveLinks: boolean;
   dispositivo: LocalDispositivo;
   onChange: (state: SessionState) => void;
+  /** Lo que espera una comprobación que falló antes de su segundo intento. */
+  secondTryMs?: number;
+}
+
+/** Una comprobación en marcha, con su segundo intento si hace falta. */
+interface Checking {
+  token: string | null;
+  /** Lo que se veía al empezar. Si cambia, lo nuevo manda. */
+  before: SessionState | undefined;
+  /** Ya no hace falta un segundo intento. */
+  ending: AbortController;
+  done: Promise<void>;
 }
 
 type SignedOut = Extract<SessionState, { status: "signed-out" }>;
@@ -62,6 +75,17 @@ async function isUnlinked(response: Response) {
   return dispositivoUnlinked.safeParse(body).success;
 }
 
+/** Espera ese tiempo o, si llega antes, a que se cancele. */
+function waitUnless(signal: AbortSignal, ms: number) {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const timer = setTimeout(resolve, ms);
+  signal.addEventListener("abort", () => {
+    clearTimeout(timer);
+    resolve();
+  });
+  return promise;
+}
+
 /** La sesión del Usuario en este Dispositivo. Es la única que conoce el token. */
 export function createSession({
   file,
@@ -70,6 +94,7 @@ export function createSession({
   canReceiveLinks,
   dispositivo,
   onChange,
+  secondTryMs = sessionSecondTryMs,
 }: SessionOptions) {
   const saved = createSavedSessions(file);
   let state: SessionState | undefined;
@@ -77,11 +102,20 @@ export function createSession({
   let attempt: LoginAttempt | undefined;
   /** De quién es un token, desde que la API lo dice: el id del Dispositivo depende de su Usuario. */
   let owner: { token: string; usuarioId: string } | undefined;
+  /** La única en marcha con la sesión actual. */
+  let checking: Checking | undefined;
+  let isStopped = false;
 
   const setState = (next: SessionState) => {
     state = next;
     onChange(next);
   };
+
+  /** Guarda otra sesión, o ninguna. La comprobación de la anterior ya no lo intenta otra vez. */
+  function saveSession(change: Parameters<typeof saved.set>[0]) {
+    checking?.ending.abort();
+    return saved.set(change);
+  }
 
   /** Petición a la API con ese token y, si se sabe, el id del Dispositivo. */
   function send(token: string, path: string, init?: RequestInit, dispositivoId?: string) {
@@ -113,7 +147,7 @@ export function createSession({
     }
     // El token pudo cambiar durante la espera: un 401 atrasado no cierra la sesión nueva.
     if (response.status === 401 && saved.token === token) {
-      const written = saved.set({ token: null });
+      const written = saveSession({ token: null });
       setState(signedOut({ unlinked }));
       // Si el disco falla, ese token ya no sirve de todos modos.
       await written.catch(() => {});
@@ -137,27 +171,52 @@ export function createSession({
     return usuario;
   }
 
+  /** Pregunta a la API por la sesión. Rechaza si no se pudo. */
+  async function ask(shown?: SignedInSession): Promise<SignedInSession> {
+    const usuario = shown?.usuario ?? (await identify());
+    return { status: "signed-in", usuario, dispositivo: await register(), offline: false };
+  }
+
   /**
    * Comprueba la sesión con la API. Con el inicio a la vista (`shown`), conserva el Usuario y gasta
-   * una sola petición.
+   * una sola petición. Un fallo suelto no se nota: solo con dos seguidos se da por perdida la conexión. Si ya
+   * hay una comprobación en marcha, espera a esa.
    */
-  async function check(shown?: SignedInSession) {
+  function check(shown?: SignedInSession) {
     const { token } = saved;
-    const before = state;
-    let next: SessionState;
-    try {
-      const usuario = shown?.usuario ?? (await identify());
-      next = { status: "signed-in", usuario, dispositivo: await register(), offline: false };
-    } catch {
-      next = shown ? { ...shown, offline: true } : { status: "unreachable" };
-    }
+    if (checking?.token === token) return checking.done;
+    const ending = new AbortController();
+    const own: Checking = { token, before: state, ending, done: Promise.resolve() };
     // Si algo cambió durante la espera, también por un 401, ese estado es más nuevo.
-    if (saved.token === token && state === before) setState(next);
+    const isCurrent = () => !isStopped && saved.token === token && state === own.before;
+
+    async function run() {
+      let next: SessionState;
+      try {
+        next = await ask(shown);
+      } catch {
+        if (!isCurrent()) return;
+        await waitUnless(ending.signal, secondTryMs);
+        if (!isCurrent()) return;
+        next = await ask(shown).catch(() =>
+          shown ? { ...shown, offline: true } : { status: "unreachable" },
+        );
+      }
+      if (isCurrent()) setState(next);
+    }
+
+    own.done = run().finally(() => {
+      if (checking === own) checking = undefined;
+    });
+    checking = own;
+    return own.done;
   }
 
   /** Como `check`, pero mostrando la carga. */
   async function load() {
     setState({ status: "loading" });
+    // La que ya estaba en marcha sigue valiendo: la carga no es algo más nuevo que ella.
+    if (checking?.token === saved.token) checking.before = state;
     await check();
   }
 
@@ -199,9 +258,9 @@ export function createSession({
     await saved.load();
     if (saved.closed.includes(token)) return;
     try {
-      await saved.set({ token });
+      await saveSession({ token });
     } catch (error) {
-      await saved.set({ token: null }).catch(() => {});
+      await saveSession({ token: null }).catch(() => {});
       throw error;
     }
     await load();
@@ -247,6 +306,12 @@ export function createSession({
     start,
 
     refresh,
+
+    /** Se cierra la app: no deja ningún intento esperando. */
+    stop() {
+      isStopped = true;
+      checking?.ending.abort();
+    },
 
     /** Activa o desactiva "Esta PC descarga episodios". Devuelve si se pudo guardar. */
     async setDownloads(enabled: boolean) {
@@ -331,7 +396,7 @@ export function createSession({
       const { token } = saved;
       if (token === null) return;
       // Pasa a cerrada antes de avisar a la API, por si la app se cierra a mitad.
-      await saved.set({ token: null, closed: [...saved.closed, token] }).catch(() => {});
+      await saveSession({ token: null, closed: [...saved.closed, token] }).catch(() => {});
       await revoke(token);
       setState(signedOut({ revocationFailed: saved.closed.includes(token) }));
     },
