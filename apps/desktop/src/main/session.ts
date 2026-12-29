@@ -18,6 +18,7 @@ import type { LoginError, SessionState } from "../shared/ipc.ts";
 import { type ApiClient, json, readJson } from "./api-client.ts";
 import { createLoginAttempt, type LoginAttempt, parseLoginLink } from "./login-attempt.ts";
 import { createSavedSessions } from "./saved-sessions.ts";
+import { sleep } from "./sleep.ts";
 import type { SecretFile } from "./token-storage.ts";
 
 /** Esta instalación de la app. */
@@ -75,17 +76,6 @@ async function isUnlinked(response: Response) {
     .json()
     .catch(() => null);
   return dispositivoUnlinked.safeParse(body).success;
-}
-
-/** Espera ese tiempo o, si llega antes, a que se cancele. */
-function waitUnless(signal: AbortSignal, ms: number) {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  const timer = setTimeout(resolve, ms);
-  signal.addEventListener("abort", () => {
-    clearTimeout(timer);
-    resolve();
-  });
-  return promise;
 }
 
 /** La sesión del Usuario en este Dispositivo. Es la única que conoce el token. */
@@ -207,7 +197,7 @@ export function createSession({
         next = await ask(shown);
       } catch {
         if (!isCurrent()) return;
-        await waitUnless(ending.signal, secondTryMs);
+        await sleep(secondTryMs, ending.signal);
         if (!isCurrent()) return;
         next = await ask(shown).catch((error: unknown) => {
           failure = { error };
