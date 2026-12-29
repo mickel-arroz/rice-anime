@@ -3,18 +3,7 @@ import { posix, win32 } from "node:path";
 import { maxFileCreationMs, maxWindowsPath } from "@rice-anime/shared";
 import { z } from "zod";
 import type { CarpetaProblem } from "../shared/ajustes.ts";
-import {
-  access,
-  lstat,
-  mkdir,
-  type OpenFile,
-  open,
-  readdir,
-  realpath,
-  rename,
-  stat,
-  statfs,
-} from "./archivos.ts";
+import { createArchivos, type OpenFile } from "./archivos.ts";
 import { createJsonFile } from "./json-file.ts";
 
 export interface FileGuardOptions {
@@ -150,6 +139,7 @@ export function createFileGuard({
   createdFile,
   appFolders,
 }: FileGuardOptions) {
+  const { access, lstat, mkdir, open, readdir, realpath, rename, stat, statfs } = createArchivos();
   const paths = platform === "win32" ? win32 : posix;
   /**
    * Donde no se escribe nunca, y qué se responde. Antes las de la app: en Windows y macOS, la de los datos
@@ -226,6 +216,33 @@ export function createFileGuard({
   const assertOurs = async (path: string, handle?: OpenFile) => {
     if (!(await isOurs(path, handle))) throw new DiskError("foreign-file", path);
   };
+
+  /** Si hay algo en esa ruta, aunque sea un enlace roto. */
+  const exists = (path: string) =>
+    lstat(path).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return false;
+        throw error;
+      },
+    );
+
+  /** Rechaza si no se pueden crear archivos en esa carpeta. No crea ninguno. */
+  async function assertWritable(folder: string) {
+    if (platform !== "win32") return access(folder, constants.W_OK | constants.X_OK);
+    // En Windows `access` no mira los permisos. Abrir la carpeta para escribir pide justo los de
+    // crear en ella archivos y carpetas.
+    await (await open(folder, "r+")).close();
+  }
+
+  async function readFreeBytes(folder: string) {
+    try {
+      const { bavail, bsize } = await statfs(folder);
+      return bavail * bsize;
+    } catch {
+      return null;
+    }
+  }
 
   /** Si ahí no hay nada, crea un archivo vacío. Falla si lo que hay no es de la app. */
   async function ensureOwn(path: string) {
@@ -414,7 +431,7 @@ export function createFileGuard({
 
   const guard = {
     /** Si hay algo en esa ruta. */
-    exists: (path: string) =>
+    isThere: (path: string) =>
       access(path).then(
         () => true,
         () => false,
@@ -441,7 +458,7 @@ export function createFileGuard({
         const realForbidden = forbiddenProblem(path, withReal.flat());
         if (realForbidden) return reject(realForbidden);
         if (!(await stat(path)).isDirectory()) return reject("missing");
-        await assertWritable(path, platform);
+        await assertWritable(path);
         return { ok: true, path, freeBytes: await readFreeBytes(path) };
       } catch (error) {
         return reject(isDenied(error) ? "not-writable" : "missing");
@@ -458,16 +475,6 @@ export function createFileGuard({
   };
   return guard;
 }
-
-/** Si hay algo en esa ruta, aunque sea un enlace roto. */
-const exists = (path: string) =>
-  lstat(path).then(
-    () => true,
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return false;
-      throw error;
-    },
-  );
 
 /** Lo que se lee de un archivo de una vez. */
 const readBytes = 64 * 1024;
@@ -534,23 +541,6 @@ function findSystemFolders({
     env.LOCALAPPDATA,
   ].filter((folder) => folder !== undefined && win32.isAbsolute(folder)) as string[];
   return [...usual.map((name) => drive + name), win32.join(home, "AppData"), ...moved];
-}
-
-/** Rechaza si no se pueden crear archivos en esa carpeta. No crea ninguno. */
-async function assertWritable(folder: string, platform: NodeJS.Platform) {
-  if (platform !== "win32") return access(folder, constants.W_OK | constants.X_OK);
-  // En Windows `access` no mira los permisos. Abrir la carpeta para escribir pide justo los de
-  // crear en ella archivos y carpetas.
-  await (await open(folder, "r+")).close();
-}
-
-async function readFreeBytes(folder: string) {
-  try {
-    const { bavail, bsize } = await statfs(folder);
-    return bavail * bsize;
-  } catch {
-    return null;
-  }
 }
 
 const isDenied = (error: unknown) =>

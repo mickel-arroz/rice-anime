@@ -573,7 +573,7 @@ async function openApp(): Promise<OpenedApp> {
     showVideo: async (episodio) => {
       const path = delUsuario.current()?.descargas.pathOf(episodio);
       if (!path) return;
-      if (await guard.exists(path)) shell.showItemInFolder(path);
+      if (await guard.isThere(path)) shell.showItemInFolder(path);
       else await shell.openPath(dirname(path));
     },
   };
