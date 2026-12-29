@@ -12,6 +12,7 @@ import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { episodio, ficha, ultimoAgregado } from "./db/schema.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
+import { bumpVistosConInicio } from "./version-de-vistos.ts";
 
 /** Los Últimos agregados, los mismos para todos los Usuarios. Los escribe la Revisión. */
 export function ultimosAgregadosRoutes({ db, requireSession }: RouteDependencies) {
@@ -65,6 +66,7 @@ export async function saveInicio(db: Db, { ultimos, nuevos }: InicioUpload) {
   // En una sola transacción: nadie ve la lista a medias, y un fallo deja la anterior.
   // Las columnas van en el orden de su tabla. `where true` separa el `from` de `on conflict`.
   await db.batch([
+    bumpVistosConInicio(db, fichas),
     db
       .insert(ficha)
       .select(

@@ -37,6 +37,8 @@ const open = async (api: TestApi, email?: string) => {
     /** Cambia la Calificación. Devuelve el estado de la respuesta. */
     rate: async (ficha: string, calificacion: unknown) =>
       (await pc.send("PATCH", `/vistos/${ficha}`, { calificacion })).status,
+    /** "Ya lo terminé". Devuelve el estado de la respuesta. */
+    terminar: async (ficha: string) => (await pc.send("POST", `/vistos/${ficha}/terminado`)).status,
     /** Le quita la marca. Devuelve el Seguimiento con el que queda, o `null`. */
     unmark: async (ficha: string) => {
       const response = await pc.send("DELETE", `/vistos/${ficha}`);
@@ -164,6 +166,67 @@ test("al terminarlo otra vez pasa a recién marcado, y repetirlo no lo mueve má
   const all = await pc.vistos();
   expect(all.map(({ slug }) => slug)).toEqual(["karin", "bleach"]);
   expect(all[0]).toMatchObject({ calificacion: 3, markedAt });
+});
+
+test("Ya lo terminé conserva la Calificación que tenga, aunque la cambiara otro Dispositivo, y pasa a recién marcado", async () => {
+  const { pc } = await setUp();
+  await pc.follow("animeav1/karin", 3);
+  await pc.mark("animeav1/karin", 3);
+  await pc.follow("animeav1/karin", 7);
+  await pc.rate("animeav1/karin", 5);
+  wait();
+  const markedAt = new Date().toISOString();
+
+  const response = await pc.send("POST", "/vistos/animeav1/karin/terminado");
+
+  expect(response.status).toBe(200);
+  const fichas = [{ sitio: "animeav1", slug: "karin" }];
+  expect(await response.json()).toEqual({
+    version: 3,
+    visto: { fichas, calificacion: 5, markedAt, startEpisodio: 7 },
+  });
+  expect(await pc.seguimientos()).toEqual([]);
+
+  // Repetirlo no cambia nada: ya no se sigue.
+  const finished = await pc.vistos();
+  wait();
+  expect(await pc.terminar("animeav1/karin")).toBe(200);
+  expect(await pc.vistos()).toEqual(finished);
+});
+
+test("Ya lo terminé vale desde cualquiera de sus Fichas", async () => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/karin", "finished");
+  await pc.mark("animeav1/karin", 2);
+  await pc.pair("animeav1/karin", "jkanime/karin");
+  await pc.follow("jkanime/karin", 4);
+  expect(await pc.terminar("jkanime/karin")).toBe(200);
+  expect(await pc.vistos()).toMatchObject([{ calificacion: 2, startEpisodio: 4 }]);
+  expect(await pc.seguimientos()).toEqual([]);
+});
+
+test("si otro Dispositivo le quitó la marca, Ya lo terminé falla: no lo marca, y se sigue viendo", async () => {
+  const { pc } = await setUp();
+  await pc.mark("animeav1/karin", 3);
+  await pc.follow("animeav1/karin", 7);
+  await pc.unmark("animeav1/karin");
+
+  expect(await pc.terminar("animeav1/karin")).toBe(404);
+
+  expect(await pc.vistos()).toEqual([]);
+  expect(await pc.seguimientos()).toMatchObject([{ startEpisodio: 7 }]);
+});
+
+test("si volvió a emisión, Ya lo terminé no hace nada", async () => {
+  const { pc } = await setUp();
+  await pc.mark("animeav1/karin", 3);
+  await pc.follow("animeav1/karin", 7);
+  await pc.dice("animeav1/karin", "airing");
+  const before = await pc.vistos();
+  wait();
+  expect(await pc.terminar("animeav1/karin")).toBe(409);
+  expect(await pc.vistos()).toEqual(before);
+  expect(await pc.seguimientos()).toMatchObject([{ startEpisodio: 7 }]);
 });
 
 test("dejar de verlo no le quita la marca", async () => {

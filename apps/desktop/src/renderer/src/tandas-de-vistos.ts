@@ -1,5 +1,6 @@
 import {
   maxVistosPorPeticion,
+  maxVistosRestarts,
   type OrdenDeVistos,
   type TandaDeVistos,
   vistosPorTanda,
@@ -28,9 +29,6 @@ interface Estado {
   /** Lo último falló. No se vuelve a pedir hasta que el Usuario lo diga o vuelva la conexión. */
   failed: boolean;
 }
-
-/** Las veces que se empieza otra vez porque algo cambió mientras se leía. */
-const maxRestarts = 3;
 
 /**
  * La lista "Vistos", que llega de la API de tanda en tanda: solo la primera, y las que se pidan con `loadMore`. Se
@@ -69,7 +67,7 @@ export function useTandasDeVistos(options: TandasOptions) {
       if (current.current !== own) return;
       if (leida.status === "read") {
         got = { ...leida.tanda, vistos: [...(got?.vistos ?? []), ...leida.tanda.vistos] };
-      } else if (leida.status === "changed" && restarts < maxRestarts) {
+      } else if (leida.status === "changed" && restarts < maxVistosRestarts) {
         // Algo cambió desde la anterior: seguir podría repetir alguno, o saltárselo.
         restarts++;
         got = null;

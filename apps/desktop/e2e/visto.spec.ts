@@ -307,7 +307,7 @@ test("Ya lo terminé lo saca de Estoy viendo con la Calificación que tenía, y 
   const { keyboard } = window;
   await marcar(opened, 4.5);
   await seguir(window);
-  api.failing = "PUT /vistos";
+  api.failing = "POST /vistos";
   await marcado(window).click();
   // Con el teclado: después de las estrellas.
   await expect(estrellas(window)).toBeFocused();
@@ -328,6 +328,34 @@ test("Ya lo terminé lo saca de Estoy viendo con la Calificación que tenía, y 
   await expect(panel(window).getByRole("status")).toContainText([
     "Salió de “Estoy viendo”. Sigue como Visto, con 4,5 de 5 estrellas",
   ]);
+});
+
+test("Ya lo terminé conserva la Calificación que le dio otro Dispositivo", async ({ opened }) => {
+  const { window } = opened;
+  await marcar(opened, 3);
+  await seguir(window);
+  await opened.otherDispositivo("PATCH", "/vistos/animeav1/one-piece", { calificacion: 5 });
+  await marcado(window).click();
+  await terminar(window).click();
+  await expect(suVentana(window)).toHaveCount(0);
+  await expect(inPanel(window, "Estoy viendo")).toBeVisible();
+  await expect(calificada(window, "5")).toBeVisible();
+});
+
+test("si otro Dispositivo lo quitó de Vistos, Ya lo terminé lo dice, no lo marca y se sigue viendo", async ({
+  opened,
+}) => {
+  const { window } = opened;
+  await marcar(opened, 3);
+  await seguir(window);
+  await opened.otherDispositivo("DELETE", "/vistos/animeav1/one-piece");
+  await marcado(window).click();
+  await terminar(window).click();
+  await expect(panel(window).getByRole("alert")).toHaveText(
+    "No se guardó: lo quitaste de Vistos en otro Dispositivo.",
+  );
+  await expect(marcado(window)).toHaveCount(0);
+  await expect(inPanel(window, "Dejar de ver")).toBeVisible();
 });
 
 test("si no se pudo cambiar lo dice, y sigue la que eligió, también con el Detalle cerrado", async ({

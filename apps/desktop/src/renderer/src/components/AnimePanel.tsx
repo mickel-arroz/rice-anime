@@ -168,8 +168,8 @@ export function AnimePanel(props: AnimePanelProps) {
   const visto = vistos.find(ficha);
   /** Se quitó de Vistos con este Detalle abierto. */
   const [wasRemoved, setWasRemoved] = useState(false);
-  /** Sin ningún Episodio no ha comenzado, diga lo que diga su Sitio. Mientras no se sabe si lo vio, no se ofrece. */
-  const porVer = vistos.vistos && !visto && episodios.length > 0 ? estado : undefined;
+  /** Mientras no se sabe si lo vio, no se ofrece. */
+  const porVer = vistos.vistos && !visto && hasEpisodios ? estado : undefined;
   const canMark = porVer === "finished";
   const deVisto = () => {
     if (porVer === "airing") return vistoEnEmision;
@@ -185,7 +185,7 @@ export function AnimePanel(props: AnimePanelProps) {
       canMark={canMark}
       isFollowed={seguimiento !== undefined}
       // La API solo lo da por terminado si su Sitio también.
-      canFinish={seguimiento !== undefined && estado === "finished" && episodios.length > 0}
+      canFinish={seguimiento !== undefined && estado === "finished" && hasEpisodios}
       enCola={enColaCount([...(enPc?.values() ?? [])])}
       // Mientras se elige desde cuándo, o cuáles, solo se pregunta eso.
       disabled={offline || modo.name === "inicio" || modo.name === "sueltos"}

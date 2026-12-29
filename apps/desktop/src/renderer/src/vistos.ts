@@ -47,14 +47,14 @@ export function useVistos() {
         },
         () => window.riceAnime.rateVisto(ficha, calificacion),
       ),
-    /** Terminó de verlo otra vez: sale de "Estoy viendo" con la Calificación que tenía. */
+    /** Terminó de verlo otra vez: sale de "Estoy viendo" con la Calificación que tenga. */
     finish: (ficha: FichaRef, title: string, { calificacion, markedAt }: VistoEnIndice) =>
       save(
         {
           ...{ ficha, title, calificacion, kind: "finish" },
           isDone: (one) => one !== undefined && one.markedAt !== markedAt,
         },
-        () => window.riceAnime.markVisto(ficha, calificacion),
+        () => window.riceAnime.finishVisto(ficha),
       ),
     /** Le quita la marca y la Calificación. */
     remove: (ficha: FichaRef, title: string, { calificacion }: VistoEnIndice) =>

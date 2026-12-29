@@ -16,14 +16,14 @@ import {
   type AnyUsuario,
   anterioresJson,
   detectedAtOf,
-  fichasYEstadoJson,
+  fichasConEtiquetasJson,
   isMissingIn,
   isOfAnime,
   isPrincipalOf,
   isSeguimientoOf,
   publishedAtOf,
   readAnteriores,
-  readFichasYEstado,
+  readFichasConEtiquetas,
 } from "./anime.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, readFichaRef } from "./catalogo.ts";
@@ -128,7 +128,7 @@ export const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =
     .select({
       sitio: ficha.sitio,
       slug: ficha.slug,
-      fichas: fichasYEstadoJson(userId, seguimiento),
+      fichas: fichasConEtiquetasJson(userId, seguimiento),
       anteriores: anterioresJson(userId, seguimiento),
       isSoloEnRespaldo: isMissingIn(sitioPrincipal.id, userId, seguimiento).mapWith(Boolean),
       title: ficha.title,
@@ -157,7 +157,7 @@ export function toSeguimiento(
   const previousEpisodios = episodios.slice(0, -recentEpisodiosCount);
   return {
     ...row,
-    ...readFichasYEstado(row.fichas),
+    ...readFichasConEtiquetas(row.fichas),
     anteriores: readAnteriores(row.anteriores),
     createdAt: createdAt.toISOString(),
     lastEpisodio: last === null ? null : readLast(last),

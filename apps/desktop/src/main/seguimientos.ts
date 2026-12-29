@@ -3,6 +3,7 @@ import {
   fichaKey,
   fichaRef,
   hasFicha,
+  hasSomeFicha,
   type Seguimiento,
   type SeguimientoRequest,
   seguimientoPath,
@@ -54,9 +55,7 @@ export function createSeguimientos(options: SeguimientosOptions) {
       // Vale para todo el Anime, y la respuesta puede traer Fichas suyas que aquí no se conocían.
       const changed = [ficha, ...(saved?.fichas ?? [])];
       const mustReload = loader.applySaved((state) => {
-        const others = state.seguimientos?.filter(
-          (one) => !changed.some((ficha) => hasFicha(one, ficha)),
-        );
+        const others = state.seguimientos?.filter((one) => !hasSomeFicha(one, changed));
         return others ? { ...state, seguimientos: saved ? [saved, ...others] : others } : state;
       });
       if (mustReload) loader.load();
@@ -95,8 +94,7 @@ export function createSeguimientos(options: SeguimientosOptions) {
     /** La API lo volvió a seguir por otro cambio, como estaba. Si ya se seguía, no hace nada. */
     restored(seguimiento: Seguimiento) {
       const { fichas, createdAt } = seguimiento;
-      const isSame = (one: Seguimiento) => fichas.some((ficha) => hasFicha(one, ficha));
-      if (loader.getState().seguimientos?.some(isSame)) return;
+      if (loader.getState().seguimientos?.some((one) => hasSomeFicha(one, fichas))) return;
       onSaved(seguimiento);
       const mustReload = loader.applySaved((state) => {
         if (!state.seguimientos) return state;
@@ -111,9 +109,9 @@ export function createSeguimientos(options: SeguimientosOptions) {
     /** La API lo dejó de seguir por otro cambio. */
     removed({ fichas }: Pick<Seguimiento, "fichas">) {
       const mustReload = loader.applySaved((state) => {
-        const isRemoved = (one: Seguimiento) => fichas.some((ficha) => hasFicha(one, ficha));
         if (!state.seguimientos) return state;
-        return { ...state, seguimientos: state.seguimientos.filter((one) => !isRemoved(one)) };
+        const others = state.seguimientos.filter((one) => !hasSomeFicha(one, fichas));
+        return { ...state, seguimientos: others };
       });
       if (mustReload) loader.load();
     },

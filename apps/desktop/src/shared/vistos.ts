@@ -1,6 +1,6 @@
 import {
   type FichaRef,
-  hasFicha,
+  hasSomeFicha,
   type TandaDeVistos,
   type VistoEnIndice,
 } from "@rice-anime/shared";
@@ -27,4 +27,4 @@ export type TandaLeida =
 
 /** El Visto de un Anime que tiene esas Fichas: basta con que coincida una. */
 export const findVisto = (vistos: VistoEnIndice[] | null, fichas: FichaRef[]) =>
-  vistos?.find((visto) => fichas.some((ficha) => hasFicha(visto, ficha)));
+  vistos?.find((visto) => hasSomeFicha(visto, fichas));

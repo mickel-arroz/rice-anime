@@ -15,6 +15,10 @@ export const isSameFicha = (a: FichaRef, b: FichaRef) => a.sitio === b.sitio && 
 export const hasFicha = ({ fichas }: { fichas: FichaRef[] }, ficha: FichaRef) =>
   fichas.some((one) => isSameFicha(one, ficha));
 
+/** Si es el Anime de esas Fichas: basta con que tenga una. */
+export const hasSomeFicha = (anime: { fichas: FichaRef[] }, fichas: FichaRef[]) =>
+  fichas.some((ficha) => hasFicha(anime, ficha));
+
 /** Las que tiene el Anime, en el orden de los Sitios. */
 export const refsOf = ({ sitios }: Pick<FichasDeAnime, "sitios">): FichaRef[] =>
   sitios.flatMap(({ sitio, ficha }) => (ficha ? [{ sitio, slug: ficha.slug }] : []));

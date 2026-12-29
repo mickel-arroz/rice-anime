@@ -45,9 +45,15 @@ export function createAnimesNuevos(options: AnimesNuevosOptions) {
     onChange,
   });
 
+  /** Las Revisiones completadas de las que se supo. */
+  let revisiones = 0;
+
   async function reload() {
+    const before = revisiones;
     if (!(await loader.load())) return;
     await vistos.loaded();
+    // Se completó otra mientras tanto: esta lista puede ser de antes, y de lo suyo avisa la que ya se pidió.
+    if (revisiones !== before) return;
     const { animes } = loader.getState();
     // `null` si mientras tanto salió el Usuario.
     if (animes) avisos.listed(animes, vistos.getState().vistos);
@@ -82,6 +88,7 @@ export function createAnimesNuevos(options: AnimesNuevosOptions) {
 
     /** Se completó una Revisión, aquí o en otro Dispositivo: los vuelve a pedir, y avisa de los que traiga. */
     revisionCompleted() {
+      revisiones++;
       avisos.revisionCompleted();
       return reload();
     },
