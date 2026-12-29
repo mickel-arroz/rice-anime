@@ -17,30 +17,35 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
+  type AnyFicha,
+  type AnyUsuario,
   anterioresJson,
+  bySitio,
   detectedAtOf,
-  estadoOf,
   fichasJson,
+  isOfAnime,
+  isOfOtraFicha,
   readAnteriores,
   readFichas,
-  tipoOf,
+  saidBy,
 } from "./anime.ts";
-import { findAtraso } from "./atraso.ts";
+import { atrasoJson, limitNow, readAtraso } from "./atraso.ts";
 import { readBody } from "./body.ts";
-import { fichaParams, readFichaRef, readOtroSitio } from "./catalogo.ts";
+import { fichaParams, readEpisodios, readFichaRef, readOtroSitio } from "./catalogo.ts";
 import { type Correccion, correccionStatements, type Siguen } from "./correccion.ts";
 import type { Db } from "./db/db.ts";
-import { isOfFicha, isOfSome } from "./db/de-ficha.ts";
+import { type FichaColumns, isOfFicha, isOfSome } from "./db/de-ficha.ts";
 import { emparejamiento, emparejamientoManual, episodio, ficha, seguimiento } from "./db/schema.ts";
-import { isSearchOutdated } from "./emparejamiento.ts";
+import { isSearchOutdated, oldestSearch } from "./emparejamiento.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 /** Qué Fichas forman un Anime para el Usuario de la sesión, y lo que corrige a mano. Solo le afecta a él. */
 export function fichasDeAnimeRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
+  const findFichasDeAnime = prepareFichasDeAnime(db);
 
   routes.get(fichasDeAnimePath(fichaParams), requireSession, async (c) => {
-    const found = await findFichasDeAnime(db, c.var.user.id, readFichaRef(c));
+    const found = await findFichasDeAnime(c.var.user.id, readFichaRef(c));
     if (!found) throw new HTTPException(404);
     return c.json<FichasDeAnime>(found);
   });
@@ -57,7 +62,7 @@ export function fichasDeAnimeRoutes({ db, requireSession }: RouteDependencies) {
     const [first, ...rest] = correccionStatements(db, correccion, startEpisodio);
     if (first) await db.batch([first, ...rest]);
     // Desde una de las que siguen: la de la ruta puede ser la que se quitó.
-    const saved = await findFichasDeAnime(db, userId, correccion.siguen[0]);
+    const saved = await findFichasDeAnime(userId, correccion.siguen[0]);
     if (!saved) throw new HTTPException(404);
     return c.json<FichasDeAnime>(saved);
   });
@@ -76,63 +81,88 @@ async function findFichas(db: Db, userId: string, ref: FichaRef): Promise<FichaR
 
 const primerEpisodio = alias(episodio, "primer_episodio");
 /** El menor y el mayor de los Episodios de una fila de `ficha`, como un JSON. */
-const episodiosJson = (userId: string) =>
+const extremosJson = (userId: AnyUsuario, table: FichaColumns) =>
   sql<string | null>`(
     select json_object(
       'first', (select min(${primerEpisodio.number}) from ${episodio} as ${primerEpisodio}
-        where ${isOfFicha(primerEpisodio, ficha)}),
-      'last', ${episodio.number}, 'lastDetectedAt', ${detectedAtOf(userId, episodio)}
-    ) from ${episodio} where ${isOfFicha(episodio, ficha)} order by ${episodio.number} desc limit 1
+        where ${isOfFicha(primerEpisodio, table)}),
+      'last', ${episodio.number}, 'lastDetectedAt', ${detectedAtOf(userId, episodio, episodio)}
+    ) from ${episodio} where ${isOfFicha(episodio, table)} order by ${episodio.number} desc limit 1
   )`;
 
-/** Qué hay de un Anime en cada Sitio. `null` si esa Ficha no está en el Catálogo. */
-async function findFichasDeAnime(
-  db: Db,
-  userId: string,
-  ref: FichaRef,
-): Promise<FichasDeAnime | null> {
-  const fichas = await findFichas(db, userId, ref);
-  if (!fichas) return null;
-  const [vistas, detectados, manuales, buscadas, [deAnime]] = await db.batch([
-    db
-      .select({
-        ...{ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title, imageUrl: ficha.imageUrl },
-        listedCount: ficha.listedCount,
-        episodios: episodiosJson(userId),
-      })
-      .from(ficha)
-      .where(isOfSome(ficha, fichas)),
-    db
-      .select({
-        number: episodio.number,
-        detectedAt: sql`min(${detectedAtOf(userId, episodio)})`.mapWith(episodio.detectedAt),
-      })
-      .from(episodio)
-      .where(isOfSome(episodio, fichas))
-      .groupBy(episodio.number)
-      .orderBy(episodio.number),
-    db
-      .select()
-      .from(emparejamientoManual)
-      .where(and(eq(emparejamientoManual.userId, userId), isOfSome(emparejamientoManual, fichas))),
-    db
-      .select({
-        sitio: emparejamiento.otroSitio,
-        result: emparejamiento.result,
-        isOutdated: isSearchOutdated(),
-      })
-      .from(emparejamiento)
-      .innerJoin(ficha, isOfFicha(ficha, emparejamiento))
-      .where(isOfFicha(emparejamiento, ref)),
-    db
-      .select({
-        anteriores: anterioresJson(userId, ref),
-        tipo: tipoOf(userId, ref),
-        estado: estadoOf(userId, ref),
-      })
-      .from(ficha)
-      .where(isOfFicha(ficha, ref)),
-  ]);
+/** Los Episodios de todas las Fichas de un Anime, como el JSON que lee `readEpisodios`. */
+const detectadosJson = (userId: AnyUsuario, ref: AnyFicha) =>
+  sql<string>`(
+    select json_group_array(json_array(number, detected_at)) from (
+      select number, min(detected_at) as detected_at from (
+        select ${episodio.number} as number, ${detectedAtOf(userId, episodio, ref)} as detected_at
+          from ${episodio} where ${isOfFicha(episodio, ref)}
+        union all
+        select ${episodio.number}, ${detectedAtOf(userId, episodio, episodio)}
+          from ${episodio} where ${isOfOtraFicha(episodio, userId, ref)}
+      ) group by number
+    )
+  )`;
+
+type FindFichasDeAnime = (userId: string, ref: FichaRef) => Promise<FichasDeAnime | null>;
+
+/**
+ * Prepara qué hay de un Anime en cada Sitio: `null` si esa Ficha no está en el Catálogo. Es una sola consulta, para
+ * que sea un solo viaje a la base, y ya preparada: armarla en cada petición gastaba tanta CPU como leerla.
+ */
+function prepareFichasDeAnime(db: Db): FindFichasDeAnime {
+  const userId = sql.placeholder("userId");
+  const ref = { sitio: sql.placeholder("sitio"), slug: sql.placeholder("slug") };
+  const vista = alias(ficha, "vista");
+  const find = db
+    .select({
+      vistas: sql<string>`(select json_group_array(json_object('sitio', ${vista.sitio}, 'slug', ${vista.slug},
+          'title', ${vista.title}, 'imageUrl', ${vista.imageUrl}, 'tipo', ${vista.tipo}, 'estado', ${vista.estado},
+          'listedCount', ${vista.listedCount}, 'episodios', json(${extremosJson(userId, vista)})))
+        from ${ficha} as ${vista} where ${isOfAnime(vista, userId, ref)})`,
+      detectados: detectadosJson(userId, ref),
+      manuales: sql<string>`(select json_group_array(json_object('otroSitio', ${emparejamientoManual.otroSitio},
+          'chosen', ${emparejamientoManual.chosen}))
+        from ${emparejamientoManual} where ${and(
+          eq(emparejamientoManual.userId, userId),
+          isOfAnime(emparejamientoManual, userId, ref),
+        )})`,
+      buscadas: sql<string>`(select json_group_array(json_object('sitio', ${emparejamiento.otroSitio},
+          'result', ${emparejamiento.result}, 'isOutdated', ${isSearchOutdated(sql.placeholder("oldestSearch"))}))
+        from ${emparejamiento} where ${isOfFicha(emparejamiento, ref)})`,
+      anteriores: anterioresJson(userId, ref),
+      atraso: atrasoJson(db, userId, ref, sql.placeholder("atrasoLimit")),
+    })
+    .from(ficha)
+    .where(isOfFicha(ficha, ref))
+    .prepare();
+
+  return async (userId, ref) => {
+    const values = { oldestSearch: oldestSearch(), atrasoLimit: limitNow().getTime() };
+    const [found] = await find.all({ ...ref, ...values, userId });
+    return found ? toFichasDeAnime(found) : null;
+  };
+}
+
+/** Lo que se lee de cada Ficha del Anime. */
+type Vista = Pick<
+  typeof ficha.$inferSelect,
+  "sitio" | "slug" | "title" | "imageUrl" | "tipo" | "estado" | "listedCount"
+> & { episodios: Record<"first" | "last" | "lastDetectedAt", number> | null };
+
+function toFichasDeAnime(
+  found: Record<"vistas" | "detectados" | "manuales" | "buscadas" | "anteriores", string> & {
+    atraso: string | null;
+  },
+): FichasDeAnime {
+  const vistas = (JSON.parse(found.vistas) as Vista[]).sort(bySitio);
+  const manuales = JSON.parse(found.manuales) as { otroSitio: SitioId; chosen: number }[];
+  const buscadas = JSON.parse(found.buscadas) as {
+    sitio: SitioId;
+    result: EmparejamientoResult;
+    isOutdated: number;
+  }[];
+  const episodios = readEpisodios(found.detectados);
 
   const deSitios = sitios.map(({ id }): FichaDeAnime => {
     const vista = vistas.find(({ sitio }) => sitio === id);
@@ -142,32 +172,31 @@ async function findFichasDeAnime(
       const buscada = buscadas.find(({ sitio }) => sitio === id);
       return {
         ...{ sitio: id, estado: withoutFicha(buscada?.result), ficha: null },
-        ...(buscada?.isOutdated && { isOutdated: true }),
+        ...(buscada?.isOutdated === 1 && { isOutdated: true }),
       };
     }
-    const isChosen = decided.some(({ chosen }) => chosen);
-    const isPaired = fichas.length > 1 && decided.length === 0;
-    const { sitio, episodios, listedCount, ...row } = vista;
+    const isChosen = decided.some(({ chosen }) => chosen === 1);
+    const isPaired = vistas.length > 1 && decided.length === 0;
+    const { sitio, slug, title, imageUrl, listedCount, episodios } = vista;
     return {
       sitio,
       estado: isChosen ? "chosen" : isPaired ? "paired" : "own",
       ficha: {
-        ...row,
+        ...{ slug, title, imageUrl },
         isListed: listedCount !== null,
-        episodios: episodios === null ? null : readEpisodios(episodios),
+        episodios: episodios && {
+          ...episodios,
+          lastDetectedAt: new Date(episodios.lastDetectedAt).toISOString(),
+        },
       },
     };
   });
   return {
     sitios: deSitios,
-    episodios: detectados.map(({ number, detectedAt }) => ({
-      number,
-      detectedAt: detectedAt.toISOString(),
-    })),
-    tipo: deAnime?.tipo ?? undefined,
-    estado: deAnime?.estado ?? undefined,
-    anteriores: readAnteriores(deAnime?.anteriores ?? "[]"),
-    atraso: await findAtraso(db, userId, ref),
+    episodios,
+    ...saidBy(vistas, episodios.length > 0),
+    anteriores: readAnteriores(found.anteriores),
+    atraso: readAtraso(found.atraso),
   };
 }
 
@@ -175,14 +204,6 @@ async function findFichasDeAnime(
 const withoutFicha = (result: EmparejamientoResult | undefined): FichaEstado =>
   // Se emparejó sola con una que el Usuario puso en otro Anime: le toca decir cuál es.
   result === undefined ? "pending" : result === "paired" ? "unclear" : result;
-
-function readEpisodios(json: string) {
-  const { lastDetectedAt, ...more } = JSON.parse(json) as Record<
-    "first" | "last" | "lastDetectedAt",
-    number
-  >;
-  return { ...more, lastDetectedAt: new Date(lastDetectedAt).toISOString() };
-}
 
 /** Qué cambia al decir cuál es la Ficha de un Anime en un Sitio, o que ahí no hay ninguna. */
 async function planCorreccion(
