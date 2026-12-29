@@ -144,10 +144,7 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number |
       ? sql`de.calificacion, ${now}, de.rated_at`
       : sql`${calificacion}, ${now}, ${now}`;
   // Se mira con él ya marcado: "Ya lo terminé" no deja de seguir uno que otro Dispositivo quitó.
-  const isMarked = and(
-    isFinished,
-    sql`exists (select 1 from ${visto} where ${isVistoDe(userId, ref)})`,
-  );
+  const isMarked = sql`(${isFinished} and exists (select 1 from ${visto} where ${isVistoDe(userId, ref)}))`;
   return db.batch([
     // Si lo sigue, vuelve con ese Seguimiento, y no con uno que guardara cualquiera de sus Vistos.
     db
