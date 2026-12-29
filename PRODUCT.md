@@ -52,7 +52,11 @@ Qué hace está en el [README](README.md#qué-hace), y cómo lo hace, en [`docs/
 - **Solo en español.**
 - **No aloja ni distribuye videos**, y no tiene relación con los Sitios ni con los dueños de las series.
 
-Sin decidir: cómo se marca un Anime como visto y cómo se califica. Se define en F9.
+Decidido para F9, todavía sin hacer:
+
+- **Un Anime Finalizado se puede marcar como Visto**, siempre con su Calificación. Es de la cuenta, como los Seguimientos, y vale en todos los Dispositivos.
+- **Gastar menos sin que se note:** ninguna optimización cambia lo que se ve ni cómo se usa la app. Los pétalos se mueven mientras se vean en alguna pantalla, aunque se esté usando otro programa.
+- **La app guarda en la computadora un registro de su CPU, su memoria y sus cortes de conexión**, de tamaño limitado, sin nombres de Animes ni rutas. No se envía a ningún lado.
 
 ## Brand Commitments
 
