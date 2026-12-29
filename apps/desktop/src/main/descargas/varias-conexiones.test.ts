@@ -808,7 +808,8 @@ test("solo da por guardado lo que ya no se pierde con un apagón", async () => {
     conexiones: createConexionesPorServidor()("Uno"),
   });
 
-  expect(saved.length).toBeGreaterThan(3);
+  // Se guardó alguna vez a medias. Cuántas, depende de la velocidad de la máquina.
+  expect(saved.some(({ sizeBytes }) => sizeBytes < bytes.length)).toBe(true);
   expect(saved.every(({ isDurable }) => isDurable)).toBe(true);
   expect(saved.at(-1)?.sizeBytes).toBe(bytes.length);
 });
