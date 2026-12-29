@@ -16,7 +16,7 @@ import { textosQueNoSeLeen } from "./contraste.ts";
 import { busqueda, episodioWith, onePiece } from "./fake-animeav1.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater, home, setTheme } from "./fixtures.ts";
-import { boxOf, button, cardOf, search } from "./pantalla.ts";
+import { boxOf, button, cardOf, results, search } from "./pantalla.ts";
 
 /* Marcar un Anime como Visto desde su Detalle, y calificarlo. */
 
@@ -119,7 +119,7 @@ test("lo que estaba en la cola termina de bajar, sin cortar la que está en curs
   animeav1.result = busqueda(1);
   await search(window, "one piece");
   await follow(window, 10);
-  await card(window).click();
+  await results(window).getByRole("button").click();
   await expect(casilla(window, 10)).toContainText("Bajando");
   await expect.poll(() => servidor.downloads).toBe(1);
 

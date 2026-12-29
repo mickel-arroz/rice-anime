@@ -12,7 +12,7 @@ import { capture, prepareWindow } from "./capturas.ts";
 import { busqueda, episodioWith, onePiece } from "./fake-animeav1.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater } from "./fixtures.ts";
-import { search } from "./pantalla.ts";
+import { results, search } from "./pantalla.ts";
 
 /* Marcar un Anime como Visto: el botón, la ventana, el fallo, lo marcado y sin conexión. */
 
@@ -78,7 +78,7 @@ test("Visto, con Episodios en la cola", async ({ opened, startApi }) => {
     [12, "ventana-con-uno-en-cola"],
   ] as const) {
     await follow(window, start);
-    await card(window).click();
+    await results(window).getByRole("button").click();
     await expect(casilla(window, 12)).toContainText(start === 12 ? "Bajando" : "En cola");
     await inPanel(window, "¿Visto?").click();
     const estrellas = window.getByRole("slider", { name: "Tu calificación" });
