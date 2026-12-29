@@ -26,15 +26,15 @@ import { HTTPException } from "hono/http-exception";
 import {
   type AnyUsuario,
   estadoOf,
+  fichasConEtiquetasJson,
   fichasJson,
-  fichasYEstadoJson,
   isOfAnime,
   isPrincipalOf,
   isSeguimientoOf,
   isVistoOf,
   isVistoQueGuarda,
   readFichas,
-  readFichasYEstado,
+  readFichasConEtiquetas,
   sitioOrder,
   tipoOf,
 } from "./anime.ts";
@@ -341,7 +341,7 @@ const selectCards = (db: Db, userId: string, keys: Key[]) =>
     .select({
       sitio: ficha.sitio,
       slug: ficha.slug,
-      fichas: fichasYEstadoJson(userId, visto),
+      fichas: fichasConEtiquetasJson(userId, visto),
       title: ficha.title,
       imageUrl: ficha.imageUrl,
       calificacion: visto.calificacion,
@@ -361,5 +361,5 @@ const selectCards = (db: Db, userId: string, keys: Key[]) =>
 
 const toVisto = (row: Awaited<ReturnType<typeof selectCards>>[number]): Visto => ({
   ...row,
-  ...readFichasYEstado(row.fichas),
+  ...readFichasConEtiquetas(row.fichas),
 });
