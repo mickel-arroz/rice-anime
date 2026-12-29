@@ -174,6 +174,10 @@ export const retryConexionMs = minuteMs;
  * final se esperaría por una sola, y habría que escribir muy lejos de lo que ya hay.
  */
 export const tramoBytes = 8 * mib;
+/** Lo que se escribe de una vez de un MP4. Como llega, en trozos de unos 16 KB, serían cientos de escrituras por segundo. */
+export const videoBlockBytes = 256 * kib;
+/** Lo que espera como mucho lo que ya llegó a que se junte más: así el avance que se ve no se retrasa. */
+export const videoBlockMs = 500;
 /** Cada cuánto se guarda qué tramos ya están en el disco. Si la app se corta, se pierde lo de este rato. */
 export const tramosSaveMs = 5 * secondMs;
 /** Lo que puede ocupar el índice de un video: el de un Episodio pesa cerca de 1 MB. */
@@ -214,3 +218,11 @@ export const maxGapSeconds = 3;
 
 /** Lo que se guarda de los errores de ffmpeg. */
 export const maxFfmpegErrorLength = 2000;
+
+/** Los motivos que son cosa de un Sitio. Su valor queda guardado. */
+export const sitioReasons = {
+  unresponsive: "sitio-unresponsive",
+  changed: "sitio-changed",
+  /** Siguió pidiendo la Verificación anti-bots en sus reproductores, y los demás no sirvieron. */
+  verification: "sitio-verification",
+} as const;

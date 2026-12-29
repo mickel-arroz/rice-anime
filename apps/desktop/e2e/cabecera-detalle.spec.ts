@@ -71,7 +71,7 @@ test.describe("en AnimeAV1", () => {
       const html = page.html.replace(/synopsis:"(?:[^"\\]|\\.)*"/, `synopsis:"${synopsis}"`);
       return { ...page, html };
     };
-    const hueco = detalle(window).locator("p[aria-hidden=true]");
+    const hueco = detalle(window).locator("p[aria-hidden=true]:has(> span[aria-hidden=true])");
     const descripcion = detalle(window).locator("p:not([aria-hidden])");
     const abrirSinLeer = async (anime: typeof animeav1.anime) => {
       const { promise, resolve } = Promise.withResolvers<void>();

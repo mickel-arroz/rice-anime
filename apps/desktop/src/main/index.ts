@@ -602,6 +602,8 @@ async function openApp(): Promise<OpenedApp> {
     if (window === mainWindow.get()) delUsuario.current()?.animesNuevos.windowFocused();
   });
   app.on("activate", lifecycle.activated);
+  // Sin esperar a que cargue la ventana, que la pide después: así la lista sale antes.
+  void session.getState().catch(() => {});
   await lifecycle.start({ isHidden: autostart.isHiddenStart() });
   actualizaciones.start();
   registroLocal.start();
