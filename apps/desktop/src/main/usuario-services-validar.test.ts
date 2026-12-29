@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type AnimeEnCola,
@@ -420,7 +420,9 @@ test("al cambiar el Episodio de inicio o dejar de verlo no valida, pero sí ve q
   services.dispose();
 });
 
-test("al marcar uno como Visto deja de seguirlo en el momento, y ve qué le toca", async () => {
+test("al marcar uno como Visto deja de seguirlo en el momento, ve qué le toca y no borra sus videos", async () => {
+  await putVideos(folder, "Karin", 1, 2);
+  const videos = async () => (await readdir(join(folder, "Karin"))).length;
   const { world, services, signIn } = open({ seguimientos: tres });
   await signIn();
   const colas = () => world.requests.filter((one) => one === "GET /descargas").length;
@@ -432,6 +434,7 @@ test("al marcar uno como Visto deja de seguirlo en el momento, y ve qué le toca
   expect(seguimientos?.map(({ slug }) => slug)).toEqual(["bleach", "trigun"]);
   expect(services.vistos.getState().vistos).toMatchObject([{ slug: "karin", calificacion: 4 }]);
   await vi.waitFor(() => expect(colas()).toBe(before + 1));
+  expect(await videos()).toBe(2);
   services.dispose();
 });
 
