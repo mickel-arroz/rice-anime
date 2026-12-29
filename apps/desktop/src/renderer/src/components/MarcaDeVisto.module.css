@@ -1,0 +1,11 @@
+/* Sin borde: no es una etiqueta más. Si no cabe, las estrellas pasan debajo. */
+.marca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 5px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}

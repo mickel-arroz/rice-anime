@@ -24,6 +24,8 @@ interface AnimeCardProps {
   imageUrl: string | null;
   /** Bajo el título. */
   tags?: AnimeTag[];
+  /** Algo más que se dice de él sin ser una etiqueta, tras ellas. Solo texto y dibujos. */
+  mark?: ReactNode;
   /** Con letra pequeña, bajo el título. Si es lo último de una `framed`, va al final de la card. */
   detail?: ReactNode;
   /** Lo demás, tras el título: debajo o, en `compact`, a su derecha. */
@@ -36,7 +38,7 @@ interface AnimeCardProps {
 /** Un Anime en una lista. Pulsarla lo abre: por dentro solo puede llevar texto y dibujos. */
 export function AnimeCard(props: AnimeCardProps) {
   const { layout, title, titleLines = 1, isNamedByTitle, imageUrl, tags = [], detail } = props;
-  const { children, isFaded, onOpen } = props;
+  const { mark, children, isFaded, onOpen } = props;
   const id = useId();
   const [titleId, tagsId, detailId] = [`${id}-title`, `${id}-tags`, `${id}-detail`];
   return (
@@ -62,7 +64,7 @@ export function AnimeCard(props: AnimeCardProps) {
         >
           {title}
         </span>
-        <Tags id={tagsId} tags={tags} />
+        <Tags id={tagsId} tags={tags} mark={mark} />
         {detail && (
           <small id={detailId} className={children ? undefined : styles.atEnd}>
             {" "}

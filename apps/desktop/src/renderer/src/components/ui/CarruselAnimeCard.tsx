@@ -12,6 +12,8 @@ interface CarruselAnimeCardProps {
   detail?: string | null;
   /** Qué es: una serie, una película… */
   tag?: string | null | undefined;
+  /** Algo más que se dice de él, debajo. Solo texto y dibujos. */
+  mark?: ReactNode;
   /** Lo último, al final de la card, en lugar de la etiqueta. */
   children?: ReactNode;
   /** El `id` de algo de fuera que también lo describe. */
@@ -25,7 +27,7 @@ interface CarruselAnimeCardProps {
  * demás la describe.
  */
 export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
-  const { title, imageUrl, detail, tag, children, describedBy, onOpen } = props;
+  const { title, imageUrl, detail, tag, mark, children, describedBy, onOpen } = props;
   const id = useId();
   const content = (
     <>
@@ -48,6 +50,11 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
               </Tag>
             ))}
         </span>
+        {mark && (
+          <span id={`${id}-mark`} className={styles.mark}>
+            {mark}
+          </span>
+        )}
       </span>
     </>
   );
@@ -58,7 +65,12 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
       </div>
     );
   }
-  const description = [detail && `${id}-detail`, describedBy, `${id}-tag`].filter(Boolean);
+  const description = [
+    detail && `${id}-detail`,
+    describedBy,
+    `${id}-tag`,
+    mark && `${id}-mark`,
+  ].filter(Boolean);
   return (
     <button
       type="button"

@@ -73,7 +73,7 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
   seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved" | "onSaved">;
   vistos: Omit<VistosOptions, "request" | "ensureSaved" | "onSaved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
-  animesNuevos: Omit<AnimesNuevosOptions, "request">;
+  animesNuevos: Omit<AnimesNuevosOptions, "request" | "vistos">;
   descargas: Omit<DescargasOptions, "request" | "ensureSaved" | "findFicha">;
   dispositivos: Omit<DispositivosOptions, "request">;
   revision: Omit<
@@ -147,7 +147,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     onFailure: options.seguimientos.onFailure,
   });
   const ultimosAgregados = createUltimosAgregados({ ...options.ultimosAgregados, request });
-  const animesNuevos = createAnimesNuevos({ ...options.animesNuevos, request });
+  const animesNuevos = createAnimesNuevos({ ...options.animesNuevos, request, vistos });
   const dispositivos = createDispositivos({ ...options.dispositivos, request });
   const enDispositivos = createEnDispositivos({ request });
   /** El Catálogo tiene Episodios nuevos de lo que sigue: salen en su lista, y pueden tocarle. */

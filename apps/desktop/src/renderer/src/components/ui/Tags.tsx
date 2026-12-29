@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Tag, type TagTone } from "./Tag.tsx";
 import styles from "./Tags.module.css";
 
@@ -12,12 +12,14 @@ interface TagsProps {
   /** Para nombrar o describir la card con ellas. */
   id: string;
   tags: AnimeTag[];
+  /** Algo más que se dice de él sin ser una etiqueta, tras ellas. */
+  mark?: ReactNode;
   className?: string | undefined;
 }
 
 /** Las etiquetas de un Anime en su card. Sin ninguna, no ocupan sitio. */
-export function Tags({ id, tags, className = "" }: TagsProps) {
-  if (tags.length === 0) return null;
+export function Tags({ id, tags, mark, className = "" }: TagsProps) {
+  if (tags.length === 0 && !mark) return null;
   return (
     <span id={id} className={`${styles.tags} ${className}`}>
       {tags.map(({ text, tone }) => (
@@ -26,6 +28,7 @@ export function Tags({ id, tags, className = "" }: TagsProps) {
           <Tag tone={tone}>{text}</Tag>
         </Fragment>
       ))}
+      {mark && <> {mark}</>}
     </span>
   );
 }

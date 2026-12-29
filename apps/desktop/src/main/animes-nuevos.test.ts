@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { AnimeNuevo, DescarteRequest, FichaRef } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { noVistos } from "../shared/vistos.ts";
 import { createAnimesNuevos } from "./animes-nuevos.ts";
 
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
@@ -34,6 +35,7 @@ function setUp() {
         notify: () => {},
       },
     },
+    vistos: { getState: () => noVistos, loaded: async () => {} },
     ...{ onChange, onFailure },
   });
   return { api, nuevos, onChange, onFailure };
