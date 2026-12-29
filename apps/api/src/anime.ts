@@ -235,8 +235,8 @@ export const fichasJson = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<string>`(select json_group_array(json_object('sitio', de.sitio, 'slug', de.slug))
     from ${fichasOf(userId, ref)} as de)`;
 
-/** Las Fichas de `fichasJson` con el tipo y el estado que dice cada una, como un JSON que lee `readFichasYEstado`. */
-export const fichasYEstadoJson = (userId: AnyUsuario, ref: AnyFicha) =>
+/** Las Fichas de `fichasJson` con el tipo y el estado que dice cada una, como un JSON que lee `readFichasConEtiquetas`. */
+export const fichasConEtiquetasJson = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<string>`(select json_group_array(json_object(
       'sitio', de.sitio, 'slug', de.slug, 'tipo', ${suFicha.tipo}, 'estado', ${suFicha.estado},
       'hasEpisodios', exists (select 1 from ${episodio} where ${isOfFicha(episodio, suFicha)})
@@ -289,7 +289,7 @@ export const readFichasConDatos = (json: string) =>
   (JSON.parse(json) as FichaConDatos[]).sort(bySitio);
 
 /** Las Fichas de un Anime en el orden de los Sitios, y lo que dicen de él: su tipo y su estado. */
-export function readFichasYEstado(json: string) {
+export function readFichasConEtiquetas(json: string) {
   type Row = Pick<FichaConDatos, "sitio" | "slug" | "tipo" | "estado"> & { hasEpisodios: number };
   const rows = (JSON.parse(json) as Row[]).sort(bySitio);
   return {

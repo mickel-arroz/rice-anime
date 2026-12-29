@@ -3,28 +3,31 @@ import {
   fichaKey,
   fichaRef,
   hasFicha,
+  hasSomeFicha,
   indiceDeVistos,
   type Seguimiento,
   type TandaDeVistosQuery,
   tandaDeVistos,
   tandaDeVistosPath,
   type VistoEnIndice,
+  type VistoGuardado,
   vistoGuardado,
   vistoPath,
   vistoQuitado,
   vistoRequest,
   vistosEtag,
   vistosPath,
+  vistoTerminadoPath,
 } from "@rice-anime/shared";
 import { noVistos, type TandaLeida, type VistosState } from "../shared/vistos.ts";
-import { ApiError, json, readJson } from "./api-client.ts";
+import { json, readJson } from "./api-client.ts";
 import { createLoader } from "./loader.ts";
 import type { Session, SignedInSession } from "./session.ts";
 
 export interface VistosOptions extends Pick<Session, "request"> {
   /** Se asegura de que la Ficha esté en el Catálogo. Rechaza si no se pudo. */
   ensureSaved(ficha: FichaRef): Promise<void>;
-  /** Se marcó uno en la API, que además lo dejó de seguir. */
+  /** Se marcó uno en la API, o se terminó otra vez, y además se dejó de seguir. */
   onSaved(visto: VistoEnIndice): void;
   /** A uno se le quitó la marca en la API. `seguimiento`: con el que queda, o `null` si no se sigue. */
   onRemoved(seguimiento: Seguimiento | null): void;
@@ -65,8 +68,38 @@ export function createVistos(options: VistosOptions) {
     );
     if (mustReload || (version !== null && !isNext)) loader.load();
   };
-  const isOf = (visto: VistoEnIndice) => (one: VistoEnIndice) =>
-    visto.fichas.some((ficha) => hasFicha(one, ficha));
+  /** Quedó así, y pasa a recién marcado. */
+  const putFirst = ({ version, visto: saved }: VistoGuardado) =>
+    applySaved(version, (all) => [saved, ...all.filter((one) => !hasSomeFicha(one, saved.fichas))]);
+  const without = (ficha: FichaRef) => (all: VistoEnIndice[]) =>
+    all.filter((one) => !hasFicha(one, ficha));
+
+  /** Guarda un cambio en la API y lo aplica a la lista. Devuelve si se pudo. */
+  async function change(
+    wanted: FichaRef,
+    /** Lo que no se pudo, para el registro de errores. */
+    name: string,
+    send: (ficha: FichaRef) => Promise<void>,
+  ) {
+    // Llega por IPC: el tipo no garantiza el valor.
+    const ficha = fichaRef.parse(wanted);
+    try {
+      await send(ficha);
+      return true;
+    } catch (error) {
+      console.error(`No se pudo ${name} ${fichaKey(ficha)}:`, error);
+      onFailure();
+      return false;
+    }
+  }
+
+  /** Cambia algo de uno que ya es Visto. */
+  async function sendToVisto(ficha: FichaRef, path: string, init: RequestInit) {
+    const response = await request(path, init);
+    // Otro Dispositivo lo quitó. Se sabe ya, antes de decir que falló.
+    if (response.status === 404) applySaved(null, without(ficha));
+    return readJson(response, vistoGuardado);
+  }
 
   return {
     getState: loader.getState,
@@ -94,64 +127,44 @@ export function createVistos(options: VistosOptions) {
 
     /** Marca un Anime con esa Calificación. Devuelve si se pudo guardar. */
     async mark(wanted: FichaRef, calificacion: number) {
-      // Llega por IPC: el tipo no garantiza el valor.
-      const ficha = fichaRef.parse(wanted);
       const body = vistoRequest.parse({ calificacion });
-      try {
+      return change(wanted, "marcar como Visto", async (ficha) => {
         await ensureSaved(ficha);
-        const { version, visto: saved } = await readJson(
-          await request(vistoPath(ficha), json("PUT", body)),
-          vistoGuardado,
-        );
-        onSaved(saved);
-        const isSaved = isOf(saved);
-        applySaved(version, (all) => [saved, ...all.filter((one) => !isSaved(one))]);
-        return true;
-      } catch (error) {
-        console.error(`No se pudo marcar como Visto ${fichaKey(ficha)}:`, error);
-        onFailure();
-        return false;
-      }
+        const response = await request(vistoPath(ficha), json("PUT", body));
+        const saved = await readJson(response, vistoGuardado);
+        onSaved(saved.visto);
+        putFirst(saved);
+      });
     },
 
     /** Cambia solo la Calificación de uno que ya es Visto. Devuelve si se pudo guardar. */
     async rate(wanted: FichaRef, calificacion: number) {
-      const ficha = fichaRef.parse(wanted);
       const body = vistoRequest.parse({ calificacion });
-      try {
-        const { version, visto: saved } = await readJson(
-          await request(vistoPath(ficha), json("PATCH", body)),
-          vistoGuardado,
+      return change(wanted, "cambiar la Calificación de", async (ficha) => {
+        const init = json("PATCH", body);
+        const { version, visto: saved } = await sendToVisto(ficha, vistoPath(ficha), init);
+        applySaved(version, (all) =>
+          all.map((one) => (hasSomeFicha(one, saved.fichas) ? saved : one)),
         );
-        const isSaved = isOf(saved);
-        applySaved(version, (all) => all.map((one) => (isSaved(one) ? saved : one)));
-        return true;
-      } catch (error) {
-        console.error(`No se pudo cambiar la Calificación de ${fichaKey(ficha)}:`, error);
-        // Otro Dispositivo lo quitó. Se sabe ya, antes de decir que falló.
-        if (error instanceof ApiError && error.status === 404) {
-          applySaved(null, (all) => all.filter((one) => !hasFicha(one, ficha)));
-        }
-        onFailure();
-        return false;
-      }
+      });
     },
 
+    /** "Ya lo terminé": deja de seguir uno que ya es Visto, con la Calificación que tenga en la API. */
+    finish: (wanted: FichaRef) =>
+      change(wanted, "terminar", async (ficha) => {
+        const saved = await sendToVisto(ficha, vistoTerminadoPath(ficha), { method: "POST" });
+        onSaved(saved.visto);
+        putFirst(saved);
+      }),
+
     /** Le quita la marca y la Calificación. Devuelve si se pudo guardar. */
-    async remove(wanted: FichaRef) {
-      const ficha = fichaRef.parse(wanted);
-      try {
+    remove: (wanted: FichaRef) =>
+      change(wanted, "quitar de Vistos", async (ficha) => {
         const response = await request(vistoPath(ficha), { method: "DELETE" });
         const { version, seguimiento } = await readJson(response, vistoQuitado);
-        applySaved(version, (all) => all.filter((one) => !hasFicha(one, ficha)));
+        applySaved(version, without(ficha));
         onRemoved(seguimiento);
-        return true;
-      } catch (error) {
-        console.error(`No se pudo quitar de Vistos ${fichaKey(ficha)}:`, error);
-        onFailure();
-        return false;
-      }
-    },
+      }),
 
     /** Cada vez que la sesión se comprueba con la API, se pone al día. Sin conexión conserva lo último cargado. */
     sessionChecked({ offline }: Pick<SignedInSession, "offline">) {

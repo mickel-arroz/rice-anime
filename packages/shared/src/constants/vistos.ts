@@ -21,3 +21,5 @@ export type OrdenDeVistos = (typeof ordenesDeVistos)[number];
 export const vistosPorTanda = 20;
 /** Los que caben en una petición: para poner al día los que ya se ven. */
 export const maxVistosPorPeticion = 100;
+/** Las veces que se empieza otra vez a leerlos porque algo cambió mientras se leía. */
+export const maxVistosRestarts = 3;

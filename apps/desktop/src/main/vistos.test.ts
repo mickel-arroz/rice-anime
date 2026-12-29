@@ -62,6 +62,13 @@ function setUp(...marked: VistoEnIndice[]) {
         world.marked = world.marked.map((one) => (one === found ? changed : one));
         return Response.json({ version: ++world.version, visto: changed });
       }
+      if (init.method === "POST") {
+        const found = world.marked.find(isOf(slug));
+        if (!found) return new Response(null, { status: 404 });
+        const finished = { ...found, markedAt: "2026-12-24T10:00:00.000Z" };
+        world.marked = [finished, ...world.marked.filter((one) => one !== found)];
+        return Response.json({ version: ++world.version, visto: finished });
+      }
       const saved = world.saved(slug, JSON.parse(String(init.body)).calificacion);
       world.marked = [saved, ...world.marked.filter((one) => !isOf(slug)(one))];
       return Response.json({ version: ++world.version, visto: saved });
@@ -140,6 +147,35 @@ test("si otro Dispositivo ya lo desmarcó, cambiar la Calificación falla y deja
   // Ya se sabe al terminar, sin esperar a la próxima carga.
   expect(vistos.getState().vistos).toEqual([entry("bleach")]);
   expect(world.requests.some((one) => one.startsWith("PUT"))).toBe(false);
+});
+
+test("Ya lo terminé conserva la Calificación que le dio otro Dispositivo, y cuenta como dejar de seguirlo", async () => {
+  const { world, vistos, open } = setUp(entry("bleach"), entry("karin", 3));
+  await open();
+  world.marked = [entry("bleach"), entry("karin", 5)];
+  world.version++;
+
+  expect(await vistos.finish(enJkanime("karin"))).toBe(true);
+
+  const finished = { ...entry("karin", 5), markedAt: "2026-12-24T10:00:00.000Z" };
+  expect(vistos.getState().vistos).toEqual([finished, entry("bleach")]);
+  expect(world.onSaved.mock.calls).toEqual([[finished]]);
+  expect(world.requests.slice(0, 2)).toEqual([
+    "GET /vistos",
+    "POST /vistos/jkanime/karin/terminado",
+  ]);
+});
+
+test("si otro Dispositivo ya lo desmarcó, Ya lo terminé falla, y deja de verse como Visto sin dejar de seguirlo", async () => {
+  const { world, vistos, open } = setUp(entry("bleach"), entry("karin", 2));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await open();
+  world.marked = [entry("bleach")];
+  world.version++;
+  expect(await vistos.finish(enJkanime("karin"))).toBe(false);
+  expect(vistos.getState().vistos).toEqual([entry("bleach")]);
+  expect(world.onSaved).not.toHaveBeenCalled();
+  expect(world.onFailure).toHaveBeenCalledTimes(1);
 });
 
 test("quitar la marca lo saca de la lista sin volver a pedirla, y dice con qué Seguimiento queda", async () => {
