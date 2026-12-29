@@ -17,6 +17,7 @@ import { revisionRoutes } from "./revision.ts";
 import { seguimientoRoutes } from "./seguimiento.ts";
 import { createRequireSession, sessionRoutes } from "./session.ts";
 import { ultimosAgregadosRoutes } from "./ultimos-agregados.ts";
+import { vistosRoutes } from "./vistos.ts";
 
 /** Todo lo que la API necesita de afuera. Cada entrada (Worker, local, tests) arma el suyo. */
 export interface AppDependencies {
@@ -48,6 +49,7 @@ export function createApp({ db, authConfig, ...deps }: AppDependencies) {
   app.route("/", desvincularRoutes(dependencies));
   app.route("/", catalogoRoutes(dependencies));
   app.route("/", seguimientoRoutes(dependencies));
+  app.route("/", vistosRoutes(dependencies));
   app.route("/", emparejamientoRoutes(dependencies));
   app.route("/", fichasDeAnimeRoutes(dependencies));
   app.route("/", descargasRoutes(dependencies));
