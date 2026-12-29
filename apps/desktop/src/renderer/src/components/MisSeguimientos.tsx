@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DescargasDeEstaPc, DescargasState } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
@@ -69,11 +69,29 @@ export function MisSeguimientos({
     window.riceAnime.getTokenProtection().then(setProtection);
   }, []);
 
+  const { current, cola, apartados, terminadas, emparejados, ultimas } = descargas;
+  // Lo mismo mientras no cambie nada, para que la lista no se pinte otra vez al abrir un Detalle.
+  const fuentes = useMemo(
+    () => ({ current, cola, apartados, terminadas, emparejados }),
+    [current, cola, apartados, terminadas, emparejados],
+  );
+  const visibles = useMemo(
+    () =>
+      seguimientos &&
+      orden &&
+      ordenar(filtrar(seguimientos, filtros), orden, { ultimas, emparejados }),
+    [seguimientos, filtros, orden, ultimas, emparejados],
+  );
+  const latestOpen = useRef(onOpen);
+  useLayoutEffect(() => {
+    latestOpen.current = onOpen;
+  });
+  const open = useCallback((anime: AnimeConTitulo) => latestOpen.current(anime), []);
+
   const warning = protectionWarnings[protection];
 
   const content = () => {
-    if (seguimientos && orden) {
-      const visibles = filtrar(seguimientos, filtros);
+    if (seguimientos && visibles) {
       if (seguimientos.length > 0 && visibles.length === 0) {
         return (
           <NingunoPasa
@@ -86,8 +104,10 @@ export function MisSeguimientos({
       }
       return (
         <SeguimientoList
-          seguimientos={ordenar(visibles, orden, descargas)}
-          {...{ descargas, percent, onOpen }}
+          seguimientos={visibles}
+          descargas={fuentes}
+          percent={percent}
+          onOpen={open}
         />
       );
     }
