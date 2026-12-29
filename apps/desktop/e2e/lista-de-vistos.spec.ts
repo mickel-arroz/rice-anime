@@ -248,6 +248,9 @@ test("cabe en cualquier ventana y se lee en los dos temas", async ({ opened }) =
   await window.setViewportSize({ width: 3000, height: 900 });
   const tops = (await Promise.all((await cards(window).all()).map(boxOf))).map(({ y }) => y);
   expect(tops.filter((y) => y === tops[0])).toHaveLength(7);
+  // La portada mide lo mismo que en el Detalle.
+  const portada = await boxOf(cards(window).first().locator("img"));
+  expect([portada.width, portada.height].map(Math.round)).toEqual([177, 252]);
 
   for (const theme of ["light", "dark"] as const) {
     await setTheme(window, theme);
