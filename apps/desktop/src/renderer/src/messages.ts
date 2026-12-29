@@ -139,6 +139,17 @@ export const savedAnimeNotice = (sitio: string) =>
 export const offlineSeguimiento =
   "Para seguir, cambiar el inicio, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.";
 
+/** Por qué no se puede marcar un Anime como Visto. */
+export const offlineVistos = "Sin conexión no se puede cambiar lo que has visto.";
+export const vistoEnEmision =
+  "Podrás marcarlo como Visto cuando termine: su Sitio dice que sigue en emisión.";
+
+/** Lo que dice la ventana de las estrellas cuando no se pudo guardar. */
+export const markFailure = "No se pudo guardar. Tu calificación sigue aquí: inténtalo otra vez.";
+/** Lo mismo, con el detalle de ese Anime ya cerrado. */
+export const closedMarkFailure = (title: string) =>
+  `No pudimos marcar “${title}” como Visto. Ábrelo e inténtalo de nuevo.`;
+
 /** Por qué no se puede quitar un Anime nuevo. */
 export const offlineAnimesNuevos = "Para quitar uno hace falta conexión con la API.";
 

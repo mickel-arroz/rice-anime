@@ -76,6 +76,7 @@ test("las migraciones solo añaden: ninguna tabla de F6 pierde ni cambia una fil
   expect((await namesOf(updated)).filter((name) => !tables.includes(name))).toEqual([
     "anime_descartado",
     "anime_nuevo",
+    "visto",
   ]);
   expect(await updated.all(sql`pragma foreign_key_check`)).toEqual([]);
   updated.$client.close();
@@ -95,6 +96,25 @@ test("se descarta una Ficha que ya estaba, y se deshace", async () => {
     const { status } = await send("PUT", "/animes-nuevos/descartes", { fichas, isDiscarded });
     expect(status).toBe(204);
   }
+});
+
+test("un Anime que ya se seguía se marca como Visto, con el Episodio de inicio que tenía", async () => {
+  const { open } = await openUpdated(f6);
+  const { send, get } = await open("ana@example.com", pc);
+  expect(await get("/vistos")).toEqual([]);
+  const mark = async () =>
+    (await send("PUT", "/vistos/jkanime/karin", { calificacion: 4.5 })).status;
+  // De ninguna Ficha de entonces se sabía el estado.
+  expect(await mark()).toBe(409);
+
+  const upload = { title: "Karin", imageUrl: null, description: null, episodios: [], tipo: null };
+  await send("PUT", "/fichas/animeav1/karin", { ...upload, estado: "finished" });
+
+  expect(await mark()).toBe(200);
+  expect(await get("/vistos")).toMatchObject([
+    { sitio: "animeav1", slug: "karin", calificacion: 4.5, startEpisodio: 2 },
+  ]);
+  expect(await get("/seguimientos")).toMatchObject([{ slug: "bleach" }]);
 });
 
 test("lo que ya se seguía dice su tipo y su estado en cuanto se vuelve a leer", async () => {

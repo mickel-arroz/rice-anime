@@ -1,5 +1,6 @@
 import {
   type Dispositivo,
+  type FichaRef,
   fichaKey,
   isSameFicha,
   type SitioId,
@@ -33,11 +34,12 @@ import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
 import { fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { sinFiltros } from "../filtros.ts";
-import { closedChangeFailures, descarteFailures } from "../messages.ts";
+import { closedChangeFailures, closedMarkFailure, descarteFailures } from "../messages.ts";
 import { usePaso } from "../paso.ts";
 import { useSeguimientos } from "../seguimientos.ts";
 import { useSitiosState } from "../sitio.ts";
 import { useUltimosAgregados } from "../ultimos-agregados.ts";
+import { useVistos } from "../vistos.ts";
 import styles from "./HomeScreen.module.css";
 
 interface HomeScreenProps {
@@ -82,10 +84,16 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const isDownloading = dispositivo.downloadsSince !== null;
   const system = systemName(dispositivo.os);
   const seguimientos = useSeguimientos();
+  const vistos = useVistos();
   /** El que sigue se abre siempre por su Ficha principal, venga de donde venga. */
   const openAnime = (anime: AnimePorAbrir) => {
     const { sitio, slug, title } = seguimientos.find(anime) ?? anime;
     setOpened({ ...anime, sitio, slug, title, panel: crypto.randomUUID() });
+  };
+  /** Al dejar el Detalle, lo que falló en él ya se vio. */
+  const dismissFailures = (ficha: FichaRef) => {
+    seguimientos.dismissFailure(ficha);
+    vistos.dismissFailure(ficha);
   };
   const openElegir = ({ en, ...anime }: FichaPorElegir) => openAnime({ ...anime, elegirEn: en });
   const allDescargas = useDescargas((rejected) => setAjustes({ rejected }));
@@ -143,6 +151,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       for (const stop of stops) stop();
     };
   }, []);
+  /** El fallo del detalle abierto se dice en él. */
+  const isOutOfSight = ({ ficha }: { ficha: FichaRef }) => !opened || !isSameFicha(ficha, opened);
   /** Dentro de Descargas no sale: repetiría lo mismo. */
   const dock = () => {
     if (view === "descargas") return null;
@@ -273,14 +283,16 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       aside={<UltimosAgregados {...ultimosAgregados} {...{ offline, sitios }} onOpen={openAnime} />}
       dock={dock()}
     >
-      {seguimientos.failures
-        // El del detalle abierto se dice en él.
-        .filter(({ ficha }) => !opened || !isSameFicha(ficha, opened))
-        .map(({ ficha, title, kind }) => (
-          <FailureNotice key={fichaKey(ficha)} onDismiss={() => seguimientos.dismissFailure(ficha)}>
-            {closedChangeFailures[kind](title)}
-          </FailureNotice>
-        ))}
+      {seguimientos.failures.filter(isOutOfSight).map(({ ficha, title, kind }) => (
+        <FailureNotice key={fichaKey(ficha)} onDismiss={() => seguimientos.dismissFailure(ficha)}>
+          {closedChangeFailures[kind](title)}
+        </FailureNotice>
+      ))}
+      {vistos.failures.filter(isOutOfSight).map(({ ficha, title }) => (
+        <FailureNotice key={fichaKey(ficha)} onDismiss={() => vistos.dismissFailure(ficha)}>
+          {closedMarkFailure(title)}
+        </FailureNotice>
+      ))}
       {failures.map(({ anime, kind }) => (
         <FailureNotice key={fichaKey(anime)} onDismiss={() => dismissFailure(anime)}>
           {descarteFailures[kind](anime.title)}
@@ -296,6 +308,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           sitios={sitios}
           elegirEn={opened.elegirEn ?? null}
           seguimientos={seguimientos}
+          vistos={vistos}
           offline={offline}
           downloadsSince={dispositivo.downloadsSince}
           descargas={allDescargas}
@@ -304,15 +317,15 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           system={system}
           dispositivos={dispositivos}
           onFichaChange={(ficha) => {
-            seguimientos.dismissFailure(opened);
+            dismissFailures(opened);
             setOpened({ ...ficha, panel: opened.panel });
           }}
           onOpen={(anime) => {
-            seguimientos.dismissFailure(opened);
+            dismissFailures(opened);
             openAnime(anime);
           }}
           onClose={() => {
-            seguimientos.dismissFailure(opened);
+            dismissFailures(opened);
             setOpened(null);
           }}
         />

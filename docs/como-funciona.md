@@ -91,6 +91,13 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 - "Más reciente" usa lo último entre cuándo salió su último Episodio no especial, que lo dice la API si ninguna de sus Fichas lo tiene sin fecha, y cuándo terminó la última Descarga exitosa en esta PC, aunque su archivo ya no esté. Sin ninguna de las dos fechas, cuenta cuándo se empezó a seguir. No cuenta un video que ya estaba en el disco. Mientras un Episodio se vuelve a descargar, cuenta su Descarga anterior. Se ordena en la app, así que puede ser distinto en cada PC.
 - El orden se guarda en esta PC (`orden.json`); los filtros duran hasta cerrar la app.
 
+## Vistos
+
+- Uno por Usuario y Anime, siempre con su Calificación, de 1 a 5 y de media en media: lo comprueban la API y la base. Si dos Fichas marcadas se emparejan después, cuenta la que se calificó más tarde (`isVistoOf`, en `apps/api/src/anime.ts`).
+- Solo se marca un Anime Finalizado, con la regla de `estadoOf`; si no lo está, la API responde 409. Si después vuelve a emitirse, sigue siendo Visto.
+- Marcar es una sola escritura (`apps/api/src/vistos.ts`): crea el Visto, guarda en él el Episodio de inicio y la fecha del Seguimiento, si lo había, y quita ese Seguimiento desde cualquiera de sus Fichas. Repetirlo cambia la Calificación, pero no lo duplica ni olvida desde cuándo se seguía. No borra ningún video.
+- La app los carga como los Seguimientos: al entrar, en cada Sincronización y después de cada cambio.
+
 ## Dispositivos
 
 - La lista llega con cada Sincronización, y "Actualizar" pide una. Si un Dispositivo está activo lo calcula la API al responder: no se guarda.
@@ -235,7 +242,7 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 
 - El token se guarda cifrado en la carpeta de datos de la app (`session.bin`). En Linux, si ningún llavero responde, Electron cifra con una clave fija y pública: la app avisa que el cifrado es débil.
 - En Windows, Chromium crea la clave de ese cifrado la primera vez que se abre la app, y tarda 10 segundos en escribirla. Si la app se cerraba de golpe antes, la sesión guardada ya no se podía leer. Por eso, si la clave no está, la app se abre antes a sí misma, sin ventana, solo para crearla y salir (`clave-de-cifrado.ts`). Son unas décimas de segundo, y solo esa vez.
-- Con la app abierta, también en la bandeja, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si falla, se intenta otra vez a los 2 segundos sin cambiar lo que se ve, y solo si también falla dice "Sin conexión". Mientras la API no responda se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son cinco peticiones, la de la sesión, la de los Seguimientos, la de los Animes nuevos, la de los Dispositivos y la de lo que le toca a ese Dispositivo, aunque no descargue solo: con la app siempre abierta, unas 500 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
+- Con la app abierta, también en la bandeja, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si falla, se intenta otra vez a los 2 segundos sin cambiar lo que se ve, y solo si también falla dice "Sin conexión". Mientras la API no responda se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son seis peticiones, la de la sesión, la de los Seguimientos, la de los Vistos, la de los Animes nuevos, la de los Dispositivos y la de lo que le toca a ese Dispositivo, aunque no descargue solo: con la app siempre abierta, unas 600 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
 - Si cierras sesión sin conexión, el token pasa, dentro del mismo archivo, a la lista de sesiones cerradas. No sirve para entrar: la app solo lo usa para revocar esa sesión en la API en cuanto puede.
 - Si al cerrar sesión no se puede escribir el archivo, la app lo borra y sigue intentando escribirlo mientras esté abierta. Con el disco fallando y la API sin responder hasta que cierras la app, quedan dos límites: si el archivo se borró, esa sesión ya no se revoca sola; si tampoco se pudo borrar, al reabrir la app sigue iniciada.
 - Un archivo dañado, o de un formato anterior, lleva al login.
