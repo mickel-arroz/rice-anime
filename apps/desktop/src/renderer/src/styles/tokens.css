@@ -67,5 +67,8 @@
 
   --radius-cell: 6px;
   --radius-control: 8px;
+  /* La portada de un Anime en su Detalle, y en "Vistos". */
+  --cover-width: 177px;
+  --cover-height: 252px;
   --radius-card: 12px;
 }

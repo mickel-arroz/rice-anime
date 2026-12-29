@@ -330,7 +330,7 @@ Discretos: solo la acción principal va rellena. El radio es de 8px.
 
 - **Card de Anime:** Niebla suave, borde de 1px, 12px de radio y 16px de relleno. La carátula mide 100 × 150px y el texto la iguala en alto. Al pasar el ratón, el borde pasa al acento.
 - **Card del buscador:** 154px de alto siempre, con una carátula de 88 × 132px y el título en las líneas que quepan.
-- **Card del carrusel:** la carátula arriba, a todo el ancho, y el texto debajo. La lista "Vistos" usa la misma, en columnas de 150px como mínimo, con las estrellas al final.
+- **Card del carrusel:** la carátula arriba, a todo el ancho, y el texto debajo. La lista "Vistos" usa la misma, con la portada del Detalle (177 × 252px), 7 por fila como mucho y las estrellas al final.
 - **Descartada:** borde discontinuo y contenido difuminado. Solo funciona "Deshacer".
 
 ### Inputs / Fields
