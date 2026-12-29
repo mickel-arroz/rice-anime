@@ -82,12 +82,13 @@ test("abrir uno lleva a su Detalle, y al cerrarlo el foco vuelve a él, o al tí
   opened,
 }) => {
   await marcarHasta(opened, 9);
+  // El sitio de prueba responde "One Piece" a todos: se le reconoce por su Calificación.
+  await marcar(opened, 2, 2.5);
   const { app, window } = await reabrir(opened);
   await expect(cards(window)).toHaveCount(8);
   // El último de los que se ven.
   await card(window, nameOf(2)).press("Enter");
-  await expect(panel(window)).toContainText(nameOf(2));
-  await expect(panel(window).getByRole("img", { name: "4 de 5 estrellas" })).toBeVisible();
+  await expect(panel(window).getByRole("img", { name: "2,5 de 5 estrellas" })).toBeVisible();
   await inPanel(window, "Cerrar").press("Enter");
   await expect(card(window, nameOf(2))).toBeFocused();
 
