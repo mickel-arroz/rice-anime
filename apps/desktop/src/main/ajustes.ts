@@ -15,28 +15,42 @@ interface AjustesOptions {
   pickFolder(current: string | undefined): Promise<string | null>;
   /** Guarda en la API si esta PC descarga. Devuelve si se pudo. */
   saveDownloads(enabled: boolean): Promise<boolean>;
+  /** Cambió algo de ella, aunque solo sea su espacio libre. */
   onChange(carpeta: CarpetaRaiz | null): void;
+  /** Se puede usar, y es otra o antes tenía un problema. */
+  onAvailable(): void;
   /** El Usuario eligió una que sirve, aunque sea la misma. */
   onChosen(): void;
 }
 
 /** Los ajustes de esta computadora: su Carpeta raíz, y si descarga. */
 export function createAjustes(options: AjustesOptions) {
-  const { file, guard, pickFolder, saveDownloads, onChange, onChosen } = options;
+  const { file, guard, pickFolder, saveDownloads, onChange, onAvailable, onChosen } = options;
   const saved = createJsonFile(file, ajustesSchema, { path: null });
   let { path } = saved.get();
   let shown: CarpetaRaiz | null = null;
+  /** Las veces que se leyó el disco: el número de cada lectura. */
+  let readings = 0;
+  /** El de la que se muestra. */
+  let shownReading = 0;
 
-  const show = (next: CarpetaRaiz | null) => {
-    if (JSON.stringify(next) !== JSON.stringify(shown)) onChange(next);
+  const show = (next: CarpetaRaiz | null, reading: number) => {
+    const previous = shown;
+    const isOther = next?.path !== previous?.path;
+    // Empezó antes que la que se muestra, y llegó después.
+    if (!isOther && reading < shownReading) return previous;
     shown = next;
+    shownReading = reading;
+    if (JSON.stringify(next) !== JSON.stringify(previous)) onChange(next);
+    if (next && !next.problem && (isOther || previous?.problem)) onAvailable();
     return next;
   };
 
   /** La Carpeta raíz, comprobada en el disco: pudo desconectarse o cambiar de permisos. */
   async function getCarpetaRaiz(): Promise<CarpetaRaiz | null> {
     const checked = path;
-    if (checked === null) return show(null);
+    if (checked === null) return show(null, ++readings);
+    const reading = ++readings;
     const check = await guard.checkRoot(checked);
     // Se eligió otra durante la espera.
     if (path !== checked) return getCarpetaRaiz();
@@ -44,6 +58,7 @@ export function createAjustes(options: AjustesOptions) {
       check.ok
         ? { path: checked, problem: null, freeBytes: check.freeBytes }
         : { path: checked, problem: check.problem, freeBytes: null },
+      reading,
     );
   }
 
@@ -54,13 +69,14 @@ export function createAjustes(options: AjustesOptions) {
     async chooseCarpetaRaiz(): Promise<CarpetaChoice> {
       const picked = await pickFolder(path ?? undefined);
       if (picked === null) return { status: "cancelled" };
+      const reading = ++readings;
       const check = await guard.checkRoot(picked);
       if (!check.ok) return { status: "rejected", path: picked, problem: check.problem };
 
       const previous = path === check.path ? null : path;
       saved.set({ path: check.path });
       path = check.path;
-      show({ path, problem: null, freeBytes: check.freeBytes });
+      show({ path, problem: null, freeBytes: check.freeBytes }, reading);
       onChosen();
       return { status: "chosen", previous };
     },

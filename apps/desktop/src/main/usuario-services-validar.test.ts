@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type AnimeEnCola,
@@ -97,6 +97,13 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
       world.seguimientos = [saved, ...world.seguimientos.filter((one) => one.slug !== slug)];
       return saved;
     }
+    if (method === "PUT" && path.startsWith("/vistos/")) {
+      world.seguimientos = world.seguimientos.filter((one) => one.slug !== slug);
+      return {
+        ...{ ...enJkanime(slug), fichas: [enJkanime(slug)], title: slug, imageUrl: null },
+        ...{ calificacion: 4, markedAt: now },
+      };
+    }
     const anime = /^\/fichas\/jkanime\/(.+)\/anime$/.exec(path)?.[1];
     if (anime) {
       await world.beforeFichas(anime);
@@ -143,6 +150,7 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
     request,
     catalogo: { ensureSaved: async () => {} },
     seguimientos: { onFailure: ignore, onChange: ignore },
+    vistos: { onFailure: ignore, onChange: ignore },
     ultimosAgregados: { onChange: ignore },
     animesNuevos: {
       avisos: {
@@ -415,6 +423,24 @@ test("al cambiar el Episodio de inicio o dejar de verlo no valida, pero sí ve q
   await vi.waitFor(() => expect(colas()).toBe(before + 2));
 
   expect(world.requests.filter((one) => one.endsWith("/anime"))).toEqual([]);
+  services.dispose();
+});
+
+test("al marcar uno como Visto deja de seguirlo en el momento, ve qué le toca y no borra sus videos", async () => {
+  await putVideos(folder, "Karin", 1, 2);
+  const videos = async () => (await readdir(join(folder, "Karin"))).length;
+  const { world, services, signIn } = open({ seguimientos: tres });
+  await signIn();
+  const colas = () => world.requests.filter((one) => one === "GET /descargas").length;
+  const before = colas();
+
+  expect(await services.vistos.mark(enJkanime("karin"), 4)).toBe(true);
+
+  const { seguimientos } = services.seguimientos.getState();
+  expect(seguimientos?.map(({ slug }) => slug)).toEqual(["bleach", "trigun"]);
+  expect(services.vistos.getState().vistos).toMatchObject([{ slug: "karin", calificacion: 4 }]);
+  await vi.waitFor(() => expect(colas()).toBe(before + 1));
+  expect(await videos()).toBe(2);
   services.dispose();
 });
 

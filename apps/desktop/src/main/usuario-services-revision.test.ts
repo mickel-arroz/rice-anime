@@ -128,6 +128,7 @@ async function openWhileOtherRevises() {
     request,
     catalogo: { ensureSaved: async () => {} },
     seguimientos: { onFailure: ignore, onChange: ignore },
+    vistos: { onFailure: ignore, onChange: ignore },
     ultimosAgregados: { onChange: ignore },
     animesNuevos: {
       avisos: {

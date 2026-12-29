@@ -1,0 +1,114 @@
+import { type FichaRef, type Visto, vistoPath, vistoRequest, vistosPath } from "@rice-anime/shared";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import {
+  type AnyUsuario,
+  estadoOf,
+  fichasJson,
+  isOfAnime,
+  isPrincipalOf,
+  isSeguimientoOf,
+  isVistoOf,
+  readFichas,
+  tipoOf,
+} from "./anime.ts";
+import { readBody } from "./body.ts";
+import { fichaParams, readFichaRef } from "./catalogo.ts";
+import type { Db } from "./db/db.ts";
+import { isOfFicha } from "./db/de-ficha.ts";
+import { ficha, seguimiento, visto } from "./db/schema.ts";
+import type { RouteDependencies, SessionEnv } from "./session.ts";
+
+/** Los Vistos del Usuario de la sesión. Nada de la petición dice de quién son. */
+export function vistosRoutes({ db, requireSession }: RouteDependencies) {
+  const routes = new Hono<SessionEnv>();
+  const all = selectVistos(db, sql.placeholder("userId")).prepare();
+
+  routes.get(vistosPath, requireSession, async (c) =>
+    c.json<Visto[]>((await all.all({ userId: c.var.user.id })).map(toVisto)),
+  );
+
+  routes.put(vistoPath(fichaParams), requireSession, async (c) => {
+    const ref = readFichaRef(c);
+    const userId = c.var.user.id;
+    const { calificacion } = await readBody(c, vistoRequest);
+    const [found] = await db.select({ slug: ficha.slug }).from(ficha).where(isOfFicha(ficha, ref));
+    if (!found) throw new HTTPException(404);
+
+    const [marked, , [saved]] = await markVisto(db, userId, ref, calificacion);
+    // No está finalizado: lo dice su Sitio, o no dice nada.
+    if (marked.rowsAffected === 0 || !saved) throw new HTTPException(409);
+    return c.json<Visto>(toVisto(saved));
+  });
+
+  return routes;
+}
+
+/**
+ * Marca el Anime y deja de seguirlo, todo a la vez: nunca queda en los dos, ni en ninguno. Si no está finalizado
+ * no cambia nada. Lo pedido a mano no se toca.
+ */
+function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number) {
+  const isFinished = eq(estadoOf(userId, ref), "finished");
+  const now = Date.now();
+  // Si ya marcó el Anime desde otra Ficha, es ese el que cambia.
+  const suFicha = sql`(
+    select ${visto.sitio} as sitio, ${visto.slug} as slug, 0 as lugar
+      from ${visto} where ${isVistoOf(userId, ref)}
+    union all select ${ref.sitio}, ${ref.slug}, 1 order by lugar limit 1
+  )`;
+  return db.batch([
+    db
+      .insert(visto)
+      .select(
+        sql`select ${userId}, de.sitio, de.slug, ${calificacion}, ${now}, ${now},
+            ${seguimiento.startEpisodio}, ${seguimiento.createdAt}
+          from ${suFicha} as de left join ${seguimiento} on ${isSeguimientoOf(userId, ref)}
+          where ${isFinished}`,
+      )
+      .onConflictDoUpdate({
+        target: [visto.userId, visto.sitio, visto.slug],
+        set: {
+          calificacion: sql`excluded.calificacion`,
+          ratedAt: sql`excluded.rated_at`,
+          // Al repetirlo ya no se sigue, y vale lo que se guardó la primera vez.
+          startEpisodio: sql`coalesce(excluded.start_episodio, ${visto.startEpisodio})`,
+          followedAt: sql`coalesce(excluded.followed_at, ${visto.followedAt})`,
+        },
+      }),
+    db
+      .delete(seguimiento)
+      .where(and(eq(seguimiento.userId, userId), isOfAnime(seguimiento, userId, ref), isFinished)),
+    selectVistos(db, userId, ref),
+  ]);
+}
+
+/** Los Vistos de un Usuario, uno por Anime, o solo el del Anime de una Ficha. */
+const selectVistos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
+  db
+    .select({
+      sitio: ficha.sitio,
+      slug: ficha.slug,
+      fichas: fichasJson(userId, visto),
+      title: ficha.title,
+      imageUrl: ficha.imageUrl,
+      tipo: tipoOf(userId, visto),
+      estado: estadoOf(userId, visto),
+      calificacion: visto.calificacion,
+      markedAt: visto.markedAt,
+      startEpisodio: visto.startEpisodio,
+    })
+    .from(visto)
+    .innerJoin(ficha, isPrincipalOf(ficha, userId, visto))
+    .where(and(eq(visto.userId, userId), isVistoOf(userId, ref ?? visto)))
+    .orderBy(desc(visto.markedAt), ficha.slug, ficha.sitio);
+
+const toVisto = (row: Awaited<ReturnType<typeof selectVistos>>[number]): Visto => ({
+  ...row,
+  fichas: readFichas(row.fichas),
+  tipo: row.tipo ?? undefined,
+  estado: row.estado ?? undefined,
+  markedAt: row.markedAt.toISOString(),
+  startEpisodio: row.startEpisodio ?? undefined,
+});

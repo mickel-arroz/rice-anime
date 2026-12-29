@@ -9,6 +9,7 @@ import type {
 import { sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
+  check,
   foreignKey,
   index,
   integer,
@@ -377,6 +378,36 @@ export const seguimiento = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.userId, table.sitio, table.slug] }),
     foreignKey({ columns: [table.sitio, table.slug], foreignColumns: [ficha.sitio, ficha.slug] }),
+  ],
+);
+
+/**
+ * Un Usuario terminó de ver el Anime de esa Ficha, con las estrellas que le dio. Si marcó dos Fichas que después
+ * se emparejaron, solo cuenta el que calificó más tarde (`isVistoOf`).
+ */
+export const visto = sqliteTable(
+  "visto",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    ...fichaColumns(),
+    calificacion: real("calificacion").notNull(),
+    /** Cuándo se marcó por primera vez. */
+    markedAt: integer("marked_at", { mode: "timestamp_ms" }).notNull(),
+    /** Cuándo se calificó por última vez. */
+    ratedAt: integer("rated_at", { mode: "timestamp_ms" }).notNull(),
+    /** Los del Seguimiento que se quitó al marcarlo, para poder devolverlo; `null` si no se seguía. */
+    startEpisodio: integer("start_episodio"),
+    followedAt: integer("followed_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.sitio, table.slug] }),
+    foreignKey({ columns: [table.sitio, table.slug], foreignColumns: [ficha.sitio, ficha.slug] }),
+    check(
+      "visto_calificacion",
+      sql`"calificacion" between 1 and 5 and "calificacion" * 2 = cast("calificacion" * 2 as integer)`,
+    ),
   ],
 );
 

@@ -1,0 +1,95 @@
+.row {
+  display: flex;
+  justify-content: flex-end;
+  margin: 12px 0;
+}
+
+.place {
+  border-radius: var(--radius-control);
+}
+
+.place > button {
+  display: block;
+  border-radius: inherit;
+}
+
+.face {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.face b {
+  font-variant-numeric: tabular-nums;
+}
+
+button > .face {
+  padding-right: 10px;
+}
+
+/* Se ve fino, pero se pulsa en 44 px de alto. */
+button > .face::after {
+  position: absolute;
+  inset: -6px 0;
+  content: "";
+}
+
+button[aria-expanded="true"] > .face,
+button:not([aria-disabled="true"]):hover > .face {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.window {
+  position: fixed;
+  inset: auto;
+  /* Debajo del botón y alineada con su borde derecho; si no cabe, hacia otro lado. */
+  position-area: bottom span-left;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
+  box-sizing: border-box;
+  width: 300px;
+  margin: 8px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 16px 40px var(--shadow);
+  /* Recibe el foco, pero no se puede pulsar. */
+  outline: none;
+}
+
+.window h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.window [role="slider"] {
+  margin: 6px auto 0;
+}
+
+/* Dentro de la cabecera del Anime, que tiene su propia letra. */
+.window > p {
+  margin-top: 8px;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.window > p.failure {
+  color: var(--alert);
+}
