@@ -101,6 +101,7 @@ async function openWhileOtherRevises() {
   const nothing = async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] });
   const sitios = {
     getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
+    restUntil: () => {},
     readInicio: async () => ({
       status: "read" as const,
       value: { ultimos: [], nuevos: [] },
@@ -138,7 +139,7 @@ async function openWhileOtherRevises() {
       ...{ onFailure: ignore, onChange: ignore },
     },
     dispositivos: { checkSession: async () => {}, onChange: ignore },
-    revision: { sitios, onEpisodiosSaved: ignore, onChange: ignore },
+    revision: { hasInternet: async () => true, sitios, onEpisodiosSaved: ignore, onChange: ignore },
     emparejador: {
       ...{ reader: sitios, isAvailable: () => true },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
