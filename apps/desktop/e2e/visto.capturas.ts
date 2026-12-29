@@ -1,7 +1,16 @@
 import { expect } from "@playwright/test";
-import { card, casilla, inPanel, panel, test } from "./anime-fixtures.ts";
+import {
+  activateDownloads,
+  card,
+  casilla,
+  follow,
+  inPanel,
+  panel,
+  test,
+} from "./anime-fixtures.ts";
 import { capture, prepareWindow } from "./capturas.ts";
-import { busqueda, onePiece } from "./fake-animeav1.ts";
+import { busqueda, episodioWith, onePiece } from "./fake-animeav1.ts";
+import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater } from "./fixtures.ts";
 import { search } from "./pantalla.ts";
 
@@ -51,4 +60,35 @@ test("Visto, en el Detalle", async ({ opened }) => {
   await focusLater(app);
   await expect(panel(window)).toContainText("Sin conexión no se puede cambiar");
   await capture(opened, "sin-conexion");
+});
+
+test("Visto, con Episodios en la cola", async ({ opened, startApi }) => {
+  const { animeav1, app, window } = opened;
+  await prepareWindow(window);
+  // Los videos no terminan de llegar.
+  const servidor = fakeServidor();
+  servidor.held = new Promise(() => {});
+  animeav1.episodio = episodioWith({ MP4Upload: `${await startApi(servidor.listener)}/directo` });
+  await activateDownloads(app, window);
+  animeav1.anime = onePiece(12, { isFinished: true });
+  animeav1.result = busqueda(1);
+  await search(window, "one piece");
+  for (const [start, name] of [
+    [10, "ventana-con-cola"],
+    [12, "ventana-con-uno-en-cola"],
+  ] as const) {
+    await follow(window, start);
+    await card(window).click();
+    await expect(casilla(window, 12)).toContainText(start === 12 ? "Bajando" : "En cola");
+    await inPanel(window, "¿Visto?").click();
+    const estrellas = window.getByRole("slider", { name: "Tu calificación" });
+    await capture(opened, name, {
+      estrecha: true,
+      before: () => estrellas.hover({ position: { x: 156, y: 24 } }),
+    });
+    await estrellas.press("Escape");
+    await inPanel(window, "Dejar de ver").click();
+    await expect(inPanel(window, "Estoy viendo")).toBeVisible();
+    await inPanel(window, "Cerrar").click();
+  }
 });

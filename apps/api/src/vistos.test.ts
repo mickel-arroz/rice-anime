@@ -1,6 +1,6 @@
-import type { FichaUpload, Visto } from "@rice-anime/shared";
+import type { AnimeEnCola, FichaUpload, Visto } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { visto } from "./db/schema.ts";
+import { solicitud, visto } from "./db/schema.ts";
 import { createTestApi } from "./testing.ts";
 import { open as openPc, type TestApi, upTo, wait } from "./testing-fichas.ts";
 
@@ -28,6 +28,25 @@ const open = async (api: TestApi, email?: string) => {
     mark: async (ficha: string, calificacion: unknown = 4.5) =>
       (await pc.send("PUT", `/vistos/${ficha}`, { calificacion })).status,
     vistos: () => pc.read<Visto[]>("/vistos"),
+    /** La cola con todo: qué se pidió a mano y qué se vuelve a descargar. */
+    colaEntera: () => pc.read<AnimeEnCola[]>("/descargas"),
+    setDownloads: (enabled: boolean) => pc.send("PUT", "/dispositivo/descarga", { enabled }),
+    /** Alguien completa una Revisión. */
+    revise: async () => {
+      // Ya toca otra.
+      wait(24 * 60 * 60_000);
+      const ultimos = [
+        { sitio: "jkanime", slug: "toriko", title: "Toriko", number: 1, imageUrl: null },
+      ];
+      for (const [method, path, body] of [
+        ["POST", "/revision/lock"],
+        ["PUT", "/revision/inicio", { ultimos, nuevos: [] }],
+        ["POST", "/revision/end", { result: "completed" }],
+      ] as const) {
+        expect((await pc.send(method, path, body)).ok).toBe(true);
+      }
+      wait();
+    },
   };
 };
 
@@ -220,4 +239,167 @@ test("sin sesión responde 401 y no cambia nada", async () => {
   const init = { method: "PUT", body };
   expect((await api.app.request("/vistos/animeav1/karin", init)).status).toBe(401);
   expect(await pc.vistos()).toEqual([]);
+});
+
+/* Lo que estaba en la Cola termina de bajar. */
+
+test("lo que estaba en la cola sigue ahí al marcarlo, en el mismo orden, y ya no depende de seguirlo", async () => {
+  const { pc } = await setUp();
+  await pc.dice("animeav1/bleach", "finished", [1, 2]);
+  await pc.dice("animeav1/toriko", "finished", [1]);
+  for (const slug of ["toriko", "karin", "bleach"]) await pc.follow(`animeav1/${slug}`);
+  const antes = [
+    "animeav1/bleach 1, 2",
+    `animeav1/karin ${upTo(12).join(", ")}`,
+    "animeav1/toriko 1",
+  ];
+  expect(await pc.cola()).toEqual(antes);
+
+  expect(await pc.mark("animeav1/karin")).toBe(200);
+
+  expect(await pc.cola()).toEqual(antes);
+  const karin = (await pc.colaEntera()).find(({ slug }) => slug === "karin");
+  expect(karin?.startEpisodio).toBeNull();
+  expect(karin?.episodios.every(({ isRequested }) => isRequested)).toBe(true);
+  // Lo que salga después ya no le toca.
+  wait();
+  await pc.dice("animeav1/karin", "finished", upTo(13));
+  expect(await pc.cola()).toEqual(antes);
+});
+
+test("no vuelve a pedir lo que ya bajó, falló o se canceló, ni lo anterior al Episodio de inicio, ni un especial", async () => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/bleach", "finished", [...upTo(7), 7.5]);
+  await pc.follow("jkanime/bleach", 2);
+  wait();
+  await pc.finish("jkanime/bleach", 2, "completed");
+  await pc.finish("jkanime/bleach", 3, "cancelled");
+  await pc.finish("jkanime/bleach", 4, "failed");
+  expect(await pc.cola()).toEqual(["jkanime/bleach 5, 6, 7"]);
+  wait();
+
+  await pc.mark("jkanime/bleach");
+
+  expect(await pc.cola()).toEqual(["jkanime/bleach 5, 6, 7"]);
+  wait();
+  await pc.revise();
+  expect(await pc.cola()).toEqual(["jkanime/bleach 5, 6, 7"]);
+});
+
+test("uno que falla después de marcarlo espera a Reintentar, y no vuelve tras cada Revisión", async () => {
+  const { pc } = await setUp();
+  await pc.follow("animeav1/karin", 11);
+  // Ya había fallado, y la Revisión lo devolvió a la cola.
+  await pc.finish("animeav1/karin", 11, "failed");
+  wait();
+  await pc.revise();
+  expect(await pc.cola()).toEqual(["animeav1/karin 11, 12"]);
+  await pc.mark("animeav1/karin");
+  expect(await pc.cola()).toEqual(["animeav1/karin 11, 12"]);
+  wait();
+
+  await pc.finish("animeav1/karin", 11, "failed");
+  await pc.finish("animeav1/karin", 12, "completed");
+  wait();
+  await pc.revise();
+  expect(await pc.cola()).toEqual([]);
+
+  expect(await pc.ask("animeav1/karin", 11, "retry")).toBe(204);
+  expect(await pc.cola()).toEqual(["animeav1/karin 11"]);
+});
+
+test("las que ya eran Solicitudes se conservan, también si habían fallado y volvieron a la cola", async () => {
+  const { api, pc } = await setUp();
+  await pc.follow("animeav1/karin", 11);
+  await pc.finish("animeav1/karin", 11, "completed");
+  wait();
+  // Una de antes del inicio, uno que ya bajó, y uno que se pidió, falló y volvió con la Revisión.
+  await pc.askSueltos("animeav1/karin", [1]);
+  await pc.ask("animeav1/karin", 11, "redownload");
+  await pc.finish("animeav1/karin", 12, "failed");
+  wait();
+  await pc.ask("animeav1/karin", 12, "retry");
+  wait();
+  await pc.finish("animeav1/karin", 12, "failed");
+  wait();
+  await pc.revise();
+  const antes = await pc.colaEntera();
+  expect(await pc.cola()).toEqual(["animeav1/karin 1, 11, 12"]);
+  const pedidas = async () =>
+    (await api.db.select().from(solicitud)).filter(({ number }) => number !== 12);
+  const antesPedidas = await pedidas();
+
+  await pc.mark("animeav1/karin");
+
+  expect((await pc.colaEntera())[0]?.episodios).toEqual(antes[0]?.episodios);
+  expect(await pedidas()).toEqual(antesPedidas);
+});
+
+test("cada Dispositivo que descarga conserva lo suyo; el que no, el desvinculado y el de otro Usuario no reciben nada", async () => {
+  const { api, pc } = await setUp();
+  const laptop = await open(api, pc.email);
+  const manual = await open(api, pc.email);
+  await manual.setDownloads(false);
+  const viejo = await open(api, pc.email);
+  const otro = await open(api);
+  await pc.follow("animeav1/karin", 11);
+  await otro.follow("animeav1/karin", 12);
+  await laptop.finish("animeav1/karin", 11, "completed");
+  expect((await pc.send("DELETE", `/dispositivos/${viejo.id}`)).ok).toBe(true);
+  wait();
+
+  await laptop.mark("animeav1/karin");
+
+  expect(await pc.cola()).toEqual(["animeav1/karin 11, 12"]);
+  expect(await laptop.cola()).toEqual(["animeav1/karin 12"]);
+  expect(await manual.cola()).toEqual([]);
+  const recibieron = new Set(
+    (await api.db.select().from(solicitud)).map((one) => one.dispositivoId),
+  );
+  expect(recibieron).toEqual(new Set([pc.id, laptop.id]));
+  expect((await otro.colaEntera())[0]?.episodios).toMatchObject([
+    { number: 12, isRequested: false },
+  ]);
+});
+
+test("funciona con cientos de Episodios repartidos en dos Fichas, y se marca desde cualquiera", async () => {
+  const { pc } = await setUp();
+  // De 200 en 200, que es lo que cabe en una petición.
+  for (const last of [200, 400, 600]) {
+    const numbers = upTo(last).slice(-200);
+    if (last <= 400) await pc.dice("animeav1/karin", "finished", numbers);
+    await pc.dice("jkanime/karin", "finished", numbers);
+  }
+  await pc.follow("jkanime/karin");
+  expect(await pc.choose("jkanime/karin", "animeav1/karin")).toBeLessThan(300);
+  const antes = await pc.cola();
+  const deJkanime = upTo(600).slice(400);
+  expect(antes).toEqual([
+    `animeav1/karin ${upTo(400).join(", ")}`,
+    `jkanime/karin ${deJkanime.join(", ")}`,
+  ]);
+
+  expect(await pc.mark("jkanime/karin")).toBe(200);
+
+  expect(await pc.cola()).toEqual(antes);
+  // Repetirlo tampoco cambia nada.
+  wait();
+  expect(await pc.mark("animeav1/karin", 2)).toBe(200);
+  expect(await pc.cola()).toEqual(antes);
+});
+
+test("si no se puede marcar, no se pide nada; y Dejar de ver sigue quitándolos de la cola", async () => {
+  const { api, pc } = await setUp();
+  await pc.dice("jkanime/bleach", "airing", [1, 2]);
+  await pc.follow("jkanime/bleach");
+  expect(await pc.mark("jkanime/bleach")).toBe(409);
+  expect(await api.db.select().from(solicitud)).toEqual([]);
+  await pc.unfollow("jkanime/bleach");
+  expect(await pc.cola()).toEqual([]);
+
+  await pc.follow("animeav1/karin", 12);
+  await pc.mark("animeav1/karin");
+  expect(await pc.cola()).toEqual(["animeav1/karin 12"]);
+  await pc.unfollow("animeav1/karin");
+  expect(await pc.cola()).toEqual([]);
 });

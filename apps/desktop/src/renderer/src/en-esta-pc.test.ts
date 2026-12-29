@@ -7,6 +7,7 @@ import {
 } from "../../shared/descargas.ts";
 import {
   type EnEstaPcState,
+  enColaCount,
   enEstaPc,
   fallidasAtendidas,
   firstOf,
@@ -88,6 +89,8 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
     [8, "failed"],
     [9, "cancelled"],
   ]);
+  // En la cola cuentan también el que baja y el que espera al Usuario.
+  expect(enColaCount([...found.values()])).toBe(3);
   expect(found.get(3)).toMatchObject({ last: failed });
   expect(found.get(11)).toMatchObject({
     apartado: { cause: { name: "verification", sitio: "jkanime" } },
