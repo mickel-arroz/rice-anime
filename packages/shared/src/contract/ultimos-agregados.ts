@@ -1,14 +1,8 @@
 import { z } from "zod";
 import { maxTitleLength } from "../constants/catalogo.ts";
+import { fichaKey } from "../fichas.ts";
 import { altasUpload } from "./animes-nuevos.ts";
-import {
-  episodioNumber,
-  fichaKey,
-  fichaRef,
-  foreignImage,
-  hasOwnImage,
-  imageUrl,
-} from "./catalogo.ts";
+import { episodioNumber, fichaRef, foreignImage, hasOwnImage, imageUrl } from "./catalogo.ts";
 import { revisionPath } from "./revision.ts";
 
 /**

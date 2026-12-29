@@ -23,14 +23,6 @@ export const fichaSlug = z
 export const fichaRef = z.object({ sitio: sitioId, slug: fichaSlug });
 export type FichaRef = z.infer<typeof fichaRef>;
 
-/** Una Ficha en un solo texto. Queda en los datos guardados: no se cambia. */
-export const fichaKey = ({ sitio, slug }: FichaRef) => `${sitio}/${slug}`;
-export const isSameFicha = (a: FichaRef, b: FichaRef) => a.sitio === b.sitio && a.slug === b.slug;
-
-/** Si es una de las Fichas de ese Anime. */
-export const hasFicha = ({ fichas }: { fichas: FichaRef[] }, ficha: FichaRef) =>
-  fichas.some((one) => isSameFicha(one, ficha));
-
 /**
  * Una Ficha que el Usuario quitó de un Anime, según el reloj de la API. Las Descargas que salieron de ella
  * hasta entonces siguen siendo de ese Anime.
@@ -52,31 +44,6 @@ export const episodioNumber = z
   .min(0)
   .max(99_999)
   .refine((number) => /^\d+(\.\d{1,3})?$/.test(String(number)), "Tiene demasiados decimales");
-
-/** Episodio especial: su número no es entero. */
-export const isSpecial = (number: number) => !Number.isInteger(number);
-
-/** La forma que le da cada Sitio a la página de una Ficha, desde su raíz. */
-export const fichaPaths: Record<SitioId, (slug: string) => string> = {
-  animeav1: (slug) => `media/${slug}`,
-  jkanime: (slug) => `${slug}/`,
-};
-
-/** La página de una Ficha en su Sitio. */
-export const fichaUrl = ({ sitio, slug }: FichaRef) => sitioOf(sitio).url + fichaPaths[sitio](slug);
-
-/** La forma que le da cada Sitio a la página de un Episodio, desde su raíz. */
-export const episodioPaths: Record<SitioId, (slug: string, number: number) => string> = {
-  animeav1: (slug, number) => `media/${slug}/${number}`,
-  jkanime: (slug, number) => `${slug}/${number}/`,
-};
-
-/**
- * La página de un Episodio en su Sitio. Sale siempre de aquí y nunca de lo que se sube: así, la de un
- * Episodio no puede llevar a otro.
- */
-export const episodioUrl = ({ sitio, slug }: FichaRef, number: number) =>
-  sitioOf(sitio).url + episodioPaths[sitio](slug, number);
 
 export const episodioUpload = z.object({
   number: episodioNumber,

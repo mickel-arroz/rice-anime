@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { maxDescargasPerReport, maxSueltosPerRequest } from "../constants/descargas.ts";
+import {
+  maxDescargasPerReport,
+  maxSueltosPerRequest,
+  sitioReasons,
+} from "../constants/descargas.ts";
 import {
   episodioNumber,
   type FichaParams,
@@ -55,14 +59,6 @@ export const cola = z.array(animeEnCola);
 /** Cómo terminó una Descarga: exitosa, fallida o cancelada. Lo demás es local del Dispositivo. */
 export const descargaResult = z.enum(["completed", "failed", "cancelled"]);
 export type DescargaResult = z.infer<typeof descargaResult>;
-
-/** Los motivos que son cosa de un Sitio. Su valor queda guardado. */
-export const sitioReasons = {
-  unresponsive: "sitio-unresponsive",
-  changed: "sitio-changed",
-  /** Siguió pidiendo la Verificación anti-bots en sus reproductores, y los demás no sirvieron. */
-  verification: "sitio-verification",
-} as const;
 
 /** Por qué terminó así. El primero es de una exitosa que no hizo falta bajar; los demás, fallos. */
 export const descargaReason = z.enum([

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { maxTitleLength } from "../constants/catalogo.ts";
+import { fichaKey } from "../fichas.ts";
 import {
-  fichaKey,
   fichaRef,
   foreignImage,
   hasOwnImage,
