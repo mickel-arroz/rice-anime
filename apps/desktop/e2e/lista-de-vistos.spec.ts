@@ -166,6 +166,26 @@ test("se pone al día en cada Sincronización, y uno que volvió a emisión sigu
   await expect(card(window, nameOf(1))).toHaveAccessibleDescription("1,5 de 5 estrellas");
   await expect(card(window, nameOf(2))).toHaveAccessibleDescription("En emisión 4 de 5 estrellas");
   await expect(card(window, nameOf(3))).not.toContainText("En emisión");
+
+  // Otro Dispositivo quita uno, y esta PC cambia otro y lo quita.
+  await opened.otherDispositivo("DELETE", `/vistos/animeav1/${slugOf(2)}`);
+  await focusLater(app);
+  await expect(cards(window)).toHaveCount(2);
+  expect(await titles(window)).toEqual([nameOf(3), nameOf(1)]);
+  const marcado = panel(window).getByRole("button", { name: /^Visto/ });
+  await card(window, nameOf(1)).press("Enter");
+  await marcado.click();
+  await window.keyboard.press("5");
+  await window.keyboard.press("Enter");
+  await expect(panel(window).getByRole("img", { name: "5 de 5 estrellas" })).toBeVisible();
+  await expect(lista(window).getByText("5", { exact: true })).toHaveCount(1);
+  await marcado.click();
+  await button(window, "Quitar de Vistos").click();
+  await button(window, "Sí, quitarlo").click();
+  await expect(marcado).toHaveCount(0);
+  await inPanel(window, "Cerrar").press("Enter");
+  await expect(encabezado(window)).toBeFocused();
+  expect(await titles(window)).toEqual([nameOf(3)]);
 });
 
 test("cabe en cualquier ventana y se lee en los dos temas", async ({ opened }) => {

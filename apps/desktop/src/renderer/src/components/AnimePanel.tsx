@@ -6,7 +6,7 @@ import {
   sitioOf,
   sitioPrincipal,
 } from "@rice-anime/shared";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import type { AnimeConTitulo, AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
 import { useFolderChoice } from "../ajustes.ts";
@@ -152,6 +152,8 @@ export function AnimePanel(props: AnimePanelProps) {
   };
 
   const visto = vistos.find(ficha);
+  /** Se quitó de Vistos con este Detalle abierto. */
+  const [wasRemoved, setWasRemoved] = useState(false);
   /** Sin ningún Episodio no ha comenzado, diga lo que diga su Sitio. Mientras no se sabe si lo vio, no se ofrece. */
   const porVer = vistos.vistos && !visto && episodios.length > 0 ? estado : undefined;
   const canMark = porVer === "finished";
@@ -161,7 +163,8 @@ export function AnimePanel(props: AnimePanelProps) {
   };
   const vistoChange = vistos.changeOf(ficha);
   const vistoTitle = anime?.title ?? title;
-  const vistoControl = (visto || canMark || vistoChange) && (
+  // Uno en emisión se queda sin botón al quitarle la marca, pero todavía hay que decirlo y recibir el foco.
+  const vistoControl = (visto || canMark || vistoChange || wasRemoved) && (
     <VistoControl
       visto={visto}
       change={vistoChange}
@@ -175,6 +178,10 @@ export function AnimePanel(props: AnimePanelProps) {
       onMark={(calificacion) => vistos.mark(ficha, vistoTitle, calificacion)}
       onRate={(calificacion) => vistos.rate(ficha, vistoTitle, calificacion)}
       onFinish={(visto) => vistos.finish(ficha, vistoTitle, visto)}
+      onRemove={(visto) => {
+        setWasRemoved(true);
+        return vistos.remove(ficha, vistoTitle, visto);
+      }}
       onDismissFailure={() => vistos.dismissFailure(ficha)}
     />
   );

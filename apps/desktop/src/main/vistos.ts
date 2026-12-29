@@ -3,8 +3,10 @@ import {
   fichaKey,
   fichaRef,
   hasFicha,
+  type Seguimiento,
   type Visto,
   vistoPath,
+  vistoQuitado,
   vistoRequest,
   visto as vistoSchema,
   vistosPath,
@@ -20,6 +22,8 @@ export interface VistosOptions extends Pick<Session, "request"> {
   ensureSaved(ficha: FichaRef): Promise<void>;
   /** Se marcó uno en la API, que además lo dejó de seguir. */
   onSaved(visto: Visto): void;
+  /** A uno se le quitó la marca en la API. `seguimiento`: con el que queda, o `null` si no se sigue. */
+  onRemoved(seguimiento: Seguimiento | null): void;
   /** No se pudo guardar un cambio: puede que ya no haya conexión, o que sí se guardara. */
   onFailure(): void;
   onChange(state: VistosState): void;
@@ -27,7 +31,7 @@ export interface VistosOptions extends Pick<Session, "request"> {
 
 /** Los Vistos de un Usuario. */
 export function createVistos(options: VistosOptions) {
-  const { request, ensureSaved, onSaved, onFailure, onChange } = options;
+  const { request, ensureSaved, onSaved, onRemoved, onFailure, onChange } = options;
   const loader = createLoader({
     nothing: noVistos,
     name: "Vistos",
@@ -93,6 +97,22 @@ export function createVistos(options: VistosOptions) {
         if (error instanceof ApiError && error.status === 404) {
           applySaved((all) => all.filter((one) => !hasFicha(one, ficha)));
         }
+        onFailure();
+        return false;
+      }
+    },
+
+    /** Le quita la marca y la Calificación. Devuelve si se pudo guardar. */
+    async remove(wanted: FichaRef) {
+      const ficha = fichaRef.parse(wanted);
+      try {
+        const response = await request(vistoPath(ficha), { method: "DELETE" });
+        const seguimiento = await readJson(response, vistoQuitado);
+        applySaved((all) => all.filter((one) => !hasFicha(one, ficha)));
+        onRemoved(seguimiento);
+        return true;
+      } catch (error) {
+        console.error(`No se pudo quitar de Vistos ${fichaKey(ficha)}:`, error);
         onFailure();
         return false;
       }

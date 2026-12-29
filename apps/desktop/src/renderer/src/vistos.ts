@@ -6,8 +6,8 @@ import { useMainState } from "./useMainState.ts";
 /** Un Visto que se está guardando, o que no se pudo guardar. */
 export interface VistoChange extends Cambio<Visto> {
   /** `rate`: solo la Calificación. `finish`: "Ya lo terminé", de uno que ya es Visto y se seguía otra vez. */
-  kind: "mark" | "rate" | "finish";
-  /** La que eligió, o la que conserva. */
+  kind: "mark" | "rate" | "finish" | "remove";
+  /** La que eligió, o la que ya tenía. */
   calificacion: number;
 }
 
@@ -54,6 +54,11 @@ export function useVistos() {
           isDone: (one) => one !== undefined && one.markedAt !== markedAt,
         },
         () => window.riceAnime.markVisto(ficha, calificacion),
+      ),
+    /** Le quita la marca y la Calificación. */
+    remove: (ficha: FichaRef, title: string, { calificacion }: Visto) =>
+      save({ ficha, title, calificacion, kind: "remove", isDone: (one) => one === undefined }, () =>
+        window.riceAnime.removeVisto(ficha),
       ),
   };
 }

@@ -1,6 +1,7 @@
 import type { Visto } from "@rice-anime/shared";
 import {
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useId,
@@ -10,7 +11,7 @@ import {
 } from "react";
 import { calificacionNumber, calificacionText } from "../calificacion.ts";
 import { focusIfLost, useFocusOnRemoval } from "../focus.ts";
-import { alMarcarText, vistoFailures, vistoGone } from "../messages.ts";
+import { alMarcarText, alQuitarText, vistoFailures, vistoGone } from "../messages.ts";
 import type { VistoChange } from "../vistos.ts";
 import { ElegirEstrellas, Estrellas } from "./Estrellas.tsx";
 import { BusyLabel } from "./ui/BusyLabel.tsx";
@@ -33,10 +34,11 @@ interface VistoControlProps {
   /** Cuántos de sus Episodios están en la cola de esta PC: siguen en ella al marcarlo. */
   enCola: number;
   disabled: boolean;
-  /** Los tres devuelven si se pudo guardar. */
+  /** Los cuatro devuelven si se pudo guardar. */
   onMark: (calificacion: number) => Promise<boolean>;
   onRate: (calificacion: number) => Promise<boolean>;
   onFinish: (visto: Visto) => Promise<boolean>;
+  onRemove: (visto: Visto) => Promise<boolean>;
   /** El Usuario ya vio que no se pudo guardar. */
   onDismissFailure: () => void;
 }
@@ -46,6 +48,8 @@ export function VistoControl(props: VistoControlProps) {
   const { visto, change, canMark, isFollowed, canFinish, enCola } = props;
   const { disabled, onDismissFailure } = props;
   const [isOpened, setIsOpened] = useState(false);
+  /** Qué enseña la ventana. `back`: las estrellas, tras decir que no se quite. */
+  const [fase, setFase] = useState<"estrellas" | "quitar" | "back">("estrellas");
   const [announcement, setAnnouncement] = useState("");
   const place = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -54,19 +58,23 @@ export function VistoControl(props: VistoControlProps) {
   const isGone = hasFailed && change.kind !== "mark" && !visto;
   const hasButton = visto !== undefined || canMark;
   // Si no se pudo guardar vuelve a verse, aunque la cerrara mientras tanto: ahí sigue lo que eligió.
-  const isOpen = hasButton && !isGone && (isOpened || hasFailed);
+  const isAsking = fase === "quitar" || change?.kind === "remove";
+  // Sin la marca ya no hay nada que preguntar.
+  const isOpen = hasButton && !isGone && !(isAsking && !visto) && (isOpened || hasFailed);
 
   // Si volvió a emisión, ya no queda ni el botón.
   useEffect(() => {
-    if (isGone) focusIfLost(place, { preventScroll: true });
-  }, [isGone]);
+    if (isGone || !hasButton) focusIfLost(place, { preventScroll: true });
+  }, [isGone, hasButton]);
 
   const open = () => {
     onDismissFailure();
+    setFase("estrellas");
     setIsOpened(true);
   };
   const leave = () => {
     setIsOpened(false);
+    setFase("estrellas");
     onDismissFailure();
   };
   const close = () => {
@@ -92,9 +100,14 @@ export function VistoControl(props: VistoControlProps) {
     const text = calificacionText(visto.calificacion);
     save(props.onFinish(visto), `Salió de “Estoy viendo”. Sigue como Visto, con ${text}`);
   };
+  const keep = () => {
+    onDismissFailure();
+    setIsOpened(true);
+    setFase("back");
+  };
 
   return (
-    <div className={styles.row}>
+    <div className={`${styles.row} ${hasButton || isGone ? "" : styles.empty}`}>
       {/* Recibe el foco si se queda sin botón. */}
       <div ref={place} tabIndex={-1} className={styles.place}>
         {isGone && (
@@ -126,12 +139,25 @@ export function VistoControl(props: VistoControlProps) {
             </span>
           </Button>
         )}
-        {isOpen && (
-          <VistoWindow
+        {isOpen && !isAsking && (
+          <EstrellasWindow
             {...{ place, button, visto, change, isFollowed, canFinish, enCola }}
+            isBack={fase === "back"}
             onPick={pick}
             onFinish={finish}
+            onAskRemove={() => {
+              onDismissFailure();
+              setFase("quitar");
+            }}
             onClose={close}
+            onLeave={leave}
+          />
+        )}
+        {isOpen && isAsking && visto && (
+          <QuitarWindow
+            {...{ place, button, visto, change, isFollowed }}
+            onKeep={keep}
+            onRemove={() => save(props.onRemove(visto), "Ya no está como Visto")}
             onLeave={leave}
           />
         )}
@@ -143,36 +169,38 @@ export function VistoControl(props: VistoControlProps) {
   );
 }
 
-interface VistoWindowProps
-  extends Pick<VistoControlProps, "visto" | "change" | "isFollowed" | "canFinish" | "enCola"> {
+interface VentanaProps {
   /** Donde está el botón: se abre junto a él. */
   place: RefObject<HTMLDivElement | null>;
   button: RefObject<HTMLButtonElement | null>;
-  onPick: (calificacion: number) => void;
-  onFinish: (visto: Visto) => void;
-  /** El Usuario la cierra: el foco vuelve al botón. */
-  onClose: () => void;
   /** El Usuario se va a otra parte. */
   onLeave: () => void;
 }
 
-/** La ventana de las estrellas. Está en la página solo mientras está abierta. */
-function VistoWindow(props: VistoWindowProps) {
-  const { place, button, visto, change, onPick, onFinish, onClose, onLeave } = props;
+interface VentanaBoxProps extends VentanaProps {
+  title: string;
+  /** Qué pasa si sigue adelante. */
+  note?: string | false;
+  /** Quien recibe el foco al abrirse. */
+  first: RefObject<HTMLElement | null>;
+  onEscape: () => void;
+  /** Lo que va entre el título y la nota. */
+  children?: ReactNode;
+  /** Lo que va al final. */
+  footer?: ReactNode;
+}
+
+/** La ventana que se abre con el botón. Está en la página solo mientras está abierta. */
+function Ventana(props: VentanaBoxProps) {
+  const { place, button, onLeave, title, note, first, onEscape, children, footer } = props;
   const popover = useRef<HTMLDivElement>(null);
-  const estrellas = useRef<HTMLDivElement>(null);
-  const [elegida, setElegida] = useState(change?.calificacion ?? visto?.calificacion ?? null);
   const id = useId();
-  const isSaving = change?.status === "saving";
-  const isFinishing = isSaving && change.kind === "finish";
-  /** Al marcarlo sale de "Estoy viendo"; al cambiar la Calificación, no. */
-  const willLeave = !visto && props.isFollowed;
 
   useLayoutEffect(() => {
     // En la capa de encima, donde el panel no la recorta.
     if (place.current) popover.current?.showPopover({ source: place.current });
-    estrellas.current?.focus();
-  }, [place]);
+    first.current?.focus();
+  }, [place, first]);
   useFocusOnRemoval(popover, button);
   useLeaveOutside(popover, button, onLeave);
 
@@ -180,7 +208,7 @@ function VistoWindow(props: VistoWindowProps) {
     if (event.key !== "Escape") return;
     // Si no, cerraría también el Detalle.
     event.preventDefault();
-    onClose();
+    onEscape();
   };
 
   return (
@@ -191,7 +219,7 @@ function VistoWindow(props: VistoWindowProps) {
       // Pulsar un texto no le quita el foco.
       tabIndex={-1}
       aria-labelledby={`${id}-title`}
-      aria-describedby={willLeave ? `${id}-note` : undefined}
+      aria-describedby={note ? `${id}-note` : undefined}
       className={styles.window}
       onKeyDown={onKeyDown}
       onBlur={({ relatedTarget }) => {
@@ -200,8 +228,73 @@ function VistoWindow(props: VistoWindowProps) {
       }}
     >
       <h3 id={`${id}-title`} className="plain-title">
-        {visto ? "Tu calificación" : "¿Cuántas estrellas le das?"}
+        {title}
       </h3>
+      {children}
+      {note && <p id={`${id}-note`}>{note}</p>}
+      {footer}
+    </div>
+  );
+}
+
+/** Lo que dice si el último cambio no se pudo guardar. */
+const Failure = ({ change }: Pick<VistoControlProps, "change">) =>
+  change?.status === "failed" && (
+    <p role="alert" className={styles.failure}>
+      {vistoFailures[change.kind]}
+    </p>
+  );
+
+interface EstrellasWindowProps
+  extends VentanaProps,
+    Pick<VistoControlProps, "visto" | "change" | "isFollowed" | "canFinish" | "enCola"> {
+  /** Vuelve de decir que no se quite. */
+  isBack: boolean;
+  onPick: (calificacion: number) => void;
+  onFinish: (visto: Visto) => void;
+  onAskRemove: () => void;
+  /** El Usuario la cierra: el foco vuelve al botón. */
+  onClose: () => void;
+}
+
+/** Las estrellas y, si ya es Visto, lo demás que se puede hacer con él. */
+function EstrellasWindow(props: EstrellasWindowProps) {
+  const { place, button, visto, change, onPick, onFinish, onLeave } = props;
+  const estrellas = useRef<HTMLDivElement>(null);
+  const quitar = useRef<HTMLButtonElement>(null);
+  const [elegida, setElegida] = useState(change?.calificacion ?? visto?.calificacion ?? null);
+  const isSaving = change?.status === "saving";
+  const isFinishing = isSaving && change.kind === "finish";
+  /** Al marcarlo sale de "Estoy viendo"; al cambiar la Calificación, no. */
+  const willLeave = !visto && props.isFollowed;
+
+  return (
+    <Ventana
+      {...{ place, button, onLeave }}
+      title={visto ? "Tu calificación" : "¿Cuántas estrellas le das?"}
+      note={willLeave && alMarcarText(props.enCola)}
+      first={props.isBack ? quitar : estrellas}
+      onEscape={props.onClose}
+      footer={
+        visto && (
+          <div className={styles.actions}>
+            {/* Deja de seguirse un momento antes de cerrarse: hasta entonces el botón conserva el foco. */}
+            {(props.canFinish || isFinishing) && (
+              <Button variant="secondary" disabled={isSaving} onClick={() => onFinish(visto)}>
+                <BusyLabel isBusy={isFinishing} busy="Guardando">
+                  Ya lo terminé
+                </BusyLabel>
+              </Button>
+            )}
+            <span className={styles.remove}>
+              <Button ref={quitar} variant="link" disabled={isSaving} onClick={props.onAskRemove}>
+                Quitar de Vistos
+              </Button>
+            </span>
+          </div>
+        )
+      }
+    >
       <ElegirEstrellas
         ref={estrellas}
         calificacion={elegida}
@@ -212,22 +305,47 @@ function VistoWindow(props: VistoWindowProps) {
           onPick(calificacion);
         }}
       />
-      {change?.status === "failed" && (
-        <p role="alert" className={styles.failure}>
-          {vistoFailures[change.kind]}
-        </p>
-      )}
-      {willLeave && <p id={`${id}-note`}>{alMarcarText(props.enCola)}</p>}
-      {/* Deja de seguirse un momento antes de cerrarse: hasta entonces el botón conserva el foco. */}
-      {visto && (props.canFinish || isFinishing) && (
-        <div className={styles.actions}>
-          <Button variant="secondary" disabled={isSaving} onClick={() => onFinish(visto)}>
-            <BusyLabel isBusy={isFinishing} busy="Guardando">
-              Ya lo terminé
-            </BusyLabel>
-          </Button>
-        </div>
-      )}
-    </div>
+      <Failure change={change} />
+    </Ventana>
+  );
+}
+
+interface QuitarWindowProps extends VentanaProps, Pick<VistoControlProps, "change" | "isFollowed"> {
+  visto: Visto;
+  /** El Usuario prefiere dejarlo: vuelve a las estrellas. */
+  onKeep: () => void;
+  onRemove: () => void;
+}
+
+/** Antes de quitarle la marca dice qué va a pasar. El foco empieza en dejarlo. */
+function QuitarWindow(props: QuitarWindowProps) {
+  const { place, button, visto, change, onLeave, onKeep, onRemove } = props;
+  const dejarlo = useRef<HTMLButtonElement>(null);
+  const isSaving = change?.status === "saving";
+
+  return (
+    <Ventana
+      {...{ place, button, onLeave }}
+      title="¿Quitarlo de Vistos?"
+      note={alQuitarText(visto, props.isFollowed)}
+      first={dejarlo}
+      // Mientras se guarda ya no hay a qué volver.
+      onEscape={isSaving ? onLeave : onKeep}
+      footer={
+        <>
+          <Failure change={change} />
+          <div className={styles.answers}>
+            <Button ref={dejarlo} variant="secondary" disabled={isSaving} onClick={onKeep}>
+              No, dejarlo
+            </Button>
+            <Button variant="outline" disabled={isSaving} onClick={onRemove}>
+              <BusyLabel isBusy={isSaving} busy="Quitando">
+                Sí, quitarlo
+              </BusyLabel>
+            </Button>
+          </div>
+        </>
+      }
+    />
   );
 }

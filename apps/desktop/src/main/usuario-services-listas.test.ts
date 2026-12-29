@@ -11,9 +11,9 @@ import { createUsuarioServices } from "./usuario-services.ts";
 prepareDescargas();
 
 const now = "2026-12-25T10:00:00.000Z";
-const seguido = (slug: string): Seguimiento => ({
+const seguido = (slug: string, createdAt = now): Seguimiento => ({
   ...{ ...enJkanime(slug), fichas: [enJkanime(slug)], isSoloEnRespaldo: false },
-  ...{ title: slug, imageUrl: null, startEpisodio: 1, createdAt: now },
+  ...{ title: slug, imageUrl: null, startEpisodio: 1, createdAt },
   ...{ lastEpisodio: null, recentEpisodios: [] },
 });
 
@@ -55,6 +55,8 @@ function setUp() {
     ...{ manualAt: null, ultimosAt: now, running: null },
   };
   const answers: Record<string, () => unknown> = {
+    "DELETE /vistos/jkanime/bleach": () => seguido("bleach", "2026-12-20T10:00:00.000Z"),
+    "DELETE /vistos/jkanime/karin": () => seguido("karin"),
     "GET /seguimientos": () => world.seguimientos,
     "POST /revision/lock": () => ({ status, fichas: null }),
     "GET /emparejamientos/faltan/animeav1": () => world.faltan,
@@ -295,4 +297,28 @@ test("quien busca los Animes en AnimeAV1 no pide los Seguimientos aparte", async
   expect(services.emparejador.getState()).toEqual({
     ...{ status: "finished", passed: 0, siguen: ["karin"] },
   });
+});
+
+test("al quitar la marca de Visto, el que vuelve se ve enseguida, y luego se pregunta qué hay que bajar", async () => {
+  const { world, services } = setUp();
+  world.seguimientos.push(seguido("toriko", "2026-12-10T10:00:00.000Z"));
+  services.sessionChecked(downloading);
+  await settle();
+  world.requests.length = 0;
+  world.seguidos.length = 0;
+
+  expect(await services.vistos.remove(enJkanime("bleach"))).toBe(true);
+  await settle();
+  // En su lugar, que es el de su fecha.
+  expect(world.seguidos).toEqual([["karin", "bleach", "toriko"]]);
+  expect(world.requests[0]).toBe("DELETE /vistos/jkanime/bleach");
+  expect(world.count("GET /descargas")).toBe(1);
+  expect(world.count("GET /seguimientos")).toBe(0);
+
+  // El que ya lo veía otra vez sigue como estaba.
+  world.requests.length = 0;
+  expect(await services.vistos.remove(enJkanime("karin"))).toBe(true);
+  await settle();
+  expect(world.requests).toEqual(["DELETE /vistos/jkanime/karin"]);
+  expect(world.seguidos).toHaveLength(1);
 });

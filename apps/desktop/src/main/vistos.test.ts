@@ -1,4 +1,4 @@
-import type { Visto } from "@rice-anime/shared";
+import type { Seguimiento, Visto } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import type { VistosState } from "../shared/vistos.ts";
 import { enJkanime } from "./testing.ts";
@@ -22,7 +22,10 @@ function setUp(...marked: Visto[]) {
     ensureSaved: async (_slug: string) => {},
     states: [] as VistosState[],
     onSaved: vi.fn(),
+    onRemoved: vi.fn(),
     onFailure: vi.fn(),
+    /** Con qué Seguimiento queda el que se quita. */
+    followed: null as Seguimiento | null,
     /** Lo que responde al marcar uno. */
     saved: (slug: string, calificacion: number) => entry(slug, calificacion),
   };
@@ -33,6 +36,10 @@ function setUp(...marked: Visto[]) {
       if (world.fail) return new Response(null, { status: world.fail });
       if (!init?.method) return Response.json(world.marked);
       const slug = path.split("/")[3] ?? "";
+      if (init.method === "DELETE") {
+        world.marked = world.marked.filter((one) => one.slug !== slug);
+        return Response.json(world.followed);
+      }
       if (init.method === "PATCH") {
         const { calificacion } = JSON.parse(String(init.body));
         const found = world.marked.find((one) => one.slug === slug);
@@ -47,6 +54,7 @@ function setUp(...marked: Visto[]) {
     },
     ensureSaved: ({ slug }) => world.ensureSaved(slug),
     onSaved: world.onSaved,
+    onRemoved: world.onRemoved,
     onFailure: world.onFailure,
     onChange: (state) => world.states.push(state),
   });
@@ -117,6 +125,43 @@ test("si otro Dispositivo ya lo desmarcó, cambiar la Calificación falla y deja
   // Ya se sabe al terminar, sin esperar a la próxima carga.
   expect(vistos.getState().vistos).toEqual([entry("bleach")]);
   expect(world.requests.some((one) => one.startsWith("PUT"))).toBe(false);
+});
+
+test("quitar la marca lo saca de la lista sin volver a pedirla, y dice con qué Seguimiento queda", async () => {
+  const { world, vistos, open } = setUp(entry("bleach"), entry("karin", 2));
+  await open();
+  const karin: Seguimiento = {
+    ...{ ...enJkanime("karin"), fichas: [enJkanime("karin")], isSoloEnRespaldo: false },
+    ...{ title: "karin", imageUrl: null, startEpisodio: 3, createdAt: "2026-12-20T10:00:00.000Z" },
+    ...{ lastEpisodio: null, recentEpisodios: [] },
+  };
+  world.followed = karin;
+  expect(await vistos.remove(enJkanime("karin"))).toBe(true);
+  expect(vistos.getState().vistos).toEqual([entry("bleach")]);
+  expect(world.onRemoved.mock.calls).toEqual([[karin]]);
+
+  world.followed = null;
+  expect(await vistos.remove(enJkanime("bleach"))).toBe(true);
+  expect(vistos.getState().vistos).toEqual([]);
+  expect(world.onRemoved.mock.calls).toEqual([[karin], [null]]);
+  expect(world.requests).toEqual([
+    "GET /vistos",
+    "DELETE /vistos/jkanime/karin",
+    "DELETE /vistos/jkanime/bleach",
+  ]);
+});
+
+test("si no se pudo quitar la marca, sigue como Visto y con su Calificación", async () => {
+  const { world, vistos, open } = setUp(entry("karin", 2));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await open();
+  for (const fail of ["offline", 500] as const) {
+    world.fail = fail;
+    expect(await vistos.remove(enJkanime("karin"))).toBe(false);
+  }
+  expect(vistos.getState().vistos).toEqual([entry("karin", 2)]);
+  expect(world.onRemoved).not.toHaveBeenCalled();
+  expect(world.onFailure).toHaveBeenCalledTimes(2);
 });
 
 test("si no se pudo cambiar la Calificación, sigue la que tenía", async () => {

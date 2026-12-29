@@ -92,6 +92,22 @@ export function createSeguimientos(options: SeguimientosOptions) {
         return null;
       }),
 
+    /** La API lo volvió a seguir por otro cambio, como estaba. Si ya se seguía, no hace nada. */
+    restored(seguimiento: Seguimiento) {
+      const { fichas, createdAt } = seguimiento;
+      const isSame = (one: Seguimiento) => fichas.some((ficha) => hasFicha(one, ficha));
+      if (loader.getState().seguimientos?.some(isSame)) return;
+      onSaved(seguimiento);
+      const mustReload = loader.applySaved((state) => {
+        if (!state.seguimientos) return state;
+        // Van del más reciente al más antiguo.
+        const older = state.seguimientos.findIndex((one) => one.createdAt < createdAt);
+        const index = older === -1 ? state.seguimientos.length : older;
+        return { ...state, seguimientos: state.seguimientos.toSpliced(index, 0, seguimiento) };
+      });
+      if (mustReload) loader.load();
+    },
+
     /** La API lo dejó de seguir por otro cambio. */
     removed({ fichas }: Pick<Seguimiento, "fichas">) {
       const mustReload = loader.applySaved((state) => {
