@@ -5,6 +5,7 @@ Lo que cambia en cada versión, para quien usa la app. Los números siguen el [v
 ## 1.1.1 (fecha pendiente)
 
 - **La sesión no se pierde en Windows** si la app se cierra de golpe nada más abrirla por primera vez.
+- **"Estoy viendo" ya no se queda desactivado** algunas veces al abrir la app. El mismo arreglo evita que otros datos se queden viejos en la pantalla.
 
 ## 1.1.0 (2026-12-27)
 
