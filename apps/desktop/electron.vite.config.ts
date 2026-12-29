@@ -69,6 +69,6 @@ export default defineConfig({
   },
   renderer: {
     plugins: [react(), contentSecurityPolicy()],
-    build: { license },
+    build: { license, minify: true },
   },
 });
