@@ -31,8 +31,16 @@ function setUp(...marked: Visto[]) {
       world.requests.push(`${init?.method ?? "GET"} ${path}`);
       if (world.fail === "offline") throw new Error("Sin conexión");
       if (world.fail) return new Response(null, { status: world.fail });
-      if (init?.method !== "PUT") return Response.json(world.marked);
+      if (!init?.method) return Response.json(world.marked);
       const slug = path.split("/")[3] ?? "";
+      if (init.method === "PATCH") {
+        const { calificacion } = JSON.parse(String(init.body));
+        const found = world.marked.find((one) => one.slug === slug);
+        if (!found) return new Response(null, { status: 404 });
+        const changed = { ...found, calificacion };
+        world.marked = world.marked.map((one) => (one === found ? changed : one));
+        return Response.json(changed);
+      }
       const saved = world.saved(slug, JSON.parse(String(init.body)).calificacion);
       world.marked = [saved, ...world.marked.filter((one) => one.slug !== slug)];
       return Response.json(saved);
@@ -91,6 +99,38 @@ test("si no se pudo guardar, lo dice, no cambia la lista y pide comprobar la con
   expect(world.onFailure).toHaveBeenCalledTimes(3);
 });
 
+test("cambiar la Calificación no mueve el Anime en la lista, ni cuenta como dejar de seguirlo", async () => {
+  const { world, vistos, open } = setUp(entry("bleach"), entry("karin", 2), entry("toriko"));
+  await open();
+  expect(await vistos.rate(enJkanime("karin"), 4.5)).toBe(true);
+  expect(vistos.getState().vistos).toEqual([entry("bleach"), entry("karin", 4.5), entry("toriko")]);
+  expect(world.onSaved).not.toHaveBeenCalled();
+  expect(world.requests).toEqual(["GET /vistos", "PATCH /vistos/jkanime/karin"]);
+});
+
+test("si otro Dispositivo ya lo desmarcó, cambiar la Calificación falla y deja de verse como Visto", async () => {
+  const { world, vistos, open } = setUp(entry("bleach"), entry("karin", 2));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await open();
+  world.marked = [entry("bleach")];
+  expect(await vistos.rate(enJkanime("karin"), 4.5)).toBe(false);
+  // Ya se sabe al terminar, sin esperar a la próxima carga.
+  expect(vistos.getState().vistos).toEqual([entry("bleach")]);
+  expect(world.requests.some((one) => one.startsWith("PUT"))).toBe(false);
+});
+
+test("si no se pudo cambiar la Calificación, sigue la que tenía", async () => {
+  const { world, vistos, open } = setUp(entry("karin", 2));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await open();
+  for (const fail of ["offline", 500] as const) {
+    world.fail = fail;
+    expect(await vistos.rate(enJkanime("karin"), 5)).toBe(false);
+  }
+  expect(vistos.getState().vistos).toEqual([entry("karin", 2)]);
+  expect(world.onFailure).toHaveBeenCalledTimes(2);
+});
+
 test("sin conexión conserva lo último cargado, y al volver trae lo de otros Dispositivos", async () => {
   const { world, vistos, open } = setUp(entry("karin"));
   await open();
@@ -112,5 +152,6 @@ test.each([
   const { world, vistos, open } = setUp();
   await open();
   await expect(vistos.mark(enJkanime(slug), calificacion as number)).rejects.toThrow();
+  await expect(vistos.rate(enJkanime(slug), calificacion as number)).rejects.toThrow();
   expect(world.requests).toEqual(["GET /vistos"]);
 });
