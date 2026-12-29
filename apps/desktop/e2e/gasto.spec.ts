@@ -17,7 +17,7 @@ import {
   quiet,
   varyFreeBytes,
 } from "./gasto.ts";
-import { cardOf, searchInJkanime } from "./pantalla.ts";
+import { cardOf } from "./pantalla.ts";
 
 /* Lo que gasta la app con muchos videos ya descargados, aunque cambie el espacio libre del disco. */
 
@@ -112,25 +112,28 @@ test("la app no pasa del 50 % de un núcleo en reposo ni con un Detalle abierto,
   expect(opening).toBeLessThan(50);
 });
 
-test("una Descarga que esperaba espacio sigue en cuanto la app ve que ya lo hay", async ({
-  opened,
-  startApi,
-}) => {
-  const { site, app, window } = opened;
-  await searchInJkanime(window, "one piece");
-  const servidor = fakeServidor();
-  site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
-  await setFreeBytes(app, 5 * 1024 ** 3);
-  await activateDownloads(app, window);
-  await follow(window, 12);
-  const stage = async () => (await descargasOf(window)).current?.stage;
-  await expect.poll(stage).toMatchObject({ name: "waiting", cause: { name: "no-space" } });
+test.describe("con una Descarga", () => {
+  test.use({ searchedAtOpen: true });
 
-  await setFreeBytes(app, 100 * 1024 ** 3);
-  await lookAtFolder(window);
+  test("una Descarga que esperaba espacio sigue en cuanto la app ve que ya lo hay", async ({
+    opened,
+    startApi,
+  }) => {
+    const { site, app, window } = opened;
+    const servidor = fakeServidor();
+    site.episodio = episodioPage({ Mp4upload: `${await startApi(servidor.listener)}/directo` });
+    await setFreeBytes(app, 5 * 1024 ** 3);
+    await activateDownloads(app, window);
+    await follow(window, 12);
+    const stage = async () => (await descargasOf(window)).current?.stage;
+    await expect.poll(stage).toMatchObject({ name: "waiting", cause: { name: "no-space" } });
 
-  // Mucho antes de lo que tarda en volver a mirarlo sola.
-  await expect
-    .poll(async () => (await descargasOf(window)).terminadas, { timeout: colaRecheckMs / 2 })
-    .toMatchObject([{ number: 12, exitosa: { problem: null } }]);
+    await setFreeBytes(app, 100 * 1024 ** 3);
+    await lookAtFolder(window);
+
+    // Mucho antes de lo que tarda en volver a mirarlo sola.
+    await expect
+      .poll(async () => (await descargasOf(window)).terminadas, { timeout: colaRecheckMs / 2 })
+      .toMatchObject([{ number: 12, exitosa: { problem: null } }]);
+  });
 });

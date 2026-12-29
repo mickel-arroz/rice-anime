@@ -42,6 +42,12 @@ async function openRegistered() {
 
 test("si se pide comprobar todos muchas veces, hay una pasada a la vez y como mucho otra al terminar", async () => {
   const { descargas, tested, settled, holdNext } = await openRegistered();
+  /** Espera a esas pasadas, y a que no haya ninguna más. */
+  const checked = async (passes: number) => {
+    await vi.waitFor(() => expect(tested.rootChecks).toBe(passes * titles.length), 10_000);
+    await settled();
+    expect(tested.rootChecks).toBe(passes * titles.length);
+  };
   const release = holdNext();
   for (let time = 0; time < 10; time++) descargas.resume();
   await settled();
@@ -49,13 +55,11 @@ test("si se pide comprobar todos muchas veces, hay una pasada a la vez y como mu
   expect(tested.rootChecks).toBe(1);
 
   release();
-  await settled();
-  expect(tested.rootChecks).toBe(2 * titles.length);
+  await checked(2);
 
   // Después se puede volver a pedir.
   descargas.resume();
-  await settled();
-  expect(tested.rootChecks).toBe(3 * titles.length);
+  await checked(3);
 });
 
 test("comprobar un solo Anime no espera a la pasada por todos", async () => {
