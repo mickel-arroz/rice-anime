@@ -96,14 +96,15 @@ export function createCola({ file, request, onChange }: ColaOptions) {
      * viene con todas las Fichas de su Anime.
      */
     remove(episodios: EpisodioRef[]) {
-      const state = loader.getState();
-      if (state.cola) {
-        const removed = new Set(episodios.map(keyOf));
-        const cola = withoutEpisodios(state.cola, (one) => removed.has(keyOf(one)));
-        loader.setState({ ...state, cola });
-      }
+      const removed = new Set(episodios.map(keyOf));
+      const isLoading = loader.isLoading();
+      loader.applySaved((state) =>
+        state.cola
+          ? { ...state, cola: withoutEpisodios(state.cola, (one) => removed.has(keyOf(one))) }
+          : state,
+      );
       // La que se está cargando pudo salir de la API antes que el registro.
-      if (loader.isLoading()) reload();
+      if (isLoading) reload();
     },
 
     sessionChecked({ dispositivo, offline }: Pick<SignedInSession, "dispositivo" | "offline">) {

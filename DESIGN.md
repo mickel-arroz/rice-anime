@@ -319,7 +319,7 @@ Discretos: solo la acción principal va rellena. El radio es de 8px.
 - **Secondary:** borde de línea, 44px. Es el de casi todo.
 - **Outline:** borde y texto de acento, para lo que se sugiere. **Quiet:** sin borde, para salir.
 - **Icon:** cuadrado de 44px. **Select:** enseña lo elegido y abre una lista. **Link:** dentro de un texto. **Inherit** y **plain** toman el aspecto de donde están.
-- **Hover y active:** un tinte del 9 % y del 16 %, en 0,12 s.
+- **Hover y active:** un tinte del 9 % y del 16 %, en 0,12 s. Si el botón va relleno, se mezcla con su relleno.
 - **Disabled:** opacidad de 0,6. Conserva el foco (`aria-disabled`).
 
 ### Chips
