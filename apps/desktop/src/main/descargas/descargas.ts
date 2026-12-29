@@ -42,6 +42,7 @@ import type { Descargar } from "./descargar.ts";
 import type { FindFicha } from "./episodio-en-sitios.ts";
 import { createGestor, type Esperas, type NoticedCause } from "./gestor.ts";
 import type { EpisodioPorBajar } from "./intento.ts";
+import type { Operacion } from "./operacion.ts";
 import { createRegistro } from "./registro.ts";
 
 export interface DescargasOptions extends Pick<Session, "request"> {
@@ -247,10 +248,15 @@ export function createDescargas(options: DescargasOptions) {
   }
 
   /** Comprueba que los archivos de las exitosas, o solo las de un Anime, sigan en su sitio. */
-  async function check(ficha?: FichaRef) {
+  async function check(ficha?: FichaRef, deOperacion: Operacion = {}) {
+    let operacion = deOperacion;
+    let last = readings;
     for (const { anime, exitosas } of registro.getExitosas(ficha)) {
       if (isDisposed) return;
+      // Otro miró el disco mientras tanto, y quizá la Carpeta raíz ya no es la misma.
+      if (readings !== last) operacion = {};
       const reading = ++readings;
+      last = reading;
       const vistos = await comprobar(
         anime,
         exitosas.map(({ path, number, sizeBytes }) => ({
@@ -259,6 +265,7 @@ export function createDescargas(options: DescargasOptions) {
           name: path && basename(path),
           sizeBytes,
         })),
+        operacion,
       );
       // Sin la Carpeta raíz, tampoco se sabrá nada de los demás.
       if (!vistos) break;
@@ -282,30 +289,40 @@ export function createDescargas(options: DescargasOptions) {
     }
   }
 
-  /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. Devuelve si se sabe. */
-  function restore(anime: AnimeConTitulo): Promise<boolean> {
+  /**
+   * Pide a la API lo que registró de un Anime, por si aquí se perdió algo, y después hace `onRestored`: `hasMore`
+   * dice si faltaba algo. Devuelve si se sabe. Solo la primera vez que sale bien.
+   */
+  function restore(
+    anime: AnimeConTitulo,
+    onRestored: (hasMore: boolean) => Promise<void>,
+  ): Promise<boolean> {
     const key = fichaKey(anime);
     const known = restored.get(key);
     if (known) return known;
-    const reading = readRegistradas(anime);
+    const reading = readRegistradas(anime, onRestored);
     restored.set(key, reading);
     return reading;
   }
 
-  async function readRegistradas(anime: AnimeConTitulo) {
+  async function readRegistradas(
+    anime: AnimeConTitulo,
+    onRestored: (hasMore: boolean) => Promise<void>,
+  ) {
+    let hasMore: boolean;
     const key = fichaKey(anime);
     try {
       const response = await request(animeDescargasPath(anime));
       const registradas = await readJson(response, animeDescargas);
       if (isDisposed) return false;
-      registro.restore(anime, registradas);
+      hasMore = registro.restore(anime, registradas);
     } catch (error) {
       // Se vuelve a intentar la próxima vez que se abra.
       restored.delete(key);
       console.error(`No se pudo comprobar el registro de ${key}:`, error);
       return false;
     }
-    await check(anime);
+    await onRestored(hasMore);
     return true;
   }
 
@@ -377,9 +394,13 @@ export function createDescargas(options: DescargasOptions) {
     },
 
     /** Comprueba en el disco los archivos de un Anime, y completa lo que aquí se perdiera. */
-    async checkAnime(ficha: FichaRef, title: string) {
+    async checkAnime(ficha: FichaRef, title: string, operacion?: Operacion) {
       const anime = { ...fichaRef.parse(ficha), title: String(title) };
-      await Promise.all([restore(anime), check(anime)]);
+      // Lo que ya se sabía se comprueba sin esperar a la API.
+      const checkMore = async (hasMore: boolean) => {
+        if (hasMore) await check(anime);
+      };
+      await Promise.all([restore(anime, checkMore), check(anime, operacion)]);
     },
 
     /**
@@ -391,16 +412,22 @@ export function createDescargas(options: DescargasOptions) {
       anime: Pick<FichasDeAnime, "sitios" | "episodios">,
       { title, startEpisodio }: Pick<Seguimiento, "title" | "startEpisodio">,
       signal: AbortSignal,
+      operacion: Operacion = {},
     ): Promise<Validacion> {
       const fichas = anime.sitios.flatMap(({ sitio, ficha }) =>
         ficha ? [{ sitio, slug: ficha.slug, title: ficha.title }] : [],
       );
       const [principal] = fichas;
+      const checkKnown = async () => {
+        if (principal && !signal.aborted) await check(principal, operacion);
+      };
       // Sin saber qué bajó ya, se registraría otra vez.
-      if (!principal || !(await restore({ ...principal, title }))) return { status: "failed" };
+      if (!principal || !(await restore({ ...principal, title }, checkKnown))) {
+        return { status: "failed" };
+      }
       const { sitio, slug } = principal;
       const ficha = { sitio, slug };
-      const found = await options.buscarVideos(fichas);
+      const found = await options.buscarVideos(fichas, operacion);
       if (signal.aborted) return { status: "failed" };
       if (found.status !== "read") return found;
 
@@ -426,9 +453,11 @@ export function createDescargas(options: DescargasOptions) {
       updateQueue();
       emit();
       // La carpeta puede ser otra desde ahora: se vuelve a ver dónde está cada uno.
-      await check(ficha);
+      await check(ficha, operacion);
       if (signal.aborted) return { status: "failed" };
-      if (registro.relocate(ficha, (number) => videos.get(number)?.path)) await check(ficha);
+      if (registro.relocate(ficha, (number) => videos.get(number)?.path)) {
+        await check(ficha, operacion);
+      }
 
       const state = getState();
       const { faltan, enCola } = pendientesEnEstaPc(ficha, numbers, startEpisodio, state);

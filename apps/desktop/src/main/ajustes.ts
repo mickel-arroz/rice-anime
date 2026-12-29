@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { CarpetaChoice, CarpetaRaiz, DownloadsChange } from "../shared/ajustes.ts";
+import type { OpenedRoot } from "./descargas/descargar.ts";
 import type { FileGuard } from "./file-guard.ts";
 import { createJsonFile } from "./json-file.ts";
 
@@ -10,7 +11,7 @@ export type Ajustes = ReturnType<typeof createAjustes>;
 interface AjustesOptions {
   /** Donde se recuerda la Carpeta raíz. */
   file: string;
-  guard: Pick<FileGuard, "checkRoot">;
+  guard: Pick<FileGuard, "checkRoot" | "openRoot">;
   /** Abre el selector de carpetas del sistema, en la actual si la hay. `null` si se cancela. */
   pickFolder(current: string | undefined): Promise<string | null>;
   /** Guarda en la API si esta PC descarga. Devuelve si se pudo. */
@@ -46,24 +47,35 @@ export function createAjustes(options: AjustesOptions) {
     return next;
   };
 
-  /** La Carpeta raíz, comprobada en el disco: pudo desconectarse o cambiar de permisos. */
-  async function getCarpetaRaiz(): Promise<CarpetaRaiz | null> {
+  /** La comprueba en el disco, una sola vez: pudo desconectarse o cambiar de permisos. */
+  async function look(): Promise<{ carpeta: CarpetaRaiz | null; opened: OpenedRoot }> {
     const checked = path;
-    if (checked === null) return show(null, ++readings);
+    if (checked === null) {
+      const opened = { ok: false, path: null, problem: "missing" } as const;
+      return { carpeta: show(null, ++readings), opened };
+    }
     const reading = ++readings;
-    const check = await guard.checkRoot(checked);
+    const opened = await guard.openRoot(checked);
     // Se eligió otra durante la espera.
-    if (path !== checked) return getCarpetaRaiz();
-    return show(
-      check.ok
-        ? { path: checked, problem: null, freeBytes: check.freeBytes }
-        : { path: checked, problem: check.problem, freeBytes: null },
-      reading,
-    );
+    if (path !== checked) return look();
+    const next = opened.ok
+      ? { path: checked, problem: null, freeBytes: opened.root.freeBytes }
+      : { path: checked, problem: opened.problem, freeBytes: null };
+    return {
+      carpeta: show(next, reading),
+      opened: opened.ok ? opened : { ...opened, path: checked },
+    };
   }
 
   return {
-    getCarpetaRaiz,
+    /** Cuál es, sin mirar el disco. */
+    getPath: () => path,
+
+    /** La Carpeta raíz, recién comprobada. */
+    getCarpetaRaiz: async () => (await look()).carpeta,
+
+    /** La abre para leer y escribir en ella, recién comprobada. */
+    openCarpetaRaiz: async () => (await look()).opened,
 
     /** Deja elegir otra con el selector del sistema. Si no sirve, sigue la que había. */
     async chooseCarpetaRaiz(): Promise<CarpetaChoice> {
@@ -83,7 +95,7 @@ export function createAjustes(options: AjustesOptions) {
 
     async setDownloads(enabled: boolean): Promise<DownloadsChange> {
       if (enabled) {
-        const carpeta = await getCarpetaRaiz();
+        const { carpeta } = await look();
         if (!carpeta || carpeta.problem) return "no-folder";
       }
       return (await saveDownloads(enabled)) ? "saved" : "failed";

@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { cpus, homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -52,7 +51,7 @@ import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
 import { createComprobar } from "./descargas/comprobacion.ts";
 import { createConexionesPorServidor } from "./descargas/conexiones.ts";
-import { createDescargar, type OpenRoot } from "./descargas/descargar.ts";
+import { createDescargar } from "./descargas/descargar.ts";
 import type { SitioDeDescargas } from "./descargas/episodio-en-sitios.ts";
 import { findHerramientas, preparedDir } from "./descargas/herramientas.ts";
 import { createDescargasNotifier } from "./descargas/notification.ts";
@@ -63,7 +62,7 @@ import { createFileTransport } from "./descargas/transporte.ts";
 import { createHlsTransport } from "./descargas/transporte-hls.ts";
 import { createYtDlp } from "./descargas/yt-dlp.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
-import { createFileGuard, type FileGuard } from "./file-guard.ts";
+import { createFileGuard } from "./file-guard.ts";
 import { pickFolder } from "./folder-picker.ts";
 import { setDevDockIcon } from "./icon.ts";
 import { connectivityUrls, createInternetCheck } from "./internet.ts";
@@ -119,13 +118,12 @@ const hasInternet = createInternetCheck({
 
 interface DescargadorOptions {
   ajustes: Ajustes;
-  guard: FileGuard;
   sitios: Sitios;
   abiertos: Record<SitioId, SitioAbierto>;
 }
 
 /** Con qué se bajan los Episodios en esta PC, sea de quien sea la sesión. */
-function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOptions) {
+function createDescargador({ ajustes, sitios, abiertos }: DescargadorOptions) {
   const herramientas = findHerramientas(
     // Instalada, la app solo trae los de su sistema.
     app.isPackaged
@@ -135,12 +133,7 @@ function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOpti
   if (!herramientas) {
     console.error("Faltan ffmpeg y yt-dlp: no se bajan listas HLS ni se comparan calidades");
   }
-  const openRoot: OpenRoot = async () => {
-    const carpeta = await ajustes.getCarpetaRaiz();
-    if (!carpeta) return { ok: false, path: null, problem: "missing" };
-    const opened = await guard.openRoot(carpeta.path);
-    return opened.ok ? opened : { ...opened, path: carpeta.path };
-  };
+  const openRoot = ajustes.openCarpetaRaiz;
   const carpetas = createCarpetas(dataFile("carpetas.json"));
   const deDescargas = (id: SitioId): SitioDeDescargas => {
     const abierto = abiertos[id];
@@ -303,7 +296,7 @@ async function openApp(): Promise<OpenedApp> {
     onAvailable: () => delUsuario.current()?.descargas.resume(),
     onChosen: () => delUsuario.current()?.validador.folderChosen(),
   });
-  const descargador = createDescargador({ ajustes, guard, sitios, abiertos });
+  const descargador = createDescargador({ ajustes, sitios, abiertos });
   const ajusteDeAvisos = createAjusteDeAvisos({
     file: dataFile("avisos.json"),
     // Se da por visto lo que ya haya, no lo que salga después.
@@ -388,7 +381,7 @@ async function openApp(): Promise<OpenedApp> {
           onChange: sendToWindow("onPasoChange"),
         },
         validador: {
-          getCarpetaRaiz: ajustes.getCarpetaRaiz,
+          openRoot: ajustes.openCarpetaRaiz,
           onChange: sendToWindow("onValidarTodosChange"),
         },
       }),
@@ -497,7 +490,10 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.dispositivos.rename(id, name)) ?? false,
     unlinkDispositivo: async (id) => (await delUsuario.current()?.dispositivos.unlink(id)) ?? false,
     checkAnimeDescargas: async (ficha, title) =>
-      delUsuario.current()?.descargas.checkAnime(ficha, title),
+      // Aunque no haya ningún video suyo que comprobar: así se nota si la Carpeta raíz volvió, o ya no está.
+      delUsuario
+        .current()
+        ?.descargas.checkAnime(ficha, title, { opened: ajustes.openCarpetaRaiz() }),
     askDescarga: async (episodio, kind) =>
       (await delUsuario.current()?.descargas.ask(episodio, kind)) ?? false,
     askSueltos: async (ficha, numbers) =>
@@ -546,6 +542,7 @@ async function openApp(): Promise<OpenedApp> {
     dismissPaso: async () => delUsuario.current()?.emparejador.dismiss(),
     reviseNow: async () => (await delUsuario.current()?.revision.reviseNow()) ?? false,
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
+    getCarpetaRaizPath: async () => ajustes.getPath(),
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,
     openCarpetaRaiz: async () => {
       const carpeta = await ajustes.getCarpetaRaiz();
@@ -577,7 +574,7 @@ async function openApp(): Promise<OpenedApp> {
     showVideo: async (episodio) => {
       const path = delUsuario.current()?.descargas.pathOf(episodio);
       if (!path) return;
-      if (existsSync(path)) shell.showItemInFolder(path);
+      if (await guard.isThere(path)) shell.showItemInFolder(path);
       else await shell.openPath(dirname(path));
     },
   };
