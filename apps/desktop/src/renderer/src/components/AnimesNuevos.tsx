@@ -1,5 +1,6 @@
-import { type AnimeNuevo, deshacerMs, fichaKey } from "@rice-anime/shared";
+import { type AnimeNuevo, deshacerMs, fichaKey, type Visto } from "@rice-anime/shared";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { findVisto } from "../../../shared/vistos.ts";
 import type { useAnimesNuevos } from "../animes-nuevos.ts";
 import { momentInline } from "../dates.ts";
 import { etiquetasDe } from "../etiquetas.ts";
@@ -14,6 +15,8 @@ import { Icon } from "./ui/Icon.tsx";
 
 interface AnimesNuevosProps
   extends Omit<ReturnType<typeof useAnimesNuevos>, "failures" | "dismissFailure"> {
+  /** Los del Usuario, o `null` si todavía no se conocen. */
+  vistos: Visto[] | null;
   offline: boolean;
   /** Si cambia, la fila empieza otra vez por el principio. */
   inicios: number;
@@ -30,7 +33,7 @@ const labels = {
 
 /** Los Animes que un Sitio añadió hace poco. Sin ninguno, o mientras no se sabe, no se pinta nada. */
 export function AnimesNuevos(props: AnimesNuevosProps) {
-  const { nuevos, discard, restore, offline, inicios, after, onOpen } = props;
+  const { nuevos, discard, restore, vistos, offline, inicios, after, onOpen } = props;
   const { isOffering, offerCount, endOffer } = props;
   /** El Usuario tiene el ratón o el foco del teclado en la fila: nada se mueve bajo su mano. */
   const [isHeld, setIsHeld] = useState(false);
@@ -50,6 +53,7 @@ export function AnimesNuevos(props: AnimesNuevosProps) {
     content: (
       <Nuevo
         {...{ anime, isFaded, now, offline }}
+        visto={findVisto(vistos, anime.fichas)}
         onOpen={() => onOpen(anime)}
         onDiscard={() => discard(anime)}
         onRestore={() => restore(anime)}
@@ -71,6 +75,8 @@ interface NuevoProps {
   anime: AnimeNuevo;
   /** Se acaba de quitar. */
   isFaded: boolean;
+  /** Si el Usuario ya lo vio. */
+  visto: Visto | undefined;
   now: Date;
   offline: boolean;
   onOpen: () => void;
@@ -79,7 +85,8 @@ interface NuevoProps {
 }
 
 /** La card de uno, con el ojo que lo quita. Si se acaba de quitar, se difumina, y el mismo ojo lo devuelve. */
-function Nuevo({ anime, isFaded, now, offline, onOpen, onDiscard, onRestore }: NuevoProps) {
+function Nuevo(props: NuevoProps) {
+  const { anime, isFaded, visto, now, offline, onOpen, onDiscard, onRestore } = props;
   const place = useRef<HTMLDivElement>(null);
   const eye = useRef<HTMLButtonElement>(null);
   const { title, imageUrl, episodioCount } = anime;
@@ -96,7 +103,7 @@ function Nuevo({ anime, isFaded, now, offline, onOpen, onDiscard, onRestore }: N
         layout="framed"
         titleLines={2}
         isNamedByTitle
-        {...{ title, imageUrl, isFaded, onOpen }}
+        {...{ title, imageUrl, visto, isFaded, onOpen }}
         tags={etiquetasDe(anime)}
         detail={
           <span className={styles.detail}>

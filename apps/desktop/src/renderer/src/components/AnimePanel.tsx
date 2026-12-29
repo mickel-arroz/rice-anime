@@ -339,7 +339,13 @@ export function AnimePanel(props: AnimePanelProps) {
         {/* Al final: llegan con la lectura, cuando lo de arriba ya se está mirando. */}
         {!isChoosing &&
           (anime && relacionados ? (
-            <Relacionados anime={anime} linea={relacionados} after={foot} onOpen={props.onOpen} />
+            <Relacionados
+              anime={anime}
+              linea={relacionados}
+              after={foot}
+              vistoOf={vistos.find}
+              onOpen={props.onOpen}
+            />
           ) : (
             // El de respaldo los da sin carátula.
             problem === "pending" && <RelacionadosLoading hasImages={sitio === sitioPrincipal.id} />

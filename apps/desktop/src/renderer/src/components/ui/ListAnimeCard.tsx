@@ -1,3 +1,4 @@
+import type { Visto } from "@rice-anime/shared";
 import { type Ref, useId } from "react";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./ListAnimeCard.module.css";
@@ -14,6 +15,8 @@ interface ListAnimeCardProps {
   description?: string | undefined;
   /** Lo que lo distingue de los demás. */
   tags: AnimeTag[];
+  /** Si el Usuario ya lo vio. */
+  visto?: Visto | undefined;
   onOpen: () => void;
   ref?: Ref<HTMLButtonElement> | undefined;
 }
@@ -21,10 +24,10 @@ interface ListAnimeCardProps {
 /**
  * Un Anime entre otros de nombre parecido: la portada pequeña y, al lado, su título y de qué trata. Pulsarla lo
  * abre. Todas miden lo mismo: lo que no cabe se corta con "…", y el título se lee entero al pasar el ratón. Su
- * nombre es el título con sus etiquetas, y la describen lo que es y de qué trata.
+ * nombre es el título con sus etiquetas y la marca de Visto, y la describen lo que es y de qué trata.
  */
 export function ListAnimeCard(props: ListAnimeCardProps) {
-  const { title, imageUrl, kind, description, tags, onOpen, ref } = props;
+  const { title, imageUrl, kind, description, tags, visto, onOpen, ref } = props;
   const id = useId();
   const describedBy = [kind && `${id}-kind`, description && `${id}-description`].filter(Boolean);
   return (
@@ -32,7 +35,7 @@ export function ListAnimeCard(props: ListAnimeCardProps) {
       ref={ref}
       type="button"
       className={styles.card}
-      aria-labelledby={tags.length > 0 ? `${id}-title ${id}-tags` : `${id}-title`}
+      aria-labelledby={tags.length > 0 || visto ? `${id}-title ${id}-tags` : `${id}-title`}
       aria-describedby={describedBy.join(" ") || undefined}
       onClick={onOpen}
     >
@@ -54,7 +57,7 @@ export function ListAnimeCard(props: ListAnimeCardProps) {
             </span>
           )}
         </span>
-        <Tags id={`${id}-tags`} tags={tags} />
+        <Tags id={`${id}-tags`} tags={tags} visto={visto} />
       </span>
     </button>
   );

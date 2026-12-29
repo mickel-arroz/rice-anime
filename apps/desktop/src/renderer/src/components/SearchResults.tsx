@@ -5,6 +5,7 @@ import {
   type Sitio,
   sitioPrincipal,
   sitioRespaldo,
+  type Visto,
 } from "@rice-anime/shared";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { AnimeEncontrado, NoDisponible, SitiosState } from "../../../shared/sitios.ts";
@@ -37,6 +38,8 @@ interface SearchResultsProps {
   sitios: SitiosState;
   /** El del Anime, lo siga por la Ficha que lo siga. */
   seguimientoOf: (ficha: FichaRef) => Seguimiento | undefined;
+  /** El del Anime, tenga las Fichas que tenga. */
+  vistoOf: (ficha: FichaRef) => Visto | undefined;
   onRetry: () => void;
   onLoadMore: () => void;
   onSearchRespaldo: () => void;
@@ -167,7 +170,8 @@ function LoadingResults({ sitio }: { sitio: Sitio }) {
   );
 }
 
-interface ResultsProps extends Pick<SearchResultsProps, "seguimientoOf" | "onLoadMore" | "onOpen"> {
+interface ResultsProps
+  extends Pick<SearchResultsProps, "seguimientoOf" | "vistoOf" | "onLoadMore" | "onOpen"> {
   sitio: Sitio;
   /** Los de todas las páginas que ya cargaron. */
   animes: Resultado[];
@@ -225,6 +229,7 @@ function Results(props: ResultsProps) {
                   ...(seguimientoOf(anime) ? [{ text: "Estoy viendo" }] : []),
                   ...etiquetasDe({ isSoloEnRespaldo: anime.isSoloEnRespaldo }),
                 ]}
+                visto={props.vistoOf(anime)}
                 onOpen={() => props.onOpen(anime)}
               />
             </li>

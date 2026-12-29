@@ -183,6 +183,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           search={search}
           sitios={sitios}
           seguimientoOf={seguimientos.find}
+          vistoOf={vistos.find}
           onRetry={() => retry(search)}
           onLoadMore={() => loadMore(search)}
           onSearchRespaldo={() => searchRespaldo(search)}
@@ -273,6 +274,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         isHome && (
           <AnimesNuevos
             {...animesNuevos}
+            vistos={vistos.vistos}
             {...{ offline, inicios }}
             after={main}
             onOpen={openAnime}

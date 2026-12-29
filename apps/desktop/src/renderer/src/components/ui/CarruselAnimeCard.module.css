@@ -43,7 +43,8 @@ button.card:hover,
   -webkit-line-clamp: 3;
 }
 
-.tag {
+.tag,
+.visto {
   margin-top: 4px;
 }
 

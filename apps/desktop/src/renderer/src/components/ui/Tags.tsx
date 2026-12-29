@@ -1,4 +1,6 @@
+import type { Visto } from "@rice-anime/shared";
 import { Fragment } from "react";
+import { MarcaDeVisto } from "../MarcaDeVisto.tsx";
 import { Tag, type TagTone } from "./Tag.tsx";
 import styles from "./Tags.module.css";
 
@@ -12,12 +14,14 @@ interface TagsProps {
   /** Para nombrar o describir la card con ellas. */
   id: string;
   tags: AnimeTag[];
+  /** Si el Usuario ya lo vio, su marca va tras las etiquetas. */
+  visto?: Visto | undefined;
   className?: string | undefined;
 }
 
 /** Las etiquetas de un Anime en su card. Sin ninguna, no ocupan sitio. */
-export function Tags({ id, tags, className = "" }: TagsProps) {
-  if (tags.length === 0) return null;
+export function Tags({ id, tags, visto, className = "" }: TagsProps) {
+  if (tags.length === 0 && !visto) return null;
   return (
     <span id={id} className={`${styles.tags} ${className}`}>
       {tags.map(({ text, tone }) => (
@@ -26,6 +30,12 @@ export function Tags({ id, tags, className = "" }: TagsProps) {
           <Tag tone={tone}>{text}</Tag>
         </Fragment>
       ))}
+      {visto && (
+        <>
+          {" "}
+          <MarcaDeVisto {...visto} />
+        </>
+      )}
     </span>
   );
 }

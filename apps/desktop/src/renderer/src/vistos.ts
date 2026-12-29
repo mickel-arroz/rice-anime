@@ -1,5 +1,5 @@
-import { type FichaRef, hasFicha, type Visto } from "@rice-anime/shared";
-import { noVistos } from "../../shared/vistos.ts";
+import type { FichaRef, Visto } from "@rice-anime/shared";
+import { findVisto, noVistos } from "../../shared/vistos.ts";
 import { type Cambio, useCambios } from "./cambios.ts";
 import { useMainState } from "./useMainState.ts";
 
@@ -22,7 +22,7 @@ export function useVistos() {
     noVistos,
   );
   /** El del Anime de esa Ficha, sea la que sea. */
-  const find = (ficha: FichaRef) => vistos?.find((one) => hasFicha(one, ficha));
+  const find = (ficha: FichaRef) => findVisto(vistos, [ficha]);
   const { save, ...changes } = useCambios<Visto, VistoChange>(find);
 
   return {

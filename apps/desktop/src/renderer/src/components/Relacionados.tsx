@@ -1,4 +1,4 @@
-import { fichaKey } from "@rice-anime/shared";
+import { type FichaRef, fichaKey, type Visto } from "@rice-anime/shared";
 import { type RefObject, useId } from "react";
 import type {
   AnimeConTitulo,
@@ -17,6 +17,7 @@ interface RelacionadosProps {
   linea: LineaDeTiempo;
   /** Lo que viene después. */
   after: RefObject<HTMLElement | null>;
+  vistoOf: (ficha: FichaRef) => Visto | undefined;
   onOpen: (anime: AnimeConTitulo) => void;
 }
 
@@ -31,7 +32,7 @@ const lookOf = (hasImages: boolean) =>
   `${styles.relacionados} ${hasImages ? "" : styles.withoutImages}`;
 
 /** Los Animes relacionados con el del Detalle, en una línea de tiempo en la que él tiene su lugar. */
-export function Relacionados({ anime, linea, after, onOpen }: RelacionadosProps) {
+export function Relacionados({ anime, linea, after, vistoOf, onOpen }: RelacionadosProps) {
   const { anteriores, abierto, posteriores } = linea;
   const relacionados = [...anteriores, ...posteriores];
   const hasYears = relacionados.some(({ year }) => year !== null);
@@ -39,7 +40,13 @@ export function Relacionados({ anime, linea, after, onOpen }: RelacionadosProps)
   const hasImages = relacionados.some(({ imageUrl }) => imageUrl);
   const toCard = (one: Relacionado, isNextDated: boolean) => ({
     key: fichaKey(one),
-    content: <EnLaLinea {...{ ...one, hasImages, isNextDated }} onOpen={() => onOpen(one)} />,
+    content: (
+      <EnLaLinea
+        {...{ ...one, hasImages, isNextDated }}
+        visto={vistoOf(one)}
+        onOpen={() => onOpen(one)}
+      />
+    ),
   });
   const cards = [
     // El último va antes que el abierto.
@@ -75,20 +82,22 @@ interface EnLaLineaProps extends Pick<Relacionado, "relacion" | "year" | "tipo">
   hasImages: boolean;
   /** Se sabe que el siguiente salió después. */
   isNextDated: boolean;
+  /** Si el Usuario ya lo vio. Del que está abierto no se dice: ya lo dice su Detalle. */
+  visto?: Visto | undefined;
   /** Sin él, es el que está abierto. */
   onOpen?: () => void;
 }
 
 /** Uno, con su punto en la línea y el tramo que lleva al siguiente. */
 function EnLaLinea(props: EnLaLineaProps) {
-  const { title, imageUrl, relacion, year, tipo, hasImages, isNextDated, onOpen } = props;
+  const { title, imageUrl, relacion, year, tipo, hasImages, isNextDated, visto, onOpen } = props;
   const yearId = useId();
   const look = [styles.place, !onOpen && styles.abierto, !isNextDated && styles.isUnknown];
   return (
     <div className={look.filter(Boolean).join(" ")}>
       <p className={styles.mark}>{year !== null && <span id={yearId}>{year}</span>}</p>
       <CarruselAnimeCard
-        {...{ title, onOpen }}
+        {...{ title, visto, onOpen }}
         imageUrl={hasImages ? imageUrl : undefined}
         detail={relacion}
         tag={tipo && tipoNames[tipo]}
