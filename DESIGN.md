@@ -324,7 +324,7 @@ Discretos: solo la acción principal va rellena. El radio es de 8px.
 
 ### Chips
 
-`Tag`: borde de 1px, sin relleno, 12px y 500. Tonos: acento, En emisión, Finalizado y tranquilo, para lo que todos tienen.
+`Tag`: borde de 1px, sin relleno, 12px y 500. Tonos: acento, En emisión, Finalizado y tranquilo, para lo que todos tienen. En el Detalle, el Tipo va en acento, para distinguirse de los géneros.
 
 ### Cards / Containers
 

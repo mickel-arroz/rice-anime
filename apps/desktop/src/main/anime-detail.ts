@@ -123,7 +123,11 @@ interface DetailView {
 }
 
 export const visto = (saved: Ficha | null): AnimeVisto | null =>
-  saved && { ...saved, estado: saved.estado ?? null, complete: saved.listed !== null };
+  saved && {
+    ...saved,
+    ...{ tipo: saved.tipo ?? null, estado: saved.estado ?? null },
+    complete: saved.listed !== null,
+  };
 
 /** Lo recién leído, solo con los Episodios que faltan en lo guardado: es lo que se sube. */
 export function onlyNew(saved: Ficha | null, leido: FichaUpload): FichaUpload {
@@ -136,7 +140,7 @@ export function merge(saved: Ficha | null, { episodios, ...metadata }: FichaUplo
   const added = episodios.map(({ number }) => ({ number, detectedAt: null }));
   return {
     title: metadata.title,
-    estado: metadata.estado,
+    ...{ tipo: metadata.tipo, estado: metadata.estado },
     imageUrl: metadata.imageUrl ?? saved?.imageUrl ?? null,
     description: metadata.description ?? saved?.description ?? null,
 

@@ -94,17 +94,23 @@ test("con Fichas en los dos Sitios vale lo que dice la del principal y, si no lo
   expect(await pc.dichos()).toEqual([enEmision]);
 });
 
-test("el Detalle también sabe el estado del Anime, con la misma regla", async () => {
+test("el Detalle también sabe el tipo y el estado del Anime, con la misma regla", async () => {
   const { pc } = await setUp();
-  await pc.dice("jkanime/karin", finalizado);
+  const enJkanime = { tipo: "ona", estado: "finished" } as const;
+  await pc.dice("jkanime/karin", enJkanime);
   await pc.pair("animeav1/karin", "jkanime/karin");
-  const estadoDeAnime = async () =>
-    (await pc.read<FichasDeAnime>("/fichas/jkanime/karin/anime")).estado;
+  const deAnime = async () => {
+    const { tipo, estado } = await pc.read<FichasDeAnime>("/fichas/jkanime/karin/anime");
+    return { tipo, estado };
+  };
 
-  expect((await pc.read<Ficha>("/fichas/jkanime/karin")).estado).toBe("finished");
-  expect(await estadoDeAnime()).toBe("airing");
+  // La Ficha, lo que dice su Sitio.
+  expect(await pc.read<Ficha>("/fichas/jkanime/karin")).toMatchObject(enJkanime);
+  expect(await deAnime()).toEqual(enEmision);
   await pc.dice("animeav1/karin", { tipo: "series", estado: null });
-  expect(await estadoDeAnime()).toBe("finished");
+  expect(await deAnime()).toEqual({ tipo: "series", estado: "finished" });
+  await pc.dice("animeav1/karin", { tipo: null, estado: "airing" });
+  expect(await deAnime()).toEqual({ tipo: "ona", estado: "airing" });
 });
 
 test("uno finalizado se sigue revisando, y si sale otro Episodio se detecta, sin que cambie su Seguimiento", async () => {

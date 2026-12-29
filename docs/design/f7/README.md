@@ -263,7 +263,8 @@ Los pidió el dueño el 2026-12-25 (#68): saber si un Anime que sigue ya termin�
 
 Al elegir otro inicio, "Descarga 3 ya publicados y los que salgan después" se queda en "Descarga 3 ya publicados".
 
-- **El Detalle, la búsqueda y Últimos agregados no llevan estas etiquetas:** el ticket solo las pide en esos dos sitios.
+- **En el Detalle**, desde F9 (el dueño, 2026-12-29), van en dos líneas: arriba, estado, tipo y "Solo en jkanime"; abajo, los géneros. El tipo va ahí en azul (`--accent`), para distinguirse de un género. La línea que no tenga nada no sale.
+- **Últimos agregados no lleva estas etiquetas:** el ticket solo las pide en esos dos sitios.
 
 ## Relacionados
 

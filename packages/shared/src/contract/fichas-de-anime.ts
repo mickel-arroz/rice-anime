@@ -8,6 +8,7 @@ import {
   fichaSlug,
   sitioId,
   suEstado,
+  suTipo,
 } from "./catalogo.ts";
 import { seguimientoRequest } from "./seguimiento.ts";
 
@@ -71,6 +72,7 @@ export const fichasDeAnime = z.object({
   sitios: z.array(fichaDeAnime),
   /** Los de todas sus Fichas, de menor a mayor: el mismo número es el mismo Episodio. */
   episodios: z.array(episodio),
+  tipo: suTipo,
   estado: suEstado,
   /** Las que el Usuario quitó de él, si quitó alguna. */
   anteriores: z.array(fichaAnterior).optional(),
