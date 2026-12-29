@@ -6,7 +6,7 @@ import {
   sitioOf,
   sitioPrincipal,
 } from "@rice-anime/shared";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import type { AnimeConTitulo, AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
 import { useFolderChoice } from "../ajustes.ts";
@@ -114,8 +114,12 @@ export function AnimePanel(props: AnimePanelProps) {
 
   /** De una lista incompleta no se sabe ni el último Episodio ni los demás: aún no se elige. */
   const canFollow = anime?.complete === true;
-  /** Los de todas sus Fichas: el último puede tenerlo solo la que no se está viendo. */
-  const episodios = episodiosDeAnime(anime?.episodios ?? [], fichas);
+  const leidos = anime?.episodios;
+  /**
+   * Los de todas sus Fichas: el último puede tenerlo solo la que no se está viendo. Pueden ser más de mil, y al
+   * abrirse se pinta varias veces con los mismos.
+   */
+  const episodios = useMemo(() => episodiosDeAnime(leidos ?? [], fichas), [leidos, fichas]);
   const isUpToDate =
     (reading === "read" || reading === "missing") && (fichas !== null || elegir.failed);
   const enPc = isColaPending ? null : enEstaPc(ficha, descargas);
