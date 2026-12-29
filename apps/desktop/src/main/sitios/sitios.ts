@@ -164,6 +164,8 @@ export function createSitios(
     },
     /** Se sabe que falla todo él, y no una sola página. */
     isDown: (id: SitioId) => disponibilidad[id].getCaida() !== null,
+    /** Alguien lo necesita antes, o después, de cuando tocaría probarlo. Solo si está caído. */
+    restUntil: (id: SitioId, time: number) => disponibilidad[id].restUntil(time),
 
     /** El que pide la verificación. Si son varios, el que se usa antes. */
     getToVerify: (): Sitio | null => sitios.find(({ id }) => stateOf(id).needsVerification) ?? null,
