@@ -78,11 +78,11 @@ export function MisSeguimientos({
     window.riceAnime.getTokenProtection().then(setProtection);
   }, []);
 
-  const { current, cola, apartados, terminadas, emparejados, ultimas } = descargas;
+  const { current, cola, pausados, apartados, terminadas, emparejados, ultimas } = descargas;
   // Lo mismo mientras no cambie nada, para que la lista no se pinte otra vez al abrir un Detalle.
   const fuentes = useMemo(
-    () => ({ current, cola, apartados, terminadas, emparejados }),
-    [current, cola, apartados, terminadas, emparejados],
+    () => ({ current, cola, pausados, apartados, terminadas, emparejados }),
+    [current, cola, pausados, apartados, terminadas, emparejados],
   );
   const visibles = useMemo(
     () =>
