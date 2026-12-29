@@ -144,6 +144,12 @@ export function createDescargas(options: DescargasOptions) {
   /** Las Fichas de las que se ve, o ya se vio, lo que registró la API: si se pudo. */
   const restored = new Map<string, Promise<boolean>>();
   let isDisposed = false;
+  /** Las veces que se leyó el disco: el número de cada lectura. */
+  let readings = 0;
+  /** Se están comprobando los videos de todos los Animes. */
+  let isCheckingAll = false;
+  /** Se pidió otra vez mientras tanto. */
+  let isCheckAllPending = false;
 
   /** Se queda con qué Fichas son el mismo Anime. Devuelve si cambió algo. */
   function learn(conocidos: AnimeConocido[]) {
@@ -244,6 +250,7 @@ export function createDescargas(options: DescargasOptions) {
   async function check(ficha?: FichaRef) {
     for (const { anime, exitosas } of registro.getExitosas(ficha)) {
       if (isDisposed) return;
+      const reading = ++readings;
       const vistos = await comprobar(
         anime,
         exitosas.map(({ path, number, sizeBytes }) => ({
@@ -255,9 +262,24 @@ export function createDescargas(options: DescargasOptions) {
       );
       // Sin la Carpeta raíz, tampoco se sabrá nada de los demás.
       if (!vistos) break;
-      registro.setVistos(exitosas, vistos);
+      registro.setVistos(exitosas, vistos, reading);
     }
     if (registro.getTerminadas() !== emitted) emit();
+  }
+
+  /** Comprueba los de todos. Una pasada a la vez: las que se pidan mientras tanto son una sola más, al terminar. */
+  async function checkAll() {
+    isCheckAllPending = true;
+    if (isCheckingAll) return;
+    isCheckingAll = true;
+    try {
+      while (isCheckAllPending) {
+        isCheckAllPending = false;
+        await check();
+      }
+    } finally {
+      isCheckingAll = false;
+    }
   }
 
   /** Pide a la API lo que registró de un Anime, por si aquí se perdió algo. Devuelve si se sabe. */
@@ -339,10 +361,12 @@ export function createDescargas(options: DescargasOptions) {
 
     reload: cola.reload,
     synced: cola.synced,
-    /** Vuelve a probar lo que esperaba; por ejemplo, porque cambió la Carpeta raíz. */
+    /** Vuelve a probar lo que esperaba, sin comprobar los videos; por ejemplo, porque cambió el espacio libre. */
+    retryWaiting: gestor.resume,
+    /** Lo mismo, y comprueba los videos; por ejemplo, porque la Carpeta raíz es otra. */
     resume() {
       gestor.resume();
-      check();
+      checkAll();
     },
     /** Se cierra la app: lo que quede en la cola sigue la próxima vez. */
     stop: gestor.stop,
@@ -482,7 +506,7 @@ export function createDescargas(options: DescargasOptions) {
     sessionChecked(session: SignedInSession) {
       cola.sessionChecked(session);
       if (!session.offline) registro.flush();
-      check();
+      checkAll();
     },
 
     dispose() {
