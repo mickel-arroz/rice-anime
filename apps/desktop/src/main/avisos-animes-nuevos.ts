@@ -64,11 +64,12 @@ export function createAvisosAnimesNuevos(options: AvisosAnimesNuevosOptions) {
       isRevisionPending = true;
     },
 
-    /** Llegó una lista. Una carga que falló no cuenta. De un Visto no se avisa: ya lo conoce. */
+    /**
+     * Llegó una lista. Una carga que falló no cuenta. De un Visto no se avisa: ya lo conoce. Mientras no se sabe
+     * cuáles son (`null`), los avisos esperan a la próxima lista.
+     */
     listed(animes: AnimeNuevo[], vistosDelUsuario: VistoEnIndice[] | null) {
       const { isFirstTime, vistas, ...before } = saved.get();
-      const isRevision = isRevisionPending;
-      isRevisionPending = false;
       const known = new Set(vistas);
       const isKnown = ({ fichas, isRestored }: AnimeNuevo) =>
         isRestored ||
@@ -78,6 +79,9 @@ export function createAvisosAnimesNuevos(options: AvisosAnimesNuevosOptions) {
       const enabledAt = ajuste.enabledAt();
       const isMuted = isFirstTime || !ajuste.isEnabled() || enabledAt !== before.enabledAt;
       const isSeen = isMuted || options.isInFront();
+      if (!isSeen && !vistosDelUsuario) return;
+      const isRevision = isRevisionPending;
+      isRevisionPending = false;
       // De los que trae una Revisión sin terminar se avisa cuando se complete. De los que ya vio se
       // recuerdan todas sus Fichas: mañana puede quedarle solo la que hoy es nueva.
       remember(fichasOf(isSeen || isRevision ? animes : animes.filter(isKnown)), {

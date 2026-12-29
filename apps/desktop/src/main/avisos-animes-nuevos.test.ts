@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AnimeNuevo, FichaRef, VistoEnIndice } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { noVistos } from "../shared/vistos.ts";
+import { noVistos, type VistosState } from "../shared/vistos.ts";
 import { createAnimesNuevos } from "./animes-nuevos.ts";
 import { createAjusteDeAvisos } from "./avisos-animes-nuevos.ts";
 import { enJkanime } from "./testing.ts";
@@ -31,12 +31,15 @@ const visto = (...fichas: [FichaRef, ...FichaRef[]]): VistoEnIndice => ({
   ...{ fichas, calificacion: 4.5, markedAt: "2026-12-24T12:00:00.000Z" },
 });
 
+/** Ya cargaron, y no hay ninguno. */
+const sinVistos: VistosState = { ...noVistos, vistos: [] };
+
 /** La app de un Usuario en un Dispositivo, en segundo plano. `reopen` la cierra y la vuelve a abrir. */
 function setUp({ usuario = "ana" } = {}) {
   const pc = { isInFront: false, notified: [] as [string, string][] };
   const api = { animes: [] as AnimeNuevo[], isDown: false };
   /** Los Vistos que se conocen aquí, y la carga en curso. */
-  const vistos = { state: noVistos, loading: Promise.resolve() };
+  const vistos = { state: sinVistos, loading: Promise.resolve() };
   // El de la PC: es el mismo para todos sus Usuarios.
   const ajuste = createAjusteDeAvisos({
     file: join(dir, "avisos.json"),
@@ -238,6 +241,29 @@ test("si los Vistos se están cargando, los espera antes de avisar", async () =>
   app.vistos.state = { version: 1, vistos: [visto(enAnimeav1("cero-gravedad"))], failed: false };
   resolve();
   await revised;
+  expect(app.avisos()).toEqual([["Anime nuevo", "Órbita Baja"]]);
+});
+
+test("si una Revisión se completa mientras se esperan los Vistos, avisa de lo suyo, y no de la lista anterior", async () => {
+  const app = await setUpUsada();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  app.vistos.loading = promise;
+  const synced = app.sincronizar(gravedad);
+  await vi.waitFor(() => expect(app.nuevos.getState().animes).toHaveLength(1));
+  const revised = app.revisar(orbita, gravedad);
+  resolve();
+  await Promise.all([synced, revised]);
+  expect(app.avisos()).toEqual([["2 Animes nuevos", "Órbita Baja y Cero Gravedad"]]);
+});
+
+test("si los Vistos no llegaron a cargarse, no avisa hasta que se sepan", async () => {
+  const app = await setUpUsada();
+  app.vistos.state = { ...noVistos, failed: true };
+  await app.revisar(gravedad, orbita);
+  expect(app.avisos()).toEqual([]);
+
+  app.vistos.state = { version: 1, vistos: [visto(enAnimeav1("cero-gravedad"))], failed: false };
+  await app.sincronizar(gravedad, orbita);
   expect(app.avisos()).toEqual([["Anime nuevo", "Órbita Baja"]]);
 });
 
