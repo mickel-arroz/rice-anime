@@ -1,0 +1,907 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-29T02:32:11Z",
+  "title": "Design System: rice-anime",
+  "extensions": {
+    "colorMeta": {
+      "background-light": {
+        "role": "neutral",
+        "displayName": "Fondo (claro)",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "background-dark": {
+        "role": "neutral",
+        "displayName": "Fondo (oscuro)",
+        "canonical": "#141414",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "surface-light": {
+        "role": "neutral",
+        "displayName": "Niebla suave (claro)",
+        "canonical": "#f5f7fa",
+        "tonalRamp": [
+          "oklch(15% 0.002 258)",
+          "oklch(27% 0.003 258)",
+          "oklch(38% 0.004 258)",
+          "oklch(50% 0.005 258)",
+          "oklch(61% 0.005 258)",
+          "oklch(73% 0.004 258)",
+          "oklch(84% 0.002 258)",
+          "oklch(95% 0.001 258)"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Niebla suave (oscuro)",
+        "canonical": "#1e1e1e",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "panel-light": {
+        "role": "neutral",
+        "displayName": "Hueco (claro)",
+        "canonical": "#eef1f6",
+        "tonalRamp": [
+          "oklch(15% 0.003 261)",
+          "oklch(27% 0.005 261)",
+          "oklch(38% 0.007 261)",
+          "oklch(50% 0.007 261)",
+          "oklch(61% 0.007 261)",
+          "oklch(73% 0.006 261)",
+          "oklch(84% 0.004 261)",
+          "oklch(95% 0.001 261)"
+        ]
+      },
+      "panel-dark": {
+        "role": "neutral",
+        "displayName": "Hueco (oscuro)",
+        "canonical": "#0d0d0d",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "line-light": {
+        "role": "neutral",
+        "displayName": "Línea (claro)",
+        "canonical": "#cdd4e4",
+        "tonalRamp": [
+          "oklch(15% 0.011 267)",
+          "oklch(27% 0.016 267)",
+          "oklch(38% 0.021 267)",
+          "oklch(50% 0.023 267)",
+          "oklch(61% 0.023 267)",
+          "oklch(73% 0.019 267)",
+          "oklch(84% 0.012 267)",
+          "oklch(95% 0.005 267)"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Línea (oscuro)",
+        "canonical": "#3d3d3d",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "skeleton-light": {
+        "role": "neutral",
+        "displayName": "Carga (claro)",
+        "canonical": "#e2e6f0",
+        "tonalRamp": [
+          "oklch(15% 0.006 268)",
+          "oklch(27% 0.010 268)",
+          "oklch(38% 0.013 268)",
+          "oklch(50% 0.014 268)",
+          "oklch(61% 0.014 268)",
+          "oklch(73% 0.011 268)",
+          "oklch(84% 0.007 268)",
+          "oklch(95% 0.003 268)"
+        ]
+      },
+      "skeleton-dark": {
+        "role": "neutral",
+        "displayName": "Carga (oscuro)",
+        "canonical": "#2e2e2e",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "ink-light": {
+        "role": "neutral",
+        "displayName": "Tinta (claro)",
+        "canonical": "#0f0f0f",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Tinta (oscuro)",
+        "canonical": "#ededed",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "ink-secondary-light": {
+        "role": "neutral",
+        "displayName": "Tinta secundaria (claro)",
+        "canonical": "#595959",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "ink-secondary-dark": {
+        "role": "neutral",
+        "displayName": "Tinta secundaria (oscuro)",
+        "canonical": "#a8a8a8",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "on-panel-light": {
+        "role": "neutral",
+        "displayName": "Texto sobre el hueco (claro)",
+        "canonical": "#595959",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "on-panel-dark": {
+        "role": "neutral",
+        "displayName": "Texto sobre el hueco (oscuro)",
+        "canonical": "#bdbdbd",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "control-light": {
+        "role": "neutral",
+        "displayName": "Borde de control (claro)",
+        "canonical": "#8a8a8a",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "control-dark": {
+        "role": "neutral",
+        "displayName": "Borde de control (oscuro)",
+        "canonical": "#757575",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "accent-light": {
+        "role": "primary",
+        "displayName": "Azul de acento (claro)",
+        "canonical": "#2438d6",
+        "tonalRamp": [
+          "oklch(15% 0.106 268)",
+          "oklch(27% 0.165 268)",
+          "oklch(38% 0.213 268)",
+          "oklch(50% 0.236 268)",
+          "oklch(61% 0.236 268)",
+          "oklch(73% 0.189 268)",
+          "oklch(84% 0.118 268)",
+          "oklch(95% 0.047 268)"
+        ]
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Azul de acento (oscuro)",
+        "canonical": "#9aa8ff",
+        "tonalRamp": [
+          "oklch(15% 0.057 276)",
+          "oklch(27% 0.088 276)",
+          "oklch(38% 0.113 276)",
+          "oklch(50% 0.126 276)",
+          "oklch(61% 0.126 276)",
+          "oklch(73% 0.101 276)",
+          "oklch(84% 0.063 276)",
+          "oklch(95% 0.025 276)"
+        ]
+      },
+      "on-accent-light": {
+        "role": "neutral",
+        "displayName": "Sobre el acento (claro)",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "on-accent-dark": {
+        "role": "neutral",
+        "displayName": "Sobre el acento (oscuro)",
+        "canonical": "#141414",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "connected-light": {
+        "role": "tertiary",
+        "displayName": "Conectado (claro)",
+        "canonical": "#1f8a57",
+        "tonalRamp": [
+          "oklch(15% 0.055 157)",
+          "oklch(27% 0.086 157)",
+          "oklch(38% 0.111 157)",
+          "oklch(50% 0.123 157)",
+          "oklch(61% 0.123 157)",
+          "oklch(73% 0.098 157)",
+          "oklch(84% 0.061 157)",
+          "oklch(95% 0.025 157)"
+        ]
+      },
+      "connected-dark": {
+        "role": "tertiary",
+        "displayName": "Conectado (oscuro)",
+        "canonical": "#6fd3a0",
+        "tonalRamp": [
+          "oklch(15% 0.054 160)",
+          "oklch(27% 0.084 160)",
+          "oklch(38% 0.108 160)",
+          "oklch(50% 0.120 160)",
+          "oklch(61% 0.120 160)",
+          "oklch(73% 0.096 160)",
+          "oklch(84% 0.060 160)",
+          "oklch(95% 0.024 160)"
+        ]
+      },
+      "alert-light": {
+        "role": "tertiary",
+        "displayName": "Ámbar de aviso (claro)",
+        "canonical": "#8a5200",
+        "tonalRamp": [
+          "oklch(15% 0.049 66)",
+          "oklch(27% 0.077 66)",
+          "oklch(38% 0.099 66)",
+          "oklch(50% 0.110 66)",
+          "oklch(61% 0.110 66)",
+          "oklch(73% 0.088 66)",
+          "oklch(84% 0.055 66)",
+          "oklch(95% 0.022 66)"
+        ]
+      },
+      "alert-dark": {
+        "role": "tertiary",
+        "displayName": "Ámbar de aviso (oscuro)",
+        "canonical": "#f2c063",
+        "tonalRamp": [
+          "oklch(15% 0.056 81)",
+          "oklch(27% 0.087 81)",
+          "oklch(38% 0.112 81)",
+          "oklch(50% 0.125 81)",
+          "oklch(61% 0.125 81)",
+          "oklch(73% 0.100 81)",
+          "oklch(84% 0.062 81)",
+          "oklch(95% 0.025 81)"
+        ]
+      },
+      "casilla-downloaded-light": {
+        "role": "tertiary",
+        "displayName": "Descargado (claro)",
+        "canonical": "#14703f",
+        "tonalRamp": [
+          "oklch(15% 0.051 154)",
+          "oklch(27% 0.079 154)",
+          "oklch(38% 0.102 154)",
+          "oklch(50% 0.113 154)",
+          "oklch(61% 0.113 154)",
+          "oklch(73% 0.091 154)",
+          "oklch(84% 0.057 154)",
+          "oklch(95% 0.023 154)"
+        ]
+      },
+      "casilla-downloaded-dark": {
+        "role": "tertiary",
+        "displayName": "Descargado (oscuro)",
+        "canonical": "#4fbf8a",
+        "tonalRamp": [
+          "oklch(15% 0.058 160)",
+          "oklch(27% 0.090 160)",
+          "oklch(38% 0.116 160)",
+          "oklch(50% 0.129 160)",
+          "oklch(61% 0.129 160)",
+          "oklch(73% 0.103 160)",
+          "oklch(84% 0.065 160)",
+          "oklch(95% 0.026 160)"
+        ]
+      },
+      "casilla-on-the-way-light": {
+        "role": "tertiary",
+        "displayName": "En camino (claro)",
+        "canonical": "#2438d6",
+        "tonalRamp": [
+          "oklch(15% 0.106 268)",
+          "oklch(27% 0.165 268)",
+          "oklch(38% 0.213 268)",
+          "oklch(50% 0.236 268)",
+          "oklch(61% 0.236 268)",
+          "oklch(73% 0.189 268)",
+          "oklch(84% 0.118 268)",
+          "oklch(95% 0.047 268)"
+        ]
+      },
+      "casilla-on-the-way-dark": {
+        "role": "tertiary",
+        "displayName": "En camino (oscuro)",
+        "canonical": "#9aa8ff",
+        "tonalRamp": [
+          "oklch(15% 0.057 276)",
+          "oklch(27% 0.088 276)",
+          "oklch(38% 0.113 276)",
+          "oklch(50% 0.126 276)",
+          "oklch(61% 0.126 276)",
+          "oklch(73% 0.101 276)",
+          "oklch(84% 0.063 276)",
+          "oklch(95% 0.025 276)"
+        ]
+      },
+      "casilla-attention-light": {
+        "role": "tertiary",
+        "displayName": "Necesita atención (claro)",
+        "canonical": "#8a5200",
+        "tonalRamp": [
+          "oklch(15% 0.049 66)",
+          "oklch(27% 0.077 66)",
+          "oklch(38% 0.099 66)",
+          "oklch(50% 0.110 66)",
+          "oklch(61% 0.110 66)",
+          "oklch(73% 0.088 66)",
+          "oklch(84% 0.055 66)",
+          "oklch(95% 0.022 66)"
+        ]
+      },
+      "casilla-attention-dark": {
+        "role": "tertiary",
+        "displayName": "Necesita atención (oscuro)",
+        "canonical": "#f2c063",
+        "tonalRamp": [
+          "oklch(15% 0.056 81)",
+          "oklch(27% 0.087 81)",
+          "oklch(38% 0.112 81)",
+          "oklch(50% 0.125 81)",
+          "oklch(61% 0.125 81)",
+          "oklch(73% 0.100 81)",
+          "oklch(84% 0.062 81)",
+          "oklch(95% 0.025 81)"
+        ]
+      },
+      "casilla-off-light": {
+        "role": "tertiary",
+        "displayName": "No se descarga (claro)",
+        "canonical": "#5a5a5a",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "casilla-off-dark": {
+        "role": "tertiary",
+        "displayName": "No se descarga (oscuro)",
+        "canonical": "#a3a3a3",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "en-emision-light": {
+        "role": "tertiary",
+        "displayName": "En emisión (claro)",
+        "canonical": "#0f7a45",
+        "tonalRamp": [
+          "oklch(15% 0.055 155)",
+          "oklch(27% 0.086 155)",
+          "oklch(38% 0.110 155)",
+          "oklch(50% 0.123 155)",
+          "oklch(61% 0.123 155)",
+          "oklch(73% 0.098 155)",
+          "oklch(84% 0.061 155)",
+          "oklch(95% 0.025 155)"
+        ]
+      },
+      "en-emision-dark": {
+        "role": "tertiary",
+        "displayName": "En emisión (oscuro)",
+        "canonical": "#45cf8f",
+        "tonalRamp": [
+          "oklch(15% 0.068 159)",
+          "oklch(27% 0.106 159)",
+          "oklch(38% 0.136 159)",
+          "oklch(50% 0.151 159)",
+          "oklch(61% 0.151 159)",
+          "oklch(73% 0.121 159)",
+          "oklch(84% 0.075 159)",
+          "oklch(95% 0.030 159)"
+        ]
+      },
+      "finalizado-light": {
+        "role": "tertiary",
+        "displayName": "Finalizado (claro)",
+        "canonical": "#c41e36",
+        "tonalRamp": [
+          "oklch(15% 0.089 21)",
+          "oklch(27% 0.138 21)",
+          "oklch(38% 0.177 21)",
+          "oklch(50% 0.197 21)",
+          "oklch(61% 0.197 21)",
+          "oklch(73% 0.158 21)",
+          "oklch(84% 0.099 21)",
+          "oklch(95% 0.039 21)"
+        ]
+      },
+      "finalizado-dark": {
+        "role": "tertiary",
+        "displayName": "Finalizado (oscuro)",
+        "canonical": "#ff6f7f",
+        "tonalRamp": [
+          "oklch(15% 0.079 16)",
+          "oklch(27% 0.123 16)",
+          "oklch(38% 0.158 16)",
+          "oklch(50% 0.176 16)",
+          "oklch(61% 0.176 16)",
+          "oklch(73% 0.140 16)",
+          "oklch(84% 0.088 16)",
+          "oklch(95% 0.035 16)"
+        ]
+      },
+      "flor-petals-light": {
+        "role": "tertiary",
+        "displayName": "Flor (claro)",
+        "canonical": "#c26a84",
+        "tonalRamp": [
+          "oklch(15% 0.052 2)",
+          "oklch(27% 0.081 2)",
+          "oklch(38% 0.104 2)",
+          "oklch(50% 0.115 2)",
+          "oklch(61% 0.115 2)",
+          "oklch(73% 0.092 2)",
+          "oklch(84% 0.058 2)",
+          "oklch(95% 0.023 2)"
+        ]
+      },
+      "flor-petals-dark": {
+        "role": "tertiary",
+        "displayName": "Flor (oscuro)",
+        "canonical": "#d9a3b1",
+        "tonalRamp": [
+          "oklch(15% 0.030 2)",
+          "oklch(27% 0.046 2)",
+          "oklch(38% 0.060 2)",
+          "oklch(50% 0.066 2)",
+          "oklch(61% 0.066 2)",
+          "oklch(73% 0.053 2)",
+          "oklch(84% 0.033 2)",
+          "oklch(95% 0.013 2)"
+        ]
+      },
+      "petalo-base-light": {
+        "role": "tertiary",
+        "displayName": "Pétalo, base (claro)",
+        "canonical": "#d9839d",
+        "tonalRamp": [
+          "oklch(15% 0.049 1)",
+          "oklch(27% 0.077 1)",
+          "oklch(38% 0.099 1)",
+          "oklch(50% 0.110 1)",
+          "oklch(61% 0.110 1)",
+          "oklch(73% 0.088 1)",
+          "oklch(84% 0.055 1)",
+          "oklch(95% 0.022 1)"
+        ]
+      },
+      "petalo-base-dark": {
+        "role": "tertiary",
+        "displayName": "Pétalo, base (oscuro)",
+        "canonical": "#a8667c",
+        "tonalRamp": [
+          "oklch(15% 0.040 359)",
+          "oklch(27% 0.062 359)",
+          "oklch(38% 0.080 359)",
+          "oklch(50% 0.089 359)",
+          "oklch(61% 0.089 359)",
+          "oklch(73% 0.071 359)",
+          "oklch(84% 0.045 359)",
+          "oklch(95% 0.018 359)"
+        ]
+      },
+      "petalo-punta-light": {
+        "role": "tertiary",
+        "displayName": "Pétalo, punta (claro)",
+        "canonical": "#f0a9be",
+        "tonalRamp": [
+          "oklch(15% 0.039 360)",
+          "oklch(27% 0.061 360)",
+          "oklch(38% 0.079 360)",
+          "oklch(50% 0.087 360)",
+          "oklch(61% 0.087 360)",
+          "oklch(73% 0.070 360)",
+          "oklch(84% 0.044 360)",
+          "oklch(95% 0.017 360)"
+        ]
+      },
+      "petalo-punta-dark": {
+        "role": "tertiary",
+        "displayName": "Pétalo, punta (oscuro)",
+        "canonical": "#e3a5b9",
+        "tonalRamp": [
+          "oklch(15% 0.035 358)",
+          "oklch(27% 0.054 358)",
+          "oklch(38% 0.070 358)",
+          "oklch(50% 0.077 358)",
+          "oklch(61% 0.077 358)",
+          "oklch(73% 0.062 358)",
+          "oklch(84% 0.039 358)",
+          "oklch(95% 0.015 358)"
+        ]
+      },
+      "petalo-tras-texto-light": {
+        "role": "tertiary",
+        "displayName": "Pétalo tras un texto (claro)",
+        "canonical": "#f4d2dc",
+        "tonalRamp": [
+          "oklch(15% 0.018 358)",
+          "oklch(27% 0.028 358)",
+          "oklch(38% 0.036 358)",
+          "oklch(50% 0.040 358)",
+          "oklch(61% 0.040 358)",
+          "oklch(73% 0.032 358)",
+          "oklch(84% 0.020 358)",
+          "oklch(95% 0.008 358)"
+        ]
+      },
+      "petalo-tras-texto-dark": {
+        "role": "tertiary",
+        "displayName": "Pétalo tras un texto (oscuro)",
+        "canonical": "#583141",
+        "tonalRamp": [
+          "oklch(15% 0.027 354)",
+          "oklch(27% 0.042 354)",
+          "oklch(38% 0.055 354)",
+          "oklch(50% 0.061 354)",
+          "oklch(61% 0.061 354)",
+          "oklch(73% 0.049 354)",
+          "oklch(84% 0.030 354)",
+          "oklch(95% 0.012 354)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "El nombre de la app, al entrar."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "El título de una vista."
+      },
+      "title-panel": {
+        "displayName": "Título de panel",
+        "purpose": "Ajustes y elegir una Ficha."
+      },
+      "title-section": {
+        "displayName": "Título de sección",
+        "purpose": "Secciones y ajustes."
+      },
+      "anime-name": {
+        "displayName": "Nombre de Anime",
+        "purpose": "El título de una card."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Diálogos, campos y botones."
+      },
+      "body-small": {
+        "displayName": "Body pequeño",
+        "purpose": "La franja, el pie y las explicaciones."
+      },
+      "casilla": {
+        "displayName": "Número de casilla",
+        "purpose": "El número de un Episodio."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Etiquetas y datos secundarios."
+      }
+    },
+    "shadows": [
+      {
+        "name": "flotante",
+        "value": "0 16px 40px var(--shadow)",
+        "purpose": "Menús y ventanas emergentes."
+      }
+    ],
+    "motion": [
+      {
+        "name": "hover",
+        "value": "0.12s ease-out",
+        "purpose": "Botones al pasar el ratón."
+      },
+      {
+        "name": "marca",
+        "value": "160ms ease-out",
+        "purpose": "La flor de la cabecera."
+      },
+      {
+        "name": "panel",
+        "value": "0.22s ease-out",
+        "purpose": "Entrada de un panel lateral."
+      },
+      {
+        "name": "descartar",
+        "value": "0.25s ease-out",
+        "purpose": "Una card que se difumina o vuelve."
+      },
+      {
+        "name": "late",
+        "value": "1.2s ease-in-out infinite alternate",
+        "purpose": "Algo está en marcha."
+      },
+      {
+        "name": "carga",
+        "value": "1.1s ease-in-out infinite alternate",
+        "purpose": "Skeleton."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "una-columna",
+        "value": "700px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botón primary",
+      "kind": "button",
+      "refersTo": "button-primary-light",
+      "description": "La acción principal de la pantalla.",
+      "html": "<button class=\"ds-btn-primary\">Iniciar sesión</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 20px; border-radius: var(--radius-control); font-family: var(--font); cursor: pointer; border: none; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 500; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--ink) 18%, var(--accent)); } .ds-btn-primary:active { background: color-mix(in srgb, var(--ink) 32%, var(--accent)); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }"
+    },
+    {
+      "name": "Botón secondary",
+      "kind": "button",
+      "refersTo": "button-secondary-light",
+      "description": "Todas las demás acciones.",
+      "html": "<button class=\"ds-btn-secondary\">Revisar ahora</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: var(--radius-control); font-family: var(--font); cursor: pointer; border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 14px; } .ds-btn-secondary:hover { background: color-mix(in srgb, currentColor 9%, transparent); } .ds-btn-secondary:active { background: color-mix(in srgb, currentColor 16%, transparent); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }"
+    },
+    {
+      "name": "Botón outline",
+      "kind": "button",
+      "refersTo": "button-outline-light",
+      "description": "La acción que se sugiere.",
+      "html": "<button class=\"ds-btn-outline\">Estoy viendo</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: var(--radius-control); font-family: var(--font); cursor: pointer; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-size: 14px; font-weight: 500; } .ds-btn-outline:hover { background: color-mix(in srgb, currentColor 9%, transparent); } .ds-btn-outline:active { background: color-mix(in srgb, currentColor 16%, transparent); } .ds-btn-outline:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }"
+    },
+    {
+      "name": "Etiquetas de Estado",
+      "kind": "chip",
+      "refersTo": "tag-airing-light",
+      "description": "El Estado de un Anime, con borde y sin relleno.",
+      "html": "<span class=\"ds-tag ds-airing\">En emisión</span> <span class=\"ds-tag ds-finished\">Finalizado</span>",
+      "css": ".ds-tag { display: inline-block; padding: 2px 8px; border: 1px solid; border-radius: 4px; font-family: var(--font); font-size: 12px; font-weight: 500; } .ds-airing { color: var(--en-emision); } .ds-finished { color: var(--finalizado); }"
+    },
+    {
+      "name": "Campo",
+      "kind": "input",
+      "refersTo": "input-light",
+      "description": "El buscador y los demás campos.",
+      "html": "<input class=\"ds-input\" aria-label=\"Buscar un Anime\" placeholder=\"Buscar un Anime\">",
+      "css": ".ds-input { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink); font-family: var(--font); font-size: 14px; } .ds-input::placeholder { color: var(--ink-secondary); opacity: 1; } .ds-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }"
+    },
+    {
+      "name": "Card de Anime",
+      "kind": "card",
+      "refersTo": "card-anime-light",
+      "description": "Un Anime en Animes nuevos o Estoy viendo.",
+      "html": "<button class=\"ds-card\"><span class=\"ds-cover\"></span><span class=\"ds-text\"><strong>Los Mil Mares</strong><small>Serie</small></span></button>",
+      "css": ".ds-card { display: flex; gap: 18px; width: 380px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); color: var(--ink); font-family: var(--font); text-align: left; cursor: pointer; } .ds-card:hover, .ds-card:active { border-color: var(--accent); } .ds-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; } .ds-cover { flex: none; width: 100px; height: 150px; border-radius: 8px; background: var(--skeleton); } .ds-text { display: flex; flex-direction: column; gap: 8px; } .ds-text strong { font-size: 16px; line-height: 1.4; } .ds-text small { color: var(--ink-secondary); font-size: 12px; }"
+    },
+    {
+      "name": "Casilla de Episodio",
+      "kind": "custom",
+      "refersTo": "casilla-downloaded-light",
+      "description": "Un Episodio y su estado: descargado, en camino y sin descargar.",
+      "html": "<button class=\"ds-cell ds-done\" aria-label=\"Episodio 5, Descargado\">5<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12.5l5.5 5.5L20 6.5\"/></svg></button> <button class=\"ds-cell ds-way\" aria-label=\"Episodio 6, Bajando\">6</button> <button class=\"ds-cell ds-off\" aria-label=\"Episodio 7, Sin descargar\">7</button>",
+      "css": ".ds-cell { position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 50px; aspect-ratio: 1; padding: 0; border: none; border-radius: var(--radius-cell); background: none; box-shadow: inset 0 0 0 1.5px currentColor; font: 600 13px/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; } .ds-cell svg { width: 12px; height: 12px; } .ds-done { color: var(--casilla-downloaded); } .ds-way { color: var(--casilla-on-the-way); } .ds-way::after { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(currentColor, currentColor) bottom left / 60% 4px no-repeat; content: \"\"; } .ds-off { box-shadow: inset 0 0 0 1px var(--line); color: var(--casilla-off); font-weight: 500; } .ds-cell:hover, .ds-cell:active { box-shadow: inset 0 0 0 1.5px var(--ink); } .ds-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }"
+    },
+    {
+      "name": "Fila de menú",
+      "kind": "nav",
+      "description": "Una opción del menú del perfil.",
+      "html": "<button class=\"ds-item\">Ajustes</button>",
+      "css": ".ds-item { display: flex; align-items: center; width: 210px; min-height: 44px; padding: 0 10px; border: none; border-radius: 6px; background: none; color: var(--ink); font: 14px var(--font); cursor: pointer; } .ds-item:hover, .ds-item:active { background: color-mix(in srgb, currentColor 7%, transparent); } .ds-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "La libreta de temporada",
+    "overview": "Una libreta en la que cada Episodio es una casilla que se va marcando. La interfaz es una cuadrícula tranquila: fondo liso, bordes finos, números alineados y una letra de ancho fijo. Se abre un momento, se ve cómo va todo y se cierra.\n\nEl color casi no se usa para decorar: dice algo. Un solo acento azul pide o señala, y las cuatro familias de casillas y el Estado de un Anime tienen los suyos. El adorno es poco y siempre queda detrás: la flor de la marca y los pétalos que caen al fondo.\n\nLos dos temas son iguales en todo menos en el color. El oscuro es gris neutro sobre un negro apagado; el claro es Niebla suave sobre blanco.",
+    "keyCharacteristics": [
+      "Casillas y etiquetas solo con borde, sin relleno.",
+      "Un solo acento azul, el mismo en los dos temas con distinto brillo.",
+      "Geist Mono en todo, y Geist Pixel solo en los títulos.",
+      "Plano: la sombra es solo para lo que flota.",
+      "Carátulas pequeñas: acompañan al texto, no lo sustituyen."
+    ],
+    "rules": [
+      {
+        "name": "The Sin rellenos Rule",
+        "body": "Las casillas de Episodio y las etiquetas llevan el color en el borde, el texto y el icono, nunca en el fondo.",
+        "section": "colors"
+      },
+      {
+        "name": "The El rojo es de Finalizado Rule",
+        "body": "Un fallo o algo que pide atención va en ámbar (`--alert`). El rojo solo dice que un Anime terminó.",
+        "section": "colors"
+      },
+      {
+        "name": "The Nunca solo el color Rule",
+        "body": "Cada estado se distingue también por su icono, su borde o su texto.",
+        "section": "colors"
+      },
+      {
+        "name": "The Geist Pixel desde 16 px Rule",
+        "body": "Un título de menos de 16 px, o que sea el nombre de un Anime, va en Geist Mono con la clase `plain-title`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Solo flota lo que flota Rule",
+        "body": "Las cards, los paneles y los avisos no llevan sombra. Solo la llevan los menús y las ventanas emergentes.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do usar los tokens de `tokens.css`. Un color nuevo se añade ahí, con sus dos temas.",
+      "Do reutilizar `components/ui` antes de crear una pieza.",
+      "Do dar 44 px de alto a lo que se pulsa y va suelto.",
+      "Do comprobar cada texto en los dos temas: 4,5:1 como mínimo.",
+      "Do guardar el sitio de lo que llega después, para que nada salte.",
+      "Do quitar las animaciones con \"reducir movimiento\"."
+    ],
+    "donts": [
+      "Don't parecer un sitio de streaming: nada de carátulas a pantalla completa, fondos con la imagen del Anime ni filas interminables.",
+      "Don't parecer un sitio pirata: nada de colores chillones, etiquetas llamativas, avisos que compiten ni botones que engañan.",
+      "Don't parecer un panel de empresa: nada de tarjetas con cifras, gráficos o métricas que nadie pidió.",
+      "Don't parecer un juego: nada de insignias, rachas, niveles ni celebraciones por ver Episodios.",
+      "Don't rellenar casillas ni etiquetas.",
+      "Don't usar el rojo para un fallo.",
+      "Don't fingir la negrita de Geist Pixel: solo tiene un peso."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "78ab66c62dd5099898c900f4601a72bbee34480a16625e88a472169ca1eb55f2"
+  }
+}
