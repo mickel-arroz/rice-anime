@@ -97,6 +97,7 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 - Solo se marca un Anime Finalizado, con la regla de `estadoOf`; si no lo está, la API responde 409. Si después vuelve a emitirse, sigue siendo Visto.
 - Marcar es una sola escritura (`apps/api/src/vistos.ts`): crea el Visto, guarda en él el Episodio de inicio y la fecha del Seguimiento, si lo había, y quita ese Seguimiento desde cualquiera de sus Fichas. Repetirlo cambia la Calificación, pero no lo duplica ni olvida desde cuándo se seguía. No borra ningún video.
 - La app los carga como los Seguimientos: al entrar, en cada Sincronización y después de cada cambio.
+- La lista "Vistos" del Inicio se ordena en la app por cuándo se marcó cada uno por primera vez: cambiar su Calificación no lo mueve. Los de una misma fecha van por su Ficha, siempre igual.
 
 ## Dispositivos
 

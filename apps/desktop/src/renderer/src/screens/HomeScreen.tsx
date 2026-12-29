@@ -24,6 +24,7 @@ import { DeskLayout } from "../components/DeskLayout.tsx";
 import { DispositivosView } from "../components/DispositivosView.tsx";
 import { HomeStrip } from "../components/HomeStrip.tsx";
 import { MisSeguimientos } from "../components/MisSeguimientos.tsx";
+import { MisVistos } from "../components/MisVistos.tsx";
 import { SearchForm } from "../components/SearchForm.tsx";
 import { SearchResults } from "../components/SearchResults.tsx";
 import { StatusDot } from "../components/StatusDot.tsx";
@@ -34,6 +35,7 @@ import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
 import { fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { sinFiltros } from "../filtros.ts";
+import { goToHeading } from "../focus.ts";
 import { closedChangeFailures, closedMarkFailure, descarteFailures } from "../messages.ts";
 import { usePaso } from "../paso.ts";
 import { useSeguimientos } from "../seguimientos.ts";
@@ -113,6 +115,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const { failures, dismissFailure, ...animesNuevos } = useAnimesNuevos(seguimientos);
   const dispositivos = useDispositivos();
   const main = useRef<HTMLElement>(null);
+  const vistosTitle = useRef<HTMLHeadingElement>(null);
 
   const closeSearch = () => {
     setText("");
@@ -225,17 +228,28 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       );
     }
     return (
-      <MisSeguimientos
-        seguimientos={seguimientos}
-        descargas={descargas}
-        percent={enCurso?.percent ?? null}
-        offline={offline}
-        paso={paso}
-        orden={orden}
-        filtros={filtros}
-        onFiltrosChange={setFiltros}
-        onOpen={openAnime}
-      />
+      <>
+        <MisSeguimientos
+          seguimientos={seguimientos}
+          descargas={descargas}
+          percent={enCurso?.percent ?? null}
+          offline={offline}
+          paso={paso}
+          orden={orden}
+          filtros={filtros}
+          onFiltrosChange={setFiltros}
+          onOpen={openAnime}
+          onGoToVistos={() => goToHeading(vistosTitle)}
+        />
+        <MisVistos
+          vistos={vistos}
+          offline={offline}
+          titleRef={vistosTitle}
+          isDetalleOpen={opened !== null}
+          onRetry={() => window.riceAnime.retryLoading()}
+          onOpen={openAnime}
+        />
+      </>
     );
   };
 
