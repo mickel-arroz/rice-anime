@@ -316,16 +316,16 @@ test("llegan de 20 en 20 al bajar, una tanda a la vez, con sus huecos y sin que 
     return [width, height].map(Math.round);
   };
   expect(await sizeOf(huecos(window).last())).toEqual(await sizeOf(cards(window).last()));
-  const brillo = () =>
+  const animacion = () =>
     huecos(window)
       .last()
-      .locator(".react-loading-skeleton")
+      .locator("span[aria-hidden]")
       .first()
-      .evaluate((one) => getComputedStyle(one, "::after").display);
+      .evaluate((one) => getComputedStyle(one).animationName);
   await window.emulateMedia({ reducedMotion: "no-preference" });
-  expect(await brillo()).not.toBe("none");
+  expect(await animacion()).not.toBe("none");
   await window.emulateMedia({ reducedMotion: "reduce" });
-  expect(await brillo()).toBe("none");
+  expect(await animacion()).toBe("none");
 
   // Con el foco en la última: al llegar la tanda, se sigue con el tabulador por la siguiente.
   await card(window, nameOf(26)).focus();
@@ -413,15 +413,18 @@ test("cambiar uno desde su Detalle no quita los que ya llegaron ni pierde el lug
   expect(lugar).toBeGreaterThan(0);
   await window.keyboard.press("5");
   await window.keyboard.press("Enter");
-  await expect(card(window, nameOf(12))).toHaveAccessibleDescription("5 de 5 estrellas");
+  // El sitio de prueba responde "One Piece" a todos, y la lista también se pone al día con eso.
+  const cambiado = card(window, "One Piece");
+  await expect(cambiado).toHaveAccessibleDescription("5 de 5 estrellas");
   await expect(cards(window)).toHaveCount(40);
   expect(await window.evaluate(() => scrollY)).toBe(lugar);
   await inPanel(window, "Cerrar").press("Enter");
-  await expect(card(window, nameOf(12))).toBeFocused();
+  await expect(cambiado).toBeFocused();
 });
 
 test("lo que llega tarde de otro orden no se mezcla", async ({ opened }) => {
   const { window } = await abrirTandas(opened, 25);
+  await marcar(opened, 7, 5);
   const soltar = retener(opened, `${pedirTanda}?orden=az`);
   await ordenar(window).click();
   await radio(window, "Por nombre").click();
@@ -429,10 +432,17 @@ test("lo que llega tarde de otro orden no se mezcla", async ({ opened }) => {
   await expect(huecos(window)).toHaveCount(20);
   await ordenar(window).click();
   await radio(window, "Mejor calificados").click();
-  await expectTitles(window, names(25, 6));
+  // Los demás empatan, y van por nombre.
+  const mejores = [
+    nameOf(7),
+    ...names(25, 1)
+      .filter((name) => name !== nameOf(7))
+      .sort(),
+  ];
+  await expectTitles(window, mejores.slice(0, 20));
   soltar();
   await window.waitForTimeout(500);
-  expect(await titles(window)).toEqual(names(25, 6));
+  expect(await titles(window)).toEqual(mejores.slice(0, 20));
 });
 
 /* Su orden y sus filtros. */
