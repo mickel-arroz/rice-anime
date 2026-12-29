@@ -1,20 +1,21 @@
-import type { TipoDeAnime, Visto } from "@rice-anime/shared";
-import { type Marcados, passes } from "./filtros.ts";
+import {
+  type TipoDeAnime,
+  type TramoDeCalificacion,
+  tramosDeCalificacion,
+} from "@rice-anime/shared";
+import type { Marcados } from "./filtros.ts";
 
-/** Las Calificaciones se filtran por tramos. */
-export type Tramo = "five" | "four" | "three" | "less";
-
-/** En el orden en que se ofrecen. */
-export const tramoNames: Record<Tramo, string> = {
+/** Las Calificaciones se filtran por tramos. En el orden en que se ofrecen. */
+export const tramoNames: Record<TramoDeCalificacion, string> = {
   five: "5 estrellas",
   four: "4 y 4,5",
   three: "3 y 3,5",
   less: "Menos de 3",
 };
 
-/** Qué Vistos se ven. No se recuerdan al cerrar la app. */
+/** Qué Vistos se ven. No se recuerdan al cerrar la app. Los filtra la API, que los tiene todos. */
 export interface FiltrosDeVistos {
-  calificaciones: Marcados<Tramo>;
+  calificaciones: Marcados<TramoDeCalificacion>;
   tipos: Marcados<TipoDeAnime>;
 }
 
@@ -23,20 +24,19 @@ export const sinFiltrosDeVistos: FiltrosDeVistos = { calificaciones: [], tipos: 
 export const countOfFiltrosDeVistos = ({ calificaciones, tipos }: FiltrosDeVistos) =>
   calificaciones.length + tipos.length;
 
-function tramoOf(calificacion: number): Tramo {
-  if (calificacion >= 5) return "five";
-  if (calificacion >= 4) return "four";
-  return calificacion >= 3 ? "three" : "less";
-}
-
-/** Los que pasan los filtros, en el orden en que estaban. */
-export const filtrarVistos = <
-  Uno extends Pick<Visto, "calificacion"> & Partial<Pick<Visto, "tipo">>,
->(
-  vistos: Uno[],
-  { calificaciones, tipos }: FiltrosDeVistos,
+/**
+ * Los que podrían pasar los filtros, por lo que se sabe de todos sin preguntar: su Calificación, y no su Tipo. Nunca
+ * son menos de los que pasan.
+ */
+export const maxQuePasan = (
+  vistos: { calificacion: number }[],
+  { calificaciones }: FiltrosDeVistos,
 ) =>
-  vistos.filter(
-    ({ calificacion, tipo }) =>
-      passes(calificaciones, tramoOf(calificacion)) && passes(tipos, tipo),
-  );
+  calificaciones.length === 0
+    ? vistos.length
+    : vistos.filter(({ calificacion }) =>
+        calificaciones.some((tramo) => {
+          const { min, max } = tramosDeCalificacion[tramo];
+          return calificacion >= min && calificacion <= max;
+        }),
+      ).length;

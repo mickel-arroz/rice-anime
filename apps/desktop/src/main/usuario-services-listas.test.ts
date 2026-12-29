@@ -55,8 +55,12 @@ function setUp() {
     ...{ manualAt: null, ultimosAt: now, running: null },
   };
   const answers: Record<string, () => unknown> = {
-    "DELETE /vistos/jkanime/bleach": () => seguido("bleach", "2026-12-20T10:00:00.000Z"),
-    "DELETE /vistos/jkanime/karin": () => seguido("karin"),
+    "GET /vistos": () => ({ version: 0, vistos: [] }),
+    "DELETE /vistos/jkanime/bleach": () => ({
+      version: 1,
+      seguimiento: seguido("bleach", "2026-12-20T10:00:00.000Z"),
+    }),
+    "DELETE /vistos/jkanime/karin": () => ({ version: 2, seguimiento: seguido("karin") }),
     "GET /seguimientos": () => world.seguimientos,
     "POST /revision/lock": () => ({ status, fichas: null }),
     "GET /emparejamientos/faltan/animeav1": () => world.faltan,

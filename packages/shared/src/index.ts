@@ -9,6 +9,7 @@ export * from "./constants/sesion.ts";
 export * from "./constants/sitios.ts";
 export * from "./constants/tiempos.ts";
 export * from "./constants/unidades.ts";
+export * from "./constants/vistos.ts";
 export * from "./contract/animes-nuevos.ts";
 export * from "./contract/catalogo.ts";
 export * from "./contract/descargas.ts";

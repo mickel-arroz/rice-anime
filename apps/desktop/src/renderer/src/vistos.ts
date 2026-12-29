@@ -1,10 +1,10 @@
-import type { FichaRef, Visto } from "@rice-anime/shared";
+import type { FichaRef, VistoEnIndice } from "@rice-anime/shared";
 import { findVisto, noVistos } from "../../shared/vistos.ts";
 import { type Cambio, useCambios } from "./cambios.ts";
 import { useMainState } from "./useMainState.ts";
 
 /** Un Visto que se está guardando, o que no se pudo guardar. */
-export interface VistoChange extends Cambio<Visto> {
+export interface VistoChange extends Cambio<VistoEnIndice> {
   /** `rate`: solo la Calificación. `finish`: "Ya lo terminé", de uno que ya es Visto y se seguía otra vez. */
   kind: "mark" | "rate" | "finish" | "remove";
   /** La que eligió, o la que ya tenía. */
@@ -18,17 +18,18 @@ export type Vistos = ReturnType<typeof useVistos>;
  * panel ya cerrado, todavía hay dónde decirlo.
  */
 export function useVistos() {
-  const { vistos, failed } = useMainState(
+  const { vistos, version, failed } = useMainState(
     window.riceAnime.onVistosChange,
     window.riceAnime.getVistos,
     noVistos,
   );
   /** El del Anime de esa Ficha, sea la que sea. */
   const find = (ficha: FichaRef) => findVisto(vistos, [ficha]);
-  const { save, ...changes } = useCambios<Visto, VistoChange>(find);
+  const { save, ...changes } = useCambios<VistoEnIndice, VistoChange>(find);
 
   return {
     vistos,
+    version,
     failed,
     find,
     ...changes,
@@ -47,7 +48,7 @@ export function useVistos() {
         () => window.riceAnime.rateVisto(ficha, calificacion),
       ),
     /** Terminó de verlo otra vez: sale de "Estoy viendo" con la Calificación que tenía. */
-    finish: (ficha: FichaRef, title: string, { calificacion, markedAt }: Visto) =>
+    finish: (ficha: FichaRef, title: string, { calificacion, markedAt }: VistoEnIndice) =>
       save(
         {
           ...{ ficha, title, calificacion, kind: "finish" },
@@ -56,7 +57,7 @@ export function useVistos() {
         () => window.riceAnime.markVisto(ficha, calificacion),
       ),
     /** Le quita la marca y la Calificación. */
-    remove: (ficha: FichaRef, title: string, { calificacion }: Visto) =>
+    remove: (ficha: FichaRef, title: string, { calificacion }: VistoEnIndice) =>
       save({ ficha, title, calificacion, kind: "remove", isDone: (one) => one === undefined }, () =>
         window.riceAnime.removeVisto(ficha),
       ),

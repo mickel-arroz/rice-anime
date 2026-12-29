@@ -99,16 +99,14 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
     }
     if (method === "PUT" && path.startsWith("/vistos/")) {
       world.seguimientos = world.seguimientos.filter((one) => one.slug !== slug);
-      return {
-        ...{ ...enJkanime(slug), fichas: [enJkanime(slug)], title: slug, imageUrl: null },
-        ...{ calificacion: 4, markedAt: now },
-      };
+      return { version: 1, visto: { fichas: [enJkanime(slug)], calificacion: 4, markedAt: now } };
     }
     const anime = /^\/fichas\/jkanime\/(.+)\/anime$/.exec(path)?.[1];
     if (anime) {
       await world.beforeFichas(anime);
       return fichasOf(anime);
     }
+    if (path === "/vistos") return { version: 0, vistos: [] };
     return [];
   }
   const request = async (path: string, init?: RequestInit) => {
@@ -437,7 +435,9 @@ test("al marcar uno como Visto deja de seguirlo en el momento, ve qué le toca y
 
   const { seguimientos } = services.seguimientos.getState();
   expect(seguimientos?.map(({ slug }) => slug)).toEqual(["bleach", "trigun"]);
-  expect(services.vistos.getState().vistos).toMatchObject([{ slug: "karin", calificacion: 4 }]);
+  expect(services.vistos.getState().vistos).toMatchObject([
+    { fichas: [enJkanime("karin")], calificacion: 4 },
+  ]);
   await vi.waitFor(() => expect(colas()).toBe(before + 1));
   expect(await videos()).toBe(2);
   services.dispose();

@@ -44,7 +44,8 @@ export function createLoader<State extends { failed: boolean }>(options: LoaderO
     // Si falló, la pendiente ya lo está volviendo a intentar.
     if (isStale || (pending && next.failed)) return false;
     const isLast = !pending;
-    setState(next);
+    // El mismo estado: no cambió nada, y no hay de qué avisar.
+    if (next !== state) setState(next);
     return isLast && !next.failed;
   }
 

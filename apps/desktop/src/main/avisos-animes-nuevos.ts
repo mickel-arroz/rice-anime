@@ -3,7 +3,7 @@ import {
   type FichaRef,
   fichaKey,
   maxFichasVistas,
-  type Visto,
+  type VistoEnIndice,
 } from "@rice-anime/shared";
 import { z } from "zod";
 import { findVisto } from "../shared/vistos.ts";
@@ -65,7 +65,7 @@ export function createAvisosAnimesNuevos(options: AvisosAnimesNuevosOptions) {
     },
 
     /** Llegó una lista. Una carga que falló no cuenta. De un Visto no se avisa: ya lo conoce. */
-    listed(animes: AnimeNuevo[], vistosDelUsuario: Visto[] | null) {
+    listed(animes: AnimeNuevo[], vistosDelUsuario: VistoEnIndice[] | null) {
       const { isFirstTime, vistas, ...before } = saved.get();
       const isRevision = isRevisionPending;
       isRevisionPending = false;

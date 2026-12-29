@@ -1,4 +1,11 @@
-import type { AnimeEnCola, FichaUpload, Seguimiento, Visto } from "@rice-anime/shared";
+import {
+  type AnimeEnCola,
+  type FichaUpload,
+  hasFicha,
+  type IndiceDeVistos,
+  type TandaDeVistos,
+  type VistoQuitado,
+} from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { solicitud, visto } from "./db/schema.ts";
 import { createTestApi } from "./testing.ts";
@@ -34,9 +41,18 @@ const open = async (api: TestApi, email?: string) => {
     unmark: async (ficha: string) => {
       const response = await pc.send("DELETE", `/vistos/${ficha}`);
       expect(response.status).toBe(200);
-      return (await response.json()) as Seguimiento | null;
+      return ((await response.json()) as VistoQuitado).seguimiento;
     },
-    vistos: () => pc.read<Visto[]>("/vistos"),
+    /** Los de la lista, con lo que dice de cada uno el índice, que tiene los mismos. */
+    vistos: async () => {
+      const { vistos } = await pc.read<TandaDeVistos>("/vistos/tanda?orden=marked&cuantos=100");
+      const indice = (await pc.read<IndiceDeVistos>("/vistos")).vistos;
+      expect(indice).toHaveLength(vistos.length);
+      return vistos.map((one) => ({
+        ...one,
+        ...indice.find(({ fichas: [first] }) => first && hasFicha(one, first)),
+      }));
+    },
     /** La cola con todo: qué se pidió a mano y qué se vuelve a descargar. */
     colaEntera: () => pc.read<AnimeEnCola[]>("/descargas"),
     setDownloads: (enabled: boolean) => pc.send("PUT", "/dispositivo/descarga", { enabled }),
@@ -77,13 +93,17 @@ test("marcar uno que se sigue lo pasa de los Seguimientos a los Vistos, con su C
   const response = await pc.send("PUT", "/vistos/animeav1/karin", { calificacion: 4.5 });
 
   expect(response.status).toBe(200);
-  const marked = await response.json();
-  expect(marked).toEqual({
-    ...{ sitio: "animeav1", slug: "karin", fichas: [{ sitio: "animeav1", slug: "karin" }] },
-    ...{ title: "Karin", imageUrl, tipo: "series", estado: "finished" },
+  const marked = {
+    fichas: [{ sitio: "animeav1", slug: "karin" }],
     ...{ calificacion: 4.5, markedAt, startEpisodio: 3 },
-  });
-  expect(await pc.vistos()).toEqual([marked]);
+  };
+  expect(await response.json()).toEqual({ version: 1, visto: marked });
+  expect(await pc.vistos()).toEqual([
+    {
+      ...{ ...marked, sitio: "animeav1", slug: "karin" },
+      ...{ title: "Karin", imageUrl, tipo: "series", estado: "finished" },
+    },
+  ]);
   expect(await pc.seguimientos()).toEqual([]);
 });
 
@@ -170,7 +190,10 @@ test("cambiar la Calificación solo cambia eso, aunque lo vea otra vez o vuelva 
 
   expect(response.status).toBe(200);
   const changed = { ...marked, estado: "airing", calificacion: 2.5 };
-  expect(await response.json()).toEqual(changed);
+  const { fichas, calificacion, markedAt, startEpisodio } = changed;
+  expect(((await response.json()) as { visto: unknown }).visto).toEqual({
+    ...{ fichas, calificacion, markedAt, startEpisodio },
+  });
   expect(await pc.vistos()).toEqual([changed]);
   expect(await pc.seguimientos()).toMatchObject(
     seguimientos.map(({ slug, startEpisodio, createdAt }) => ({ slug, startEpisodio, createdAt })),

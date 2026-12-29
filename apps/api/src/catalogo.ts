@@ -23,6 +23,7 @@ import type { Db } from "./db/db.ts";
 import { type FichaColumns, isOfFicha } from "./db/de-ficha.ts";
 import { animeNuevo, episodio, ficha } from "./db/schema.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
+import { bumpVistosWith } from "./version-de-vistos.ts";
 
 export const uploadLimit = bodyLimit({ maxSize: maxUploadBytes });
 
@@ -92,7 +93,10 @@ export async function saveFicha(
 ) {
   const now = new Date();
   const [before] = await db
-    .select({ listedLast: ficha.listedLast })
+    .select({
+      ...{ listedLast: ficha.listedLast, title: ficha.title },
+      ...{ tipo: ficha.tipo, estado: ficha.estado },
+    })
     .from(ficha)
     .where(isOfFicha(ficha, ref));
   /** Los que van después de la lista que ya se conocía. De una que nunca se leyó no se sabe cuáles son. */
@@ -111,6 +115,12 @@ export async function saveFicha(
     expectedNumber: expected?.number ?? null,
     expectedAt: expected && new Date(expected.at),
   };
+  /** Cambia algo que se ve de ella en "Vistos". */
+  const isChanged =
+    before !== undefined &&
+    (["title", "tipo", "estado"] as const).some(
+      (name) => metadata[name] !== undefined && metadata[name] !== before[name],
+    );
   // En una sola transacción: nunca queda una Ficha a medias por un fallo.
   await db.batch([
     db
@@ -130,6 +140,7 @@ export async function saveFicha(
       }),
     insertEpisodios(db, ref, vistos, now),
     ...(listed?.count === 0 ? [markEmpty(db, ref, now)] : []),
+    ...(isChanged ? [bumpVistosWith(db, [ref])] : []),
   ]);
 }
 

@@ -68,7 +68,7 @@ test("los últimos marcados van primero, y salen todos", async ({ opened }) => {
 });
 
 test("las portadas se piden al acercarse a ellas, y no todas al abrir", async ({ opened }) => {
-  const last = 40;
+  const last = 20;
   await marcarHasta(opened, last);
   const app = await opened.reopenApp();
   const window = await app.firstWindow();
@@ -256,6 +256,183 @@ test("cabe en cualquier ventana y se lee en los dos temas", async ({ opened }) =
     await setTheme(window, theme);
     expect(await textosQueNoSeLeen(window)).toEqual([]);
   }
+});
+
+/* De tanda en tanda. */
+
+const pedirTanda = "GET /vistos/tanda";
+const huecos = (window: Page) => lista(window).locator('li[aria-hidden="true"]');
+const estado = (window: Page) => lista(window).getByRole("status");
+const irAlFinal = (window: Page) => cards(window).last().scrollIntoViewIfNeeded();
+/** Retiene las respuestas a las peticiones que empiezan así, hasta que se suelten. */
+function retener({ api }: Opened, slow: string) {
+  let release = () => {};
+  api.held = new Promise((resolve) => {
+    release = resolve;
+  });
+  api.slow = slow;
+  return () => {
+    api.slow = null;
+    release();
+  };
+}
+/** Abre "Vistos" en una ventana en la que no cabe la primera tanda. Cuenta las que se piden desde ahí. */
+async function abrirTandas(opened: Opened, last: number) {
+  await marcarHasta(opened, last);
+  const app = await opened.reopenApp();
+  const window = await app.firstWindow();
+  await answerImages(window);
+  await window.setViewportSize({ width: 1100, height: 600 });
+  const { length } = opened.api.requests;
+  const pedidas = () =>
+    opened.api.requests.slice(length).filter((one) => one.startsWith(pedirTanda)).length;
+  await verVistos(window);
+  await expect(cards(window)).toHaveCount(Math.min(last, 20));
+  return { app, window, pedidas };
+}
+
+test("llegan de 20 en 20 al bajar, una tanda a la vez, con sus huecos y sin que nada se mueva", async ({
+  opened,
+}) => {
+  const { window, pedidas } = await abrirTandas(opened, 45);
+  expect(await titles(window)).toEqual(names(45, 26));
+  await expect(huecos(window)).toHaveCount(0);
+  expect(pedidas()).toBe(1);
+
+  let soltar = retener(opened, pedirTanda);
+  await irAlFinal(window);
+  await expect(huecos(window)).toHaveCount(20);
+  await expect(estado(window)).toHaveText("Cargando más Animes vistos");
+  // Seguir bajando no pide otra.
+  await window.keyboard.press("End");
+  await huecos(window).last().scrollIntoViewIfNeeded();
+  await window.waitForTimeout(500);
+  expect(pedidas()).toBe(2);
+  await expect(huecos(window)).toHaveCount(20);
+
+  // Un hueco mide lo que una card.
+  const sizeOf = async (one: ReturnType<typeof cards>) => {
+    const { width, height } = await boxOf(one);
+    return [width, height].map(Math.round);
+  };
+  expect(await sizeOf(huecos(window).last())).toEqual(await sizeOf(cards(window).last()));
+  const brillo = () =>
+    huecos(window)
+      .last()
+      .locator(".react-loading-skeleton")
+      .first()
+      .evaluate((one) => getComputedStyle(one, "::after").display);
+  await window.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await brillo()).not.toBe("none");
+  await window.emulateMedia({ reducedMotion: "reduce" });
+  expect(await brillo()).toBe("none");
+
+  // Con el foco en la última: al llegar la tanda, se sigue con el tabulador por la siguiente.
+  await card(window, nameOf(26)).focus();
+  const before = await boxOf(card(window, nameOf(26)));
+  const alto = await window.evaluate(() => document.documentElement.scrollHeight);
+  soltar();
+  await expect(cards(window)).toHaveCount(40);
+  await expect(huecos(window)).toHaveCount(0);
+  await expect(estado(window)).toHaveText("Se ven 40 Animes vistos");
+  expect(await boxOf(card(window, nameOf(26)))).toEqual(before);
+  expect(await window.evaluate(() => document.documentElement.scrollHeight)).toBe(alto);
+  await window.keyboard.press("Tab");
+  await expect(card(window, nameOf(25))).toBeFocused();
+  expect(pedidas()).toBe(2);
+
+  // La última trae solo los que quedan, y ya no se pide más.
+  soltar = retener(opened, pedirTanda);
+  await irAlFinal(window);
+  await expect(huecos(window)).toHaveCount(5);
+  soltar();
+  await expect(cards(window)).toHaveCount(45);
+  await expect(huecos(window)).toHaveCount(0);
+  await irAlFinal(window);
+  await window.waitForTimeout(500);
+  expect(pedidas()).toBe(3);
+  expect(await titles(window)).toEqual(names(45, 1));
+});
+
+test("si una tanda falla, lo que ya se ve sigue ahí, y solo se pide otra vez con “Reintentar”", async ({
+  opened,
+}) => {
+  const { api } = opened;
+  const { window, pedidas } = await abrirTandas(opened, 25);
+  api.failing = [revision, pedirTanda];
+  await irAlFinal(window);
+  await expect(lista(window).getByRole("alert")).toHaveText("No pudimos cargar más Animes vistos.");
+  await expect(huecos(window)).toHaveCount(0);
+  await expect(cards(window)).toHaveCount(20);
+  await window.keyboard.press("Home");
+  await irAlFinal(window);
+  await window.waitForTimeout(500);
+  expect(pedidas()).toBe(2);
+
+  api.failing = revision;
+  await lista(window).getByRole("button", { name: "Reintentar" }).press("Enter");
+  await expect(cards(window)).toHaveCount(25);
+  await expect(lista(window).getByRole("alert")).toHaveCount(0);
+  await expect(card(window, nameOf(6))).toBeFocused();
+  expect(pedidas()).toBe(3);
+});
+
+test("si otro Dispositivo cambia algo entre dos tandas no se repite ni falta ninguno, y si nada cambió no se piden otra vez", async ({
+  opened,
+}) => {
+  const { api, otherDispositivo } = opened;
+  const { app, window, pedidas } = await abrirTandas(opened, 45);
+  const sincronizaciones = () => api.requests.filter((one) => one === "GET /vistos").length;
+  const antes = sincronizaciones();
+  await focusLater(app);
+  await expect.poll(sincronizaciones).toBeGreaterThan(antes);
+  await window.waitForTimeout(500);
+  expect(pedidas()).toBe(1);
+
+  await marcar(opened, 46);
+  await otherDispositivo("DELETE", `/vistos/animeav1/${slugOf(30)}`);
+  await irAlFinal(window);
+  const quedan = names(46, 1).filter((name) => name !== nameOf(30));
+  await expect.poll(async () => (await titles(window)).length).toBeGreaterThanOrEqual(40);
+  await expect.poll(() => titles(window)).toEqual(quedan.slice(0, 40));
+  await irAlFinal(window);
+  await expectTitles(window, quedan);
+});
+
+test("cambiar uno desde su Detalle no quita los que ya llegaron ni pierde el lugar", async ({
+  opened,
+}) => {
+  const { window } = await abrirTandas(opened, 45);
+  await irAlFinal(window);
+  await expect(cards(window)).toHaveCount(40);
+  await card(window, nameOf(12)).press("Enter");
+  await panel(window)
+    .getByRole("button", { name: /^Visto/ })
+    .click();
+  const lugar = await window.evaluate(() => scrollY);
+  expect(lugar).toBeGreaterThan(0);
+  await window.keyboard.press("5");
+  await window.keyboard.press("Enter");
+  await expect(card(window, nameOf(12))).toHaveAccessibleDescription("5 de 5 estrellas");
+  await expect(cards(window)).toHaveCount(40);
+  expect(await window.evaluate(() => scrollY)).toBe(lugar);
+  await inPanel(window, "Cerrar").press("Enter");
+  await expect(card(window, nameOf(12))).toBeFocused();
+});
+
+test("lo que llega tarde de otro orden no se mezcla", async ({ opened }) => {
+  const { window } = await abrirTandas(opened, 25);
+  const soltar = retener(opened, `${pedirTanda}?orden=az`);
+  await ordenar(window).click();
+  await radio(window, "Por nombre").click();
+  await expect(estado(window)).toHaveText("Cargando tus Animes vistos");
+  await expect(huecos(window)).toHaveCount(20);
+  await ordenar(window).click();
+  await radio(window, "Mejor calificados").click();
+  await expectTitles(window, names(25, 6));
+  soltar();
+  await window.waitForTimeout(500);
+  expect(await titles(window)).toEqual(names(25, 6));
 });
 
 /* Su orden y sus filtros. */

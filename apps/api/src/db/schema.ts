@@ -412,8 +412,20 @@ export const visto = sqliteTable(
       "visto_calificacion",
       sql`"calificacion" between 1 and 5 and "calificacion" * 2 = cast("calificacion" * 2 as integer)`,
     ),
+    // Los últimos marcados: una tanda lee solo los suyos.
+    index("visto_marked_idx").on(table.userId, table.markedAt, table.slug, table.sitio),
+    // Quién marcó una Ficha, para subir su versión (`version-de-vistos.ts`).
+    index("visto_ficha_idx").on(table.sitio, table.slug),
   ],
 );
+
+/** Cuántas veces cambiaron los Vistos de un Usuario. Sin fila, ninguna. La sube `version-de-vistos.ts`. */
+export const versionDeVistos = sqliteTable("version_de_vistos", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+});
 
 /**
  * El registro de Descargas: una fila por cada una que terminó en un Dispositivo (ADR 0004), con la Ficha

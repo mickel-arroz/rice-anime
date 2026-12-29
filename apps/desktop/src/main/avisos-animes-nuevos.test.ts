@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AnimeNuevo, FichaRef, Visto } from "@rice-anime/shared";
+import type { AnimeNuevo, FichaRef, VistoEnIndice } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { noVistos } from "../shared/vistos.ts";
 import { createAnimesNuevos } from "./animes-nuevos.ts";
@@ -27,9 +27,8 @@ const nuevo = (title: string, fichas = [enAnimeav1(title.toLowerCase())]): Anime
 });
 
 /** Un Visto con esas Fichas. */
-const visto = (...fichas: [FichaRef, ...FichaRef[]]): Visto => ({
-  ...{ ...fichas[0], fichas, title: fichas[0].slug, imageUrl: null },
-  ...{ calificacion: 4.5, markedAt: "2026-12-24T12:00:00.000Z" },
+const visto = (...fichas: [FichaRef, ...FichaRef[]]): VistoEnIndice => ({
+  ...{ fichas, calificacion: 4.5, markedAt: "2026-12-24T12:00:00.000Z" },
 });
 
 /** La app de un Usuario en un Dispositivo, en segundo plano. `reopen` la cierra y la vuelve a abrir. */
@@ -220,11 +219,11 @@ test("no avisa de uno que vuelve porque se dejó de seguir, aunque aquí nunca h
 test("no avisa de un Visto, lo reconoce por cualquiera de sus Fichas, y al quitarlo tampoco es noticia", async () => {
   const app = await setUpUsada();
   const [enAnime, enJk] = [enAnimeav1("cero-gravedad"), enJkanime("zero-gravity")];
-  app.vistos.state = { vistos: [visto(enAnime, enJk)], failed: false };
+  app.vistos.state = { version: 1, vistos: [visto(enAnime, enJk)], failed: false };
   await app.revisar(nuevo("Cero Gravedad", [enJk]), orbita);
   expect(app.avisos()).toEqual([["Anime nuevo", "Órbita Baja"]]);
 
-  app.vistos.state = { vistos: [], failed: false };
+  app.vistos.state = { version: 1, vistos: [], failed: false };
   await app.revisar(nuevo("Cero Gravedad", [enJk]), orbita);
   expect(app.avisos()).toEqual([]);
 });
@@ -236,7 +235,7 @@ test("si los Vistos se están cargando, los espera antes de avisar", async () =>
   const revised = app.revisar(gravedad, orbita);
   await vi.waitFor(() => expect(app.nuevos.getState().animes).toHaveLength(2));
   // Lo marcó en otro Dispositivo.
-  app.vistos.state = { vistos: [visto(enAnimeav1("cero-gravedad"))], failed: false };
+  app.vistos.state = { version: 1, vistos: [visto(enAnimeav1("cero-gravedad"))], failed: false };
   resolve();
   await revised;
   expect(app.avisos()).toEqual([["Anime nuevo", "Órbita Baja"]]);
