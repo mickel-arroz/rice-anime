@@ -69,7 +69,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
   }
   // Sin nada elegido, se abre en lo que pide atención o, si no hay, en el último.
   const isShown = (one: number) => shown.some(({ number }) => number === one);
-  const attention = pideAtencion(known.filter(({ number }) => isShown(number)));
+  const attention = pideAtencion(shown.flatMap(({ number }) => enPc.get(number) ?? []));
   const selected =
     chosen !== null && isShown(chosen) ? chosen : (attention ?? shown.at(-1))?.number;
   const isElsewhere = (number: number) => otros.some((otro) => isDownloadedIn(otro, number));

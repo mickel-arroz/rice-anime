@@ -1,5 +1,5 @@
 import { type FichaRef, sitioOf } from "@rice-anime/shared";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { momentText } from "../dates.ts";
 import { episodioRanges, lastDetection } from "../episodios.ts";
@@ -25,7 +25,7 @@ export interface EpisodiosProps {
 
 /** El tramo a la vista, si los Episodios son muchos, y el desplegable para cambiarlo. */
 export function useRange(episodios: EpisodioVisto[], openIn: number | null) {
-  const ranges = episodioRanges(episodios);
+  const ranges = useMemo(() => episodioRanges(episodios), [episodios]);
   /** `null`: el último tramo, aunque la lista crezca. Al abrirse, el de ese Episodio. */
   const [chosen, setChosen] = useState<number | null>(() => {
     const index = ranges.findIndex(({ episodios }) =>
@@ -71,7 +71,7 @@ export function EpisodiosBox(props: EpisodiosBoxProps) {
   const { ficha, episodios, isUpdating, isPartial, isDownloading, detail, aside } = props;
   const { summary, isBusy = false, children } = props;
   const now = useNow();
-  const detected = lastDetection(episodios);
+  const detected = useMemo(() => lastDetection(episodios), [episodios]);
   return (
     <section tabIndex={-1} className={styles.panel} aria-label="Episodios" aria-busy={isBusy}>
       <div className={styles.head}>
