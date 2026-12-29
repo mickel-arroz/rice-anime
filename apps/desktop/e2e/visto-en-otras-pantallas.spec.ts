@@ -1,4 +1,3 @@
-import { DatabaseSync } from "node:sqlite";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { type Opened, panel, readElsewhere, test } from "./anime-fixtures.ts";
 import { textosQueNoSeLeen } from "./contraste.ts";
@@ -97,9 +96,7 @@ test("en la búsqueda aparece al marcarlo, también en su Ficha de jkanime, y se
   expect(pedidas(opened)).toBe(asked);
 
   // Se quitó en otra parte, y llega con la Sincronización.
-  const db = new DatabaseSync(test.info().outputPath("api.db"), { timeout: 5000 });
-  db.exec("delete from visto");
-  db.close();
+  await otherDispositivo("DELETE", "/vistos/animeav1/one-piece");
   await focusLater(app);
   await expect(card).toHaveAccessibleName("One Piece");
 });
