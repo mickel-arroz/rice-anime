@@ -36,7 +36,7 @@ import { useDispositivos } from "../dispositivos.ts";
 import { fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { sinFiltros } from "../filtros.ts";
 import { sinFiltrosDeVistos } from "../filtros-de-vistos.ts";
-import { goToHeading } from "../focus.ts";
+import { useFocusAfter } from "../focus.ts";
 import { closedChangeFailures, closedVistoFailures, descarteFailures } from "../messages.ts";
 import { usePaso } from "../paso.ts";
 import { useSeguimientos } from "../seguimientos.ts";
@@ -66,7 +66,7 @@ interface AnimeAbierto extends AnimePorAbrir {
 }
 
 /** Lo que ocupa la columna principal, si no hay una búsqueda. */
-type View = "viendo" | "descargas" | "dispositivos";
+type View = "viendo" | "vistos" | "descargas" | "dispositivos";
 
 /** La "Mesa única": todo lo de la app a la vista, en una sola pantalla. */
 export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
@@ -118,7 +118,9 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const { failures, dismissFailure, ...animesNuevos } = useAnimesNuevos(seguimientos);
   const dispositivos = useDispositivos();
   const main = useRef<HTMLElement>(null);
-  const vistosTitle = useRef<HTMLHeadingElement>(null);
+  const verVistos = useRef<HTMLButtonElement>(null);
+  // Al volver de "Vistos", se sigue por el botón que los abrió.
+  useFocusAfter(view === "vistos", verVistos);
 
   const closeSearch = () => {
     setText("");
@@ -231,32 +233,35 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       );
     }
-    return (
-      <>
-        <MisSeguimientos
-          seguimientos={seguimientos}
-          descargas={descargas}
-          percent={enCurso?.percent ?? null}
-          offline={offline}
-          paso={paso}
-          orden={orden}
-          filtros={filtros}
-          onFiltrosChange={setFiltros}
-          onOpen={openAnime}
-          onGoToVistos={() => goToHeading(vistosTitle)}
-        />
+    if (view === "vistos") {
+      return (
         <MisVistos
           vistos={vistos}
           offline={offline}
           orden={ordenDeVistos}
           filtros={filtrosDeVistos}
           onFiltrosChange={setFiltrosDeVistos}
-          titleRef={vistosTitle}
           isDetalleOpen={opened !== null}
           onRetry={() => window.riceAnime.retryLoading()}
           onOpen={openAnime}
+          onClose={() => setView("viendo")}
         />
-      </>
+      );
+    }
+    return (
+      <MisSeguimientos
+        seguimientos={seguimientos}
+        descargas={descargas}
+        percent={enCurso?.percent ?? null}
+        offline={offline}
+        paso={paso}
+        orden={orden}
+        filtros={filtros}
+        onFiltrosChange={setFiltros}
+        onOpen={openAnime}
+        verVistos={verVistos}
+        onVerVistos={() => openView("vistos")}
+      />
     );
   };
 

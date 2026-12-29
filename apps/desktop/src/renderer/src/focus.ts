@@ -7,13 +7,6 @@ export function focusIfLost(target: Target, options?: FocusOptions) {
   if (document.activeElement === document.body) target.current?.focus(options);
 }
 
-/** Lleva la página y el foco a un título, que admite el foco. Se desplaza suave, salvo con "reducir movimiento". */
-export function goToHeading({ current }: Target) {
-  const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  current?.focus({ preventScroll: true });
-  current?.scrollIntoView({ block: "start", behavior: isReduced ? "instant" : "smooth" });
-}
-
 /**
  * Al terminar algo que quita el elemento con el foco, no deja que se pierda. Con `preventScroll`, sin desplazar
  * la página.

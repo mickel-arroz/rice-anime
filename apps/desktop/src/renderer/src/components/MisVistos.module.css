@@ -1,15 +1,8 @@
-/* Con los 12 px que ya separan lo de la columna, 48. */
 .section {
   display: flex;
   flex-direction: column;
   /* La misma que separa "Estoy viendo" de su lista. */
   gap: 12px;
-  margin-top: 36px;
-}
-
-/* Al bajar hasta ella, su título no queda pegado al borde. */
-.section h1 {
-  scroll-margin-top: 16px;
 }
 
 .list {
@@ -39,10 +32,4 @@
 
 .calificacion b {
   font-variant-numeric: tabular-nums;
-}
-
-.more {
-  display: flex;
-  justify-content: center;
-  margin-top: 4px;
 }
