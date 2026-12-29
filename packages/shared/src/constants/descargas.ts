@@ -215,3 +215,11 @@ export const maxGapSeconds = 3;
 
 /** Lo que se guarda de los errores de ffmpeg. */
 export const maxFfmpegErrorLength = 2000;
+
+/** Los motivos que son cosa de un Sitio. Su valor queda guardado. */
+export const sitioReasons = {
+  unresponsive: "sitio-unresponsive",
+  changed: "sitio-changed",
+  /** Siguió pidiendo la Verificación anti-bots en sus reproductores, y los demás no sirvieron. */
+  verification: "sitio-verification",
+} as const;

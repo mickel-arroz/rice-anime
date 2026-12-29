@@ -29,6 +29,8 @@ function setUp({ saved }: { saved?: number[] } = {}) {
     metadata: (saved ? metadata : null) as Pick<Ficha, keyof typeof metadata> | null,
     tipo: undefined as TipoDeAnime | undefined,
     estado: undefined as EstadoDeAnime | undefined,
+    /** Una API de antes no lo dice. */
+    expected: null as Ficha["expected"],
     listed: saved ? { count: saved.length, last: saved.at(-1) ?? null } : null,
     offline: false,
     uploads: [] as FichaUpload[],
@@ -65,7 +67,7 @@ function setUp({ saved }: { saved?: number[] } = {}) {
       ...world.metadata,
       ...{ tipo: world.tipo, estado: world.estado },
       updatedAt: now,
-      listed: world.listed,
+      ...{ listed: world.listed, expected: world.expected },
       episodios: saved.map(([number, detectedAt]) => ({ number, detectedAt })),
     } satisfies Ficha);
   };
@@ -171,6 +173,80 @@ test("si hubo que leer la lista completa, no vuelve a subir lo guardado", async 
   await detail.open(enJkanime("karin"));
 
   expect(world.uploads.map((upload) => upload.episodios)).toEqual([episodios(6.5)]);
+});
+
+/** Una lectura que dice lo mismo que lo guardado, salvo esos cambios. */
+const igual = (changes: Partial<FichaUpload> = {}): SitioReading<AnimeLeido> => ({
+  status: "read",
+  value: animeLeido({
+    ...{ ...leido, expected: null, episodios: [], listed: { count: 2, last: 2 } },
+    ...changes,
+  }),
+});
+const siguiente = { number: 3, at: "2026-12-30T15:00:00.000Z" };
+
+test.each<[string, Partial<FichaUpload>]>([
+  ["todo igual", {}],
+  ["espacios que la API quita", { title: " Karin ", description: "Una vampira. " }],
+  ["sin imagen ni descripción", { imageUrl: null, description: null }],
+  ["sin saber cuál es el siguiente", { expected: undefined }],
+])("si nada cambió no sube nada: %s", async (_name, changes) => {
+  const { world, detail } = setUp({ saved: [1, 2] });
+  world.read = async () => igual(changes);
+
+  await detail.open(enJkanime("karin"));
+
+  expect(world.details.at(-1)).toMatchObject({ reading: "read", anime: { complete: true } });
+  expect(world.uploads).toEqual([]);
+});
+
+test.each<[string, Partial<FichaUpload>]>([
+  ["el título", { title: "Karin (TV)" }],
+  ["la imagen", { imageUrl: "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg" }],
+  ["la descripción", { description: "Otra." }],
+  ["el tipo", { tipo: "series" }],
+  ["el estado", { estado: "finished" }],
+  ["el siguiente Episodio", { expected: siguiente }],
+  ["un Episodio nuevo", { episodios: episodios(3), listed: { count: 3, last: 3 } }],
+  ["la lista, más corta", { listed: { count: 1, last: 1 } }],
+])("si cambió algo lo sube: %s", async (_name, changes) => {
+  const { world, detail } = setUp({ saved: [1, 2] });
+  world.read = async () => igual(changes);
+
+  await detail.open(enJkanime("karin"));
+
+  expect(world.uploads).toHaveLength(1);
+});
+
+test("el mismo siguiente Episodio no se sube otra vez, y que ya no se espere ninguno, sí", async () => {
+  const { world, detail } = setUp({ saved: [1, 2] });
+  world.expected = siguiente;
+  world.read = async () => igual({ expected: { ...siguiente } });
+  await detail.open(enJkanime("karin"));
+  expect(world.uploads).toEqual([]);
+
+  world.read = async () => igual();
+  await detail.open(enJkanime("karin"));
+  expect(world.uploads).toMatchObject([{ expected: null }]);
+});
+
+test("si la API no dice cuál es el siguiente Episodio, sube el que se leyó", async () => {
+  const { world, detail } = setUp({ saved: [1, 2] });
+  world.expected = undefined;
+  world.read = async () => igual({ expected: siguiente });
+
+  await detail.open(enJkanime("karin"));
+
+  expect(world.uploads).toMatchObject([{ expected: siguiente }]);
+});
+
+test("uno sin Episodios se sube siempre: puede haber pasado a ser un Anime nuevo", async () => {
+  const { world, detail } = setUp({ saved: [] });
+  world.read = async () => igual({ listed: { count: 0, last: null } });
+
+  await detail.open(enJkanime("karin"));
+
+  expect(world.uploads).toHaveLength(1);
 });
 
 test("una lectura sin imagen ni descripción conserva las guardadas", async () => {

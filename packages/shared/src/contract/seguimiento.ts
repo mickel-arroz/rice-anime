@@ -17,12 +17,6 @@ export const seguimientosPath = "/seguimientos";
 export const seguimientoPath = (ficha: FichaParams) =>
   `${seguimientosPath}/${fichaParamsPath(ficha)}`;
 
-/**
- * El Episodio de inicio de "solo nuevos": el que sigue al último no especial publicado. Si el Anime
- * todavía no tiene ninguno, el 1.
- */
-export const nextEpisodio = (last: number | null) => (last ?? 0) + 1;
-
 export const seguimientoRequest = z.object({
   /** Un Episodio especial no puede ser el de inicio, así que es un entero. */
   startEpisodio: z.number().int().min(0).max(100_000),

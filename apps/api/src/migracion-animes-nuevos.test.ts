@@ -16,9 +16,13 @@ beforeEach(() => {
 });
 afterEach(() => void vi.useRealTimers());
 
-/** Sin cuándo salió el último Episodio de un Seguimiento: F6 no lo decía, y a la app de entonces no le molesta. */
-const withoutPublishedAt = (answer: unknown) =>
+/**
+ * Sin lo que F6 no decía, y que a la app de entonces no le molesta: cuándo salió el último Episodio de un
+ * Seguimiento, y cuál es el siguiente de una Ficha.
+ */
+const withoutAdded = (answer: unknown) =>
   JSON.parse(JSON.stringify(answer), (key, value) => {
+    if (key === "expected") return undefined;
     if (key !== "lastEpisodio" || value === null) return value;
     const { publishedAt: _, ...before } = value;
     return before;
@@ -35,7 +39,7 @@ test.each([
     const { get } = await open(email, id);
 
     for (const [path, before] of Object.entries(respuestas[name])) {
-      expect(withoutPublishedAt(await get(path)), path).toEqual(before);
+      expect(withoutAdded(await get(path)), path).toEqual(before);
     }
     expect(api.errors).toEqual([]);
   },

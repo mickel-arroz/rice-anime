@@ -116,7 +116,7 @@ test("“Ver vistos” los enseña en el lugar de “Estoy viendo”, y se vuelv
   const window = await app.firstWindow();
   await answerImages(window);
   await window.setViewportSize({ width: 1100, height: 480 });
-  const ultimos = window.getByRole("complementary", { name: "Últimos agregados" });
+  const ultimos = window.getByRole("heading", { name: "Últimos agregados" });
   await expect(home(window)).toBeVisible();
   await expect(lista(window)).toHaveCount(0);
 
@@ -244,6 +244,23 @@ test("cabe en cualquier ventana y se lee en los dos temas", async ({ opened }) =
       width,
     );
   }
+  // Por ancha que sea, 7 por fila.
+  await window.setViewportSize({ width: 3000, height: 900 });
+  const tops = (await Promise.all((await cards(window).all()).map(boxOf))).map(({ y }) => y);
+  expect(tops.filter((y) => y === tops[0])).toHaveLength(7);
+  // Lo que sobra queda igual a los dos lados, quepan 7 o menos.
+  for (const width of [3000, 1100, 900]) {
+    await window.setViewportSize({ width, height: 900 });
+    const suya = await boxOf(lista(window));
+    const boxes = await Promise.all((await cards(window).all()).map(boxOf));
+    const left = Math.min(...boxes.map(({ x }) => x)) - suya.x;
+    const right = suya.x + suya.width - Math.max(...boxes.map(({ x, width }) => x + width));
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+  }
+  // La portada mide lo mismo que en el Detalle.
+  const portada = await boxOf(cards(window).first().locator("img"));
+  expect([portada.width, portada.height].map(Math.round)).toEqual([177, 252]);
+
   for (const theme of ["light", "dark"] as const) {
     await setTheme(window, theme);
     expect(await textosQueNoSeLeen(window)).toEqual([]);
