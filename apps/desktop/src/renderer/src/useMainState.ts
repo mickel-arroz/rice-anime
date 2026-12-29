@@ -9,9 +9,17 @@ export function useMainState<State, Initial>(
   const [state, setState] = useState<State | Initial>(initial);
 
   useEffect(() => {
-    // Primero se escucha y después se pregunta, para no perder ningún cambio.
-    const unsubscribe = subscribe(setState);
-    request().then(setState);
+    // Primero se escucha y después se pregunta, para no perder ningún cambio. Un aviso puede adelantar a la
+    // respuesta, que entonces es más vieja que él y ya no sirve.
+    let isAnswerNeeded = true;
+    const unsubscribe = subscribe((change) => {
+      // Una función solo retoca lo que se sabe, como el avance de una Descarga: lo demás aún hay que saberlo.
+      if (typeof change !== "function") isAnswerNeeded = false;
+      setState(change);
+    });
+    request().then((answer) => {
+      if (isAnswerNeeded) setState(answer);
+    });
     return unsubscribe;
   }, [subscribe, request]);
 
