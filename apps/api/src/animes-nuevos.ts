@@ -180,13 +180,16 @@ const isListedAsNew = isOfAnyFicha(
  * diferencie en eso no se encuentra.
  */
 function prepareNamedLike(db: Db, sitio: SitioId) {
+  // Por separado: con un `or`, SQLite recorre todas las del Sitio en vez de usar el índice de cada una.
   const find = prepareAnimes(
     db,
-    and(
-      eq(ficha.sitio, sitio),
-      sql`(${ficha.slug} in (select value from json_each(${sql.placeholder("slugs")}))
-        or lower(${ficha.title}) in (select lower(value) from json_each(${sql.placeholder("titles")})))`,
-    ),
+    sql`${ficha}.rowid in (
+      select ${suFicha}.rowid from ${ficha} as ${suFicha} where ${eq(suFicha.sitio, sitio)}
+        and ${suFicha.slug} in (select value from json_each(${sql.placeholder("slugs")}))
+      union all
+      select ${suFicha}.rowid from ${ficha} as ${suFicha} where ${eq(suFicha.sitio, sitio)}
+        and lower(${suFicha.title}) in (select lower(value) from json_each(${sql.placeholder("titles")}))
+    )`,
   );
   return async (userId: string, animes: Anime[]) => {
     const deOtros = animes.filter((one) => one.sitio !== sitio);
