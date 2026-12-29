@@ -17,7 +17,7 @@ import {
   quiet,
   varyFreeBytes,
 } from "./gasto.ts";
-import { cardOf } from "./pantalla.ts";
+import { cardOf, dock } from "./pantalla.ts";
 
 /* Lo que gasta la app con muchos videos ya descargados, aunque cambie el espacio libre del disco. */
 
@@ -137,6 +137,37 @@ test("la app no pasa del 50 % de un núcleo en reposo ni con un Detalle abierto,
 
 test.describe("con una Descarga", () => {
   test.use({ searchedAtOpen: true });
+
+  test("su casilla no se dibuja más de 30 veces por segundo", async ({ opened }) => {
+    const { site, app, window } = opened;
+    // Sin saber cuánto lleva, late.
+    site.heldEpisodio = new Promise(() => {});
+    await activateDownloads(app, window);
+    await follow(window, 9);
+    const casilla = dock(window).locator("[style*='--percent']");
+    await expect(casilla).toBeVisible();
+    /** Los aspectos distintos que tiene durante `ms`, y si llegó a moverse. */
+    const looks = await casilla.evaluate(async (cell: HTMLElement) => {
+      const during = async (ms: number, look: () => string) => {
+        const seen = new Set<string>();
+        for (const from = performance.now(); performance.now() - from < ms; ) {
+          seen.add(look());
+          await new Promise(requestAnimationFrame);
+        }
+        return seen.size;
+      };
+      const beat = await during(1200, () => getComputedStyle(cell).opacity);
+      cell.style.setProperty("--percent", "100%");
+      const line = await during(500, () => getComputedStyle(cell, "::after").backgroundSize);
+      return { beat, line };
+    });
+
+    // En 1,2 s, y en los 0,3 s que tarda la línea.
+    expect(looks.beat).toBeGreaterThan(10);
+    expect(looks.beat).toBeLessThanOrEqual(38);
+    expect(looks.line).toBeGreaterThan(3);
+    expect(looks.line).toBeLessThanOrEqual(11);
+  });
 
   test("una Descarga que esperaba espacio sigue en cuanto la app ve que ya lo hay", async ({
     opened,
