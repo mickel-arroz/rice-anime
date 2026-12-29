@@ -3,7 +3,7 @@ import { readElsewhere, test } from "./anime-fixtures.ts";
 import { capture, prepareWindow } from "./capturas.ts";
 import { coverUrl } from "./fake-animeav1.ts";
 
-/* La lista "Vistos": llena, entera, vacía, cargando y sin poder cargarse. */
+/* La lista "Vistos": llena, entera, vacía, cargando, sin poder cargarse, y con su orden y sus filtros. */
 
 const revision = "POST /revision/lock";
 test.use({ failingAtOpen: revision, searchedAtOpen: false });
@@ -63,4 +63,30 @@ test("Vistos, en el Inicio", async ({ opened }) => {
   await capture(abierta, "lista", { completa: true });
   await lista(later).getByRole("button", { name: "Ver los 10" }).click();
   await capture(abierta, "todos", { completa: true });
+
+  const pulsar = (name: RegExp) => lista(later).getByRole("button", { name }).click();
+  const marcarOpcion = (name: string) =>
+    later.getByRole("menuitemcheckbox", { name, exact: true }).click();
+  await pulsar(/^Ordenar: /);
+  await later.getByRole("menuitemradio", { name: "Mejor calificados" }).click();
+  // Cada tamaño empieza con el menú cerrado.
+  const abrirMenu = (name: RegExp) => async () => {
+    await later.keyboard.press("Escape");
+    await bajar(later)();
+    await pulsar(name);
+  };
+  await capture(abierta, "orden", { estrecha: true, before: abrirMenu(/^Ordenar: /) });
+  await later.keyboard.press("Escape");
+  await pulsar(/^Filtrar/);
+  await marcarOpcion("4 y 4,5");
+  await marcarOpcion("Serie");
+  await capture(abierta, "filtros", { estrecha: true, before: abrirMenu(/^Filtrar/) });
+  await later.keyboard.press("Escape");
+  await capture(abierta, "filtrada", { before: bajar(later) });
+  await pulsar(/^Filtrar/);
+  await marcarOpcion("4 y 4,5");
+  await marcarOpcion("Serie");
+  await marcarOpcion("OVA");
+  await later.keyboard.press("Escape");
+  await capture(abierta, "ninguno-pasa", { estrecha: true, before: bajar(later) });
 });

@@ -1,11 +1,10 @@
-import { type Orden, ordenes } from "../../../shared/seguimientos.ts";
+import type { Orden } from "../../../shared/seguimientos.ts";
 import { estadoNames, tipoNames } from "../etiquetas.ts";
 import { countOfFiltros, type Filtros, sinFiltros } from "../filtros.ts";
 import { ordenNames } from "../orden.ts";
 import { Filtrar, GrupoDeFiltros } from "./Filtrar.tsx";
-import { Icon } from "./ui/Icon.tsx";
-import { Menu } from "./ui/Menu.tsx";
-import { MenuRadio, MenuSeparator } from "./ui/MenuItems.tsx";
+import { Ordenar } from "./Ordenar.tsx";
+import { MenuSeparator } from "./ui/MenuItems.tsx";
 
 interface OrdenYFiltrosProps {
   orden: Orden;
@@ -19,17 +18,7 @@ export function OrdenYFiltros(props: OrdenYFiltrosProps) {
   const { orden, onOrdenChange, filtros, onFiltrosChange } = props;
   return (
     <>
-      <Menu
-        label="Ordenar"
-        value={ordenNames[orden]}
-        face={{ kind: "icon", icon: <Icon name="sort" /> }}
-      >
-        {ordenes.map((one) => (
-          <MenuRadio key={one} isChecked={one === orden} onSelect={() => onOrdenChange(one)}>
-            {ordenNames[one]}
-          </MenuRadio>
-        ))}
-      </Menu>
+      <Ordenar names={ordenNames} orden={orden} onChange={onOrdenChange} />
       <Filtrar count={countOfFiltros(filtros)} onClear={() => onFiltrosChange(sinFiltros)}>
         <GrupoDeFiltros
           title="Tipo"

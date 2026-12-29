@@ -10,14 +10,18 @@ import {
   useState,
 } from "react";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
+import type { useOrdenDeVistos } from "../ajustes.ts";
 import { calificacionNumber } from "../calificacion.ts";
 import { estadoNames } from "../etiquetas.ts";
+import { type FiltrosDeVistos, filtrarVistos, sinFiltrosDeVistos } from "../filtros-de-vistos.ts";
 import { focusIfLost } from "../focus.ts";
-import { ultimosMarcados } from "../orden-de-vistos.ts";
+import { ordenarVistos } from "../orden-de-vistos.ts";
 import type { Vistos } from "../vistos.ts";
 import { Empty } from "./Empty.tsx";
 import { Estrellas } from "./Estrellas.tsx";
+import { NingunoPasa } from "./Filtrar.tsx";
 import styles from "./MisVistos.module.css";
+import { OrdenYFiltrosDeVistos } from "./OrdenYFiltrosDeVistos.tsx";
 import { Button } from "./ui/Button.tsx";
 import { CarruselAnimeCard, CarruselAnimeCardSkeleton } from "./ui/CarruselAnimeCard.tsx";
 import { Notice } from "./ui/Notice.tsx";
@@ -27,6 +31,9 @@ import { TitleRow } from "./ViewHead.tsx";
 interface MisVistosProps {
   vistos: Pick<Vistos, "vistos" | "failed">;
   offline: boolean;
+  orden: ReturnType<typeof useOrdenDeVistos>;
+  filtros: FiltrosDeVistos;
+  onFiltrosChange: (filtros: FiltrosDeVistos) => void;
   /** Para llegar a ella desde "Estoy viendo". */
   titleRef: RefObject<HTMLHeadingElement | null>;
   /** Hay un Detalle abierto, encima. */
@@ -38,11 +45,16 @@ interface MisVistosProps {
 /** "Vistos": lo que el Usuario ya terminó, con su Calificación. Va debajo de "Estoy viendo". */
 export function MisVistos(props: MisVistosProps) {
   const { vistos: state, offline, titleRef, isDetalleOpen, onRetry, onOpen } = props;
+  const { orden: ajusteDeOrden, filtros, onFiltrosChange } = props;
   const { vistos, failed } = state;
+  const { orden, setOrden } = ajusteDeOrden;
   const isUnavailable = !vistos && (failed || offline);
   /** El Detalle se abrió desde aquí. */
   const hasOpened = useRef(false);
-  const ordenados = useMemo(() => vistos && ultimosMarcados(vistos), [vistos]);
+  const visibles = useMemo(
+    () => vistos && orden && ordenarVistos(filtrarVistos(vistos, filtros), orden),
+    [vistos, orden, filtros],
+  );
   // Siempre la misma función, para que `Estante` no se pinte otra vez con cada cambio de la pantalla.
   const latestOpen = useRef(onOpen);
   useLayoutEffect(() => {
@@ -73,7 +85,7 @@ export function MisVistos(props: MisVistosProps) {
         </Notice>
       );
     }
-    if (!ordenados) {
+    if (!vistos || !visibles) {
       return (
         <>
           <p role="status" className="visually-hidden">
@@ -83,19 +95,38 @@ export function MisVistos(props: MisVistosProps) {
         </>
       );
     }
-    if (ordenados.length === 0) {
+    if (vistos.length === 0) {
       return (
         <Empty title="Todavía no has marcado ninguno">
           Abre un Anime que ya terminó y pulsa “¿Visto?”, debajo de sus géneros.
         </Empty>
       );
     }
-    return <Estante vistos={ordenados} onOpen={open} />;
+    if (visibles.length === 0) {
+      return (
+        <NingunoPasa
+          title="Ninguno de tus vistos es así"
+          onClear={() => onFiltrosChange(sinFiltrosDeVistos)}
+          next={titleRef}
+        >
+          Prueba con otra Calificación u otro Tipo, o quita los filtros para verlos todos.
+        </NingunoPasa>
+      );
+    }
+    return <Estante vistos={visibles} onOpen={open} />;
   };
 
   return (
-    <section aria-label="Vistos" aria-busy={!vistos && !isUnavailable} className={styles.section}>
-      <TitleRow title="Vistos" titleRef={titleRef} />
+    <section aria-label="Vistos" aria-busy={!visibles && !isUnavailable} className={styles.section}>
+      <TitleRow title="Vistos" titleRef={titleRef}>
+        {/* Sin ninguno, no hay nada que ordenar. */}
+        {orden && vistos && vistos.length > 0 && (
+          <OrdenYFiltrosDeVistos
+            {...{ orden, filtros, onFiltrosChange }}
+            onOrdenChange={setOrden}
+          />
+        )}
+      </TitleRow>
       {content()}
     </section>
   );
