@@ -50,22 +50,22 @@ colors:
   petalo-tras-texto-dark: "#583141"
 typography:
   display:
-    fontFamily: "Geist Pixel Variable, Geist Mono Variable, ui-monospace, monospace"
+    fontFamily: "Geist Pixel, Geist Mono Variable, ui-monospace, monospace"
     fontSize: "48px"
     fontWeight: 400
     lineHeight: 1.05
   headline:
-    fontFamily: "Geist Pixel Variable, Geist Mono Variable, ui-monospace, monospace"
+    fontFamily: "Geist Pixel, Geist Mono Variable, ui-monospace, monospace"
     fontSize: "32px"
     fontWeight: 400
     lineHeight: 1.15
   title-panel:
-    fontFamily: "Geist Pixel Variable, Geist Mono Variable, ui-monospace, monospace"
+    fontFamily: "Geist Pixel, Geist Mono Variable, ui-monospace, monospace"
     fontSize: "24px"
     fontWeight: 400
     lineHeight: 1.25
   title-section:
-    fontFamily: "Geist Pixel Variable, Geist Mono Variable, ui-monospace, monospace"
+    fontFamily: "Geist Pixel, Geist Mono Variable, ui-monospace, monospace"
     fontSize: "16px"
     fontWeight: 400
     lineHeight: 1.5
