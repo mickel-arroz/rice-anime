@@ -10,7 +10,7 @@ import {
 } from "react";
 import { calificacionNumber, calificacionText } from "../calificacion.ts";
 import { focusIfLost, useFocusOnRemoval } from "../focus.ts";
-import { vistoFailures, vistoGone } from "../messages.ts";
+import { alMarcarText, vistoFailures, vistoGone } from "../messages.ts";
 import type { VistoChange } from "../vistos.ts";
 import { ElegirEstrellas, Estrellas } from "./Estrellas.tsx";
 import { BusyLabel } from "./ui/BusyLabel.tsx";
@@ -30,6 +30,8 @@ interface VistoControlProps {
   isFollowed: boolean;
   /** Si es Visto, se puede decir "Ya lo terminé". */
   canFinish: boolean;
+  /** Cuántos de sus Episodios están en la cola de esta PC: siguen en ella al marcarlo. */
+  enCola: number;
   disabled: boolean;
   /** Los tres devuelven si se pudo guardar. */
   onMark: (calificacion: number) => Promise<boolean>;
@@ -41,7 +43,8 @@ interface VistoControlProps {
 
 /** "¿Visto?", o su Calificación una vez marcado. Abre la ventana para calificarlo. */
 export function VistoControl(props: VistoControlProps) {
-  const { visto, change, canMark, isFollowed, canFinish, disabled, onDismissFailure } = props;
+  const { visto, change, canMark, isFollowed, canFinish, enCola } = props;
+  const { disabled, onDismissFailure } = props;
   const [isOpened, setIsOpened] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const place = useRef<HTMLDivElement>(null);
@@ -125,7 +128,7 @@ export function VistoControl(props: VistoControlProps) {
         )}
         {isOpen && (
           <VistoWindow
-            {...{ place, button, visto, change, isFollowed, canFinish }}
+            {...{ place, button, visto, change, isFollowed, canFinish, enCola }}
             onPick={pick}
             onFinish={finish}
             onClose={close}
@@ -141,7 +144,7 @@ export function VistoControl(props: VistoControlProps) {
 }
 
 interface VistoWindowProps
-  extends Pick<VistoControlProps, "visto" | "change" | "isFollowed" | "canFinish"> {
+  extends Pick<VistoControlProps, "visto" | "change" | "isFollowed" | "canFinish" | "enCola"> {
   /** Donde está el botón: se abre junto a él. */
   place: RefObject<HTMLDivElement | null>;
   button: RefObject<HTMLButtonElement | null>;
@@ -214,7 +217,7 @@ function VistoWindow(props: VistoWindowProps) {
           {vistoFailures[change.kind]}
         </p>
       )}
-      {willLeave && <p id={`${id}-note`}>Sale de “Estoy viendo”.</p>}
+      {willLeave && <p id={`${id}-note`}>{alMarcarText(props.enCola)}</p>}
       {/* Deja de seguirse un momento antes de cerrarse: hasta entonces el botón conserva el foco. */}
       {visto && (props.canFinish || isFinishing) && (
         <div className={styles.actions}>

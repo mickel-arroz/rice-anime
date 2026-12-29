@@ -144,6 +144,15 @@ export const offlineVistos = "Sin conexión no se puede cambiar lo que has visto
 export const vistoEnEmision =
   "Podrás marcarlo como Visto cuando termine: su Sitio dice que sigue en emisión.";
 
+/** Qué pasa al marcar uno que está en "Estoy viendo". `enCola` son sus Episodios en la cola de esta PC. */
+export function alMarcarText(enCola: number) {
+  const sale = "Sale de “Estoy viendo”.";
+  if (enCola === 0) return sale;
+  return enCola === 1
+    ? `${sale} El Episodio que está en la cola termina de bajar.`
+    : `${sale} Los ${enCola} Episodios que están en la cola terminan de bajar.`;
+}
+
 /** Lo que dice la ventana de las estrellas cuando no se pudo guardar. */
 const calificacionFailure = "No se pudo guardar. Tu calificación sigue aquí: inténtalo otra vez.";
 export const vistoFailures = {

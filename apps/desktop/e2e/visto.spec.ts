@@ -1,8 +1,12 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, type Page } from "@playwright/test";
 import {
+  activateDownloads,
   card,
   casilla,
+  follow,
   inPanel,
   type Opened,
   panel,
@@ -10,9 +14,10 @@ import {
   test,
 } from "./anime-fixtures.ts";
 import { textosQueNoSeLeen } from "./contraste.ts";
-import { busqueda, onePiece } from "./fake-animeav1.ts";
+import { busqueda, episodioWith, onePiece } from "./fake-animeav1.ts";
+import { fakeServidor } from "./fake-servidor.ts";
 import { focusLater, home, setTheme } from "./fixtures.ts";
-import { boxOf, button, cardOf, search } from "./pantalla.ts";
+import { boxOf, button, cardOf, results, search } from "./pantalla.ts";
 
 /* Marcar un Anime como Visto desde su Detalle, y calificarlo. */
 
@@ -97,7 +102,8 @@ test("un clic en una estrella lo marca, lo guarda y lo saca de Estoy viendo", as
 
   await boton(window).click();
   await expect(estrellas(window)).toBeFocused();
-  await expect(ventana(window)).toContainText("Sale de “Estoy viendo”.");
+  // Esta PC no descarga: en la cola no hay nada que contar.
+  await expect(ventana(window).getByText("Sale de")).toHaveText("Sale de “Estoy viendo”.");
   // Debajo del botón y alineada con su borde derecho, sin salirse de la ventana de la app.
   const [abierta, suyo] = [await boxOf(ventana(window)), await boxOf(boton(window))];
   expect(abierta.width).toBe(300);
@@ -129,6 +135,42 @@ test("un clic en una estrella lo marca, lo guarda y lo saca de Estoy viendo", as
   await abrir({ ...opened, window: later });
   await expect(calificada(later, "4,5")).toBeVisible();
   expect(api.requests.filter((one) => one.startsWith("PUT /vistos"))).toHaveLength(1);
+});
+
+test("lo que estaba en la cola termina de bajar, sin cortar la que está en curso, y antes dice cuántos son", async ({
+  opened,
+  startApi,
+}) => {
+  const { animeav1, app, window } = opened;
+  const servidor = fakeServidor();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  servidor.held = promise;
+  animeav1.episodio = episodioWith({ MP4Upload: `${await startApi(servidor.listener)}/directo` });
+  const folder = await activateDownloads(app, window);
+  animeav1.anime = onePiece(12, { isFinished: true });
+  animeav1.result = busqueda(1);
+  await search(window, "one piece");
+  await follow(window, 10);
+  await results(window).getByRole("button").click();
+  await expect(casilla(window, 10)).toContainText("Bajando");
+  await expect.poll(() => servidor.downloads).toBe(1);
+
+  await boton(window).click();
+  await expect(ventana(window)).toContainText(
+    "Sale de “Estoy viendo”. Los 3 Episodios que están en la cola terminan de bajar.",
+  );
+  await estrellas(window).click({ position: punto(4) });
+  await expect(calificada(window, "4")).toBeVisible();
+  await expect(inPanel(window, "Estoy viendo")).toBeVisible();
+  await focusLater(app);
+  await expect(casilla(window, 10)).toContainText("Bajando");
+  for (const number of [11, 12]) await expect(casilla(window, number)).toContainText("En cola");
+
+  resolve();
+  await expect(casilla(window, 12)).toContainText("Descargado");
+  // Una vez cada uno: la que estaba en curso no empezó de nuevo.
+  expect(servidor.starts).toEqual([0, 0, 0]);
+  expect(readdirSync(join(folder, "One Piece"))).toEqual(["10.mp4", "11.mp4", "12.mp4"]);
 });
 
 test("se marca sin seguirlo, solo con el teclado, y Escape no cierra el Detalle", async ({
