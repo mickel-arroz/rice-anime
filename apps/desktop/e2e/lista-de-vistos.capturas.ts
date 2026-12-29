@@ -25,10 +25,12 @@ test("Vistos, en el Inicio", async ({ opened }) => {
   const { api, window, reopen, otherDispositivo } = opened;
   await prepareWindow(window);
   const lista = (page = window) => page.getByRole("region", { name: "Vistos", exact: true });
-  const bajar = (page = window) => async () => {
-    await page.getByRole("button", { name: "Vistos", exact: true }).click();
-    await page.mouse.move(0, 0);
-  };
+  const bajar =
+    (page = window) =>
+    async () => {
+      await page.getByRole("button", { name: "Vistos", exact: true }).click();
+      await page.mouse.move(0, 0);
+    };
   await expect(lista()).toContainText("Todavía no has marcado ninguno");
   await capture(opened, "vacia", { estrecha: true, before: bajar() });
 
