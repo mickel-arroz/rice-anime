@@ -297,8 +297,9 @@ async function openApp(): Promise<OpenedApp> {
     saveDownloads: session.setDownloads,
     onChange: (carpeta) => {
       sendToWindow("onCarpetaRaizChange")(carpeta);
-      if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
+      if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.retryWaiting();
     },
+    onAvailable: () => delUsuario.current()?.descargas.resume(),
     onChosen: () => delUsuario.current()?.validador.folderChosen(),
   });
   const descargador = createDescargador({ ajustes, guard, sitios, abiertos });
