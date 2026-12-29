@@ -6,10 +6,19 @@
 }
 
 .list {
+  /* Con la portada del Detalle, sin estirarla, y el borde de la card. */
+  --card-width: calc(var(--cover-width) + 2px);
+  --card-image-height: var(--cover-height);
+  --gap: 12px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 12px;
-  margin: 0;
+  grid-template-columns: repeat(auto-fill, var(--card-width));
+  gap: var(--gap);
+  /* Lo que sobre se reparte a los lados. */
+  justify-content: center;
+  /* 7 por fila como mucho. */
+  width: 100%;
+  max-width: calc(7 * var(--card-width) + 6 * var(--gap));
+  margin: 0 auto;
   padding: 0;
   list-style: none;
 }
@@ -19,7 +28,7 @@
   display: flex;
   min-width: 0;
   content-visibility: auto;
-  contain-intrinsic-size: auto 280px;
+  contain-intrinsic-size: auto 360px;
   overflow-clip-margin: 6px;
 }
 
