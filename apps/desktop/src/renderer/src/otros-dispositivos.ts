@@ -1,5 +1,5 @@
 import type { AnimeEnDispositivo, FichaRef } from "@rice-anime/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DispositivosState } from "../../shared/dispositivos.ts";
 import { momentInline } from "./dates.ts";
 
@@ -22,8 +22,7 @@ export function useOtrosDispositivos(
   { dispositivos, syncedAt }: DispositivosState,
 ): OtroDispositivo[] {
   const [answer, setAnswer] = useState<Respuesta<AnimeEnDispositivo[]>>({ status: "loading" });
-  const otros = dispositivos?.filter(({ current }) => !current) ?? [];
-  const hasOtros = otros.length > 0;
+  const hasOtros = dispositivos?.some(({ current }) => !current) ?? false;
 
   // Cada Sincronización vuelve a cargar los Dispositivos, y con ellos lo que bajaron.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `syncedAt` dice cuándo hubo otra.
@@ -41,7 +40,14 @@ export function useOtrosDispositivos(
     };
   }, [sitio, slug, hasOtros, syncedAt]);
 
-  return otros.map(({ id, name }) => ({ id, name, episodios: episodiosOf(id, answer) }));
+  // Los mismos mientras no cambie nada: cada casilla los compara para no volver a pintarse.
+  return useMemo(
+    () =>
+      (dispositivos ?? [])
+        .filter(({ current }) => !current)
+        .map(({ id, name }) => ({ id, name, episodios: episodiosOf(id, answer) })),
+    [dispositivos, answer],
+  );
 }
 
 function episodiosOf(
