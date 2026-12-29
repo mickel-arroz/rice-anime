@@ -5,7 +5,7 @@ import {
   type Sitio,
   sitioPrincipal,
   sitioRespaldo,
-  type Visto,
+  type VistoEnIndice,
 } from "@rice-anime/shared";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { AnimeEncontrado, NoDisponible, SitiosState } from "../../../shared/sitios.ts";
@@ -40,7 +40,7 @@ interface SearchResultsProps {
   /** El del Anime, lo siga por la Ficha que lo siga. */
   seguimientoOf: (ficha: FichaRef) => Seguimiento | undefined;
   /** El del Anime, tenga las Fichas que tenga. */
-  vistoOf: (ficha: FichaRef) => Visto | undefined;
+  vistoOf: (ficha: FichaRef) => VistoEnIndice | undefined;
   onRetry: () => void;
   onLoadMore: () => void;
   onSearchRespaldo: () => void;

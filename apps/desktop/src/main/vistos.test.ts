@@ -1,22 +1,26 @@
-import type { Seguimiento, Visto } from "@rice-anime/shared";
+import type { Seguimiento, TandaDeVistosQuery, VistoEnIndice } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import type { VistosState } from "../shared/vistos.ts";
 import { enJkanime } from "./testing.ts";
 import { createVistos } from "./vistos.ts";
 
-const entry = (slug: string, calificacion = 4): Visto => ({
-  ...enJkanime(slug),
+const entry = (slug: string, calificacion = 4): VistoEnIndice => ({
   fichas: [enJkanime(slug)],
-  title: slug,
-  imageUrl: null,
   calificacion,
   markedAt: "2026-12-23T10:00:00.000Z",
 });
 
+const isOf = (slug: string) => (one: VistoEnIndice) =>
+  one.fichas.some((ficha) => ficha.slug === slug);
+
 /** Una API falsa que guarda los Vistos, y puede fallar. */
-function setUp(...marked: Visto[]) {
+function setUp(...marked: VistoEnIndice[]) {
   const world = {
     marked,
+    /** Sube con cada cambio, también con los de otro Dispositivo. */
+    version: 7,
+    /** Las veces que respondió con todos. */
+    sent: 0,
     requests: [] as string[],
     fail: null as "offline" | number | null,
     ensureSaved: async (_slug: string) => {},
@@ -26,6 +30,8 @@ function setUp(...marked: Visto[]) {
     onFailure: vi.fn(),
     /** Con qué Seguimiento queda el que se quita. */
     followed: null as Seguimiento | null,
+    /** Lo que responde al pedir una tanda. */
+    tanda: (_path: string) => new Response(null, { status: 500 }),
     /** Lo que responde al marcar uno. */
     saved: (slug: string, calificacion: number) => entry(slug, calificacion),
   };
@@ -34,23 +40,31 @@ function setUp(...marked: Visto[]) {
       world.requests.push(`${init?.method ?? "GET"} ${path}`);
       if (world.fail === "offline") throw new Error("Sin conexión");
       if (world.fail) return new Response(null, { status: world.fail });
-      if (!init?.method) return Response.json(world.marked);
+      const { version } = world;
+      if (path.startsWith("/vistos/tanda")) return world.tanda(path);
+      if (!init?.method) {
+        if (new Headers(init?.headers).get("if-none-match") === `"${version}"`) {
+          return new Response(null, { status: 304 });
+        }
+        world.sent++;
+        return Response.json({ version, vistos: world.marked });
+      }
       const slug = path.split("/")[3] ?? "";
       if (init.method === "DELETE") {
-        world.marked = world.marked.filter((one) => one.slug !== slug);
-        return Response.json(world.followed);
+        world.marked = world.marked.filter((one) => !isOf(slug)(one));
+        return Response.json({ version: ++world.version, seguimiento: world.followed });
       }
       if (init.method === "PATCH") {
         const { calificacion } = JSON.parse(String(init.body));
-        const found = world.marked.find((one) => one.slug === slug);
+        const found = world.marked.find(isOf(slug));
         if (!found) return new Response(null, { status: 404 });
         const changed = { ...found, calificacion };
         world.marked = world.marked.map((one) => (one === found ? changed : one));
-        return Response.json(changed);
+        return Response.json({ version: ++world.version, visto: changed });
       }
       const saved = world.saved(slug, JSON.parse(String(init.body)).calificacion);
-      world.marked = [saved, ...world.marked.filter((one) => one.slug !== slug)];
-      return Response.json(saved);
+      world.marked = [saved, ...world.marked.filter((one) => !isOf(slug)(one))];
+      return Response.json({ version: ++world.version, visto: saved });
     },
     ensureSaved: ({ slug }) => world.ensureSaved(slug),
     onSaved: world.onSaved,
@@ -86,7 +100,7 @@ test("un Anime con dos Fichas sale una sola vez", async () => {
   const { world, vistos, open } = setUp(entry("karin", 2), entry("bleach"));
   await open();
   const av1 = { sitio: "animeav1", slug: "chibi-vampire" } as const;
-  const emparejado = { ...entry("chibi-vampire", 5), ...av1, fichas: [av1, enJkanime("karin")] };
+  const emparejado = { ...entry("chibi-vampire", 5), fichas: [av1, enJkanime("karin")] };
   world.saved = () => emparejado;
 
   await vistos.mark(av1, 5);
@@ -121,6 +135,7 @@ test("si otro Dispositivo ya lo desmarcó, cambiar la Calificación falla y deja
   vi.spyOn(console, "error").mockImplementation(() => {});
   await open();
   world.marked = [entry("bleach")];
+  world.version++;
   expect(await vistos.rate(enJkanime("karin"), 4.5)).toBe(false);
   // Ya se sabe al terminar, sin esperar a la próxima carga.
   expect(vistos.getState().vistos).toEqual([entry("bleach")]);
@@ -180,6 +195,7 @@ test("sin conexión conserva lo último cargado, y al volver trae lo de otros Di
   const { world, vistos, open } = setUp(entry("karin"));
   await open();
   world.marked = [entry("bleach")];
+  world.version++;
   vistos.sessionChecked({ offline: true });
   expect(vistos.getState().vistos).toEqual([entry("karin")]);
   expect(world.requests).toHaveLength(1);
@@ -199,4 +215,77 @@ test.each([
   await expect(vistos.mark(enJkanime(slug), calificacion as number)).rejects.toThrow();
   await expect(vistos.rate(enJkanime(slug), calificacion as number)).rejects.toThrow();
   expect(world.requests).toEqual(["GET /vistos"]);
+});
+
+/* Lo que se vuelve a pedir, y lo que no. */
+
+test("si no cambió nada, la API no los manda otra vez, y no se avisa de ningún cambio", async () => {
+  const { world, vistos, open } = setUp(entry("karin"));
+  await open();
+  const { length } = world.states;
+  for (let time = 0; time < 3; time++) {
+    vistos.sessionChecked({ offline: false });
+    await vistos.loaded();
+  }
+  expect(world.requests).toHaveLength(4);
+  expect(world.sent).toBe(1);
+  expect(world.states).toHaveLength(length);
+});
+
+test("un cambio propio tampoco hace que lleguen otra vez, y sube la versión", async () => {
+  const { world, vistos, open } = setUp(entry("karin"));
+  await open();
+  await vistos.mark(enJkanime("bleach"), 3);
+  await vistos.rate(enJkanime("bleach"), 4);
+  await vistos.remove(enJkanime("karin"));
+  expect(vistos.getState()).toEqual({ vistos: [entry("bleach")], version: 10, failed: false });
+  vistos.sessionChecked({ offline: false });
+  await vistos.loaded();
+  expect(world.sent).toBe(1);
+});
+
+test("si a la vez cambió algo otro Dispositivo, el cambio propio lo trae", async () => {
+  const { world, vistos, open } = setUp(entry("karin", 2));
+  await open();
+  world.marked = [entry("toriko"), entry("karin", 2)];
+  world.version++;
+  await vistos.rate(enJkanime("karin"), 5);
+  await vistos.loaded();
+  expect(vistos.getState()).toEqual({
+    ...{ vistos: [entry("toriko"), entry("karin", 5)], version: 9, failed: false },
+  });
+});
+
+const primera: TandaDeVistosQuery = { orden: "az", calificaciones: [], tipos: [], cuantos: 20 };
+
+test("una tanda se pide con su orden, sus filtros y desde dónde", async () => {
+  const { world, vistos, open } = setUp(entry("karin"));
+  await open();
+  const tanda = { version: 7, vistos: [], siguen: 0 };
+  world.tanda = () => Response.json(tanda);
+  expect(await vistos.tanda(primera)).toEqual({ status: "read", tanda });
+  await vistos.tanda({
+    ...{ orden: "marked", calificaciones: ["five", "less"], tipos: ["movie"], cuantos: 40 },
+    ...{ despues: enJkanime("karin"), version: 7 },
+  });
+  expect(world.requests.slice(1)).toEqual([
+    "GET /vistos/tanda?orden=az&cuantos=20",
+    "GET /vistos/tanda?orden=marked&cuantos=40&calificaciones=five,less&tipos=movie&despues=jkanime/karin&version=7",
+  ]);
+});
+
+test("una tanda dice si falló o si algo cambió, y si es más nueva pone al día lo que se sabe de todos", async () => {
+  const { world, vistos, open } = setUp(entry("karin"));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await open();
+  expect(await vistos.tanda(primera)).toEqual({ status: "failed" });
+  world.tanda = () => new Response(null, { status: 409 });
+  expect(await vistos.tanda(primera)).toEqual({ status: "changed" });
+
+  world.marked = [entry("bleach")];
+  world.version++;
+  world.tanda = () => Response.json({ version: 8, vistos: [], siguen: 0 });
+  await vistos.tanda(primera);
+  await vistos.loaded();
+  expect(vistos.getState()).toMatchObject({ vistos: [entry("bleach")], version: 8 });
 });

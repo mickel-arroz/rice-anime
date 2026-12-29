@@ -15,6 +15,7 @@ import {
   visto,
 } from "./db/schema.ts";
 import { spreadDescarteStatements } from "./descartes.ts";
+import { bumpVistosOf } from "./version-de-vistos.ts";
 
 /** Las Fichas que se quedan en un Anime al quitarle una: siempre hay alguna. */
 export type Siguen = [FichaRef, ...FichaRef[]];
@@ -44,7 +45,11 @@ export function correccionStatements(
 ): Statements {
   if (!elegida) {
     const none = siguen.map((one) => decide(db, userId, one, { sitio, slug: null }, true));
-    return [...(quitada ? leave(db, userId, quitada, siguen) : []), ...none];
+    return [
+      ...(quitada ? leave(db, userId, quitada, siguen) : []),
+      ...none,
+      bumpVistosOf(db, userId),
+    ];
   }
   const todas: Siguen = [...siguen, elegida];
   const [first] = siguen;
@@ -83,6 +88,7 @@ export function correccionStatements(
             .set({ startEpisodio })
             .where(and(eq(seguimiento.userId, userId), isOfSome(seguimiento, todas))),
         ]),
+    bumpVistosOf(db, userId),
   ];
 }
 

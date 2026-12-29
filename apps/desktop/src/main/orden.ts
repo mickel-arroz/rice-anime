@@ -1,6 +1,6 @@
+import { type OrdenDeVistos, ordenesDeVistos } from "@rice-anime/shared";
 import { z } from "zod";
 import { type Orden, ordenes } from "../shared/seguimientos.ts";
-import { type OrdenDeVistos, ordenesDeVistos } from "../shared/vistos.ts";
 import { createJsonFile } from "./json-file.ts";
 
 interface Ordenes {

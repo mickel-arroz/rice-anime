@@ -1,9 +1,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { OrdenDeVistos } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Orden } from "../shared/seguimientos.ts";
-import type { OrdenDeVistos } from "../shared/vistos.ts";
 import { createAjusteDeOrden } from "./orden.ts";
 
 let dir: string;

@@ -35,6 +35,8 @@ button.card:hover,
 
 .title {
   display: -webkit-box;
+  flex: none;
+  min-height: var(--card-title-height, auto);
   overflow: hidden;
   font-size: 13px;
   font-weight: 500;

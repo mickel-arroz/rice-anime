@@ -21,6 +21,7 @@ import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { emparejamiento, episodio, ficha, seguimiento } from "./db/schema.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
+import { bumpVistosWith } from "./version-de-vistos.ts";
 
 /** Emparejar las Fichas que son claramente el mismo Anime, para todos los Usuarios. */
 export function emparejamientoRoutes({ db, requireSession }: RouteDependencies) {
@@ -173,6 +174,9 @@ async function saveSearch(
       },
     });
   // Si alguna ya estaba emparejada con otra, la segunda lo deja como dudoso.
-  const [, , [saved]] = await db.batch([savePair, saveUnpaired, find]);
+  const [, , [saved]] = await db.batch([
+    ...([savePair, saveUnpaired, find] as const),
+    bumpVistosWith(db, [one, other]),
+  ]);
   return saved?.result ?? null;
 }

@@ -47,6 +47,7 @@ export async function open(api: TestApi, email = `${randomUUID()}@example.com`) 
   return {
     id,
     email,
+    token,
     send,
     read,
     /** Alguien leyó esa Ficha entera en su Sitio y la subió al Catálogo. */

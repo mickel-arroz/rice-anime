@@ -1,4 +1,4 @@
-import { type AnimeNuevo, deshacerMs, fichaKey, type Visto } from "@rice-anime/shared";
+import { type AnimeNuevo, deshacerMs, fichaKey, type VistoEnIndice } from "@rice-anime/shared";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { findVisto } from "../../../shared/vistos.ts";
 import type { useAnimesNuevos } from "../animes-nuevos.ts";
@@ -17,7 +17,7 @@ import { Icon } from "./ui/Icon.tsx";
 interface AnimesNuevosProps
   extends Omit<ReturnType<typeof useAnimesNuevos>, "failures" | "dismissFailure"> {
   /** Los del Usuario, o `null` si todavía no se conocen. */
-  vistos: Visto[] | null;
+  vistos: VistoEnIndice[] | null;
   offline: boolean;
   /** Si cambia, la fila empieza otra vez por el principio. */
   inicios: number;
@@ -77,7 +77,7 @@ interface NuevoProps {
   /** Se acaba de quitar. */
   isFaded: boolean;
   /** Si el Usuario ya lo vio. */
-  visto: Visto | undefined;
+  visto: VistoEnIndice | undefined;
   now: Date;
   offline: boolean;
   onOpen: () => void;
