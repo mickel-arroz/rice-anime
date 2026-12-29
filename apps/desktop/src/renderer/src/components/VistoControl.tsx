@@ -9,7 +9,7 @@ import {
 } from "react";
 import { calificacionNumber, calificacionText } from "../calificacion.ts";
 import { useFocusOnRemoval } from "../focus.ts";
-import { markFailure } from "../messages.ts";
+import { alMarcarText, markFailure } from "../messages.ts";
 import type { VistoChange } from "../vistos.ts";
 import { ElegirEstrellas, Estrellas } from "./Estrellas.tsx";
 import { Button } from "./ui/Button.tsx";
@@ -24,6 +24,8 @@ interface VistoControlProps {
   change: VistoChange | undefined;
   /** Está en "Estoy viendo". */
   isFollowed: boolean;
+  /** Cuántos de sus Episodios están en la cola de esta PC: siguen en ella al marcarlo. */
+  enCola: number;
   disabled: boolean;
   /** Devuelve si se pudo guardar. */
   onMark: (calificacion: number) => Promise<boolean>;
@@ -33,7 +35,7 @@ interface VistoControlProps {
 
 /** "¿Visto?", con su ventana para calificar el Anime. Una vez marcado, su Calificación. */
 export function VistoControl(props: VistoControlProps) {
-  const { visto, change, isFollowed, disabled, onMark, onDismissFailure } = props;
+  const { visto, change, isFollowed, enCola, disabled, onMark, onDismissFailure } = props;
   const [isOpened, setIsOpened] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const place = useRef<HTMLDivElement>(null);
@@ -86,7 +88,7 @@ export function VistoControl(props: VistoControlProps) {
         )}
         {isOpen && (
           <VistoWindow
-            {...{ place, button, change, isSaving, isFollowed }}
+            {...{ place, button, change, isSaving, isFollowed, enCola }}
             onPick={mark}
             onClose={close}
             onLeave={leave}
@@ -100,7 +102,7 @@ export function VistoControl(props: VistoControlProps) {
   );
 }
 
-interface VistoWindowProps extends Pick<VistoControlProps, "change" | "isFollowed"> {
+interface VistoWindowProps extends Pick<VistoControlProps, "change" | "isFollowed" | "enCola"> {
   /** Donde está el botón: se abre junto a él. */
   place: RefObject<HTMLDivElement | null>;
   button: RefObject<HTMLButtonElement | null>;
@@ -114,7 +116,8 @@ interface VistoWindowProps extends Pick<VistoControlProps, "change" | "isFollowe
 
 /** La ventana de las estrellas. Está en la página solo mientras está abierta. */
 function VistoWindow(props: VistoWindowProps) {
-  const { place, button, change, isSaving, isFollowed, onPick, onClose, onLeave } = props;
+  const { place, button, change, isSaving, isFollowed, enCola } = props;
+  const { onPick, onClose, onLeave } = props;
   const popover = useRef<HTMLDivElement>(null);
   const estrellas = useRef<HTMLDivElement>(null);
   const [elegida, setElegida] = useState(change?.calificacion ?? null);
@@ -170,7 +173,7 @@ function VistoWindow(props: VistoWindowProps) {
           {markFailure}
         </p>
       )}
-      {isFollowed && <p id={`${id}-note`}>Sale de “Estoy viendo”.</p>}
+      {isFollowed && <p id={`${id}-note`}>{alMarcarText(enCola)}</p>}
     </div>
   );
 }

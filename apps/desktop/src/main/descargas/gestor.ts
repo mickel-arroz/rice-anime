@@ -209,12 +209,14 @@ export function createGestor(options: GestorOptions) {
     }
     const final = finalOf(outcome, doing);
     if (final) {
+      // Mientras bajaba pudo dejar de seguirse su Anime: se cuenta con lo último que se supo.
+      const { startEpisodio } = queue.find((one) => isSameEpisodio(one, episodio)) ?? episodio;
       queue = queue.filter((one) => !isSameEpisodio(one, episodio));
       empezadas.delete(key);
       warned.clear();
       try {
         const { startedAt, attempts } = empezada;
-        onFinished(episodio, final, { startedAt, attempts });
+        onFinished({ ...episodio, startEpisodio }, final, { startedAt, attempts });
       } catch (error) {
         // Las demás no tienen la culpa.
         console.error("No se pudo contar cómo terminó una Descarga:", error);
