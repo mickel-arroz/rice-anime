@@ -107,3 +107,13 @@ button:not([aria-disabled="true"]):hover > .face {
   margin: 4px 0 -8px;
   white-space: nowrap;
 }
+
+.failure + .actions {
+  margin-top: 8px;
+}
+
+/* Más pequeño: junto a "Quitar de Vistos" tiene que caber en una fila. */
+.actions > button {
+  padding: 0 12px;
+  font-size: 13px;
+}
