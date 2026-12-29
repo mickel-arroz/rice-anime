@@ -6,7 +6,8 @@ import {
   vistoRequest,
   vistosPath,
 } from "@rice-anime/shared";
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
@@ -17,6 +18,7 @@ import {
   isPrincipalOf,
   isSeguimientoOf,
   isVistoOf,
+  isVistoQueGuarda,
   readFichas,
   tipoOf,
 } from "./anime.ts";
@@ -45,7 +47,7 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
     const [found] = await db.select({ slug: ficha.slug }).from(ficha).where(isOfFicha(ficha, ref));
     if (!found) throw new HTTPException(404);
 
-    const [marked, , , [saved]] = await markVisto(db, userId, ref, calificacion);
+    const [, marked, , , [saved]] = await markVisto(db, userId, ref, calificacion);
     // No está finalizado: lo dice su Sitio, o no dice nada.
     if (marked.rowsAffected === 0 || !saved) throw new HTTPException(409);
     return c.json<Visto>(toVisto(saved));
@@ -89,6 +91,17 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number) 
     union all select ${ref.sitio}, ${ref.slug}, 1 order by lugar limit 1
   )`;
   return db.batch([
+    // Si lo sigue, vuelve con ese Seguimiento, y no con uno que guardara cualquiera de sus Vistos.
+    db
+      .update(visto)
+      .set({ startEpisodio: null, followedAt: null })
+      .where(
+        and(
+          isDelAnime(userId, ref)(visto),
+          isFinished,
+          sql`exists (select 1 from ${seguimiento} where ${isSeguimientoOf(userId, ref)})`,
+        ),
+      ),
     db
       .insert(visto)
       .select(
@@ -127,14 +140,18 @@ const unmarkVisto = (db: Db, userId: string, ref: FichaRef) =>
       // Si marcó dos de sus Fichas antes de que se emparejaran, vuelve el más antiguo.
       sql`select ${visto.userId}, ${visto.sitio}, ${visto.slug}, ${visto.startEpisodio}, ${visto.followedAt}
         from ${visto}
-        where ${and(eq(visto.userId, userId), isOfAnime(visto, userId, ref), isNotNull(visto.followedAt))}
-          and not exists (select 1 from ${seguimiento} where ${isSeguimientoOf(userId, ref)})
-        order by ${visto.followedAt} limit 1`,
+        where ${isVistoQueGuarda(visto, isDelAnime(userId, ref))}
+          and not exists (select 1 from ${seguimiento} where ${isSeguimientoOf(userId, ref)})`,
     ),
-    db.delete(visto).where(and(eq(visto.userId, userId), isOfAnime(visto, userId, ref))),
+    db.delete(visto).where(isDelAnime(userId, ref)(visto)),
     selectSeguimientos(db, userId, ref),
   ]);
 
+/** ¿La fila es un Visto de ese Usuario, de cualquiera de las Fichas del Anime? */
+const isDelAnime = (userId: AnyUsuario, ref: FichaRef | typeof visto) => (table: typeof visto) =>
+  and(eq(table.userId, userId), isOfAnime(table, userId, ref));
+
+const guardado = alias(visto, "guardado");
 /** Los Vistos de un Usuario, uno por Anime, o solo el del Anime de una Ficha. */
 const selectVistos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
   db
@@ -148,10 +165,11 @@ const selectVistos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
       estado: estadoOf(userId, visto),
       calificacion: visto.calificacion,
       markedAt: visto.markedAt,
-      startEpisodio: visto.startEpisodio,
+      startEpisodio: guardado.startEpisodio,
     })
     .from(visto)
     .innerJoin(ficha, isPrincipalOf(ficha, userId, visto))
+    .leftJoin(guardado, isVistoQueGuarda(guardado, isDelAnime(userId, visto)))
     .where(and(eq(visto.userId, userId), isVistoOf(userId, ref ?? visto)))
     .orderBy(desc(visto.markedAt), ficha.slug, ficha.sitio);
 
