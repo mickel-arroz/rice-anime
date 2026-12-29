@@ -42,6 +42,22 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
     return c.json<Visto>(toVisto(saved));
   });
 
+  routes.patch(vistoPath(fichaParams), requireSession, async (c) => {
+    const ref = readFichaRef(c);
+    const userId = c.var.user.id;
+    const { calificacion } = await readBody(c, vistoRequest);
+    const [, [saved]] = await db.batch([
+      db
+        .update(visto)
+        .set({ calificacion, ratedAt: new Date() })
+        .where(and(eq(visto.userId, userId), isVistoOf(userId, ref))),
+      selectVistos(db, userId, ref),
+    ]);
+    // Otro Dispositivo pudo quitarlo: no se vuelve a marcar.
+    if (!saved) throw new HTTPException(404);
+    return c.json<Visto>(toVisto(saved));
+  });
+
   return routes;
 }
 
@@ -72,6 +88,8 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number) 
         set: {
           calificacion: sql`excluded.calificacion`,
           ratedAt: sql`excluded.rated_at`,
+          // Si lo seguía otra vez, lo acaba de terminar: pasa a recién marcado.
+          markedAt: sql`iif(excluded.followed_at is null, ${visto.markedAt}, excluded.marked_at)`,
           // Al repetirlo ya no se sigue, y vale lo que se guardó la primera vez.
           startEpisodio: sql`coalesce(excluded.start_episodio, ${visto.startEpisodio})`,
           followedAt: sql`coalesce(excluded.followed_at, ${visto.followedAt})`,
