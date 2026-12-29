@@ -11,7 +11,7 @@ import {
   vistos as vistosSchema,
 } from "@rice-anime/shared";
 import { noVistos, type VistosState } from "../shared/vistos.ts";
-import { json, readJson } from "./api-client.ts";
+import { ApiError, json, readJson } from "./api-client.ts";
 import { createLoader } from "./loader.ts";
 import type { Session, SignedInSession } from "./session.ts";
 
@@ -38,6 +38,15 @@ export function createVistos(options: VistosOptions) {
     onChange,
   });
 
+  /** Aplica a la lista un cambio que ya está en la API. */
+  const applySaved = (change: (all: Visto[]) => Visto[]) => {
+    const mustReload = loader.applySaved((state) =>
+      state.vistos ? { ...state, vistos: change(state.vistos) } : state,
+    );
+    if (mustReload) loader.load();
+  };
+  const isOf = (visto: Visto) => (one: Visto) => visto.fichas.some((ficha) => hasFicha(one, ficha));
+
   return {
     getState: loader.getState,
 
@@ -56,16 +65,34 @@ export function createVistos(options: VistosOptions) {
           vistoSchema,
         );
         onSaved(saved);
-        const mustReload = loader.applySaved((state) => {
-          const others = state.vistos?.filter(
-            (one) => !saved.fichas.some((ficha) => hasFicha(one, ficha)),
-          );
-          return others ? { ...state, vistos: [saved, ...others] } : state;
-        });
-        if (mustReload) loader.load();
+        const isSaved = isOf(saved);
+        applySaved((all) => [saved, ...all.filter((one) => !isSaved(one))]);
         return true;
       } catch (error) {
         console.error(`No se pudo marcar como Visto ${fichaKey(ficha)}:`, error);
+        onFailure();
+        return false;
+      }
+    },
+
+    /** Cambia solo la Calificación de uno que ya es Visto. Devuelve si se pudo guardar. */
+    async rate(wanted: FichaRef, calificacion: number) {
+      const ficha = fichaRef.parse(wanted);
+      const body = vistoRequest.parse({ calificacion });
+      try {
+        const saved = await readJson(
+          await request(vistoPath(ficha), json("PATCH", body)),
+          vistoSchema,
+        );
+        const isSaved = isOf(saved);
+        applySaved((all) => all.map((one) => (isSaved(one) ? saved : one)));
+        return true;
+      } catch (error) {
+        console.error(`No se pudo cambiar la Calificación de ${fichaKey(ficha)}:`, error);
+        // Otro Dispositivo lo quitó. Se sabe ya, antes de decir que falló.
+        if (error instanceof ApiError && error.status === 404) {
+          applySaved((all) => all.filter((one) => !hasFicha(one, ficha)));
+        }
         onFailure();
         return false;
       }

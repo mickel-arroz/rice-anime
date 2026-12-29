@@ -413,7 +413,10 @@ test("sin conexión se desactivan y se dice por qué, y las cards se abren", asy
   const { app, window } = await abrir(opened, [gravedad, sastre]);
   const why = seccion(window).getByText("Para quitar uno hace falta conexión con la API.");
   await expect(why).toHaveCount(0);
+  // Notar que no hay conexión puede tardar más que la oferta, que solo espera con el ratón en la fila.
+  await window.clock.pauseAt(Date.now() + 60_000);
   await noMeInteresa(window, sastre.title).click();
+  await soltar(window);
   await expect.poll(() => enOtro(opened)).toEqual([gravedad.title]);
 
   api.offline = true;
