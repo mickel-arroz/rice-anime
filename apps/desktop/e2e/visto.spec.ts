@@ -57,7 +57,8 @@ async function abrir({ animeav1, window }: Opened, { isFinished = true } = {}) {
   animeav1.anime = onePiece(12, { isFinished });
   animeav1.result = busqueda(1);
   await search(window, "one piece");
-  await card(window).click();
+  // Una vez marcado, el nombre de su card también lo dice.
+  await results(window).first().getByRole("button").click();
   await expect(casilla(window, 12)).toBeVisible();
 }
 

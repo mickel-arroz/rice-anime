@@ -44,7 +44,8 @@ button.card:hover,
   -webkit-line-clamp: 3;
 }
 
-.tag {
+.tag,
+.mark {
   margin-top: 4px;
 }
 

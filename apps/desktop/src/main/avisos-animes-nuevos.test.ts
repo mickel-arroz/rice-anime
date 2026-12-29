@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AnimeNuevo, FichaRef } from "@rice-anime/shared";
+import type { AnimeNuevo, FichaRef, Visto } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { noVistos } from "../shared/vistos.ts";
 import { createAnimesNuevos } from "./animes-nuevos.ts";
 import { createAjusteDeAvisos } from "./avisos-animes-nuevos.ts";
 import { enJkanime } from "./testing.ts";
@@ -25,10 +26,18 @@ const nuevo = (title: string, fichas = [enAnimeav1(title.toLowerCase())]): Anime
   ...{ fichas, title, imageUrl: null, since: "2026-12-24T10:00:00.000Z" },
 });
 
+/** Un Visto con esas Fichas. */
+const visto = (...fichas: [FichaRef, ...FichaRef[]]): Visto => ({
+  ...{ ...fichas[0], fichas, title: fichas[0].slug, imageUrl: null },
+  ...{ calificacion: 4.5, markedAt: "2026-12-24T12:00:00.000Z" },
+});
+
 /** La app de un Usuario en un Dispositivo, en segundo plano. `reopen` la cierra y la vuelve a abrir. */
 function setUp({ usuario = "ana" } = {}) {
   const pc = { isInFront: false, notified: [] as [string, string][] };
   const api = { animes: [] as AnimeNuevo[], isDown: false };
+  /** Los Vistos que se conocen aquí, y la carga en curso. */
+  const vistos = { state: noVistos, loading: Promise.resolve() };
   // El de la PC: es el mismo para todos sus Usuarios.
   const ajuste = createAjusteDeAvisos({
     file: join(dir, "avisos.json"),
@@ -40,6 +49,7 @@ function setUp({ usuario = "ana" } = {}) {
         if (api.isDown) throw new Error("Sin conexión");
         return Response.json(api.animes);
       },
+      vistos: { getState: () => vistos.state, loaded: () => vistos.loading },
       ...{ onChange: () => {}, onFailure: () => {} },
       avisos: {
         file: join(dir, `${usuario}.json`),
@@ -52,6 +62,7 @@ function setUp({ usuario = "ana" } = {}) {
   const app = {
     pc,
     api,
+    vistos,
     ajuste,
     get nuevos() {
       return nuevos;
@@ -203,6 +214,44 @@ test("no avisa de uno que vuelve porque se dejó de seguir, aunque aquí nunca h
   const app = await setUpUsada();
   app.nuevos.followed([{ fichas: [enAnimeav1("cero-gravedad"), enJkanime("zero-gravity")] }]);
   await app.revisar(nuevo("Cero Gravedad", [enJkanime("zero-gravity")]));
+  expect(app.avisos()).toEqual([]);
+});
+
+test("no avisa de un Visto, lo reconoce por cualquiera de sus Fichas, y al quitarlo tampoco es noticia", async () => {
+  const app = await setUpUsada();
+  const [enAnime, enJk] = [enAnimeav1("cero-gravedad"), enJkanime("zero-gravity")];
+  app.vistos.state = { vistos: [visto(enAnime, enJk)], failed: false };
+  await app.revisar(nuevo("Cero Gravedad", [enJk]), orbita);
+  expect(app.avisos()).toEqual([["Anime nuevo", "Órbita Baja"]]);
+
+  app.vistos.state = { vistos: [], failed: false };
+  await app.revisar(nuevo("Cero Gravedad", [enJk]), orbita);
+  expect(app.avisos()).toEqual([]);
+});
+
+test("si los Vistos se están cargando, los espera antes de avisar", async () => {
+  const app = await setUpUsada();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  app.vistos.loading = promise;
+  const revised = app.revisar(gravedad, orbita);
+  await vi.waitFor(() => expect(app.nuevos.getState().animes).toHaveLength(2));
+  // Lo marcó en otro Dispositivo.
+  app.vistos.state = { vistos: [visto(enAnimeav1("cero-gravedad"))], failed: false };
+  resolve();
+  await revised;
+  expect(app.avisos()).toEqual([["Anime nuevo", "Órbita Baja"]]);
+});
+
+test("si el Usuario sale mientras se esperan los Vistos, no se olvida que era la primera vez", async () => {
+  const app = setUp();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  app.vistos.loading = promise;
+  const revised = app.revisar(gravedad);
+  await vi.waitFor(() => expect(app.nuevos.getState().animes).toHaveLength(1));
+  app.reopen();
+  resolve();
+  await revised;
+  await app.revisar(gravedad);
   expect(app.avisos()).toEqual([]);
 });
 

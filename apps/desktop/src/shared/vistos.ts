@@ -1,4 +1,4 @@
-import type { Visto } from "@rice-anime/shared";
+import { type FichaRef, hasFicha, type Visto } from "@rice-anime/shared";
 
 /** Los Vistos del Usuario, como se conocen en este Dispositivo. */
 export interface VistosState {
@@ -10,3 +10,7 @@ export interface VistosState {
 
 /** Todavía no se cargó nada. */
 export const noVistos: VistosState = { vistos: null, failed: false };
+
+/** El Visto de un Anime que tiene esas Fichas: basta con que coincida una. */
+export const findVisto = (vistos: Visto[] | null, fichas: FichaRef[]) =>
+  vistos?.find((visto) => fichas.some((ficha) => hasFicha(visto, ficha)));
