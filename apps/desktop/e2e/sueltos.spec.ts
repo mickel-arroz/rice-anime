@@ -153,7 +153,8 @@ test("con el teclado se marca una, se extiende el rango, y el foco no se pierde"
   await keyboard.press("Home");
   await keyboard.press("ArrowDown");
   const [first, below] = [suelto(window, 1), window.locator(":focus")];
-  expect((await boxOf(below)).x).toBe((await boxOf(first)).x);
+  // La misma columna: el navegador puede redondear distinto las centésimas de píxel.
+  expect((await boxOf(below)).x).toBeCloseTo((await boxOf(first)).x, 0);
   expect((await boxOf(below)).y).toBeGreaterThan((await boxOf(first)).y);
   await keyboard.press("ArrowUp");
   await expect(first).toBeFocused();

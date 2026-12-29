@@ -140,6 +140,7 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
   const nothing = async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] });
   const reader = {
     getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
+    restUntil: () => {},
     readInicio: async () => ({ status: "read" as const, value: { ultimos: [], nuevos: [] } }),
     readHorario: async () => ({ status: "read" as const, value: null }),
     readAnime: async () => ({ status: "read" as const, value: null }),
@@ -160,7 +161,12 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
       ...{ onFailure: ignore, onChange: ignore },
     },
     dispositivos: { checkSession: async () => {}, onChange: ignore },
-    revision: { sitios: reader, onEpisodiosSaved: ignore, onChange: ignore },
+    revision: {
+      hasInternet: async () => true,
+      sitios: reader,
+      onEpisodiosSaved: ignore,
+      onChange: ignore,
+    },
     emparejador: {
       ...{ reader, isAvailable: () => false },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
