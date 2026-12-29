@@ -1,20 +1,20 @@
 import { type BigIntStats, constants } from "node:fs";
+import { posix, win32 } from "node:path";
+import { maxFileCreationMs, maxWindowsPath } from "@rice-anime/shared";
+import { z } from "zod";
+import type { CarpetaProblem } from "../shared/ajustes.ts";
 import {
   access,
-  type FileHandle,
   lstat,
   mkdir,
+  type OpenFile,
   open,
   readdir,
   realpath,
   rename,
   stat,
   statfs,
-} from "node:fs/promises";
-import { posix, win32 } from "node:path";
-import { maxFileCreationMs, maxWindowsPath } from "@rice-anime/shared";
-import { z } from "zod";
-import type { CarpetaProblem } from "../shared/ajustes.ts";
+} from "./archivos.ts";
 import { createJsonFile } from "./json-file.ts";
 
 export interface FileGuardOptions {
@@ -202,7 +202,7 @@ export function createFileGuard({
     created.set(rest);
   };
   /** Si lo que hay en esa ruta, o lo que se abrió en ella, es el archivo que creó la app. */
-  const isOurs = async (path: string, handle?: FileHandle) => {
+  const isOurs = async (path: string, handle?: OpenFile) => {
     const known = created.get()[path];
     if (!known) return false;
     const stats = await (handle ? handle.stat({ bigint: true }) : lstat(path, { bigint: true }));
@@ -222,7 +222,7 @@ export function createFileGuard({
     };
     return isSame(known) || (known.next !== undefined && isSame(known.next));
   };
-  const assertOurs = async (path: string, handle?: FileHandle) => {
+  const assertOurs = async (path: string, handle?: OpenFile) => {
     if (!(await isOurs(path, handle))) throw new DiskError("foreign-file", path);
   };
 
@@ -269,7 +269,7 @@ export function createFileGuard({
     }
 
     /** Un archivo parcial ya abierto, en esa carpeta. */
-    function toPartial(folder: string, path: string, handle: FileHandle): PartialFile {
+    function toPartial(folder: string, path: string, handle: OpenFile): PartialFile {
       // Cerrarlo dos veces no falla.
       const close = () => onDisk(path, () => handle.close());
       return {
@@ -412,6 +412,13 @@ export function createFileGuard({
   }
 
   const guard = {
+    /** Si hay algo en esa ruta. */
+    exists: (path: string) =>
+      access(path).then(
+        () => true,
+        () => false,
+      ),
+
     /** Comprueba si una carpeta sirve de Carpeta raíz. No escribe nada en ella. */
     async checkRoot(folder: string): Promise<RootCheck> {
       const reject = (problem: CarpetaProblem): RootCheck => ({ ok: false, problem });
@@ -461,13 +468,19 @@ const exists = (path: string) =>
     },
   );
 
+/** Lo que se lee de un archivo de una vez. */
+const readBytes = 64 * 1024;
+
 /** Lo que hay en un archivo desde ese byte: esos, o menos si se acaba. */
-async function readFrom(handle: FileHandle, start: number, length: number): Promise<Uint8Array> {
+async function readFrom(handle: OpenFile, start: number, length: number): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
-  if (length === 0) return new Uint8Array();
-  const range = { start, end: start + length - 1 };
-  for await (const chunk of handle.createReadStream({ ...range, autoClose: false }))
-    chunks.push(chunk);
+  for (let done = 0; done < length; ) {
+    const buffer = Buffer.alloc(Math.min(length - done, readBytes));
+    const { bytesRead } = await handle.read({ buffer, position: start + done });
+    if (bytesRead === 0) break;
+    chunks.push(buffer.subarray(0, bytesRead));
+    done += bytesRead;
+  }
   return new Uint8Array(Buffer.concat(chunks));
 }
 
