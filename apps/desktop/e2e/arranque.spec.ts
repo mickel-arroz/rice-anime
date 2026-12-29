@@ -52,3 +52,19 @@ test("un título de un tamaño nuevo se dibuja sin parar la ventana", async ({
   // Unos 3 ms. Con los contornos sin simplificar, unos 70.
   expect(fastest).toBeLessThan(25);
 });
+
+test("la sesión guardada se comprueba sin esperar a que cargue la ventana", async ({
+  openApp,
+  startApi,
+}) => {
+  const { api, listener } = fakeApi();
+  const apiUrl = await startApi(listener);
+  const first = await openApp(apiUrl, { sessionToken: "ana" });
+  await expect(home(await first.firstWindow())).toBeVisible();
+  await first.close();
+  const before = api.syncs;
+
+  await openApp(apiUrl, { hasPage: false });
+
+  await expect.poll(() => api.syncs).toBeGreaterThan(before);
+});
