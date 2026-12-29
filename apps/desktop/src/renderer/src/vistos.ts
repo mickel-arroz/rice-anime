@@ -5,7 +5,9 @@ import { useMainState } from "./useMainState.ts";
 
 /** Un Visto que se está guardando, o que no se pudo guardar. */
 export interface VistoChange extends Cambio<Visto> {
-  /** La que eligió. */
+  /** `rate`: solo la Calificación. `finish`: "Ya lo terminé", de uno que ya es Visto y se seguía otra vez. */
+  kind: "mark" | "rate" | "finish";
+  /** La que eligió, o la que conserva. */
   calificacion: number;
 }
 
@@ -32,8 +34,26 @@ export function useVistos() {
     ...changes,
     /** Lo marca como Visto. Devuelve si se pudo guardar. */
     mark: (ficha: FichaRef, title: string, calificacion: number) =>
-      save({ ficha, title, calificacion, isDone: (one) => one !== undefined }, () =>
+      save({ ficha, title, calificacion, kind: "mark", isDone: (one) => one !== undefined }, () =>
         window.riceAnime.markVisto(ficha, calificacion),
+      ),
+    /** Cambia solo la Calificación. */
+    rate: (ficha: FichaRef, title: string, calificacion: number) =>
+      save(
+        {
+          ...{ ficha, title, calificacion, kind: "rate" },
+          isDone: (one) => one?.calificacion === calificacion,
+        },
+        () => window.riceAnime.rateVisto(ficha, calificacion),
+      ),
+    /** Terminó de verlo otra vez: sale de "Estoy viendo" con la Calificación que tenía. */
+    finish: (ficha: FichaRef, title: string, { calificacion, markedAt }: Visto) =>
+      save(
+        {
+          ...{ ficha, title, calificacion, kind: "finish" },
+          isDone: (one) => one !== undefined && one.markedAt !== markedAt,
+        },
+        () => window.riceAnime.markVisto(ficha, calificacion),
       ),
   };
 }
