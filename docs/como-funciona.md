@@ -84,7 +84,7 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 ## Seguimientos
 
 - Son de cada Usuario, y la clave de la tabla permite uno solo por Usuario y Anime. Seguir otra vez un Anime ya seguido cambia su Episodio de inicio.
-- "Solo los nuevos" guarda el último Episodio no especial más uno; en un Anime sin Episodios es el 1. La API no acepta un inicio posterior a ese.
+- "Solo los nuevos" guarda el último Episodio no especial más uno; en un Anime sin Episodios es el 1. La API no acepta un inicio posterior a ese. La app no lo ofrece si el Anime está finalizado; la API sí lo admite, porque la 1.1.1 lo manda.
 - La app los vuelve a cargar cada vez que comprueba la sesión, así que lo cambiado en otro Dispositivo aparece al volver a la ventana o, como mucho, a los 15 minutos.
 - Mientras no se sepa cuál es el último Episodio de la Ficha con la que se ve el Anime, la app no propone ninguno: hay que pulsar una casilla. Si el Usuario pulsó una antes de "Estoy viendo", se propone esa; la que abre la app sola no cuenta.
 - Lo que dice cada opción, y lo que enseñan las casillas, sale de `planStart` (`apps/desktop/src/renderer/src/episodio-inicio.ts`), que repite en la app la regla de la Cola de la API: si una cambia, la otra también. Igual con la fecha en que se detectó cada Episodio, contando las otras Fichas de su Anime: `withEarliestDates` (`fichas.ts`, ahí mismo) y `detectedAtOf` (`apps/api/src/anime.ts`). Lo que esté en la carpeta sin registrar no se sabe hasta que se valida, al empezar a seguirlo: por eso el texto avisa de que no se repite.
@@ -93,7 +93,7 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 
 ## Vistos
 
-- Uno por Usuario y Anime, siempre con su Calificación, de 1 a 5 y de media en media: lo comprueban la API y la base. Si dos Fichas marcadas se emparejan después, cuenta la que se calificó más tarde (`isVistoOf`, en `apps/api/src/anime.ts`).
+- Uno por Usuario y Anime, siempre con su Calificación, de 1 a 5 y de media en media: lo comprueban la API y la base. Si dos Fichas marcadas se emparejan después, cuenta la que se calificó más tarde (`isVistoOf`, en `apps/api/src/anime.ts`). Quitar la marca borra los dos y, si guardaban un Seguimiento, vuelve el más antiguo (`isVistoQueGuarda`), que es también el Episodio de inicio que da la lista. Al quitarle una Ficha a un Anime, su Visto pasa a la que sigue, con lo de los dos si había dos, en la misma escritura que su Seguimiento (`leave`, en `apps/api/src/correccion.ts`).
 - Solo se marca un Anime Finalizado, con la regla de `estadoOf`; si no lo está, la API responde 409. Si después vuelve a emitirse, sigue siendo Visto.
 - Marcar es una sola escritura (`apps/api/src/vistos.ts`): crea el Visto, guarda en él el Episodio de inicio y la fecha del Seguimiento, si lo había, y quita ese Seguimiento desde cualquiera de sus Fichas. Antes de quitarlo, lo que está en la cola de cada Dispositivo vinculado pasa a ser Solicitudes suyas (`keepCola`, en `apps/api/src/descargas.ts`), así que termina de bajar; si una falla, espera a "Reintentar". Repetirlo cambia la Calificación, pero no lo duplica ni olvida desde cuándo se seguía. No borra ningún video.
 - Cambiar la Calificación es otra operación (`PATCH`), que no toca nada más y vale también si volvió a emisión. Si otro Dispositivo ya lo quitó de Vistos, la API responde 404, la app lo dice y no lo marca de nuevo.

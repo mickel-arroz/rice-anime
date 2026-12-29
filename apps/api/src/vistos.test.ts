@@ -616,3 +616,171 @@ test("un Usuario solo quita la suya, y no vale un slug inválido", async () => {
   expect(await pc.seguimientos()).toEqual([]);
   expect((await pc.send("DELETE", "/vistos/animeav1/a.b")).status).toBe(400);
 });
+
+/* Un Anime, un Visto: emparejar sus Fichas o corregirlas no pierde la marca. */
+
+/**
+ * Karin, marcado por separado en los dos Sitios y después emparejado. En jkanime se seguía desde antes, y en
+ * AnimeAV1 se calificó más tarde.
+ */
+async function setUpDosVistos() {
+  const { api, pc } = await setUp();
+  await pc.dice("jkanime/karin", "finished");
+  await pc.follow("jkanime/karin", 2);
+  const [masAntiguo] = await pc.seguimientos();
+  wait();
+  await pc.follow("animeav1/karin", 5);
+  wait();
+  await pc.mark("jkanime/karin", 2);
+  wait();
+  await pc.mark("animeav1/karin", 4);
+  expect(await pc.vistos()).toHaveLength(2);
+  expect(await pc.pair("animeav1/karin", "jkanime/karin")).toBe("paired");
+  wait();
+  return { api, pc, masAntiguo };
+}
+
+test("dos Vistos del mismo Anime se ven como uno, que dice el Episodio de inicio con el que de verdad vuelve", async () => {
+  const { pc, masAntiguo } = await setUpDosVistos();
+  expect(await pc.vistos()).toMatchObject([{ calificacion: 4, startEpisodio: 2 }]);
+
+  const followed = await pc.unmark("animeav1/karin");
+
+  expect(followed).toMatchObject({ startEpisodio: 2, createdAt: masAntiguo?.createdAt });
+  expect(await pc.vistos()).toEqual([]);
+  expect(await pc.seguimientos()).toEqual([followed]);
+  // Se borraron los dos: separarlas no enseña ninguno, y repetirlo no hace nada más.
+  expect(await pc.unmark("jkanime/karin")).toEqual(followed);
+  await pc.choose("animeav1/karin", "jkanime");
+  expect(await pc.vistos()).toEqual([]);
+});
+
+test("con dos Vistos, si lo ve otra vez y lo termina, vuelve con el último Episodio de inicio, como con uno", async () => {
+  const { pc } = await setUpDosVistos();
+  await pc.follow("animeav1/karin", 7);
+  const [antes] = await pc.seguimientos();
+  wait();
+
+  await pc.mark("jkanime/karin", 3);
+
+  expect(await pc.vistos()).toMatchObject([{ calificacion: 3, startEpisodio: 7 }]);
+  expect(await pc.unmark("jkanime/karin")).toEqual(antes);
+});
+
+test("al quitar la Ficha desde la que se marcó, el Visto pasa entero a la que sigue", async () => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/karin", "finished");
+  await pc.follow("jkanime/karin", 3);
+  const [{ createdAt } = { createdAt: "" }] = await pc.seguimientos();
+  wait();
+  await pc.mark("jkanime/karin", 3.5);
+  await pc.pair("jkanime/karin", "animeav1/karin");
+  const [antes] = await pc.vistos();
+  wait();
+
+  expect(await pc.choose("animeav1/karin", "jkanime")).toBe(200);
+
+  const [queda, ...otros] = await pc.vistos();
+  expect(otros).toEqual([]);
+  expect(queda).toEqual({ ...antes, fichas: [{ sitio: "animeav1", slug: "karin" }] });
+  // La que se quitó ya es otro Anime, sin marca.
+  expect(await pc.rate("jkanime/karin", 1)).toBe(404);
+  expect(await pc.rate("animeav1/karin", 5)).toBe(200);
+  expect(await pc.unmark("animeav1/karin")).toMatchObject({
+    ...{ sitio: "animeav1", startEpisodio: 3, createdAt },
+  });
+});
+
+test.each([
+  ["la calificada más tarde", "jkanime/karin", "animeav1"],
+  ["la que se seguía desde antes", "animeav1/karin", "jkanime"],
+])(
+  "con dos Vistos, al quitar %s la que sigue se queda con lo de los dos",
+  async (_case, sigue, sitio) => {
+    const { pc, masAntiguo } = await setUpDosVistos();
+
+    expect(await pc.choose(sigue, sitio)).toBe(200);
+
+    expect(await pc.vistos()).toMatchObject([
+      { fichas: [{ sitio: sigue.split("/")[0] }], calificacion: 4, startEpisodio: 2 },
+    ]);
+    // Repetirlo no cambia nada.
+    const antes = await pc.vistos();
+    expect(await pc.choose(sigue, sitio)).toBe(200);
+    expect(await pc.vistos()).toEqual(antes);
+    expect(await pc.unmark(sigue)).toMatchObject({
+      ...{ startEpisodio: 2, createdAt: masAntiguo?.createdAt },
+    });
+    expect(await pc.vistos()).toEqual([]);
+  },
+);
+
+test("elegir a mano una Ficha marcada la une, y si era de otro Anime ese conserva su marca", async () => {
+  const { pc } = await setUp();
+  for (const slug of ["karin", "bleach"]) await pc.dice(`jkanime/${slug}`, "finished");
+  await pc.mark("jkanime/karin", 2);
+  wait();
+  await pc.mark("animeav1/karin", 3);
+  wait();
+  expect(await pc.choose("jkanime/karin", "animeav1/karin")).toBe(200);
+  expect(await pc.vistos()).toMatchObject([{ slug: "karin", calificacion: 3 }]);
+
+  // La Ficha pasa a otro Anime, que no está marcado: su Visto se queda en el que la pierde.
+  expect(await pc.choose("jkanime/bleach", "animeav1/karin")).toBe(200);
+
+  expect(await pc.vistos()).toMatchObject([
+    { calificacion: 3, fichas: [{ sitio: "jkanime", slug: "karin" }] },
+  ]);
+  expect(await pc.rate("jkanime/bleach", 1)).toBe(404);
+});
+
+test("cambiar una Ficha por otra no pierde la marca", async () => {
+  const { pc } = await setUp();
+  for (const slug of ["karin", "karin-tv"]) await pc.dice(`jkanime/${slug}`, "finished");
+  await pc.mark("jkanime/karin", 2.5);
+  await pc.pair("jkanime/karin", "animeav1/karin");
+
+  expect(await pc.choose("animeav1/karin", "jkanime/karin-tv")).toBe(200);
+
+  expect(await pc.vistos()).toMatchObject([
+    {
+      calificacion: 2.5,
+      fichas: [
+        { sitio: "animeav1", slug: "karin" },
+        { sitio: "jkanime", slug: "karin-tv" },
+      ],
+    },
+  ]);
+});
+
+test("si a la vez se sigue, al quitar una Ficha su Seguimiento y su cola quedan igual con marca que sin ella", async () => {
+  const quedaDe = async (isMarcado: boolean) => {
+    const { pc } = await setUp();
+    await pc.dice("jkanime/karin", "finished");
+    await pc.pair("animeav1/karin", "jkanime/karin");
+    if (isMarcado) await pc.mark("jkanime/karin");
+    await pc.follow("jkanime/karin", 9);
+    const [{ createdAt } = { createdAt: "" }] = await pc.seguimientos();
+    await pc.finish("jkanime/karin", 10, "completed");
+    await pc.askSueltos("jkanime/karin", [1]);
+    wait();
+    expect(await pc.choose("animeav1/karin", "jkanime")).toBe(200);
+    expect(await pc.vistos()).toHaveLength(isMarcado ? 1 : 0);
+    expect(await pc.seguimientos()).toMatchObject([
+      { sitio: "animeav1", startEpisodio: 9, createdAt },
+    ]);
+    return pc.cola();
+  };
+  const esperada = ["animeav1/karin 1, 9, 11, 12"];
+  expect(await quedaDe(false)).toEqual(esperada);
+  expect(await quedaDe(true)).toEqual(esperada);
+});
+
+test("corregir las Fichas no toca los Vistos de otro Usuario", async () => {
+  const { api, pc } = await setUpDosVistos();
+  const otro = await open(api);
+  await otro.mark("jkanime/karin", 1);
+  const antes = await otro.vistos();
+  await pc.choose("animeav1/karin", "jkanime");
+  expect(await otro.vistos()).toEqual(antes);
+});

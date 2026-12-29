@@ -157,6 +157,19 @@ export const isVistoOf = (userId: AnyUsuario, ref: AnyFicha) =>
     where ${otroVisto.userId} = ${userId} and ${isOfAnime(otroVisto, userId, ref)}
     order by ${otroVisto.ratedAt} desc, ${sitioOrder(otroVisto.sitio)} limit 1
   )`;
+/**
+ * El Visto que guarda el Seguimiento con el que volvería un Anime: de los que cumplen `isWanted`, el que se seguía
+ * desde antes. No tiene por qué ser el de `isVistoOf`.
+ */
+export const isVistoQueGuarda = (
+  table: SQLWrapper,
+  isWanted: (table: typeof visto) => SQL | undefined,
+) =>
+  sql`${table}.rowid = (
+    select ${otroVisto}.rowid from ${visto} as ${otroVisto}
+    where ${and(isWanted(otroVisto as unknown as typeof visto), isNotNull(otroVisto.followedAt))}
+    order by ${otroVisto.followedAt}, ${sitioOrder(otroVisto.sitio)} limit 1
+  )`;
 
 const otroEpisodio = alias(episodio, "otro_episodio");
 /** La primera fecha de un Episodio con ese número o uno mayor, entre los que cumplen `isWanted`. */

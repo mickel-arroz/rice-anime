@@ -98,8 +98,7 @@ export const noDisponible = ({ isBlocked, caida }: SitioState): NoDisponible | n
 /** Lo de cada uno. */
 export type SitiosState = Record<SitioId, SitioState>;
 
-/** Su tipo no sale en el Detalle. */
-type AnimeMetadata = Omit<FichaUpload, "episodios" | "listed" | "expected" | "tipo">;
+type AnimeMetadata = Omit<FichaUpload, "episodios" | "listed" | "expected">;
 
 /** Cómo va la lectura de un Anime: sus datos llegan antes que sus Episodios. */
 export interface AnimeProgress extends AnimeMetadata {

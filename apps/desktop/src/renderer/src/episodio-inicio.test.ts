@@ -66,7 +66,7 @@ const enCola = (number: number) => ({
 const bajan = (de: AnimeElegible, en: EstaPc, from: number | null = null) =>
   planStart(de, en, desde(from)).from.bajan;
 const textOf = (de: AnimeElegible, en: EstaPc, choice: StartChoice) =>
-  optionText(planStart(de, en, choice)[choice.option]);
+  optionText(planStart(de, en, choice).chosen);
 
 test("sin pulsar ninguna casilla propone el último Episodio no especial", () => {
   const plans = planStart(anime(), pc(), desde());
@@ -84,14 +84,16 @@ test("las dos opciones dicen a la vez qué bajaría con cada una, sin contar los
   expect(optionText(plans.from)).toBe(
     "Bajan 3, del 5 al 7, y los que salgan después. No se repite lo que ya bajó, está en camino o tienes en tu carpeta.",
   );
-  expect(optionText(plans.new)).toBe("Nada de lo publicado. Empieza en el 8, cuando salga.");
+  expect(plans.new && optionText(plans.new)).toBe(
+    "Nada de lo publicado. Empieza en el 8, cuando salga.",
+  );
 });
 
 test("con “Solo los nuevos” se conserva el Episodio que se había elegido", () => {
   const plans = planStart(anime(), pc(), { option: "new", from: 5 });
 
   expect(confirmText(plans)).toBe("solo los nuevos");
-  expect(plans.new.start).toBe(8);
+  expect(plans.chosen.start).toBe(8);
   expect(plans.from.start).toBe(5);
 });
 
@@ -183,7 +185,12 @@ test("adelantar el inicio saca de la Cola los anteriores, menos lo pedido a mano
   const plans = planStart(anime(), en, desde(5));
 
   expect([2, 3, 5, 6].map(plans.from.stateOf)).toEqual(["off", "queued", "queued", "queued"]);
-  expect([2, 3, 5, 6].map(plans.new.stateOf)).toEqual(["off", "queued", "off", "off"]);
+  expect([2, 3, 5, 6].map((number) => plans.new?.stateOf(number))).toEqual([
+    "off",
+    "queued",
+    "off",
+    "off",
+  ]);
 });
 
 test("también salen el que está bajando y el que te espera, si no se pidieron a mano", () => {
@@ -221,11 +228,13 @@ test("con la lista a medio leer no supone cuál es el último, pero deja elegir 
 
   const plans = planStart(de, pc(), desde());
   expect(plans.from.start).toBeNull();
-  expect(plans.new.start).toBeNull();
+  expect(plans.new?.start).toBeNull();
   expect(optionText(plans.from)).toBe(
     "Pulsa una casilla. Todavía no sabemos cuál es el último Episodio en jkanime.",
   );
-  expect(optionText(plans.new)).toBe("Todavía no sabemos cuál es el último Episodio en jkanime.");
+  expect(textOf(de, pc(), nuevos)).toBe(
+    "Todavía no sabemos cuál es el último Episodio en jkanime.",
+  );
   expect(confirmText(plans)).toBeNull();
   expect(textOf(de, pc(), desde(5))).toBe(
     "Bajan al menos 3, del 5 al 7, y los que salgan después. No se repite lo que ya bajó, está en camino o tienes en tu carpeta.",
@@ -249,17 +258,21 @@ test.each([[[]], [[0.5]]])("sin Episodios que elegir (%j) empieza en el 1", (num
   expect(textOf(reading, pc(), desde())).toBe("Todavía no sabemos qué Episodios tiene en jkanime.");
 });
 
-test("de un Anime finalizado no promete más Episodios, ni nombra uno que no existe", () => {
-  const plans = planStart(anime({ estado: "finished" }), pc(), { option: "new", from: 5 });
+test("de uno finalizado solo se elige desde qué Episodio, y no promete más", () => {
+  const plans = planStart(anime({ estado: "finished" }), pc(), desde(5));
 
-  expect(optionText(plans.from)).toBe(
+  expect(plans.new).toBeNull();
+  expect(optionText(plans.chosen)).toBe(
     "Bajan 3, del 5 al 7. No se repite lo que ya bajó, está en camino o tienes en tu carpeta.",
   );
-  expect(optionText(plans.new)).toBe(
-    "Nada de lo publicado. Está finalizado y no se espera ninguno más.",
-  );
-  // Si el Sitio saca otro igualmente, empieza ahí.
-  expect(plans.new.start).toBe(8);
+  expect(confirmText(plans)).toBe("desde el 5");
+});
+
+test("si termina con “Solo los nuevos” elegido, vale el Episodio que se había elegido o, sin ninguno, el último", () => {
+  const de = anime({ estado: "finished" });
+
+  expect(confirmText(planStart(de, pc(), { option: "new", from: 5 }))).toBe("desde el 5");
+  expect(confirmText(planStart(de, pc(), nuevos))).toBe("desde el 7");
 });
 
 test("si otra Ficha del Anime llega más lejos que la elegida, también cuenta lo que baja de ella", () => {
@@ -268,8 +281,8 @@ test("si otra Ficha del Anime llega más lejos que la elegida, también cuenta l
 
   expect(plans.from.start).toBe(3);
   expect(plans.from.bajan).toEqual([3, 4, 5]);
-  expect(plans.new.start).toBe(4);
-  expect(optionText(plans.new)).toBe(
+  expect(plans.chosen.start).toBe(4);
+  expect(optionText(plans.chosen)).toBe(
     "Bajan 2, el 4 y 5, y los que salgan después. No se repite lo que ya bajó, está en camino o tienes en tu carpeta.",
   );
 });

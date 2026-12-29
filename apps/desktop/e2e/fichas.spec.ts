@@ -121,10 +121,9 @@ test("al elegir otra vez el inicio manda el estado de AnimeAV1, aunque se siguie
   await candidatas(window).first().click();
   await usar(window).click();
   await expect(elegir(window, "jkanime")).toContainText("tú empiezas en el 13.");
-  await soloNuevos(window).click();
-  await expect(elegir(window, "jkanime")).toContainText(
-    "Está finalizado y no se espera ninguno más.",
-  );
+  // Está finalizado: no hay nuevos entre lo que elegir.
+  await expect(elegir(window, "jkanime")).toContainText("Desde el Episodio 12");
+  await expect(soloNuevos(window)).toHaveCount(0);
 });
 
 test("sin la API no se guarda, se dice por qué y sigue lo elegido", async ({

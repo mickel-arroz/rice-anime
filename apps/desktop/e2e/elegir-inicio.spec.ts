@@ -14,8 +14,8 @@ import {
   serveHeld,
   test,
 } from "./anime-fixtures.ts";
-import { focusLater, home } from "./fixtures.ts";
-import { button, desdeUno, results, soloNuevos } from "./pantalla.ts";
+import { focusLater } from "./fixtures.ts";
+import { desdeUno, results, soloNuevos } from "./pantalla.ts";
 
 /* Elegir desde cuándo se sigue un Anime, con lo que baja de verdad, y cambiarlo después. */
 
@@ -199,9 +199,8 @@ test("seguir uno finalizado baja lo publicado desde su inicio, y no anuncia ning
   await card(window).click();
   await casilla(window, 11).click();
   await inPanel(window, "Estoy viendo").click();
-  await expect(desdeUno(window)).toHaveAccessibleDescription(`Bajan 2, el 11 y 12. ${noSeRepite}`);
-  await expect(soloNuevos(window)).toHaveAccessibleDescription(
-    "Nada de lo publicado. Está finalizado y no se espera ninguno más.",
+  await expect(panel(window)).toContainText(
+    `Desde el Episodio 11 Bajan 2, el 11 y 12. ${noSeRepite}`,
   );
   await inPanel(window, "Seguir desde el 11").click();
   for (const number of [11, 12]) {
@@ -211,18 +210,10 @@ test("seguir uno finalizado baja lo publicado desde su inicio, y no anuncia ning
   expect(servidor.downloads).toBe(2);
 
   await inPanel(window, "Cambiar el inicio").click();
-  await expect(desdeUno(window)).toHaveAccessibleDescription(`No baja ninguno. ${noSeRepite}`);
-  await soloNuevos(window).click();
-  await inPanel(window, "Guardar solo los nuevos").click();
-  await expect(panel(window)).toContainText("Sigues solo los nuevos");
-  await inPanel(window, "Cerrar").click();
-  await button(window, "Volver a Estoy viendo").click();
-  // Su card lo dice igual.
-  await expect(
-    home(window).getByRole("button", {
-      name: /Finalizado .*Solo los nuevos\. Último conocido: 12/,
-    }),
-  ).toBeVisible();
+  await expect(panel(window)).toContainText(`Desde el Episodio 11 No baja ninguno. ${noSeRepite}`);
+  await choice(window, 12).click();
+  await inPanel(window, "Guardar desde el 12").click();
+  await expect(panel(window)).toContainText("Sigues desde el 12");
 });
 
 test("lo que se canceló no se anuncia al cambiar el inicio, ni baja", async ({
