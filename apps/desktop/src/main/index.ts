@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { homedir, hostname } from "node:os";
+import { cpus, homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import {
   episodioNumber,
@@ -73,6 +73,7 @@ import { notify } from "./notify.ts";
 import { createAjusteDeOrden } from "./orden.ts";
 import { createAjusteDePetalos } from "./petalos.ts";
 import { downloadPhoto } from "./photo.ts";
+import { createRegistroLocal } from "./registro-local.ts";
 import { createReleasesFeed, releasePage } from "./releases.ts";
 import { createSession, type Session, type SignedInSession } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
@@ -230,6 +231,13 @@ async function openApp(): Promise<OpenedApp> {
     cipher: safeStorage,
     platform: process.platform,
   });
+  const registroLocal = createRegistroLocal({
+    folder: app.getPath("userData"),
+    version: app.getVersion(),
+    cores: cpus().length,
+    getMetrics: () => app.getAppMetrics(),
+    hasInternet,
+  });
   const session = createSession({
     file: sessionFile,
     api: apiClient,
@@ -240,6 +248,7 @@ async function openApp(): Promise<OpenedApp> {
       name: computerName(hostname()),
       os: osName(process.platform, process.getSystemVersion()),
     },
+    cortes: registroLocal.cortes,
     onChange: (state) => {
       sendToWindow("onSessionChange")(state);
       delUsuario.sessionChanged(state);
@@ -415,7 +424,7 @@ async function openApp(): Promise<OpenedApp> {
       sessionWatch.stop();
       session.stop();
       actualizaciones.stop();
-      await delUsuario.current()?.stop();
+      await Promise.all([registroLocal.stop(), delUsuario.current()?.stop()]);
     },
     // Aparte: `app.quit()` no funciona dentro del mismo evento que lo acaba de impedir.
     exit: ({ reopen, install }) =>
@@ -579,6 +588,7 @@ async function openApp(): Promise<OpenedApp> {
   app.on("activate", lifecycle.activated);
   await lifecycle.start({ isHidden: autostart.isHiddenStart() });
   actualizaciones.start();
+  registroLocal.start();
   return { session, showWindow: lifecycle.showWindow };
 }
 

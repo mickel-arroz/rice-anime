@@ -198,4 +198,91 @@ test("al entrar con otra sesión durante la espera, se comprueba la nueva y se o
   expect(api.requests).toEqual([oneCheck, "GET /me Bearer t2", "PUT /dispositivo Bearer t2"]);
 });
 
+describe("los cortes de conexión", () => {
+  /** Una app que abre con la sesión guardada, y lo que avisa de sus cortes. */
+  function openWithCortes(failure?: "offline" | number) {
+    const api = fakeApi("t1");
+    api.failure = failure;
+    const cortes: string[] = [];
+    const opened = open(fakeStorage("t1"), api, {
+      secondTryMs: sessionSecondTryMs,
+      cortes: {
+        began: (error) => cortes.push(`empieza: ${error}`),
+        ended: () => cortes.push("termina"),
+      },
+    });
+    /** Hace algo con la sesión y le da tiempo a los dos intentos. */
+    const run = async (action: () => Promise<unknown>) => {
+      const done = action();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await done;
+    };
+    return { ...opened, api, cortes, run };
+  }
+
+  const lost = "empieza: TypeError: fetch failed";
+
+  test("empieza una vez, con el error del segundo intento, y termina al volver", async () => {
+    const { session, api, cortes, run } = openWithCortes();
+    await run(session.getState);
+    expect(cortes).toEqual([]);
+
+    api.failure = 500;
+    await run(async () => {
+      const checked = session.refresh();
+      await vi.advanceTimersByTimeAsync(1_000);
+      api.failure = "offline";
+      await checked;
+    });
+    await run(session.refresh);
+    await run(session.refresh);
+    expect(cortes).toEqual([lost]);
+
+    api.failure = undefined;
+    await run(session.refresh);
+    await run(session.refresh);
+    expect(cortes).toEqual([lost, "termina"]);
+  });
+
+  test("un fallo suelto no es un corte", async () => {
+    const { session, api, cortes, run } = openWithCortes();
+    await run(session.getState);
+    api.failure = "offline";
+    await run(async () => {
+      const checked = session.refresh();
+      await vi.advanceTimersByTimeAsync(1_000);
+      api.failure = undefined;
+      await checked;
+    });
+
+    expect(cortes).toEqual([]);
+  });
+
+  test("al abrir sin conexión también, y Reintentar no empieza otro", async () => {
+    const { session, api, cortes, run } = openWithCortes("offline");
+    await run(session.getState);
+    await run(session.retry);
+    expect(cortes).toEqual([lost]);
+
+    api.failure = undefined;
+    await run(session.retry);
+
+    expect(cortes).toEqual([lost, "termina"]);
+  });
+
+  test.each([
+    ["cerrar la sesión", (session: Opened["session"]) => session.signOut()],
+    ["que ya no valga", (session: Opened["session"]) => session.refresh()],
+  ])("%s también lo termina", async (_case, end) => {
+    const { session, api, cortes, run } = openWithCortes("offline");
+    await run(session.getState);
+    api.failure = undefined;
+    api.valid.clear();
+
+    await run(() => end(session));
+
+    expect(cortes).toEqual([lost, "termina"]);
+  });
+});
+
 type Opened = Awaited<ReturnType<typeof openSignedIn>>;

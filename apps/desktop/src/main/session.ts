@@ -40,6 +40,8 @@ interface SessionOptions {
   onChange: (state: SessionState) => void;
   /** Lo que espera una comprobación que falló antes de su segundo intento. */
   secondTryMs?: number;
+  /** Se entera de cuándo se pierde la conexión con la API, y por qué error, y de cuándo deja de estar perdida. */
+  cortes?: { began(error: unknown): void; ended(): void };
 }
 
 /** Una comprobación en marcha, con su segundo intento si hace falta. */
@@ -95,6 +97,7 @@ export function createSession({
   dispositivo,
   onChange,
   secondTryMs = sessionSecondTryMs,
+  cortes,
 }: SessionOptions) {
   const saved = createSavedSessions(file);
   let state: SessionState | undefined;
@@ -105,9 +108,16 @@ export function createSession({
   /** La única en marcha con la sesión actual. */
   let checking: Checking | undefined;
   let isStopped = false;
+  /** Hay un corte abierto. Aparte del estado, que al reintentar pasa por la carga. */
+  let isCut = false;
 
   const setState = (next: SessionState) => {
     state = next;
+    const isBack = next.status === "signed-in" && !next.offline;
+    if (isCut && (isBack || next.status === "signed-out")) {
+      isCut = false;
+      cortes?.ended();
+    }
     onChange(next);
   };
 
@@ -192,17 +202,24 @@ export function createSession({
 
     async function run() {
       let next: SessionState;
+      let failure: { error: unknown } | undefined;
       try {
         next = await ask(shown);
       } catch {
         if (!isCurrent()) return;
         await waitUnless(ending.signal, secondTryMs);
         if (!isCurrent()) return;
-        next = await ask(shown).catch(() =>
-          shown ? { ...shown, offline: true } : { status: "unreachable" },
-        );
+        next = await ask(shown).catch((error: unknown) => {
+          failure = { error };
+          return shown ? { ...shown, offline: true } : { status: "unreachable" };
+        });
       }
-      if (isCurrent()) setState(next);
+      if (!isCurrent()) return;
+      if (failure && !isCut) {
+        isCut = true;
+        cortes?.began(failure.error);
+      }
+      setState(next);
     }
 
     own.done = run().finally(() => {
