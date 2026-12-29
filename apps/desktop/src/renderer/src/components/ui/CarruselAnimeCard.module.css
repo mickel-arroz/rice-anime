@@ -27,6 +27,7 @@ button.card:hover,
 
 .text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
   padding: 10px 12px 12px;
@@ -50,6 +51,15 @@ button.card:hover,
 /* Puede llegar después: con su sitio ya guardado, la fila no crece. */
 .tag:empty {
   height: 20px;
+}
+
+.end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
 }
 
 .card small {

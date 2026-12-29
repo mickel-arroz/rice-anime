@@ -1,0 +1,44 @@
+/* Con los 12 px que ya separan lo de la columna, 48. */
+.section {
+  margin-top: 36px;
+}
+
+/* Al bajar hasta ella, su título no queda pegado al borde. */
+.section h1 {
+  scroll-margin-top: 16px;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Pueden ser cientos: las que no se ven no se dibujan. El margen deja sitio al contorno del foco. */
+.list > li {
+  display: flex;
+  min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+  overflow-clip-margin: 6px;
+}
+
+.calificacion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.calificacion b {
+  font-variant-numeric: tabular-nums;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}

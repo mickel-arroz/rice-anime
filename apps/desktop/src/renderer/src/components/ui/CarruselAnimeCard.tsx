@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./CarruselAnimeCard.module.css";
 import { Skeleton } from "./Skeleton.tsx";
@@ -12,6 +12,8 @@ interface CarruselAnimeCardProps {
   detail?: string | null;
   /** Qué es: una serie, una película… */
   tag?: string | null | undefined;
+  /** Lo último, al final de la card, en lugar de la etiqueta. */
+  children?: ReactNode;
   /** El `id` de algo de fuera que también lo describe. */
   describedBy?: string | undefined;
   /** Sin él no se puede pulsar: es el que ya está abierto. */
@@ -23,7 +25,7 @@ interface CarruselAnimeCardProps {
  * demás la describe.
  */
 export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
-  const { title, imageUrl, detail, tag, describedBy, onOpen } = props;
+  const { title, imageUrl, detail, tag, children, describedBy, onOpen } = props;
   const id = useId();
   const content = (
     <>
@@ -38,12 +40,13 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
         <span id={`${id}-title`} className={styles.title} title={title}>
           {title}
         </span>
-        <span id={`${id}-tag`} className={styles.tag}>
-          {tag && (
-            <Tag tone="quiet" isSmall>
-              {tag}
-            </Tag>
-          )}
+        <span id={`${id}-tag`} className={children ? styles.end : styles.tag}>
+          {children ??
+            (tag && (
+              <Tag tone="quiet" isSmall>
+                {tag}
+              </Tag>
+            ))}
         </span>
       </span>
     </>
