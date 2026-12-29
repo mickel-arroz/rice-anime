@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type FichaParams, fichaParamsPath, fichaRef, suEstado, suTipo } from "./catalogo.ts";
+import { seguimiento } from "./seguimiento.ts";
 
 /** `GET`: los Vistos del Usuario de la sesión, del más reciente al más antiguo. */
 export const vistosPath = "/vistos";
@@ -10,6 +11,9 @@ export const vistosPath = "/vistos";
  *
  * `PATCH`: cambia solo la Calificación de uno que ya es Visto, aunque haya vuelto a emisión. Si no lo es,
  * responde 404.
+ *
+ * `DELETE`: le quita la marca, con su Calificación. Si se seguía al marcarlo, se vuelve a seguir como estaba,
+ * salvo que ya se siga otra vez. Responde con `vistoQuitado`. Repetirlo no hace nada más.
  */
 export const vistoPath = (ficha: FichaParams) => `${vistosPath}/${fichaParamsPath(ficha)}`;
 
@@ -45,3 +49,6 @@ export const visto = fichaRef.extend({
 export type Visto = z.infer<typeof visto>;
 
 export const vistos = z.array(visto);
+
+/** El Seguimiento con el que queda un Anime al dejar de ser Visto, o `null` si no se sigue. */
+export const vistoQuitado = seguimiento.nullable();

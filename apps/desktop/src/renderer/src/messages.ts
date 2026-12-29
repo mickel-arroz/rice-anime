@@ -1,9 +1,16 @@
-import { minuteMs, type SolicitudKind, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
+import {
+  minuteMs,
+  type SolicitudKind,
+  sitioPrincipal,
+  sitioRespaldo,
+  type Visto,
+} from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaProblem, CarpetaRaiz } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
 import { externalDiskHint } from "../../shared/avisos-descargas.ts";
 import type { LoginError } from "../../shared/ipc.ts";
 import type { Caida, NoDisponible } from "../../shared/sitios.ts";
+import { calificacionNumber } from "./calificacion.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
 import { durationText } from "./dates.ts";
 
@@ -153,12 +160,25 @@ export function alMarcarText(enCola: number) {
     : `${sale} Los ${enCola} Episodios que están en la cola terminan de bajar.`;
 }
 
+/** Qué pasa al quitarle la marca a un Visto. `startEpisodio`: con el que volvería a "Estoy viendo". */
+export function alQuitarText(
+  { calificacion, startEpisodio }: Pick<Visto, "calificacion" | "startEpisodio">,
+  isFollowed: boolean,
+) {
+  const borra = `Se borra tu calificación de ${calificacionNumber(calificacion)}.`;
+  if (isFollowed) return `${borra} Sigue en “Estoy viendo”.`;
+  return startEpisodio === undefined
+    ? `${borra} No estaba en “Estoy viendo”, así que no vuelve ahí.`
+    : `${borra} Vuelve a “Estoy viendo”, desde el Episodio ${startEpisodio}.`;
+}
+
 /** Lo que dice la ventana de las estrellas cuando no se pudo guardar. */
 const calificacionFailure = "No se pudo guardar. Tu calificación sigue aquí: inténtalo otra vez.";
 export const vistoFailures = {
   mark: calificacionFailure,
   rate: calificacionFailure,
   finish: "No se pudo guardar. Inténtalo otra vez.",
+  remove: "No se pudo quitar. Inténtalo otra vez.",
 };
 /** Lo mismo, con el detalle de ese Anime ya cerrado. */
 export const closedVistoFailures = {
@@ -167,6 +187,7 @@ export const closedVistoFailures = {
     `No pudimos cambiar tu calificación de “${title}”. Ábrelo e inténtalo de nuevo.`,
   finish: (title: string) =>
     `No pudimos quitar “${title}” de “Estoy viendo”. Ábrelo e inténtalo de nuevo.`,
+  remove: (title: string) => `No pudimos quitar “${title}” de Vistos. Ábrelo e inténtalo de nuevo.`,
 };
 /** Lo que se quiso cambiar ya no es Visto. */
 export const vistoGone = "No se guardó: lo quitaste de Vistos en otro Dispositivo.";

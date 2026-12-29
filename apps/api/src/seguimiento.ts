@@ -121,7 +121,7 @@ function readLast(json: string): Seguimiento["lastEpisodio"] {
 }
 
 /** Los Seguimientos de un Usuario, uno por Anime, o solo el del Anime de una Ficha. */
-const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
+export const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
   db
     .select({
       sitio: ficha.sitio,
@@ -149,7 +149,9 @@ const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
     .where(and(eq(seguimiento.userId, userId), isSeguimientoOf(userId, ref ?? seguimiento)))
     .orderBy(desc(seguimiento.createdAt), ficha.slug, ficha.sitio);
 
-function toSeguimiento(found: Awaited<ReturnType<typeof selectSeguimientos>>[number]): Seguimiento {
+export function toSeguimiento(
+  found: Awaited<ReturnType<typeof selectSeguimientos>>[number],
+): Seguimiento {
   const { last, recent, createdAt, ...row } = found;
   const episodios = (JSON.parse(recent) as number[]).sort((a, b) => a - b);
   const previousEpisodios = episodios.slice(0, -recentEpisodiosCount);

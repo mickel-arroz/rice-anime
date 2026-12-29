@@ -1,4 +1,3 @@
-import { DatabaseSync } from "node:sqlite";
 import { expect } from "@playwright/test";
 import {
   activateDownloads,
@@ -74,9 +73,7 @@ test("Visto, en el Detalle", async ({ opened }) => {
   await expect(window.getByText("No se pudo guardar.")).toBeVisible();
   await capture(opened, "no-se-pudo-terminar");
   api.failing = null;
-  const db = new DatabaseSync(test.info().outputPath("api.db"), { timeout: 5000 });
-  db.exec("delete from visto");
-  db.close();
+  await opened.otherDispositivo("DELETE", "/vistos/animeav1/one-piece");
   await estrellas.press("Enter");
   await expect(window.getByText("lo quitaste de Vistos en otro Dispositivo")).toBeVisible();
   await capture(opened, "quitado-en-otro");
@@ -119,4 +116,55 @@ test("Visto, con Episodios en la cola", async ({ opened, startApi }) => {
     await expect(inPanel(window, "Estoy viendo")).toBeVisible();
     await inPanel(window, "Cerrar").click();
   }
+});
+
+test("Quitar de Vistos", async ({ opened }) => {
+  const { animeav1, api, window } = opened;
+  await prepareWindow(window);
+  animeav1.anime = onePiece(12, { isFinished: true });
+  animeav1.result = busqueda(1);
+  await search(window, "one piece");
+  await follow(window, 3);
+  await results(window).getByRole("button").click();
+  await expect(casilla(window, 12)).toBeVisible();
+  const marcar = async () => {
+    await inPanel(window, "¿Visto?").click();
+    await window
+      .getByRole("slider", { name: "Tu calificación" })
+      .click({ position: { x: 204, y: 24 } });
+  };
+  const marcado = panel(window).getByRole("button", { name: /^Visto/ });
+  const boton = (name: string) => window.getByRole("button", { name, exact: true });
+  await marcar();
+  await marcado.click();
+  await capture(opened, "quitar-estrellas", { estrecha: true });
+  await boton("Quitar de Vistos").click();
+  await capture(opened, "quitar-vuelve", { estrecha: true });
+  api.failing = "DELETE /vistos";
+  await boton("Sí, quitarlo").click();
+  await expect(window.getByText("No se pudo quitar.")).toBeVisible();
+  await capture(opened, "quitar-no-se-pudo");
+  api.failing = null;
+  await boton("Sí, quitarlo").click();
+  await expect(inPanel(window, "Dejar de ver")).toBeVisible();
+  await expect(marcado).toHaveCount(0);
+  await capture(opened, "quitar-hecho");
+
+  await inPanel(window, "Dejar de ver").click();
+  await expect(inPanel(window, "Estoy viendo")).toBeVisible();
+  await marcar();
+  await marcado.click();
+  await boton("Quitar de Vistos").click();
+  await capture(opened, "quitar-no-vuelve");
+  await boton("No, dejarlo").click();
+  await window.keyboard.press("Escape");
+  await inPanel(window, "Estoy viendo").click();
+  await panel(window)
+    .getByRole("button", { name: /^Seguir/ })
+    .click();
+  await expect(inPanel(window, "Dejar de ver")).toBeVisible();
+  await marcado.click();
+  await capture(opened, "quitar-viendolo-estrellas", { estrecha: true });
+  await boton("Quitar de Vistos").click();
+  await capture(opened, "quitar-viendolo");
 });

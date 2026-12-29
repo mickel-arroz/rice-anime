@@ -327,7 +327,7 @@ async function openApp(): Promise<OpenedApp> {
   const fileOf = (name: string, { usuario, dispositivo }: SignedInSession) =>
     dataFile(`${name}-${encodeURIComponent(usuario.id)}-${dispositivo.id}.json`);
   /** Algo no se pudo guardar. Si no hay conexión, la app lo dice; si la hay, sus listas se ponen al día. */
-  const checkSession = () => void session.refresh().catch(() => {});
+  const checkSession = () => void session.refreshAfterFailure().catch(() => {});
   const delUsuario = createPerUsuario({
     request: session.request,
     create: (request, signedIn) =>
@@ -525,6 +525,7 @@ async function openApp(): Promise<OpenedApp> {
     getVistos: async () => delUsuario.current()?.vistos.getState() ?? noVistos,
     markVisto: async (...args) => (await delUsuario.current()?.vistos.mark(...args)) ?? false,
     rateVisto: async (...args) => (await delUsuario.current()?.vistos.rate(...args)) ?? false,
+    removeVisto: async (...args) => (await delUsuario.current()?.vistos.remove(...args)) ?? false,
     getFichasDeAnime: async (ficha) =>
       (await delUsuario.current()?.fichasDeAnime.get(ficha)) ?? null,
     chooseFicha: async (...args) =>

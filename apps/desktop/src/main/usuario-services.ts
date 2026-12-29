@@ -71,7 +71,7 @@ export function createPerUsuario<Services extends Disposable>(
 
 interface UsuarioServicesOptions extends Pick<Session, "request"> {
   seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved" | "onSaved">;
-  vistos: Omit<VistosOptions, "request" | "ensureSaved" | "onSaved">;
+  vistos: Omit<VistosOptions, "request" | "ensureSaved" | "onSaved" | "onRemoved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
   animesNuevos: Omit<AnimesNuevosOptions, "request" | "vistos">;
   descargas: Omit<DescargasOptions, "request" | "ensureSaved" | "findFicha">;
@@ -132,6 +132,10 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
       // Lo mismo que al dejar de seguirlo.
       animesNuevos.reload();
       descargas.reload();
+    },
+    onRemoved(seguimiento) {
+      // Lo mismo que al empezar a seguirlo.
+      if (seguimiento) seguimientos.restored(seguimiento);
     },
   });
   const fichasDeAnime = createFichasDeAnime({

@@ -127,6 +127,45 @@ test("dos comprobaciones no corren a la vez: la segunda espera a la que ya está
   expect(states).toEqual([signedIn]);
 });
 
+describe("si algo falla con una comprobación ya en marcha", () => {
+  test("y esa va bien, se comprueba otra vez: la conexión pudo irse después", async () => {
+    const { session, states, api } = await openSignedIn();
+    const before = Promise.withResolvers<void>();
+    const after = Promise.withResolvers<void>();
+    api.hold = before.promise;
+    const first = session.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    const failed = [session.refreshAfterFailure(), session.refreshAfterFailure()];
+    await vi.advanceTimersByTimeAsync(0);
+    api.hold = after.promise;
+    before.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(states).toEqual([signedIn]);
+
+    api.failure = "offline";
+    after.resolve();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await Promise.all([first, ...failed]);
+
+    expect(states).toEqual([signedIn, { ...signedIn, offline: true }]);
+    // Los dos fallos comparten la segunda, con sus dos intentos.
+    expect(api.requests).toEqual([oneCheck, oneCheck, oneCheck]);
+  });
+
+  test("y esa ya dice que no hay conexión, no se repite", async () => {
+    const { session, states, api } = await openSignedIn();
+    api.failure = "offline";
+    const first = session.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    const failed = session.refreshAfterFailure();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await Promise.all([first, failed]);
+
+    expect(states).toEqual([{ ...signedIn, offline: true }]);
+    expect(api.requests).toEqual([oneCheck, oneCheck]);
+  });
+});
+
 test("reintentar con una comprobación en marcha enseña la carga, y después lo que ella diga", async () => {
   const api = fakeApi("t1");
   api.failure = "offline";
