@@ -63,6 +63,14 @@ test("al leer una candidata se sube al Catálogo, y se dice qué Episodios tiene
   expect(world.uploads).toEqual([[ficha, { ...leida(2, 3), listed: { count: 3, last: 3 } }]]);
 });
 
+test("si la candidata ya está igual en el Catálogo, no se sube", async () => {
+  const { world, candidatas } = setUp(guardada(true, 1, 2, 3));
+
+  expect(numbersOf(await candidatas.read(ficha))).toEqual([1, 2, 3]);
+
+  expect(world.uploads).toEqual([]);
+});
+
 test("si su Sitio no responde, sirve la lista completa que ya hay en el Catálogo", async () => {
   const known = setUp(guardada(true, 1, 2));
   known.world.reading = { status: "unresponsive" };

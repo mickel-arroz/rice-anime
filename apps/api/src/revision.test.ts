@@ -474,6 +474,7 @@ test("cada lista de Últimos agregados reemplaza a la anterior, y el Catálogo c
     imageUrl: null,
     description: null,
     updatedAt: at(0),
+    expected: null,
     // Conocer un par de Episodios no es haber leído su lista.
     listed: null,
   });

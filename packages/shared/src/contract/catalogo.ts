@@ -170,6 +170,8 @@ export const ficha = fichaRef.extend({
   estado: suEstado,
   /** `null` si su lista todavía no se ha leído completa. */
   listed: listedEpisodios.nullable(),
+  /** `null` si no se espera ninguno o no se sabe. Sin él, la API es de antes y no lo dice. */
+  expected: expectedEpisodio.nullable().optional(),
   /** De menor a mayor número. */
   episodios: z.array(episodio),
 });
