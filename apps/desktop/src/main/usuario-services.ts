@@ -83,7 +83,7 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
     | "onRevisedElsewhere"
     | "onPendienteRead"
   >;
-  emparejador: Omit<EmparejadorOptions, "request" | "isBusy" | "onSearched">;
+  emparejador: Omit<EmparejadorOptions, "request" | "getSeguidos" | "isBusy" | "onSearched">;
   catalogo: Pick<Catalogo, "ensureSaved">;
   validador: Pick<ValidadorOptions, "getCarpetaRaiz" | "onChange">;
 }
@@ -178,6 +178,13 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
   const emparejador = createEmparejador({
     ...options.emparejador,
     request,
+    async getSeguidos() {
+      void seguimientos.reload();
+      await seguimientos.loaded();
+      const { seguimientos: seguidos, failed } = seguimientos.getState();
+      if (!seguidos || failed) throw new Error("No se pudo saber qué Animes sigue");
+      return seguidos;
+    },
     isBusy: revision.isRunning,
     onSearched,
   });

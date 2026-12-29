@@ -116,10 +116,11 @@ test("una respuesta que llega tarde no pisa a otra m√°s nueva, ni aparece despu√
   ultimos.sessionChecked({ offline: false });
   const late = ultimos.reload();
   api.respond = works;
-  await ultimos.reload();
+  const newer = ultimos.reload();
 
   resolve(Response.json([ultimo("vieja", 1)]));
-  await late;
+  await Promise.all([late, newer]);
+  expect(api.requests).toHaveLength(2);
   expect(ultimos.getState().ultimos).toHaveLength(2);
 
   const last = ultimos.reload();
