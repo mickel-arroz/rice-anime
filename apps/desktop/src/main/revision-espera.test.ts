@@ -175,6 +175,16 @@ test("si otra lectura dice que el Sitio volvió, no se espera al plazo", async (
   expect(api.lateUploads.map(([slug]) => slug)).toEqual(["karin"]);
 });
 
+test("si se va internet mientras espera al Sitio, al volver lo prueba enseguida", async () => {
+  const { api, site, internet } = await openWaiting();
+  internet.isUp = false;
+  await advance(20 * minute);
+  internet.isUp = true;
+  site.respond = site.normal;
+  await advance(minute);
+  expect(api.lateUploads.map(([slug]) => slug)).toEqual(["bleach"]);
+});
+
 test.each([
   ["cerrar la app", (world: World) => world.revision.stop()],
   ["cerrar la sesión", (world: World) => world.revision.dispose()],
