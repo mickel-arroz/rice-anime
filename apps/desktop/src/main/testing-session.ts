@@ -160,6 +160,7 @@ function createFakeBrowser(api: ReturnType<typeof fakeApi>) {
   return browser;
 }
 
+/** Una sesión con la API falsa. El segundo intento va enseguida; los tests que lo miran ponen su tiempo de verdad. */
 export function openSession(
   file: SecretFile,
   api: ReturnType<typeof fakeApi>,
@@ -173,6 +174,7 @@ export function openSession(
     api: createApiClient({ baseUrl: "https://api.test", fetch: api.fetch }),
     dispositivo: { ...thisDispositivo, id: async () => thisDispositivo.id, discard: () => {} },
     canReceiveLinks: true,
+    secondTryMs: 0,
     onChange: (state) => states.push(state),
     ...options,
   });

@@ -109,7 +109,9 @@
 
 /* Dos botones sobre el fondo de acento: el que se pide va relleno. */
 .action .main > button {
-  background: var(--on-accent);
+  --fill: var(--on-accent);
+
+  background: var(--fill);
   color: var(--accent);
 }
 

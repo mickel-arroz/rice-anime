@@ -13,6 +13,8 @@ export const minAuthSecretLength = 32;
  * Descarga.
  */
 export const sessionCheckMs = 15 * minuteMs;
+/** Lo que se espera tras un fallo antes de intentarlo otra vez. Solo si también falla se dice "Sin conexión". */
+export const sessionSecondTryMs = 2 * secondMs;
 /** Si la API no respondió, se prueba más seguido, para recuperarse pronto. */
 export const sessionRetryMs = minuteMs;
 /** Volver a la ventana muchas veces seguidas no repite la comprobación. */
