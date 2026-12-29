@@ -5,7 +5,11 @@ import { type FichaParams, fichaParamsPath, fichaRef, suEstado, suTipo } from ".
 export const vistosPath = "/vistos";
 /**
  * `PUT`: marca como Visto el Anime de esa Ficha, y deja de seguirlo. Vale para todas las Fichas del Anime, que
- * tiene que estar finalizado. Repetirlo solo cambia la Calificación.
+ * tiene que estar finalizado. Repetirlo solo cambia la Calificación, salvo que se siga otra vez: entonces pasa a
+ * recién marcado.
+ *
+ * `PATCH`: cambia solo la Calificación de uno que ya es Visto, aunque haya vuelto a emisión. Si no lo es,
+ * responde 404.
  */
 export const vistoPath = (ficha: FichaParams) => `${vistosPath}/${fichaParamsPath(ficha)}`;
 
@@ -33,7 +37,7 @@ export const visto = fichaRef.extend({
   tipo: suTipo,
   estado: suEstado,
   calificacion: z.number(),
-  /** Cuándo se marcó por primera vez. */
+  /** Cuándo se marcó, o cuándo lo terminó por última vez si lo volvió a seguir. */
   markedAt: z.iso.datetime(),
   /** El Episodio de inicio con el que volvería a "Estoy viendo", si se seguía al marcarlo. */
   startEpisodio: z.number().optional(),

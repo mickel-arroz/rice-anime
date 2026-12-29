@@ -12,6 +12,7 @@ import {
   fakeApi,
   files,
   folder,
+  pedido,
   prepareDescargas,
   serve,
   serveVideo,
@@ -441,6 +442,30 @@ describe("la cola", () => {
     expect(states.slice(length).every(({ current }) => current?.number === 1)).toBe(true);
     expect(pages).toEqual(["karin/1"]);
     descargas.stop();
+  });
+
+  test("si su Anime deja de seguirse mientras baja, y falla, queda como una pedida sin seguirlo", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const url = await serve(async (_request, response) => {
+      await promise;
+      response.writeHead(404).end();
+    });
+    const api = fakeApi(enCola("karin", "Karin", 1));
+    const { descargas } = setUp({ api, enlaces: { Uno: enlace(url) } });
+    descargas.sessionChecked(downloading);
+    await vi.waitFor(() => expect(descargas.getState().current?.number).toBe(1));
+
+    // Se marcó como Visto: lo que estaba en la cola sigue en ella.
+    api.cola = [{ ...pedido("karin", "Karin", 1), startEpisodio: null }];
+    await descargas.reload();
+    expect(descargas.getState().current?.number).toBe(1);
+    resolve();
+
+    await vi.waitFor(() =>
+      expect(descargas.getState().terminadas).toMatchObject([
+        { number: 1, startEpisodio: null, last: { status: "failed" } },
+      ]),
+    );
   });
 
   test("al salir el Usuario se detiene, y no cuenta nada más", async () => {
