@@ -1,5 +1,14 @@
 import { fichaKey, type Visto } from "@rice-anime/shared";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  memo,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
 import { calificacionNumber } from "../calificacion.ts";
 import { estadoNames } from "../etiquetas.ts";
@@ -33,6 +42,16 @@ export function MisVistos(props: MisVistosProps) {
   const isUnavailable = !vistos && (failed || offline);
   /** El Detalle se abrió desde aquí. */
   const hasOpened = useRef(false);
+  const ordenados = useMemo(() => vistos && ultimosMarcados(vistos), [vistos]);
+  // Siempre la misma función, para que `Estante` no se pinte otra vez con cada cambio de la pantalla.
+  const latestOpen = useRef(onOpen);
+  useLayoutEffect(() => {
+    latestOpen.current = onOpen;
+  });
+  const open = useCallback((visto: Visto) => {
+    hasOpened.current = true;
+    latestOpen.current(visto);
+  }, []);
 
   // Al cerrarlo, el foco vuelve solo a su card. Si ya no está entre las que se ven, se perdería.
   useEffect(() => {
@@ -54,7 +73,7 @@ export function MisVistos(props: MisVistosProps) {
         </Notice>
       );
     }
-    if (!vistos) {
+    if (!ordenados) {
       return (
         <>
           <p role="status" className="visually-hidden">
@@ -64,22 +83,14 @@ export function MisVistos(props: MisVistosProps) {
         </>
       );
     }
-    if (vistos.length === 0) {
+    if (ordenados.length === 0) {
       return (
         <Empty title="Todavía no has marcado ninguno">
           Abre un Anime que ya terminó y pulsa “¿Visto?”, debajo de sus géneros.
         </Empty>
       );
     }
-    return (
-      <Estante
-        vistos={ultimosMarcados(vistos)}
-        onOpen={(visto) => {
-          hasOpened.current = true;
-          onOpen(visto);
-        }}
-      />
-    );
+    return <Estante vistos={ordenados} onOpen={open} />;
   };
 
   return (
@@ -99,8 +110,8 @@ interface EstanteProps {
   onOpen: (visto: Visto) => void;
 }
 
-/** Las cards, y el botón que enseña las que faltan. */
-function Estante({ vistos, onOpen }: EstanteProps) {
+/** Las cards, y el botón que enseña las que faltan. Pueden ser cientos: solo se pinta otra vez si cambian. */
+const Estante = memo(function Estante({ vistos, onOpen }: EstanteProps) {
   const [isWhole, setIsWhole] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -132,7 +143,7 @@ function Estante({ vistos, onOpen }: EstanteProps) {
       )}
     </>
   );
-}
+});
 
 /** Uno, con sus estrellas abajo, a la misma altura en toda la fila. Está Finalizado, así que solo se dice si volvió a emisión. */
 const VistoCard = ({ visto, onOpen }: { visto: Visto; onOpen: () => void }) => (

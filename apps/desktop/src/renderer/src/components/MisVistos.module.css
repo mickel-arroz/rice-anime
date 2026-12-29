@@ -17,9 +17,13 @@
   list-style: none;
 }
 
+/* Pueden ser cientos: las que no se ven no se dibujan. El margen deja sitio al contorno del foco. */
 .list > li {
   display: flex;
   min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+  overflow-clip-margin: 6px;
 }
 
 .calificacion {
