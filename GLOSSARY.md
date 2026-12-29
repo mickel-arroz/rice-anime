@@ -111,6 +111,14 @@ _Avoid_: lista, watchlist, favorito, "Estoy viendo" (fuera de la interfaz)
 El primer **Episodio** de un **Seguimiento** que la app descarga sola; el **Usuario** lo elige al seguir el **Anime** y puede cambiarlo después.
 _Avoid_: episodio base, punto de partida
 
+**Visto**:
+La marca de que un **Usuario** ya vio un **Anime**, siempre con su **Calificación**. Solo se pone si su **Estado** es Finalizado, y se conserva si vuelve a emisión. Ponerla quita su **Seguimiento**; quitarla lo devuelve como estaba. Si después lo sigue otra vez, tiene las dos cosas, y quitar una no cambia la otra. Es del **Anime** entero, no de cada **Episodio**, y no dice si está descargado.
+_Avoid_: terminado, completado, finalizado (es un **Estado**), historial
+
+**Calificación**:
+Las estrellas que un **Usuario** da a un **Visto**: de 1 a 5, con medias. Es solo suya, se puede cambiar, y se va con la marca.
+_Avoid_: puntuación, nota, rating, valoración
+
 **Episodio atrasado**:
 Un **Episodio** no especial de un **Seguimiento**, desde su **Episodio de inicio**, que le toca descargar a un **Dispositivo descargador**: allí no tiene una **Descarga exitosa** ni una cancelada, y se detectó después de que ese **Dispositivo** empezó a descargar, o el **Seguimiento** es posterior a ese momento.
 _Avoid_: pendiente, faltante
@@ -132,7 +140,7 @@ Una **Descarga** que el **Usuario** detuvo; ese **Episodio** no se vuelve a desc
 _Avoid_: abortada, detenida
 
 **Cola**:
-Las **Descargas** que le tocan a un **Dispositivo** y todavía no terminan, en orden: sus **Episodios atrasados**, si es un **Dispositivo descargador**, y sus **Solicitudes**. Se hacen de una en una. Un **Episodio atrasado** que acaba de publicarse espera en ella 30 minutos desde que salió o, si su **Sitio** no dice cuándo, desde que se detectó: los **Sitios** lo publican antes de tener todos sus reproductores. Una **Solicitud** no espera.
+Las **Descargas** que le tocan a un **Dispositivo** y todavía no terminan, en orden: sus **Episodios atrasados**, si es un **Dispositivo descargador**, y sus **Solicitudes**. Marcar un **Anime** como **Visto** no saca los suyos: terminan de bajar. Se hacen de una en una. Un **Episodio atrasado** que acaba de publicarse espera en ella 30 minutos desde que salió o, si su **Sitio** no dice cuándo, desde que se detectó: los **Sitios** lo publican antes de tener todos sus reproductores. Una **Solicitud** no espera.
 _Avoid_: lista de pendientes, backlog
 
 **Episodio apartado**:
