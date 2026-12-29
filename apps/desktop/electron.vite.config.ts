@@ -51,6 +51,23 @@ function requireProductionApiUrl(): Plugin {
   };
 }
 
+/**
+ * De Geist Pixel, solo los `.woff`. Cada letra de sus `.woff2` lleva cientos de puntos: Chromium tarda unos 70 ms en
+ * preparar cada tamaño, con la ventana parada, y con los `.woff`, que se dibujan igual, 3.
+ */
+function geistPixelWoff(): Plugin {
+  return {
+    name: "geist-pixel-woff",
+    enforce: "pre",
+    transform(css, id) {
+      if (!/@fontsource\/geist-pixel\/.*\.css$/.test(id)) return;
+      const onlyWoff = css.replace(/url\([^)]+\.woff2\) format\(.woff2.\),\s*/g, "");
+      if (onlyWoff.includes(".woff2")) throw new Error("Cambió la hoja de @fontsource/geist-pixel");
+      return onlyWoff;
+    },
+  };
+}
+
 /** Las bibliotecas que acaban dentro de la app. `scripts/prepare-licencias.ts` las reúne. */
 const license = { fileName: "licencias.json" };
 
@@ -68,7 +85,7 @@ export default defineConfig({
     },
   },
   renderer: {
-    plugins: [react(), contentSecurityPolicy()],
+    plugins: [react(), contentSecurityPolicy(), geistPixelWoff()],
     build: { license, minify: true },
   },
 });
