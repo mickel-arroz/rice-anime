@@ -9,7 +9,9 @@ export const textosQueNoSeLeen = (window: Page) =>
     type Color = [number, number, number, number];
     const parse = (color: string): Color => {
       const [red = 0, green = 0, blue = 0, alpha = 1] = (color.match(/[\d.]+/g) ?? []).map(Number);
-      return [red, green, blue, alpha];
+      // Una mezcla de `color-mix` sale como `color(srgb 0.9 0.9 1)`, de 0 a 1.
+      const scale = color.startsWith("color(srgb ") ? 255 : 1;
+      return [red * scale, green * scale, blue * scale, alpha];
     };
     const over = ([r, g, b, alpha]: Color, [r2, g2, b2]: Color): Color => {
       const mix = (one: number, other: number) => one * alpha + other * (1 - alpha);
