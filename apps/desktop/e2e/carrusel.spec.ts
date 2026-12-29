@@ -262,21 +262,21 @@ test("al llegar o quitarse Animes, los que se veían siguen en su sitio y con el
 
   await dejarEnOtro(opened, 0);
   await enterarse(12);
-  expect(await leftOf(card(window, 4))).toBeCloseTo(left, 0);
+  await expectLeft(card(window, 4), left);
   await expect(card(window, 4)).toBeFocused();
 
   // El primero, que no se ve, y el que está alineado con el título: el siguiente ocupa su lugar.
   await seguirEnOtro(opened, animeOf(0));
   await seguirEnOtro(opened, animeOf(3));
   await enterarse(10);
-  expect(await leftOf(card(window, 4))).toBeCloseTo(left - step, 0);
+  await expectLeft(card(window, 4), left - step);
   await expect(card(window, 4)).toBeFocused();
 
   // Se quita el que tiene el foco.
   await seguirEnOtro(opened, animeOf(4));
   await enterarse(9);
   await expect(card(window, 5)).toBeFocused();
-  expect(await leftOf(card(window, 5))).toBeCloseTo(left - step, 0);
+  await expectLeft(card(window, 5), left - step);
 });
 
 test("si la fila está al principio, los que llegan salen a la vista", async ({ opened }) => {
