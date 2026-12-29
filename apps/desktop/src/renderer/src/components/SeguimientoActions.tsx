@@ -25,6 +25,8 @@ interface SeguimientoActionsProps {
   offline: boolean;
   /** Se están pidiendo Episodios: después puede venir la pregunta de si también quiere seguirlo. */
   isAsking: boolean;
+  /** Por qué no se puede marcar como Visto, si no se puede. */
+  deVisto: string | null;
   closeButton: ReactNode;
   /** "Elegir sueltos", o `null` si no hay entre cuáles. */
   sueltos: {
@@ -129,6 +131,7 @@ export function SeguimientoActions(props: SeguimientoActionsProps) {
   return (
     <>
       {offline && <p>{offlineSeguimiento}</p>}
+      {props.deVisto && mode.status !== "choosing" && <p>{props.deVisto}</p>}
       {change?.status === "failed" && (
         <p role="alert" className={styles.failure}>
           {changeFailures[change.kind]}

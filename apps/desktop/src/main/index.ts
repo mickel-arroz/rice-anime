@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { homedir, hostname } from "node:os";
+import { cpus, homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import {
   episodioNumber,
@@ -22,6 +22,7 @@ import { noSeguimientos } from "../shared/seguimientos.ts";
 import { noDisponible } from "../shared/sitios.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
 import { noValidarTodos } from "../shared/validar.ts";
+import { noVistos } from "../shared/vistos.ts";
 import { createActualizaciones, installMode, type Updater } from "./actualizaciones.ts";
 import { createSelfUpdater } from "./actualizador.ts";
 import { type Ajustes, createAjustes } from "./ajustes.ts";
@@ -73,6 +74,7 @@ import { notify } from "./notify.ts";
 import { createAjusteDeOrden } from "./orden.ts";
 import { createAjusteDePetalos } from "./petalos.ts";
 import { downloadPhoto } from "./photo.ts";
+import { createRegistroLocal } from "./registro-local.ts";
 import { createReleasesFeed, releasePage } from "./releases.ts";
 import { createSession, type Session, type SignedInSession } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
@@ -230,6 +232,13 @@ async function openApp(): Promise<OpenedApp> {
     cipher: safeStorage,
     platform: process.platform,
   });
+  const registroLocal = createRegistroLocal({
+    folder: app.getPath("userData"),
+    version: app.getVersion(),
+    cores: cpus().length,
+    getMetrics: () => app.getAppMetrics(),
+    hasInternet,
+  });
   const session = createSession({
     file: sessionFile,
     api: apiClient,
@@ -240,6 +249,7 @@ async function openApp(): Promise<OpenedApp> {
       name: computerName(hostname()),
       os: osName(process.platform, process.getSystemVersion()),
     },
+    cortes: registroLocal.cortes,
     onChange: (state) => {
       sendToWindow("onSessionChange")(state);
       delUsuario.sessionChanged(state);
@@ -288,8 +298,9 @@ async function openApp(): Promise<OpenedApp> {
     saveDownloads: session.setDownloads,
     onChange: (carpeta) => {
       sendToWindow("onCarpetaRaizChange")(carpeta);
-      if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
+      if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.retryWaiting();
     },
+    onAvailable: () => delUsuario.current()?.descargas.resume(),
     onChosen: () => delUsuario.current()?.validador.folderChosen(),
   });
   const descargador = createDescargador({ ajustes, guard, sitios, abiertos });
@@ -334,6 +345,7 @@ async function openApp(): Promise<OpenedApp> {
           onFailure: checkSession,
           onChange: sendToWindow("onSeguimientosChange"),
         },
+        vistos: { onFailure: checkSession, onChange: sendToWindow("onVistosChange") },
         descargas: {
           ...descargador,
           registroFile: fileOf("descargas", signedIn),
@@ -413,8 +425,9 @@ async function openApp(): Promise<OpenedApp> {
     sync,
     stop: async () => {
       sessionWatch.stop();
+      session.stop();
       actualizaciones.stop();
-      await delUsuario.current()?.stop();
+      await Promise.all([registroLocal.stop(), delUsuario.current()?.stop()]);
     },
     // Aparte: `app.quit()` no funciona dentro del mismo evento que lo acaba de impedir.
     exit: ({ reopen, install }) =>
@@ -512,6 +525,8 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.seguimientos.follow(...args)) ?? false,
     unfollowAnime: async (ficha) =>
       (await delUsuario.current()?.seguimientos.unfollow(ficha)) ?? false,
+    getVistos: async () => delUsuario.current()?.vistos.getState() ?? noVistos,
+    markVisto: async (...args) => (await delUsuario.current()?.vistos.mark(...args)) ?? false,
     getFichasDeAnime: async (ficha) =>
       (await delUsuario.current()?.fichasDeAnime.get(ficha)) ?? null,
     chooseFicha: async (...args) =>
@@ -578,6 +593,7 @@ async function openApp(): Promise<OpenedApp> {
   app.on("activate", lifecycle.activated);
   await lifecycle.start({ isHidden: autostart.isHiddenStart() });
   actualizaciones.start();
+  registroLocal.start();
   return { session, showWindow: lifecycle.showWindow };
 }
 

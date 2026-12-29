@@ -9,11 +9,13 @@ interface AnimeHeaderProps extends Pick<AnimeVisto, "title" | "imageUrl" | "desc
   tag?: string | null;
   /** `null` mientras se leen. */
   generos?: string[] | null;
+  /** Si lo vio, o el botón para marcarlo. */
+  visto?: ReactNode;
 }
 
 /** La portada y el título de un Anime, arriba de su panel. La descripción larga sigue debajo de la portada. */
 export function AnimeHeader(props: AnimeHeaderProps) {
-  const { title, imageUrl, description, tag, generos = [] } = props;
+  const { title, imageUrl, description, tag, generos = [], visto } = props;
   return (
     <div className={styles.head}>
       <span className={styles.cover}>
@@ -26,6 +28,7 @@ export function AnimeHeader(props: AnimeHeaderProps) {
           {generos === null ? <GenerosLoading /> : <Generos generos={generos} />}
         </div>
       )}
+      {visto}
       {description && <p>{description}</p>}
     </div>
   );

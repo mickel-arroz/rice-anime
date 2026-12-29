@@ -91,6 +91,13 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 - "Más reciente" usa lo último entre cuándo salió su último Episodio no especial, que lo dice la API si ninguna de sus Fichas lo tiene sin fecha, y cuándo terminó la última Descarga exitosa en esta PC, aunque su archivo ya no esté. Sin ninguna de las dos fechas, cuenta cuándo se empezó a seguir. No cuenta un video que ya estaba en el disco. Mientras un Episodio se vuelve a descargar, cuenta su Descarga anterior. Se ordena en la app, así que puede ser distinto en cada PC.
 - El orden se guarda en esta PC (`orden.json`); los filtros duran hasta cerrar la app.
 
+## Vistos
+
+- Uno por Usuario y Anime, siempre con su Calificación, de 1 a 5 y de media en media: lo comprueban la API y la base. Si dos Fichas marcadas se emparejan después, cuenta la que se calificó más tarde (`isVistoOf`, en `apps/api/src/anime.ts`).
+- Solo se marca un Anime Finalizado, con la regla de `estadoOf`; si no lo está, la API responde 409. Si después vuelve a emitirse, sigue siendo Visto.
+- Marcar es una sola escritura (`apps/api/src/vistos.ts`): crea el Visto, guarda en él el Episodio de inicio y la fecha del Seguimiento, si lo había, y quita ese Seguimiento desde cualquiera de sus Fichas. Repetirlo cambia la Calificación, pero no lo duplica ni olvida desde cuándo se seguía. No borra ningún video.
+- La app los carga como los Seguimientos: al entrar, en cada Sincronización y después de cada cambio.
+
 ## Dispositivos
 
 - La lista llega con cada Sincronización, y "Actualizar" pide una. Si un Dispositivo está activo lo calcula la API al responder: no se guarda.
@@ -235,10 +242,49 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 
 - El token se guarda cifrado en la carpeta de datos de la app (`session.bin`). En Linux, si ningún llavero responde, Electron cifra con una clave fija y pública: la app avisa que el cifrado es débil.
 - En Windows, Chromium crea la clave de ese cifrado la primera vez que se abre la app, y tarda 10 segundos en escribirla. Si la app se cerraba de golpe antes, la sesión guardada ya no se podía leer. Por eso, si la clave no está, la app se abre antes a sí misma, sin ventana, solo para crearla y salir (`clave-de-cifrado.ts`). Son unas décimas de segundo, y solo esa vez.
-- Con la app abierta, también en la bandeja, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son cinco peticiones, la de la sesión, la de los Seguimientos, la de los Animes nuevos, la de los Dispositivos y la de lo que le toca a ese Dispositivo, aunque no descargue solo: con la app siempre abierta, unas 500 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
+- Con la app abierta, también en la bandeja, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si falla, se intenta otra vez a los 2 segundos sin cambiar lo que se ve, y solo si también falla dice "Sin conexión". Mientras la API no responda se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son seis peticiones, la de la sesión, la de los Seguimientos, la de los Vistos, la de los Animes nuevos, la de los Dispositivos y la de lo que le toca a ese Dispositivo, aunque no descargue solo: con la app siempre abierta, unas 600 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
 - Si cierras sesión sin conexión, el token pasa, dentro del mismo archivo, a la lista de sesiones cerradas. No sirve para entrar: la app solo lo usa para revocar esa sesión en la API en cuanto puede.
 - Si al cerrar sesión no se puede escribir el archivo, la app lo borra y sigue intentando escribirlo mientras esté abierta. Con el disco fallando y la API sin responder hasta que cierras la app, quedan dos límites: si el archivo se borró, esa sesión ya no se revoca sola; si tampoco se pudo borrar, al reabrir la app sigue iniciada.
 - Un archivo dañado, o de un formato anterior, lleva al login.
+
+## El registro local
+
+Si la app gasta de más o pierde la conexión, queda anotado en esta PC para averiguar después qué pasó (`apps/desktop/src/main/registro-local.ts`). Está siempre activo, no tiene pantalla ni ajuste, y nunca se envía.
+
+Son dos archivos en la carpeta de datos: `%APPDATA%\rice-anime` en Windows, `~/Library/Application Support/rice-anime` en macOS y `~/.config/rice-anime` en Linux. `registro-local.jsonl` es el actual. Al llegar a 4 MB pasa a ser `registro-local.anterior.jsonl` y reemplaza al que hubiera: entre los dos no pasan de 8 MB, y cubren al menos los últimos días de uso.
+
+Cada línea es un JSON, con la hora en UTC y la versión de la app:
+
+```json
+{"hora":"2026-12-29T10:01:00.000Z","version":"1.2.0","procesos":[{"tipo":"Browser","cpu":3.1,"memoria":182},{"tipo":"GPU","cpu":12.4,"memoria":140}]}
+{"hora":"2026-12-29T10:01:20.000Z","version":"1.2.0","corte":"empieza","clase":"tiempo agotado"}
+{"hora":"2026-12-29T10:03:20.000Z","version":"1.2.0","corte":"termina"}
+```
+
+- **`procesos`**, cada minuto. `cpu` es la media desde la línea anterior, en % de un núcleo: 100 es un hilo al máximo. `memoria`, en MB, es la RAM que ocupa. `tipo` lo da Electron: `Browser` es el proceso principal, `Tab` cada ventana, también las ocultas de los Sitios, `GPU` la que dibuja, y `Utility` los servicios de Chromium, como la red. ffmpeg y yt-dlp no salen: no son procesos de Electron.
+- **`corte`**, cuando la app da por perdida la conexión con la API y cuando deja de estarlo: porque volvió, porque se cerró la sesión o porque se salió de la app. La hora de inicio es la del segundo intento fallido. Si la app se cierra de golpe, el corte se queda sin su final.
+- **`clase`**: `sin internet`; `tiempo agotado`, la API no respondió en 5 segundos; o `error de la API`, respondió mal o no se llegó a ella habiendo internet. Falta si el fallo fue de esta PC, o si la app se cerró antes de saberlo.
+
+Un hueco sin líneas es que la app estaba cerrada, la computadora suspendida o el disco no dejaba escribir. Lo que no se pudo escribir se pierde, y al minuto se vuelve a probar.
+
+No lleva nombres de Animes, rutas, direcciones, identificadores, datos del Usuario ni el texto de los errores. Para añadir algo, tiene que seguir siendo así: un test lo comprueba.
+
+Para ver en PowerShell, con la hora de tu PC, cuándo gastó un proceso más de medio núcleo:
+
+```powershell
+Get-Content "$env:APPDATA\rice-anime\registro-local*.jsonl" | ConvertFrom-Json | ForEach-Object {
+  $linea = $_
+  $linea.procesos | Where-Object cpu -gt 50 |
+    Select-Object @{ n = "hora"; e = { ([datetime]$linea.hora).ToLocalTime() } }, tipo, cpu, memoria
+} | Sort-Object hora
+```
+
+Y los cortes:
+
+```powershell
+Get-Content "$env:APPDATA\rice-anime\registro-local*.jsonl" | ConvertFrom-Json | Where-Object corte |
+  Select-Object @{ n = "hora"; e = { ([datetime]$_.hora).ToLocalTime() } }, corte, clase | Sort-Object hora
+```
 
 ## Dónde escribe la app
 
