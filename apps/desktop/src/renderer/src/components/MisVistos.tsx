@@ -134,21 +134,18 @@ function Estante({ vistos, onOpen }: EstanteProps) {
   );
 }
 
-/** Uno, con sus estrellas. Está Finalizado, así que solo se dice si volvió a emisión. */
+/** Uno, con sus estrellas abajo, a la misma altura en toda la fila. Está Finalizado, así que solo se dice si volvió a emisión. */
 const VistoCard = ({ visto, onOpen }: { visto: Visto; onOpen: () => void }) => (
   <CarruselAnimeCard title={visto.title} imageUrl={visto.imageUrl} onOpen={onOpen}>
+    {visto.estado === "airing" && (
+      <Tag tone="airing" isSmall>
+        {estadoNames.airing}
+      </Tag>
+    )}{" "}
     <span className={styles.calificacion}>
       <Estrellas calificacion={visto.calificacion} />
       <b aria-hidden="true">{calificacionNumber(visto.calificacion)}</b>
     </span>
-    {visto.estado === "airing" && (
-      <>
-        {" "}
-        <Tag tone="airing" isSmall>
-          {estadoNames.airing}
-        </Tag>
-      </>
-    )}
   </CarruselAnimeCard>
 );
 

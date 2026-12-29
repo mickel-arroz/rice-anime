@@ -164,7 +164,7 @@ test("se pone al día en cada Sincronización, y uno que volvió a emisión sigu
   await expect(cards(window)).toHaveCount(3);
   expect(await titles(window)).toEqual(names(3, 1));
   await expect(card(window, nameOf(1))).toHaveAccessibleDescription("1,5 de 5 estrellas");
-  await expect(card(window, nameOf(2))).toHaveAccessibleDescription("4 de 5 estrellas En emisión");
+  await expect(card(window, nameOf(2))).toHaveAccessibleDescription("En emisión 4 de 5 estrellas");
   await expect(card(window, nameOf(3))).not.toContainText("En emisión");
 });
 
