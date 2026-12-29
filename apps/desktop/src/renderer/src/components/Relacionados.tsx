@@ -7,6 +7,7 @@ import type {
   Relacionado,
 } from "../../../shared/sitios.ts";
 import { tipoNames } from "../etiquetas.ts";
+import { MarcaDeVisto } from "./MarcaDeVisto.tsx";
 import styles from "./Relacionados.module.css";
 import { Carrusel, CarruselLoading } from "./ui/Carrusel.tsx";
 import { CarruselAnimeCard, CarruselAnimeCardSkeleton } from "./ui/CarruselAnimeCard.tsx";
@@ -97,7 +98,8 @@ function EnLaLinea(props: EnLaLineaProps) {
     <div className={look.filter(Boolean).join(" ")}>
       <p className={styles.mark}>{year !== null && <span id={yearId}>{year}</span>}</p>
       <CarruselAnimeCard
-        {...{ title, visto, onOpen }}
+        {...{ title, onOpen }}
+        mark={visto && <MarcaDeVisto {...visto} isSmall />}
         imageUrl={hasImages ? imageUrl : undefined}
         detail={relacion}
         tag={tipo && tipoNames[tipo]}

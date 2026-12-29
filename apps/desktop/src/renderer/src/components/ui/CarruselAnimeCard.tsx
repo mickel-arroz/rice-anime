@@ -1,6 +1,4 @@
-import type { Visto } from "@rice-anime/shared";
-import { useId } from "react";
-import { MarcaDeVisto } from "../MarcaDeVisto.tsx";
+import { type ReactNode, useId } from "react";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./CarruselAnimeCard.module.css";
 import { Skeleton } from "./Skeleton.tsx";
@@ -14,8 +12,8 @@ interface CarruselAnimeCardProps {
   detail?: string | null;
   /** Qué es: una serie, una película… */
   tag?: string | null | undefined;
-  /** Si el Usuario ya lo vio. */
-  visto?: Visto | undefined;
+  /** Algo más que se dice de él, debajo. Solo texto y dibujos. */
+  mark?: ReactNode;
   /** El `id` de algo de fuera que también lo describe. */
   describedBy?: string | undefined;
   /** Sin él no se puede pulsar: es el que ya está abierto. */
@@ -27,7 +25,7 @@ interface CarruselAnimeCardProps {
  * demás la describe.
  */
 export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
-  const { title, imageUrl, detail, tag, visto, describedBy, onOpen } = props;
+  const { title, imageUrl, detail, tag, mark, describedBy, onOpen } = props;
   const id = useId();
   const content = (
     <>
@@ -49,9 +47,9 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
             </Tag>
           )}
         </span>
-        {visto && (
-          <span id={`${id}-visto`} className={styles.visto}>
-            <MarcaDeVisto {...visto} isSmall />
+        {mark && (
+          <span id={`${id}-mark`} className={styles.mark}>
+            {mark}
           </span>
         )}
       </span>
@@ -68,7 +66,7 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
     detail && `${id}-detail`,
     describedBy,
     `${id}-tag`,
-    visto && `${id}-visto`,
+    mark && `${id}-mark`,
   ].filter(Boolean);
   return (
     <button

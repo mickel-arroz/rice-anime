@@ -22,6 +22,7 @@ import { becauseNoDisponible, siguienteProblems } from "../messages.ts";
 import { isSoloEnRespaldo, isSoloEnRespaldoSeguido } from "../solo-en-respaldo.ts";
 import { NingunoPasa } from "./Filtrar.tsx";
 import { FiltrarBusqueda } from "./FiltrarBusqueda.tsx";
+import { MarcaDeVisto } from "./MarcaDeVisto.tsx";
 import styles from "./SearchResults.module.css";
 import { SitioNotice } from "./SitioNotice.tsx";
 import { Button } from "./ui/Button.tsx";
@@ -202,6 +203,10 @@ function Results(props: ResultsProps) {
   useFocusAfter(siguiente === "loading", firstNew ? arrived : end, true);
   // Al dejar de seguir uno en su Detalle, el filtro puede quitar la card que lo abrió.
   const cardRef = useRowFocus(list, shown.map(fichaKey), pageTitle);
+  const markOf = (anime: Resultado) => {
+    const visto = props.vistoOf(anime);
+    return visto && <MarcaDeVisto {...visto} />;
+  };
   return (
     <>
       <p role="status" className="visually-hidden">
@@ -229,7 +234,7 @@ function Results(props: ResultsProps) {
                   ...(seguimientoOf(anime) ? [{ text: "Estoy viendo" }] : []),
                   ...etiquetasDe({ isSoloEnRespaldo: anime.isSoloEnRespaldo }),
                 ]}
-                visto={props.vistoOf(anime)}
+                mark={markOf(anime)}
                 onOpen={() => props.onOpen(anime)}
               />
             </li>

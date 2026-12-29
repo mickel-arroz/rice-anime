@@ -8,6 +8,7 @@ import { offlineAnimesNuevos } from "../messages.ts";
 import { episodiosText } from "../numeros.ts";
 import { useNow } from "../useNow.ts";
 import styles from "./AnimesNuevos.module.css";
+import { MarcaDeVisto } from "./MarcaDeVisto.tsx";
 import { AnimeCard } from "./ui/AnimeCard.tsx";
 import { Button } from "./ui/Button.tsx";
 import { Carrusel } from "./ui/Carrusel.tsx";
@@ -103,7 +104,8 @@ function Nuevo(props: NuevoProps) {
         layout="framed"
         titleLines={2}
         isNamedByTitle
-        {...{ title, imageUrl, visto, isFaded, onOpen }}
+        {...{ title, imageUrl, isFaded, onOpen }}
+        mark={visto && <MarcaDeVisto {...visto} />}
         tags={etiquetasDe(anime)}
         detail={
           <span className={styles.detail}>
