@@ -18,6 +18,7 @@ import { fichaParams, readFichaRef } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { ficha, seguimiento, visto } from "./db/schema.ts";
+import { keepCola } from "./descargas.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 /** Los Vistos del Usuario de la sesión. Nada de la petición dice de quién son. */
@@ -36,9 +37,25 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
     const [found] = await db.select({ slug: ficha.slug }).from(ficha).where(isOfFicha(ficha, ref));
     if (!found) throw new HTTPException(404);
 
-    const [marked, , [saved]] = await markVisto(db, userId, ref, calificacion);
+    const [marked, , , [saved]] = await markVisto(db, userId, ref, calificacion);
     // No está finalizado: lo dice su Sitio, o no dice nada.
     if (marked.rowsAffected === 0 || !saved) throw new HTTPException(409);
+    return c.json<Visto>(toVisto(saved));
+  });
+
+  routes.patch(vistoPath(fichaParams), requireSession, async (c) => {
+    const ref = readFichaRef(c);
+    const userId = c.var.user.id;
+    const { calificacion } = await readBody(c, vistoRequest);
+    const [, [saved]] = await db.batch([
+      db
+        .update(visto)
+        .set({ calificacion, ratedAt: new Date() })
+        .where(and(eq(visto.userId, userId), isVistoOf(userId, ref))),
+      selectVistos(db, userId, ref),
+    ]);
+    // Otro Dispositivo pudo quitarlo: no se vuelve a marcar.
+    if (!saved) throw new HTTPException(404);
     return c.json<Visto>(toVisto(saved));
   });
 
@@ -47,7 +64,7 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
 
 /**
  * Marca el Anime y deja de seguirlo, todo a la vez: nunca queda en los dos, ni en ninguno. Si no está finalizado
- * no cambia nada. Lo pedido a mano no se toca.
+ * no cambia nada. Lo que estaba en la cola de sus Dispositivos termina de bajar.
  */
 function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number) {
   const isFinished = eq(estadoOf(userId, ref), "finished");
@@ -72,11 +89,14 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number) 
         set: {
           calificacion: sql`excluded.calificacion`,
           ratedAt: sql`excluded.rated_at`,
+          // Si lo seguía otra vez, lo acaba de terminar: pasa a recién marcado.
+          markedAt: sql`iif(excluded.followed_at is null, ${visto.markedAt}, excluded.marked_at)`,
           // Al repetirlo ya no se sigue, y vale lo que se guardó la primera vez.
           startEpisodio: sql`coalesce(excluded.start_episodio, ${visto.startEpisodio})`,
           followedAt: sql`coalesce(excluded.followed_at, ${visto.followedAt})`,
         },
       }),
+    keepCola(db, userId, ref, isFinished),
     db
       .delete(seguimiento)
       .where(and(eq(seguimiento.userId, userId), isOfAnime(seguimiento, userId, ref), isFinished)),

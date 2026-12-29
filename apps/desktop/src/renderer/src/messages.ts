@@ -144,11 +144,32 @@ export const offlineVistos = "Sin conexión no se puede cambiar lo que has visto
 export const vistoEnEmision =
   "Podrás marcarlo como Visto cuando termine: su Sitio dice que sigue en emisión.";
 
+/** Qué pasa al marcar uno que está en "Estoy viendo". `enCola` son sus Episodios en la cola de esta PC. */
+export function alMarcarText(enCola: number) {
+  const sale = "Sale de “Estoy viendo”.";
+  if (enCola === 0) return sale;
+  return enCola === 1
+    ? `${sale} El Episodio que está en la cola termina de bajar.`
+    : `${sale} Los ${enCola} Episodios que están en la cola terminan de bajar.`;
+}
+
 /** Lo que dice la ventana de las estrellas cuando no se pudo guardar. */
-export const markFailure = "No se pudo guardar. Tu calificación sigue aquí: inténtalo otra vez.";
+const calificacionFailure = "No se pudo guardar. Tu calificación sigue aquí: inténtalo otra vez.";
+export const vistoFailures = {
+  mark: calificacionFailure,
+  rate: calificacionFailure,
+  finish: "No se pudo guardar. Inténtalo otra vez.",
+};
 /** Lo mismo, con el detalle de ese Anime ya cerrado. */
-export const closedMarkFailure = (title: string) =>
-  `No pudimos marcar “${title}” como Visto. Ábrelo e inténtalo de nuevo.`;
+export const closedVistoFailures = {
+  mark: (title: string) => `No pudimos marcar “${title}” como Visto. Ábrelo e inténtalo de nuevo.`,
+  rate: (title: string) =>
+    `No pudimos cambiar tu calificación de “${title}”. Ábrelo e inténtalo de nuevo.`,
+  finish: (title: string) =>
+    `No pudimos quitar “${title}” de “Estoy viendo”. Ábrelo e inténtalo de nuevo.`,
+};
+/** Lo que se quiso cambiar ya no es Visto. */
+export const vistoGone = "No se guardó: lo quitaste de Vistos en otro Dispositivo.";
 
 /** Por qué no se puede quitar un Anime nuevo. */
 export const offlineAnimesNuevos = "Para quitar uno hace falta conexión con la API.";

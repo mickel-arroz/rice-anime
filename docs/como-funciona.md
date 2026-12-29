@@ -95,7 +95,9 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 
 - Uno por Usuario y Anime, siempre con su Calificación, de 1 a 5 y de media en media: lo comprueban la API y la base. Si dos Fichas marcadas se emparejan después, cuenta la que se calificó más tarde (`isVistoOf`, en `apps/api/src/anime.ts`).
 - Solo se marca un Anime Finalizado, con la regla de `estadoOf`; si no lo está, la API responde 409. Si después vuelve a emitirse, sigue siendo Visto.
-- Marcar es una sola escritura (`apps/api/src/vistos.ts`): crea el Visto, guarda en él el Episodio de inicio y la fecha del Seguimiento, si lo había, y quita ese Seguimiento desde cualquiera de sus Fichas. Repetirlo cambia la Calificación, pero no lo duplica ni olvida desde cuándo se seguía. No borra ningún video.
+- Marcar es una sola escritura (`apps/api/src/vistos.ts`): crea el Visto, guarda en él el Episodio de inicio y la fecha del Seguimiento, si lo había, y quita ese Seguimiento desde cualquiera de sus Fichas. Antes de quitarlo, lo que está en la cola de cada Dispositivo vinculado pasa a ser Solicitudes suyas (`keepCola`, en `apps/api/src/descargas.ts`), así que termina de bajar; si una falla, espera a "Reintentar". Repetirlo cambia la Calificación, pero no lo duplica ni olvida desde cuándo se seguía. No borra ningún video.
+- Cambiar la Calificación es otra operación (`PATCH`), que no toca nada más y vale también si volvió a emisión. Si otro Dispositivo ya lo quitó de Vistos, la API responde 404, la app lo dice y no lo marca de nuevo.
+- Un Visto se puede volver a seguir, y "Dejar de ver" no le quita la marca. "Ya lo terminé" es marcarlo otra vez con la Calificación que tenía: sale de "Estoy viendo" y pasa a recién marcado. Solo se ofrece si está finalizado, porque la API no marca otra cosa.
 - La app los carga como los Seguimientos: al entrar, en cada Sincronización y después de cada cambio.
 
 ## Dispositivos
@@ -165,6 +167,7 @@ Una sola cada 4 horas para todo el sistema, o antes si alguien pulsa "Revisar ah
 - Con varias conexiones, un `.part` tiene huecos, y desde el principio pesa lo que el video entero: su tamaño no dice cuánto se bajó. Por eso ahí se guardan también los tramos que ya tiene, cada 5 s y al detenerse, siempre después de asegurar en el disco lo que cuentan. Al seguirlo se compara el último mega de cada tramo. Uno sin tramos lo dejó una versión anterior, que escribía seguido: vale lo que pesa, salvo que ya pese lo que el video entero; en la duda, empieza de cero.
 - La cola se guarda en el Dispositivo: si al abrir la app la sesión responde pero la cola no, sigue con la última que se supo. Si la API no responde nada, no hay sesión y las Descargas esperan a que vuelva.
 - Solo `file-guard.ts` escribe en la Carpeta raíz. No borra nada, y solo sobrescribe archivos que creó la app. Antes de crear uno o de cambiarle el nombre lo anota, así que lo reconoce aunque la app muera en medio; uno vacío solo cuenta como suyo si su fecha está a menos de 10 s de lo anotado. Antes de seguir un archivo a medias o de darle su nombre comprueba otra vez que la carpeta no lleve fuera y que el archivo sea el suyo. Node no sabe renombrar dentro de una carpeta ya abierta, así que queda un instante sin cubrir entre la última comprobación y el cambio de nombre.
+- Sus operaciones pasan por `archivos.ts`, que hace como mucho dos a la vez: Node busca los nombres de internet en los mismos cuatro hilos, y con todos ocupados la app creería que no hay conexión.
 
 ## Episodios sueltos
 

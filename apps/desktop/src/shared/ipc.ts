@@ -190,6 +190,8 @@ export interface DesktopRequests {
   getVistos(): Promise<VistosState>;
   /** Marca un Anime como Visto, y lo deja de seguir. Devuelve si se pudo guardar. */
   markVisto(ficha: FichaRef, calificacion: number): Promise<boolean>;
+  /** Cambia solo la Calificación de un Visto. Devuelve si se pudo guardar: no, si ya no lo es. */
+  rateVisto(ficha: FichaRef, calificacion: number): Promise<boolean>;
   /** Qué hay de un Anime en cada Sitio, para el Usuario. `null` si la API no responde. */
   getFichasDeAnime(ficha: FichaRef): Promise<FichasDeAnime | null>;
   /**
@@ -237,6 +239,8 @@ export interface DesktopRequests {
    * por `onCarpetaRaizChange`.
    */
   getCarpetaRaiz(): Promise<CarpetaRaiz | null>;
+  /** Solo cuál es, sin mirar el disco. */
+  getCarpetaRaizPath(): Promise<string | null>;
   /** Abre el selector de carpetas del sistema para elegir la Carpeta raíz. */
   chooseCarpetaRaiz(): Promise<CarpetaChoice>;
   /** Abre la Carpeta raíz. Devuelve si se pudo: no, si falta elegirla o tiene algún problema. */

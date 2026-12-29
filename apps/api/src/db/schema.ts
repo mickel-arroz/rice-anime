@@ -393,7 +393,7 @@ export const visto = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     ...fichaColumns(),
     calificacion: real("calificacion").notNull(),
-    /** Cuándo se marcó por primera vez. */
+    /** Cuándo se marcó, o cuándo lo terminó por última vez si lo volvió a seguir. */
     markedAt: integer("marked_at", { mode: "timestamp_ms" }).notNull(),
     /** Cuándo se calificó por última vez. */
     ratedAt: integer("rated_at", { mode: "timestamp_ms" }).notNull(),

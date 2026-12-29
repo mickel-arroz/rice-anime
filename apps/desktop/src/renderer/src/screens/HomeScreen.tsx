@@ -34,7 +34,7 @@ import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
 import { fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
 import { sinFiltros } from "../filtros.ts";
-import { closedChangeFailures, closedMarkFailure, descarteFailures } from "../messages.ts";
+import { closedChangeFailures, closedVistoFailures, descarteFailures } from "../messages.ts";
 import { usePaso } from "../paso.ts";
 import { useSeguimientos } from "../seguimientos.ts";
 import { useSitiosState } from "../sitio.ts";
@@ -290,9 +290,9 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           {closedChangeFailures[kind](title)}
         </FailureNotice>
       ))}
-      {vistos.failures.filter(isOutOfSight).map(({ ficha, title }) => (
+      {vistos.failures.filter(isOutOfSight).map(({ ficha, title, kind }) => (
         <FailureNotice key={fichaKey(ficha)} onDismiss={() => vistos.dismissFailure(ficha)}>
-          {closedMarkFailure(title)}
+          {closedVistoFailures[kind](title)}
         </FailureNotice>
       ))}
       {failures.map(({ anime, kind }) => (

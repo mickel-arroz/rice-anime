@@ -285,13 +285,16 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
       return all.map(({ number }) => number).toSorted((a, b) => a - b);
     },
 
-    /** Añade las que registró la API de un Anime y aquí no están; por ejemplo, porque se dañó el archivo. */
+    /**
+     * Añade las que registró la API de un Anime y aquí no están; por ejemplo, porque se dañó el archivo. Devuelve si
+     * había alguna.
+     */
     restore({ title, ...ficha }: AnimeConTitulo, registradas: DescargaRegistrada[]) {
       const missing = registradas.filter(({ result, ...episodio }) => {
         const known = saved.get().filter((one) => isOf(episodio)(one) && isOfAnime(one, ficha));
         return known.length === 0 || (result === "completed" && !known.some(isExitosa));
       });
-      if (missing.length === 0) return;
+      if (missing.length === 0) return false;
       const restored = missing.map((one): Registrada => {
         const { result, reason, sizeBytes, finishedAt, videoServer = null, ...more } = one;
         const comun = {
@@ -314,6 +317,7 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
           (a, b) => Date.parse(a.finishedAt) - Date.parse(b.finishedAt),
         ),
       );
+      return true;
     },
 
     dispose: envio.dispose,

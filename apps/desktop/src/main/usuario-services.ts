@@ -87,7 +87,7 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
   >;
   emparejador: Omit<EmparejadorOptions, "request" | "getSeguidos" | "isBusy" | "onSearched">;
   catalogo: Pick<Catalogo, "ensureSaved">;
-  validador: Pick<ValidadorOptions, "getCarpetaRaiz" | "onChange">;
+  validador: Pick<ValidadorOptions, "openRoot" | "onChange">;
 }
 
 /** Los servicios de un Usuario, y lo que cada uno provoca en los demás. */
@@ -212,9 +212,10 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
       void seguimientos.reload();
       await seguimientos.loaded();
     },
-    async validar(seguido, signal) {
+    async validar(seguido, signal, operacion) {
       const anime = await fichasDeAnime.get(seguido);
-      return anime ? descargas.validar(anime, seguido, signal) : { status: "failed" };
+      if (!anime) return { status: "failed" };
+      return descargas.validar(anime, seguido, signal, operacion);
     },
   });
   // El último: la primera Revisión va antes que buscar los Animes.

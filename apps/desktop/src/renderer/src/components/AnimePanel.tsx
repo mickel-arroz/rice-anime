@@ -13,7 +13,7 @@ import { useFolderChoice } from "../ajustes.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { type Eleccion, useDetalle } from "../detalle.ts";
-import { enEstaPc } from "../en-esta-pc.ts";
+import { enColaCount, enEstaPc } from "../en-esta-pc.ts";
 import { inicioOf } from "../episodio-inicio.ts";
 import { episodiosDeAnime, estadoDeAnime } from "../fichas.ts";
 import { useElegirFicha } from "../fichas-de-anime.ts";
@@ -159,14 +159,22 @@ export function AnimePanel(props: AnimePanelProps) {
     if (porVer === "airing") return vistoEnEmision;
     return offline && (visto || canMark) ? offlineVistos : null;
   };
-  const vistoControl = (visto || canMark) && (
+  const vistoChange = vistos.changeOf(ficha);
+  const vistoTitle = anime?.title ?? title;
+  const vistoControl = (visto || canMark || vistoChange) && (
     <VistoControl
       visto={visto}
-      change={vistos.changeOf(ficha)}
+      change={vistoChange}
+      canMark={canMark}
       isFollowed={seguimiento !== undefined}
+      // La API solo lo da por terminado si su Sitio también.
+      canFinish={seguimiento !== undefined && estado === "finished" && episodios.length > 0}
+      enCola={enColaCount([...(enPc?.values() ?? [])])}
       // Mientras se elige desde cuándo, o cuáles, solo se pregunta eso.
       disabled={offline || modo.name === "inicio" || modo.name === "sueltos"}
-      onMark={(calificacion) => vistos.mark(ficha, anime?.title ?? title, calificacion)}
+      onMark={(calificacion) => vistos.mark(ficha, vistoTitle, calificacion)}
+      onRate={(calificacion) => vistos.rate(ficha, vistoTitle, calificacion)}
+      onFinish={(visto) => vistos.finish(ficha, vistoTitle, visto)}
       onDismissFailure={() => vistos.dismissFailure(ficha)}
     />
   );

@@ -267,6 +267,8 @@ test("uno que falló, uno cancelado y uno que te espera pasan a descargados", as
   descargas.cancel({ ...jk, number: 2 });
   cancelled.resolve();
   await vi.waitFor(() => expect(getState().current?.number).toBe(4));
+  // Ya miró la carpeta: si no, encontraría el video que se pone después.
+  await vi.waitFor(() => expect(tested.pages).toContain("karin/4"));
   expect(getState().apartados).toMatchObject([{ number: 3 }]);
   expect(getState().terminadas).toMatchObject([
     { number: 2, last: { status: "cancelled" } },

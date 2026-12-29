@@ -124,6 +124,10 @@ export const stateCountText = (state: EnEstaPcState, count: number) =>
 export const countOf = (all: InState[], wanted: EnEstaPcState) =>
   all.filter(({ state }) => state === wanted).length;
 
+/** Cuántos están en la cola, también si bajan o esperan al Usuario. */
+export const enColaCount = (all: InState[]) =>
+  countOf(all, "downloading") + countOf(all, "queued") + countOf(all, "apart");
+
 /** Lo que no está simplemente descargado: "1 bajando, 2 fallaron". Vacío si no hay nada así. */
 export const attentionText = (all: InState[]) =>
   (Object.keys(counted) as EnEstaPcState[])
