@@ -232,6 +232,8 @@ export interface DesktopRequests {
    * por `onCarpetaRaizChange`.
    */
   getCarpetaRaiz(): Promise<CarpetaRaiz | null>;
+  /** Solo cuál es, sin mirar el disco. */
+  getCarpetaRaizPath(): Promise<string | null>;
   /** Abre el selector de carpetas del sistema para elegir la Carpeta raíz. */
   chooseCarpetaRaiz(): Promise<CarpetaChoice>;
   /** Abre la Carpeta raíz. Devuelve si se pudo: no, si falta elegirla o tiene algún problema. */

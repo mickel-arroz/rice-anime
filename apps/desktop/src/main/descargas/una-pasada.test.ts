@@ -42,11 +42,11 @@ async function openRegistered() {
 
 test("si se pide comprobar todos muchas veces, hay una pasada a la vez y como mucho otra al terminar", async () => {
   const { descargas, tested, settled, holdNext } = await openRegistered();
-  /** Espera a esas pasadas, y a que no haya ninguna más. */
+  /** Espera a esas pasadas, que comprueban la Carpeta raíz una vez cada una, y a que no haya ninguna más. */
   const checked = async (passes: number) => {
-    await vi.waitFor(() => expect(tested.rootChecks).toBe(passes * titles.length), 10_000);
+    await vi.waitFor(() => expect(tested.rootChecks).toBe(passes), 10_000);
     await settled();
-    expect(tested.rootChecks).toBe(passes * titles.length);
+    expect(tested.rootChecks).toBe(passes);
   };
   const release = holdNext();
   for (let time = 0; time < 10; time++) descargas.resume();

@@ -115,7 +115,10 @@ function setUp() {
       ...{ reader: sitios, isAvailable: () => true },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
-    validador: { getCarpetaRaiz: async () => null, onChange: ignore },
+    validador: {
+      openRoot: async () => ({ ok: false, path: null, problem: "missing" }),
+      onChange: ignore,
+    },
     descargas: {
       descargar: () => async () => ({ status: "cancelled" }),
       ...{ shareCarpeta: () => false, releaseCarpeta: ignore, adoptCarpeta: ignore },

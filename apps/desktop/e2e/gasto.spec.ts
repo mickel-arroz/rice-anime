@@ -57,6 +57,29 @@ test("abrir un Detalle cuesta las mismas operaciones de archivos, cambie o no el
   expect({ once, always }).toEqual({ once: fixed, always: fixed });
 });
 
+test("abrir un Detalle, Validar y comprobar todos los videos miran la Carpeta raíz una sola vez cada uno", async ({
+  opened,
+}) => {
+  const { app, window } = opened;
+  const [title = ""] = (await followWithVideos(opened, 3, 8)).titles;
+  /** El espacio libre se lee una vez por comprobación. */
+  const checks = async (act: () => Promise<unknown>) => {
+    const ops: Record<string, number> = await opsDuring(app, 1500, act);
+    return ops.statfs;
+  };
+  const riceAnime = (act: "validar" | "todos") =>
+    window.evaluate(async (act) => {
+      const { riceAnime } = globalThis as unknown as { riceAnime: DesktopApi };
+      if (act === "todos") return riceAnime.resumeDescargas();
+      await riceAnime.validarAnime({ sitio: "animeav1", slug: "medir-0" });
+    }, act);
+
+  expect(await checks(() => openDetalle(window, title))).toBe(1);
+  await closeDetalle(window, title);
+  expect(await checks(() => riceAnime("validar"))).toBe(1);
+  expect(await checks(() => riceAnime("todos"))).toBe(1);
+});
+
 test("por muchas veces que se pida, los videos se comprueban en una pasada y como mucho otra", async ({
   opened,
 }) => {

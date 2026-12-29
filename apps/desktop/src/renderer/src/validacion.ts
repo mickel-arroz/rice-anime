@@ -1,6 +1,5 @@
 import type { FichaRef } from "@rice-anime/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CarpetaRaiz } from "../../shared/ajustes.ts";
 import {
   externalDiskHint,
   folderProblemText,
@@ -32,13 +31,14 @@ export function useValidacion({ sitio, slug }: FichaRef, isFollowed: boolean) {
   useEffect(() => {
     let path: string | null | undefined;
     // No espera a que se pinte: al elegir otra carpeta, se valida en cuanto se sabe.
-    const learn = (carpeta: CarpetaRaiz | null) => {
-      const next = carpeta?.path ?? null;
+    const learn = (next: string | null) => {
       if (path !== undefined && next !== path) forget();
       path = next;
     };
-    const unsubscribe = window.riceAnime.onCarpetaRaizChange(learn);
-    window.riceAnime.getCarpetaRaiz().then(learn);
+    const unsubscribe = window.riceAnime.onCarpetaRaizChange((carpeta) =>
+      learn(carpeta?.path ?? null),
+    );
+    window.riceAnime.getCarpetaRaizPath().then(learn);
     return () => {
       unsubscribe();
       forget();
