@@ -27,7 +27,7 @@ import {
  * tener los suyos, así que siempre se dice de quién es.
  */
 
-type AnyFicha = FichaRef | FichaColumns;
+export type AnyFicha = FichaRef | FichaColumns;
 /** Un Usuario, o la columna de otra tabla que dice cuál. */
 export type AnyUsuario = string | SQLWrapper;
 
@@ -70,6 +70,10 @@ const fichasOf = (userId: AnyUsuario, ref: AnyFicha) =>
 export const isOfAnime = (table: FichaColumns, userId: AnyUsuario, ref: AnyFicha) =>
   // Con el `union` directamente en el `in`, SQLite no usa la clave de la tabla y la recorre entera.
   isOfAnyFicha(table, sql`(select sitio, slug from ${fichasOf(userId, ref)})`);
+
+/** ¿La fila es de otra Ficha del mismo Anime? */
+export const isOfOtraFicha = (table: FichaColumns, userId: AnyUsuario, ref: AnyFicha) =>
+  isOfAnyFicha(table, sql`(select * from (${otrasFichas(userId, ref)}))`);
 
 /** ¿La fila es de alguna Ficha de esos Animes? `refs` es una consulta como la de `isOfAnyFicha`. */
 export const isOfAnyAnime = (table: FichaColumns, userId: AnyUsuario, refs: SQLWrapper) =>
@@ -120,18 +124,17 @@ export const isPrincipalOf = (table: SQLWrapper, userId: AnyUsuario, ref: AnyFic
   )`;
 
 const suFicha = alias(ficha, "su_ficha");
-/** Lo que dice de un Anime su Ficha del primer Sitio que lo dice: su tipo o su estado. `null` si ninguna. */
-const saidOf = (name: "tipo" | "estado", userId: AnyUsuario, ref: AnyFicha) =>
-  sql`(select ${suFicha[name]} from ${ficha} as ${suFicha}
-    where ${isOfAnime(suFicha, userId, ref)} and ${suFicha[name]} is not null
-    order by ${sitioOrder(suFicha.sitio)} limit 1)`;
-export const tipoOf = (userId: AnyUsuario, ref: AnyFicha) =>
-  sql<TipoDeAnime | null>`${saidOf("tipo", userId, ref)}`;
-/** Sin ningún Episodio no ha comenzado, diga lo que diga su Sitio. */
+/**
+ * El estado de un Anime: el de su Ficha del primer Sitio que lo dice, o `null` si ninguna. Sin ningún Episodio no ha
+ * comenzado, diga lo que diga su Sitio.
+ */
 export const estadoOf = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<EstadoDeAnime | null>`iif(
     exists (select 1 from ${episodio} where ${isOfAnime(episodio, userId, ref)}),
-    ${saidOf("estado", userId, ref)}, null
+    (select ${suFicha.estado} from ${ficha} as ${suFicha}
+      where ${isOfAnime(suFicha, userId, ref)} and ${suFicha.estado} is not null
+      order by ${sitioOrder(suFicha.sitio)} limit 1),
+    null
   )`;
 
 const otroSeguimiento = alias(seguimiento, "otro_seguimiento");
@@ -181,22 +184,22 @@ const firstDetectedAt = (number: SQLWrapper, isWanted: SQLWrapper) =>
  * Cuándo se detectó un Episodio de un Anime: la fecha más antigua entre sus Fichas. Los números que no
  * superan el último que ya se conocía por otra Ficha cuentan como detectados, aunque ella no los tenga. La app lo
  * repite en `withEarliestDates` con lo que acaba de leer: cambian a la vez.
+ *
+ * `ref` es su Ficha: si ya se sabe cuál es, mejor que las columnas de su fila, que la buscarían con cada Episodio.
  */
 export const detectedAtOf = (
   userId: AnyUsuario,
-  { sitio, slug, number, detectedAt }: typeof episodio,
+  { number, detectedAt }: typeof episodio,
+  ref: AnyFicha,
 ) => {
-  const deOtras = isOfAnyFicha(
-    otroEpisodio,
-    sql`(select * from (${otrasFichas(userId, { sitio, slug })}))`,
-  );
+  const deOtras = isOfOtraFicha(otroEpisodio, userId, ref);
   // Las que quitó: solo para los que ya estaban al quitarlas, que no son nuevos por eso.
   const deAnteriores = isOfAnyFicha(
     otroEpisodio,
     sql`(select ${fichaAnterior.otroSitio}, ${fichaAnterior.otroSlug} from ${fichaAnterior}
       where ${and(
         eq(fichaAnterior.userId, userId),
-        isOfFicha(fichaAnterior, { sitio, slug }),
+        isOfFicha(fichaAnterior, ref),
         gte(fichaAnterior.removedAt, detectedAt),
       )})`,
   );
@@ -223,6 +226,14 @@ export const publishedAtOf = (userId: AnyUsuario, { sitio, slug, number }: typeo
 export const fichasJson = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<string>`(select json_group_array(json_object('sitio', de.sitio, 'slug', de.slug))
     from ${fichasOf(userId, ref)} as de)`;
+
+/** Las Fichas de `fichasJson` con el tipo y el estado que dice cada una, como un JSON que lee `readFichasYEstado`. */
+export const fichasYEstadoJson = (userId: AnyUsuario, ref: AnyFicha) =>
+  sql<string>`(select json_group_array(json_object(
+      'sitio', de.sitio, 'slug', de.slug, 'tipo', ${suFicha.tipo}, 'estado', ${suFicha.estado},
+      'hasEpisodios', exists (select 1 from ${episodio} where ${isOfFicha(episodio, suFicha)})
+    )) from ${fichasOf(userId, ref)} as de
+    join ${ficha} as ${suFicha} on ${suFicha.sitio} = de.sitio and ${suFicha.slug} = de.slug)`;
 
 /** Una Ficha, con lo que ella sola dice de su Anime. */
 interface FichaConDatos extends FichaRef {
@@ -269,18 +280,35 @@ export const readFichas = (json: string) => (JSON.parse(json) as FichaRef[]).sor
 export const readFichasConDatos = (json: string) =>
   (JSON.parse(json) as FichaConDatos[]).sort(bySitio);
 
+/** Las Fichas de un Anime en el orden de los Sitios, y lo que dicen de él: su tipo y su estado. */
+export function readFichasYEstado(json: string) {
+  type Row = Pick<FichaConDatos, "sitio" | "slug" | "tipo" | "estado"> & { hasEpisodios: number };
+  const rows = (JSON.parse(json) as Row[]).sort(bySitio);
+  return {
+    fichas: rows.map(({ sitio, slug }) => ({ sitio, slug })),
+    ...saidBy(
+      rows,
+      rows.some(({ hasEpisodios }) => hasEpisodios === 1),
+    ),
+  };
+}
+
+/** El tipo y el estado de un Anime por sus Fichas, ya en orden: los de la primera que los dice, como `estadoOf`. */
+export function saidBy(fichas: Pick<FichaConDatos, "tipo" | "estado">[], hasEpisodios: boolean) {
+  const said = <K extends "tipo" | "estado">(name: K) =>
+    fichas.find((one) => one[name] !== null)?.[name] ?? undefined;
+  return { tipo: said("tipo"), estado: hasEpisodios ? said("estado") : undefined };
+}
+
 /**
  * Lo que se sabe de un Anime por sus Fichas, en el orden de los Sitios: el tipo y el estado, con las reglas de
- * `tipoOf` y `estadoOf`, y cuántos Episodios tiene. El que está en varias cuenta una vez. Si no se ha leído la
+ * `saidBy`, y cuántos Episodios tiene. El que está en varias cuenta una vez. Si no se ha leído la
  * lista de ninguna, no se sabe cuántos son: solo los que salieron en los Últimos agregados.
  */
 export function datosOf(fichas: FichaConDatos[]) {
   const episodioCount = new Set(fichas.flatMap(({ numbers }) => numbers)).size;
-  const said = <K extends "tipo" | "estado">(name: K) =>
-    fichas.find((one) => one[name] !== null)?.[name] ?? undefined;
   return {
-    tipo: said("tipo"),
-    estado: episodioCount > 0 ? said("estado") : undefined,
+    ...saidBy(fichas, episodioCount > 0),
     episodioCount: fichas.some(({ listedCount }) => listedCount !== null)
       ? episodioCount
       : undefined,
