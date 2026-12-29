@@ -1,4 +1,4 @@
-import type { AnimeEnCola, FichaUpload, Visto } from "@rice-anime/shared";
+import type { AnimeEnCola, FichaUpload, Seguimiento, Visto } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { solicitud, visto } from "./db/schema.ts";
 import { createTestApi } from "./testing.ts";
@@ -30,6 +30,12 @@ const open = async (api: TestApi, email?: string) => {
     /** Cambia la Calificación. Devuelve el estado de la respuesta. */
     rate: async (ficha: string, calificacion: unknown) =>
       (await pc.send("PATCH", `/vistos/${ficha}`, { calificacion })).status,
+    /** Le quita la marca. Devuelve el Seguimiento con el que queda, o `null`. */
+    unmark: async (ficha: string) => {
+      const response = await pc.send("DELETE", `/vistos/${ficha}`);
+      expect(response.status).toBe(200);
+      return (await response.json()) as Seguimiento | null;
+    },
     vistos: () => pc.read<Visto[]>("/vistos"),
     /** La cola con todo: qué se pidió a mano y qué se vuelve a descargar. */
     colaEntera: () => pc.read<AnimeEnCola[]>("/descargas"),
@@ -317,7 +323,7 @@ test("sin sesión responde 401 y no cambia nada", async () => {
   const { api, pc } = await setUp();
   const body = JSON.stringify({ calificacion: 5 });
   expect((await api.app.request("/vistos")).status).toBe(401);
-  for (const method of ["PUT", "PATCH"]) {
+  for (const method of ["PUT", "PATCH", "DELETE"]) {
     const response = await api.app.request("/vistos/animeav1/karin", { method, body });
     expect(response.status).toBe(401);
   }
@@ -485,4 +491,128 @@ test("si no se puede marcar, no se pide nada; y Dejar de ver sigue quitándolos 
   expect(await pc.cola()).toEqual(["animeav1/karin 12"]);
   await pc.unfollow("animeav1/karin");
   expect(await pc.cola()).toEqual([]);
+});
+
+/* Quitar la marca: como si nunca la hubiera puesto. */
+
+test("quitar la marca de uno que se seguía lo devuelve a los Seguimientos como estaba", async () => {
+  const { pc } = await setUp();
+  await pc.follow("animeav1/karin", 3);
+  const [antes] = await pc.seguimientos();
+  wait();
+  await pc.mark("animeav1/karin");
+  wait();
+
+  expect(await pc.unmark("animeav1/karin")).toEqual(antes);
+
+  expect(await pc.vistos()).toEqual([]);
+  // Con su Episodio de inicio y su fecha, que es su lugar en la lista.
+  expect(await pc.seguimientos()).toEqual([antes]);
+  // La Calificación también se fue.
+  await pc.mark("animeav1/karin", 1);
+  expect(await pc.vistos()).toMatchObject([{ calificacion: 1 }]);
+});
+
+test("quitar la de uno que no se seguía no lo pone en los Seguimientos", async () => {
+  const { pc } = await setUp();
+  await pc.mark("animeav1/karin");
+  expect(await pc.unmark("animeav1/karin")).toBeNull();
+  expect(await pc.vistos()).toEqual([]);
+  expect(await pc.seguimientos()).toEqual([]);
+});
+
+test("si lo ve otra vez, quitar la marca no cambia su Seguimiento, tampoco desde otra Ficha", async () => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/karin", "finished");
+  await pc.follow("animeav1/karin", 3);
+  await pc.mark("animeav1/karin");
+  await pc.pair("animeav1/karin", "jkanime/karin");
+  wait();
+  await pc.follow("jkanime/karin", 7);
+  const antes = await pc.seguimientos();
+  wait();
+
+  expect(await pc.unmark("animeav1/karin")).toEqual(antes[0]);
+
+  expect(antes).toMatchObject([{ startEpisodio: 7 }]);
+  expect(await pc.seguimientos()).toEqual(antes);
+  expect(await pc.vistos()).toEqual([]);
+});
+
+test("se quita desde cualquiera de sus Fichas, y también si volvió a emisión", async () => {
+  const { pc } = await setUp();
+  await pc.dice("jkanime/karin", "finished");
+  await pc.follow("animeav1/karin", 3);
+  await pc.mark("animeav1/karin");
+  await pc.pair("animeav1/karin", "jkanime/karin");
+  await pc.dice("animeav1/karin", "airing");
+
+  expect(await pc.unmark("jkanime/karin")).toMatchObject({ startEpisodio: 3, estado: "airing" });
+  expect(await pc.vistos()).toEqual([]);
+});
+
+test("lo que salió mientras era Visto baja al quitar la marca, y lo que ya bajó no vuelve a bajar", async () => {
+  const { pc } = await setUp();
+  await pc.follow("animeav1/karin", 10);
+  await pc.finish("animeav1/karin", 10, "completed");
+  wait();
+  await pc.mark("animeav1/karin");
+  wait();
+  // Estaba en la cola al marcarlo, y terminó de bajar.
+  await pc.finish("animeav1/karin", 11, "completed");
+  await pc.finish("animeav1/karin", 12, "cancelled");
+  wait();
+  await pc.dice("animeav1/karin", "airing", upTo(14));
+  expect(await pc.cola()).toEqual([]);
+  wait();
+
+  await pc.unmark("animeav1/karin");
+
+  expect(await pc.cola()).toEqual(["animeav1/karin 13, 14"]);
+  expect((await pc.colaEntera())[0]?.startEpisodio).toBe(10);
+});
+
+test("quitarla con Episodios en la cola los deja una sola vez, y Dejar de ver los saca", async () => {
+  const { pc } = await setUp();
+  await pc.follow("animeav1/karin", 11);
+  await pc.mark("animeav1/karin");
+  await pc.unmark("animeav1/karin");
+  expect(await pc.cola()).toEqual(["animeav1/karin 11, 12"]);
+  await pc.unfollow("animeav1/karin");
+  expect(await pc.cola()).toEqual([]);
+});
+
+test("repetirlo, incluso a la vez, no hace nada más", async () => {
+  const { pc } = await setUp();
+  // Sin nada que quitar.
+  expect(await pc.unmark("animeav1/karin")).toBeNull();
+  expect(await pc.unmark("animeav1/bleach")).toBeNull();
+  await pc.follow("animeav1/karin", 3);
+  const antes = await pc.seguimientos();
+  await pc.mark("animeav1/karin");
+
+  expect(await Promise.all([pc.unmark("animeav1/karin"), pc.unmark("animeav1/karin")])).toEqual([
+    antes[0],
+    antes[0],
+  ]);
+  expect(await pc.seguimientos()).toEqual(antes);
+
+  // Lo que haga después ya no depende de la marca.
+  await pc.unfollow("animeav1/karin");
+  expect(await pc.unmark("animeav1/karin")).toBeNull();
+  expect(await pc.seguimientos()).toEqual([]);
+});
+
+test("un Usuario solo quita la suya, y no vale un slug inválido", async () => {
+  const { api, pc } = await setUp();
+  const otro = await open(api);
+  await otro.follow("animeav1/karin", 3);
+  await otro.mark("animeav1/karin", 2);
+  await pc.mark("animeav1/karin");
+
+  expect(await pc.unmark("animeav1/karin")).toBeNull();
+
+  expect(await otro.vistos()).toMatchObject([{ calificacion: 2 }]);
+  expect(await pc.seguimientos()).toEqual([]);
+  expect((await pc.send("DELETE", "/vistos/animeav1/a.b")).status).toBe(400);
 });

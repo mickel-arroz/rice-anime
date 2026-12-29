@@ -1,5 +1,12 @@
-import { type FichaRef, type Visto, vistoPath, vistoRequest, vistosPath } from "@rice-anime/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import {
+  type FichaRef,
+  type Seguimiento,
+  type Visto,
+  vistoPath,
+  vistoRequest,
+  vistosPath,
+} from "@rice-anime/shared";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
@@ -19,6 +26,7 @@ import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { ficha, seguimiento, visto } from "./db/schema.ts";
 import { keepCola } from "./descargas.ts";
+import { selectSeguimientos, toSeguimiento } from "./seguimiento.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 /** Los Vistos del Usuario de la sesión. Nada de la petición dice de quién son. */
@@ -57,6 +65,11 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
     // Otro Dispositivo pudo quitarlo: no se vuelve a marcar.
     if (!saved) throw new HTTPException(404);
     return c.json<Visto>(toVisto(saved));
+  });
+
+  routes.delete(vistoPath(fichaParams), requireSession, async (c) => {
+    const [, , [followed]] = await unmarkVisto(db, c.var.user.id, readFichaRef(c));
+    return c.json<Seguimiento | null>(followed ? toSeguimiento(followed) : null);
   });
 
   return routes;
@@ -103,6 +116,24 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number) 
     selectVistos(db, userId, ref),
   ]);
 }
+
+/**
+ * Le quita la marca y, si se seguía al ponerla, lo vuelve a seguir como estaba, todo a la vez. Si ya lo sigue otra
+ * vez, ese Seguimiento no cambia. Con su fecha original, lo que salió mientras tanto cuenta como atrasado.
+ */
+const unmarkVisto = (db: Db, userId: string, ref: FichaRef) =>
+  db.batch([
+    db.insert(seguimiento).select(
+      // Si marcó dos de sus Fichas antes de que se emparejaran, vuelve el más antiguo.
+      sql`select ${visto.userId}, ${visto.sitio}, ${visto.slug}, ${visto.startEpisodio}, ${visto.followedAt}
+        from ${visto}
+        where ${and(eq(visto.userId, userId), isOfAnime(visto, userId, ref), isNotNull(visto.followedAt))}
+          and not exists (select 1 from ${seguimiento} where ${isSeguimientoOf(userId, ref)})
+        order by ${visto.followedAt} limit 1`,
+    ),
+    db.delete(visto).where(and(eq(visto.userId, userId), isOfAnime(visto, userId, ref))),
+    selectSeguimientos(db, userId, ref),
+  ]);
 
 /** Los Vistos de un Usuario, uno por Anime, o solo el del Anime de una Ficha. */
 const selectVistos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
