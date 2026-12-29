@@ -1,5 +1,5 @@
 import { revisionStopMs } from "./revision.ts";
-import { dayMs, minuteMs, secondMs } from "./unidades.ts";
+import { dayMs, mib, minuteMs, secondMs } from "./unidades.ts";
 
 /*
  * Lo que la app espera a lo demás, y cada cuánto mira algo. Los tiempos propios de la Revisión, la
@@ -54,6 +54,11 @@ export const updateTickMs = 15 * minuteMs;
 export const updateCheckTimeoutMs = minuteMs;
 /** Lo que puede pasar sin que llegue nada mientras se baja. */
 export const updateStallMs = 2 * minuteMs;
+
+/** Cada cuánto se anotan la CPU y la memoria en el registro local. */
+export const registroLocalEveryMs = minuteMs;
+/** Lo que puede ocupar ese registro. Con seis procesos, un minuto son unos 330 bytes: entre 8 y 17 días. */
+export const registroLocalMaxBytes = 8 * mib;
 
 /** Cada cuánto se pone al día lo que la ventana dice de la hora: "hace 4 min". */
 export const clockTickMs = 30 * secondMs;
