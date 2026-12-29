@@ -238,7 +238,7 @@ export function AnimePanel(props: AnimePanelProps) {
           casillas: (
             <StartPanel
               {...{ ficha, episodios, isUpdating, isDownloading }}
-              plan={plans[plans.option]}
+              plan={plans.chosen}
               current={current?.startEpisodio}
               percent={enCurso?.percent ?? null}
               onPick={(from) => detalle.choose({ option: "from", from })}
