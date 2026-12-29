@@ -116,7 +116,7 @@ export function createRevision(options: RevisionOptions) {
     });
   }
 
-  /** Lee lo que faltó, si ya se puede. */
+  /** Lee lo que faltó, si ya se puede y no hay que esperar para repetirlo. */
   function checkMissed() {
     // El otro Sitio pudo volver mientras tanto.
     if (lectura.canReadPendiente())
@@ -212,13 +212,16 @@ export function createRevision(options: RevisionOptions) {
 
   /**
    * Lee lo que faltó de un Sitio que ya se puede usar. Su Revisión terminó: no hace falta el candado, ni
-   * cambia cuándo toca la siguiente.
+   * cambia cuándo toca la siguiente. Si falla no se queda esperando aquí: lo repite el temporizador.
    */
   const readMissed: Execution = async (signal) => {
     const before = state?.running ?? null;
-    await lectura.readPendiente({ signal, onProgress: (running) => showRunning(running, signal) });
+    const hasRead = await lectura.readPendiente({
+      signal,
+      onProgress: (running) => showRunning(running, signal),
+    });
     showRunning(before, signal);
-    onPendienteRead();
+    if (hasRead) onPendienteRead();
     return "again";
   };
 
@@ -234,10 +237,17 @@ export function createRevision(options: RevisionOptions) {
     if (status && !current) showOthers(status);
   }
 
+  /** Repite lo que faltó, si ya acabó su espera. Si falló la API, se retoma cuando vuelva. */
+  async function retryMissed() {
+    await lectura.tick();
+    if (!apiFailed) checkMissed();
+  }
+
   const timer = setInterval(() => {
     if (offline === null || stopped || current) return;
     if (isDue() && Date.now() - checkedAt >= revisionCheckMs) check(false);
     else if (state?.running && Date.now() - followedAt >= revisionFollowMs) follow();
+    void retryMissed();
   }, revisionTickMs);
 
   return {
@@ -267,6 +277,7 @@ export function createRevision(options: RevisionOptions) {
      * reintenta en ese momento. Si se completó, se lee lo que faltó del que volvió.
      */
     sitiosChanged() {
+      lectura.sitiosChanged();
       if (cancelledBy && lectura.canRead()) {
         cancelledBy = null;
         check();

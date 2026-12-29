@@ -8,9 +8,7 @@ const outline =
   "M-.05 .5C-.17 .36-.38 .1-.36-.17C-.34-.4-.2-.5-.09-.5L.01-.39L.1-.49C.24-.47 .36-.34 .36-.13C.36 .12 .15 .38 .05 .5Q0 .53-.05 .5Z";
 
 /** Van despacio: con más imágenes por segundo no se ven mejor, y gastan en proporción. */
-const framesPerSecond = 30;
-/** Se despierta un poco antes de la imagen que le toca, sea cual sea la frecuencia de la pantalla. */
-const frameWait = 1000 / framesPerSecond - 4;
+const frameMs = 1000 / 30;
 
 /** Cada cuánto se vuelve a mirar dónde hay textos. Al desplazar la página no hace falta: van con ella. */
 const textosEveryMs = 250;
@@ -34,8 +32,8 @@ export function opacityOf({ depth }: Pick<Petalo, "depth">, transparency: number
 /**
  * Pétalos que caen en ese lienzo y se atenúan detrás de los textos de `content`, si lo ocupa todo él. Con
  * `null`, no hay ninguno delante.
- * Solo se mueven mientras se ve la ventana, que lo dice `setShown`: si no, no queda nada en marcha, y al volver
- * siguen donde estaban.
+ * Solo se mueven mientras se ve la ventana, tenga o no el foco. Lo dicen `setShown` y, si otra la tapa del todo,
+ * la página, en los sistemas que avisan. Si no se ve, no queda nada en marcha, y al volver siguen donde estaban.
  */
 export function createAnimacion(canvas: HTMLCanvasElement, content: Element | null) {
   const context = canvas.getContext("2d") as CanvasRenderingContext2D;
@@ -50,6 +48,8 @@ export function createAnimacion(canvas: HTMLCanvasElement, content: Element | nu
   let scale = 1;
   let isShown = false;
   let previous: number | null = null;
+  /** Cuándo toca la siguiente imagen. */
+  let nextAt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let frame = 0;
 
@@ -107,7 +107,10 @@ export function createAnimacion(canvas: HTMLCanvasElement, content: Element | nu
     if (previous !== null) caida.advance((now - previous) / 1000);
     previous = now;
     draw();
-    timer = setTimeout(requestNext, frameWait);
+    // Se cuenta desde cuando tocaba esta, y no desde que salió: así salen 30 por segundo, ni más ni menos.
+    const drawnAt = performance.now();
+    nextAt = Math.max(nextAt + frameMs, drawnAt);
+    timer = setTimeout(requestNext, nextAt - drawnAt);
   }
   const requestNext = () => {
     frame = requestAnimationFrame(advance);

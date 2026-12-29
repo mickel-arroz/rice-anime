@@ -84,6 +84,7 @@ function setUp() {
   const fine = { needsVerification: false, isBlocked: false, caida: null };
   const sitios = {
     getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
+    restUntil: () => {},
     readInicio: async () => ({ status: "read" as const, value: { ultimos: [], nuevos: [] } }),
     readHorario: async () => ({ status: "read" as const, value: null }),
     readAnime: async () => ({ status: "read" as const, value: null }),
@@ -112,7 +113,7 @@ function setUp() {
       ...{ onFailure: ignore, onChange: changed },
     },
     dispositivos: { checkSession: ignore, onChange: changed },
-    revision: { sitios, onEpisodiosSaved: ignore, onChange: ignore },
+    revision: { hasInternet: async () => true, sitios, onEpisodiosSaved: ignore, onChange: ignore },
     emparejador: {
       ...{ reader: sitios, isAvailable: () => true },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
