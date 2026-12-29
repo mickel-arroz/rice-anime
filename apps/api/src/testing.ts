@@ -31,7 +31,18 @@ export async function createTestApi({ google, from = inject("migratedDb") }: Tes
   // Estos datos no tienen que sobrevivir a un apagón, y en CI esperar al disco era casi todo el tiempo.
   await client.execute("pragma synchronous = off");
   await client.execute("pragma journal_mode = memory");
-  const db = createDb(client);
+  let trips = 0;
+  const counted = new Proxy(client, {
+    get(target, name) {
+      const value: unknown = Reflect.get(target, name, target);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        trips++;
+        return Reflect.apply(value, target, args);
+      };
+    },
+  });
+  const db = createDb(counted);
   const errors: unknown[] = [];
   const app = createApp({
     db,
@@ -48,6 +59,12 @@ export async function createTestApi({ google, from = inject("migratedDb") }: Tes
     db,
     /** Lo que la API registró como error inesperado. */
     errors,
+    /** Cuántas veces va a la base mientras dura `action`. En producción, cada una es una petición a Turso. */
+    async tripsOf(action: () => Promise<unknown>) {
+      const before = trips;
+      await action();
+      return trips - before;
+    },
     /** Siembra una sesión, y su Usuario si no existe, como si hubiera entrado con Google. */
     seedSession: (options?: Parameters<typeof seedSession>[1]) => seedSession(db, options),
     /** Hace la petición con el token como `Bearer`. */

@@ -177,7 +177,11 @@ export const ficha = sqliteTable(
     tipo: text("tipo").$type<TipoDeAnime>(),
     estado: text("estado").$type<EstadoDeAnime>(),
   },
-  (table) => [primaryKey({ columns: [table.sitio, table.slug] })],
+  (table) => [
+    primaryKey({ columns: [table.sitio, table.slug] }),
+    // Para los que se llaman igual: `animes-nuevos.ts` lo busca escrito así.
+    index("ficha_title_idx").on(table.sitio, sql`lower(${table.title})`),
+  ],
 );
 
 export const episodio = sqliteTable(

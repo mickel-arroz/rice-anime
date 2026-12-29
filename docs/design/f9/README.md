@@ -42,10 +42,10 @@ La misma ventana pregunta "¿Quitarlo de Vistos?". Dice que se borra la Califica
 
 ## La lista "Vistos"
 
-En la misma página, debajo de "Estoy viendo". El botón "Vistos", junto al título "Estoy viendo", baja hasta ella.
+En el lugar de "Estoy viendo", como Dispositivos: la abre "Ver vistos", junto a ese título, y se cierra con "Volver a Estoy viendo". Los Últimos agregados siguen al lado. Primero iba debajo, en la misma página (así está en el prototipo); el dueño lo cambió el 2026-12-29, para no alargarla con lo que no siempre se quiere ver.
 
 - **Cada Anime:** su portada, su título, sus estrellas y el número. Al pulsarlo se abre su Detalle.
-- **Cuántos:** los 8 primeros y un botón para verlos todos.
+- **Cuántos:** todos, sin botón ni páginas. La lista llega entera de la API en una sola petición, y las portadas se piden al acercarse a ellas. Lo eligió el dueño el 2026-12-29; antes eran 8 y un botón.
 - **Orden:** Últimos marcados, que es el inicial, Mejor calificados o Por nombre.
 - **Filtros:** por Calificación (5; 4 y 4,5; 3 y 3,5; menos de 3) y por Tipo. Un filtro activo se avisa con un punto, como en el buscador.
 - **Estados:** vacía, cargando, no se pudo cargar y sin resultados con esos filtros.

@@ -1,4 +1,5 @@
 import {
+  type Episodio,
   type EpisodioUpload,
   type ExpectedEpisodio,
   episodioUrl,
@@ -31,9 +32,10 @@ export const fichaParams = { sitio: ":sitio", slug: ":slug" };
 export function catalogoRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
   const path = fichaPath(fichaParams);
+  const findFicha = prepareFicha(db);
 
   routes.get(path, requireSession, async (c) => {
-    const found = await findFicha(db, c.var.user.id, readFichaRef(c));
+    const found = await findFicha(c.var.user.id, readFichaRef(c));
     if (!found) throw new HTTPException(404);
     return c.json<Ficha>(found);
   });
@@ -171,9 +173,11 @@ export const insertEpisodios = (db: Db, ref: FichaRef, episodios: EpisodioUpload
     .onConflictDoNothing();
 };
 
-/** Una Ficha, con cada Episodio detectado cuando lo tuvo cualquiera de las del Anime de ese Usuario. */
-async function findFicha(db: Db, userId: string, ref: FichaRef): Promise<Ficha | null> {
-  const [found] = await db
+/** Prepara una Ficha, con cada Episodio detectado cuando lo tuvo cualquiera de las del Anime de ese Usuario. */
+function prepareFicha(db: Db) {
+  const userId = sql.placeholder("userId");
+  const wanted = { sitio: sql.placeholder("sitio"), slug: sql.placeholder("slug") };
+  const find = db
     .select({
       title: ficha.title,
       imageUrl: ficha.imageUrl,
@@ -184,15 +188,33 @@ async function findFicha(db: Db, userId: string, ref: FichaRef): Promise<Ficha |
       listedCount: ficha.listedCount,
       listedLast: ficha.listedLast,
       episodios: sql<string>`(
-        select json_group_array(json_array(number, ${detectedAtOf(userId, episodio)}))
-        from ${episodio} where ${isOfFicha(episodio, ref)}
+        select json_group_array(json_array(number, ${detectedAtOf(userId, episodio, wanted)}))
+        from ${episodio} where ${isOfFicha(episodio, wanted)}
       )`,
     })
     .from(ficha)
-    .where(isOfFicha(ficha, ref));
-  if (!found) return null;
+    .where(isOfFicha(ficha, wanted))
+    .prepare();
 
-  const rows = JSON.parse(found.episodios) as [number, number][];
+  return async (userId: string, ref: FichaRef): Promise<Ficha | null> => {
+    const [found] = await find.all({ ...ref, userId });
+    return found ? toFicha(ref, found) : null;
+  };
+}
+
+type FichaRow = Pick<
+  typeof ficha.$inferSelect,
+  | "title"
+  | "imageUrl"
+  | "description"
+  | "tipo"
+  | "estado"
+  | "updatedAt"
+  | "listedCount"
+  | "listedLast"
+> & { episodios: string };
+
+function toFicha(ref: FichaRef, found: FichaRow): Ficha {
   const { title, imageUrl, description } = found;
   return {
     ...ref,
@@ -203,11 +225,12 @@ async function findFicha(db: Db, userId: string, ref: FichaRef): Promise<Ficha |
     estado: found.estado ?? undefined,
     listed: listedFrom(found),
     updatedAt: found.updatedAt.toISOString(),
-    episodios: rows
-      .sort(([a], [b]) => a - b)
-      .map(([number, detectedAt]) => ({
-        number,
-        detectedAt: new Date(detectedAt).toISOString(),
-      })),
+    episodios: readEpisodios(found.episodios),
   };
 }
+
+/** Los de un JSON de `[número, cuándo se detectó]`, de menor a mayor. */
+export const readEpisodios = (json: string): Episodio[] =>
+  (JSON.parse(json) as [number, number][])
+    .sort(([a], [b]) => a - b)
+    .map(([number, detectedAt]) => ({ number, detectedAt: new Date(detectedAt).toISOString() }));

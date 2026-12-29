@@ -21,18 +21,15 @@ const vistos: [title: string, calificacion: number][] = [
   ["Jardín de Luciérnagas", 4],
 ];
 
-test("Vistos, en el Inicio", async ({ opened }) => {
+test("Vistos", async ({ opened }) => {
   const { api, window, reopen, otherDispositivo } = opened;
   await prepareWindow(window);
   const lista = (page = window) => page.getByRole("region", { name: "Vistos", exact: true });
-  const bajar =
-    (page = window) =>
-    async () => {
-      await page.getByRole("button", { name: "Vistos", exact: true }).click();
-      await page.mouse.move(0, 0);
-    };
+  const ir = (page = window) => page.getByRole("button", { name: "Ver vistos" }).click();
+  await capture(opened, "boton", { estrecha: true });
+  await ir();
   await expect(lista()).toContainText("Todavía no has marcado ninguno");
-  await capture(opened, "vacia", { estrecha: true, before: bajar() });
+  await capture(opened, "vacia", { estrecha: true });
 
   for (const [index, [title, calificacion]] of vistos.entries()) {
     const ficha = { sitio: "animeav1", slug: `visto-${index}` } as const;
@@ -49,20 +46,18 @@ test("Vistos, en el Inicio", async ({ opened }) => {
   api.failing = [revision, "GET /vistos"];
   const later = await reopen();
   await prepareWindow(later);
+  await ir(later);
   const abierta = { app: opened.app, window: later };
   await expect(lista(later).getByRole("status")).toBeAttached();
-  await capture(abierta, "cargando", { before: bajar(later) });
+  await capture(abierta, "cargando");
   release();
   await expect(lista(later).getByRole("alert")).toBeVisible();
-  await capture(abierta, "no-se-pudo-cargar", { before: bajar(later) });
+  await capture(abierta, "no-se-pudo-cargar");
   api.failing = revision;
   await lista(later).getByRole("button", { name: "Reintentar" }).click();
-  await expect(lista(later).getByRole("listitem")).toHaveCount(8);
-  await capture(abierta, "inicio", { estrecha: true });
-  await capture(abierta, "lista", { estrecha: true, before: bajar(later) });
+  await expect(lista(later).getByRole("listitem")).toHaveCount(10);
+  await capture(abierta, "lista", { estrecha: true });
   await capture(abierta, "lista", { completa: true });
-  await lista(later).getByRole("button", { name: "Ver los 10" }).click();
-  await capture(abierta, "todos", { completa: true });
 
   const pulsar = (name: RegExp) => lista(later).getByRole("button", { name }).click();
   const marcarOpcion = (name: string) =>
@@ -72,7 +67,6 @@ test("Vistos, en el Inicio", async ({ opened }) => {
   // Cada tamaño empieza con el menú cerrado.
   const abrirMenu = (name: RegExp) => async () => {
     await later.keyboard.press("Escape");
-    await bajar(later)();
     await pulsar(name);
   };
   await capture(abierta, "orden", { estrecha: true, before: abrirMenu(/^Ordenar: /) });
@@ -82,11 +76,11 @@ test("Vistos, en el Inicio", async ({ opened }) => {
   await marcarOpcion("Serie");
   await capture(abierta, "filtros", { estrecha: true, before: abrirMenu(/^Filtrar/) });
   await later.keyboard.press("Escape");
-  await capture(abierta, "filtrada", { before: bajar(later) });
+  await capture(abierta, "filtrada");
   await pulsar(/^Filtrar/);
   await marcarOpcion("4 y 4,5");
   await marcarOpcion("Serie");
   await marcarOpcion("OVA");
   await later.keyboard.press("Escape");
-  await capture(abierta, "ninguno-pasa", { estrecha: true, before: bajar(later) });
+  await capture(abierta, "ninguno-pasa", { estrecha: true });
 });
