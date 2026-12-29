@@ -15,9 +15,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, var(--card-width));
   gap: var(--gap);
+  /* Lo que sobre se reparte a los lados. */
+  justify-content: center;
   /* 7 por fila como mucho. */
+  width: 100%;
   max-width: calc(7 * var(--card-width) + 6 * var(--gap));
-  margin: 0;
+  margin: 0 auto;
   padding: 0;
   list-style: none;
 }
