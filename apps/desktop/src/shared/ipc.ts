@@ -196,6 +196,8 @@ export interface DesktopRequests {
   markVisto(ficha: FichaRef, calificacion: number): Promise<boolean>;
   /** Cambia solo la Calificación de un Visto. Devuelve si se pudo guardar: no, si ya no lo es. */
   rateVisto(ficha: FichaRef, calificacion: number): Promise<boolean>;
+  /** "Ya lo terminé": deja de seguir un Visto, sin tocar su Calificación. Devuelve si se pudo guardar: no, si ya no lo es. */
+  finishVisto(ficha: FichaRef): Promise<boolean>;
   /** Le quita la marca y la Calificación; si se seguía al marcarlo, se vuelve a seguir. Devuelve si se pudo guardar. */
   removeVisto(ficha: FichaRef): Promise<boolean>;
   /** Qué hay de un Anime en cada Sitio, para el Usuario. `null` si la API no responde. */

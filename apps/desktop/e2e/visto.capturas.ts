@@ -68,7 +68,7 @@ test("Visto, en el Detalle", async ({ opened }) => {
   await expect(inPanel(window, "Dejar de ver")).toBeVisible();
   await marcado.click();
   await capture(opened, "cambiar-viendolo", { estrecha: true });
-  api.failing = "PUT /vistos";
+  api.failing = "POST /vistos";
   await panel(window).getByRole("button", { name: "Ya lo terminé" }).click();
   await expect(window.getByText("No se pudo guardar.")).toBeVisible();
   await capture(opened, "no-se-pudo-terminar");
