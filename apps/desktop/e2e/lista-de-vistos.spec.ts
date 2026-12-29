@@ -4,9 +4,9 @@ import { inPanel, type Opened, panel, readElsewhere, test } from "./anime-fixtur
 import { textosQueNoSeLeen } from "./contraste.ts";
 import { coverUrl } from "./fake-animeav1.ts";
 import { answerImages, focusLater, home, setTheme } from "./fixtures.ts";
-import { boxOf, button, expectMenuFits, isInside, search } from "./pantalla.ts";
+import { boxOf, button, expectMenuFits, search } from "./pantalla.ts";
 
-/* La lista "Vistos", debajo de "Estoy viendo". */
+/* La lista "Vistos", en el lugar de "Estoy viendo". */
 
 const revision = "POST /revision/lock";
 // La primera Revisión no hace falta, y ocuparía el Sitio.
@@ -45,38 +45,45 @@ async function marcarHasta(opened: Opened, last: number) {
   for (let number = 1; number <= last; number++) await marcar(opened, number);
 }
 
-/** Vuelve a abrir la app, con lo que ya hay en la API. */
+const verVistos = (window: Page) => button(window, "Ver vistos").click();
+
+/** Vuelve a abrir la app, con lo que ya hay en la API, y va a "Vistos". */
 async function reabrir({ reopenApp }: Opened) {
   const app = await reopenApp();
   const window = await app.firstWindow();
   await answerImages(window);
+  await verVistos(window);
   return { app, window };
 }
 
-test("los últimos marcados van primero: se ven 8, y un botón enseña el resto", async ({
-  opened,
-}) => {
+test("los últimos marcados van primero, y salen todos", async ({ opened }) => {
   await marcarHasta(opened, 10);
   // Cambiar la Calificación no lo vuelve a poner el primero.
   await marcar(opened, 3, 4.5);
   const { window } = await reabrir(opened);
-  await expect(cards(window)).toHaveCount(8);
-  expect(await titles(window)).toEqual(names(10, 3));
-  await expect(card(window, nameOf(3))).toHaveAccessibleDescription("4,5 de 5 estrellas");
-  await expect(card(window, nameOf(3))).toContainText("4,5");
-  // Debajo de "Estoy viendo".
-  const [suya, otra] = [await boxOf(lista(window)), await boxOf(home(window))];
-  expect(suya.y).toBeGreaterThanOrEqual(otra.y + otra.height);
-
-  // El foco sigue por el primero de los nuevos.
-  await button(window, "Ver los 10").press("Enter");
   await expect(cards(window)).toHaveCount(10);
   expect(await titles(window)).toEqual(names(10, 1));
-  await expect(card(window, nameOf(2))).toBeFocused();
-  await button(window, "Ver menos").press("Enter");
-  await expect(cards(window)).toHaveCount(8);
-  await expect(button(window, "Ver los 10")).toBeFocused();
-  await expect.poll(() => isInside(button(window, "Ver los 10"), null)).toBe(true);
+  await expect(card(window, nameOf(3))).toHaveAccessibleDescription("4,5 de 5 estrellas");
+  await expect(card(window, nameOf(3))).toContainText("4,5");
+});
+
+test("las portadas se piden al acercarse a ellas, y no todas al abrir", async ({ opened }) => {
+  const last = 40;
+  await marcarHasta(opened, last);
+  const app = await opened.reopenApp();
+  const window = await app.firstWindow();
+  await answerImages(window);
+  const pedidas = new Set<string>();
+  window.on("request", (request) => pedidas.add(request.url()));
+  // Una por fila.
+  await window.setViewportSize({ width: 320, height: 480 });
+  await verVistos(window);
+  await expect(cards(window)).toHaveCount(last);
+  await expect.poll(() => pedidas.has(coverUrl(last))).toBe(true);
+  expect(pedidas.has(coverUrl(1))).toBe(false);
+
+  await card(window, nameOf(1)).scrollIntoViewIfNeeded();
+  await expect.poll(() => pedidas.has(coverUrl(1))).toBe(true);
 });
 
 test("abrir uno lleva a su Detalle, y al cerrarlo el foco vuelve a él, o al título si ya no está", async ({
@@ -86,15 +93,14 @@ test("abrir uno lleva a su Detalle, y al cerrarlo el foco vuelve a él, o al tí
   // El sitio de prueba responde "One Piece" a todos: se le reconoce por su Calificación.
   await marcar(opened, 2, 2.5);
   const { app, window } = await reabrir(opened);
-  await expect(cards(window)).toHaveCount(8);
-  // El último de los que se ven.
+  await expect(cards(window)).toHaveCount(9);
   await card(window, nameOf(2)).press("Enter");
   await expect(panel(window).getByRole("img", { name: "2,5 de 5 estrellas" })).toBeVisible();
   await inPanel(window, "Cerrar").press("Enter");
   await expect(card(window, nameOf(2))).toBeFocused();
 
   await card(window, nameOf(2)).press("Enter");
-  await marcar(opened, 10);
+  await opened.otherDispositivo("DELETE", `/vistos/animeav1/${slugOf(2)}`);
   await focusLater(app);
   await expect(card(window, nameOf(2))).toHaveCount(0);
   await window.keyboard.press("Escape");
@@ -102,32 +108,50 @@ test("abrir uno lleva a su Detalle, y al cerrarlo el foco vuelve a él, o al tí
   await expect(encabezado(window)).toBeFocused();
 });
 
-test("el botón “Vistos” baja hasta la lista, con el ratón y con el teclado", async ({ opened }) => {
+test("“Ver vistos” los enseña en el lugar de “Estoy viendo”, y se vuelve, con el ratón y con el teclado", async ({
+  opened,
+}) => {
   await marcarHasta(opened, 9);
-  const { window } = await reabrir(opened);
+  const app = await opened.reopenApp();
+  const window = await app.firstWindow();
+  await answerImages(window);
   await window.setViewportSize({ width: 1100, height: 480 });
-  await expect(cards(window)).toHaveCount(8);
-  const isAtTop = async () => (await boxOf(encabezado(window))).y < 100;
-  for (const go of [
-    () => button(window, "Vistos").click(),
-    () => button(window, "Vistos").press("Enter"),
+  const ultimos = window.getByRole("complementary", { name: "Últimos agregados" });
+  await expect(home(window)).toBeVisible();
+  await expect(lista(window)).toHaveCount(0);
+
+  for (const press of [
+    (name: string) => button(window, name).click(),
+    (name: string) => button(window, name).press("Enter"),
   ]) {
-    await window.evaluate(() => scrollTo(0, 0));
-    await expect.poll(isAtTop).toBe(false);
-    await go();
-    await expect.poll(isAtTop).toBe(true);
+    await press("Ver vistos");
+    await expect(cards(window)).toHaveCount(9);
     await expect(encabezado(window)).toBeFocused();
+    await expect(home(window)).toHaveCount(0);
+    await expect(ultimos).toBeVisible();
+    expect(await window.evaluate(() => scrollY)).toBe(0);
+
+    await press("Volver a Estoy viendo");
+    await expect(home(window)).toBeVisible();
+    await expect(lista(window)).toHaveCount(0);
+    await expect(button(window, "Ver vistos")).toBeFocused();
   }
-  // Lo siguiente son sus controles, y después el primero de la lista.
-  await window.keyboard.press("Tab");
-  await expect(ordenar(window)).toBeFocused();
-  await window.keyboard.press("Tab");
-  await expect(filtrar(window)).toBeFocused();
-  await window.keyboard.press("Tab");
-  await expect(card(window, nameOf(9))).toBeFocused();
+
+  // Lo siguiente a su título son sus controles, y después el primero de la lista.
+  await verVistos(window);
+  for (const next of [
+    ordenar(window),
+    filtrar(window),
+    button(window, "Volver a Estoy viendo"),
+    card(window, nameOf(9)),
+  ]) {
+    await window.keyboard.press("Tab");
+    await expect(next).toBeFocused();
+  }
 });
 
 test("vacía, explica cómo marcar uno", async ({ opened: { window } }) => {
+  await verVistos(window);
   await expect(lista(window)).toContainText("Todavía no has marcado ninguno");
   await expect(lista(window)).toContainText(
     "Abre un Anime que ya terminó y pulsa “¿Visto?”, debajo de sus géneros.",
@@ -205,7 +229,7 @@ test("cabe en cualquier ventana y se lee en los dos temas", async ({ opened }) =
     episodios: [{ number: 1 }],
   });
   const { window } = await reabrir(opened);
-  await expect(cards(window)).toHaveCount(8);
+  await expect(cards(window)).toHaveCount(9);
   for (const width of [1100, 700, 520, 320]) {
     await window.setViewportSize({ width, height: 480 });
     const suya = await boxOf(lista(window));
@@ -286,6 +310,7 @@ test("se ordena por últimos marcados, Calificación o nombre, y el orden se con
 
   // Los filtros no se recuerdan.
   window = await opened.reopen();
+  await verVistos(window);
   await expectTitles(window, ["Ñandú", "Nube", "Karin", "Ajin"]);
   await expect(ordenar(window)).toHaveAccessibleName("Ordenar: Mejor calificados");
   await expect(filtrar(window)).toHaveAccessibleName("Filtrar");
@@ -318,6 +343,7 @@ test("se filtra por Calificación y por Tipo a la vez, y si no queda ninguno se 
   // Siguen puestos al volver de una búsqueda.
   await search(window, "one piece");
   await button(window, "Volver a Estoy viendo").click();
+  await verVistos(window);
   await expect(filtrar(window)).toHaveAccessibleName("Filtrar: 3 activos");
 
   // El foco no se pierde con el botón.
@@ -330,6 +356,7 @@ test("se filtra por Calificación y por Tipo a la vez, y si no queda ninguno se 
 test("sin ningún Visto no hay controles, y con alguno sus menús caben en cualquier ventana", async ({
   opened,
 }) => {
+  await verVistos(opened.window);
   await expect(lista(opened.window)).toContainText("Todavía no has marcado ninguno");
   await expect(ordenar(opened.window)).toHaveCount(0);
   await expect(filtrar(opened.window)).toHaveCount(0);

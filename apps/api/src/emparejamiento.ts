@@ -11,7 +11,7 @@ import {
   porEmparejarPath,
   type SitioId,
 } from "@rice-anime/shared";
-import { and, desc, eq, isNotNull, isNull, ne, not, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, ne, not, or, type SQLWrapper, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { isDecidedIn } from "./anime.ts";
@@ -43,14 +43,17 @@ export function emparejamientoRoutes({ db, requireSession }: RouteDependencies) 
   return routes;
 }
 
+/** Una búsqueda de entonces o de antes ya no vale. */
+export const oldestSearch = () => Date.now() - busquedaValidMs;
+
 /**
  * No se emparejó, y desde que se buscó avanzó la lista de su Ficha o pasó mucho tiempo: el otro Sitio puede
  * haberlo publicado después. Para una consulta que una las dos tablas.
  */
-export const isSearchOutdated = () =>
+export const isSearchOutdated = (oldest: number | SQLWrapper = oldestSearch()) =>
   sql<number>`(${emparejamiento.otroSlug} is null and (
     ${emparejamiento.listedLast} is not ${ficha.listedLast}
-    or ${emparejamiento.searchedAt} <= ${Date.now() - busquedaValidMs}
+    or ${emparejamiento.searchedAt} <= ${oldest}
   ))`;
 
 /** Toca buscar esa Ficha en el otro Sitio: nadie lo ha hecho, o ya no vale. Para la misma consulta. */
