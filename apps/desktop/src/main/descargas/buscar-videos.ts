@@ -2,8 +2,9 @@ import type { AnimeConTitulo } from "../../shared/sitios.ts";
 import type { Validacion } from "../../shared/validar.ts";
 import { DiskError, type DiskFile, type Root } from "../file-guard.ts";
 import type { Carpetas } from "./carpetas.ts";
-import type { OpenRoot } from "./descargar.ts";
+import type { OpenedRoot, OpenRoot } from "./descargar.ts";
 import { episodioOfFile } from "./nombres.ts";
+import { type Operacion, openIn } from "./operacion.ts";
 
 export type VideosEncontrados =
   /**
@@ -17,7 +18,10 @@ export type VideosEncontrados =
  * Busca los videos de un Anime en la Carpeta raíz, por su nombre y con el título de cualquiera de sus Fichas.
  * No mira si están enteros, ni cambia nada en el disco, ni recuerda la carpeta.
  */
-export type BuscarVideos = (fichas: AnimeConTitulo[]) => Promise<VideosEncontrados>;
+export type BuscarVideos = (
+  fichas: AnimeConTitulo[],
+  operacion?: Operacion,
+) => Promise<VideosEncontrados>;
 
 interface BuscarVideosDependencies {
   openRoot: OpenRoot;
@@ -44,9 +48,12 @@ export function createBuscarVideos({ openRoot, carpetas }: BuscarVideosDependenc
     return found.toSorted((a, b) => Number(isUsed(b)) - Number(isUsed(a)));
   }
 
-  return async (fichas) => {
-    const opened = await openRoot();
-    if (!opened.ok) return { status: "no-folder", path: opened.path, problem: opened.problem };
+  const noFolder = ({ path, problem }: Extract<OpenedRoot, { ok: false }>) =>
+    ({ status: "no-folder", path, problem }) as const;
+
+  return async (fichas, operacion = {}) => {
+    const { opened, isReused } = await openIn(operacion, openRoot);
+    if (!opened.ok) return noFolder(opened);
     try {
       const found = await read(opened.root, fichas);
       const videos = new Map<number, DiskFile>();
@@ -63,6 +70,8 @@ export function createBuscarVideos({ openRoot, carpetas }: BuscarVideosDependenc
     } catch (error) {
       if (!(error instanceof DiskError)) throw error;
       console.error("No se pudo buscar en la Carpeta raíz:", error);
+      const now = isReused && (await openRoot());
+      if (now && !now.ok) return noFolder(now);
       return { status: "unreadable", path: error.path };
     }
   };

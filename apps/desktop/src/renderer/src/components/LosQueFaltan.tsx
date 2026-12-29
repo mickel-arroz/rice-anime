@@ -1,5 +1,4 @@
 import type { FichaRef } from "@rice-anime/shared";
-import { useCarpetaRaiz } from "../ajustes.ts";
 import { episodiosText, numbersSentence } from "../numeros.ts";
 import { type ValidacionDeAnime, validacionAhora, validacionInfo } from "../validacion.ts";
 import type { DescargasContext } from "./DescargaButton.tsx";
@@ -27,7 +26,6 @@ export function LosQueFaltan(props: LosQueFaltanProps) {
   const { ficha, numbers, start, context } = props;
   const { offline, isAsking, system, askFaltan, chooseFolder } = context;
   const { validacion, isSearching, validar, forget } = props.deValidar;
-  const carpeta = useCarpetaRaiz();
   const searching = isSearching && "Buscando en tu carpeta";
   if (numbers.length === 0 && !validacion) {
     return (
@@ -73,7 +71,9 @@ export function LosQueFaltan(props: LosQueFaltanProps) {
               if (await chooseFolder()) await validar({ isFolderJustChosen: true });
             }}
           >
-            {carpeta ? "Cambiar carpeta" : "Elegir carpeta"}
+            {validacion?.status === "no-folder" && validacion.path === null
+              ? "Elegir carpeta"
+              : "Cambiar carpeta"}
           </SteadyButton>
         )}
         {numbers.length > 0 && (

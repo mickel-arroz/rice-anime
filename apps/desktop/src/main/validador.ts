@@ -1,5 +1,4 @@
 import { type FichaRef, fichaKey, fichaRef, hasFicha, type Seguimiento } from "@rice-anime/shared";
-import type { CarpetaRaiz } from "../shared/ajustes.ts";
 import {
   type AnimeValidado,
   noValidarTodos,
@@ -7,17 +6,21 @@ import {
   type Validacion,
   type ValidarTodosState,
 } from "../shared/validar.ts";
+import type { OpenRoot } from "./descargas/descargar.ts";
+import { type Operacion, openIn } from "./descargas/operacion.ts";
 import type { SignedInSession } from "./session.ts";
 
 export interface ValidadorOptions {
-  /** La Carpeta raíz, recién comprobada en el disco. */
-  getCarpetaRaiz(): Promise<CarpetaRaiz | null>;
+  openRoot: OpenRoot;
   /** Los Seguimientos que se conocen ahora, o `null` si no se cargaron. */
   getSeguidos(): Seguimiento[] | null;
   /** Espera a que carguen, o los vuelve a pedir si no se pudo. */
   loadSeguidos(): Promise<void>;
-  /** Valida un Anime. Con la señal, ya no registra nada: se eligió otra Carpeta raíz, o salió el Usuario. */
-  validar(seguido: Seguimiento, signal: AbortSignal): Promise<Validacion>;
+  /**
+   * Valida un Anime, en la Carpeta raíz de esa operación. Con la señal, ya no registra nada: se eligió otra, o salió
+   * el Usuario.
+   */
+  validar(seguido: Seguimiento, signal: AbortSignal, operacion: Operacion): Promise<Validacion>;
   onChange(state: ValidarTodosState): void;
 }
 
@@ -28,7 +31,7 @@ const failed: Validacion = { status: "failed" };
  * seguir, y todos cuando lo pide o al elegir la Carpeta raíz.
  */
 export function createValidador(options: ValidadorOptions) {
-  const { getCarpetaRaiz, getSeguidos, loadSeguidos, onChange } = options;
+  const { openRoot, getSeguidos, loadSeguidos, onChange } = options;
   let state = noValidarTodos;
   /** Se corta al elegir otra Carpeta raíz. */
   let carpeta = new AbortController();
@@ -46,21 +49,20 @@ export function createValidador(options: ValidadorOptions) {
   const find = (ficha: FichaRef) => getSeguidos()?.find((one) => hasFicha(one, ficha));
 
   /** Qué le pasa a la Carpeta raíz, o `null` si se puede usar. */
-  async function sinCarpeta(): Promise<SinCarpeta | null> {
-    const raiz = await getCarpetaRaiz();
-    if (!raiz) return { status: "no-folder", path: null, problem: "missing" };
-    const { path, problem } = raiz;
-    return problem && { status: "no-folder", path, problem };
+  async function sinCarpeta(operacion: Operacion): Promise<SinCarpeta | null> {
+    const { opened } = await openIn(operacion, openRoot);
+    return opened.ok ? null : { status: "no-folder", path: opened.path, problem: opened.problem };
   }
 
   /** Lo valida cuando termine el que va antes. */
   function enTurno(seguido: Seguimiento): Promise<Validacion> {
     const { signal } = carpeta;
     const validacion = turno.then(async () => {
+      const operacion: Operacion = {};
       try {
         // Sin carpeta no hay nada que preguntarle a la API.
-        const problem = signal.aborted ? failed : await sinCarpeta();
-        return problem ?? (await options.validar(seguido, signal));
+        const problem = signal.aborted ? failed : await sinCarpeta(operacion);
+        return problem ?? (await options.validar(seguido, signal, operacion));
       } catch (error) {
         console.error(`No se pudo validar ${fichaKey(seguido)}:`, error);
         return failed;

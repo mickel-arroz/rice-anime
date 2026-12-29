@@ -168,6 +168,7 @@ Una sola cada 4 horas para todo el sistema, o antes si alguien pulsa "Revisar ah
 - Con varias conexiones, un `.part` tiene huecos, y desde el principio pesa lo que el video entero: su tamaño no dice cuánto se bajó. Por eso ahí se guardan también los tramos que ya tiene, cada 5 s y al detenerse, siempre después de asegurar en el disco lo que cuentan. Al seguirlo se compara el último mega de cada tramo. Uno sin tramos lo dejó una versión anterior, que escribía seguido: vale lo que pesa, salvo que ya pese lo que el video entero; en la duda, empieza de cero.
 - La cola se guarda en el Dispositivo: si al abrir la app la sesión responde pero la cola no, sigue con la última que se supo. Si la API no responde nada, no hay sesión y las Descargas esperan a que vuelva.
 - Solo `file-guard.ts` escribe en la Carpeta raíz. No borra nada, y solo sobrescribe archivos que creó la app. Antes de crear uno o de cambiarle el nombre lo anota, así que lo reconoce aunque la app muera en medio; uno vacío solo cuenta como suyo si su fecha está a menos de 10 s de lo anotado. Antes de seguir un archivo a medias o de darle su nombre comprueba otra vez que la carpeta no lleve fuera y que el archivo sea el suyo. Node no sabe renombrar dentro de una carpeta ya abierta, así que queda un instante sin cubrir entre la última comprobación y el cambio de nombre.
+- Sus operaciones pasan por `archivos.ts`, que hace como mucho dos a la vez: Node busca los nombres de internet en los mismos cuatro hilos, y con todos ocupados la app creería que no hay conexión.
 
 ## Episodios sueltos
 
