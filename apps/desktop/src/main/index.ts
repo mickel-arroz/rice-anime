@@ -415,6 +415,7 @@ async function openApp(): Promise<OpenedApp> {
     sync,
     stop: async () => {
       sessionWatch.stop();
+      session.stop();
       actualizaciones.stop();
       await delUsuario.current()?.stop();
     },
