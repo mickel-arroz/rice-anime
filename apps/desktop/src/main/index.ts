@@ -21,6 +21,7 @@ import { noSeguimientos } from "../shared/seguimientos.ts";
 import { noDisponible } from "../shared/sitios.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
 import { noValidarTodos } from "../shared/validar.ts";
+import { noVistos } from "../shared/vistos.ts";
 import { createActualizaciones, installMode, type Updater } from "./actualizaciones.ts";
 import { createSelfUpdater } from "./actualizador.ts";
 import { type Ajustes, createAjustes } from "./ajustes.ts";
@@ -337,6 +338,7 @@ async function openApp(): Promise<OpenedApp> {
           onFailure: checkSession,
           onChange: sendToWindow("onSeguimientosChange"),
         },
+        vistos: { onFailure: checkSession, onChange: sendToWindow("onVistosChange") },
         descargas: {
           ...descargador,
           registroFile: fileOf("descargas", signedIn),
@@ -365,6 +367,7 @@ async function openApp(): Promise<OpenedApp> {
         },
         revision: {
           sitios,
+          hasInternet,
           onEpisodiosSaved: (ficha) => {
             delUsuario.current()?.episodiosSaved(ficha);
             animeDetail.refresh(ficha);
@@ -519,6 +522,8 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.seguimientos.follow(...args)) ?? false,
     unfollowAnime: async (ficha) =>
       (await delUsuario.current()?.seguimientos.unfollow(ficha)) ?? false,
+    getVistos: async () => delUsuario.current()?.vistos.getState() ?? noVistos,
+    markVisto: async (...args) => (await delUsuario.current()?.vistos.mark(...args)) ?? false,
     getFichasDeAnime: async (ficha) =>
       (await delUsuario.current()?.fichasDeAnime.get(ficha)) ?? null,
     chooseFicha: async (...args) =>

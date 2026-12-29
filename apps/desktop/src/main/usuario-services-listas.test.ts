@@ -23,6 +23,7 @@ const listas = [
   "/animes-nuevos",
   "/descargas",
   "/dispositivos",
+  "/vistos",
 ] as const;
 
 const settle = async () => {
@@ -83,6 +84,7 @@ function setUp() {
   const fine = { needsVerification: false, isBlocked: false, caida: null };
   const sitios = {
     getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
+    restUntil: () => {},
     readInicio: async () => ({ status: "read" as const, value: { ultimos: [], nuevos: [] } }),
     readHorario: async () => ({ status: "read" as const, value: null }),
     readAnime: async () => ({ status: "read" as const, value: null }),
@@ -100,6 +102,7 @@ function setUp() {
         world.seguidos.push(seguimientos?.map(({ slug }) => slug));
       },
     },
+    vistos: { onFailure: ignore, onChange: changed },
     ultimosAgregados: { onChange: changed },
     animesNuevos: {
       avisos: {
@@ -110,7 +113,7 @@ function setUp() {
       ...{ onFailure: ignore, onChange: changed },
     },
     dispositivos: { checkSession: ignore, onChange: changed },
-    revision: { sitios, onEpisodiosSaved: ignore, onChange: ignore },
+    revision: { hasInternet: async () => true, sitios, onEpisodiosSaved: ignore, onChange: ignore },
     emparejador: {
       ...{ reader: sitios, isAvailable: () => true },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
@@ -153,12 +156,12 @@ test("por muchas veces que se pidan, hay una carga en curso y como mucho otra de
     services.episodiosSaved(enJkanime("karin"));
   }
   await settle();
-  expect(names.map(world.count)).toEqual([1, 1, 1, 1, 1]);
+  expect(names.map(world.count)).toEqual([1, 1, 1, 1, 1, 1]);
 
   release();
   await settle();
-  expect(names.map(world.count)).toEqual([2, 2, 2, 2, 2]);
-  expect(names.map((name) => world.most[name])).toEqual([1, 1, 1, 1, 1]);
+  expect(names.map(world.count)).toEqual([2, 2, 2, 2, 2, 2]);
+  expect(names.map((name) => world.most[name])).toEqual([1, 1, 1, 1, 1, 1]);
 });
 
 test("lo que se pide durante una carga trae lo que haya desde entonces, y no lo de antes", async () => {
@@ -225,6 +228,7 @@ test.each(listas)("si %s falla, o tarda, las demás se cargan igual", async (pat
     services.animesNuevos.getState().failed,
     services.descargas.getState().failed,
     services.dispositivos.getState().failed,
+    services.vistos.getState().failed,
   ];
   world.broken = [`GET ${path}`];
   services.sessionChecked(downloading);
@@ -255,6 +259,7 @@ test("al abrir se pide cada cosa una vez, y en cada Sincronización solo lo que 
     "GET /emparejamientos/faltan/animeav1",
     "GET /seguimientos",
     "GET /ultimos-agregados",
+    "GET /vistos",
     "POST /revision/lock",
   ]);
 
@@ -266,6 +271,7 @@ test("al abrir se pide cada cosa una vez, y en cada Sincronización solo lo que 
     "GET /descargas",
     "GET /dispositivos",
     "GET /seguimientos",
+    "GET /vistos",
   ]);
 });
 

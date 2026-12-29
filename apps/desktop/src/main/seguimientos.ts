@@ -92,6 +92,16 @@ export function createSeguimientos(options: SeguimientosOptions) {
         return null;
       }),
 
+    /** La API lo dejó de seguir por otro cambio. */
+    removed({ fichas }: Pick<Seguimiento, "fichas">) {
+      const mustReload = loader.applySaved((state) => {
+        const isRemoved = (one: Seguimiento) => fichas.some((ficha) => hasFicha(one, ficha));
+        if (!state.seguimientos) return state;
+        return { ...state, seguimientos: state.seguimientos.filter((one) => !isRemoved(one)) };
+      });
+      if (mustReload) loader.load();
+    },
+
     /**
      * Cada vez que la sesión se comprueba con la API, se pone al día con lo que se haya hecho en
      * otros Dispositivos. Sin conexión conserva lo último cargado.

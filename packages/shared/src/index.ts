@@ -22,3 +22,4 @@ export * from "./contract/revision.ts";
 export * from "./contract/seguimiento.ts";
 export * from "./contract/session.ts";
 export * from "./contract/ultimos-agregados.ts";
+export * from "./contract/vistos.ts";

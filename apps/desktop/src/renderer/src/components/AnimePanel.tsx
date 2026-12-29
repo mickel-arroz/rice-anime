@@ -17,13 +17,14 @@ import { enEstaPc } from "../en-esta-pc.ts";
 import { inicioOf } from "../episodio-inicio.ts";
 import { episodiosDeAnime, estadoDeAnime } from "../fichas.ts";
 import { useElegirFicha } from "../fichas-de-anime.ts";
-import { savedAnimeNotice } from "../messages.ts";
+import { offlineVistos, savedAnimeNotice, vistoEnEmision } from "../messages.ts";
 import { useOtrosDispositivos } from "../otros-dispositivos.ts";
 import type { Seguimientos } from "../seguimientos.ts";
 import { useAnimeDetail } from "../sitio.ts";
 import { isSoloEnRespaldoSeguido, soloEnRespaldo } from "../solo-en-respaldo.ts";
 import { noSeguirText, preguntaText } from "../sueltos.ts";
 import { useValidacion } from "../validacion.ts";
+import type { Vistos } from "../vistos.ts";
 import { AnimeEpisodios } from "./AnimeEpisodios.tsx";
 import { AnimeHeader, AnimeHeaderLoading, StartQuestion } from "./AnimeHeader.tsx";
 import styles from "./AnimePanel.module.css";
@@ -40,6 +41,7 @@ import { ConfirmDialog } from "./ui/ConfirmDialog.tsx";
 import { Notice } from "./ui/Notice.tsx";
 import { SidePanel, SidePanelContent } from "./ui/SidePanel.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
+import { VistoControl } from "./VistoControl.tsx";
 
 interface AnimePanelProps {
   ficha: FichaRef;
@@ -52,6 +54,7 @@ interface AnimePanelProps {
   /** Se abre eligiendo su Ficha en ese Sitio. */
   elegirEn?: SitioId | null;
   seguimientos: Seguimientos;
+  vistos: Vistos;
   /** Sin conexión con la API no se puede seguir ni dejar de ver. */
   offline: boolean;
   /** Desde cuándo descarga sola esta PC, o `null` si no lo hace. */
@@ -79,7 +82,7 @@ interface Vista {
 
 /** El Detalle de Anime, en un panel sobre lo demás. */
 export function AnimePanel(props: AnimePanelProps) {
-  const { title, sitios, seguimientos, offline, onClose } = props;
+  const { title, sitios, seguimientos, vistos, offline, onClose } = props;
   const { sitio, slug } = props.ficha;
   const ficha = { sitio, slug };
   const { name: sitioName } = sitioOf(sitio);
@@ -116,10 +119,10 @@ export function AnimePanel(props: AnimePanelProps) {
   const isUpToDate =
     (reading === "read" || reading === "missing") && (fichas !== null || elegir.failed);
   const enPc = isColaPending ? null : enEstaPc(ficha, descargas);
+  const estado = estadoDeAnime(sitio, anime?.estado, fichas);
   const detalle = useDetalle({
     anime: {
-      ...{ ficha, episodios, isComplete: isUpToDate },
-      estado: estadoDeAnime(sitio, anime?.estado, fichas),
+      ...{ ficha, episodios, isComplete: isUpToDate, estado },
     },
     ...{ canChoose: canFollow, seguimiento, enPc, downloadsSince, descargas },
     isFollowed: seguimientos.seguimientos && seguimiento !== undefined,
@@ -148,6 +151,26 @@ export function AnimePanel(props: AnimePanelProps) {
     if (await save(ficha, anime?.title ?? title, start)) detalle.closeInicio();
   };
 
+  const visto = vistos.find(ficha);
+  /** Sin ningún Episodio no ha comenzado, diga lo que diga su Sitio. Mientras no se sabe si lo vio, no se ofrece. */
+  const porVer = vistos.vistos && !visto && episodios.length > 0 ? estado : undefined;
+  const canMark = porVer === "finished";
+  const deVisto = () => {
+    if (porVer === "airing") return vistoEnEmision;
+    return offline && (visto || canMark) ? offlineVistos : null;
+  };
+  const vistoControl = (visto || canMark) && (
+    <VistoControl
+      visto={visto}
+      change={vistos.changeOf(ficha)}
+      isFollowed={seguimiento !== undefined}
+      // Mientras se elige desde cuándo, o cuáles, solo se pregunta eso.
+      disabled={offline || modo.name === "inicio" || modo.name === "sueltos"}
+      onMark={(calificacion) => vistos.mark(ficha, anime?.title ?? title, calificacion)}
+      onDismissFailure={() => vistos.dismissFailure(ficha)}
+    />
+  );
+
   const askNotice = askFailure && <Notice failure>{askFailure}</Notice>;
   const deSeguimiento = (closeButton: ReactNode) => (
     <SeguimientoActions
@@ -155,6 +178,7 @@ export function AnimePanel(props: AnimePanelProps) {
       change={seguimientos.changeOf(ficha)}
       offline={offline}
       isAsking={descargas.isAsking}
+      deVisto={deVisto()}
       closeButton={closeButton}
       sueltos={
         canFollow && episodios.length > 0
@@ -237,7 +261,7 @@ export function AnimePanel(props: AnimePanelProps) {
     if (anime?.complete) {
       return (
         <>
-          <AnimeHeader {...anime} {...{ tag, generos }} />
+          <AnimeHeader {...anime} {...{ tag, generos }} visto={vistoControl} />
           <SavedNotice sitio={sitioOf(sitio)} problem={problem} />
           {ayuda}
           {rejection && <Notice failure>{rejection}</Notice>}
@@ -248,7 +272,7 @@ export function AnimePanel(props: AnimePanelProps) {
     if (problem !== "pending" && problem !== "read") {
       return (
         <>
-          {anime && <AnimeHeader {...anime} {...{ tag, generos }} />}
+          {anime && <AnimeHeader {...anime} {...{ tag, generos }} visto={vistoControl} />}
           {problem === "missing" ? (
             <Notice>{sitioName} ya no tiene este Anime.</Notice>
           ) : (
@@ -261,7 +285,7 @@ export function AnimePanel(props: AnimePanelProps) {
     if (!progress) return <LoadingAnime sitio={sitioName} />;
     return (
       <>
-        <AnimeHeader {...progress} tag={tag} />
+        <AnimeHeader {...progress} tag={tag} visto={vistoControl} />
         <EpisodioPanelLoading isDownloading={isDownloading} />
       </>
     );
