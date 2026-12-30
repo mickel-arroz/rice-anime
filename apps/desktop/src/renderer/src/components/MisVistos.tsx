@@ -276,7 +276,7 @@ const VistoCard = memo(({ visto, isSinSitio, onOpen, title }: VistoCardProps) =>
   // Se quitó de Vistos, y tenía el foco.
   useFocusOnRemoval(place, title);
   return (
-    <div ref={place} className={styles.card}>
+    <div ref={place} className={`${styles.card} ${isSinSitio ? styles.sinSitio : ""}`}>
       <CarruselAnimeCard title={visto.title} imageUrl={visto.imageUrl} onOpen={() => onOpen(visto)}>
         {isSinSitio && (
           <Tag tone="alert" isSmall>
