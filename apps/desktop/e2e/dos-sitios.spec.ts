@@ -160,7 +160,7 @@ test("si MP4Upload ya no tiene el Episodio, y jkanime tampoco, se baja con Voe s
   expect(readdirSync(join(folder, "One Piece"))).toHaveLength(1);
   expect(servidor.downloads).toBe(1);
   expect(animeav1.requests.filter((url) => /^\/media\/[\w-]+\/\d+$/.test(url))).toHaveLength(1);
-  // Antes de los demás de AnimeAV1 va jkanime.
+  // El de Voe no se puede medir: antes de conformarse se mira si jkanime da uno mejor.
   expect(site.requests).toContain("/one-piece/12/");
 });
 

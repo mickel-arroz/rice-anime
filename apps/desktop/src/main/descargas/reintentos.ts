@@ -7,7 +7,8 @@ export type Fuente = (Servidor & { sitio: SitioId }) | SitioId | "descarga";
 const keyOf = (fuente: Fuente) =>
   typeof fuente === "string"
     ? fuente
-    : `${fuente.sitio}/${servidorKey(fuente.name)}/${fuente.playerUrl}`;
+    : // Sin el Sitio: si dos enlazan lo mismo, es el mismo Servidor.
+      `${servidorKey(fuente.name)}/${fuente.playerUrl}`;
 
 export type Reintentos = ReturnType<typeof createReintentos>;
 
