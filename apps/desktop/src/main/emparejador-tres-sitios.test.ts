@@ -75,6 +75,10 @@ async function open(
     onVisit: () => {},
     caidos,
     refsOf,
+    seguir(slug: string, ids: SitioId[]) {
+      seguidos[slug] = ids;
+      fichas.set(slug, [...ids]);
+    },
   };
   const visit = async <T>(what: string, sitio: SitioId, value: T): Promise<SitioReading<T>> => {
     world.visits.push(what);
@@ -327,3 +331,68 @@ test("si vuelve el Sitio de un Visto mientras lo busca, lo deja", async () => {
   await advance(10 * minute);
   expect(world.visits.length).toBeLessThan(2);
 });
+
+test.each([
+  ["seguido", { karin: [a] }, {}],
+  ["Visto", {}, { karin: [a] }],
+] as [string, Record<string, SitioId[]>, Record<string, SitioId[]>][])(
+  "con el Sitio de un %s apagado, se busca en otro en cuanto ese vuelve, aunque no quede ninguno caído",
+  async (_name, seguidos, vistos) => {
+    for (const why of ["verification", "unresponsive"] as const) {
+      const { world, emparejador } = await open(
+        seguidos,
+        { [j]: ["karin"] },
+        { [j]: why },
+        [tercerSitio, jkanime],
+        vistos,
+      );
+      await advance(5 * minute);
+      world.visits.length = 0;
+      delete world.caidos[j];
+      emparejador.sitiosChanged();
+      await advance(minute);
+      expect(world.visits).toEqual([`${j}: karin`]);
+      emparejador.dispose();
+      await rm(join(dir, "paso.json"), { force: true });
+    }
+  },
+);
+
+test("con todos bien y sin nada apagado, que vuelva uno no hace preguntar nada", async () => {
+  const { world, emparejador } = await open({ karin: [a] }, {}, { [j]: "unresponsive" }, todos, {
+    bleach: [a],
+  });
+  const { length } = world.requests;
+  delete world.caidos[j];
+  emparejador.sitiosChanged();
+  await advance(minute);
+  expect(world.requests).toHaveLength(length);
+});
+
+test.each<[string, Partial<Record<SitioId, NoDisponible>>, readonly Sitio[]]>([
+  ["apagado", {}, [tercerSitio, jkanime]],
+  ["caído", { [a]: "unresponsive" }, todos],
+])(
+  "lo que se sigue mientras busca muchos Vistos no espera a que acaben, con el suyo %s",
+  async (_name, caidos, activos) => {
+    const muchos = Array.from({ length: 100 }, (_, index) => `visto-${index}`);
+    const seguidos: Record<string, SitioId[]> = {};
+    const { world, emparejador } = await open(
+      seguidos,
+      { [f]: ["karin"] },
+      caidos,
+      activos,
+      Object.fromEntries(muchos.map((slug) => [slug, [a] as SitioId[]])),
+    );
+    expect(world.visits.length).toBeGreaterThan(0);
+
+    world.seguir("karin", [a]);
+    emparejador.check();
+    await advance(minute);
+    expect(world.visits).toContain(`${f}: karin`);
+    // Los Vistos siguen donde iban, y ninguno se repite.
+    await advance(60 * minute);
+    expect(world.visits).toContain(`${j}: visto-99`);
+    expect(new Set(world.visits).size).toBe(world.visits.length);
+  },
+);
