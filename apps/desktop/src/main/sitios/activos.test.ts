@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { animeav1, jkanime, type Sitio, sitiosActivos } from "@rice-anime/shared";
@@ -134,7 +134,11 @@ test.each(["", "{", "null", "{}", "[]", '["jkanime"]', '[{"id":"nuevo","isLibre"
 
     app.api.sitiosActivos = [jk];
     await app.entrar();
-    expect(JSON.parse(await readFile(file(), "utf8"))).toEqual([jk]);
+    // Windows puede no dejar reemplazar un archivo recién escrito: entonces se guarda en la siguiente.
+    await vi.waitFor(async () => {
+      await app.session.refresh();
+      expect(JSON.parse(await readFile(file(), "utf8"))).toEqual([jk]);
+    });
   },
 );
 
@@ -146,4 +150,19 @@ test("si no se puede guardar, se usa igual y se entra", async () => {
   await app.entrar();
 
   expect(ids(app.activos.get())).toEqual(["jkanime"]);
+});
+
+test("si no se pudo guardar, lo intenta otra vez en la siguiente comprobación", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const app = abrir();
+  await rm(dir, { recursive: true });
+  app.api.sitiosActivos = [jk];
+  await app.entrar();
+
+  await mkdir(dir);
+  await vi.waitFor(async () => {
+    await app.session.refresh();
+    expect(JSON.parse(await readFile(file(), "utf8"))).toEqual([jk]);
+  });
+  expect(app.onChange).toHaveBeenCalledTimes(1);
 });

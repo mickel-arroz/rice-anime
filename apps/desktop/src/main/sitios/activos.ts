@@ -55,9 +55,10 @@ export function createActivos({ file, deLaApp = sitiosActivos, onChange }: Activ
       const next = readSitiosActivos(data);
       if (next.length === 0) return;
       if (!isSame(next, remembered)) {
-        remembered = next;
         try {
           saved.set(dichos(next));
+          // Solo si se guardó: si no, se intenta otra vez en la siguiente comprobación.
+          remembered = next;
         } catch (error) {
           console.error("No se pudo guardar qué Sitios están activos:", error);
         }
