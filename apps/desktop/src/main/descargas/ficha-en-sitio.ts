@@ -1,5 +1,6 @@
 import {
   type EmparejamientoResult,
+  type FichaDeAnime,
   type FichaRef,
   type FichasDeAnime,
   fichaKey,
@@ -51,11 +52,16 @@ export function createFindFicha(options: FindFichaOptions): FindFicha {
     };
   }
 
-  /** Falla con `TransientEnlaceError` si la API no responde. */
+  /**
+   * Falla con `TransientEnlaceError` si la API no responde. Si no dice nada de ese Sitio es que se apagó, y la app
+   * todavía no se enteró: ahí no hay nada que buscar.
+   */
   async function getEn(ficha: FichaRef, sitio: SitioId) {
     const { sitios: found, apagadas = [] } = (await getFichas(ficha)) ?? {};
-    const deSitio = found?.find((one) => one.sitio === sitio);
-    if (!found || !deSitio) throw new TransientEnlaceError("La API no dijo qué Fichas tiene");
+    if (!found) throw new TransientEnlaceError("La API no dijo qué Fichas tiene");
+    const deSitio: FichaDeAnime = found.find((one) => one.sitio === sitio) ?? {
+      ...{ sitio, estado: "missing", ficha: null },
+    };
     const own = found.find((one) => one.ficha && isSameFicha({ ...one, ...one.ficha }, ficha));
     const apagada = apagadas.find((one) => isSameFicha(one, ficha));
     return { deSitio, title: own?.ficha?.title ?? apagada?.title ?? null };

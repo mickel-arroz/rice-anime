@@ -75,6 +75,8 @@ export function createRevision(options: RevisionOptions) {
   /** La última que esperó una verificación se canceló sin ella, y sigue haciendo falta: no se insiste. */
   let isAlreadyAsked = false;
   let checkedAt = 0;
+  /** Cambió la lista de Sitios activos: puede que ya toque una, y solo lo sabe la API. */
+  let mustAsk = false;
   let followedAt = 0;
 
   const setState = (next: RevisionState | null) => {
@@ -119,6 +121,7 @@ export function createRevision(options: RevisionOptions) {
    */
   function check(manual = isManual) {
     isManual = manual;
+    if (!current) mustAsk = false;
     return start(run, (ended) => {
       checkedAt = Date.now();
       if (ended === "again") check();
@@ -290,7 +293,7 @@ export function createRevision(options: RevisionOptions) {
 
   const timer = setInterval(() => {
     if (offline === null || stopped || current) return;
-    if (isDue() && Date.now() - checkedAt >= revisionCheckMs) check(false);
+    if (mustAsk || (isDue() && Date.now() - checkedAt >= revisionCheckMs)) check(false);
     else if (state?.running && Date.now() - followedAt >= revisionFollowMs) follow();
     void retryMissed();
   }, revisionTickMs);
@@ -322,9 +325,11 @@ export function createRevision(options: RevisionOptions) {
 
     /**
      * Cambió la lista de Sitios activos. La que está en curso empieza otra vez con la nueva: podría estar esperando
-     * la verificación de uno que ya no se usa. Lo que ya leyó no se repite, y si no hay ninguna no se adelanta.
+     * la verificación de uno que ya no se usa. Lo que ya leyó no se repite. Si no hay ninguna, se le pregunta a la API una vez si ya toca: los
+     * Últimos agregados que había quizá eran de uno que se apagó.
      */
     activosChanged() {
+      mustAsk = true;
       if (!current) return sitiosChanged();
       current.isOutdated = true;
       current.controller.abort();

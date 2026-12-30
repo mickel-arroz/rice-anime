@@ -36,13 +36,35 @@ test("la siguiente la lleva el nuevo primero, sin adelantarla", async () => {
   expect(deQuien(api.ultimos)).toEqual([a]);
 
   setActivos([jkanime, animeav1]);
+  const { length } = api.requests;
   await advance(hour);
   expect(api.ends).toEqual(["completed"]);
   expect(sites[j].visits).toEqual([]);
+  // Solo preguntó una vez si tocaba.
+  expect(api.names().slice(length)).toEqual(["POST /revision/lock"]);
 
   await advance(4 * hour);
   expect(deQuien(api.ultimos)).toEqual([a, j]);
   expect(api.ends).toEqual(["completed", "completed"]);
+});
+
+test("si se apagó el de la lista, la API dice que ya toca, y se leen los Animes en el siguiente", async () => {
+  const { api, sites, setActivos } = await open({
+    activos: [animeav1, jkanime],
+    fichas: { karin: [a, j] },
+  });
+  await advance(hour);
+  expect(api.ends).toEqual(["completed"]);
+
+  api.isSinLista = true;
+  setActivos([jkanime]);
+  await advance(minute);
+  expect(deQuien(api.ultimos)).toEqual([a, j]);
+  expect(api.ends).toEqual(["completed", "completed"]);
+  // Y desde ahí, cada 4 horas como siempre.
+  const { length } = sites[j].visits;
+  await advance(3 * hour);
+  expect(sites[j].visits).toHaveLength(length);
 });
 
 test("en medio de una, deja de leer el que se apagó y la termina con los que quedan, sin repetir lo leído", async () => {

@@ -38,6 +38,7 @@ function setUp(deJkanime: Partial<FichaDeAnime> = {}) {
     deJkanime: { sitio: "jkanime", estado: "pending", ficha: null, ...deJkanime } as FichaDeAnime,
     /** Las suyas de Sitios apagados. Entonces la API no dice nada de esos Sitios. */
     apagadas: undefined as FichasDeAnime["apagadas"],
+    isJkanimeApagado: false,
     apiFails: false,
     /** Lo que da jkanime por su slug. */
     fichas: { karin: leida } as Record<string, typeof leida>,
@@ -84,7 +85,7 @@ function setUp(deJkanime: Partial<FichaDeAnime> = {}) {
               ...(world.apagadas
                 ? []
                 : [{ sitio: "animeav1", estado: "own", ficha: fichaOf("karin") } as const]),
-              world.deJkanime,
+              ...(world.isJkanimeApagado ? [] : [world.deJkanime]),
             ],
           },
     onSearched: world.onSearched,
@@ -186,4 +187,12 @@ test("si no se pudo buscar dice por qué, y nada queda buscado", async () => {
   world.apiFails = true;
   await expect(find("jkanime")).rejects.toBeInstanceOf(TransientEnlaceError);
   expect(world.onSearched).not.toHaveBeenCalled();
+});
+
+test("si la API ya no habla de ese Sitio es que se apagó: ahí no está, y no se busca", async () => {
+  const { world, find } = setUp();
+  // La app todavía tiene la lista de antes.
+  world.isJkanimeApagado = true;
+  expect(await find("jkanime")).toEqual({ status: "missing" });
+  expect(world.visits).toEqual([]);
 });

@@ -95,6 +95,8 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
     /** Los que la API pide leer de ellos. */
     porLeer: [] as (FichaRef & Partial<FichaPorRevisar>)[],
     ends: [] as string[],
+    /** La lista que se ve no está al día: para la siguiente Revisión basta con 15 minutos. */
+    isSinLista: false,
     /** Los Animes que van atrasados. Sin decir su Sitio, en AnimeAV1. */
     atrasados: [] as (Pick<AnimeAtrasado, "slug" | "needsSearch"> & Partial<AnimeAtrasado>)[],
     /** Lo que se dijo al buscar cada uno en otro Sitio, y lo que decide la API. */
@@ -115,10 +117,11 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
   };
   const now = () => Date.now() + api.skew;
   const lockNow = () => (api.lock && api.lock.expiresAt > now() ? api.lock.by : null);
+  const interval = () => (api.isSinLista ? 15 * minute : 4 * hour);
   const status = (): RevisionStatus => ({
     now: new Date(now()).toISOString(),
     lastCompletedAt: api.last === null ? null : new Date(api.last).toISOString(),
-    nextAt: api.last === null ? null : new Date(api.last + 4 * hour).toISOString(),
+    nextAt: api.last === null ? null : new Date(api.last + interval()).toISOString(),
     manualAt: api.last === null ? null : new Date(api.last + 15 * minute).toISOString(),
     ultimosAt: api.ultimosAt === null ? null : new Date(api.ultimosAt).toISOString(),
     running: lockNow(),
@@ -173,6 +176,7 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
         renew();
         api.ultimosAt = now();
         api.hasUltimos = true;
+        api.isSinLista = false;
         {
           const { ultimos, nuevos } = inicioUpload.parse(JSON.parse(String(init?.body)));
           api.ultimos.push(ultimos);
@@ -191,8 +195,8 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
         return Response.json(status());
       case "POST /revision/lock":
       case "POST /revision/lock/manual": {
-        const interval = name.endsWith("/manual") ? 15 * minute : 4 * hour;
-        const isDue = api.last === null || now() - api.last >= interval;
+        const wait = name.endsWith("/manual") ? 15 * minute : interval();
+        const isDue = api.last === null || now() - api.last >= wait;
         if (!isDue || lockNow()) return Response.json({ status: status(), fichas: null });
         renew();
         api.hasUltimos = false;
