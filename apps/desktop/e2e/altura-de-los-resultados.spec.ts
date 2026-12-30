@@ -3,7 +3,7 @@ import { follow, followElsewhere, test } from "./anime-fixtures.ts";
 import { textosQueNoSeLeen } from "./contraste.ts";
 import { encontrados, onePiece } from "./fake-animeav1.ts";
 import { setTheme } from "./fixtures.ts";
-import { boxOf, button, results, search } from "./pantalla.ts";
+import { boxOf, button, otrosSitios, results, search } from "./pantalla.ts";
 
 test.use({ searchedAtOpen: false });
 
@@ -116,7 +116,7 @@ test("todas las cards miden lo mismo, con cualquier título y con descripción o
   site.result.html = site.result.html.replace(/>One Piece[^<]*<\/a><\/h5>/g, (title) =>
     ++nth % 3 ? title : `>${largo} ${nth}</a></h5>`,
   );
-  await button(window, "Buscar en jkanime").click();
+  await otrosSitios(window).click();
   await expect(results(window)).toHaveCount(22);
   await expect(results(window).getByText("Solo en jkanime").first()).toBeAttached();
   await expect(cards(window).nth(2)).toHaveText(/Estoy viendo\s*Solo en jkanime$/);

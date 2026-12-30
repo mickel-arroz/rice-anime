@@ -9,7 +9,7 @@ import {
   paginaDe,
 } from "./fake-animeav1.ts";
 import { focusLater, setTheme } from "./fixtures.ts";
-import { boxOf, button, results, search } from "./pantalla.ts";
+import { boxOf, otrosSitios, results, search } from "./pantalla.ts";
 import { abrirConNuevos, cards, nombres, titulos } from "./seccion-animes-nuevos.ts";
 
 /* Los Vistos se reconocen en la búsqueda, en Relacionados y en Animes nuevos. */
@@ -89,7 +89,7 @@ test("en la búsqueda aparece al marcarlo, también en su Ficha de jkanime, y se
   await expect(window.getByRole("slider")).toHaveCount(0);
   await expectSeLee(window);
 
-  await button(window, "Buscar en jkanime").click();
+  await otrosSitios(window).click();
   await expect(results(window)).toHaveCount(22);
   await expect(card).toHaveAccessibleName("One Piece Visto 4 de 5 estrellas");
   // Se comparó aquí con los que ya se conocían.

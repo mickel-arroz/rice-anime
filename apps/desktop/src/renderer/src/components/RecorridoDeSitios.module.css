@@ -1,0 +1,68 @@
+.recorrido {
+  /* Para lo que solo oyen los lectores de pantalla. */
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.recorrido ol {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recorrido li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* La línea que lo une con el anterior. */
+.recorrido li + li::before {
+  width: 18px;
+  height: 1px;
+  background: var(--control);
+  content: "";
+}
+
+.recorrido li > * {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+
+.recorrido li > button {
+  color: var(--ink);
+}
+
+.recorrido li > button:hover {
+  border-color: var(--line);
+}
+
+.recorrido li > [aria-current] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.recorrido small {
+  color: inherit;
+  font-size: 12px;
+}

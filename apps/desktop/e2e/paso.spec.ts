@@ -6,7 +6,7 @@ import { busqueda, episodioWith, noEsta, onePiece } from "./fake-animeav1.ts";
 import { episodioPage } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { home } from "./fixtures.ts";
-import { button, results, search, searchInJkanime, strip } from "./pantalla.ts";
+import { button, otrosSitios, results, search, searchInJkanime, strip } from "./pantalla.ts";
 
 // Hasta que se vuelve a abrir, la app no llega a saber qué hay que buscar: es como si lo hubiera seguido
 // antes de actualizarse.
@@ -69,7 +69,7 @@ test("pasa a AnimeAV1 los que están claros, y cuenta cuáles no", async ({ open
   // Se reconoce en los dos Sitios, y desde cualquiera se abre con los datos de AnimeAV1.
   await search(window, "one piece");
   await expect(results(window).first()).toContainText("Estoy viendo");
-  await button(window, "Buscar en jkanime").click();
+  await otrosSitios(window).click();
   await expect(results(window)).toHaveCount(22);
   await expect(results(window).first()).toHaveText("One Piece Serie Estoy viendo");
   await results(window).first().getByRole("button").click();

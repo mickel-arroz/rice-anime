@@ -1,10 +1,4 @@
-import {
-  minuteMs,
-  type Sitio,
-  type SolicitudKind,
-  sitioPrincipal,
-  type VistoEnIndice,
-} from "@rice-anime/shared";
+import { minuteMs, type Sitio, type SolicitudKind, type VistoEnIndice } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaProblem, CarpetaRaiz } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
 import { externalDiskHint } from "../../shared/avisos-descargas.ts";
@@ -82,13 +76,6 @@ export const ningunSitio = (caidos: SitioCaido[], leftMs: number): StripNotice =
   title: caidosText(caidos),
   detail: `Lo intentaremos otra vez en unos ${retryText(leftMs)}. Lo que sigues está guardado.`,
 });
-
-/** Por qué unos resultados son del Sitio de respaldo sin que el Usuario lo pidiera. */
-export const becauseNoDisponible: Record<NoDisponible, string> = {
-  unresponsive: `porque ${sitioPrincipal.name} ${caidaText.unresponsive.one}`,
-  changed: `porque ${sitioPrincipal.name} ${caidaText.changed.one}`,
-  verification: `porque ${sitioPrincipal.name} pide una verificación que falta pasar`,
-};
 
 /** Por qué no llegó la página siguiente de una búsqueda. Se dice bajo lo que ya cargó. */
 export const siguienteProblems = (sitio: string): Record<NoDisponible, string> => ({

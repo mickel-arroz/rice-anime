@@ -41,7 +41,7 @@ interface AnimePanelProps {
   ficha: FichaRef;
   /** El que ya se conocía, para nombrar el panel mientras carga. */
   title: string;
-  /** La búsqueda dijo que no está en AnimeAV1. */
+  /** La búsqueda dijo que solo está en el Sitio de esa Ficha. */
   isSoloEnRespaldo: boolean;
   /** Qué Sitios piden la verificación. */
   sitios: SitiosState;
@@ -123,6 +123,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const hasEpisodios = episodios.length > 0 || Boolean(progress?.total);
   const tags = etiquetasDe(
     {
+      sitio,
       estado: (hasEpisodios && (estado ?? progress?.estado)) || undefined,
       tipo: tipo ?? progress?.tipo ?? undefined,
       isSoloEnRespaldo: isSoloEnRespaldoSeguido(seguimiento, props.isSoloEnRespaldo),

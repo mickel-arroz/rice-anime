@@ -13,7 +13,6 @@ import type { FichaPorElegir } from "../../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
 import { useOrden, useOrdenDeVistos } from "../ajustes.ts";
 import { useAnimesNuevos } from "../animes-nuevos.ts";
-import { useAnimeSearch } from "../busqueda.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AjustesPanel } from "../components/AjustesPanel.tsx";
 import { AnimePanel } from "../components/AnimePanel.tsx";
@@ -42,6 +41,7 @@ import { usePaso } from "../paso.ts";
 import { useSeguimientos } from "../seguimientos.ts";
 import { useSitiosActivos, useSitiosState } from "../sitio.ts";
 import { useUltimosAgregados } from "../ultimos-agregados.ts";
+import { useAnimeSearch } from "../useAnimeSearch.ts";
 import { useVistos } from "../vistos.ts";
 import styles from "./HomeScreen.module.css";
 
@@ -56,7 +56,7 @@ interface HomeScreenProps {
 interface AnimePorAbrir extends AnimeConTitulo {
   /** Se abre eligiendo su Ficha en ese Sitio. */
   elegirEn?: SitioId;
-  /** Se buscó en AnimeAV1 y no está. */
+  /** Se buscó en los demás Sitios, y solo está en ese. */
   isSoloEnRespaldo?: boolean;
 }
 
@@ -73,8 +73,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [text, setText] = useState("");
   const sitios = useSitiosState();
   const activos = useSitiosActivos();
-  const { search, start, loadMore, retry, searchRespaldo, backToPrincipal, close } =
-    useAnimeSearch(sitios);
+  const donde = { activos, sitios };
+  const { search, start, loadMore, retry, searchOtros, viewSitio, close } = useAnimeSearch(donde);
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
   const paso = usePaso();
   const [view, setView] = useState<View>("viendo");
@@ -191,13 +191,13 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           // Una búsqueda nueva empieza sin filtros.
           key={search.id}
           search={search}
-          sitios={sitios}
+          donde={donde}
           seguimientoOf={seguimientos.find}
           vistoOf={vistos.find}
           onRetry={() => retry(search)}
           onLoadMore={() => loadMore(search)}
-          onSearchRespaldo={() => searchRespaldo(search)}
-          onBackToPrincipal={() => backToPrincipal(search)}
+          onSearchOtros={() => searchOtros(search)}
+          onViewSitio={(sitio) => viewSitio(search, sitio)}
           onOpen={openAnime}
           onClose={closeSearch}
         />
