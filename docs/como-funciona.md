@@ -73,6 +73,8 @@ Si el primero no responde o cambió su página, la app sigue con el siguiente. U
 Se comenta su línea en `sitiosActivos` y se despliega la API. Las apps se enteran en la siguiente comprobación de la sesión, y al quitar el comentario todo vuelve. Los pasos están en [`guias/sitios.md`](guias/sitios.md#apagar-un-sitio).
 
 - No se borra ni cambia nada: qué Fichas forman un Anime se decide al leer, y las del Sitio apagado se dejan fuera (`apps/api/src/vista.ts`). Cada Anime sigue en el siguiente Sitio activo que lo tenga, con sus Seguimientos, Vistos y Calificaciones.
+- Los Episodios que solo tenía el apagado siguen en el Detalle, con lo que ya pasó con ellos, y el último de un Seguimiento no retrocede. Pero no entran en la Cola ni se pueden pedir hasta que la Ficha de otro Sitio los tenga (`noDisponibles`).
+- Si la lista de Últimos agregados era de él, la app hace la siguiente Revisión sin esperar las 4 horas, y en ella lee los Animes en el siguiente Sitio.
 - La API manda aparte esas Fichas (`apagadas`), solo para que la app reconozca lo que ya bajó de ellas: ni se repite ni cambia de carpeta. Nunca se muestran.
 - La app no visita un Sitio apagado, y si tenía abierta su verificación la cierra. Solo termina la Descarga que ya estaba bajando; las demás se buscan en los otros Sitios.
 - Lo que todavía suba de él una app que no se ha enterado se guarda sin mostrarlo.
@@ -148,9 +150,9 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 
 ## Revisión
 
-Una sola cada 4 horas para todo el sistema, o antes si alguien pulsa "Revisar ahora". La API guarda la última y un candado de 30 minutos (`apps/api/src/revision.ts`), y la hace el primer Dispositivo que lo tome (`apps/desktop/src/main/revision.ts`).
+Una sola cada 4 horas para todo el sistema, o antes si alguien pulsa "Revisar ahora". También basta con 15 minutos si los Últimos agregados que se ven no son los de la última Revisión, porque se apagó su Sitio o porque la hizo una versión anterior con uno apagado; a esas versiones no se les adelanta. La API guarda la última y un candado de 30 minutos (`apps/api/src/revision.ts`), y la hace el primer Dispositivo que lo tome (`apps/desktop/src/main/revision.ts`).
 
-- La app pregunta al abrir y, cuando ya toca una, cada 15 minutos hasta que alguien la completa. Antes no pregunta: solo puede pedirla el Usuario. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
+- La app pregunta al abrir y, cuando ya toca una, cada 15 minutos hasta que alguien la completa. Antes solo pregunta si cambian los Sitios activos, una vez; si no, solo puede pedirla el Usuario. Mientras revisa otro Dispositivo, mira cada minuto si ya terminó.
 - La lleva el primer Sitio disponible. Con el candado, lee en él los Últimos agregados, el horario, si lo publica, y los Animes seguidos que tenga, uno por uno, con 4 segundos de pausa. Después lee en los siguientes, por orden, los que no están en los anteriores. El que no tiene nada que leer no se visita. Si falla el que la lleva, sigue el siguiente. Al final, los Animes nuevos que falten (`revision-lectura.ts`).
 - "Revisar ahora", en la franja, pide el candado por otra ruta, que lo concede si pasaron 15 minutos desde la última completada. El límite es de la API y vale para todos los Dispositivos: el estado de la Revisión dice desde cuándo se puede (`manualAt`). Es una Revisión como cualquier otra, y al completarse reinicia las 4 horas. Si se corta por la conexión o por la verificación, se retoma igual, aunque todavía no toque una.
 - Cada parte que se sube renueva el candado: una Revisión larga no lo pierde, y si la computadora se apaga queda libre 30 minutos después de lo último que subió. Subir o terminar sin tenerlo responde 409, y la app se detiene.

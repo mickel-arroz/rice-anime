@@ -3,7 +3,7 @@ import type { FichaPorEmparejar, RevisionStatus, Seguimiento } from "@rice-anime
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { SitioReading, SitiosState } from "../shared/sitios.ts";
 import { dir, downloading, prepareDescargas } from "./descargas/testing-descargas.ts";
-import { enJkanime } from "./testing.ts";
+import { enJkanime, getActivosDeLaApp, sitiosCon } from "./testing.ts";
 import { createUsuarioServices } from "./usuario-services.ts";
 
 /* Cada lista de la API se pide una sola vez a la vez, la pida quien la pida. */
@@ -120,9 +120,15 @@ function setUp() {
       ...{ onFailure: ignore, onChange: changed },
     },
     dispositivos: { checkSession: ignore, onChange: changed },
-    revision: { hasInternet: async () => true, sitios, onEpisodiosSaved: ignore, onChange: ignore },
+    revision: {
+      getActivos: getActivosDeLaApp,
+      hasInternet: async () => true,
+      sitios,
+      onEpisodiosSaved: ignore,
+      onChange: ignore,
+    },
     emparejador: {
-      ...{ reader: sitios, whyUnavailable: () => null },
+      ...{ reader: sitios, getActivos: getActivosDeLaApp, getSitios: () => sitiosCon(() => null) },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
     validador: {

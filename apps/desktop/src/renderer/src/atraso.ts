@@ -5,8 +5,8 @@ import { namesText } from "./sitios-text.ts";
 export interface AtrasoNotice {
   title: string;
   text: string;
-  /** Falta que el Usuario elija su Ficha en otro Sitio, que es el de `sitioPorElegir`. */
-  canChoose: boolean;
+  /** En qué Sitio falta que el Usuario elija su Ficha. `null` si en ninguno. */
+  porElegir: SitioId | null;
 }
 
 /** El Sitio que lleva el Anime, que es el que va atrasado, y los que se miran después, por orden. */
@@ -60,6 +60,6 @@ export function atrasoNotice(
   return {
     title: `${sitioOf(atrasado.sitio).name} va atrasado con este Anime`,
     text: [missing, planText(siguientes, porElegir)].filter(Boolean).join(" "),
-    canChoose: porElegir !== null,
+    porElegir,
   };
 }

@@ -95,7 +95,8 @@ export function createDisponibilidad(options: DisponibilidadOptions) {
 
   return {
     getCaida: () => caida,
-    isPorComprobar: () => olvidada !== null,
+    /** Por qué falló la última vez, si se olvidó y ninguna lectura ha dicho todavía si volvió. */
+    getPorComprobar: () => olvidada,
 
     /** Lee del Sitio, si no está descansando o si el Usuario reintenta, y toma nota de cómo fue. */
     async read<T>(kind: { isGeneral: boolean } & Pedido, run: () => Promise<SitioReading<T>>) {

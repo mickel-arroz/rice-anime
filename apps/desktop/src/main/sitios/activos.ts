@@ -4,7 +4,7 @@ import {
   type Sitio,
   type SitioActivo,
   type SitioId,
-  sitioOf,
+  sitioEn,
   sitiosActivos,
 } from "@rice-anime/shared";
 import { createJsonFile } from "../json-file.ts";
@@ -13,15 +13,12 @@ import { createJsonFile } from "../json-file.ts";
 export type GetActivos = () => readonly Sitio[];
 
 export interface ConActivos {
-  /** Puede cambiar con la app abierta: se vuelve a preguntar cada vez. Sin decirlo, los que trae la app. */
-  getActivos?: GetActivos | undefined;
+  /** Puede cambiar con la app abierta: se vuelve a preguntar cada vez. */
+  getActivos: GetActivos;
 }
 
-export const getActivosDeLaApp: GetActivos = () => sitiosActivos;
-
 /** Si es libre ahora. De uno apagado, lo que dice la app. */
-export const isLibreEn = (activos: readonly Sitio[], id: SitioId) =>
-  (activos.find((sitio) => sitio.id === id) ?? sitioOf(id)).isLibre;
+export const isLibreEn = (activos: readonly Sitio[], id: SitioId) => sitioEn(activos, id).isLibre;
 
 interface ActivosOptions {
   /** Donde se recuerda la última lista. */

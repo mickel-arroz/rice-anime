@@ -1,4 +1,10 @@
-import { type FichaRef, type Sitio, type SitioId, sitiosConocidos } from "@rice-anime/shared";
+import {
+  type FichaRef,
+  isActivo,
+  type Sitio,
+  type SitioId,
+  sitiosConocidos,
+} from "@rice-anime/shared";
 import { type SQL, type SQLWrapper, sql } from "drizzle-orm";
 
 /*
@@ -36,7 +42,7 @@ export function createVista(activos: Activos, conocidos: readonly SitioId[]): Vi
   return {
     activos,
     usados,
-    apagados: conocidos.filter((id) => !activos.some((sitio) => sitio.id === id)),
+    apagados: conocidos.filter((id) => !isActivo(activos, id)),
     ocultos: sitiosConocidos.map(({ id }) => id).filter((id) => !conocidos.includes(id)),
   };
 }

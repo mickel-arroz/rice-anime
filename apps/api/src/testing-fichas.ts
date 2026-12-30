@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
-import type {
-  AnimeEnCola,
-  DescargaResult,
-  FichaPorEmparejar,
-  FichasDeAnime,
-  Seguimiento,
-  SitioId,
-  SolicitudKind,
+import {
+  type AnimeEnCola,
+  type DescargaResult,
+  type FichaPorEmparejar,
+  type FichasDeAnime,
+  type Seguimiento,
+  type SitioId,
+  type SolicitudKind,
+  sitiosConocidosHeader,
 } from "@rice-anime/shared";
 import { expect, vi } from "vitest";
 import type { createTestApi } from "./testing.ts";
@@ -21,14 +22,21 @@ export const upTo = (last: number) => Array.from({ length: last }, (_, index) =>
 
 export type TestApi = Awaited<ReturnType<typeof createTestApi>>;
 
-/** Un Dispositivo que descarga, de un Usuario distinto si no se dice cuál. Una Ficha es "jkanime/karin". */
-export async function open(api: TestApi, email = `${randomUUID()}@example.com`) {
+/**
+ * Un Dispositivo que descarga, de un Usuario distinto si no se dice cuál. Una Ficha es "jkanime/karin". `conoce`: qué
+ * Sitios dice su app que conoce; sin ello, lo mismo que las demás de esa API.
+ */
+export async function open(
+  api: TestApi,
+  email = `${randomUUID()}@example.com`,
+  { conoce }: { conoce?: string } = {},
+) {
   const { token } = await api.seedSession({ email });
   const id = randomUUID();
   const send = (method: string, path: string, body?: unknown) =>
     api.requestAs(token, path, {
       method,
-      headers: { "x-dispositivo-id": id },
+      headers: { "x-dispositivo-id": id, ...(conoce && { [sitiosConocidosHeader]: conoce }) },
       body: JSON.stringify(body),
     });
   const ok = async (method: string, path: string, body?: unknown) => {

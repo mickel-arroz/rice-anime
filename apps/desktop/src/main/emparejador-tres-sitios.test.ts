@@ -14,7 +14,7 @@ import { tercerSitio } from "@rice-anime/shared/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { NoDisponible, SitioReading } from "../shared/sitios.ts";
 import { createEmparejador } from "./emparejador.ts";
-import { animeLeido } from "./testing.ts";
+import { animeLeido, sitiosCon } from "./testing.ts";
 
 /*
  * Con tres Sitios activos: qué se busca en los que van después del primero, y cuándo.
@@ -74,7 +74,13 @@ async function open(
     activos,
     onVisit: () => {},
     caidos,
+    /** Los que lo estaban, y nada dice todavía si volvieron. */
+    porComprobar: {} as Partial<Record<SitioId, "unresponsive" | "changed">>,
     refsOf,
+    seguir(slug: string, ids: SitioId[]) {
+      seguidos[slug] = ids;
+      fichas.set(slug, [...ids]);
+    },
   };
   const visit = async <T>(what: string, sitio: SitioId, value: T): Promise<SitioReading<T>> => {
     world.visits.push(what);
@@ -123,7 +129,11 @@ async function open(
       readInicio: (sitio) => visit(`${sitio}: inicio`, sitio, { ultimos: [], nuevos: [] }),
     },
     isBusy: () => false,
-    whyUnavailable: (id) => world.caidos[id] ?? null,
+    getSitios: () =>
+      sitiosCon(
+        (id) => world.caidos[id],
+        (id) => world.porComprobar[id],
+      ),
     file: join(dir, "paso.json"),
     getVistos: async () => conFichas(Object.keys(vistos)),
     onSearched: () => {},
@@ -326,4 +336,78 @@ test("si vuelve el Sitio de un Visto mientras lo busca, lo deja", async () => {
   delete world.caidos[a];
   await advance(10 * minute);
   expect(world.visits.length).toBeLessThan(2);
+});
+
+test.each([
+  ["seguido", { karin: [a] }, {}],
+  ["Visto", {}, { karin: [a] }],
+] as [string, Record<string, SitioId[]>, Record<string, SitioId[]>][])(
+  "con el Sitio de un %s apagado, se busca en otro en cuanto ese vuelve, aunque no quede ninguno caído",
+  async (_name, seguidos, vistos) => {
+    for (const why of ["verification", "unresponsive"] as const) {
+      const { world, emparejador } = await open(
+        seguidos,
+        { [j]: ["karin"] },
+        { [j]: why },
+        [tercerSitio, jkanime],
+        vistos,
+      );
+      await advance(5 * minute);
+      world.visits.length = 0;
+      delete world.caidos[j];
+      emparejador.sitiosChanged();
+      await advance(minute);
+      expect(world.visits).toEqual([`${j}: karin`]);
+      emparejador.dispose();
+      await rm(join(dir, "paso.json"), { force: true });
+    }
+  },
+);
+
+test("con todos bien y sin nada apagado, que vuelva uno no hace preguntar nada", async () => {
+  const { world, emparejador } = await open({ karin: [a] }, {}, { [j]: "unresponsive" }, todos, {
+    bleach: [a],
+  });
+  const { length } = world.requests;
+  delete world.caidos[j];
+  emparejador.sitiosChanged();
+  await advance(minute);
+  expect(world.requests).toHaveLength(length);
+});
+
+test.each<[string, Partial<Record<SitioId, NoDisponible>>, readonly Sitio[]]>([
+  ["apagado", {}, [tercerSitio, jkanime]],
+  ["caído", { [a]: "unresponsive" }, todos],
+])(
+  "lo que se sigue mientras busca muchos Vistos no espera a que acaben, con el suyo %s",
+  async (_name, caidos, activos) => {
+    const muchos = Array.from({ length: 100 }, (_, index) => `visto-${index}`);
+    const seguidos: Record<string, SitioId[]> = {};
+    const { world, emparejador } = await open(
+      seguidos,
+      { [f]: ["karin"] },
+      caidos,
+      activos,
+      Object.fromEntries(muchos.map((slug) => [slug, [a] as SitioId[]])),
+    );
+    expect(world.visits.length).toBeGreaterThan(0);
+
+    world.seguir("karin", [a]);
+    emparejador.check();
+    await advance(minute);
+    expect(world.visits).toContain(`${f}: karin`);
+    // Los Vistos siguen donde iban, y ninguno se repite.
+    await advance(60 * minute);
+    expect(world.visits).toContain(`${j}: visto-99`);
+    expect(new Set(world.visits).size).toBe(world.visits.length);
+  },
+);
+
+test("uno que estaba caído sigue contando así mientras nada diga que volvió", async () => {
+  const { world, emparejador } = await open({ karin: [f] }, { [j]: ["karin"] });
+  world.visits.length = 0;
+  world.porComprobar[f] = "unresponsive";
+  emparejador.check();
+  await advance(minute);
+  expect(world.visits).toEqual([`${j}: karin`]);
 });

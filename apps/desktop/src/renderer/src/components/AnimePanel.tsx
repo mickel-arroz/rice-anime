@@ -1,4 +1,11 @@
-import { type FichaRef, isSameFicha, type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
+import {
+  type FichaRef,
+  isActivo,
+  isSameFicha,
+  type Sitio,
+  type SitioId,
+  sitioOf,
+} from "@rice-anime/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import { sinSitioOf } from "../../../shared/sin-sitio.ts";
@@ -11,7 +18,7 @@ import { sitioParaEmparejar } from "../emparejar-a-mano.ts";
 import { enColaCount, enEstaPc } from "../en-esta-pc.ts";
 import { inicioOf } from "../episodio-inicio.ts";
 import { etiquetasDe } from "../etiquetas.ts";
-import { dichoDeAnime, episodiosDeAnime } from "../fichas.ts";
+import { dichoDeAnime, episodiosDeAnime, noDisponiblesDe } from "../fichas.ts";
 import { useElegirFicha } from "../fichas-de-anime.ts";
 import { offlineVistos, savedAnimeNotice, vistoEnEmision } from "../messages.ts";
 import { useOtrosDispositivos } from "../otros-dispositivos.ts";
@@ -86,7 +93,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const ficha = { sitio, slug };
   const { name: sitioName } = sitioOf(sitio);
   /** Si todos los suyos están apagados, solo se ve lo guardado. */
-  const isApagado = !props.activos.some(({ id }) => id === sitio);
+  const isApagado = !isActivo(props.activos, sitio);
   const { descargas, enCurso, isColaPending, downloadsSince, system } = props;
   const isDownloading = downloadsSince !== null;
   const { detail, retry } = useAnimeDetail(ficha);
@@ -120,6 +127,7 @@ export function AnimePanel(props: AnimePanelProps) {
    * abrirse se pinta varias veces con los mismos.
    */
   const episodios = useMemo(() => episodiosDeAnime(leidos ?? [], fichas), [leidos, fichas]);
+  const noDisponibles = useMemo(() => noDisponiblesDe(leidos ?? [], fichas), [leidos, fichas]);
   const isUpToDate =
     (reading === "read" || reading === "missing") && (fichas !== null || elegir.failed);
   const enPc = isColaPending ? null : enEstaPc(ficha, descargas);
@@ -143,7 +151,7 @@ export function AnimePanel(props: AnimePanelProps) {
   );
   const detalle = useDetalle({
     anime: {
-      ...{ ficha, episodios, isComplete: isUpToDate, estado },
+      ...{ ficha, episodios, noDisponibles, isComplete: isUpToDate, estado },
     },
     ...{ canChoose: canFollow, seguimiento, enPc, downloadsSince, descargas },
     isFollowed: seguimientos.seguimientos && seguimiento !== undefined,
@@ -168,7 +176,14 @@ export function AnimePanel(props: AnimePanelProps) {
     />
   );
   const deEpisodios = {
-    ...{ ficha, fichas, episodios, otros, inicio: seguimiento && inicioOf(seguimiento) },
+    ...{
+      ficha,
+      fichas,
+      episodios,
+      noDisponibles,
+      otros,
+      inicio: seguimiento && inicioOf(seguimiento),
+    },
     ...{ descargas, enCurso, enPc, isDownloading, offline, system, chooseFolder },
     ...{ activos: props.activos },
     ...{ detalle, deValidar, onElegir: elegir.open, sinSitio: deSinSitio },

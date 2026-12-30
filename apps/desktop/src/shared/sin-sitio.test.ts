@@ -94,5 +94,29 @@ test("uno libre que la pide cuenta como caído", () => {
 });
 
 test("mientras no se comprueba que volvió, sigue contando como caído", () => {
-  expect(dicho([j], [a, f], { [j]: { ...bien, porComprobar: true } })).not.toBeNull();
+  expect(dicho([j], [a, f], { [j]: { ...bien, porComprobar: "unresponsive" } })).not.toBeNull();
+});
+
+test("si volvió pidiendo la verificación, solo falta que la pase, aunque no se haya comprobado", () => {
+  expect(dicho([j], [a, f], { [j]: { ...pide, porComprobar: "unresponsive" } })).toBeNull();
+});
+
+test("si el que lo tiene cambió su página, dice que hace falta actualizar la app", () => {
+  const cambio: SitioState = {
+    ...bien,
+    caida: { cause: "changed", retryAt: "2026-12-30T10:00:00.000Z" },
+  };
+  const deAnimeav1 =
+    "AnimeAV1 cambió su página y esta versión de rice-anime no la entiende: hace falta actualizar la app.";
+  expect(dicho([a], [f, j], { [a]: cambio })).toBe(`${deAnimeav1} Ningún otro sitio lo tiene.`);
+  // También mientras no se comprueba.
+  expect(dicho([a], [f, j], { [a]: { ...bien, porComprobar: "changed" } })).toBe(
+    `${deAnimeav1} Ningún otro sitio lo tiene.`,
+  );
+  expect(dicho([a, j], [f], { [a]: cambio, [j]: caido })).toBe(
+    `jkanime no responde. La app vuelve a probar sola. ${deAnimeav1} Ningún otro sitio lo tiene.`,
+  );
+  expect(dicho([a, j], [f], { [a]: cambio, [j]: cambio })).toBe(
+    "AnimeAV1 y jkanime cambiaron su página y esta versión de rice-anime no la entiende: hace falta actualizar la app. Ningún otro sitio lo tiene.",
+  );
 });

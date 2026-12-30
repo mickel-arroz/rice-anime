@@ -139,7 +139,7 @@ export function DescargasDock(props: DescargasDockProps) {
             className={styles.cell}
           />
           <p>
-            <strong>{sinSitioText(sinSitio.length)}</strong>
+            <strong>{cuantosSinSitio(sinSitio.length)}</strong>
             <span className={styles.stage}>
               {sinSitio.length === 1
                 ? "Bajará solo cuando alguno lo tenga."
@@ -186,7 +186,7 @@ export function DescargasDock(props: DescargasDockProps) {
   );
 }
 
-const sinSitioText = (count: number) =>
+const cuantosSinSitio = (count: number) =>
   `${count} ${count === 1 ? "Episodio" : "Episodios"} sin sitio disponible`;
 
 /** Cuántas fallidas se ven en Descargas. */

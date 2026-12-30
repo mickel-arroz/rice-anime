@@ -1,5 +1,6 @@
 import {
   type FichaRef,
+  isActivo,
   porSitio,
   type Sitio,
   type SitioId,
@@ -16,7 +17,7 @@ import type {
   SitioState,
   SitiosState,
 } from "../../shared/sitios.ts";
-import { type ConActivos, getActivosDeLaApp, isLibreEn } from "./activos.ts";
+import { type ConActivos, isLibreEn } from "./activos.ts";
 import type { ServidoresLeidos } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 import { createDisponibilidad, type Disponibilidad } from "./disponibilidad.ts";
@@ -42,7 +43,7 @@ export type Sitios = ReturnType<typeof createSitios>;
  */
 export function createSitios(
   abiertos: Record<SitioId, Abierto>,
-  { hasInternet, onChange, getActivos = getActivosDeLaApp }: SitiosOptions,
+  { hasInternet, onChange, getActivos }: SitiosOptions,
 ) {
   /** Solo el primero se prueba solo. Los demás no se visitan sin necesidad. */
   const isPrimero = (id: SitioId) => getActivos()[0]?.id === id;
@@ -61,13 +62,16 @@ export function createSitios(
   /** La búsqueda de Inicio. */
   let searching = new AbortController();
   const cancelSearch = () => searching.abort();
-  const stateOf = (id: SitioId): SitioState => ({
-    ...abiertos[id].browser.getState(),
-    caida: disponibilidad[id].getCaida(),
-    ...(disponibilidad[id].isPorComprobar() && { porComprobar: true }),
-  });
-
-  const isActivo = (id: SitioId) => getActivos().some((sitio) => sitio.id === id);
+  const stateOf = (id: SitioId): SitioState => {
+    const porComprobar = disponibilidad[id].getPorComprobar();
+    return {
+      ...abiertos[id].browser.getState(),
+      caida: disponibilidad[id].getCaida(),
+      ...(porComprobar && { porComprobar }),
+    };
+  };
+  /** Su inicio respondió después de la última página suya que no. */
+  const isConfirmado = porSitio(() => false);
 
   /**
    * Lee del Sitio, si no está descansando o si el Usuario reintenta, y toma nota de cómo fue. Toda lectura pasa
@@ -78,8 +82,12 @@ export function createSitios(
     kind: { isGeneral: boolean } & Pedido,
     run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
   ): Promise<SitioReading<T>> =>
-    isActivo(parse(id))
-      ? disponibilidad[id].read(kind, () => run(abiertos[id].reader))
+    isActivo(getActivos(), parse(id))
+      ? disponibilidad[id].read(kind, async () => {
+          const reading = await run(abiertos[id].reader);
+          if (reading.status === "unresponsive") isConfirmado[id] = false;
+          return reading;
+        })
       : { status: "unresponsive" };
   const general = { isGeneral: true };
   const deUnaPagina = { isGeneral: false };
@@ -98,6 +106,7 @@ export function createSitios(
     });
     clearTimeout(timer || undefined);
     await disponibilidad[id].report(status === "cancelled" ? "unresponsive" : status, general);
+    isConfirmado[id] = status === "read";
   }
 
   /** Falló una página que no es el inicio, y no se sabía nada: comprueba si es todo el Sitio. */
@@ -181,9 +190,13 @@ export function createSitios(
     },
     /** Se sabe que falla todo él, y no una sola página. */
     isDown: (id: SitioId) => disponibilidad[id].getCaida() !== null,
-    /** Una página suya no respondió, y no hay otro Sitio: comprueba si falla todo él, aunque no sea el primero. */
+    /**
+     * Una página suya no respondió, y no hay otro Sitio: comprueba si falla todo él, aunque no sea el primero. Una
+     * vez por página: si ya se miró, basta.
+     */
     async confirmDown(id: SitioId) {
-      if (isActivo(id) && !disponibilidad[id].getCaida()) await probe(id);
+      const isKnown = disponibilidad[id].getCaida() || isConfirmado[id];
+      if (isActivo(getActivos(), id) && !isKnown) await probe(id);
       return disponibilidad[id].getCaida() !== null;
     },
     /** Alguien lo necesita antes, o después, de cuando tocaría probarlo. Solo si está caído. */
@@ -193,13 +206,14 @@ export function createSitios(
     getToVerify: (): Sitio | null =>
       getActivos().find(({ id }) => stateOf(id).needsVerification) ?? null,
     openVerification(id: SitioId) {
-      if (isActivo(parse(id))) abiertos[id].browser.openVerification();
+      if (isActivo(getActivos(), parse(id))) abiertos[id].browser.openVerification();
     },
 
     /** Cambió la lista de activos. De uno apagado, o que ahora es libre, ya no se le pide la verificación al Usuario. */
     activosChanged() {
       for (const { id } of sitiosConocidos)
-        if (!isActivo(id) || isLibreEn(getActivos(), id)) abiertos[id].browser.cancelVerification();
+        if (!isActivo(getActivos(), id) || isLibreEn(getActivos(), id))
+          abiertos[id].browser.cancelVerification();
     },
 
     /** Empezó a hacer falta la verificación de ese Sitio, o dejó de hacer falta. */

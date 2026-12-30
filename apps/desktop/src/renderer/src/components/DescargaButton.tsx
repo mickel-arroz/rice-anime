@@ -23,6 +23,8 @@ export interface DescargasContext
   chooseFolder: () => Promise<boolean>;
   /** Las Fichas del Anime de esa donde puede estar ese Episodio, con la principal primero. */
   fichasDe: (ficha: FichaRef, number: number) => FichaRef[];
+  /** Si algún Sitio puede dar ese Episodio, por lo que se sabe. */
+  canAsk: (number: number) => boolean;
   /** Abre la elección de la Ficha de ese Anime. */
   onChooseFicha: (anime: FichaPorElegir) => void;
 }
@@ -55,6 +57,7 @@ export function DescargaButton(props: DescargaButtonProps) {
       {text}
     </SteadyButton>
   );
+  const canAsk = context.canAsk(episodio.number);
   const retry = () => ask(asked, "retry");
   const nowButton = (onClick: () => unknown, disabled = false) => (
     <SteadyButton
@@ -149,6 +152,7 @@ export function DescargaButton(props: DescargaButtonProps) {
     case "downloading":
       return enCursoButton();
     case "failed": {
+      if (!canAsk) return null;
       const { action } = falloInfo(episodio.last, context);
       if (action === "retry") return retryButtons();
       if (action !== "change-folder") return null;
@@ -157,8 +161,8 @@ export function DescargaButton(props: DescargaButtonProps) {
       });
     }
     case "cancelled":
-      return retryButtons();
+      return canAsk ? retryButtons() : null;
     default:
-      return askButton("Volver a descargar", () => ask(asked, "redownload"));
+      return canAsk && askButton("Volver a descargar", () => ask(asked, "redownload"));
   }
 }

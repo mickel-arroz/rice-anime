@@ -15,6 +15,7 @@ import {
   isSameAnimeIn,
   type Terminada,
 } from "../../shared/descargas.ts";
+import { sinSitioName } from "../../shared/sin-sitio.ts";
 import type { CasillaState } from "./casillas.ts";
 import type { Inicio } from "./episodio-inicio.ts";
 import { descargasFailure } from "./messages.ts";
@@ -202,6 +203,12 @@ export function firstOf<One extends InState>(all: One[], states: EnEstaPcState[]
 /** En el que se abre el Detalle, si alguno pide atención. Un video que se borró o se movió es algo normal. */
 export const pideAtencion = <One extends InState>(all: One[]) =>
   firstOf(all, ["apart", "failed", "downloading", "changed"]);
+
+/** De uno que solo tenía un Sitio que se apagó. */
+export const noDisponibleInfo = {
+  title: sinSitioName,
+  text: "Ningún sitio puede darlo ahora. Podrás pedirlo cuando alguno lo tenga.",
+};
 
 interface SinDescargaContext {
   /** Si el Usuario sigue el Anime. */

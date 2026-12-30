@@ -1,4 +1,4 @@
-import { type Sitio, sitioOf } from "@rice-anime/shared";
+import { isActivo, type Sitio, sitioOf } from "@rice-anime/shared";
 import type { Fallo, SitioMirado } from "../../shared/descargas.ts";
 import { type Dicho, whatHappens } from "./sitios-text.ts";
 
@@ -21,7 +21,7 @@ const whyNotIn: Record<SitioMirado["found"], Dicho> = {
 /** Un fallo, sin lo que se vio en los Sitios que ya no se usan: no se nombran. */
 export const sinApagados = (fallo: Fallo, activos: readonly Sitio[]): Fallo => ({
   ...fallo,
-  sitios: fallo.sitios.filter(({ sitio }) => activos.some(({ id }) => id === sitio)),
+  sitios: fallo.sitios.filter(({ sitio }) => isActivo(activos, sitio)),
 });
 
 /** Por qué no se bajó de cada uno. */

@@ -39,7 +39,7 @@ export function createRevisionApi(request: Session["request"]) {
       const path = isManual ? revisionManualLockPath : revisionLockPath;
       return readJson(await request(path, { method: "POST" }), revisionLock);
     },
-    /** Los que el Sitio principal lleva atrasados, después de subir lo leído en él. */
+    /** Los que lleva atrasados el primer Sitio activo que los tiene, después de subir lo leído. */
     getAtrasados: async (): Promise<AnimeAtrasado[]> =>
       readJson(await request(revisionAtrasadosPath), animesAtrasados),
     /** Sube lo leído de una Ficha, y con eso renueva el candado. */
@@ -59,7 +59,7 @@ export function createRevisionApi(request: Session["request"]) {
     /** De los Animes nuevos que se subieron, los que falta leer. */
     getNuevosPorLeer: async (): Promise<FichaPorRevisar[]> =>
       readJson(await request(revisionAnimesNuevosPath), animesNuevosPorLeer),
-    /** Pone la lista del Sitio principal en lugar de la del de respaldo. No hace nada si ya la cambió otro. */
+    /** Pone la lista de un Sitio en lugar de la de uno que va después. No hace nada si ya la cambió otro. */
     saveLateUltimosAgregados: async (ultimos: UltimoAgregado[]) => {
       const response = await request(ultimosAgregadosPath, json("PUT", ultimos));
       if (!response.ok && response.status !== 409) throw new ApiError(response.status);

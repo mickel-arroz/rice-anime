@@ -132,8 +132,8 @@ export function createVistos(options: VistosOptions) {
         await ensureSaved(ficha);
         const response = await request(vistoPath(ficha), json("PUT", body));
         const saved = await readJson(response, vistoGuardado);
-        onSaved(saved.visto);
         putFirst(saved);
+        onSaved(saved.visto);
       });
     },
 
@@ -153,8 +153,8 @@ export function createVistos(options: VistosOptions) {
     finish: (wanted: FichaRef) =>
       change(wanted, "terminar", async (ficha) => {
         const saved = await sendToVisto(ficha, vistoTerminadoPath(ficha), { method: "POST" });
-        onSaved(saved.visto);
         putFirst(saved);
+        onSaved(saved.visto);
       }),
 
     /** Le quita la marca y la Calificación. Devuelve si se pudo guardar. */

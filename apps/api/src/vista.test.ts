@@ -88,7 +88,7 @@ test("un Anime que solo está en un Sitio apagado sigue en su lista; en uno que 
   expect((await vieja.send("GET", "/fichas/animeflv/karin")).status).toBe(404);
 });
 
-test("de un Anime que también está en un Sitio apagado solo se ve lo de los demás", async () => {
+test("un Anime que también está en un Sitio apagado se ve y se descarga por los demás, sin olvidar hasta dónde llegaba", async () => {
   const { pc } = await setUp([animeav1, jkanime]);
   await pc.publish("animeflv/karin", upTo(4), "Karin FLV");
   await pc.publish("jkanime/karin", upTo(2));
@@ -97,8 +97,8 @@ test("de un Anime que también está en un Sitio apagado solo se ve lo de los de
 
   expect(await pc.seguimientos()).toMatchObject([
     {
-      ...{ sitio: "jkanime", title: "Karin", startEpisodio: 1, recentEpisodios: [1, 2] },
-      ...{ fichas: [{ sitio: "jkanime", slug: "karin" }], lastEpisodio: { number: 2 } },
+      ...{ sitio: "jkanime", title: "Karin", startEpisodio: 1, recentEpisodios: [1, 2, 3, 4] },
+      ...{ fichas: [{ sitio: "jkanime", slug: "karin" }], lastEpisodio: { number: 4 } },
     },
   ]);
   expect(await pc.cola()).toEqual(["jkanime/karin 1, 2"]);

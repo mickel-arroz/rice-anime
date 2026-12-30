@@ -17,6 +17,7 @@ import {
   serve,
   serveResumable,
   serveVideo,
+  serveVideos,
   setUp,
   stagesOf,
 } from "./testing-descargas.ts";
@@ -41,17 +42,9 @@ const todos = {
 
 /** Los que dan enlace, con la altura de su video. `null`, si no se puede medir. */
 async function conEnlaces(heights: Record<string, number | null>, more: Partial<SetUp> = {}) {
-  const enlaces = Object.fromEntries(
-    await Promise.all(
-      Object.keys(heights).map(async (key) => [key, enlace(await serveVideo())] as const),
-    ),
-  );
-  const measured = Object.entries(heights).flatMap(([key, height]) =>
-    height === null ? [] : [[key, height] as const],
-  );
   const { api = fakeApi(enLosDos(1)) } = more;
   const setup = setUp({
-    ...{ porSitio: todos, enlaces, heights: Object.fromEntries(measured) },
+    ...{ porSitio: todos, ...(await serveVideos(heights)) },
     ...more,
     api,
   });

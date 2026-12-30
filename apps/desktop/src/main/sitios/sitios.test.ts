@@ -8,6 +8,7 @@ import {
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { noDisponible, type SitioReading } from "../../shared/sitios.ts";
+import { getActivosDeLaApp } from "../testing.ts";
 import type { Page, SitioAdapter } from "./adapter.ts";
 import { createAnimeav1Adapter } from "./animeav1/adapter.ts";
 import { createSitioBrowser } from "./browser.ts";
@@ -168,7 +169,7 @@ function setUpBusqueda(respond: (visits: number) => Promise<Page>) {
   };
   return createSitios(
     { animeav1: open(createAnimeav1Adapter()), jkanime: open(createJkanimeAdapter()) },
-    { hasInternet: async () => true, onChange: () => {} },
+    { hasInternet: async () => true, onChange: () => {}, getActivos: getActivosDeLaApp },
   );
 }
 const resultados: Page = { status: 200, html: fixture("busqueda-aproximada.html") };
@@ -528,7 +529,7 @@ test("al olvidar su fallo queda por comprobar, sin que se vea disponible entre m
   await readInicio("jkanime");
   onChange.mockClear();
   await advance(15 * minuteMs + 10 * secondMs);
-  expect(jkanime()).toMatchObject({ caida: null, porComprobar: true });
+  expect(jkanime()).toMatchObject({ caida: null, porComprobar: "unresponsive" });
   expect(onChange).toHaveBeenCalledOnce();
 
   // Lo primero que se lee falla: sigue caído, aunque sea solo la página de una Ficha.
@@ -564,6 +565,24 @@ describe("los Servidores de un Episodio", () => {
     expect(calls.slice(before)).toEqual(["jkanime: lee karin/1"]);
     expect(sitios.isDown("jkanime")).toBe(true);
   });
+
+  test.each([
+    ["el primero", animeav1.id, [animeav1, jkanime]],
+    ["otro", animeav1.id, [jkanime, animeav1]],
+  ] as [string, SitioId, Sitio[]][])(
+    "si es %s, su inicio se mira una vez por cada página que falla, lo pregunten las veces que lo pregunten",
+    async (_name, id, activos) => {
+      const { calls, failing, sitios } = setUp({ activos });
+      failing[id]["karin/1"] = "unresponsive";
+      const inicio = `${id}: lee los Últimos agregados`;
+      for (const times of [1, 2, 3, 4]) {
+        await read(sitios, id);
+        expect(await sitios.confirmDown(id)).toBe(false);
+        expect(await sitios.confirmDown(id)).toBe(false);
+        expect(calls.filter((call) => call === inicio)).toHaveLength(times);
+      }
+    },
+  );
 
   test("si solo falla la página de un Episodio, AnimeAV1 sigue disponible", async () => {
     const { calls, failing, sitios, why } = setUp();

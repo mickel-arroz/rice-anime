@@ -6,7 +6,7 @@ import {
   type SitioId,
 } from "@rice-anime/shared";
 import { noDisponible } from "../shared/sitios.ts";
-import { type ConActivos, getActivosDeLaApp } from "./sitios/activos.ts";
+import type { ConActivos } from "./sitios/activos.ts";
 import type { Sitios } from "./sitios/sitios.ts";
 
 export interface EsperaOptions extends ConActivos {
@@ -24,11 +24,7 @@ type Falible = SitioId | "api";
  * usar la API para lo que se cortó por ella. Sin internet, cuando vuelva. Si falla el Sitio o la API, cada vez
  * más tarde, o en cuanto se sepa que volvió.
  */
-export function createEspera({
-  sitios,
-  hasInternet,
-  getActivos = getActivosDeLaApp,
-}: EsperaOptions) {
+export function createEspera({ sitios, hasInternet, getActivos }: EsperaOptions) {
   const nueva = () => ({ failures: 0, retryAt: 0, wasUnavailable: false });
   const esperas = { ...porSitio(nueva), api: nueva() };
   let isOffline = false;

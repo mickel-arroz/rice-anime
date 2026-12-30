@@ -79,7 +79,7 @@ export type DetalleDeAnime = ReturnType<typeof useDetalle>;
  */
 export function useDetalle(options: DetalleOptions) {
   const { anime, canChoose, seguimiento, isFollowed, enPc, downloadsSince, descargas } = options;
-  const { ficha, episodios } = anime;
+  const { ficha, episodios, noDisponibles = [] } = anime;
   const [{ modo, casilla, vuelveDe }, dispatch] = useReducer(reduceDetalle, alAbrir);
   /** Siempre la misma: así, las casillas que no cambian no se vuelven a pintar. */
   const pressCasilla = useCallback(
@@ -105,7 +105,10 @@ export function useDetalle(options: DetalleOptions) {
   function sueltosOf({ marcados, asking }: Extract<Modo, { name: "sueltos" }>): Sueltos {
     const elegibles = {
       numbers: episodios.map(({ number }) => number),
-      canPick: (number: number) => enPc !== null && canBeSuelto(casillaStateOf(enPc, number)),
+      canPick: (number: number) =>
+        enPc !== null &&
+        !noDisponibles.includes(number) &&
+        canBeSuelto(casillaStateOf(enPc, number)),
     };
     const elegidos = asking ?? sueltosIn(marcados, elegibles);
     const mark = (mark: (marcados: SueltosMarcados) => SueltosMarcados) =>

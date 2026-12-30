@@ -328,3 +328,12 @@ export async function followElsewhere(
     found: "none",
   });
 }
+
+/** Los Sitios que usa la app ahora. */
+export const activosDe = (window: Page) =>
+  window.evaluate(async () => {
+    const { riceAnime } = globalThis as unknown as {
+      riceAnime: { getSitiosActivos(): Promise<{ id: string }[]> };
+    };
+    return (await riceAnime.getSitiosActivos()).map(({ id }) => id);
+  });

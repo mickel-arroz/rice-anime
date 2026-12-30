@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { videoBlockBytes } from "@rice-anime/shared";
 import { describe, expect, test, vi } from "vitest";
 import type { PartialFile } from "../file-guard.ts";
-import { enJkanime } from "../testing.ts";
+import { enJkanime, getActivosDeLaApp } from "../testing.ts";
 import { createConexionesPorServidor } from "./conexiones.ts";
 import { createDescargar } from "./descargar.ts";
 import type { SitioDeDescargas } from "./episodio-en-sitios.ts";
@@ -724,6 +724,7 @@ test("un intento no empieza hasta que el anterior soltó el archivo, aunque sea 
   };
   const descargar = createDescargar({
     ...openDisk(),
+    getActivos: getActivosDeLaApp,
     sitios: { animeav1: sitio, jkanime: sitio },
     measure: async () => null,
     hasInternet: async () => true,

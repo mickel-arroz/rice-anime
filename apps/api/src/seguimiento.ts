@@ -1,6 +1,7 @@
 import {
   cardEpisodiosCount,
   type FichaRef,
+  isActivo,
   nextEpisodio,
   recentEpisodiosCount,
   type Seguimiento,
@@ -17,11 +18,11 @@ import {
   buscadoEnJson,
   detectedAtOf,
   fichasConEtiquetasJson,
+  isConocidaOfAnime,
   isOfAnime,
   isPrincipalOf,
   isSeguimientoOf,
   isSoloEnRespaldoOf,
-  isVisibleOfAnime,
   publishedAtOf,
   readAnteriores,
   readBuscadoEn,
@@ -149,11 +150,11 @@ export const selectSeguimientos = (db: Db, vista: Vista, userId: AnyUsuario, ref
       createdAt: seguimiento.createdAt,
       last: sql<
         string | null
-      >`(${lastEpisodio(lastJson(userId), isVisibleOfAnime(vista, episodio, userId, seguimiento))})`,
+      >`(${lastEpisodio(lastJson(userId), isConocidaOfAnime(vista, episodio, userId, seguimiento))})`,
       recent: sql<string>`(
         select json_group_array(number) from (
           select distinct number from episodio
-          where ${isVisibleOfAnime(vista, episodio, userId, seguimiento)}
+          where ${isConocidaOfAnime(vista, episodio, userId, seguimiento)}
           order by number desc limit ${cardEpisodiosCount}
         )
       )`,
@@ -178,7 +179,7 @@ export function toSeguimiento(
   return {
     ...row,
     // Si ya no tiene ninguno que se use, no se dice en cuál estaba.
-    isSoloEnRespaldo: row.isSoloEnRespaldo && vista.usados.some(({ id }) => id === row.sitio),
+    isSoloEnRespaldo: row.isSoloEnRespaldo && isActivo(vista.usados, row.sitio),
     ...readFichasConEtiquetas(vista, row.fichas),
     anteriores: readAnteriores(vista, row.anteriores),
     buscadoEn: readBuscadoEn(vista, row.buscadoEn),

@@ -17,6 +17,7 @@ import {
   type SitioId,
   type Solicitud,
   type SueltosRequest,
+  sitiosActivos,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import type { DescargaStage, DescargasState, EpisodioRef } from "../../shared/descargas.ts";
@@ -268,7 +269,7 @@ export interface SetUp {
   /** Con qué baja los videos la app. Por defecto, como `serveResumable` necesita. */
   fetch?: typeof fetch;
   /** Otra lista de Sitios activos. Después se cambia en `tested.activos`. */
-  activos?: Sitio[];
+  activos?: readonly Sitio[];
 }
 
 export function setUp({
@@ -305,7 +306,9 @@ export function setUp({
     `${sitio}/${name}` in enlaces ? `${sitio}/${name}` : name;
   const tested = {
     /** Los Sitios activos ahora. */
-    activos: more.activos ?? [],
+    activos: more.activos ?? sitiosActivos,
+    /** El Usuario sigue queriendo lo que toca por seguir su Anime. */
+    isQuerido: true,
     /** Páginas de Episodio que se leyeron. */
     pages: [] as string[],
     /** De qué Sitio era cada una. */
@@ -389,7 +392,7 @@ export function setUp({
     ...disk,
     openRoot,
     sitios: porSitio(sitio),
-    getActivos: more.activos && (() => tested.activos),
+    getActivos: () => tested.activos,
     measure: async ({ url }) => {
       const name = Object.keys(enlaces).find((name) => enlaces[name]?.url === url) ?? "";
       const height = heights[name];
@@ -422,6 +425,8 @@ export function setUp({
     colaFile: join(dir, `cola-${usuario}.json`),
     pausaFile: join(dir, `pausa-${usuario}.json`),
     esperas: { retryMs, recheckMs: 20 },
+    getActivos: () => tested.activos,
+    isQuerido: () => tested.isQuerido,
     findFicha: async (episodio, sitio) => {
       const ficha = descargas.fichasOf(episodio).find((one) => one.sitio === sitio);
       return ficha ? { status: "found", ficha } : tested.findFicha(episodio, sitio);
@@ -547,3 +552,16 @@ export const stagesOf = <Name extends DescargaStage["name"]>(
   states.flatMap(({ current }) =>
     current?.stage.name === name ? [current.stage as Extract<DescargaStage, { name: Name }>] : [],
   );
+
+/** Unos videos que dan enlace, con su altura. `null`, si no se puede medir. */
+export async function serveVideos(alturas: Record<string, number | null>) {
+  const enlaces = Object.fromEntries(
+    await Promise.all(
+      Object.keys(alturas).map(async (key) => [key, enlace(await serveVideo())] as const),
+    ),
+  );
+  const heights = Object.fromEntries(
+    Object.entries(alturas).flatMap(([key, height]) => (height ? [[key, height] as const] : [])),
+  );
+  return { enlaces, heights };
+}

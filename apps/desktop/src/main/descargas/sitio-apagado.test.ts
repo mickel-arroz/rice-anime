@@ -7,7 +7,8 @@ import {
   type SitioId,
 } from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { signedIn } from "../testing.ts";
 import {
   downloading,
   enCola,
@@ -103,13 +104,14 @@ test.each<[string, Sitio[]]>([
 );
 
 /** Karin empieza a bajar de jkanime, y se queda esperando a la mitad hasta que se diga. */
-async function aMedias() {
+async function aMedias({ isRequested = false, sigueActivo = false } = {}) {
   const bytes = randomVideo();
-  const espera = { release: () => {} };
+  const espera = { release: () => {}, cut: () => {} };
   const released = new Promise<void>((resolve) => {
     espera.release = resolve;
   });
-  const url = await serve((_request, response) => {
+  const url = await serve((request, response) => {
+    espera.cut = () => request.socket.destroy();
     response.setHeader("content-length", bytes.length).setHeader("etag", '"uno"');
     response.setHeader("accept-ranges", "bytes");
     response.write(bytes.subarray(0, bytes.length / 2));
@@ -117,7 +119,9 @@ async function aMedias() {
   });
   const activos = [animeav1, jkanime];
   const porSitio: SetUp["porSitio"] = { animeav1: [], jkanime: ["Uno"] };
-  const api = fakeApi(karinEn(activos, 1, 2));
+  const karin = karinEn(activos, 1, 2);
+  const episodios = karin.episodios.map((one) => ({ ...one, isRequested }));
+  const api = fakeApi({ ...karin, startEpisodio: isRequested ? null : 1, episodios });
   const enlaces = { "jkanime/Uno": enlace(url), "animeav1/Dos": enlace(await serveVideo()) };
   const open = () => setUp({ api, activos, enlaces, porSitio, saveMs: 5 });
   const abierta = open();
@@ -126,11 +130,13 @@ async function aMedias() {
     const stage = abierta.descargas.getState().current?.stage;
     expect(stage?.name === "downloading" && stage.receivedBytes > 0).toBe(true);
   });
+  const world = { bytes, release: espera.release, cut: () => espera.cut(), api, abierta, open };
+  if (sigueActivo) return world;
   // Se apaga jkanime. Desde entonces, AnimeAV1 sí los tiene.
   activos.splice(0, activos.length, animeav1);
   porSitio.animeav1 = ["Dos"];
   api.cola = [karinEn(activos, 1, 2)];
-  return { bytes, release: espera.release, api, abierta, open };
+  return world;
 }
 
 test("la que ya está bajando de él termina, y las demás van a otro Sitio", async () => {
@@ -162,4 +168,87 @@ test("la que quedó a medias al cerrar la app no vuelve a su Sitio: empieza en o
     { sitio: "animeav1", number: 2, result: "completed" },
   ]);
   expect(await files("Karin")).toEqual(["01.mp4", "02.mp4"]);
+});
+
+describe("si la Cola deja de traer la que está bajando porque su Sitio se apagó", () => {
+  /** El Episodio 1 solo lo tenía jkanime, y ya va por la mitad. */
+  async function sinCola(isRequested = false) {
+    const world = await aMedias({ isRequested });
+    const { api, abierta } = world;
+    api.cola = [];
+    await abierta.descargas.reload();
+    return world;
+  }
+  const currentOf = ({ descargas }: ReturnType<typeof setUp>) => descargas.getState().current;
+  const uno = { sitio: animeav1.id, slug: slugs.animeav1, number: 1 };
+
+  test.each([false, true])(
+    "termina y queda registrada (pedida a mano: %s)",
+    async (isRequested) => {
+      const { api, abierta, release, bytes } = await sinCola(isRequested);
+      // Otra Sincronización, y todo lo demás en pausa por "Descargar ahora", tampoco la cortan.
+      abierta.descargas.downloadNow(uno);
+      abierta.descargas.setPausa({ ...uno, number: 7 }, true);
+      await abierta.descargas.reload();
+      expect(currentOf(abierta)).toMatchObject({ number: 1, stage: { name: "downloading" } });
+      release();
+
+      await vi.waitFor(() => expect(api.reports).toHaveLength(1));
+      expect(api.reports).toMatchObject([
+        { sitio: "jkanime", slug: "karin-tv", number: 1, result: "completed" },
+      ]);
+      expect(await finalFile()).toEqual(bytes);
+      await vi.waitFor(() => expect(currentOf(abierta)).toBeNull());
+      expect(abierta.descargas.getState().terminadas).toMatchObject([{ number: 1, last: null }]);
+      expect(abierta.pages).toEqual(["karin/1", "karin-tv/1"]);
+    },
+  );
+
+  test.each<[string, (abierta: ReturnType<typeof setUp>) => void]>([
+    ["pausarla", ({ descargas }) => descargas.setPausa(uno, true)],
+    ["pausarlo todo", ({ descargas }) => descargas.setPausaDeTodo(true)],
+    [
+      "dejar de seguir el Anime",
+      ({ descargas, tested }) => {
+        tested.isQuerido = false;
+        descargas.learn([]);
+      },
+    ],
+    [
+      "desactivar las descargas",
+      ({ descargas }) => descargas.sessionChecked(signedIn({ downloadsSince: null })),
+    ],
+  ])("%s la corta", async (_what, act) => {
+    const { api, abierta } = await sinCola();
+    expect(currentOf(abierta)).not.toBeNull();
+    act(abierta);
+    await vi.waitFor(() => expect(currentOf(abierta)).toBeNull());
+    await abierta.attemptsEnded(1);
+    expect(api.reports).toEqual([]);
+    expect(abierta.notified).toEqual([]);
+  });
+
+  test("cancelarla la deja cancelada, como siempre", async () => {
+    const { api, abierta } = await sinCola();
+    abierta.descargas.cancel(uno);
+    await vi.waitFor(() => expect(api.reports).toMatchObject([{ number: 1, result: "cancelled" }]));
+  });
+
+  test("si se corta, no se busca en otra parte ni cuenta como fallida", async () => {
+    const { api, abierta, cut } = await sinCola();
+    cut();
+    await vi.waitFor(() => expect(currentOf(abierta)).toBeNull());
+    await abierta.attemptsEnded(1);
+    expect(api.reports).toEqual([]);
+    expect(abierta.notified).toEqual([]);
+  });
+});
+
+test("si su Sitio sigue activo, la que deja de estar en la Cola se corta", async () => {
+  const { api, abierta } = await aMedias({ sigueActivo: true });
+  api.cola = [];
+  await abierta.descargas.reload();
+  expect(abierta.descargas.getState().current).toBeNull();
+  await abierta.attemptsEnded(1);
+  expect(api.reports).toEqual([]);
 });

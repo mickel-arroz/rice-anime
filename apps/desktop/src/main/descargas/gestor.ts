@@ -3,6 +3,7 @@ import {
   descargaProgressMs,
   descargaRetryMs,
   descargaSpeedWindowMs,
+  type SitioId,
 } from "@rice-anime/shared";
 import type {
   DescargaEnCurso,
@@ -84,6 +85,8 @@ interface Current {
   controller: AbortController;
   /** Por qué la detuvo el Usuario. `null` si sigue, o si se detuvo porque ya no toca. */
   stoppedBy: "cancel" | "pausa" | null;
+  /** De qué Sitio está bajando el video. `null` si todavía lo busca, o si tiene que volver a buscarlo. */
+  desde: SitioId | null;
 }
 
 /** La cola de Descargas de un Usuario: hace una a la vez, en orden, y dice cómo va. */
@@ -203,11 +206,14 @@ export function createGestor(options: GestorOptions) {
       state: { ...episodio, stage: { name: "resolving", probando: null } },
       controller,
       stoppedBy: null,
+      desde: null,
     };
     current = doing;
     const reporter = createStageReporter((stage) => {
       if (signal.aborted) return;
       doing.state = { ...episodio, stage };
+      if (stage.name === "downloading") doing.desde = stage.origen.sitio;
+      else if (stage.name === "resolving" || stage.name === "retrying") doing.desde = null;
       if (stage.name === "downloading") onProgress(doing.state);
       else onChange();
     });
@@ -289,8 +295,11 @@ export function createGestor(options: GestorOptions) {
       return controller.signal.aborted && stoppedBy !== "cancel" ? null : state;
     },
 
-    /** Los que están aparte, en el orden de la cola. */
-    getApartados: (): Aparte[] =>
+    /** De qué Sitio está bajando ya la que está en curso. */
+    getDesde: (): SitioId | null => current?.desde ?? null,
+
+    /** Los que están aparte, en el orden de la cola: los que esperan al Usuario y los que no tienen Sitio. */
+    getAparte: (): Aparte[] =>
       queue.flatMap(({ isAgain: _, ...episodio }) => {
         const apartado = apartados.get(keyOf(episodio));
         if (!apartado) return [];

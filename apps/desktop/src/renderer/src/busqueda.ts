@@ -1,4 +1,4 @@
-import { fichaKey, type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
+import { fichaKey, type Sitio, type SitioId, sitioEn } from "@rice-anime/shared";
 import type { DesktopRequests } from "../../shared/ipc.ts";
 import {
   type AnimeEncontrado,
@@ -40,10 +40,6 @@ export interface Donde {
   activos: readonly Sitio[];
   sitios: SitiosState;
 }
-
-/** Ese Sitio, tal como lo dice la lista de activos. Si se acaba de apagar, como lo conoce la app. */
-const sitioEn = (activos: readonly Sitio[], id: SitioId) =>
-  activos.find((sitio) => sitio.id === id) ?? sitioOf(id);
 
 /** El Usuario pulsó "Reintentar". */
 const reintento: Pedido = { isRetry: true };

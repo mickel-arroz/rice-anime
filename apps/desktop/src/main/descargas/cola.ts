@@ -86,6 +86,8 @@ export function createCola({ file, request, onChange }: ColaOptions) {
 
   return {
     getState: loader.getState,
+    /** Esta PC baja sola lo que le toca, y no solo lo que se le pide a mano. */
+    isDownloading: () => isDownloading,
     reload,
 
     /** Espera a que termine la Sincronización en curso, si la hay. */

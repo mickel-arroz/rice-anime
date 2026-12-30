@@ -2,7 +2,7 @@ import type { FichaRef, FichasDeAnime, Sitio, SitioId } from "@rice-anime/shared
 import type { ReactNode } from "react";
 import { fichasIn, pendientesEnEstaPc } from "../../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
-import { atrasoNotice, sitioPorElegir } from "../atraso.ts";
+import { atrasoNotice } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import type { DetalleDeAnime } from "../detalle.ts";
@@ -24,6 +24,8 @@ interface AnimeEpisodiosProps {
   fichas: FichasDeAnime | null;
   /** Los de todas sus Fichas. */
   episodios: EpisodioVisto[];
+  /** Los que ningún Sitio puede dar ahora. */
+  noDisponibles: number[];
   /** Todavía se leen en el Sitio. */
   isUpdating?: boolean;
   /** Son solo los que se conocen: la lista del Sitio nunca se ha leído completa. */
@@ -61,11 +63,13 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
   const now = useNow();
   /** Mientras elige sueltos solo se pregunta eso. */
   const isPickingSueltos = detalle.modo.name === "sueltos";
-  const isAvailable = availableIn(episodios, fichas !== null);
+  const canAsk = (number: number) => !props.noDisponibles.includes(number);
+  const disponibles = episodios.filter(({ number }) => canAsk(number));
+  const isAvailable = availableIn(disponibles, fichas !== null);
   const offer = quitadasOffer(ficha, isAvailable, descargas);
   const atraso = !props.sinSitio && fichas && atrasoNotice(fichas, isAvailable, now);
-  const porElegir = fichas && sitioPorElegir(fichas);
-  const numbers = episodios.map(({ number }) => number);
+  const porElegir = atraso ? atraso.porElegir : null;
+  const numbers = disponibles.map(({ number }) => number);
   return (
     <div className={styles.episodios} tabIndex={-1}>
       {atraso && !isPickingSueltos && (
@@ -99,7 +103,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
         faltan={pendientesEnEstaPc(ficha, numbers, inicio?.number, descargas).faltan}
         context={{
           ...descargas,
-          ...{ enCurso, offline, system, activos, chooseFolder },
+          ...{ enCurso, offline, system, activos, chooseFolder, canAsk },
           fichasDe: (ficha, number) =>
             fichas ? fichasCon(number, fichas) : fichasIn(descargas.emparejados, ficha, activos),
           onChooseFicha: ({ en }) => onElegir(en),

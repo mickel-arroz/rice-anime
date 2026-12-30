@@ -5,7 +5,7 @@ import { apartadoInfo } from "../apartados.ts";
 import { type CasillaState, casillaNames, type Familia, familiaOf } from "../casillas.ts";
 import { momentInline } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
-import { type EnEstaPc, sinDescargaInfo } from "../en-esta-pc.ts";
+import { type EnEstaPc, noDisponibleInfo, sinDescargaInfo } from "../en-esta-pc.ts";
 import type { Inicio } from "../episodio-inicio.ts";
 import { falloInfo } from "../fallos.ts";
 import { origenText } from "../origen.ts";
@@ -200,16 +200,17 @@ interface SinDescargaInspectionProps {
 export function SinDescargaInspection(props: SinDescargaInspectionProps) {
   const { ficha, number, isElsewhere, inicio, isDownloading, isColaKnown, context } = props;
   const state: CasillaState = isSpecial(number) ? "special" : "off";
+  const canAsk = context.canAsk(number);
+  const info = canAsk
+    ? sinDescargaInfo(number, { inicio, isDownloading, isColaKnown })
+    : noDisponibleInfo;
   const { title, text, ask } = isElsewhere
     ? {
         title: "No está en esta PC",
         text: "Se descargó en otro Dispositivo.",
         ask: "Descargar también aquí",
       }
-    : {
-        ...sinDescargaInfo(number, { inicio, isDownloading, isColaKnown }),
-        ask: "Descargar solo este",
-      };
+    : { ...info, ask: "Descargar solo este" };
   return (
     <Inspection
       number={number}
@@ -217,13 +218,15 @@ export function SinDescargaInspection(props: SinDescargaInspectionProps) {
       familia={familiaOf(state)}
       data={<Enlaces {...{ ficha, number, context }} />}
       action={
-        <SteadyButton
-          variant="secondary"
-          disabled={context.offline || context.isAsking}
-          onClick={props.onAsk}
-        >
-          {ask}
-        </SteadyButton>
+        canAsk && (
+          <SteadyButton
+            variant="secondary"
+            disabled={context.offline || context.isAsking}
+            onClick={props.onAsk}
+          >
+            {ask}
+          </SteadyButton>
+        )
       }
     >
       {text}

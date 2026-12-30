@@ -1,4 +1,4 @@
-import type { Sitio } from "@rice-anime/shared";
+import { isActivo, type Sitio } from "@rice-anime/shared";
 import { useEffect, useEffectEvent, useState } from "react";
 import { isComoCaido, noDisponible } from "../../shared/sitios.ts";
 import { type AnimeSearch, createBuscador, type Donde } from "./busqueda.ts";
@@ -19,7 +19,7 @@ export function useAnimeSearch(donde: Donde) {
     .join();
   const shown = search && (search.buscando ?? search.viendo);
   /** También si pasa a uno que se apagó mientras buscaba en otro. */
-  const isApagado = shown !== null && !donde.activos.some(({ id }) => id === shown);
+  const isApagado = shown !== null && !isActivo(donde.activos, shown);
   // biome-ignore lint/correctness/useExhaustiveDependencies: son lo que cambia, y ya lo mira `sitiosChanged`.
   useEffect(() => {
     sitiosChanged();

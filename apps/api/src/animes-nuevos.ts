@@ -4,6 +4,7 @@ import {
   animeNuevoMs,
   animesNuevosPath,
   fichaKey,
+  isActivo,
   type SitioId,
   sitiosConocidos,
 } from "@rice-anime/shared";
@@ -220,7 +221,7 @@ function prepareAnimesNuevos(db: Db, activos: Activos) {
   const porSuSitio = bySitio(activos);
 
   return async (vista: Vista, userId: string): Promise<AnimeNuevo[]> => {
-    const isDeUsado = (sitio: SitioId) => vista.usados.some(({ id }) => id === sitio);
+    const isDeUsado = (sitio: SitioId) => isActivo(vista.usados, sitio);
     const oldest = oldestSince();
     const listed = await findListed(userId, { oldest });
     if (listed.length === 0) return [];

@@ -5,6 +5,7 @@ import {
   fichaKey,
   fichaPorEmparejar,
   hasFicha,
+  isActivo,
   isSameFicha,
   porEmparejarPath,
   porEmparejar as porEmparejarSchema,
@@ -19,12 +20,13 @@ import {
 } from "@rice-anime/shared";
 import { z } from "zod";
 import type { PasoState } from "../shared/emparejador.ts";
-import { isComoCaido, type NoDisponible, type SitioReading } from "../shared/sitios.ts";
+import { whyCaido } from "../shared/sin-sitio.ts";
+import { noDisponible, type SitioReading, type SitiosState } from "../shared/sitios.ts";
 import { readJson } from "./api-client.ts";
 import { emparejar, type LectorDeFichas, type Visitar } from "./emparejar.ts";
 import { createJsonFile } from "./json-file.ts";
 import type { Session, SignedInSession } from "./session.ts";
-import { type ConActivos, getActivosDeLaApp } from "./sitios/activos.ts";
+import type { ConActivos } from "./sitios/activos.ts";
 import type { ReadOptions } from "./sitios/browser.ts";
 import type { Sitios } from "./sitios/sitios.ts";
 import { sleep } from "./sleep.ts";
@@ -39,8 +41,8 @@ export interface EmparejadorOptions extends Pick<Session, "request">, ConActivos
   getVistos(): Promise<ConFichas[] | null>;
   /** La Revisión está leyendo los Sitios: mientras, espera. */
   isBusy(): boolean;
-  /** Por qué no se puede leer un Sitio ahora, o `null` si se puede. Si no, lo que falta queda para después. */
-  whyUnavailable(sitio: SitioId): NoDisponible | null;
+  /** Cómo está cada Sitio. Si no se puede leer, lo que falta queda para después. */
+  getSitios(): SitiosState;
   /** Lo que se sabe del paso, en esta PC. */
   file: string;
   /** La API ya sabe cómo quedó una Ficha. */
@@ -105,12 +107,12 @@ export function createEmparejador(options: EmparejadorOptions) {
     getConocidos,
     getVistos,
     isBusy,
-    whyUnavailable,
+    getSitios,
     onSearched,
     onSearchedSinSitio,
     onChange,
+    getActivos,
   } = options;
-  const { getActivos = getActivosDeLaApp } = options;
   const file = createJsonFile(options.file, paso, null);
 
   let running: Extract<PasoState, { status: "running" }> | null = null;
@@ -121,6 +123,8 @@ export function createEmparejador(options: EmparejadorOptions) {
   let dueAt: number | null = 0;
   /** Se pidió mientras buscaba: lo que falta pudo cambiar. */
   let isAskedAgain = false;
+  /** Se dejaron Vistos sin buscar para mirar antes lo que se pidió. */
+  let isCut = false;
   /** Las que fallaron ellas solas, y en qué Sitio. No se repiten hasta la siguiente Revisión. */
   let failed: ReadonlySet<string> = new Set();
 
@@ -138,31 +142,29 @@ export function createEmparejador(options: EmparejadorOptions) {
   /** Una búsqueda: qué Ficha, y en qué Sitio. */
   const searchKey = (ficha: FichaRef, sitio: SitioId) => `${fichaKey(ficha)} en ${sitio}`;
 
-  const isCaido = (sitio: Sitio) => isComoCaido(sitio, whyUnavailable(sitio.id));
+  const whyUnavailable = (id: SitioId) => noDisponible(getSitios()[id]);
+  const isCaido = (sitio: Sitio) => whyCaido(sitio, getSitios()) !== null;
   /** Tiene una Ficha en un Sitio que no está caído. Si a ese solo le falta la verificación, también vale. */
   const hasSitio = ({ fichas }: ConFichas) =>
     getActivos().some(
       (sitio) => fichas.some((ficha) => ficha.sitio === sitio.id) && !isCaido(sitio),
     );
 
-  /** Alguno se quedó sin ningún Sitio porque se apagaron los suyos. */
-  const hasApagados = async () => {
-    const activos = new Set(getActivos().map(({ id }) => id));
-    const conocidos = (await getConocidos()) ?? [];
-    return conocidos.some(({ fichas }) => !fichas.some(({ sitio }) => activos.has(sitio)));
+  /** Alguno de esos se quedó sin ningún Sitio porque se apagaron los suyos. */
+  const hasApagados = async (getThem: () => Promise<ConFichas[] | null>) => {
+    const activos = getActivos();
+    const them = (await getThem()) ?? [];
+    return them.some(({ fichas }) => !fichas.some(({ sitio }) => isActivo(activos, sitio)));
   };
-  const describeActivos = () =>
-    getActivos()
-      .map(({ id }) => id)
-      .join();
-  let lastActivos = describeActivos();
-
-  /** Cómo está cada uno, para saber si cambió. */
-  const describeSitios = () =>
-    getActivos()
-      .map(({ id }) => `${id}: ${whyUnavailable(id)}`)
-      .join();
-  let lastSitios = describeSitios();
+  /** Qué Sitios se usan y cómo está cada uno, para saber qué cambió. */
+  const describe = () => {
+    const activos = getActivos();
+    return {
+      ids: activos.map(({ id }) => id).join(),
+      estados: activos.map(({ id }) => `${id}: ${whyUnavailable(id)}`).join(),
+    };
+  };
+  let last = describe();
 
   /** Visita ese Sitio cuando le toca. Falla si hay que dejarlo para después. */
   function createVisit({ id, name }: Sitio, signal: AbortSignal): Visitar {
@@ -171,8 +173,7 @@ export function createEmparejador(options: EmparejadorOptions) {
       while (isBusy() && !signal.aborted) await sleep(revisionTickMs, signal);
       if (signal.aborted) throw new SearchStopped("Se cerró la app o la sesión");
       // La lista de activos puede cambiar mientras busca.
-      if (!getActivos().some((sitio) => sitio.id === id))
-        throw new SearchStopped(`${name} ya no se usa`);
+      if (!isActivo(getActivos(), id)) throw new SearchStopped(`${name} ya no se usa`);
       if (whyUnavailable(id)) throw new SearchStopped(`${name} no está disponible`);
       // Nadie lo pidió ahora: no le pide la verificación al Usuario.
       return read({ signal, whenAsked: "probe" });
@@ -229,7 +230,7 @@ export function createEmparejador(options: EmparejadorOptions) {
   async function searchSeguidosSinSitio(sitio: Sitio, search: SearchSinSitio) {
     // Lo normal: así no se pregunta nada a la API.
     if (whyUnavailable(sitio.id)) return;
-    if (!getActivos().some(isCaido) && !(await hasApagados())) return;
+    if (!getActivos().some(isCaido) && !(await hasApagados(getConocidos))) return;
     const sinSitio = (await getSeguidos()).filter((seguido) => !hasSitio(seguido));
     if (sinSitio.length === 0) return;
     await searchSinSitio(sitio, sinSitio, await getPending(sitio.id), {
@@ -247,7 +248,14 @@ export function createEmparejador(options: EmparejadorOptions) {
     const sinSitio = ((await getVistos()) ?? []).filter((visto) => !hasSitio(visto));
     if (sinSitio.length === 0) return;
     const pending = await getPending(sitio.id, vistosPorEmparejarPath);
-    await searchSinSitio(sitio, sinSitio, pending, search);
+    // De uno en uno: pueden ser muchos, y lo que se sigue va antes.
+    for (const one of pending) {
+      if (isAskedAgain) {
+        isCut = true;
+        return;
+      }
+      await searchSinSitio(sitio, sinSitio, [one], search);
+    }
   }
 
   /** Busca esos en un Sitio. */
@@ -344,6 +352,7 @@ export function createEmparejador(options: EmparejadorOptions) {
     }
     controller = new AbortController();
     isAskedAgain = false;
+    isCut = false;
     const before = failed;
     const after = new Set(before);
     failed = after;
@@ -352,7 +361,7 @@ export function createEmparejador(options: EmparejadorOptions) {
       dueAt = isAskedAgain ? Date.now() : null;
     } catch (error) {
       if (!isDisposed) console.error("Se dejó de buscar Animes en otro Sitio:", error);
-      dueAt = Date.now() + revisionCheckMs;
+      dueAt = isCut ? Date.now() : Date.now() + revisionCheckMs;
       // Pudieron fallar por lo mismo que lo detuvo.
       if (failed === after) failed = before;
     }
@@ -362,8 +371,19 @@ export function createEmparejador(options: EmparejadorOptions) {
     changed();
   }
 
+  /** Cambió cómo está alguno: solo hace falta buscar si queda otro caído, o Animes de uno apagado. */
+  async function checkIfNeeded() {
+    if (
+      getActivos().some(isCaido) ||
+      (await hasApagados(getConocidos)) ||
+      (await hasApagados(getVistos))
+    )
+      await check();
+  }
+
   const timer = setInterval(() => {
-    if (dueAt !== null && dueAt <= Date.now()) check();
+    // Mientras busca no se pide otra vez: eso es solo si algo cambió.
+    if (!controller && dueAt !== null && dueAt <= Date.now()) check();
   }, revisionTickMs);
 
   return {
@@ -383,12 +403,10 @@ export function createEmparejador(options: EmparejadorOptions) {
      * los demás.
      */
     sitiosChanged() {
-      const before = lastSitios;
-      lastSitios = describeSitios();
-      const activosBefore = lastActivos;
-      lastActivos = describeActivos();
-      const isOtraLista = lastActivos !== activosBefore;
-      if (isOtraLista || (lastSitios !== before && getActivos().some(isCaido))) void check();
+      const before = last;
+      last = describe();
+      if (last.ids !== before.ids) return void check();
+      if (last.estados !== before.estados) void checkIfNeeded();
     },
 
     /** El Usuario ya leyó cómo terminó. */

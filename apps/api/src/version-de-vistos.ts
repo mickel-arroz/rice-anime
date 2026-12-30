@@ -54,8 +54,9 @@ export const selectVersion = (db: Db, userId: AnyUsuario) =>
 
 /**
  * La de `selectVersion`, para una app. Lo que ve de ellos también depende de qué Sitios se usan y de cuáles conoce, así
- * que cada combinación tiene sus versiones: si cambia, ninguna que ya tuviera vale. Para la app sigue siendo un número
- * que sube de uno en uno, también para las que ya están publicadas.
+ * que cada combinación tiene sus versiones: si cambia, ninguna que ya tuviera vale. Con los mismos Sitios sube de uno en
+ * uno; al cambiarlos puede bajar. A las apps de ahora les da igual: comparan si es otra. La 1.2.0 mira si es mayor, y si
+ * bajó sigue con la lista de Vistos que tenga abierta hasta que se vuelve a abrir.
  */
 export const versionFor = (vista: Vista, rows: { version: number }[]) =>
   marcaOf(vista) * maxCambios + (rows[0]?.version ?? 0);

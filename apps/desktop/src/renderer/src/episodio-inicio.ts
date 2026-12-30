@@ -36,6 +36,8 @@ export interface AnimeElegible {
   episodios: EpisodioVisto[];
   /** Los que además tiene por sus otras Fichas, si no están en `episodios`: también bajan. */
   deOtras?: EpisodioVisto[];
+  /** Los que ningún Sitio puede dar ahora: ni bajan ni se piden. */
+  noDisponibles?: number[];
   /** Si la lista llega hasta el último del Sitio. */
   isComplete: boolean;
   estado?: EstadoDeAnime | null | undefined;
@@ -100,7 +102,7 @@ export function planStart(anime: AnimeElegible, pc: EstaPc, choice: StartChoice)
 }
 
 function planner(anime: AnimeElegible, pc: EstaPc, last: number | null) {
-  const { ficha, episodios, deOtras = [], isComplete, estado } = anime;
+  const { ficha, episodios, deOtras = [], noDisponibles = [], isComplete, estado } = anime;
   const { downloadsSince, followedAt, descargas } = pc;
   const seen = new Set(episodios.map(({ number }) => number));
   const all = [...episodios, ...deOtras.filter(({ number }) => !seen.has(number))].sort(
@@ -115,7 +117,12 @@ function planner(anime: AnimeElegible, pc: EstaPc, last: number | null) {
 
   return (option: StartOption, start: number | null): StartPlan => {
     const desdeInicio =
-      start === null ? [] : all.filter(({ number }) => number >= start && !isSpecial(number));
+      start === null
+        ? []
+        : all.filter(
+            ({ number }) =>
+              number >= start && !isSpecial(number) && !noDisponibles.includes(number),
+          );
     const bajan = desdeInicio
       .filter((episodio) => isAtrasado(episodio) && canReturn(enPc.get(episodio.number)))
       .map(({ number }) => number);
