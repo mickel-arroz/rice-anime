@@ -3,6 +3,7 @@ import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
+import type { Sitio } from "@rice-anime/shared";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { inject } from "vitest";
 import { createDb } from "./db/db.ts";
@@ -34,12 +35,12 @@ export async function createOldDb({ migrations, data }: OldDb) {
   return { file, db };
 }
 
-/** La API de ahora con una base de aquellas, ya puesta al día. */
-export async function openUpdated(old: OldDb) {
+/** La API de ahora con una base de aquellas, ya puesta al día. Con otros Sitios activos, si se dan. */
+export async function openUpdated(old: OldDb, { activos }: { activos?: readonly Sitio[] } = {}) {
   const { file, db } = await createOldDb(old);
   db.$client.close();
   (await openFileDb(file)).$client.close();
-  const api = await createTestApi({ from: file });
+  const api = await createTestApi({ from: file, ...(activos && { activos }) });
   /** Un Dispositivo que ya estaba. */
   const open = async (email: string, id: string) => {
     const { token } = await api.seedSession({ email });

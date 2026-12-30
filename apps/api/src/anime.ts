@@ -22,10 +22,10 @@ import {
 } from "./db/schema.ts";
 
 /*
- * Un Anime es una Ficha y las que tiene emparejadas (ADR 0009). Todo lo que se pregunta de un Anime, y
- * no de una sola Ficha, pasa por aquí: es el único sitio que sabe qué Fichas van juntas. Quién escribe los
- * emparejamientos y cómo quedó cada búsqueda está en `emparejamiento.ts` y `correccion.ts`. Cada Usuario puede
- * tener los suyos, así que siempre se dice de quién es.
+ * Un Anime es un grupo de Fichas emparejadas, con una por Sitio como máximo (ADR 0009). Todo lo que se pregunta de
+ * un Anime, y no de una sola Ficha, pasa por aquí: es el único sitio que sabe qué Fichas van juntas. Quién escribe
+ * los emparejamientos está en `emparejamiento.ts` y `correccion.ts`, y cómo quedan los grupos, en `grupos.ts`. Cada
+ * Usuario puede tener los suyos, así que siempre se dice de quién es.
  */
 
 export type AnyFicha = FichaRef | FichaColumns;
@@ -49,7 +49,7 @@ const isDecided = (userId: AnyUsuario) => {
 
 /** Las Fichas que un Usuario ve emparejadas con las que cumplen `isWanted`: su Sitio y su slug. */
 const emparejadasCon = (userId: AnyUsuario, isWanted: (table: FichaColumns) => SQL | undefined) =>
-  sql`select ${manual.otroSitio}, ${manual.otroSlug} from ${manual}
+  sql`select ${manual.otroSitio} as sitio, ${manual.otroSlug} as slug from ${manual}
       where ${and(eq(manual.userId, userId), isWanted(manual), isNotNull(manual.otroSlug))}
     union all
     select ${emparejamiento.otroSitio}, ${emparejamiento.otroSlug} from ${emparejamiento}
@@ -59,31 +59,45 @@ const emparejadasCon = (userId: AnyUsuario, isWanted: (table: FichaColumns) => S
         not(isDecided(userId)),
       )}`;
 
-/** Las otras Fichas del Anime de una Ficha: su Sitio y su slug. */
-const otrasFichas = (userId: AnyUsuario, ref: AnyFicha) =>
-  emparejadasCon(userId, (table) => isOfFicha(table, ref));
+/**
+ * El único lugar del que salen las Fichas de un Anime: `propias` y las que van con ellas. Un paso basta, porque cada
+ * una está guardada con todas las de su grupo (`grupos.ts`). Lo que haya que dejar fuera, como las de un Sitio que no
+ * se usa, se quita aquí, con el grupo ya completo: una Ficha que no se ve sigue uniendo a las demás.
+ */
+const fichasDe = (
+  userId: AnyUsuario,
+  isWanted: (table: FichaColumns) => SQL | undefined,
+  propias?: SQL,
+) => {
+  const emparejadas = emparejadasCon(userId, isWanted);
+  return sql`(select sitio, slug from (${propias ? sql`${propias} union all ${emparejadas}` : emparejadas}))`;
+};
 
 /** Todas las del Anime de una Ficha, también ella. */
 const fichasOf = (userId: AnyUsuario, ref: AnyFicha) =>
-  sql`(select ${ref.sitio} as sitio, ${ref.slug} as slug union all ${otrasFichas(userId, ref)})`;
+  fichasDe(
+    userId,
+    (table) => isOfFicha(table, ref),
+    sql`select ${ref.sitio} as sitio, ${ref.slug} as slug`,
+  );
 
 /** ¿La fila es de alguna Ficha del Anime de esa Ficha? */
 export const isOfAnime = (table: FichaColumns, userId: AnyUsuario, ref: AnyFicha) =>
   // Con el `union` directamente en el `in`, SQLite no usa la clave de la tabla y la recorre entera.
-  isOfAnyFicha(table, sql`(select sitio, slug from ${fichasOf(userId, ref)})`);
+  isOfAnyFicha(table, fichasOf(userId, ref));
 
 /** ¿La fila es de otra Ficha del mismo Anime? */
 export const isOfOtraFicha = (table: FichaColumns, userId: AnyUsuario, ref: AnyFicha) =>
-  isOfAnyFicha(table, sql`(select * from (${otrasFichas(userId, ref)}))`);
+  isOfAnyFicha(
+    table,
+    fichasDe(userId, (one) => isOfFicha(one, ref)),
+  );
 
 /** ¿La fila es de alguna Ficha de esos Animes? `refs` es una consulta como la de `isOfAnyFicha`. */
 export const isOfAnyAnime = (table: FichaColumns, userId: AnyUsuario, refs: SQLWrapper) =>
-  or(
-    isOfAnyFicha(table, refs),
-    isOfAnyFicha(
-      table,
-      sql`(select * from (${emparejadasCon(userId, (table) => isOfAnyFicha(table, refs))}))`,
-    ),
+  isOfAnyFicha(
+    table,
+    fichasDe(userId, (one) => isOfAnyFicha(one, refs), sql`select * from ${refs}`),
   );
 
 const isManualIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
@@ -98,10 +112,10 @@ export const sitiosDecididosJson = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<string>`(select json_group_array(${manual.otroSitio}) from ${manual}
     where ${and(eq(manual.userId, userId), isOfAnime(manual, userId, ref))})`;
 
-/** ¿El Anime no está en ese Sitio? Lo dijo el Usuario o, si no dijo nada, se buscó y no estaba. */
+/** ¿El Anime no está en ese Sitio? Lo dijo el Usuario o, si no hay nada decidido, se buscó y no estaba. */
 const isMissingIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
   sql`coalesce(
-    (select ${manual.otroSlug} is null from ${manual} where ${isManualIn(sitio, userId, ref)}),
+    (select ${manual.otroSlug} is null and ${manual.chosen} from ${manual} where ${isManualIn(sitio, userId, ref)}),
     exists (select 1 from ${emparejamiento} where ${and(
       isOfFicha(emparejamiento, ref),
       eq(emparejamiento.otroSitio, sitio),
