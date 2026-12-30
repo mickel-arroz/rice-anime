@@ -55,6 +55,9 @@ export function createSitioReader({ adapter, browser, siteUrl }: SitioReaderOpti
     readInicio: (options: ReadOptions): Promise<SitioReading<InicioUpload>> =>
       run(adapter.inicio(), options),
 
+    /** Si el Sitio publica su horario. Para saberlo no se visita nada. */
+    hasHorario: () => adapter.horario() !== null,
+
     /** Lee el último Episodio de cada Anime en emisión. `null` es que el Sitio no lo publica. */
     async readHorario(options: ReadOptions): Promise<SitioReading<Horario | null>> {
       const lectura = adapter.horario();

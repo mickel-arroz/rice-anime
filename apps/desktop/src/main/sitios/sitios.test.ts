@@ -50,6 +50,7 @@ function setUp() {
         }
         return answer(id, "inicio", { ultimos: [], nuevos: [] });
       },
+      hasHorario: () => true,
       readHorario: async () => {
         calls.push(`${id}: lee el horario`);
         return answer(id, "horario", null);

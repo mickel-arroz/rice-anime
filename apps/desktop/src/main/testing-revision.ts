@@ -14,6 +14,7 @@ import {
   revisionEnd,
   type Sitio,
   type SitioId,
+  sitiosActivos,
   type UltimoAgregado,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
@@ -55,7 +56,7 @@ export function prepareRevision() {
 
 /**
  * La Revisión de la API, con su candado y su propio reloj. Se la usa por HTTP, como la real. Las de
- * `enRespaldo` son la otra Ficha del Anime que tiene el mismo slug en AnimeAV1.
+ * `enRespaldo` son las otras Fichas del Anime que tiene el mismo slug, por orden.
  */
 function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
   const guardada = (ficha: FichaRef) => ({
@@ -85,7 +86,7 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
     lateUploads: [] as [string, FichaUpload][],
     /** Cada lista de Últimos agregados que llegó. */
     ultimos: [] as UltimoAgregado[][],
-    /** Las que llegaron sin el candado. No las acepta si la suya ya es de AnimeAV1. */
+    /** Las que llegaron sin el candado. No las acepta si la suya ya es de un Sitio que va antes. */
     lateUltimos: [] as UltimoAgregado[][],
     keepsUltimos: false,
     /** Los Animes recién añadidos que llegaron con cada lista. */
@@ -93,10 +94,12 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
     /** Los que la API pide leer de ellos. */
     porLeer: [] as (FichaRef & Partial<FichaPorRevisar>)[],
     ends: [] as string[],
-    /** Los Animes de AnimeAV1 que van atrasados. */
-    atrasados: [] as Pick<AnimeAtrasado, "slug" | "needsSearch">[],
-    /** Lo que se dijo al buscar cada uno en jkanime, y lo que decide la API. */
+    /** Los Animes que van atrasados. Sin decir su Sitio, en AnimeAV1. */
+    atrasados: [] as (Pick<AnimeAtrasado, "slug" | "needsSearch"> & Partial<AnimeAtrasado>)[],
+    /** Lo que se dijo al buscar cada uno en otro Sitio, y lo que decide la API. */
     busquedas: [] as [string, EmparejamientoRequest][],
+    /** En qué Sitio se buscó cada uno: "jkanime: karin". */
+    buscados: [] as string[],
     result: "paired" as "paired" | "missing" | "unclear",
     /** Las que se hicieron, sin la hora. */
     names: () => api.requests.map(([, name]) => name),
@@ -146,8 +149,9 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
       }
       return new Response(null, { status: 204 });
     }
-    const [, buscado] = /^PUT \/emparejamientos\/animeav1\/(.+)\/jkanime$/.exec(name) ?? [];
+    const [, buscado, donde] = /^PUT \/emparejamientos\/\w+\/(.+)\/(\w+)$/.exec(name) ?? [];
     if (buscado) {
+      api.buscados.push(`${donde}: ${buscado}`);
       api.busquedas.push([buscado, JSON.parse(String(init?.body))]);
       return Response.json({ result: api.result });
     }
@@ -159,8 +163,8 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
       case "GET /revision/atrasados":
         if (lockNow() !== "here") return conflict();
         return Response.json(
-          api.atrasados.map(({ slug, needsSearch }) => ({
-            ...{ sitio: "animeav1", slug, title: slug, respaldos: respaldosOf(slug), needsSearch },
+          api.atrasados.map(({ slug, ...one }) => ({
+            ...{ sitio: "animeav1", slug, title: slug, respaldos: respaldosOf(slug), ...one },
           })),
         );
       case "PUT /revision/inicio":
@@ -282,8 +286,14 @@ const tercero: FakeSitio = {
 /** El falso de cada uno. */
 const fakeOf = (id: SitioId) => (id === tercerSitio.id ? tercero : { animeav1, jkanime }[id]);
 
+/** Los inicios abiertos ahora, y los que llegó a haber a la vez, de cualquier Sitio. */
+interface Inicios {
+  open: number;
+  max: number;
+}
+
 /** Un Sitio falso, detrás del Navegador de verdad. `visited` es de todos, con su nombre delante. */
-function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[]) {
+function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[], inicios: Inicios) {
   const { sitio } = adapter;
   const normal = (name: string) => pageOf(name, site.episodios);
   const site = {
@@ -325,6 +335,7 @@ function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[]) {
         site.visits.push([(Date.now() - start) / second, slug]);
         visited.push(`${sitio.name}: ${slug}`);
         site.maxOpenPages = Math.max(site.maxOpenPages, ++site.openPages);
+        if (slug === home) inicios.max = Math.max(inicios.max, ++inicios.open);
         try {
           if (site.delay) await new Promise((resolve) => setTimeout(resolve, site.delay));
           return await use({
@@ -338,6 +349,7 @@ function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[]) {
           });
         } finally {
           site.openPages--;
+          if (slug === home) inicios.open--;
         }
       },
       openVerificationWindow: (events) => {
@@ -360,27 +372,41 @@ function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[]) {
 /**
  * `slugs` son los Animes que se siguen en AnimeAV1; `enLosDos`, los que de ellos están también en jkanime,
  * y `respaldo`, los que solo están en jkanime. `activos` es otra lista de Sitios activos, y se puede cambiar
- * después. El tercer Sitio solo está si el archivo lo pide con `conTercerSitio`.
+ * después. El tercer Sitio solo está si el archivo lo pide con `conTercerSitio`. `fichas` dice, en vez de todo
+ * eso, en qué Sitios está cada Anime.
  */
 export function setUp({
   slugs = ["bleach", "karin", "toriko"],
   enLosDos = [] as string[],
   respaldo = [] as string[],
   activos = undefined as Sitio[] | undefined,
+  fichas = undefined as Record<string, SitioId[]> | undefined,
 } = {}) {
-  const api = fakeApi(
-    [
-      // Mezclados: el orden no lo pone la API.
-      ...respaldo.map(enJkanime),
-      ...slugs.map((slug) => ({ sitio: "animeav1" as const, slug })),
-    ],
-    enLosDos.map(enJkanime),
+  /** Las de cada Anime, en el orden de los Sitios. */
+  const porAnime = Object.entries(fichas ?? {}).map(([slug, ids]) =>
+    (activos ?? sitiosActivos)
+      .filter(({ id }) => ids.includes(id))
+      .map(({ id }) => ({ sitio: id, slug })),
   );
+  const api = fichas
+    ? fakeApi(
+        porAnime.flatMap((suyas) => suyas.slice(0, 1)),
+        porAnime.flatMap((suyas) => suyas.slice(1)),
+      )
+    : fakeApi(
+        [
+          // Mezclados: el orden no lo pone la API.
+          ...respaldo.map(enJkanime),
+          ...slugs.map((slug) => ({ sitio: "animeav1" as const, slug })),
+        ],
+        enLosDos.map(enJkanime),
+      );
   const getActivos = activos && (() => activos);
   const internet = { isUp: true };
-  /** Las páginas de los dos Sitios, en el orden en que se visitaron. */
+  /** Las páginas de todos los Sitios, en el orden en que se visitaron. */
   const visited: string[] = [];
-  const fakes = porSitio((id) => fakeSite(fakeOf(id), visited));
+  const inicios: Inicios = { open: 0, max: 0 };
+  const fakes = porSitio((id) => fakeSite(fakeOf(id), visited, inicios));
   const { animeav1: principal, jkanime: deRespaldo } = fakes;
   const states: (RevisionState | null)[] = [];
   /** Los Animes que se avisó que cambiaron en el Catálogo. */
@@ -427,6 +453,7 @@ export function setUp({
       deRespaldo.site.respond = () => page;
     },
     visited,
+    inicios,
     revision,
     states,
     saved,

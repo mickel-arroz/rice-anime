@@ -197,7 +197,11 @@ test("una Descarga a medias vuelve a su Servidor sin comparar, y si ya no sirve 
   expect(groups).toEqual(["Streamwish"]);
   expect(await search.best()).toMatchObject({ servidor: { name: "Mp4upload" } });
   expect(await search.best()).toMatchObject({ servidor: { name: "VOE" } });
-  expect(groups).toEqual(["Streamwish", "Mp4upload", "VOE, Desu, Magi"]);
+  // Antes de quedarse con 480p se prueban también los que casi nunca dan un enlace.
+  expect(groups).toEqual([
+    ...["Streamwish", "Mp4upload", "VOE, Desu, Magi"],
+    ...["Mega", "Filemoon", "Mixdrop", "Streamtape", "Doodstream", "SaveFiles"],
+  ]);
 });
 
 test("si se pierde la ventana de uno, detiene a los demás", async () => {

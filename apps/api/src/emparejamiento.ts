@@ -14,21 +14,38 @@ import {
 import { and, desc, eq, isNotNull, isNull, ne, not, or, type SQLWrapper, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { isDecidedIn } from "./anime.ts";
+import { isDecidedIn, isPrincipalOf } from "./anime.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, readFichaRef, readOtroSitio } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
-import { isOfFicha } from "./db/de-ficha.ts";
-import { emparejamiento, episodio, ficha, seguimiento } from "./db/schema.ts";
+import { type FichaColumns, isOfFicha } from "./db/de-ficha.ts";
+import {
+  emparejamiento,
+  episodio,
+  ficha,
+  emparejamientoManual as manual,
+  seguimiento,
+} from "./db/schema.ts";
+import {
+  armarGrupos,
+  type Enlace,
+  fichasDeGrupos,
+  guardarGrupos,
+  readVecinas,
+  selectVecinas,
+} from "./grupos.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { bumpVistosWith } from "./version-de-vistos.ts";
+import type { Vista } from "./vista.ts";
 
 /** Emparejar las Fichas que son claramente el mismo Anime, para todos los Usuarios. */
 export function emparejamientoRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
   routes.get(porEmparejarPath(":otro"), requireSession, async (c) =>
-    c.json<FichaPorEmparejar[]>(await findPorEmparejar(db, c.var.user.id, readOtroSitio(c))),
+    c.json<FichaPorEmparejar[]>(
+      await findPorEmparejar(db, c.var.vista, c.var.user.id, readOtroSitio(c)),
+    ),
   );
 
   routes.put(emparejamientoPath(fichaParams, ":otro"), requireSession, async (c) => {
@@ -61,32 +78,38 @@ export const isSearchOutdated = (oldest: number | SQLWrapper = oldestSearch()) =
 const isToSearch = () => or(isNull(emparejamiento.result), isSearchOutdated());
 
 /**
- * Lo que un Usuario sigue y toca buscar en ese Sitio. Lo que ya decidió a mano no hace falta.
+ * Lo que un Usuario sigue y toca buscar en ese Sitio. Lo que ya decidió a mano no hace falta. Es la Ficha que sigue o,
+ * si puede ser de un Sitio que la app no conoce, la primera de su Anime que conoce.
  */
-const findPorEmparejar = (db: Db, userId: string, otroSitio: SitioId) =>
-  db
+const findPorEmparejar = (db: Db, vista: Vista, userId: string, otroSitio: SitioId) => {
+  const seguida =
+    vista.ocultos.length > 0
+      ? isPrincipalOf(vista, ficha, userId, seguimiento)
+      : isOfFicha(ficha, seguimiento);
+  return db
     .select({ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title })
     .from(seguimiento)
-    .innerJoin(ficha, isOfFicha(ficha, seguimiento))
+    .innerJoin(ficha, seguida)
     .leftJoin(
       emparejamiento,
-      and(isOfFicha(emparejamiento, seguimiento), eq(emparejamiento.otroSitio, otroSitio)),
+      and(isOfFicha(emparejamiento, ficha), eq(emparejamiento.otroSitio, otroSitio)),
     )
     .where(
       and(
         eq(seguimiento.userId, userId),
-        ne(seguimiento.sitio, otroSitio),
-        not(isDecidedIn(otroSitio, userId, seguimiento)),
+        ne(ficha.sitio, otroSitio),
+        not(isDecidedIn(otroSitio, userId, ficha)),
         isToSearch(),
       ),
     )
     .orderBy(desc(seguimiento.createdAt), ficha.slug);
+};
 
 /** Una Ficha del Catálogo, con su numeración si se leyó su lista entera y no está vacía. */
-async function findFicha(db: Db, ref: FichaRef) {
-  const [found] = await db
+const selectFicha = (db: Db, ref: FichaRef) =>
+  db
     .select({
-      title: ficha.title,
+      ...{ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title },
       listedCount: ficha.listedCount,
       listedLast: ficha.listedLast,
       first: sql<number | null>`min(${episodio.number})`,
@@ -96,15 +119,35 @@ async function findFicha(db: Db, ref: FichaRef) {
     .leftJoin(episodio, isOfFicha(episodio, ficha))
     .where(isOfFicha(ficha, ref))
     .groupBy(ficha.sitio, ficha.slug);
+
+function readFicha([found]: Awaited<ReturnType<typeof selectFicha>>) {
   if (!found) return null;
-  const { title, listedCount, listedLast, first, last } = found;
+  const { listedCount, first, last, ...rest } = found;
   const isKnown = listedCount !== null && first !== null && last !== null;
-  return { ...ref, title, listedLast, numeracion: isKnown ? { first, last } : null };
+  return { ...rest, numeracion: isKnown ? { first, last } : null };
 }
 
+/** Una Ficha y las que se emparejaron solas con ella, para todos los Usuarios: su Sitio y su slug. */
+const grupoDe = (ref: FichaRef) =>
+  sql`select ${ref.sitio} as sitio, ${ref.slug} as slug
+    union select ${emparejamiento.otroSitio}, ${emparejamiento.otroSlug} from ${emparejamiento}
+      where ${and(isOfFicha(emparejamiento, ref), isNotNull(emparejamiento.otroSlug))}`;
+
+/** Las de esas dos, con cada Usuario que decidió algo a mano de alguna. */
+const deCadaUsuario = (one: FichaRef, other: FichaRef) => sql`
+  select usuario.user_id, una.sitio, una.slug from (
+    select distinct ${manual.userId} as user_id from (${grupoDe(one)} union ${grupoDe(other)}) as una
+      cross join ${manual} on ${isOfFicha(manual, columnsOf("una"))}
+  ) as usuario cross join (${grupoDe(one)} union ${grupoDe(other)}) as una`;
+
+const columnsOf = (table: string): FichaColumns => ({
+  sitio: sql.raw(`${table}.sitio`),
+  slug: sql.raw(`${table}.slug`),
+});
+
 /**
- * Guarda lo que se encontró de una Ficha en otro Sitio, y devuelve cómo quedó; `null` si falta alguna en
- * el Catálogo. Empareja solo si está claro y las dos están libres, y nunca deshace un emparejamiento.
+ * Guarda lo que se encontró de una Ficha en otro Sitio, y devuelve cómo quedó; `null` si falta alguna en el Catálogo.
+ * Empareja solo si está claro y caben en el mismo grupo, y nunca deshace un emparejamiento.
  */
 async function saveSearch(
   db: Db,
@@ -113,11 +156,16 @@ async function saveSearch(
   request: EmparejamientoRequest,
 ): Promise<EmparejamientoResult | null> {
   // Un "no está" vale para todos: antes se mira si el Catálogo ya tiene la del mismo slug.
-  const slug = request.found === "one" ? request.slug : ref.slug;
-  const [one, other] = await Promise.all([
-    findFicha(db, ref),
-    request.found === "unclear" ? null : findFicha(db, { sitio: otroSitio, slug }),
+  const otra = { sitio: otroSitio, slug: request.found === "one" ? request.slug : ref.slug };
+  const [ones, others, deOne, deOther, vecinas] = await db.batch([
+    selectFicha(db, ref),
+    selectFicha(db, otra),
+    db.all<FichaRef>(grupoDe(ref)),
+    db.all<FichaRef>(grupoDe(otra)),
+    selectVecinas(db, deCadaUsuario(ref, otra)),
   ]);
+  const one = readFicha(ones);
+  const other = request.found === "unclear" ? null : readFicha(others);
   if (!one || (request.found === "one" && !other)) return null;
 
   const now = Date.now();
@@ -145,24 +193,25 @@ async function saveSearch(
     .from(emparejamiento)
     .where(and(isOfFicha(emparejamiento, ref), eq(emparejamiento.otroSitio, otroSitio)));
 
-  if (!other || !isClearMatch(one, other)) {
+  // Dos del mismo Sitio no caben en un grupo. También pasa si ya estaban juntas: no hay nada que guardar.
+  const isTaken = deOne.some((a) => deOther.some((b) => a.sitio === b.sitio));
+  if (!other || isTaken || !isClearMatch(one, other)) {
     const [, [saved]] = await db.batch([saveUnpaired, find]);
     return saved?.result ?? null;
   }
-  // Las dos filas, o ninguna. En el orden de las columnas de la tabla.
-  const rows = sql`select ${one.sitio}, ${one.slug}, ${other.sitio}, ${other.slug}, 'paired', ${one.listedLast}, ${now}
-    union all
-    select ${other.sitio}, ${other.slug}, ${one.sitio}, ${one.slug}, 'paired', ${other.listedLast}, ${now}`;
-  const isTaken = or(
-    and(isOfFicha(emparejamiento, one), eq(emparejamiento.otroSitio, other.sitio)),
-    and(isOfFicha(emparejamiento, other), eq(emparejamiento.otroSitio, one.sitio)),
-  );
-  const savePair = db
+
+  // Cada una de un grupo con cada una del otro, en los dos sentidos. O todas, o ninguna.
+  const savePairs = db
     .insert(emparejamiento)
     .select(
-      sql`select * from (${rows}) where not exists (
-        select 1 from ${emparejamiento} where ${and(isTaken, isNotNull(emparejamiento.otroSlug))}
-      )`,
+      sql`with una as (${grupoDe(ref)}), otra as (${grupoDe(otra)}),
+        par(sitio, slug, otro_sitio, otro_slug) as (
+          select una.sitio, una.slug, otra.sitio, otra.slug from una join otra
+          union all select otra.sitio, otra.slug, una.sitio, una.slug from una join otra
+        )
+        select par.sitio, par.slug, par.otro_sitio, par.otro_slug, 'paired', ${ficha.listedLast}, ${now}
+        from par cross join ${ficha} on ${isOfFicha(ficha, columnsOf("par"))}
+        where not exists (select 1 from una join otra on otra.sitio = una.sitio)`,
     )
     .onConflictDoUpdate({
       target: key,
@@ -173,10 +222,37 @@ async function saveSearch(
         searchedAt: sql`excluded.searched_at`,
       },
     });
-  // Si alguna ya estaba emparejada con otra, la segunda lo deja como dudoso.
+  const isSaved = sql`exists (select 1 from ${emparejamiento} where ${and(
+    isOfFicha(emparejamiento, ref),
+    eq(emparejamiento.otroSitio, otra.sitio),
+    eq(emparejamiento.otroSlug, otra.slug),
+  )})`;
+  const { guardar, fichas } = regroup(readVecinas(vecinas), [ref, otra], [deOne, deOther]);
+  // Si mientras tanto alguna se emparejó con otra, lo segundo lo deja como dudoso, y a nadie le cambia nada.
   const [, , [saved]] = await db.batch([
-    ...([savePair, saveUnpaired, find] as const),
-    bumpVistosWith(db, [one, other]),
+    ...([savePairs, saveUnpaired, find] as const),
+    ...(fichas.length > 0 ? guardarGrupos(db, guardar, fichas, isSaved) : []),
+    bumpVistosWith(db, [...deOne, ...deOther, ...fichas]),
   ]);
   return saved?.result ?? null;
+}
+
+/**
+ * Cómo quedan los Animes de cada Usuario que decidió algo a mano, al unirse esos dos grupos. Lo que ya veía junto va
+ * antes que lo nuevo: si en el suyo no cabe, lo deja como estaba, con dudas.
+ */
+function regroup(
+  usuarios: ReturnType<typeof readVecinas>,
+  par: Enlace,
+  [deOne, deOther]: [FichaRef[], FichaRef[]],
+) {
+  const nuevos = deOne.flatMap((one) => deOther.map((other): Enlace => [one, other]));
+  const armados = usuarios.map(({ userId, decisiones, enlaces }) => ({
+    userId,
+    ...armarGrupos(decisiones, [...enlaces, par, ...nuevos]),
+  }));
+  return {
+    guardar: armados.flatMap(({ userId, guardar }) => guardar.map((one) => ({ ...one, userId }))),
+    fichas: armados.flatMap(({ userId, grupos }) => fichasDeGrupos(userId, grupos)),
+  };
 }

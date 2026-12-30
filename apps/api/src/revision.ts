@@ -29,7 +29,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
-import { type Activos, bySitio, isOfAnime, isPrincipalOf, siguientesA } from "./anime.ts";
+import { bySitio, isOfAnime, isPrincipalOf, siguientesA } from "./anime.ts";
 import { findPorLeer } from "./animes-nuevos.ts";
 import { findAtrasados } from "./atraso.ts";
 import { readBody } from "./body.ts";
@@ -47,6 +47,7 @@ import { ownerOf } from "./dispositivo.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { saveInicio } from "./ultimos-agregados.ts";
 import type { Owner } from "./vinculo.ts";
+import type { Vista } from "./vista.ts";
 
 /** Hay una sola Revisión en todo el sistema. */
 const onlyId = 1;
@@ -102,7 +103,7 @@ export function revisionRoutes({ db, activos, requireSession }: RouteDependencie
     const [row] = taken ? [taken] : await db.select().from(revision);
     return c.json<RevisionLock>({
       status: statusFor(owner, row),
-      fichas: taken ? await findFollowed(db, activos, taken) : null,
+      fichas: taken ? await findFollowed(db, c.var.vista, taken) : null,
     });
   };
 
@@ -144,9 +145,9 @@ export function revisionRoutes({ db, activos, requireSession }: RouteDependencie
   });
 
   routes.get(revisionAtrasadosPath, requireLock, async (c) => {
-    const atrasados = await findAtrasados(db, activos);
+    const atrasados = await findAtrasados(db, c.var.vista);
     if (atrasados.length === 0) return c.json<AnimeAtrasado[]>([]);
-    const followed = await findFollowed(db, activos, c.var.revision);
+    const followed = await findFollowed(db, c.var.vista, c.var.revision);
     return c.json<AnimeAtrasado[]>(
       atrasados.map((anime) => {
         const found = followed.find((one) => isSameFicha(one, anime));
@@ -156,7 +157,7 @@ export function revisionRoutes({ db, activos, requireSession }: RouteDependencie
   });
 
   routes.get(revisionAnimesNuevosPath, requireLock, async (c) => {
-    const porLeer = await findPorLeer(db, activos, c.var.revision.takenAt);
+    const porLeer = await findPorLeer(db, c.var.vista, c.var.revision.takenAt);
     return c.json<FichaPorRevisar[]>(porLeer.map(porRevisar(staleSince(c.var.revision))));
   });
 
@@ -271,7 +272,7 @@ const porRevisar =
  */
 async function findFollowed(
   db: Db,
-  activos: Activos,
+  vista: Vista,
   { lastCompletedAt }: Pick<RevisionRow, "lastCompletedAt">,
 ): Promise<RevisionFicha[]> {
   const principal = alias(ficha, "principal");
@@ -287,18 +288,18 @@ async function findFollowed(
       principal: { sitio: principal.sitio, slug: principal.slug },
     })
     .from(seguimiento)
-    .innerJoin(principal, isPrincipalOf(activos, principal, seguimiento.userId, seguimiento))
+    .innerJoin(principal, isPrincipalOf(vista, principal, seguimiento.userId, seguimiento))
     .innerJoin(ficha, isOfAnime(ficha, seguimiento.userId, seguimiento))
     .groupBy(principal.sitio, principal.slug, ficha.sitio, ficha.slug)
     // Al azar: si una Revisión se cancela siempre en la misma Ficha, las siguientes empiezan por
     // otras, y entre todas acaban leyendo las demás.
     .orderBy(sql`random()`);
   const toRead = porRevisar(staleSince({ lastCompletedAt }));
-  const porSuSitio = bySitio(activos);
+  const porSuSitio = bySitio(vista.activos);
   return [...Map.groupBy(rows, (row) => fichaKey(row.principal)).values()].flatMap((deAnime) => {
     const own = deAnime.find((row) => isSameFicha(row, row.principal));
     if (!own) return [];
-    const siguientes = siguientesA(activos, own.sitio);
+    const siguientes = siguientesA(vista.usados, own.sitio);
     const respaldos = deAnime.filter(({ sitio }) => siguientes.includes(sitio)).sort(porSuSitio);
     return [{ ...toRead(own), respaldos: respaldos.map(toRead) }];
   });

@@ -4,7 +4,7 @@ import {
   type UltimoAgregado,
   ultimosAgregadosPath,
 } from "@rice-anime/shared";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { insertAltas } from "./animes-nuevos.ts";
 import { publishedMs } from "./catalogo.ts";
@@ -13,6 +13,7 @@ import { isOfFicha } from "./db/de-ficha.ts";
 import { episodio, ficha, ultimoAgregado } from "./db/schema.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { bumpVistosConInicio } from "./version-de-vistos.ts";
+import { isConocido } from "./vista.ts";
 
 /** Los Últimos agregados, los mismos para todos los Usuarios. Los escribe la Revisión. */
 export function ultimosAgregadosRoutes({ db, requireSession }: RouteDependencies) {
@@ -29,7 +30,7 @@ export function ultimosAgregadosRoutes({ db, requireSession }: RouteDependencies
       })
       .from(ultimoAgregado)
       .innerJoin(ficha, isOfFicha(ficha, ultimoAgregado))
-      .where(inArray(ultimoAgregado.sitio, [...c.var.conocidos]))
+      .where(isConocido(c.var.vista, ultimoAgregado.sitio))
       .orderBy(asc(ultimoAgregado.position));
     return c.json<UltimoAgregado[]>(found);
   });
