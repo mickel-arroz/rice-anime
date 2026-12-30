@@ -450,23 +450,19 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
         (one) => one !== resumed && (probadas.get(one.playerUrl) ?? id) === id,
       );
       for (const group of groupsOf(paso, id, left)) {
-        if (isLastResort) yield* giveWhatThereIs();
+        if (isLastResort) stopIfAsked();
         yield* tryAll(group);
       }
     }
   }
 
   /**
-   * Antes de probar uno que casi nunca da un enlace, se usa lo que haya si ya es de un Sitio con verificación, y
-   * si alguno de ellos espera al Usuario no se prueba nada más.
+   * Si no hay nada y un Sitio con verificación espera al Usuario, no se prueban los que casi nunca dan un enlace.
+   * Con algo de menos calidad sí: antes de quedarse con ello hay que saber si alguno da uno suficiente.
    */
-  async function* giveWhatThereIs() {
+  function stopIfAsked() {
     const isAsked = conVerificacion.some(({ id }) => esperas.has(id));
-    const hasLower = conVerificacion.some(({ id }) =>
-      lower.some(({ servidor }) => servidor.sitio === id),
-    );
-    if (isAsked || hasLower) yield* await settleForLower();
-    if (isAsked) throw new ApartadoError([...esperas.values()]);
+    if (isAsked && lower.length === 0) throw new ApartadoError([...esperas.values()]);
   }
 
   /** El que se retoma, si sigue ahí. Ya no se repite. */

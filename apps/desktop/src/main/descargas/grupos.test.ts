@@ -105,6 +105,12 @@ const conDos: Caso[] = [
     visited: ["animeav1", "jkanime"],
   },
   {
+    what: "4. también si otro del mismo Sitio da uno de menos",
+    videos: { "jkanime/VOE": 480, "jkanime/Mega": 720 },
+    from: "jkanime/Mega",
+    visited: ["animeav1", "jkanime"],
+  },
+  {
     what: "4. un 720p con verificación, antes que uno libre sin medir",
     videos: { "animeav1/MP4Upload": null, "jkanime/Mp4upload": 720 },
     from: "jkanime/Mp4upload",
@@ -153,6 +159,17 @@ const conTres: Caso[] = [
     what: "4. el 720p con verificación",
     videos: { "animeflv/MP4Upload": 480, "jkanime/Mp4upload": 720 },
     from: "jkanime/Mp4upload",
+    visited: ["animeav1", "animeflv", "jkanime"],
+  },
+  {
+    what: "4. también si lo da uno de los que casi nunca sirven, y los demás dan menos",
+    videos: {
+      "animeav1/Voe": 480,
+      "animeflv/MP4Upload": 360,
+      "jkanime/VOE": null,
+      "jkanime/Mega": 720,
+    },
+    from: "jkanime/Mega",
     visited: ["animeav1", "animeflv", "jkanime"],
   },
   {
@@ -299,6 +316,20 @@ test("un video de menos ya encontrado no espera la verificación de otro Sitio",
   await setup.sync();
   await vi.waitFor(() =>
     expect(setup.api.reports).toMatchObject([{ sitio: animeflv, result: "completed" }]),
+  );
+  expect(setup.verifiedIn).toEqual([]);
+});
+
+test("tampoco se conforma con uno de menos porque un reproductor pida la verificación", async () => {
+  const setup = await conVideos(losDos, { "jkanime/Mp4upload": 480, "jkanime/Mega": 720 });
+  const { resolve } = setup.tested;
+  setup.tested.resolve = async (servidor: Servidor, sitio) => {
+    if (servidor.name === "VOE") throw new VerificationNeededError(servidor.playerUrl);
+    return resolve(servidor, sitio);
+  };
+  await setup.sync();
+  await vi.waitFor(() =>
+    expect(setup.api.reports).toMatchObject([{ sitio: "jkanime", videoServer: "Mega" }]),
   );
   expect(setup.verifiedIn).toEqual([]);
 });
