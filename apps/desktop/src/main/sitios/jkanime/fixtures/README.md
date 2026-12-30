@@ -12,6 +12,7 @@ HTML y respuestas reales de jkanime, para probar el lector sin conectarse al sit
 | `busqueda-sin-resultados.derivada.html`                           | **Derivada** de la anterior, sin las 2 sugerencias                                                                      |
 | `anime-corto.html`                                                | `/kikansha-no-mahou-wa-tokubetsu-desu-2nd-season/`                                                                      |
 | `anime-largo.html`                                                | `/one-piece/`                                                                                                           |
+| `anime-nuevo-diseno.html`                                         | `/umayuru-full-gate/`, capturada el 2026-12-30, con el diseño que jkanime estrenó a finales de diciembre. Las demás páginas de Anime son del diseño anterior |
 | `no-encontrada.html`                                              | `/no-existe-este-anime-zz/`, respondida con un 404                                                                      |
 | `verificacion.html`                                               | El reto de Cloudflare al abrir `/` con una sesión vacía, respondido con un 403                                          |
 | `episodios-corto-pagina-1.json`                                   | `POST /ajax/episodes/4956/1`, la única página                                                                           |
@@ -29,7 +30,7 @@ No se capturó ninguna búsqueda sin resultados de verdad: con un texto inventad
 
 ## Saneado
 
-- Fuera los scripts, los estilos, los `iframe` y los anuncios. Solo queda, en las páginas de Anime, el script que pide los Episodios, porque de ahí sale el id numérico.
+- Fuera los scripts, los estilos, los `iframe` y los anuncios. Solo queda, en las páginas de Anime, el script que pide los Episodios, porque de ahí sale el id numérico. En la del diseño nuevo, solo las líneas de esa petición, y sin el tráiler, que nombra a un usuario de jkanime.
 - En las páginas de Episodio queda también el script con sus Servidores de video. Los ids de los archivos, los slugs, las claves de Mega y los tokens de esas URL son de prueba, y el base64 se volvió a generar con ellos.
 - El token CSRF, el Ray ID, los nonces, los tokens del reto y los nombres generados por Cloudflare están reemplazados por textos de prueba.
 - No hay cookies, IP, ids de analítica ni datos de ningún Usuario.

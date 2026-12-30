@@ -150,10 +150,21 @@ export interface AnimePage {
 /** Los demás, como "Por estrenar", no se usan. */
 const estados = { finished: "finished", currently: "airing" } as const;
 
-/** Su ficha técnica, que está dos veces en la página: una para pantallas estrechas. */
+/**
+ * Su ficha técnica. En el diseño anterior está dos veces, una para pantallas estrechas; en el nuevo es una lista
+ * de nombres y valores, y `anime_data` es otra cosa.
+ */
 function readDatos($: CheerioAPI) {
-  const datos = $(".anime_data").first();
-  const tipo = datos.find('li[rel="tipo"]').contents().not("span").text();
+  const list = $(".anime-meta-list").first();
+  const datos = list.length > 0 ? list : $(".anime_data").first();
+  const tipo =
+    list.length > 0
+      ? list
+          .find("dt")
+          .filter((_, name) => nameKey($(name).text()) === "tipo")
+          .next("dd")
+          .text()
+      : datos.find('li[rel="tipo"]').contents().not("span").text();
   const estado = datos.find(".enemision");
   const [, found = null] = Object.entries(estados).find(([name]) => estado.hasClass(name)) ?? [];
   return { tipo: readTipo(tipo), estado: found, generos: readGeneros($, datos) };
@@ -170,7 +181,7 @@ const acentuados = new Map([
 
 function readGeneros($: CheerioAPI, datos: ReturnType<CheerioAPI>): string[] {
   const names = datos
-    .find('li a[href*="/genero/"]')
+    .find('a[href*="/genero/"]')
     .toArray()
     .map((link) => $(link).text().trim())
     .filter((name) => name !== "" && name.length <= maxGeneroLength);
@@ -215,13 +226,16 @@ function readRelacionados($: CheerioAPI): RelacionadosLeidos {
   return { startDate: null, animes };
 }
 
-/** Lee la página de un Anime. `null` es que jkanime no lo tiene. */
+/**
+ * Lee la página de un Anime. `null` es que jkanime no lo tiene. Entiende su diseño de finales de diciembre de 2026 y
+ * el anterior.
+ */
 export function readAnime({ status, html }: Page): AnimePage | null {
   if (status === 404) return null;
   const $ = load(html);
   const info = $(".anime_info").first();
   // Los de las etiquetas para redes traen texto añadido, o están cortados.
-  const title = info.find("h3").first().text().trim();
+  const title = $("h1.anime-title").add(info.find("h3")).first().text().trim();
   const id = /\/ajax\/episodes\/(\d+)\//.exec(html)?.[1];
   const token = $('meta[name="csrf-token"]').attr("content");
   if (!title || !id || !token) {
@@ -230,7 +244,13 @@ export function readAnime({ status, html }: Page): AnimePage | null {
   return {
     title: title.slice(0, maxTitleLength),
     imageUrl: links.ownImage($('meta[property="og:image"]').attr("content")),
-    description: info.find("p.scroll").text().trim().slice(0, maxDescriptionLength) || null,
+    description:
+      $("p.anime-synopsis")
+        .add(info.find("p.scroll"))
+        .first()
+        .text()
+        .trim()
+        .slice(0, maxDescriptionLength) || null,
     ...readDatos($),
     relacionados: readRelacionados($),
     list: { id, token },
