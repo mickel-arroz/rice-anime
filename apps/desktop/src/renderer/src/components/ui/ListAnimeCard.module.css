@@ -53,24 +53,21 @@ button.card:hover {
   -webkit-box-orient: vertical;
 }
 
-/* Las que quepan, sin contar el Tipo y su separación: 21 px. */
+/* Las que quepan, sin contar el Tipo y su separación: 27 px. */
 .title {
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
-  -webkit-line-clamp: round(down, (100cqh - 21px) / 20px, 1);
+  -webkit-line-clamp: round(down, (100cqh - 27px) / 20px, 1);
 }
 
 /* Con descripción deja sitio para dos líneas de ella, 41 px con su separación, y se queda con 2 como poco. */
 .described .title {
-  -webkit-line-clamp: max(2, round(down, (100cqh - 62px) / 20px, 1));
+  -webkit-line-clamp: max(2, round(down, (100cqh - 68px) / 20px, 1));
 }
 
-.main small {
+.kind {
   flex: none;
-  color: var(--ink-secondary);
-  font-size: 12px;
-  line-height: 16px;
 }
 
 /* Lo que queda libre, que puede no llegar a una línea. */

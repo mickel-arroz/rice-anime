@@ -2,6 +2,7 @@ import { type ReactNode, type Ref, useId } from "react";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./ListAnimeCard.module.css";
 import { Skeleton } from "./Skeleton.tsx";
+import { Tag } from "./Tag.tsx";
 import { type AnimeTag, Tags } from "./Tags.tsx";
 
 interface ListAnimeCardProps {
@@ -46,7 +47,12 @@ export function ListAnimeCard(props: ListAnimeCardProps) {
           <span id={`${id}-title`} className={styles.title} title={title}>
             {title}
           </span>
-          {kind && <small id={`${id}-kind`}> {kind}</small>}
+          {kind && (
+            <span id={`${id}-kind`} className={styles.kind}>
+              {" "}
+              <Tag tone="quiet">{kind}</Tag>
+            </span>
+          )}
           {description && (
             <span className={styles.rest}>
               {" "}
@@ -68,7 +74,7 @@ export const ListAnimeCardSkeleton = () => (
     <Skeleton width={88} height={132} borderRadius={6} />
     <span className={styles.text}>
       <Skeleton width="70%" height={20} />
-      <Skeleton width={56} height={14} />
+      <Skeleton width={56} height={22} />
     </span>
   </div>
 );
