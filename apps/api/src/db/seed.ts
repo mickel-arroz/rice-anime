@@ -30,6 +30,11 @@ export async function seedSession(
 
   // Sin puntos: Better Auth los reserva para los tokens firmados.
   const token = randomBytes(32).toString("base64url");
-  await db.insert(session).values({ id: randomUUID(), token, userId: row.id, expiresAt });
+  // La fecha, con el reloj de la API, como en un login. El de SQLite, que es el valor por defecto, en Windows va
+  // hasta 16 ms por detrás, y una sesión recién abierta parecería anterior a lo que se acaba de hacer.
+  const createdAt = new Date();
+  await db
+    .insert(session)
+    .values({ id: randomUUID(), token, userId: row.id, expiresAt, createdAt });
   return { token, userId: row.id };
 }

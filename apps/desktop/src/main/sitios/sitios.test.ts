@@ -313,6 +313,48 @@ test.each(["unresponsive", "changed"] as const)(
   },
 );
 
+describe("con AnimeAV1 caído, “Reintentar”", () => {
+  const { signal } = new AbortController();
+  type World = ReturnType<typeof setUp>;
+  const ficha = { sitio: "animeav1", slug: "karin" } as const;
+  test.each<[string, (world: World, isRetry: boolean) => Promise<SitioReading<unknown>>]>([
+    [
+      "la búsqueda, o su página siguiente",
+      ({ sitios }, isRetry) => sitios.search("animeav1", "karin", { page: 2, isRetry }),
+    ],
+    [
+      "la búsqueda de una Ficha",
+      ({ sitios }, isRetry) => sitios.readBusqueda("animeav1", "karin", { signal, isRetry }),
+    ],
+    [
+      "una Ficha",
+      ({ sitios }, isRetry) => sitios.readAnime(ficha, { known: null, signal, isRetry }),
+    ],
+  ])("lee de verdad %s, y si responde ya no está caído", async (_what, read) => {
+    const world = setUp();
+    const all = {
+      inicio: "unresponsive",
+      búsqueda: "unresponsive",
+      karin: "unresponsive",
+    } as const;
+    world.failing.animeav1 = all;
+    await world.readInicio("animeav1");
+
+    // Sigue igual: una sola visita, y descansa hasta la misma hora.
+    const { caida } = world.sitios.getState().animeav1;
+    await advance(minuteMs);
+    expect(await read(world, true)).toEqual({ status: "unresponsive" });
+    expect(world.visits()).toBe(2);
+    expect(world.sitios.getState().animeav1.caida).toEqual(caida);
+
+    world.failing.animeav1 = {};
+    expect(await read(world, false)).toEqual({ status: "unresponsive" });
+    expect(world.visits()).toBe(2);
+    expect(await read(world, true)).toMatchObject({ status: "read" });
+    expect(world.why()).toBeNull();
+  });
+});
+
 describe("si su inicio ya se está leyendo cuando toca probarlo", () => {
   /** AnimeAV1 está caído, ya pasó el rato, y alguien lee su inicio, que tarda. */
   async function setUpReading() {

@@ -10,7 +10,7 @@ import type { AnimeDetail, AnimeEncontrado, SitioReading } from "../shared/sitio
 import { createAnimeDetail } from "./anime-detail.ts";
 import { createCatalogo } from "./catalogo.ts";
 import type { AnimeLeido, RelacionadoLeido } from "./sitios/adapter.ts";
-import type { SitioReader } from "./sitios/sitio-reader.ts";
+import type { Sitios } from "./sitios/sitios.ts";
 import { animeLeido, enJkanime } from "./testing.ts";
 
 const longAgo = "2026-01-01T00:00:00.000Z";
@@ -20,7 +20,7 @@ const metadata = { title: "Karin", imageUrl: null, description: "Una vampira." }
 const leido = { ...metadata, tipo: null, estado: null };
 const episodios = (...numbers: number[]) => numbers.map((number) => ({ number }));
 
-type ReadOptions = Parameters<SitioReader["readAnime"]>[1];
+type ReadOptions = Parameters<Sitios["readAnime"]>[1];
 
 /** Una API y un lector de jkanime falsos, con el Catálogo de verdad entre ellos. */
 function setUp({ saved }: { saved?: number[] } = {}) {
@@ -90,6 +90,13 @@ function setUp({ saved }: { saved?: number[] } = {}) {
 
 const listOf = ({ anime }: AnimeDetail) =>
   anime?.episodios.map(({ number, detectedAt }) => [number, detectedAt]);
+
+test("al reintentar se lo dice al Sitio", async () => {
+  const { world, detail } = setUp();
+  await detail.open(enJkanime("karin"));
+  await detail.open(enJkanime("karin"), { isRetry: true });
+  expect(world.reads.map(({ isRetry }) => isRetry)).toEqual([undefined, true]);
+});
 
 test("un Anime sin guardar se lee completo, se muestra y se sube", async () => {
   const { world, detail } = setUp();

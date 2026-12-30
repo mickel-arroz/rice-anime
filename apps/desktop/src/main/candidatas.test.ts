@@ -29,6 +29,8 @@ function setUp(saved: Ficha | null = null) {
     uploads: [] as [FichaRef, FichaUpload][],
     signals: [] as AbortSignal[],
     searched: [] as string[],
+    /** Si cada lectura es un reintento. */
+    retries: [] as (boolean | undefined)[],
     hold: Promise.resolve(),
   };
   const read = async <T>(signal: AbortSignal, value: () => T): Promise<T> => {
@@ -38,11 +40,15 @@ function setUp(saved: Ficha | null = null) {
   };
   const candidatas = createCandidatas({
     sitios: {
-      readBusqueda: (sitio, text, { signal }) => {
+      readBusqueda: (sitio, text, { signal, isRetry }) => {
+        world.retries.push(isRetry);
         world.searched.push(`${sitio}: ${text}`);
         return read(signal, () => world.results);
       },
-      readAnime: (_ficha, { signal }) => read(signal, () => world.reading),
+      readAnime: (_ficha, { signal, isRetry }) => {
+        world.retries.push(isRetry);
+        return read(signal, () => world.reading);
+      },
     },
     catalogo: {
       getFicha: async () => saved,
@@ -96,4 +102,13 @@ test("leer otra candidata, o buscar otra vez, deja de leer la anterior", async (
 
   candidatas.cancel();
   expect(world.signals.map(({ aborted }) => aborted)).toEqual([true, true, true]);
+});
+
+test("dice al Sitio si es un reintento, al buscar y al leer", async () => {
+  const { world, candidatas } = setUp();
+  await candidatas.search("jkanime", "karin");
+  await candidatas.search("jkanime", "karin", { isRetry: true });
+  await candidatas.read(ficha);
+  await candidatas.read(ficha, { isRetry: true });
+  expect(world.retries).toEqual([undefined, true, undefined, true]);
 });
