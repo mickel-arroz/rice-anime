@@ -358,3 +358,47 @@ test("lo que ya está en el disco no se vuelve a bajar al cambiar la lista, ni c
   expect(await files()).toEqual(["Karin"]);
   expect(await files("Karin")).toEqual(["01.mp4", "02.mp4"]);
 });
+
+describe("si la API manda otra lista con la app abierta", () => {
+  test("la que ya empezó termina en su Sitio, y las siguientes usan la nueva", async () => {
+    const setup = await conVideos(losDos, {
+      "animeav1/MP4Upload": 1080,
+      "animeflv/MP4Upload": 1080,
+    });
+    setup.api.cola = [enTodos(1, 2)];
+    const { resolve } = setup.tested;
+    setup.tested.resolve = async (servidor, sitio) => {
+      setup.tested.activos = [tercerSitio];
+      return resolve(servidor, sitio);
+    };
+    await setup.sync();
+    await vi.waitFor(() => expect(setup.api.reports).toHaveLength(2));
+    expect(setup.visited).toEqual(["animeav1", animeflv]);
+  });
+
+  test("lo que esperaba la verificación de uno que se apagó baja de otro, sin pasarla", async () => {
+    const setup = await conVideos(losDos, { "animeflv/MP4Upload": 1080 });
+    askIn(setup, "animeav1", "jkanime");
+    setup.tested.passVerification = () => new Promise(() => {});
+    setup.descargas.sessionChecked(downloading);
+    await vi.waitFor(() => expect(setup.descargas.getState().apartados).toHaveLength(1));
+
+    setup.tested.activos = [tercerSitio];
+    setup.descargas.retryApartados();
+    await vi.waitFor(() =>
+      expect(setup.api.reports).toMatchObject([{ sitio: animeflv, result: "completed" }]),
+    );
+  });
+
+  test("si dice que uno ya no es libre, se le pide al Usuario su verificación", async () => {
+    const setup = await conVideos([{ ...animeav1, isLibre: false }], {});
+    askIn(setup, "animeav1");
+    setup.tested.passVerification = () => new Promise(() => {});
+    setup.descargas.sessionChecked(downloading);
+    await vi.waitFor(() =>
+      expect(setup.descargas.getState().apartados).toMatchObject([
+        { cause: { name: "verification", sitio: "animeav1" } },
+      ]),
+    );
+  });
+});

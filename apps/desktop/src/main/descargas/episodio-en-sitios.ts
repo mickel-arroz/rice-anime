@@ -92,7 +92,8 @@ export function createEpisodioEnSitios(
   const conAnime = new Set<SitioId>();
   const [principal] = activos;
   /** Uno libre no debería pedirla: si lo hace cuenta como caído, y no se le ofrece al Usuario pasarla. */
-  const isCaidoIfAsks = (sitio: SitioId) => isComoCaido(sitioOf(sitio), "verification");
+  const isCaidoIfAsks = (id: SitioId) =>
+    isComoCaido(activos.find((sitio) => sitio.id === id) ?? sitioOf(id), "verification");
 
   /** Mira qué hay del Episodio en un Sitio. */
   async function open(sitio: SitioId): Promise<Apertura> {

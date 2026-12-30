@@ -265,7 +265,7 @@ export interface SetUp {
   conexionWaits?: Parameters<typeof createConexionesPorServidor>[0];
   /** Cada cuánto se guarda qué hay ya de un MP4. */
   saveMs?: number;
-  /** Otra lista de Sitios activos. Se vuelve a leer en cada intento: basta con cambiarla. */
+  /** Otra lista de Sitios activos. Después se cambia en `tested.activos`. */
   activos?: Sitio[];
 }
 
@@ -302,6 +302,8 @@ export function setUp({
   const keyIn = (sitio: SitioId, name: string) =>
     `${sitio}/${name}` in enlaces ? `${sitio}/${name}` : name;
   const tested = {
+    /** Los Sitios activos ahora. */
+    activos: more.activos ?? [],
     /** Páginas de Episodio que se leyeron. */
     pages: [] as string[],
     /** De qué Sitio era cada una. */
@@ -384,7 +386,7 @@ export function setUp({
     ...disk,
     openRoot,
     sitios: porSitio(sitio),
-    getActivos: more.activos && (() => more.activos ?? []),
+    getActivos: more.activos && (() => tested.activos),
     measure: async ({ url }) => {
       const name = Object.keys(enlaces).find((name) => enlaces[name]?.url === url) ?? "";
       const height = heights[name];
