@@ -62,7 +62,7 @@ export function emparejamientoRoutes({ db, requireSession }: RouteDependencies) 
 export const oldestSearch = () => Date.now() - busquedaValidMs;
 
 /**
- * No se emparejó, y desde que se buscó avanzó la lista de su Ficha o pasó mucho tiempo: el otro Sitio puede
+ * No se emparejó, y desde que se buscó avanzó la lista de su Ficha o pasó mucho tiempo: ese Sitio puede
  * haberlo publicado después. Para una consulta que una las dos tablas.
  */
 export const isSearchOutdated = (oldest: number | SQLWrapper = oldestSearch()) =>
@@ -71,7 +71,7 @@ export const isSearchOutdated = (oldest: number | SQLWrapper = oldestSearch()) =
     or ${emparejamiento.searchedAt} <= ${oldest}
   ))`;
 
-/** Toca buscar esa Ficha en el otro Sitio: nadie lo ha hecho, o ya no vale. Para la misma consulta. */
+/** Toca buscar esa Ficha en ese Sitio: nadie lo ha hecho, o ya no vale. Para la misma consulta. */
 const isToSearch = () => or(isNull(emparejamiento.result), isSearchOutdated());
 
 /**

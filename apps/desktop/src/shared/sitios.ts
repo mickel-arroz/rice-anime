@@ -98,7 +98,7 @@ export interface Caida {
 /** Por qué no se puede usar un Sitio ahora. */
 export type NoDisponible = "verification" | Caida["cause"];
 
-/** Por qué no está disponible, o `null` si lo está. Mientras no lo esté el principal, se usa el de respaldo. */
+/** Por qué no está disponible, o `null` si lo está. Mientras no lo esté el principal, se usa uno de respaldo. */
 export const noDisponible = ({ isBlocked, caida }: SitioState): NoDisponible | null =>
   isBlocked ? "verification" : (caida?.cause ?? null);
 
