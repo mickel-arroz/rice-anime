@@ -36,7 +36,7 @@ import {
 } from "./grupos.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { bumpVistosWith } from "./version-de-vistos.ts";
-import type { Vista } from "./vista.ts";
+import { hasFiltro, type Vista } from "./vista.ts";
 
 /** Emparejar las Fichas que son claramente el mismo Anime, para todos los Usuarios. */
 export function emparejamientoRoutes({ db, requireSession }: RouteDependencies) {
@@ -78,14 +78,14 @@ export const isSearchOutdated = (oldest: number | SQLWrapper = oldestSearch()) =
 const isToSearch = () => or(isNull(emparejamiento.result), isSearchOutdated());
 
 /**
- * Lo que un Usuario sigue y toca buscar en ese Sitio. Lo que ya decidió a mano no hace falta. Es la Ficha que sigue o,
- * si puede ser de un Sitio que la app no conoce, la primera de su Anime que conoce.
+ * Lo que un Usuario sigue y toca buscar en ese Sitio: nada, si no se usa. Lo que ya decidió a mano no hace falta. Es la
+ * Ficha que sigue o, si puede ser de un Sitio apagado o que la app no conoce, la primera de su Anime.
  */
-const findPorEmparejar = (db: Db, vista: Vista, userId: string, otroSitio: SitioId) => {
-  const seguida =
-    vista.ocultos.length > 0
-      ? isPrincipalOf(vista, ficha, userId, seguimiento)
-      : isOfFicha(ficha, seguimiento);
+const findPorEmparejar = async (db: Db, vista: Vista, userId: string, otroSitio: SitioId) => {
+  if (!vista.usados.some(({ id }) => id === otroSitio)) return [];
+  const seguida = hasFiltro(vista)
+    ? isPrincipalOf(vista, ficha, userId, seguimiento)
+    : isOfFicha(ficha, seguimiento);
   return db
     .select({ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title })
     .from(seguimiento)

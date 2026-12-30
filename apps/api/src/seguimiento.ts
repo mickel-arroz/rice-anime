@@ -174,6 +174,8 @@ export function toSeguimiento(
   const previousEpisodios = episodios.slice(0, -recentEpisodiosCount);
   return {
     ...row,
+    // Si ya no tiene ninguno que se use, no se dice en cuál estaba.
+    isSoloEnRespaldo: row.isSoloEnRespaldo && vista.usados.some(({ id }) => id === row.sitio),
     ...readFichasConEtiquetas(vista, row.fichas),
     anteriores: readAnteriores(vista, row.anteriores),
     createdAt: createdAt.toISOString(),

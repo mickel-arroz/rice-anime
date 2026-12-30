@@ -41,7 +41,7 @@ import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./db/de-ficha.ts";
 import { animeNuevo, episodio, ficha, seguimiento } from "./db/schema.ts";
 import { descarteOf } from "./descartes.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
-import { type Activos, createVista, isConocido, type Vista, visibles } from "./vista.ts";
+import { type Activos, createVista, isUsado, type Vista } from "./vista.ts";
 
 /*
  * Los Animes nuevos: los que un Sitio añadió hace poco y ya tienen algún Episodio. Los escribe la Revisión
@@ -206,7 +206,7 @@ function prepareNamedLike(db: Db, todas: Vista, sitio: SitioId) {
 
 /**
  * Los que ve un Usuario, del más nuevo al más antiguo. Si es nuevo, y si ya lo sigue o lo descartó, se decide con todas
- * sus Fichas; lo que se enseña sale solo de las que ve la app.
+ * sus Fichas; lo que se enseña sale solo de los Sitios que se usan y la app conoce.
  */
 function prepareAnimesNuevos(db: Db, activos: Activos) {
   // Una sola para todas las apps: lo que no ve cada una se quita al final.
@@ -215,10 +215,12 @@ function prepareAnimesNuevos(db: Db, activos: Activos) {
     sitiosConocidos.map(({ id }) => id),
   );
   const findListed = prepareAnimes(db, todas, isListedAsNew);
-  const namedLike = activos.map(({ id }) => prepareNamedLike(db, todas, id));
+  // También los de un Sitio apagado: el Anime que ya estaba en él, o que se sigue de él, no es nuevo.
+  const namedLike = sitiosConocidos.map(({ id }) => prepareNamedLike(db, todas, id));
   const porSuSitio = bySitio(activos);
 
   return async (vista: Vista, userId: string): Promise<AnimeNuevo[]> => {
+    const isDeUsado = (sitio: SitioId) => vista.usados.some(({ id }) => id === sitio);
     const oldest = oldestSince();
     const listed = await findListed(userId, { oldest });
     if (listed.length === 0) return [];
@@ -238,7 +240,10 @@ function prepareAnimesNuevos(db: Db, activos: Activos) {
       if (!Number.isFinite(since) || since < oldest) continue;
       if (mismos.some(({ isFollowed, descarte }) => isFollowed || descarte === "discarded"))
         continue;
-      const fichas = visibles(vista, mismos.flatMap(({ fichas }) => fichas).sort(porSuSitio));
+      const fichas = mismos
+        .flatMap(({ fichas }) => fichas)
+        .filter(({ sitio }) => isDeUsado(sitio))
+        .sort(porSuSitio);
       const [shown] = fichas;
       if (!shown) continue;
       const { sitio, slug, title, imageUrl } = shown;
@@ -302,7 +307,7 @@ export const findPorLeer = (db: Db, vista: Vista, listedSince: Date) =>
     .innerJoin(ficha, isOfFicha(ficha, animeNuevo))
     .where(
       and(
-        isConocido(vista, animeNuevo.sitio),
+        isUsado(vista, animeNuevo.sitio),
         or(
           and(
             gte(animeNuevo.listedAt, listedSince),

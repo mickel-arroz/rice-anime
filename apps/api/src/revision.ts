@@ -47,7 +47,7 @@ import { ownerOf } from "./dispositivo.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { saveInicio } from "./ultimos-agregados.ts";
 import type { Owner } from "./vinculo.ts";
-import type { Vista } from "./vista.ts";
+import { isUsado, type Vista } from "./vista.ts";
 
 /** Hay una sola Revisión en todo el sistema. */
 const onlyId = 1;
@@ -118,7 +118,7 @@ export function revisionRoutes({ db, activos, requireSession }: RouteDependencie
   });
 
   routes.put(revisionInicioPath, requireLock, uploadLimit, async (c) => {
-    await saveInicio(db, await readBody(c, inicioUpload));
+    await saveInicio(db, activos, await readBody(c, inicioUpload));
     // Después de guardarla: quien vea la hora nueva ya encuentra la lista nueva.
     const now = new Date();
     await db.update(revision).set({ ultimosAt: now }).where(isHeldBy(c.var.owner, now));
@@ -139,7 +139,7 @@ export function revisionRoutes({ db, activos, requireSession }: RouteDependencie
       ultimos.every((nuevo) => guardados.every((guardado) => porSuSitio(nuevo, guardado) < 0));
     if (!free || !isMejor) throw new HTTPException(409);
     // Los Animes nuevos de su inicio los trae la siguiente Revisión.
-    await saveInicio(db, { ultimos, nuevos: [] });
+    await saveInicio(db, activos, { ultimos, nuevos: [] });
     await db.update(revision).set({ ultimosAt: now }).where(isFree(now));
     return c.body(null, 204);
   });
@@ -290,6 +290,8 @@ async function findFollowed(
     .from(seguimiento)
     .innerJoin(principal, isPrincipalOf(vista, principal, seguimiento.userId, seguimiento))
     .innerJoin(ficha, isOfAnime(ficha, seguimiento.userId, seguimiento))
+    // Si el primero está apagado, es que lo están todos los suyos: no hay nada que leer.
+    .where(isUsado(vista, principal.sitio))
     .groupBy(principal.sitio, principal.slug, ficha.sitio, ficha.slug)
     // Al azar: si una Revisión se cancela siempre en la misma Ficha, las siguientes empiezan por
     // otras, y entre todas acaban leyendo las demás.
