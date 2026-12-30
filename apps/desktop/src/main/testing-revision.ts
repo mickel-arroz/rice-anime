@@ -61,7 +61,7 @@ export function prepareRevision() {
 function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
   const guardada = (ficha: FichaRef) => ({
     ...ficha,
-    expected: null as FichaPorRevisar["expected"],
+    expected: null,
     listed: { count: 12, last: 12 } as ListedEpisodios | null,
     revisedAt: null as number | null,
   });
@@ -95,7 +95,7 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
     porLeer: [] as (FichaRef & Partial<FichaPorRevisar>)[],
     ends: [] as string[],
     /** Los Animes que van atrasados. Sin decir su Sitio, en AnimeAV1. */
-    atrasados: [] as (Pick<AnimeAtrasado, "slug" | "needsSearch"> & { sitio?: SitioId })[],
+    atrasados: [] as (Pick<AnimeAtrasado, "slug" | "needsSearch"> & Partial<AnimeAtrasado>)[],
     /** Lo que se dijo al buscar cada uno en otro Sitio, y lo que decide la API. */
     busquedas: [] as [string, EmparejamientoRequest][],
     /** En qué Sitio se buscó cada uno: "jkanime: karin". */
@@ -147,7 +147,6 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
         saved.listed = upload.listed;
         if (route) saved.revisedAt = now();
       }
-      if (saved && upload.expected !== undefined) saved.expected = upload.expected;
       return new Response(null, { status: 204 });
     }
     const [, buscado, donde] = /^PUT \/emparejamientos\/\w+\/(.+)\/(\w+)$/.exec(name) ?? [];
@@ -164,8 +163,8 @@ function fakeApi(fichas: FichaRef[], enRespaldo: FichaRef[]) {
       case "GET /revision/atrasados":
         if (lockNow() !== "here") return conflict();
         return Response.json(
-          api.atrasados.map(({ sitio = "animeav1", slug, needsSearch }) => ({
-            ...{ sitio, slug, title: slug, respaldos: respaldosOf(slug), needsSearch },
+          api.atrasados.map(({ slug, ...one }) => ({
+            ...{ sitio: "animeav1", slug, title: slug, respaldos: respaldosOf(slug), ...one },
           })),
         );
       case "PUT /revision/inicio":

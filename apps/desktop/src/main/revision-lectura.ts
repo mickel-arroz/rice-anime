@@ -1,10 +1,12 @@
 import {
+  type AnimeAtrasado,
   type EmparejamientoResult,
   type FichaPorEmparejar,
   type FichaPorRevisar,
   type FichaRef,
   type FichaUpload,
   fichaKey,
+  isSameFicha,
   type ListedEpisodios,
   porSitio,
   type RevisionFicha,
@@ -156,14 +158,17 @@ const unicas = (fichas: PorLeer[]) => [
   ...new Map(fichas.map((one) => [fichaKey(one), one])).values(),
 ];
 
-/** ¿Está ese Episodio en una Ficha? De la lista que ya se conocía solo se leen los que van después. */
-const hasEpisodio = (
-  number: number,
-  {
-    episodios = [],
-    listed,
-  }: { episodios?: FichaUpload["episodios"]; listed?: ListedEpisodios | null | undefined },
-) => episodios.some((one) => one.number === number) || (listed?.last ?? -1) >= number;
+/** ¿Tiene una Ficha los Episodios que le faltan a un atrasado? `episodios` son los que se acaban de leer. */
+function hasFaltan(
+  { esperado, saltado }: NonNullable<AnimeAtrasado["faltan"]>,
+  episodios: FichaUpload["episodios"],
+  listed: ListedEpisodios | null,
+) {
+  const isRead = (number: number) => episodios.some((one) => one.number === number);
+  // De la lista que ya se conocía solo se leen los que van después. Si el saltado estuviera ahí, no faltaría.
+  const hasEsperado = esperado === null || isRead(esperado) || (listed?.last ?? -1) >= esperado;
+  return hasEsperado && (saltado === null || isRead(saltado));
+}
 
 /**
  * Lo que una Revisión lee de los Sitios. La lleva el primero de los activos que se pueda usar: da los Últimos
@@ -191,14 +196,8 @@ export function createLectura(options: LecturaOptions) {
       { read: fichas.length - porLeer.length, total: fichas.length },
       ejecucion.onProgress,
     );
-    /** El siguiente Episodio que se espera en cada Ficha, con lo que se acaba de leer. */
-    const esperados = new Map(fichas.map((one) => [fichaKey(one), one.expected]));
-    const save: Lote["save"] = async (ficha, leido) => {
-      await api.saveFicha(ficha, leido);
-      if (leido.expected !== undefined) esperados.set(fichaKey(ficha), leido.expected);
-    };
-    const lote = { visit: createVisits(ejecucion.signal), progress, save };
-    await readSeguidas(porLeer, esperados, lote, ejecucion);
+    const lote = { visit: createVisits(ejecucion.signal), progress, save: api.saveFicha };
+    await readSeguidas(porLeer, lote, ejecucion);
     await readNuevos(lote, ejecucion);
     for (const { id } of getActivos()) if (!isUnavailable(id)) espera.succeeded(id);
   }
@@ -229,7 +228,6 @@ export function createLectura(options: LecturaOptions) {
   /** Lee el inicio y las Fichas que sigue algún Usuario. */
   async function readSeguidas(
     porLeer: RevisionFicha[],
-    esperados: Map<string, FichaPorRevisar["expected"]>,
     lote: Lote,
     ejecucion: EjecucionDeRevision,
   ) {
@@ -252,7 +250,7 @@ export function createLectura(options: LecturaOptions) {
     // Al último no le sigue nadie donde mirar lo que le falta.
     const first = orden.findIndex(({ id }) => !isUnavailable(id));
     if (first >= 0 && first < orden.length - 1)
-      await readAtrasados(orden.slice(first), esperados, faltan, lote);
+      await readAtrasados(orden.slice(first), faltan, lote);
     pendiente = faltan;
   }
 
@@ -320,25 +318,21 @@ export function createLectura(options: LecturaOptions) {
   }
 
   /**
-   * Los que van atrasados se miran en los Sitios que siguen, por orden, hasta el primero que tenga el Episodio que
-   * falta. En uno donde no se sabe cuál es su Ficha, se busca.
+   * Los que van atrasados se miran en los Sitios que siguen, por orden, hasta el primero que tenga lo que les
+   * falta. En uno donde a alguien le falta su Ficha, se busca.
    */
-  async function readAtrasados(
-    siguientes: readonly Sitio[],
-    esperados: Map<string, FichaPorRevisar["expected"]>,
-    faltan: Pendiente,
-    lote: Lote,
-  ) {
+  async function readAtrasados(siguientes: readonly Sitio[], faltan: Pendiente, lote: Lote) {
     const { progress } = lote;
-    const atrasados = (await api.getAtrasados()).map((anime) => {
-      const expected = esperados.get(fichaKey(anime));
-      // Si el que se espera aún no toca, falta uno de en medio, y la API no dice cuál: se mira en todos.
-      const isLate = expected && Date.parse(expected.at) <= Date.now();
-      return { anime, number: isLate ? expected.number : null, isFound: false };
-    });
+    const atrasados = (await api.getAtrasados()).map((anime) => ({ anime, isFound: false }));
     type Atrasado = (typeof atrasados)[number];
-    const look = (one: Atrasado | undefined, leido: Parameters<typeof hasEpisodio>[1]) => {
-      if (one && one.number !== null && hasEpisodio(one.number, leido)) one.isFound = true;
+    /** Anota si ya lo tiene. Si la API no dice qué falta, es que no hay más de un Sitio donde mirar. */
+    const look = (
+      one: Atrasado,
+      episodios: FichaUpload["episodios"],
+      listed: ListedEpisodios | null,
+    ) => {
+      const { faltan } = one.anime;
+      if (faltan && hasFaltan(faltan, episodios, listed)) one.isFound = true;
     };
     const sinLeer: PorLeer[] = [];
     const sinBuscar: PorBuscar[] = [];
@@ -346,39 +340,36 @@ export function createLectura(options: LecturaOptions) {
     for (const sitio of siguientes) {
       const { id } = sitio;
       const fichasDe = ({ anime }: Atrasado) => anime.respaldos.filter((one) => one.sitio === id);
-      const quedan = atrasados.filter(
-        ({ anime, isFound }) => !isFound && orderOf(id) > orderOf(anime.sitio),
+      const isToSearch = ({ anime }: Atrasado) =>
+        anime.porBuscar?.includes(id) ?? anime.needsSearch;
+      const isSiguiente = ({ anime }: Atrasado) => orderOf(id) > orderOf(anime.sitio);
+      const quedan = atrasados.filter((one) => !one.isFound && isSiguiente(one));
+      const suyas = quedan.flatMap((one) =>
+        fichasDe(one).map((ficha) => ({ ...ficha, anime: fichaKey(one.anime), de: one })),
       );
-      // Las que ya leyó esta Revisión, u otra hace poco.
-      for (const one of quedan)
-        for (const ficha of fichasDe(one)) if (ficha.alreadyRevised) look(one, ficha);
-
-      const suyas = quedan
-        .filter(({ isFound }) => !isFound)
-        .flatMap((one) =>
-          fichasDe(one).map((ficha): PorLeer => ({ ...ficha, anime: fichaKey(one.anime) })),
-        )
-        .filter(({ alreadyRevised }) => !alreadyRevised);
-      const porBuscar = quedan.filter((one) => one.anime.needsSearch && fichasDe(one).length === 0);
-      if (suyas.length + porBuscar.length === 0) continue;
-      progress.add(suyas.length + porBuscar.length);
+      // Las que ya leyó esta Revisión, u otra hace poco. Si además hay que buscarlo, lo dice la búsqueda.
+      for (const { de, listed, alreadyRevised } of suyas)
+        if (alreadyRevised && !isToSearch(de)) look(de, [], listed);
+      const porLeer = suyas.filter(({ alreadyRevised }) => !alreadyRevised);
+      const porBuscar = quedan.filter(isToSearch);
+      if (porLeer.length + porBuscar.length === 0) continue;
+      progress.add(porLeer.length + porBuscar.length);
       progress.show(id);
 
       const save: Lote["save"] = async (ficha, leido) => {
         await lote.save(ficha, leido);
-        const leida = suyas.find((one) => fichaKey(one) === fichaKey(ficha));
-        const one = quedan.find(({ anime }) => fichaKey(anime) === leida?.anime);
-        look(one, { episodios: leido.episodios, listed: leido.listed ?? leida?.listed ?? null });
+        for (const one of porLeer)
+          if (isSameFicha(one, ficha) && !isToSearch(one.de))
+            look(one.de, leido.episodios, leido.listed ?? one.listed);
       };
-      sinLeer.push(...(await readAside(sitio, suyas, { ...lote, save }, silent)).pendientes);
+      const read = await readAside(sitio, porLeer, { ...lote, save }, silent);
+      sinLeer.push(...read.pendientes);
       const buscados = porBuscar.map(({ anime }) => anime);
-      const { pendientes } = await searchAside(sitio, buscados, lote, (anime, leido) =>
-        look(
-          porBuscar.find((one) => one.anime === anime),
-          leido,
-        ),
-      );
-      sinBuscar.push(...pendientes.map((anime) => ({ sitio: id, anime })));
+      const searched = await searchAside(sitio, buscados, lote, (anime, leido) => {
+        const one = porBuscar.find((other) => other.anime === anime);
+        if (one) look(one, leido.episodios, leido.listed ?? null);
+      });
+      sinBuscar.push(...searched.pendientes.map((anime) => ({ sitio: id, anime })));
     }
 
     // Si después se encontró en otro, ya no hace falta.

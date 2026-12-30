@@ -80,6 +80,12 @@ export const animeAtrasado = fichaRef.extend({
   needsSearch: z.boolean(),
   /** En cuáles, en su orden. Solo viene si hay varios siguientes: si no, es el único que hay. */
   porBuscar: z.array(sitioId).optional(),
+  /**
+   * Los Episodios que le faltan: el que ya debería haber publicado (`esperado`), que puede estar en otra de sus
+   * Fichas, y uno de en medio (`saltado`), que no está en ninguna. También viene solo si hay varios siguientes: se
+   * para en el primero que los tenga.
+   */
+  faltan: z.object({ esperado: z.number().nullable(), saltado: z.number().nullable() }).optional(),
 });
 export type AnimeAtrasado = z.infer<typeof animeAtrasado>;
 export const animesAtrasados = z.array(animeAtrasado);

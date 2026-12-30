@@ -5,7 +5,6 @@ import { fixture, upTo } from "./sitios/animeav1/testing.ts";
 import { verificationPage } from "./sitios/jkanime/testing.ts";
 import {
   advance,
-  at,
   home,
   horario,
   hour,
@@ -262,18 +261,29 @@ describe("la verificación del último", () => {
   });
 });
 
+test("si el que pide la verificación no es el último, se avisa y la lleva el que va después", async () => {
+  const orden = [animeav1, jkanime, tercerSitio];
+  const { api, sites } = await open({ activos: orden, fichas: { karin: [a, j, f] } }, (world) => {
+    caer(world, [a]);
+    world.sites[j].respond = () => verificationPage;
+  });
+  await advance(minute);
+  expect(sites[j].notifications).toBe(1);
+  expect(deQuien(api.ultimos)).toEqual([f]);
+  expect(api.ends).toEqual(["completed"]);
+
+  sites[j].solve();
+  await advance(minute);
+  expect(deQuien(api.lateUltimos)).toEqual([j]);
+  expect(slugsOf(api.lateUploads)).toEqual(["karin"]);
+});
+
 describe("un Anime atrasado", () => {
-  /** Le falta el Episodio 13, que tocaba hace tres días. */
-  const atrasar = ({ api, sites }: World, needsSearch = false) => {
-    // Sin el horario, la fecha que vale es la que ya se sabía.
-    sites[a].respond = (name) => {
-      if (name === horario) return down;
-      return name === home
-        ? sites[a].normal(name)
-        : { status: 200, html: fixture("anime-en-emision.html") };
-    };
-    for (const ficha of api.fichas) ficha.expected = { number: 13, at: at(-72 * hour) };
-    api.atrasados = api.fichas.map(({ slug }) => ({ slug, needsSearch }));
+  /** Le falta el Episodio 13, que ya tocaba. */
+  const atrasar = ({ api }: World, porBuscar: SitioId[] = []) => {
+    const faltan = { esperado: 13, saltado: null };
+    const needsSearch = porBuscar.length > 0;
+    api.atrasados = api.fichas.map(({ slug }) => ({ slug, needsSearch, porBuscar, faltan }));
   };
 
   test.each([
@@ -319,7 +329,7 @@ describe("un Anime atrasado", () => {
     ["y sigue si ahí tampoco está el Episodio", 12, ["animeflv: karin", "jkanime: karin"]],
   ])("sin Ficha en los demás se busca por orden, %s", async (_case, last, buscados) => {
     const { api } = await open({ activos, fichas: { karin: [a] } }, (world) => {
-      atrasar(world, true);
+      atrasar(world, [f, j]);
       world.sites[f].episodios = upTo(last);
     });
     await advance(minute);
@@ -328,14 +338,33 @@ describe("un Anime atrasado", () => {
     expect(api.ends).toEqual(["completed"]);
   });
 
-  test("si no se sabe qué Episodio falta, se mira en todos", async () => {
-    const { api, sites } = await open({ activos, fichas: { karin: [a, f, j] } }, ({ api }) => {
-      api.atrasados = [{ slug: "karin", needsSearch: false }];
+  test("solo se busca en los Sitios que dice la API", async () => {
+    const { api } = await open({ activos, fichas: { karin: [a] } }, (world) => {
+      atrasar(world, [j]);
+    });
+    await advance(minute);
+
+    expect(api.buscados).toEqual(["jkanime: karin"]);
+  });
+
+  test("el que falta en medio de la lista tiene que estar entre lo leído: la que ya se conocía no lo tenía", async () => {
+    const { sites } = await open({ activos, fichas: { karin: [a, f, j] } }, ({ api }) => {
+      const faltan = { esperado: null, saltado: 5 };
+      api.atrasados = [{ slug: "karin", needsSearch: false, porBuscar: [], faltan }];
     });
     await advance(minute);
 
     expect([sites[f].slugs(), sites[j].slugs()]).toEqual([["karin"], ["karin"]]);
-    expect(api.ends).toEqual(["completed"]);
+  });
+
+  test("el que solo empieza en el segundo se mira en el último", async () => {
+    const { sites } = await open({ activos, fichas: { karin: [f, j] } }, ({ api }) => {
+      const faltan = { esperado: 13, saltado: null };
+      api.atrasados = [{ sitio: f, slug: "karin", needsSearch: false, porBuscar: [], faltan }];
+    });
+    await advance(minute);
+
+    expect(sites[j].slugs()).toEqual(["karin"]);
   });
 
   test("si el último pide la verificación no se notifica, y al pasarla se lee", async () => {
