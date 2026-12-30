@@ -72,7 +72,7 @@ export const episodioPaths: Record<SitioId, (slug: string, number: number) => st
 
 /**
  * Otra lista de activos, para las pruebas: sus identificadores en orden, separados por comas. Sin ella, la de
- * verdad. Solo la leen la API local y la app sin empaquetar.
+ * verdad. Solo la leen la API local y la app sin empaquetar, que después usa la que diga su API.
  */
 export const sitiosActivosFrom = (ids: string | undefined): readonly Sitio[] =>
   ids
@@ -82,16 +82,6 @@ export const sitiosActivosFrom = (ids: string | undefined): readonly Sitio[] =>
         return sitio;
       })
     : sitiosActivos;
-
-/** Todos, como cuando la lista era una sola. Lo nuevo usa los activos o los conocidos. */
-export const sitios = sitiosConocidos;
-/** El que se usa primero. */
-export const sitioPrincipal = animeav1;
-/** El que tiene lo que al principal le falta. */
-export const sitioRespaldo = jkanime;
-/** El que no es ese. */
-export const otroSitio = (id: SitioId): Sitio =>
-  id === sitioPrincipal.id ? sitioRespaldo : sitioPrincipal;
 
 /** Cuánto se anidan, como mucho, los datos de una página. Sobra, y queda lejos de llenar la pila. */
 export const maxLiteralDepth = 100;

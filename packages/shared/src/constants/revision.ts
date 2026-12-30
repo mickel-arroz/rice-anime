@@ -30,5 +30,5 @@ export const revisionDoneMs = minuteMs;
 /** Lo que puede retrasar cerrar la sesión o la app para soltar el candado. */
 export const revisionStopMs = 2 * secondMs;
 
-/** Lo que se espera a que el Sitio principal publique un Episodio que ya toca, antes de buscarlo en el otro. */
+/** Lo que se espera a que el Sitio principal publique un Episodio que ya toca, antes de buscarlo en los de respaldo. */
 export const atrasoMs = 2 * dayMs;

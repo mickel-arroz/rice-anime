@@ -83,6 +83,8 @@ export function fakeApi(...validTokens: string[]) {
     challenge: undefined as string | undefined,
     /** El Dispositivo que mandó cada petición en la cabecera. */
     dispositivoIds: [] as (string | null)[],
+    /** Los Sitios activos que da al registrarse. Sin ellos no dice nada, como la API anterior. */
+    sitiosActivos: undefined as unknown,
     /** Desde cuándo descarga el Dispositivo, y lo que llegó en cada petición para cambiarlo. */
     downloadsSince: null as string | null,
     downloadsRequests: [] as unknown[],
@@ -124,7 +126,11 @@ export function fakeApi(...validTokens: string[]) {
       }
       if (request.method === "PUT" && pathname === "/dispositivo") {
         const id = request.headers.get("x-dispositivo-id");
-        return Response.json({ id, ...(await request.json()), ...dates, downloadsSince });
+        const { sitiosActivos } = api;
+        return Response.json({
+          ...{ id, ...(await request.json()), ...dates, downloadsSince },
+          ...{ sitiosActivos },
+        });
       }
       if (request.method === "PUT" && pathname === "/dispositivo/descarga") {
         const body = (await request.json()) as { enabled: boolean };

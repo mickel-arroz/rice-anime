@@ -2,6 +2,7 @@ import {
   currentDispositivoPath,
   currentDownloadsPath,
   type Dispositivo,
+  type DispositivoRegistrado,
   type DispositivoVinculado,
   dispositivoActiveMs,
   dispositivoId,
@@ -72,7 +73,8 @@ export function dispositivoRoutes({ db, requireSession }: RouteDependencies) {
     if (!row) await rejectUnlinked(db, c.var.session, id);
     if (!row) throw new Error("La base no devolvió el Dispositivo registrado");
 
-    return c.json(toContract(row));
+    const sitiosActivos = c.var.vista.usados.map(({ id, isLibre }) => ({ id, isLibre }));
+    return c.json<DispositivoRegistrado>({ ...toContract(row), sitiosActivos });
   });
 
   routes.put(currentDownloadsPath, requireSession, async (c) => {

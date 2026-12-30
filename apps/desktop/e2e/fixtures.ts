@@ -232,7 +232,7 @@ interface Fixtures {
       animeav1Url?: string;
       /** La del jkanime falso, igual. */
       jkanimeUrl?: string;
-      /** Los Sitios activos de la app, por prioridad. Los de la API van en `startRealApi`. */
+      /** Los Sitios activos que trae la app, por prioridad. Después manda la API: los suyos van en `startRealApi`. */
       activos?: readonly SitioId[] | undefined;
       /** Lo que la app pide para saber si hay internet. Sin ella, siempre hay. */
       onlineUrl?: string | undefined;

@@ -267,7 +267,7 @@ export interface SetUp {
   saveMs?: number;
   /** Con qué baja los videos la app. Por defecto, como `serveResumable` necesita. */
   fetch?: typeof fetch;
-  /** Otra lista de Sitios activos. Se vuelve a leer en cada intento: basta con cambiarla. */
+  /** Otra lista de Sitios activos. Después se cambia en `tested.activos`. */
   activos?: Sitio[];
 }
 
@@ -304,6 +304,8 @@ export function setUp({
   const keyIn = (sitio: SitioId, name: string) =>
     `${sitio}/${name}` in enlaces ? `${sitio}/${name}` : name;
   const tested = {
+    /** Los Sitios activos ahora. */
+    activos: more.activos ?? [],
     /** Páginas de Episodio que se leyeron. */
     pages: [] as string[],
     /** De qué Sitio era cada una. */
@@ -386,7 +388,7 @@ export function setUp({
     ...disk,
     openRoot,
     sitios: porSitio(sitio),
-    getActivos: more.activos && (() => more.activos ?? []),
+    getActivos: more.activos && (() => tested.activos),
     measure: async ({ url }) => {
       const name = Object.keys(enlaces).find((name) => enlaces[name]?.url === url) ?? "";
       const height = heights[name];

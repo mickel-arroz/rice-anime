@@ -105,6 +105,7 @@ const api: DesktopApi = {
   onWindowShownChange: subscribe("onWindowShownChange"),
   onSessionChange: subscribe("onSessionChange"),
   onSitiosStateChange: subscribe("onSitiosStateChange"),
+  onSitiosActivosChange: subscribe("onSitiosActivosChange"),
   onAnimeDetailChange: subscribe("onAnimeDetailChange"),
   onSeguimientosChange: subscribe("onSeguimientosChange"),
   onVistosChange: subscribe("onVistosChange"),

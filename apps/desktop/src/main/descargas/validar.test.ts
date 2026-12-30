@@ -5,7 +5,7 @@ import {
   type DescargaRegistrada,
   type FichaRef,
   type FichasDeAnime,
-  sitios,
+  sitiosConocidos,
 } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import type { Validacion } from "../../shared/validar.ts";
@@ -41,7 +41,7 @@ function catalogo(
 ): FichasDeAnime {
   const detectedAt = "2026-12-24T20:00:00.000Z";
   return {
-    sitios: sitios.map(({ id }) => {
+    sitios: sitiosConocidos.map(({ id }) => {
       const found = titles.find(([{ sitio }]) => sitio === id);
       if (!found) return { sitio: id, estado: "missing", ficha: null };
       const [{ slug }, title] = found;

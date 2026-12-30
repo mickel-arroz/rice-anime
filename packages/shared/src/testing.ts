@@ -39,7 +39,6 @@ export async function conTercerSitio(original: () => Promise<Constantes>): Promi
   ] as readonly Sitio[] as Constantes["sitiosConocidos"];
   return {
     ...constantes,
-    sitios: conocidos,
     sitiosConocidos: conocidos,
     sitioOf: (id) => (id === tercerSitio.id ? tercerSitio : constantes.sitioOf(id)),
     porSitio: (of) => ({ ...constantes.porSitio(of), [tercerSitio.id]: of(tercerSitio.id) }),
