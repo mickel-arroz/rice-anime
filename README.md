@@ -22,7 +22,7 @@ App de escritorio gratuita para Windows, macOS y Linux. Busca en AnimeAV1 y, cua
 
 ## Qué hace
 
-- **Descarga sola.** Cada 4 horas revisa si salió algo de lo que sigues y lo guarda en tu carpeta, en 1080p cuando lo hay.
+- **Descarga sola.** Cada 4 horas revisa si salió algo de lo que sigues y lo guarda en tu carpeta. Prefiere 1080p, y se queda con 720p si así no tiene que pedirte una verificación.
 - **Baja también lo que elijas.** Un Episodio o varios sueltos, aunque no sigas el Anime.
 - **Reconoce lo que ya tienes.** Busca en tu carpeta los Episodios de lo que sigues y no los baja otra vez.
 - **Aguanta los cortes.** Si se va internet o apagas la computadora, sigue la próxima vez. Si un Servidor de video falla, prueba con otro.
