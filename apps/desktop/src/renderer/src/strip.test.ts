@@ -1,4 +1,4 @@
-import type { SitioId } from "@rice-anime/shared";
+import { animeav1, jkanime, type SitioId } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { ActualizacionStatus } from "../../shared/actualizaciones.ts";
 import { type DescargasState, noDescargas } from "../../shared/descargas.ts";
@@ -42,6 +42,7 @@ const strip = ({
 } = {}) =>
   stripFor({
     offline,
+    activos: [animeav1, jkanime],
     sitios: {
       animeav1: {
         needsVerification: verifying.includes("animeav1"),
