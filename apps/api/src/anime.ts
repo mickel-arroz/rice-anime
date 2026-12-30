@@ -7,7 +7,18 @@ import {
   sitiosConocidos,
   type TipoDeAnime,
 } from "@rice-anime/shared";
-import { and, eq, gte, isNotNull, isNull, not, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  not,
+  or,
+  type SQL,
+  type SQLWrapper,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./db/de-ficha.ts";
 import {

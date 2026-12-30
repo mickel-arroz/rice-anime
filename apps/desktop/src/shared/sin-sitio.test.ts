@@ -1,4 +1,11 @@
-import { animeav1, type FichaRef, jkanime, porSitio, type Sitio, type SitioId } from "@rice-anime/shared";
+import {
+  animeav1,
+  type FichaRef,
+  jkanime,
+  porSitio,
+  type Sitio,
+  type SitioId,
+} from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
 import { expect, test, vi } from "vitest";
 import { sinSitioOf, sinSitioText } from "./sin-sitio.ts";
@@ -66,13 +73,16 @@ test("con uno apagado y otro caído habla del caído, que es el que puede volver
 test.each([
   ["caído", { [a]: caido }, undefined],
   ["apagado", {}, [tercerSitio, jkanime]],
-])("con el suyo %s, no se dice hasta haberlo buscado en todos los demás", (_name, estados, activos) => {
-  expect(dicho([a], [], estados, activos)).toBeNull();
-  expect(dicho([a], [f], estados, activos)).toBeNull();
-  // Tampoco si no se pudo buscar porque ese otro no está disponible.
-  expect(dicho([a], [f], { ...estados, [j]: caido }, activos)).toBeNull();
-  expect(dicho([a], [f, j], estados, activos)).not.toBeNull();
-});
+])(
+  "con el suyo %s, no se dice hasta haberlo buscado en todos los demás",
+  (_name, estados, activos) => {
+    expect(dicho([a], [], estados, activos)).toBeNull();
+    expect(dicho([a], [f], estados, activos)).toBeNull();
+    // Tampoco si no se pudo buscar porque ese otro no está disponible.
+    expect(dicho([a], [f], { ...estados, [j]: caido }, activos)).toBeNull();
+    expect(dicho([a], [f, j], estados, activos)).not.toBeNull();
+  },
+);
 
 test("si a uno solo le falta la verificación, no se dice", () => {
   expect(dicho([j], [a, f], { [j]: pide })).toBeNull();
