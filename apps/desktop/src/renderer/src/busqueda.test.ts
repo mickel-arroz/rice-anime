@@ -142,6 +142,26 @@ test("si solo falló esa búsqueda, lo dice y no sigue solo", async () => {
   expect(app.recorrido()).toBe("[AnimeAV1 1] - AnimeFLV sin-mirar - jkanime sin-mirar");
 });
 
+test("solo “Reintentar” lee un Sitio que está descansando", async () => {
+  const app = setUp([animeav1], { animeav1: conAnimes(animeav1, 1, 2) });
+  await app.start();
+  app.answers.animeav1 = unresponsive;
+  await app.loadMore();
+  expect(app.lastOptions()).not.toHaveProperty("isRetry");
+  await app.loadMore();
+  expect(app.lastOptions()).toMatchObject({ page: 2, isRetry: true });
+
+  await app.start();
+  expect(app.lastOptions()).not.toHaveProperty("isRetry");
+  await app.retry();
+  expect(app.lastOptions()).toMatchObject({ isRetry: true });
+
+  // También si ya no es la búsqueda que se hizo sola.
+  await app.searchOtros();
+  await app.retry();
+  expect(app.lastOptions()).toMatchObject({ isRetry: true });
+});
+
 test("en los otros sitios para en el primero con resultados, y desaparece al mirarlos todos", async () => {
   const app = setUp(tres, {
     ...{ animeav1: conAnimes(animeav1, 6), animeflv: conAnimes(flv, 3) },

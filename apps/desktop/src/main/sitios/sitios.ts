@@ -10,6 +10,7 @@ import {
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type {
   PaginaDeBusqueda,
+  Pedido,
   SearchOptions,
   SitioReading,
   SitioState,
@@ -68,12 +69,12 @@ export function createSitios(
   const isActivo = (id: SitioId) => getActivos().some((sitio) => sitio.id === id);
 
   /**
-   * Lee del Sitio, si no está descansando, y toma nota de cómo fue. Toda lectura pasa por aquí: uno apagado no se
-   * visita, lo pida quien lo pida.
+   * Lee del Sitio, si no está descansando o si el Usuario reintenta, y toma nota de cómo fue. Toda lectura pasa
+   * por aquí: uno apagado no se visita, lo pida quien lo pida.
    */
   const read = async <T>(
     id: SitioId,
-    kind: { isGeneral: boolean },
+    kind: { isGeneral: boolean } & Pedido,
     run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
   ): Promise<SitioReading<T>> =>
     isActivo(parse(id))
@@ -107,9 +108,9 @@ export function createSitios(
   async function readSearch<T>(
     id: SitioId,
     run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
-    limitMs?: number,
+    { isRetry, limitMs }: Pedido & { limitMs?: number } = {},
   ) {
-    const reading = await read(id, { isGeneral: !isPrimero(id) }, run);
+    const reading = await read(id, { isGeneral: !isPrimero(id), isRetry }, run);
     const isFailed = reading.status === "unresponsive" || reading.status === "changed";
     if (isFailed) await confirm(id, limitMs);
     return reading;
@@ -125,7 +126,7 @@ export function createSitios(
     search(
       id: SitioId,
       text: string,
-      { whenAsked, page = 1 }: SearchOptions = {},
+      { whenAsked, page = 1, isRetry }: SearchOptions = {},
     ): Promise<SitioReading<PaginaDeBusqueda>> {
       parse(id);
       cancelSearch();
@@ -134,16 +135,15 @@ export function createSitios(
       if (!Number.isSafeInteger(page) || page < 1) throw new TypeError("Esa página no existe");
       searching = new AbortController();
       const options = { ...(whenAsked && { whenAsked }), signal: searching.signal };
-      return readSearch(
-        id,
-        (reader) => reader.readPaginaDeBusqueda(text, page, options),
-        sitioConfirmMs,
-      );
+      return readSearch(id, (reader) => reader.readPaginaDeBusqueda(text, page, options), {
+        isRetry,
+        limitMs: sitioConfirmMs,
+      });
     },
     cancelSearch,
     /** Busca aparte de la búsqueda de Inicio: ninguna cancela a la otra. */
-    readBusqueda: (id: SitioId, text: string, options: ReadOptions) =>
-      readSearch(id, (reader) => reader.readBusqueda(text, options)),
+    readBusqueda: (id: SitioId, text: string, { isRetry, ...options }: ReadOptions & Pedido) =>
+      readSearch(id, (reader) => reader.readBusqueda(text, options), { isRetry }),
     /**
      * Busca algo que solo completa lo que ya se ve. Si falla no pasa nada: no le pide la verificación al Usuario
      * ni comprueba si falla todo el Sitio.
@@ -157,8 +157,11 @@ export function createSitios(
     readHorario: (id: SitioId, options: ReadOptions) =>
       read(id, deUnaPagina, (reader) => reader.readHorario(options)),
     /** Lee una Ficha en su Sitio. */
-    readAnime: (ficha: FichaRef, options: Parameters<SitioReader["readAnime"]>[1]) =>
-      read(ficha.sitio, deUnaPagina, (reader) => reader.readAnime(ficha, options)),
+    readAnime: (
+      ficha: FichaRef,
+      { isRetry, ...options }: Parameters<SitioReader["readAnime"]>[1] & Pedido,
+    ) =>
+      read(ficha.sitio, { ...deUnaPagina, isRetry }, (reader) => reader.readAnime(ficha, options)),
 
     /** Lee los Servidores de video de un Episodio. Si su página no responde, comprueba si es todo el Sitio. */
     async readServidores(
