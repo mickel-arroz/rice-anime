@@ -13,15 +13,17 @@ export function useAnimeSearch(donde: Donde) {
   const sitiosChanged = useEffectEvent(() => {
     if (search) buscador.sitiosChanged(search, donde);
   });
-  /** Los que se pueden usar ahora. */
-  const disponibles = donde.activos
-    .filter((sitio) => !isComoCaido(sitio, noDisponible(donde.sitios[sitio.id])))
-    .map(({ id }) => id)
+  /** Los que hay, y cuáles se pueden usar ahora. */
+  const estado = donde.activos
+    .map((sitio) => `${sitio.id} ${isComoCaido(sitio, noDisponible(donde.sitios[sitio.id]))}`)
     .join();
-  // Que no quede ninguno también es un cambio, pero entonces no hay dónde buscar.
+  const shown = search && (search.buscando ?? search.viendo);
+  /** También si pasa a uno que se apagó mientras buscaba en otro. */
+  const isApagado = shown !== null && !donde.activos.some(({ id }) => id === shown);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: son lo que cambia, y ya lo mira `sitiosChanged`.
   useEffect(() => {
-    if (disponibles) sitiosChanged();
-  }, [disponibles]);
+    sitiosChanged();
+  }, [estado, isApagado]);
 
   return {
     search,
@@ -29,7 +31,7 @@ export function useAnimeSearch(donde: Donde) {
     start: (text: string) => buscador.start(text, donde),
     searchOtros: (search: AnimeSearch) => buscador.searchOtros(search, donde),
     viewSitio: (search: AnimeSearch, sitio: Sitio) => buscador.view(search, sitio, donde),
-    loadMore: buscador.loadMore,
+    loadMore: (search: AnimeSearch) => buscador.loadMore(search, donde),
     retry: (search: AnimeSearch) => buscador.retry(search, donde),
     close: buscador.close,
   };

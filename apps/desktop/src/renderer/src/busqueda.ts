@@ -40,6 +40,10 @@ export interface Donde {
   sitios: SitiosState;
 }
 
+/** Ese Sitio, tal como lo dice la lista de activos. Si se acaba de apagar, como lo conoce la app. */
+const sitioEn = (activos: readonly Sitio[], id: SitioId) =>
+  activos.find((sitio) => sitio.id === id) ?? sitioOf(id);
+
 type Api = Pick<DesktopRequests, "searchAnimes" | "getSitiosState" | "cancelSearch">;
 
 const hasResults = ({ lecturas }: AnimeSearch, id: SitioId) => {
@@ -67,10 +71,10 @@ const porMirar = (search: AnimeSearch, { activos, sitios }: Donde) =>
   );
 
 /** Deja donde se estaba buscando. Si esperaba la verificación, queda dicho que la pide. */
-function leave(search: AnimeSearch, sitios: SitiosState): AnimeSearch {
+function leave(search: AnimeSearch, { activos, sitios }: Donde): AnimeSearch {
   const { buscando, lecturas } = search;
   const left = { ...search, buscando: null, siguiente: null, isAutomatic: false };
-  if (!buscando || !isWaiting(sitioOf(buscando), sitios)) return left;
+  if (!buscando || !isWaiting(sitioEn(activos, buscando), sitios)) return left;
   return { ...left, lecturas: { ...lecturas, [buscando]: { status: "verification" } } };
 }
 
@@ -144,12 +148,12 @@ export function createBuscador(api: Api, onChange: (search: AnimeSearch | null) 
 
     /** Busca lo mismo en los que faltan por mirar. */
     searchOtros: (search: AnimeSearch, donde: Donde) =>
-      lookInEach(leave(search, donde.sitios), porMirar(search, donde)),
+      lookInEach(leave(search, donde), porMirar(search, donde)),
 
     /** Vuelve a lo que dio ese Sitio, sin buscar otra vez. Si pide la verificación, la espera y sigue. */
     async view(search: AnimeSearch, sitio: Sitio, donde: Donde) {
       if ((search.buscando ?? search.viendo) === sitio.id) return;
-      const left = leave(search, donde.sitios);
+      const left = leave(search, donde);
       if (left.lecturas[sitio.id]?.status === "verification") {
         const otros = porMirar(left, donde).filter(({ id }) => id !== sitio.id);
         return lookInEach(left, [sitio, ...otros]);
@@ -159,21 +163,23 @@ export function createBuscador(api: Api, onChange: (search: AnimeSearch | null) 
     },
 
     /** Lee la página siguiente de lo que se ve. Pulsar otra vez mientras carga no pide otra. */
-    async loadMore(search: AnimeSearch) {
+    async loadMore(search: AnimeSearch, { activos }: Donde) {
       const lectura = search.lecturas[search.viendo];
       const page = lectura?.status === "read" && lectura.value.nextPage;
       if (!page || search.buscando || search.siguiente === "loading" || search !== latest) return;
       const started: AnimeSearch = { ...search, siguiente: "loading" };
       show(started);
       // Si falla se dice, y no se sigue en otro Sitio: serían resultados de los dos.
-      const whenAsked = sitioOf(search.viendo).isLibre ? "probe" : "ask";
+      const whenAsked = sitioEn(activos, search.viendo).isLibre ? "probe" : "ask";
       const next = await api.searchAnimes(search.viendo, search.text, { whenAsked, page });
       if (latest === started) show(withPage(started, next));
     },
 
     /** Repite la que falló. */
     retry: (search: AnimeSearch, { activos }: Donde) =>
-      search.isAutomatic ? run(search, activos) : lookInEach(search, [sitioOf(search.viendo)]),
+      search.isAutomatic
+        ? run(search, activos)
+        : lookInEach(search, [sitioEn(activos, search.viendo)]),
 
     /**
      * Cambió qué Sitios hay, o cómo están. Si volvió uno de más prioridad y todavía no hay nada que ver, o si se
@@ -248,7 +254,7 @@ export interface Busqueda {
 /** Qué se muestra de una búsqueda, según qué Sitios hay y cómo están ahora. */
 export function busquedaFor(search: AnimeSearch, donde: Donde): Busqueda {
   const { activos, sitios } = donde;
-  const contenido = contenidoOf(search, sitios);
+  const contenido = contenidoOf(search, donde);
   const pasos = activos.map((sitio): Paso => {
     const va = vaOf(search, sitio, sitios);
     return {
@@ -282,9 +288,9 @@ function vaOf(search: AnimeSearch, sitio: Sitio, sitios: SitiosState): Paso["va"
 const problemOf = ({ isLibre }: Sitio, problem: NoDisponible): NoDisponible =>
   problem === "verification" && isLibre ? "unresponsive" : problem;
 
-function contenidoOf(search: AnimeSearch, sitios: SitiosState): Busqueda["contenido"] {
+function contenidoOf(search: AnimeSearch, { activos, sitios }: Donde): Busqueda["contenido"] {
   const { buscando, viendo, lecturas, siguiente } = search;
-  const sitio = sitioOf(buscando ?? viendo);
+  const sitio = sitioEn(activos, buscando ?? viendo);
   const lectura = lecturas[sitio.id];
   if (buscando || !lectura) {
     return isWaiting(sitio, sitios)

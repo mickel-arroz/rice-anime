@@ -101,7 +101,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const { rejection, chooseFolder } = useFolderChoice(system);
   const seguimiento = seguimientos.find(ficha);
   const elegir = useElegirFicha(ficha, {
-    ...{ anime, offline, followed: seguimiento?.fichas },
+    ...{ anime, activos: props.activos, offline, followed: seguimiento?.fichas },
     elegirEn: props.elegirEn ?? null,
     onFichaChange: props.onFichaChange,
   });
