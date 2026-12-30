@@ -117,14 +117,15 @@ export function createSitioBrowser({
     /**
      * Espera a que el Usuario pase la verificación que pide una página abierta en otra ventana, como la
      * de un reproductor. Con `null`, la que encontró una lectura, si aún hace falta. Se la pide una vez, por
-     * muchos que la esperen.
+     * muchos que la esperen. También termina si se apaga el Sitio.
      */
     async waitVerification(url: string | null, signal: AbortSignal): Promise<void> {
       if (url === null && !verification.isNeeded()) return;
       const solved = verification.wait({ prompt: url !== null, notifyAgain: false, url });
       if (url === null) {
         verification.askOnce();
-        return untilAborted(solved, signal);
+        await untilAborted(solved, signal);
+        return;
       }
       waitingPlayers++;
       try {
@@ -136,6 +137,8 @@ export function createSitioBrowser({
     },
     /** Abre la ventana de verificación, o la trae al frente. No hace nada si no hace falta. */
     openVerification: verification.open,
+    /** Cambió qué Sitios se usan. Si este se apagó, cierra su ventana y suelta a quien la esperaba. */
+    activosChanged: verification.activosChanged,
   };
 }
 
@@ -146,11 +149,15 @@ type Block = "verification" | "unresponsive";
 const isServerError = (status: number) => status >= 500 || [403, 408, 419, 429].includes(status);
 
 /** Espera a que se pase la verificación, hasta ese límite si lo hay. */
-async function isSolvedWithin(solved: Promise<void>, ms: number | undefined, signal: AbortSignal) {
+async function isSolvedWithin(
+  solved: Promise<boolean>,
+  ms: number | undefined,
+  signal: AbortSignal,
+) {
   const tired = Promise.withResolvers<boolean>();
   const timer = ms === undefined ? undefined : setTimeout(() => tired.resolve(false), ms);
   try {
-    return await untilAborted(Promise.race([solved.then(() => true), tired.promise]), signal);
+    return await untilAborted(Promise.race([solved, tired.promise]), signal);
   } finally {
     clearTimeout(timer);
   }

@@ -245,6 +245,7 @@ async function openApp(): Promise<OpenedApp> {
     onChange: () => {
       sendToWindow("onSitiosActivosChange")(getActivos());
       delUsuario.current()?.activosChanged();
+      for (const { browser } of Object.values(abiertos)) browser.activosChanged();
       lifecycle.activityChanged();
     },
   });
@@ -274,6 +275,7 @@ async function openApp(): Promise<OpenedApp> {
         const descargas = delUsuario.current()?.descargas.getState();
         return descargas ? esperanVerificacionText(descargas, id) : null;
       },
+      isUsed: () => getActivos().some((sitio) => sitio.id === id),
       onStateChange: () => sitios.verificationChanged(id),
     });
   const abiertos: Record<SitioId, SitioAbierto> = porSitio(open);
