@@ -190,7 +190,7 @@ Una pasada en la que un **Dispositivo** consulta en los **Sitios** cada **Anime*
 _Avoid_: cron, escaneo, chequeo, scraping
 
 **Anime atrasado**:
-Uno con **Seguimiento** al que el **Sitio** principal le debe un **Episodio**: pasaron 2 días de su fecha prevista, o desde que salió el siguiente, y no lo tiene. La **Revisión** lo busca entonces también en los de respaldo, por orden. Es cosa del **Sitio**, no del **Dispositivo**: no confundir con **Episodio atrasado**.
+Uno con **Seguimiento** al que le debe un **Episodio** el primer **Sitio activo** que lo tiene: pasaron 2 días de su fecha prevista, o desde que salió el siguiente, y no lo tiene. La **Revisión** lo busca entonces también en los que van después, por orden. Es cosa del **Sitio**, no del **Dispositivo**: no confundir con **Episodio atrasado**.
 _Avoid_: retrasado, en pausa
 
 **Paso a AnimeAV1**:
