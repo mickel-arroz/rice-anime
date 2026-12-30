@@ -23,10 +23,6 @@ import { fichasSeguidas, upTo } from "./testing-fichas.ts";
  * activarlo, todo está como antes.
  */
 
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
-
 prepareClock();
 
 const todos: readonly Sitio[] = [animeav1, tercerSitio, jkanime];

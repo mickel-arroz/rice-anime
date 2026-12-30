@@ -5,6 +5,7 @@ import {
   type FichaPorEmparejar,
   hourMs,
   minuteMs,
+  porSitio,
   type RevisionStatus,
   type Seguimiento,
   secondMs,
@@ -116,7 +117,7 @@ async function openWhileOtherRevises(options: Partial<Pick<DescargasOptions, "de
   const fine = { needsVerification: false, isBlocked: false, caida: null };
   const nothing = async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] });
   const sitios = {
-    getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
+    getState: (): SitiosState => porSitio(() => fine),
     restUntil: () => {},
     readInicio: async () => ({
       status: "read" as const,

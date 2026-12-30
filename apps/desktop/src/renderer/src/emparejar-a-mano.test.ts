@@ -1,12 +1,8 @@
 import { animeav1, type FichaRef, jkanime, porSitio, type SitioId } from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { SitioState } from "../../shared/sitios.ts";
 import { sitioParaEmparejar } from "./emparejar-a-mano.ts";
-
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
 
 const [a, f, j] = [animeav1.id, tercerSitio.id, jkanime.id] as const;
 const bien: SitioState = { needsVerification: false, isBlocked: false, caida: null };

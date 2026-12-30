@@ -1,6 +1,6 @@
 import { animeav1, type FichaRef, jkanime, type Sitio } from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import {
   type DescargaEnCurso,
   type Fallo,
@@ -12,10 +12,6 @@ import { falloInfo } from "./fallos.ts";
 import { origenText } from "./origen.ts";
 
 /* Lo guardado puede ser de un Sitio que después se apagó: ningún texto lo nombra. */
-
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
 
 const todos: readonly Sitio[] = [animeav1, tercerSitio, jkanime];
 const sin = (apagado: Sitio) => todos.filter((one) => one !== apagado);

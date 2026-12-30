@@ -12,7 +12,7 @@ import {
   type UltimoAgregado,
 } from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   type EpisodioApartado,
   type Fallo,
@@ -39,10 +39,6 @@ import { stripFor } from "./strip.ts";
 import { deRespaldoText } from "./ultimos-de-respaldo.ts";
 
 /* Lo que dicen la franja, el Detalle, los avisos y la Cola con tres Sitios: AnimeAV1, AnimeFLV y jkanime. */
-
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
 
 const flv = tercerSitio.id;
 const activos: readonly Sitio[] = [animeav1, tercerSitio, jkanime];
@@ -348,10 +344,10 @@ describe("las Fichas del Detalle", () => {
 
 test("los enlaces y las portadas son los de cualquier Sitio conocido", () => {
   const ficha = { sitio: flv, slug: "karin" };
-  expect(fichaAddress(ficha)).toBe("animeflv.test/anime/karin");
-  expect(episodioUrl(ficha, 3)).toBe("https://animeflv.test/ver/karin-3");
+  expect(fichaAddress(ficha)).toBe("animeflv.at/anime/karin");
+  expect(episodioUrl(ficha, 3)).toBe("https://animeflv.at/ver/karin-3/");
   const portada = (url: string) => hasOwnImage({ sitio: flv, imageUrl: url });
-  expect(portada("https://cdn.animeflv.test/karin.jpg")).toBe(true);
+  expect(portada("https://animeflv.at/wp-content/uploads/karin.jpg")).toBe(true);
   expect(portada("https://otra.test/karin.jpg")).toBe(false);
 });
 

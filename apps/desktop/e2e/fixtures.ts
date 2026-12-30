@@ -41,6 +41,7 @@ const testEnv = (testInfo: TestInfo) => ({
   ...(process.env as Record<string, string>),
   RICE_ANIME_UNCAUGHT_FILE: uncaughtFile(testInfo),
   RICE_ANIME_ANIMEAV1_URL: nowhere,
+  RICE_ANIME_ANIMEFLV_URL: nowhere,
   RICE_ANIME_JKANIME_URL: nowhere,
   // Responde siempre, sin salir a internet.
   RICE_ANIME_ONLINE_URL: "data:,",
@@ -234,6 +235,8 @@ interface Fixtures {
       deliversLinks?: boolean;
       /** Dirección del AnimeAV1 falso, con la barra final. Sin ella, nada responde. */
       animeav1Url?: string;
+      /** La del AnimeFLV falso, igual. */
+      animeflvUrl?: string;
       /** La del jkanime falso, igual. */
       jkanimeUrl?: string;
       /** Los Sitios activos que trae la app, por prioridad. Después manda la API: los suyos van en `startRealApi`. */
@@ -274,6 +277,7 @@ export const test = base.extend<Fixtures>({
         link,
         deliversLinks = true,
         animeav1Url = nowhere,
+        animeflvUrl = nowhere,
         jkanimeUrl = nowhere,
         activos,
         onlineUrl,
@@ -294,6 +298,7 @@ export const test = base.extend<Fixtures>({
           RICE_ANIME_API_URL: apiUrl,
           RICE_ANIME_SESSION_TOKEN: sessionToken,
           RICE_ANIME_ANIMEAV1_URL: animeav1Url,
+          RICE_ANIME_ANIMEFLV_URL: animeflvUrl,
           RICE_ANIME_JKANIME_URL: jkanimeUrl,
           RICE_ANIME_TRAY: hasTray ? "supported" : "missing",
           ...(onlineUrl && { RICE_ANIME_ONLINE_URL: onlineUrl }),

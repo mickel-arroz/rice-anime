@@ -1,8 +1,6 @@
 # Comprobar F10 antes de fusionar
 
-Son unos 40 minutos, casi todo mirar. La app de prueba lee AnimeAV1 y jkanime de verdad, pero con una cuenta, una API y una base propias en tu PC: no toca producción, tu app instalada ni tus Animes. Todo queda en la carpeta `prueba-f10` del repo, que git no ve.
-
-AnimeFLV no está: su lectura ([#141](https://github.com/mickel-arroz/rice-anime/issues/141)) quedó bloqueada. Se prueba con los dos Sitios que hay.
+Son unos 45 minutos, casi todo mirar. La app de prueba lee AnimeAV1, AnimeFLV y jkanime de verdad, pero con una cuenta, una API y una base propias en tu PC: no toca producción, tu app instalada ni tus Animes. Todo queda en la carpeta `prueba-f10` del repo, que git no ve.
 
 ## Antes de empezar
 
@@ -25,17 +23,18 @@ Para cerrarla: icono de rice-anime junto al reloj, clic derecho, **Salir**. Cada
 
 Apunta el número de lo que no salga como dice.
 
-## A. Con los dos Sitios
+## A. Con los tres Sitios
 
 **1. Descargar.** En Inicio, en "Animes nuevos", abre un Anime de esta temporada, pulsa **Estoy viendo** y síguelo desde el último Episodio. Apunta su nombre: lo usas en la parte B.
    - Baja de AnimeAV1, en 1080p o en 720p, y no pide ninguna verificación.
    - Ábrelo desde la carpeta y salta a la mitad: se ve bien.
 
 **2. El recorrido del buscador.** Busca otro Anime de temporada.
-   - Bajo el título salen AnimeAV1, con cuántos resultados dio, y jkanime, "sin mirar".
+   - Bajo el título salen AnimeAV1, con cuántos resultados dio, y AnimeFLV y jkanime, "sin mirar".
 
 **3. Buscar en otros sitios.** Pulsa ese botón.
-   - Sigue en jkanime. Solo si jkanime la pide sale su aviso: pulsa **Pasar verificación** y resuélvela. La búsqueda sigue sola.
+   - Sigue en AnimeFLV, sin pedir nada. Abre uno de sus resultados: salen su descripción, sus géneros y todos sus Episodios. Su catálogo es corto: si no lo tiene, pasa solo al siguiente o lo dice.
+   - Púlsalo otra vez: sigue en jkanime. Solo si jkanime la pide sale su aviso: pulsa **Pasar verificación** y resuélvela. La búsqueda sigue sola.
    - Al terminar, el botón desaparece.
    - Pulsa **AnimeAV1** en el recorrido: vuelven sus resultados al instante, sin buscar otra vez.
 
@@ -51,12 +50,14 @@ node apps/desktop/scripts/probar-f10.mjs --sin animeav1
 ```
 
 **5. Nada nombra AnimeAV1.** Mira Inicio, busca algo, y abre el Detalle del Anime del paso 1 y las Descargas.
-   - El recorrido solo tiene jkanime.
+   - El recorrido solo tiene AnimeFLV y jkanime.
+   - Inicio se lee de AnimeFLV: sus "Últimos agregados" son los de su página.
    - Si jkanime pide la verificación, sale su aviso.
 
-**6. Lo que sigues continúa.** Pasa la verificación y pulsa **Revisar ahora** cuando se active, a los 15 minutos de la última Revisión.
-   - El Anime del paso 1 sigue en "Estoy viendo" y ahora se lee de jkanime.
+**6. Lo que sigues continúa.** Si la pide, pasa la verificación, y pulsa **Revisar ahora** cuando se active, a los 15 minutos de la última Revisión.
+   - El Anime del paso 1 sigue en "Estoy viendo" y ahora se lee de AnimeFLV o, si no lo tiene, de jkanime.
    - Su Episodio sigue como Descargado, y no baja otra vez.
+   - Descarga otro Episodio suyo: baja de AnimeFLV si lo tiene, sin verificación. Ábrelo y salta a la mitad: se ve bien.
 
 ## C. Con jkanime apagado
 
@@ -66,7 +67,7 @@ Cierra la app y ábrela así:
 node apps/desktop/scripts/probar-f10.mjs --sin jkanime
 ```
 
-**7. "Sin sitio disponible".** Mira el Anime del paso 4. La etiqueta tarda un poco en salir, porque antes lo busca en AnimeAV1.
+**7. "Sin sitio disponible".** Mira el Anime del paso 4. La etiqueta tarda un poco en salir, porque antes lo busca en AnimeAV1 y en AnimeFLV.
    - Sigue en "Estoy viendo", con la etiqueta en ámbar.
    - En su Detalle dice "No se puede descargar más por ahora.", por qué, y **Emparejar a mano**. No nombra jkanime.
 

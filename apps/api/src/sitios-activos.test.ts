@@ -4,10 +4,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createTestApi } from "./testing.ts";
 import { open } from "./testing-fichas.ts";
 
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
-
 beforeEach(() => void vi.useFakeTimers({ now: Date.parse("2026-12-24T12:00:00.000Z") }));
 afterEach(() => void vi.useRealTimers());
 

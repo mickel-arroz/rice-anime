@@ -2,7 +2,7 @@
 -- esto le tiene que cambiar lo que recibe. Va encima de los datos de entonces, con la base ya puesta al día.
 
 insert into ficha (sitio, slug, title, image_url, description, updated_at, listed_count, listed_last, revised_at, expected_number, expected_at, tipo, estado) values
-  ('animeflv', 'karin', 'Karin FLV', 'https://cdn.animeflv.test/karin.jpg', 'La de otro Sitio.', 1798012000000, 6, 6, 1798012000000, 7, 1797800000000, 'ova', 'finished'),
+  ('animeflv', 'karin', 'Karin FLV', 'https://animeflv.at/wp-content/uploads/karin.jpg', 'La de otro Sitio.', 1798012000000, 6, 6, 1798012000000, 7, 1797800000000, 'ova', 'finished'),
   ('animeflv', 'dororo', 'Dororo FLV', null, null, 1798012000000, 4, 4, null, null, null, 'movie', 'finished'),
   ('animeflv', 'mushishi', 'Mushishi FLV', null, null, 1798012000000, 3, 3, null, null, null, 'ova', 'finished'),
   ('animeflv', 'gintama', 'Gintama FLV', null, null, 1798012000000, 1, 1, null, null, null, 'movie', 'finished'),
@@ -14,16 +14,16 @@ insert into ficha (sitio, slug, title, image_url, description, updated_at, liste
 -- Los que tiene de más no salen, ni cuentan para saber cuál es el último o cuál falta. El 6 de `karin` se detecta después
 -- de todas las peticiones: que otro Sitio ya tuviera un Episodio sí cambia, a propósito, desde cuándo se conoce.
 insert into episodio (sitio, slug, number, url, detected_at, published_at) values
-  ('animeflv', 'karin', 4, 'https://animeflv.test/ver/karin-4', 1798019600000, 1798019600000),
-  ('animeflv', 'karin', 6, 'https://animeflv.test/ver/karin-6', 1798023600000, 1798019600000),
-  ('animeflv', 'dororo', 3, 'https://animeflv.test/ver/dororo-3', 1797960000001, 1797960000000),
-  ('animeflv', 'dororo', 4, 'https://animeflv.test/ver/dororo-4', 1797960000001, 1797960000000),
-  ('animeflv', 'mushishi', 3, 'https://animeflv.test/ver/mushishi-3', 1797000000001, null),
-  ('animeflv', 'gintama', 1, 'https://animeflv.test/ver/gintama-1', 1797000000001, null),
-  ('animeflv', 'trigun', 1, 'https://animeflv.test/ver/trigun-1', 1797000000001, null),
-  ('animeflv', 'trigun', 2, 'https://animeflv.test/ver/trigun-2', 1798010000001, 1798010000000),
-  ('animeflv', 'lain', 1, 'https://animeflv.test/ver/lain-1', 1797000000001, null),
-  ('animeflv', 'paranoia', 1, 'https://animeflv.test/ver/paranoia-1', 1797900000001, 1797900000000);
+  ('animeflv', 'karin', 4, 'https://animeflv.at/ver/karin-4', 1798019600000, 1798019600000),
+  ('animeflv', 'karin', 6, 'https://animeflv.at/ver/karin-6', 1798023600000, 1798019600000),
+  ('animeflv', 'dororo', 3, 'https://animeflv.at/ver/dororo-3', 1797960000001, 1797960000000),
+  ('animeflv', 'dororo', 4, 'https://animeflv.at/ver/dororo-4', 1797960000001, 1797960000000),
+  ('animeflv', 'mushishi', 3, 'https://animeflv.at/ver/mushishi-3', 1797000000001, null),
+  ('animeflv', 'gintama', 1, 'https://animeflv.at/ver/gintama-1', 1797000000001, null),
+  ('animeflv', 'trigun', 1, 'https://animeflv.at/ver/trigun-1', 1797000000001, null),
+  ('animeflv', 'trigun', 2, 'https://animeflv.at/ver/trigun-2', 1798010000001, 1798010000000),
+  ('animeflv', 'lain', 1, 'https://animeflv.at/ver/lain-1', 1797000000001, null),
+  ('animeflv', 'paranoia', 1, 'https://animeflv.at/ver/paranoia-1', 1797900000001, 1797900000000);
 
 insert into emparejamiento (sitio, slug, otro_sitio, otro_slug, result, listed_last, searched_at) values
   ('animeflv', 'karin', 'animeav1', 'karin', 'paired', 6, 1798005000000),

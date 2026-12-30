@@ -4,6 +4,7 @@ import {
   type AnimeEnCola,
   type DescargaReport,
   type FichasDeAnime,
+  porSitio,
   type Seguimiento,
   sitiosConocidos,
 } from "@rice-anime/shared";
@@ -130,7 +131,7 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
   const fine = { needsVerification: false, isBlocked: false, caida: null };
   const nothing = async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] });
   const reader = {
-    getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
+    getState: (): SitiosState => porSitio(() => fine),
     restUntil: () => {},
     readInicio: async () => ({ status: "read" as const, value: { ultimos: [], nuevos: [] } }),
     hasHorario: () => false,

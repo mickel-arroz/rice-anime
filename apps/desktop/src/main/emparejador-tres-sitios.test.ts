@@ -20,10 +20,6 @@ import { animeLeido, sitiosCon } from "./testing.ts";
  * Con tres Sitios activos: qué se busca en los que van después del primero, y cuándo.
  */
 
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
-
 const minute = 60 * 1000;
 const [a, f, j] = [animeav1.id, tercerSitio.id, jkanime.id] as const;
 const todos = [animeav1, tercerSitio, jkanime];

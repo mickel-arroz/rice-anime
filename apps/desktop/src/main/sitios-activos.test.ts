@@ -1,6 +1,6 @@
 import { animeav1, jkanime, porSitio, type Sitio } from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { isComoCaido } from "../shared/sitios.ts";
 import {
   enCola,
@@ -10,10 +10,6 @@ import {
 } from "./descargas/testing-descargas.ts";
 import { verificationPage } from "./sitios/jkanime/testing.ts";
 import { advance, minute, open, prepareRevision, setUp } from "./testing-revision.ts";
-
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
 
 const signal = () => new AbortController().signal;
 

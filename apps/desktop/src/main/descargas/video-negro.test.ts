@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { porSitio } from "@rice-anime/shared";
 import { describe, expect, test } from "vitest";
 import type { DescargaStage } from "../../shared/descargas.ts";
 import { DiskError, type PartialFile } from "../file-guard.ts";
@@ -88,7 +89,7 @@ function download(one: EnlaceDirecto, onFix: OnFix = async () => {}) {
         },
       };
     },
-    sitios: { animeav1: sitio, jkanime: sitio },
+    sitios: porSitio(() => sitio),
     measure: async () => ({ resolution: null, durationSeconds: null }),
     hasInternet: async () => true,
     conexionesDe: createConexionesPorServidor(),

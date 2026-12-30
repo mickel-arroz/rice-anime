@@ -4,8 +4,14 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import type { FichaUpload, SitioId } from "@rice-anime/shared";
+import {
+  type FichaUpload,
+  type SitioId,
+  sitiosConocidosHeader,
+  sitiosConocidosValue,
+} from "@rice-anime/shared";
 import { busqueda, fakeAnimeav1 } from "./fake-animeav1.ts";
+import { fakeAnimeflv } from "./fake-animeflv.ts";
 import { episodioPage, fakeJkanime } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { answerImages, test as base, home } from "./fixtures.ts";
@@ -25,7 +31,7 @@ interface OpenOptions {
 }
 
 /**
- * La app con sesión en la API de verdad, y los dos Sitios falsos. Con `searched`, con una búsqueda ya
+ * La app con sesión en la API de verdad, y los Sitios falsos. Con `searched`, con una búsqueda ya
  * hecha en jkanime, tras dar AnimeAV1 un solo Anime: One Piece.
  */
 async function open(
@@ -33,6 +39,7 @@ async function open(
   { failing, searched, activos }: OpenOptions,
 ) {
   const animeav1 = fakeAnimeav1();
+  const animeflv = fakeAnimeflv();
   const site = fakeJkanime();
   /** Lo que hay fuera de esta PC, salvo la API: los Sitios y lo que dice si hay internet. */
   const internet = { isDown: false };
@@ -41,6 +48,7 @@ async function open(
       internet.isDown ? response.destroy() : listener(request, response),
     );
   const animeav1Url = `${await outside(animeav1.listener)}/`;
+  const animeflvUrl = `${await outside(animeflv.listener)}/`;
   const jkanimeUrl = `${await outside(site.listener)}/`;
   const onlineUrl = await outside((_request, response) => response.writeHead(204).end());
   const sessionToken = await seedSession();
@@ -90,7 +98,7 @@ async function open(
     }
   });
   const app = await openApp(apiUrl, {
-    ...{ sessionToken, animeav1Url, jkanimeUrl, onlineUrl },
+    ...{ sessionToken, animeav1Url, animeflvUrl, jkanimeUrl, onlineUrl },
   });
   const window = await app.firstWindow();
   await answerImages(window);
@@ -104,7 +112,7 @@ async function open(
   /** Cierra la app y la vuelve a abrir, con la sesión que ya tenía o con la de ese token. */
   const reopenApp = async ({ sessionToken = "", isHiddenStart = false } = {}) => {
     await current.close();
-    const same = { animeav1Url, jkanimeUrl, onlineUrl };
+    const same = { animeav1Url, animeflvUrl, jkanimeUrl, onlineUrl };
     current = await openApp(apiUrl, { ...same, sessionToken, isHiddenStart });
     return current;
   };
@@ -119,7 +127,12 @@ async function open(
     let token: Promise<string> | undefined;
     return async (method: string, path: string, data?: unknown) => {
       token ??= seedSession();
-      const headers = { authorization: `Bearer ${await token}`, "x-dispositivo-id": id };
+      const headers = {
+        authorization: `Bearer ${await token}`,
+        "x-dispositivo-id": id,
+        // Tiene la misma versión de la app.
+        [sitiosConocidosHeader]: sitiosConocidosValue,
+      };
       const init = { method, headers, ...(data !== undefined && { body: JSON.stringify(data) }) };
       const response = await fetch(new URL(path, realUrl), init);
       const answer = await response.text();
@@ -138,7 +151,7 @@ async function open(
     realUrl = await startRealApi({ activos });
   };
   return {
-    ...{ animeav1, site, internet, api, app, window, animeav1Url, jkanimeUrl },
+    ...{ animeav1, animeflv, site, internet, api, app, window, animeav1Url, jkanimeUrl },
     ...{ reopen, reopenApp, otherDispositivo, createDispositivo, deploy },
   };
 }

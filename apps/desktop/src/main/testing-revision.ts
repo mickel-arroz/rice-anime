@@ -289,7 +289,7 @@ const tercero: FakeSitio = {
 };
 
 /** El falso de cada uno. */
-const fakeOf = (id: SitioId) => (id === tercerSitio.id ? tercero : { animeav1, jkanime }[id]);
+const fakeOf = (id: SitioId) => ({ animeav1, animeflv: tercero, jkanime })[id];
 
 /** Los inicios abiertos ahora, y los que llegó a haber a la vez, de cualquier Sitio. */
 interface Inicios {
@@ -378,8 +378,7 @@ function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[], ini
 /**
  * `slugs` son los Animes que se siguen en AnimeAV1; `enLosDos`, los que de ellos están también en jkanime,
  * y `respaldo`, los que solo están en jkanime. `activos` es otra lista de Sitios activos, y se puede cambiar
- * después con `setActivos`. El tercer Sitio solo está si el archivo lo pide con `conTercerSitio`. `fichas` dice, en
- * vez de todo eso, en qué Sitios está cada Anime.
+ * después con `setActivos`. `fichas` dice, en vez de todo eso, en qué Sitios está cada Anime.
  */
 export function setUp({
   slugs = ["bleach", "karin", "toriko"],

@@ -1,6 +1,6 @@
 import { animeav1, jkanime, type SitioId } from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { fixture, upTo } from "./sitios/animeav1/testing.ts";
 import { verificationPage } from "./sitios/jkanime/testing.ts";
 import {
@@ -19,10 +19,6 @@ import {
  * La Revisión con tres Sitios activos: AnimeAV1, AnimeFLV y jkanime, en ese orden. Los dos primeros son libres y
  * dan horario.
  */
-
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
 
 prepareRevision();
 

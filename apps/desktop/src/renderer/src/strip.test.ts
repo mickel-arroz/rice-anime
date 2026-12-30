@@ -51,6 +51,7 @@ const strip = ({
         isBlocked: verifying.includes("animeav1"),
         caida: caidas.animeav1 ?? null,
       },
+      animeflv: { needsVerification: false, isBlocked: false, caida: null },
       jkanime: {
         needsVerification: verifying.includes("jkanime"),
         isBlocked: verifying.includes("jkanime"),

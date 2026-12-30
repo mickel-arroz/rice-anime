@@ -9,7 +9,7 @@ import {
   type Sitio,
 } from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { createTestApi } from "./testing.ts";
 import { prepareClock } from "./testing-animes-nuevos.ts";
 import { fichasSeguidas, open, type Pc, type TestApi, upTo, wait } from "./testing-fichas.ts";
@@ -17,10 +17,6 @@ import { fichasSeguidas, open, type Pc, type TestApi, upTo, wait } from "./testi
 /*
  * Un Anime con una Ficha en cada Sitio, sean dos o más. Aquí, tres.
  */
-
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
 
 prepareClock();
 

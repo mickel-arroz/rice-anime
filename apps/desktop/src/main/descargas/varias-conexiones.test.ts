@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
-import { videoBlockBytes } from "@rice-anime/shared";
+import { porSitio, videoBlockBytes } from "@rice-anime/shared";
 import { describe, expect, test, vi } from "vitest";
 import type { PartialFile } from "../file-guard.ts";
 import { enJkanime, getActivosDeLaApp } from "../testing.ts";
@@ -725,7 +725,7 @@ test("un intento no empieza hasta que el anterior soltó el archivo, aunque sea 
   const descargar = createDescargar({
     ...openDisk(),
     getActivos: getActivosDeLaApp,
-    sitios: { animeav1: sitio, jkanime: sitio },
+    sitios: porSitio(() => sitio),
     measure: async () => null,
     hasInternet: async () => true,
     conexionesDe: createConexionesPorServidor(),

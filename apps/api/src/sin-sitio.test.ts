@@ -15,10 +15,6 @@ import { open, type Pc, upTo } from "./testing-fichas.ts";
  * no quedó claro, lo sabe la API: vale para todos los Usuarios.
  */
 
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
-
 const todos: readonly Sitio[] = [animeav1, tercerSitio, jkanime];
 const sinAnimeAV1 = [tercerSitio, jkanime];
 

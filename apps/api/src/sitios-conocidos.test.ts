@@ -1,12 +1,8 @@
 import { animeav1, jkanime, type Sitio } from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { createTestApi } from "./testing.ts";
 import { open, ultimo } from "./testing-animes-nuevos.ts";
-
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
 
 const activos = [animeav1, tercerSitio, jkanime];
 

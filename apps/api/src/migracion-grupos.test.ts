@@ -7,10 +7,6 @@ import respuestas from "./fixtures/respuestas-parejas.json" with { type: "json" 
 import { primeraDiferencia } from "./testing-diferencia.ts";
 import { createOldDb, openUpdated } from "./testing-migracion.ts";
 
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
-
 /** La 1.2.0 tenía las migraciones de la 0000 a la 0023. */
 const anterior = { migrations: 24, data: ["base-f6.sql", "base-parejas.sql"] };
 const pc = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001";

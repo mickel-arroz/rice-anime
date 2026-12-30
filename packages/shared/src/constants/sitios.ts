@@ -28,6 +28,15 @@ export const animeav1 = {
   hasCoversInRelacionados: true,
 } as const satisfies SitioDefinition;
 
+export const animeflv = {
+  id: "animeflv",
+  name: "AnimeFLV",
+  url: "https://animeflv.at/",
+  imagesUrl: "https://animeflv.at/wp-content/uploads/",
+  isLibre: true,
+  hasCoversInRelacionados: false,
+} as const satisfies SitioDefinition;
+
 export const jkanime = {
   id: "jkanime",
   name: "jkanime",
@@ -40,7 +49,11 @@ export const jkanime = {
 /**
  * Todos los que la app ha usado. No se quita ninguno: sin él no se entenderían los datos guardados.
  */
-export const sitiosConocidos = [animeav1, jkanime] as const satisfies readonly SitioDefinition[];
+export const sitiosConocidos = [
+  animeav1,
+  animeflv,
+  jkanime,
+] as const satisfies readonly SitioDefinition[];
 
 export type SitioId = (typeof sitiosConocidos)[number]["id"];
 
@@ -48,6 +61,7 @@ export type SitioId = (typeof sitiosConocidos)[number]["id"];
 export const sitiosActivos: readonly Sitio[] = [
   // Comentar una línea apaga ese Sitio, sin borrar nada de lo guardado de él.
   animeav1,
+  animeflv,
   jkanime,
 ];
 
@@ -61,12 +75,14 @@ export const porSitio = <T>(of: (id: SitioId) => T) =>
 /** La forma que le da cada Sitio a la página de una Ficha, desde su raíz. */
 export const fichaPaths: Record<SitioId, (slug: string) => string> = {
   animeav1: (slug) => `media/${slug}`,
+  animeflv: (slug) => `anime/${slug}/`,
   jkanime: (slug) => `${slug}/`,
 };
 
 /** La forma que le da cada Sitio a la página de un Episodio, desde su raíz. */
 export const episodioPaths: Record<SitioId, (slug: string, number: number) => string> = {
   animeav1: (slug, number) => `media/${slug}/${number}`,
+  animeflv: (slug, number) => `ver/${slug}-${number}/`,
   jkanime: (slug, number) => `${slug}/${number}/`,
 };
 

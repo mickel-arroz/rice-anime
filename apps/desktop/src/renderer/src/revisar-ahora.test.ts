@@ -40,6 +40,7 @@ const button = ({
         isBlocked: verifying.includes("animeav1"),
         caida: isPrincipalDown ? { cause: "unresponsive", retryAt: now.toISOString() } : null,
       },
+      animeflv: { needsVerification: false, isBlocked: false, caida: null },
       jkanime: {
         needsVerification: verifying.includes("jkanime") || isPlayerBlocked,
         isBlocked: verifying.includes("jkanime"),

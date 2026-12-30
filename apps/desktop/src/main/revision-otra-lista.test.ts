@@ -16,10 +16,6 @@ import {
 
 /* La Revisión cuando la API manda otra lista de Sitios activos con la app abierta. */
 
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
-
 prepareRevision();
 
 const [a, f, j] = [animeav1.id, tercerSitio.id, jkanime.id] as const;

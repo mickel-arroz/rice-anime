@@ -31,7 +31,7 @@ interface AnimeCase {
 export interface AdapterFixtures {
   search: {
     /** Sin `nextPage`, el Sitio no dice si hay otra página. */
-    found: { html: string; count: number; first: AnimeEncontrado; nextPage?: number };
+    found: { html: string; count: number; first: AnimeEncontrado; nextPage?: number | null };
     none: string;
     /** Páginas que no son una búsqueda, o ya no se entienden. */
     changed: Record<string, string>;

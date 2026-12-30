@@ -5,6 +5,7 @@ Para el dueño del repo. Los Sitios que usa la app son una lista, por prioridad,
 ```ts
 export const sitiosActivos: readonly Sitio[] = [
   animeav1,
+  animeflv,
   jkanime,
 ];
 ```
@@ -18,7 +19,7 @@ La API se la dice a las apps, así que casi todo se cambia desplegándola:
 | Decir si pide la verificación  | Su `isLibre`                       | La API                         |
 | Añadir uno nuevo               | Varios archivos                    | La API y una versión de la app |
 
-La app instalada se entera al comprobar la sesión: al abrirla, al volver a su ventana o, como mucho, a los 15 minutos. La 1.2.0 y las anteriores no reciben la lista: siguen con AnimeAV1 y jkanime, en ese orden, hasta que se actualicen.
+La app instalada se entera al comprobar la sesión: al abrirla, al volver a su ventana o, como mucho, a los 15 minutos. La 1.2.0 y las anteriores no reciben la lista: siguen con AnimeAV1 y jkanime, en ese orden y sin AnimeFLV, hasta que se actualicen.
 
 ## Apagar un Sitio
 
@@ -27,7 +28,8 @@ La app instalada se entera al comprobar la sesión: al abrirla, al volver a su v
    ```ts
    export const sitiosActivos: readonly Sitio[] = [
      animeav1,
-     // jkanime,
+     // animeflv,
+     jkanime,
    ];
    ```
 
@@ -68,7 +70,7 @@ No cambies `sitiosSinCabecera` (`packages/shared/src/contract/sitios-conocidos.t
 ### 2. Las pruebas
 
 - **Del adaptador**: páginas reales guardadas en su carpeta `fixtures/`, con un `README.md` que diga de dónde salieron, y su `adapter.test.ts`. Ninguna prueba se conecta al Sitio.
-- **De la app compilada**: un Sitio falso, como `apps/desktop/e2e/fake-animeav1.ts`, y su variable `RICE_ANIME_<ID>_URL` en `apps/desktop/e2e/fixtures.ts`, con `nowhere` por defecto, como las otras dos.
+- **De la app compilada**: un Sitio falso, como `apps/desktop/e2e/fake-animeav1.ts`, y su variable `RICE_ANIME_<ID>_URL` en `apps/desktop/e2e/fixtures.ts`, con `nowhere` por defecto, como las otras.
 - **La lista**: las pruebas usan AnimeAV1 y jkanime aunque la de verdad cambie. La que necesite el nuevo da la suya:
 
   | Pruebas          | Dónde está la lista de siempre                  | Cómo se da otra                             |
@@ -76,7 +78,7 @@ No cambies `sitiosSinCabecera` (`packages/shared/src/contract/sitios-conocidos.t
   | Vitest           | `vitest.setup.ts`                               | La opción `activos` de las ayudas de prueba |
   | La app compilada | `activosEnv`, en `apps/desktop/e2e/fixtures.ts` | `activos`, en `startRealApi` y en `openApp` |
 
-  `packages/shared/src/testing.ts` trae un tercer Sitio simulado, para probar con tres antes de tener el de verdad. Solo `packages/shared/src/constants/sitios.test.ts` mira la lista de verdad: que tenga alguno, sin repetir, y que todos sean conocidos.
+  Solo `packages/shared/src/constants/sitios.test.ts` mira la lista de verdad: que tenga alguno, sin repetir, y que todos sean conocidos.
 
 Para probarlo a mano sin activarlo para nadie, dale otra lista a la API local. En PowerShell:
 

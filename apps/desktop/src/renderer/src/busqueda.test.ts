@@ -11,10 +11,6 @@ import type {
 } from "../../shared/sitios.ts";
 import { type AnimeSearch, busquedaFor, createBuscador, type Donde } from "./busqueda.ts";
 
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
-
 const flv = tercerSitio;
 const bien: SitioState = { needsVerification: false, isBlocked: false, caida: null };
 const bloqueado: SitioState = { ...bien, needsVerification: true, isBlocked: true };

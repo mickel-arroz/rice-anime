@@ -7,13 +7,9 @@ import {
 } from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
 import { eq } from "drizzle-orm";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { dispositivo } from "./db/schema.ts";
 import { createTestApi } from "./testing.ts";
-
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
 
 const desktopId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001";
 const laptopId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002";

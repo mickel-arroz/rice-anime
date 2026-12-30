@@ -18,10 +18,6 @@ import { createTestApi } from "./testing.ts";
 import { alta, open, ultimo } from "./testing-animes-nuevos.ts";
 import { type Pc, upTo } from "./testing-fichas.ts";
 
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
-
 /*
  * Lo que recibe una app según los Sitios que conoce, y los que se usan. Que la 1.2.0 reciba lo mismo que antes está en
  * `version-1.2.0-tercer-sitio.test.ts`.

@@ -1,5 +1,5 @@
 import { maxLiteralDepth } from "@rice-anime/shared";
-import { PageChangedError } from "../adapter.ts";
+import { PageChangedError } from "./adapter.ts";
 
 const spaces = /\s*/y;
 const string = /"(?:[^"\\\p{Cc}]|\\.)*"/uy;
@@ -10,7 +10,7 @@ const name = /[A-Za-z_$][\w$]*/y;
 const constants: Record<string, unknown> = { null: null, true: true, false: false };
 
 /**
- * Lee el primer valor de un texto en JavaScript, como los que escribe SvelteKit, sin ejecutar nada: es
+ * Lee el primer valor de un texto en JavaScript, como los que un Sitio deja en sus páginas, sin ejecutar nada: es
  * contenido no confiable. Solo admite objetos, listas, textos, números, `null`, `true`, `false` y
  * `void 0`; con cualquier otra cosa falla con `PageChangedError`.
  */

@@ -17,10 +17,6 @@ import {
   stagesOf,
 } from "./testing-descargas.ts";
 
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
-
 prepareDescargas();
 
 const animeflv = tercerSitio.id;

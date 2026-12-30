@@ -5,6 +5,7 @@ import {
   jkanime,
   type RevisionLock,
   type Sitio,
+  sitioOf,
   type TandaDeVistos,
   type UltimoAgregado,
 } from "@rice-anime/shared";
@@ -25,10 +26,6 @@ import { fichasSeguidas, type Pc, upTo } from "./testing-fichas.ts";
 /*
  * La API sigue el orden de los Sitios activos, sean cuales sean y sean los que sean.
  */
-
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
 
 prepareClock();
 
@@ -332,14 +329,14 @@ test("para saber lo que dice la card de un Anime nuevo se leen los Sitios libres
   const pc = await conOrden(losTres);
   await pc.take();
   const conCard = { imageUrl: null, tipo: "series" as const };
-  const nuevos = ["animeav1", "animeflv", "jkanime"].map((sitio) => ({
+  const nuevos = (["animeav1", "animeflv", "jkanime"] as const).map((sitio) => ({
     ...alta(sitio, conCard),
     sitio,
   }));
   for (const { sitio, slug } of nuevos)
     await leer(pc, `${sitio}/${slug}`, [1], {
       listed: undefined,
-      imageUrl: `https://cdn.${{ animeav1: "animeav1.com", animeflv: "animeflv.test", jkanime: "jkdesa.com" }[sitio]}/a.jpg`,
+      imageUrl: `${sitioOf(sitio).imagesUrl}a.jpg`,
     });
   expect(await pc.upload(nuevos)).toBe(204);
 

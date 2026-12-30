@@ -3,6 +3,8 @@ import { describe, expect, test, vi } from "vitest";
 import type { Servidor } from "../sitios/adapter.ts";
 import { readServidores as readAnimeav1 } from "../sitios/animeav1/reader.ts";
 import { fixture as animeav1Fixture } from "../sitios/animeav1/testing.ts";
+import { readServidores as readAnimeflv } from "../sitios/animeflv/reader.ts";
+import { fixture as animeflvFixture } from "../sitios/animeflv/testing.ts";
 import { readServidores } from "../sitios/jkanime/reader.ts";
 import { fixture } from "../sitios/jkanime/testing.ts";
 import type { Measure } from "./calidad.ts";
@@ -26,6 +28,7 @@ type Heights = Record<string, number | null>;
 
 const servidoresOf: Record<SitioId, (page: string) => ReturnType<typeof readAnimeav1>> = {
   animeav1: (page) => readAnimeav1({ status: 200, html: animeav1Fixture(page) }),
+  animeflv: (page) => readAnimeflv({ status: 200, html: animeflvFixture(page) }),
   jkanime: (page) => readServidores({ status: 200, html: fixture(page) }),
 };
 

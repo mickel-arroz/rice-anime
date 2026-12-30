@@ -32,7 +32,7 @@ import {
   type UltimoPublicado,
 } from "../adapter.ts";
 import { createLinks } from "../links.ts";
-import { readLiteral } from "./literal.ts";
+import { readLiteral } from "../literal.ts";
 
 const links = createLinks(animeav1);
 

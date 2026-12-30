@@ -19,7 +19,8 @@ import { button, cardOf, recorrido, results, search } from "./pantalla.ts";
 
 test.use({ searchedAtOpen: false });
 
-const todos: readonly SitioId[] = ["animeav1", "jkanime"];
+type DeSiempre = "animeav1" | "jkanime";
+const todos: readonly DeSiempre[] = ["animeav1", "jkanime"];
 const nombres = { animeav1: animeav1.name, jkanime: jkanime.name };
 const imagenes = { animeav1: "cdn.animeav1.com", jkanime: "cdn.jkdesa.com" };
 
@@ -59,7 +60,7 @@ const dicho = (window: Page) =>
   );
 
 for (const apagado of todos) {
-  const [queda] = todos.filter((id) => id !== apagado) as [SitioId];
+  const [queda] = todos.filter((id) => id !== apagado) as [DeSiempre];
 
   test(`con ${nombres[apagado]} apagado no se le nombra ni se le visita, y al reactivarlo todo vuelve`, async ({
     opened,

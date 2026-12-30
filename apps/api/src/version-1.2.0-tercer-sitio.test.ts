@@ -1,12 +1,8 @@
 import { animeav1, jkanime } from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { open120, prepareClock120, repetir } from "./testing-1.2.0.ts";
 import { ejecutar } from "./testing-migracion.ts";
-
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
 
 prepareClock120();
 

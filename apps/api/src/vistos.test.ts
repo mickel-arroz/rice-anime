@@ -3,6 +3,7 @@ import {
   type FichaUpload,
   hasFicha,
   type IndiceDeVistos,
+  sitiosSinCabecera,
   type TandaDeVistos,
   type VistoQuitado,
 } from "@rice-anime/shared";
@@ -79,7 +80,8 @@ const open = async (api: TestApi, email?: string) => {
 
 /** Karin, finalizado en AnimeAV1. */
 async function setUp() {
-  const api = await createTestApi();
+  // Con los Sitios de siempre, la versión de los Vistos cuenta desde 0.
+  const api = await createTestApi({ conoce: sitiosSinCabecera.join() });
   const pc = await open(api);
   await pc.dice("animeav1/karin", "finished");
   return { api, pc };

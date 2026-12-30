@@ -90,6 +90,8 @@ export const descargaPasosOf = (sitio: SitioId) => pasosPropios[sitio] ?? pasosC
  * pide demostrar que hay una persona. No se intenta saltar ninguna de las dos cosas.
  */
 export const animeav1UnusedServidores: readonly string[] = ["HLS", "Byse"];
+/** Los de AnimeFLV: Byse, por lo mismo. */
+export const animeflvUnusedServidores: readonly string[] = ["Byse"];
 
 /** Lo que se espera a medir un video. Con una conexión de 0,2 MB/s se tarda hasta 16 s. */
 export const measureTimeoutMs = minuteMs;

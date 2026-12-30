@@ -29,15 +29,11 @@ import {
  * una de las del Anime, y solo dice cuál es.
  */
 
-vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
-  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
-);
-
 prepareDescargas();
 
 const todos: Sitio[] = [animeav1, tercerSitio, jkanime];
 /** Karin tiene otro slug en cada uno. */
-const slugs = { animeav1: "karin", [tercerSitio.id]: "karin-flv", jkanime: "karin-tv" };
+const slugs = { animeav1: "karin", animeflv: "karin-flv", jkanime: "karin-tv" };
 const fichaEn = ({ id }: Sitio): FichaRef => ({ sitio: id, slug: slugs[id] });
 
 /** Lo que toca de Karin con esos Sitios activos. En cada uno tiene otro título. */

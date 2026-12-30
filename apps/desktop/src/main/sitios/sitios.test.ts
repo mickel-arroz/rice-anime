@@ -2,6 +2,7 @@ import {
   animeav1,
   jkanime,
   minuteMs,
+  porSitio,
   type Sitio,
   type SitioId,
   secondMs,
@@ -10,9 +11,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { noDisponible, type SitioReading } from "../../shared/sitios.ts";
 import { getActivosDeLaApp } from "../testing.ts";
 import type { Page, SitioAdapter } from "./adapter.ts";
-import { createAnimeav1Adapter } from "./animeav1/adapter.ts";
+import { adapters } from "./adapters.ts";
 import { createSitioBrowser } from "./browser.ts";
-import { createJkanimeAdapter } from "./jkanime/adapter.ts";
 import { fixture } from "./jkanime/testing.ts";
 import { createSitioReader } from "./sitio-reader.ts";
 import { createSitios } from "./sitios.ts";
@@ -23,12 +23,12 @@ const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 type Failure = Exclude<SitioReading<unknown>["status"], "read">;
 
-/** Dos Sitios abiertos, que solo anotan lo que se les pide. Responden bien, salvo lo que diga `failing`. */
+/** Los Sitios abiertos, que solo anotan lo que se les pide. Responden bien, salvo lo que diga `failing`. */
 function setUp({ activos = [animeav1, jkanime] as Sitio[] } = {}) {
   const calls: string[] = [];
   const pending = new Set<SitioId>();
   /** Lo que falla de cada uno: "inicio", "búsqueda" o el slug de una Ficha. */
-  const failing: Record<SitioId, Record<string, Failure>> = { animeav1: {}, jkanime: {} };
+  const failing: Record<SitioId, Record<string, Failure>> = porSitio(() => ({}));
   const internet = { isUp: true };
   /** El inicio de los Sitios no contesta hasta que se le diga. */
   const slow = { isInicioHung: false, answer: () => {} };
@@ -78,10 +78,11 @@ function setUp({ activos = [animeav1, jkanime] as Sitio[] } = {}) {
       cancelVerification: () => void pending.delete(id),
     },
   });
-  const sitios = createSitios(
-    { animeav1: open("animeav1"), jkanime: open("jkanime") },
-    { hasInternet: async () => internet.isUp, onChange, getActivos: () => activos },
-  );
+  const sitios = createSitios(porSitio(open), {
+    hasInternet: async () => internet.isUp,
+    onChange,
+    getActivos: () => activos,
+  });
   const options = { signal: new AbortController().signal };
   return {
     calls,
@@ -149,7 +150,7 @@ test("lee la página de la búsqueda que se le pide", async () => {
   expect(calls).toEqual(["animeav1: busca karin, página 3"]);
 });
 
-/** Los dos Sitios con su lector y su Navegador de verdad. Todas las páginas responden lo mismo. */
+/** Cada Sitio con su lector y su Navegador de verdad. Todas las páginas responden lo mismo. */
 function setUpBusqueda(respond: (visits: number) => Promise<Page>) {
   let visits = 0;
   const open = (adapter: SitioAdapter) => {
@@ -168,7 +169,7 @@ function setUpBusqueda(respond: (visits: number) => Promise<Page>) {
     return { browser, reader: createSitioReader({ adapter, browser, siteUrl: adapter.sitio.url }) };
   };
   return createSitios(
-    { animeav1: open(createAnimeav1Adapter()), jkanime: open(createJkanimeAdapter()) },
+    porSitio((id) => open(adapters[id])),
     { hasInternet: async () => true, onChange: () => {}, getActivos: getActivosDeLaApp },
   );
 }
@@ -246,6 +247,7 @@ test("la verificación de cada uno va aparte, y si la piden los dos va antes la 
   pending.add("jkanime");
   expect(sitios.getState()).toEqual({
     animeav1: { needsVerification: false, isBlocked: false, caida: null },
+    animeflv: { needsVerification: false, isBlocked: false, caida: null },
     jkanime: { needsVerification: true, isBlocked: true, caida: null },
   });
   expect(sitios.getToVerify()?.name).toBe("jkanime");

@@ -1,5 +1,10 @@
 import { join } from "node:path";
-import type { FichaPorEmparejar, RevisionStatus, Seguimiento } from "@rice-anime/shared";
+import {
+  type FichaPorEmparejar,
+  porSitio,
+  type RevisionStatus,
+  type Seguimiento,
+} from "@rice-anime/shared";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { SitioReading, SitiosState } from "../shared/sitios.ts";
 import { dir, downloading, prepareDescargas } from "./descargas/testing-descargas.ts";
@@ -89,7 +94,7 @@ function setUp() {
 
   const fine = { needsVerification: false, isBlocked: false, caida: null };
   const sitios = {
-    getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
+    getState: (): SitiosState => porSitio(() => fine),
     restUntil: () => {},
     readInicio: async () => ({ status: "read" as const, value: { ultimos: [], nuevos: [] } }),
     hasHorario: () => false,
