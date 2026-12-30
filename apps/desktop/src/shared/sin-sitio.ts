@@ -21,6 +21,12 @@ export interface Donde {
  */
 export type SinSitio = { why: "caido"; caidos: Sitio[] } | { why: "apagado" };
 
+/** Se puede leer ahora, sin que el Usuario haga nada. */
+export const isDisponible = ({ id }: Sitio, sitios: SitiosState) => {
+  const { porComprobar = false, ...state } = sitios[id];
+  return !porComprobar && noDisponible(state) === null;
+};
+
 /** Está caído, o lo estaba y todavía no se comprobó que haya vuelto. */
 const isCaido = (sitio: Sitio, sitios: SitiosState) => {
   const state = sitios[sitio.id];

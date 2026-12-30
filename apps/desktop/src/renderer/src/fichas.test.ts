@@ -211,7 +211,7 @@ const offer = (
   { otra = false, has = (_number: number): boolean => true, enCola = [] as number[] } = {},
 ) =>
   quitadasOffer(av1, has, {
-    ...{ terminadas, current: null, pausados: [], apartados: [] },
+    ...{ terminadas, current: null, pausados: [], apartados: [], sinSitio: [] },
     emparejados: otra ? [[av1, { sitio: "jkanime", slug: "faro-tv" }]] : [],
     cola: [
       {

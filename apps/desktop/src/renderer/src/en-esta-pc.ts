@@ -22,6 +22,8 @@ import { descargasFailure } from "./messages.ts";
 /** Qué hay de un Episodio en esta PC. */
 export type EnEstaPc = { number: number } & (
   | { state: "downloading" | "paused" | "missing" | "changed" | "cancelled" }
+  /** Espera a que haya un Sitio disponible con su Anime. */
+  | { state: "no-sitio" }
   /** Con `readyAt`, acaba de publicarse y no empieza hasta entonces. */
   | { state: "queued"; readyAt: string | null }
   /** Con `last`, su archivo está bien y lo que no se pudo fue volver a descargarlo. */
@@ -32,15 +34,16 @@ export type EnEstaPc = { number: number } & (
 );
 export type EnEstaPcState = EnEstaPc["state"];
 
-/** Hay algo bajando, en cola o que espera al Usuario. */
+/** Hay algo bajando, en cola o aparte. */
 export const hasPendientes = ({
   current,
   cola,
   apartados,
-}: Pick<DescargasDeEstaPc, "current" | "cola" | "apartados">) =>
-  current !== null || (cola?.length ?? 0) > 0 || apartados.length > 0;
+  sinSitio,
+}: Pick<DescargasDeEstaPc, "current" | "cola" | "apartados" | "sinSitio">) =>
+  current !== null || (cola?.length ?? 0) > 0 || apartados.length + sinSitio.length > 0;
 
-/** Qué pasa con lo que está en la cola, sin contar la que baja ni los que esperan al Usuario. */
+/** Qué pasa con lo que está en la cola, sin contar la que baja ni los que están aparte. */
 export function colaStatus({
   cola,
   pausados,
@@ -55,7 +58,7 @@ export function colaStatus({
  * por bajar; después, el archivo que sigue bien, y si no, lo último que pasó.
  */
 export function enEstaPc(ficha: FichaRef, fuentes: DescargasDeEstaPc) {
-  const { current, cola, pausados, apartados, terminadas } = fuentes;
+  const { current, cola, pausados, apartados, sinSitio, terminadas } = fuentes;
   const isOfAnime = isSameAnimeIn(fuentes, ficha);
   const found = new Map<number, EnEstaPc>();
   const add = (one: EnEstaPc) => {
@@ -72,6 +75,7 @@ export function enEstaPc(ficha: FichaRef, fuentes: DescargasDeEstaPc) {
   for (const one of apartados) {
     if (isOfAnime(one)) add({ number: one.number, state: "apart", apartado: one });
   }
+  for (const one of sinSitio) if (isOfAnime(one)) add({ number: one.number, state: "no-sitio" });
   for (const one of terminadas) if (isOfAnime(one)) add(terminadaEnEstaPc(one));
   return found;
 }
@@ -141,6 +145,7 @@ const counted: Partial<Record<EnEstaPcState, [one: string, many: string]>> = {
   queued: ["en cola", "en cola"],
   paused: ["en pausa", "en pausa"],
   apart: ["te espera", "te esperan"],
+  "no-sitio": ["sin sitio", "sin sitio"],
   failed: ["falló", "fallaron"],
   missing: ["no está", "no están"],
   changed: ["cambió", "cambiaron"],
@@ -153,8 +158,14 @@ export const stateCountText = (state: EnEstaPcState, count: number) =>
 export const countOf = (all: InState[], wanted: EnEstaPcState) =>
   all.filter(({ state }) => state === wanted).length;
 
-const enCola: ReadonlySet<CasillaState> = new Set(["downloading", "queued", "paused", "apart"]);
-/** Está en la cola, también si baja, está en pausa o espera al Usuario. */
+const enCola: ReadonlySet<CasillaState> = new Set([
+  "downloading",
+  "queued",
+  "paused",
+  "apart",
+  "no-sitio",
+]);
+/** Está en la cola, también si baja, está en pausa o aparte. */
 export const isEnCola = (state: CasillaState) => enCola.has(state);
 export const enColaCount = (all: InState[]) => all.filter(({ state }) => isEnCola(state)).length;
 
@@ -171,7 +182,7 @@ export function tallyText(all: InState[]) {
   const downloaded = countOf(all, "downloaded");
   const parts = [
     downloaded > 0 && `${downloaded} ${downloaded === 1 ? "descargado" : "descargados"}`,
-    ...(["queued", "paused", "apart", "failed"] as const).map((state) => {
+    ...(["queued", "paused", "apart", "no-sitio", "failed"] as const).map((state) => {
       const count = countOf(all, state);
       return count > 0 && stateCountText(state, count);
     }),

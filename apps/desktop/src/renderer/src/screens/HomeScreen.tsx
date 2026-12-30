@@ -241,6 +241,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       return (
         <MisVistos
           vistos={vistos}
+          {...donde}
           offline={offline}
           orden={ordenDeVistos}
           filtros={filtrosDeVistos}
@@ -259,7 +260,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         percent={enCurso?.percent ?? null}
         offline={offline}
         paso={paso}
-        activos={activos}
+        {...donde}
         orden={orden}
         filtros={filtros}
         onFiltrosChange={setFiltros}

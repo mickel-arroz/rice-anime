@@ -1,4 +1,4 @@
-import { fichaKey, type Visto, vistosPorTanda } from "@rice-anime/shared";
+import { fichaKey, type Sitio, type Visto, vistosPorTanda } from "@rice-anime/shared";
 import {
   memo,
   type RefObject,
@@ -6,9 +6,11 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
 } from "react";
-import type { AnimeConTitulo } from "../../../shared/sitios.ts";
+import { sinSitioName, sinSitioOf } from "../../../shared/sin-sitio.ts";
+import type { AnimeConTitulo, SitiosState } from "../../../shared/sitios.ts";
 import type { useOrdenDeVistos } from "../ajustes.ts";
 import { calificacionNumber } from "../calificacion.ts";
 import { estadoNames } from "../etiquetas.ts";
@@ -30,6 +32,9 @@ import { ViewHead } from "./ViewHead.tsx";
 interface MisVistosProps {
   /** Lo que se sabe de todos. Los de la lista se piden aparte. */
   vistos: Pick<Vistos, "vistos" | "version">;
+  /** Los Sitios que se usan, por prioridad, y cómo está cada uno. */
+  activos: readonly Sitio[];
+  sitios: SitiosState;
   offline: boolean;
   orden: ReturnType<typeof useOrdenDeVistos>;
   filtros: FiltrosDeVistos;
@@ -43,12 +48,31 @@ interface MisVistosProps {
 
 /** "Vistos": lo que el Usuario ya terminó, con su Calificación. Va en el lugar de "Estoy viendo". */
 export function MisVistos(props: MisVistosProps) {
-  const { vistos: indice, offline, isDetalleOpen, onRetry, onOpen, onClose } = props;
+  const {
+    vistos: indice,
+    activos,
+    sitios,
+    offline,
+    isDetalleOpen,
+    onRetry,
+    onOpen,
+    onClose,
+  } = props;
   const { orden: ajusteDeOrden, filtros, onFiltrosChange } = props;
   const { vistos: todos } = indice;
   const { orden, setOrden } = ajusteDeOrden;
   const tandas = useTandasDeVistos({ orden, ...filtros, indice, offline });
   const { lista, pidiendo } = tandas;
+  // Dónde está cada uno lo dice el índice, que se pone al día sin pedir otra vez la lista.
+  const sinSitio = useMemo(
+    () =>
+      new Set(
+        (todos ?? [])
+          .filter((visto) => sinSitioOf(visto, { activos, sitios }))
+          .flatMap(({ fichas }) => fichas.map(fichaKey)),
+      ),
+    [todos, activos, sitios],
+  );
   const isEmpty = todos?.length === 0;
   const isUnavailable = !lista && !isEmpty && tandas.failed;
   const isLoading = !lista && !isEmpty && !isUnavailable;
@@ -137,6 +161,7 @@ export function MisVistos(props: MisVistosProps) {
       <>
         <Estante
           vistos={lista.vistos}
+          sinSitio={sinSitio}
           onOpen={open}
           onEnd={lista.siguen > 0 && !pidiendo && !tandas.failed ? loadMore : null}
           llegan={pidiendo === "more" ? lista.siguen : 0}
@@ -203,6 +228,8 @@ function Anuncio({ isLoading, isLoadingMore, count }: AnuncioProps) {
 interface EstanteProps {
   /** En su orden. */
   vistos: Visto[];
+  /** Las Fichas de los que no tienen ningún Sitio disponible. */
+  sinSitio: ReadonlySet<string>;
   onOpen: (visto: Visto) => void;
   /** Se llegó a la última fila. `null` si no hay nada más que pedir, o ya se está pidiendo. */
   onEnd: (() => void) | null;
@@ -212,7 +239,7 @@ interface EstanteProps {
 }
 
 /** Las cards de los que ya llegaron y los huecos de los que están llegando. Las portadas se piden al acercarse. */
-const Estante = memo(({ vistos, onOpen, onEnd, llegan, title }: EstanteProps) => {
+const Estante = memo(({ vistos, sinSitio, onOpen, onEnd, llegan, title }: EstanteProps) => {
   const last = useRef<HTMLLIElement>(null);
   const reachEnd = useEffectEvent(() => onEnd?.());
   const canReachEnd = onEnd !== null;
@@ -230,7 +257,7 @@ const Estante = memo(({ vistos, onOpen, onEnd, llegan, title }: EstanteProps) =>
     <ul className={styles.list}>
       {vistos.map((visto, index) => (
         <li key={fichaKey(visto)} ref={index === vistos.length - 1 ? last : undefined}>
-          <VistoCard visto={visto} onOpen={onOpen} title={title} />
+          <VistoCard {...{ visto, onOpen, title }} isSinSitio={sinSitio.has(fichaKey(visto))} />
         </li>
       ))}
       {skeletons(llegan)}
@@ -240,16 +267,22 @@ const Estante = memo(({ vistos, onOpen, onEnd, llegan, title }: EstanteProps) =>
 
 interface VistoCardProps extends Pick<EstanteProps, "onOpen" | "title"> {
   visto: Visto;
+  isSinSitio: boolean;
 }
 
 /** Uno, con sus estrellas abajo, a la misma altura en toda la fila. Está Finalizado, así que solo se dice si volvió a emisión. */
-const VistoCard = memo(({ visto, onOpen, title }: VistoCardProps) => {
+const VistoCard = memo(({ visto, isSinSitio, onOpen, title }: VistoCardProps) => {
   const place = useRef<HTMLDivElement>(null);
   // Se quitó de Vistos, y tenía el foco.
   useFocusOnRemoval(place, title);
   return (
     <div ref={place} className={styles.card}>
       <CarruselAnimeCard title={visto.title} imageUrl={visto.imageUrl} onOpen={() => onOpen(visto)}>
+        {isSinSitio && (
+          <Tag tone="alert" isSmall>
+            {sinSitioName}
+          </Tag>
+        )}{" "}
         {visto.estado === "airing" && (
           <Tag tone="airing" isSmall>
             {estadoNames.airing}

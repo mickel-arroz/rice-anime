@@ -16,11 +16,11 @@ export interface TableroRow extends FichaRef {
 }
 
 /**
- * Las filas del tablero: el Anime que está bajando, los de la cola en su orden, los que esperan al
- * Usuario, y después los de actividad más reciente.
+ * Las filas del tablero: el Anime que está bajando, los de la cola en su orden, los que están
+ * aparte, y después los de actividad más reciente.
  */
 export function tableroRows(fuentes: DescargasDeEstaPc): TableroRow[] {
-  const { current, cola, apartados, terminadas } = fuentes;
+  const { current, cola, apartados, sinSitio, terminadas } = fuentes;
   const ofAnime = enEstaPcByAnime(fuentes);
   const principalOf = principalIn(fuentes.emparejados);
   const animes = new Map<string, FichaRef & Pick<EpisodioDescarga, "title" | "startEpisodio">>();
@@ -28,6 +28,7 @@ export function tableroRows(fuentes: DescargasDeEstaPc): TableroRow[] {
     ...(current ? [current] : []),
     ...(cola ?? []),
     ...apartados,
+    ...sinSitio,
     ...terminadas,
   ]) {
     const ficha = principalOf(one);

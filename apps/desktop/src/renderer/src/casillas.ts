@@ -1,3 +1,4 @@
+import { sinSitioName } from "../../shared/sin-sitio.ts";
 import type { EnEstaPcState } from "./en-esta-pc.ts";
 
 /** Qué es de un Episodio. */
@@ -16,6 +17,7 @@ export const casillaNames: Record<CasillaState, string> = {
   queued: "En cola",
   paused: "En pausa",
   apart: "Te espera",
+  "no-sitio": sinSitioName,
   failed: "Descarga fallida",
   missing: "No está en la carpeta",
   changed: "El archivo cambió",
@@ -40,6 +42,8 @@ const familias: Record<CasillaState, Familia> = {
   downloading: "onTheWay",
   queued: "onTheWay",
   paused: "paused",
+  // No pide nada al Usuario: sigue solo.
+  "no-sitio": "paused",
   upcoming: "onTheWay",
   apart: "attention",
   failed: "attention",

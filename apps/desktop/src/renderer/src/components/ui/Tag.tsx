@@ -2,9 +2,9 @@ import styles from "./Tag.module.css";
 
 /**
  * Su color. `accent`: algo que lo distingue de los demás. `airing` y `finished`: su Estado. `quiet`: algo que
- * tienen todos, y llama menos la atención.
+ * tienen todos, y llama menos la atención. `alert`: un problema.
  */
-export type TagTone = "accent" | "airing" | "finished" | "quiet";
+export type TagTone = "accent" | "alert" | "airing" | "finished" | "quiet";
 
 interface TagProps {
   children: string;

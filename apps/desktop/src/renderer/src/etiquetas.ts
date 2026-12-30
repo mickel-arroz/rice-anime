@@ -5,6 +5,7 @@ import {
   sitioOf,
   type TipoDeAnime,
 } from "@rice-anime/shared";
+import { sinSitioName } from "../../shared/sin-sitio.ts";
 import type { TagTone } from "./components/ui/Tag.tsx";
 import type { AnimeTag } from "./components/ui/Tags.tsx";
 
@@ -30,11 +31,14 @@ const soloEn = (sitio: SitioId) => `Solo en ${sitioOf(sitio).name}`;
  * en el Detalle se distingue de los géneros.
  */
 export function etiquetasDe(
-  anime: Partial<Pick<Seguimiento, "sitio" | "estado" | "tipo" | "isSoloEnRespaldo">>,
+  anime: Partial<Pick<Seguimiento, "sitio" | "estado" | "tipo" | "isSoloEnRespaldo">> & {
+    isSinSitio?: boolean;
+  },
   deTipo: TagTone = "quiet",
 ): AnimeTag[] {
-  const { sitio, estado, tipo, isSoloEnRespaldo } = anime;
+  const { sitio, estado, tipo, isSoloEnRespaldo, isSinSitio } = anime;
   return [
+    ...(isSinSitio ? [{ text: sinSitioName, tone: "alert" as const }] : []),
     ...(estado ? [{ text: estadoNames[estado], tone: estado }] : []),
     ...(tipo ? [{ text: tipoNames[tipo], tone: deTipo }] : []),
     ...(sitio && isSoloEnRespaldo ? [{ text: soloEn(sitio) }] : []),

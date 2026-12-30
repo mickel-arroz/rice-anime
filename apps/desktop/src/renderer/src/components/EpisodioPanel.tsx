@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import type { CasillaState } from "../casillas.ts";
 import type { DetalleDeAnime } from "../detalle.ts";
 import { casillaStateOf, type EnEstaPc, pideAtencion, tallyText } from "../en-esta-pc.ts";
@@ -31,6 +31,8 @@ interface EpisodioPanelProps extends EpisodiosProps {
   /** Lo que hace el Usuario con ellos, y la casilla abierta. */
   detalle: DetalleDeAnime;
   deValidar: ValidacionDeAnime;
+  /** Bajo las casillas: por qué no se puede descargar más. */
+  sinSitio: ReactNode;
   context: DescargasContext;
 }
 
@@ -135,6 +137,7 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       {otros.some(({ episodios }) => episodios.status === "known") && (
         <MarcasLegend otros={otros} />
       )}
+      {props.sinSitio}
       {selected !== undefined && <div tabIndex={-1}>{inspection(selected)}</div>}
       {selected !== undefined && otros.length > 0 && (
         <OtrosDispositivosList otros={otros} number={selected} />

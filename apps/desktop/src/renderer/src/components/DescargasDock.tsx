@@ -19,7 +19,16 @@ interface DescargasDockProps extends DescargasState {
 
 /** El pie de Descargas, siempre a la vista: qué baja o qué sigue, y cuánto hay en cola. */
 export function DescargasDock(props: DescargasDockProps) {
-  const { current, cola, apartados, terminadas, enCurso: info, isColaPending, onOpen } = props;
+  const {
+    current,
+    cola,
+    apartados,
+    sinSitio,
+    terminadas,
+    enCurso: info,
+    isColaPending,
+    onOpen,
+  } = props;
   const { isTodoEnPausa, pausados } = props;
   const enPausa = new Set(pausados.map(keyOf));
   const all = cola?.flatMap(({ episodios, ...anime }) =>
@@ -35,9 +44,11 @@ export function DescargasDock(props: DescargasDockProps) {
   const last = lastDownloaded(terminadas);
   const count = queued?.length ?? 0;
   const [apartado] = apartados;
+  const [esperando] = sinSitio;
   /** Ya lo dice el pie entero. */
   const isOnlyPausados = !current && !next && (pausado !== undefined || isTodoEnPausa);
   const isOnlyApartados = !current && !next && !isOnlyPausados && apartado !== undefined;
+  const isOnlySinSitio = !current && !next && !isOnlyPausados && !apartado && Boolean(esperando);
   return (
     <section
       className={`${styles.dock} ${info?.isProblem ? styles.problem : ""}`}
@@ -119,6 +130,23 @@ export function DescargasDock(props: DescargasDockProps) {
             <span className={styles.stage}>No hay nada más en cola.</span>
           </p>
         </>
+      ) : esperando ? (
+        <>
+          <Casilla
+            number={esperando.number}
+            state="no-sitio"
+            isStart={esperando.number === esperando.startEpisodio}
+            className={styles.cell}
+          />
+          <p>
+            <strong>{sinSitioText(sinSitio.length)}</strong>
+            <span className={styles.stage}>
+              {sinSitio.length === 1
+                ? "Bajará solo cuando alguno lo tenga."
+                : "Bajarán solos cuando alguno los tenga."}
+            </span>
+          </p>
+        </>
       ) : (
         <>
           {cola && last ? (
@@ -145,6 +173,9 @@ export function DescargasDock(props: DescargasDockProps) {
       {apartado && !isOnlyApartados && (
         <span className={styles.apart}>{stateCountText("apart", apartados.length)}</span>
       )}
+      {esperando && !isOnlySinSitio && (
+        <span className={styles.count}>{stateCountText("no-sitio", sinSitio.length)}</span>
+      )}
       {failedCount > 0 && (
         <span className={styles.failed}>{stateCountText("failed", failedCount)}</span>
       )}
@@ -154,6 +185,9 @@ export function DescargasDock(props: DescargasDockProps) {
     </section>
   );
 }
+
+const sinSitioText = (count: number) =>
+  `${count} ${count === 1 ? "Episodio" : "Episodios"} sin sitio disponible`;
 
 /** Cuántas fallidas se ven en Descargas. */
 function useFailedCount(terminadas: Terminada[]) {

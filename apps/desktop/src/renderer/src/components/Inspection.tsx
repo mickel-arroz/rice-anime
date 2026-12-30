@@ -111,6 +111,8 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
         return <Queued readyAt={episodio.readyAt} />;
       case "paused":
         return "No baja hasta que lo reanudes. Sigue donde iba, si su Servidor de video lo permite.";
+      case "no-sitio":
+        return "Ningún sitio puede darlo ahora. Bajará solo cuando alguno lo tenga.";
       case "cancelled":
         return "La cancelaste. No se baja sola otra vez.";
       case "missing":

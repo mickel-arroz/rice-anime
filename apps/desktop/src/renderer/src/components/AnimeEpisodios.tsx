@@ -1,4 +1,5 @@
 import type { FichaRef, FichasDeAnime, Sitio, SitioId } from "@rice-anime/shared";
+import type { ReactNode } from "react";
 import { fichasIn, pendientesEnEstaPc } from "../../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { atrasoNotice, sitioPorElegir } from "../atraso.ts";
@@ -46,6 +47,8 @@ interface AnimeEpisodiosProps {
   deValidar: ValidacionDeAnime;
   /** Devuelve si quedó elegida otra Carpeta raíz. */
   chooseFolder: () => Promise<boolean>;
+  /** Lo que se dice si no tiene ningún Sitio disponible. Entonces tampoco cuenta como atrasado. */
+  sinSitio: ReactNode;
   /** Abre la elección de su Ficha en ese Sitio. */
   onElegir: (sitio: SitioId) => void;
 }
@@ -60,7 +63,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
   const isPickingSueltos = detalle.modo.name === "sueltos";
   const isAvailable = availableIn(episodios, fichas !== null);
   const offer = quitadasOffer(ficha, isAvailable, descargas);
-  const atraso = fichas && atrasoNotice(fichas, isAvailable, now);
+  const atraso = !props.sinSitio && fichas && atrasoNotice(fichas, isAvailable, now);
   const porElegir = fichas && sitioPorElegir(fichas);
   const numbers = episodios.map(({ number }) => number);
   return (
@@ -91,6 +94,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
         {...{ isUpdating, isPartial, ficha, episodios, inicio, isDownloading, otros }}
         {...{ detalle, enPc }}
         deValidar={props.deValidar}
+        sinSitio={props.sinSitio}
         isColaKnown={descargas.cola !== null}
         faltan={pendientesEnEstaPc(ficha, numbers, inicio?.number, descargas).faltan}
         context={{

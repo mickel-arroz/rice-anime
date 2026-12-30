@@ -61,6 +61,10 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
       { ...solo, episodios: [{ number: 2, isAgain: true, isRequested: true, readyAt: null }] },
     ],
     apartados: [apartado(11), { ...apartado(12), slug: "bleach" }],
+    sinSitio: [
+      { ...karin, number: 13 },
+      { ...karin, number: 14, slug: "bleach" },
+    ],
     emparejados: [],
     pausados: [],
     terminadas: [
@@ -83,6 +87,7 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
     [1, "downloading"],
     [2, "queued"],
     [11, "apart"],
+    [13, "no-sitio"],
     [3, "downloaded"],
     [4, "missing"],
     [5, "changed"],
@@ -91,8 +96,8 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
     [8, "failed"],
     [9, "cancelled"],
   ]);
-  // En la cola cuentan también el que baja y el que espera al Usuario.
-  expect(enColaCount([...found.values()])).toBe(3);
+  // En la cola cuentan también el que baja y los que están aparte.
+  expect(enColaCount([...found.values()])).toBe(4);
   expect(found.get(3)).toMatchObject({ last: failed });
   expect(found.get(11)).toMatchObject({
     apartado: { cause: { name: "verification", sitio: "jkanime" } },
@@ -108,6 +113,7 @@ test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni 
     current: { ...karin, number: 3, stage: { name: "verifying" } } as const,
     cola: [enCola("karin", 4), enCola("bleach", 2)],
     apartados: [apartado(10), { ...apartado(8), slug: "bleach" }],
+    sinSitio: [{ ...karin, number: 11 }],
     emparejados: [],
     pausados: [],
     terminadas: [
@@ -119,28 +125,29 @@ test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni 
       { ...downloaded(9), sitio: "animeav1" as const },
     ],
   };
-  const numbers = [1, 2, 3, 4, 5, 5.5, 6, 7, 8, 9, 10];
+  const numbers = [1, 2, 3, 4, 5, 5.5, 6, 7, 8, 9, 10, 11];
 
-  const enTotal = { faltan: [2, 7, 8, 9], enCola: [3, 4, 10] };
+  const enTotal = { faltan: [2, 7, 8, 9], enCola: [3, 4, 10, 11] };
   expect(pendientesEnEstaPc(karin, numbers, 2, fuentes)).toEqual(enTotal);
   const nada = { faltan: [], enCola: [] };
   expect(pendientesEnEstaPc(karin, numbers, undefined, fuentes)).toEqual(nada);
   // Sin saber qué está en la cola tampoco se sabe qué falta; sí lo que baja y lo que espera.
   const sinCola = pendientesEnEstaPc(karin, numbers, 2, { ...fuentes, cola: null });
-  expect(sinCola).toEqual({ faltan: [], enCola: [3, 10] });
+  expect(sinCola).toEqual({ faltan: [], enCola: [3, 10, 11] });
 });
 
-test("hay algo pendiente si algo baja, está en cola o espera al Usuario", () => {
+test("hay algo pendiente si algo baja, está en cola o está aparte", () => {
   const current = { ...karin, number: 3, stage: { name: "verifying" } } as const;
   const enCola = {
     ...solo,
     episodios: [{ number: 4, isAgain: false, isRequested: false, readyAt: null }],
   };
 
-  const nothing = { current: null, cola: [], apartados: [] };
+  const nothing = { current: null, cola: [], apartados: [], sinSitio: [] };
   expect(hasPendientes({ ...nothing, current, cola: null })).toBe(true);
   expect(hasPendientes({ ...nothing, cola: [enCola] })).toBe(true);
   expect(hasPendientes({ ...nothing, apartados: [apartado(1)] })).toBe(true);
+  expect(hasPendientes({ ...nothing, sinSitio: [{ ...karin, number: 1 }] })).toBe(true);
   expect(hasPendientes(nothing)).toBe(false);
   // Todavía no se sabe.
   expect(hasPendientes({ ...nothing, cola: null })).toBe(false);
