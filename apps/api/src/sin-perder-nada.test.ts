@@ -162,6 +162,15 @@ describe("los Últimos agregados y las Revisiones", () => {
     expect(await lista(nueva)).toEqual(["jkanime/trigun"]);
   });
 
+  test("mientras la hace, no se dice que la lista sea de ninguna hora", async () => {
+    const { api, nueva, anterior } = await setUp();
+    api.deploy([jkanime]);
+    wait(4 * hour);
+    await tomar(anterior);
+    expect(await anterior.upload([], [ultimo("lain", 1, { sitio: "animeav1" })])).toBe(204);
+    expect(await estado(nueva)).toMatchObject({ running: "elsewhere", ultimosAt: null });
+  });
+
   test("entre las dos no se hacen Revisiones sin fin: dos cada 4 horas, y una si solo hay de una clase", async () => {
     const { api, nueva, anterior } = await setUp();
     api.deploy([jkanime]);

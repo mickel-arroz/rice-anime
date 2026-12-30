@@ -306,7 +306,7 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
     lastCompletedAt: lastCompletedAt?.toISOString() ?? null,
     nextAt: afterLast(isAlDia ? revisionIntervalMs : revisionManualMs),
     manualAt: afterLast(revisionManualMs),
-    ultimosAt: ultimosAt?.toISOString() ?? null,
+    ultimosAt: ultimosAt?.getTime() ? ultimosAt.toISOString() : null,
     running: isRunning ? (isOwner ? "here" : "elsewhere") : null,
   };
 }
