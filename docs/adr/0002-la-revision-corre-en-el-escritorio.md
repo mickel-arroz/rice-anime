@@ -26,4 +26,4 @@ Lo demás de esta decisión vale igual: si esa página o un reproductor piden el
 
 ## AnimeAV1 se lee igual (F6)
 
-AnimeAV1, el Sitio principal desde el [ADR 0008](0008-animeav1-principal-jkanime-de-respaldo.md), respondió sin pedir ninguna verificación. Aun así se lee como jkanime, con ventanas ocultas y una sesión propia: hay un solo camino para todos los Sitios, y si algún día la pide, la app ya sabe esperar a que el Usuario la pase. La sesión de jkanime es la misma de antes, para no perder la verificación ya pasada.
+AnimeAV1, el primero de la lista de Sitios ([ADR 0010](0010-sitios-por-prioridad.md)), respondió sin pedir ninguna verificación. Aun así se lee como jkanime, con ventanas ocultas y una sesión propia: hay un solo camino para todos los Sitios, y si algún día la pide, la app ya sabe esperar a que el Usuario la pase. La sesión de jkanime es la misma de antes, para no perder la verificación ya pasada.

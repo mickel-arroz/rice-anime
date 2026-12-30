@@ -1,18 +1,32 @@
 # rice-anime
 
-App de escritorio que sigue los animes que un **Usuario** está viendo en AnimeAV1 o jkanime y descarga sus **Episodios** nuevos en sus **Dispositivos**.
+App de escritorio que sigue los animes que un **Usuario** está viendo en uno o varios **Sitios** y descarga sus **Episodios** nuevos en sus **Dispositivos**.
 
 ## Catálogo
 
 **Sitio**:
-La web de la que la app saca los **Animes** y sus **Episodios**, como AnimeAV1 o jkanime.
+La web de la que la app saca los **Animes** y sus **Episodios**, como AnimeAV1, AnimeFLV o jkanime.
 _Avoid_: fuente, proveedor, página
 
+**Sitio activo**:
+Un **Sitio** que la app usa. Todos juntos forman una lista ordenada por prioridad, y cada **Anime** usa el primero que lo tiene.
+_Avoid_: habilitado, encendido
+
+**Sitio apagado**:
+Un **Sitio** que la app conoce pero no usa ni muestra. Lo que se guardó de él se conserva, y vuelve si se activa otra vez.
+_Avoid_: desactivado, eliminado; no es lo mismo que uno caído, que falla y se vuelve a probar solo
+
+**Sitio libre**:
+Un **Sitio** que no pide la **Verificación anti-bots**. Si empieza a pedirla, cuenta como caído.
+
+**Sitio con verificación**:
+Un **Sitio** que puede pedir la **Verificación anti-bots**. En las **Descargas** se prueba después de todos los libres.
+
 **Sitio principal**:
-El **Sitio** que la app usa para todo mientras funcione: AnimeAV1.
+El primero de los **Sitios activos**. No es siempre el mismo: cambia con la lista.
 
 **Sitio de respaldo**:
-El **Sitio** que la app usa cuando el principal no puede dar algo: jkanime.
+Cualquiera de los demás **Sitios activos**. La app recurre a ellos, por orden, cuando los anteriores no pueden dar algo.
 _Avoid_: secundario, alternativo
 
 **Anime**:
@@ -36,8 +50,12 @@ Lo que un **Sitio** publica de un **Anime**, identificada por su slug en ese **S
 _Avoid_: entrada, publicación
 
 **Emparejar**:
-Decir que las **Fichas** de dos **Sitios** son el mismo **Anime**.
+Decir que las **Fichas** de varios **Sitios** son el mismo **Anime**. Corregir a mano la de uno no cambia las demás.
 _Avoid_: enlazar, vincular, fusionar
+
+**Sin sitio disponible**:
+Cómo está un **Anime** con **Seguimiento** o **Visto** al que ningún **Sitio** puede darle nada, porque todos los que lo tienen están caídos o apagados. No lo está si solo falta que el **Usuario** pase una **Verificación anti-bots**.
+_Avoid_: huérfano, perdido
 
 **Episodio**:
 Una entrega numerada de un **Anime**. Con el mismo número, es el mismo en todos los **Sitios**.
@@ -172,11 +190,11 @@ Una pasada en la que un **Dispositivo** consulta en los **Sitios** cada **Anime*
 _Avoid_: cron, escaneo, chequeo, scraping
 
 **Anime atrasado**:
-Uno con **Seguimiento** al que el **Sitio** principal le debe un **Episodio**: pasaron 2 días de su fecha prevista, o desde que salió el siguiente, y no lo tiene. La **Revisión** lo busca entonces también en el de respaldo. Es cosa del **Sitio**, no del **Dispositivo**: no confundir con **Episodio atrasado**.
+Uno con **Seguimiento** al que el **Sitio** principal le debe un **Episodio**: pasaron 2 días de su fecha prevista, o desde que salió el siguiente, y no lo tiene. La **Revisión** lo busca entonces también en los de respaldo, por orden. Es cosa del **Sitio**, no del **Dispositivo**: no confundir con **Episodio atrasado**.
 _Avoid_: retrasado, en pausa
 
 **Paso a AnimeAV1**:
-El cambio, una sola vez, de los **Animes** que un **Usuario** ya seguía desde el **Sitio** de respaldo a su **Ficha** del principal. Los que no están ahí, o no se sabe cuál son, siguen como estaban. En el código, `Paso`; no tiene que ver con `descargaPasos`, el orden en que se prueban los **Servidores de video** de un **Episodio**.
+El cambio, una sola vez, de los **Animes** que un **Usuario** ya seguía desde jkanime a su **Ficha** de AnimeAV1. Los que no están ahí, o no se sabe cuál son, siguen como estaban. En el código, `Paso`; no tiene que ver con `descargaPasos`, el orden en que se prueban los **Servidores de video** de un **Episodio**.
 _Avoid_: migración, traslado
 
 **Sincronización**:
