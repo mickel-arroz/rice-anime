@@ -62,15 +62,18 @@ test("en el Detalle, pulsar el Episodio elegido lo cierra, también con el tecla
 }) => {
   await card(window).click();
   const last = casilla(window, 12);
+  const told = panel(window)
+    .getByRole("status")
+    .filter({ hasText: /^Episodio 12\./ });
   // La primera vez cierra el que abrió la app.
   for (const press of [() => last.click(), () => last.press("Enter")]) {
     await expect(last).toHaveAttribute("aria-pressed", "true");
     await press();
     await expect(last).toBeFocused();
     await expect(panel(window).locator("[aria-pressed=true]")).toHaveCount(0);
-    await expect(panel(window).getByText("Ver en AnimeAV1")).toHaveCount(0);
+    await expect(told).toHaveCount(0);
     await press();
-    await expect(panel(window).getByText("Ver en AnimeAV1")).toBeVisible();
+    await expect(told).toBeVisible();
   }
 });
 

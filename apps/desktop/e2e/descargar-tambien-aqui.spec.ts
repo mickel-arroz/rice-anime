@@ -92,7 +92,7 @@ test("dice dónde está cada Episodio, y lo baja también aquí sin activar la d
   await expect(casilla(window, 12)).not.toContainText("también en");
   await expect(panel(window)).toContainText("Descargado en Laptop");
 
-  await casilla(window, 12).click();
+  // La abre la app: es la última.
   await expect(told(window)).toContainText("Episodio 12. Sin descargar");
   await expect(elsewhere(window)).toHaveText(["LaptopDescarga fallida, ahora"]);
   await casilla(window, 10).click();
@@ -255,7 +255,6 @@ test.describe("sin poder saber qué tienen los demás", () => {
     await card(window).click();
     await inPanel(window, "Estoy viendo").click();
     await inPanel(window, "Seguir desde el 12").click();
-    await casilla(window, 12).click();
     await expect(elsewhere(window)).toHaveText(["LaptopNo pudimos comprobarlo"]);
   });
 });
