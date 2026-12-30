@@ -62,11 +62,16 @@ export function createSitios(
   /** La búsqueda de Inicio. */
   let searching = new AbortController();
   const cancelSearch = () => searching.abort();
-  const stateOf = (id: SitioId): SitioState => ({
-    ...abiertos[id].browser.getState(),
-    caida: disponibilidad[id].getCaida(),
-    ...(disponibilidad[id].isPorComprobar() && { porComprobar: true }),
-  });
+  const stateOf = (id: SitioId): SitioState => {
+    const porComprobar = disponibilidad[id].getPorComprobar();
+    return {
+      ...abiertos[id].browser.getState(),
+      caida: disponibilidad[id].getCaida(),
+      ...(porComprobar && { porComprobar }),
+    };
+  };
+  /** Su inicio respondió después de la última página suya que no. */
+  const isConfirmado = porSitio(() => false);
 
   /**
    * Lee del Sitio, si no está descansando o si el Usuario reintenta, y toma nota de cómo fue. Toda lectura pasa
@@ -78,7 +83,11 @@ export function createSitios(
     run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
   ): Promise<SitioReading<T>> =>
     isActivo(getActivos(), parse(id))
-      ? disponibilidad[id].read(kind, () => run(abiertos[id].reader))
+      ? disponibilidad[id].read(kind, async () => {
+          const reading = await run(abiertos[id].reader);
+          if (reading.status === "unresponsive") isConfirmado[id] = false;
+          return reading;
+        })
       : { status: "unresponsive" };
   const general = { isGeneral: true };
   const deUnaPagina = { isGeneral: false };
@@ -97,6 +106,7 @@ export function createSitios(
     });
     clearTimeout(timer || undefined);
     await disponibilidad[id].report(status === "cancelled" ? "unresponsive" : status, general);
+    isConfirmado[id] = status === "read";
   }
 
   /** Falló una página que no es el inicio, y no se sabía nada: comprueba si es todo el Sitio. */
@@ -180,9 +190,13 @@ export function createSitios(
     },
     /** Se sabe que falla todo él, y no una sola página. */
     isDown: (id: SitioId) => disponibilidad[id].getCaida() !== null,
-    /** Una página suya no respondió, y no hay otro Sitio: comprueba si falla todo él, aunque no sea el primero. */
+    /**
+     * Una página suya no respondió, y no hay otro Sitio: comprueba si falla todo él, aunque no sea el primero. Una
+     * vez por página: si ya se miró, basta.
+     */
     async confirmDown(id: SitioId) {
-      if (isActivo(getActivos(), id) && !disponibilidad[id].getCaida()) await probe(id);
+      const isKnown = disponibilidad[id].getCaida() || isConfirmado[id];
+      if (isActivo(getActivos(), id) && !isKnown) await probe(id);
       return disponibilidad[id].getCaida() !== null;
     },
     /** Alguien lo necesita antes, o después, de cuando tocaría probarlo. Solo si está caído. */

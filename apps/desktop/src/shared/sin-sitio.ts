@@ -1,5 +1,5 @@
 import type { FichaRef, Sitio, SitioId } from "@rice-anime/shared";
-import { isComoCaido, noDisponible, type SitiosState } from "./sitios.ts";
+import { type Caida, isComoCaido, noDisponible, type SitiosState } from "./sitios.ts";
 
 /** Lo que se sabe de un Anime que se sigue o es Visto. */
 export interface AnimeConSitios {
@@ -19,19 +19,28 @@ export interface Donde {
  * Por qué un Anime no tiene ningún Sitio disponible: están caídos todos los que lo tienen, que son esos, o se
  * apagaron. Con uno apagado y otro caído, manda el caído: es el que puede volver solo.
  */
-export type SinSitio = { why: "caido"; caidos: Sitio[] } | { why: "apagado" };
+export type SinSitio = { why: "caido"; caidos: SitioCaido[] } | { why: "apagado" };
+interface SitioCaido {
+  sitio: Sitio;
+  cause: Caida["cause"];
+}
 
 /** Se puede leer ahora, sin que el Usuario haga nada. */
 export const isDisponible = ({ id }: Sitio, sitios: SitiosState) => {
-  const { porComprobar = false, ...state } = sitios[id];
+  const { porComprobar, ...state } = sitios[id];
   return !porComprobar && noDisponible(state) === null;
 };
 
-/** Está caído, o lo estaba y todavía no se comprobó que haya vuelto. */
-const isCaido = (sitio: Sitio, sitios: SitiosState) => {
-  const state = sitios[sitio.id];
-  return state.porComprobar === true || isComoCaido(sitio, noDisponible(state));
-};
+/**
+ * Por qué está caído, o lo estaba y todavía no se comprobó que haya vuelto. `null` si no lo está: a uno que pide la
+ * verificación solo le falta que el Usuario la pase.
+ */
+function whyCaido(sitio: Sitio, sitios: SitiosState): Caida["cause"] | null {
+  const { porComprobar = null, ...state } = sitios[sitio.id];
+  const why = noDisponible(state);
+  if (why === "verification") return isComoCaido(sitio, why) ? "unresponsive" : null;
+  return why ?? porComprobar;
+}
 
 /**
  * Lo que tiene un Anime sin Sitio disponible, o `null` si tiene alguno, si a alguno solo le falta la verificación, o si
@@ -43,9 +52,13 @@ export function sinSitioOf(
 ): SinSitio | null {
   const isSuyo = ({ id }: Sitio) => fichas.some(({ sitio }) => sitio === id);
   const suyos = activos.filter(isSuyo);
-  if (!suyos.every((sitio) => isCaido(sitio, sitios))) return null;
+  const caidos = suyos.flatMap((sitio): SitioCaido[] => {
+    const cause = whyCaido(sitio, sitios);
+    return cause ? [{ sitio, cause }] : [];
+  });
+  if (caidos.length < suyos.length) return null;
   if (!activos.every((sitio) => isSuyo(sitio) || buscadoEn.includes(sitio.id))) return null;
-  return suyos.length > 0 ? { why: "caido", caidos: suyos } : { why: "apagado" };
+  return caidos.length > 0 ? { why: "caido", caidos } : { why: "apagado" };
 }
 
 const list = new Intl.ListFormat("es");
@@ -54,9 +67,20 @@ const list = new Intl.ListFormat("es");
 export function sinSitioText(sinSitio: SinSitio) {
   if (sinSitio.why === "apagado")
     return "Ninguno de los sitios que usa la app lo tiene ahora. Lo sigue buscando sola.";
-  const { caidos } = sinSitio;
-  const names = list.format(caidos.map(({ name }) => name));
-  return `${names} no ${caidos.length === 1 ? "responde" : "responden"}, y ningún otro sitio lo tiene. La app vuelve a probar sola.`;
+  const caidosPor = (cause: Caida["cause"]) =>
+    sinSitio.caidos.filter((one) => one.cause === cause).map(({ sitio }) => sitio.name);
+  const mudos = caidosPor("unresponsive");
+  const cambiados = caidosPor("changed");
+  const noResponden = `${list.format(mudos)} no ${mudos.length === 1 ? "responde" : "responden"}`;
+  if (cambiados.length === 0)
+    return `${noResponden}, y ningún otro sitio lo tiene. La app vuelve a probar sola.`;
+  return [
+    mudos.length > 0 && `${noResponden}. La app vuelve a probar sola.`,
+    `${list.format(cambiados)} ${cambiados.length === 1 ? "cambió" : "cambiaron"} su página y esta versión de rice-anime no la entiende: hace falta actualizar la app.`,
+    "Ningún otro sitio lo tiene.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** La etiqueta, y lo que se dice de sus Descargas. */
