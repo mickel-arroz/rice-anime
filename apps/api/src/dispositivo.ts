@@ -37,7 +37,7 @@ export function parseDispositivoId(value: string | undefined) {
   return id.data;
 }
 
-export function dispositivoRoutes({ db, activos, requireSession }: RouteDependencies) {
+export function dispositivoRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
   routes.put(currentDispositivoPath, requireSession, async (c) => {
@@ -73,9 +73,7 @@ export function dispositivoRoutes({ db, activos, requireSession }: RouteDependen
     if (!row) await rejectUnlinked(db, c.var.session, id);
     if (!row) throw new Error("La base no devolvió el Dispositivo registrado");
 
-    const sitiosActivos = activos
-      .filter((sitio) => c.var.conocidos.includes(sitio.id))
-      .map(({ id, isLibre }) => ({ id, isLibre }));
+    const sitiosActivos = c.var.vista.usados.map(({ id, isLibre }) => ({ id, isLibre }));
     return c.json<DispositivoRegistrado>({ ...toContract(row), sitiosActivos });
   });
 
