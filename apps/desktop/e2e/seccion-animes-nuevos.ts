@@ -39,7 +39,7 @@ export function agregar(
 
 /** La app hace una Revisión entera. */
 export async function revisar({ api, app }: Pick<Opened, "api" | "app">) {
-  const ends = () => api.requests.filter((one) => one === "POST /revision/end").length;
+  const ends = () => api.answered.filter((one) => one === "POST /revision/end").length;
   const before = ends();
   api.failing = null;
   const restoreClock = await skipToNextCheck(app);

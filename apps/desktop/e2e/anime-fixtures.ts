@@ -58,6 +58,8 @@ async function open(
     sitiosActivos: null as unknown,
     /** Las que llegaron, en orden, como "GET /seguimientos". */
     requests: [] as string[],
+    /** Las que ya respondió la API de verdad: lo que cambiaban está guardado. */
+    answered: [] as string[],
   };
   const apiUrl = await startApi(async (request, response) => {
     if (api.offline) return response.destroy();
@@ -73,6 +75,7 @@ async function open(
     try {
       const init = { method, headers: headers as Record<string, string>, body };
       const answer = await fetch(new URL(url, realUrl), init);
+      api.answered.push(`${method} ${url}`);
       response.writeHead(answer.status, { "content-type": "application/json" });
       const { sitiosActivos } = api;
       const isRegistro = answer.ok && `${method} ${url}` === "PUT /dispositivo";
