@@ -63,6 +63,7 @@ export function createSitios(
   const stateOf = (id: SitioId): SitioState => ({
     ...abiertos[id].browser.getState(),
     caida: disponibilidad[id].getCaida(),
+    ...(disponibilidad[id].isPorComprobar() && { porComprobar: true }),
   });
 
   const isActivo = (id: SitioId) => getActivos().some((sitio) => sitio.id === id);
