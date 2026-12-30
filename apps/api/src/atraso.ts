@@ -1,29 +1,29 @@
-import {
-  type AnimeAtrasado,
-  atrasoMs,
-  type FichasDeAnime,
-  sitioPrincipal,
-  sitioRespaldo,
-} from "@rice-anime/shared";
-import { and, eq, isNotNull, lt, lte, not, or, type SQLWrapper, sql } from "drizzle-orm";
+import { type AnimeAtrasado, atrasoMs, type FichasDeAnime, type SitioId } from "@rice-anime/shared";
+import { and, eq, inArray, isNotNull, lt, lte, not, or, type SQLWrapper, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import {
+  type Activos,
   type AnyFicha,
   type AnyUsuario,
   isDecidedIn,
   isOfAnime,
   isPrincipalOf,
   isSeguimientoOf,
+  siguientesA,
 } from "./anime.ts";
 import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { emparejamiento, episodio, ficha, seguimiento } from "./db/schema.ts";
-import { isToSearch } from "./emparejamiento.ts";
+import { isSearchOutdated } from "./emparejamiento.ts";
 
 /*
- * Un Anime va atrasado si su Ficha del Sitio principal debería tener ya un Episodio, y no lo tiene. Entonces
- * se busca también en el de respaldo. La regla está solo aquí.
+ * Un Anime va atrasado si la Ficha con la que se muestra debería tener ya un Episodio, y no lo tiene. Entonces se
+ * busca también en los Sitios siguientes. La regla está solo aquí.
  */
+
+/** Los Sitios en los que un Anime puede ir atrasado: el primero, y cualquiera que tenga otro detrás. */
+const sitiosConAtraso = (activos: Activos) =>
+  activos.filter((_, index) => index === 0 || index < activos.length - 1).map(({ id }) => id);
 
 /** El que se esperaba, para el Usuario que lo sigue. Se lee junto con su Seguimiento y su Ficha principal. */
 const esperado = (limit: Date | SQLWrapper) => {
@@ -62,55 +62,77 @@ const saltado = (limit: Date | SQLWrapper) => {
 /** Lo que se esperaba para entonces ya debería estar. */
 export const limitNow = () => new Date(Date.now() - atrasoMs);
 
-/** Los que alguien sigue y van atrasados, sin decir quién, y en cuáles toca buscar la Ficha de respaldo. */
-export async function findAtrasados(db: Db): Promise<Omit<AnimeAtrasado, "respaldos">[]> {
+/** Los que alguien sigue y van atrasados, sin decir quién, y en qué Sitios siguientes toca buscarlos. */
+export async function findAtrasados(
+  db: Db,
+  activos: Activos,
+): Promise<Omit<AnimeAtrasado, "respaldos">[]> {
   const limit = limitNow();
-  const respaldo = alias(ficha, "respaldo");
-  const needsSearch = and(
-    not(isDecidedIn(sitioRespaldo.id, seguimiento.userId, ficha)),
-    isToSearch(),
-    sql`not exists (select 1 from ${ficha} as ${respaldo} where ${and(
-      isOfAnime(respaldo, seguimiento.userId, ficha),
-      eq(respaldo.sitio, sitioRespaldo.id),
-    )})`,
-  );
+  const otra = alias(ficha, "otra");
+  /** A alguno de los que lo siguen le falta su Ficha de ese Sitio, y nadie la ha buscado o ya toca otra vez. */
+  const isToSearchIn = (sitio: SitioId) =>
+    sql<number>`max(${and(
+      not(isDecidedIn(sitio, seguimiento.userId, ficha)),
+      sql`not exists (select 1 from ${emparejamiento} where ${and(
+        isOfFicha(emparejamiento, ficha),
+        eq(emparejamiento.otroSitio, sitio),
+        not(isSearchOutdated()),
+      )})`,
+      sql`not exists (select 1 from ${ficha} as ${otra} where ${and(
+        isOfAnime(otra, seguimiento.userId, ficha),
+        eq(otra.sitio, sitio),
+      )})`,
+    )})`;
   const rows = await db
     .select({
       ...{ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title },
-      needsSearch: sql<number>`max(${needsSearch})`,
+      toSearch: sql<string>`json_object(${sql.join(
+        activos.slice(1).flatMap(({ id }) => [sql`${id}`, isToSearchIn(id)]),
+        sql`, `,
+      )})`,
     })
     .from(seguimiento)
-    .innerJoin(ficha, isPrincipalOf(ficha, seguimiento.userId, seguimiento))
-    .leftJoin(
-      emparejamiento,
-      and(isOfFicha(emparejamiento, ficha), eq(emparejamiento.otroSitio, sitioRespaldo.id)),
-    )
+    .innerJoin(ficha, isPrincipalOf(activos, ficha, seguimiento.userId, seguimiento))
     .where(
       and(
         // El `+` es para que empiece por los Seguimientos: con el índice recorrería todo el Catálogo por cada uno.
-        sql`+${ficha.sitio} = ${sitioPrincipal.id}`,
+        inArray(sql`+${ficha.sitio}`, sitiosConAtraso(activos)),
         or(isNotNull(esperado(limit)), isNotNull(saltado(limit))),
       ),
     )
     .groupBy(ficha.sitio, ficha.slug)
     .orderBy(ficha.slug);
-  return rows.map((row) => ({ ...row, needsSearch: Boolean(row.needsSearch) }));
+  return rows.map(({ toSearch, ...anime }) => {
+    const isToSearch = JSON.parse(toSearch) as Partial<Record<SitioId, number>>;
+    const siguientes = siguientesA(activos, anime.sitio);
+    const porBuscar = siguientes.filter((sitio) => isToSearch[sitio] === 1);
+    return {
+      ...{ ...anime, needsSearch: porBuscar.length > 0 },
+      ...(siguientes.length > 1 && { porBuscar }),
+    };
+  });
 }
 
-/** Qué Episodio le falta al Sitio principal del Anime de esa Ficha, si el Usuario lo sigue: un JSON para `readAtraso`. */
-export const atrasoJson = (db: Db, userId: AnyUsuario, ref: AnyFicha, limit: SQLWrapper) =>
+/** Qué Episodio le falta al Anime de esa Ficha en el primer Sitio que lo tiene, si el Usuario lo sigue: un JSON para `readAtraso`. */
+export const atrasoJson = (
+  db: Db,
+  activos: Activos,
+  userId: AnyUsuario,
+  ref: AnyFicha,
+  limit: SQLWrapper,
+) =>
   sql<string | null>`(${db
     .select({
       json: sql`json_object('esperado', ${esperado(limit)}, 'saltado', ${saltado(limit)},
         'expectedAt', ${ficha.expectedAt})`,
     })
     .from(seguimiento)
-    .innerJoin(ficha, isPrincipalOf(ficha, seguimiento.userId, seguimiento))
+    .innerJoin(ficha, isPrincipalOf(activos, ficha, seguimiento.userId, seguimiento))
     .where(
       and(
         eq(seguimiento.userId, userId),
-        isSeguimientoOf(userId, ref),
-        eq(ficha.sitio, sitioPrincipal.id),
+        isSeguimientoOf(activos, userId, ref),
+        inArray(ficha.sitio, sitiosConAtraso(activos)),
       ),
     )})`;
 
