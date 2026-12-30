@@ -18,13 +18,19 @@ type AppFixtures = Pick<
 
 export const otherId = "0b7e6a52-3c1d-4f0a-9a55-5d1c3f1f2a10";
 
+interface OpenOptions {
+  failing: string | null;
+  searched: boolean;
+  activos: readonly SitioId[] | undefined;
+}
+
 /**
  * La app con sesión en la API de verdad, y los dos Sitios falsos. Con `searched`, con una búsqueda ya
  * hecha en jkanime, tras dar AnimeAV1 un solo Anime: One Piece.
  */
 async function open(
   { openApp, startApi, startRealApi, seedSession }: AppFixtures,
-  { failing, searched }: { failing: string | null; searched: boolean },
+  { failing, searched, activos }: OpenOptions,
 ) {
   const animeav1 = fakeAnimeav1();
   const site = fakeJkanime();
@@ -39,7 +45,7 @@ async function open(
   const onlineUrl = await outside((_request, response) => response.writeHead(204).end());
   const sessionToken = await seedSession();
   // Un intermediario, para poder cortar la conexión con la API.
-  const realUrl = await startRealApi();
+  const realUrl = await startRealApi({ activos });
   const api = {
     offline: false,
     /** Peticiones que la API responde con un error, como "PUT /seguimientos". Varias, en una lista. */
@@ -72,7 +78,9 @@ async function open(
       response.destroy();
     }
   });
-  const app = await openApp(apiUrl, { sessionToken, animeav1Url, jkanimeUrl, onlineUrl });
+  const app = await openApp(apiUrl, {
+    ...{ sessionToken, animeav1Url, jkanimeUrl, onlineUrl, activos },
+  });
   const window = await app.firstWindow();
   await answerImages(window);
   await expect(home(window)).toBeVisible();
@@ -85,8 +93,8 @@ async function open(
   /** Cierra la app y la vuelve a abrir, con la sesión que ya tenía o con la de ese token. */
   const reopenApp = async ({ sessionToken = "", isHiddenStart = false } = {}) => {
     await current.close();
-    const urls = { animeav1Url, jkanimeUrl, onlineUrl };
-    current = await openApp(apiUrl, { ...urls, sessionToken, isHiddenStart });
+    const same = { animeav1Url, jkanimeUrl, onlineUrl, activos };
+    current = await openApp(apiUrl, { ...same, sessionToken, isHiddenStart });
     return current;
   };
   /** Igual, y devuelve su ventana. */
@@ -128,15 +136,19 @@ export const test = base.extend<{
   failingAtOpen: string | null;
   /** Se abre con una búsqueda ya hecha en jkanime. */
   searchedAtOpen: boolean;
+  /** Otra lista de Sitios activos, por prioridad, en la API y en la app. Sin ella, la de verdad. */
+  activos: readonly SitioId[] | undefined;
 }>({
   failingAtOpen: [null, { option: true }],
   searchedAtOpen: [true, { option: true }],
+  activos: [undefined, { option: true }],
   opened: async (
-    { openApp, startApi, startRealApi, seedSession, failingAtOpen, searchedAtOpen },
+    { openApp, startApi, startRealApi, seedSession, failingAtOpen, searchedAtOpen, activos },
     use,
   ) => {
     const fixtures = { openApp, startApi, startRealApi, seedSession };
-    await use(await open(fixtures, { failing: failingAtOpen, searched: searchedAtOpen }));
+    const options = { failing: failingAtOpen, searched: searchedAtOpen, activos };
+    await use(await open(fixtures, options));
   },
 });
 

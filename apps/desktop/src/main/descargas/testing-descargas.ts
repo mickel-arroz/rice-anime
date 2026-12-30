@@ -12,6 +12,8 @@ import {
   type FaltanRequest,
   type FichaAnterior,
   isSameFicha,
+  porSitio,
+  type Sitio,
   type SitioId,
   type Solicitud,
   type SueltosRequest,
@@ -263,6 +265,8 @@ export interface SetUp {
   conexionWaits?: Parameters<typeof createConexionesPorServidor>[0];
   /** Cada cuánto se guarda qué hay ya de un MP4. */
   saveMs?: number;
+  /** Otra lista de Sitios activos. Se vuelve a leer en cada intento: basta con cambiarla. */
+  activos?: Sitio[];
 }
 
 export function setUp({
@@ -379,7 +383,8 @@ export function setUp({
   const descargar = createDescargar({
     ...disk,
     openRoot,
-    sitios: { animeav1: sitio("animeav1"), jkanime: sitio("jkanime") },
+    sitios: porSitio(sitio),
+    getActivos: more.activos && (() => more.activos ?? []),
     measure: async ({ url }) => {
       const name = Object.keys(enlaces).find((name) => enlaces[name]?.url === url) ?? "";
       const height = heights[name];

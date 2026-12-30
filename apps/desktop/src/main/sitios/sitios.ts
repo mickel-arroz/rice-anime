@@ -6,7 +6,6 @@ import {
   sitioConfirmMs,
   sitioId,
   sitioPrincipal,
-  sitios,
 } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type {
@@ -16,6 +15,7 @@ import type {
   SitioState,
   SitiosState,
 } from "../../shared/sitios.ts";
+import { type ConActivos, getActivosDeLaApp } from "./activos.ts";
 import type { ServidoresLeidos } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 import { createDisponibilidad, type Disponibilidad } from "./disponibilidad.ts";
@@ -26,7 +26,7 @@ interface Abierto {
   browser: Pick<SitioBrowser, "getState" | "openVerification">;
 }
 
-interface SitiosOptions {
+interface SitiosOptions extends ConActivos {
   hasInternet(): Promise<boolean>;
   /** Cambió cómo está alguno. */
   onChange(): void;
@@ -41,7 +41,7 @@ export type Sitios = ReturnType<typeof createSitios>;
  */
 export function createSitios(
   abiertos: Record<SitioId, Abierto>,
-  { hasInternet, onChange }: SitiosOptions,
+  { hasInternet, onChange, getActivos = getActivosDeLaApp }: SitiosOptions,
 ) {
   const watchOf = (id: SitioId): Disponibilidad =>
     createDisponibilidad({
@@ -168,7 +168,8 @@ export function createSitios(
     restUntil: (id: SitioId, time: number) => disponibilidad[id].restUntil(time),
 
     /** El que pide la verificación. Si son varios, el que se usa antes. */
-    getToVerify: (): Sitio | null => sitios.find(({ id }) => stateOf(id).needsVerification) ?? null,
+    getToVerify: (): Sitio | null =>
+      getActivos().find(({ id }) => stateOf(id).needsVerification) ?? null,
     openVerification: (id: SitioId) => abiertos[parse(id)].browser.openVerification(),
 
     /** Empezó a hacer falta la verificación de ese Sitio, o dejó de hacer falta. */

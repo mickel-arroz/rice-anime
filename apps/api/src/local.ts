@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { serve } from "@hono/node-server";
+import { sitiosActivosFrom } from "@rice-anime/shared";
 import { createApp } from "./app.ts";
 import { googleClientFrom } from "./auth.ts";
 import { openLocalDb } from "./local-db.ts";
@@ -10,6 +11,8 @@ import { openLocalDb } from "./local-db.ts";
  */
 const wantedPort = Number(process.env.PORT ?? 8787);
 const google = googleClientFrom(process.env);
+/** Los tests de la app pueden usar otra lista. La API de producción no pasa por aquí. */
+const activos = sitiosActivosFrom(process.env.RICE_ANIME_SITIOS_ACTIVOS);
 const db = await openLocalDb();
 let app: ReturnType<typeof createApp>;
 
@@ -23,6 +26,7 @@ serve(
       // Los tokens de sesión no dependen del secreto, así que siguen sirviendo al reiniciar.
       authConfig: { baseUrl, secret: randomBytes(32).toString("base64url"), google },
       logError: console.error,
+      activos,
     });
     console.log(`API local en ${baseUrl}`);
     if (!google) {

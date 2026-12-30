@@ -1,4 +1,3 @@
-import { sitios } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { ApiStatus, LoginError } from "../../../shared/ipc.ts";
 import { EntryLayout } from "../components/EntryLayout.tsx";
@@ -7,6 +6,7 @@ import { Hint } from "../components/Hint.tsx";
 import { Button } from "../components/ui/Button.tsx";
 import { Notice } from "../components/ui/Notice.tsx";
 import { apiUnavailable, loginErrors } from "../messages.ts";
+import { useSitiosActivos } from "../sitio.ts";
 import styles from "./LoginScreen.module.css";
 
 interface LoginScreenProps {
@@ -20,6 +20,7 @@ interface LoginScreenProps {
 
 export function LoginScreen({ revocationFailed, loginError, unlinked }: LoginScreenProps) {
   const [apiStatus, setApiStatus] = useState<ApiStatus>();
+  const sitios = useSitiosActivos();
 
   useEffect(() => {
     window.riceAnime.getApiStatus().then(setApiStatus);

@@ -1,4 +1,11 @@
-import type { Episodio, FichaRef, FichaUpload, SitioId, TipoDeAnime } from "@rice-anime/shared";
+import type {
+  Episodio,
+  FichaRef,
+  FichaUpload,
+  Sitio,
+  SitioId,
+  TipoDeAnime,
+} from "@rice-anime/shared";
 
 /** Un Anime, por una de sus Fichas, y cómo se llama. */
 export interface AnimeConTitulo extends FichaRef {
@@ -94,6 +101,15 @@ export type NoDisponible = "verification" | Caida["cause"];
 /** Por qué no está disponible, o `null` si lo está. Mientras no lo esté el principal, se usa el de respaldo. */
 export const noDisponible = ({ isBlocked, caida }: SitioState): NoDisponible | null =>
   isBlocked ? "verification" : (caida?.cause ?? null);
+
+/**
+ * Si hay que tratarlo como caído, según por qué no está disponible. Uno libre que pide la verificación lo está: no
+ * se le ofrece al Usuario pasarla, y se usa el siguiente. A uno con verificación solo le falta que la pase.
+ */
+export const isComoCaido = (
+  { isLibre }: Pick<Sitio, "isLibre">,
+  why: NoDisponible | null,
+): boolean => (why === "verification" ? isLibre : why !== null);
 
 /** Lo de cada uno. */
 export type SitiosState = Record<SitioId, SitioState>;

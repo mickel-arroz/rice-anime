@@ -73,6 +73,7 @@ const api: DesktopApi = {
   redownloadQuitadas: request("redownloadQuitadas"),
   keepQuitadas: request("keepQuitadas"),
   getSitiosState: request("getSitiosState"),
+  getSitiosActivos: request("getSitiosActivos"),
   openVerification: request("openVerification"),
   getRevision: request("getRevision"),
   getPaso: request("getPaso"),

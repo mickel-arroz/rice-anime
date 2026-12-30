@@ -5,7 +5,7 @@ import {
   sitioOf,
   sitioPrincipal,
   sitioRespaldo,
-  sitios,
+  sitiosConocidos,
 } from "@rice-anime/shared";
 import type { ActualizacionStatus, VersionNueva } from "../../shared/actualizaciones.ts";
 import { esperanVerificacionText } from "../../shared/avisos-descargas.ts";
@@ -58,7 +58,7 @@ export function stripFor(input: StripInput): Strip {
   const news = actualizacion && actualizacionNews(actualizacion);
   if (news?.name === "restarting") return only({ tone: "busy", ...news.notice });
   if (offline) return only(notices.offline);
-  const toVerify = sitios.find(({ id }) => input.sitios[id].needsVerification);
+  const toVerify = sitiosConocidos.find(({ id }) => input.sitios[id].needsVerification);
   if (toVerify) {
     const detail = verificationDetail(toVerify.id, input);
     return {

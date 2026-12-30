@@ -1,4 +1,4 @@
-import { type SitioId, sitioOf } from "./constants/sitios.ts";
+import { episodioPaths, fichaPaths, sitioOf } from "./constants/sitios.ts";
 import type { FichaRef } from "./contract/catalogo.ts";
 import type { FichasDeAnime } from "./contract/fichas-de-anime.ts";
 
@@ -32,20 +32,8 @@ export const isSpecial = (number: number) => !Number.isInteger(number);
  */
 export const nextEpisodio = (last: number | null) => (last ?? 0) + 1;
 
-/** La forma que le da cada Sitio a la página de una Ficha, desde su raíz. */
-export const fichaPaths: Record<SitioId, (slug: string) => string> = {
-  animeav1: (slug) => `media/${slug}`,
-  jkanime: (slug) => `${slug}/`,
-};
-
 /** La página de una Ficha en su Sitio. */
 export const fichaUrl = ({ sitio, slug }: FichaRef) => sitioOf(sitio).url + fichaPaths[sitio](slug);
-
-/** La forma que le da cada Sitio a la página de un Episodio, desde su raíz. */
-export const episodioPaths: Record<SitioId, (slug: string, number: number) => string> = {
-  animeav1: (slug, number) => `media/${slug}/${number}`,
-  jkanime: (slug, number) => `${slug}/${number}/`,
-};
 
 /**
  * La página de un Episodio en su Sitio. Sale siempre de aquí y nunca de lo que se sube: así, la de un

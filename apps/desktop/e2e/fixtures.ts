@@ -15,7 +15,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
-import { quitTimeoutMs } from "@rice-anime/shared";
+import { quitTimeoutMs, type SitioId } from "@rice-anime/shared";
 import type { DesktopApi, Theme } from "../src/shared/ipc.ts";
 
 // Sin barra final: en Windows, `\"` escaparía la comilla y Electron mezclaría la ruta con el
@@ -211,6 +211,10 @@ export async function killApp(app: ElectronApplication) {
   await waitForProcess(endings.get(app) as Ending);
 }
 
+/** Otra lista de Sitios activos, para la API local o para la app. Sin ella, la de verdad. */
+const activosEnv = (activos: readonly SitioId[] | undefined) =>
+  activos && { RICE_ANIME_SITIOS_ACTIVOS: activos.join(",") };
+
 interface Fixtures {
   /**
    * Abre la app compilada apuntando a `apiUrl`. Los datos son propios de cada test y empiezan
@@ -228,6 +232,8 @@ interface Fixtures {
       animeav1Url?: string;
       /** La del jkanime falso, igual. */
       jkanimeUrl?: string;
+      /** Los Sitios activos de la app, por prioridad. Los de la API van en `startRealApi`. */
+      activos?: readonly SitioId[] | undefined;
       /** Lo que la app pide para saber si hay internet. Sin ella, siempre hay. */
       onlineUrl?: string | undefined;
       /** Como en un Linux que no muestra iconos de bandeja. */
@@ -246,7 +252,11 @@ interface Fixtures {
   /** Levanta una API falsa en un puerto libre y devuelve su URL. */
   startApi: (listener: RequestListener) => Promise<string>;
   /** Levanta la API local de verdad, con una base nueva y un Google falso. */
-  startRealApi: (options?: { google?: boolean }) => Promise<string>;
+  startRealApi: (options?: {
+    google?: boolean;
+    /** Los Sitios activos de la API, por prioridad. */
+    activos?: readonly SitioId[] | undefined;
+  }) => Promise<string>;
   /** Siembra en esa base una sesión y devuelve su token. */
   seedSession: () => Promise<string>;
 }
@@ -261,6 +271,7 @@ export const test = base.extend<Fixtures>({
         deliversLinks = true,
         animeav1Url = nowhere,
         jkanimeUrl = nowhere,
+        activos,
         onlineUrl,
         hasTray = true,
         isHiddenStart = false,
@@ -282,6 +293,7 @@ export const test = base.extend<Fixtures>({
           RICE_ANIME_JKANIME_URL: jkanimeUrl,
           RICE_ANIME_TRAY: hasTray ? "supported" : "missing",
           ...(onlineUrl && { RICE_ANIME_ONLINE_URL: onlineUrl }),
+          ...activosEnv(activos),
           ...(!hasPage && { RICE_ANIME_NO_PAGE: "1" }),
         },
         // Playwright simula el tema claro si no se le dice que respete el de la app.
@@ -340,11 +352,12 @@ export const test = base.extend<Fixtures>({
   },
   startRealApi: async ({ openApp: _ }, use, testInfo) => {
     const started: ReturnType<typeof spawn>[] = [];
-    await use(async ({ google = true } = {}) => {
+    await use(async ({ google = true, activos } = {}) => {
       const api = spawn(process.execPath, ["--import", googleStub, resolve(apiDir, "local.ts")], {
         env: {
           ...process.env,
           ...localDb(testInfo),
+          ...activosEnv(activos),
           // Lo elige el sistema al escuchar. Buscar antes uno libre deja que otro test se lo quede.
           PORT: "0",
           GOOGLE_CLIENT_ID: google ? "cliente-de-prueba" : "",

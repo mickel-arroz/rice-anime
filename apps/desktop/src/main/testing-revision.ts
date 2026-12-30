@@ -9,16 +9,19 @@ import {
   fichaUpload,
   inicioUpload,
   type ListedEpisodios,
+  porSitio,
   type RevisionStatus,
   revisionEnd,
+  type Sitio,
   type SitioId,
   type UltimoAgregado,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
+import { tercerSitio } from "@rice-anime/shared/testing";
 import { afterEach, beforeEach, vi } from "vitest";
 import type { RevisionState } from "../shared/revision.ts";
 import { createRevision, type Revision } from "./revision.ts";
-import type { Page, SitioAdapter } from "./sitios/adapter.ts";
+import type { Lectura, Page, SitioAdapter } from "./sitios/adapter.ts";
 import { createAnimeav1Adapter } from "./sitios/animeav1/adapter.ts";
 import { animePage, fixture, upTo } from "./sitios/animeav1/testing.ts";
 import { createSitioBrowser, type VerificationWindowEvents } from "./sitios/browser.ts";
@@ -240,6 +243,45 @@ const jkanime: FakeSitio = {
   }),
 };
 
+/** Lo mismo, sin las imágenes de AnimeAV1, que en otro Sitio no valen. */
+const deTercero = <T extends FichaRef>(one: T) => ({
+  ...one,
+  ...{ sitio: tercerSitio.id, imageUrl: null },
+});
+const leida = <T, U>({ path, read }: Lectura<T>, change: (value: T) => U): Lectura<U> => ({
+  path,
+  read: async (page) => change(await read(page)),
+});
+
+/** El tercer Sitio, con las mismas páginas que AnimeAV1. */
+const tercero: FakeSitio = {
+  ...animeav1,
+  adapter: {
+    ...animeav1.adapter,
+    sitio: tercerSitio,
+    search: (text, page) => {
+      const search = animeav1.adapter.search(text, page);
+      return (
+        search &&
+        leida(search, ({ animes, ...more }) => ({ ...more, animes: animes.map(deTercero) }))
+      );
+    },
+    inicio: () =>
+      leida(animeav1.adapter.inicio(), ({ ultimos, nuevos }) => ({
+        ultimos: ultimos.map(deTercero),
+        nuevos: nuevos.map(deTercero),
+      })),
+    anime: (slug, options) =>
+      leida(
+        animeav1.adapter.anime(slug, options),
+        (leido) => leido && { ...leido, ficha: { ...leido.ficha, imageUrl: null } },
+      ),
+  },
+};
+
+/** El falso de cada uno. */
+const fakeOf = (id: SitioId) => (id === tercerSitio.id ? tercero : { animeav1, jkanime }[id]);
+
 /** Un Sitio falso, detrás del Navegador de verdad. `visited` es de todos, con su nombre delante. */
 function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[]) {
   const { sitio } = adapter;
@@ -317,12 +359,14 @@ function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[]) {
 
 /**
  * `slugs` son los Animes que se siguen en AnimeAV1; `enLosDos`, los que de ellos están también en jkanime,
- * y `respaldo`, los que solo están en jkanime.
+ * y `respaldo`, los que solo están en jkanime. `activos` es otra lista de Sitios activos, y se puede cambiar
+ * después. El tercer Sitio solo está si el archivo lo pide con `conTercerSitio`.
  */
 export function setUp({
   slugs = ["bleach", "karin", "toriko"],
   enLosDos = [] as string[],
   respaldo = [] as string[],
+  activos = undefined as Sitio[] | undefined,
 } = {}) {
   const api = fakeApi(
     [
@@ -332,11 +376,12 @@ export function setUp({
     ],
     enLosDos.map(enJkanime),
   );
+  const getActivos = activos && (() => activos);
   const internet = { isUp: true };
   /** Las páginas de los dos Sitios, en el orden en que se visitaron. */
   const visited: string[] = [];
-  const principal = fakeSite(animeav1, visited);
-  const deRespaldo = fakeSite(jkanime, visited);
+  const fakes = porSitio((id) => fakeSite(fakeOf(id), visited));
+  const { animeav1: principal, jkanime: deRespaldo } = fakes;
   const states: (RevisionState | null)[] = [];
   /** Los Animes que se avisó que cambiaron en el Catálogo. */
   const saved: string[] = [];
@@ -346,17 +391,16 @@ export function setUp({
   const onCompleted = vi.fn<() => void>();
   const onSearched = vi.fn<(result: string) => void>();
   let revision: Revision | undefined;
-  const abiertos = {
-    animeav1: principal.open(() => sitios.verificationChanged("animeav1")),
-    jkanime: deRespaldo.open(() => sitios.verificationChanged("jkanime")),
-  };
+  const abiertos = porSitio((id) => fakes[id].open(() => sitios.verificationChanged(id)));
   const sitios = createSitios(abiertos, {
     hasInternet: async () => internet.isUp,
     onChange: () => revision?.sitiosChanged(),
+    getActivos,
   });
   revision = createRevision({
     request: api.request,
     sitios,
+    getActivos,
     hasInternet: async () => internet.isUp,
     onEpisodiosSaved: ({ slug }) => saved.push(slug),
     onUltimosSaved,
@@ -368,6 +412,8 @@ export function setUp({
   });
   return {
     api,
+    /** El falso de cada Sitio. */
+    sites: porSitio((id) => fakes[id].site),
     /** AnimeAV1. */
     site: principal.site,
     browser: abiertos.animeav1.browser,

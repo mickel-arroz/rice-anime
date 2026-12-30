@@ -1,4 +1,4 @@
-import { type HealthResponse, healthPath } from "@rice-anime/shared";
+import { type HealthResponse, healthPath, type Sitio, sitiosActivos } from "@rice-anime/shared";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { animesNuevosRoutes } from "./animes-nuevos.ts";
@@ -24,16 +24,18 @@ export interface AppDependencies {
   db: Db;
   authConfig: AuthConfig;
   logError: LogError;
+  /** Los Sitios que se usan, por prioridad. Solo las pruebas dan otros. */
+  activos?: readonly Sitio[] | undefined;
 }
 
-export function createApp({ db, authConfig, ...deps }: AppDependencies) {
+export function createApp({ db, authConfig, activos = sitiosActivos, ...deps }: AppDependencies) {
   const logError = withoutQueryParams(deps.logError);
   let auth: Auth | undefined;
   const getAuth = () => {
     auth ??= createAuth(db, authConfig, logError);
     return auth;
   };
-  const dependencies = { db, requireSession: createRequireSession(db) };
+  const dependencies = { db, activos, requireSession: createRequireSession(db) };
   const app = new Hono();
 
   app.onError((error, c) => {

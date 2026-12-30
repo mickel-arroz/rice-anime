@@ -4,7 +4,7 @@ import {
   type FichaRef,
   nameKey,
   type SitioId,
-  sitios,
+  sitiosConocidos,
   type TipoDeAnime,
 } from "@rice-anime/shared";
 import { and, eq, gte, isNotNull, not, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
@@ -111,7 +111,7 @@ export const isMissingIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =
 /** El lugar de un Sitio en el orden en que se usan. */
 export const sitioOrder = (sitio: SQLWrapper) =>
   sql`case ${sitio} ${sql.join(
-    sitios.map(({ id }, index) => sql`when ${id} then ${index}`),
+    sitiosConocidos.map(({ id }, index) => sql`when ${id} then ${index}`),
     sql` `,
   )} end`;
 
@@ -278,7 +278,7 @@ export function readAnteriores(json: string): FichaAnterior[] | undefined {
   return rows.map((row) => ({ ...row, removedAt: new Date(row.removedAt).toISOString() }));
 }
 
-const orderOf = (sitio: SitioId) => sitios.findIndex(({ id }) => id === sitio);
+const orderOf = (sitio: SitioId) => sitiosConocidos.findIndex(({ id }) => id === sitio);
 /** El orden de los Sitios. */
 export const bySitio = (a: Pick<FichaRef, "sitio">, b: Pick<FichaRef, "sitio">) =>
   orderOf(a.sitio) - orderOf(b.sitio);
