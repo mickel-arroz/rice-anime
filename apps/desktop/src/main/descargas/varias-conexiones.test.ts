@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
+import { videoBlockBytes } from "@rice-anime/shared";
 import { describe, expect, test, vi } from "vitest";
 import type { PartialFile } from "../file-guard.ts";
 import { enJkanime } from "../testing.ts";
@@ -127,6 +128,30 @@ function cutHalfway(servidor: Servidor, opened: ReturnType<typeof open>, beforeC
     return true;
   };
 }
+/** El `fetch` de la app, que apunta lo que lee. Lo que lee de una conexión lo pide trozo a trozo. */
+function countReads() {
+  const read = { bytes: 0, biggestChunk: 0 };
+  const counting: typeof fetch = async (input, init) => {
+    const response = await fetch(input, init);
+    const reader = response.body?.getReader();
+    if (!reader) return response;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          const { value } = await reader.read();
+          if (!value) return controller.close();
+          read.bytes += value.length;
+          read.biggestChunk = Math.max(read.biggestChunk, value.length);
+          controller.enqueue(value);
+        },
+        cancel: (reason) => reader.cancel(reason),
+      },
+      { highWaterMark: 0 },
+    );
+    return new Response(body, response);
+  };
+  return { read, fetch: counting };
+}
 const maxOpen = ({ pedidos }: Servidor) => Math.max(...pedidos.map((pedido) => pedido.open));
 /** Espera a que haya bajado al menos eso, y cierra la app. */
 async function closeAfter(opened: ReturnType<typeof open>, bytes: number) {
@@ -232,7 +257,8 @@ describe("un MP4 con varias conexiones", () => {
     async (status) => {
       const servidor = await serveSlowly();
       servidor.intercept = (pedido) => pedido.open > 2 && refuse(pedido, status);
-      const opened = open(servidor);
+      const { read, fetch } = countReads();
+      const opened = open(servidor, { fetch });
       await opened.sync();
 
       await expectSaved(servidor);
@@ -240,10 +266,15 @@ describe("un MP4 con varias conexiones", () => {
       const refused = servidor.pedidos.filter((pedido) => pedido.open > 2);
       // Una vez que sabe cuántas admite, no insiste.
       expect(refused.length).toBeLessThanOrEqual(3);
-      const { length } = servidor.bytes;
-      const sent = servidor.pedidos.reduce((sum, { sent }) => sum + sent, 0);
-      // De más, solo lo que llega mientras se corta la primera al alcanzar el tramo de otra.
-      expect(sent).toBeLessThan(length + 2 * MB);
+      // Ningún trozo se pide dos veces.
+      const ranges = servidor.pedidos
+        .filter((pedido) => pedido.open <= 2 && !pedido.isWhole)
+        .toSorted((a, b) => a.start - b.start);
+      expect(ranges.every(({ start }, index) => start >= (ranges[index - 1]?.end ?? 0))).toBe(true);
+      // De más, solo el trozo con el que la primera alcanza el tramo de otra. Se cuenta lo que leyó la app:
+      // lo enviado puede ir muy por delante, según la velocidad de la máquina.
+      expect(read.bytes).toBeGreaterThanOrEqual(servidor.bytes.length);
+      expect(read.bytes).toBeLessThanOrEqual(servidor.bytes.length + read.biggestChunk);
       expect(progress(opened)).toEqual(progress(opened).toSorted((a, b) => a - b));
     },
   );
@@ -395,6 +426,20 @@ describe("MP4Upload, con 8 conexiones", () => {
       cutAll(servidor);
     };
     const opened = openEn(servidor, { conexionWaits: { recoverMs: 5 } });
+    /** Lo que ya tenía la app al volver a pedir. */
+    let arrivedBefore: number | null = null;
+    // Se recuperan con lo que va llegando. Hasta que estén las 8, no se envía más de un bloque sin que haya
+    // llegado: si no, en una máquina lenta el video se acaba de enviar antes.
+    servidor.isPaused = () => {
+      // Al empezar espera a las 8, que se abren con lo primero que llega.
+      if (!cutAt) return sentBy(servidor) > 0 && servidor.pedidos.length < 8;
+      const after = servidor.pedidos.slice(cutAt);
+      if (after.some(({ open }) => open === 8)) return false;
+      const arrived = progress(opened).at(-1) ?? 0;
+      arrivedBefore ??= arrived;
+      const sent = after.reduce((sum, { sent }) => sum + sent, 0);
+      return sent - (arrived - arrivedBefore) >= videoBlockBytes;
+    };
     await opened.sync();
 
     await expectSaved(servidor);
@@ -613,6 +658,9 @@ describe("un MP4 a medias, con varios tramos", () => {
     const [parcial] = Object.values(JSON.parse(await readFile(file, "utf8"))) as object[];
     const { tramos: _, ...deF5 } = parcial as { tramos: unknown };
     await writeFile(file, JSON.stringify({ "karin/1": deF5 }));
+    // Las demás se abren cuando la primera comprobó el mega que repite. Hasta entonces no termina su tramo: si
+    // no, en una máquina lenta se acaba de enviar antes.
+    servidor.isPaused = () => servidor.pedidos.length < 4 && sentBy(servidor) >= 1.5 * MB;
     const { sync, states } = open(servidor);
     await sync();
 
