@@ -167,6 +167,9 @@ export function createSitios(
       signal: AbortSignal,
     ): Promise<SitioReading<ServidoresLeidos>> {
       const { sitio } = episodio;
+      // Puede haber muchos esperando. Con que lo pruebe uno cada vez que toca, basta.
+      if (disponibilidad[sitio].getCaida()?.cause === "unresponsive")
+        return { status: "unresponsive" };
       const reading = await read(sitio, deUnaPagina, (reader) =>
         reader.readServidores(episodio, signal),
       );
@@ -175,6 +178,11 @@ export function createSitios(
     },
     /** Se sabe que falla todo él, y no una sola página. */
     isDown: (id: SitioId) => disponibilidad[id].getCaida() !== null,
+    /** Una página suya no respondió, y no hay otro Sitio: comprueba si falla todo él, aunque no sea el primero. */
+    async confirmDown(id: SitioId) {
+      if (isActivo(id) && !disponibilidad[id].getCaida()) await probe(id);
+      return disponibilidad[id].getCaida() !== null;
+    },
     /** Alguien lo necesita antes, o después, de cuando tocaría probarlo. Solo si está caído. */
     restUntil: (id: SitioId, time: number) => disponibilidad[id].restUntil(time),
 

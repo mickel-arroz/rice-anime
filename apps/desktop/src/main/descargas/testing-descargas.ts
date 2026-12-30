@@ -377,6 +377,7 @@ export function setUp({
       return tested.passVerification(url, signal);
     },
     isDown: () => tested.down.has(id),
+    confirmDown: async () => tested.down.has(id),
     resolve: (_episodio, servidores) =>
       servidores.map((servidor) => {
         tested.tried.push(servidor.name);

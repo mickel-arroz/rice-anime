@@ -719,6 +719,7 @@ test("un intento no empieza hasta que el anterior soltó el archivo, aunque sea 
     },
     passVerification: async () => {},
     isDown: () => false,
+    confirmDown: async () => false,
     resolve: () => [Promise.resolve(enlace(servidor.url))],
   };
   const descargar = createDescargar({

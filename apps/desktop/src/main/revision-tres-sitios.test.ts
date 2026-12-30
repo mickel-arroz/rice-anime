@@ -132,6 +132,22 @@ test.each<{ caidos: SitioId[]; lista: SitioId; visitas: Partial<Record<SitioId, 
   },
 );
 
+test("en uno que ya se sabe caído no se mira nada: lo que solo está ahí no se revisa, y lo demás pasa al siguiente", async () => {
+  const { api, sites, sitios } = await openCon([f]);
+  await advance(4 * hour - 5 * minute);
+  // Alguien más lo acaba de probar.
+  await Promise.all([
+    sitios.readInicio(f, { signal: new AbortController().signal, whenAsked: "probe" }),
+    advance(minute),
+  ]);
+  for (const { id } of activos) sites[id].visits.length = 0;
+
+  await advance(8 * minute);
+  expect(sites[f].slugs()).toEqual([]);
+  expect(sites[j].slugs()).toEqual(["flv-jk", "solo-jk"]);
+  expect(api.ends).toEqual(["completed", "completed"]);
+});
+
 test("con los tres caídos se cancela, y sigue con el primero que vuelva", async () => {
   const world = await openCon([a, f, j]);
   const { api, visited, inicios } = world;

@@ -12,6 +12,7 @@ import {
   fichaRef,
   hasFicha,
   type Seguimiento,
+  type SitioId,
   type SolicitudKind,
   solicitud,
   solicitudesPath,
@@ -26,6 +27,7 @@ import {
   type EpisodioRef,
   type Fallo,
   isEnColaOf,
+  keyOf,
   noDescargas,
   pendientesEnEstaPc,
   ultimasDe,
@@ -117,11 +119,12 @@ export function createDescargas(options: DescargasOptions) {
     findFicha: options.findFicha,
     esperas,
     onChange: () => emit(),
-    onApart(episodio) {
+    onApart({ cause, porElegir: _, ...episodio }) {
+      if (cause.name === "sin-sitio") buscadoCon.set(keyOf(episodio), describeFichas(episodio));
       const key = fichaKey(animes.fichasOf(episodio)[0] ?? episodio);
-      if (episodio.cause.name !== "choose" || askedToChoose.has(key)) return;
+      if (cause.name !== "choose" || askedToChoose.has(key)) return;
       askedToChoose.add(key);
-      options.notifyChoose(episodio);
+      options.notifyChoose({ ...episodio, cause });
     },
     onProgress: options.onProgress,
     onWaiting: options.notifyWaiting,
@@ -150,6 +153,11 @@ export function createDescargas(options: DescargasOptions) {
   });
   /** Los Animes de los que ya se avisó que hay que elegir su Ficha. */
   const askedToChoose = new Set<string>();
+  /** Las Fichas que tenía el Anime de cada Episodio que se quedó sin Sitio: con otra, se vuelve a probar. */
+  const buscadoCon = new Map<string, string>();
+  const describeFichas = (ficha: FichaRef) => animes.fichasOf(ficha).map(fichaKey).join();
+  /** Los Sitios que no están caídos, según lo último que se dijo. */
+  let disponibles: readonly SitioId[] | null = null;
   /** Las del último aviso. */
   let emitted = registro.getTerminadas();
   /** Las Fichas de las que se ve, o ya se vio, lo que registró la API: si se pudo. */
@@ -210,7 +218,7 @@ export function createDescargas(options: DescargasOptions) {
     return ready;
   }
 
-  /** Ese Episodio de la Cola. No uno que espera algo del Usuario: sin eso no puede bajar. */
+  /** Ese Episodio de la Cola. No uno que está aparte: sin lo que espera no puede bajar. */
   const findPending = (episodio: EpisodioRef) => {
     if (gestor.getApartados().some((one) => isSame(one, episodio))) return undefined;
     return pending()
@@ -225,17 +233,25 @@ export function createDescargas(options: DescargasOptions) {
       current && isSame(one, current) ? { ...one, sitio: current.sitio, slug: current.slug } : one;
     const queue = onlyReady(pending(), current).flatMap(toEpisodios).map(keepCurrent);
     gestor.setQueue(queue, queue.filter(pausa.isPausado));
-    // La Ficha que faltaba elegir pudo elegirse en otro Dispositivo.
+    // La Ficha que faltaba elegir pudo elegirse en otro Dispositivo, o aparecer en otro Sitio.
     gestor.retryApartados((one) =>
-      animes.fichasOf(one).some(({ sitio }) => sitio === one.porElegir),
+      one.cause.name === "sin-sitio"
+        ? buscadoCon.get(keyOf(one)) !== describeFichas(one)
+        : animes.fichasOf(one).some(({ sitio }) => sitio === one.porElegir),
     );
   }
 
   function getState(): DescargasState {
     const current = gestor.getCurrent();
     const isCurrent = (episodio: EpisodioRef) => current !== null && isSame(episodio, current);
-    const apartados = gestor.getApartados();
-    const apart = new Set(apartados.map(animes.keyOf));
+    const aparte = gestor.getApartados();
+    const apart = new Set(aparte.map(animes.keyOf));
+    const apartados: EpisodioApartado[] = [];
+    const sinSitio: EpisodioDescarga[] = [];
+    for (const { cause, enPrincipal, porElegir: _, ...episodio } of aparte) {
+      if (cause.name === "sin-sitio") sinSitio.push(episodio);
+      else apartados.push({ ...episodio, cause, enPrincipal });
+    }
     const state = cola.getState();
     const left = withoutEpisodios(
       pending(),
@@ -256,7 +272,7 @@ export function createDescargas(options: DescargasOptions) {
       pausados: enCola
         .filter(pausa.isPausado)
         .map(({ sitio, slug, number }) => ({ sitio, slug, number })),
-      apartados,
+      ...{ apartados, sinSitio },
       pedidos: pending().flatMap(({ sitio, slug, episodios }) =>
         episodios.flatMap(({ number, isRequested }) =>
           isRequested ? { sitio, slug, number } : [],
@@ -396,6 +412,14 @@ export function createDescargas(options: DescargasOptions) {
 
     /** Se completó una Revisión: lo que espera al Usuario puede haber salido ya en el Sitio principal. */
     retryApartados: () => gestor.retryApartados(),
+
+    /** Esos son los Sitios que no están caídos. Si hay alguno más, sigue lo que se había quedado sin ninguno. */
+    sitiosChanged(ahora: readonly SitioId[]) {
+      const antes = disponibles;
+      disponibles = ahora;
+      if (antes && ahora.every((id) => antes.includes(id))) return;
+      gestor.retryApartados(({ cause }) => cause.name === "sin-sitio");
+    },
 
     /** El Usuario dijo cuál es la Ficha de ese Anime: sigue lo que esperaba por eso. */
     fichaChosen(ficha: FichaRef) {

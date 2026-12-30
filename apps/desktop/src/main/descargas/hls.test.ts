@@ -97,6 +97,7 @@ async function download(
       servidores.map(async ({ playerUrl }) => enlaces.find(({ url }) => url === playerUrl) ?? null),
     passVerification: async () => {},
     isDown: () => false,
+    confirmDown: async () => false,
   };
   const descargar = createDescargar({
     ...openDisk(),
