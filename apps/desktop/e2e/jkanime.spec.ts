@@ -21,7 +21,7 @@ import {
   verificationPage,
   visibleWindows,
 } from "./fixtures.ts";
-import { results, searchInJkanime, strip } from "./pantalla.ts";
+import { otrosSitios, results, searchInJkanime, strip } from "./pantalla.ts";
 
 /** API falsa: cualquier sesión es la de Ana. */
 const api: RequestListener = (request, response) => {
@@ -73,7 +73,7 @@ test("busca al pedirlo, no al escribir ni al buscar en AnimeAV1, y muestra image
   await window.waitForTimeout(500);
   expect(site.searches).toEqual([]);
   await box.press("Enter");
-  const inJkanime = window.getByRole("button", { name: "Buscar en jkanime" });
+  const inJkanime = otrosSitios(window);
   await expect(inJkanime).toBeVisible();
   expect(site.requests).toEqual([]);
   await inJkanime.click();
@@ -117,7 +117,7 @@ test("muestra Skeletons mientras busca, y dice si no hay resultados", async ({
   release();
 
   await expect(
-    window.getByText("jkanime no tiene ningún Anime con “zzz”. Prueba con menos palabras."),
+    window.getByText("Ningún sitio tiene un Anime con “zzz”. Prueba con menos palabras."),
   ).toBeVisible();
   await expect(window.locator("[aria-busy=true]")).toHaveCount(0);
 });

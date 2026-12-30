@@ -3,7 +3,7 @@ import { card, episodios, follow, panel, test } from "./anime-fixtures.ts";
 import { textosQueNoSeLeen } from "./contraste.ts";
 import { encontrados, onePiece } from "./fake-animeav1.ts";
 import { setTheme } from "./fixtures.ts";
-import { button, expectMenuFits, results, search } from "./pantalla.ts";
+import { button, expectMenuFits, otrosSitios, results, search, viewSitio } from "./pantalla.ts";
 
 test.use({ searchedAtOpen: false });
 
@@ -117,7 +117,7 @@ test("si ninguno pasa el filtro lo dice y ofrece quitarlo, sin perder el foco", 
   await expect(filtrar(window)).toHaveAccessibleName("Filtrar: 1 activo");
   await expect(window.getByRole("heading", { name: "Ninguno pasa el filtro" })).toBeVisible();
   await expect(count(window)).toHaveText("Con el filtro, 0 de 5 Animes encontrados");
-  await expect(window.getByRole("heading", { name: "¿No es ninguno de estos?" })).toBeVisible();
+  await expect(otrosSitios(window)).toBeVisible();
   for (const theme of ["dark", "light"] as const) {
     await setTheme(window, theme);
     expect(await textosQueNoSeLeen(window)).toEqual([]);
@@ -158,10 +158,10 @@ test("los filtros siguen al pasar a jkanime, y una búsqueda nueva empieza sin e
   await window.keyboard.press("Escape");
   await expect(results(window)).toHaveCount(1);
 
-  await button(window, "Buscar en jkanime").click();
+  await otrosSitios(window).click();
   await expect(count(window)).toHaveText("Con el filtro, 4 de 22 Animes encontrados");
   await expect(results(window)).toHaveCount(4);
-  await button(window, "Volver a los de AnimeAV1").click();
+  await viewSitio(window, "AnimeAV1");
   await expect(results(window)).toHaveCount(1);
 
   await search(window, "otra");
