@@ -33,10 +33,10 @@ export function createFichasDeAnime(options: FichasDeAnimeOptions) {
 
   async function read(response: Response) {
     const found = await readJson(response, fichasDeAnimeSchema);
-    const { sitios, anteriores } = found;
+    const { sitios, apagadas, anteriores } = found;
     const fichas = refsOf(found);
     const title = sitios.find(({ ficha }) => ficha)?.ficha?.title;
-    if (title !== undefined) onRead({ fichas, title, anteriores });
+    if (title !== undefined) onRead({ fichas, apagadas, title, anteriores });
     return found;
   }
 
