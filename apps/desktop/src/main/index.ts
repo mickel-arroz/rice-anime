@@ -9,7 +9,6 @@ import {
   type Sitio,
   type SitioId,
   sitioOf,
-  sitioPrincipal,
   sitiosActivosFrom,
 } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
@@ -272,6 +271,7 @@ async function openApp(): Promise<OpenedApp> {
     onChange: () => {
       sendToWindow("onSitiosStateChange")(sitios.getState());
       delUsuario.current()?.revision.sitiosChanged();
+      delUsuario.current()?.emparejador.sitiosChanged();
       lifecycle.activityChanged();
     },
   });
@@ -386,7 +386,8 @@ async function openApp(): Promise<OpenedApp> {
         },
         emparejador: {
           reader: sitios,
-          isAvailable: () => noDisponible(sitios.getState()[sitioPrincipal.id]) === null,
+          getActivos,
+          whyUnavailable: (id) => noDisponible(sitios.getState()[id]),
           file: fileOf("paso", signedIn),
           onChange: sendToWindow("onPasoChange"),
         },

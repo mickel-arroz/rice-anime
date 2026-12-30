@@ -160,7 +160,7 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
       onChange: ignore,
     },
     emparejador: {
-      ...{ reader, isAvailable: () => false },
+      ...{ reader, whyUnavailable: () => "unresponsive" as const },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
     descargas: {

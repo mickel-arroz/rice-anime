@@ -141,7 +141,7 @@ function createWorld(...titles: string[]) {
         readInicio: () => visit(inicio, { ultimos: [], nuevos: [] }),
       },
       isBusy: () => world.isBusy,
-      isAvailable: () => !world.isDown,
+      whyUnavailable: () => (world.isDown ? "unresponsive" : null),
       file: world.file,
       onSearched,
       onChange: (state) => states.push(state),

@@ -145,7 +145,7 @@ async function openWhileOtherRevises() {
     dispositivos: { checkSession: async () => {}, onChange: ignore },
     revision: { hasInternet: async () => true, sitios, onEpisodiosSaved: ignore, onChange: ignore },
     emparejador: {
-      ...{ reader: sitios, isAvailable: () => true },
+      ...{ reader: sitios, whyUnavailable: () => null },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
     validador: {

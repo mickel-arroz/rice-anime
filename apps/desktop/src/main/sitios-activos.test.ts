@@ -54,6 +54,18 @@ describe("la Revisión", () => {
     expect(sitios.getToVerify()).toBeNull();
   });
 
+  test("solo se prueba solo el primero de la lista, sea cual sea", async () => {
+    const activos: Sitio[] = [tercerSitio, jkanime, animeav1];
+    const { sitios, sites } = setUp({ activos });
+    for (const { id } of activos) {
+      sites[id].respond = () => ({ status: 503, html: "" });
+      await sitios.readInicio(id, { signal: signal() });
+    }
+    await advance(16 * minute);
+
+    expect(activos.map(({ id }) => sites[id].visits.length)).toEqual([2, 1, 1]);
+  });
+
   test("el tercer Sitio se lee como cualquier otro", async () => {
     const { sitios, visited } = setUp({ activos: [tercerSitio] });
 
