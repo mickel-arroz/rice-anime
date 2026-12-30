@@ -139,6 +139,8 @@ test("“Ver vistos” los enseña en el lugar de “Estoy viendo”, y se vuelv
 
   // Lo siguiente a su título son sus controles, y después el primero de la lista.
   await verVistos(window);
+  // Mientras cargan no hay ninguno que enfocar.
+  await expect(cards(window)).toHaveCount(9);
   for (const next of [
     ordenar(window),
     filtrar(window),
