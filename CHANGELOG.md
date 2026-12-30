@@ -2,7 +2,7 @@
 
 Lo que cambia en cada versión, para quien usa la app. Los números siguen el [versionado semántico](https://semver.org/lang/es/).
 
-## Próxima versión (sin fecha)
+## 1.3.0 (2026-12-30)
 
 - **La app elige mejor de dónde bajar:** prueba 1080p y 720p en los sitios que no piden verificación antes de ir a jkanime. Verás menos avisos de "Pasar verificación", aunque algún Episodio baje en 720p.
 - **Un video de menos de 720p es lo último:** antes se prueba todo lo que podría dar uno mejor. En esos casos la descarga puede tardar algo más en empezar.
