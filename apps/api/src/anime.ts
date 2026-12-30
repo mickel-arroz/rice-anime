@@ -3,7 +3,6 @@ import {
   type FichaAnterior,
   type FichaRef,
   nameKey,
-  type Sitio,
   type SitioId,
   sitiosConocidos,
   type TipoDeAnime,
@@ -20,12 +19,23 @@ import {
   seguimiento,
   visto,
 } from "./db/schema.ts";
+import {
+  type Activos,
+  hasFiltro,
+  isConocido,
+  soloVisibles,
+  type Vista,
+  visibles,
+} from "./vista.ts";
 
 /*
  * Un Anime es un grupo de Fichas emparejadas, con una por Sitio como máximo (ADR 0009). Todo lo que se pregunta de
  * un Anime, y no de una sola Ficha, pasa por aquí: es el único sitio que sabe qué Fichas van juntas. Quién escribe
  * los emparejamientos está en `emparejamiento.ts` y `correccion.ts`, y cómo quedan los grupos, en `grupos.ts`. Cada
  * Usuario puede tener los suyos, así que siempre se dice de quién es.
+ *
+ * Lo guardado de un Anime se busca con todas sus Fichas (`isOfAnime`), y lo que se muestra de él, solo con las que
+ * tocan (`isVisibleOfAnime` y `vista.ts`).
  */
 
 export type AnyFicha = FichaRef | FichaColumns;
@@ -61,8 +71,8 @@ const emparejadasCon = (userId: AnyUsuario, isWanted: (table: FichaColumns) => S
 
 /**
  * El único lugar del que salen las Fichas de un Anime: `propias` y las que van con ellas. Un paso basta, porque cada
- * una está guardada con todas las de su grupo (`grupos.ts`). Lo que haya que dejar fuera, como las de un Sitio que no
- * se usa, se quita aquí, con el grupo ya completo: una Ficha que no se ve sigue uniendo a las demás.
+ * una está guardada con todas las de su grupo (`grupos.ts`). Lo que haya que dejar fuera se quita después, con el
+ * grupo ya completo: una Ficha que no se ve sigue uniendo a las demás.
  */
 const fichasDe = (
   userId: AnyUsuario,
@@ -85,6 +95,28 @@ const fichasOf = (userId: AnyUsuario, ref: AnyFicha) =>
 export const isOfAnime = (table: FichaColumns, userId: AnyUsuario, ref: AnyFicha) =>
   // Con el `union` directamente en el `in`, SQLite no usa la clave de la tabla y la recorre entera.
   isOfAnyFicha(table, fichasOf(userId, ref));
+
+/** ¿La fila es de una de las Fichas del Anime que ve la app? */
+export const isVisibleOfAnime = (
+  vista: Vista,
+  table: FichaColumns,
+  userId: AnyUsuario,
+  ref: AnyFicha,
+) =>
+  hasFiltro(vista)
+    ? isOfAnyFicha(table, soloVisibles(vista, fichasOf(userId, ref)))
+    : isOfAnime(table, userId, ref);
+
+/** ¿La app ve la Ficha de la fila? `ref` es una cualquiera de su Anime. `undefined` si ve todas. */
+export const isVisible = (
+  vista: Vista,
+  table: FichaColumns,
+  userId: AnyUsuario,
+  ref: AnyFicha = table,
+) =>
+  vista.apagados.length > 0
+    ? isVisibleOfAnime(vista, table, userId, ref)
+    : isConocido(vista, table.sitio);
 
 /** ¿La fila es de otra Ficha del mismo Anime? */
 export const isOfOtraFicha = (table: FichaColumns, userId: AnyUsuario, ref: AnyFicha) =>
@@ -123,9 +155,6 @@ const isMissingIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
     )})
   )`;
 
-/** Los Sitios que se usan, por prioridad. */
-export type Activos = readonly Sitio[];
-
 /**
  * Todos los conocidos, en el orden en que se usan. Los que no están activos van detrás: de ellos puede haber datos
  * guardados, y sin un lugar SQLite los pondría delante.
@@ -143,11 +172,11 @@ export const siguientesA = (activos: Activos, sitio: SitioId): SitioId[] =>
  * los demás activos.
  */
 export const isSoloEnRespaldoOf = (
-  activos: Activos,
+  { usados }: Vista,
   userId: AnyUsuario,
   ref: typeof seguimiento,
 ) => {
-  const [primero, ...demas] = activos.map(({ id }) => id);
+  const [primero, ...demas] = usados.map(({ id }) => id);
   if (!primero) return sql<number>`false`;
   // Con `case` y no con `and`: así los demás solo se miran si no está en el primero, que es raro.
   const isInOther = demas.map(
@@ -165,16 +194,18 @@ export const sitioOrder = (activos: Activos, sitio: SQLWrapper) =>
   )} end`;
 
 const otraFicha = alias(ficha, "otra_ficha");
-/** La fila de la Ficha con la que se muestra un Anime: la del primer Sitio que lo tiene. */
-export const isPrincipalOf = (
-  activos: Activos,
-  table: SQLWrapper,
-  userId: AnyUsuario,
-  ref: AnyFicha,
-) =>
+/**
+ * La fila de la Ficha con la que se muestra un Anime: la del primer Sitio que lo tiene. Ninguna, si la app no conoce
+ * ninguno.
+ */
+export const isPrincipalOf = (vista: Vista, table: SQLWrapper, userId: AnyUsuario, ref: AnyFicha) =>
   sql`${table}.rowid = (
-    select ${otraFicha}.rowid from ${ficha} as ${otraFicha} where ${isOfAnime(otraFicha, userId, ref)}
-    order by ${sitioOrder(activos, otraFicha.sitio)} limit 1
+    select ${otraFicha}.rowid from ${ficha} as ${otraFicha} where ${and(
+      isOfAnime(otraFicha, userId, ref),
+      // Los apagados ya van detrás.
+      isConocido(vista, otraFicha.sitio),
+    )}
+    order by ${sitioOrder(vista.activos, otraFicha.sitio)} limit 1
   )`;
 
 const suFicha = alias(ficha, "su_ficha");
@@ -182,21 +213,21 @@ const suFicha = alias(ficha, "su_ficha");
  * El estado de un Anime: el de su Ficha del primer Sitio que lo dice, o `null` si ninguna. Sin ningún Episodio no ha
  * comenzado, diga lo que diga su Sitio.
  */
-export const estadoOf = (activos: Activos, userId: AnyUsuario, ref: AnyFicha) =>
+export const estadoOf = (vista: Vista, userId: AnyUsuario, ref: AnyFicha) =>
   sql<EstadoDeAnime | null>`iif(
-    exists (select 1 from ${episodio} where ${isOfAnime(episodio, userId, ref)}),
+    exists (select 1 from ${episodio} where ${isVisibleOfAnime(vista, episodio, userId, ref)}),
     (select ${suFicha.estado} from ${ficha} as ${suFicha}
-      where ${isOfAnime(suFicha, userId, ref)} and ${suFicha.estado} is not null
-      order by ${sitioOrder(activos, suFicha.sitio)} limit 1),
+      where ${isVisibleOfAnime(vista, suFicha, userId, ref)} and ${suFicha.estado} is not null
+      order by ${sitioOrder(vista.activos, suFicha.sitio)} limit 1),
     null
   )`;
 
 /** El tipo de un Anime: el de su Ficha del primer Sitio que lo dice, o `null` si ninguna. */
-export const tipoOf = (activos: Activos, userId: AnyUsuario, ref: AnyFicha) =>
+export const tipoOf = (vista: Vista, userId: AnyUsuario, ref: AnyFicha) =>
   sql<TipoDeAnime | null>`(
     select ${suFicha.tipo} from ${ficha} as ${suFicha}
-    where ${isOfAnime(suFicha, userId, ref)} and ${suFicha.tipo} is not null
-    order by ${sitioOrder(activos, suFicha.sitio)} limit 1
+    where ${isVisibleOfAnime(vista, suFicha, userId, ref)} and ${suFicha.tipo} is not null
+    order by ${sitioOrder(vista.activos, suFicha.sitio)} limit 1
   )`;
 
 const otroSeguimiento = alias(seguimiento, "otro_seguimiento");
@@ -300,6 +331,8 @@ export const fichasConEtiquetasJson = (userId: AnyUsuario, ref: AnyFicha) =>
 
 /** Una Ficha, con lo que ella sola dice de su Anime. */
 interface FichaConDatos extends FichaRef {
+  title: string;
+  imageUrl: string | null;
   tipo: TipoDeAnime | null;
   estado: EstadoDeAnime | null;
   /** Los números de los Episodios que se le conocen. */
@@ -315,7 +348,7 @@ interface FichaConDatos extends FichaRef {
 export const fichasConDatosJson = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<string>`(select json_group_array(json_object(
       'sitio', de.sitio, 'slug', de.slug, 'tipo', ${suFicha.tipo}, 'estado', ${suFicha.estado},
-      'listedCount', ${suFicha.listedCount}, 'numbers', json((select json_group_array(${episodio.number}) from ${episodio}
+      'title', ${suFicha.title}, 'imageUrl', ${suFicha.imageUrl}, 'listedCount', ${suFicha.listedCount}, 'numbers', json((select json_group_array(${episodio.number}) from ${episodio}
         where ${isOfFicha(episodio, suFicha)}))
     )) from ${fichasOf(userId, ref)} as de
     join ${ficha} as ${suFicha} on ${suFicha.sitio} = de.sitio and ${suFicha.slug} = de.slug)`;
@@ -326,9 +359,11 @@ export const anterioresJson = (userId: AnyUsuario, ref: AnyFicha) =>
       'slug', ${fichaAnterior.otroSlug}, 'removedAt', ${fichaAnterior.removedAt}))
     from ${fichaAnterior} where ${and(eq(fichaAnterior.userId, userId), isOfFicha(fichaAnterior, ref))})`;
 
-/** `undefined` si no quitó ninguna. */
-export function readAnteriores(json: string): FichaAnterior[] | undefined {
-  const rows = JSON.parse(json) as (FichaRef & { removedAt: number })[];
+/** Las que conoce la app. `undefined` si no quitó ninguna. */
+export function readAnteriores(vista: Vista, json: string): FichaAnterior[] | undefined {
+  const rows = (JSON.parse(json) as (FichaRef & { removedAt: number })[]).filter(
+    ({ sitio }) => !vista.ocultos.includes(sitio),
+  );
   if (rows.length === 0) return undefined;
   return rows.map((row) => ({ ...row, removedAt: new Date(row.removedAt).toISOString() }));
 }
@@ -339,17 +374,21 @@ export function bySitio(activos: Activos) {
   return (a: Pick<FichaRef, "sitio">, b: Pick<FichaRef, "sitio">) =>
     orden.indexOf(a.sitio) - orden.indexOf(b.sitio);
 }
-/** En el orden de los Sitios. */
+/** Todas, en el orden de los Sitios. */
 export const readFichas = (activos: Activos, json: string) =>
   (JSON.parse(json) as FichaRef[]).sort(bySitio(activos));
+
+/** Las que ve la app, en el orden de los Sitios. */
+export const readVisibles = (vista: Vista, json: string) =>
+  visibles(vista, readFichas(vista.activos, json));
 
 export const readFichasConDatos = (activos: Activos, json: string) =>
   (JSON.parse(json) as FichaConDatos[]).sort(bySitio(activos));
 
-/** Las Fichas de un Anime en el orden de los Sitios, y lo que dicen de él: su tipo y su estado. */
-export function readFichasConEtiquetas(activos: Activos, json: string) {
+/** Las Fichas de un Anime que ve la app, en el orden de los Sitios, y lo que dicen de él: su tipo y su estado. */
+export function readFichasConEtiquetas(vista: Vista, json: string) {
   type Row = Pick<FichaConDatos, "sitio" | "slug" | "tipo" | "estado"> & { hasEpisodios: number };
-  const rows = (JSON.parse(json) as Row[]).sort(bySitio(activos));
+  const rows = visibles(vista, JSON.parse(json) as Row[]).sort(bySitio(vista.activos));
   return {
     fichas: rows.map(({ sitio, slug }) => ({ sitio, slug })),
     ...saidBy(
@@ -371,7 +410,9 @@ export function saidBy(fichas: Pick<FichaConDatos, "tipo" | "estado">[], hasEpis
  * `saidBy`, y cuántos Episodios tiene. El que está en varias cuenta una vez. Si no se ha leído la
  * lista de ninguna, no se sabe cuántos son: solo los que salieron en los Últimos agregados.
  */
-export function datosOf(fichas: FichaConDatos[]) {
+export function datosOf(
+  fichas: Pick<FichaConDatos, "tipo" | "estado" | "numbers" | "listedCount">[],
+) {
   const episodioCount = new Set(fichas.flatMap(({ numbers }) => numbers)).size;
   return {
     ...saidBy(fichas, episodioCount > 0),

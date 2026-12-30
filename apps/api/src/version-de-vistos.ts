@@ -1,9 +1,10 @@
-import type { FichaRef } from "@rice-anime/shared";
+import { type FichaRef, sitiosSinCabecera } from "@rice-anime/shared";
 import { eq, type SQL, sql } from "drizzle-orm";
 import type { AnyUsuario } from "./anime.ts";
 import type { Db } from "./db/db.ts";
 import { isOfFicha, isOfSome } from "./db/de-ficha.ts";
 import { ficha, versionDeVistos, visto } from "./db/schema.ts";
+import type { Vista } from "./vista.ts";
 
 /*
  * La versión de los Vistos de un Usuario. Con ella la app sabe si algo cambió sin volver a pedirlos. Sube en la
@@ -48,5 +49,23 @@ export const selectVersion = (db: Db, userId: AnyUsuario) =>
     .from(versionDeVistos)
     .where(eq(versionDeVistos.userId, userId));
 
-/** La de `selectVersion`: sin fila, todavía no cambió ninguno. */
-export const readVersion = (rows: { version: number }[]) => rows[0]?.version ?? 0;
+/**
+ * La de `selectVersion`, para una app. Lo que ve de ellos también depende de qué Sitios se usan y de cuáles conoce, así
+ * que cada combinación tiene sus versiones: si cambia, ninguna que ya tuviera vale. Para la app sigue siendo un número
+ * que sube de uno en uno, también para las que ya están publicadas.
+ */
+export const versionFor = (vista: Vista, rows: { version: number }[]) =>
+  marcaOf(vista) * maxCambios + (rows[0]?.version ?? 0);
+
+/** Cuántos cambios de un Usuario caben en cada combinación. Con ella, la versión sigue siendo un entero exacto. */
+const maxCambios = 2 ** 20;
+
+/** Un número de 32 bits por combinación. La de siempre es 0: no cambia la versión que ya tienen las apps. */
+function marcaOf({ usados, apagados }: Vista) {
+  const text = `${usados.map(({ id }) => id).join()}|${apagados.join()}`;
+  if (text === `${sitiosSinCabecera.join()}|`) return 0;
+  // FNV-1a.
+  let hash = 0x811c9dc5;
+  for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193) >>> 0;
+  return hash;
+}

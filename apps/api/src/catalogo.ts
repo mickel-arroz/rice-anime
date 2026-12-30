@@ -36,7 +36,9 @@ export function catalogoRoutes({ db, requireSession }: RouteDependencies) {
   const findFicha = prepareFicha(db);
 
   routes.get(path, requireSession, async (c) => {
-    const found = await findFicha(c.var.user.id, readFichaRef(c));
+    const ref = readFichaRef(c);
+    const isOculta = c.var.vista.ocultos.includes(ref.sitio);
+    const found = isOculta ? null : await findFicha(c.var.user.id, ref);
     if (!found) throw new HTTPException(404);
     return c.json<Ficha>(found);
   });

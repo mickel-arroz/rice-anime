@@ -16,7 +16,6 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
-  type Activos,
   type AnyFicha,
   type AnyUsuario,
   anterioresJson,
@@ -25,6 +24,7 @@ import {
   fichasJson,
   isOfAnime,
   isOfOtraFicha,
+  isVisible,
   readAnteriores,
   readFichas,
   saidBy,
@@ -47,14 +47,15 @@ import {
   selectVecinas,
 } from "./grupos.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
+import { type Activos, porVista, type Vista, visibles } from "./vista.ts";
 
 /** Qué Fichas forman un Anime para el Usuario de la sesión, y lo que corrige a mano. Solo le afecta a él. */
-export function fichasDeAnimeRoutes({ db, activos, requireSession }: RouteDependencies) {
+export function fichasDeAnimeRoutes({ db, activos, vistas, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
-  const findFichasDeAnime = prepareFichasDeAnime(db, activos);
+  const findFichasDeAnime = porVista(vistas, (vista) => prepareFichasDeAnime(db, vista));
 
   routes.get(fichasDeAnimePath(fichaParams), requireSession, async (c) => {
-    const found = await findFichasDeAnime(c.var.user.id, readFichaRef(c));
+    const found = await findFichasDeAnime(c.var.vista)(c.var.user.id, readFichaRef(c));
     if (!found) throw new HTTPException(404);
     return c.json<FichasDeAnime>(found);
   });
@@ -66,12 +67,16 @@ export function fichasDeAnimeRoutes({ db, activos, requireSession }: RouteDepend
     const chosen = slug === null ? null : { sitio, slug };
 
     const userId = c.var.user.id;
+    const { vista } = c.var;
     const correccion = await planCorreccion(db, activos, userId, ref, { sitio, chosen });
+    const [sigue] = visibles(vista, correccion.siguen);
+    // Las que quedan son de Sitios que la app no conoce: para ella se quedaría sin ninguna.
+    if (!sigue) throw new HTTPException(409);
     await assertStart(db, correccion, startEpisodio);
     const [first, ...rest] = correccionStatements(db, activos, correccion, startEpisodio);
     if (first) await db.batch([first, ...rest]);
     // Desde una de las que siguen: la de la ruta puede ser la que se quitó.
-    const saved = await findFichasDeAnime(userId, correccion.siguen[0]);
+    const saved = await findFichasDeAnime(vista)(userId, sigue);
     if (!saved) throw new HTTPException(404);
     return c.json<FichasDeAnime>(saved);
   });
@@ -104,19 +109,21 @@ const extremosJson = (userId: AnyUsuario, table: FichaColumns) =>
     ) from ${episodio} where ${isOfFicha(episodio, table)} order by ${episodio.number} desc limit 1
   )`;
 
-/** Los Episodios de todas las Fichas de un Anime, como el JSON que lee `readEpisodios`. */
-const detectadosJson = (userId: AnyUsuario, ref: AnyFicha) =>
-  sql<string>`(
+/** Los Episodios de todas las Fichas de un Anime que ve la app, como el JSON que lee `readEpisodios`. */
+const detectadosJson = (vista: Vista, userId: AnyUsuario, ref: AnyFicha) => {
+  const isEpisodioVisible = isVisible(vista, episodio, userId, ref);
+  return sql<string>`(
     select json_group_array(json_array(number, detected_at)) from (
       select number, min(detected_at) as detected_at from (
         select ${episodio.number} as number, ${detectedAtOf(userId, episodio, ref)} as detected_at
-          from ${episodio} where ${isOfFicha(episodio, ref)}
+          from ${episodio} where ${and(isOfFicha(episodio, ref), isEpisodioVisible)}
         union all
         select ${episodio.number}, ${detectedAtOf(userId, episodio, episodio)}
-          from ${episodio} where ${isOfOtraFicha(episodio, userId, ref)}
+          from ${episodio} where ${and(isOfOtraFicha(episodio, userId, ref), isEpisodioVisible)}
       ) group by number
     )
   )`;
+};
 
 /**
  * Cómo quedó cada búsqueda de sus Fichas en los demás Sitios. Va aparte porque Drizzle les quita la tabla a las columnas
@@ -132,20 +139,21 @@ const buscadasJson = (userId: AnyUsuario, ref: AnyFicha) =>
 type FindFichasDeAnime = (userId: string, ref: FichaRef) => Promise<FichasDeAnime | null>;
 
 /**
- * Prepara qué hay de un Anime en cada Sitio: `null` si esa Ficha no está en el Catálogo. Es una sola consulta, para
+ * Prepara qué hay de un Anime en cada Sitio: `null` si esa Ficha no está en el Catálogo, o si la
+ * app no conoce ningún Sitio del Anime. Es una sola consulta, para
  * que sea un solo viaje a la base, y ya preparada: armarla en cada petición gastaba tanta CPU como leerla.
  */
-function prepareFichasDeAnime(db: Db, activos: Activos): FindFichasDeAnime {
+function prepareFichasDeAnime(db: Db, vista: Vista): FindFichasDeAnime {
   const userId = sql.placeholder("userId");
   const ref = { sitio: sql.placeholder("sitio"), slug: sql.placeholder("slug") };
-  const vista = alias(ficha, "vista");
+  const suya = alias(ficha, "suya");
   const find = db
     .select({
-      vistas: sql<string>`(select json_group_array(json_object('sitio', ${vista.sitio}, 'slug', ${vista.slug},
-          'title', ${vista.title}, 'imageUrl', ${vista.imageUrl}, 'tipo', ${vista.tipo}, 'estado', ${vista.estado},
-          'listedCount', ${vista.listedCount}, 'episodios', json(${extremosJson(userId, vista)})))
-        from ${ficha} as ${vista} where ${isOfAnime(vista, userId, ref)})`,
-      detectados: detectadosJson(userId, ref),
+      vistas: sql<string>`(select json_group_array(json_object('sitio', ${suya.sitio}, 'slug', ${suya.slug},
+          'title', ${suya.title}, 'imageUrl', ${suya.imageUrl}, 'tipo', ${suya.tipo}, 'estado', ${suya.estado},
+          'listedCount', ${suya.listedCount}, 'episodios', json(${extremosJson(userId, suya)})))
+        from ${ficha} as ${suya} where ${isOfAnime(suya, userId, ref)})`,
+      detectados: detectadosJson(vista, userId, ref),
       manuales: sql<string>`(select json_group_array(json_object('otroSitio', ${emparejamientoManual.otroSitio},
           'otroSlug', ${emparejamientoManual.otroSlug}, 'chosen', ${emparejamientoManual.chosen}))
         from ${emparejamientoManual} where ${and(
@@ -154,7 +162,7 @@ function prepareFichasDeAnime(db: Db, activos: Activos): FindFichasDeAnime {
         )})`,
       buscadas: sql<string>`(${buscadasJson(userId, ref)})`,
       anteriores: anterioresJson(userId, ref),
-      atraso: atrasoJson(db, activos, userId, ref, sql.placeholder("atrasoLimit")),
+      atraso: atrasoJson(db, vista, userId, ref, sql.placeholder("atrasoLimit")),
     })
     .from(ficha)
     .where(isOfFicha(ficha, ref))
@@ -163,12 +171,12 @@ function prepareFichasDeAnime(db: Db, activos: Activos): FindFichasDeAnime {
   return async (userId, ref) => {
     const values = { oldestSearch: oldestSearch(), atrasoLimit: limitNow().getTime() };
     const [found] = await find.all({ ...ref, ...values, userId });
-    return found ? toFichasDeAnime(found, activos) : null;
+    return found ? toFichasDeAnime(found, vista) : null;
   };
 }
 
 /** Lo que se lee de cada Ficha del Anime. */
-type Vista = Pick<
+type Leida = Pick<
   typeof ficha.$inferSelect,
   "sitio" | "slug" | "title" | "imageUrl" | "tipo" | "estado" | "listedCount"
 > & { episodios: Record<"first" | "last" | "lastDetectedAt", number> | null };
@@ -177,15 +185,18 @@ function toFichasDeAnime(
   found: Record<"vistas" | "detectados" | "manuales" | "buscadas" | "anteriores", string> & {
     atraso: string | null;
   },
-  activos: Activos,
-): FichasDeAnime {
-  const vistas = (JSON.parse(found.vistas) as Vista[]).sort(bySitio(activos));
+  vista: Vista,
+): FichasDeAnime | null {
+  const vistas = visibles(vista, JSON.parse(found.vistas) as Leida[]).sort(bySitio(vista.activos));
+  if (vistas.length === 0) return null;
   const manuales = JSON.parse(found.manuales) as {
     otroSitio: SitioId;
     otroSlug: string | null;
     chosen: number;
   }[];
-  const buscadas = JSON.parse(found.buscadas) as Buscada[];
+  const buscadas = (JSON.parse(found.buscadas) as Buscada[]).filter(({ desde }) =>
+    vistas.some(({ sitio }) => sitio === desde),
+  );
   const episodios = readEpisodios(found.detectados);
 
   const isChosenIn = (id: SitioId) =>
@@ -200,9 +211,9 @@ function toFichasDeAnime(
         vistas.some(({ sitio, slug }) => sitio === one.sitio && slug === one.slug),
     );
 
-  const deSitios = activos.map(({ id }): FichaDeAnime => {
-    const vista = vistas.find(({ sitio }) => sitio === id);
-    if (!vista) {
+  const deSitios = vista.usados.map(({ id }): FichaDeAnime => {
+    const leida = vistas.find(({ sitio }) => sitio === id);
+    if (!leida) {
       if (isChosenIn(id)) return { sitio: id, estado: "none", ficha: null };
       if (manuales.some(({ otroSitio }) => otroSitio === id))
         return { sitio: id, estado: "unclear", ficha: null };
@@ -212,7 +223,7 @@ function toFichasDeAnime(
         ...(buscada?.isOutdated === 1 && { isOutdated: true }),
       };
     }
-    const { sitio, slug, title, imageUrl, listedCount, episodios } = vista;
+    const { sitio, slug, title, imageUrl, listedCount, episodios } = leida;
     return {
       sitio,
       estado: isChosenIn(id) ? "chosen" : isPairedIn(id) ? "paired" : "own",
@@ -230,7 +241,7 @@ function toFichasDeAnime(
     sitios: deSitios,
     episodios,
     ...saidBy(vistas, episodios.length > 0),
-    anteriores: readAnteriores(found.anteriores),
+    anteriores: readAnteriores(vista, found.anteriores),
     atraso: readAtraso(found.atraso),
   };
 }

@@ -46,7 +46,6 @@ import { alias, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
-  type Activos,
   type AnyUsuario,
   anterioresJson,
   detectedAtOf,
@@ -55,9 +54,11 @@ import {
   isOfAnyAnime,
   isPrincipalOf,
   isSeguimientoOf,
+  isVisible,
+  isVisibleOfAnime,
   publishedAtOf,
   readAnteriores,
-  readFichas,
+  readVisibles,
   sitioOrder,
 } from "./anime.ts";
 import { readBody } from "./body.ts";
@@ -77,6 +78,7 @@ import {
 import { ownerOf } from "./dispositivo.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { isLinked, type Owner } from "./vinculo.ts";
+import { type Activos, isConocido, porVista, type Vista } from "./vista.ts";
 
 /**
  * Las Descargas de un Dispositivo, del Anime de una Ficha: el mismo número es el mismo Episodio en todas
@@ -93,16 +95,18 @@ const descargaOf = (
   );
 
 /** Las Descargas de un Dispositivo del Usuario de la sesión. */
-export function descargasRoutes({ db, activos, requireSession }: RouteDependencies) {
+export function descargasRoutes({ db, activos, vistas, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
-  const findCola = prepareCola(db, activos);
+  const findCola = porVista(vistas, (vista) => prepareCola(db, vista));
 
   routes.get(descargasPath, requireSession, async (c) =>
-    c.json<AnimeEnCola[]>(await findCola(ownerOf(c))),
+    c.json<AnimeEnCola[]>(await findCola(c.var.vista)(ownerOf(c))),
   );
 
   routes.get(animeDescargasPath(fichaParams), requireSession, async (c) =>
-    c.json<DescargaRegistrada[]>(await findAnimeDescargas(db, ownerOf(c), readFichaRef(c))),
+    c.json<DescargaRegistrada[]>(
+      await findAnimeDescargas(db, c.var.vista, ownerOf(c), readFichaRef(c)),
+    ),
   );
 
   routes.get(animeEnDispositivosPath(fichaParams), requireSession, async (c) => {
@@ -156,6 +160,7 @@ export function descargasRoutes({ db, activos, requireSession }: RouteDependenci
  */
 async function findAnimeDescargas(
   db: Db,
+  vista: Vista,
   owner: Owner,
   ref: FichaRef,
 ): Promise<DescargaRegistrada[]> {
@@ -175,7 +180,7 @@ async function findAnimeDescargas(
       last: sql`max(${descarga.id})`.as("last"),
     })
     .from(descarga)
-    .where(descargaOf(owner, ref))
+    .where(and(descargaOf(owner, ref), isConocido(vista, descarga.sitio)))
     .groupBy(descarga.number, isCompleted)
     .as("lasts");
   const [found] = await db
@@ -552,9 +557,9 @@ const isSolicitud = sql`${solicitud}.rowid = (
 )`;
 
 /** Un Episodio que está en varias Fichas de su Anime cuenta una vez: en la del primer Sitio. */
-const isFirstFicha = (activos: Activos) => sql`not exists (
+const isFirstFicha = (activos: Activos, isOfSuAnime = isOfAnime) => sql`not exists (
   select 1 from ${episodio} as ${otroEpisodio}
-  where ${and(isOfAnime(otroEpisodio, dispositivo.userId, episodio), eq(otroEpisodio.number, episodio.number))}
+  where ${and(isOfSuAnime(otroEpisodio, dispositivo.userId, episodio), eq(otroEpisodio.number, episodio.number))}
     and ${sitioOrder(activos, otroEpisodio.sitio)} < ${sitioOrder(activos, episodio.sitio)}
 )`;
 
@@ -641,7 +646,8 @@ const canBePending = (db: Db, userId: AnyUsuario) =>
  * Las Descargas que le tocan a un Dispositivo: sus Episodios atrasados, si descarga solo, y lo que se
  * pidió a mano. Hay una fila por Ficha: uno muy largo son más de mil Episodios.
  */
-function prepareCola(db: Db, activos: Activos) {
+function prepareCola(db: Db, vista: Vista) {
+  const { activos } = vista;
   const userId = sql.placeholder("userId");
   const dispositivoId = sql.placeholder("dispositivoId");
   const { hadCompleted, isPending } = colaConditions(db);
@@ -677,15 +683,20 @@ function prepareCola(db: Db, activos: Activos) {
       ficha,
       or(isOfAnyAnime(ficha, userId, followed), isOfAnyAnime(ficha, userId, requested)),
     )
-    .innerJoin(principal, isPrincipalOf(activos, principal, userId, ficha))
+    .innerJoin(principal, isPrincipalOf(vista, principal, userId, ficha))
     // Una vez por Ficha, y no por Episodio.
     .leftJoin(seguimiento, isSeguimientoOf(activos, dispositivo.userId, ficha))
     .innerJoin(
       episodio,
-      and(isOfFicha(episodio, ficha), canBePending(db, userId), isFirstFicha(activos)),
+      and(
+        isOfFicha(episodio, ficha),
+        canBePending(db, userId),
+        // Un Episodio que también está en una que la app no ve sale por la suya.
+        isFirstFicha(activos, (...one) => isVisibleOfAnime(vista, ...one)),
+      ),
     )
     .leftJoin(solicitud, isSolicitud)
-    .where(and(isLinked(userId, dispositivoId), isPending))
+    .where(and(isLinked(userId, dispositivoId), isVisible(vista, ficha, userId), isPending))
     .groupBy(ficha.sitio, ficha.slug)
     .orderBy(asc(principal.slug), asc(principal.sitio), sitioOrder(activos, ficha.sitio))
     .prepare();
@@ -693,7 +704,7 @@ function prepareCola(db: Db, activos: Activos) {
   return async (owner: Owner): Promise<AnimeEnCola[]> => {
     const graceStart = Date.now() - episodioGraceMs;
     return (await cola.all({ ...owner, graceStart })).map((row) =>
-      toAnimeEnCola(activos, row, graceStart),
+      toAnimeEnCola(vista, row, graceStart),
     );
   };
 }
@@ -707,7 +718,7 @@ interface EpisodioRow {
 }
 
 function toAnimeEnCola(
-  activos: Activos,
+  vista: Vista,
   {
     fichas,
     anteriores,
@@ -723,8 +734,8 @@ function toAnimeEnCola(
 ): AnimeEnCola {
   return {
     ...row,
-    fichas: readFichas(activos, fichas),
-    anteriores: readAnteriores(anteriores),
+    fichas: readVisibles(vista, fichas),
+    anteriores: readAnteriores(vista, anteriores),
     episodios: (JSON.parse(episodios) as EpisodioRow[])
       .sort((a, b) => a.number - b.number)
       .map(({ number, isAgain, isRequested, publishedAt }) => ({

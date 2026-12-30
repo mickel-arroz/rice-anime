@@ -2,7 +2,7 @@ import type { FichaRef } from "@rice-anime/shared";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
-import { type Activos, isVistoQueGuarda, sitioOrder } from "./anime.ts";
+import { isVistoQueGuarda, sitioOrder } from "./anime.ts";
 import type { Db } from "./db/db.ts";
 import { type FichaColumns, isOfFicha, isOfSome } from "./db/de-ficha.ts";
 import {
@@ -17,6 +17,7 @@ import {
 import { spreadDescarteStatements } from "./descartes.ts";
 import { type Decision, type DecisionDe, type FichaDeGrupo, guardarGrupos } from "./grupos.ts";
 import { bumpVistosOf } from "./version-de-vistos.ts";
+import type { Activos } from "./vista.ts";
 
 /** Las Fichas que se quedan en un Anime al quitarle una: siempre hay alguna. */
 export type Siguen = [FichaRef, ...FichaRef[]];
