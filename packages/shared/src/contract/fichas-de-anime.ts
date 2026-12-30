@@ -75,7 +75,7 @@ export const fichasDeAnime = z.object({
   estado: suEstado,
   /** Las que el Usuario quitó de él, si quitó alguna. */
   anteriores: z.array(fichaAnterior).optional(),
-  /** El Episodio que el Sitio principal ya debería tener y no tiene, si el Usuario sigue el Anime. */
+  /** El Episodio que el primer Sitio que lo tiene ya debería haber publicado, y no está, si el Usuario sigue el Anime. */
   atraso: z
     .object({
       number: z.number(),

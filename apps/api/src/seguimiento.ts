@@ -7,20 +7,20 @@ import {
   seguimientoPath,
   seguimientoRequest,
   seguimientosPath,
-  sitioPrincipal,
 } from "@rice-anime/shared";
 import { and, desc, eq, type SQLWrapper, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
+  type Activos,
   type AnyUsuario,
   anterioresJson,
   detectedAtOf,
   fichasConEtiquetasJson,
-  isMissingIn,
   isOfAnime,
   isPrincipalOf,
   isSeguimientoOf,
+  isSoloEnRespaldoOf,
   publishedAtOf,
   readAnteriores,
   readFichasConEtiquetas,
@@ -33,13 +33,15 @@ import { episodio, ficha, seguimiento, solicitud } from "./db/schema.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 /** Los Seguimientos del Usuario de la sesión. Nada de la petición dice de quién son. */
-export function seguimientoRoutes({ db, requireSession }: RouteDependencies) {
+export function seguimientoRoutes({ db, activos, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
   const path = seguimientoPath(fichaParams);
-  const all = selectSeguimientos(db, sql.placeholder("userId")).prepare();
+  const all = selectSeguimientos(db, activos, sql.placeholder("userId")).prepare();
 
   routes.get(seguimientosPath, requireSession, async (c) =>
-    c.json<Seguimiento[]>((await all.all({ userId: c.var.user.id })).map(toSeguimiento)),
+    c.json<Seguimiento[]>(
+      (await all.all({ userId: c.var.user.id })).map((row) => toSeguimiento(activos, row)),
+    ),
   );
 
   routes.put(path, requireSession, async (c) => {
@@ -55,7 +57,7 @@ export function seguimientoRoutes({ db, requireSession }: RouteDependencies) {
       db
         .select({ sitio: seguimiento.sitio, slug: seguimiento.slug })
         .from(seguimiento)
-        .where(isSeguimientoOf(userId, ref)),
+        .where(isSeguimientoOf(activos, userId, ref)),
     ]);
     if (!found) throw new HTTPException(404);
     // No se exige que exista: un Sitio puede saltarse un número, y "solo nuevos" aún no salió.
@@ -70,11 +72,11 @@ export function seguimientoRoutes({ db, requireSession }: RouteDependencies) {
           target: [seguimiento.userId, seguimiento.sitio, seguimiento.slug],
           set: { startEpisodio },
         }),
-      selectSeguimientos(db, userId, ref),
+      selectSeguimientos(db, activos, userId, ref),
     ]);
     // Solo falta si, desde la primera lectura, la Ficha que seguía dejó de ser del mismo Anime.
     if (!saved) throw new HTTPException(409);
-    return c.json<Seguimiento>(toSeguimiento(saved));
+    return c.json<Seguimiento>(toSeguimiento(activos, saved));
   });
 
   routes.delete(path, requireSession, async (c) => {
@@ -123,14 +125,14 @@ function readLast(json: string): Seguimiento["lastEpisodio"] {
 }
 
 /** Los Seguimientos de un Usuario, uno por Anime, o solo el del Anime de una Ficha. */
-export const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
+export const selectSeguimientos = (db: Db, activos: Activos, userId: AnyUsuario, ref?: FichaRef) =>
   db
     .select({
       sitio: ficha.sitio,
       slug: ficha.slug,
       fichas: fichasConEtiquetasJson(userId, seguimiento),
       anteriores: anterioresJson(userId, seguimiento),
-      isSoloEnRespaldo: isMissingIn(sitioPrincipal.id, userId, seguimiento).mapWith(Boolean),
+      isSoloEnRespaldo: isSoloEnRespaldoOf(activos, userId, seguimiento).mapWith(Boolean),
       title: ficha.title,
       imageUrl: ficha.imageUrl,
       startEpisodio: seguimiento.startEpisodio,
@@ -145,11 +147,14 @@ export const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =
       )`,
     })
     .from(seguimiento)
-    .innerJoin(ficha, isPrincipalOf(ficha, userId, seguimiento))
-    .where(and(eq(seguimiento.userId, userId), isSeguimientoOf(userId, ref ?? seguimiento)))
+    .innerJoin(ficha, isPrincipalOf(activos, ficha, userId, seguimiento))
+    .where(
+      and(eq(seguimiento.userId, userId), isSeguimientoOf(activos, userId, ref ?? seguimiento)),
+    )
     .orderBy(desc(seguimiento.createdAt), ficha.slug, ficha.sitio);
 
 export function toSeguimiento(
+  activos: Activos,
   found: Awaited<ReturnType<typeof selectSeguimientos>>[number],
 ): Seguimiento {
   const { last, recent, createdAt, ...row } = found;
@@ -157,7 +162,7 @@ export function toSeguimiento(
   const previousEpisodios = episodios.slice(0, -recentEpisodiosCount);
   return {
     ...row,
-    ...readFichasConEtiquetas(row.fichas),
+    ...readFichasConEtiquetas(activos, row.fichas),
     anteriores: readAnteriores(row.anteriores),
     createdAt: createdAt.toISOString(),
     lastEpisodio: last === null ? null : readLast(last),
