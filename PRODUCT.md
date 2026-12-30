@@ -30,7 +30,7 @@ Funciona si el Usuario, al sentarse a ver un Episodio, ya lo tiene en su carpeta
 
 - **Lee los Sitios desde la computadora del Usuario, no desde un servidor.** Por eso puede seguir cuando un Sitio pide la Verificación anti-bots, que solo una persona pasa ([ADR 0002](docs/adr/0002-la-revision-corre-en-el-escritorio.md)).
 - **Lo que lee uno sirve a todos.** El Catálogo es compartido: menos visitas a los Sitios y menos verificaciones para cada persona ([ADR 0007](docs/adr/0007-catalogo-compartido.md)).
-- **Elige sola de dónde bajar**, entre dos Sitios y varios Servidores de video, buscando 1080p ([ADR 0008](docs/adr/0008-animeav1-principal-jkanime-de-respaldo.md)).
+- **Elige sola de dónde bajar**, entre sus Sitios y varios Servidores de video, buscando 1080p sin pedir verificaciones si puede evitarlo ([ADR 0010](docs/adr/0010-sitios-por-prioridad.md)).
 
 ## Operating Context
 
