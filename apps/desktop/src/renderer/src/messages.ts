@@ -72,13 +72,6 @@ export const ningunSitio = (
   };
 };
 
-/** Por qué unos resultados son del Sitio de respaldo sin que el Usuario lo pidiera. */
-export const becauseNoDisponible: Record<NoDisponible, string> = {
-  unresponsive: `porque ${principal} ${caidaText.unresponsive}`,
-  changed: `porque ${principal} ${caidaText.changed}`,
-  verification: `porque ${principal} pide una verificación que falta pasar`,
-};
-
 /** Por qué no llegó la página siguiente de una búsqueda. Se dice bajo lo que ya cargó. */
 export const siguienteProblems = (sitio: string): Record<NoDisponible, string> => ({
   unresponsive: `${sitio} no respondió. Lo que ya cargó sigue aquí.`,

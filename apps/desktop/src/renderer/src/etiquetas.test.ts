@@ -5,12 +5,14 @@ import { etiquetasDe } from "./etiquetas.ts";
 const texts = (anime: Parameters<typeof etiquetasDe>[0]) =>
   etiquetasDe(anime).map(({ text }) => text);
 
-test("primero su estado, después su tipo, y al final si solo está en jkanime", () => {
-  expect(texts({ tipo: "ova", estado: "airing", isSoloEnRespaldo: true })).toEqual([
+test("primero su estado, después su tipo, y al final en qué Sitio está, si es el único", () => {
+  const solo = { sitio: "jkanime", isSoloEnRespaldo: true } as const;
+  expect(texts({ tipo: "ova", estado: "airing", ...solo })).toEqual([
     "En emisión",
     "OVA",
     "Solo en jkanime",
   ]);
+  expect(texts({ sitio: "animeav1", isSoloEnRespaldo: true })).toEqual(["Solo en AnimeAV1"]);
 });
 
 test("el tipo es tranquilo, salvo donde se pida destacarlo", () => {
