@@ -1,7 +1,7 @@
 import { animeav1, jkanime, type Sitio, type SitioId } from "@rice-anime/shared";
 import { porSitio } from "@rice-anime/shared/sitios";
 import { tercerSitio } from "@rice-anime/shared/testing";
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type {
   AnimeEncontrado,
   PaginaDeBusqueda,
@@ -86,7 +86,7 @@ function setUp(activos: readonly Sitio[], answers: Partial<Record<string, Readin
     start: () => buscador.start("uno", donde),
     searchOtros: () => buscador.searchOtros(shown(), donde),
     view: (sitio: Sitio) => buscador.view(shown(), sitio, donde),
-    loadMore: () => buscador.loadMore(shown()),
+    loadMore: () => buscador.loadMore(shown(), donde),
     retry: () => buscador.retry(shown(), donde),
     sitiosChanged: () => buscador.sitiosChanged(shown(), donde),
     close: () => buscador.close(),
@@ -389,3 +389,79 @@ test.each([
     expect(siguienteOf(app)).toBe("ready");
   },
 );
+
+describe("si cambia la lista de Sitios con una búsqueda a la vista", () => {
+  const conTodos = () =>
+    setUp(tres, {
+      animeav1: conAnimes(animeav1, 1),
+      animeflv: conAnimes(flv, 2),
+      jkanime: conAnimes(jkanime, 3),
+    });
+
+  test("y se apaga el que se ve, empieza otra vez por el primero que queda", async () => {
+    const app = conTodos();
+    await app.start();
+    const { id } = app.shown();
+    app.donde.activos = [flv, jkanime];
+    await app.sitiosChanged();
+
+    expect(app.recorrido()).toBe("[AnimeFLV 2] - jkanime sin-mirar");
+    // Sigue siendo la misma: conserva sus filtros.
+    expect(app.shown()).toMatchObject({ id, text: "uno" });
+  });
+
+  test("y se apaga aquel en el que se busca, lo deja y empieza otra vez", async () => {
+    const app = setUp(tres, { animeav1: tarda, animeflv: conAnimes(flv, 2) });
+    const started = app.start();
+    // Ya está buscando en él.
+    await new Promise((resolve) => setTimeout(resolve));
+    app.donde.activos = [flv, jkanime];
+    await app.sitiosChanged();
+    await started;
+
+    expect(app.recorrido()).toBe("[AnimeFLV 2] - jkanime sin-mirar");
+  });
+
+  test("y se apaga otro, se sigue viendo lo mismo sin buscar nada", async () => {
+    const app = conTodos();
+    await app.start();
+    await app.searchOtros();
+    app.donde.activos = [flv, jkanime];
+    await app.sitiosChanged();
+
+    expect(app.recorrido()).toBe("[AnimeFLV 2] - jkanime sin-mirar");
+    expect(app.asked()).toEqual(["animeav1", "animeflv"]);
+  });
+
+  test("y solo cambia el orden, el recorrido lo sigue y no se busca nada", async () => {
+    const app = conTodos();
+    await app.start();
+    app.donde.activos = [jkanime, animeav1, flv];
+    await app.sitiosChanged();
+
+    expect(app.recorrido()).toBe("jkanime sin-mirar - [AnimeAV1 1] - AnimeFLV sin-mirar");
+    expect(app.asked()).toEqual(["animeav1"]);
+  });
+});
+
+test("si un Sitio es libre lo dice la lista: al que no lo es se le espera la verificación, y al revés", async () => {
+  const app = setUp([{ ...animeav1, isLibre: false }], { animeav1: conAnimes(animeav1, 1, 2) });
+  await app.start();
+  expect(app.lastOptions()).toEqual({ whenAsked: "wait" });
+
+  app.answers.animeav1 = verification;
+  app.sitios.animeav1 = bloqueado;
+  await app.loadMore();
+  expect(app.lastOptions()).toEqual({ whenAsked: "ask", page: 2 });
+  expect(app.busqueda().contenido).toMatchObject({ siguiente: "verification" });
+
+  await app.retry();
+  expect(app.busqueda().contenido).toMatchObject({ name: "problem", problem: "verification" });
+
+  const libre = setUp([{ ...jkanime, isLibre: true }], { jkanime: conAnimes(jkanime, 1, 2) });
+  await libre.start();
+  libre.answers.jkanime = verification;
+  await libre.loadMore();
+  expect(libre.lastOptions()).toEqual({ whenAsked: "probe", page: 2 });
+  expect(libre.busqueda().contenido).toMatchObject({ siguiente: "unresponsive" });
+});

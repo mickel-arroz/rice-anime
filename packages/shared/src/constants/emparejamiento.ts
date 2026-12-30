@@ -6,7 +6,7 @@ import { dayMs } from "./unidades.ts";
  */
 export const maxEpisodiosApart = 2;
 /**
- * Lo que vale una búsqueda que no emparejó nada. El otro Sitio puede publicarlo más tarde, y lo que dijo una
+ * Lo que vale una búsqueda que no emparejó nada. Ese Sitio puede publicarlo más tarde, y lo que dijo una
  * PC que se equivocó no se queda para siempre.
  */
 export const busquedaValidMs = 7 * dayMs;

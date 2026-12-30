@@ -1,4 +1,3 @@
-import type { Sitio } from "@rice-anime/shared";
 import type { SitioReading, SitioState, WhenAsked } from "../../shared/sitios.ts";
 import type { OpenPage, Page } from "./adapter.ts";
 import { createVerification, type VerificationOptions } from "./verification.ts";
@@ -17,8 +16,11 @@ export interface ReadOptions {
 }
 
 interface SitioBrowserOptions extends VerificationOptions {
-  /** Si es libre y pide la Verificación anti-bots, es que no responde: al Usuario no se le pide pasarla. */
-  sitio: Pick<Sitio, "isLibre">;
+  /**
+   * Si es libre y pide la Verificación anti-bots, es que no responde: al Usuario no se le pide pasarla. Lo dice la
+   * API, y puede cambiar con la app abierta.
+   */
+  isLibre(): boolean;
   /**
    * Abre una página en una ventana oculta, se la entrega a `use` y la cierra cuando este termina.
    * Falla si el Sitio no responde a tiempo, o si la ventana se pierde.
@@ -35,7 +37,7 @@ export type SitioBrowser = ReturnType<typeof createSitioBrowser>;
  * el Usuario la pase y sigue solo. La de un Sitio libre no la espera: cuenta como que no responde.
  */
 export function createSitioBrowser({
-  sitio: { isLibre },
+  isLibre,
   withPage,
   onStateChange,
   ...verificationOptions
@@ -49,7 +51,7 @@ export function createSitioBrowser({
 
   /** Por qué el Sitio no entregó lo que se le pidió, o `null` si lo entregó. */
   function blockOf(page: Page): Block | null {
-    if (isVerificationPage(page)) return isLibre ? "unresponsive" : "verification";
+    if (isVerificationPage(page)) return isLibre() ? "unresponsive" : "verification";
     return isServerError(page.status) ? "unresponsive" : null;
   }
 
@@ -124,7 +126,7 @@ export function createSitioBrowser({
      * muchos que la esperen. La de un Sitio libre nadie la va a pasar: no se espera.
      */
     async waitVerification(url: string | null, signal: AbortSignal): Promise<void> {
-      if (isLibre) return;
+      if (isLibre()) return;
       if (url === null && !verification.isNeeded()) return;
       const solved = verification.wait({ prompt: url !== null, notifyAgain: false, url });
       if (url === null) {
@@ -141,6 +143,8 @@ export function createSitioBrowser({
     },
     /** Abre la ventana de verificación, o la trae al frente. No hace nada si no hace falta. */
     openVerification: verification.open,
+    /** Ya no se le pide al Usuario: cierra su ventana, y lo que la esperaba se lee otra vez. */
+    cancelVerification: verification.cancel,
   };
 }
 

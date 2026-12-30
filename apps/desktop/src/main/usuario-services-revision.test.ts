@@ -52,6 +52,8 @@ async function openWhileOtherRevises() {
     animesNuevos: [] as AnimeNuevo[],
     avisos: [] as string[],
     vistos: [] as VistoEnIndice[],
+    /** Lo que se le pidió a la API. */
+    pedidos: [] as string[],
     /** Las veces que se intentó bajar el Episodio. */
     attempts: 0,
     /** Lo que falta buscar en AnimeAV1, y las Fichas que se visitaron ahí. */
@@ -97,8 +99,11 @@ async function openWhileOtherRevises() {
       return { result: "missing" };
     },
   };
-  const request = async (path: string, init?: RequestInit) =>
-    Response.json(answers[`${init?.method ?? "GET"} ${path}`]?.() ?? []);
+  const request = async (path: string, init?: RequestInit) => {
+    const name = `${init?.method ?? "GET"} ${path}`;
+    world.pedidos.push(name);
+    return Response.json(answers[name]?.() ?? []);
+  };
 
   const fine = { needsVerification: false, isBlocked: false, caida: null };
   const nothing = async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] });
@@ -191,6 +196,25 @@ test("cuando otro Dispositivo completa una Revisión, los apartados se vuelven a
   expect(world.attempts).toBe(2);
   await advance(hourMs);
   expect(world.attempts).toBe(2);
+  services.dispose();
+});
+
+test("si cambian los Sitios activos, se prueban otra vez los apartados y se vuelve a cargar lo que se ve", async () => {
+  const { world, services } = await openWhileOtherRevises();
+  const { nuevos, seguidos, pedidos } = world;
+  world.pedidos = [];
+
+  services.activosChanged();
+  await advance(secondMs);
+  expect(world.attempts).toBe(2);
+  expect(pedidos).toContain("GET /ultimos-agregados");
+  expect(new Set(world.pedidos)).toEqual(
+    new Set([
+      ...["GET /seguimientos", "GET /vistos", "GET /ultimos-agregados", "GET /animes-nuevos"],
+      "GET /descargas",
+    ]),
+  );
+  expect([world.nuevos, world.seguidos]).toEqual([nuevos + 1, seguidos + 1]);
   services.dispose();
 });
 

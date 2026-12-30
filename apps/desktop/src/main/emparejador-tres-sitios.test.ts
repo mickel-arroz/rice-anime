@@ -59,11 +59,15 @@ async function open(
     /** Las Fichas que se abrieron, y las que se pidieron a la API. */
     visits: [] as string[],
     requests: [] as string[],
+    /** Los Sitios activos ahora, y lo que pasa en cada visita. */
+    activos,
+    onVisit: () => {},
     caidos,
     refsOf,
   };
   const visit = async <T>(what: string, sitio: SitioId, value: T): Promise<SitioReading<T>> => {
     world.visits.push(what);
+    world.onVisit();
     const why = world.caidos[sitio];
     return why ? { status: why } : { status: "read", value };
   };
@@ -85,7 +89,7 @@ async function open(
   };
   const emparejador = createEmparejador({
     request,
-    getActivos: () => activos,
+    getActivos: () => world.activos,
     getSeguidos: async () => {
       world.requests.push("/seguimientos");
       return [...fichas.keys()].map((slug) => ({ fichas: refsOf(slug) }) as Seguimiento);
@@ -186,4 +190,21 @@ test("con uno que pide la verificación no se busca, y al pasarla sí", async ()
   emparejador.sitiosChanged();
   await advance(minute);
   expect(world.visits.slice(2)).toEqual([`${j}: karin`]);
+});
+
+test("si se apaga el Sitio en el que buscaba, no lo visita más y sigue en los que quedan", async () => {
+  const seguidos: Record<string, SitioId[]> = { karin: [j], bleach: [j], toriko: [j] };
+  const caidos = { [a]: "unresponsive" as const };
+  const { world, emparejador } = await open(seguidos, { [f]: ["bleach"] }, caidos);
+  expect(world.visits).toEqual([]);
+
+  delete world.caidos[a];
+  world.onVisit = () => {
+    world.activos = [tercerSitio, jkanime];
+  };
+  emparejador.check();
+  await advance(30 * minute);
+
+  expect(world.visits.filter((one) => one.startsWith(a))).toEqual([`${a}: karin`]);
+  expect(world.visits).toContain(`${f}: bleach`);
 });

@@ -9,6 +9,7 @@ import {
   desktopTokenPath,
   desktopTokenResponse,
   dispositivoIdHeader,
+  dispositivoRegistrado,
   dispositivo as dispositivoSchema,
   dispositivoUnlinked,
   sessionSecondTryMs,
@@ -39,6 +40,8 @@ interface SessionOptions {
   canReceiveLinks: boolean;
   dispositivo: LocalDispositivo;
   onChange: (state: SessionState) => void;
+  /** Los Sitios activos que mandó la API, sin comprobar. Llega antes que el cambio de la sesión. */
+  onSitiosActivos?: ((data: unknown) => void) | undefined;
   /** Lo que espera una comprobación que falló antes de su segundo intento. */
   secondTryMs?: number;
   /** Se entera de cuándo se pierde la conexión con la API, y por qué error, y de cuándo deja de estar perdida. */
@@ -86,6 +89,7 @@ export function createSession({
   canReceiveLinks,
   dispositivo,
   onChange,
+  onSitiosActivos,
   secondTryMs = sessionSecondTryMs,
   cortes,
 }: SessionOptions) {
@@ -155,11 +159,14 @@ export function createSession({
     return response;
   }
 
-  /** Registra este Dispositivo, o actualiza sus datos y su última vez visto. */
+  /** Registra este Dispositivo, o actualiza sus datos y su última vez visto. Trae los Sitios activos. */
   async function register() {
     const { name, os } = dispositivo;
     const body: DispositivoRegistration = { name, os };
-    return readJson(await request(currentDispositivoPath, json("PUT", body)), dispositivoSchema);
+    const response = await request(currentDispositivoPath, json("PUT", body));
+    const { sitiosActivos, ...registrado } = await readJson(response, dispositivoRegistrado);
+    onSitiosActivos?.(sitiosActivos);
+    return registrado;
   }
 
   /** Pregunta a la API de quién es la sesión. */

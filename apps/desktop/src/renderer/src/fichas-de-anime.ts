@@ -5,6 +5,7 @@ import {
   hasFicha,
   isSameFicha,
   refsOf,
+  type Sitio,
   type SitioId,
 } from "@rice-anime/shared";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -66,6 +67,8 @@ function useFichasDeAnime(ficha: FichaRef, options: FichasDeAnimeOptions) {
 interface ElegirFichaOptions extends Pick<FichasDeAnimeOptions, "offline" | "followed"> {
   /** Lo que se conoce de él. */
   anime: AnimeDetail["anime"];
+  /** Los Sitios que se usan. Si cambian, se vuelven a pedir: solo se dan las suyas. */
+  activos: readonly Sitio[];
   /** Se abre eligiendo su Ficha en ese Sitio. */
   elegirEn: SitioId | null;
   /** La principal pasó a ser otra: es la que se ve desde entonces. */
@@ -74,8 +77,9 @@ interface ElegirFichaOptions extends Pick<FichasDeAnimeOptions, "offline" | "fol
 
 /** Las Fichas del Anime que está a la vista, y la elección de la de un Sitio. */
 export function useElegirFicha(ficha: FichaRef, options: ElegirFichaOptions) {
-  const { anime, offline, followed, onFichaChange } = options;
-  const known = anime && `${anime.complete} ${anime.episodios.length}`;
+  const { anime, activos, offline, followed, onFichaChange } = options;
+  const known =
+    anime && `${anime.complete} ${anime.episodios.length} ${activos.map(({ id }) => id).join()}`;
   const deAnime = useFichasDeAnime(ficha, { known, offline, followed });
   const { fichas, failed, retry } = deAnime;
   /** El Sitio en el que se está eligiendo. */

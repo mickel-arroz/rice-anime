@@ -67,6 +67,7 @@ function setUp({ activos = [animeav1, jkanime] } = {}) {
     browser: {
       getState: () => ({ needsVerification: pending.has(id), isBlocked: pending.has(id) }),
       openVerification: () => void calls.push(`${id}: abre la verificación`),
+      cancelVerification: () => void pending.delete(id),
     },
   });
   const sitios = createSitios(
@@ -111,7 +112,7 @@ function setUpBusqueda(respond: (visits: number) => Promise<Page>) {
   let visits = 0;
   const open = (adapter: SitioAdapter) => {
     const browser = createSitioBrowser({
-      sitio: adapter.sitio,
+      isLibre: () => adapter.sitio.isLibre,
       isVerificationPage: adapter.isVerificationPage,
       withPage: async (_url, _signal, use) => {
         const page = await respond(++visits);

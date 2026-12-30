@@ -22,7 +22,7 @@ import type { SitioReader } from "./sitio-reader.ts";
 
 interface Abierto {
   reader: SitioReader;
-  browser: Pick<SitioBrowser, "getState" | "openVerification">;
+  browser: Pick<SitioBrowser, "getState" | "openVerification" | "cancelVerification">;
 }
 
 interface SitiosOptions extends ConActivos {
@@ -173,6 +173,12 @@ export function createSitios(
     getToVerify: (): Sitio | null =>
       getActivos().find(({ id }) => stateOf(id).needsVerification) ?? null,
     openVerification: (id: SitioId) => abiertos[parse(id)].browser.openVerification(),
+
+    /** Cambió la lista de activos. De uno que ahora es libre ya no se le pide la verificación al Usuario. */
+    activosChanged() {
+      for (const { id, isLibre } of getActivos())
+        if (isLibre) abiertos[id].browser.cancelVerification();
+    },
 
     /** Empezó a hacer falta la verificación de ese Sitio, o dejó de hacer falta. */
     verificationChanged(id: SitioId) {

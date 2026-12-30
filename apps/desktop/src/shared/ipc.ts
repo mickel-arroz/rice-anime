@@ -236,7 +236,7 @@ export interface DesktopRequests {
   keepQuitadas(ficha: FichaRef): Promise<void>;
   /** Cómo va la lectura de cada Sitio. Los cambios llegan por `onSitiosStateChange`. */
   getSitiosState(): Promise<SitiosState>;
-  /** Los Sitios que se usan, por prioridad. */
+  /** Los Sitios que se usan, por prioridad. Los cambios llegan por `onSitiosActivosChange`. */
   getSitiosActivos(): Promise<readonly Sitio[]>;
   /** Abre la ventana de la Verificación anti-bots de un Sitio, o la trae al frente. */
   openVerification(sitio: SitioId): Promise<void>;
@@ -304,6 +304,7 @@ export interface DesktopEvents {
   onWindowShownChange: boolean;
   onSessionChange: SessionState;
   onSitiosStateChange: SitiosState;
+  onSitiosActivosChange: readonly Sitio[];
   /** El detalle abierto. */
   onAnimeDetailChange: AnimeDetail;
   onSeguimientosChange: SeguimientosState;

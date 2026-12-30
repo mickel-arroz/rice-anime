@@ -124,6 +124,9 @@ export function createEmparejador(options: EmparejadorOptions) {
       await sleep(revisionPauseMs, signal);
       while (isBusy() && !signal.aborted) await sleep(revisionTickMs, signal);
       if (signal.aborted) throw new SearchStopped("Se cerró la app o la sesión");
+      // La lista de activos puede cambiar mientras busca.
+      if (!getActivos().some((sitio) => sitio.id === id))
+        throw new SearchStopped(`${name} ya no se usa`);
       if (whyUnavailable(id)) throw new SearchStopped(`${name} no está disponible`);
       // Nadie lo pidió ahora: no le pide la verificación al Usuario.
       return read({ signal, whenAsked: "probe" });
