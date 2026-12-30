@@ -329,6 +329,7 @@ function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[], ini
   };
   const open = (onStateChange: () => void) => {
     const browser = createSitioBrowser({
+      sitio,
       isVerificationPage: adapter.isVerificationPage,
       withPage: async (url, _signal, use) => {
         const slug = nameOf(new URL(url).pathname);

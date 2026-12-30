@@ -1,3 +1,4 @@
+import { jkanime } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import { createSitioBrowser } from "../browser.ts";
 import { createSitioReader } from "../sitio-reader.ts";
@@ -10,6 +11,7 @@ function setUp() {
   const loads: string[] = [];
   const adapter = createJkanimeAdapter();
   const browser = createSitioBrowser({
+    sitio: jkanime,
     isVerificationPage: adapter.isVerificationPage,
     withPage: async (url, _signal, use) => {
       loads.push(url);

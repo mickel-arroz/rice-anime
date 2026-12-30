@@ -51,7 +51,8 @@ export interface LineaDeTiempo {
  * Lo que se pudo leer en vivo de un Sitio.
  * - `unresponsive`: no respondió, o respondió con un error; más tarde puede funcionar.
  * - `changed`: la app no entiende la página; hace falta actualizarla.
- * - `verification`: nadie pasó la Verificación anti-bots a tiempo. Solo si la lectura tenía un límite.
+ * - `verification`: nadie pasó la Verificación anti-bots a tiempo. Solo si la lectura tenía un límite. Uno libre
+ *   que la pide es `unresponsive`.
  * - `cancelled`: quien la pidió ya no la necesita.
  */
 export type SitioReading<T> =
@@ -63,7 +64,7 @@ export type SitioReading<T> =
 
 /** Cómo está un Sitio entero. Que falle una sola Ficha, o un solo Episodio, no cuenta. */
 export interface SitioState {
-  /** Falta que el Usuario pase la Verificación anti-bots; lo pendiente sigue solo al pasarla. */
+  /** Falta que el Usuario pase la Verificación anti-bots; lo pendiente sigue solo al pasarla. Nunca en uno libre. */
   needsVerification: boolean;
   /** La piden todas sus páginas. Si no, solo la de un reproductor, y lo demás se puede leer. */
   isBlocked: boolean;

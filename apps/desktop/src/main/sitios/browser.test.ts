@@ -1,3 +1,4 @@
+import { animeav1, jkanime, type Sitio } from "@rice-anime/shared";
 import { describe, expect, test } from "vitest";
 import type { SitioState } from "../../shared/sitios.ts";
 import { type OpenPage, type Page, PageChangedError } from "./adapter.ts";
@@ -12,8 +13,8 @@ const readTitle = ({ html }: Page) => {
 };
 const ok = (title: string): Page => ({ status: 200, html: `<title>${title}` });
 
-/** El Navegador con un jkanime, una ventana de verificación y un sistema falsos. */
-function setUp({ focused = true } = {}) {
+/** El Navegador de un Sitio, que si no se dice es jkanime, con una ventana de verificación y un sistema falsos. */
+function setUp({ focused = true, sitio = jkanime as Sitio } = {}) {
   const world = {
     /** Lo que jkanime responde ahora a las ventanas ocultas. */
     respond: (): Page => ok("Karin"),
@@ -32,6 +33,7 @@ function setUp({ focused = true } = {}) {
     states: [] as Omit<SitioState, "caida">[],
   };
   const browser = createSitioBrowser({
+    sitio,
     isVerificationPage: isCloudflareChallenge,
     withPage: async (url, _signal, use) => {
       world.loads.push(url);
@@ -525,5 +527,42 @@ describe("una lectura que no espera la verificación", () => {
     const { browser } = setUp();
     await browser.waitVerification(null, new AbortController().signal);
     expect(browser.getState().needsVerification).toBe(false);
+  });
+});
+
+describe("si la pide un Sitio libre", () => {
+  test.each(["wait", "ask", "skip", "probe"] as const)(
+    "con %s es que no responde, y al Usuario no se le pide nada",
+    async (whenAsked) => {
+      for (const focused of [true, false]) {
+        const { world, browser, read } = setUp({ sitio: animeav1, focused });
+        world.respond = () => verificationPage;
+
+        expect(await read(undefined, { whenAsked, notifyAgain: true })).toEqual({
+          status: "unresponsive",
+        });
+        expect(world.loads).toHaveLength(1);
+        expect(browser.getState()).toEqual({ needsVerification: false, isBlocked: false });
+        browser.openVerification();
+        expect(world.windows).toEqual([]);
+        expect(world.notifications).toEqual([]);
+
+        // Si deja de pedirla, se lee como siempre.
+        world.respond = () => ok("Karin");
+        expect(await read()).toEqual({ status: "read", value: "Karin" });
+      }
+    },
+  );
+
+  test("tampoco si la pide al pedirle más datos, ni uno de sus reproductores", async () => {
+    const { world, browser } = setUp({ sitio: animeav1 });
+    const { signal } = new AbortController();
+    world.answerPost = () => verificationPage;
+    const readMore = ({ post }: OpenPage) => post("/mas", {});
+
+    expect(await browser.read(url, readMore, { signal })).toEqual({ status: "unresponsive" });
+    await browser.waitVerification("https://animeav1.com/reproductor", signal);
+    expect(browser.getState()).toEqual({ needsVerification: false, isBlocked: false });
+    expect(world.windows).toEqual([]);
   });
 });

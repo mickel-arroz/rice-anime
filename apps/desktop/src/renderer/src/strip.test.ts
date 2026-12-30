@@ -1,4 +1,4 @@
-import { animeav1, jkanime, type SitioId } from "@rice-anime/shared";
+import { animeav1, jkanime, type Sitio, type SitioId } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { ActualizacionStatus } from "../../shared/actualizaciones.ts";
 import { type DescargasState, noDescargas } from "../../shared/descargas.ts";
@@ -27,6 +27,7 @@ const strip = ({
   paso = null,
   startFailed = false,
   actualizacion = { name: "up-to-date" },
+  activos = [animeav1, jkanime],
 }: {
   offline?: boolean;
   /** Los que piden la verificación. */
@@ -39,10 +40,11 @@ const strip = ({
   /** "Revisar ahora" no llegó a la API. */
   startFailed?: boolean;
   actualizacion?: ActualizacionStatus;
+  activos?: readonly Sitio[];
 } = {}) =>
   stripFor({
     offline,
-    activos: [animeav1, jkanime],
+    activos,
     sitios: {
       animeav1: {
         needsVerification: verifying.includes("animeav1"),
@@ -62,6 +64,8 @@ const strip = ({
     actualizacion,
     now,
   });
+/** Uno libre nunca la pide: para que sean dos los que la piden, aquí AnimeAV1 no lo es. */
+const conVerificacion = [{ ...animeav1, isLibre: false }, jkanime];
 const text = (options?: Parameters<typeof strip>[0]) => {
   const { notice } = strip(options);
   return notice && [notice.title, notice.detail].filter(Boolean).join(" | ");
@@ -109,14 +113,14 @@ test("de varios avisos sale solo el más urgente", () => {
   const caidas = { animeav1: caida("unresponsive") };
   const everything = {
     ...{ offline: true, startFailed: true, revision, caidas },
-    verifying: ["animeav1"],
+    verifying: ["jkanime"],
   } as const;
 
   expect(text(everything)).toBe(
     "Se perdió la conexión con la API | Ves lo último que cargó. La app se reconectará sola.",
   );
   expect(text({ ...everything, offline: false })).toBe(
-    "AnimeAV1 pide una verificación | Mientras no la pases, usamos jkanime.",
+    "jkanime pide una verificación | AnimeAV1 no responde, así que sin ella no podemos buscar, revisar ni descargar.",
   );
   expect(text({ startFailed: true, revision, caidas })).toBe(
     "No pudimos empezar la Revisión | La API no respondió. Inténtalo de nuevo.",
@@ -230,7 +234,7 @@ test("con Episodios que la esperan, dice cuántos y si lo demás sigue", () => {
   );
 });
 
-test("cada Sitio tiene su propia verificación, y la de AnimeAV1 va antes", () => {
+test("cada Sitio con verificación tiene la suya, y la del primero va antes", () => {
   const apartados = [
     {
       ...{ sitio: "jkanime" as const, slug: "karin", number: 1 },
@@ -239,16 +243,20 @@ test("cada Sitio tiene su propia verificación, y la de AnimeAV1 va antes", () =
       enPrincipal: "no-episodio" as const,
     },
   ];
-  const animeav1 = strip({ verifying: ["animeav1"], descargas: { apartados } });
+  const activos = conVerificacion;
+  const primero = strip({ activos, verifying: ["animeav1"], descargas: { apartados } });
   // Los Episodios que esperan son de la otra.
-  expect(animeav1.notice).toEqual({
+  expect(primero.notice).toEqual({
     tone: "action",
     title: "AnimeAV1 pide una verificación",
     detail: "Mientras no la pases, usamos jkanime.",
   });
-  expect(animeav1.action).toEqual({ name: "verify", sitio: "animeav1" });
+  expect(primero.action).toEqual({ name: "verify", sitio: "animeav1" });
 
-  const both = strip({ verifying: ["animeav1", "jkanime"], descargas: { apartados } });
+  const both = strip({
+    ...{ activos, descargas: { apartados } },
+    verifying: ["animeav1", "jkanime"],
+  });
   expect(both.notice).toMatchObject({
     title: "AnimeAV1 pide una verificación",
     detail: "jkanime también. Pasa primero esta: con ella casi nunca hace falta la otra.",
@@ -267,7 +275,9 @@ test("la verificación de un Sitio importa más si el otro no se puede leer", ()
   expect(text({ verifying: ["jkanime"], caidas: { animeav1: caida("changed") } })).toBe(
     "jkanime pide una verificación | AnimeAV1 cambió su página, así que sin ella no podemos buscar, revisar ni descargar.",
   );
-  expect(text({ verifying: ["animeav1"], caidas: { jkanime: caida("unresponsive") } })).toBe(
+  const activos = conVerificacion;
+  const caidas = { jkanime: caida("unresponsive") };
+  expect(text({ activos, verifying: ["animeav1"], caidas })).toBe(
     "AnimeAV1 pide una verificación | jkanime no responde, así que sin ella no podemos buscar, revisar ni descargar.",
   );
 });

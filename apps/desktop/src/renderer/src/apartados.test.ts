@@ -43,6 +43,7 @@ test("la verificación es un solo grupo para todos, con sus Episodios por Anime"
 });
 
 test("la de cada Sitio es un grupo, según cuál la pide y no de qué Ficha es el Episodio", () => {
+  // Hoy AnimeAV1 es libre y no la pide: hace de otro Sitio con verificación.
   const enAnimeAV1 = { name: "verification", sitio: "animeav1" } as const;
   const groups = apartadoGroups([apartado("a", 6), apartado("a", 7, enAnimeAV1)]);
 

@@ -1,3 +1,4 @@
+import { jkanime } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import { enJkanime } from "../../testing.ts";
 import type { OpenPage, Page } from "../adapter.ts";
@@ -30,6 +31,7 @@ function setUp({ html = fixture("anime-largo.html"), episodios = episodiosUpTo(1
     pause: async () => void world.requests.push("pausa"),
   });
   const browser = createSitioBrowser({
+    sitio: jkanime,
     isVerificationPage: adapter.isVerificationPage,
     withPage: (url, _signal, use) => {
       world.requests.push(url);

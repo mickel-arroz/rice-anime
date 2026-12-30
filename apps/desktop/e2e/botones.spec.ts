@@ -28,13 +28,18 @@ test("los botones cambian con el ratón encima en los dos temas, y uno desactiva
   }
 });
 
+const down = { status: 503, html: "" };
+
 test.describe("con la verificación en la franja", () => {
   test.use({ searchedAtOpen: false });
 
   test("su botón se sigue leyendo con el ratón encima y al pulsarlo, en los dos temas", async ({
-    opened: { animeav1, window },
+    opened: { animeav1, site, window },
   }) => {
-    animeav1.protected = true;
+    // Con AnimeAV1 sin responder, la búsqueda sigue en jkanime, que la pide.
+    animeav1.home = down;
+    animeav1.result = down;
+    site.protected = true;
     await search(window, "one piece");
     const verify = button(window, "Pasar verificación").first();
     await expect(verify).toBeVisible();

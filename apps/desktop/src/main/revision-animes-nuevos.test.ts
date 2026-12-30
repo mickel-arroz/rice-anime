@@ -1,3 +1,4 @@
+import { animeav1, jkanime as sitioJkanime } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import { verificationPage } from "./sitios/jkanime/testing.ts";
 import {
@@ -20,6 +21,7 @@ import {
 prepareRevision();
 
 const enAnimeav1 = (slug: string) => ({ sitio: "animeav1" as const, slug });
+const enJkanime = (slug: string) => ({ sitio: "jkanime" as const, slug });
 
 test("los sube con los Últimos agregados, de la misma visita al inicio", async () => {
   const { api, site } = await open();
@@ -115,21 +117,42 @@ test("si AnimeAV1 se cae con ellos la Revisión se completa igual, y los pide la
   expect(api.uploads.map(([slug]) => slug)).toEqual(["bleach", "bleach", "grotesqqque"]);
 });
 
-test("si AnimeAV1 pide la verificación con ellos no la espera, y al pasarla los lee", async () => {
-  const { api, site, onPendienteRead } = await open({ slugs: [] }, ({ api, site }) => {
+test("si jkanime lleva la Revisión y la pide con ellos no la espera, y al pasarla los lee", async () => {
+  const { api, jkanime, onPendienteRead } = await open(
+    { slugs: [], activos: [sitioJkanime, animeav1] },
+    ({ api, jkanime }) => {
+      api.porLeer = [enJkanime("grotesqqque"), enJkanime("fool-night")];
+      jkanime.respond = (name) => (name === home ? jkanime.normal(name) : verificationPage);
+    },
+  );
+  await advance(minute);
+  expect(api.ends).toEqual(["completed"]);
+  expect(api.uploads).toEqual([]);
+  expect(onPendienteRead).not.toHaveBeenCalled();
+
+  jkanime.pass();
+  await advance(minute);
+  expect(api.lateUploads.map(([slug]) => slug)).toEqual(["grotesqqque", "fool-night"]);
+  // Ya se pueden mostrar.
+  expect(onPendienteRead).toHaveBeenCalledTimes(1);
+});
+
+test("si AnimeAV1 la pide con ellos es que no responde: no se le ofrece a nadie, y esperan a la siguiente", async () => {
+  const { api, site, visited, sitios } = await open({ slugs: [] }, ({ api, site }) => {
     api.porLeer = [enAnimeav1("grotesqqque"), enAnimeav1("fool-night")];
     site.respond = (name) => (name === home ? site.normal(name) : verificationPage);
   });
   await advance(minute);
   expect(api.ends).toEqual(["completed"]);
   expect(api.uploads).toEqual([]);
-  expect(onPendienteRead).not.toHaveBeenCalled();
+  expect(site.notifications).toBe(0);
+  // Su inicio se lee: no está caído.
+  expect(sitios.isDown("animeav1")).toBe(false);
+  expect(visited.some((name) => name.startsWith("jkanime"))).toBe(false);
 
-  site.pass();
-  await advance(minute);
-  expect(api.lateUploads.map(([slug]) => slug)).toEqual(["grotesqqque", "fool-night"]);
-  // Ya se pueden mostrar.
-  expect(onPendienteRead).toHaveBeenCalledTimes(1);
+  site.respond = site.normal;
+  await advance(4 * hour);
+  expect(api.uploads.map(([slug]) => slug)).toEqual(["grotesqqque", "fool-night"]);
 });
 
 test("si AnimeAV1 no trae ninguno, los Últimos agregados se guardan igual y lee los que ya faltaban", async () => {
@@ -150,7 +173,6 @@ test("si AnimeAV1 no trae ninguno, los Últimos agregados se guardan igual y lee
 });
 
 const down = { status: 503, html: "" };
-const enJkanime = (slug: string) => ({ sitio: "jkanime" as const, slug });
 /** Los que publican su Episodio 1 en el inicio de jkanime. */
 const nuevosDeJkanime = [
   "zhen-hun-jie-5th-season",
@@ -233,11 +255,11 @@ test("si nadie la pasa los trae la siguiente Revisión que se pueda hacer, sin v
 });
 
 test.each([
-  ["AnimeAV1 no responde: se avisa de la de jkanime", down, { animeav1: 0, jkanime: 1 }],
-  ["AnimeAV1 pide la suya: no se avisa de otra", verificationPage, { animeav1: 1, jkanime: 0 }],
+  ["AnimeAV1 no responde", down],
+  ["AnimeAV1 pide la suya, y es libre", verificationPage],
 ])(
   "si la verificación caduca justo con ellos la Revisión se completa, y al pasarla se leen (%s)",
-  async (_case, page, notifications) => {
+  async (_case, page) => {
     const { api, site, jkanime, onPendienteRead } = await open(
       { slugs: [] },
       ({ api, site, jkanime }) => {
@@ -250,7 +272,9 @@ test.each([
     expect(slugsOf(api.nuevos[0])).toEqual(nuevosDeJkanime);
     expect(api.ends).toEqual(["completed"]);
     expect(api.uploads).toEqual([]);
-    expect({ animeav1: site.notifications, jkanime: jkanime.notifications }).toEqual(notifications);
+    expect({ animeav1: site.notifications, jkanime: jkanime.notifications }).toEqual({
+      ...{ animeav1: 0, jkanime: 1 },
+    });
 
     jkanime.pass();
     await advance(minute);

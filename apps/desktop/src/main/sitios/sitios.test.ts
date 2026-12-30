@@ -1,4 +1,4 @@
-import { minuteMs, type SitioId, secondMs } from "@rice-anime/shared";
+import { animeav1, jkanime, minuteMs, type SitioId, secondMs } from "@rice-anime/shared";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { noDisponible, type SitioReading } from "../../shared/sitios.ts";
 import type { Page, SitioAdapter } from "./adapter.ts";
@@ -16,7 +16,7 @@ const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 type Failure = Exclude<SitioReading<unknown>["status"], "read">;
 
 /** Dos Sitios abiertos, que solo anotan lo que se les pide. Responden bien, salvo lo que diga `failing`. */
-function setUp() {
+function setUp({ activos = [animeav1, jkanime] } = {}) {
   const calls: string[] = [];
   const pending = new Set<SitioId>();
   /** Lo que falla de cada uno: "inicio", "búsqueda" o el slug de una Ficha. */
@@ -71,7 +71,7 @@ function setUp() {
   });
   const sitios = createSitios(
     { animeav1: open("animeav1"), jkanime: open("jkanime") },
-    { hasInternet: async () => internet.isUp, onChange },
+    { hasInternet: async () => internet.isUp, onChange, getActivos: () => activos },
   );
   const options = { signal: new AbortController().signal };
   return {
@@ -111,6 +111,7 @@ function setUpBusqueda(respond: (visits: number) => Promise<Page>) {
   let visits = 0;
   const open = (adapter: SitioAdapter) => {
     const browser = createSitioBrowser({
+      sitio: adapter.sitio,
       isVerificationPage: adapter.isVerificationPage,
       withPage: async (_url, _signal, use) => {
         const page = await respond(++visits);
@@ -398,11 +399,13 @@ test("no tener internet no es una caída, y perderlo después no quiere decir qu
   expect(why()).toBe("unresponsive");
 });
 
-test("con su verificación pendiente AnimeAV1 no está disponible, y a los 15 minutos prueba si aún la pide", async () => {
-  const { failing, pending, sitios, why, visits } = setUp();
-  failing.animeav1 = { inicio: "verification" };
-  pending.add("animeav1");
-  sitios.verificationChanged("animeav1");
+test("con su verificación pendiente el primero, que es jkanime, no está disponible, y a los 15 minutos prueba si aún la pide", async () => {
+  const { calls, failing, pending, sitios } = setUp({ activos: [jkanime, animeav1] });
+  const why = () => noDisponible(sitios.getState().jkanime);
+  const visits = () => calls.filter((call) => call.startsWith("jkanime: lee")).length;
+  failing.jkanime = { inicio: "verification" };
+  pending.add("jkanime");
+  sitios.verificationChanged("jkanime");
   expect(why()).toBe("verification");
 
   await advance(15 * minuteMs + 10 * secondMs);
@@ -410,8 +413,8 @@ test("con su verificación pendiente AnimeAV1 no está disponible, y a los 15 mi
   await advance(14 * minuteMs);
   expect(visits()).toBe(1);
 
-  pending.delete("animeav1");
-  sitios.verificationChanged("animeav1");
+  pending.delete("jkanime");
+  sitios.verificationChanged("jkanime");
   expect(why()).toBeNull();
   await advance(60 * minuteMs);
   expect(visits()).toBe(1);

@@ -1,3 +1,4 @@
+import type { Sitio } from "@rice-anime/shared";
 import type { SitioReading, SitioState, WhenAsked } from "../../shared/sitios.ts";
 import type { OpenPage, Page } from "./adapter.ts";
 import { createVerification, type VerificationOptions } from "./verification.ts";
@@ -16,6 +17,8 @@ export interface ReadOptions {
 }
 
 interface SitioBrowserOptions extends VerificationOptions {
+  /** Si es libre y pide la Verificación anti-bots, es que no responde: al Usuario no se le pide pasarla. */
+  sitio: Pick<Sitio, "isLibre">;
   /**
    * Abre una página en una ventana oculta, se la entrega a `use` y la cierra cuando este termina.
    * Falla si el Sitio no responde a tiempo, o si la ventana se pierde.
@@ -29,9 +32,10 @@ export type SitioBrowser = ReturnType<typeof createSitioBrowser>;
 
 /**
  * El Navegador de un Sitio: lee sus páginas y, cuando piden la Verificación anti-bots, espera a que
- * el Usuario la pase y sigue solo.
+ * el Usuario la pase y sigue solo. La de un Sitio libre no la espera: cuenta como que no responde.
  */
 export function createSitioBrowser({
+  sitio: { isLibre },
   withPage,
   onStateChange,
   ...verificationOptions
@@ -45,7 +49,7 @@ export function createSitioBrowser({
 
   /** Por qué el Sitio no entregó lo que se le pidió, o `null` si lo entregó. */
   function blockOf(page: Page): Block | null {
-    if (isVerificationPage(page)) return "verification";
+    if (isVerificationPage(page)) return isLibre ? "unresponsive" : "verification";
     return isServerError(page.status) ? "unresponsive" : null;
   }
 
@@ -117,9 +121,10 @@ export function createSitioBrowser({
     /**
      * Espera a que el Usuario pase la verificación que pide una página abierta en otra ventana, como la
      * de un reproductor. Con `null`, la que encontró una lectura, si aún hace falta. Se la pide una vez, por
-     * muchos que la esperen.
+     * muchos que la esperen. La de un Sitio libre nadie la va a pasar: no se espera.
      */
     async waitVerification(url: string | null, signal: AbortSignal): Promise<void> {
+      if (isLibre) return;
       if (url === null && !verification.isNeeded()) return;
       const solved = verification.wait({ prompt: url !== null, notifyAgain: false, url });
       if (url === null) {

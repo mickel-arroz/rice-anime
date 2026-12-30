@@ -39,8 +39,8 @@ describe("la Revisión", () => {
     expect(sites.jkanime.slugs()).toEqual(visitas);
   });
 
-  test("si varios piden la verificación, la que se pasa antes es la del primero de la lista, y no la de uno apagado", async () => {
-    const activos: Sitio[] = [jkanime, animeav1];
+  test("solo se ofrece la verificación del que no es libre, y no la de uno apagado", async () => {
+    const activos: Sitio[] = [animeav1, jkanime];
     const { sitios, sites } = setUp({ activos });
     for (const id of ["animeav1", "jkanime"] as const) {
       sites[id].respond = () => verificationPage;
@@ -48,9 +48,7 @@ describe("la Revisión", () => {
     }
 
     expect(sitios.getToVerify()).toBe(jkanime);
-    activos.shift();
-    expect(sitios.getToVerify()).toBe(animeav1);
-    activos.shift();
+    activos.pop();
     expect(sitios.getToVerify()).toBeNull();
   });
 

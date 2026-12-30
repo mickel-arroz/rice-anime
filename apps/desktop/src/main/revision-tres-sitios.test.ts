@@ -245,6 +245,27 @@ describe("la verificación del último", () => {
     expect(api.ends).toEqual(["completed"]);
   });
 
+  test.each([
+    ["no responden", down],
+    ["la piden también, y son libres", verificationPage],
+  ])(
+    "si los demás %s y nadie la pasa, no se insiste al olvidar sus caídas",
+    async (_case, page) => {
+      const { api, sites } = await open({ activos, fichas }, (world) => {
+        for (const id of [a, f]) world.sites[id].respond = () => page;
+        pide(world);
+      });
+      await advance(hour);
+      expect(api.ends).not.toContain("completed");
+      expect(activos.map(({ id }) => sites[id].notifications)).toEqual([0, 0, 1]);
+
+      sites[j].solve();
+      await advance(minute);
+      expect(deQuien(api.ultimos)).toEqual([j]);
+      expect(api.ends.at(-1)).toBe("completed");
+    },
+  );
+
   test("si otro la lleva no se espera: se avisa, y lo suyo se lee al pasarla", async () => {
     const { api, sites } = await open({ activos, fichas }, (world) => {
       caer(world, [a]);

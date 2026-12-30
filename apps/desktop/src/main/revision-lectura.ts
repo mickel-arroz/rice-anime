@@ -700,6 +700,8 @@ export function createLectura(options: LecturaOptions) {
     readPendiente,
     /** Se puede usar alguno. */
     canRead: () => getActivos().some(({ id }) => !isUnavailable(id)),
+    /** Alguno pide la verificación. */
+    isAsked: () => getActivos().some(({ id }) => isBlocked(id)),
     /** Faltó algo de un Sitio que ya se puede usar, y no hay que esperar para repetirlo. */
     canReadPendiente: () => getActivos().some(({ id }) => canReadPendienteDe(id)),
   };

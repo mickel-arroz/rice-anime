@@ -70,6 +70,8 @@ export function createRevision(options: RevisionOptions) {
   let apiFailed = false;
   /** Qué Sitio falló, si con eso se canceló la última. `null` si desde entonces alguna salió bien. */
   let cancelledBy: NoDisponible | null = null;
+  /** La última que esperó una verificación se canceló sin ella, y sigue haciendo falta: no se insiste. */
+  let isAlreadyAsked = false;
   let checkedAt = 0;
   let followedAt = 0;
 
@@ -98,7 +100,10 @@ export function createRevision(options: RevisionOptions) {
   function showOthers(status: RevisionStatus, here?: RevisionRunning) {
     const isRevised = known !== null && known.lastCompletedAt !== status.lastCompletedAt;
     const hasUltimos = known !== null && known.ultimosAt !== status.ultimosAt;
-    if (isRevised) cancelledBy = null;
+    if (isRevised) {
+      cancelledBy = null;
+      isAlreadyAsked = false;
+    }
     show(status, here);
     if (isRevised || hasUltimos) onRevisedElsewhere({ isCompleted: isRevised });
   }
@@ -181,7 +186,7 @@ export function createRevision(options: RevisionOptions) {
         signal,
         onStart: (running) => showOthers(status, running),
         onProgress: (running) => showRunning(running, signal),
-        isAlreadyAsked: () => cancelledBy === "verification",
+        isAlreadyAsked: () => isAlreadyAsked,
       });
       // Ya se ve que está revisando.
       answered("granted");
@@ -198,10 +203,12 @@ export function createRevision(options: RevisionOptions) {
     // Un corte ajeno a los Sitios no cambia lo que se sabía de ellos. Se anota aunque falle la API: al
     // volver el Sitio hay que reintentarla igual.
     if (reason !== "completed" && reason !== "stopped" && reason !== "failed") cancelledBy = reason;
+    if (reason === "verification") isAlreadyAsked = true;
     try {
       const ended = await api.end(reason === "completed" ? "completed" : "cancelled");
       if (reason === "completed") {
         cancelledBy = null;
+        isAlreadyAsked = false;
         isManual = false;
       }
       show(ended);
@@ -214,7 +221,11 @@ export function createRevision(options: RevisionOptions) {
     }
     // La verificación pudo resolverse mientras se cancelaba.
     const isSolved = reason === "verification" && lectura.canRead();
-    if (isSolved) cancelledBy = null;
+    if (isSolved) {
+      cancelledBy = null;
+      // También pudo volver otro, y esa seguir pendiente.
+      isAlreadyAsked = lectura.isAsked();
+    }
     return isSolved ? "again" : "done";
   };
 
@@ -292,7 +303,10 @@ export function createRevision(options: RevisionOptions) {
      */
     sitiosChanged() {
       espera.sitiosChanged();
-      if (cancelledBy && lectura.canRead()) {
+      // Que otro Sitio vuelva, y falle otra vez, no quiere decir que se haya pasado.
+      const isPassed = isAlreadyAsked && !lectura.isAsked();
+      if (isPassed) isAlreadyAsked = false;
+      if ((cancelledBy || isPassed) && lectura.canRead()) {
         cancelledBy = null;
         check();
       }

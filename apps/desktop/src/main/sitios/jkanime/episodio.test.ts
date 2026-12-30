@@ -1,3 +1,4 @@
+import { jkanime } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import { createSitioBrowser } from "../browser.ts";
 import { createSitioReader } from "../sitio-reader.ts";
@@ -9,6 +10,7 @@ test("con varios Episodios que necesitan la verificación no la espera, y se le 
   const withPage = vi.fn();
   const adapter = createJkanimeAdapter();
   const browser = createSitioBrowser({
+    sitio: jkanime,
     isVerificationPage: adapter.isVerificationPage,
     withPage: (url, _signal, use) => {
       withPage(url);

@@ -22,6 +22,7 @@ export function openSitio({ adapter, siteUrl, getEsperan, onStateChange }: OpenS
   const { sitio, isVerificationPage } = adapter;
   const session = openSitioSession(sitio);
   const browser: SitioBrowser = createSitioBrowser({
+    sitio,
     ...createSitioWindows({ sitio, siteUrl, session }),
     isVerificationPage,
     isAppFocused: () => BrowserWindow.getFocusedWindow() !== null,
