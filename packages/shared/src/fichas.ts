@@ -11,12 +11,19 @@ import type { FichasDeAnime } from "./contract/fichas-de-anime.ts";
 export const fichaKey = ({ sitio, slug }: FichaRef) => `${sitio}/${slug}`;
 export const isSameFicha = (a: FichaRef, b: FichaRef) => a.sitio === b.sitio && a.slug === b.slug;
 
+/** Las Fichas de un Anime. */
+interface ConFichas {
+  fichas: FichaRef[];
+  /** Las suyas de Sitios apagados. No se enseñan, pero lo guardado a nombre de ellas es de ese Anime. */
+  apagadas?: FichaRef[] | undefined;
+}
+
 /** Si es una de las Fichas de ese Anime. */
-export const hasFicha = ({ fichas }: { fichas: FichaRef[] }, ficha: FichaRef) =>
-  fichas.some((one) => isSameFicha(one, ficha));
+export const hasFicha = ({ fichas, apagadas = [] }: ConFichas, ficha: FichaRef) =>
+  [...fichas, ...apagadas].some((one) => isSameFicha(one, ficha));
 
 /** Si es el Anime de esas Fichas: basta con que tenga una. */
-export const hasSomeFicha = (anime: { fichas: FichaRef[] }, fichas: FichaRef[]) =>
+export const hasSomeFicha = (anime: ConFichas, fichas: FichaRef[]) =>
   fichas.some((ficha) => hasFicha(anime, ficha));
 
 /** Las que tiene el Anime, en el orden de los Sitios. */

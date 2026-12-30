@@ -4,6 +4,7 @@ import {
   type FichaParams,
   fichaAnterior,
   fichaPath,
+  fichaRef,
   fichaSlug,
   sitioId,
   suEstado,
@@ -67,8 +68,10 @@ export const fichaDeAnime = z.object({
 export type FichaDeAnime = z.infer<typeof fichaDeAnime>;
 
 export const fichasDeAnime = z.object({
-  /** Uno por Sitio, en su orden. */
+  /** Uno por Sitio activo, en su orden. */
   sitios: z.array(fichaDeAnime),
+  /** Las que tiene en Sitios apagados, si hay alguna. */
+  apagadas: z.array(fichaRef.extend({ title: z.string() })).optional(),
   /** Los de todas sus Fichas, de menor a mayor: el mismo número es el mismo Episodio. */
   episodios: z.array(episodio),
   tipo: suTipo,

@@ -33,8 +33,8 @@ import {
   isSeguimientoOf,
   isVistoOf,
   isVistoQueGuarda,
+  readFichas,
   readFichasConEtiquetas,
-  readVisibles,
   sitioOrder,
   tipoOf,
 } from "./anime.ts";
@@ -47,7 +47,7 @@ import { keepCola } from "./descargas.ts";
 import { selectSeguimientos, toSeguimiento } from "./seguimiento.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { bumpVistosOf, selectVersion, versionFor } from "./version-de-vistos.ts";
-import type { Vista } from "./vista.ts";
+import { apagadasOf, type Vista, visibles } from "./vista.ts";
 
 /** Los Vistos del Usuario de la sesión. Nada de la petición dice de quién son. */
 export function vistosRoutes({ db, requireSession }: RouteDependencies) {
@@ -261,10 +261,12 @@ const toEnIndice = (
   vista: Vista,
   row: Awaited<ReturnType<typeof selectIndice>>[number],
 ): VistoEnIndice | null => {
-  const fichas = readVisibles(vista, row.fichas);
+  const todas = readFichas(vista.activos, row.fichas);
+  const fichas = visibles(vista, todas);
   if (fichas.length === 0) return null;
   return {
     fichas,
+    apagadas: apagadasOf(vista, todas),
     calificacion: row.calificacion,
     markedAt: row.markedAt.toISOString(),
     startEpisodio: row.startEpisodio ?? undefined,

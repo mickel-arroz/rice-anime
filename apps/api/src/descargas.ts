@@ -58,7 +58,7 @@ import {
   isVisibleOfAnime,
   publishedAtOf,
   readAnteriores,
-  readVisibles,
+  readFichas,
   sitioOrder,
 } from "./anime.ts";
 import { readBody } from "./body.ts";
@@ -78,7 +78,7 @@ import {
 import { ownerOf } from "./dispositivo.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { isLinked, type Owner } from "./vinculo.ts";
-import { type Activos, isConocido, porVista, type Vista } from "./vista.ts";
+import { type Activos, apagadasOf, isConocido, porVista, type Vista, visibles } from "./vista.ts";
 
 /**
  * Las Descargas de un Dispositivo, del Anime de una Ficha: el mismo número es el mismo Episodio en todas
@@ -732,9 +732,11 @@ function toAnimeEnCola(
   },
   graceStart: number,
 ): AnimeEnCola {
+  const todas = readFichas(vista.activos, fichas);
   return {
     ...row,
-    fichas: readVisibles(vista, fichas),
+    fichas: visibles(vista, todas),
+    apagadas: apagadasOf(vista, todas),
     anteriores: readAnteriores(vista, anteriores),
     episodios: (JSON.parse(episodios) as EpisodioRow[])
       .sort((a, b) => a.number - b.number)

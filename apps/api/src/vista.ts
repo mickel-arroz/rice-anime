@@ -51,6 +51,13 @@ export function visibles<T extends Pick<FichaRef, "sitio">>(
   return usadas.length > 0 ? usadas : conocidas;
 }
 
+/** Las de Sitios apagados que no se enseñan. `undefined` si no hay ninguna. */
+export function apagadasOf<T extends FichaRef>(vista: Vista, fichas: T[]): FichaRef[] | undefined {
+  const vistas = visibles(vista, fichas);
+  const found = fichas.filter((one) => vista.apagados.includes(one.sitio) && !vistas.includes(one));
+  return found.length > 0 ? found.map(({ sitio, slug }) => ({ sitio, slug })) : undefined;
+}
+
 /** ¿Hay algo que quitar? Casi nunca: la app de ahora conoce todos, y están todos activos. */
 export const hasFiltro = ({ apagados, ocultos }: Vista) =>
   apagados.length > 0 || ocultos.length > 0;

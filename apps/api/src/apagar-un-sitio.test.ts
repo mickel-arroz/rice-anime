@@ -92,9 +92,23 @@ test.each(casos)(
     api.deploy(activos);
     const [primero] = activos as readonly Sitio[];
     const fichasDe = (slug: string) => activos.map(({ id }) => ({ sitio: id, slug }));
+    /** Las que no se enseñan: con ellas, la app reconoce lo que ya tiene en el disco. */
+    const apagadas = todos
+      .filter((sitio) => !(activos as readonly Sitio[]).includes(sitio))
+      .map(({ id }) => ({ sitio: id, slug: "karin" }));
+    const suyas = apagadas.length > 0 ? apagadas : undefined;
 
     const { seguimientos, indice, vistos, cola, detalle } = await pantallas(pc);
     expect(seguimientos).toHaveLength(1);
+    const porSitio = <T extends { sitio: string }>(fichas: T[] | undefined) =>
+      fichas?.toSorted((a, b) => (a.sitio < b.sitio ? -1 : 1));
+    const nameOf = (id: string) => todos.find((sitio) => sitio.id === id)?.name;
+    expect(porSitio(seguimientos[0]?.apagadas)).toEqual(porSitio(suyas));
+    expect(porSitio(cola[0]?.apagadas)).toEqual(porSitio(suyas));
+    expect(indice.vistos[0]?.apagadas ?? []).toHaveLength(apagadas.length);
+    expect(porSitio(detalle.apagadas)).toEqual(
+      porSitio(suyas?.map((one) => ({ ...one, title: `karin ${nameOf(one.sitio)}` }))),
+    );
     expect(seguimientos).toMatchObject([
       {
         ...{ sitio: primero?.id, title: `karin ${primero?.name}`, startEpisodio: 2 },
