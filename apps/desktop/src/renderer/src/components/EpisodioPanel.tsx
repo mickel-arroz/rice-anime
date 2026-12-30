@@ -41,7 +41,7 @@ interface EpisodioPanelProps extends EpisodiosProps {
 export function EpisodioPanel(props: EpisodioPanelProps) {
   const { ficha, episodios, inicio, enPc, isDownloading, isColaKnown, context } = props;
   const { faltan, otros, isPartial, detalle } = props;
-  const { number: chosen, press, keep } = detalle.casilla;
+  const { number: chosen, isClosed, press, keep } = detalle.casilla;
   const { shown, rangeSelect } = useRange(episodios, chosen);
   if (!enPc) {
     return (
@@ -67,11 +67,11 @@ export function EpisodioPanel(props: EpisodioPanelProps) {
       </EpisodiosBox>
     );
   }
-  // Sin nada elegido, se abre en lo que pide atención o, si no hay, en el último.
+  // Sin nada elegido, se abre en lo que pide atención o, si no hay, en el último. Si la cerró, en ninguno.
   const isShown = (one: number) => shown.some(({ number }) => number === one);
   const attention = pideAtencion(shown.flatMap(({ number }) => enPc.get(number) ?? []));
-  const selected =
-    chosen !== null && isShown(chosen) ? chosen : (attention ?? shown.at(-1))?.number;
+  const proposed = isClosed ? undefined : (attention ?? shown.at(-1))?.number;
+  const selected = chosen !== null && isShown(chosen) ? chosen : proposed;
   const isElsewhere = (number: number) => otros.some((otro) => isDownloadedIn(otro, number));
 
   const inspection = (selected: number) => {
@@ -150,7 +150,7 @@ interface CasillaDeEpisodioProps {
   isStart: boolean;
   isSelected: boolean;
   otros: OtroDispositivo[];
-  onPress: (number: number) => void;
+  onPress: (number: number, isOpen: boolean) => void;
 }
 
 /**
@@ -159,7 +159,7 @@ interface CasillaDeEpisodioProps {
  */
 const CasillaDeEpisodio = memo(function CasillaDeEpisodio(props: CasillaDeEpisodioProps) {
   const { otros, onPress, ...casilla } = props;
-  const { number } = casilla;
+  const { number, isSelected } = casilla;
   return (
     <CasillaButton
       {...casilla}
@@ -168,7 +168,7 @@ const CasillaDeEpisodio = memo(function CasillaDeEpisodio(props: CasillaDeEpisod
         isFilled: otro.episodios.status === "known" ? isDownloadedIn(otro, number) : null,
       }))}
       alsoIn={otrosNames(otros, number)}
-      onSelect={() => onPress(number)}
+      onSelect={() => onPress(number, isSelected)}
     />
   );
 });

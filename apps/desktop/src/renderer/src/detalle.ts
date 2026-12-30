@@ -82,7 +82,10 @@ export function useDetalle(options: DetalleOptions) {
   const { ficha, episodios } = anime;
   const [{ modo, casilla, vuelveDe }, dispatch] = useReducer(reduceDetalle, alAbrir);
   /** Siempre la misma: así, las casillas que no cambian no se vuelven a pintar. */
-  const pressCasilla = useCallback((number: number) => dispatch({ type: "press", number }), []);
+  const pressCasilla = useCallback(
+    (number: number, isOpen: boolean) => dispatch({ type: "press", number, isOpen }),
+    [],
+  );
   // Se cierra, y no solo se oculta: si no, volvería cuando otro Dispositivo deshiciera su cambio.
   if (!isVigente(modo, isFollowed)) dispatch({ type: "expire" });
   const canFollow = isFollowed === false && canChoose;
@@ -173,7 +176,9 @@ export function useDetalle(options: DetalleOptions) {
 
     casilla: {
       /** La abierta, o `null` si la abre la app. */
-      number: casilla?.number ?? null,
+      number: casilla === "closed" ? null : (casilla?.number ?? null),
+      /** El Usuario cerró la que había: no se abre ninguna. */
+      isClosed: casilla === "closed",
       press: pressCasilla,
       keep: (number: number) => dispatch({ type: "keep", number }),
     },

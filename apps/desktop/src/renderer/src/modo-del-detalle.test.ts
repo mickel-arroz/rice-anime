@@ -7,14 +7,14 @@ import {
   type Modo,
   reduceDetalle,
 } from "./modo-del-detalle.ts";
-import { press } from "./sueltos.ts";
+import { press as pressSuelto } from "./sueltos.ts";
 
 const after = (...actions: DetalleAction[]): Detalle => actions.reduce(reduceDetalle, alAbrir);
 
 const change: DetalleAction = { type: "change", choice: { option: "from", from: 9 } };
 const mark: DetalleAction = {
   type: "mark",
-  mark: (marcados) => press(marcados, 3, { numbers: [1, 2, 3], canPick: () => true }),
+  mark: (marcados) => pressSuelto(marcados, 3, { numbers: [1, 2, 3], canPick: () => true }),
 };
 const askingThree: DetalleAction = { type: "asking", numbers: [3] };
 const asked = (canFollow: boolean): DetalleAction => ({ type: "asked", numbers: [3], canFollow });
@@ -75,24 +75,38 @@ describe("a dónde vuelve el foco", () => {
 });
 
 describe("la casilla abierta", () => {
+  const press = (number: number, isOpen = false): DetalleAction => ({
+    type: "press",
+    number,
+    isOpen,
+  });
   const proposed = (...actions: DetalleAction[]) => {
     const { modo } = after(...actions, { type: "follow" });
     return modo.name === "inicio" ? modo.choice : null;
   };
 
   test("se propone para empezar solo si la pulsó, y no es un especial", () => {
-    expect(proposed({ type: "press", number: 5 })).toEqual({ option: "from", from: 5 });
+    expect(proposed(press(5))).toEqual({ option: "from", from: 5 });
     expect(proposed({ type: "keep", number: 5 })).toEqual({ option: "from", from: null });
-    expect(proposed({ type: "press", number: 6.5 })).toEqual({ option: "from", from: null });
+    expect(proposed(press(6.5))).toEqual({ option: "from", from: null });
+  });
+
+  test("pulsarla otra vez la cierra y no propone nada; pulsar otra la abre", () => {
+    expect(after(press(5), press(5, true)).casilla).toBe("closed");
+    expect(proposed(press(5), press(5, true))).toEqual({ option: "from", from: null });
+    expect(after(press(5), press(5, true), press(4)).casilla).toEqual({
+      number: 4,
+      isPressed: true,
+    });
   });
 
   test("hacer algo en la que pulsó no le quita que la pulsó", () => {
     const keep: DetalleAction = { type: "keep", number: 5 };
-    expect(after({ type: "press", number: 5 }, keep).casilla).toEqual({
+    expect(after(press(5), keep).casilla).toEqual({
       number: 5,
       isPressed: true,
     });
-    expect(after({ type: "press", number: 4 }, keep).casilla).toEqual({
+    expect(after(press(4), keep).casilla).toEqual({
       number: 5,
       isPressed: false,
     });
