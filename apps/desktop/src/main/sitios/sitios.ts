@@ -5,7 +5,6 @@ import {
   type SitioId,
   sitioConfirmMs,
   sitioId,
-  sitioPrincipal,
 } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type {
@@ -36,19 +35,21 @@ export type Sitios = ReturnType<typeof createSitios>;
 
 /**
  * Todos los Sitios abiertos. Cada uno tiene su sesión y su propia Verificación anti-bots. Aquí se sabe
- * cuáles se pueden usar: si el principal falla no se visita en un rato, y lo que se le pida termina
- * enseguida con el mismo fallo.
+ * cuáles se pueden usar: si el primero de los activos falla no se visita en un rato, y lo que se le pida
+ * termina enseguida con el mismo fallo.
  */
 export function createSitios(
   abiertos: Record<SitioId, Abierto>,
   { hasInternet, onChange, getActivos = getActivosDeLaApp }: SitiosOptions,
 ) {
+  /** Solo el primero se prueba solo. Los demás no se visitan sin necesidad. */
+  const isPrimero = (id: SitioId) => getActivos()[0]?.id === id;
   const watchOf = (id: SitioId): Disponibilidad =>
     createDisponibilidad({
       isBlocked: () => abiertos[id].browser.getState().isBlocked,
       hasInternet,
-      // El de respaldo no se visita sin necesidad.
-      probe: id === sitioPrincipal.id ? () => probe(id) : null,
+      isProbed: () => isPrimero(id),
+      probe: () => probe(id),
       onChange,
     });
   const disponibilidad = porSitio(watchOf);
@@ -91,17 +92,16 @@ export function createSitios(
 
   /** Falló una página que no es el inicio, y no se sabía nada: comprueba si es todo el Sitio. */
   async function confirm(id: SitioId, limitMs?: number) {
-    // El de respaldo no se visita sin necesidad.
-    if (id === sitioPrincipal.id && !disponibilidad[id].getCaida()) await probe(id, limitMs);
+    if (isPrimero(id) && !disponibilidad[id].getCaida()) await probe(id, limitMs);
   }
 
-  /** Busca en un Sitio. Que falle un título no quiere decir que falle el Sitio principal: lo dice su inicio. */
+  /** Busca en un Sitio. Que falle un título no quiere decir que falle el primer Sitio: lo dice su inicio. */
   async function readSearch<T>(
     id: SitioId,
     run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
     limitMs?: number,
   ) {
-    const reading = await read(id, { isGeneral: id !== sitioPrincipal.id }, run);
+    const reading = await read(id, { isGeneral: !isPrimero(id) }, run);
     const isFailed = reading.status === "unresponsive" || reading.status === "changed";
     if (isFailed) await confirm(id, limitMs);
     return reading;
@@ -144,6 +144,8 @@ export function createSitios(
       read(id, deUnaPagina, (reader) => reader.readBusqueda(text, { signal, whenAsked: "skip" })),
     readInicio: (id: SitioId, options: ReadOptions) =>
       read(id, general, (reader) => reader.readInicio(options)),
+    /** Si ese Sitio publica su horario. */
+    hasHorario: (id: SitioId) => abiertos[id].reader.hasHorario(),
     readHorario: (id: SitioId, options: ReadOptions) =>
       read(id, deUnaPagina, (reader) => reader.readHorario(options)),
     /** Lee una Ficha en su Sitio. */

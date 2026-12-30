@@ -181,6 +181,23 @@ test("de un Anime atrasado dice en qué Sitios siguientes está y en cuáles toc
   ]);
 });
 
+test("de un Anime atrasado dice qué Episodios le faltan, si hay varios Sitios donde mirar", async () => {
+  /** Lo que le falta al Anime, que tiene un hueco si se dice. */
+  const faltan = async (activos: typeof losTres, numbers: number[], esperado: number, days = 3) => {
+    const pc = await conOrden(activos);
+    const expected = { number: esperado, at: ago(days * day) };
+    await leer(pc, "animeav1/karin", numbers, { expected });
+    await pc.follow("animeav1/karin");
+    vi.setSystemTime(Date.now() + 3 * day);
+    await pc.send("POST", "/revision/lock/manual");
+    const [anime] = await pc.read<AnimeAtrasado[]>("/revision/atrasados");
+    return anime?.faltan;
+  };
+  expect(await faltan(losTres, upTo(8), 9)).toEqual({ esperado: 9, saltado: null });
+  expect(await faltan(losTres, [1, 2, 4], 5, -30)).toEqual({ esperado: null, saltado: 3 });
+  expect(await faltan([animeav1, jkanime], upTo(8), 9)).toBeUndefined();
+});
+
 test("también va atrasado uno que solo está en el segundo Sitio, y se busca en el tercero", async () => {
   const pc = await conOrden(losTres);
   await leer(pc, "animeflv/karin", upTo(8), loEsperado(9));

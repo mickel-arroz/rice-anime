@@ -90,6 +90,9 @@ export async function findAtrasados(
         activos.slice(1).flatMap(({ id }) => [sql`${id}`, isToSearchIn(id)]),
         sql`, `,
       )})`,
+      // Pueden seguirlo varios, desde Episodios distintos.
+      esperado: sql<number | null>`max(${esperado(limit)})`,
+      saltado: sql<number | null>`min(${saltado(limit)})`,
     })
     .from(seguimiento)
     .innerJoin(ficha, isPrincipalOf(activos, ficha, seguimiento.userId, seguimiento))
@@ -102,13 +105,13 @@ export async function findAtrasados(
     )
     .groupBy(ficha.sitio, ficha.slug)
     .orderBy(ficha.slug);
-  return rows.map(({ toSearch, ...anime }) => {
+  return rows.map(({ toSearch, esperado, saltado, ...anime }) => {
     const isToSearch = JSON.parse(toSearch) as Partial<Record<SitioId, number>>;
     const siguientes = siguientesA(activos, anime.sitio);
     const porBuscar = siguientes.filter((sitio) => isToSearch[sitio] === 1);
     return {
       ...{ ...anime, needsSearch: porBuscar.length > 0 },
-      ...(siguientes.length > 1 && { porBuscar }),
+      ...(siguientes.length > 1 && { porBuscar, faltan: { esperado, saltado } }),
     };
   });
 }

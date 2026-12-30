@@ -92,6 +92,7 @@ function setUp() {
     getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
     restUntil: () => {},
     readInicio: async () => ({ status: "read" as const, value: { ultimos: [], nuevos: [] } }),
+    hasHorario: () => false,
     readHorario: async () => ({ status: "read" as const, value: null }),
     readAnime: async () => ({ status: "read" as const, value: null }),
     readBusqueda: async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] }),
@@ -121,7 +122,7 @@ function setUp() {
     dispositivos: { checkSession: ignore, onChange: changed },
     revision: { hasInternet: async () => true, sitios, onEpisodiosSaved: ignore, onChange: ignore },
     emparejador: {
-      ...{ reader: sitios, isAvailable: () => true },
+      ...{ reader: sitios, whyUnavailable: () => null },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
     validador: {
