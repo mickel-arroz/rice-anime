@@ -6,32 +6,33 @@ import {
   isSameFicha,
   revisionPauseMs,
   type SitioId,
-  sitioPrincipal,
 } from "@rice-anime/shared";
 import { emparejar, type LectorDeFichas, type Visitar } from "../emparejar.ts";
 import type { Session } from "../session.ts";
+import { type ConActivos, getActivosDeLaApp } from "../sitios/activos.ts";
 import { sleep } from "../sleep.ts";
 import { VerificationNeededError } from "./enlaces.ts";
 import { type FindFicha, SitioUnresponsiveError } from "./episodio-en-sitios.ts";
 import { TransientEnlaceError } from "./servidor-http.ts";
 
-interface FindFichaOptions extends Pick<Session, "request"> {
+interface FindFichaOptions extends Pick<Session, "request">, ConActivos {
   reader: LectorDeFichas;
   /** Las que ya se sabe que son del mismo Anime. */
   fichasOf(ficha: FichaRef): FichaRef[];
   /** Pregunta a la API qué hay del Anime en cada Sitio, y se lo queda. `null` si no se pudo. */
   getFichas(ficha: FichaRef): Promise<FichasDeAnime | null>;
-  /** Se buscó en el Sitio de respaldo, y la API ya sabe cómo quedó. */
+  /** Se buscó en un Sitio, y la API ya sabe cómo quedó. */
   onSearched(result: EmparejamientoResult): void;
 }
 
 /**
- * Dice qué Ficha tiene el Anime de un Episodio en un Sitio. En el de respaldo la busca la primera vez que
- * hace falta para bajar algo, y nunca antes. En el principal no la busca: es otro paso, que no depende de
- * las Descargas.
+ * Dice qué Ficha tiene el Anime de un Episodio en un Sitio. En los de respaldo la busca la primera vez que
+ * hace falta para bajar algo, y nunca antes. En el principal no la busca si ya tiene una en otro que se usa: es
+ * otro paso, que no depende de las Descargas.
  */
 export function createFindFicha(options: FindFichaOptions): FindFicha {
   const { request, reader, fichasOf, getFichas, onSearched } = options;
+  const { getActivos = getActivosDeLaApp } = options;
 
   /** Lee el Sitio, con pausas entre una página y otra. */
   function createVisit(signal: AbortSignal): Visitar {
@@ -61,9 +62,12 @@ export function createFindFicha(options: FindFichaOptions): FindFicha {
 
   return async ({ sitio: suyo, slug }, sitio, signal) => {
     const ficha = { sitio: suyo, slug };
-    const known = fichasOf(ficha).find((one) => one.sitio === sitio);
+    const suyas = fichasOf(ficha);
+    const known = suyas.find((one) => one.sitio === sitio);
     if (known) return { status: "found", ficha: known };
-    if (sitio === sitioPrincipal.id) return { status: "missing" };
+    const [principal, ...respaldos] = getActivos();
+    const isInRespaldo = respaldos.some(({ id }) => suyas.some((one) => one.sitio === id));
+    if (sitio === principal?.id && isInRespaldo) return { status: "missing" };
 
     const { deSitio, title } = await getEn(ficha, sitio);
     signal.throwIfAborted();

@@ -1,4 +1,10 @@
-import { type FichaDeAnime, type FichaRef, revisionPauseMs } from "@rice-anime/shared";
+import {
+  type FichaDeAnime,
+  type FichaRef,
+  jkanime,
+  revisionPauseMs,
+  sitiosActivos,
+} from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SitioReading } from "../../shared/sitios.ts";
 import type { ReadOptions } from "../sitios/browser.ts";
@@ -25,6 +31,7 @@ const leida = {
 /** Un Anime que está en AnimeAV1, y lo que sabe la API de jkanime. */
 function setUp(deJkanime: Partial<FichaDeAnime> = {}) {
   const world = {
+    activos: sitiosActivos,
     /** Las que ya se conocen aquí. */
     known: [enAnimeav1],
     deJkanime: { sitio: "jkanime", estado: "pending", ficha: null, ...deJkanime } as FichaDeAnime,
@@ -62,6 +69,7 @@ function setUp(deJkanime: Partial<FichaDeAnime> = {}) {
       },
       readBusqueda: (_sitio, text, options) => visit(`¿${text}?`, [], options),
     },
+    getActivos: () => world.activos,
     fichasOf: () => world.known,
     getFichas: async () =>
       world.apiFails
@@ -92,6 +100,13 @@ test("en AnimeAV1 no se busca desde las Descargas", async () => {
   world.known = [enJkanime];
   expect(await find("animeav1")).toEqual({ status: "missing" });
   expect(world.visits).toEqual([]);
+});
+
+test("en el principal se busca si el Anime no tiene Ficha en ningún otro Sitio activo", async () => {
+  const { world, find } = setUp();
+  world.activos = [jkanime];
+  expect(await find("jkanime")).toMatchObject({ status: "found" });
+  expect(world.visits).toEqual(["karin"]);
 });
 
 test("en jkanime se busca la primera vez que hace falta, sin pedir la verificación", async () => {
