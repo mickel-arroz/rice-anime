@@ -6,10 +6,12 @@ interface DisponibilidadOptions {
   isBlocked(): boolean;
   hasInternet(): Promise<boolean>;
   /**
-   * Lee su inicio, para saber si volvió, y cuenta con `report` cómo fue. `null` si nadie lo prueba solo:
-   * se usa siempre que haga falta y, pasado el rato, su fallo se olvida.
+   * Se prueba solo, y mientras esté caído no se visita. Si no, se usa siempre que haga falta y, pasado el rato,
+   * su fallo se olvida. Puede cambiar.
    */
-  probe: (() => Promise<void>) | null;
+  isProbed(): boolean;
+  /** Lee su inicio, para saber si volvió, y cuenta con `report` cómo fue. */
+  probe(): Promise<void>;
   onChange(): void;
 }
 
@@ -20,7 +22,7 @@ export type Disponibilidad = ReturnType<typeof createDisponibilidad>;
  * pueda, lo vuelve a probar cada cierto rato.
  */
 export function createDisponibilidad(options: DisponibilidadOptions) {
-  const { isBlocked, hasInternet, probe, onChange } = options;
+  const { isBlocked, hasInternet, isProbed, probe, onChange } = options;
   let caida: Caida | null = null;
   let retryAt = 0;
   let timer: NodeJS.Timeout | undefined;
@@ -53,7 +55,7 @@ export function createDisponibilidad(options: DisponibilidadOptions) {
 
   function tick() {
     if (isResting()) return;
-    if (!probe) return setCaida(null);
+    if (!isProbed()) return setCaida(null);
     // Alguien ya lee su inicio: con eso se sabrá si volvió, y una visita más no diría nada nuevo.
     if (caida && generalReads > 0) return;
     // Antes de saber cómo fue: una página puede tardar más que lo que falta para mirar otra vez.
@@ -92,7 +94,7 @@ export function createDisponibilidad(options: DisponibilidadOptions) {
 
     /** Lee del Sitio, si no está descansando, y toma nota de cómo fue. */
     async read<T>(kind: { isGeneral: boolean }, run: () => Promise<SitioReading<T>>) {
-      if (probe && caida && isResting()) return { status: caida.cause };
+      if (isProbed() && caida && isResting()) return { status: caida.cause };
       if (kind.isGeneral) generalReads++;
       try {
         const reading = await run();

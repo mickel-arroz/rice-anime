@@ -109,6 +109,7 @@ async function openWhileOtherRevises() {
       status: "read" as const,
       value: { ultimos: [], nuevos: [] },
     }),
+    hasHorario: () => false,
     readHorario: async () => ({ status: "read" as const, value: null }),
     readAnime: async ({ slug }: { slug: string }) => {
       world.visited.push(slug);

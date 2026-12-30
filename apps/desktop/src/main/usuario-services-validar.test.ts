@@ -133,6 +133,7 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
     getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
     restUntil: () => {},
     readInicio: async () => ({ status: "read" as const, value: { ultimos: [], nuevos: [] } }),
+    hasHorario: () => false,
     readHorario: async () => ({ status: "read" as const, value: null }),
     readAnime: async () => ({ status: "read" as const, value: null }),
     readBusqueda: nothing,
