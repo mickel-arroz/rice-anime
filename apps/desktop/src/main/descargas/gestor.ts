@@ -298,8 +298,8 @@ export function createGestor(options: GestorOptions) {
     /** De qué Sitio está bajando ya la que está en curso. */
     getDesde: (): SitioId | null => current?.desde ?? null,
 
-    /** Los que están aparte, en el orden de la cola. */
-    getApartados: (): Aparte[] =>
+    /** Los que están aparte, en el orden de la cola: los que esperan al Usuario y los que no tienen Sitio. */
+    getAparte: (): Aparte[] =>
       queue.flatMap(({ isAgain: _, ...episodio }) => {
         const apartado = apartados.get(keyOf(episodio));
         if (!apartado) return [];

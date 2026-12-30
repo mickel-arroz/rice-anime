@@ -14,7 +14,7 @@ import { tercerSitio } from "@rice-anime/shared/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { NoDisponible, SitioReading } from "../shared/sitios.ts";
 import { createEmparejador } from "./emparejador.ts";
-import { animeLeido } from "./testing.ts";
+import { animeLeido, sitiosCon } from "./testing.ts";
 
 /*
  * Con tres Sitios activos: qué se busca en los que van después del primero, y cuándo.
@@ -74,6 +74,8 @@ async function open(
     activos,
     onVisit: () => {},
     caidos,
+    /** Los que lo estaban, y nada dice todavía si volvieron. */
+    porComprobar: {} as Partial<Record<SitioId, "unresponsive" | "changed">>,
     refsOf,
     seguir(slug: string, ids: SitioId[]) {
       seguidos[slug] = ids;
@@ -127,7 +129,11 @@ async function open(
       readInicio: (sitio) => visit(`${sitio}: inicio`, sitio, { ultimos: [], nuevos: [] }),
     },
     isBusy: () => false,
-    whyUnavailable: (id) => world.caidos[id] ?? null,
+    getSitios: () =>
+      sitiosCon(
+        (id) => world.caidos[id],
+        (id) => world.porComprobar[id],
+      ),
     file: join(dir, "paso.json"),
     getVistos: async () => conFichas(Object.keys(vistos)),
     onSearched: () => {},
@@ -396,3 +402,12 @@ test.each<[string, Partial<Record<SitioId, NoDisponible>>, readonly Sitio[]]>([
     expect(new Set(world.visits).size).toBe(world.visits.length);
   },
 );
+
+test("uno que estaba caído sigue contando así mientras nada diga que volvió", async () => {
+  const { world, emparejador } = await open({ karin: [f] }, { [j]: ["karin"] });
+  world.visits.length = 0;
+  world.porComprobar[f] = "unresponsive";
+  emparejador.check();
+  await advance(minute);
+  expect(world.visits).toEqual([`${j}: karin`]);
+});

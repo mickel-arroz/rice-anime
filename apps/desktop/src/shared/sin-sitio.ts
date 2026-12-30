@@ -35,7 +35,7 @@ export const isDisponible = ({ id }: Sitio, sitios: SitiosState) => {
  * Por qué está caído, o lo estaba y todavía no se comprobó que haya vuelto. `null` si no lo está: a uno que pide la
  * verificación solo le falta que el Usuario la pase.
  */
-function whyCaido(sitio: Sitio, sitios: SitiosState): Caida["cause"] | null {
+export function whyCaido(sitio: Sitio, sitios: SitiosState): Caida["cause"] | null {
   const { porComprobar = null, ...state } = sitios[sitio.id];
   const why = noDisponible(state);
   if (why === "verification") return isComoCaido(sitio, why) ? "unresponsive" : null;

@@ -15,7 +15,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SitioReading, SitiosState } from "../shared/sitios.ts";
 import type { DescargasOptions } from "./descargas/descargas.ts";
 import { dir, downloading, enCola, prepareDescargas } from "./descargas/testing-descargas.ts";
-import { enJkanime } from "./testing.ts";
+import { enJkanime, sitiosCon } from "./testing.ts";
 import { createUsuarioServices } from "./usuario-services.ts";
 
 prepareDescargas();
@@ -161,7 +161,11 @@ async function openWhileOtherRevises(options: Partial<Pick<DescargasOptions, "de
       ...{ onEpisodiosSaved: ignore, onChange: ignore },
     },
     emparejador: {
-      ...{ reader: sitios, getActivos: () => world.activos, whyUnavailable: () => null },
+      ...{
+        reader: sitios,
+        getActivos: () => world.activos,
+        getSitios: () => sitiosCon(() => null),
+      },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
     validador: {

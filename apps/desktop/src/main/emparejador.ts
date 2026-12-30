@@ -20,7 +20,8 @@ import {
 } from "@rice-anime/shared";
 import { z } from "zod";
 import type { PasoState } from "../shared/emparejador.ts";
-import { isComoCaido, type NoDisponible, type SitioReading } from "../shared/sitios.ts";
+import { whyCaido } from "../shared/sin-sitio.ts";
+import { noDisponible, type SitioReading, type SitiosState } from "../shared/sitios.ts";
 import { readJson } from "./api-client.ts";
 import { emparejar, type LectorDeFichas, type Visitar } from "./emparejar.ts";
 import { createJsonFile } from "./json-file.ts";
@@ -40,8 +41,8 @@ export interface EmparejadorOptions extends Pick<Session, "request">, ConActivos
   getVistos(): Promise<ConFichas[] | null>;
   /** La Revisión está leyendo los Sitios: mientras, espera. */
   isBusy(): boolean;
-  /** Por qué no se puede leer un Sitio ahora, o `null` si se puede. Si no, lo que falta queda para después. */
-  whyUnavailable(sitio: SitioId): NoDisponible | null;
+  /** Cómo está cada Sitio. Si no se puede leer, lo que falta queda para después. */
+  getSitios(): SitiosState;
   /** Lo que se sabe del paso, en esta PC. */
   file: string;
   /** La API ya sabe cómo quedó una Ficha. */
@@ -106,7 +107,7 @@ export function createEmparejador(options: EmparejadorOptions) {
     getConocidos,
     getVistos,
     isBusy,
-    whyUnavailable,
+    getSitios,
     onSearched,
     onSearchedSinSitio,
     onChange,
@@ -141,7 +142,8 @@ export function createEmparejador(options: EmparejadorOptions) {
   /** Una búsqueda: qué Ficha, y en qué Sitio. */
   const searchKey = (ficha: FichaRef, sitio: SitioId) => `${fichaKey(ficha)} en ${sitio}`;
 
-  const isCaido = (sitio: Sitio) => isComoCaido(sitio, whyUnavailable(sitio.id));
+  const whyUnavailable = (id: SitioId) => noDisponible(getSitios()[id]);
+  const isCaido = (sitio: Sitio) => whyCaido(sitio, getSitios()) !== null;
   /** Tiene una Ficha en un Sitio que no está caído. Si a ese solo le falta la verificación, también vale. */
   const hasSitio = ({ fichas }: ConFichas) =>
     getActivos().some(

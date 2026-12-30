@@ -19,7 +19,6 @@ import { type FichaPorElegir, noDescargas } from "../shared/descargas.ts";
 import { noDispositivos } from "../shared/dispositivos.ts";
 import type { DesktopEvents, DesktopRequests, RequestedView } from "../shared/ipc.ts";
 import { noSeguimientos } from "../shared/seguimientos.ts";
-import { noDisponible } from "../shared/sitios.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
 import { noValidarTodos } from "../shared/validar.ts";
 import { noVistos } from "../shared/vistos.ts";
@@ -406,7 +405,7 @@ async function openApp(): Promise<OpenedApp> {
         emparejador: {
           reader: sitios,
           getActivos,
-          whyUnavailable: (id) => noDisponible(sitios.getState()[id]),
+          getSitios: sitios.getState,
           file: fileOf("paso", signedIn),
           onChange: sendToWindow("onPasoChange"),
         },

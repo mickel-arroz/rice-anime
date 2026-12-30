@@ -14,6 +14,7 @@ import type {
   SitioMirado,
 } from "../../shared/descargas.ts";
 import { isComoCaido, type SitioReading } from "../../shared/sitios.ts";
+import { isLibreEn } from "../sitios/activos.ts";
 import { type Servidor, type ServidoresLeidos, servidorKey } from "../sitios/adapter.ts";
 import {
   type Apertura,
@@ -96,10 +97,9 @@ export function createEpisodioEnSitios(
   /** Uno libre no debería pedirla: si lo hace cuenta como caído, y no se le ofrece al Usuario pasarla. */
   const isCaidoIfAsks = (id: SitioId) => isComoCaido(sitioEn(activos, id), "verification");
 
-  const isLibre = (id: SitioId) => activos.some((sitio) => sitio.id === id && sitio.isLibre);
   /** Una página de ese Sitio no respondió: si falla todo él. Uno con verificación no se visita solo para saberlo. */
   const isAllDown = async (id: SitioId) =>
-    sitios[id].isDown() || (isLibre(id) && (await sitios[id].confirmDown()));
+    sitios[id].isDown() || (isLibreEn(activos, id) && (await sitios[id].confirmDown()));
 
   /** Mira qué hay del Episodio en un Sitio. */
   async function open(sitio: SitioId): Promise<Apertura> {

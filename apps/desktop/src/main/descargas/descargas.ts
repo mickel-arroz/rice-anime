@@ -253,7 +253,7 @@ export function createDescargas(options: DescargasOptions) {
 
   /** Ese Episodio de la Cola. No uno que está aparte: sin lo que espera no puede bajar. */
   const findPending = (episodio: EpisodioRef) => {
-    if (gestor.getApartados().some((one) => isSame(one, episodio))) return undefined;
+    if (gestor.getAparte().some((one) => isSame(one, episodio))) return undefined;
     return pending()
       .flatMap(toEpisodios)
       .find((one) => isSame(one, episodio));
@@ -279,7 +279,7 @@ export function createDescargas(options: DescargasOptions) {
   function getState(): DescargasState {
     const current = gestor.getCurrent();
     const isCurrent = (episodio: EpisodioRef) => current !== null && isSame(episodio, current);
-    const aparte = gestor.getApartados();
+    const aparte = gestor.getAparte();
     const apart = new Set(aparte.map(animes.keyOf));
     const apartados: EpisodioApartado[] = [];
     const sinSitio: EpisodioDescarga[] = [];
