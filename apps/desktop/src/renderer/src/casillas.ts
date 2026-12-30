@@ -14,6 +14,7 @@ export const casillaNames: Record<CasillaState, string> = {
   downloaded: "Descargado",
   downloading: "Bajando",
   queued: "En cola",
+  paused: "En pausa",
   apart: "Te espera",
   failed: "Descarga fallida",
   missing: "No está en la carpeta",
@@ -28,6 +29,7 @@ export const casillaNames: Record<CasillaState, string> = {
 export const familiaNames = {
   downloaded: "Descargado",
   onTheWay: "En camino",
+  paused: "En pausa",
   attention: "Necesita atención",
   off: "No se descarga",
 };
@@ -37,6 +39,7 @@ const familias: Record<CasillaState, Familia> = {
   downloaded: "downloaded",
   downloading: "onTheWay",
   queued: "onTheWay",
+  paused: "paused",
   upcoming: "onTheWay",
   apart: "attention",
   failed: "attention",

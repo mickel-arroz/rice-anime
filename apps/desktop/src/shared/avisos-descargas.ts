@@ -69,15 +69,17 @@ export function falloTitle(fallo: Fallo, system: string) {
  * ninguno.
  */
 export function esperanVerificacionText(
-  { current, cola, apartados }: Pick<DescargasState, "current" | "cola" | "apartados">,
+  descargas: Pick<DescargasState, "current" | "cola" | "pausados" | "apartados">,
   sitio: SitioId,
 ) {
+  const { current, cola, pausados, apartados } = descargas;
   const count = apartados.filter(
     ({ cause }) => cause.name === "verification" && cause.sitio === sitio,
   ).length;
   if (count === 0) return null;
   const waiting = count === 1 ? "1 Episodio la espera." : `${count} Episodios la esperan.`;
-  const isGoing = current ? current.stage.name !== "waiting" : (cola?.length ?? 0) > 0;
+  const queued = cola?.flatMap(({ episodios }) => episodios).length ?? 0;
+  const isGoing = current ? current.stage.name !== "waiting" : queued > pausados.length;
   return isGoing ? `${waiting} Lo demás sigue bajando.` : waiting;
 }
 

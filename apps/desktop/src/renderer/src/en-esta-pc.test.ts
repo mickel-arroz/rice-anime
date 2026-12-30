@@ -14,6 +14,7 @@ import {
   hasPendientes,
   lastDownloaded,
   pideAtencion,
+  recientes,
   sinDescargaInfo,
   tallyText,
 } from "./en-esta-pc.ts";
@@ -61,6 +62,7 @@ test("de cada Episodio manda lo pendiente; después, el archivo que está bien, 
     ],
     apartados: [apartado(11), { ...apartado(12), slug: "bleach" }],
     emparejados: [],
+    pausados: [],
     terminadas: [
       downloaded(1),
       downloaded(2),
@@ -107,6 +109,7 @@ test("le faltan los no especiales desde el de inicio que nunca bajaron aquí ni 
     cola: [enCola("karin", 4), enCola("bleach", 2)],
     apartados: [apartado(10), { ...apartado(8), slug: "bleach" }],
     emparejados: [],
+    pausados: [],
     terminadas: [
       downloaded(5),
       downloaded(6, "missing", failed),
@@ -274,4 +277,45 @@ test("el Detalle se abre en lo que pide atención, y un video que se borró no l
   expect(pideAtencion(all("downloaded", "missing", "queued", "cancelled"))).toBeUndefined();
   expect(pideAtencion(all("missing", "changed"))?.number).toBe(1);
   expect(pideAtencion(all("downloading", "failed", "apart"))?.number).toBe(2);
+});
+
+test("una de la cola en pausa lo dice, y sigue contando como que está en la cola", () => {
+  const enCola = (number: number) => ({
+    number,
+    isAgain: false,
+    isRequested: false,
+    readyAt: null,
+  });
+  const all = [
+    ...enEstaPc(karin, {
+      ...noDescargas,
+      cola: [{ ...solo, episodios: [enCola(1), enCola(2)] }],
+      pausados: [{ ...karin, number: 2 }],
+    }).values(),
+  ];
+  expect(all).toEqual([
+    { number: 1, state: "queued", readyAt: null },
+    { number: 2, state: "paused" },
+  ]);
+  expect(enColaCount(all)).toBe(2);
+  expect(tallyText(all)).toBe("1 en cola, 1 en pausa");
+});
+
+test("en Descargas sale lo que terminó en los últimos 7 días, contando desde lo último de cada Episodio", () => {
+  const now = new Date("2026-12-31T20:00:00.000Z");
+  const old = "2026-12-24T19:59:59.000Z";
+  const at = (one: Terminada, finishedAt: string): Terminada => ({
+    ...one,
+    exitosa: one.exitosa && { ...one.exitosa, finishedAt },
+  });
+  const terminadas = [
+    downloaded(1),
+    at(downloaded(2), old),
+    // Hace mucho que bajó, y volver a descargarlo falló hace poco.
+    at(downloaded(3, null, failed), "2026-11-01T00:00:00.000Z"),
+    never(4, failed),
+    never(5, { ...failed, finishedAt: old }),
+    never(6, { ...cancelled, finishedAt: old }),
+  ];
+  expect(recientes(terminadas, now).map(({ number }) => number)).toEqual([1, 3, 4]);
 });

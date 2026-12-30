@@ -43,6 +43,7 @@ import type { FindFicha } from "./episodio-en-sitios.ts";
 import { createGestor, type Esperas, type NoticedCause } from "./gestor.ts";
 import type { EpisodioPorBajar } from "./intento.ts";
 import type { Operacion } from "./operacion.ts";
+import { createPausa } from "./pausa.ts";
 import { createRegistro } from "./registro.ts";
 
 export interface DescargasOptions extends Pick<Session, "request"> {
@@ -64,6 +65,8 @@ export interface DescargasOptions extends Pick<Session, "request"> {
   registroFile: string;
   /** Donde se guarda lo que le toca. */
   colaFile: string;
+  /** Donde se guarda qué puso en pausa, y qué pidió descargar ahora. */
+  pausaFile: string;
   /** Un Episodio se bajó bien. */
   notifyDownloaded(episodio: EpisodioDescarga): void;
   /** Falló en todos sus intentos. */
@@ -83,11 +86,17 @@ export type Descargas = ReturnType<typeof createDescargas>;
 export function createDescargas(options: DescargasOptions) {
   const { request, descargar, comprobar, esperas, registroFile, colaFile, onChange } = options;
   const animes = createAnimes();
+  const pausa = createPausa({ file: options.pausaFile, keyOf: animes.keyOf });
   const cola = createCola({
     file: colaFile,
     request,
     onChange: (state) => {
       learn(state.cola ?? []);
+      // Lo que salió de la Cola y vuelve no sigue en pausa. Con la guardada no se sabe si salió.
+      if (state.cola && state.syncedAt && !state.failed) {
+        const tocan = new Set(state.cola.flatMap(toEpisodios).map(animes.keyOf));
+        pausa.keepOnly((one) => tocan.has(animes.keyOf(one)));
+      }
       updateQueue();
       emit();
     },
@@ -117,6 +126,7 @@ export function createDescargas(options: DescargasOptions) {
     onProgress: options.onProgress,
     onWaiting: options.notifyWaiting,
     onFinished: (episodio, final, { startedAt, attempts }) => {
+      pausa.forget(episodio);
       // Su carpeta pudo crearse ahora, y el video, salir de otra de sus Fichas.
       options.shareCarpeta(animes.fichasOf(episodio));
       const comun = {
@@ -169,18 +179,22 @@ export function createDescargas(options: DescargasOptions) {
     return true;
   }
 
-  /** Lo que toca y todavía no terminó. */
-  const pending = () => withoutEpisodios(cola.getState().cola ?? [], registro.isUnsent);
+  /** Lo que toca y todavía no terminó, con lo de "Descargar ahora" delante. */
+  const pending = () => pausa.sort(withoutEpisodios(cola.getState().cola ?? [], registro.isUnsent));
   const isSame = (a: EpisodioRef, b: EpisodioRef) => animes.keyOf(a) === animes.keyOf(b);
 
   /** Hasta que se pueda bajar el siguiente de los que acaban de publicarse. */
   let untilReady: NodeJS.Timeout | undefined;
-  /** Sin los que acaban de publicarse, que ya se ven en la cola. Cuando le toque a alguno, sigue sola. */
+  /**
+   * Sin los que acaban de publicarse, que ya se ven en la cola. Cuando le toque a alguno, sigue sola. El que se
+   * pidió descargar ahora no espera.
+   */
   function onlyReady(cola: AnimeEnCola[], current: DescargaEnCurso | null) {
     const waits: number[] = [];
     const ready = filterEpisodios(cola, ({ readyAt, ...episodio }) => {
       const left = readyAt === null ? 0 : Date.parse(readyAt) - Date.now();
       if (left <= 0 || (current && isSame(episodio, current))) return true;
+      if (pausa.isPrimero(episodio)) return true;
       waits.push(left);
       return false;
     });
@@ -196,12 +210,21 @@ export function createDescargas(options: DescargasOptions) {
     return ready;
   }
 
+  /** Ese Episodio de la Cola. No uno que espera algo del Usuario: sin eso no puede bajar. */
+  const findPending = (episodio: EpisodioRef) => {
+    if (gestor.getApartados().some((one) => isSame(one, episodio))) return undefined;
+    return pending()
+      .flatMap(toEpisodios)
+      .find((one) => isSame(one, episodio));
+  };
+
   function updateQueue() {
     const current = gestor.getCurrent();
     // La que está bajando sigue, aunque ahora toque desde otra Ficha: es el mismo Episodio.
     const keepCurrent = (one: EpisodioPorBajar): EpisodioPorBajar =>
       current && isSame(one, current) ? { ...one, sitio: current.sitio, slug: current.slug } : one;
-    gestor.setQueue(onlyReady(pending(), current).flatMap(toEpisodios).map(keepCurrent));
+    const queue = onlyReady(pending(), current).flatMap(toEpisodios).map(keepCurrent);
+    gestor.setQueue(queue, queue.filter(pausa.isPausado));
     // La Ficha que faltaba elegir pudo elegirse en otro Dispositivo.
     gestor.retryApartados((one) =>
       animes.fichasOf(one).some(({ sitio }) => sitio === one.porElegir),
@@ -218,7 +241,8 @@ export function createDescargas(options: DescargasOptions) {
       pending(),
       (episodio) => isCurrent(episodio) || apart.has(animes.keyOf(episodio)),
     );
-    const queued = new Set(left.flatMap(toEpisodios).map(animes.keyOf));
+    const enCola = left.flatMap(toEpisodios);
+    const queued = new Set(enCola.map(animes.keyOf));
     /** No volvió a la cola. */
     const isStill = (episodio: EpisodioRef) =>
       !isCurrent(episodio) &&
@@ -228,6 +252,10 @@ export function createDescargas(options: DescargasOptions) {
     return {
       ...state,
       cola: state.cola && left,
+      isTodoEnPausa: pausa.isTodo(),
+      pausados: enCola
+        .filter(pausa.isPausado)
+        .map(({ sitio, slug, number }) => ({ sitio, slug, number })),
       apartados,
       pedidos: pending().flatMap(({ sitio, slug, episodios }) =>
         episodios.flatMap(({ number, isRequested }) =>
@@ -391,6 +419,36 @@ export function createDescargas(options: DescargasOptions) {
     cancel(episodio: EpisodioRef) {
       const current = gestor.getCurrent();
       if (current && isSame(episodio, current)) gestor.cancel(current);
+    },
+
+    /** Pausa toda la Cola, también la que está en curso y lo que llegue después, o la reanuda. */
+    setPausaDeTodo(isPaused: boolean) {
+      pausa.setTodo(isPaused);
+      updateQueue();
+      emit();
+    },
+
+    /** Pausa un Episodio de la Cola, o lo reanuda. Si es el que está en curso, sigue el siguiente. */
+    setPausa(episodio: EpisodioRef, isPaused: boolean) {
+      const wanted = findPending(episodio);
+      if (!wanted) return;
+      pausa.set(wanted, isPaused);
+      updateQueue();
+      emit();
+    },
+
+    /**
+     * Empieza ya con ese Episodio de la Cola, aunque todo esté en pausa. El que estaba en curso vuelve a la Cola, y
+     * los demás siguen después en su orden.
+     */
+    downloadNow(episodio: EpisodioRef) {
+      const wanted = findPending(episodio);
+      if (!wanted) return;
+      pausa.setPrimero(wanted);
+      updateQueue();
+      const current = gestor.getCurrent();
+      if (current && !isSame(current, wanted)) gestor.yieldCurrent();
+      emit();
     },
 
     /** Comprueba en el disco los archivos de un Anime, y completa lo que aquí se perdiera. */

@@ -1,5 +1,5 @@
 import type { SitioId } from "./sitios.ts";
-import { gib, kib, mib, minuteMs, secondMs } from "./unidades.ts";
+import { dayMs, gib, kib, mib, minuteMs, secondMs } from "./unidades.ts";
 
 /* La cola. */
 
@@ -17,6 +17,9 @@ export const descargaProgressMs = 500;
 export const descargaSpeedWindowMs = 5 * secondMs;
 /** Cuántos ya descargados se ven de cada Anime en el tablero. El resto está en su Detalle. */
 export const tableroDownloadedCount = 8;
+/** Lo que se ve en Descargas una que ya terminó. Después sigue en el Detalle de su Anime. */
+export const descargasVisiblesDays = 7;
+export const descargasVisiblesMs = descargasVisiblesDays * dayMs;
 
 /**
  * Lo que se espera desde que se publica un Episodio hasta bajarlo solo: los Sitios lo publican antes de tener

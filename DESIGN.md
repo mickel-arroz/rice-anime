@@ -197,7 +197,7 @@ Describe lo que hay en el código. Los valores mandan desde [`tokens.css`](apps/
 
 Una libreta en la que cada Episodio es una casilla que se va marcando. La interfaz es una cuadrícula tranquila: fondo liso, bordes finos, números alineados y una letra de ancho fijo. Se abre un momento, se ve cómo va todo y se cierra.
 
-El color casi no se usa para decorar: dice algo. Un solo acento azul pide o señala, y las cuatro familias de casillas y el Estado de un Anime tienen los suyos. El adorno es poco y siempre queda detrás: la flor de la marca y los pétalos que caen al fondo.
+El color casi no se usa para decorar: dice algo. Un solo acento azul pide o señala, y las cinco familias de casillas y el Estado de un Anime tienen los suyos. El adorno es poco y siempre queda detrás: la flor de la marca y los pétalos que caen al fondo.
 
 Los dos temas son iguales en todo menos en el color. El oscuro es gris neutro sobre un negro apagado; el claro es Niebla suave sobre blanco.
 
@@ -224,7 +224,7 @@ Neutros casi sin color, un acento azul y pocos colores con significado. Cada tok
 | `--casilla-downloaded` | `#14703f` | `#4fbf8a` | Descargado |
 | `--casilla-on-the-way` | `#2438d6` | `#9aa8ff` | En camino |
 | `--casilla-attention` | `#8a5200` | `#f2c063` | Necesita atención |
-| `--casilla-off` | `#5a5a5a` | `#a3a3a3` | No se descarga |
+| `--casilla-off` | `#5a5a5a` | `#a3a3a3` | No se descarga, En pausa |
 | `--en-emision` | `#0f7a45` | `#45cf8f` | En emisión |
 | `--finalizado` | `#c41e36` | `#ff6f7f` | Finalizado |
 | `--alert` | `#8a5200` | `#f2c063` | Un fallo o un problema |
@@ -361,6 +361,10 @@ La pieza propia de la app. Un cuadrado de 6px de radio, con el número en 13px y
 - **En otros Dispositivos:** marcas pequeñas abajo.
 - **Hover, pulsada y foco:** el borde o el contorno pasan a la tinta.
 - **Elegir sueltos:** pierde el color de su familia. La elegida lleva el borde del acento y se rellena solo su cuadrito.
+
+### Apartado del Episodio
+
+Lo que se abre bajo las casillas al pulsar una, en Descargas y en el Detalle. Una hoja con el fondo de la página y borde de línea: el icono de su familia en un cuadro de 44px, "Episodio N", el estado con su color y una frase; debajo, su carpeta y dónde verlo, cada uno con su icono. Las acciones van a la derecha, o debajo si la hoja mide 620px o menos. En Descargas, pulsar otra vez la casilla la cierra.
 
 ### Carga y movimiento
 

@@ -14,7 +14,7 @@ import {
 } from "../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../shared/sitios.ts";
 import type { CasillaState } from "./casillas.ts";
-import { type EnEstaPc, enEstaPc } from "./en-esta-pc.ts";
+import { type EnEstaPc, enEstaPc, isEnCola } from "./en-esta-pc.ts";
 import { lastNumberOf } from "./episodios.ts";
 import { numbersSentence, numbersText } from "./numeros.ts";
 
@@ -138,7 +138,7 @@ function planner(anime: AnimeElegible, pc: EstaPc, last: number | null) {
         const state = enPc.get(number)?.state;
         if (willDownload.has(number)) return "queued";
         // Los atrasados anteriores salen de la Cola, también el que está en curso o te espera; lo pedido a mano, no.
-        const isInCola = state === "queued" || state === "downloading" || state === "apart";
+        const isInCola = state !== undefined && isEnCola(state);
         const isOut = isInCola && start !== null && number < start && !requested.has(number);
         if (state && !isOut) return state;
         return isSpecial(number) ? "special" : "off";

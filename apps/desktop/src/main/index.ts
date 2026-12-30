@@ -343,6 +343,7 @@ async function openApp(): Promise<OpenedApp> {
           ...descargador,
           registroFile: fileOf("descargas", signedIn),
           colaFile: fileOf("cola", signedIn),
+          pausaFile: fileOf("pausa", signedIn),
           ...descargasNotifier,
           onChange: (state) => {
             sendToWindow("onDescargasChange")(state);
@@ -509,6 +510,11 @@ async function openApp(): Promise<OpenedApp> {
     getAnimeEnDispositivos: async (ficha) =>
       (await delUsuario.current()?.enDispositivos.get(ficha)) ?? null,
     cancelDescarga: async (episodio) => delUsuario.current()?.descargas.cancel(episodio),
+    setPausaDeTodo: async (isPaused) =>
+      delUsuario.current()?.descargas.setPausaDeTodo(isPaused === true),
+    setPausa: async (episodio, isPaused) =>
+      delUsuario.current()?.descargas.setPausa(episodio, isPaused === true),
+    downloadNow: async (episodio) => delUsuario.current()?.descargas.downloadNow(episodio),
     resumeDescargas: async () => delUsuario.current()?.descargas.resume(),
     takeElegirRequest: async () => {
       const request = elegirRequest;

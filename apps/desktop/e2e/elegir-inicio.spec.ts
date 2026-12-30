@@ -57,6 +57,23 @@ test("“Estoy viendo” propone la casilla que pulsó, y cancelar la deja como 
   await expect(choice(window, 12)).toBeChecked();
 });
 
+test("en el Detalle, pulsar el Episodio elegido lo cierra, también con el teclado", async ({
+  opened: { window },
+}) => {
+  await card(window).click();
+  const last = casilla(window, 12);
+  // La primera vez cierra el que abrió la app.
+  for (const press of [() => last.click(), () => last.press("Enter")]) {
+    await expect(last).toHaveAttribute("aria-pressed", "true");
+    await press();
+    await expect(last).toBeFocused();
+    await expect(panel(window).locator("[aria-pressed=true]")).toHaveCount(0);
+    await expect(panel(window).getByText("Ver en AnimeAV1")).toHaveCount(0);
+    await press();
+    await expect(panel(window).getByText("Ver en AnimeAV1")).toBeVisible();
+  }
+});
+
 test("al seguirlo y al cambiar el inicio, mientras guarda lo dice su botón y el pie no se mueve", async ({
   opened,
 }) => {

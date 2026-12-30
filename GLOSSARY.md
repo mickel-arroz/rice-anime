@@ -139,8 +139,12 @@ _Avoid_: error, rota
 Una **Descarga** que el **Usuario** detuvo; ese **Episodio** no se vuelve a descargar solo en ese **Dispositivo**, salvo que pida reintentar.
 _Avoid_: abortada, detenida
 
+**Descarga pausada**:
+Una **Descarga** de la **Cola** que el **Usuario** detuvo hasta que la reanude, sola o con toda la **Cola**. Conserva su lugar y lo que llevaba, no gasta reintentos, y no es una **Descarga fallida** ni una **Descarga cancelada**. Es solo de ese **Dispositivo**. En pantalla se dice "en pausa".
+_Avoid_: detenida, suspendida; no es lo mismo que un **Episodio apartado**, que espera algo del **Usuario**
+
 **Cola**:
-Las **Descargas** que le tocan a un **Dispositivo** y todavía no terminan, en orden: sus **Episodios atrasados**, si es un **Dispositivo descargador**, y sus **Solicitudes**. Marcar un **Anime** como **Visto** no saca los suyos: terminan de bajar. Se hacen de una en una. Un **Episodio atrasado** que acaba de publicarse espera en ella 30 minutos desde que salió o, si su **Sitio** no dice cuándo, desde que se detectó: los **Sitios** lo publican antes de tener todos sus reproductores. Una **Solicitud** no espera.
+Las **Descargas** que le tocan a un **Dispositivo** y todavía no terminan, en orden: sus **Episodios atrasados**, si es un **Dispositivo descargador**, y sus **Solicitudes**. Marcar un **Anime** como **Visto** no saca los suyos: terminan de bajar. Se hacen de una en una. El **Usuario** puede pausarla, entera o por **Episodios**, y poner uno el primero con "Descargar ahora". Un **Episodio atrasado** que acaba de publicarse espera en ella 30 minutos desde que salió o, si su **Sitio** no dice cuándo, desde que se detectó: los **Sitios** lo publican antes de tener todos sus reproductores. Una **Solicitud** no espera, ni tampoco uno que se pidió descargar ahora.
 _Avoid_: lista de pendientes, backlog
 
 **Episodio apartado**:

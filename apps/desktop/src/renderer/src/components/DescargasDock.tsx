@@ -1,8 +1,9 @@
-import type { DescargasState } from "../../../shared/descargas.ts";
+import { type DescargasState, keyOf, type Terminada } from "../../../shared/descargas.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
-import { isFallida, lastDownloaded, stateCountText } from "../en-esta-pc.ts";
+import { isFallida, lastDownloaded, recientes, stateCountText } from "../en-esta-pc.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
 import { isWaiting, useEspera } from "../useEspera.ts";
+import { useNow } from "../useNow.ts";
 import { Casilla } from "./Casilla.tsx";
 import styles from "./DescargasDock.module.css";
 import { Button } from "./ui/Button.tsx";
@@ -19,19 +20,24 @@ interface DescargasDockProps extends DescargasState {
 /** El pie de Descargas, siempre a la vista: qué baja o qué sigue, y cuánto hay en cola. */
 export function DescargasDock(props: DescargasDockProps) {
   const { current, cola, apartados, terminadas, enCurso: info, isColaPending, onOpen } = props;
-  const queued = cola?.flatMap(({ episodios, ...anime }) =>
+  const { isTodoEnPausa, pausados } = props;
+  const enPausa = new Set(pausados.map(keyOf));
+  const all = cola?.flatMap(({ episodios, ...anime }) =>
     episodios.map((episodio) => ({ ...anime, ...episodio })),
   );
+  const queued = all?.filter((one) => !enPausa.has(keyOf(one)));
+  const pausado = all?.find((one) => enPausa.has(keyOf(one)));
   // Uno que acaba de salir deja pasar a los demás.
   const next = queued?.find(({ readyAt }) => !isWaiting(readyAt)) ?? queued?.[0];
   const startsAt = useEspera(next?.readyAt);
+  const failedCount = useFailedCount(terminadas);
   if (isColaPending) return <DescargasDockLoading />;
   const last = lastDownloaded(terminadas);
-  const failedCount = terminadas.filter(isFallida).length;
   const count = queued?.length ?? 0;
   const [apartado] = apartados;
   /** Ya lo dice el pie entero. */
-  const isOnlyApartados = !current && !next && apartado !== undefined;
+  const isOnlyPausados = !current && !next && (pausado !== undefined || isTodoEnPausa);
+  const isOnlyApartados = !current && !next && !isOnlyPausados && apartado !== undefined;
   return (
     <section
       className={`${styles.dock} ${info?.isProblem ? styles.problem : ""}`}
@@ -77,6 +83,25 @@ export function DescargasDock(props: DescargasDockProps) {
             </span>
           </p>
         </>
+      ) : isOnlyPausados ? (
+        <>
+          {pausado ? (
+            <Casilla
+              number={pausado.number}
+              state="paused"
+              isStart={pausado.number === pausado.startEpisodio}
+              className={styles.cell}
+            />
+          ) : (
+            <span className={styles.empty} aria-hidden="true" />
+          )}
+          <p>
+            <strong>{isTodoEnPausa ? "Todo en pausa" : pausado?.title}</strong>
+            <span className={styles.stage}>
+              {isTodoEnPausa ? "Hasta que lo reanudes" : "En pausa"}
+            </span>
+          </p>
+        </>
       ) : apartado ? (
         <>
           <Casilla
@@ -114,6 +139,9 @@ export function DescargasDock(props: DescargasDockProps) {
         </>
       )}
       {count > 0 && <span className={styles.count}>{stateCountText("queued", count)}</span>}
+      {pausados.length > 0 && (
+        <span className={styles.count}>{stateCountText("paused", pausados.length)}</span>
+      )}
       {apartado && !isOnlyApartados && (
         <span className={styles.apart}>{stateCountText("apart", apartados.length)}</span>
       )}
@@ -127,6 +155,12 @@ export function DescargasDock(props: DescargasDockProps) {
   );
 }
 
+/** Cuántas fallidas se ven en Descargas. */
+function useFailedCount(terminadas: Terminada[]) {
+  const now = useNow();
+  return recientes(terminadas, now).filter(isFallida).length;
+}
+
 /** El hueco del pie mientras carga. */
 export function DescargasDockLoading() {
   return (
@@ -138,14 +172,15 @@ export function DescargasDockLoading() {
 }
 
 interface DescargasOffDockProps {
-  /** Lo que se le pidió a mano, o le quedaba, y no se pudo bajar. */
-  failedCount: number;
+  /** Entre ellas, lo que se le pidió a mano, o le quedaba, y no se pudo bajar. */
+  terminadas: Terminada[];
   onOpen: () => void;
   onOpenAjustes: () => void;
 }
 
 /** El pie de Descargas cuando esta PC no descarga sola y no tiene nada pedido a mano. */
-export function DescargasOffDock({ failedCount, onOpen, onOpenAjustes }: DescargasOffDockProps) {
+export function DescargasOffDock({ terminadas, onOpen, onOpenAjustes }: DescargasOffDockProps) {
+  const failedCount = useFailedCount(terminadas);
   return (
     <section className={styles.dock} aria-label="Descargas">
       <span className={styles.empty} aria-hidden="true" />

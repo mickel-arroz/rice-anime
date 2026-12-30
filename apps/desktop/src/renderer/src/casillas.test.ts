@@ -6,6 +6,7 @@ test("cada estado tiene la familia que dice el spec", () => {
   const reparto = {
     downloaded: ["downloaded"],
     onTheWay: ["downloading", "queued", "upcoming"],
+    paused: ["paused"],
     attention: ["apart", "failed", "changed"],
     off: ["off", "cancelled", "missing", "special"],
   } satisfies Record<string, CasillaState[]>;
@@ -15,9 +16,10 @@ test("cada estado tiene la familia que dice el spec", () => {
 });
 
 test("la leyenda nombra cada familia una sola vez, en su orden, y solo las que hay", () => {
-  expect(familiasIn(["missing", "queued", "special", "upcoming", "downloaded"])).toEqual([
+  expect(familiasIn(["missing", "paused", "queued", "special", "upcoming", "downloaded"])).toEqual([
     "downloaded",
     "onTheWay",
+    "paused",
     "off",
   ]);
   expect(familiasIn(["changed", "failed"])).toEqual(["attention"]);

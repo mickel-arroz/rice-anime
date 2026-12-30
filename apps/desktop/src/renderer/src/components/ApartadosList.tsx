@@ -15,17 +15,23 @@ type OnOpenAnime = (anime: AnimeConTitulo) => void;
 
 interface ApartadosListProps {
   apartados: EpisodioApartado[];
-  /** Además, algo baja o está en cola. */
-  hasMore: boolean;
+  /** Qué pasa con lo demás de la cola: baja, está en pausa, o no hay nada más. */
+  others: "going" | "paused" | "none";
   /** El título de la vista, que recibe el foco cuando ya no queda ninguno. */
   viewTitle: TitleRef;
   onOpenAnime: OnOpenAnime;
   onChoose: (anime: FichaPorElegir) => void;
 }
 
+const othersText = {
+  going: "Los demás siguen bajando, y estos no cuentan como fallidos.",
+  paused: "Los demás están en pausa, y estos no cuentan como fallidos.",
+  none: "No hay nada más en cola.",
+};
+
 /** "Te esperan": los Episodios que necesitan algo del Usuario, juntos por lo que hay que hacer. */
 export function ApartadosList(props: ApartadosListProps) {
-  const { apartados, hasMore, viewTitle, onOpenAnime, onChoose } = props;
+  const { apartados, others, viewTitle, onOpenAnime, onChoose } = props;
   const section = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useFocusOnRemoval(section, viewTitle);
@@ -34,12 +40,7 @@ export function ApartadosList(props: ApartadosListProps) {
       <h2 id="te-esperan" ref={title} tabIndex={-1}>
         Te esperan
       </h2>
-      <p>
-        Necesitan algo de ti.{" "}
-        {hasMore
-          ? "Los demás siguen bajando, y estos no cuentan como fallidos."
-          : "No hay nada más en cola."}
-      </p>
+      <p>Necesitan algo de ti. {othersText[others]}</p>
       <ul className={styles.groups}>
         {apartadoGroups(apartados).map((group) => (
           <Group key={group.id} group={group} listTitle={title} {...{ onOpenAnime, onChoose }} />

@@ -33,7 +33,7 @@ import { Button } from "../components/ui/Button.tsx";
 import { Notice } from "../components/ui/Notice.tsx";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
-import { fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
+import { fallidasAtendidas, hasPendientes } from "../en-esta-pc.ts";
 import { sinFiltros } from "../filtros.ts";
 import { sinFiltrosDeVistos } from "../filtros-de-vistos.ts";
 import { useFocusAfter } from "../focus.ts";
@@ -168,7 +168,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     if (!isWorking && !isColaPending) {
       return (
         <DescargasOffDock
-          failedCount={descargas.terminadas.filter(isFallida).length}
+          terminadas={descargas.terminadas}
           onOpen={openDescargas}
           onOpenAjustes={openAjustes}
         />
@@ -216,6 +216,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
             !seguimientos.seguimientos || seguimientos.find(ficha) !== undefined
           }
           onOpenAnime={openAnime}
+          isDetalleOpen={opened !== null}
           onChooseFicha={openElegir}
           onOpenAjustes={openAjustes}
           onClose={() => setView("viendo")}

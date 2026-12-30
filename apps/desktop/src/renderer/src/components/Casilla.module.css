@@ -33,6 +33,11 @@
   --tone: var(--casilla-on-the-way);
 }
 
+/* El mismo gris de lo que no baja, pero con el borde entero: sigue en la cola. */
+.paused {
+  --tone: var(--casilla-off);
+}
+
 .attention {
   --tone: var(--casilla-attention);
 }

@@ -133,7 +133,11 @@ function setUp() {
       ...{ shareCarpeta: () => false, releaseCarpeta: ignore, adoptCarpeta: ignore },
       comprobar: async () => null,
       buscarVideos: async () => ({ status: "no-folder", path: null, problem: "missing" }),
-      ...{ registroFile: join(dir, "registro.json"), colaFile: join(dir, "cola.json") },
+      ...{
+        registroFile: join(dir, "registro.json"),
+        colaFile: join(dir, "cola.json"),
+        pausaFile: join(dir, "pausa.json"),
+      },
       ...{ notifyDownloaded: ignore, notifyFailed: ignore, notifyChoose: ignore },
       ...{ notifyWaiting: ignore, onChange: changed, onProgress: ignore },
     },
