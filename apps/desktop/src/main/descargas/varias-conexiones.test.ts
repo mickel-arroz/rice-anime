@@ -658,6 +658,9 @@ describe("un MP4 a medias, con varios tramos", () => {
     const [parcial] = Object.values(JSON.parse(await readFile(file, "utf8"))) as object[];
     const { tramos: _, ...deF5 } = parcial as { tramos: unknown };
     await writeFile(file, JSON.stringify({ "karin/1": deF5 }));
+    // Las demás se abren cuando la primera comprobó el mega que repite. Hasta entonces no termina su tramo: si
+    // no, en una máquina lenta se acaba de enviar antes.
+    servidor.isPaused = () => servidor.pedidos.length < 4 && sentBy(servidor) >= 1.5 * MB;
     const { sync, states } = open(servidor);
     await sync();
 
