@@ -105,6 +105,12 @@ async function noSeVe({ window }: Opened) {
   await button(window, "Volver a Estoy viendo").click();
 }
 
+/** Dónde está en "Estoy viendo", aunque la página se haya desplazado, y cuánto mide. */
+async function lugarDe(window: Page, title: string) {
+  const [lista, card] = [await boxOf(home(window)), await boxOf(cardOf(window, title))];
+  return { ...card, x: Math.round(card.x - lista.x), y: Math.round(card.y - lista.y) };
+}
+
 test("con su único Sitio caído lo dice en todas partes sin mover la lista, y se quita al volver", async ({
   opened,
 }) => {
@@ -112,13 +118,13 @@ test("con su único Sitio caído lo dice en todas partes sin mover la lista, y s
   await soloEnAnimeav1(opened);
   await noSeVe(opened);
   const card = cardOf(window, "One Piece");
-  const before = await boxOf(card);
+  const before = await lugarDe(window, "One Piece");
   const vistoBefore = await boxOf(await verVistos(window));
   await button(window, "Volver a Estoy viendo").click();
 
   const arreglar = await tirarAnimeav1(opened);
   await seVeEnTodas(opened, caido);
-  expect(await boxOf(card)).toEqual(before);
+  expect(await lugarDe(window, "One Piece")).toEqual(before);
   const vistoCaido = await verVistos(window);
   await expect(vistoCaido).toContainText(etiqueta);
   const { height } = await boxOf(vistoCaido);
@@ -135,7 +141,7 @@ test("con su único Sitio caído lo dice en todas partes sin mover la lista, y s
   arreglar();
   await skipToNextCheck(app);
   await noSeVe(opened);
-  expect(await boxOf(card)).toEqual(before);
+  expect(await lugarDe(window, "One Piece")).toEqual(before);
 });
 
 test("con su único Sitio apagado lo dice sin nombrarlo, y se quita al encenderlo", async ({

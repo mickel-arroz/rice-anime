@@ -4,7 +4,7 @@ import type { FichasDeAnime } from "@rice-anime/shared";
 import { activosDe, test as conSesion, readElsewhere } from "./anime-fixtures.ts";
 import { busqueda } from "./fake-animeav1.ts";
 import { fakeApi } from "./fake-api.ts";
-import { catchLinks, focusLater, home, test, visibleWindows } from "./fixtures.ts";
+import { catchLinks, focusLater, home, setFocused, test, visibleWindows } from "./fixtures.ts";
 import { button, recorrido, results, search, strip } from "./pantalla.ts";
 
 test("la pantalla de entrada nombra los Sitios activos, por prioridad", async ({
@@ -106,6 +106,7 @@ conSesion.describe("si la API cambia la lista", () => {
     animeav1.home = { status: 503, html: "" };
     animeav1.result = animeav1.home;
     site.protected = true;
+    await setFocused(app, true);
     await search(window, "one piece");
     await expect(strip(window)).toContainText("jkanime pide una verificación");
     await expect(button(window, "Pasar verificación").first()).toBeVisible();
