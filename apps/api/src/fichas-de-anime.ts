@@ -9,8 +9,8 @@ import {
   fichasDeAnimePath,
   isSameFicha,
   nextEpisodio,
+  type Sitio,
   type SitioId,
-  sitios,
 } from "@rice-anime/shared";
 import { and, asc, eq, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -40,9 +40,9 @@ import { isSearchOutdated, oldestSearch } from "./emparejamiento.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 
 /** Qué Fichas forman un Anime para el Usuario de la sesión, y lo que corrige a mano. Solo le afecta a él. */
-export function fichasDeAnimeRoutes({ db, requireSession }: RouteDependencies) {
+export function fichasDeAnimeRoutes({ db, activos, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
-  const findFichasDeAnime = prepareFichasDeAnime(db);
+  const findFichasDeAnime = prepareFichasDeAnime(db, activos);
 
   routes.get(fichasDeAnimePath(fichaParams), requireSession, async (c) => {
     const found = await findFichasDeAnime(c.var.user.id, readFichaRef(c));
@@ -110,7 +110,7 @@ type FindFichasDeAnime = (userId: string, ref: FichaRef) => Promise<FichasDeAnim
  * Prepara qué hay de un Anime en cada Sitio: `null` si esa Ficha no está en el Catálogo. Es una sola consulta, para
  * que sea un solo viaje a la base, y ya preparada: armarla en cada petición gastaba tanta CPU como leerla.
  */
-function prepareFichasDeAnime(db: Db): FindFichasDeAnime {
+function prepareFichasDeAnime(db: Db, activos: readonly Sitio[]): FindFichasDeAnime {
   const userId = sql.placeholder("userId");
   const ref = { sitio: sql.placeholder("sitio"), slug: sql.placeholder("slug") };
   const vista = alias(ficha, "vista");
@@ -140,7 +140,7 @@ function prepareFichasDeAnime(db: Db): FindFichasDeAnime {
   return async (userId, ref) => {
     const values = { oldestSearch: oldestSearch(), atrasoLimit: limitNow().getTime() };
     const [found] = await find.all({ ...ref, ...values, userId });
-    return found ? toFichasDeAnime(found) : null;
+    return found ? toFichasDeAnime(found, activos) : null;
   };
 }
 
@@ -154,6 +154,7 @@ function toFichasDeAnime(
   found: Record<"vistas" | "detectados" | "manuales" | "buscadas" | "anteriores", string> & {
     atraso: string | null;
   },
+  activos: readonly Sitio[],
 ): FichasDeAnime {
   const vistas = (JSON.parse(found.vistas) as Vista[]).sort(bySitio);
   const manuales = JSON.parse(found.manuales) as { otroSitio: SitioId; chosen: number }[];
@@ -164,7 +165,7 @@ function toFichasDeAnime(
   }[];
   const episodios = readEpisodios(found.detectados);
 
-  const deSitios = sitios.map(({ id }): FichaDeAnime => {
+  const deSitios = activos.map(({ id }): FichaDeAnime => {
     const vista = vistas.find(({ sitio }) => sitio === id);
     const decided = manuales.filter(({ otroSitio }) => otroSitio === id);
     if (!vista) {

@@ -5,7 +5,7 @@ import {
   animesNuevosPath,
   fichaKey,
   type SitioId,
-  sitios,
+  sitiosConocidos,
 } from "@rice-anime/shared";
 import {
   and,
@@ -204,7 +204,7 @@ function prepareNamedLike(db: Db, sitio: SitioId) {
 /** Los que ve un Usuario, del más nuevo al más antiguo. */
 function prepareAnimesNuevos(db: Db) {
   const findListed = prepareAnimes(db, isListedAsNew);
-  const namedLike = sitios.map(({ id }) => prepareNamedLike(db, id));
+  const namedLike = sitiosConocidos.map(({ id }) => prepareNamedLike(db, id));
 
   return async (userId: string): Promise<AnimeNuevo[]> => {
     const oldest = oldestSince();

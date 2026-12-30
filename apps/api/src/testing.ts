@@ -3,6 +3,7 @@ import { copyFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Client, createClient } from "@libsql/client";
+import type { Sitio } from "@rice-anime/shared";
 import { inject } from "vitest";
 import { createApp } from "./app.ts";
 import type { GoogleClient } from "./auth.ts";
@@ -13,6 +14,8 @@ interface TestApiOptions {
   google?: GoogleClient;
   /** La base de la que parte, que no se toca. Sin más, una vacía y ya migrada. */
   from?: string;
+  /** Otra lista de Sitios activos. Sin ella, la de verdad. */
+  activos?: readonly Sitio[];
 }
 
 /**
@@ -22,7 +25,11 @@ interface TestApiOptions {
 const neverFreed: Client[] = [];
 
 /** Una API con su propia base, solo para el test que la pide. */
-export async function createTestApi({ google, from = inject("migratedDb") }: TestApiOptions = {}) {
+export async function createTestApi({
+  google,
+  from = inject("migratedDb"),
+  activos,
+}: TestApiOptions = {}) {
   // De archivo y no `:memory:`, que rechaza consultas simultáneas a una transacción.
   const file = join(inject("dbDir"), `${randomUUID()}.db`);
   await copyFile(from, file);
@@ -52,6 +59,7 @@ export async function createTestApi({ google, from = inject("migratedDb") }: Tes
       google,
     },
     logError: (...details) => errors.push(...details),
+    activos,
   });
 
   return {

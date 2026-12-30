@@ -3,6 +3,7 @@ import {
   currentUsuarioPath,
   dispositivoIdHeader,
   minuteMs,
+  type Sitio,
   type Usuario,
 } from "@rice-anime/shared";
 import { eq, sql } from "drizzle-orm";
@@ -22,6 +23,8 @@ export interface SessionEnv {
 /** Lo que necesitan las rutas que miran la sesión. */
 export interface RouteDependencies {
   db: Db;
+  /** Los Sitios que se usan, por prioridad. No cambian mientras corre la API. */
+  activos: readonly Sitio[];
   requireSession: MiddlewareHandler<SessionEnv>;
 }
 
