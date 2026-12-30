@@ -32,7 +32,7 @@ export const seguimiento = fichaRef.extend({
   fichas: z.array(fichaRef).min(1),
   /** Las que el Usuario quitó de él, si quitó alguna. */
   anteriores: z.array(fichaAnterior).optional(),
-  /** Ya se buscó en el Sitio principal, y ahí no está. */
+  /** Está en un solo Sitio, que no es el primero: ya se buscó en los demás, y no estaba. */
   isSoloEnRespaldo: z.boolean(),
   title: z.string(),
   imageUrl: z.string().nullable(),

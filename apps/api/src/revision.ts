@@ -21,9 +21,6 @@ import {
   revisionManualMs,
   revisionPath,
   revisionResumeMs,
-  sitioPrincipal,
-  sitioRespaldo,
-  type UltimoAgregado,
   ultimosAgregadosPath,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
@@ -32,7 +29,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
-import { isOfAnime, isPrincipalOf } from "./anime.ts";
+import { type Activos, bySitio, isOfAnime, isPrincipalOf, siguientesA } from "./anime.ts";
 import { findPorLeer } from "./animes-nuevos.ts";
 import { findAtrasados } from "./atraso.ts";
 import { readBody } from "./body.ts";
@@ -68,7 +65,7 @@ const noLock = {
 };
 
 /** La Revisión global. La hora es siempre la de la API. */
-export function revisionRoutes({ db, requireSession }: RouteDependencies) {
+export function revisionRoutes({ db, activos, requireSession }: RouteDependencies) {
   const routes = new Hono<RevisionEnv>();
 
   /** Deja en el contexto el Dispositivo que hace la petición. */
@@ -105,7 +102,7 @@ export function revisionRoutes({ db, requireSession }: RouteDependencies) {
     const [row] = taken ? [taken] : await db.select().from(revision);
     return c.json<RevisionLock>({
       status: statusFor(owner, row),
-      fichas: taken ? await findFollowed(db, taken) : null,
+      fichas: taken ? await findFollowed(db, activos, taken) : null,
     });
   };
 
@@ -127,17 +124,19 @@ export function revisionRoutes({ db, requireSession }: RouteDependencies) {
     return c.body(null, 204);
   });
 
-  /** La trae quien vio volver al Sitio principal después de la Revisión: no hace falta el candado. */
+  /** La trae quien vio volver a un Sitio de más prioridad después de la Revisión: no hace falta el candado. */
   routes.put(ultimosAgregadosPath, requireSession, uploadLimit, async (c) => {
     const ultimos = await readBody(c, ultimosAgregadosUpload);
-    const isPrincipal = ({ sitio }: Pick<UltimoAgregado, "sitio">) => sitio === sitioPrincipal.id;
     const now = new Date();
     const [guardados, [free]] = await db.batch([
       db.selectDistinct({ sitio: ultimoAgregado.sitio }).from(ultimoAgregado),
       db.select({ id: revision.id }).from(revision).where(isFree(now)),
     ]);
-    const isFromRespaldo = guardados.length > 0 && !guardados.some(isPrincipal);
-    if (!free || !isFromRespaldo || !ultimos.every(isPrincipal)) throw new HTTPException(409);
+    const porSuSitio = bySitio(activos);
+    const isMejor =
+      guardados.length > 0 &&
+      ultimos.every((nuevo) => guardados.every((guardado) => porSuSitio(nuevo, guardado) < 0));
+    if (!free || !isMejor) throw new HTTPException(409);
     // Los Animes nuevos de su inicio los trae la siguiente Revisión.
     await saveInicio(db, { ultimos, nuevos: [] });
     await db.update(revision).set({ ultimosAt: now }).where(isFree(now));
@@ -145,9 +144,9 @@ export function revisionRoutes({ db, requireSession }: RouteDependencies) {
   });
 
   routes.get(revisionAtrasadosPath, requireLock, async (c) => {
-    const atrasados = await findAtrasados(db);
+    const atrasados = await findAtrasados(db, activos);
     if (atrasados.length === 0) return c.json<AnimeAtrasado[]>([]);
-    const followed = await findFollowed(db, c.var.revision);
+    const followed = await findFollowed(db, activos, c.var.revision);
     return c.json<AnimeAtrasado[]>(
       atrasados.map((anime) => {
         const found = followed.find((one) => isSameFicha(one, anime));
@@ -157,7 +156,7 @@ export function revisionRoutes({ db, requireSession }: RouteDependencies) {
   });
 
   routes.get(revisionAnimesNuevosPath, requireLock, async (c) => {
-    const porLeer = await findPorLeer(db, c.var.revision.takenAt);
+    const porLeer = await findPorLeer(db, activos, c.var.revision.takenAt);
     return c.json<FichaPorRevisar[]>(porLeer.map(porRevisar(staleSince(c.var.revision))));
   });
 
@@ -267,11 +266,12 @@ const porRevisar =
 
 /**
  * De cada Anime con algún Seguimiento, la Ficha del primer Sitio que lo tiene, sin decir de quién es. El
- * Anime se muestra y se descarga con esa; las del Sitio de respaldo van con ella, por si hacen falta. Son
- * varias si no todos los Usuarios la tienen emparejada con la misma.
+ * Anime se muestra y se descarga con esa; las de los Sitios siguientes van con ella y en su orden, por si hacen falta. De
+ * un Sitio son varias si no todos los Usuarios la tienen emparejada con la misma.
  */
 async function findFollowed(
   db: Db,
+  activos: Activos,
   { lastCompletedAt }: Pick<RevisionRow, "lastCompletedAt">,
 ): Promise<RevisionFicha[]> {
   const principal = alias(ficha, "principal");
@@ -287,16 +287,19 @@ async function findFollowed(
       principal: { sitio: principal.sitio, slug: principal.slug },
     })
     .from(seguimiento)
-    .innerJoin(principal, isPrincipalOf(principal, seguimiento.userId, seguimiento))
+    .innerJoin(principal, isPrincipalOf(activos, principal, seguimiento.userId, seguimiento))
     .innerJoin(ficha, isOfAnime(ficha, seguimiento.userId, seguimiento))
     .groupBy(principal.sitio, principal.slug, ficha.sitio, ficha.slug)
     // Al azar: si una Revisión se cancela siempre en la misma Ficha, las siguientes empiezan por
     // otras, y entre todas acaban leyendo las demás.
     .orderBy(sql`random()`);
   const toRead = porRevisar(staleSince({ lastCompletedAt }));
+  const porSuSitio = bySitio(activos);
   return [...Map.groupBy(rows, (row) => fichaKey(row.principal)).values()].flatMap((deAnime) => {
     const own = deAnime.find((row) => isSameFicha(row, row.principal));
-    const respaldos = deAnime.filter((row) => row !== own && row.sitio === sitioRespaldo.id);
-    return own ? [{ ...toRead(own), respaldos: respaldos.map(toRead) }] : [];
+    if (!own) return [];
+    const siguientes = siguientesA(activos, own.sitio);
+    const respaldos = deAnime.filter(({ sitio }) => siguientes.includes(sitio)).sort(porSuSitio);
+    return [{ ...toRead(own), respaldos: respaldos.map(toRead) }];
   });
 }
