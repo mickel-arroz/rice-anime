@@ -7,6 +7,7 @@ import type {
   FichasDeAnime,
   LoginLinkError,
   OrdenDeVistos,
+  Sitio,
   SitioId,
   SolicitudKind,
   TandaDeVistosQuery,
@@ -235,6 +236,8 @@ export interface DesktopRequests {
   keepQuitadas(ficha: FichaRef): Promise<void>;
   /** Cómo va la lectura de cada Sitio. Los cambios llegan por `onSitiosStateChange`. */
   getSitiosState(): Promise<SitiosState>;
+  /** Los Sitios que se usan, por prioridad. */
+  getSitiosActivos(): Promise<readonly Sitio[]>;
   /** Abre la ventana de la Verificación anti-bots de un Sitio, o la trae al frente. */
   openVerification(sitio: SitioId): Promise<void>;
   /** Cómo va la Revisión, o `null` si aún no se sabe. Los cambios llegan por `onRevisionChange`. */

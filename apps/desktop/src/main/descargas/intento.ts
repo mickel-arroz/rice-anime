@@ -14,6 +14,7 @@ import type {
   SavedVideo,
 } from "../../shared/descargas.ts";
 import { DiskError, type DiskFile, type PartialFile, type Root } from "../file-guard.ts";
+import { type ConActivos, getActivosDeLaApp } from "../sitios/activos.ts";
 import type { Servidor } from "../sitios/adapter.ts";
 import type { Measure } from "./calidad.ts";
 import type { Carpetas } from "./carpetas.ts";
@@ -47,7 +48,7 @@ export interface EpisodioPorBajar extends EpisodioDescarga {
   isAgain: boolean;
 }
 
-export interface IntentoDependencies {
+export interface IntentoDependencies extends ConActivos {
   carpetas: Carpetas;
   parciales: Parciales;
   sitios: Record<SitioId, SitioDeDescargas>;
@@ -120,12 +121,19 @@ export function createIntento(
   { findFicha, signal, onStage, maxRetries, waitForInternet }: IntentoOptions,
 ) {
   const { carpetas, parciales, sitios, measure, transports, conexionesDe } = dependencies;
+  // Los mismos durante todo el intento, aunque cambie la lista.
+  const activos = (dependencies.getActivos ?? getActivosDeLaApp)();
   const progreso: Progreso = {
     folder: null,
     videoServer: null,
     neededBytes: null,
   };
-  const enSitios = createEpisodioEnSitios({ sitios, findFicha }, episodio, memoria, signal);
+  const enSitios = createEpisodioEnSitios(
+    { sitios, activos, findFicha },
+    episodio,
+    memoria,
+    signal,
+  );
   const partialName = `${episodioFileName(episodio.number)}.part`;
   /** De qué video es su archivo a medias. `null` mientras no se sabe en qué carpeta va. */
   let archivo: ParcialDeArchivo | null = null;

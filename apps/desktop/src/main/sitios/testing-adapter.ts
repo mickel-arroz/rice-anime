@@ -2,7 +2,7 @@ import {
   altasUpload,
   type FichaUpload,
   fichaUpload,
-  sitios,
+  sitiosConocidos,
   type UltimoAgregado,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
@@ -194,7 +194,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
 
   describe(`el adaptador de ${sitio.name}`, () => {
     test("es de un Sitio de la lista", () => {
-      expect(sitios).toContain(sitio);
+      expect(sitiosConocidos).toContain(sitio);
     });
 
     test("lee el slug, el título y la imagen de cada Anime encontrado, en el orden de la página", async () => {

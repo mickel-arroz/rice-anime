@@ -10,6 +10,7 @@ import {
   type SitioId,
   sitioOf,
   sitioPrincipal,
+  sitiosActivosFrom,
 } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { noAnimesNuevos } from "../shared/animes-nuevos.ts";
@@ -92,6 +93,11 @@ const apiUrl = (!app.isPackaged && process.env.RICE_ANIME_API_URL) || defaultApi
 /** Los tests usan un Sitio falso, en `RICE_ANIME_<SITIO>_URL`: nunca se conectan al de verdad. */
 const connectionUrl = ({ id, url }: Sitio) =>
   (!app.isPackaged && process.env[`RICE_ANIME_${id.toUpperCase()}_URL`]) || url;
+/** Los tests pueden usar otra lista de Sitios activos. Una app instalada la ignora. */
+const activos = sitiosActivosFrom(
+  app.isPackaged ? undefined : process.env.RICE_ANIME_SITIOS_ACTIVOS,
+);
+const getActivos = () => activos;
 /** Los tests tampoco preguntan a sitios de verdad si hay internet. */
 const onlineUrl = app.isPackaged ? undefined : process.env.RICE_ANIME_ONLINE_URL;
 /** Sesión sembrada con `pnpm db:seed`, para entrar sin Google. Una app instalada la ignora. */
@@ -154,6 +160,7 @@ function createDescargador({ ajustes, sitios, abiertos }: DescargadorOptions) {
     parciales: createParciales(dataFile("descargas-a-medias.json")),
     hasInternet,
     sitios: porSitio(deDescargas),
+    getActivos,
     measure: herramientas
       ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
       : async () => null,
@@ -261,6 +268,7 @@ async function openApp(): Promise<OpenedApp> {
   const abiertos: Record<SitioId, SitioAbierto> = porSitio(open);
   const sitios = createSitios(abiertos, {
     hasInternet,
+    getActivos,
     onChange: () => {
       sendToWindow("onSitiosStateChange")(sitios.getState());
       delUsuario.current()?.revision.sitiosChanged();
@@ -368,6 +376,7 @@ async function openApp(): Promise<OpenedApp> {
         },
         revision: {
           sitios,
+          getActivos,
           hasInternet,
           onEpisodiosSaved: (ficha) => {
             delUsuario.current()?.episodiosSaved(ficha);
@@ -549,6 +558,7 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.descargas.redownloadQuitadas(...args)) ?? false,
     keepQuitadas: async (ficha) => delUsuario.current()?.descargas.keepQuitadas(ficha),
     getSitiosState: async () => sitios.getState(),
+    getSitiosActivos: async () => getActivos(),
     openVerification: async (sitio) => sitios.openVerification(sitio),
     getRevision: async () => delUsuario.current()?.revision.getState() ?? null,
     getPaso: async () => delUsuario.current()?.emparejador.getState() ?? null,

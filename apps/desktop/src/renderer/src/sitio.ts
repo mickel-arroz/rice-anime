@@ -1,4 +1,4 @@
-import { type FichaRef, isSameFicha, porSitio } from "@rice-anime/shared";
+import { type FichaRef, isSameFicha, porSitio, sitiosActivos } from "@rice-anime/shared";
 import { useEffect, useState } from "react";
 import type { AnimeDetail, SitiosState } from "../../shared/sitios.ts";
 import { useMainState } from "./useMainState.ts";
@@ -14,6 +14,12 @@ export const useSitiosState = () =>
     window.riceAnime.getSitiosState,
     nothingNeeded,
   );
+
+/** Por ahora no cambian con la app abierta. */
+const neverChange = () => () => {};
+/** Los Sitios que se usan, por prioridad. Hasta que lo diga el proceso principal, los que trae la app. */
+export const useSitiosActivos = () =>
+  useMainState(neverChange, window.riceAnime.getSitiosActivos, sitiosActivos);
 
 /** El detalle de una Ficha mientras se muestra. `null` hasta que hay algo que mostrar. */
 export function useAnimeDetail({ sitio, slug }: FichaRef) {

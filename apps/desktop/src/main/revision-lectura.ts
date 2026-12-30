@@ -10,7 +10,6 @@ import {
   type SitioId,
   sitioPrincipal,
   sitioRespaldo,
-  sitios as todosLosSitios,
 } from "@rice-anime/shared";
 import type { RevisionRunning } from "../shared/revision.ts";
 import { noDisponible } from "../shared/sitios.ts";
@@ -27,11 +26,12 @@ import {
   withOptions,
 } from "./revision-visitas.ts";
 import type { Session } from "./session.ts";
+import { type ConActivos, getActivosDeLaApp } from "./sitios/activos.ts";
 import type { Horario } from "./sitios/adapter.ts";
 import type { ReadOptions } from "./sitios/browser.ts";
 import type { Sitios } from "./sitios/sitios.ts";
 
-export interface LecturaOptions extends Pick<Session, "request"> {
+export interface LecturaOptions extends Pick<Session, "request">, ConActivos {
   /** Los cambios de su estado van a `sitiosChanged`, en la Revisión. */
   sitios: Pick<
     Sitios,
@@ -140,6 +140,7 @@ export function createLectura(options: LecturaOptions) {
   const { request, sitios, api, espera, onEpisodiosSaved, onUltimosSaved, onSearched } = options;
   const isBlocked = (id: SitioId) => sitios.getState()[id].isBlocked;
   const isUnavailable = (id: SitioId) => noDisponible(sitios.getState()[id]) !== null;
+  const { getActivos = getActivosDeLaApp } = options;
   let pendiente = nada();
 
   /** Lee en los Sitios los Últimos agregados y las Fichas, y los sube. Falla si hay que cancelar. */
@@ -152,7 +153,7 @@ export function createLectura(options: LecturaOptions) {
     const lote = { visit: createVisits(ejecucion.signal), progress, save: api.saveFicha };
     await readSeguidas(porLeer, lote, ejecucion);
     await readNuevos(lote, ejecucion);
-    for (const { id } of todosLosSitios) if (!isUnavailable(id)) espera.succeeded(id);
+    for (const { id } of getActivos()) if (!isUnavailable(id)) espera.succeeded(id);
   }
 
   /** El Usuario ya sabe que hace falta alguna verificación: no se le pide también la del Sitio de respaldo. */
@@ -453,7 +454,9 @@ export function createLectura(options: LecturaOptions) {
    */
   async function readPendiente(ejecucion: Ejecucion): Promise<boolean> {
     if (!(await espera.checkInternet())) return false;
-    const legibles = todosLosSitios.map(({ id }) => id).filter(canReadPendienteDe);
+    const legibles = getActivos()
+      .map(({ id }) => id)
+      .filter(canReadPendienteDe);
     const count = () =>
       pendiente.fichas.length + pendiente.porBuscar.length + Number(pendiente.ultimos);
     const before = count();
@@ -496,6 +499,6 @@ export function createLectura(options: LecturaOptions) {
     /** Se puede usar alguno. */
     canRead: () => !isUnavailable(sitioPrincipal.id) || !isUnavailable(sitioRespaldo.id),
     /** Faltó algo de un Sitio que ya se puede usar, y no hay que esperar para repetirlo. */
-    canReadPendiente: () => todosLosSitios.some(({ id }) => canReadPendienteDe(id)),
+    canReadPendiente: () => getActivos().some(({ id }) => canReadPendienteDe(id)),
   };
 }

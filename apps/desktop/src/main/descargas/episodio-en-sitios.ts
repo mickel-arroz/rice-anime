@@ -1,9 +1,9 @@
 import {
   type FichaRef,
   maxDefective,
+  type Sitio,
   type SitioId,
   sitioReasons,
-  sitios as todosLosSitios,
 } from "@rice-anime/shared";
 import type { EpisodioRef, FalloReason, SitioMirado } from "../../shared/descargas.ts";
 import type { SitioReading } from "../../shared/sitios.ts";
@@ -65,9 +65,16 @@ export interface MemoriaDeServidores {
   defective: ServidorDeSitio[];
 }
 
+interface EnSitiosOptions {
+  sitios: Record<SitioId, SitioDeDescargas>;
+  /** Los que se usan en este intento, por prioridad. */
+  activos: readonly Sitio[];
+  findFicha: FindFicha;
+}
+
 /** Lo que hay de un Episodio en cada Sitio, y lo que se vio al mirarlo en un intento. */
 export function createEpisodioEnSitios(
-  { sitios, findFicha }: { sitios: Record<SitioId, SitioDeDescargas>; findFicha: FindFicha },
+  { sitios, activos, findFicha }: EnSitiosOptions,
   episodio: EpisodioRef,
   memoria: MemoriaDeServidores,
   signal: AbortSignal,
@@ -150,7 +157,7 @@ export function createEpisodioEnSitios(
 
     /** Los Sitios que se miraron, en el orden en que se usan. */
     getMirados: (): SitioMirado[] =>
-      todosLosSitios.flatMap(({ id }) => {
+      activos.flatMap(({ id }) => {
         const mirado = mirados.get(id);
         return mirado ? [{ sitio: id, ...mirado }] : [];
       }),
