@@ -2,6 +2,21 @@
 
 Lo que cambia en cada versión, para quien usa la app. Los números siguen el [versionado semántico](https://semver.org/lang/es/).
 
+## 1.2.0 (2026-12-29)
+
+- **Vistos:** marca un Anime terminado como Visto y ponle de 1 a 5 estrellas, con medias. Sale de "Estoy viendo", y si te arrepientes vuelve como estaba.
+- **La lista "Vistos",** con "Ver vistos": se ordena, se filtra y va cargando al bajar. La marca y sus estrellas salen también en la búsqueda, Relacionados y Animes nuevos.
+- **Pausa las descargas,** todas o solo un Episodio. Al reanudar siguen donde iban, si el Servidor lo permite.
+- **"Descargar ahora"** pone un Episodio el primero, también con todo en pausa.
+- **Descargas más claras:** solo enseña lo que terminó en los últimos 7 días, y lo pendiente siempre. Al pulsar un Episodio se entiende mejor qué pasó con él, y al pulsarlo otra vez se cierra.
+- **Estado y tipo en el Detalle,** junto a los géneros. Un Anime terminado ya no ofrece "Solo los nuevos".
+- **La app ya no se queda bloqueada** gastando procesador al abrir un Anime cuando cambia el espacio libre del disco.
+- **Menos "Sin conexión" falsos:** antes de decirlo, lo intenta otra vez.
+- **Sin internet ya no insiste sin parar** con lo que faltó de una Revisión: espera y sigue sola.
+- **Más ligera:** abre antes, y descargar gasta menos procesador.
+
+Tu cuenta, los Animes que sigues, lo que ya bajaste y tus ajustes siguen igual.
+
 ## 1.1.1 (2026-12-28)
 
 - **La sesión no se pierde en Windows** si la app se cierra de golpe nada más abrirla por primera vez.
