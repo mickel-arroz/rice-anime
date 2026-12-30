@@ -4,6 +4,8 @@ import {
   dispositivoIdHeader,
   minuteMs,
   type Sitio,
+  type SitioId,
+  sitiosConocidosHeader,
   type Usuario,
 } from "@rice-anime/shared";
 import { eq, sql } from "drizzle-orm";
@@ -12,12 +14,18 @@ import { HTTPException } from "hono/http-exception";
 import { sessionLifetimeMs, sessionRenewMs } from "./auth.ts";
 import type { Db } from "./db/db.ts";
 import { dispositivo, session, user } from "./db/schema.ts";
+import { readSitiosConocidos } from "./sitios-conocidos.ts";
 import { isLinked, rejectUnlinked, unlinkedError, wasUnlinked } from "./vinculo.ts";
 
 type CurrentSession = typeof session.$inferSelect;
 
 export interface SessionEnv {
-  Variables: { user: typeof user.$inferSelect; session: CurrentSession };
+  Variables: {
+    user: typeof user.$inferSelect;
+    session: CurrentSession;
+    /** Los Sitios que conoce la app. Ninguna respuesta le habla de otro: la rechazaría entera. */
+    conocidos: readonly SitioId[];
+  };
 }
 
 /** Lo que necesitan las rutas que miran la sesión. */
@@ -32,7 +40,7 @@ export interface RouteDependencies {
 const lastSeenGapMs = minuteMs;
 
 /**
- * Exige un token de sesión válido como `Bearer`; deja `user` y `session` en el contexto. También
+ * Exige un token de sesión válido como `Bearer`; deja `user`, `session` y `conocidos` en el contexto. También
  * actualiza la última vez visto del Dispositivo que hace la petición, si es de ese Usuario. A uno
  * desvinculado le responde 401 con ese motivo.
  *
@@ -72,6 +80,7 @@ export function createRequireSession(db: Db): MiddlewareHandler<SessionEnv> {
 
     c.set("user", current.user);
     c.set("session", current.session);
+    c.set("conocidos", readSitiosConocidos(c.req.header(sitiosConocidosHeader)));
     await next();
   };
 }

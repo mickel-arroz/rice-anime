@@ -4,7 +4,7 @@ import {
   type UltimoAgregado,
   ultimosAgregadosPath,
 } from "@rice-anime/shared";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { insertAltas } from "./animes-nuevos.ts";
 import { publishedMs } from "./catalogo.ts";
@@ -29,6 +29,7 @@ export function ultimosAgregadosRoutes({ db, requireSession }: RouteDependencies
       })
       .from(ultimoAgregado)
       .innerJoin(ficha, isOfFicha(ficha, ultimoAgregado))
+      .where(inArray(ultimoAgregado.sitio, [...c.var.conocidos]))
       .orderBy(asc(ultimoAgregado.position));
     return c.json<UltimoAgregado[]>(found);
   });
