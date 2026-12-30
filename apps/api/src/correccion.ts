@@ -2,7 +2,7 @@ import type { FichaRef, SitioId } from "@rice-anime/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
-import { isVistoQueGuarda, sitioOrder } from "./anime.ts";
+import { type Activos, isVistoQueGuarda, sitioOrder } from "./anime.ts";
 import type { Db } from "./db/db.ts";
 import { type FichaColumns, isOfFicha, isOfSome } from "./db/de-ficha.ts";
 import {
@@ -40,13 +40,14 @@ type Statements = BatchItem<"sqlite">[];
 /** Todo lo que hay que escribir. Va en una sola transacción: se corrige entero, o nada. */
 export function correccionStatements(
   db: Db,
+  activos: Activos,
   { userId, sitio, siguen, yaElegidas, quitada, elegida, pierden }: Correccion,
   startEpisodio?: number,
 ): Statements {
   if (!elegida) {
     const none = siguen.map((one) => decide(db, userId, one, { sitio, slug: null }, true));
     return [
-      ...(quitada ? leave(db, userId, quitada, siguen) : []),
+      ...(quitada ? leave(db, activos, userId, quitada, siguen) : []),
       ...none,
       bumpVistosOf(db, userId),
     ];
@@ -54,8 +55,8 @@ export function correccionStatements(
   const todas: Siguen = [...siguen, elegida];
   const [first] = siguen;
   return [
-    ...(quitada ? leave(db, userId, quitada, siguen, todas) : []),
-    ...(pierden ? leave(db, userId, elegida, pierden) : []),
+    ...(quitada ? leave(db, activos, userId, quitada, siguen, todas) : []),
+    ...(pierden ? leave(db, activos, userId, elegida, pierden) : []),
     ...siguen.flatMap((one) => [
       decide(db, userId, one, elegida, true),
       decide(db, userId, elegida, one, yaElegidas.includes(one)),
@@ -119,6 +120,7 @@ const guardado = alias(visto, "guardado");
  */
 function leave(
   db: Db,
+  activos: Activos,
   userId: string,
   quitada: FichaRef,
   siguen: Siguen,
@@ -137,7 +139,7 @@ function leave(
           ${seguimiento.startEpisodio}, ${seguimiento.createdAt}
           from ${seguimiento}
           where ${and(eq(seguimiento.userId, userId), isOfSome(seguimiento, [quitada, ...siguen]))}
-          order by ${seguimiento.createdAt}, ${sitioOrder(seguimiento.sitio)} limit 1`,
+          order by ${seguimiento.createdAt}, ${sitioOrder(activos, seguimiento.sitio)} limit 1`,
       )
       .onConflictDoUpdate({
         target: [seguimiento.userId, seguimiento.sitio, seguimiento.slug],
@@ -158,9 +160,9 @@ function leave(
           ${visto.calificacion}, ${visto.markedAt}, ${visto.ratedAt},
           ${guardado.startEpisodio}, ${guardado.followedAt}
           from ${visto} left join ${visto} as ${guardado}
-            on ${isVistoQueGuarda(guardado, isVistoDelAnime)}
+            on ${isVistoQueGuarda(activos, guardado, isVistoDelAnime)}
           where ${isVistoDelAnime(visto)}
-          order by ${desc(visto.ratedAt)}, ${sitioOrder(visto.sitio)} limit 1`,
+          order by ${desc(visto.ratedAt)}, ${sitioOrder(activos, visto.sitio)} limit 1`,
       )
       .onConflictDoUpdate({
         target: [visto.userId, visto.sitio, visto.slug],

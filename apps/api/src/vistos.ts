@@ -24,6 +24,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
+  type Activos,
   type AnyUsuario,
   estadoOf,
   fichasConEtiquetasJson,
@@ -49,7 +50,7 @@ import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { bumpVistosOf, readVersion, selectVersion } from "./version-de-vistos.ts";
 
 /** Los Vistos del Usuario de la sesión. Nada de la petición dice de quién son. */
-export function vistosRoutes({ db, requireSession }: RouteDependencies) {
+export function vistosRoutes({ db, activos, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
   routes.get(vistosPath, requireSession, async (c) => {
@@ -59,14 +60,20 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
     if (known && known === vistosEtag(readVersion(await selectVersion(db, userId)))) {
       return c.body(null, 304);
     }
-    const [version, all] = await db.batch([selectVersion(db, userId), selectIndice(db, userId)]);
-    return c.json<IndiceDeVistos>({ version: readVersion(version), vistos: all.map(toEnIndice) });
+    const [version, all] = await db.batch([
+      selectVersion(db, userId),
+      selectIndice(db, activos, userId),
+    ]);
+    return c.json<IndiceDeVistos>({
+      version: readVersion(version),
+      vistos: all.map((row) => toEnIndice(activos, row)),
+    });
   });
 
   routes.get(tandaDeVistosRoute, requireSession, async (c) => {
     const query = tandaDeVistosQuery.safeParse(c.req.query());
     if (!query.success) throw new HTTPException(400);
-    const tanda = await findTanda(db, c.var.user.id, query.data);
+    const tanda = await findTanda(db, activos, c.var.user.id, query.data);
     if (!tanda) throw new HTTPException(409);
     return c.json<TandaDeVistos>(tanda);
   });
@@ -76,22 +83,28 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
     const userId = c.var.user.id;
     const { calificacion } = await readBody(c, vistoRequest);
     const [, marked, , , [saved], [found], , version] = await markVisto(
-      ...([db, userId, ref, calificacion] as const),
+      ...([db, activos, userId, ref, calificacion] as const),
     );
     if (!found) throw new HTTPException(404);
     // No está finalizado: lo dice su Sitio, o no dice nada.
     if (marked.rowsAffected === 0 || !saved) throw new HTTPException(409);
-    return c.json<VistoGuardado>({ version: readVersion(version), visto: toEnIndice(saved) });
+    return c.json<VistoGuardado>({
+      version: readVersion(version),
+      visto: toEnIndice(activos, saved),
+    });
   });
 
   routes.post(vistoTerminadoPath(fichaParams), requireSession, async (c) => {
     const [, marked, , , [saved], , , version] = await markVisto(
-      ...([db, c.var.user.id, readFichaRef(c), null] as const),
+      ...([db, activos, c.var.user.id, readFichaRef(c), null] as const),
     );
     // Otro Dispositivo pudo quitarlo: no se vuelve a marcar.
     if (!saved) throw new HTTPException(404);
     if (marked.rowsAffected === 0) throw new HTTPException(409);
-    return c.json<VistoGuardado>({ version: readVersion(version), visto: toEnIndice(saved) });
+    return c.json<VistoGuardado>({
+      version: readVersion(version),
+      visto: toEnIndice(activos, saved),
+    });
   });
 
   routes.patch(vistoPath(fichaParams), requireSession, async (c) => {
@@ -102,21 +115,26 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
       db
         .update(visto)
         .set({ calificacion, ratedAt: new Date() })
-        .where(and(eq(visto.userId, userId), isVistoOf(userId, ref))),
-      selectIndice(db, userId, ref),
+        .where(and(eq(visto.userId, userId), isVistoOf(activos, userId, ref))),
+      selectIndice(db, activos, userId, ref),
       bumpVistosOf(db, userId),
       selectVersion(db, userId),
     ]);
     // Otro Dispositivo pudo quitarlo: no se vuelve a marcar.
     if (!saved) throw new HTTPException(404);
-    return c.json<VistoGuardado>({ version: readVersion(version), visto: toEnIndice(saved) });
+    return c.json<VistoGuardado>({
+      version: readVersion(version),
+      visto: toEnIndice(activos, saved),
+    });
   });
 
   routes.delete(vistoPath(fichaParams), requireSession, async (c) => {
-    const [, , [followed], , version] = await unmarkVisto(db, c.var.user.id, readFichaRef(c));
+    const [, , [followed], , version] = await unmarkVisto(
+      ...([db, activos, c.var.user.id, readFichaRef(c)] as const),
+    );
     return c.json<VistoQuitado>({
       version: readVersion(version),
-      seguimiento: followed ? toSeguimiento(followed) : null,
+      seguimiento: followed ? toSeguimiento(activos, followed) : null,
     });
   });
 
@@ -128,13 +146,19 @@ export function vistosRoutes({ db, requireSession }: RouteDependencies) {
  * o no está en el Catálogo, no cambia nada. Lo que estaba en la cola de sus Dispositivos termina de bajar. Sin
  * Calificación, solo vale para uno que ya es Visto, y conserva la suya.
  */
-function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number | null) {
-  const isFinished = eq(estadoOf(userId, ref), "finished");
+function markVisto(
+  db: Db,
+  activos: Activos,
+  userId: string,
+  ref: FichaRef,
+  calificacion: number | null,
+) {
+  const isFinished = eq(estadoOf(activos, userId, ref), "finished");
   const now = Date.now();
   // Si ya marcó el Anime desde otra Ficha, es ese el que cambia.
   const suVisto = sql`select ${visto.sitio} as sitio, ${visto.slug} as slug,
       ${visto.calificacion} as calificacion, ${visto.ratedAt} as rated_at, 0 as lugar
-    from ${visto} where ${isVistoOf(userId, ref)}`;
+    from ${visto} where ${isVistoOf(activos, userId, ref)}`;
   const suFicha =
     calificacion === null
       ? sql`(${suVisto})`
@@ -144,7 +168,7 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number |
       ? sql`de.calificacion, ${now}, de.rated_at`
       : sql`${calificacion}, ${now}, ${now}`;
   // Se mira con él ya marcado: "Ya lo terminé" no deja de seguir uno que otro Dispositivo quitó.
-  const isMarked = sql`(${isFinished} and exists (select 1 from ${visto} where ${isVistoDe(userId, ref)}))`;
+  const isMarked = sql`(${isFinished} and exists (select 1 from ${visto} where ${isVistoDe(activos, userId, ref)}))`;
   return db.batch([
     // Si lo sigue, vuelve con ese Seguimiento, y no con uno que guardara cualquiera de sus Vistos.
     db
@@ -154,7 +178,7 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number |
         and(
           isDelAnime(userId, ref)(visto),
           isFinished,
-          sql`exists (select 1 from ${seguimiento} where ${isSeguimientoOf(userId, ref)})`,
+          sql`exists (select 1 from ${seguimiento} where ${isSeguimientoOf(activos, userId, ref)})`,
         ),
       ),
     db
@@ -162,7 +186,7 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number |
       .select(
         sql`select ${userId}, de.sitio, de.slug, ${rated},
             ${seguimiento.startEpisodio}, ${seguimiento.createdAt}
-          from ${suFicha} as de left join ${seguimiento} on ${isSeguimientoOf(userId, ref)}
+          from ${suFicha} as de left join ${seguimiento} on ${isSeguimientoOf(activos, userId, ref)}
           where ${isFinished}`,
       )
       .onConflictDoUpdate({
@@ -177,11 +201,11 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number |
           followedAt: sql`coalesce(excluded.followed_at, ${visto.followedAt})`,
         },
       }),
-    keepCola(db, userId, ref, isMarked),
+    keepCola(db, activos, userId, ref, isMarked),
     db
       .delete(seguimiento)
       .where(and(eq(seguimiento.userId, userId), isOfAnime(seguimiento, userId, ref), isMarked)),
-    selectIndice(db, userId, ref),
+    selectIndice(db, activos, userId, ref),
     db.select({ slug: ficha.slug }).from(ficha).where(isOfFicha(ficha, ref)),
     bumpVistosOf(db, userId),
     selectVersion(db, userId),
@@ -192,17 +216,17 @@ function markVisto(db: Db, userId: string, ref: FichaRef, calificacion: number |
  * Le quita la marca y, si se seguía al ponerla, lo vuelve a seguir como estaba, todo a la vez. Si ya lo sigue otra
  * vez, ese Seguimiento no cambia. Con su fecha original, lo que salió mientras tanto cuenta como atrasado.
  */
-const unmarkVisto = (db: Db, userId: string, ref: FichaRef) =>
+const unmarkVisto = (db: Db, activos: Activos, userId: string, ref: FichaRef) =>
   db.batch([
     db.insert(seguimiento).select(
       // Si marcó dos de sus Fichas antes de que se emparejaran, vuelve el más antiguo.
       sql`select ${visto.userId}, ${visto.sitio}, ${visto.slug}, ${visto.startEpisodio}, ${visto.followedAt}
         from ${visto}
-        where ${isVistoQueGuarda(visto, isDelAnime(userId, ref))}
-          and not exists (select 1 from ${seguimiento} where ${isSeguimientoOf(userId, ref)})`,
+        where ${isVistoQueGuarda(activos, visto, isDelAnime(userId, ref))}
+          and not exists (select 1 from ${seguimiento} where ${isSeguimientoOf(activos, userId, ref)})`,
     ),
     db.delete(visto).where(isDelAnime(userId, ref)(visto)),
-    selectSeguimientos(db, userId, ref),
+    selectSeguimientos(db, activos, userId, ref),
     bumpVistosOf(db, userId),
     selectVersion(db, userId),
   ]);
@@ -212,12 +236,12 @@ const isDelAnime = (userId: AnyUsuario, ref: FichaRef | typeof visto) => (table:
   and(eq(table.userId, userId), isOfAnime(table, userId, ref));
 
 /** ¿La fila es un Visto de ese Usuario, y el que cuenta de su Anime? */
-const isVistoDe = (userId: string, ref: FichaRef | typeof visto = visto) =>
-  and(eq(visto.userId, userId), isVistoOf(userId, ref));
+const isVistoDe = (activos: Activos, userId: string, ref: FichaRef | typeof visto = visto) =>
+  and(eq(visto.userId, userId), isVistoOf(activos, userId, ref));
 
 const guardado = alias(visto, "guardado");
 /** Lo justo de los Vistos de un Usuario, uno por Anime, o solo del de una Ficha. */
-const selectIndice = (db: Db, userId: string, ref?: FichaRef) =>
+const selectIndice = (db: Db, activos: Activos, userId: string, ref?: FichaRef) =>
   db
     .select({
       fichas: fichasJson(userId, visto),
@@ -226,11 +250,14 @@ const selectIndice = (db: Db, userId: string, ref?: FichaRef) =>
       startEpisodio: guardado.startEpisodio,
     })
     .from(visto)
-    .leftJoin(guardado, isVistoQueGuarda(guardado, isDelAnime(userId, visto)))
-    .where(isVistoDe(userId, ref));
+    .leftJoin(guardado, isVistoQueGuarda(activos, guardado, isDelAnime(userId, visto)))
+    .where(isVistoDe(activos, userId, ref));
 
-const toEnIndice = (row: Awaited<ReturnType<typeof selectIndice>>[number]): VistoEnIndice => ({
-  fichas: readFichas(row.fichas),
+const toEnIndice = (
+  activos: Activos,
+  row: Awaited<ReturnType<typeof selectIndice>>[number],
+): VistoEnIndice => ({
+  fichas: readFichas(activos, row.fichas),
   calificacion: row.calificacion,
   markedAt: row.markedAt.toISOString(),
   startEpisodio: row.startEpisodio ?? undefined,
@@ -246,11 +273,15 @@ const { compare } = new Intl.Collator("es");
  */
 async function findTanda(
   db: Db,
+  activos: Activos,
   userId: string,
   query: TandaDeVistosQuery,
 ): Promise<TandaDeVistos | null> {
   const { cuantos } = query;
-  const [found, keys] = await db.batch([selectVersion(db, userId), selectKeys(db, userId, query)]);
+  const [found, keys] = await db.batch([
+    selectVersion(db, userId),
+    selectKeys(db, activos, userId, query),
+  ]);
   const version = readVersion(found);
   if (query.version !== undefined && query.version !== version) return null;
   // De más, los de la siguiente tanda, solo para contarlos.
@@ -262,10 +293,10 @@ async function findTanda(
 
   const [after, rows] = await db.batch([
     selectVersion(db, userId),
-    selectCards(db, userId, wanted),
+    selectCards(db, activos, userId, wanted),
   ]);
   if (readVersion(after) !== version) return null;
-  const cards = rows.map(toVisto);
+  const cards = rows.map((row) => toVisto(activos, row));
   return {
     version,
     vistos: wanted.flatMap(
@@ -280,7 +311,7 @@ async function findTanda(
  * índice. Los otros órdenes comparan títulos como en español, que SQLite no sabe hacer: salen todos, y los ordena
  * `nextOf`.
  */
-function selectKeys(db: Db, userId: string, query: TandaDeVistosQuery) {
+function selectKeys(db: Db, activos: Activos, userId: string, query: TandaDeVistosQuery) {
   const { orden, calificaciones, tipos, cuantos, despues } = query;
   const keys = db
     .select({
@@ -290,16 +321,16 @@ function selectKeys(db: Db, userId: string, query: TandaDeVistosQuery) {
       calificacion: visto.calificacion,
     })
     .from(visto)
-    .innerJoin(ficha, isPrincipalOf(ficha, userId, visto));
+    .innerJoin(ficha, isPrincipalOf(activos, ficha, userId, visto));
   const passes = and(
-    isVistoDe(userId),
+    isVistoDe(activos, userId),
     or(
       ...calificaciones.map((tramo) => {
         const { min, max } = tramosDeCalificacion[tramo];
         return between(visto.calificacion, min, max);
       }),
     ),
-    tipos.length > 0 ? inArray(tipoOf(userId, visto), tipos) : undefined,
+    tipos.length > 0 ? inArray(tipoOf(activos, userId, visto), tipos) : undefined,
   );
   if (orden !== "marked") return keys.where(passes);
   const isAfter =
@@ -307,7 +338,7 @@ function selectKeys(db: Db, userId: string, query: TandaDeVistosQuery) {
     sql`(${visto.markedAt}, ${visto.slug}, ${visto.sitio}) < (
       select ${anterior.markedAt}, ${anterior.slug}, ${anterior.sitio} from ${visto} as ${anterior}
       where ${eq(anterior.userId, userId)} and ${isOfAnime(anterior, userId, despues)}
-      order by ${desc(anterior.ratedAt)}, ${sitioOrder(anterior.sitio)} limit 1
+      order by ${desc(anterior.ratedAt)}, ${sitioOrder(activos, anterior.sitio)} limit 1
     )`;
   return keys
     .where(and(passes, isAfter))
@@ -333,7 +364,7 @@ function nextOf(keys: Key[], { orden, despues }: TandaDeVistosQuery) {
 }
 
 /** Lo que enseña la card de cada uno de esos Vistos, sin orden. */
-const selectCards = (db: Db, userId: string, keys: Key[]) =>
+const selectCards = (db: Db, activos: Activos, userId: string, keys: Key[]) =>
   db
     .select({
       sitio: ficha.sitio,
@@ -344,7 +375,7 @@ const selectCards = (db: Db, userId: string, keys: Key[]) =>
       calificacion: visto.calificacion,
     })
     .from(visto)
-    .innerJoin(ficha, isPrincipalOf(ficha, userId, visto))
+    .innerJoin(ficha, isPrincipalOf(activos, ficha, userId, visto))
     .where(
       and(
         eq(visto.userId, userId),
@@ -356,7 +387,10 @@ const selectCards = (db: Db, userId: string, keys: Key[]) =>
       ),
     );
 
-const toVisto = (row: Awaited<ReturnType<typeof selectCards>>[number]): Visto => ({
+const toVisto = (
+  activos: Activos,
+  row: Awaited<ReturnType<typeof selectCards>>[number],
+): Visto => ({
   ...row,
-  ...readFichasConEtiquetas(row.fichas),
+  ...readFichasConEtiquetas(activos, row.fichas),
 });

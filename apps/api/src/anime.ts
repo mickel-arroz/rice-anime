@@ -3,6 +3,7 @@ import {
   type FichaAnterior,
   type FichaRef,
   nameKey,
+  type Sitio,
   type SitioId,
   sitiosConocidos,
   type TipoDeAnime,
@@ -98,7 +99,7 @@ export const sitiosDecididosJson = (userId: AnyUsuario, ref: AnyFicha) =>
     where ${and(eq(manual.userId, userId), isOfAnime(manual, userId, ref))})`;
 
 /** ¿El Anime no está en ese Sitio? Lo dijo el Usuario o, si no dijo nada, se buscó y no estaba. */
-export const isMissingIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
+const isMissingIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
   sql`coalesce(
     (select ${manual.otroSlug} is null from ${manual} where ${isManualIn(sitio, userId, ref)}),
     exists (select 1 from ${emparejamiento} where ${and(
@@ -108,19 +109,58 @@ export const isMissingIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =
     )})
   )`;
 
+/** Los Sitios que se usan, por prioridad. */
+export type Activos = readonly Sitio[];
+
+/**
+ * Todos los conocidos, en el orden en que se usan. Los que no están activos van detrás: de ellos puede haber datos
+ * guardados, y sin un lugar SQLite los pondría delante.
+ */
+const enOrden = (activos: Activos): SitioId[] => [
+  ...new Set([...activos, ...sitiosConocidos].map(({ id }) => id)),
+];
+
+/** Los activos que van detrás de ese Sitio. Detrás de uno que no está activo van todos. */
+export const siguientesA = (activos: Activos, sitio: SitioId): SitioId[] =>
+  activos.slice(activos.findIndex(({ id }) => id === sitio) + 1).map(({ id }) => id);
+
+/**
+ * ¿Se sabe que el Anime de un Seguimiento está en un solo Sitio, y no es el primero? Hay que haberlo buscado en todos
+ * los demás activos.
+ */
+export const isSoloEnRespaldoOf = (
+  activos: Activos,
+  userId: AnyUsuario,
+  ref: typeof seguimiento,
+) => {
+  const [primero, ...demas] = activos.map(({ id }) => id);
+  if (!primero) return sql<number>`false`;
+  // Con `case` y no con `and`: así los demás solo se miran si no está en el primero, que es raro.
+  const isInOther = demas.map(
+    (sitio) => sql`when ${ref.sitio} <> ${sitio} and not ${isMissingIn(sitio, userId, ref)} then 0`,
+  );
+  return sql<number>`case when not ${isMissingIn(primero, userId, ref)} then 0
+    ${sql.join(isInOther, sql` `)} else 1 end`;
+};
+
 /** El lugar de un Sitio en el orden en que se usan. */
-export const sitioOrder = (sitio: SQLWrapper) =>
+export const sitioOrder = (activos: Activos, sitio: SQLWrapper) =>
   sql`case ${sitio} ${sql.join(
-    sitiosConocidos.map(({ id }, index) => sql`when ${id} then ${index}`),
+    enOrden(activos).map((id, index) => sql`when ${id} then ${index}`),
     sql` `,
   )} end`;
 
 const otraFicha = alias(ficha, "otra_ficha");
 /** La fila de la Ficha con la que se muestra un Anime: la del primer Sitio que lo tiene. */
-export const isPrincipalOf = (table: SQLWrapper, userId: AnyUsuario, ref: AnyFicha) =>
+export const isPrincipalOf = (
+  activos: Activos,
+  table: SQLWrapper,
+  userId: AnyUsuario,
+  ref: AnyFicha,
+) =>
   sql`${table}.rowid = (
     select ${otraFicha}.rowid from ${ficha} as ${otraFicha} where ${isOfAnime(otraFicha, userId, ref)}
-    order by ${sitioOrder(otraFicha.sitio)} limit 1
+    order by ${sitioOrder(activos, otraFicha.sitio)} limit 1
   )`;
 
 const suFicha = alias(ficha, "su_ficha");
@@ -128,21 +168,21 @@ const suFicha = alias(ficha, "su_ficha");
  * El estado de un Anime: el de su Ficha del primer Sitio que lo dice, o `null` si ninguna. Sin ningún Episodio no ha
  * comenzado, diga lo que diga su Sitio.
  */
-export const estadoOf = (userId: AnyUsuario, ref: AnyFicha) =>
+export const estadoOf = (activos: Activos, userId: AnyUsuario, ref: AnyFicha) =>
   sql<EstadoDeAnime | null>`iif(
     exists (select 1 from ${episodio} where ${isOfAnime(episodio, userId, ref)}),
     (select ${suFicha.estado} from ${ficha} as ${suFicha}
       where ${isOfAnime(suFicha, userId, ref)} and ${suFicha.estado} is not null
-      order by ${sitioOrder(suFicha.sitio)} limit 1),
+      order by ${sitioOrder(activos, suFicha.sitio)} limit 1),
     null
   )`;
 
 /** El tipo de un Anime: el de su Ficha del primer Sitio que lo dice, o `null` si ninguna. */
-export const tipoOf = (userId: AnyUsuario, ref: AnyFicha) =>
+export const tipoOf = (activos: Activos, userId: AnyUsuario, ref: AnyFicha) =>
   sql<TipoDeAnime | null>`(
     select ${suFicha.tipo} from ${ficha} as ${suFicha}
     where ${isOfAnime(suFicha, userId, ref)} and ${suFicha.tipo} is not null
-    order by ${sitioOrder(suFicha.sitio)} limit 1
+    order by ${sitioOrder(activos, suFicha.sitio)} limit 1
   )`;
 
 const otroSeguimiento = alias(seguimiento, "otro_seguimiento");
@@ -150,11 +190,11 @@ const otroSeguimiento = alias(seguimiento, "otro_seguimiento");
  * La fila del Seguimiento de un Anime. Si el Usuario seguía dos de sus Fichas antes de que se
  * emparejaran, es el más antiguo.
  */
-export const isSeguimientoOf = (userId: AnyUsuario, ref: AnyFicha) =>
+export const isSeguimientoOf = (activos: Activos, userId: AnyUsuario, ref: AnyFicha) =>
   sql`${seguimiento}.rowid = (
     select ${otroSeguimiento}.rowid from ${seguimiento} as ${otroSeguimiento}
     where ${otroSeguimiento.userId} = ${userId} and ${isOfAnime(otroSeguimiento, userId, ref)}
-    order by ${otroSeguimiento.createdAt}, ${sitioOrder(otroSeguimiento.sitio)} limit 1
+    order by ${otroSeguimiento.createdAt}, ${sitioOrder(activos, otroSeguimiento.sitio)} limit 1
   )`;
 
 const otroVisto = alias(visto, "otro_visto");
@@ -162,24 +202,25 @@ const otroVisto = alias(visto, "otro_visto");
  * La fila del Visto de un Anime. Si el Usuario marcó dos de sus Fichas antes de que se emparejaran, es el que
  * calificó más tarde.
  */
-export const isVistoOf = (userId: AnyUsuario, ref: AnyFicha) =>
+export const isVistoOf = (activos: Activos, userId: AnyUsuario, ref: AnyFicha) =>
   sql`${visto}.rowid = (
     select ${otroVisto}.rowid from ${visto} as ${otroVisto}
     where ${otroVisto.userId} = ${userId} and ${isOfAnime(otroVisto, userId, ref)}
-    order by ${otroVisto.ratedAt} desc, ${sitioOrder(otroVisto.sitio)} limit 1
+    order by ${otroVisto.ratedAt} desc, ${sitioOrder(activos, otroVisto.sitio)} limit 1
   )`;
 /**
  * El Visto que guarda el Seguimiento con el que volvería un Anime: de los que cumplen `isWanted`, el que se seguía
  * desde antes. No tiene por qué ser el de `isVistoOf`.
  */
 export const isVistoQueGuarda = (
+  activos: Activos,
   table: SQLWrapper,
   isWanted: (table: typeof visto) => SQL | undefined,
 ) =>
   sql`${table}.rowid = (
     select ${otroVisto}.rowid from ${visto} as ${otroVisto}
     where ${and(isWanted(otroVisto as unknown as typeof visto), isNotNull(otroVisto.followedAt))}
-    order by ${otroVisto.followedAt}, ${sitioOrder(otroVisto.sitio)} limit 1
+    order by ${otroVisto.followedAt}, ${sitioOrder(activos, otroVisto.sitio)} limit 1
   )`;
 
 const otroEpisodio = alias(episodio, "otro_episodio");
@@ -278,20 +319,23 @@ export function readAnteriores(json: string): FichaAnterior[] | undefined {
   return rows.map((row) => ({ ...row, removedAt: new Date(row.removedAt).toISOString() }));
 }
 
-const orderOf = (sitio: SitioId) => sitiosConocidos.findIndex(({ id }) => id === sitio);
-/** El orden de los Sitios. */
-export const bySitio = (a: Pick<FichaRef, "sitio">, b: Pick<FichaRef, "sitio">) =>
-  orderOf(a.sitio) - orderOf(b.sitio);
+/** Compara por el orden de los Sitios. */
+export function bySitio(activos: Activos) {
+  const orden = enOrden(activos);
+  return (a: Pick<FichaRef, "sitio">, b: Pick<FichaRef, "sitio">) =>
+    orden.indexOf(a.sitio) - orden.indexOf(b.sitio);
+}
 /** En el orden de los Sitios. */
-export const readFichas = (json: string) => (JSON.parse(json) as FichaRef[]).sort(bySitio);
+export const readFichas = (activos: Activos, json: string) =>
+  (JSON.parse(json) as FichaRef[]).sort(bySitio(activos));
 
-export const readFichasConDatos = (json: string) =>
-  (JSON.parse(json) as FichaConDatos[]).sort(bySitio);
+export const readFichasConDatos = (activos: Activos, json: string) =>
+  (JSON.parse(json) as FichaConDatos[]).sort(bySitio(activos));
 
 /** Las Fichas de un Anime en el orden de los Sitios, y lo que dicen de él: su tipo y su estado. */
-export function readFichasConEtiquetas(json: string) {
+export function readFichasConEtiquetas(activos: Activos, json: string) {
   type Row = Pick<FichaConDatos, "sitio" | "slug" | "tipo" | "estado"> & { hasEpisodios: number };
-  const rows = (JSON.parse(json) as Row[]).sort(bySitio);
+  const rows = (JSON.parse(json) as Row[]).sort(bySitio(activos));
   return {
     fichas: rows.map(({ sitio, slug }) => ({ sitio, slug })),
     ...saidBy(
@@ -333,8 +377,7 @@ export function seasonKey(title: string) {
   return key === "" ? null : `${key} ${marks.replace(/\s/g, "")}`;
 }
 
-interface AnimeVisto {
-  slug: string;
+interface AnimeVisto extends FichaRef {
   /** Su título, como `seasonKey`. */
   name: string | null;
   fichas: FichaRef[];
@@ -343,24 +386,42 @@ interface AnimeVisto {
 }
 
 /**
- * El Anime que parece el mismo que otro, aunque no estén emparejados: el de su slug o, si no hay, el único
- * con su título. Es solo para no enseñarlo dos veces: no mira la numeración, que de uno recién añadido puede
- * no saberse, y no empareja nada (ADR 0009). Un Sitio no tiene dos veces el mismo, y lo que el Usuario
+ * Junta los que parecen el mismo Anime en Sitios distintos, aunque no estén emparejados: de cada uno, sus iguales y
+ * él, en el orden de los Sitios. Es solo para no enseñarlo dos veces: no mira la numeración, que de uno recién
+ * añadido puede no saberse, y no empareja nada (ADR 0009). Un Sitio no tiene dos veces el mismo, y lo que el Usuario
  * decidió a mano manda.
  */
-export function twinOf<T extends AnimeVisto>(one: T, animes: T[]) {
+export function juntarIguales<T extends AnimeVisto>(activos: Activos, animes: T[]): Map<T, T[]> {
+  const bySlug = Map.groupBy(animes, ({ slug }) => slug);
+  const byName = Map.groupBy(animes, ({ name }) => name);
+  const isIn = (sitio: SitioId, { fichas }: T) => fichas.some((one) => one.sitio === sitio);
   const isFree = (anime: T, other: T) =>
-    other.fichas.every(
-      ({ sitio }) =>
-        !anime.decididos.includes(sitio) && anime.fichas.every((own) => own.sitio !== sitio),
-    );
-  const find = (anime: T) => {
-    const posibles = animes.filter((other) => isFree(anime, other) && isFree(other, anime));
-    const sameSlug = posibles.find(({ slug }) => slug === anime.slug);
-    if (sameSlug) return sameSlug;
-    const [first, ...rest] = posibles.filter(({ name }) => name !== null && name === anime.name);
+    other.fichas.every(({ sitio }) => !anime.decididos.includes(sitio) && !isIn(sitio, anime));
+  const canJoin = (anime: T, other: T) => isFree(anime, other) && isFree(other, anime);
+
+  /** El que parece el mismo en ese Sitio: el de su slug o, si no hay, el de su título. En la duda, ninguno. */
+  const find = (anime: T, sitio: SitioId) => {
+    const posibles = (iguales: T[] = []) =>
+      iguales.filter((other) => isIn(sitio, other) && canJoin(anime, other));
+    const sameSlug = posibles(bySlug.get(anime.slug));
+    const [first, ...rest] =
+      sameSlug.length > 0 || anime.name === null ? sameSlug : posibles(byName.get(anime.name));
     return rest.length === 0 ? first : undefined;
   };
-  const twin = find(one);
-  return twin && find(twin) === one ? twin : undefined;
+
+  const porSuSitio = bySitio(activos);
+  const grupos = new Map(animes.map((one) => [one, [one]]));
+  // Siempre en el mismo orden: si no caben todos en un grupo, mandan los del primer Sitio.
+  for (const one of animes.toSorted((a, b) => porSuSitio(a, b) || (a.slug < b.slug ? -1 : 1))) {
+    for (const sitio of enOrden(activos)) {
+      const igual = find(one, sitio);
+      if (!igual || !one.fichas.every((own) => find(igual, own.sitio) === one)) continue;
+      const [suyos = [], otros = []] = [grupos.get(one), grupos.get(igual)];
+      // También con los que ya se juntaron por medio de otro.
+      if (!suyos.every((a) => otros.every((b) => canJoin(a, b)))) continue;
+      const juntos = [...suyos, ...otros].sort(porSuSitio);
+      for (const cada of juntos) grupos.set(cada, juntos);
+    }
+  }
+  return grupos;
 }
