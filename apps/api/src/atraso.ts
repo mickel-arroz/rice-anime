@@ -55,6 +55,9 @@ const saltado = (vista: Vista, limit: Date | SQLWrapper) => {
     lte(siguiente.detectedAt, limit),
     sql`exists (select 1 from ${episodio} as ${anterior}
       where ${and(isOfFicha(anterior, ficha), lt(anterior.number, number))})`,
+    // Casi siempre está en la suya: solo si no, se buscan las demás.
+    sql`not exists (select 1 from ${episodio} as ${mismo}
+      where ${and(isOfFicha(mismo, ficha), eq(mismo.number, number))})`,
     sql`not exists (select 1 from ${episodio} as ${mismo}
       where ${and(isVisibleOfAnime(vista, mismo, seguimiento.userId, ficha), eq(mismo.number, number))})`,
   )})`;

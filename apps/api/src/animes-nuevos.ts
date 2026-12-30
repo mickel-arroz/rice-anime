@@ -302,7 +302,7 @@ export const findPorLeer = (db: Db, vista: Vista, listedSince: Date) =>
     .innerJoin(ficha, isOfFicha(ficha, animeNuevo))
     .where(
       and(
-        isConocido(vista, ficha.sitio),
+        isConocido(vista, animeNuevo.sitio),
         or(
           and(
             gte(animeNuevo.listedAt, listedSince),
