@@ -265,6 +265,8 @@ export interface SetUp {
   conexionWaits?: Parameters<typeof createConexionesPorServidor>[0];
   /** Cada cuánto se guarda qué hay ya de un MP4. */
   saveMs?: number;
+  /** Con qué baja los videos la app. Por defecto, como `serveResumable` necesita. */
+  fetch?: typeof fetch;
   /** Otra lista de Sitios activos. Después se cambia en `tested.activos`. */
   activos?: Sitio[];
 }
@@ -400,7 +402,7 @@ export function setUp({
     conexionesDe: createConexionesPorServidor(conexionWaits),
     transports: {
       file: createFileTransport({
-        ...{ fetch: fetchThenCut, stallMs, retryMs: 20 },
+        ...{ fetch: more.fetch ?? fetchThenCut, stallMs, retryMs: 20 },
         ...(tramoBytes && { tramoBytes }),
         ...(saveMs && { saveMs }),
       }),
