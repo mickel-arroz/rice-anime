@@ -129,9 +129,11 @@ describe("una Descarga", () => {
         Página: enlace(page),
         Borrado: enlace(gone),
         Anuncio: enlace(await serveVideo(200)),
-        Bueno: enlace(good),
+        Bueno: enlace(await serveVideo()),
         Otro: enlace(good),
       },
+      // Con menos, o sin medir, antes de bajar uno se probarían todos.
+      heights: { Página: 720, Borrado: 720, Anuncio: 720, Bueno: 720 },
       servidores: ["Sin enlace", "Lista", "Página", "Borrado", "Anuncio", "Bueno", "Otro"].map(
         (name) => ({ name, sizeBytes: 5200 }),
       ),
