@@ -194,7 +194,7 @@ Uno con **Seguimiento** al que le debe un **Episodio** el primer **Sitio activo*
 _Avoid_: retrasado, en pausa
 
 **Paso a AnimeAV1**:
-El cambio, una sola vez, de los **Animes** que un **Usuario** ya seguía desde jkanime a su **Ficha** de AnimeAV1. Los que no están ahí, o no se sabe cuál son, siguen como estaban. En el código, `Paso`; no tiene que ver con `descargaPasos`, el orden en que se prueban los **Servidores de video** de un **Episodio**.
+El cambio, una sola vez, de los **Animes** que un **Usuario** ya seguía desde otro **Sitio** a su **Ficha** del primero de los **Sitios activos**, que hoy es AnimeAV1. Los que no están ahí, o no se sabe cuál son, siguen como estaban. En el código, `Paso`; no tiene que ver con `descargaPasosOf`, el orden en que se prueban los **Servidores de video** de un **Episodio**.
 _Avoid_: migración, traslado
 
 **Sincronización**:

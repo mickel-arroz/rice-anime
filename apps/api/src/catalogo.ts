@@ -59,7 +59,7 @@ export function readFichaRef(c: Context) {
   return ref.data;
 }
 
-/** El otro Sitio, el de la ruta (`:otro`). Responde 400 si no existe. */
+/** El Sitio en el que se busca una Ficha, que va en la ruta (`:otro`). Responde 400 si no existe. */
 export function readOtroSitio(c: Context) {
   const sitio = sitioId.safeParse(c.req.param("otro"));
   if (!sitio.success) throw new HTTPException(400);
