@@ -16,6 +16,7 @@ export const tercerSitio: Sitio = {
   url: "https://animeflv.test/",
   imagesUrl: "https://cdn.animeflv.test/",
   isLibre: true,
+  hasCoversInRelacionados: true,
 };
 
 /**

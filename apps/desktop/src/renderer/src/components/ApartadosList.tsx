@@ -1,4 +1,4 @@
-import { fichaKey } from "@rice-anime/shared";
+import { fichaKey, type Sitio } from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
 import type { EpisodioApartado, FichaPorElegir } from "../../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
@@ -15,6 +15,8 @@ type OnOpenAnime = (anime: AnimeConTitulo) => void;
 
 interface ApartadosListProps {
   apartados: EpisodioApartado[];
+  /** Los Sitios que se usan, por prioridad. */
+  activos: readonly Sitio[];
   /** Qué pasa con lo demás de la cola: baja, está en pausa, o no hay nada más. */
   others: "going" | "paused" | "none";
   /** El título de la vista, que recibe el foco cuando ya no queda ninguno. */
@@ -31,7 +33,7 @@ const othersText = {
 
 /** "Te esperan": los Episodios que necesitan algo del Usuario, juntos por lo que hay que hacer. */
 export function ApartadosList(props: ApartadosListProps) {
-  const { apartados, others, viewTitle, onOpenAnime, onChoose } = props;
+  const { apartados, activos, others, viewTitle, onOpenAnime, onChoose } = props;
   const section = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useFocusOnRemoval(section, viewTitle);
@@ -42,7 +44,7 @@ export function ApartadosList(props: ApartadosListProps) {
       </h2>
       <p>Necesitan algo de ti. {othersText[others]}</p>
       <ul className={styles.groups}>
-        {apartadoGroups(apartados).map((group) => (
+        {apartadoGroups(apartados, activos).map((group) => (
           <Group key={group.id} group={group} listTitle={title} {...{ onOpenAnime, onChoose }} />
         ))}
       </ul>

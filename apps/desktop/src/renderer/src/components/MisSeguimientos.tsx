@@ -1,3 +1,4 @@
+import type { Sitio } from "@rice-anime/shared";
 import {
   type Ref,
   useCallback,
@@ -14,7 +15,7 @@ import type { AnimeConTitulo } from "../../../shared/sitios.ts";
 import type { useOrden } from "../ajustes.ts";
 import { type Filtros, filtrar, sinFiltros } from "../filtros.ts";
 import { ordenar } from "../orden.ts";
-import { pasoFinished } from "../paso.ts";
+import { pasoFinished, sitiosDeLosQueSiguen } from "../paso.ts";
 import type { Seguimientos } from "../seguimientos.ts";
 import { NingunoPasa } from "./Filtrar.tsx";
 import { OrdenYFiltros } from "./OrdenYFiltros.tsx";
@@ -49,6 +50,8 @@ interface MisSeguimientosProps {
   percent: number | null;
   offline: boolean;
   paso: PasoState;
+  /** Los Sitios que se usan, por prioridad. */
+  activos: readonly Sitio[];
   orden: ReturnType<typeof useOrden>;
   filtros: Filtros;
   onFiltrosChange: (filtros: Filtros) => void;
@@ -65,6 +68,7 @@ export function MisSeguimientos({
   percent,
   offline,
   paso,
+  activos,
   orden: { orden, setOrden },
   filtros,
   onFiltrosChange,
@@ -72,6 +76,7 @@ export function MisSeguimientos({
   verVistos,
   onVerVistos,
 }: MisSeguimientosProps) {
+  const [hacia] = activos;
   const [protection, setProtection] = useState<TokenProtection>("encrypted");
 
   useEffect(() => {
@@ -145,7 +150,14 @@ export function MisSeguimientos({
   return (
     <>
       {warning && <Notice>{warning}</Notice>}
-      {paso?.status === "finished" && <PasoNotice {...pasoFinished(paso)} />}
+      {paso?.status === "finished" && hacia && (
+        <PasoNotice
+          {...pasoFinished(paso, {
+            desde: sitiosDeLosQueSiguen(paso.siguen, seguimientos, activos),
+            hacia,
+          })}
+        />
+      )}
       <TitleRow title="Estoy viendo">
         <Button ref={verVistos} variant="secondary" onClick={onVerVistos}>
           Ver vistos
