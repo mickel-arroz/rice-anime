@@ -105,11 +105,20 @@ async function noSeVe({ window }: Opened) {
   await button(window, "Volver a Estoy viendo").click();
 }
 
-/** Dónde está en "Estoy viendo", aunque la página se haya desplazado, y cuánto mide. */
-async function lugarDe(window: Page, title: string) {
-  const [lista, card] = [await boxOf(home(window)), await boxOf(cardOf(window, title))];
-  return { ...card, x: Math.round(card.x - lista.x), y: Math.round(card.y - lista.y) };
-}
+/**
+ * Dónde está dentro de "Estoy viendo", y cuánto mide. Se mira todo a la vez: donde no hay llavero, el aviso de la
+ * sesión sale un momento después y empuja la sección.
+ */
+const lugarDe = (window: Page, title: string) =>
+  cardOf(window, title).evaluate((card) => {
+    const [lista, one] = [card.closest("section"), card].map((el) => el?.getBoundingClientRect());
+    if (!lista || !one) throw new Error("No está en la lista");
+    const round = Math.round;
+    return {
+      ...{ x: round(one.x - lista.x), y: round(one.y - lista.y) },
+      ...{ width: round(one.width), height: round(one.height) },
+    };
+  });
 
 test("con su único Sitio caído lo dice en todas partes sin mover la lista, y se quita al volver", async ({
   opened,
