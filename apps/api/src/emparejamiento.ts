@@ -86,8 +86,9 @@ export const isSearchOutdated = (oldest: number | SQLWrapper = oldestSearch()) =
 const isToSearch = () => or(isNull(emparejamiento.result), isSearchOutdated());
 
 /**
- * Lo que un Usuario sigue, o sus Vistos, y toca buscar en ese Sitio: nada, si no se usa. Lo que ya decidió a mano no hace falta. Es la
- * Ficha que sigue o, si puede ser de un Sitio apagado o que la app no conoce, la primera de su Anime.
+ * Lo que un Usuario sigue, o sus Vistos, y toca buscar en ese Sitio: nada, si no se usa. Lo que ya decidió a
+ * mano no hace falta. Es la Ficha que sigue o, si puede ser de un Sitio apagado o que la app no conoce, la
+ * primera de su Anime.
  */
 const findPorEmparejar = async (
   db: Db,

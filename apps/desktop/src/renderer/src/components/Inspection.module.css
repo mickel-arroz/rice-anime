@@ -84,6 +84,11 @@
   border-top: 1px solid var(--line);
 }
 
+/* Si ya ningún Sitio activo lo tiene, no hay a dónde ir. */
+.data:empty {
+  display: none;
+}
+
 .data > div {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);

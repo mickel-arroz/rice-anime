@@ -64,6 +64,16 @@ Se comenta su línea en `sitiosActivos` (`packages/shared/src/constants/sitios.t
 - La app no visita un Sitio apagado, y si tenía abierta su verificación la cierra. Solo termina la Descarga que ya estaba bajando; las demás se buscan en los otros Sitios.
 - Lo que todavía suba de él una app que no se ha enterado se guarda sin mostrarlo.
 
+## Sin sitio disponible
+
+Es lo que se ve de un Anime que sigues, o de un Visto, cuando todos los Sitios que lo tienen están caídos o apagados. Lo apagado lo sabe la API; lo caído, cada PC. Lo decide un solo lugar, `sinSitioOf` (`apps/desktop/src/shared/sin-sitio.ts`).
+
+- **Lo que ves:** la etiqueta "Sin sitio disponible" en "Estoy viendo", en Vistos y en el Detalle, que explica por qué y ofrece "Emparejar a mano". El Anime no cambia de sitio en la lista, y no se enseña su próximo Episodio. Un Sitio apagado no se nombra; con uno apagado y otro caído se nombra el caído, que es el que puede volver solo.
+- **Antes se busca en los demás Sitios activos,** primero lo que sigues y después los Vistos (`emparejador.ts`), con las reglas de siempre: en la duda, no se empareja. La etiqueta sale cuando ya se buscó en todos (`buscadoEn`, de la API) y ninguno lo tiene. No sale si a uno de los suyos solo le falta la verificación, ni por quedarse sin internet.
+- **Mientras tanto** no se revisa ni cuenta como atrasado. Puedes dejar de verlo o emparejarlo con otra Ficha.
+- **Sus Descargas esperan aparte,** sin gastar reintentos, sin aviso y sin detener la cola. Siguen solas cuando un Sitio vuelve, cuando se encuentra otra Ficha o cuando cambian los Sitios activos.
+- **Se quita sola.** Una caída se olvida a los 15 minutos, pero la etiqueta sigue hasta que una lectura diga si el Sitio volvió (`porComprobar`): así no parpadea.
+
 ## Últimos agregados
 
 La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee cada Revisión en la página de inicio de AnimeAV1, o de jkanime si AnimeAV1 no está disponible, antes que los Animes seguidos, y reemplaza entera a la anterior.
