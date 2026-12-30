@@ -22,6 +22,7 @@ import { tercerSitio } from "@rice-anime/shared/testing";
 import { afterEach, beforeEach, vi } from "vitest";
 import type { RevisionState } from "../shared/revision.ts";
 import { createRevision, type Revision } from "./revision.ts";
+import { isLibreEn } from "./sitios/activos.ts";
 import type { Lectura, Page, SitioAdapter } from "./sitios/adapter.ts";
 import { createAnimeav1Adapter } from "./sitios/animeav1/adapter.ts";
 import { animePage, fixture, upTo } from "./sitios/animeav1/testing.ts";
@@ -327,8 +328,9 @@ function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[], ini
       site.windows.at(-1)?.onPage({ status: 200, html: "" });
     },
   };
-  const open = (onStateChange: () => void) => {
+  const open = (isLibre: () => boolean, onStateChange: () => void) => {
     const browser = createSitioBrowser({
+      isLibre,
       isVerificationPage: adapter.isVerificationPage,
       withPage: async (url, _signal, use) => {
         const slug = nameOf(new URL(url).pathname);
@@ -418,7 +420,12 @@ export function setUp({
   const onCompleted = vi.fn<() => void>();
   const onSearched = vi.fn<(result: string) => void>();
   let revision: Revision | undefined;
-  const abiertos = porSitio((id) => fakes[id].open(() => sitios.verificationChanged(id)));
+  const abiertos = porSitio((id) =>
+    fakes[id].open(
+      () => isLibreEn(getActivos?.() ?? sitiosActivos, id),
+      () => sitios.verificationChanged(id),
+    ),
+  );
   const sitios = createSitios(abiertos, {
     hasInternet: async () => internet.isUp,
     onChange: () => revision?.sitiosChanged(),
@@ -450,6 +457,7 @@ export function setUp({
     /** La API manda otra lista con la app abierta. */
     setActivos(next: Sitio[]) {
       actuales = next;
+      sitios.activosChanged();
       revision.activosChanged();
     },
     internet,

@@ -12,8 +12,8 @@ const readTitle = ({ html }: Page) => {
 };
 const ok = (title: string): Page => ({ status: 200, html: `<title>${title}` });
 
-/** El Navegador con un jkanime, una ventana de verificación y un sistema falsos. */
-function setUp({ focused = true } = {}) {
+/** El Navegador con un jkanime, que puede ser libre, una ventana de verificación y un sistema falsos. */
+function setUp({ focused = true, isLibre = false } = {}) {
   const world = {
     /** Lo que jkanime responde ahora a las ventanas ocultas. */
     respond: (): Page => ok("Karin"),
@@ -21,6 +21,7 @@ function setUp({ focused = true } = {}) {
     answerPost: (): Page => ({ status: 200, html: "más" }),
     loads: [] as string[],
     focused,
+    isLibre,
     /** Ventanas de verificación que se han abierto; `open` dice si siguen en pantalla. */
     windows: [] as {
       open: boolean;
@@ -32,6 +33,7 @@ function setUp({ focused = true } = {}) {
     states: [] as Omit<SitioState, "caida">[],
   };
   const browser = createSitioBrowser({
+    isLibre: () => world.isLibre,
     isVerificationPage: isCloudflareChallenge,
     withPage: async (url, _signal, use) => {
       world.loads.push(url);
@@ -525,5 +527,60 @@ describe("una lectura que no espera la verificación", () => {
     const { browser } = setUp();
     await browser.waitVerification(null, new AbortController().signal);
     expect(browser.getState().needsVerification).toBe(false);
+  });
+});
+
+describe("si la pide un Sitio libre", () => {
+  test.each(["wait", "ask", "skip", "probe"] as const)(
+    "con %s es que no responde, y al Usuario no se le pide nada",
+    async (whenAsked) => {
+      for (const focused of [true, false]) {
+        const { world, browser, read } = setUp({ isLibre: true, focused });
+        world.respond = () => verificationPage;
+
+        expect(await read(undefined, { whenAsked, notifyAgain: true })).toEqual({
+          status: "unresponsive",
+        });
+        expect(world.loads).toHaveLength(1);
+        expect(browser.getState()).toEqual({ needsVerification: false, isBlocked: false });
+        browser.openVerification();
+        expect(world.windows).toEqual([]);
+        expect(world.notifications).toEqual([]);
+
+        // Si deja de pedirla, se lee como siempre.
+        world.respond = () => ok("Karin");
+        expect(await read()).toEqual({ status: "read", value: "Karin" });
+      }
+    },
+  );
+
+  test("tampoco si la pide al pedirle más datos, ni uno de sus reproductores", async () => {
+    const { world, browser } = setUp({ isLibre: true });
+    const { signal } = new AbortController();
+    world.answerPost = () => verificationPage;
+    const readMore = ({ post }: OpenPage) => post("/mas", {});
+
+    expect(await browser.read(url, readMore, { signal })).toEqual({ status: "unresponsive" });
+    await browser.waitVerification("https://animeav1.com/reproductor", signal);
+    expect(browser.getState()).toEqual({ needsVerification: false, isBlocked: false });
+    expect(world.windows).toEqual([]);
+  });
+
+  test("y si deja de ser libre, o empieza a serlo, le hace caso", async () => {
+    const { world, browser, read } = setUp({ isLibre: true });
+    world.respond = () => verificationPage;
+    expect(await read()).toEqual({ status: "unresponsive" });
+
+    world.isLibre = false;
+    const pending = read();
+    await settle();
+    expect(browser.getState()).toEqual({ needsVerification: true, isBlocked: true });
+    expect(world.windows).toMatchObject([{ open: true }]);
+
+    world.isLibre = true;
+    browser.cancelVerification();
+    expect(await pending).toEqual({ status: "unresponsive" });
+    expect(browser.getState()).toEqual({ needsVerification: false, isBlocked: false });
+    expect(world.windows).toMatchObject([{ open: false }]);
   });
 });

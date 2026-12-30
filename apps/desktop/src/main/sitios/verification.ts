@@ -96,6 +96,12 @@ export function createVerification(
     else notifyVerification(open);
   };
 
+  /** Deja de pedirla sin que se haya pasado. */
+  const cancel = () => {
+    finish();
+    isJustPassed = false;
+  };
+
   return {
     isNeeded: () => pending !== null,
     /** La piden todas las páginas, y no solo una. */
@@ -134,9 +140,8 @@ export function createVerification(
     },
     /** Ya nadie espera la de una página concreta. */
     drop: () => {
-      if (!pending?.url) return;
-      finish();
-      isJustPassed = false;
+      if (pending?.url) cancel();
     },
+    cancel,
   };
 }

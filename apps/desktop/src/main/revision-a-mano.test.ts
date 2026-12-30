@@ -98,7 +98,7 @@ test.each(["offline", 500] as const)(
 );
 
 test("una pedida a mano que se cancela por la verificación se retoma al pasarla, aunque no toque", async () => {
-  const { api, site, revision } = await openRevised(({ bothRespond }) => {
+  const { api, jkanime, revision } = await openRevised(({ bothRespond }) => {
     bothRespond(verificationPage);
   });
   await revision.reviseNow();
@@ -109,7 +109,7 @@ test("una pedida a mano que se cancela por la verificación se retoma al pasarla
   // Sin pasarla no insiste: la automática no toca hasta dentro de casi 3 horas.
   await advance(hour);
   expect(api.ends).toEqual(["cancelled"]);
-  site.solve();
+  jkanime.solve();
   await advance(minute);
 
   expect(api.ends).toEqual(["cancelled", "completed"]);
@@ -118,13 +118,13 @@ test("una pedida a mano que se cancela por la verificación se retoma al pasarla
 
 test("también si la verificación se pasa justo mientras se cancela", async () => {
   const { promise, resolve } = Promise.withResolvers<void>();
-  const { api, site, revision } = await openRevised(({ bothRespond }) => {
+  const { api, jkanime, revision } = await openRevised(({ bothRespond }) => {
     bothRespond(verificationPage);
   });
   api.hold = (name) => (name === "POST /revision/end" ? promise : Promise.resolve());
   await revision.reviseNow();
   await advance(10 * minute + 10 * second);
-  site.solve();
+  jkanime.solve();
   await advance(0);
   resolve();
   await advance(minute);

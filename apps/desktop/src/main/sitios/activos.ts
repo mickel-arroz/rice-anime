@@ -1,5 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
-import { readSitiosActivos, type Sitio, type SitioActivo, sitiosActivos } from "@rice-anime/shared";
+import {
+  readSitiosActivos,
+  type Sitio,
+  type SitioActivo,
+  type SitioId,
+  sitioOf,
+  sitiosActivos,
+} from "@rice-anime/shared";
 import { createJsonFile } from "../json-file.ts";
 
 /** Los Sitios que se usan ahora, por prioridad. */
@@ -11,6 +18,10 @@ export interface ConActivos {
 }
 
 export const getActivosDeLaApp: GetActivos = () => sitiosActivos;
+
+/** Si es libre ahora. De uno apagado, lo que dice la app. */
+export const isLibreEn = (activos: readonly Sitio[], id: SitioId) =>
+  (activos.find((sitio) => sitio.id === id) ?? sitioOf(id)).isLibre;
 
 interface ActivosOptions {
   /** Donde se recuerda la última lista. */

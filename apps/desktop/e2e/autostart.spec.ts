@@ -70,8 +70,10 @@ animeTest.describe("con una verificación pendiente", () => {
 
   animeTest(
     "arrancada por el sistema la notifica, y al pulsarla solo se abre esa ventana",
-    async ({ opened: { animeav1, api, reopenApp, animeav1Url } }) => {
+    async ({ opened: { animeav1, site, api, reopenApp, jkanimeUrl } }) => {
+      // AnimeAV1 es libre: aunque la pida, solo se notifica la de jkanime.
       animeav1.protected = true;
+      site.protected = true;
       api.failing = null;
       const app = await reopenApp({ isHiddenStart: true });
       await app.evaluate(({ Notification }) => {
@@ -81,14 +83,14 @@ animeTest.describe("con una verificación pendiente", () => {
       });
       const title = () =>
         app.evaluate(() => (globalThis as unknown as Notified).notification?.title);
-      await expect.poll(title).toBe("Hay que pasar la verificación de AnimeAV1");
-      expect(await trayText(app)).toBe("AnimeAV1 pide una verificación");
+      await expect.poll(title).toBe("Hay que pasar la verificación de jkanime");
+      expect(await trayText(app)).toBe("jkanime pide una verificación");
       expect(await visibleWindows(app)).toBe(0);
 
       await app.evaluate(() => {
         (globalThis as unknown as Notified).notification?.emit("click");
       });
-      await verificationPage(app, animeav1Url);
+      await verificationPage(app, jkanimeUrl);
       expect(await visibleWindows(app)).toBe(1);
     },
   );

@@ -96,10 +96,12 @@ test("si revisa otro Dispositivo lo dice, y este no visita ningún Sitio", async
   expect([...animeav1.requests, ...site.requests]).toEqual([]);
 });
 
-test("si la piden los dos y nadie la pasa se cancela, y al pasar la de AnimeAV1 se reintenta sola", async ({
-  opened: { animeav1, site, api, app, window, animeav1Url, otherDispositivo },
+test("si la piden los dos y nadie la pasa se cancela, y al pasar la de jkanime se reintenta sola", async ({
+  opened: { animeav1, site, api, app, window, jkanimeUrl, otherDispositivo },
 }) => {
-  await follow({ animeav1, window });
+  animeav1.result = busqueda(1);
+  await searchInJkanime(window, "one piece");
+  await followFound(window);
   await setFocused(app, false);
   await app.evaluate(({ Notification }) => {
     Notification.prototype.show = () => {};
@@ -114,14 +116,15 @@ test("si la piden los dos y nadie la pasa se cancela, y al pasar la de AnimeAV1 
     };
     Object.assign(globalThis, { setTimeout: shorter });
   });
+  // Es libre: cuenta como caído, y no se ofrece pasar la suya.
   animeav1.protected = true;
   site.protected = true;
-  animeav1.anime = onePiece(13);
+  site.episodios = episodiosUpTo(13);
   api.failing = null;
   const restoreClock = await skipToNextCheck(app);
 
   await expect(strip(window)).toHaveText(
-    "AnimeAV1 pide una verificación jkanime también. Pasa primero esta: con ella casi nunca hace falta la otra.",
+    "jkanime pide una verificación AnimeAV1 no responde, así que sin ella no podemos buscar, revisar ni descargar.",
     { timeout: 20_000 },
   );
   await restoreClock();
@@ -134,7 +137,7 @@ test("si la piden los dos y nadie la pasa se cancela, y al pasar la de AnimeAV1 
   await expect(reviseNow(window)).toHaveAccessibleDescription("Antes, pasa la verificación");
 
   await window.getByRole("button", { name: "Pasar verificación" }).click();
-  const verification = await verificationPage(app, animeav1Url);
+  const verification = await verificationPage(app, jkanimeUrl);
   await verification.getByText("Verifique que es un ser humano").click();
 
   await expect(row(window)).toContainText("Último conocido: 13", afterPause);

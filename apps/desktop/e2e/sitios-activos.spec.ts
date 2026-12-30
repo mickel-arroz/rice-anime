@@ -4,8 +4,8 @@ import type { FichasDeAnime } from "@rice-anime/shared";
 import { test as conSesion, readElsewhere } from "./anime-fixtures.ts";
 import { busqueda } from "./fake-animeav1.ts";
 import { fakeApi } from "./fake-api.ts";
-import { catchLinks, focusLater, home, test } from "./fixtures.ts";
-import { recorrido, results, search } from "./pantalla.ts";
+import { catchLinks, focusLater, home, test, visibleWindows } from "./fixtures.ts";
+import { button, recorrido, results, search, strip } from "./pantalla.ts";
 
 /** Los que usa la app ahora. */
 const activosDe = (window: Page) =>
@@ -108,6 +108,26 @@ conSesion.describe("si la API cambia la lista", () => {
     // Vino en la comprobación de siempre.
     expect(api.requests.slice(before)).toContain("PUT /dispositivo");
     expect(await activosDe(window)).toEqual(["jkanime"]);
+  });
+
+  conSesion("si un Sitio pasa a ser libre, ya no ofrece su verificación", async ({ opened }) => {
+    const { api, app, window, animeav1, site } = opened;
+    animeav1.home = { status: 503, html: "" };
+    animeav1.result = animeav1.home;
+    site.protected = true;
+    await search(window, "one piece");
+    await expect(strip(window)).toContainText("jkanime pide una verificación");
+    await expect(button(window, "Pasar verificación").first()).toBeVisible();
+    await expect.poll(() => visibleWindows(app)).toBe(2);
+
+    api.sitiosActivos = [
+      { id: "animeav1", isLibre: true },
+      { id: "jkanime", isLibre: true },
+    ];
+    await focusLater(app);
+    await expect(button(window, "Pasar verificación")).toHaveCount(0);
+    await expect(strip(window)).not.toContainText("verificación");
+    await expect.poll(() => visibleWindows(app)).toBe(1);
   });
 
   conSesion("sin conexión usa la última, y si está dañada abre igual", async ({ opened }, info) => {

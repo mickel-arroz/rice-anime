@@ -39,8 +39,8 @@ describe("la Revisión", () => {
     expect(sites.jkanime.slugs()).toEqual(visitas);
   });
 
-  test("si varios piden la verificación, la que se pasa antes es la del primero de la lista, y no la de uno apagado", async () => {
-    const activos: Sitio[] = [jkanime, animeav1];
+  test("solo se ofrece la verificación del que no es libre, y no la de uno apagado", async () => {
+    const activos: Sitio[] = [animeav1, jkanime];
     const { sitios, sites } = setUp({ activos });
     for (const id of ["animeav1", "jkanime"] as const) {
       sites[id].respond = () => verificationPage;
@@ -48,10 +48,35 @@ describe("la Revisión", () => {
     }
 
     expect(sitios.getToVerify()).toBe(jkanime);
-    activos.shift();
-    expect(sitios.getToVerify()).toBe(animeav1);
-    activos.shift();
+    activos.pop();
     expect(sitios.getToVerify()).toBeNull();
+  });
+
+  test("si la API dice que jkanime es libre, su verificación deja de ofrecerse y cuenta como caído; si lo deja de decir, vuelve", async () => {
+    const world = await open({ slugs: ["bleach"], respaldo: ["karin"], activos: [jkanime] }, (it) =>
+      it.bothRespond(verificationPage),
+    );
+    const { api, sitios, sites, setActivos } = world;
+    const estado = () => sitios.getState().jkanime;
+    await advance(minute);
+    expect(sitios.getToVerify()).toBe(jkanime);
+    expect(sites.jkanime.notifications).toBe(1);
+    expect(api.ends).toEqual([]);
+
+    setActivos([{ ...jkanime, isLibre: true }]);
+    await advance(minute);
+    expect(sitios.getToVerify()).toBeNull();
+    expect(estado()).toMatchObject({ needsVerification: false, caida: { cause: "unresponsive" } });
+    expect(sites.jkanime.notifications).toBe(1);
+    // No se queda esperando al Usuario con el candado.
+    expect(api.lock).toBeNull();
+
+    setActivos([jkanime]);
+    await advance(16 * minute);
+    expect(sitios.getToVerify()).toBe(jkanime);
+    sites.jkanime.solve();
+    await advance(minute);
+    expect(api.ends.at(-1)).toBe("completed");
   });
 
   test("solo se prueba solo el primero de la lista, sea cual sea", async () => {

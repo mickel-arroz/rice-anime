@@ -78,7 +78,7 @@ test("mientras revisa aquí, o se le está pidiendo a la API, dice “Revisando�
   expect(button({ revision: { running } })).toEqual(revising);
   expect(button({ isStarting: true })).toEqual(revising);
   // La espera en plena Revisión.
-  expect(button({ revision: { running }, verifying: ["animeav1"] })).toEqual(revising);
+  expect(button({ revision: { running }, verifying: ["jkanime"] })).toEqual(revising);
 });
 
 test("si revisa otro Dispositivo, o no hay conexión, lo dice", () => {
@@ -93,12 +93,10 @@ test("si revisa otro Dispositivo, o no hay conexión, lo dice", () => {
   );
 });
 
-test("la verificación de un Sitio solo lo impide si el otro tampoco se puede leer", () => {
+test("la verificación de jkanime solo lo impide si AnimeAV1 tampoco se puede leer", () => {
   const needed = disabled("Antes, pasa la verificación");
   expect(button({ verifying: ["jkanime"] })).toEqual(available);
-  expect(button({ verifying: ["animeav1"] })).toEqual(available);
   expect(button({ isPrincipalDown: true })).toEqual(available);
-  expect(button({ verifying: ["animeav1", "jkanime"] })).toEqual(needed);
   expect(button({ verifying: ["jkanime"], isPrincipalDown: true })).toEqual(needed);
   // jkanime se puede leer: solo la pide un reproductor.
   expect(button({ isPrincipalDown: true, isPlayerBlocked: true })).toEqual(available);

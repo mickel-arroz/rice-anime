@@ -47,11 +47,11 @@ Lo que se seguía en jkanime pasa a AnimeAV1 cuando está claro que es el mismo 
 
 ## AnimeAV1 no disponible
 
-Si AnimeAV1 no responde, cambió su página o pide una verificación sin pasar, la app sigue con jkanime. Lo decide un solo lugar, `apps/desktop/src/main/sitios/sitios.ts`, por el que pasan las lecturas de los dos Sitios; quien quiera saberlo usa `noDisponible(sitios.getState().animeav1)`.
+Si AnimeAV1 no responde, cambió su página o pide una verificación, la app sigue con jkanime. Es un Sitio libre: si la pide cuenta como que no responde (`sitios/browser.ts`), y al Usuario no se le ofrece pasarla. Lo decide un solo lugar, `apps/desktop/src/main/sitios/sitios.ts`, por el que pasan las lecturas de los dos Sitios; quien quiera saberlo usa `noDisponible(sitios.getState().animeav1)`.
 
 - En AnimeAV1 solo cuenta el inicio: si falla una búsqueda, o la página de un Episodio no responde, se comprueba con él. El de jkanime no se visita solo para eso, así que ahí cuenta también la búsqueda. Que falle una Ficha, un Episodio o el horario no es una caída, ni tampoco no tener internet: se comprueba antes de darlo por caído.
 - Tras un fallo no se visita en 15 minutos (`sitioRetryMs`): lo que se le pida termina enseguida con el mismo fallo. Después la app lo prueba sola leyendo su inicio, y sin pedir la verificación. La excepción es lo que faltó de una Revisión: si se repite y vuelve a fallar, el Sitio se prueba al acabar esa espera, que empieza en 1 minuto (`restUntil`, que solo usa `revision-espera.ts`).
-- La búsqueda sigue en jkanime sin preguntar. Si los dos piden la verificación, solo se pide la de AnimeAV1.
+- La búsqueda sigue en jkanime sin preguntar. Si los dos piden la verificación, solo se pide la de jkanime.
 - La Revisión lee de jkanime los Últimos agregados y las Fichas que cada Anime tenga ahí. Al volver AnimeAV1 lee en él los Últimos agregados y los Animes que faltaron, ya sin el candado.
 - jkanime nunca se prueba solo: se usa siempre que haga falta, y su fallo se olvida a los 15 minutos.
 
