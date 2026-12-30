@@ -407,8 +407,8 @@ export function setUp({
         ],
         enLosDos.map(enJkanime),
       );
-  let actuales = activos;
-  const getActivos = activos && (() => actuales ?? []);
+  let actuales: readonly Sitio[] = activos ?? sitiosActivos;
+  const getActivos = () => actuales;
   const internet = { isUp: true };
   /** Las páginas de todos los Sitios, en el orden en que se visitaron. */
   const visited: string[] = [];
@@ -426,7 +426,7 @@ export function setUp({
   let revision: Revision | undefined;
   const abiertos = porSitio((id) =>
     fakes[id].open(
-      () => isLibreEn(getActivos?.() ?? sitiosActivos, id),
+      () => isLibreEn(getActivos(), id),
       () => sitios.verificationChanged(id),
     ),
   );

@@ -1,20 +1,11 @@
 import { writeFile } from "node:fs/promises";
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { FichasDeAnime } from "@rice-anime/shared";
-import { test as conSesion, readElsewhere } from "./anime-fixtures.ts";
+import { activosDe, test as conSesion, readElsewhere } from "./anime-fixtures.ts";
 import { busqueda } from "./fake-animeav1.ts";
 import { fakeApi } from "./fake-api.ts";
 import { catchLinks, focusLater, home, test, visibleWindows } from "./fixtures.ts";
 import { button, recorrido, results, search, strip } from "./pantalla.ts";
-
-/** Los que usa la app ahora. */
-const activosDe = (window: Page) =>
-  window.evaluate(async () => {
-    const { riceAnime } = globalThis as unknown as {
-      riceAnime: { getSitiosActivos(): Promise<{ id: string }[]> };
-    };
-    return (await riceAnime.getSitiosActivos()).map(({ id }) => id);
-  });
 
 test("la pantalla de entrada nombra los Sitios activos, por prioridad", async ({
   openApp,

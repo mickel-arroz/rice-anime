@@ -17,7 +17,7 @@ import type {
   SitioState,
   SitiosState,
 } from "../../shared/sitios.ts";
-import { type ConActivos, getActivosDeLaApp, isLibreEn } from "./activos.ts";
+import { type ConActivos, isLibreEn } from "./activos.ts";
 import type { ServidoresLeidos } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 import { createDisponibilidad, type Disponibilidad } from "./disponibilidad.ts";
@@ -43,7 +43,7 @@ export type Sitios = ReturnType<typeof createSitios>;
  */
 export function createSitios(
   abiertos: Record<SitioId, Abierto>,
-  { hasInternet, onChange, getActivos = getActivosDeLaApp }: SitiosOptions,
+  { hasInternet, onChange, getActivos }: SitiosOptions,
 ) {
   /** Solo el primero se prueba solo. Los demás no se visitan sin necesidad. */
   const isPrimero = (id: SitioId) => getActivos()[0]?.id === id;

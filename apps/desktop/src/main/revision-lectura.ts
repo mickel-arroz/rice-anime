@@ -30,7 +30,7 @@ import {
   withOptions,
 } from "./revision-visitas.ts";
 import type { Session } from "./session.ts";
-import { type ConActivos, getActivosDeLaApp } from "./sitios/activos.ts";
+import type { ConActivos } from "./sitios/activos.ts";
 import type { Horario } from "./sitios/adapter.ts";
 import type { ReadOptions } from "./sitios/browser.ts";
 import type { Sitios } from "./sitios/sitios.ts";
@@ -86,6 +86,14 @@ interface Lote {
   save(ficha: FichaRef, leido: FichaUpload): Promise<void>;
   /** Si falla el Sitio, lo que quede no espera a la siguiente Revisión: se repite antes. */
   keepsFailed?: boolean;
+}
+
+/** La lectura de los Animes seguidos en una Revisión. */
+interface LecturaDeSeguidos {
+  lote: Lote;
+  /** Lo que no se va pudiendo leer. */
+  porRepetir: Pendiente;
+  ejecucion: EjecucionDeRevision;
 }
 
 /** Se fue internet: nada de lo que se lea ahora dice cómo está un Sitio. */
@@ -178,12 +186,12 @@ function hasFaltan(
  * Animes nuevos, que todavía no sigue nadie. Recuerda lo que no pudo leer.
  */
 export function createLectura(options: LecturaOptions) {
-  const { request, sitios, api, espera, onEpisodiosSaved, onUltimosSaved, onSearched } = options;
+  const { request, sitios, api, espera, onEpisodiosSaved, onUltimosSaved, onSearched, getActivos } =
+    options;
   const isBlocked = (id: SitioId) => sitios.getState()[id].isBlocked;
   const isUnavailable = (id: SitioId) => noDisponible(sitios.getState()[id]) !== null;
   /** Ya se sabe que no responde o que cambió. A uno que pide la verificación sí se le pregunta. */
   const isCaido = (id: SitioId) => sitios.getState()[id].caida !== null;
-  const { getActivos = getActivosDeLaApp } = options;
   let pendiente = nada();
 
   /** Qué lugar ocupa entre los activos. Uno apagado va después de todos. */
@@ -247,14 +255,14 @@ export function createLectura(options: LecturaOptions) {
     await api.saveInicio(inicio);
     onUltimosSaved();
 
-    const faltan = nada();
-    if (lead !== orden[0]?.id) faltan.ultimos = lead;
-    await readPorOrden(orden, lead, porLeer, faltan, lote, ejecucion);
+    const porRepetir = nada();
+    if (lead !== orden[0]?.id) porRepetir.ultimos = lead;
+    const lectura = { lote, porRepetir, ejecucion };
+    await readPorOrden(orden, lead, porLeer, lectura);
     // Al último no le sigue nadie donde mirar lo que le falta.
     const first = orden.findIndex(({ id }) => !isUnavailable(id));
-    if (first >= 0 && first < orden.length - 1)
-      await readAtrasados(orden.slice(first), faltan, lote);
-    pendiente = faltan;
+    if (first >= 0 && first < orden.length - 1) await readAtrasados(orden.slice(first), lectura);
+    pendiente = porRepetir;
   }
 
   /**
@@ -265,9 +273,7 @@ export function createLectura(options: LecturaOptions) {
     orden: readonly Sitio[],
     lead: SitioId,
     porLeer: RevisionFicha[],
-    faltan: Pendiente,
-    lote: Lote,
-    ejecucion: EjecucionDeRevision,
+    { lote, porRepetir, ejecucion }: LecturaDeSeguidos,
   ) {
     const { progress } = lote;
     const animes = porLeer.map(({ respaldos, ...own }) =>
@@ -300,7 +306,7 @@ export function createLectura(options: LecturaOptions) {
       siguientes,
     );
     // Estas se leen también cuando vuelvan sus Sitios.
-    faltan.fichas.push(
+    porRepetir.fichas.push(
       ...unicas(animes.flat().filter((one) => isAnterior(one) && !one.alreadyRevised)),
     );
 
@@ -314,9 +320,11 @@ export function createLectura(options: LecturaOptions) {
       const readSuyas = () =>
         isLeading
           ? readLeading(sitio, cola, lote, leadOptions(sitio.id, ejecucion))
-          : readAside(sitio, cola, lote, isAskedBefore(sitio.id) ? silent : askOnly, true);
+          : readAside(sitio, cola, lote, isAskedBefore(sitio.id) ? silent : askOnly, {
+              needsHorario: true,
+            });
       const { left, pendientes } = isSkipped ? { left: cola, pendientes: [] } : await readSuyas();
-      faltan.fichas.push(...pendientes);
+      porRepetir.fichas.push(...pendientes);
       if (left.length === 0) continue;
       const keys = new Set(left.map(fichaKey));
       const pasan = animes.filter((fichas) => fichas.some((one) => keys.has(fichaKey(one))));
@@ -328,7 +336,10 @@ export function createLectura(options: LecturaOptions) {
    * Los que van atrasados se miran en los Sitios que siguen, por orden, hasta el primero que tenga lo que les
    * falta. En uno donde a alguien le falta su Ficha, se busca.
    */
-  async function readAtrasados(siguientes: readonly Sitio[], faltan: Pendiente, lote: Lote) {
+  async function readAtrasados(
+    siguientes: readonly Sitio[],
+    { lote, porRepetir }: Pick<LecturaDeSeguidos, "lote" | "porRepetir">,
+  ) {
     const { progress } = lote;
     const atrasados = (await api.getAtrasados()).map((anime) => ({ anime, isFound: false }));
     type Atrasado = (typeof atrasados)[number];
@@ -384,8 +395,8 @@ export function createLectura(options: LecturaOptions) {
     const found = new Set(
       atrasados.filter(({ isFound }) => isFound).map(({ anime }) => fichaKey(anime)),
     );
-    faltan.fichas.push(...sinLeer.filter(({ anime }) => !found.has(anime)));
-    faltan.porBuscar.push(...sinBuscar.filter(({ anime }) => !found.has(fichaKey(anime))));
+    porRepetir.fichas.push(...sinLeer.filter(({ anime }) => !found.has(anime)));
+    porRepetir.porBuscar.push(...sinBuscar.filter(({ anime }) => !found.has(fichaKey(anime))));
   }
 
   /** Lee las Fichas que faltan de los Animes nuevos: de cada uno hay que saber si ya tiene Episodios. */
@@ -550,7 +561,7 @@ export function createLectura(options: LecturaOptions) {
     fichas: PorLeer[],
     lote: Lote,
     options: Partial<ReadOptions>,
-    needsHorario = false,
+    { needsHorario = false } = {},
   ) =>
     aside(sitio, fichas, "revisar", lote, async (cola) => {
       if (cola.length === 0) return;
@@ -650,7 +661,7 @@ export function createLectura(options: LecturaOptions) {
       const porBuscar = pendiente.porBuscar.filter(isSuya);
       if (fichas.length + porBuscar.length === 0) continue;
       progress.show(id);
-      const read = await readAside(sitio, fichas, lote, askOnly, true);
+      const read = await readAside(sitio, fichas, lote, askOnly, { needsHorario: true });
       pendiente.fichas = [...pendiente.fichas.filter((one) => !isSuya(one)), ...read.pendientes];
       const animes = porBuscar.map(({ anime }) => anime);
       const searched = await searchAside(sitio, animes, lote);

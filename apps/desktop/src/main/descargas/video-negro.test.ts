@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import type { DescargaStage } from "../../shared/descargas.ts";
 import { DiskError, type PartialFile } from "../file-guard.ts";
-import { enJkanime } from "../testing.ts";
+import { enJkanime, getActivosDeLaApp } from "../testing.ts";
 import { createComprobar } from "./comprobacion.ts";
 import { createConexionesPorServidor } from "./conexiones.ts";
 import { createDescargar } from "./descargar.ts";
@@ -71,6 +71,7 @@ function download(one: EnlaceDirecto, onFix: OnFix = async () => {}) {
   };
   const descargar = createDescargar({
     ...disk,
+    getActivos: getActivosDeLaApp,
     openRoot: async () => {
       const opened = await disk.openRoot();
       if (!opened.ok) return opened;

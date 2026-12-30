@@ -8,6 +8,7 @@ import {
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { noDisponible, type SitioReading } from "../../shared/sitios.ts";
+import { getActivosDeLaApp } from "../testing.ts";
 import type { Page, SitioAdapter } from "./adapter.ts";
 import { createAnimeav1Adapter } from "./animeav1/adapter.ts";
 import { createSitioBrowser } from "./browser.ts";
@@ -168,7 +169,7 @@ function setUpBusqueda(respond: (visits: number) => Promise<Page>) {
   };
   return createSitios(
     { animeav1: open(createAnimeav1Adapter()), jkanime: open(createJkanimeAdapter()) },
-    { hasInternet: async () => true, onChange: () => {} },
+    { hasInternet: async () => true, onChange: () => {}, getActivos: getActivosDeLaApp },
   );
 }
 const resultados: Page = { status: 200, html: fixture("busqueda-aproximada.html") };

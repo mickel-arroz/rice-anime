@@ -11,7 +11,6 @@ import { createFichasDeAnime } from "./fichas-de-anime.ts";
 import { createRevision, type RevisionOptions } from "./revision.ts";
 import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
 import type { Session, SignedInSession } from "./session.ts";
-import { getActivosDeLaApp } from "./sitios/activos.ts";
 import { createUltimosAgregados, type UltimosAgregadosOptions } from "./ultimos-agregados.ts";
 import { createValidador, type ValidadorOptions } from "./validador.ts";
 import { createVistos, type VistosOptions } from "./vistos.ts";
@@ -118,7 +117,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
   const descargas: Descargas = createDescargas({
     ...options.descargas,
     ...{ request, ensureSaved, findFicha },
-    getActivos: options.revision.getActivos ?? getActivosDeLaApp,
+    getActivos: options.revision.getActivos,
     isQuerido({ number, ...ficha }) {
       const { seguimientos: seguidos } = seguimientos.getState();
       const seguido = seguidos?.find((one) => hasFicha(one, ficha));

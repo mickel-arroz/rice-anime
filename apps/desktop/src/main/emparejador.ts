@@ -25,7 +25,7 @@ import { readJson } from "./api-client.ts";
 import { emparejar, type LectorDeFichas, type Visitar } from "./emparejar.ts";
 import { createJsonFile } from "./json-file.ts";
 import type { Session, SignedInSession } from "./session.ts";
-import { type ConActivos, getActivosDeLaApp } from "./sitios/activos.ts";
+import type { ConActivos } from "./sitios/activos.ts";
 import type { ReadOptions } from "./sitios/browser.ts";
 import type { Sitios } from "./sitios/sitios.ts";
 import { sleep } from "./sleep.ts";
@@ -110,8 +110,8 @@ export function createEmparejador(options: EmparejadorOptions) {
     onSearched,
     onSearchedSinSitio,
     onChange,
+    getActivos,
   } = options;
-  const { getActivos = getActivosDeLaApp } = options;
   const file = createJsonFile(options.file, paso, null);
 
   let running: Extract<PasoState, { status: "running" }> | null = null;
@@ -152,18 +152,15 @@ export function createEmparejador(options: EmparejadorOptions) {
     const conocidos = (await getConocidos()) ?? [];
     return conocidos.some(({ fichas }) => !fichas.some(({ sitio }) => activos.has(sitio)));
   };
-  const describeActivos = () =>
-    getActivos()
-      .map(({ id }) => id)
-      .join();
-  let lastActivos = describeActivos();
-
-  /** Cómo está cada uno, para saber si cambió. */
-  const describeSitios = () =>
-    getActivos()
-      .map(({ id }) => `${id}: ${whyUnavailable(id)}`)
-      .join();
-  let lastSitios = describeSitios();
+  /** Qué Sitios se usan y cómo está cada uno, para saber qué cambió. */
+  const describe = () => {
+    const activos = getActivos();
+    return {
+      ids: activos.map(({ id }) => id).join(),
+      estados: activos.map(({ id }) => `${id}: ${whyUnavailable(id)}`).join(),
+    };
+  };
+  let last = describe();
 
   /** Visita ese Sitio cuando le toca. Falla si hay que dejarlo para después. */
   function createVisit({ id, name }: Sitio, signal: AbortSignal): Visitar {
@@ -383,12 +380,11 @@ export function createEmparejador(options: EmparejadorOptions) {
      * los demás.
      */
     sitiosChanged() {
-      const before = lastSitios;
-      lastSitios = describeSitios();
-      const activosBefore = lastActivos;
-      lastActivos = describeActivos();
-      const isOtraLista = lastActivos !== activosBefore;
-      if (isOtraLista || (lastSitios !== before && getActivos().some(isCaido))) void check();
+      const before = last;
+      last = describe();
+      const isOtraLista = last.ids !== before.ids;
+      if (isOtraLista || (last.estados !== before.estados && getActivos().some(isCaido)))
+        void check();
     },
 
     /** El Usuario ya leyó cómo terminó. */

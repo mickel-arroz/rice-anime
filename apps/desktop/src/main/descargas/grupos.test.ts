@@ -12,7 +12,7 @@ import {
   prepareDescargas,
   type SetUp,
   serve,
-  serveVideo,
+  serveVideos,
   setUp,
   stagesOf,
 } from "./testing-descargas.ts";
@@ -47,15 +47,10 @@ async function conVideos(
   more: Partial<SetUp> = {},
 ) {
   const api = fakeApi(enTodos(1));
-  const enlaces = Object.fromEntries(
-    await Promise.all(
-      Object.keys(videos).map(async (key) => [key, enlace(await serveVideo())] as const),
-    ),
-  );
-  const heights = Object.fromEntries(
-    Object.entries(videos).flatMap(([key, height]) => (height ? [[key, height] as const] : [])),
-  );
-  return { ...setUp({ activos, porSitio: todos, enlaces, heights, api, ...more }), api };
+  return {
+    ...setUp({ activos, porSitio: todos, ...(await serveVideos(videos)), api, ...more }),
+    api,
+  };
 }
 
 interface Caso {

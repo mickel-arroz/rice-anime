@@ -5,6 +5,7 @@ import { animeav1, jkanime, type SitioId } from "@rice-anime/shared";
 import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import {
   activateDownloads,
+  activosDe,
   casilla,
   type Opened,
   panel,
@@ -21,14 +22,6 @@ test.use({ searchedAtOpen: false });
 const todos: readonly SitioId[] = ["animeav1", "jkanime"];
 const nombres = { animeav1: animeav1.name, jkanime: jkanime.name };
 const imagenes = { animeav1: "cdn.animeav1.com", jkanime: "cdn.jkdesa.com" };
-
-const activosDe = (window: Page) =>
-  window.evaluate(async () => {
-    const { riceAnime } = globalThis as unknown as {
-      riceAnime: { getSitiosActivos(): Promise<{ id: string }[]> };
-    };
-    return (await riceAnime.getSitiosActivos()).map(({ id }) => id);
-  });
 
 /** Despliega la API con esa lista, y la app se entera al volver a su ventana. */
 async function usar({ app, window, deploy }: Opened, activos: readonly SitioId[]) {

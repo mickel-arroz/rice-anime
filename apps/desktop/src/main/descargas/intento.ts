@@ -14,7 +14,7 @@ import type {
   SavedVideo,
 } from "../../shared/descargas.ts";
 import { DiskError, type DiskFile, type PartialFile, type Root } from "../file-guard.ts";
-import { type ConActivos, getActivosDeLaApp } from "../sitios/activos.ts";
+import type { ConActivos } from "../sitios/activos.ts";
 import type { Servidor } from "../sitios/adapter.ts";
 import type { Measure } from "./calidad.ts";
 import type { Carpetas } from "./carpetas.ts";
@@ -122,7 +122,7 @@ export function createIntento(
 ) {
   const { carpetas, parciales, sitios, measure, transports, conexionesDe } = dependencies;
   // Los mismos durante todo el intento, aunque cambie la lista.
-  const activos = (dependencies.getActivos ?? getActivosDeLaApp)();
+  const activos = dependencies.getActivos();
   const progreso: Progreso = {
     folder: null,
     videoServer: null,

@@ -10,7 +10,7 @@ import {
 } from "@rice-anime/shared";
 import { emparejar, type LectorDeFichas, type Visitar } from "../emparejar.ts";
 import type { Session } from "../session.ts";
-import { type ConActivos, getActivosDeLaApp } from "../sitios/activos.ts";
+import type { ConActivos } from "../sitios/activos.ts";
 import { sleep } from "../sleep.ts";
 import { VerificationNeededError } from "./enlaces.ts";
 import { type FindFicha, SitioUnresponsiveError } from "./episodio-en-sitios.ts";
@@ -33,7 +33,7 @@ interface FindFichaOptions extends Pick<Session, "request">, ConActivos {
  */
 export function createFindFicha(options: FindFichaOptions): FindFicha {
   const { request, reader, fichasOf, getFichas, onSearched } = options;
-  const { getActivos = getActivosDeLaApp } = options;
+  const { getActivos } = options;
 
   /** Lee el Sitio, con pausas entre una página y otra. */
   function createVisit(signal: AbortSignal): Visitar {

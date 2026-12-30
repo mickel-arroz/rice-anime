@@ -13,11 +13,9 @@ import { createJsonFile } from "../json-file.ts";
 export type GetActivos = () => readonly Sitio[];
 
 export interface ConActivos {
-  /** Puede cambiar con la app abierta: se vuelve a preguntar cada vez. Sin decirlo, los que trae la app. */
-  getActivos?: GetActivos | undefined;
+  /** Puede cambiar con la app abierta: se vuelve a preguntar cada vez. */
+  getActivos: GetActivos;
 }
-
-export const getActivosDeLaApp: GetActivos = () => sitiosActivos;
 
 /** Si es libre ahora. De uno apagado, lo que dice la app. */
 export const isLibreEn = (activos: readonly Sitio[], id: SitioId) => sitioEn(activos, id).isLibre;

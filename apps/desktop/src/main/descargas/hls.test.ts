@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { DescargaStage, WaitCause } from "../../shared/descargas.ts";
-import { enJkanime } from "../testing.ts";
+import { enJkanime, getActivosDeLaApp } from "../testing.ts";
 import { createMeasure } from "./calidad.ts";
 import { createConexionesPorServidor } from "./conexiones.ts";
 import { createDescargar } from "./descargar.ts";
@@ -101,6 +101,7 @@ async function download(
   };
   const descargar = createDescargar({
     ...openDisk(),
+    getActivos: getActivosDeLaApp,
     sitios: { animeav1: sitio, jkanime: sitio },
     measure: createMeasure({ fetch, ffprobe, stallMs, retryMs: 10 }),
     hasInternet: async () => isOnline(),

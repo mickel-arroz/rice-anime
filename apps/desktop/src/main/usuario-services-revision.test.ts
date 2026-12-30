@@ -161,7 +161,7 @@ async function openWhileOtherRevises(options: Partial<Pick<DescargasOptions, "de
       ...{ onEpisodiosSaved: ignore, onChange: ignore },
     },
     emparejador: {
-      ...{ reader: sitios, whyUnavailable: () => null },
+      ...{ reader: sitios, getActivos: () => world.activos, whyUnavailable: () => null },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
     validador: {

@@ -1,9 +1,13 @@
-import type { FichaRef, FichaUpload } from "@rice-anime/shared";
+import { type FichaRef, type FichaUpload, sitiosActivos } from "@rice-anime/shared";
 import type { SessionState } from "../shared/ipc.ts";
 import type { SignedInSession } from "./session.ts";
+import type { GetActivos } from "./sitios/activos.ts";
 import type { AnimeLeido } from "./sitios/adapter.ts";
 
 const linkedAt = "2026-12-23T10:00:00.000Z";
+
+/** Los Sitios que trae la app, para los tests en los que no cambian. */
+export const getActivosDeLaApp: GetActivos = () => sitiosActivos;
 
 /** La Ficha de jkanime con ese slug. */
 export const enJkanime = (slug: string): FichaRef => ({ sitio: "jkanime", slug });
