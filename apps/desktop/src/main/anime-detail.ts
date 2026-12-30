@@ -7,13 +7,13 @@ import {
   fichaRef,
   isSameFicha,
 } from "@rice-anime/shared";
-import type { AnimeDetail, AnimeVisto } from "../shared/sitios.ts";
+import type { AnimeDetail, AnimeVisto, Pedido } from "../shared/sitios.ts";
 import type { Catalogo } from "./catalogo.ts";
 import { createTipos, lineaDeTiempo, type SearchComplemento } from "./relacionados.ts";
-import type { SitioReader } from "./sitios/sitio-reader.ts";
+import type { Sitios } from "./sitios/sitios.ts";
 
 interface AnimeDetailOptions {
-  reader: Pick<SitioReader, "readAnime"> & {
+  reader: Pick<Sitios, "readAnime"> & {
     readComplemento: SearchComplemento;
   };
   catalogo: Pick<Catalogo, "getFicha" | "saveFicha">;
@@ -44,7 +44,7 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
     catalogo.getFicha(ficha).catch(() => null);
 
   return {
-    async open(wanted: FichaRef) {
+    async open(wanted: FichaRef, { isRetry }: Pedido = {}) {
       // Llega por IPC: el tipo no garantiza el valor.
       const ficha = fichaRef.parse(wanted);
       close();
@@ -70,7 +70,7 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       if (opened.saved) show({ anime: visto(opened.saved) });
       const reading = await reader.readAnime(ficha, {
         known: opened.saved?.listed ?? null,
-        signal,
+        ...{ signal, isRetry },
         // Con una lista guardada a la vista, por dónde va la lectura no le dice nada al Usuario.
         onProgress: (progress) => opened.saved?.listed || show({ progress }),
       });

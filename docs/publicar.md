@@ -15,6 +15,8 @@ pnpm start:desktop          # la compila y la abre
 
 Los dos primeros leen `apps/api/.env.production`. La URL de la API queda fija al compilar: es `MAIN_VITE_API_URL`, en `apps/desktop/.env.production`, y sin ella la compilación falla. Los dos archivos tienen un `.example` y no se versionan.
 
+Apagar un Sitio, o cambiar su orden, solo necesita `pnpm deploy:api`: los pasos están en [`docs/guias/sitios.md`](guias/sitios.md).
+
 ## Publicar una versión
 
 Empujar un tag `v*` compila la app para los tres sistemas y deja un Release **en borrador**. Nadie lo ve hasta que el dueño del repo lo publica.

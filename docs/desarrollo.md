@@ -50,4 +50,4 @@ pnpm build   # compila la app (necesita MAIN_VITE_API_URL) y empaqueta el Worker
 pnpm format  # aplica el formato y los arreglos de Biome
 ```
 
-Los tests de Vitest van junto al código, en `src/**/*.test.ts`, y los de los scripts de la app, en `apps/desktop/scripts`. Los de la app compilada van en `apps/desktop/e2e`, y los de la empaquetada, en `apps/desktop/e2e-packaged`.
+Los tests de Vitest van junto al código, en `src/**/*.test.ts`, y los de los scripts de la app, en `apps/desktop/scripts`. Los de la app compilada van en `apps/desktop/e2e`, y los de la empaquetada, en `apps/desktop/e2e-packaged`. Para apagar, reordenar o añadir un Sitio, sigue [`docs/guias/sitios.md`](guias/sitios.md).

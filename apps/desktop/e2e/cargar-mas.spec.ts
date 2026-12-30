@@ -136,7 +136,7 @@ test("si falla, lo cargado sigue ahí y se reintenta, sin pasar a jkanime", asyn
     expect(await textosQueNoSeLeen(window)).toEqual([]);
   }
 
-  // Sigue descansando: falla igual, y lo vuelve a decir.
+  // Sigue sin responder: falla igual, y lo vuelve a decir.
   await button(window, "Reintentar").click();
   await expect(problem).toBeVisible();
   await expect(results(window)).toHaveCount(20);

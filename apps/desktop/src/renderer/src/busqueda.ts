@@ -6,6 +6,7 @@ import {
   type NoDisponible,
   noDisponible,
   type PaginaDeBusqueda,
+  type Pedido,
   type SitioReading,
   type SitiosState,
 } from "../../shared/sitios.ts";
@@ -43,6 +44,9 @@ export interface Donde {
 /** Ese Sitio, tal como lo dice la lista de activos. Si se acaba de apagar, como lo conoce la app. */
 const sitioEn = (activos: readonly Sitio[], id: SitioId) =>
   activos.find((sitio) => sitio.id === id) ?? sitioOf(id);
+
+/** El Usuario pulsó "Reintentar". */
+const reintento: Pedido = { isRetry: true };
 
 type Api = Pick<DesktopRequests, "searchAnimes" | "getSitiosState" | "cancelSearch">;
 
@@ -90,13 +94,17 @@ export function createBuscador(api: Api, onChange: (search: AnimeSearch | null) 
   };
 
   /** Busca en ese Sitio. `null` si el resultado ya no interesa. */
-  async function lookIn(search: AnimeSearch, sitio: Sitio): Promise<AnimeSearch | null> {
+  async function lookIn(
+    search: AnimeSearch,
+    sitio: Sitio,
+    pedido: Pedido,
+  ): Promise<AnimeSearch | null> {
     const { id, isLibre } = sitio;
     const started: AnimeSearch = { ...search, buscando: id, siguiente: null };
     show(started);
     // A uno libre no se le pasa la verificación: se prueba por si ya no la pide.
     const whenAsked = isLibre ? "probe" : "wait";
-    const lectura = await api.searchAnimes(id, search.text, { whenAsked });
+    const lectura = await api.searchAnimes(id, search.text, { whenAsked, ...pedido });
     const why =
       lectura.status === "read" || lectura.status === "verification"
         ? null
@@ -113,7 +121,11 @@ export function createBuscador(api: Api, onChange: (search: AnimeSearch | null) 
   }
 
   /** Busca en el primero y, mientras estén caídos, en los siguientes. */
-  async function run({ id, text }: Pick<AnimeSearch, "id" | "text">, activos: readonly Sitio[]) {
+  async function run(
+    { id, text }: Pick<AnimeSearch, "id" | "text">,
+    activos: readonly Sitio[],
+    pedido: Pedido = {},
+  ) {
     const [primero] = activos;
     if (!primero) return;
     let search: AnimeSearch = {
@@ -121,7 +133,7 @@ export function createBuscador(api: Api, onChange: (search: AnimeSearch | null) 
       ...{ isAutomatic: true, siguiente: null },
     };
     for (const sitio of activos) {
-      const next = await lookIn(search, sitio);
+      const next = await lookIn(search, sitio, pedido);
       if (!next) return;
       search = { ...next, viendo: sitio.id };
       if (!next.caidos.includes(sitio.id)) break;
@@ -130,10 +142,10 @@ export function createBuscador(api: Api, onChange: (search: AnimeSearch | null) 
   }
 
   /** Busca en esos, y para en el primero con resultados. Si ninguno los tiene, siguen los que se veían. */
-  async function lookInEach(from: AnimeSearch, porBuscar: readonly Sitio[]) {
+  async function lookInEach(from: AnimeSearch, porBuscar: readonly Sitio[], pedido: Pedido = {}) {
     let search = from;
     for (const sitio of porBuscar) {
-      const next = await lookIn(search, sitio);
+      const next = await lookIn(search, sitio, pedido);
       if (!next) return;
       const isFound = hasResults(next, sitio.id);
       search = isFound || !hasResults(next, next.viendo) ? { ...next, viendo: sitio.id } : next;
@@ -171,15 +183,16 @@ export function createBuscador(api: Api, onChange: (search: AnimeSearch | null) 
       show(started);
       // Si falla se dice, y no se sigue en otro Sitio: serían resultados de los dos.
       const whenAsked = sitioEn(activos, search.viendo).isLibre ? "probe" : "ask";
-      const next = await api.searchAnimes(search.viendo, search.text, { whenAsked, page });
+      const options = { whenAsked, page, ...(search.siguiente && reintento) } as const;
+      const next = await api.searchAnimes(search.viendo, search.text, options);
       if (latest === started) show(withPage(started, next));
     },
 
     /** Repite la que falló. */
     retry: (search: AnimeSearch, { activos }: Donde) =>
       search.isAutomatic
-        ? run(search, activos)
-        : lookInEach(search, [sitioEn(activos, search.viendo)]),
+        ? run(search, activos, reintento)
+        : lookInEach(search, [sitioEn(activos, search.viendo)], reintento),
 
     /**
      * Cambió qué Sitios hay, o cómo están. Si volvió uno de más prioridad y todavía no hay nada que ver, o si se

@@ -1,5 +1,5 @@
 import { sitioRetryMs, sitioTickMs } from "@rice-anime/shared";
-import type { Caida, SitioReading } from "../../shared/sitios.ts";
+import type { Caida, Pedido, SitioReading } from "../../shared/sitios.ts";
 
 interface DisponibilidadOptions {
   /** Falta pasar su Verificación anti-bots, y la piden todas sus páginas. */
@@ -97,9 +97,9 @@ export function createDisponibilidad(options: DisponibilidadOptions) {
     getCaida: () => caida,
     isPorComprobar: () => olvidada !== null,
 
-    /** Lee del Sitio, si no está descansando, y toma nota de cómo fue. */
-    async read<T>(kind: { isGeneral: boolean }, run: () => Promise<SitioReading<T>>) {
-      if (isProbed() && caida && isResting()) return { status: caida.cause };
+    /** Lee del Sitio, si no está descansando o si el Usuario reintenta, y toma nota de cómo fue. */
+    async read<T>(kind: { isGeneral: boolean } & Pedido, run: () => Promise<SitioReading<T>>) {
+      if (isProbed() && caida && isResting() && !kind.isRetry) return { status: caida.cause };
       if (kind.isGeneral) generalReads++;
       try {
         const reading = await run();
