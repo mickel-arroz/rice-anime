@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { inject } from "vitest";
-import { createDb } from "./db/db.ts";
+import { createDb, type Db } from "./db/db.ts";
 import { openFileDb } from "./db/file-db.ts";
 import { createTestApi } from "./testing.ts";
 
@@ -15,6 +15,10 @@ interface OldDb {
   /** Sus datos, en `fixtures/`: uno o varios archivos, en su orden. */
   data: string | string[];
 }
+
+/** Añade a una base los datos de un archivo de `fixtures/`. */
+export const ejecutar = async (db: Pick<Db, "$client">, name: string) =>
+  db.$client.executeMultiple(await readFile(join(import.meta.dirname, "fixtures", name), "utf8"));
 
 /** Un archivo con una base como la dejaba una versión anterior, con datos. */
 export async function createOldDb({ migrations, data }: OldDb) {
@@ -28,11 +32,7 @@ export async function createOldDb({ migrations, data }: OldDb) {
   const file = join(folder, "vieja.db");
   const db = createDb(createClient({ url: pathToFileURL(file).href }));
   await migrate(db, { migrationsFolder: folder });
-  for (const name of [data].flat()) {
-    await db.$client.executeMultiple(
-      await readFile(join(import.meta.dirname, "fixtures", name), "utf8"),
-    );
-  }
+  for (const name of [data].flat()) await ejecutar(db, name);
   return { file, db };
 }
 

@@ -14,7 +14,7 @@ import {
 import { and, desc, eq, isNotNull, isNull, ne, not, or, type SQLWrapper, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { isDecidedIn } from "./anime.ts";
+import { isDecidedIn, isPrincipalOf } from "./anime.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, readFichaRef, readOtroSitio } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
@@ -36,13 +36,16 @@ import {
 } from "./grupos.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { bumpVistosWith } from "./version-de-vistos.ts";
+import type { Vista } from "./vista.ts";
 
 /** Emparejar las Fichas que son claramente el mismo Anime, para todos los Usuarios. */
 export function emparejamientoRoutes({ db, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
 
   routes.get(porEmparejarPath(":otro"), requireSession, async (c) =>
-    c.json<FichaPorEmparejar[]>(await findPorEmparejar(db, c.var.user.id, readOtroSitio(c))),
+    c.json<FichaPorEmparejar[]>(
+      await findPorEmparejar(db, c.var.vista, c.var.user.id, readOtroSitio(c)),
+    ),
   );
 
   routes.put(emparejamientoPath(fichaParams, ":otro"), requireSession, async (c) => {
@@ -75,26 +78,32 @@ export const isSearchOutdated = (oldest: number | SQLWrapper = oldestSearch()) =
 const isToSearch = () => or(isNull(emparejamiento.result), isSearchOutdated());
 
 /**
- * Lo que un Usuario sigue y toca buscar en ese Sitio. Lo que ya decidió a mano no hace falta.
+ * Lo que un Usuario sigue y toca buscar en ese Sitio. Lo que ya decidió a mano no hace falta. Es la Ficha que sigue o,
+ * si puede ser de un Sitio que la app no conoce, la primera de su Anime que conoce.
  */
-const findPorEmparejar = (db: Db, userId: string, otroSitio: SitioId) =>
-  db
+const findPorEmparejar = (db: Db, vista: Vista, userId: string, otroSitio: SitioId) => {
+  const seguida =
+    vista.ocultos.length > 0
+      ? isPrincipalOf(vista, ficha, userId, seguimiento)
+      : isOfFicha(ficha, seguimiento);
+  return db
     .select({ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title })
     .from(seguimiento)
-    .innerJoin(ficha, isOfFicha(ficha, seguimiento))
+    .innerJoin(ficha, seguida)
     .leftJoin(
       emparejamiento,
-      and(isOfFicha(emparejamiento, seguimiento), eq(emparejamiento.otroSitio, otroSitio)),
+      and(isOfFicha(emparejamiento, ficha), eq(emparejamiento.otroSitio, otroSitio)),
     )
     .where(
       and(
         eq(seguimiento.userId, userId),
-        ne(seguimiento.sitio, otroSitio),
-        not(isDecidedIn(otroSitio, userId, seguimiento)),
+        ne(ficha.sitio, otroSitio),
+        not(isDecidedIn(otroSitio, userId, ficha)),
         isToSearch(),
       ),
     )
     .orderBy(desc(seguimiento.createdAt), ficha.slug);
+};
 
 /** Una Ficha del Catálogo, con su numeración si se leyó su lista entera y no está vacía. */
 const selectFicha = (db: Db, ref: FichaRef) =>
