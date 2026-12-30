@@ -3,7 +3,7 @@ import { type AnimeOptions, type OpenPage, PageChangedError } from "../adapter.t
 import { verificationPage } from "../jkanime/testing.ts";
 import { testAdapter } from "../testing-adapter.ts";
 import { createAnimeflvAdapter } from "./adapter.ts";
-import { animePage, episodioPage, fixture } from "./testing.ts";
+import { animePage, episodioPage, fixture, suelto } from "./testing.ts";
 
 const adapter = createAnimeflvAdapter();
 const upTo = (last: number) => Array.from({ length: last }, (_, index) => index + 1);
@@ -130,6 +130,7 @@ testAdapter(adapter, {
     },
   },
   servidores: {
+    episodio: suelto,
     found: { "un Episodio": { html: episodio, names: ["VOE", "MP4Upload"] } },
     none: episodioPage({}),
     // Las muestras no separan los idiomas.
@@ -221,18 +222,48 @@ test("de los Últimos agregados deja fuera el que no se entiende, y no repite ni
   expect((await readInicio(repeated)).ultimos).toHaveLength(19);
 });
 
-test("lee los Animes recién añadidos, sin inventar cuándo", async () => {
+test("de los Animes recién añadidos solo son Altas los que estrena, y no las temporadas antiguas", async () => {
   const { nuevos } = await readInicio(home);
 
-  expect(nuevos).toHaveLength(24);
-  expect(nuevos[3]).toEqual({
-    ...{ sitio: "animeflv", slug: "grotesqqque", title: "Grotesqqque", tipo: "movie" },
-    imageUrl: `${images}/12/4502.jpg`,
+  expect(nuevos.map(({ slug }) => slug)).toEqual([
+    "majutsu-wo-kiwamete-tabi-ni-deta-tensei-elf-moteamashita-jumyou-de-ikeru-densetsu-to-naru",
+    "disney-twisted-wonderland-the-animation-episode-of-savanaclaw",
+    "spirit-circle",
+    "keroro-gunsou",
+  ]);
+  expect(nuevos[2]).toEqual({
+    ...{ sitio: "animeflv", slug: "spirit-circle", title: "Spirit Circle", tipo: "series" },
+    imageUrl: `${images}/12/4503.jpg`,
   });
 });
 
+test("también lo es el que publica su Episodio 1, y que no haya ninguno no es un fallo", async () => {
+  const sinMarcas = home.replaceAll('class="Estreno"', "");
+  expect((await readInicio(sinMarcas)).nuevos).toEqual([]);
+
+  const html = sinMarcas
+    .replace("spirit-circle-7/", "spirit-circle-1/")
+    .replace("Episodio 7<", "Episodio 1<");
+  expect((await readInicio(html)).nuevos).toMatchObject([{ slug: "spirit-circle" }]);
+  expect(logged).not.toHaveBeenCalled();
+});
+
+test("si la dirección lleva a otro Anime, o a otro Episodio, es que no lo tiene", async () => {
+  expect(await readAnime(fixture("anime-largo.html"))).toBeNull();
+  for (const otro of [
+    { ...suelto, number: 1 },
+    { ...suelto, slug: "gensou" },
+  ]) {
+    expect(await adapter.servidores(otro).read(open(episodio))).toEqual([]);
+  }
+});
+
 test("un Anime sin ningún Episodio también se lee", async () => {
-  const leido = await readAnime(fixture("anime-sin-episodios.html"));
+  const slug =
+    "majutsu-wo-kiwamete-tabi-ni-deta-tensei-elf-moteamashita-jumyou-de-ikeru-densetsu-to-naru";
+  const leido = await adapter
+    .anime(slug, { known: null, horario: null, onProgress: () => {} })
+    .read(open(fixture("anime-sin-episodios.html")));
 
   expect(leido?.ficha).toMatchObject({ episodios: [], listed: { count: 0, last: null } });
 });
@@ -278,7 +309,7 @@ test("no da la fecha prevista, que en AnimeFLV puede ser de un Episodio que no v
 test("de cada Servidor de video da su reproductor, y Byse no se usa lo escriba como lo escriba", async () => {
   const html = change(episodio, '"title":"Byse"', '"title":"BYSE"');
 
-  expect(await adapter.servidores({ slug: "karin", number: 12 }).read(open(html))).toEqual([
+  expect(await adapter.servidores(suelto).read(open(html))).toEqual([
     { name: "VOE", playerUrl: "https://voe.sx/e/id-de-prueba-1", sizeBytes: null, tab: null },
     {
       name: "MP4Upload",
@@ -292,7 +323,7 @@ test("de cada Servidor de video da su reproductor, y Byse no se usa lo escriba c
 test("un Episodio que solo está en Byse no tiene Servidores, y no es una página cambiada", async () => {
   const html = episodioPage({ Byse: "https://byselapuix.com/e/prueba" });
 
-  expect(await adapter.servidores({ slug: "karin", number: 1 }).read(open(html))).toEqual([]);
+  expect(await adapter.servidores(suelto).read(open(html))).toEqual([]);
 });
 
 let logged: ReturnType<typeof vi.spyOn>;

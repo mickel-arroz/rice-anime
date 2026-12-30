@@ -27,13 +27,16 @@ export const animePage = (
     .replaceAll("spirit-circle", slug)
     .replaceAll("Spirit Circle", () => title);
 
+/** El de la muestra. */
+export const suelto = { slug: "gensou-suikoden", number: 12 };
+
 /** La página de un Episodio, con esos reproductores, por el nombre de su Servidor. */
-export const episodioPage = (players: Record<string, string>) => {
+export const episodioPage = (players: Record<string, string>, { slug, number } = suelto) => {
   const videos = Object.entries(players).map(([title, code]) => ({
     ...{ server: title.toLowerCase(), title, code },
   }));
-  return fixture("episodio.html").replace(
-    /var videos = .*;/,
-    () => `var videos = ${JSON.stringify(videos)};`,
-  );
+  return fixture("episodio.html")
+    .replace(/var videos = .*;/, () => `var videos = ${JSON.stringify(videos)};`)
+    .replace("var episode_number = 12;", `var episode_number = ${number};`)
+    .replaceAll("/anime/gensou-suikoden/", `/anime/${slug}/`);
 };

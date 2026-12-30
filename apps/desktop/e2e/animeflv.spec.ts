@@ -50,6 +50,8 @@ test("el buscador pasa por los tres, por orden", async ({ opened }) => {
   await expect(results(window)).toHaveCount(1);
   await expect(sitioQueSeVe(window)).toContainText("AnimeFLV");
   expect(site.requests).toEqual([]);
+  // La app deja pasar sus carátulas.
+  await expect(results(window).locator("img")).toHaveJSProperty("naturalWidth", 1);
 
   // De ahí se abre su Detalle, con todos sus Episodios.
   await card(window).click();
@@ -76,7 +78,7 @@ test("con AnimeAV1 caído se busca y se descarga en AnimeFLV, sin pasar por jkan
 
   const folder = await activateDownloads(app, window);
   const servidor = fakeServidor(goodVideo(newFolder("video")));
-  animeflv.episodio = episodioEnFlv(`${await startApi(servidor.listener)}/directo`);
+  animeflv.episodio = episodioEnFlv(2, `${await startApi(servidor.listener)}/directo`);
   await readElsewhere(opened, {
     ...{ sitio: "animeflv", slug: "one-piece", title: "One Piece" },
     episodios: [{ number: 1 }, { number: 2 }],

@@ -55,6 +55,8 @@ export interface AdapterFixtures {
     changed: Record<string, string>;
   };
   servidores: {
+    /** De qué Episodio son. Sin él, da igual. */
+    episodio?: { slug: string; number: number };
     /** Varios Episodios, con los nombres de los que se pueden usar. */
     found: Record<string, { html: string; names: string[] }>;
     none: string;
@@ -94,7 +96,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
   ) =>
     (await read(adapter.anime(slug, { known, horario: null, onProgress: () => {} }), page, answer))
       ?.ficha ?? null;
-  const episodio = { slug: anime.short.slug, number: 1 };
+  const episodio = servidores.episodio ?? { slug: anime.short.slug, number: 1 };
   const readServidores = (page: Page) => read(adapter.servidores(episodio), page);
   const numbersOf = (leido: FichaUpload | null) => leido?.episodios.map(({ number }) => number);
   const isOwnImage = (url: string | null) => url === null || url.startsWith(sitio.imagesUrl);

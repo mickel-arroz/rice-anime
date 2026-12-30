@@ -4,7 +4,7 @@ HTML real de AnimeFLV (`animeflv.at`), para probar el lector sin conectarse al s
 
 | Archivo                        | Origen                                                                                   |
 | ------------------------------ | ---------------------------------------------------------------------------------------- |
-| `inicio.html`                  | `/`: los 20 últimos Episodios y los 24 últimos Animes agregados, sin ninguna fecha       |
+| `inicio.html`                  | `/`: los 20 últimos Episodios y los 24 últimos Animes agregados, sin fecha. 4 son estrenos |
 | `horario.html`                 | `/horario/`: 11 Animes en emisión, cada uno con su último Episodio y cuándo salió        |
 | `busqueda.html`                | `/browse/?q=Psyren`: un resultado                                                        |
 | `busqueda-sin-resultados.html` | `/browse/?q=` con un texto que no tiene ningún Anime                                     |
@@ -22,6 +22,8 @@ Los Episodios de un Anime y los reproductores de cada uno están en un script (`
 - **Un Anime terminado.** Todas las páginas guardadas dicen "En emisión". "Finalizado" es como lo llama el filtro del directorio, y así se espera en la página.
 - **Un Episodio con decimales,** como un 6.5. Los de las pruebas son derivados, y se supone que su dirección acaba en `-6.5/`. Si es otra, ese Episodio no se encuentra en AnimeFLV y se busca en el siguiente Sitio.
 - **La página de una OVA o de un especial.** Sus clases, `ova` y `special`, son las del filtro del directorio. `movie` sí se ha visto, en un resultado.
+- **Un Episodio doblado.** Ninguna página distingue los idiomas: si lo publicara, se bajaría como los demás.
+- **Una dirección que lleve a otra.** Por si acaso, se comprueba que la página sea del Anime y del Episodio que se pidió.
 - **Su Verificación anti-bots:** no la ha pedido. Las pruebas usan la de jkanime.
 
 ## La fecha del próximo Episodio

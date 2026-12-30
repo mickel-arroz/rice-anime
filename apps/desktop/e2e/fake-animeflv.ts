@@ -61,5 +61,6 @@ export const busquedaEnFlv = () =>
       .replaceAll("Psyren", "One Piece"),
   );
 
-/** Un Episodio, con ese reproductor en MP4Upload. */
-export const episodioEnFlv = (playerUrl: string) => ok(episodioPage({ MP4Upload: playerUrl }));
+/** Ese Episodio de One Piece, con ese reproductor en MP4Upload. */
+export const episodioEnFlv = (number: number, playerUrl: string) =>
+  ok(episodioPage({ MP4Upload: playerUrl }, { slug: "one-piece", number }));

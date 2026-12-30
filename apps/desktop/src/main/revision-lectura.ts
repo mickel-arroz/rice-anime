@@ -480,7 +480,7 @@ export function createLectura(options: LecturaOptions) {
     return { left: cola, pendientes: cola };
   }
 
-  /** El horario de un Sitio, o `null` si no lo da o no se pudo leer: solo sirve para la fecha prevista. */
+  /** El horario de un Sitio, o `null` si no lo da o no se pudo leer: solo sirve para la fecha prevista y la del último Episodio. */
   async function readHorario(id: SitioId, visit: Visit) {
     if (!sitios.hasHorario(id)) return null;
     try {

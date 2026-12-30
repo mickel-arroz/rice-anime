@@ -15,14 +15,7 @@ export const createAnimeflvAdapter = (): SitioAdapter => ({
   },
   inicio: () => ({
     path: "/",
-    read: ({ html }) => {
-      const inicio = readInicio(html);
-      // Siempre trae alguno: si no se entiende ninguno cambió esa lista, y lo demás sigue sirviendo.
-      if (inicio.nuevos.length === 0) {
-        console.error(`El inicio de ${animeflv.name} no trae los Animes recién añadidos`);
-      }
-      return inicio;
-    },
+    read: ({ html }) => readInicio(html),
   }),
   horario: () => ({ path: "/horario/", read: ({ html }) => readHorario(html) }),
   anime: (slug, { known, horario }) => ({
@@ -31,7 +24,7 @@ export const createAnimeflvAdapter = (): SitioAdapter => ({
   }),
   servidores: ({ slug, number }) => ({
     path: `/${episodioPaths.animeflv(slug, number)}`,
-    read: readServidores,
+    read: (page) => readServidores(page, { slug, number }),
   }),
   // Todos son de otras webs.
   ownPlayers: null,

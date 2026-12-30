@@ -430,13 +430,15 @@ export const focusLater = (app: ElectronApplication) =>
     app.emit("browser-window-focus");
   });
 
-/** Responde las imágenes de los dos Sitios sin salir a internet. */
+/** Responde las imágenes de los Sitios sin salir a internet. */
 export const answerImages = (window: Page) =>
-  window.route(/^https:\/\/(cdn\.jkdesa|cdn\.animeav1)\.com\//, (route) =>
-    route.fulfill({
-      contentType: "image/gif",
-      body: Buffer.from("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", "base64"),
-    }),
+  window.route(
+    /^https:\/\/(cdn\.jkdesa\.com|cdn\.animeav1\.com|animeflv\.at\/wp-content\/uploads)\//,
+    (route) =>
+      route.fulfill({
+        contentType: "image/gif",
+        body: Buffer.from("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", "base64"),
+      }),
   );
 
 /**

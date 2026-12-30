@@ -100,7 +100,8 @@ export function readInicio(html: string): InicioUpload {
   if (byEpisodio.size === 0) {
     throw new PageChangedError("El inicio no trae los Últimos agregados");
   }
-  return { ultimos: [...byEpisodio.values()], nuevos: readAltas($) };
+  const ultimos = [...byEpisodio.values()];
+  return { ultimos, nuevos: readAltas($, ultimos) };
 }
 
 function readUltimoAgregado($: CheerioAPI, item: Element): UltimoAgregado | null {
@@ -114,12 +115,25 @@ function readUltimoAgregado($: CheerioAPI, item: Element): UltimoAgregado | null
   return parsed.data ?? null;
 }
 
-/** Los Animes que AnimeFLV añadió hace menos, del más nuevo al más viejo. No dice cuándo. */
-function readAltas($: CheerioAPI): Alta[] {
+/**
+ * De los Animes que AnimeFLV añadió hace menos, los que estrena: los que marca así o publican su Episodio 1. Los
+ * demás son también temporadas antiguas, que añade de golpe y sin decir cuándo.
+ */
+function readAltas($: CheerioAPI, ultimos: UltimoAgregado[]): Alta[] {
+  const estrenos = new Set(ultimos.filter(({ number }) => number === 1).map(({ slug }) => slug));
+  const cards = $("main ul.ListAnimes > li")
+    .toArray()
+    .flatMap((item) => {
+      const card = readCard($, item);
+      return card ? { ...card, isMarked: $(item).find(".Estreno").length > 0 } : [];
+    });
+  // Siempre hay alguno: si no se entiende ninguno cambió esa lista, y lo demás sigue sirviendo.
+  if (cards.length === 0) {
+    console.error(`El inicio de ${animeflv.name} no trae los Animes recién añadidos`);
+  }
   const bySlug = new Map<string, Alta>();
-  for (const item of $("main ul.ListAnimes > li").toArray()) {
-    const card = readCard($, item);
-    if (!card || bySlug.has(card.slug)) continue;
+  for (const card of cards) {
+    if (bySlug.has(card.slug) || !(card.isMarked || estrenos.has(card.slug))) continue;
     const { sitio, slug, title, imageUrl, tipo } = card;
     const { data } = alta.safeParse({
       ...{ sitio, slug, title: title.slice(0, maxTitleLength), imageUrl },
@@ -162,6 +176,9 @@ const estados = new Map<string, EstadoDeAnime>([
 /** Cada Episodio es una lista: su número, su id, su dirección y su imagen. */
 const episodes = z.array(z.tuple([episodioNumber], z.unknown()));
 
+/** El id de un Anime, su título y su slug. Detrás puede ir una fecha. */
+const animeInfo = z.tuple([z.unknown(), z.unknown(), z.string()], z.unknown());
+
 interface ReadAnimeOptions extends Pick<AnimeOptions, "known" | "horario"> {
   slug: string;
 }
@@ -180,6 +197,8 @@ export function readAnime(
   const $ = load(html);
   const title = $(".Ficha h1.Title").first().text().trim();
   if (!title) throw new PageChangedError("La página del Anime no trae su título");
+  // Si la dirección no existe, puede llevar a otro que empiece igual.
+  if (readVariable($, "anime_info", animeInfo)[2] !== slug) return null;
   const all = new Set(readVariable($, "episodes", episodes).map(([number]) => number));
   const numbers = [...all].sort((a, b) => a - b);
   const listed = { count: numbers.length, last: numbers.at(-1) ?? null };
@@ -221,10 +240,22 @@ function readGeneros($: CheerioAPI): string[] {
 const videos = z.array(z.object({ title: z.string().trim().min(1), code: z.string() }));
 const unused = new Set(animeflvUnusedServidores.map(servidorKey));
 
-/** Los Servidores de video de la página de un Episodio, en su orden. */
-export function readServidores({ status, html }: Page): ServidoresLeidos {
+/**
+ * Los Servidores de video de la página de un Episodio, en su orden. Si es la de otro, como al llevar a uno que
+ * empieza igual, es que AnimeFLV no lo tiene.
+ */
+export function readServidores(
+  { status, html }: Page,
+  { slug, number }: { slug: string; number: number },
+): ServidoresLeidos {
   if (status === 404) return [];
-  const found = readVariable(load(html), "videos", videos);
+  const $ = load(html);
+  const found = readVariable($, "videos", videos);
+  const anime = $(".Brdcrmb a")
+    .toArray()
+    .flatMap((link) => animeSlug($(link).attr("href")) ?? [])[0];
+  if (!anime) throw new PageChangedError("El Episodio no dice de qué Anime es");
+  if (anime !== slug || readVariable($, "episode_number", z.number()) !== number) return [];
   const byUrl = new Map<string, Servidor>();
   for (const { title, code } of found) {
     const url = URL.parse(code);
