@@ -9,7 +9,6 @@ import {
   fichasDeAnimePath,
   isSameFicha,
   nextEpisodio,
-  type Sitio,
   type SitioId,
 } from "@rice-anime/shared";
 import { and, asc, eq, max, sql } from "drizzle-orm";
@@ -17,6 +16,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
+  type Activos,
   type AnyFicha,
   type AnyUsuario,
   anterioresJson,
@@ -57,9 +57,9 @@ export function fichasDeAnimeRoutes({ db, activos, requireSession }: RouteDepend
     const chosen = slug === null ? null : { sitio, slug };
 
     const userId = c.var.user.id;
-    const correccion = await planCorreccion(db, userId, ref, { sitio, chosen });
+    const correccion = await planCorreccion(db, activos, userId, ref, { sitio, chosen });
     await assertStart(db, correccion, startEpisodio);
-    const [first, ...rest] = correccionStatements(db, correccion, startEpisodio);
+    const [first, ...rest] = correccionStatements(db, activos, correccion, startEpisodio);
     if (first) await db.batch([first, ...rest]);
     // Desde una de las que siguen: la de la ruta puede ser la que se quitó.
     const saved = await findFichasDeAnime(userId, correccion.siguen[0]);
@@ -71,12 +71,17 @@ export function fichasDeAnimeRoutes({ db, activos, requireSession }: RouteDepend
 }
 
 /** Las Fichas de un Anime, en el orden de los Sitios. `null` si esa no está en el Catálogo. */
-async function findFichas(db: Db, userId: string, ref: FichaRef): Promise<FichaRef[] | null> {
+async function findFichas(
+  db: Db,
+  activos: Activos,
+  userId: string,
+  ref: FichaRef,
+): Promise<FichaRef[] | null> {
   const [found] = await db
     .select({ fichas: fichasJson(userId, ref) })
     .from(ficha)
     .where(isOfFicha(ficha, ref));
-  return found ? readFichas(found.fichas) : null;
+  return found ? readFichas(activos, found.fichas) : null;
 }
 
 const primerEpisodio = alias(episodio, "primer_episodio");
@@ -110,7 +115,7 @@ type FindFichasDeAnime = (userId: string, ref: FichaRef) => Promise<FichasDeAnim
  * Prepara qué hay de un Anime en cada Sitio: `null` si esa Ficha no está en el Catálogo. Es una sola consulta, para
  * que sea un solo viaje a la base, y ya preparada: armarla en cada petición gastaba tanta CPU como leerla.
  */
-function prepareFichasDeAnime(db: Db, activos: readonly Sitio[]): FindFichasDeAnime {
+function prepareFichasDeAnime(db: Db, activos: Activos): FindFichasDeAnime {
   const userId = sql.placeholder("userId");
   const ref = { sitio: sql.placeholder("sitio"), slug: sql.placeholder("slug") };
   const vista = alias(ficha, "vista");
@@ -131,7 +136,7 @@ function prepareFichasDeAnime(db: Db, activos: readonly Sitio[]): FindFichasDeAn
           'result', ${emparejamiento.result}, 'isOutdated', ${isSearchOutdated(sql.placeholder("oldestSearch"))}))
         from ${emparejamiento} where ${isOfFicha(emparejamiento, ref)})`,
       anteriores: anterioresJson(userId, ref),
-      atraso: atrasoJson(db, userId, ref, sql.placeholder("atrasoLimit")),
+      atraso: atrasoJson(db, activos, userId, ref, sql.placeholder("atrasoLimit")),
     })
     .from(ficha)
     .where(isOfFicha(ficha, ref))
@@ -154,9 +159,9 @@ function toFichasDeAnime(
   found: Record<"vistas" | "detectados" | "manuales" | "buscadas" | "anteriores", string> & {
     atraso: string | null;
   },
-  activos: readonly Sitio[],
+  activos: Activos,
 ): FichasDeAnime {
-  const vistas = (JSON.parse(found.vistas) as Vista[]).sort(bySitio);
+  const vistas = (JSON.parse(found.vistas) as Vista[]).sort(bySitio(activos));
   const manuales = JSON.parse(found.manuales) as { otroSitio: SitioId; chosen: number }[];
   const buscadas = JSON.parse(found.buscadas) as {
     sitio: SitioId;
@@ -209,13 +214,14 @@ const withoutFicha = (result: EmparejamientoResult | undefined): FichaEstado =>
 /** Qué cambia al decir cuál es la Ficha de un Anime en un Sitio, o que ahí no hay ninguna. */
 async function planCorreccion(
   db: Db,
+  activos: Activos,
   userId: string,
   ref: FichaRef,
   { sitio, chosen }: { sitio: SitioId; chosen: FichaRef | null },
 ): Promise<Correccion> {
   const [fichas, deElegida] = await Promise.all([
-    findFichas(db, userId, ref),
-    chosen ? findFichas(db, userId, chosen) : [],
+    findFichas(db, activos, userId, ref),
+    chosen ? findFichas(db, activos, userId, chosen) : [],
   ]);
   if (!fichas || !deElegida) throw new HTTPException(404);
   const siguen = nonEmpty(fichas.filter((one) => one.sitio !== sitio));

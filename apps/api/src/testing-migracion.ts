@@ -12,8 +12,8 @@ import { createTestApi } from "./testing.ts";
 interface OldDb {
   /** Cuántas migraciones tenía aquella versión. */
   migrations: number;
-  /** Sus datos, en `fixtures/`. */
-  data: string;
+  /** Sus datos, en `fixtures/`: uno o varios archivos, en su orden. */
+  data: string | string[];
 }
 
 /** Un archivo con una base como la dejaba una versión anterior, con datos. */
@@ -28,18 +28,20 @@ export async function createOldDb({ migrations, data }: OldDb) {
   const file = join(folder, "vieja.db");
   const db = createDb(createClient({ url: pathToFileURL(file).href }));
   await migrate(db, { migrationsFolder: folder });
-  await db.$client.executeMultiple(
-    await readFile(join(import.meta.dirname, "fixtures", data), "utf8"),
-  );
+  for (const name of [data].flat()) {
+    await db.$client.executeMultiple(
+      await readFile(join(import.meta.dirname, "fixtures", name), "utf8"),
+    );
+  }
   return { file, db };
 }
 
-/** La API de ahora con una base de aquellas, ya puesta al día. */
+/** La API de ahora con una base de aquellas, ya puesta al día. La app sigue siendo la de entonces. */
 export async function openUpdated(old: OldDb) {
   const { file, db } = await createOldDb(old);
   db.$client.close();
   (await openFileDb(file)).$client.close();
-  const api = await createTestApi({ from: file });
+  const api = await createTestApi({ from: file, conoce: null });
   /** Un Dispositivo que ya estaba. */
   const open = async (email: string, id: string) => {
     const { token } = await api.seedSession({ email });

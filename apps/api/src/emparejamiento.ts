@@ -58,7 +58,7 @@ export const isSearchOutdated = (oldest: number | SQLWrapper = oldestSearch()) =
   ))`;
 
 /** Toca buscar esa Ficha en el otro Sitio: nadie lo ha hecho, o ya no vale. Para la misma consulta. */
-export const isToSearch = () => or(isNull(emparejamiento.result), isSearchOutdated());
+const isToSearch = () => or(isNull(emparejamiento.result), isSearchOutdated());
 
 /**
  * Lo que un Usuario sigue y toca buscar en ese Sitio. Lo que ya decidió a mano no hace falta.

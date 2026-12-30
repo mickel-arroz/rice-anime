@@ -46,6 +46,7 @@ import { alias, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
+  type Activos,
   type AnyUsuario,
   anterioresJson,
   detectedAtOf,
@@ -92,9 +93,9 @@ const descargaOf = (
   );
 
 /** Las Descargas de un Dispositivo del Usuario de la sesión. */
-export function descargasRoutes({ db, requireSession }: RouteDependencies) {
+export function descargasRoutes({ db, activos, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
-  const findCola = prepareCola(db);
+  const findCola = prepareCola(db, activos);
 
   routes.get(descargasPath, requireSession, async (c) =>
     c.json<AnimeEnCola[]>(await findCola(ownerOf(c))),
@@ -112,7 +113,7 @@ export function descargasRoutes({ db, requireSession }: RouteDependencies) {
   routes.post(descargasPath, requireSession, async (c) => {
     const owner = ownerOf(c);
     const report = await readBody(c, descargaReport);
-    const { unknown } = await saveDescargas(db, owner, [report]);
+    const { unknown } = await saveDescargas(db, activos, owner, [report]);
     if (unknown.length > 0) throw new HTTPException(404);
     return c.body(null, 204);
   });
@@ -120,13 +121,13 @@ export function descargasRoutes({ db, requireSession }: RouteDependencies) {
   routes.post(descargasTerminadasPath, requireSession, uploadLimit, async (c) => {
     const owner = ownerOf(c);
     const reports = await readBody(c, descargaReports);
-    return c.json<DescargaReportsResult>(await saveDescargas(db, owner, reports));
+    return c.json<DescargaReportsResult>(await saveDescargas(db, activos, owner, reports));
   });
 
   routes.post(solicitudesPath, requireSession, async (c) => {
     const owner = ownerOf(c);
     const wanted = await readBody(c, solicitudBody);
-    const isSaved = await saveSolicitud(db, owner, wanted);
+    const isSaved = await saveSolicitud(db, activos, owner, wanted);
     if (!isSaved) throw new HTTPException(409);
     return c.body(null, 204);
   });
@@ -134,14 +135,14 @@ export function descargasRoutes({ db, requireSession }: RouteDependencies) {
   routes.post(faltanPath, requireSession, async (c) => {
     const owner = ownerOf(c);
     const ref = await readBody(c, faltanRequest);
-    const isFollowed = await saveFaltan(db, owner, ref);
+    const isFollowed = await saveFaltan(db, activos, owner, ref);
     if (!isFollowed) throw new HTTPException(409);
     return c.body(null, 204);
   });
 
   routes.post(sueltosPath, requireSession, uploadLimit, async (c) => {
     const owner = ownerOf(c);
-    const problem = await saveSueltos(db, owner, await readBody(c, sueltosRequest));
+    const problem = await saveSueltos(db, activos, owner, await readBody(c, sueltosRequest));
     if (problem) throw new HTTPException(problem);
     return c.body(null, 204);
   });
@@ -261,7 +262,12 @@ const solicitudKey = [
 ];
 
 /** Guarda lo que se pide a mano. Devuelve `false` si no se puede pedir después de lo que pasó antes. */
-async function saveSolicitud(db: Db, owner: Owner, { kind, ...wanted }: Solicitud) {
+async function saveSolicitud(
+  db: Db,
+  activos: Activos,
+  owner: Owner,
+  { kind, ...wanted }: Solicitud,
+) {
   const [last] = await db
     .select({
       result: descarga.result,
@@ -272,7 +278,7 @@ async function saveSolicitud(db: Db, owner: Owner, { kind, ...wanted }: Solicitu
     .orderBy(desc(descarga.id))
     .limit(1);
   if (!canAsk[kind](last)) return false;
-  const found = await findToDownload(db, owner, wanted);
+  const found = await findToDownload(db, activos, owner, wanted);
   if (!found) return false;
   const requestedAt = new Date();
   await db
@@ -286,15 +292,16 @@ async function saveSolicitud(db: Db, owner: Owner, { kind, ...wanted }: Solicitu
  * Pide los Episodios que le faltan de un Anime a un Dispositivo, en una sola escritura. Los que ya están
  * en la cola no se tocan. Devuelve `false` si el Usuario no lo sigue: no hay desde dónde contar.
  */
-async function saveFaltan(db: Db, owner: Owner, ref: FichaRef) {
+async function saveFaltan(db: Db, activos: Activos, owner: Owner, ref: FichaRef) {
   const [[followed]] = await db.batch([
     db
       .select({ slug: seguimiento.slug })
       .from(seguimiento)
-      .where(isSeguimientoOf(owner.userId, ref)),
+      .where(isSeguimientoOf(activos, owner.userId, ref)),
     // Sin Seguimiento no guarda ninguno.
     insertSolicitudes(
       db,
+      activos,
       owner.userId,
       ref,
       isLinked(owner.userId, owner.dispositivoId),
@@ -311,7 +318,12 @@ async function saveFaltan(db: Db, owner: Owner, ref: FichaRef) {
 }
 
 /** Pide Episodios sueltos de un Anime, lo siga o no. Devuelve el error de la respuesta, si no se puede. */
-async function saveSueltos(db: Db, owner: Owner, { numbers, ...ref }: SueltosRequest) {
+async function saveSueltos(
+  db: Db,
+  activos: Activos,
+  owner: Owner,
+  { numbers, ...ref }: SueltosRequest,
+) {
   // En un solo JSON, como los Episodios del Catálogo: pueden ser más de mil.
   const isWanted = sql`${episodio.number} in (select value from json_each(${JSON.stringify(numbers)}))`;
   const isSuyo = isLinked(owner.userId, owner.dispositivoId);
@@ -321,7 +333,7 @@ async function saveSueltos(db: Db, owner: Owner, { numbers, ...ref }: SueltosReq
       .from(ficha)
       .leftJoin(dispositivo, isSuyo)
       .where(isOfFicha(ficha, ref)),
-    insertSolicitudes(db, owner.userId, ref, isSuyo, ({ isPending }) =>
+    insertSolicitudes(db, activos, owner.userId, ref, isSuyo, ({ isPending }) =>
       and(isWanted, isNotEnCola(isPending)),
     ),
   ]);
@@ -334,9 +346,10 @@ async function saveSueltos(db: Db, owner: Owner, { numbers, ...ref }: SueltosReq
  * atrasados pasan a ser Solicitudes. Va antes de quitar el Seguimiento, en la misma escritura, y no hace nada si
  * no se cumple `isWanted`.
  */
-export const keepCola = (db: Db, userId: string, ref: FichaRef, isWanted: SQL) =>
+export const keepCola = (db: Db, activos: Activos, userId: string, ref: FichaRef, isWanted: SQL) =>
   insertSolicitudes(
     db,
+    activos,
     userId,
     ref,
     and(eq(dispositivo.userId, userId), isNull(dispositivo.unlinkedAt), isWanted),
@@ -356,6 +369,7 @@ const isNotEnCola = (isPending: SQL | undefined) => sql`(${isPending}) is not tr
 /** Pide los Episodios de un Anime que cumplen `which` a los Dispositivos que cumplen `where`, en una sola escritura. */
 function insertSolicitudes(
   db: Db,
+  activos: Activos,
   userId: string,
   ref: FichaRef,
   where: SQL | undefined,
@@ -377,8 +391,8 @@ function insertSolicitudes(
         })
         .from(dispositivo)
         // El de la Ficha que se pide, que es el mismo para todos, y no uno por Episodio.
-        .leftJoin(seguimiento, isSeguimientoOf(userId, ref))
-        .innerJoin(episodio, and(isOfAnime(episodio, userId, ref), isFirstFicha))
+        .leftJoin(seguimiento, isSeguimientoOf(activos, userId, ref))
+        .innerJoin(episodio, and(isOfAnime(episodio, userId, ref), isFirstFicha(activos)))
         .leftJoin(solicitud, isSolicitud)
         .where(and(where, which(conditions))),
     )
@@ -389,13 +403,18 @@ function insertSolicitudes(
  * La Ficha de la que se puede descargar ese Episodio: la que se pide o, si no lo tiene, otra de su Anime.
  * `undefined` si no lo tiene ninguna, o si el Dispositivo ya no está vinculado.
  */
-async function findToDownload(db: Db, owner: Owner, { number, ...ref }: Omit<Solicitud, "kind">) {
+async function findToDownload(
+  db: Db,
+  activos: Activos,
+  owner: Owner,
+  { number, ...ref }: Omit<Solicitud, "kind">,
+) {
   const [found] = await db
     .select({ sitio: episodio.sitio, slug: episodio.slug })
     .from(dispositivo)
     .innerJoin(episodio, and(isOfAnime(episodio, owner.userId, ref), eq(episodio.number, number)))
     .where(isLinked(owner.userId, owner.dispositivoId))
-    .orderBy(desc(sql`${isOfFicha(episodio, ref)}`), sitioOrder(episodio.sitio))
+    .orderBy(desc(sql`${isOfFicha(episodio, ref)}`), sitioOrder(activos, episodio.sitio))
     .limit(1);
   return found;
 }
@@ -421,6 +440,7 @@ const valuesOf = <T extends SQLiteTable>(
  */
 async function saveDescargas(
   db: Db,
+  activos: Activos,
   { userId, dispositivoId }: Owner,
   reports: DescargaReport[],
 ): Promise<DescargaReportsResult> {
@@ -454,7 +474,7 @@ async function saveDescargas(
     (
       select ${otroEpisodio}.rowid from ${episodio} as ${otroEpisodio}
       where ${and(isOfAnime(otroEpisodio, userId, ref), eq(otroEpisodio.number, number))}
-      order by ${sitioOrder(otroEpisodio.sitio)} limit 1
+      order by ${sitioOrder(activos, otroEpisodio.sitio)} limit 1
     )
   )`;
   /**
@@ -532,10 +552,10 @@ const isSolicitud = sql`${solicitud}.rowid = (
 )`;
 
 /** Un Episodio que está en varias Fichas de su Anime cuenta una vez: en la del primer Sitio. */
-const isFirstFicha = sql`not exists (
+const isFirstFicha = (activos: Activos) => sql`not exists (
   select 1 from ${episodio} as ${otroEpisodio}
   where ${and(isOfAnime(otroEpisodio, dispositivo.userId, episodio), eq(otroEpisodio.number, episodio.number))}
-    and ${sitioOrder(otroEpisodio.sitio)} < ${sitioOrder(episodio.sitio)}
+    and ${sitioOrder(activos, otroEpisodio.sitio)} < ${sitioOrder(activos, episodio.sitio)}
 )`;
 
 /**
@@ -621,7 +641,7 @@ const canBePending = (db: Db, userId: AnyUsuario) =>
  * Las Descargas que le tocan a un Dispositivo: sus Episodios atrasados, si descarga solo, y lo que se
  * pidió a mano. Hay una fila por Ficha: uno muy largo son más de mil Episodios.
  */
-function prepareCola(db: Db) {
+function prepareCola(db: Db, activos: Activos) {
   const userId = sql.placeholder("userId");
   const dispositivoId = sql.placeholder("dispositivoId");
   const { hadCompleted, isPending } = colaConditions(db);
@@ -657,19 +677,24 @@ function prepareCola(db: Db) {
       ficha,
       or(isOfAnyAnime(ficha, userId, followed), isOfAnyAnime(ficha, userId, requested)),
     )
-    .innerJoin(principal, isPrincipalOf(principal, userId, ficha))
+    .innerJoin(principal, isPrincipalOf(activos, principal, userId, ficha))
     // Una vez por Ficha, y no por Episodio.
-    .leftJoin(seguimiento, isSeguimientoOf(dispositivo.userId, ficha))
-    .innerJoin(episodio, and(isOfFicha(episodio, ficha), canBePending(db, userId), isFirstFicha))
+    .leftJoin(seguimiento, isSeguimientoOf(activos, dispositivo.userId, ficha))
+    .innerJoin(
+      episodio,
+      and(isOfFicha(episodio, ficha), canBePending(db, userId), isFirstFicha(activos)),
+    )
     .leftJoin(solicitud, isSolicitud)
     .where(and(isLinked(userId, dispositivoId), isPending))
     .groupBy(ficha.sitio, ficha.slug)
-    .orderBy(asc(principal.slug), asc(principal.sitio), sitioOrder(ficha.sitio))
+    .orderBy(asc(principal.slug), asc(principal.sitio), sitioOrder(activos, ficha.sitio))
     .prepare();
 
   return async (owner: Owner): Promise<AnimeEnCola[]> => {
     const graceStart = Date.now() - episodioGraceMs;
-    return (await cola.all({ ...owner, graceStart })).map((row) => toAnimeEnCola(row, graceStart));
+    return (await cola.all({ ...owner, graceStart })).map((row) =>
+      toAnimeEnCola(activos, row, graceStart),
+    );
   };
 }
 
@@ -682,6 +707,7 @@ interface EpisodioRow {
 }
 
 function toAnimeEnCola(
+  activos: Activos,
   {
     fichas,
     anteriores,
@@ -697,7 +723,7 @@ function toAnimeEnCola(
 ): AnimeEnCola {
   return {
     ...row,
-    fichas: readFichas(fichas),
+    fichas: readFichas(activos, fichas),
     anteriores: readAnteriores(anteriores),
     episodios: (JSON.parse(episodios) as EpisodioRow[])
       .sort((a, b) => a.number - b.number)
