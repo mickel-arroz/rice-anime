@@ -45,7 +45,7 @@ No hay migraciones, ni hace falta un tag. No se borra nada: cada Anime sigue en 
 
 Mueve las líneas y sigue los mismos pasos desde el 2. Ten en cuenta dos cosas:
 
-- **Al cambiar el primero**, cada app busca en él, uno a uno y con pausas, los Animes que se siguen desde otro. Si ese Sitio pide la verificación, las búsquedas paran hasta que alguien la pase.
+- **Al cambiar el primero**, cada app busca en él, uno a uno y con pausas, los Animes que se siguen desde otro. Si ese Sitio pide la verificación, no se le pide a nadie: las búsquedas paran y se intentan otra vez tras la siguiente Revisión.
 - **En las Descargas** los Sitios libres van siempre antes que los que piden verificación, sea cual sea el orden. El orden decide entre los de la misma clase.
 
 ## Si un Sitio empieza a pedir la verificación, o deja de pedirla
