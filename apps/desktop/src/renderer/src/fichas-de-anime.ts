@@ -91,7 +91,7 @@ export function useElegirFicha(ficha: FichaRef, options: ElegirFichaOptions) {
     if (!isSameFicha(next, ficha)) onFichaChange({ ...next, title: principal.ficha.title });
     return true;
   };
-  // Se pudo abrir por otra: por ejemplo, desde un resultado de jkanime de un Anime que no sigue.
+  // Se pudo abrir por otra: por ejemplo, desde un resultado de otro Sitio de un Anime que no sigue.
   const fichasFound = useEffectEvent(showPrincipal);
   useEffect(() => {
     if (fichas) fichasFound(fichas);

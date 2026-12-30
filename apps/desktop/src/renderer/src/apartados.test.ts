@@ -1,6 +1,11 @@
+import { animeav1, jkanime } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { EpisodioApartado } from "../../shared/descargas.ts";
-import { apartadoGroups, apartadoInfo } from "./apartados.ts";
+import * as apartados from "./apartados.ts";
+
+const activos = [animeav1, jkanime];
+const apartadoInfo = (one: EpisodioApartado) => apartados.apartadoInfo(one, activos);
+const apartadoGroups = (all: EpisodioApartado[]) => apartados.apartadoGroups(all, activos);
 
 const enJkanime = { name: "verification", sitio: "jkanime" } as const;
 const elegir = { name: "choose", sitio: "jkanime" } as const;

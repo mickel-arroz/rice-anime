@@ -52,7 +52,6 @@ export const maxCarpetaLength = 80;
 
 /** Unos Servidores de video de un Sitio, que se prueban a la vez. */
 export interface DescargaPaso {
-  sitio: SitioId;
   /**
    * Por su nombre, sin distinguir mayúsculas: cada Sitio los escribe a su manera. `others` son los que no
    * nombra ningún otro paso de ese Sitio, uno a uno y en el orden de la página.
@@ -61,25 +60,30 @@ export interface DescargaPaso {
   /** También los reproductores propios del Sitio, detrás de los que nombra. */
   hasOwn?: boolean;
   /**
-   * Dan un enlace pocas veces: solo se prueban si ningún paso anterior dio uno que sirva, y no se comparan
-   * con nadie.
+   * Dan un enlace pocas veces: solo se prueban si los demás no dieron un video de calidad suficiente, y no se
+   * comparan con nadie.
    */
   isLastResort?: boolean;
 }
 
-/**
- * De dónde se baja un Episodio, en orden. Es la única configuración que hay de esto. Con un video a 1080p
- * no se sigue mirando; con menos, gana el de más resolución de los pasos que se comparan, y el orden solo
- * desempata. Un Sitio no se visita hasta que le toca a uno de sus pasos.
- */
-export const descargaPasos: readonly DescargaPaso[] = [
-  { sitio: "animeav1", servidores: ["MP4Upload"] },
-  { sitio: "jkanime", servidores: ["Mp4upload"] },
-  { sitio: "jkanime", servidores: ["VOE", "Streamwish"], hasOwn: true },
-  { sitio: "jkanime", servidores: "others", isLastResort: true },
-  { sitio: "animeav1", servidores: ["Voe"], isLastResort: true },
-  { sitio: "animeav1", servidores: "others", isLastResort: true },
+/** En qué orden se prueban los Servidores de un Sitio que no tiene los suyos. */
+const pasosComunes: readonly DescargaPaso[] = [
+  { servidores: ["MP4Upload"] },
+  { servidores: ["Voe"], isLastResort: true },
+  { servidores: "others", isLastResort: true },
 ];
+const pasosPropios: Partial<Record<SitioId, readonly DescargaPaso[]>> = {
+  jkanime: [
+    { servidores: ["Mp4upload"] },
+    { servidores: ["VOE", "Streamwish"], hasOwn: true },
+    { servidores: "others", isLastResort: true },
+  ],
+};
+/**
+ * De qué Servidores se baja un Episodio en ese Sitio, en orden. En qué Sitios se busca, y cuándo, no depende de
+ * esto: lo dice la lista de activos.
+ */
+export const descargaPasosOf = (sitio: SitioId) => pasosPropios[sitio] ?? pasosComunes;
 
 /**
  * Los de AnimeAV1 que no se usan. "HLS", su reproductor propio, rechaza que otro baje el video, y Byse
@@ -98,6 +102,11 @@ export const lastMeasureTimeoutMs = 5 * minuteMs;
 export const remeasureMs = 5 * secondMs;
 /** Desde qué medidas un video ya es bueno. Vale una de las dos: el de cine es menos alto. */
 export const goodResolution = { width: 1920, height: 1080 };
+/**
+ * Desde cuáles es suficiente, si nadie lo da mejor: con uno así en un Sitio libre no se visita ninguno con
+ * verificación. Uno de menos es lo último, y uno sin medir cuenta como si lo fuera.
+ */
+export const enoughResolution = { width: 1280, height: 720 };
 /**
  * Lo que se espera a los demás cuando uno ya es bueno: solo pueden ganarle por el orden. Con
  * una conexión de 0,2 MB/s, las medidas de un Episodio llegan con hasta 9 s entre la primera y la última.

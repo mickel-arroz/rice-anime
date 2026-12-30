@@ -1,31 +1,35 @@
-import { isSameTitle, type Seguimiento, sitioRespaldo } from "@rice-anime/shared";
-import type { AnimeEncontrado, PaginaDeBusqueda, SitioReading } from "../../shared/sitios.ts";
+import { isSameTitle, type Seguimiento, type Sitio } from "@rice-anime/shared";
+import type { AnimeEncontrado } from "../../shared/sitios.ts";
+import type { AnimeSearch } from "./busqueda.ts";
 
 /**
- * Si ese resultado solo está en jkanime, según la misma búsqueda en AnimeAV1. Sin saberlo seguro, no:
- * si no se leyó, o si le quedan páginas por cargar.
+ * Si ese resultado solo está en su Sitio, que es de respaldo, según la misma búsqueda en los demás activos. Sin
+ * saberlo seguro, no: si alguno no se leyó, o si le quedan páginas por cargar.
  */
 export function isSoloEnRespaldo(
   { sitio, slug, title }: AnimeEncontrado,
-  enPrincipal: SitioReading<PaginaDeBusqueda> | null,
+  lecturas: AnimeSearch["lecturas"],
+  activos: readonly Sitio[],
 ) {
-  if (sitio !== sitioRespaldo.id || enPrincipal?.status !== "read") return false;
-  const { animes, nextPage } = enPrincipal.value;
-  if (nextPage !== null) return false;
-  return !animes.some((other) => other.slug === slug || isSameTitle(other.title, title));
+  if (activos.findIndex(({ id }) => id === sitio) < 1) return false;
+  return activos.every(({ id }) => {
+    if (id === sitio) return true;
+    const lectura = lecturas[id];
+    if (lectura?.status !== "read" || lectura.value.nextPage !== null) return false;
+    return !lectura.value.animes.some(
+      (other) => other.slug === slug || isSameTitle(other.title, title),
+    );
+  });
 }
-
-/** El texto de la etiqueta de los que solo están allí. */
-export const soloEnRespaldo = `Solo en ${sitioRespaldo.name}`;
 
 /**
  * Lo mismo de un Anime que quizá sigue. De ese lo sabe la API, que ya lo buscó; si todavía no, vale lo que
- * dijo la búsqueda, a no ser que ya tenga otra Ficha.
+ * dijo la búsqueda. Con otra Ficha ya no está solo ahí.
  */
 export const isSoloEnRespaldoSeguido = (
   seguimiento: Pick<Seguimiento, "fichas" | "isSoloEnRespaldo"> | undefined,
   isInSearch: boolean,
 ) =>
   seguimiento
-    ? seguimiento.isSoloEnRespaldo || (isInSearch && seguimiento.fichas.length === 1)
+    ? seguimiento.fichas.length === 1 && (seguimiento.isSoloEnRespaldo || isInSearch)
     : isInSearch;

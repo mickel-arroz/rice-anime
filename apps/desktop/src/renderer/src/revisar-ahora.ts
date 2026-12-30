@@ -1,4 +1,4 @@
-import { minuteMs, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
+import { minuteMs, type Sitio } from "@rice-anime/shared";
 import type { RevisionState } from "../../shared/revision.ts";
 import { noDisponible, type SitiosState } from "../../shared/sitios.ts";
 import { timeText } from "./dates.ts";
@@ -9,6 +9,8 @@ interface RevisarAhoraInput {
   /** Se pulsó, y la API todavía no dijo si se puede. */
   isStarting: boolean;
   sitios: SitiosState;
+  /** Los que se usan, por prioridad. */
+  activos: readonly Sitio[];
   revision: RevisionState | null;
   now: Date;
 }
@@ -23,15 +25,17 @@ export interface RevisarAhoraState {
 
 /** Cómo está el botón "Revisar ahora". Sin saber cómo va la Revisión se puede pulsar: decide la API. */
 export function revisarAhoraFor(input: RevisarAhoraInput): RevisarAhoraState {
-  const { offline, isStarting, sitios, revision, now } = input;
+  const { offline, isStarting, sitios, activos, revision, now } = input;
   const because = (reason: string) => ({ isRevising: false, disabled: true, reason });
   if (offline) return because("Sin conexión no se puede revisar");
   if (isStarting || revision?.running?.by === "here") {
     return { isRevising: true, disabled: true, reason: null };
   }
   if (revision?.running) return because("Ya revisa otro Dispositivo");
-  // Basta con que se pueda leer uno de los dos.
-  if (noDisponible(sitios[sitioPrincipal.id]) && sitios[sitioRespaldo.id].isBlocked) {
+  // Basta con que se pueda leer uno. Uno libre no cuenta aquí: si la pide, está como caído.
+  const isUnavailable = ({ id }: Sitio) => noDisponible(sitios[id]) !== null;
+  const canVerify = ({ id, isLibre }: Sitio) => sitios[id].isBlocked && !isLibre;
+  if (activos.every(isUnavailable) && activos.some(canVerify)) {
     return because("Antes, pasa la verificación");
   }
   const from = revision?.manualAt ? Date.parse(revision.manualAt) : 0;

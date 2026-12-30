@@ -97,6 +97,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
   const findFicha = createFindFicha({
     request,
     reader: options.emparejador.reader,
+    getActivos: options.revision.getActivos,
     fichasOf: (ficha) => descargas.fichasOf(ficha),
     getFichas: (ficha) => fichasDeAnime.get(ficha),
     onSearched: () => void seguimientos.reload(),
