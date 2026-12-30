@@ -150,7 +150,7 @@ function Content(props: ContentProps) {
     return apartados.length > 0 ? `${order} Los que te esperan no la detienen.` : order;
   };
 
-  const fichasDe = (ficha: FichaRef) => fichasIn(props.emparejados, ficha);
+  const fichasDe = (ficha: FichaRef) => fichasIn(props.emparejados, ficha, props.activos);
   const context: DescargasContext = { ...props, chooseFolder, fichasDe };
 
   return (

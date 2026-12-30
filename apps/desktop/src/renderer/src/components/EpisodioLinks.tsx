@@ -3,13 +3,14 @@ import { Fragment } from "react";
 import { Button } from "./ui/Button.tsx";
 
 interface EpisodioLinksProps {
-  /** Las Fichas de su Anime que lo tienen: una por Sitio. */
+  /** Las Fichas de su Anime que lo tienen: una por Sitio. Sin ninguna no se ve nada. */
   fichas: FichaRef[];
   number: number;
 }
 
 /** Lleva a la página del Episodio en cada Sitio. Se abre en el navegador. */
 export function EpisodioLinks({ fichas, number }: EpisodioLinksProps) {
+  if (fichas.length === 0) return null;
   return (
     <p>
       Ver en{" "}

@@ -11,7 +11,7 @@ import type { Fallida, SitioMirado } from "../../shared/descargas.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import { durationText } from "./dates.ts";
 import { savedPercent } from "./descarga-en-curso.ts";
-import { anterioresText, whyNotTexts } from "./sitios-mirados.ts";
+import { anterioresText, sinApagados, whyNotTexts } from "./sitios-mirados.ts";
 import { listText, namesText } from "./sitios-text.ts";
 
 export interface FalloInfo {
@@ -30,9 +30,10 @@ interface FalloContext {
 
 /** Por qué falló una Descarga y qué se puede hacer, con las mismas palabras en todas partes. */
 export function falloInfo(
-  { fallo, attempts }: Pick<Fallida, "fallo" | "attempts">,
+  { fallo: guardado, attempts }: Pick<Fallida, "fallo" | "attempts">,
   { system, activos }: FalloContext,
 ): FalloInfo {
+  const fallo = sinApagados(guardado, activos);
   const { reason, sitios, path } = fallo;
   const title = falloTitle(fallo, system);
   const retry = (text: string): FalloInfo => ({ title, text, action: "retry" });

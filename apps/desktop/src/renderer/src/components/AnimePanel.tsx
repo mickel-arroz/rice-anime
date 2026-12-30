@@ -82,6 +82,8 @@ export function AnimePanel(props: AnimePanelProps) {
   const { sitio, slug } = props.ficha;
   const ficha = { sitio, slug };
   const { name: sitioName } = sitioOf(sitio);
+  /** Si todos los suyos están apagados, solo se ve lo guardado. */
+  const isApagado = !props.activos.some(({ id }) => id === sitio);
   const { descargas, enCurso, isColaPending, downloadsSince, system } = props;
   const isDownloading = downloadsSince !== null;
   const { detail, retry } = useAnimeDetail(ficha);
@@ -293,7 +295,7 @@ export function AnimePanel(props: AnimePanelProps) {
             isUpdating={problem === "pending"}
             visto={vistoControl}
           />
-          <SavedNotice sitio={sitioOf(sitio)} problem={problem} />
+          {!isApagado && <SavedNotice sitio={sitioOf(sitio)} problem={problem} />}
           {ayuda}
           {rejection && <Notice failure>{rejection}</Notice>}
           {casillas}
@@ -304,7 +306,9 @@ export function AnimePanel(props: AnimePanelProps) {
       return (
         <>
           {anime && <AnimeHeader {...anime} {...{ tags, generos }} visto={vistoControl} />}
-          {problem === "missing" ? (
+          {isApagado ? (
+            <Notice>No tenemos guardada su lista de Episodios completa.</Notice>
+          ) : problem === "missing" ? (
             <Notice>{sitioName} ya no tiene este Anime.</Notice>
           ) : (
             <SitioNotice sitio={sitioOf(sitio)} problem={problem} onRetry={retry} />
@@ -313,7 +317,7 @@ export function AnimePanel(props: AnimePanelProps) {
         </>
       );
     }
-    if (!progress) return <LoadingAnime sitio={sitioName} />;
+    if (!progress) return <LoadingAnime sitio={isApagado ? null : sitioName} />;
     return (
       <>
         <AnimeHeader {...progress} tags={tags} visto={vistoControl} />
@@ -417,11 +421,11 @@ function SavedNotice({ sitio, problem }: { sitio: Sitio; problem: AnimeDetail["r
   );
 }
 
-function LoadingAnime({ sitio }: { sitio: string }) {
+function LoadingAnime({ sitio }: { sitio: string | null }) {
   return (
     <div className={styles.loading} aria-busy="true">
       <p role="status" className="visually-hidden">
-        Leyendo el Anime en {sitio}
+        {sitio ? `Leyendo el Anime en ${sitio}` : "Cargando el Anime"}
       </p>
       <AnimeHeaderLoading />
       <Skeleton height={260} borderRadius={12} />
