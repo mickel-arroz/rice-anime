@@ -12,6 +12,7 @@ import {
   fichasCon,
   fichasIntro,
   fichaText,
+  noDisponiblesDe,
   oldestWith,
   quitadasOffer,
   removalText,
@@ -185,6 +186,15 @@ test("un Episodio que ninguna Ficha tiene no está, aunque las dos tengan uno an
   expect([9, 10, 11, 12, 13, 14].filter(isAvailable)).toEqual([9, 11, 12, 13]);
   // Sin saberlas no se dice que falte ninguno.
   expect(availableIn([], false)(10)).toBe(true);
+});
+
+test("los que solo tiene en Sitios apagados se ven, y no se pueden pedir ahora", () => {
+  const fichas = { ...conEpisodios(9, 11, 12), noDisponibles: [12] };
+  expect(episodiosDeAnime([], fichas).map(({ number }) => number)).toEqual([9, 11, 12]);
+  expect(noDisponiblesDe([], fichas)).toEqual([12]);
+  // Lo acaba de leer en el Sitio que queda, y la API todavía no lo sabía.
+  expect(noDisponiblesDe([{ number: 12, detectedAt: null }], fichas)).toEqual([]);
+  expect([noDisponiblesDe([], null), noDisponiblesDe([], conEpisodios(12))]).toEqual([[], []]);
 });
 
 test("al quitar la principal se dice de dónde sale todo desde entonces", () => {

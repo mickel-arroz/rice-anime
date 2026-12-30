@@ -98,6 +98,15 @@ export function episodiosDeAnime(aLaVista: EpisodioVisto[], fichas: FichasDeAnim
 }
 
 /**
+ * De esos, los que solo tiene en Sitios apagados: se ven con lo que ya pasó con ellos, y no se pueden pedir. `aLaVista`
+ * son los de la Ficha a la vista, que puede tener alguno que la API todavía no sepa.
+ */
+export function noDisponiblesDe(aLaVista: EpisodioVisto[], fichas: FichasDeAnime | null) {
+  const seen = new Set(aLaVista.map(({ number }) => number));
+  return (fichas?.noDisponibles ?? []).filter((number) => !seen.has(number));
+}
+
+/**
  * Los mismos Episodios, con la fecha en que los detectó la primera de las Fichas del Anime: `detectados` son los
  * de todas ellas. Es la regla de `detectedAtOf`, en la API, y cambian a la vez: los que no superan lo que ya tenía otra cuentan como detectados, aunque ella
  * se los salte.
@@ -216,8 +225,11 @@ export function conFichaElegida(
       : [],
   );
   if (!fichas || otras.length === 0) return { episodios, deOtras: [], emparejados: [elegida] };
-  const deOtras = fichas.episodios.filter(({ number }) =>
-    otras.some(({ tramo }) => tramo && number >= tramo.first && number <= tramo.last),
+  const { noDisponibles = [] } = fichas;
+  const deOtras = fichas.episodios.filter(
+    ({ number }) =>
+      !noDisponibles.includes(number) &&
+      otras.some(({ tramo }) => tramo && number >= tramo.first && number <= tramo.last),
   );
   const emparejados = [...otras.map(({ ref }) => ref), elegida];
   return { episodios: withEarliestDates(episodios, fichas.episodios, true), deOtras, emparejados };

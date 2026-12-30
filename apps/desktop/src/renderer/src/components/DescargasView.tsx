@@ -152,7 +152,7 @@ function Content(props: ContentProps) {
   };
 
   const fichasDe = (ficha: FichaRef) => fichasIn(props.emparejados, ficha, props.activos);
-  const context: DescargasContext = { ...props, chooseFolder, fichasDe };
+  const context: DescargasContext = { ...props, chooseFolder, fichasDe, canAsk: () => true };
 
   return (
     <>

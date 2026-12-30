@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { animeav1, jkanime, type SitioId } from "@rice-anime/shared";
+import { episodiosUpTo } from "../src/main/sitios/jkanime/testing.ts";
 import {
   activateDownloads,
   casilla,
@@ -139,4 +140,46 @@ test("si se apaga un Sitio con su verificación abierta, se cierra y ya no se pi
   await expect.poll(() => visibleWindows(app)).toBe(1);
   await expect(button(window, "Pasar verificación")).toHaveCount(0);
   expect(await dicho(window)).not.toContain("jkanime");
+});
+
+test("lo que solo tenía el que se apagó sigue en su casilla, y no se ofrece pedirlo", async ({
+  opened,
+}) => {
+  const { app, window, animeav1, site } = opened;
+  animeav1.anime = onePiece(4);
+  site.episodios = episodiosUpTo(2);
+  await seguirEnLosDos(opened);
+  await readElsewhere(opened, {
+    ...{ sitio: "animeav1", slug: "one-piece", title: "One Piece" },
+    imageUrl: null,
+    episodios: [1, 2, 3, 4].map((number) => ({ number })),
+  });
+  // El 3 ya estaba en su carpeta.
+  const folder = await activateDownloads(app, window);
+  putVideos(folder, "One Piece", 3);
+  const enPanel = (name: string) => panel(window).getByRole("button", { name, exact: true });
+  await cardOf(window, "One Piece").click();
+  await expect(casilla(window, 4)).toBeVisible();
+  await enPanel("Validar").click();
+  await expect(casilla(window, 3)).toHaveAccessibleName(/Descargado/);
+  await enPanel("Cerrar").click();
+
+  await usar(opened, ["jkanime"]);
+  await expect(cardOf(window, "One Piece")).toContainText("Último conocido: 4");
+  await cardOf(window, "One Piece").click();
+  await expect(casilla(window, 3)).toHaveAccessibleName(/Descargado/);
+  // Sin nada que pida atención se abre en el último.
+  await expect(panel(window)).toContainText("Episodio 4. Sin sitio disponible");
+  await expect(enPanel("Descargar solo este")).toHaveCount(0);
+  await casilla(window, 3).click();
+  await expect(panel(window)).toContainText("Ya estaba en el disco.");
+  await expect(enPanel("Volver a descargar")).toHaveCount(0);
+  expect(await dicho(window)).not.toContain("AnimeAV1");
+
+  // Cuando la Ficha que queda lo tiene, se puede.
+  site.episodios = episodiosUpTo(4);
+  await enPanel("Cerrar").click();
+  await cardOf(window, "One Piece").click();
+  await casilla(window, 3).click();
+  await expect(enPanel("Volver a descargar")).toBeVisible();
 });

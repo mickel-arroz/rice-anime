@@ -527,7 +527,7 @@ export function createDescargas(options: DescargasOptions) {
      * Carpeta raíz, o salió el Usuario: desde entonces no guarda nada de esta.
      */
     async validar(
-      anime: Pick<FichasDeAnime, "sitios" | "apagadas" | "episodios">,
+      anime: Pick<FichasDeAnime, "sitios" | "apagadas" | "episodios" | "noDisponibles">,
       { title, startEpisodio }: Pick<Seguimiento, "title" | "startEpisodio">,
       signal: AbortSignal,
       operacion: Operacion = {},
@@ -580,7 +580,10 @@ export function createDescargas(options: DescargasOptions) {
       }
 
       const state = getState();
-      const { faltan, enCola } = pendientesEnEstaPc(ficha, numbers, startEpisodio, state);
+      // Los que ningún Sitio puede dar ahora no se pueden pedir.
+      const { noDisponibles = [] } = anime;
+      const disponibles = numbers.filter((number) => !noDisponibles.includes(number));
+      const { faltan, enCola } = pendientesEnEstaPc(ficha, disponibles, startEpisodio, state);
       return {
         status: "done",
         nuevos,

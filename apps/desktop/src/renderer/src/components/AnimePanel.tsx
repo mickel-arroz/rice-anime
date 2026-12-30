@@ -11,7 +11,7 @@ import { sitioParaEmparejar } from "../emparejar-a-mano.ts";
 import { enColaCount, enEstaPc } from "../en-esta-pc.ts";
 import { inicioOf } from "../episodio-inicio.ts";
 import { etiquetasDe } from "../etiquetas.ts";
-import { dichoDeAnime, episodiosDeAnime } from "../fichas.ts";
+import { dichoDeAnime, episodiosDeAnime, noDisponiblesDe } from "../fichas.ts";
 import { useElegirFicha } from "../fichas-de-anime.ts";
 import { offlineVistos, savedAnimeNotice, vistoEnEmision } from "../messages.ts";
 import { useOtrosDispositivos } from "../otros-dispositivos.ts";
@@ -120,6 +120,7 @@ export function AnimePanel(props: AnimePanelProps) {
    * abrirse se pinta varias veces con los mismos.
    */
   const episodios = useMemo(() => episodiosDeAnime(leidos ?? [], fichas), [leidos, fichas]);
+  const noDisponibles = useMemo(() => noDisponiblesDe(leidos ?? [], fichas), [leidos, fichas]);
   const isUpToDate =
     (reading === "read" || reading === "missing") && (fichas !== null || elegir.failed);
   const enPc = isColaPending ? null : enEstaPc(ficha, descargas);
@@ -143,7 +144,7 @@ export function AnimePanel(props: AnimePanelProps) {
   );
   const detalle = useDetalle({
     anime: {
-      ...{ ficha, episodios, isComplete: isUpToDate, estado },
+      ...{ ficha, episodios, noDisponibles, isComplete: isUpToDate, estado },
     },
     ...{ canChoose: canFollow, seguimiento, enPc, downloadsSince, descargas },
     isFollowed: seguimientos.seguimientos && seguimiento !== undefined,
@@ -168,7 +169,14 @@ export function AnimePanel(props: AnimePanelProps) {
     />
   );
   const deEpisodios = {
-    ...{ ficha, fichas, episodios, otros, inicio: seguimiento && inicioOf(seguimiento) },
+    ...{
+      ficha,
+      fichas,
+      episodios,
+      noDisponibles,
+      otros,
+      inicio: seguimiento && inicioOf(seguimiento),
+    },
     ...{ descargas, enCurso, enPc, isDownloading, offline, system, chooseFolder },
     ...{ activos: props.activos },
     ...{ detalle, deValidar, onElegir: elegir.open, sinSitio: deSinSitio },
