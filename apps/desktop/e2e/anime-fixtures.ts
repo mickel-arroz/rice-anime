@@ -54,6 +54,8 @@ async function open(
     slow: null as string | null,
     /** Retiene la respuesta de las que fallan, y de las de `slow`, hasta que se cumpla. */
     held: Promise.resolve(),
+    /** Otra lista de Sitios activos, como si se desplegara la API con ella. `null`: la suya. */
+    sitiosActivos: null as unknown,
     /** Las que llegaron, en orden, como "GET /seguimientos". */
     requests: [] as string[],
   };
@@ -72,14 +74,20 @@ async function open(
       const init = { method, headers: headers as Record<string, string>, body };
       const answer = await fetch(new URL(url, realUrl), init);
       response.writeHead(answer.status, { "content-type": "application/json" });
-      response.end(await answer.text());
+      const { sitiosActivos } = api;
+      const isRegistro = answer.ok && `${method} ${url}` === "PUT /dispositivo";
+      response.end(
+        sitiosActivos && isRegistro
+          ? JSON.stringify({ ...((await answer.json()) as object), sitiosActivos })
+          : await answer.text(),
+      );
     } catch {
       // Al terminar el test, la API se cierra antes que la app.
       response.destroy();
     }
   });
   const app = await openApp(apiUrl, {
-    ...{ sessionToken, animeav1Url, jkanimeUrl, onlineUrl, activos },
+    ...{ sessionToken, animeav1Url, jkanimeUrl, onlineUrl },
   });
   const window = await app.firstWindow();
   await answerImages(window);
@@ -93,7 +101,7 @@ async function open(
   /** Cierra la app y la vuelve a abrir, con la sesión que ya tenía o con la de ese token. */
   const reopenApp = async ({ sessionToken = "", isHiddenStart = false } = {}) => {
     await current.close();
-    const same = { animeav1Url, jkanimeUrl, onlineUrl, activos };
+    const same = { animeav1Url, jkanimeUrl, onlineUrl };
     current = await openApp(apiUrl, { ...same, sessionToken, isHiddenStart });
     return current;
   };
@@ -136,7 +144,7 @@ export const test = base.extend<{
   failingAtOpen: string | null;
   /** Se abre con una búsqueda ya hecha en jkanime. */
   searchedAtOpen: boolean;
-  /** Otra lista de Sitios activos, por prioridad, en la API y en la app. Sin ella, la de verdad. */
+  /** Otra lista de Sitios activos, por prioridad: la dice la API. Sin ella, la de verdad. */
   activos: readonly SitioId[] | undefined;
 }>({
   failingAtOpen: [null, { option: true }],
