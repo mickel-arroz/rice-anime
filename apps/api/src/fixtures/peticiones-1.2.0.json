@@ -1,0 +1,6373 @@
+[
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/me",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "usuario",
+    "respuesta": {
+      "id": "ana",
+      "name": "Ana",
+      "email": "ana@example.com",
+      "photoUrl": null
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/dispositivo",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "name": "PC",
+        "os": "Windows 11"
+      }
+    },
+    "status": 200,
+    "contrato": "dispositivo",
+    "respuesta": {
+      "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+      "name": "PC",
+      "os": "Windows 11",
+      "linkedAt": "2026-12-23T04:26:40.000Z",
+      "lastSeenAt": "2026-12-23T10:00:01.000Z",
+      "downloadsSince": "2026-12-23T04:26:40.000Z"
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/seguimientos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "seguimientos",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "bleach"
+          }
+        ],
+        "isSoloEnRespaldo": true,
+        "title": "Bleach",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "tipo": "ona",
+        "estado": "finished",
+        "createdAt": "2026-12-23T05:50:00.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z",
+          "publishedAt": "2026-12-23T07:30:00.008Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "dororo",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "dororo"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "dororo"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Dororo",
+        "imageUrl": "https://cdn.animeav1.com/covers/11.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-12T18:26:40.001Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-22T14:33:20.001Z",
+          "publishedAt": "2026-12-22T14:33:20.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "naruto",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "naruto"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Naruto",
+        "imageUrl": "https://cdn.animeav1.com/covers/10.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-12T18:26:40.000Z",
+        "lastEpisodio": {
+          "number": 2,
+          "detectedAt": "2026-12-15T02:00:00.001Z",
+          "publishedAt": "2026-12-15T02:00:00.000Z"
+        },
+        "recentEpisodios": [1, 2]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Karin",
+        "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+        "startEpisodio": 2,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-11T14:40:00.100Z",
+        "lastEpisodio": {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z",
+          "publishedAt": "2026-12-23T09:41:40.000Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "cola",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "title": "Bleach",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "bleach"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 3,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 2,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 2,
+            "isAgain": true,
+            "isRequested": true,
+            "readyAt": null
+          },
+          {
+            "number": 4,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": "2026-12-23T10:11:40.000Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "indiceDeVistos",
+    "respuesta": {
+      "version": 3,
+      "vistos": [
+        {
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "mushishi"
+            },
+            {
+              "sitio": "jkanime",
+              "slug": "mushishi"
+            }
+          ],
+          "calificacion": 4.5,
+          "markedAt": "2026-12-17T09:33:20.000Z",
+          "startEpisodio": 1
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "gintama"
+            }
+          ],
+          "calificacion": 3,
+          "markedAt": "2026-12-18T13:20:00.000Z"
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "akira"
+            }
+          ],
+          "calificacion": 5,
+          "markedAt": "2026-12-19T17:06:40.000Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos/tanda?orden=marked&cuantos=20",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "tandaDeVistos",
+    "respuesta": {
+      "version": 3,
+      "vistos": [
+        {
+          "sitio": "animeav1",
+          "slug": "akira",
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "akira"
+            }
+          ],
+          "title": "Akira",
+          "imageUrl": "https://cdn.animeav1.com/covers/13.jpg",
+          "calificacion": 5,
+          "tipo": "movie",
+          "estado": "finished"
+        },
+        {
+          "sitio": "jkanime",
+          "slug": "gintama",
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "gintama"
+            }
+          ],
+          "title": "Gintama",
+          "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/gintama.jpg",
+          "calificacion": 3,
+          "tipo": "ova",
+          "estado": "finished"
+        },
+        {
+          "sitio": "animeav1",
+          "slug": "mushishi",
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "mushishi"
+            },
+            {
+              "sitio": "jkanime",
+              "slug": "mushishi"
+            }
+          ],
+          "title": "Mushishi",
+          "imageUrl": "https://cdn.animeav1.com/covers/12.jpg",
+          "calificacion": 4.5,
+          "tipo": "series",
+          "estado": "finished"
+        }
+      ],
+      "siguen": 0
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/animes-nuevos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animesNuevos",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "nana",
+        "title": "Nana",
+        "imageUrl": "https://cdn.animeav1.com/covers/14.jpg",
+        "since": "2026-12-22T00:40:00.000Z",
+        "tipo": "series",
+        "estado": "airing",
+        "episodioCount": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "nana"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "nana"
+          }
+        ]
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "pluto",
+        "title": "Pluto",
+        "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/pluto.jpg",
+        "since": "2026-12-22T00:40:00.000Z",
+        "tipo": "ona",
+        "estado": "finished",
+        "episodioCount": 2,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "pluto"
+          }
+        ],
+        "isRestored": true
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/ultimos-agregados",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "ultimosAgregados",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "toriko",
+        "title": "Toriko",
+        "number": 147,
+        "imageUrl": "https://cdn.animeav1.com/thumbnails/2.jpg"
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "number": 4,
+        "imageUrl": null
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/revision",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "revisionStatus",
+    "respuesta": {
+      "now": "2026-12-23T10:00:08.000Z",
+      "lastCompletedAt": "2026-12-23T07:55:00.000Z",
+      "nextAt": "2026-12-23T11:55:00.000Z",
+      "manualAt": "2026-12-23T08:10:00.000Z",
+      "ultimosAt": "2026-12-23T07:53:20.000Z",
+      "running": null
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/emparejamientos/faltan/animeav1",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "porEmparejar",
+    "respuesta": []
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "dispositivosVinculados",
+    "respuesta": [
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "name": "PC",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:00:01.000Z",
+        "downloadsSince": "2026-12-23T04:26:40.000Z",
+        "active": true,
+        "current": true
+      },
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "name": "Laptop",
+        "os": "Linux",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:00:00.000Z",
+        "downloadsSince": null,
+        "active": true,
+        "current": false
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/karin",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "ficha",
+    "respuesta": {
+      "sitio": "animeav1",
+      "slug": "karin",
+      "title": "Karin",
+      "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+      "description": "Una vampira que produce sangre.",
+      "tipo": "series",
+      "estado": "airing",
+      "listed": {
+        "count": 5,
+        "last": 4
+      },
+      "expected": {
+        "number": 5,
+        "at": "2026-12-28T23:20:00.000Z"
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/karin/anime",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "airing"
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/karin",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeDescargas",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "number": 2,
+        "result": "completed",
+        "reason": null,
+        "videoServer": "MP4Upload",
+        "attempts": 1,
+        "sizeBytes": 123456789,
+        "finishedAt": "2026-12-23T05:01:40.000Z"
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "number": 3,
+        "result": "failed",
+        "reason": "sitio-unresponsive",
+        "videoServer": null,
+        "attempts": 4,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T08:21:40.000Z"
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/karin/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeEnDispositivos",
+    "respuesta": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 2,
+            "result": "completed",
+            "finishedAt": "2026-12-23T05:01:40.000Z"
+          },
+          {
+            "number": 3,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:21:40.000Z"
+          }
+        ]
+      },
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:20:00.500Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/me",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "usuario",
+    "respuesta": {
+      "id": "ana",
+      "name": "Ana",
+      "email": "ana@example.com",
+      "photoUrl": null
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "PUT",
+      "path": "/dispositivo",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      },
+      "body": {
+        "name": "PC",
+        "os": "Windows 11"
+      }
+    },
+    "status": 200,
+    "contrato": "dispositivo",
+    "respuesta": {
+      "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+      "name": "Laptop",
+      "os": "Windows 11",
+      "linkedAt": "2026-12-23T04:26:40.000Z",
+      "lastSeenAt": "2026-12-23T10:00:16.000Z",
+      "downloadsSince": null
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/seguimientos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "seguimientos",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "bleach"
+          }
+        ],
+        "isSoloEnRespaldo": true,
+        "title": "Bleach",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "tipo": "ona",
+        "estado": "finished",
+        "createdAt": "2026-12-23T05:50:00.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z",
+          "publishedAt": "2026-12-23T07:30:00.008Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "dororo",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "dororo"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "dororo"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Dororo",
+        "imageUrl": "https://cdn.animeav1.com/covers/11.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-12T18:26:40.001Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-22T14:33:20.001Z",
+          "publishedAt": "2026-12-22T14:33:20.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "naruto",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "naruto"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Naruto",
+        "imageUrl": "https://cdn.animeav1.com/covers/10.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-12T18:26:40.000Z",
+        "lastEpisodio": {
+          "number": 2,
+          "detectedAt": "2026-12-15T02:00:00.001Z",
+          "publishedAt": "2026-12-15T02:00:00.000Z"
+        },
+        "recentEpisodios": [1, 2]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Karin",
+        "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+        "startEpisodio": 2,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-11T14:40:00.100Z",
+        "lastEpisodio": {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z",
+          "publishedAt": "2026-12-23T09:41:40.000Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4]
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "cola",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "toriko",
+        "title": "Toriko",
+        "startEpisodio": null,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "toriko"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 147,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "indiceDeVistos",
+    "respuesta": {
+      "version": 3,
+      "vistos": [
+        {
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "mushishi"
+            },
+            {
+              "sitio": "jkanime",
+              "slug": "mushishi"
+            }
+          ],
+          "calificacion": 4.5,
+          "markedAt": "2026-12-17T09:33:20.000Z",
+          "startEpisodio": 1
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "gintama"
+            }
+          ],
+          "calificacion": 3,
+          "markedAt": "2026-12-18T13:20:00.000Z"
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "akira"
+            }
+          ],
+          "calificacion": 5,
+          "markedAt": "2026-12-19T17:06:40.000Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos/tanda?orden=marked&cuantos=20",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "tandaDeVistos",
+    "respuesta": {
+      "version": 3,
+      "vistos": [
+        {
+          "sitio": "animeav1",
+          "slug": "akira",
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "akira"
+            }
+          ],
+          "title": "Akira",
+          "imageUrl": "https://cdn.animeav1.com/covers/13.jpg",
+          "calificacion": 5,
+          "tipo": "movie",
+          "estado": "finished"
+        },
+        {
+          "sitio": "jkanime",
+          "slug": "gintama",
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "gintama"
+            }
+          ],
+          "title": "Gintama",
+          "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/gintama.jpg",
+          "calificacion": 3,
+          "tipo": "ova",
+          "estado": "finished"
+        },
+        {
+          "sitio": "animeav1",
+          "slug": "mushishi",
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "mushishi"
+            },
+            {
+              "sitio": "jkanime",
+              "slug": "mushishi"
+            }
+          ],
+          "title": "Mushishi",
+          "imageUrl": "https://cdn.animeav1.com/covers/12.jpg",
+          "calificacion": 4.5,
+          "tipo": "series",
+          "estado": "finished"
+        }
+      ],
+      "siguen": 0
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/animes-nuevos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "animesNuevos",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "nana",
+        "title": "Nana",
+        "imageUrl": "https://cdn.animeav1.com/covers/14.jpg",
+        "since": "2026-12-22T00:40:00.000Z",
+        "tipo": "series",
+        "estado": "airing",
+        "episodioCount": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "nana"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "nana"
+          }
+        ]
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "pluto",
+        "title": "Pluto",
+        "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/pluto.jpg",
+        "since": "2026-12-22T00:40:00.000Z",
+        "tipo": "ona",
+        "estado": "finished",
+        "episodioCount": 2,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "pluto"
+          }
+        ],
+        "isRestored": true
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/ultimos-agregados",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "ultimosAgregados",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "toriko",
+        "title": "Toriko",
+        "number": 147,
+        "imageUrl": "https://cdn.animeav1.com/thumbnails/2.jpg"
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "number": 4,
+        "imageUrl": null
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/revision",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "revisionStatus",
+    "respuesta": {
+      "now": "2026-12-23T10:00:23.000Z",
+      "lastCompletedAt": "2026-12-23T07:55:00.000Z",
+      "nextAt": "2026-12-23T11:55:00.000Z",
+      "manualAt": "2026-12-23T08:10:00.000Z",
+      "ultimosAt": "2026-12-23T07:53:20.000Z",
+      "running": null
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/emparejamientos/faltan/animeav1",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "porEmparejar",
+    "respuesta": []
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "dispositivosVinculados",
+    "respuesta": [
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "name": "Laptop",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:00:16.000Z",
+        "downloadsSince": null,
+        "active": true,
+        "current": true
+      },
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "name": "PC",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:00:01.000Z",
+        "downloadsSince": "2026-12-23T04:26:40.000Z",
+        "active": true,
+        "current": false
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/karin",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "ficha",
+    "respuesta": {
+      "sitio": "animeav1",
+      "slug": "karin",
+      "title": "Karin",
+      "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+      "description": "Una vampira que produce sangre.",
+      "tipo": "series",
+      "estado": "airing",
+      "listed": {
+        "count": 5,
+        "last": 4
+      },
+      "expected": {
+        "number": 5,
+        "at": "2026-12-28T23:20:00.000Z"
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/karin/anime",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "airing"
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/karin",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "animeDescargas",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "number": 1,
+        "result": "failed",
+        "reason": "no-link",
+        "videoServer": "Mega",
+        "attempts": 4,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T08:20:00.500Z"
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/karin/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "animeEnDispositivos",
+    "respuesta": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 2,
+            "result": "completed",
+            "finishedAt": "2026-12-23T05:01:40.000Z"
+          },
+          {
+            "number": 3,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:21:40.000Z"
+          }
+        ]
+      },
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:20:00.500Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/me",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "usuario",
+    "respuesta": {
+      "id": "beto",
+      "name": "Beto",
+      "email": "beto@example.com",
+      "photoUrl": null
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/dispositivo",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "name": "PC",
+        "os": "Windows 11"
+      }
+    },
+    "status": 200,
+    "contrato": "dispositivo",
+    "respuesta": {
+      "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+      "name": "PC",
+      "os": "Windows 11",
+      "linkedAt": "2026-12-23T04:26:40.000Z",
+      "lastSeenAt": "2026-12-23T10:00:31.000Z",
+      "downloadsSince": "2026-12-23T07:13:20.000Z"
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/seguimientos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "seguimientos",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "gto",
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "gto"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "GTO",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "finished",
+        "createdAt": "2026-12-12T18:26:40.002Z",
+        "lastEpisodio": {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        },
+        "recentEpisodios": [1]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin-tv"
+          }
+        ],
+        "anteriores": [
+          {
+            "sitio": "jkanime",
+            "slug": "karin",
+            "removedAt": "2026-12-23T08:03:20.000Z"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Karin",
+        "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-11T14:40:00.200Z",
+        "lastEpisodio": {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z",
+          "publishedAt": "2026-12-23T09:41:40.000Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4]
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "cola",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin-tv"
+          }
+        ],
+        "anteriores": [
+          {
+            "sitio": "jkanime",
+            "slug": "karin",
+            "removedAt": "2026-12-23T08:03:20.000Z"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 4,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": "2026-12-23T10:11:40.000Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "indiceDeVistos",
+    "respuesta": {
+      "version": 0,
+      "vistos": []
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos/tanda?orden=marked&cuantos=20",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "tandaDeVistos",
+    "respuesta": {
+      "version": 0,
+      "vistos": [],
+      "siguen": 0
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/animes-nuevos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animesNuevos",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "nana",
+        "title": "Nana",
+        "imageUrl": "https://cdn.animeav1.com/covers/14.jpg",
+        "since": "2026-12-22T00:40:00.000Z",
+        "tipo": "series",
+        "estado": "airing",
+        "episodioCount": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "nana"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "nana"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/ultimos-agregados",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "ultimosAgregados",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "toriko",
+        "title": "Toriko",
+        "number": 147,
+        "imageUrl": "https://cdn.animeav1.com/thumbnails/2.jpg"
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "number": 4,
+        "imageUrl": null
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/revision",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "revisionStatus",
+    "respuesta": {
+      "now": "2026-12-23T10:00:38.000Z",
+      "lastCompletedAt": "2026-12-23T07:55:00.000Z",
+      "nextAt": "2026-12-23T11:55:00.000Z",
+      "manualAt": "2026-12-23T08:10:00.000Z",
+      "ultimosAt": "2026-12-23T07:53:20.000Z",
+      "running": null
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/emparejamientos/faltan/animeav1",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "porEmparejar",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "gto",
+        "title": "GTO"
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "dispositivosVinculados",
+    "respuesta": [
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "name": "PC",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:00:31.000Z",
+        "downloadsSince": "2026-12-23T07:13:20.000Z",
+        "active": true,
+        "current": true
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/karin",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "ficha",
+    "respuesta": {
+      "sitio": "animeav1",
+      "slug": "karin",
+      "title": "Karin",
+      "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+      "description": "Una vampira que produce sangre.",
+      "tipo": "series",
+      "estado": "airing",
+      "listed": {
+        "count": 5,
+        "last": 4
+      },
+      "expected": {
+        "number": 5,
+        "at": "2026-12-28T23:20:00.000Z"
+      },
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.004Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/karin/anime",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "chosen",
+          "ficha": {
+            "slug": "karin-tv",
+            "title": "Karin (TV)",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-11T14:40:00.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.004Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "airing",
+      "anteriores": [
+        {
+          "sitio": "jkanime",
+          "slug": "karin",
+          "removedAt": "2026-12-23T08:03:20.000Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/karin",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeDescargas",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "number": 1,
+        "result": "completed",
+        "reason": null,
+        "videoServer": "Mp4upload",
+        "attempts": 1,
+        "sizeBytes": 777,
+        "finishedAt": "2026-12-23T07:48:20.000Z"
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/karin/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeEnDispositivos",
+    "respuesta": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "completed",
+            "finishedAt": "2026-12-23T07:48:20.000Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/jkanime/karin",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "ficha",
+    "respuesta": {
+      "sitio": "jkanime",
+      "slug": "karin",
+      "title": "Karin",
+      "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+      "description": "Una vampira.",
+      "tipo": "series",
+      "estado": "airing",
+      "listed": {
+        "count": 4,
+        "last": 4
+      },
+      "expected": null,
+      "updatedAt": "2026-12-23T07:46:40.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/jkanime/karin/anime",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "paired",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T04:35:00.002Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-23T04:43:20.003Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T05:16:40.004Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "airing"
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/jkanime/karin",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeDescargas",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "number": 2,
+        "result": "completed",
+        "reason": null,
+        "videoServer": "MP4Upload",
+        "attempts": 1,
+        "sizeBytes": 123456789,
+        "finishedAt": "2026-12-23T05:01:40.000Z"
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "number": 3,
+        "result": "failed",
+        "reason": "sitio-unresponsive",
+        "videoServer": null,
+        "attempts": 4,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T08:21:40.000Z"
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/jkanime/karin/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeEnDispositivos",
+    "respuesta": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 2,
+            "result": "completed",
+            "finishedAt": "2026-12-23T05:01:40.000Z"
+          },
+          {
+            "number": 3,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:21:40.000Z"
+          }
+        ]
+      },
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "failed",
+            "finishedAt": "2026-12-23T08:20:00.500Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/dororo",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "ficha",
+    "respuesta": {
+      "sitio": "animeav1",
+      "slug": "dororo",
+      "title": "Dororo",
+      "imageUrl": "https://cdn.animeav1.com/covers/11.jpg",
+      "description": null,
+      "tipo": "series",
+      "estado": "airing",
+      "listed": {
+        "count": 2,
+        "last": 2
+      },
+      "expected": {
+        "number": 3,
+        "at": "2026-12-20T20:53:20.000Z"
+      },
+      "updatedAt": "2026-12-22T00:40:00.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-15T02:00:00.001Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/dororo/anime",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "paired",
+          "ficha": {
+            "slug": "dororo",
+            "title": "Dororo",
+            "imageUrl": "https://cdn.animeav1.com/covers/11.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 2,
+              "lastDetectedAt": "2026-12-15T02:00:00.001Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "paired",
+          "ficha": {
+            "slug": "dororo",
+            "title": "Dororo",
+            "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/dororo.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-22T14:33:20.001Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-15T02:00:00.001Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-22T14:33:20.001Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "airing",
+      "atraso": {
+        "number": 3,
+        "expectedAt": "2026-12-20T20:53:20.000Z"
+      }
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/dororo",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeDescargas",
+    "respuesta": []
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/dororo/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeEnDispositivos",
+    "respuesta": []
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/naruto",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "ficha",
+    "respuesta": {
+      "sitio": "animeav1",
+      "slug": "naruto",
+      "title": "Naruto",
+      "imageUrl": "https://cdn.animeav1.com/covers/10.jpg",
+      "description": "Un ninja.",
+      "tipo": "series",
+      "estado": "airing",
+      "listed": {
+        "count": 2,
+        "last": 2
+      },
+      "expected": {
+        "number": 3,
+        "at": "2026-12-20T20:53:20.000Z"
+      },
+      "updatedAt": "2026-12-22T00:40:00.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-15T02:00:00.001Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/naruto/anime",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "naruto",
+            "title": "Naruto",
+            "imageUrl": "https://cdn.animeav1.com/covers/10.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 2,
+              "lastDetectedAt": "2026-12-15T02:00:00.001Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "pending",
+          "ficha": null
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-15T02:00:00.001Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "airing",
+      "atraso": {
+        "number": 3,
+        "expectedAt": "2026-12-20T20:53:20.000Z"
+      }
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/naruto",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeDescargas",
+    "respuesta": []
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/naruto/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeEnDispositivos",
+    "respuesta": []
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/jkanime/bleach",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "ficha",
+    "respuesta": {
+      "sitio": "jkanime",
+      "slug": "bleach",
+      "title": "Bleach",
+      "imageUrl": null,
+      "description": null,
+      "tipo": "ona",
+      "estado": "finished",
+      "listed": {
+        "count": 3,
+        "last": 3
+      },
+      "expected": null,
+      "updatedAt": "2026-12-23T07:30:00.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.006Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.007Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/jkanime/bleach/anime",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "missing",
+          "ficha": null
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "own",
+          "ficha": {
+            "slug": "bleach",
+            "title": "Bleach",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-23T07:30:00.008Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.006Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.007Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z"
+        }
+      ],
+      "tipo": "ona",
+      "estado": "finished"
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/jkanime/bleach",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeDescargas",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "number": 1,
+        "result": "completed",
+        "reason": "already-on-disk",
+        "videoServer": null,
+        "attempts": 1,
+        "sizeBytes": 5000,
+        "finishedAt": "2026-12-23T06:06:40.001Z"
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "number": 2,
+        "result": "cancelled",
+        "reason": null,
+        "videoServer": "VOE",
+        "attempts": 2,
+        "sizeBytes": null,
+        "finishedAt": "2026-12-23T06:25:00.000Z"
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/jkanime/bleach/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeEnDispositivos",
+    "respuesta": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "completed",
+            "finishedAt": "2026-12-23T06:06:40.001Z"
+          },
+          {
+            "number": 2,
+            "result": "cancelled",
+            "finishedAt": "2026-12-23T06:25:00.000Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/jkanime/mushishi",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "ficha",
+    "respuesta": {
+      "sitio": "jkanime",
+      "slug": "mushishi",
+      "title": "Mushishi",
+      "imageUrl": null,
+      "description": null,
+      "tipo": "series",
+      "estado": "finished",
+      "listed": {
+        "count": 2,
+        "last": 2
+      },
+      "expected": null,
+      "updatedAt": "2026-12-11T14:40:00.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/jkanime/mushishi/anime",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "paired",
+          "ficha": {
+            "slug": "mushishi",
+            "title": "Mushishi",
+            "imageUrl": "https://cdn.animeav1.com/covers/12.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 2,
+              "lastDetectedAt": "2026-12-11T14:40:00.001Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "paired",
+          "ficha": {
+            "slug": "mushishi",
+            "title": "Mushishi",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 2,
+              "lastDetectedAt": "2026-12-11T14:40:00.001Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "finished"
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/jkanime/mushishi",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeDescargas",
+    "respuesta": []
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/jkanime/mushishi/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animeEnDispositivos",
+    "respuesta": []
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/no-esta",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 404
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/fichas/animeav1/frieren",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "title": "Frieren",
+        "imageUrl": null,
+        "description": null,
+        "tipo": "series",
+        "estado": "airing",
+        "expected": null,
+        "episodios": [
+          {
+            "number": 1
+          },
+          {
+            "number": 2
+          }
+        ],
+        "listed": {
+          "count": 2,
+          "last": 2
+        }
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/seguimientos/animeav1/frieren",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "startEpisodio": 1
+      }
+    },
+    "status": 200,
+    "contrato": "seguimiento",
+    "respuesta": {
+      "sitio": "animeav1",
+      "slug": "frieren",
+      "fichas": [
+        {
+          "sitio": "animeav1",
+          "slug": "frieren"
+        }
+      ],
+      "isSoloEnRespaldo": false,
+      "title": "Frieren",
+      "imageUrl": null,
+      "startEpisodio": 1,
+      "tipo": "series",
+      "estado": "airing",
+      "createdAt": "2026-12-23T10:01:07.000Z",
+      "lastEpisodio": {
+        "number": 2,
+        "detectedAt": "2026-12-23T10:01:06.000Z"
+      },
+      "recentEpisodios": [1, 2]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/fichas/jkanime/frieren",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "title": "Frieren",
+        "imageUrl": null,
+        "description": null,
+        "tipo": "series",
+        "estado": "airing",
+        "expected": null,
+        "episodios": [
+          {
+            "number": 1
+          },
+          {
+            "number": 2
+          },
+          {
+            "number": 3
+          }
+        ],
+        "listed": {
+          "count": 3,
+          "last": 3
+        }
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/emparejamientos/animeav1/frieren/jkanime",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "found": "one",
+        "slug": "frieren"
+      }
+    },
+    "status": 200,
+    "contrato": "emparejamiento",
+    "respuesta": {
+      "result": "paired"
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/jkanime/frieren/anime",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "paired",
+          "ficha": {
+            "slug": "frieren",
+            "title": "Frieren",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 2,
+              "lastDetectedAt": "2026-12-23T10:01:06.000Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "paired",
+          "ficha": {
+            "slug": "frieren",
+            "title": "Frieren",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-23T10:01:08.000Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-23T10:01:06.000Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T10:01:06.000Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T10:01:08.000Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "airing"
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/fichas/animeav1/frieren/anime/jkanime",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "slug": null
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "frieren",
+            "title": "Frieren",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 2,
+              "lastDetectedAt": "2026-12-23T10:01:06.000Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "none",
+          "ficha": null
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-23T10:01:06.000Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T10:01:06.000Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "airing",
+      "anteriores": [
+        {
+          "sitio": "jkanime",
+          "slug": "frieren",
+          "removedAt": "2026-12-23T10:01:11.000Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/fichas/animeav1/frieren/anime/jkanime",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "slug": "frieren"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "frieren",
+            "title": "Frieren",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 2,
+              "lastDetectedAt": "2026-12-23T10:01:06.000Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "chosen",
+          "ficha": {
+            "slug": "frieren",
+            "title": "Frieren",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-23T10:01:08.000Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-23T10:01:06.000Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T10:01:06.000Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T10:01:08.000Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "airing"
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/fichas/animeav1/karin/anime/jkanime",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "slug": "karin"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "chosen",
+          "ficha": {
+            "slug": "karin",
+            "title": "Karin",
+            "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 4,
+              "lastDetectedAt": "2026-12-23T09:43:20.005Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-11-30T00:53:20.001Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.004Z"
+        },
+        {
+          "number": 2.5,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-11T14:40:00.005Z"
+        },
+        {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "airing",
+      "anteriores": [
+        {
+          "sitio": "jkanime",
+          "slug": "karin-tv",
+          "removedAt": "2026-12-23T10:01:13.000Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/seguimientos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "seguimientos",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "frieren",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "frieren"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "frieren"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Frieren",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-23T10:01:07.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T10:01:08.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "bleach"
+          }
+        ],
+        "isSoloEnRespaldo": true,
+        "title": "Bleach",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "tipo": "ona",
+        "estado": "finished",
+        "createdAt": "2026-12-23T05:50:00.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T07:30:00.008Z",
+          "publishedAt": "2026-12-23T07:30:00.008Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "dororo",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "dororo"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "dororo"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Dororo",
+        "imageUrl": "https://cdn.animeav1.com/covers/11.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-12T18:26:40.001Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-22T14:33:20.001Z",
+          "publishedAt": "2026-12-22T14:33:20.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "naruto",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "naruto"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Naruto",
+        "imageUrl": "https://cdn.animeav1.com/covers/10.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-12T18:26:40.000Z",
+        "lastEpisodio": {
+          "number": 2,
+          "detectedAt": "2026-12-15T02:00:00.001Z",
+          "publishedAt": "2026-12-15T02:00:00.000Z"
+        },
+        "recentEpisodios": [1, 2]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Karin",
+        "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+        "startEpisodio": 2,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-11T14:40:00.100Z",
+        "lastEpisodio": {
+          "number": 4,
+          "detectedAt": "2026-12-23T09:43:20.005Z",
+          "publishedAt": "2026-12-23T09:41:40.000Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "cola",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "title": "Bleach",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "bleach"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 3,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "frieren",
+        "title": "Frieren",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "frieren"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "frieren"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 1,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": null
+          },
+          {
+            "number": 2,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "frieren",
+        "title": "Frieren",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "frieren"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "frieren"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 3,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 2,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 2,
+            "isAgain": true,
+            "isRequested": true,
+            "readyAt": null
+          },
+          {
+            "number": 4,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": "2026-12-23T10:11:40.000Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "POST",
+      "path": "/descargas/solicitudes",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "number": 2,
+        "kind": "retry"
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "POST",
+      "path": "/descargas/solicitudes",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "number": 1,
+        "kind": "redownload"
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "POST",
+      "path": "/descargas/solicitudes/faltan",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      },
+      "body": {
+        "sitio": "jkanime",
+        "slug": "dororo"
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "POST",
+      "path": "/descargas/solicitudes/sueltos",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      },
+      "body": {
+        "sitio": "jkanime",
+        "slug": "gintama",
+        "numbers": [1]
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "cola",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "dororo",
+        "title": "Dororo",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "dororo"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "dororo"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 1,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          },
+          {
+            "number": 2,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "dororo",
+        "title": "Dororo",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "dororo"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "dororo"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 3,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "gintama",
+        "title": "Gintama",
+        "startEpisodio": null,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "gintama"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 1,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "toriko",
+        "title": "Toriko",
+        "startEpisodio": null,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "toriko"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 147,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "POST",
+      "path": "/descargas/terminadas",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": [
+        {
+          "sitio": "jkanime",
+          "slug": "frieren",
+          "number": 3,
+          "result": "completed",
+          "reason": null,
+          "videoServer": "VOE",
+          "attempts": 1,
+          "sizeBytes": 100,
+          "startedAt": "2026-12-23T09:59:00.000Z"
+        },
+        {
+          "sitio": "animeav1",
+          "slug": "frieren",
+          "number": 1,
+          "result": "failed",
+          "reason": "sitio-verification",
+          "videoServer": null,
+          "attempts": 1,
+          "sizeBytes": null,
+          "startedAt": "2026-12-23T09:59:00.000Z"
+        },
+        {
+          "sitio": "jkanime",
+          "slug": "no-esta",
+          "number": 1,
+          "result": "completed",
+          "reason": null,
+          "videoServer": "VOE",
+          "attempts": 1,
+          "sizeBytes": 100,
+          "startedAt": "2026-12-23T09:59:00.000Z"
+        }
+      ]
+    },
+    "status": 200,
+    "contrato": "descargaReportsResult",
+    "respuesta": {
+      "unknown": [2]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "POST",
+      "path": "/descargas",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "number": 4,
+        "result": "completed",
+        "reason": null,
+        "videoServer": "VOE",
+        "attempts": 1,
+        "sizeBytes": 100,
+        "startedAt": "2026-12-23T09:59:00.000Z"
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/frieren",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "ficha",
+    "respuesta": {
+      "sitio": "animeav1",
+      "slug": "frieren",
+      "title": "Frieren",
+      "imageUrl": null,
+      "description": null,
+      "tipo": "series",
+      "estado": "airing",
+      "listed": {
+        "count": 2,
+        "last": 2
+      },
+      "expected": null,
+      "updatedAt": "2026-12-23T10:01:06.000Z",
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-23T10:01:06.000Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T10:01:06.000Z"
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/fichas/animeav1/frieren/anime",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "fichasDeAnime",
+    "respuesta": {
+      "sitios": [
+        {
+          "sitio": "animeav1",
+          "estado": "own",
+          "ficha": {
+            "slug": "frieren",
+            "title": "Frieren",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 2,
+              "lastDetectedAt": "2026-12-23T10:01:06.000Z"
+            }
+          }
+        },
+        {
+          "sitio": "jkanime",
+          "estado": "chosen",
+          "ficha": {
+            "slug": "frieren",
+            "title": "Frieren",
+            "imageUrl": null,
+            "isListed": true,
+            "episodios": {
+              "first": 1,
+              "last": 3,
+              "lastDetectedAt": "2026-12-23T10:01:08.000Z"
+            }
+          }
+        }
+      ],
+      "episodios": [
+        {
+          "number": 1,
+          "detectedAt": "2026-12-23T10:01:06.000Z"
+        },
+        {
+          "number": 2,
+          "detectedAt": "2026-12-23T10:01:06.000Z"
+        },
+        {
+          "number": 3,
+          "detectedAt": "2026-12-23T10:01:08.000Z"
+        }
+      ],
+      "tipo": "series",
+      "estado": "airing"
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/frieren",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "animeDescargas",
+    "respuesta": []
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas/animeav1/frieren/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "animeEnDispositivos",
+    "respuesta": [
+      {
+        "dispositivoId": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "episodios": [
+          {
+            "number": 1,
+            "result": "failed",
+            "finishedAt": "2026-12-23T10:01:21.000Z"
+          },
+          {
+            "number": 3,
+            "result": "completed",
+            "finishedAt": "2026-12-23T10:01:21.000Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos",
+      "headers": {
+        "if-none-match": "\"5\"",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 304
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos/tanda?orden=az&cuantos=1&tipos=series,ova",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "tandaDeVistos",
+    "respuesta": {
+      "version": 5,
+      "vistos": [
+        {
+          "sitio": "jkanime",
+          "slug": "gintama",
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "gintama"
+            }
+          ],
+          "title": "Gintama",
+          "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/gintama.jpg",
+          "calificacion": 3,
+          "tipo": "ova",
+          "estado": "finished"
+        }
+      ],
+      "siguen": 1
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos/tanda?orden=az&cuantos=2&despues=animeav1/akira&version=5",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "tandaDeVistos",
+    "respuesta": {
+      "version": 5,
+      "vistos": [
+        {
+          "sitio": "jkanime",
+          "slug": "gintama",
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "gintama"
+            }
+          ],
+          "title": "Gintama",
+          "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/gintama.jpg",
+          "calificacion": 3,
+          "tipo": "ova",
+          "estado": "finished"
+        },
+        {
+          "sitio": "animeav1",
+          "slug": "mushishi",
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "mushishi"
+            },
+            {
+              "sitio": "jkanime",
+              "slug": "mushishi"
+            }
+          ],
+          "title": "Mushishi",
+          "imageUrl": "https://cdn.animeav1.com/covers/12.jpg",
+          "calificacion": 4.5,
+          "tipo": "series",
+          "estado": "finished"
+        }
+      ],
+      "siguen": 0
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos/tanda?orden=az&cuantos=2&despues=animeav1/akira&version=3",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 409
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/vistos/jkanime/bleach",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "calificacion": 4
+      }
+    },
+    "status": 200,
+    "contrato": "vistoGuardado",
+    "respuesta": {
+      "version": 6,
+      "visto": {
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "bleach"
+          }
+        ],
+        "calificacion": 4,
+        "markedAt": "2026-12-23T10:01:31.000Z",
+        "startEpisodio": 1
+      }
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/vistos/animeav1/karin",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "calificacion": 4
+      }
+    },
+    "status": 409
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PATCH",
+      "path": "/vistos/jkanime/gintama",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "calificacion": 3.5
+      }
+    },
+    "status": 200,
+    "contrato": "vistoGuardado",
+    "respuesta": {
+      "version": 8,
+      "visto": {
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "gintama"
+          }
+        ],
+        "calificacion": 3.5,
+        "markedAt": "2026-12-18T13:20:00.000Z"
+      }
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "DELETE",
+      "path": "/vistos/animeav1/mushishi",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "vistoQuitado",
+    "respuesta": {
+      "version": 9,
+      "seguimiento": {
+        "sitio": "animeav1",
+        "slug": "mushishi",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "mushishi"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "mushishi"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Mushishi",
+        "imageUrl": "https://cdn.animeav1.com/covers/12.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "finished",
+        "createdAt": "2026-12-12T04:33:20.000Z",
+        "lastEpisodio": {
+          "number": 2,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        },
+        "recentEpisodios": [1, 2]
+      }
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/vistos/jkanime/mushishi",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "calificacion": 5
+      }
+    },
+    "status": 200,
+    "contrato": "vistoGuardado",
+    "respuesta": {
+      "version": 10,
+      "visto": {
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "mushishi"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "mushishi"
+          }
+        ],
+        "calificacion": 5,
+        "markedAt": "2026-12-23T10:01:35.000Z",
+        "startEpisodio": 1
+      }
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/seguimientos/jkanime/mushishi",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "startEpisodio": 2
+      }
+    },
+    "status": 200,
+    "contrato": "seguimiento",
+    "respuesta": {
+      "sitio": "animeav1",
+      "slug": "mushishi",
+      "fichas": [
+        {
+          "sitio": "animeav1",
+          "slug": "mushishi"
+        },
+        {
+          "sitio": "jkanime",
+          "slug": "mushishi"
+        }
+      ],
+      "isSoloEnRespaldo": false,
+      "title": "Mushishi",
+      "imageUrl": "https://cdn.animeav1.com/covers/12.jpg",
+      "startEpisodio": 2,
+      "tipo": "series",
+      "estado": "finished",
+      "createdAt": "2026-12-23T10:01:36.000Z",
+      "lastEpisodio": {
+        "number": 2,
+        "detectedAt": "2026-12-11T14:40:00.001Z"
+      },
+      "recentEpisodios": [1, 2]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "POST",
+      "path": "/vistos/jkanime/mushishi/terminado",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "vistoGuardado",
+    "respuesta": {
+      "version": 11,
+      "visto": {
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "mushishi"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "mushishi"
+          }
+        ],
+        "calificacion": 5,
+        "markedAt": "2026-12-23T10:01:37.000Z",
+        "startEpisodio": 2
+      }
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos",
+      "headers": {
+        "if-none-match": "\"3\"",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "indiceDeVistos",
+    "respuesta": {
+      "version": 11,
+      "vistos": [
+        {
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "gintama"
+            }
+          ],
+          "calificacion": 3.5,
+          "markedAt": "2026-12-18T13:20:00.000Z"
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "akira"
+            }
+          ],
+          "calificacion": 5,
+          "markedAt": "2026-12-19T17:06:40.000Z"
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "bleach"
+            }
+          ],
+          "calificacion": 4,
+          "markedAt": "2026-12-23T10:01:31.000Z",
+          "startEpisodio": 1
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "mushishi"
+            },
+            {
+              "sitio": "jkanime",
+              "slug": "mushishi"
+            }
+          ],
+          "calificacion": 5,
+          "markedAt": "2026-12-23T10:01:37.000Z",
+          "startEpisodio": 2
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/animes-nuevos/descartes",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "nana"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "nana"
+          }
+        ],
+        "isDiscarded": true
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/animes-nuevos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animesNuevos",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "pluto",
+        "title": "Pluto",
+        "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/pluto.jpg",
+        "since": "2026-12-22T00:40:00.000Z",
+        "tipo": "ona",
+        "estado": "finished",
+        "episodioCount": 2,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "pluto"
+          }
+        ],
+        "isRestored": true
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/animes-nuevos/descartes",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "nana"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "nana"
+          }
+        ],
+        "isDiscarded": false
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "POST",
+      "path": "/revision/lock",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "revisionLock",
+    "respuesta": {
+      "status": {
+        "now": "2026-12-23T10:01:42.000Z",
+        "lastCompletedAt": "2026-12-23T07:55:00.000Z",
+        "nextAt": "2026-12-23T11:55:00.000Z",
+        "manualAt": "2026-12-23T08:10:00.000Z",
+        "ultimosAt": "2026-12-23T07:53:20.000Z",
+        "running": null
+      },
+      "fichas": null
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "POST",
+      "path": "/revision/lock/manual",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "revisionLock",
+    "respuesta": {
+      "status": {
+        "now": "2026-12-23T10:01:43.000Z",
+        "lastCompletedAt": "2026-12-23T07:55:00.000Z",
+        "nextAt": "2026-12-23T11:55:00.000Z",
+        "manualAt": "2026-12-23T08:10:00.000Z",
+        "ultimosAt": "2026-12-23T07:53:20.000Z",
+        "running": "here"
+      },
+      "fichas": [
+        {
+          "sitio": "animeav1",
+          "slug": "frieren",
+          "listed": {
+            "count": 2,
+            "last": 2
+          },
+          "expected": null,
+          "alreadyRevised": false,
+          "respaldos": [
+            {
+              "sitio": "jkanime",
+              "slug": "frieren",
+              "listed": {
+                "count": 3,
+                "last": 3
+              },
+              "expected": null,
+              "alreadyRevised": false
+            }
+          ]
+        },
+        {
+          "sitio": "animeav1",
+          "slug": "karin",
+          "listed": {
+            "count": 5,
+            "last": 4
+          },
+          "expected": {
+            "number": 5,
+            "at": "2026-12-28T23:20:00.000Z"
+          },
+          "alreadyRevised": false,
+          "respaldos": [
+            {
+              "sitio": "jkanime",
+              "slug": "karin",
+              "listed": {
+                "count": 4,
+                "last": 4
+              },
+              "expected": null,
+              "alreadyRevised": false
+            }
+          ]
+        },
+        {
+          "sitio": "animeav1",
+          "slug": "naruto",
+          "listed": {
+            "count": 2,
+            "last": 2
+          },
+          "expected": {
+            "number": 3,
+            "at": "2026-12-20T20:53:20.000Z"
+          },
+          "alreadyRevised": false,
+          "respaldos": []
+        },
+        {
+          "sitio": "animeav1",
+          "slug": "dororo",
+          "listed": {
+            "count": 2,
+            "last": 2
+          },
+          "expected": {
+            "number": 3,
+            "at": "2026-12-20T20:53:20.000Z"
+          },
+          "alreadyRevised": false,
+          "respaldos": [
+            {
+              "sitio": "jkanime",
+              "slug": "dororo",
+              "listed": {
+                "count": 3,
+                "last": 3
+              },
+              "expected": null,
+              "alreadyRevised": false
+            }
+          ]
+        },
+        {
+          "sitio": "jkanime",
+          "slug": "gto",
+          "listed": {
+            "count": 1,
+            "last": 1
+          },
+          "expected": null,
+          "alreadyRevised": false,
+          "respaldos": []
+        }
+      ]
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "POST",
+      "path": "/revision/lock/manual",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "revisionLock",
+    "respuesta": {
+      "status": {
+        "now": "2026-12-23T10:01:44.000Z",
+        "lastCompletedAt": "2026-12-23T07:55:00.000Z",
+        "nextAt": "2026-12-23T11:55:00.000Z",
+        "manualAt": "2026-12-23T08:10:00.000Z",
+        "ultimosAt": "2026-12-23T07:53:20.000Z",
+        "running": "elsewhere"
+      },
+      "fichas": null
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/revision/inicio",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "ultimos": [
+          {
+            "sitio": "jkanime",
+            "slug": "frieren",
+            "title": "Frieren",
+            "number": 3,
+            "imageUrl": null
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin",
+            "title": "Karin",
+            "number": 5,
+            "imageUrl": "https://cdn.jkdesa.com/karin.jpg",
+            "publishedAt": "2026-12-23T09:30:00.000Z"
+          }
+        ],
+        "nuevos": [
+          {
+            "sitio": "jkanime",
+            "slug": "vinland-saga",
+            "title": "Vinland Saga",
+            "imageUrl": null,
+            "tipo": "series",
+            "addedAt": "2026-12-22T09:30:00.000Z"
+          }
+        ]
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/revision/fichas/animeav1/frieren",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "title": "Frieren",
+        "imageUrl": null,
+        "description": null,
+        "tipo": "series",
+        "estado": "airing",
+        "expected": {
+          "number": 3,
+          "at": "2026-12-22T09:30:00.000Z"
+        },
+        "episodios": [
+          {
+            "number": 1
+          },
+          {
+            "number": 2
+          }
+        ],
+        "listed": {
+          "count": 2,
+          "last": 2
+        }
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/revision/fichas/jkanime/karin",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "title": "Karin",
+        "imageUrl": null,
+        "description": null,
+        "tipo": "series",
+        "estado": "airing",
+        "expected": null,
+        "episodios": [
+          {
+            "number": 5
+          }
+        ],
+        "listed": {
+          "count": 5,
+          "last": 5
+        }
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/revision/atrasados",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animesAtrasados",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "dororo",
+        "title": "Dororo",
+        "needsSearch": false,
+        "respaldos": [
+          {
+            "sitio": "jkanime",
+            "slug": "dororo",
+            "listed": {
+              "count": 3,
+              "last": 3
+            },
+            "expected": null,
+            "alreadyRevised": false
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "naruto",
+        "title": "Naruto",
+        "needsSearch": true,
+        "respaldos": []
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/revision/animes-nuevos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animesNuevosPorLeer",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "vinland-saga",
+        "listed": null,
+        "expected": null,
+        "alreadyRevised": false
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/revision/fichas/jkanime/vinland-saga",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "title": "Vinland Saga",
+        "imageUrl": null,
+        "description": null,
+        "tipo": "series",
+        "estado": "airing",
+        "expected": null,
+        "episodios": [
+          {
+            "number": 1
+          }
+        ],
+        "listed": {
+          "count": 1,
+          "last": 1
+        }
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "POST",
+      "path": "/revision/end",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "result": "completed"
+      }
+    },
+    "status": 200,
+    "contrato": "revisionStatus",
+    "respuesta": {
+      "now": "2026-12-23T10:01:51.000Z",
+      "lastCompletedAt": "2026-12-23T10:01:51.000Z",
+      "nextAt": "2026-12-23T14:01:51.000Z",
+      "manualAt": "2026-12-23T10:16:51.000Z",
+      "ultimosAt": "2026-12-23T10:01:45.000Z",
+      "running": null
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/ultimos-agregados",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": [
+        {
+          "sitio": "animeav1",
+          "slug": "naruto",
+          "title": "Naruto",
+          "number": 3,
+          "imageUrl": null
+        }
+      ]
+    },
+    "status": 204
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/ultimos-agregados",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": [
+        {
+          "sitio": "jkanime",
+          "slug": "karin",
+          "title": "Karin",
+          "number": 5,
+          "imageUrl": null
+        }
+      ]
+    },
+    "status": 409
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/emparejamientos/animeav1/naruto/jkanime",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "found": "none"
+      }
+    },
+    "status": 200,
+    "contrato": "emparejamiento",
+    "respuesta": {
+      "result": "missing"
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/seguimientos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "seguimientos",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "frieren",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "frieren"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "frieren"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Frieren",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-23T10:01:07.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T10:01:08.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "dororo",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "dororo"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "dororo"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Dororo",
+        "imageUrl": "https://cdn.animeav1.com/covers/11.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-12T18:26:40.001Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-22T14:33:20.001Z",
+          "publishedAt": "2026-12-22T14:33:20.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "naruto",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "naruto"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Naruto",
+        "imageUrl": "https://cdn.animeav1.com/covers/10.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-12T18:26:40.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T10:01:52.000Z",
+          "publishedAt": "2026-12-23T10:01:52.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Karin",
+        "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+        "startEpisodio": 2,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-11T14:40:00.100Z",
+        "lastEpisodio": {
+          "number": 5,
+          "detectedAt": "2026-12-23T10:01:45.000Z",
+          "publishedAt": "2026-12-23T09:30:00.000Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4, 5]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "cola",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "title": "Bleach",
+        "startEpisodio": null,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "bleach"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 1,
+            "isAgain": true,
+            "isRequested": true,
+            "readyAt": null
+          },
+          {
+            "number": 2,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          },
+          {
+            "number": 3,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "frieren",
+        "title": "Frieren",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "frieren"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "frieren"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 1,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": null
+          },
+          {
+            "number": 2,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 2,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 2,
+            "isAgain": true,
+            "isRequested": true,
+            "readyAt": null
+          },
+          {
+            "number": 3,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 2,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 5,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "mushishi",
+        "title": "Mushishi",
+        "startEpisodio": null,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "mushishi"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "mushishi"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 2,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "naruto",
+        "title": "Naruto",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "naruto"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 3,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": "2026-12-23T10:31:52.000Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "indiceDeVistos",
+    "respuesta": {
+      "version": 11,
+      "vistos": [
+        {
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "gintama"
+            }
+          ],
+          "calificacion": 3.5,
+          "markedAt": "2026-12-18T13:20:00.000Z"
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "akira"
+            }
+          ],
+          "calificacion": 5,
+          "markedAt": "2026-12-19T17:06:40.000Z"
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "bleach"
+            }
+          ],
+          "calificacion": 4,
+          "markedAt": "2026-12-23T10:01:31.000Z",
+          "startEpisodio": 1
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "mushishi"
+            },
+            {
+              "sitio": "jkanime",
+              "slug": "mushishi"
+            }
+          ],
+          "calificacion": 5,
+          "markedAt": "2026-12-23T10:01:37.000Z",
+          "startEpisodio": 2
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos/tanda?orden=marked&cuantos=20",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "tandaDeVistos",
+    "respuesta": {
+      "version": 11,
+      "vistos": [
+        {
+          "sitio": "animeav1",
+          "slug": "mushishi",
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "mushishi"
+            },
+            {
+              "sitio": "jkanime",
+              "slug": "mushishi"
+            }
+          ],
+          "title": "Mushishi",
+          "imageUrl": "https://cdn.animeav1.com/covers/12.jpg",
+          "calificacion": 5,
+          "tipo": "series",
+          "estado": "finished"
+        },
+        {
+          "sitio": "jkanime",
+          "slug": "bleach",
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "bleach"
+            }
+          ],
+          "title": "Bleach",
+          "imageUrl": null,
+          "calificacion": 4,
+          "tipo": "ona",
+          "estado": "finished"
+        },
+        {
+          "sitio": "animeav1",
+          "slug": "akira",
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "akira"
+            }
+          ],
+          "title": "Akira",
+          "imageUrl": "https://cdn.animeav1.com/covers/13.jpg",
+          "calificacion": 5,
+          "tipo": "movie",
+          "estado": "finished"
+        },
+        {
+          "sitio": "jkanime",
+          "slug": "gintama",
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "gintama"
+            }
+          ],
+          "title": "Gintama",
+          "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/gintama.jpg",
+          "calificacion": 3.5,
+          "tipo": "ova",
+          "estado": "finished"
+        }
+      ],
+      "siguen": 0
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/animes-nuevos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animesNuevos",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "vinland-saga",
+        "title": "Vinland Saga",
+        "imageUrl": null,
+        "since": "2026-12-22T09:30:00.000Z",
+        "tipo": "series",
+        "estado": "airing",
+        "episodioCount": 1,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "vinland-saga"
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "nana",
+        "title": "Nana",
+        "imageUrl": "https://cdn.animeav1.com/covers/14.jpg",
+        "since": "2026-12-22T00:40:00.000Z",
+        "tipo": "series",
+        "estado": "airing",
+        "episodioCount": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "nana"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "nana"
+          }
+        ],
+        "isRestored": true
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "pluto",
+        "title": "Pluto",
+        "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/pluto.jpg",
+        "since": "2026-12-22T00:40:00.000Z",
+        "tipo": "ona",
+        "estado": "finished",
+        "episodioCount": 2,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "pluto"
+          }
+        ],
+        "isRestored": true
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/ultimos-agregados",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "ultimosAgregados",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "naruto",
+        "title": "Naruto",
+        "number": 3,
+        "imageUrl": null
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/revision",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "revisionStatus",
+    "respuesta": {
+      "now": "2026-12-23T10:02:01.000Z",
+      "lastCompletedAt": "2026-12-23T10:01:51.000Z",
+      "nextAt": "2026-12-23T14:01:51.000Z",
+      "manualAt": "2026-12-23T10:16:51.000Z",
+      "ultimosAt": "2026-12-23T10:01:52.000Z",
+      "running": null
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/emparejamientos/faltan/animeav1",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "porEmparejar",
+    "respuesta": []
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "dispositivosVinculados",
+    "respuesta": [
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "name": "PC",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:02:01.000Z",
+        "downloadsSince": "2026-12-23T04:26:40.000Z",
+        "active": true,
+        "current": true
+      },
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "name": "Laptop",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:01:18.000Z",
+        "downloadsSince": null,
+        "active": true,
+        "current": false
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/seguimientos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "seguimientos",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "frieren",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "frieren"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "frieren"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Frieren",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-23T10:01:07.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T10:01:08.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "dororo",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "dororo"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "dororo"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Dororo",
+        "imageUrl": "https://cdn.animeav1.com/covers/11.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-12T18:26:40.001Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-22T14:33:20.001Z",
+          "publishedAt": "2026-12-22T14:33:20.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "naruto",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "naruto"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Naruto",
+        "imageUrl": "https://cdn.animeav1.com/covers/10.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-12T18:26:40.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T10:01:52.000Z",
+          "publishedAt": "2026-12-23T10:01:52.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Karin",
+        "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+        "startEpisodio": 2,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-11T14:40:00.100Z",
+        "lastEpisodio": {
+          "number": 5,
+          "detectedAt": "2026-12-23T10:01:45.000Z",
+          "publishedAt": "2026-12-23T09:30:00.000Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4, 5]
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "cola",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "dororo",
+        "title": "Dororo",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "dororo"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "dororo"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 1,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          },
+          {
+            "number": 2,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "dororo",
+        "title": "Dororo",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "dororo"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "dororo"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 3,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "gintama",
+        "title": "Gintama",
+        "startEpisodio": null,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "gintama"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 1,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "toriko",
+        "title": "Toriko",
+        "startEpisodio": null,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "toriko"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 147,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "indiceDeVistos",
+    "respuesta": {
+      "version": 11,
+      "vistos": [
+        {
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "gintama"
+            }
+          ],
+          "calificacion": 3.5,
+          "markedAt": "2026-12-18T13:20:00.000Z"
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "akira"
+            }
+          ],
+          "calificacion": 5,
+          "markedAt": "2026-12-19T17:06:40.000Z"
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "bleach"
+            }
+          ],
+          "calificacion": 4,
+          "markedAt": "2026-12-23T10:01:31.000Z",
+          "startEpisodio": 1
+        },
+        {
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "mushishi"
+            },
+            {
+              "sitio": "jkanime",
+              "slug": "mushishi"
+            }
+          ],
+          "calificacion": 5,
+          "markedAt": "2026-12-23T10:01:37.000Z",
+          "startEpisodio": 2
+        }
+      ]
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos/tanda?orden=marked&cuantos=20",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "tandaDeVistos",
+    "respuesta": {
+      "version": 11,
+      "vistos": [
+        {
+          "sitio": "animeav1",
+          "slug": "mushishi",
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "mushishi"
+            },
+            {
+              "sitio": "jkanime",
+              "slug": "mushishi"
+            }
+          ],
+          "title": "Mushishi",
+          "imageUrl": "https://cdn.animeav1.com/covers/12.jpg",
+          "calificacion": 5,
+          "tipo": "series",
+          "estado": "finished"
+        },
+        {
+          "sitio": "jkanime",
+          "slug": "bleach",
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "bleach"
+            }
+          ],
+          "title": "Bleach",
+          "imageUrl": null,
+          "calificacion": 4,
+          "tipo": "ona",
+          "estado": "finished"
+        },
+        {
+          "sitio": "animeav1",
+          "slug": "akira",
+          "fichas": [
+            {
+              "sitio": "animeav1",
+              "slug": "akira"
+            }
+          ],
+          "title": "Akira",
+          "imageUrl": "https://cdn.animeav1.com/covers/13.jpg",
+          "calificacion": 5,
+          "tipo": "movie",
+          "estado": "finished"
+        },
+        {
+          "sitio": "jkanime",
+          "slug": "gintama",
+          "fichas": [
+            {
+              "sitio": "jkanime",
+              "slug": "gintama"
+            }
+          ],
+          "title": "Gintama",
+          "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/gintama.jpg",
+          "calificacion": 3.5,
+          "tipo": "ova",
+          "estado": "finished"
+        }
+      ],
+      "siguen": 0
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/animes-nuevos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "animesNuevos",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "vinland-saga",
+        "title": "Vinland Saga",
+        "imageUrl": null,
+        "since": "2026-12-22T09:30:00.000Z",
+        "tipo": "series",
+        "estado": "airing",
+        "episodioCount": 1,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "vinland-saga"
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "nana",
+        "title": "Nana",
+        "imageUrl": "https://cdn.animeav1.com/covers/14.jpg",
+        "since": "2026-12-22T00:40:00.000Z",
+        "tipo": "series",
+        "estado": "airing",
+        "episodioCount": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "nana"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "nana"
+          }
+        ],
+        "isRestored": true
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "pluto",
+        "title": "Pluto",
+        "imageUrl": "https://cdn.jkdesa.com/assets/images/animes/image/pluto.jpg",
+        "since": "2026-12-22T00:40:00.000Z",
+        "tipo": "ona",
+        "estado": "finished",
+        "episodioCount": 2,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "pluto"
+          }
+        ],
+        "isRestored": true
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/ultimos-agregados",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "ultimosAgregados",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "naruto",
+        "title": "Naruto",
+        "number": 3,
+        "imageUrl": null
+      }
+    ]
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/revision",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "revisionStatus",
+    "respuesta": {
+      "now": "2026-12-23T10:02:10.000Z",
+      "lastCompletedAt": "2026-12-23T10:01:51.000Z",
+      "nextAt": "2026-12-23T14:01:51.000Z",
+      "manualAt": "2026-12-23T10:16:51.000Z",
+      "ultimosAt": "2026-12-23T10:01:52.000Z",
+      "running": null
+    }
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/emparejamientos/faltan/animeav1",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "porEmparejar",
+    "respuesta": []
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 200,
+    "contrato": "dispositivosVinculados",
+    "respuesta": [
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+        "name": "Laptop",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:01:18.000Z",
+        "downloadsSince": null,
+        "active": true,
+        "current": true
+      },
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "name": "PC",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:02:01.000Z",
+        "downloadsSince": "2026-12-23T04:26:40.000Z",
+        "active": true,
+        "current": false
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/seguimientos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "seguimientos",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "gto",
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "gto"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "GTO",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "finished",
+        "createdAt": "2026-12-12T18:26:40.002Z",
+        "lastEpisodio": {
+          "number": 1,
+          "detectedAt": "2026-12-11T14:40:00.001Z"
+        },
+        "recentEpisodios": [1]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "anteriores": [
+          {
+            "sitio": "jkanime",
+            "slug": "karin-tv",
+            "removedAt": "2026-12-23T10:01:13.000Z"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Karin",
+        "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-11T14:40:00.200Z",
+        "lastEpisodio": {
+          "number": 5,
+          "detectedAt": "2026-12-23T10:01:45.000Z",
+          "publishedAt": "2026-12-23T09:30:00.000Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4, 5]
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "cola",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "anteriores": [
+          {
+            "sitio": "jkanime",
+            "slug": "karin-tv",
+            "removedAt": "2026-12-23T10:01:13.000Z"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 4,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": "2026-12-23T10:11:40.000Z"
+          }
+        ]
+      },
+      {
+        "sitio": "jkanime",
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "anteriores": [
+          {
+            "sitio": "jkanime",
+            "slug": "karin-tv",
+            "removedAt": "2026-12-23T10:01:13.000Z"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 5,
+            "isAgain": false,
+            "isRequested": false,
+            "readyAt": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "indiceDeVistos",
+    "respuesta": {
+      "version": 1,
+      "vistos": []
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/vistos/tanda?orden=marked&cuantos=20",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "tandaDeVistos",
+    "respuesta": {
+      "version": 1,
+      "vistos": [],
+      "siguen": 0
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/animes-nuevos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "animesNuevos",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "vinland-saga",
+        "title": "Vinland Saga",
+        "imageUrl": null,
+        "since": "2026-12-22T09:30:00.000Z",
+        "tipo": "series",
+        "estado": "airing",
+        "episodioCount": 1,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "vinland-saga"
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "nana",
+        "title": "Nana",
+        "imageUrl": "https://cdn.animeav1.com/covers/14.jpg",
+        "since": "2026-12-22T00:40:00.000Z",
+        "tipo": "series",
+        "estado": "airing",
+        "episodioCount": 1,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "nana"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "nana"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/ultimos-agregados",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "ultimosAgregados",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "naruto",
+        "title": "Naruto",
+        "number": 3,
+        "imageUrl": null
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/revision",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "revisionStatus",
+    "respuesta": {
+      "now": "2026-12-23T10:02:19.000Z",
+      "lastCompletedAt": "2026-12-23T10:01:51.000Z",
+      "nextAt": "2026-12-23T14:01:51.000Z",
+      "manualAt": "2026-12-23T10:16:51.000Z",
+      "ultimosAt": "2026-12-23T10:01:52.000Z",
+      "running": null
+    }
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/emparejamientos/faltan/animeav1",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "porEmparejar",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "gto",
+        "title": "GTO"
+      }
+    ]
+  },
+  {
+    "quien": "beto pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/dispositivos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "dispositivosVinculados",
+    "respuesta": [
+      {
+        "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+        "name": "PC",
+        "os": "Windows 11",
+        "linkedAt": "2026-12-23T04:26:40.000Z",
+        "lastSeenAt": "2026-12-23T10:01:44.000Z",
+        "downloadsSince": "2026-12-23T07:13:20.000Z",
+        "active": true,
+        "current": true
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "DELETE",
+      "path": "/seguimientos/jkanime/dororo",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PUT",
+      "path": "/dispositivo/descarga",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "enabled": false
+      }
+    },
+    "status": 200,
+    "contrato": "dispositivo",
+    "respuesta": {
+      "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001",
+      "name": "PC",
+      "os": "Windows 11",
+      "linkedAt": "2026-12-23T04:26:40.000Z",
+      "lastSeenAt": "2026-12-23T10:02:01.000Z",
+      "downloadsSince": null
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "PATCH",
+      "path": "/dispositivos/0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+      "headers": {
+        "content-type": "application/json",
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      },
+      "body": {
+        "name": "La vieja"
+      }
+    },
+    "status": 200,
+    "contrato": "dispositivo",
+    "respuesta": {
+      "id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+      "name": "La vieja",
+      "os": "Windows 11",
+      "linkedAt": "2026-12-23T04:26:40.000Z",
+      "lastSeenAt": "2026-12-23T10:01:18.000Z",
+      "downloadsSince": null,
+      "active": true,
+      "current": false
+    }
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "DELETE",
+      "path": "/dispositivos/0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 204
+  },
+  {
+    "quien": "ana laptop",
+    "peticion": {
+      "method": "GET",
+      "path": "/seguimientos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002"
+      }
+    },
+    "status": 401
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/seguimientos",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "seguimientos",
+    "respuesta": [
+      {
+        "sitio": "animeav1",
+        "slug": "frieren",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "frieren"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "frieren"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Frieren",
+        "imageUrl": null,
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-23T10:01:07.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T10:01:08.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "naruto",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "naruto"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Naruto",
+        "imageUrl": "https://cdn.animeav1.com/covers/10.jpg",
+        "startEpisodio": 1,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-12T18:26:40.000Z",
+        "lastEpisodio": {
+          "number": 3,
+          "detectedAt": "2026-12-23T10:01:52.000Z",
+          "publishedAt": "2026-12-23T10:01:52.000Z"
+        },
+        "recentEpisodios": [1, 2, 3]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "isSoloEnRespaldo": false,
+        "title": "Karin",
+        "imageUrl": "https://cdn.animeav1.com/covers/1.jpg",
+        "startEpisodio": 2,
+        "tipo": "series",
+        "estado": "airing",
+        "createdAt": "2026-12-11T14:40:00.100Z",
+        "lastEpisodio": {
+          "number": 5,
+          "detectedAt": "2026-12-23T10:01:45.000Z",
+          "publishedAt": "2026-12-23T09:30:00.000Z"
+        },
+        "recentEpisodios": [1, 2, 2.5, 3, 4, 5]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "GET",
+      "path": "/descargas",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 200,
+    "contrato": "cola",
+    "respuesta": [
+      {
+        "sitio": "jkanime",
+        "slug": "bleach",
+        "title": "Bleach",
+        "startEpisodio": null,
+        "fichas": [
+          {
+            "sitio": "jkanime",
+            "slug": "bleach"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 1,
+            "isAgain": true,
+            "isRequested": true,
+            "readyAt": null
+          },
+          {
+            "number": 2,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          },
+          {
+            "number": 3,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "karin",
+        "title": "Karin",
+        "startEpisodio": 2,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "karin"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "karin"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 2,
+            "isAgain": true,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      },
+      {
+        "sitio": "animeav1",
+        "slug": "mushishi",
+        "title": "Mushishi",
+        "startEpisodio": null,
+        "fichas": [
+          {
+            "sitio": "animeav1",
+            "slug": "mushishi"
+          },
+          {
+            "sitio": "jkanime",
+            "slug": "mushishi"
+          }
+        ],
+        "episodios": [
+          {
+            "number": 2,
+            "isAgain": false,
+            "isRequested": true,
+            "readyAt": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "quien": "ana pc",
+    "peticion": {
+      "method": "DELETE",
+      "path": "/session",
+      "headers": {
+        "user-agent": "rice-anime",
+        "x-dispositivo-id": "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001"
+      }
+    },
+    "status": 204
+  }
+]
