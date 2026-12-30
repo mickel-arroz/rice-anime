@@ -4,7 +4,6 @@ Lo que cambia en cada versión, para quien usa la app. Los números siguen el [v
 
 ## Próxima versión (sin fecha)
 
-- **AnimeFLV, un sitio más:** va después de AnimeAV1 y antes que jkanime, en el buscador, en las Revisiones y en las descargas. No pide verificación. Su catálogo todavía es corto.
 - **La app elige mejor de dónde bajar:** prueba 1080p y 720p en los sitios que no piden verificación antes de ir a jkanime. Verás menos avisos de "Pasar verificación", aunque algún Episodio baje en 720p.
 - **Un video de menos de 720p es lo último:** antes se prueba todo lo que podría dar uno mejor. En esos casos la descarga puede tardar algo más en empezar.
 - **"Buscar en otros sitios":** el buscador enseña los sitios por orden y lo que dio cada uno. Si no está lo que buscas, el botón sigue por el siguiente, y puedes volver a los resultados de antes sin buscar otra vez.

@@ -6,7 +6,7 @@
 
 **Dile qué Animes estás viendo y los Episodios nuevos bajan solos a tu computadora.**
 
-App de escritorio gratuita para Windows, macOS y Linux. Busca en AnimeAV1 y, cuando hace falta, en AnimeFLV y en jkanime.
+App de escritorio gratuita para Windows, macOS y Linux. Busca en AnimeAV1 y, cuando hace falta, en jkanime.
 
 [**Descargar**](https://github.com/mickel-arroz/rice-anime/releases/latest) · [Primeros pasos](#primeros-pasos) · [Preguntas frecuentes](#preguntas-frecuentes) · [Novedades](CHANGELOG.md)
 
@@ -158,7 +158,7 @@ pnpm dev:desktop  # la app, en otra terminal
 
 ## Aviso
 
-rice-anime no aloja ni distribuye videos, y no tiene relación con AnimeAV1, AnimeFLV, jkanime ni los dueños de las series. Usa los enlaces que esos sitios publican. Cada persona responde de lo que descarga y de cumplir las leyes de su país.
+rice-anime no aloja ni distribuye videos, y no tiene relación con AnimeAV1, jkanime ni los dueños de las series. Usa los enlaces que esos sitios publican. Cada persona responde de lo que descarga y de cumplir las leyes de su país.
 
 ## Licencia
 

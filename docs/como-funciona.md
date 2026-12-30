@@ -4,7 +4,7 @@ Lo que hace la app y dónde está el código que lo decide. Es para quien va a c
 
 ## De dónde salen los Episodios
 
-La app usa una lista de Sitios, por prioridad, y elige sola cuál. No hay nada que configurar. Hoy son tres: primero AnimeAV1, después AnimeFLV y, al final, jkanime.
+La app usa una lista de Sitios, por prioridad, y elige sola cuál. No hay nada que configurar. Hoy son dos: primero AnimeAV1 y después jkanime. AnimeFLV está escrito, entre los dos, pero apagado.
 
 | Para                       | Primero                                                        | Y después                                                                                                      |
 | -------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |

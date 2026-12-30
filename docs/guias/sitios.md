@@ -5,10 +5,12 @@ Para el dueño del repo. Los Sitios que usa la app son una lista, por prioridad,
 ```ts
 export const sitiosActivos: readonly Sitio[] = [
   animeav1,
-  animeflv,
+  // animeflv,
   jkanime,
 ];
 ```
+
+AnimeFLV está apagado desde el principio, por decisión del dueño. La app ya sabe leerlo: para usarlo basta con quitar `//` y desplegar la API.
 
 La API se la dice a las apps, así que casi todo se cambia desplegándola:
 
@@ -29,7 +31,7 @@ La app instalada se entera al comprobar la sesión: al abrirla, al volver a su v
    export const sitiosActivos: readonly Sitio[] = [
      animeav1,
      // animeflv,
-     jkanime,
+     // jkanime,
    ];
    ```
 
