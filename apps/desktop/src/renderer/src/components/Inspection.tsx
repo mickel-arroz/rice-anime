@@ -80,11 +80,10 @@ interface EnEstaPcInspectionProps {
 export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
   const { ficha, episodio, context, onAct } = props;
   const { number, state } = episodio;
-  const { system } = context;
   const enCurso = state === "downloading" ? context.enCurso : null;
-  const apartado = state === "apart" ? apartadoInfo(episodio.apartado) : null;
+  const apartado = state === "apart" ? apartadoInfo(episodio.apartado, context.activos) : null;
   const warning =
-    enCurso?.warning ?? (state === "failed" ? falloInfo(episodio.last, system).title : undefined);
+    enCurso?.warning ?? (state === "failed" ? falloInfo(episodio.last, context).title : undefined);
   const text = () => {
     switch (episodio.state) {
       case "downloading":
@@ -102,14 +101,14 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
       case "changed":
         return "Ya no pesa lo mismo que cuando lo bajamos.";
       case "failed":
-        return falloInfo(episodio.last, system).text;
+        return falloInfo(episodio.last, context).text;
       case "downloaded": {
         const { exitosa, last } = episodio;
         return (
           <>
             <Downloaded exitosa={exitosa} />
             {last?.status === "failed" &&
-              ` Volver a descargarlo falló. ${falloInfo(last, system).title}.`}
+              ` Volver a descargarlo falló. ${falloInfo(last, context).title}.`}
           </>
         );
       }

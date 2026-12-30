@@ -3,6 +3,7 @@ import {
   episodioGraceMs,
   type FichaRef,
   minuteMs,
+  type Sitio,
 } from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
 import {
@@ -46,6 +47,8 @@ interface DescargasViewProps extends Descargas {
   offline: boolean;
   /** El nombre del sistema: "Windows". */
   system: string;
+  /** Los Sitios que se usan, por prioridad. */
+  activos: readonly Sitio[];
   /** El Usuario sigue algún Anime, o todavía no se sabe. */
   hasSeguimientos: boolean;
   /** Sigue ese Anime, o todavía no se sabe. */
@@ -203,6 +206,7 @@ function Content(props: ContentProps) {
       {apartados.length > 0 && (
         <ApartadosList
           apartados={apartados}
+          activos={props.activos}
           others={current || status === "going" ? "going" : isPending ? "paused" : "none"}
           viewTitle={props.viewTitle}
           onOpenAnime={onOpenAnime}

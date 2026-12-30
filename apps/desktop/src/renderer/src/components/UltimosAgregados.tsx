@@ -1,9 +1,9 @@
-import { sitioPrincipal, sitioRespaldo, type UltimoAgregado } from "@rice-anime/shared";
+import type { Sitio, UltimoAgregado } from "@rice-anime/shared";
 import { keyOf } from "../../../shared/descargas.ts";
-import { noDisponible, type SitiosState } from "../../../shared/sitios.ts";
+import type { SitiosState } from "../../../shared/sitios.ts";
 import type { UltimosAgregadosState } from "../../../shared/ultimos-agregados.ts";
 import { episodioLabel } from "../episodios.ts";
-import { ultimosDeRespaldo } from "../messages.ts";
+import { deRespaldoText } from "../ultimos-de-respaldo.ts";
 import styles from "./UltimosAgregados.module.css";
 import { AnimeCard, AnimeCardSkeleton } from "./ui/AnimeCard.tsx";
 import { Button } from "./ui/Button.tsx";
@@ -12,13 +12,15 @@ interface UltimosAgregadosProps extends UltimosAgregadosState {
   /** Sin conexión con la API se ve lo último que cargó. */
   offline: boolean;
   sitios: SitiosState;
+  /** Los que se usan, por prioridad. */
+  activos: readonly Sitio[];
   onRetry: () => void;
   onOpen: (ultimo: UltimoAgregado) => void;
 }
 
 /** Los Episodios recientes del Sitio, como los dejó la última Revisión. Pulsar uno abre su Anime. */
 export function UltimosAgregados(props: UltimosAgregadosProps) {
-  const { ultimos, failed, offline, sitios, onRetry, onOpen } = props;
+  const { ultimos, failed, offline, sitios, activos, onRetry, onOpen } = props;
   if (!ultimos) {
     if (!failed && !offline) {
       return (
@@ -40,14 +42,11 @@ export function UltimosAgregados(props: UltimosAgregadosProps) {
       </div>
     );
   }
-  const isDeRespaldo =
-    ultimos[0]?.sitio === sitioRespaldo.id &&
-    noDisponible(sitios[sitioPrincipal.id]) !== null &&
-    noDisponible(sitios[sitioRespaldo.id]) === null;
+  const deRespaldo = deRespaldoText(ultimos, sitios, activos);
   return (
     <div className={styles.column}>
       <Heading />
-      {isDeRespaldo && <p>{ultimosDeRespaldo}</p>}
+      {deRespaldo && <p>{deRespaldo}</p>}
       {ultimos.length === 0 ? (
         <p>Esta lista se llena con la primera Revisión, que empieza en unos minutos.</p>
       ) : (

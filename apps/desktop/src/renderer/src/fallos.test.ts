@@ -1,4 +1,4 @@
-import type { FichaRef, SitioId } from "@rice-anime/shared";
+import { animeav1, type FichaRef, jkanime, type SitioId } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { Fallida, Fallo, SitioMirado } from "../../shared/descargas.ts";
 import { falloInfo, nextTryText } from "./fallos.ts";
@@ -9,7 +9,10 @@ const conServidores = (sitio: SitioId, servidores: number) => ({
   found: "servidores" as const,
 });
 const infoOf = (fallo: Partial<Fallo> & Pick<Fallo, "reason">) =>
-  falloInfo({ attempts: 4, fallo: { sitios: [], path: null, saved: null, ...fallo } }, "Windows");
+  falloInfo(
+    { attempts: 4, fallo: { sitios: [], path: null, saved: null, ...fallo } },
+    { system: "Windows", activos: [animeav1, jkanime] },
+  );
 
 test.each<[Partial<Fallo> & Pick<Fallo, "reason">, string, string]>([
   [
