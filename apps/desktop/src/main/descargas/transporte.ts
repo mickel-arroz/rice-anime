@@ -3,6 +3,7 @@ import {
   segmentRetryMs,
   tramosSaveMs,
   tramoBytes as usualTramoBytes,
+  videoBlockBytes,
   videoSignatureBytes,
 } from "@rice-anime/shared";
 import type { LeftPartial, PartialFile } from "../file-guard.ts";
@@ -13,6 +14,7 @@ import type { Parcial } from "./parciales.ts";
 import {
   announcedSize,
   openConnection,
+  readInBlocks,
   statusError,
   TransientEnlaceError,
   UnusableEnlaceError,
@@ -217,10 +219,12 @@ async function bringWhole(
 ): Promise<Transported> {
   let sizeBytes = 0;
   try {
-    for (let chunk: Uint8Array | null = first; chunk; chunk = await connection.read()) {
-      await file.write(chunk, sizeBytes);
-      sizeBytes += chunk.length;
+    const readBlock = readInBlocks(connection, first);
+    for (let block = await readBlock(videoBlockBytes); block; ) {
+      await file.write(block, sizeBytes);
+      sizeBytes += block.length;
       onProgress(sizeBytes, totalBytes);
+      block = await readBlock(videoBlockBytes);
     }
     if (totalBytes !== null && sizeBytes < totalBytes) {
       throw new TransientEnlaceError(`Llegaron ${sizeBytes} de ${totalBytes} bytes`);

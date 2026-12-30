@@ -57,15 +57,16 @@ const addedTo = (
 const manualAt = "2026-12-23T08:10:00.000Z";
 
 /**
- * Una respuesta de F5 como tiene que ser ahora: dice de qué Sitio es, sus motivos no lo nombran, y el
- * estado de la Revisión dice desde cuándo se puede pedir otra.
+ * Una respuesta de F5 como tiene que ser ahora: dice de qué Sitio es, sus motivos no lo nombran, el estado de
+ * la Revisión dice desde cuándo se puede pedir otra, y una Ficha, cuál es el siguiente Episodio, que F5 no sabía.
  */
 const asNow = (name: keyof typeof respuestas, path: string, respuesta: unknown): unknown => {
   const now = JSON.parse(JSON.stringify(respuesta), (key, value) => {
     if (key === "reason") return reasons[value] ?? value;
     if (!value || typeof value !== "object") return value;
     if ("nextAt" in value) return { ...value, manualAt };
-    return "slug" in value ? { sitio: "jkanime", ...value } : value;
+    if (!("slug" in value)) return value;
+    return { sitio: "jkanime", ...value, ...("listed" in value && { expected: null }) };
   });
   return Array.isArray(now) ? now.map((one) => ({ ...one, ...addedTo(name, path, one) })) : now;
 };

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { fixture as jkanimeFixture } from "../src/main/sitios/jkanime/testing.ts";
 import { card, type Opened, test } from "./anime-fixtures.ts";
 import {
@@ -8,7 +8,7 @@ import {
   onePiece,
   paginaDe,
 } from "./fake-animeav1.ts";
-import { button, search } from "./pantalla.ts";
+import { button, entered, search } from "./pantalla.ts";
 
 /* La línea de tiempo del Detalle, con los Animes relacionados. */
 
@@ -29,12 +29,6 @@ const segunda = { id: 9103, slug: "faro-2", title: "Faro de Sal 2", startDate: "
 const tercera = { id: 9104, slug: "faro-3", title: "Faro de Sal 3", startDate: "2025-10-03" };
 const anunciada = { id: 9105, slug: "faro-4", title: "Faro de Sal 4", startDate: "2999-01-01" };
 const sinFecha = { id: 9106, slug: "faro-corto", title: "Faro de Sal: Corto", startDate: null };
-
-/** El panel ya terminó de entrar. */
-const entered = (panel: Locator) =>
-  panel.evaluate((dialog) =>
-    Promise.all(dialog.getAnimations().map(({ finished }) => finished)).then(() => {}),
-  );
 
 type Obra = Omit<EnRelacionados, "relation">;
 const pagina = ({ id, slug, title, startDate }: Obra, relacionados: EnRelacionados[] = []) =>

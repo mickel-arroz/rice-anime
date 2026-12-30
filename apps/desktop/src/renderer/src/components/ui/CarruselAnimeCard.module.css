@@ -21,12 +21,13 @@ button.card:hover,
   display: block;
   flex: none;
   width: 100%;
-  height: 176px;
+  height: var(--card-image-height, 176px);
   overflow: hidden;
 }
 
 .text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
   padding: 10px 12px 12px;
@@ -34,6 +35,8 @@ button.card:hover,
 
 .title {
   display: -webkit-box;
+  flex: none;
+  min-height: var(--card-title-height, auto);
   overflow: hidden;
   font-size: 13px;
   font-weight: 500;
@@ -43,13 +46,23 @@ button.card:hover,
   -webkit-line-clamp: 3;
 }
 
-.tag {
+.tag,
+.mark {
   margin-top: 4px;
 }
 
 /* Puede llegar después: con su sitio ya guardado, la fila no crece. */
 .tag:empty {
   height: 20px;
+}
+
+.end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
 }
 
 .card small {

@@ -11,8 +11,7 @@ import {
   revisionCheckMs,
   revisionPauseMs,
   revisionTickMs,
-  seguimientosPath,
-  seguimientos as seguimientosSchema,
+  type Seguimiento,
   sitioPrincipal,
 } from "@rice-anime/shared";
 import { z } from "zod";
@@ -28,6 +27,8 @@ import { sleep } from "./sleep.ts";
 
 export interface EmparejadorOptions extends Pick<Session, "request"> {
   reader: LectorDeFichas & Pick<Sitios, "readInicio">;
+  /** Los que sigue ahora, según la API. Falla si no se pudo saber. */
+  getSeguidos(): Promise<Seguimiento[]>;
   /** La Revisión está leyendo los Sitios: mientras, espera. */
   isBusy(): boolean;
   /** Se puede leer el Sitio principal. Si no, lo que falta queda para después. */
@@ -66,7 +67,7 @@ class SearchStopped extends Error {
  * cualquier Usuario, así que una búsqueda interrumpida sigue donde quedó.
  */
 export function createEmparejador(options: EmparejadorOptions) {
-  const { request, reader, isBusy, isAvailable, onSearched, onChange } = options;
+  const { request, reader, getSeguidos, isBusy, isAvailable, onSearched, onChange } = options;
   const file = createJsonFile(options.file, paso, null);
 
   let running: Extract<PasoState, { status: "running" }> | null = null;
@@ -156,7 +157,7 @@ export function createEmparejador(options: EmparejadorOptions) {
   async function finish() {
     const known = file.get();
     if (!known || known.isFinished) return;
-    const all = await readJson(await request(seguimientosPath), seguimientosSchema);
+    const all = await getSeguidos();
     // Lo que dejó de seguir mientras tanto ya no cuenta.
     const seguidos = known.animes.flatMap(
       (one) => all.find((seguimiento) => hasFicha(seguimiento, one)) ?? [],

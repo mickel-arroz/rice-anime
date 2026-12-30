@@ -45,16 +45,13 @@ Qué hace está en el [README](README.md#qué-hace), y cómo lo hace, en [`docs/
 
 - **Depende de Sitios ajenos** que pueden caerse, cambiar su página, tardar o no decir un dato. Que falte algo es normal, y la interfaz tiene que contar con ello.
 - **Depende de la API para casi todo.** Sin conexión con ella tiene que decirlo y recuperarse sola.
-- **Es por computadora:** cada Dispositivo tiene su carpeta y su historial de Descargas. Los Seguimientos son de la cuenta y valen en todos.
+- **Es por computadora:** cada Dispositivo tiene su carpeta y su historial de Descargas. Los Seguimientos y los Vistos son de la cuenta y valen en todos.
 - **Cada computadora baja los Episodios de uno en uno.**
 - **Prioriza Windows**, sin dejar de funcionar en macOS y Linux ([ADR 0003](docs/adr/0003-electron-en-vez-de-tauri.md)).
 - **Es gratuita y usa planes gratuitos:** Workers y Turso ([ADR 0001](docs/adr/0001-turso-y-api-en-cloudflare-workers.md)).
 - **Solo en español.**
 - **No aloja ni distribuye videos**, y no tiene relación con los Sitios ni con los dueños de las series.
-
-Decidido para F9, todavía sin hacer:
-
-- **Un Anime Finalizado se puede marcar como Visto**, siempre con su Calificación. Es de la cuenta, como los Seguimientos, y vale en todos los Dispositivos.
+- **Solo un Anime Finalizado se puede marcar como Visto**, y siempre con su Calificación.
 - **Gastar menos sin que se note:** ninguna optimización cambia lo que se ve ni cómo se usa la app. Los pétalos se mueven mientras se vean en alguna pantalla, aunque se esté usando otro programa.
 - **La app guarda en la computadora un registro de su CPU, su memoria y sus cortes de conexión**, de tamaño limitado, sin nombres de Animes ni rutas. No se envía a ningún lado.
 

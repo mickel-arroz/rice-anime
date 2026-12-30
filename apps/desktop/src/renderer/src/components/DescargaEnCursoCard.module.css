@@ -34,7 +34,17 @@
   height: 20px;
 }
 
-.card > button {
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions:empty {
+  display: none;
+}
+
+.actions button {
   border-color: var(--control);
 }
 
@@ -51,6 +61,11 @@
   font-size: 18px;
   line-height: 1.3;
   overflow-wrap: anywhere;
+}
+
+.text h2 button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .text .stage {

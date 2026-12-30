@@ -6,8 +6,8 @@ import {
   comparedText,
   conFichaElegida,
   conocidaText,
+  dichoDeAnime,
   episodiosDeAnime,
-  estadoDeAnime,
   fichaAddress,
   fichasCon,
   fichasIntro,
@@ -209,7 +209,7 @@ const offer = (
   { otra = false, has = (_number: number): boolean => true, enCola = [] as number[] } = {},
 ) =>
   quitadasOffer(av1, has, {
-    ...{ terminadas, current: null, apartados: [] },
+    ...{ terminadas, current: null, pausados: [], apartados: [] },
     emparejados: otra ? [[av1, { sitio: "jkanime", slug: "faro-tv" }]] : [],
     cola: [
       {
@@ -303,12 +303,20 @@ test.each([
   ["la de AnimeAV1 no lo dice", undefined, av1, [av1, jk], "airing", "airing"],
   ["solo lo dice la de jkanime", "finished", jk, [av1, jk], undefined, "finished"],
   ["solo está en jkanime, y se acaba de leer", "finished", jk, [jk], "airing", "finished"],
-] as const)("el estado de un Anime: %s", (_case, leido, abierta, fichas, guardado, expected) => {
-  const sitios = [av1, jk].map((one) =>
-    fichas.some(({ sitio }) => sitio === one.sitio) ? fila("own", one) : sin("pending", one),
-  );
-  const deAnime: FichasDeAnime = { sitios, episodios: [], estado: guardado };
-  expect(estadoDeAnime(abierta.sitio, leido, deAnime)).toBe(expected);
-  // Mientras no se sabe qué Fichas tiene, lo que se leyó.
-  expect(estadoDeAnime(abierta.sitio, leido, null)).toBe(leido);
-});
+] as const)(
+  "el Estado y el Tipo de un Anime: %s",
+  (_case, leido, abierta, fichas, guardado, expected) => {
+    const sitios = [av1, jk].map((one) =>
+      fichas.some(({ sitio }) => sitio === one.sitio) ? fila("own", one) : sin("pending", one),
+    );
+    // Los dos, con la misma regla.
+    const tipos = { airing: "series", finished: "ona" } as const;
+    const dicho = (estado: keyof typeof tipos | undefined) => ({
+      ...{ estado, tipo: estado && tipos[estado] },
+    });
+    const deAnime: FichasDeAnime = { sitios, episodios: [], ...dicho(guardado) };
+    expect(dichoDeAnime(abierta.sitio, dicho(leido), deAnime)).toEqual(dicho(expected));
+    // Mientras no se sabe qué Fichas tiene, lo que se leyó.
+    expect(dichoDeAnime(abierta.sitio, dicho(leido), null)).toEqual(dicho(leido));
+  },
+);

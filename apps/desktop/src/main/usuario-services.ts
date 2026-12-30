@@ -13,6 +13,7 @@ import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts"
 import type { Session, SignedInSession } from "./session.ts";
 import { createUltimosAgregados, type UltimosAgregadosOptions } from "./ultimos-agregados.ts";
 import { createValidador, type ValidadorOptions } from "./validador.ts";
+import { createVistos, type VistosOptions } from "./vistos.ts";
 
 interface Disposable {
   /** La sesión se comprobó con la API, también la primera vez. */
@@ -70,8 +71,9 @@ export function createPerUsuario<Services extends Disposable>(
 
 interface UsuarioServicesOptions extends Pick<Session, "request"> {
   seguimientos: Omit<SeguimientosOptions, "request" | "ensureSaved" | "onSaved">;
+  vistos: Omit<VistosOptions, "request" | "ensureSaved" | "onSaved" | "onRemoved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
-  animesNuevos: Omit<AnimesNuevosOptions, "request">;
+  animesNuevos: Omit<AnimesNuevosOptions, "request" | "vistos">;
   descargas: Omit<DescargasOptions, "request" | "ensureSaved" | "findFicha">;
   dispositivos: Omit<DispositivosOptions, "request">;
   revision: Omit<
@@ -83,9 +85,9 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
     | "onRevisedElsewhere"
     | "onPendienteRead"
   >;
-  emparejador: Omit<EmparejadorOptions, "request" | "isBusy" | "onSearched">;
+  emparejador: Omit<EmparejadorOptions, "request" | "getSeguidos" | "isBusy" | "onSearched">;
   catalogo: Pick<Catalogo, "ensureSaved">;
-  validador: Pick<ValidadorOptions, "getCarpetaRaiz" | "onChange">;
+  validador: Pick<ValidadorOptions, "openRoot" | "onChange">;
 }
 
 /** Los servicios de un Usuario, y lo que cada uno provoca en los demás. */
@@ -122,19 +124,34 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
       options.seguimientos.onChange(state);
     },
   });
+  const vistos = createVistos({
+    ...options.vistos,
+    ...{ request, ensureSaved },
+    onSaved(visto) {
+      seguimientos.removed(visto);
+      // Lo mismo que al dejar de seguirlo.
+      animesNuevos.reload();
+      descargas.reload();
+    },
+    onRemoved(seguimiento) {
+      // Lo mismo que al empezar a seguirlo.
+      if (seguimiento) seguimientos.restored(seguimiento);
+    },
+  });
   const fichasDeAnime = createFichasDeAnime({
     request,
     ensureSaved,
     onRead: (anime) => descargas.learn([anime]),
     async onSaved(ficha) {
       animesNuevos.reload();
+      vistos.reload();
       await Promise.all([seguimientos.reload(), descargas.reload()]);
       descargas.fichaChosen(ficha);
     },
     onFailure: options.seguimientos.onFailure,
   });
   const ultimosAgregados = createUltimosAgregados({ ...options.ultimosAgregados, request });
-  const animesNuevos = createAnimesNuevos({ ...options.animesNuevos, request });
+  const animesNuevos = createAnimesNuevos({ ...options.animesNuevos, request, vistos });
   const dispositivos = createDispositivos({ ...options.dispositivos, request });
   const enDispositivos = createEnDispositivos({ request });
   /** El Catálogo tiene Episodios nuevos de lo que sigue: salen en su lista, y pueden tocarle. */
@@ -157,8 +174,10 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
   /** Se buscó un Anime en otro Sitio, y la API ya sabe cómo quedó. */
   const onSearched = (result: EmparejamientoResult) => {
     seguimientos.reload();
+    if (result !== "paired") return;
     // Lo que toca se baja ahora de otra Ficha.
-    if (result === "paired") descargas.reload();
+    descargas.reload();
+    vistos.reload();
   };
   const revision = createRevision({
     ...options.revision,
@@ -178,6 +197,13 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
   const emparejador = createEmparejador({
     ...options.emparejador,
     request,
+    async getSeguidos() {
+      void seguimientos.reload();
+      await seguimientos.loaded();
+      const { seguimientos: seguidos, failed } = seguimientos.getState();
+      if (!seguidos || failed) throw new Error("No se pudo saber qué Animes sigue");
+      return seguidos;
+    },
     isBusy: revision.isRunning,
     onSearched,
   });
@@ -190,19 +216,21 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
       void seguimientos.reload();
       await seguimientos.loaded();
     },
-    async validar(seguido, signal) {
+    async validar(seguido, signal, operacion) {
       const anime = await fichasDeAnime.get(seguido);
-      return anime ? descargas.validar(anime, seguido, signal) : { status: "failed" };
+      if (!anime) return { status: "failed" };
+      return descargas.validar(anime, seguido, signal, operacion);
     },
   });
   // El último: la primera Revisión va antes que buscar los Animes.
   const all: Disposable[] = [
-    ...[seguimientos, ultimosAgregados, animesNuevos, descargas, dispositivos],
+    ...[seguimientos, vistos, ultimosAgregados, animesNuevos, descargas, dispositivos],
     ...[validador, revision, emparejador],
   ];
 
   return {
     seguimientos,
+    vistos,
     fichasDeAnime,
     ultimosAgregados,
     animesNuevos,

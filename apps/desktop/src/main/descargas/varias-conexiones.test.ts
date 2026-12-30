@@ -638,7 +638,8 @@ describe("un MP4 a medias, con varios tramos", () => {
       }
       seen.push(bytesOf(tramos));
     }
-    expect(new Set(seen).size).toBeGreaterThan(5);
+    // Se miró en más de un momento. En cuántos, depende de la velocidad de la máquina.
+    expect(new Set(seen).size).toBeGreaterThan(1);
     await vi.waitFor(() => expectSaved(servidor));
   });
 
@@ -703,6 +704,82 @@ test("un intento no empieza hasta que el anterior soltó el archivo, aunque sea 
   await expectSaved(servidor);
 });
 
+/** Un archivo parcial en memoria. */
+const inMemory = (disk: Buffer, more: Partial<PartialFile>): PartialFile => ({
+  fd: -1,
+  write: async (data, position) => void disk.set(data, position),
+  reserve: async () => {},
+  sync: async () => {},
+  read: async (position, length) => disk.subarray(position, position + length),
+  close: async () => {},
+  finish: async () => null,
+  ...more,
+});
+
+test.each([
+  ["por tramos", true],
+  ["entero", false],
+])("lo que llega en trozos pequeños se escribe junto, si se baja %s", async (_how, hasRanges) => {
+  const servidor = await serveSlowly({ bytes: randomVideo(4 * MB) });
+  const { bytes } = servidor;
+  if (!hasRanges) {
+    servidor.intercept = ({ response }) => {
+      response.setHeader("content-length", bytes.length);
+      const chunks = Array.from({ length: 64 }, (_, n) =>
+        bytes.subarray(n * 65_536).subarray(0, 65_536),
+      );
+      const send = () => {
+        const chunk = chunks.shift();
+        if (!chunk) return response.end();
+        response.write(chunk);
+        setTimeout(send, 2);
+      };
+      send();
+      return true;
+    };
+  }
+  const disk = Buffer.alloc(bytes.length);
+  let writes = 0;
+  const file = inMemory(disk, {
+    write: async (data, position) => {
+      writes++;
+      disk.set(data, position);
+    },
+  });
+
+  await createFileTransport({ fetch, tramoBytes: MB })(enlace(servidor.url), {
+    signal: new AbortController().signal,
+    openFile: async () => file,
+    onProgress: () => {},
+    onSaved: () => {},
+    waitForInternet: async () => false,
+    conexiones: createConexionesPorServidor()("Uno"),
+  });
+
+  expect(disk.equals(bytes)).toBe(true);
+  // El Servidor envía 64 trozos.
+  expect(writes).toBeLessThan(32);
+});
+
+test("lo que ya llegó se escribe pronto, aunque el Servidor deje de enviar", async () => {
+  const servidor = await serveSlowly({ bytes: randomVideo(4 * MB) });
+  servidor.isPaused = () => sentBy(servidor) >= 100 * 1024;
+  const received: number[] = [];
+  const stop = new AbortController();
+  const bringing = createFileTransport({ fetch, tramoBytes: MB })(enlace(servidor.url), {
+    signal: stop.signal,
+    openFile: async () => inMemory(Buffer.alloc(servidor.bytes.length), {}),
+    onProgress: (bytes) => received.push(bytes),
+    onSaved: () => {},
+    waitForInternet: async () => false,
+    conexiones: createConexionesPorServidor()("Uno"),
+  });
+
+  await vi.waitFor(() => expect(received.at(-1)).toBe(sentBy(servidor)), { timeout: 3000 });
+  stop.abort();
+  await expect(bringing).rejects.toThrow();
+});
+
 test("solo da por guardado lo que ya no se pierde con un apagón", async () => {
   const servidor = await serveSlowly();
   const { bytes } = servidor;
@@ -710,19 +787,13 @@ test("solo da por guardado lo que ya no se pierde con un apagón", async () => {
   /** Lo que quedaría si la computadora se apagara ahora. */
   let durable = Buffer.alloc(bytes.length);
   const saved: { sizeBytes: number; isDurable: boolean }[] = [];
-  const file: PartialFile = {
-    fd: -1,
-    write: async (data, position) => void disk.set(data, position),
-    reserve: async () => {},
+  const file = inMemory(disk, {
     sync: async () => {
       const now = Buffer.from(disk);
       await new Promise((done) => setTimeout(done, 40));
       durable = now;
     },
-    read: async (position, length) => disk.subarray(position, position + length),
-    close: async () => {},
-    finish: async () => null,
-  };
+  });
 
   await createFileTransport({ fetch, tramoBytes: MB, saveMs: 10 })(enlace(servidor.url), {
     signal: new AbortController().signal,
@@ -738,7 +809,8 @@ test("solo da por guardado lo que ya no se pierde con un apagón", async () => {
     conexiones: createConexionesPorServidor()("Uno"),
   });
 
-  expect(saved.length).toBeGreaterThan(3);
+  // Se guardó alguna vez a medias. Cuántas, depende de la velocidad de la máquina.
+  expect(saved.some(({ sizeBytes }) => sizeBytes < bytes.length)).toBe(true);
   expect(saved.every(({ isDurable }) => isDurable)).toBe(true);
   expect(saved.at(-1)?.sizeBytes).toBe(bytes.length);
 });

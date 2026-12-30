@@ -1,8 +1,8 @@
-import type { FichaRef } from "@rice-anime/shared";
+import { type FichaRef, isSpecial } from "@rice-anime/shared";
 import type { ReactNode } from "react";
 import type { Exitosa } from "../../../shared/descargas.ts";
 import { apartadoInfo } from "../apartados.ts";
-import { casillaNames, familiaOf } from "../casillas.ts";
+import { type CasillaState, casillaNames, type Familia, familiaOf } from "../casillas.ts";
 import { momentInline } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import { type EnEstaPc, sinDescargaInfo } from "../en-esta-pc.ts";
@@ -11,42 +11,63 @@ import { falloInfo } from "../fallos.ts";
 import { origenText } from "../origen.ts";
 import { useEspera } from "../useEspera.ts";
 import { useNow } from "../useNow.ts";
+import { familiaIcons } from "./Casilla.tsx";
 import { DescargaButton, type DescargasContext } from "./DescargaButton.tsx";
 import { EpisodioLinks } from "./EpisodioLinks.tsx";
 import styles from "./Inspection.module.css";
 import { Button } from "./ui/Button.tsx";
+import { Icon, type IconName } from "./ui/Icon.tsx";
 import { SteadyButton } from "./ui/SteadyButton.tsx";
 
 interface InspectionProps {
+  number: number;
+  /** En qué está, en pocas palabras. */
   title: string;
-  /** El título avisa de un problema, o de que espera algo del Usuario. */
-  needsAttention?: boolean;
+  /** De ella salen el color y el icono, los mismos de su casilla. */
+  familia: Familia;
   children?: ReactNode;
   /** Cómo va la que baja. */
   progress?: string | undefined;
-  /** A dónde ir a verlo. */
-  links?: ReactNode;
+  /** Su carpeta, y a dónde ir a verlo. */
+  data: ReactNode;
   action?: ReactNode;
 }
 
 /** Qué es del Episodio elegido, bajo sus casillas. */
 export function Inspection(props: InspectionProps) {
-  const { title, needsAttention, children, progress, links, action } = props;
+  const { number, title, familia, children, progress, data, action } = props;
   return (
     <div className={styles.inspect}>
-      <div>
-        <p role="status">
-          <strong className={needsAttention ? styles.attention : undefined}>{title}</strong>{" "}
-          {children}
-        </p>
-        {/* Fuera del aviso: los lectores de pantalla dirían cada porcentaje. */}
-        {progress && <p>{progress}</p>}
-        {links}
+      <div className={`${styles.sheet} ${styles[familia]}`}>
+        <span className={styles.mark}>
+          <Icon name={familiaIcons[familia]} size={20} strokeWidth={2.6} />
+        </span>
+        <div className={styles.text}>
+          <p role="status">
+            <strong>
+              Episodio {number}
+              <span className="visually-hidden">. </span>
+              <span className={styles.state}>{title}</span>
+            </strong>{" "}
+            {children}
+          </p>
+          {/* Fuera del aviso: los lectores de pantalla dirían cada porcentaje. */}
+          {progress && <p>{progress}</p>}
+        </div>
+        <div className={styles.actions}>{action}</div>
+        <div className={styles.data}>{data}</div>
       </div>
-      {action}
     </div>
   );
 }
+
+/** Un dato, detrás de su icono. */
+const Dato = ({ icon, children }: { icon: IconName; children: ReactNode }) => (
+  <div>
+    <Icon name={icon} size={16} />
+    {children}
+  </div>
+);
 
 interface EnEstaPcInspectionProps {
   ficha: FichaRef;
@@ -72,6 +93,8 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
         return apartado?.text;
       case "queued":
         return <Queued readyAt={episodio.readyAt} />;
+      case "paused":
+        return "No baja hasta que lo reanudes. Sigue donde iba, si su Servidor de video lo permite.";
       case "cancelled":
         return "La cancelaste. No se baja sola otra vez.";
       case "missing":
@@ -94,13 +117,14 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
   };
   return (
     <Inspection
-      title={`Episodio ${number}. ${warning ?? apartado?.title ?? casillaNames[state]}`}
-      needsAttention={familiaOf(state) === "attention" || warning !== undefined}
+      number={number}
+      title={warning ?? apartado?.title ?? casillaNames[state]}
+      familia={warning === undefined ? familiaOf(state) : "attention"}
       progress={enCurso ? progressText(enCurso) : undefined}
-      links={
+      data={
         <>
           {episodio.state === "downloaded" && episodio.exitosa.path && (
-            <p>
+            <Dato icon="folder">
               <Button
                 variant="link"
                 aria-label={`Abrir la carpeta del Episodio ${number}: ${episodio.exitosa.path}`}
@@ -110,12 +134,14 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
               >
                 {episodio.exitosa.path}
               </Button>
-            </p>
+            </Dato>
           )}
-          <EpisodioLinks fichas={context.fichasDe(ficha, number)} number={number} />
+          <Dato icon="external">
+            <EpisodioLinks fichas={context.fichasDe(ficha, number)} number={number} />
+          </Dato>
         </>
       }
-      action={<DescargaButton {...{ ficha, episodio, context, onAct }} />}
+      action={<DescargaButton {...{ ficha, episodio, context, onAct }} canGoFirst />}
     >
       {text()}
     </Inspection>
@@ -157,6 +183,7 @@ interface SinDescargaInspectionProps {
 /** De uno que no está en esta PC ni en su cola: por qué, y pedirlo. */
 export function SinDescargaInspection(props: SinDescargaInspectionProps) {
   const { ficha, number, isElsewhere, inicio, isDownloading, isColaKnown, context } = props;
+  const state: CasillaState = isSpecial(number) ? "special" : "off";
   const { title, text, ask } = isElsewhere
     ? {
         title: "No está en esta PC",
@@ -169,8 +196,14 @@ export function SinDescargaInspection(props: SinDescargaInspectionProps) {
       };
   return (
     <Inspection
-      title={`Episodio ${number}. ${title}`}
-      links={<EpisodioLinks fichas={context.fichasDe(ficha, number)} number={number} />}
+      number={number}
+      title={title}
+      familia={familiaOf(state)}
+      data={
+        <Dato icon="external">
+          <EpisodioLinks fichas={context.fichasDe(ficha, number)} number={number} />
+        </Dato>
+      }
       action={
         <SteadyButton
           variant="secondary"

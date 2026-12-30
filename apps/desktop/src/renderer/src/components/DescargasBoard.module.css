@@ -1,5 +1,5 @@
 .board {
-  padding: 4px 24px 20px;
+  padding: 16px 24px 4px;
   border-radius: var(--radius-card);
   background: var(--panel);
   color: var(--on-panel);
@@ -7,9 +7,18 @@
 }
 
 .board ul {
-  margin: 0 0 16px;
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.legend {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.legend > p {
+  justify-content: flex-end;
 }
 
 .row {
@@ -20,6 +29,10 @@
   padding: 16px 0;
   border-bottom: 1px solid var(--line);
   font-size: 12px;
+}
+
+.row:last-child {
+  border-bottom: none;
 }
 
 .row h3 {

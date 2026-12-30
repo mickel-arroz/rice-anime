@@ -1,4 +1,12 @@
-import { useEffect, useState } from "react";
+import {
+  type Ref,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { DescargasDeEstaPc, DescargasState } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
@@ -45,6 +53,9 @@ interface MisSeguimientosProps {
   filtros: Filtros;
   onFiltrosChange: (filtros: Filtros) => void;
   onOpen: (anime: AnimeConTitulo) => void;
+  /** Su botón, para darle el foco. */
+  verVistos: Ref<HTMLButtonElement>;
+  onVerVistos: () => void;
 }
 
 /** "Estoy viendo", con lo que haya que decir antes. */
@@ -58,6 +69,8 @@ export function MisSeguimientos({
   filtros,
   onFiltrosChange,
   onOpen,
+  verVistos,
+  onVerVistos,
 }: MisSeguimientosProps) {
   const [protection, setProtection] = useState<TokenProtection>("encrypted");
 
@@ -65,11 +78,29 @@ export function MisSeguimientos({
     window.riceAnime.getTokenProtection().then(setProtection);
   }, []);
 
+  const { current, cola, pausados, apartados, terminadas, emparejados, ultimas } = descargas;
+  // Lo mismo mientras no cambie nada, para que la lista no se pinte otra vez al abrir un Detalle.
+  const fuentes = useMemo(
+    () => ({ current, cola, pausados, apartados, terminadas, emparejados }),
+    [current, cola, pausados, apartados, terminadas, emparejados],
+  );
+  const visibles = useMemo(
+    () =>
+      seguimientos &&
+      orden &&
+      ordenar(filtrar(seguimientos, filtros), orden, { ultimas, emparejados }),
+    [seguimientos, filtros, orden, ultimas, emparejados],
+  );
+  const latestOpen = useRef(onOpen);
+  useLayoutEffect(() => {
+    latestOpen.current = onOpen;
+  });
+  const open = useCallback((anime: AnimeConTitulo) => latestOpen.current(anime), []);
+
   const warning = protectionWarnings[protection];
 
   const content = () => {
-    if (seguimientos && orden) {
-      const visibles = filtrar(seguimientos, filtros);
+    if (seguimientos && visibles) {
       if (seguimientos.length > 0 && visibles.length === 0) {
         return (
           <NingunoPasa
@@ -82,8 +113,10 @@ export function MisSeguimientos({
       }
       return (
         <SeguimientoList
-          seguimientos={ordenar(visibles, orden, descargas)}
-          {...{ descargas, percent, onOpen }}
+          seguimientos={visibles}
+          descargas={fuentes}
+          percent={percent}
+          onOpen={open}
         />
       );
     }
@@ -114,6 +147,9 @@ export function MisSeguimientos({
       {warning && <Notice>{warning}</Notice>}
       {paso?.status === "finished" && <PasoNotice {...pasoFinished(paso)} />}
       <TitleRow title="Estoy viendo">
+        <Button ref={verVistos} variant="secondary" onClick={onVerVistos}>
+          Ver vistos
+        </Button>
         {/* Sin ninguno, no hay nada que ordenar. */}
         {orden && seguimientos && seguimientos.length > 0 && (
           <OrdenYFiltros {...{ orden, filtros, onFiltrosChange }} onOrdenChange={setOrden} />

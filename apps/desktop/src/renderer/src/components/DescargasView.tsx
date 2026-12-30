@@ -1,4 +1,9 @@
-import { episodioGraceMs, type FichaRef, minuteMs } from "@rice-anime/shared";
+import {
+  descargasVisiblesDays,
+  episodioGraceMs,
+  type FichaRef,
+  minuteMs,
+} from "@rice-anime/shared";
 import { type RefObject, useRef } from "react";
 import {
   type DescargasDeEstaPc,
@@ -11,7 +16,8 @@ import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
 import { agoText } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
-import { hasPendientes, isFallida } from "../en-esta-pc.ts";
+import { colaStatus, hasPendientes, isFallida, recientes } from "../en-esta-pc.ts";
+import { useFocusAfter } from "../focus.ts";
 import { descargasFailure, downloadsOff } from "../messages.ts";
 import { tableroRows } from "../tablero.ts";
 import { isWaiting } from "../useEspera.ts";
@@ -27,6 +33,7 @@ import { Button } from "./ui/Button.tsx";
 import { Notice } from "./ui/Notice.tsx";
 import { QuietLoading } from "./ui/QuietLoading.tsx";
 import { Skeleton } from "./ui/Skeleton.tsx";
+import { SteadyButton } from "./ui/SteadyButton.tsx";
 import { ViewHead } from "./ViewHead.tsx";
 
 interface DescargasViewProps extends Descargas {
@@ -44,6 +51,8 @@ interface DescargasViewProps extends Descargas {
   /** Sigue ese Anime, o todavía no se sabe. */
   isFollowed: (ficha: FichaRef) => boolean;
   onOpenAnime: (anime: AnimeConTitulo) => void;
+  /** Hay un Detalle abierto encima. */
+  isDetalleOpen: boolean;
   /** Abre la elección de la Ficha de ese Anime. */
   onChooseFicha: (anime: FichaPorElegir) => void;
   onOpenAjustes: () => void;
@@ -54,9 +63,12 @@ interface DescargasViewProps extends Descargas {
 export function DescargasView(props: DescargasViewProps) {
   const { isColaPending, isSyncing, sync, offline, onClose } = props;
   const title = useRef<HTMLHeadingElement>(null);
+  // Lo que lo abrió puede haber terminado mientras tanto.
+  useFocusAfter(props.isDetalleOpen, title);
   return (
     <>
       <ViewHead title="Descargas" titleRef={title} onClose={onClose}>
+        {!isColaPending && <PausaDeTodoButton {...props} />}
         {(props.isDownloading || hasDescargas(props)) && !isColaPending && (
           <Button variant="secondary" disabled={offline || isSyncing} onClick={sync}>
             {isSyncing ? "Actualizando" : "Actualizar"}
@@ -65,6 +77,21 @@ export function DescargasView(props: DescargasViewProps) {
       </ViewHead>
       {isColaPending ? <DescargasLoading /> : <Content {...props} viewTitle={title} />}
     </>
+  );
+}
+
+/** Pausa todo lo que baja o está en la cola, o lo reanuda. Sin nada de eso, no sale. */
+function PausaDeTodoButton(props: DescargasViewProps) {
+  const { current, isTodoEnPausa } = props;
+  const status = colaStatus(props);
+  const isPaused = isTodoEnPausa || (!current && status === "paused");
+  if (!isPaused && !current && status === "empty") return null;
+  return (
+    <span className={styles.pausaDeTodo}>
+      <SteadyButton variant="secondary" onClick={() => window.riceAnime.setPausaDeTodo(!isPaused)}>
+        {isPaused ? "Reanudar todo" : "Pausar todo"}
+      </SteadyButton>
+    </span>
   );
 }
 
@@ -79,6 +106,7 @@ interface ContentProps extends DescargasViewProps {
 function Content(props: ContentProps) {
   const { current, cola, apartados, terminadas, askFailed, enCurso } = props;
   const { isDownloading, offline, system, hasSeguimientos, onOpenAnime, onOpenAjustes } = props;
+  const now = useNow();
   const { rejection, chooseFolder } = useFolderChoice(system);
   const activate = (
     <Button variant="primary" onClick={onOpenAjustes}>
@@ -93,20 +121,29 @@ function Content(props: ContentProps) {
       </Empty>
     );
   }
-  const rows = tableroRows(props);
-  const fallidas = terminadas.filter(isFallida);
+  // Lo anterior sigue en el Detalle de cada Anime.
+  const visibles = recientes(terminadas, now);
+  const rows = tableroRows({ ...props, terminadas: visibles });
+  const fallidas = visibles.filter(isFallida);
+  const status = colaStatus(props);
   const isPending = cola !== null && cola.length > 0;
   /** No queda nada por hacer. */
   const isIdle = !current && cola?.length === 0 && apartados.length === 0;
   const boardText = () => {
     if (!isPending) return "Pulsa un Episodio para ver qué pasó con él.";
+    if (status === "paused") {
+      return props.isTodoEnPausa
+        ? "Pulsa un Episodio para descargarlo ahora: los demás siguen en pausa."
+        : "Lo que queda en la cola está en pausa. Pulsa un Episodio para reanudarlo.";
+    }
     if (enCurso?.isColaStopped) return "La cola espera a la Descarga en curso.";
     if (
       !current &&
       cola?.every(({ episodios }) => episodios.every((one) => isWaiting(one.readyAt)))
     )
       return `Lo que acaba de salir espera ${episodioGraceMs / minuteMs} minutos, para dar tiempo a que estén todos sus reproductores.`;
-    const order = "La cola baja de uno en uno, del más antiguo al más nuevo.";
+    const order =
+      "La cola baja de uno en uno, del más antiguo al más nuevo. Pulsa un Episodio para adelantarlo o pausarlo.";
     return apartados.length > 0 ? `${order} Los que te esperan no la detienen.` : order;
   };
 
@@ -118,18 +155,26 @@ function Content(props: ContentProps) {
       <Summary {...props} />
       {offline && (
         <Notice>
-          {(current || isPending) && "Lo que ya está en cola sigue bajando. "}
+          {(current || status === "going") && "Lo que ya está en cola sigue bajando. "}
           “Reintentar” y “Volver a descargar” vuelven cuando haya conexión con la API.
         </Notice>
       )}
       {!cola && !offline && <Notice failure>{descargasFailure}</Notice>}
       {askFailed && !offline && <Notice failure>{askFailed.text}</Notice>}
       {rejection && <Notice failure>{rejection}</Notice>}
+      {props.isTodoEnPausa && (
+        <Notice title="Todo en pausa">
+          {current
+            ? "Solo baja el que pediste descargar ahora."
+            : "No baja nada hasta que lo reanudes, tampoco los Episodios que salgan mientras tanto."}
+        </Notice>
+      )}
       {current && enCurso && (
         <DescargaEnCursoCard
           current={current}
           info={enCurso}
           fichas={fichasDe(current)}
+          onOpenAnime={onOpenAnime}
           action={
             <DescargaButton
               ficha={current}
@@ -146,7 +191,7 @@ function Content(props: ContentProps) {
       )}
       {isDownloading &&
         isIdle &&
-        fallidas.length === 0 &&
+        !terminadas.some(isFallida) &&
         (hasSeguimientos || terminadas.length > 0 ? (
           <Notice title="Al día">Esta PC tiene todos los Episodios que le tocan.</Notice>
         ) : (
@@ -158,7 +203,7 @@ function Content(props: ContentProps) {
       {apartados.length > 0 && (
         <ApartadosList
           apartados={apartados}
-          hasMore={current !== null || isPending}
+          others={current || status === "going" ? "going" : isPending ? "paused" : "none"}
           viewTitle={props.viewTitle}
           onOpenAnime={onOpenAnime}
           onChoose={props.onChooseFicha}
@@ -167,11 +212,20 @@ function Content(props: ContentProps) {
       {fallidas.length > 0 && (
         <FallidasList fallidas={fallidas} isFollowed={props.isFollowed} context={context} />
       )}
-      {rows.length > 0 && (
+      {(rows.length > 0 || terminadas.length > 0) && (
         <section className={styles.section} aria-labelledby="por-anime">
           <h2 id="por-anime">Por Anime</h2>
-          <p>{boardText()}</p>
-          <DescargasBoard rows={rows} context={context} onOpenAnime={onOpenAnime} />
+          {rows.length > 0 ? (
+            <>
+              <p>{boardText()}</p>
+              <DescargasBoard rows={rows} context={context} onOpenAnime={onOpenAnime} />
+            </>
+          ) : (
+            <p>
+              Ninguna Descarga terminó en los últimos {descargasVisiblesDays} días. Las anteriores
+              siguen en el Detalle de cada Anime.
+            </p>
+          )}
         </section>
       )}
     </>

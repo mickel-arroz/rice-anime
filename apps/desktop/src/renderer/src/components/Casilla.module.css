@@ -33,6 +33,11 @@
   --tone: var(--casilla-on-the-way);
 }
 
+/* El mismo gris de lo que no baja, pero con el borde entero: sigue en la cola. */
+.paused {
+  --tone: var(--casilla-off);
+}
+
 .attention {
   --tone: var(--casilla-attention);
 }
@@ -63,16 +68,30 @@
     var(--percent-height, 4px) no-repeat;
   content: "";
   pointer-events: none;
-  transition: background-size 0.3s linear;
+  /* 30 veces por segundo, como los pétalos: a la velocidad de la pantalla gastaría más que la propia bajada. */
+  transition: background-size 0.3s steps(9);
 }
 
 .working {
-  animation: working 1.2s ease-in-out infinite alternate;
+  animation: working 1.2s steps(9) infinite alternate;
 }
 
+/* La curva de `ease-in-out` en cuatro partes de nueve pasos: también 30 por segundo. */
 @keyframes working {
   from {
     opacity: 0.5;
+  }
+
+  25% {
+    opacity: 0.565;
+  }
+
+  50% {
+    opacity: 0.75;
+  }
+
+  75% {
+    opacity: 0.935;
   }
 }
 

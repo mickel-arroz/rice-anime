@@ -35,6 +35,12 @@ export async function boxOf(one: Locator) {
   };
 }
 
+/** El panel ya terminó de entrar. */
+export const entered = (panel: Locator) =>
+  panel.evaluate((dialog) =>
+    Promise.all(dialog.getAnimations().map(({ finished }) => finished)).then(() => {}),
+  );
+
 /** Si se ve entero en el otro o, sin otro, en la ventana. `toBeInViewport` falla dentro de dos columnas. */
 export async function isInside(inner: Locator, outer: Locator | null) {
   const box = await inner.boundingBox();

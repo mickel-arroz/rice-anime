@@ -27,6 +27,7 @@ App de escritorio gratuita para Windows, macOS y Linux. Busca en AnimeAV1 y, cua
 - **Reconoce lo que ya tienes.** Busca en tu carpeta los Episodios de lo que sigues y no los baja otra vez.
 - **Aguanta los cortes.** Si se va internet o apagas la computadora, sigue la próxima vez. Si un Servidor de video falla, prueba con otro.
 - **Te enseña lo nuevo.** El Inicio muestra los Animes recién añadidos y te avisa de ellos. Los que no te interesan se quitan con un clic.
+- **Recuerda lo que ya viste.** Marca un Anime terminado como Visto, ponle estrellas y tenlo en su propia lista.
 - **Ordena las temporadas.** En cada Anime ves sus precuelas, secuelas y películas en una línea de tiempo.
 - **Va contigo.** Entra con la misma cuenta en otra computadora y tendrás la misma lista. También ves qué Episodios tiene cada una.
 - **No estorba.** Al cerrar la ventana se queda en la bandeja del sistema y sigue trabajando.
@@ -73,7 +74,7 @@ Los avisos de Windows y macOS salen porque la app no lleva una firma de pago. [`
 
 1. Abre rice-anime y pulsa **Iniciar sesión con Google**. Se termina en tu navegador.
 2. Busca un Anime y ábrelo.
-3. Pulsa **Estoy viendo**, elige desde qué Episodio, o **Solo los nuevos**, y confírmalo.
+3. Pulsa **Estoy viendo**, elige desde qué Episodio, o **Solo los nuevos** si no está finalizado, y confírmalo.
 4. Abajo, pulsa **Activar**, elige la carpeta donde quieres los videos y enciende **Esta PC descarga episodios**.
 
 Ya puedes cerrar la ventana. Para salir del todo, usa **Salir** en el icono de la bandeja.

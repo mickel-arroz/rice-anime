@@ -7,6 +7,7 @@ const noElegibles: ReadonlySet<CasillaState> = new Set<CasillaState>([
   "downloaded",
   "downloading",
   "queued",
+  "paused",
   "apart",
   "upcoming",
 ]);

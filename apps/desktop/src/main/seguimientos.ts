@@ -3,6 +3,7 @@ import {
   fichaKey,
   fichaRef,
   hasFicha,
+  hasSomeFicha,
   type Seguimiento,
   type SeguimientoRequest,
   seguimientoPath,
@@ -54,9 +55,7 @@ export function createSeguimientos(options: SeguimientosOptions) {
       // Vale para todo el Anime, y la respuesta puede traer Fichas suyas que aquí no se conocían.
       const changed = [ficha, ...(saved?.fichas ?? [])];
       const mustReload = loader.applySaved((state) => {
-        const others = state.seguimientos?.filter(
-          (one) => !changed.some((ficha) => hasFicha(one, ficha)),
-        );
+        const others = state.seguimientos?.filter((one) => !hasSomeFicha(one, changed));
         return others ? { ...state, seguimientos: saved ? [saved, ...others] : others } : state;
       });
       if (mustReload) loader.load();
@@ -91,6 +90,31 @@ export function createSeguimientos(options: SeguimientosOptions) {
         if (!response.ok) throw new ApiError(response.status);
         return null;
       }),
+
+    /** La API lo volvió a seguir por otro cambio, como estaba. Si ya se seguía, no hace nada. */
+    restored(seguimiento: Seguimiento) {
+      const { fichas, createdAt } = seguimiento;
+      if (loader.getState().seguimientos?.some((one) => hasSomeFicha(one, fichas))) return;
+      onSaved(seguimiento);
+      const mustReload = loader.applySaved((state) => {
+        if (!state.seguimientos) return state;
+        // Van del más reciente al más antiguo.
+        const older = state.seguimientos.findIndex((one) => one.createdAt < createdAt);
+        const index = older === -1 ? state.seguimientos.length : older;
+        return { ...state, seguimientos: state.seguimientos.toSpliced(index, 0, seguimiento) };
+      });
+      if (mustReload) loader.load();
+    },
+
+    /** La API lo dejó de seguir por otro cambio. */
+    removed({ fichas }: Pick<Seguimiento, "fichas">) {
+      const mustReload = loader.applySaved((state) => {
+        if (!state.seguimientos) return state;
+        const others = state.seguimientos.filter((one) => !hasSomeFicha(one, fichas));
+        return { ...state, seguimientos: others };
+      });
+      if (mustReload) loader.load();
+    },
 
     /**
      * Cada vez que la sesión se comprueba con la API, se pone al día con lo que se haya hecho en

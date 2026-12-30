@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { CarpetaRaiz } from "../shared/ajustes.ts";
 import { createAjustes } from "./ajustes.ts";
-import type { RootCheck } from "./file-guard.ts";
+import type { Root, RootCheck } from "./file-guard.ts";
 
 let dir: string;
 let file: string;
@@ -29,16 +29,30 @@ function openAjustes({ valid = ["/anime"] }: { valid?: string[] } = {}) {
     changes: [] as (CarpetaRaiz | null)[],
     /** Las veces que quedó elegida una carpeta. */
     chosen: 0,
+    /** Las veces que la Carpeta raíz es otra, o deja de tener un problema. */
+    available: 0,
+    /** Las veces que se comprobó una en el disco. */
+    checks: 0,
     freeBytes: 1000,
+    /** Lo que espera el disco antes de responder lo que ya leyó. */
+    held: Promise.resolve(),
+  };
+  const checkRoot = async (path: string): Promise<RootCheck> => {
+    opened.checks++;
+    const { freeBytes, held } = opened;
+    if (opened.valid.has(path)) {
+      await held;
+      return { ok: true, path, freeBytes };
+    }
+    return { ok: false, problem: path === "/" ? "drive-root" : "missing" };
   };
   const ajustes = createAjustes({
     file,
     guard: {
-      checkRoot: async (path): Promise<RootCheck> => {
-        if (opened.valid.has(path)) {
-          return { ok: true, path, freeBytes: opened.freeBytes };
-        }
-        return { ok: false, problem: path === "/" ? "drive-root" : "missing" };
+      checkRoot,
+      openRoot: async (folder) => {
+        const check = await checkRoot(folder);
+        return check.ok ? { ok: true, root: check as Partial<Root> as Root } : check;
       },
     },
     pickFolder: async (current) => {
@@ -50,6 +64,7 @@ function openAjustes({ valid = ["/anime"] }: { valid?: string[] } = {}) {
       return opened.apiWorks;
     },
     onChange: (carpeta) => opened.changes.push(carpeta),
+    onAvailable: () => opened.available++,
     onChosen: () => opened.chosen++,
   });
   return { ...ajustes, opened };
@@ -117,6 +132,52 @@ test("dice que quedó elegida una carpeta, también la misma; no si se cancela, 
   expect(opened.chosen).toBe(2);
 });
 
+test("solo avisa de que se puede usar si es otra o deja de tener un problema, no si cambia su espacio", async () => {
+  const { getCarpetaRaiz, chooseCarpetaRaiz, opened } = openAjustes({
+    valid: ["/anime", "/series"],
+  });
+  opened.picked = "/anime";
+  await chooseCarpetaRaiz();
+  expect(opened.available).toBe(1);
+
+  opened.freeBytes = 500;
+  await getCarpetaRaiz();
+  expect(opened.changes.at(-1)).toEqual({ ...anime, freeBytes: 500 });
+  await chooseCarpetaRaiz();
+  expect(opened.available).toBe(1);
+
+  // El disco se desconecta y vuelve.
+  opened.valid.delete("/anime");
+  await getCarpetaRaiz();
+  expect(opened.available).toBe(1);
+  opened.valid.add("/anime");
+  await getCarpetaRaiz();
+  expect(opened.available).toBe(2);
+
+  opened.picked = "/series";
+  await chooseCarpetaRaiz();
+  expect(opened.available).toBe(3);
+});
+
+test("una lectura vieja que llega tarde no sustituye a una más nueva", async () => {
+  const { getCarpetaRaiz, chooseCarpetaRaiz, opened } = openAjustes();
+  opened.picked = "/anime";
+  await chooseCarpetaRaiz();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  opened.held = promise;
+  const old = getCarpetaRaiz();
+  opened.held = Promise.resolve();
+  opened.freeBytes = 500;
+  await getCarpetaRaiz();
+  const newest = { ...anime, freeBytes: 500 };
+  expect(opened.changes).toEqual([anime, newest]);
+
+  resolve();
+
+  expect(await old).toEqual(newest);
+  expect(opened.changes).toEqual([anime, newest]);
+});
+
 test("no se puede activar la descarga sin una Carpeta raíz válida", async () => {
   const { chooseCarpetaRaiz, setDownloads, opened } = openAjustes();
   expect(await setDownloads(true)).toBe("no-folder");
@@ -150,4 +211,23 @@ test("un archivo dañado cuenta como no haber elegido ninguna", async () => {
     await writeFile(file, content);
     expect(await openAjustes().getCarpetaRaiz()).toBeNull();
   }
+});
+
+test("abrirla la comprueba una sola vez, y dice cómo está; saber cuál es no mira el disco", async () => {
+  const { openCarpetaRaiz, chooseCarpetaRaiz, getPath, opened } = openAjustes();
+  expect(await openCarpetaRaiz()).toEqual({ ok: false, path: null, problem: "missing" });
+  opened.picked = "/anime";
+  await chooseCarpetaRaiz();
+  opened.checks = 0;
+  opened.freeBytes = 500;
+
+  expect(getPath()).toBe("/anime");
+  expect(opened.checks).toBe(0);
+  expect(await openCarpetaRaiz()).toMatchObject({ ok: true, root: { path: "/anime" } });
+  expect(opened.checks).toBe(1);
+  expect(opened.changes.at(-1)).toEqual({ ...anime, freeBytes: 500 });
+
+  opened.valid.clear();
+  expect(await openCarpetaRaiz()).toEqual({ ok: false, path: "/anime", problem: "missing" });
+  expect(opened.changes.at(-1)).toEqual({ path: "/anime", problem: "missing", freeBytes: null });
 });

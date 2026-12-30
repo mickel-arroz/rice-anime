@@ -9,6 +9,7 @@ import type {
 import { sql } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
+  check,
   foreignKey,
   index,
   integer,
@@ -176,7 +177,11 @@ export const ficha = sqliteTable(
     tipo: text("tipo").$type<TipoDeAnime>(),
     estado: text("estado").$type<EstadoDeAnime>(),
   },
-  (table) => [primaryKey({ columns: [table.sitio, table.slug] })],
+  (table) => [
+    primaryKey({ columns: [table.sitio, table.slug] }),
+    // Para los que se llaman igual: `animes-nuevos.ts` lo busca escrito así.
+    index("ficha_title_idx").on(table.sitio, sql`lower(${table.title})`),
+  ],
 );
 
 export const episodio = sqliteTable(
@@ -379,6 +384,48 @@ export const seguimiento = sqliteTable(
     foreignKey({ columns: [table.sitio, table.slug], foreignColumns: [ficha.sitio, ficha.slug] }),
   ],
 );
+
+/**
+ * Un Usuario terminó de ver el Anime de esa Ficha, con las estrellas que le dio. Si marcó dos Fichas que después
+ * se emparejaron, solo cuenta el que calificó más tarde (`isVistoOf`).
+ */
+export const visto = sqliteTable(
+  "visto",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    ...fichaColumns(),
+    calificacion: real("calificacion").notNull(),
+    /** Cuándo se marcó, o cuándo lo terminó por última vez si lo volvió a seguir. */
+    markedAt: integer("marked_at", { mode: "timestamp_ms" }).notNull(),
+    /** Cuándo se calificó por última vez. */
+    ratedAt: integer("rated_at", { mode: "timestamp_ms" }).notNull(),
+    /** Los del Seguimiento que se quitó al marcarlo, para poder devolverlo; `null` si no se seguía. */
+    startEpisodio: integer("start_episodio"),
+    followedAt: integer("followed_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.sitio, table.slug] }),
+    foreignKey({ columns: [table.sitio, table.slug], foreignColumns: [ficha.sitio, ficha.slug] }),
+    check(
+      "visto_calificacion",
+      sql`"calificacion" between 1 and 5 and "calificacion" * 2 = cast("calificacion" * 2 as integer)`,
+    ),
+    // Los últimos marcados: una tanda lee solo los suyos.
+    index("visto_marked_idx").on(table.userId, table.markedAt, table.slug, table.sitio),
+    // Quién marcó una Ficha, para subir su versión (`version-de-vistos.ts`).
+    index("visto_ficha_idx").on(table.sitio, table.slug),
+  ],
+);
+
+/** Cuántas veces cambiaron los Vistos de un Usuario. Sin fila, ninguna. La sube `version-de-vistos.ts`. */
+export const versionDeVistos = sqliteTable("version_de_vistos", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+});
 
 /**
  * El registro de Descargas: una fila por cada una que terminó en un Dispositivo (ADR 0004), con la Ficha

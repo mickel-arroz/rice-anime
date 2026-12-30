@@ -1,4 +1,5 @@
 import {
+  type ExpectedEpisodio,
   type Ficha,
   type FichaRef,
   type FichaUpload,
@@ -85,6 +86,7 @@ export function createAnimeDetail({ reader, catalogo, onChange }: AnimeDetailOpt
       const linea = lineaDeTiempo(abierto, relacionados, new Date().toISOString().slice(0, 10));
       show({ anime: merge(saved, nuevo), reading: "read", generos, relacionados: linea });
       const save = async () => {
+        if (!hasChanges(saved, nuevo)) return;
         await catalogo.saveFicha(ficha, nuevo);
         if (nuevo.episodios.length === 0 || signal.aborted) return;
         // La fecha de detección la pone la API.
@@ -123,7 +125,11 @@ interface DetailView {
 }
 
 export const visto = (saved: Ficha | null): AnimeVisto | null =>
-  saved && { ...saved, estado: saved.estado ?? null, complete: saved.listed !== null };
+  saved && {
+    ...saved,
+    ...{ tipo: saved.tipo ?? null, estado: saved.estado ?? null },
+    complete: saved.listed !== null,
+  };
 
 /** Lo recién leído, solo con los Episodios que faltan en lo guardado: es lo que se sube. */
 export function onlyNew(saved: Ficha | null, leido: FichaUpload): FichaUpload {
@@ -131,12 +137,36 @@ export function onlyNew(saved: Ficha | null, leido: FichaUpload): FichaUpload {
   return { ...leido, episodios: leido.episodios.filter(({ number }) => !known.has(number)) };
 }
 
+/**
+ * Si lo recién leído, ya con `onlyNew`, dice algo que el Catálogo no tenga. Lo que una lectura no trae no cuenta,
+ * porque tampoco borra lo guardado. Una sin Episodios cuenta siempre: puede ser ya de un Anime nuevo, y la API lo anota.
+ */
+export function hasChanges(saved: Ficha | null, leido: FichaUpload): boolean {
+  if (!saved || leido.episodios.length > 0 || leido.listed?.count === 0) return true;
+  const { title, imageUrl, listed, expected } = leido;
+  // La API guarda los textos sin espacios alrededor.
+  const description = leido.description?.trim();
+  return (
+    title.trim() !== saved.title ||
+    (imageUrl !== null && imageUrl !== saved.imageUrl) ||
+    (!!description && description !== saved.description) ||
+    leido.tipo !== (saved.tipo ?? null) ||
+    leido.estado !== (saved.estado ?? null) ||
+    (listed !== undefined &&
+      (listed.count !== saved.listed?.count || listed.last !== saved.listed.last)) ||
+    (expected !== undefined && !isSameExpected(expected, saved.expected))
+  );
+}
+
+const isSameExpected = (a: ExpectedEpisodio | null, b: Ficha["expected"]) =>
+  a && b ? a.number === b.number && Date.parse(a.at) === Date.parse(b.at) : a === b;
+
 /** Lo guardado con lo recién leído, que son solo los Episodios que faltaban. */
 export function merge(saved: Ficha | null, { episodios, ...metadata }: FichaUpload): AnimeVisto {
   const added = episodios.map(({ number }) => ({ number, detectedAt: null }));
   return {
     title: metadata.title,
-    estado: metadata.estado,
+    ...{ tipo: metadata.tipo, estado: metadata.estado },
     imageUrl: metadata.imageUrl ?? saved?.imageUrl ?? null,
     description: metadata.description ?? saved?.description ?? null,
 

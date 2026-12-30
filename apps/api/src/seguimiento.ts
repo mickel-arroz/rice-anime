@@ -16,16 +16,14 @@ import {
   type AnyUsuario,
   anterioresJson,
   detectedAtOf,
-  estadoOf,
-  fichasJson,
+  fichasConEtiquetasJson,
   isMissingIn,
   isOfAnime,
   isPrincipalOf,
   isSeguimientoOf,
   publishedAtOf,
   readAnteriores,
-  readFichas,
-  tipoOf,
+  readFichasConEtiquetas,
 } from "./anime.ts";
 import { readBody } from "./body.ts";
 import { fichaParams, readFichaRef } from "./catalogo.ts";
@@ -49,28 +47,32 @@ export function seguimientoRoutes({ db, requireSession }: RouteDependencies) {
     const userId = c.var.user.id;
     const { startEpisodio } = await readBody(c, seguimientoRequest);
 
-    const [found] = await db
-      .select({ last: sql<number | null>`(${lastEpisodio(episodio.number, userId, ref)})` })
-      .from(ficha)
-      .where(isOfFicha(ficha, ref));
+    const [[found], [followed]] = await db.batch([
+      db
+        .select({ last: sql<number | null>`(${lastEpisodio(episodio.number, userId, ref)})` })
+        .from(ficha)
+        .where(isOfFicha(ficha, ref)),
+      db
+        .select({ sitio: seguimiento.sitio, slug: seguimiento.slug })
+        .from(seguimiento)
+        .where(isSeguimientoOf(userId, ref)),
+    ]);
     if (!found) throw new HTTPException(404);
     // No se exige que exista: un Sitio puede saltarse un número, y "solo nuevos" aún no salió.
     if (startEpisodio > nextEpisodio(found.last)) throw new HTTPException(400);
 
-    const [followed] = await db
-      .select({ sitio: seguimiento.sitio, slug: seguimiento.slug })
-      .from(seguimiento)
-      .where(isSeguimientoOf(userId, ref));
-    await db
-      .insert(seguimiento)
-      // Si ya sigue el Anime desde otra Ficha, es ese el que cambia.
-      .values({ userId, ...(followed ?? ref), startEpisodio, createdAt: new Date() })
-      .onConflictDoUpdate({
-        target: [seguimiento.userId, seguimiento.sitio, seguimiento.slug],
-        set: { startEpisodio },
-      });
-    const [saved] = await selectSeguimientos(db, userId, ref);
-    // Otro Dispositivo pudo borrarlo justo después.
+    const [, [saved]] = await db.batch([
+      db
+        .insert(seguimiento)
+        // Si ya sigue el Anime desde otra Ficha, es ese el que cambia.
+        .values({ userId, ...(followed ?? ref), startEpisodio, createdAt: new Date() })
+        .onConflictDoUpdate({
+          target: [seguimiento.userId, seguimiento.sitio, seguimiento.slug],
+          set: { startEpisodio },
+        }),
+      selectSeguimientos(db, userId, ref),
+    ]);
+    // Solo falta si, desde la primera lectura, la Ficha que seguía dejó de ser del mismo Anime.
     if (!saved) throw new HTTPException(409);
     return c.json<Seguimiento>(toSeguimiento(saved));
   });
@@ -104,7 +106,7 @@ const lastEpisodio = (data: SQLWrapper, userId: AnyUsuario, ref: FichaRef | type
 
 /** Un Episodio, como un JSON que lee `readLast`. */
 const lastJson = (userId: AnyUsuario) =>
-  sql`json_object('number', ${episodio.number}, 'detectedAt', ${detectedAtOf(userId, episodio)},
+  sql`json_object('number', ${episodio.number}, 'detectedAt', ${detectedAtOf(userId, episodio, episodio)},
     'publishedAt', ${publishedAtOf(userId, episodio)})`;
 
 function readLast(json: string): Seguimiento["lastEpisodio"] {
@@ -121,18 +123,16 @@ function readLast(json: string): Seguimiento["lastEpisodio"] {
 }
 
 /** Los Seguimientos de un Usuario, uno por Anime, o solo el del Anime de una Ficha. */
-const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
+export const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
   db
     .select({
       sitio: ficha.sitio,
       slug: ficha.slug,
-      fichas: fichasJson(userId, seguimiento),
+      fichas: fichasConEtiquetasJson(userId, seguimiento),
       anteriores: anterioresJson(userId, seguimiento),
       isSoloEnRespaldo: isMissingIn(sitioPrincipal.id, userId, seguimiento).mapWith(Boolean),
       title: ficha.title,
       imageUrl: ficha.imageUrl,
-      tipo: tipoOf(userId, seguimiento),
-      estado: estadoOf(userId, seguimiento),
       startEpisodio: seguimiento.startEpisodio,
       createdAt: seguimiento.createdAt,
       last: sql<string | null>`(${lastEpisodio(lastJson(userId), userId, seguimiento)})`,
@@ -149,15 +149,15 @@ const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
     .where(and(eq(seguimiento.userId, userId), isSeguimientoOf(userId, ref ?? seguimiento)))
     .orderBy(desc(seguimiento.createdAt), ficha.slug, ficha.sitio);
 
-function toSeguimiento(found: Awaited<ReturnType<typeof selectSeguimientos>>[number]): Seguimiento {
+export function toSeguimiento(
+  found: Awaited<ReturnType<typeof selectSeguimientos>>[number],
+): Seguimiento {
   const { last, recent, createdAt, ...row } = found;
   const episodios = (JSON.parse(recent) as number[]).sort((a, b) => a - b);
   const previousEpisodios = episodios.slice(0, -recentEpisodiosCount);
   return {
     ...row,
-    tipo: row.tipo ?? undefined,
-    estado: row.estado ?? undefined,
-    fichas: readFichas(row.fichas),
+    ...readFichasConEtiquetas(row.fichas),
     anteriores: readAnteriores(row.anteriores),
     createdAt: createdAt.toISOString(),
     lastEpisodio: last === null ? null : readLast(last),

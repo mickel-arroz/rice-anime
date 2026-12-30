@@ -1,5 +1,4 @@
-import { existsSync } from "node:fs";
-import { homedir, hostname } from "node:os";
+import { cpus, homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import {
   episodioNumber,
@@ -22,6 +21,7 @@ import { noSeguimientos } from "../shared/seguimientos.ts";
 import { noDisponible } from "../shared/sitios.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
 import { noValidarTodos } from "../shared/validar.ts";
+import { noVistos } from "../shared/vistos.ts";
 import { createActualizaciones, installMode, type Updater } from "./actualizaciones.ts";
 import { createSelfUpdater } from "./actualizador.ts";
 import { type Ajustes, createAjustes } from "./ajustes.ts";
@@ -51,7 +51,7 @@ import { createMeasure } from "./descargas/calidad.ts";
 import { createCarpetas } from "./descargas/carpetas.ts";
 import { createComprobar } from "./descargas/comprobacion.ts";
 import { createConexionesPorServidor } from "./descargas/conexiones.ts";
-import { createDescargar, type OpenRoot } from "./descargas/descargar.ts";
+import { createDescargar } from "./descargas/descargar.ts";
 import type { SitioDeDescargas } from "./descargas/episodio-en-sitios.ts";
 import { findHerramientas, preparedDir } from "./descargas/herramientas.ts";
 import { createDescargasNotifier } from "./descargas/notification.ts";
@@ -62,7 +62,7 @@ import { createFileTransport } from "./descargas/transporte.ts";
 import { createHlsTransport } from "./descargas/transporte-hls.ts";
 import { createYtDlp } from "./descargas/yt-dlp.ts";
 import { computerName, createDispositivoId, osName } from "./dispositivo.ts";
-import { createFileGuard, type FileGuard } from "./file-guard.ts";
+import { createFileGuard } from "./file-guard.ts";
 import { pickFolder } from "./folder-picker.ts";
 import { setDevDockIcon } from "./icon.ts";
 import { connectivityUrls, createInternetCheck } from "./internet.ts";
@@ -73,6 +73,7 @@ import { notify } from "./notify.ts";
 import { createAjusteDeOrden } from "./orden.ts";
 import { createAjusteDePetalos } from "./petalos.ts";
 import { downloadPhoto } from "./photo.ts";
+import { createRegistroLocal } from "./registro-local.ts";
 import { createReleasesFeed, releasePage } from "./releases.ts";
 import { createSession, type Session, type SignedInSession } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
@@ -117,13 +118,12 @@ const hasInternet = createInternetCheck({
 
 interface DescargadorOptions {
   ajustes: Ajustes;
-  guard: FileGuard;
   sitios: Sitios;
   abiertos: Record<SitioId, SitioAbierto>;
 }
 
 /** Con qué se bajan los Episodios en esta PC, sea de quien sea la sesión. */
-function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOptions) {
+function createDescargador({ ajustes, sitios, abiertos }: DescargadorOptions) {
   const herramientas = findHerramientas(
     // Instalada, la app solo trae los de su sistema.
     app.isPackaged
@@ -133,12 +133,7 @@ function createDescargador({ ajustes, guard, sitios, abiertos }: DescargadorOpti
   if (!herramientas) {
     console.error("Faltan ffmpeg y yt-dlp: no se bajan listas HLS ni se comparan calidades");
   }
-  const openRoot: OpenRoot = async () => {
-    const carpeta = await ajustes.getCarpetaRaiz();
-    if (!carpeta) return { ok: false, path: null, problem: "missing" };
-    const opened = await guard.openRoot(carpeta.path);
-    return opened.ok ? opened : { ...opened, path: carpeta.path };
-  };
+  const openRoot = ajustes.openCarpetaRaiz;
   const carpetas = createCarpetas(dataFile("carpetas.json"));
   const deDescargas = (id: SitioId): SitioDeDescargas => {
     const abierto = abiertos[id];
@@ -230,6 +225,13 @@ async function openApp(): Promise<OpenedApp> {
     cipher: safeStorage,
     platform: process.platform,
   });
+  const registroLocal = createRegistroLocal({
+    folder: app.getPath("userData"),
+    version: app.getVersion(),
+    cores: cpus().length,
+    getMetrics: () => app.getAppMetrics(),
+    hasInternet,
+  });
   const session = createSession({
     file: sessionFile,
     api: apiClient,
@@ -240,6 +242,7 @@ async function openApp(): Promise<OpenedApp> {
       name: computerName(hostname()),
       os: osName(process.platform, process.getSystemVersion()),
     },
+    cortes: registroLocal.cortes,
     onChange: (state) => {
       sendToWindow("onSessionChange")(state);
       delUsuario.sessionChanged(state);
@@ -288,11 +291,12 @@ async function openApp(): Promise<OpenedApp> {
     saveDownloads: session.setDownloads,
     onChange: (carpeta) => {
       sendToWindow("onCarpetaRaizChange")(carpeta);
-      if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.resume();
+      if (carpeta && !carpeta.problem) delUsuario.current()?.descargas.retryWaiting();
     },
+    onAvailable: () => delUsuario.current()?.descargas.resume(),
     onChosen: () => delUsuario.current()?.validador.folderChosen(),
   });
-  const descargador = createDescargador({ ajustes, guard, sitios, abiertos });
+  const descargador = createDescargador({ ajustes, sitios, abiertos });
   const ajusteDeAvisos = createAjusteDeAvisos({
     file: dataFile("avisos.json"),
     // Se da por visto lo que ya haya, no lo que salga después.
@@ -323,7 +327,7 @@ async function openApp(): Promise<OpenedApp> {
   const fileOf = (name: string, { usuario, dispositivo }: SignedInSession) =>
     dataFile(`${name}-${encodeURIComponent(usuario.id)}-${dispositivo.id}.json`);
   /** Algo no se pudo guardar. Si no hay conexión, la app lo dice; si la hay, sus listas se ponen al día. */
-  const checkSession = () => void session.refresh().catch(() => {});
+  const checkSession = () => void session.refreshNow().catch(() => {});
   const delUsuario = createPerUsuario({
     request: session.request,
     create: (request, signedIn) =>
@@ -334,10 +338,12 @@ async function openApp(): Promise<OpenedApp> {
           onFailure: checkSession,
           onChange: sendToWindow("onSeguimientosChange"),
         },
+        vistos: { onFailure: checkSession, onChange: sendToWindow("onVistosChange") },
         descargas: {
           ...descargador,
           registroFile: fileOf("descargas", signedIn),
           colaFile: fileOf("cola", signedIn),
+          pausaFile: fileOf("pausa", signedIn),
           ...descargasNotifier,
           onChange: (state) => {
             sendToWindow("onDescargasChange")(state);
@@ -362,6 +368,7 @@ async function openApp(): Promise<OpenedApp> {
         },
         revision: {
           sitios,
+          hasInternet,
           onEpisodiosSaved: (ficha) => {
             delUsuario.current()?.episodiosSaved(ficha);
             animeDetail.refresh(ficha);
@@ -375,12 +382,15 @@ async function openApp(): Promise<OpenedApp> {
           onChange: sendToWindow("onPasoChange"),
         },
         validador: {
-          getCarpetaRaiz: ajustes.getCarpetaRaiz,
+          openRoot: ajustes.openCarpetaRaiz,
           onChange: sendToWindow("onValidarTodosChange"),
         },
       }),
   });
-  const sessionWatch = watchSession(session);
+  const sessionWatch = watchSession({
+    refresh: session.refreshNow,
+    needsRetry: session.needsRetry,
+  });
   const sync = async () => {
     await session.refresh();
     await delUsuario.current()?.synced();
@@ -413,8 +423,9 @@ async function openApp(): Promise<OpenedApp> {
     sync,
     stop: async () => {
       sessionWatch.stop();
+      session.stop();
       actualizaciones.stop();
-      await delUsuario.current()?.stop();
+      await Promise.all([registroLocal.stop(), delUsuario.current()?.stop()]);
     },
     // Aparte: `app.quit()` no funciona dentro del mismo evento que lo acaba de impedir.
     exit: ({ reopen, install }) =>
@@ -483,7 +494,10 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.dispositivos.rename(id, name)) ?? false,
     unlinkDispositivo: async (id) => (await delUsuario.current()?.dispositivos.unlink(id)) ?? false,
     checkAnimeDescargas: async (ficha, title) =>
-      delUsuario.current()?.descargas.checkAnime(ficha, title),
+      // Aunque no haya ningún video suyo que comprobar: así se nota si la Carpeta raíz volvió, o ya no está.
+      delUsuario
+        .current()
+        ?.descargas.checkAnime(ficha, title, { opened: ajustes.openCarpetaRaiz() }),
     askDescarga: async (episodio, kind) =>
       (await delUsuario.current()?.descargas.ask(episodio, kind)) ?? false,
     askSueltos: async (ficha, numbers) =>
@@ -496,6 +510,11 @@ async function openApp(): Promise<OpenedApp> {
     getAnimeEnDispositivos: async (ficha) =>
       (await delUsuario.current()?.enDispositivos.get(ficha)) ?? null,
     cancelDescarga: async (episodio) => delUsuario.current()?.descargas.cancel(episodio),
+    setPausaDeTodo: async (isPaused) =>
+      delUsuario.current()?.descargas.setPausaDeTodo(isPaused === true),
+    setPausa: async (episodio, isPaused) =>
+      delUsuario.current()?.descargas.setPausa(episodio, isPaused === true),
+    downloadNow: async (episodio) => delUsuario.current()?.descargas.downloadNow(episodio),
     resumeDescargas: async () => delUsuario.current()?.descargas.resume(),
     takeElegirRequest: async () => {
       const request = elegirRequest;
@@ -512,6 +531,13 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.seguimientos.follow(...args)) ?? false,
     unfollowAnime: async (ficha) =>
       (await delUsuario.current()?.seguimientos.unfollow(ficha)) ?? false,
+    getVistos: async () => delUsuario.current()?.vistos.getState() ?? noVistos,
+    getTandaDeVistos: async (query) =>
+      (await delUsuario.current()?.vistos.tanda(query)) ?? { status: "failed" },
+    markVisto: async (...args) => (await delUsuario.current()?.vistos.mark(...args)) ?? false,
+    rateVisto: async (...args) => (await delUsuario.current()?.vistos.rate(...args)) ?? false,
+    finishVisto: async (...args) => (await delUsuario.current()?.vistos.finish(...args)) ?? false,
+    removeVisto: async (...args) => (await delUsuario.current()?.vistos.remove(...args)) ?? false,
     getFichasDeAnime: async (ficha) =>
       (await delUsuario.current()?.fichasDeAnime.get(ficha)) ?? null,
     chooseFicha: async (...args) =>
@@ -529,6 +555,7 @@ async function openApp(): Promise<OpenedApp> {
     dismissPaso: async () => delUsuario.current()?.emparejador.dismiss(),
     reviseNow: async () => (await delUsuario.current()?.revision.reviseNow()) ?? false,
     getCarpetaRaiz: ajustes.getCarpetaRaiz,
+    getCarpetaRaizPath: async () => ajustes.getPath(),
     chooseCarpetaRaiz: ajustes.chooseCarpetaRaiz,
     openCarpetaRaiz: async () => {
       const carpeta = await ajustes.getCarpetaRaiz();
@@ -543,8 +570,10 @@ async function openApp(): Promise<OpenedApp> {
     setAutostart: autostart.setEnabled,
     getAvisosDeAnimesNuevos: async () => ajusteDeAvisos.isEnabled(),
     setAvisosDeAnimesNuevos: async (enabled) => ajusteDeAvisos.setEnabled(enabled),
-    getOrden: async () => ajusteDeOrden.get(),
-    setOrden: async (orden) => ajusteDeOrden.set(orden),
+    getOrden: async () => ajusteDeOrden.seguimientos.get(),
+    setOrden: async (orden) => ajusteDeOrden.seguimientos.set(orden),
+    getOrdenDeVistos: async () => ajusteDeOrden.vistos.get(),
+    setOrdenDeVistos: async (orden) => ajusteDeOrden.vistos.set(orden),
     getPetalos: async () => ajusteDePetalos.get(),
     setPetalos: async (petalos) => ajusteDePetalos.set(petalos),
     getActualizaciones: async () => actualizaciones.getState(),
@@ -560,7 +589,7 @@ async function openApp(): Promise<OpenedApp> {
     showVideo: async (episodio) => {
       const path = delUsuario.current()?.descargas.pathOf(episodio);
       if (!path) return;
-      if (existsSync(path)) shell.showItemInFolder(path);
+      if (await guard.isThere(path)) shell.showItemInFolder(path);
       else await shell.openPath(dirname(path));
     },
   };
@@ -576,8 +605,11 @@ async function openApp(): Promise<OpenedApp> {
     if (window === mainWindow.get()) delUsuario.current()?.animesNuevos.windowFocused();
   });
   app.on("activate", lifecycle.activated);
+  // Sin esperar a que cargue la ventana, que la pide después: así la lista sale antes.
+  void session.getState().catch(() => {});
   await lifecycle.start({ isHidden: autostart.isHiddenStart() });
   actualizaciones.start();
+  registroLocal.start();
   return { session, showWindow: lifecycle.showWindow };
 }
 

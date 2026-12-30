@@ -1,4 +1,4 @@
-import type { Dispositivo } from "@rice-anime/shared";
+import type { Dispositivo, OrdenDeVistos } from "@rice-anime/shared";
 import { useCallback, useEffect, useState } from "react";
 import type { CarpetaChoice } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
@@ -79,21 +79,32 @@ export function useAvisosDeAnimesNuevos() {
   };
 }
 
-/** Cómo se ordena "Estoy viendo" en esta PC. */
-export function useOrden() {
+/** Cómo se ordena una lista en esta PC. `read` es siempre la misma función. */
+function useOrdenGuardado<T extends string>(read: () => Promise<T>, save: (orden: T) => void) {
   /** `null` mientras se pregunta. */
-  const [orden, setOrden] = useState<Orden | null>(null);
+  const [orden, setOrden] = useState<T | null>(null);
   useEffect(() => {
-    window.riceAnime.getOrden().then(setOrden);
-  }, []);
+    read().then(setOrden);
+  }, [read]);
   return {
     orden,
-    setOrden(next: Orden) {
+    setOrden(next: T) {
       setOrden(next);
-      window.riceAnime.setOrden(next);
+      save(next);
     },
   };
 }
+
+/** Cómo se ordena "Estoy viendo". */
+export const useOrden = () =>
+  useOrdenGuardado<Orden>(window.riceAnime.getOrden, window.riceAnime.setOrden);
+
+/** Cómo se ordena "Vistos". */
+export const useOrdenDeVistos = () =>
+  useOrdenGuardado<OrdenDeVistos>(
+    window.riceAnime.getOrdenDeVistos,
+    window.riceAnime.setOrdenDeVistos,
+  );
 
 /**
  * Los ajustes de esta PC, sus cambios en curso y cómo terminó el último. `lastChoice` es la carpeta que

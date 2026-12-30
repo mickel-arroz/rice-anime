@@ -1,16 +1,17 @@
 import {
   type Dispositivo,
+  type FichaRef,
   fichaKey,
   isSameFicha,
   type SitioId,
   type Usuario,
 } from "@rice-anime/shared";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { CarpetaChoice } from "../../../shared/ajustes.ts";
 import { systemName } from "../../../shared/avisos-descargas.ts";
 import type { FichaPorElegir } from "../../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
-import { useOrden } from "../ajustes.ts";
+import { useOrden, useOrdenDeVistos } from "../ajustes.ts";
 import { useAnimesNuevos } from "../animes-nuevos.ts";
 import { useAnimeSearch } from "../busqueda.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
@@ -23,6 +24,7 @@ import { DeskLayout } from "../components/DeskLayout.tsx";
 import { DispositivosView } from "../components/DispositivosView.tsx";
 import { HomeStrip } from "../components/HomeStrip.tsx";
 import { MisSeguimientos } from "../components/MisSeguimientos.tsx";
+import { MisVistos } from "../components/MisVistos.tsx";
 import { SearchForm } from "../components/SearchForm.tsx";
 import { SearchResults } from "../components/SearchResults.tsx";
 import { StatusDot } from "../components/StatusDot.tsx";
@@ -31,13 +33,16 @@ import { Button } from "../components/ui/Button.tsx";
 import { Notice } from "../components/ui/Notice.tsx";
 import { useDescargas, useEnCursoInfo } from "../descargas.ts";
 import { useDispositivos } from "../dispositivos.ts";
-import { fallidasAtendidas, hasPendientes, isFallida } from "../en-esta-pc.ts";
+import { fallidasAtendidas, hasPendientes } from "../en-esta-pc.ts";
 import { sinFiltros } from "../filtros.ts";
-import { closedChangeFailures, descarteFailures } from "../messages.ts";
+import { sinFiltrosDeVistos } from "../filtros-de-vistos.ts";
+import { useFocusAfter } from "../focus.ts";
+import { closedChangeFailures, closedVistoFailures, descarteFailures } from "../messages.ts";
 import { usePaso } from "../paso.ts";
 import { useSeguimientos } from "../seguimientos.ts";
 import { useSitiosState } from "../sitio.ts";
 import { useUltimosAgregados } from "../ultimos-agregados.ts";
+import { useVistos } from "../vistos.ts";
 import styles from "./HomeScreen.module.css";
 
 interface HomeScreenProps {
@@ -61,7 +66,7 @@ interface AnimeAbierto extends AnimePorAbrir {
 }
 
 /** Lo que ocupa la columna principal, si no hay una búsqueda. */
-type View = "viendo" | "descargas" | "dispositivos";
+type View = "viendo" | "vistos" | "descargas" | "dispositivos";
 
 /** La "Mesa única": todo lo de la app a la vista, en una sola pantalla. */
 export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
@@ -74,6 +79,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [view, setView] = useState<View>("viendo");
   const orden = useOrden();
   const [filtros, setFiltros] = useState(sinFiltros);
+  const ordenDeVistos = useOrdenDeVistos();
+  const [filtrosDeVistos, setFiltrosDeVistos] = useState(sinFiltrosDeVistos);
   /** Las veces que una notificación abrió el Inicio: cada una estrena la fila de Animes nuevos. */
   const [inicios, setInicios] = useState(0);
   /** `rejected`: la Carpeta raíz que se acaba de elegir y no sirve, si se abrieron por eso. */
@@ -82,17 +89,24 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const isDownloading = dispositivo.downloadsSince !== null;
   const system = systemName(dispositivo.os);
   const seguimientos = useSeguimientos();
+  const vistos = useVistos();
   /** El que sigue se abre siempre por su Ficha principal, venga de donde venga. */
   const openAnime = (anime: AnimePorAbrir) => {
     const { sitio, slug, title } = seguimientos.find(anime) ?? anime;
     setOpened({ ...anime, sitio, slug, title, panel: crypto.randomUUID() });
   };
+  /** Al dejar el Detalle, lo que falló en él ya se vio. */
+  const dismissFailures = (ficha: FichaRef) => {
+    seguimientos.dismissFailure(ficha);
+    vistos.dismissFailure(ficha);
+  };
   const openElegir = ({ en, ...anime }: FichaPorElegir) => openAnime({ ...anime, elegirEn: en });
   const allDescargas = useDescargas((rejected) => setAjustes({ rejected }));
-  const descargas = {
-    ...allDescargas,
-    terminadas: fallidasAtendidas(allDescargas.terminadas, seguimientos.seguimientos),
-  };
+  const terminadas = useMemo(
+    () => fallidasAtendidas(allDescargas.terminadas, seguimientos.seguimientos),
+    [allDescargas.terminadas, seguimientos.seguimientos],
+  );
+  const descargas = { ...allDescargas, terminadas };
   const enCurso = useEnCursoInfo(descargas.current, { system });
   /** Lo que se detendría al reiniciar para actualizar. */
   const seDetiene = { current: descargas.current, percent: enCurso?.percent ?? null };
@@ -105,6 +119,9 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const { failures, dismissFailure, ...animesNuevos } = useAnimesNuevos(seguimientos);
   const dispositivos = useDispositivos();
   const main = useRef<HTMLElement>(null);
+  const verVistos = useRef<HTMLButtonElement>(null);
+  // Al volver de "Vistos", se sigue por el botón que los abrió.
+  useFocusAfter(view === "vistos", verVistos);
 
   const closeSearch = () => {
     setText("");
@@ -143,13 +160,15 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       for (const stop of stops) stop();
     };
   }, []);
+  /** El fallo del detalle abierto se dice en él. */
+  const isOutOfSight = ({ ficha }: { ficha: FichaRef }) => !opened || !isSameFicha(ficha, opened);
   /** Dentro de Descargas no sale: repetiría lo mismo. */
   const dock = () => {
     if (view === "descargas") return null;
     if (!isWorking && !isColaPending) {
       return (
         <DescargasOffDock
-          failedCount={descargas.terminadas.filter(isFallida).length}
+          terminadas={descargas.terminadas}
           onOpen={openDescargas}
           onOpenAjustes={openAjustes}
         />
@@ -173,6 +192,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           search={search}
           sitios={sitios}
           seguimientoOf={seguimientos.find}
+          vistoOf={vistos.find}
           onRetry={() => retry(search)}
           onLoadMore={() => loadMore(search)}
           onSearchRespaldo={() => searchRespaldo(search)}
@@ -196,6 +216,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
             !seguimientos.seguimientos || seguimientos.find(ficha) !== undefined
           }
           onOpenAnime={openAnime}
+          isDetalleOpen={opened !== null}
           onChooseFicha={openElegir}
           onOpenAjustes={openAjustes}
           onClose={() => setView("viendo")}
@@ -214,6 +235,21 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         />
       );
     }
+    if (view === "vistos") {
+      return (
+        <MisVistos
+          vistos={vistos}
+          offline={offline}
+          orden={ordenDeVistos}
+          filtros={filtrosDeVistos}
+          onFiltrosChange={setFiltrosDeVistos}
+          isDetalleOpen={opened !== null}
+          onRetry={() => window.riceAnime.retryLoading()}
+          onOpen={openAnime}
+          onClose={() => setView("viendo")}
+        />
+      );
+    }
     return (
       <MisSeguimientos
         seguimientos={seguimientos}
@@ -225,6 +261,8 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         filtros={filtros}
         onFiltrosChange={setFiltros}
         onOpen={openAnime}
+        verVistos={verVistos}
+        onVerVistos={() => openView("vistos")}
       />
     );
   };
@@ -263,6 +301,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         isHome && (
           <AnimesNuevos
             {...animesNuevos}
+            vistos={vistos.vistos}
             {...{ offline, inicios }}
             after={main}
             onOpen={openAnime}
@@ -273,14 +312,16 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
       aside={<UltimosAgregados {...ultimosAgregados} {...{ offline, sitios }} onOpen={openAnime} />}
       dock={dock()}
     >
-      {seguimientos.failures
-        // El del detalle abierto se dice en él.
-        .filter(({ ficha }) => !opened || !isSameFicha(ficha, opened))
-        .map(({ ficha, title, kind }) => (
-          <FailureNotice key={fichaKey(ficha)} onDismiss={() => seguimientos.dismissFailure(ficha)}>
-            {closedChangeFailures[kind](title)}
-          </FailureNotice>
-        ))}
+      {seguimientos.failures.filter(isOutOfSight).map(({ ficha, title, kind }) => (
+        <FailureNotice key={fichaKey(ficha)} onDismiss={() => seguimientos.dismissFailure(ficha)}>
+          {closedChangeFailures[kind](title)}
+        </FailureNotice>
+      ))}
+      {vistos.failures.filter(isOutOfSight).map(({ ficha, title, kind }) => (
+        <FailureNotice key={fichaKey(ficha)} onDismiss={() => vistos.dismissFailure(ficha)}>
+          {closedVistoFailures[kind](title)}
+        </FailureNotice>
+      ))}
       {failures.map(({ anime, kind }) => (
         <FailureNotice key={fichaKey(anime)} onDismiss={() => dismissFailure(anime)}>
           {descarteFailures[kind](anime.title)}
@@ -296,6 +337,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           sitios={sitios}
           elegirEn={opened.elegirEn ?? null}
           seguimientos={seguimientos}
+          vistos={vistos}
           offline={offline}
           downloadsSince={dispositivo.downloadsSince}
           descargas={allDescargas}
@@ -304,15 +346,15 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           system={system}
           dispositivos={dispositivos}
           onFichaChange={(ficha) => {
-            seguimientos.dismissFailure(opened);
+            dismissFailures(opened);
             setOpened({ ...ficha, panel: opened.panel });
           }}
           onOpen={(anime) => {
-            seguimientos.dismissFailure(opened);
+            dismissFailures(opened);
             openAnime(anime);
           }}
           onClose={() => {
-            seguimientos.dismissFailure(opened);
+            dismissFailures(opened);
             setOpened(null);
           }}
         />

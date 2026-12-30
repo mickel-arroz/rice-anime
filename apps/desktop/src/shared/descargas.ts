@@ -194,6 +194,10 @@ export interface DescargasState {
    * esta PC no descarga sola, es solo lo que se le pidió a mano.
    */
   cola: AnimeEnCola[] | null;
+  /** El Usuario puso toda la Cola en pausa: también lo que llegue después. */
+  isTodoEnPausa: boolean;
+  /** Los de `cola` que no bajan hasta que el Usuario los reanude. */
+  pausados: EpisodioRef[];
   /** Los que esperan algo del Usuario, en el orden de la cola. */
   apartados: EpisodioApartado[];
   /** Todo lo que se pidió a mano y no ha terminado, también si está en curso o espera algo del Usuario. */
@@ -226,7 +230,7 @@ export function principalIn(emparejados: FichaRef[][]) {
 /** Lo que dice en qué está cada Episodio en esta PC. */
 export type DescargasDeEstaPc = Pick<
   DescargasState,
-  "current" | "cola" | "apartados" | "terminadas" | "emparejados"
+  "current" | "cola" | "pausados" | "apartados" | "terminadas" | "emparejados"
 >;
 
 /** Con qué se compara si dos cosas son del mismo Anime, aunque sean de Fichas distintas. */
@@ -290,6 +294,8 @@ export const fichasIn = (emparejados: FichaRef[][], { sitio, slug }: FichaRef): 
 
 export const noDescargas: DescargasState = {
   cola: null,
+  isTodoEnPausa: false,
+  pausados: [],
   apartados: [],
   pedidos: [],
   emparejados: [],

@@ -1,14 +1,20 @@
 import {
   type AnimeAtrasado,
   atrasoMs,
-  type FichaRef,
   type FichasDeAnime,
   sitioPrincipal,
   sitioRespaldo,
 } from "@rice-anime/shared";
-import { and, eq, isNotNull, lt, lte, not, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, lt, lte, not, or, type SQLWrapper, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { isDecidedIn, isOfAnime, isPrincipalOf, isSeguimientoOf } from "./anime.ts";
+import {
+  type AnyFicha,
+  type AnyUsuario,
+  isDecidedIn,
+  isOfAnime,
+  isPrincipalOf,
+  isSeguimientoOf,
+} from "./anime.ts";
 import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { emparejamiento, episodio, ficha, seguimiento } from "./db/schema.ts";
@@ -20,7 +26,7 @@ import { isToSearch } from "./emparejamiento.ts";
  */
 
 /** El que se esperaba, para el Usuario que lo sigue. Se lee junto con su Seguimiento y su Ficha principal. */
-const esperado = (limit: Date) => {
+const esperado = (limit: Date | SQLWrapper) => {
   const { expectedNumber } = ficha;
   const publicado = alias(episodio, "publicado");
   return sql<number | null>`iif(${and(
@@ -35,7 +41,7 @@ const esperado = (limit: Date) => {
  * El primero que falta en medio de su lista, si el siguiente salió hace ese tiempo. El que ya está en otra
  * Ficha del Anime no falta. Solo se mira en los que siguen sacando Episodios.
  */
-const saltado = (limit: Date) => {
+const saltado = (limit: Date | SQLWrapper) => {
   const siguiente = alias(episodio, "siguiente");
   const anterior = alias(episodio, "anterior");
   const mismo = alias(episodio, "mismo");
@@ -53,7 +59,8 @@ const saltado = (limit: Date) => {
   )})`;
 };
 
-const limitNow = () => new Date(Date.now() - atrasoMs);
+/** Lo que se esperaba para entonces ya debería estar. */
+export const limitNow = () => new Date(Date.now() - atrasoMs);
 
 /** Los que alguien sigue y van atrasados, sin decir quién, y en cuáles toca buscar la Ficha de respaldo. */
 export async function findAtrasados(db: Db): Promise<Omit<AnimeAtrasado, "respaldos">[]> {
@@ -80,7 +87,8 @@ export async function findAtrasados(db: Db): Promise<Omit<AnimeAtrasado, "respal
     )
     .where(
       and(
-        eq(ficha.sitio, sitioPrincipal.id),
+        // El `+` es para que empiece por los Seguimientos: con el índice recorrería todo el Catálogo por cada uno.
+        sql`+${ficha.sitio} = ${sitioPrincipal.id}`,
         or(isNotNull(esperado(limit)), isNotNull(saltado(limit))),
       ),
     )
@@ -89,18 +97,12 @@ export async function findAtrasados(db: Db): Promise<Omit<AnimeAtrasado, "respal
   return rows.map((row) => ({ ...row, needsSearch: Boolean(row.needsSearch) }));
 }
 
-/** Qué Episodio le falta al Sitio principal del Anime de esa Ficha, si el Usuario lo sigue. */
-export async function findAtraso(
-  db: Db,
-  userId: string,
-  ref: FichaRef,
-): Promise<FichasDeAnime["atraso"]> {
-  const limit = limitNow();
-  const [found] = await db
+/** Qué Episodio le falta al Sitio principal del Anime de esa Ficha, si el Usuario lo sigue: un JSON para `readAtraso`. */
+export const atrasoJson = (db: Db, userId: AnyUsuario, ref: AnyFicha, limit: SQLWrapper) =>
+  sql<string | null>`(${db
     .select({
-      esperado: esperado(limit),
-      saltado: saltado(limit),
-      expectedAt: ficha.expectedAt,
+      json: sql`json_object('esperado', ${esperado(limit)}, 'saltado', ${saltado(limit)},
+        'expectedAt', ${ficha.expectedAt})`,
     })
     .from(seguimiento)
     .innerJoin(ficha, isPrincipalOf(ficha, seguimiento.userId, seguimiento))
@@ -110,9 +112,18 @@ export async function findAtraso(
         isSeguimientoOf(userId, ref),
         eq(ficha.sitio, sitioPrincipal.id),
       ),
-    );
-  if (!found) return undefined;
-  const { esperado: number, saltado: skipped, expectedAt } = found;
-  if (number !== null) return { number, expectedAt: expectedAt?.toISOString() ?? null };
-  return skipped === null ? undefined : { number: skipped, expectedAt: null };
+    )})`;
+
+export function readAtraso(json: string | null): FichasDeAnime["atraso"] {
+  if (json === null) return undefined;
+  const { esperado, saltado, expectedAt } = JSON.parse(json) as Record<
+    "esperado" | "saltado" | "expectedAt",
+    number | null
+  >;
+  if (esperado !== null)
+    return {
+      number: esperado,
+      expectedAt: expectedAt === null ? null : new Date(expectedAt).toISOString(),
+    };
+  return saltado === null ? undefined : { number: saltado, expectedAt: null };
 }

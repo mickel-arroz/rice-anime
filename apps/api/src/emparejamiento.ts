@@ -11,7 +11,7 @@ import {
   porEmparejarPath,
   type SitioId,
 } from "@rice-anime/shared";
-import { and, desc, eq, isNotNull, isNull, ne, not, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, ne, not, or, type SQLWrapper, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { isDecidedIn } from "./anime.ts";
@@ -21,6 +21,7 @@ import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { emparejamiento, episodio, ficha, seguimiento } from "./db/schema.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
+import { bumpVistosWith } from "./version-de-vistos.ts";
 
 /** Emparejar las Fichas que son claramente el mismo Anime, para todos los Usuarios. */
 export function emparejamientoRoutes({ db, requireSession }: RouteDependencies) {
@@ -43,14 +44,17 @@ export function emparejamientoRoutes({ db, requireSession }: RouteDependencies) 
   return routes;
 }
 
+/** Una búsqueda de entonces o de antes ya no vale. */
+export const oldestSearch = () => Date.now() - busquedaValidMs;
+
 /**
  * No se emparejó, y desde que se buscó avanzó la lista de su Ficha o pasó mucho tiempo: el otro Sitio puede
  * haberlo publicado después. Para una consulta que una las dos tablas.
  */
-export const isSearchOutdated = () =>
+export const isSearchOutdated = (oldest: number | SQLWrapper = oldestSearch()) =>
   sql<number>`(${emparejamiento.otroSlug} is null and (
     ${emparejamiento.listedLast} is not ${ficha.listedLast}
-    or ${emparejamiento.searchedAt} <= ${Date.now() - busquedaValidMs}
+    or ${emparejamiento.searchedAt} <= ${oldest}
   ))`;
 
 /** Toca buscar esa Ficha en el otro Sitio: nadie lo ha hecho, o ya no vale. Para la misma consulta. */
@@ -170,6 +174,9 @@ async function saveSearch(
       },
     });
   // Si alguna ya estaba emparejada con otra, la segunda lo deja como dudoso.
-  const [, , [saved]] = await db.batch([savePair, saveUnpaired, find]);
+  const [, , [saved]] = await db.batch([
+    ...([savePair, saveUnpaired, find] as const),
+    bumpVistosWith(db, [one, other]),
+  ]);
   return saved?.result ?? null;
 }

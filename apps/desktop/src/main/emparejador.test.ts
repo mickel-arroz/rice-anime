@@ -131,6 +131,7 @@ function createWorld(...titles: string[]) {
     const onSearched = vi.fn();
     const emparejador = createEmparejador({
       request,
+      getSeguidos: async () => (await request("/seguimientos")).json(),
       reader: {
         readAnime: ({ slug }) => {
           const ficha = world.fichas[slug];

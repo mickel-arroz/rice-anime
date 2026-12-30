@@ -19,6 +19,12 @@ export const revisionFollowMs = minuteMs;
 export const revisionTickMs = 10 * secondMs;
 /** Entre una página de un Sitio y la siguiente. */
 export const revisionPauseMs = 4 * secondMs;
+/** Si falla un Sitio, o la API, con lo que faltó de una Revisión, lo que se espera para repetirlo. Cada vez, el doble. */
+export const revisionRetryMs = minuteMs;
+/** Lo que se espera, como mucho, entre una vez y otra. */
+export const revisionMaxRetryMs = 15 * minuteMs;
+/** Con lo que faltó esperando a que vuelva internet, cada cuánto se mira si ya hay. */
+export const revisionInternetMs = 30 * secondMs;
 /** Lo que la franja dice que una Revisión terminó. */
 export const revisionDoneMs = minuteMs;
 /** Lo que puede retrasar cerrar la sesión o la app para soltar el candado. */

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { AnimeImage } from "./AnimeImage.tsx";
 import styles from "./CarruselAnimeCard.module.css";
 import { Skeleton } from "./Skeleton.tsx";
@@ -12,6 +12,10 @@ interface CarruselAnimeCardProps {
   detail?: string | null;
   /** Qué es: una serie, una película… */
   tag?: string | null | undefined;
+  /** Algo más que se dice de él, debajo. Solo texto y dibujos. */
+  mark?: ReactNode;
+  /** Lo último, al final de la card, en lugar de la etiqueta. */
+  children?: ReactNode;
   /** El `id` de algo de fuera que también lo describe. */
   describedBy?: string | undefined;
   /** Sin él no se puede pulsar: es el que ya está abierto. */
@@ -23,7 +27,7 @@ interface CarruselAnimeCardProps {
  * demás la describe.
  */
 export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
-  const { title, imageUrl, detail, tag, describedBy, onOpen } = props;
+  const { title, imageUrl, detail, tag, mark, children, describedBy, onOpen } = props;
   const id = useId();
   const content = (
     <>
@@ -38,13 +42,19 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
         <span id={`${id}-title`} className={styles.title} title={title}>
           {title}
         </span>
-        <span id={`${id}-tag`} className={styles.tag}>
-          {tag && (
-            <Tag tone="quiet" isSmall>
-              {tag}
-            </Tag>
-          )}
+        <span id={`${id}-tag`} className={children ? styles.end : styles.tag}>
+          {children ??
+            (tag && (
+              <Tag tone="quiet" isSmall>
+                {tag}
+              </Tag>
+            ))}
         </span>
+        {mark && (
+          <span id={`${id}-mark`} className={styles.mark}>
+            {mark}
+          </span>
+        )}
       </span>
     </>
   );
@@ -55,7 +65,12 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
       </div>
     );
   }
-  const description = [detail && `${id}-detail`, describedBy, `${id}-tag`].filter(Boolean);
+  const description = [
+    detail && `${id}-detail`,
+    describedBy,
+    `${id}-tag`,
+    mark && `${id}-mark`,
+  ].filter(Boolean);
   return (
     <button
       type="button"
@@ -70,7 +85,8 @@ export function CarruselAnimeCard(props: CarruselAnimeCardProps) {
 }
 
 /** Su hueco mientras carga, con el título más largo que cabe: la fila mide lo que la más alta. */
-export function CarruselAnimeCardSkeleton({ hasImage }: { hasImage: boolean }) {
+export function CarruselAnimeCardSkeleton(props: { hasImage: boolean; hasDetail?: boolean }) {
+  const { hasImage, hasDetail = true } = props;
   return (
     <div className={styles.card}>
       {hasImage && (
@@ -79,9 +95,11 @@ export function CarruselAnimeCardSkeleton({ hasImage }: { hasImage: boolean }) {
         </span>
       )}
       <span className={styles.text}>
-        <small>
-          <Skeleton width="55%" height="1.4em" />
-        </small>
+        {hasDetail && (
+          <small>
+            <Skeleton width="55%" height="1.4em" />
+          </small>
+        )}
         <span className={styles.title}>
           <Skeleton height="4.2em" />
         </span>

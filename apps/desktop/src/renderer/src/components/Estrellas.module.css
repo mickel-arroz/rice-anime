@@ -1,0 +1,41 @@
+.estrella {
+  position: relative;
+  flex: none;
+}
+
+.estrella svg {
+  display: block;
+}
+
+.filled {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+}
+
+.fixed {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.picker {
+  display: flex;
+  width: fit-content;
+  border-radius: var(--radius-control);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+/* Cada una se pulsa en 48 px, sin huecos entre ellas. */
+.picker .estrella {
+  margin: 6px;
+}
+
+.picker[aria-disabled="true"] {
+  cursor: progress;
+}
+
+/* Todavía no es la elegida. */
+.preview .filled {
+  opacity: 0.65;
+}

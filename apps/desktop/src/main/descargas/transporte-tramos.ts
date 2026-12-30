@@ -1,9 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { resumeOverlapBytes } from "@rice-anime/shared";
+import { resumeOverlapBytes, videoBlockBytes } from "@rice-anime/shared";
 import type { PartialFile } from "../file-guard.ts";
 import type { Conexion, Conexiones } from "./conexiones.ts";
 import {
   type Connection,
+  readInBlocks,
   statusError,
   TransientEnlaceError,
   UnusableEnlaceError,
@@ -89,20 +90,16 @@ export async function bringInTramos(
     const hasMore = tramo.end < totalBytes && connection.response.status === 200;
     const isPending = () =>
       tramo.start < tramo.end || (hasMore && tramos.extend(tramo, tramoBytes));
-    for (let chunk = first; isPending(); ) {
-      if (chunk.length === 0) {
-        const next = await connection.read();
-        if (!next) throw new TransientEnlaceError(`Faltaron ${tramo.end - tramo.start} bytes`);
-        chunk = next;
-        continue;
-      }
-      const part = chunk.subarray(0, tramo.end - tramo.start);
-      await file.write(part, tramo.start);
-      tramos.wrote(tramo, part.length);
+    const readBlock = readInBlocks(connection, first);
+    while (isPending()) {
+      const left = tramo.end - tramo.start;
+      const block = await readBlock(Math.min(left, videoBlockBytes));
+      if (!block) throw new TransientEnlaceError(`Faltaron ${left} bytes`);
+      await file.write(block, tramo.start);
+      tramos.wrote(tramo, block.length);
       if (conexiones.arrived()) risen.resolve();
       onProgress(tramos.receivedBytes(), totalBytes);
       saveSometimes();
-      chunk = chunk.subarray(part.length);
     }
     // Si se lee hasta el final, y no se corta, sirve para el tramo siguiente.
     if (!hasMore) await connection.read().catch(() => null);

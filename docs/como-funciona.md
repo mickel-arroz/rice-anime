@@ -32,6 +32,7 @@ Lo leído de los Sitios se guarda en la API, una sola vez para todos los Usuario
 - Lo que se guarda es una Ficha por Sitio ([ADR 0009](adr/0009-una-ficha-por-sitio.md)): el mismo slug en dos Sitios son dos Fichas, cada una con sus Episodios.
 - La página de un Anime en AnimeAV1 trae todos sus Episodios. La de jkanime no: los entrega de 16 en 16, y la app los pide desde esa misma página, uno tras otro y con pausas.
 - El Catálogo recuerda cuántos Episodios tenía la lista de cada Ficha la última vez que se leyó completa, y cuál era el último. Con eso, en jkanime se piden solo las páginas que faltan. Si algo no cuadra (menos Episodios que antes, o el último conocido en otro sitio), se lee la lista completa. Una lista que no cuadra con su propio total nunca se guarda.
+- Abrir un Detalle, o leer una candidata, solo sube la Ficha si dice algo que el Catálogo no tenga: un Episodio nuevo, otro estado, otra descripción. Si todo sigue igual, no se escribe nada en la base. Los géneros y los relacionados no se guardan.
 - Los Episodios se suben por partes, de menor a mayor. La fecha de primera detección la pone la API y no cambia.
 - Riesgo aceptado: los Usuarios son de confianza, así que la API no comprueba en los Sitios lo que le suben. Un Usuario podría añadir un Episodio que no existe, y como nada se borra solo, quedaría para todos: con un 99999 falso, "Solo los nuevos" empezaría en el 100000. Se corrige a mano en la base (en Turso, o en `apps/api/local.db`): `delete from episodio where sitio = 'jkanime' and slug = '<slug>' and number = 99999;` y, para que la app relea la lista completa, `update ficha set listed_count = null, listed_last = null where sitio = 'jkanime' and slug = '<slug>';`. Quien ya eligió un inicio posterior al último Episodio tiene que volver a elegirlo.
 - Nada se borra del Catálogo: si un Sitio quita un Episodio, sigue guardado. Esa Ficha se lee completa una vez, y después otra vez solo lo que falta.
@@ -49,7 +50,7 @@ Lo que se seguía en jkanime pasa a AnimeAV1 cuando está claro que es el mismo 
 Si AnimeAV1 no responde, cambió su página o pide una verificación sin pasar, la app sigue con jkanime. Lo decide un solo lugar, `apps/desktop/src/main/sitios/sitios.ts`, por el que pasan las lecturas de los dos Sitios; quien quiera saberlo usa `noDisponible(sitios.getState().animeav1)`.
 
 - En AnimeAV1 solo cuenta el inicio: si falla una búsqueda, o la página de un Episodio no responde, se comprueba con él. El de jkanime no se visita solo para eso, así que ahí cuenta también la búsqueda. Que falle una Ficha, un Episodio o el horario no es una caída, ni tampoco no tener internet: se comprueba antes de darlo por caído.
-- Tras un fallo no se visita en 15 minutos (`sitioRetryMs`): lo que se le pida termina enseguida con el mismo fallo. Después la app lo prueba sola leyendo su inicio, y sin pedir la verificación.
+- Tras un fallo no se visita en 15 minutos (`sitioRetryMs`): lo que se le pida termina enseguida con el mismo fallo. Después la app lo prueba sola leyendo su inicio, y sin pedir la verificación. La excepción es lo que faltó de una Revisión: si se repite y vuelve a fallar, el Sitio se prueba al acabar esa espera, que empieza en 1 minuto (`restUntil`, que solo usa `revision-espera.ts`).
 - La búsqueda sigue en jkanime sin preguntar. Si los dos piden la verificación, solo se pide la de AnimeAV1.
 - La Revisión lee de jkanime los Últimos agregados y las Fichas que cada Anime tenga ahí. Al volver AnimeAV1 lee en él los Últimos agregados y los Animes que faltaron, ya sin el candado.
 - jkanime nunca se prueba solo: se usa siempre que haga falta, y su fallo se olvida a los 15 minutos.
@@ -77,6 +78,7 @@ La sección de arriba sale de la API y nunca visita un Sitio: la Revisión lee l
 La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con la lista que se carga tras completarse una Revisión, la haga quien la haga: como máximo una por Revisión. Si esa carga falla, espera a la siguiente que salga bien. Lo que llega sin que se complete ninguna se queda para la próxima.
 
 - Cada Dispositivo recuerda, por Usuario (`animes-nuevos-<usuario>-<dispositivo>.json`), las Fichas de los que ya vio, de los que avisó y de los que sigue el Usuario. Con una que conozca, no avisa de ese Anime. Se escribe antes de avisar, y guarda 2000 como máximo (`maxFichasVistas`).
+- De un Visto no avisa, aunque sí sale en la lista. Por eso, antes de decidir espera a que carguen los Vistos.
 - Con la ventana delante no avisa, y toda la lista cuenta como vista, aunque se esté en otra vista. También lo que llegó sin ella, al volver.
 - La primera vez da por visto todo hasta la primera lista tras una Revisión completada, incluida esa: justo después de actualizar a F7 la lista está vacía, y la llena esa Revisión.
 - "Avisar de Animes nuevos" (`avisos.json`) es de la PC, sea quien sea el Usuario. Apagado, todo lo que llega se da por visto, y al encenderlo también lo que haya en ese momento: cada Usuario calla la primera lista que le llegue después.
@@ -84,12 +86,24 @@ La notificación la decide `apps/desktop/src/main/avisos-animes-nuevos.ts`, con 
 ## Seguimientos
 
 - Son de cada Usuario, y la clave de la tabla permite uno solo por Usuario y Anime. Seguir otra vez un Anime ya seguido cambia su Episodio de inicio.
-- "Solo los nuevos" guarda el último Episodio no especial más uno; en un Anime sin Episodios es el 1. La API no acepta un inicio posterior a ese.
+- "Solo los nuevos" guarda el último Episodio no especial más uno; en un Anime sin Episodios es el 1. La API no acepta un inicio posterior a ese. La app no lo ofrece si el Anime está finalizado; la API sí lo admite, porque la 1.1.1 lo manda.
 - La app los vuelve a cargar cada vez que comprueba la sesión, así que lo cambiado en otro Dispositivo aparece al volver a la ventana o, como mucho, a los 15 minutos.
 - Mientras no se sepa cuál es el último Episodio de la Ficha con la que se ve el Anime, la app no propone ninguno: hay que pulsar una casilla. Si el Usuario pulsó una antes de "Estoy viendo", se propone esa; la que abre la app sola no cuenta.
 - Lo que dice cada opción, y lo que enseñan las casillas, sale de `planStart` (`apps/desktop/src/renderer/src/episodio-inicio.ts`), que repite en la app la regla de la Cola de la API: si una cambia, la otra también. Igual con la fecha en que se detectó cada Episodio, contando las otras Fichas de su Anime: `withEarliestDates` (`fichas.ts`, ahí mismo) y `detectedAtOf` (`apps/api/src/anime.ts`). Lo que esté en la carpeta sin registrar no se sabe hasta que se valida, al empezar a seguirlo: por eso el texto avisa de que no se repite.
 - "Más reciente" usa lo último entre cuándo salió su último Episodio no especial, que lo dice la API si ninguna de sus Fichas lo tiene sin fecha, y cuándo terminó la última Descarga exitosa en esta PC, aunque su archivo ya no esté. Sin ninguna de las dos fechas, cuenta cuándo se empezó a seguir. No cuenta un video que ya estaba en el disco. Mientras un Episodio se vuelve a descargar, cuenta su Descarga anterior. Se ordena en la app, así que puede ser distinto en cada PC.
 - El orden se guarda en esta PC (`orden.json`); los filtros duran hasta cerrar la app.
+
+## Vistos
+
+- Uno por Usuario y Anime, siempre con su Calificación, de 1 a 5 y de media en media: lo comprueban la API y la base. Si dos Fichas marcadas se emparejan después, cuenta la que se calificó más tarde (`isVistoOf`, en `apps/api/src/anime.ts`). Quitar la marca borra los dos y, si guardaban un Seguimiento, vuelve el más antiguo (`isVistoQueGuarda`), que es también el Episodio de inicio que da la lista. Al quitarle una Ficha a un Anime, su Visto pasa a la que sigue, con lo de los dos si había dos, en la misma escritura que su Seguimiento (`leave`, en `apps/api/src/correccion.ts`).
+- Solo se marca un Anime Finalizado, con la regla de `estadoOf`; si no lo está, la API responde 409. Si después vuelve a emitirse, sigue siendo Visto.
+- Marcar es una sola escritura (`apps/api/src/vistos.ts`): crea el Visto, guarda en él el Episodio de inicio y la fecha del Seguimiento, si lo había, y quita ese Seguimiento desde cualquiera de sus Fichas. Antes de quitarlo, lo que está en la cola de cada Dispositivo vinculado pasa a ser Solicitudes suyas (`keepCola`, en `apps/api/src/descargas.ts`), así que termina de bajar; si una falla, espera a "Reintentar". Repetirlo cambia la Calificación, pero no lo duplica ni olvida desde cuándo se seguía. No borra ningún video.
+- Cambiar la Calificación es otra operación (`PATCH`), que no toca nada más y vale también si volvió a emisión. Si otro Dispositivo ya lo quitó de Vistos, la API responde 404, la app lo dice y no lo marca de nuevo.
+- Un Visto se puede volver a seguir, y "Dejar de ver" no le quita la marca. "Ya lo terminé" es otra operación (`POST /vistos/<ficha>/terminado`): sale de "Estoy viendo" y pasa a recién marcado, con la Calificación que tenga en la API, aunque la haya cambiado otro Dispositivo. Si otro Dispositivo lo quitó de Vistos, responde 404: no lo marca otra vez ni lo deja de seguir. Solo se ofrece si está finalizado; si no, la API responde 409.
+- Quitar la marca (`DELETE`) borra el Visto con su Calificación y, en la misma escritura, vuelve a crear el Seguimiento que se quitó al marcarlo, con su Episodio de inicio y su fecha. Por eso lo que salió mientras tanto cuenta como atrasado y baja, y lo que ya bajó no. Si ya se sigue otra vez, ese Seguimiento no cambia. La API responde con el Seguimiento que queda, y la app hace con él lo mismo que al empezar a seguirlo: antes de descargar, registra lo que ya esté en el disco.
+- La app los carga como los Seguimientos: al entrar, en cada Sincronización y después de cada cambio.
+- La lista "Vistos" se abre en el lugar de "Estoy viendo", y llega de la API de 20 en 20 (`GET /vistos/tanda`): la API ordena y filtra todos los Vistos, y devuelve solo la tanda. "Por nombre" sigue el orden del español, que SQLite no sabe hacer, así que para ese orden y el de "Mejor calificados" la API lee todas las claves en cada tanda; "Últimos marcados" sale de un índice. "Últimos marcados" usa cuándo se marcó cada uno por primera vez, o cuándo se terminó otra vez: cambiar su Calificación no lo mueve. Los empates de "Mejor calificados" van por nombre, y los que quedan, por su Ficha: siempre igual. Cada Usuario tiene una versión de sus Vistos (`version_de_vistos`), que sube en la misma escritura que cualquier cambio en ellos, también si cambian sus Fichas, su título, su portada, su tipo o su estado. Cada tanda dice de qué versión es y la siguiente la lleva: si ya es otra, la API responde 409 y la app lee otra vez desde el principio los que ya se veían, sin quitarlos mientras. Así no se repite ni falta ninguno (`tandas-de-vistos.ts`). Su orden se guarda en el mismo `orden.json`, y sus filtros también duran hasta cerrar la app.
+- Las demás pantallas necesitan reconocer cualquier Visto, y no solo los que ya llegaron. Para eso está `GET /vistos`: todos, pero solo con sus Fichas, su Calificación, cuándo se marcaron y su Episodio de inicio. La app lo guarda en memoria y manda su versión en cada Sincronización. Si no cambió nada, la API responde 304 sin leer los Vistos ni enviarlos, y la lista no pide nada.
 
 ## Dispositivos
 
@@ -109,6 +123,8 @@ Una sola cada 4 horas para todo el sistema, o antes si alguien pulsa "Revisar ah
 - Cada parte que se sube renueva el candado: una Revisión larga no lo pierde, y si la computadora se apaga queda libre 30 minutos después de lo último que subió. Subir o terminar sin tenerlo responde 409, y la app se detiene.
 - Solo una Revisión completada mueve la fecha, y la API no la acepta como completada si no subió los Últimos agregados. Si no se puede leer ninguno de los dos Sitios, si nadie pasa la verificación en 10 minutos, o al cerrar la sesión o la app, se cancela y suelta el candado.
 - Con AnimeAV1 disponible, jkanime no la cancela. Si falla, lo suyo queda para la siguiente. Si pide la verificación, la Revisión se completa sin esperarla, y al pasarla se lee lo que faltó, ya sin el candado. Eso no se recuerda al cerrar la app: lo lee la siguiente.
+- Si al leer lo que faltó se va internet, no se intenta nada más hasta que vuelva: se mira cada 30 segundos (`revisionInternetMs`). Si falla el Sitio, se espera 1 minuto y cada vez el doble, hasta 15 (`revisionRetryMs`, `revisionMaxRetryMs`), también para probar si volvió. Al salir bien se empieza otra vez desde 1. Si se sabe antes que volvió, no se espera (`revision-espera.ts`).
+- Si lo que falla es la API, al subir lo que faltó o a mitad de una pedida a mano, se repite con esa misma espera, y sin internet tampoco se intenta nada hasta que vuelva. Primero se le pregunta a la API, para no visitar un Sitio en vano. Si la sesión ya dice "Sin conexión", se retoma en cuanto vuelva. Si ya toca una Revisión, cuentan los 15 minutos de siempre.
 - Con cada Ficha de AnimeAV1 se guarda la fecha prevista de su siguiente Episodio: la del último, que sale en `/horario`, más los días que AnimeAV1 deja entre uno y otro. Si el horario no se puede leer, la Revisión sigue y la fecha guardada no cambia. Si caería después del día en que el Anime termina, no hay fecha prevista.
 - Un Anime va atrasado si pasaron 2 días (`atrasoMs`) de esa fecha y AnimeAV1 no tiene el Episodio, o si se saltó un número y el siguiente salió hace 2 días. La regla está en la API (`apps/api/src/atraso.ts`), y solo cuenta lo que alguien sigue, desde su Episodio de inicio. La Revisión pregunta cuáles son después de leer AnimeAV1 (`GET /revision/atrasados`) y lee su Ficha de jkanime, o la busca si no la tiene. Si para eso jkanime pide la verificación no se notifica: lo dice la franja, y al pasarla se lee.
 - Lo que alcanzó a leer una Revisión cancelada no se vuelve a leer durante una hora, la retome quien la retome. Lo que leyó una completada sí: "Revisar ahora" lee todos los Animes seguidos. Los Animes llegan en orden al azar, para que uno que falle siempre no deje sin leer a los demás.
@@ -147,6 +163,9 @@ Una sola cada 4 horas para todo el sistema, o antes si alguien pulsa "Revisar ah
 - Con menos de 10 GB libres, si el video no cabe o sin la Carpeta raíz la cola espera, sin gastar reintentos: lo mira cada 30 s y al sincronizar. Avisa una vez.
 - Sin internet también espera, pero sin notificación: vuelve solo. Se comprueba al fallar algo de la red, preguntando a dos sitios ajenos a las Descargas (`internet.ts`). Si alguno responde, el fallo es del Sitio o del Servidor de video, y sigue su camino normal.
 - Una cancelada no vuelve sola. "Reintentar" es una solicitud a la API (`POST /descargas/solicitudes`), que la devuelve a la cola en su orden natural. Lo que falló o se canceló sin conexión se registra antes de pedirlo.
+- Pausar y "Descargar ahora" son de este Dispositivo y no escriben en la API: se guardan en `pausa-….json` (`pausa.ts`) y duran aunque se cierre la app. La que está en curso se detiene como al cerrar la app: no gasta un reintento, no se registra, y al reanudarla sigue donde iba si es un MP4 y su Servidor admite rangos; de una lista HLS empieza de nuevo. Con todo en pausa tampoco baja lo que llegue después. "Reanudar todo" reanuda también los que se pausaron de uno en uno.
+- "Descargar ahora" pone ese Episodio delante de la cola y lo empieza, sin esperar los 30 minutos de uno recién salido. El que estaba en curso vuelve a la cola, no a la pausa. Con todo en pausa baja solo ese. Si se piden varios, el último va primero. Si espera la verificación o una Ficha, no se ofrece: sin eso no puede bajar.
+- La lista de Descargas enseña lo que terminó en los últimos 7 días (`descargasVisiblesDays`), contando desde lo último que pasó con cada Episodio, y siempre lo que sigue en la cola. Es solo lo que se ve: el registro, los archivos y el Detalle no cambian. Un video que se encontró al Validar cuenta desde que se encontró.
 - "Descargar también aquí" pide un Episodio que ese Dispositivo no tiene, y "Descargar los que faltan aquí", de una vez, todos los que le faltan de un Anime que sigues. Sirven aunque el Dispositivo no descargue solo, si tiene una Carpeta raíz.
 - Todo lo que se pide a mano mira antes si la Carpeta raíz sirve: si no, se abre Ajustes con el motivo y no se pide nada.
 - Las Descargas que terminan se guardan en el disco y después se envían juntas, hasta 200 por petición (`maxDescargasPerReport`, a `POST /descargas/terminadas`). Validar puede encontrar cientos de Episodios de una vez, y una petición por cada uno gastaría de más en el plan de la API. Si la API no responde se vuelven a enviar en la siguiente Sincronización, y repetirlas no las duplica. Las que no puede registrar, porque el Catálogo no tiene ese Episodio, las devuelve aparte y no detienen a las demás. `POST /descargas`, que recibe una sola, queda para la 1.0.0.
@@ -157,6 +176,7 @@ Una sola cada 4 horas para todo el sistema, o antes si alguien pulsa "Revisar ah
 - Con varias conexiones, un `.part` tiene huecos, y desde el principio pesa lo que el video entero: su tamaño no dice cuánto se bajó. Por eso ahí se guardan también los tramos que ya tiene, cada 5 s y al detenerse, siempre después de asegurar en el disco lo que cuentan. Al seguirlo se compara el último mega de cada tramo. Uno sin tramos lo dejó una versión anterior, que escribía seguido: vale lo que pesa, salvo que ya pese lo que el video entero; en la duda, empieza de cero.
 - La cola se guarda en el Dispositivo: si al abrir la app la sesión responde pero la cola no, sigue con la última que se supo. Si la API no responde nada, no hay sesión y las Descargas esperan a que vuelva.
 - Solo `file-guard.ts` escribe en la Carpeta raíz. No borra nada, y solo sobrescribe archivos que creó la app. Antes de crear uno o de cambiarle el nombre lo anota, así que lo reconoce aunque la app muera en medio; uno vacío solo cuenta como suyo si su fecha está a menos de 10 s de lo anotado. Antes de seguir un archivo a medias o de darle su nombre comprueba otra vez que la carpeta no lleve fuera y que el archivo sea el suyo. Node no sabe renombrar dentro de una carpeta ya abierta, así que queda un instante sin cubrir entre la última comprobación y el cambio de nombre.
+- Sus operaciones pasan por `archivos.ts`, que hace como mucho dos a la vez: Node busca los nombres de internet en los mismos cuatro hilos, y con todos ocupados la app creería que no hay conexión.
 
 ## Episodios sueltos
 
@@ -235,10 +255,49 @@ En Windows, la app sin instalar se registra para abrir esos enlaces cada vez que
 
 - El token se guarda cifrado en la carpeta de datos de la app (`session.bin`). En Linux, si ningún llavero responde, Electron cifra con una clave fija y pública: la app avisa que el cifrado es débil.
 - En Windows, Chromium crea la clave de ese cifrado la primera vez que se abre la app, y tarda 10 segundos en escribirla. Si la app se cerraba de golpe antes, la sesión guardada ya no se podía leer. Por eso, si la clave no está, la app se abre antes a sí misma, sin ventana, solo para crearla y salir (`clave-de-cifrado.ts`). Son unas décimas de segundo, y solo esa vez.
-- Con la app abierta, también en la bandeja, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si la API no responde se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son cinco peticiones, la de la sesión, la de los Seguimientos, la de los Animes nuevos, la de los Dispositivos y la de lo que le toca a ese Dispositivo, aunque no descargue solo: con la app siempre abierta, unas 500 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
+- Con la app abierta, también en la bandeja, la sesión se comprueba cada 15 minutos y al volver a la ventana, como mucho una vez por minuto. Si falla, se intenta otra vez a los 2 segundos sin cambiar lo que se ve, y solo si también falla dice "Sin conexión". Mientras la API no responda se prueba cada minuto, también cuando la app abre sin conexión. Cada comprobación son seis peticiones, la de la sesión, la de los Seguimientos, la de los Vistos, la de los Animes nuevos, la de los Dispositivos y la de lo que le toca a ese Dispositivo, aunque no descargue solo: con la app siempre abierta, unas 600 al día de las 100.000 del plan gratuito de Workers, y unas pocas más por la Revisión y por cada Descarga.
 - Si cierras sesión sin conexión, el token pasa, dentro del mismo archivo, a la lista de sesiones cerradas. No sirve para entrar: la app solo lo usa para revocar esa sesión en la API en cuanto puede.
 - Si al cerrar sesión no se puede escribir el archivo, la app lo borra y sigue intentando escribirlo mientras esté abierta. Con el disco fallando y la API sin responder hasta que cierras la app, quedan dos límites: si el archivo se borró, esa sesión ya no se revoca sola; si tampoco se pudo borrar, al reabrir la app sigue iniciada.
 - Un archivo dañado, o de un formato anterior, lleva al login.
+
+## El registro local
+
+Si la app gasta de más o pierde la conexión, queda anotado en esta PC para averiguar después qué pasó (`apps/desktop/src/main/registro-local.ts`). Está siempre activo, no tiene pantalla ni ajuste, y nunca se envía.
+
+Son dos archivos en la carpeta de datos: `%APPDATA%\rice-anime` en Windows, `~/Library/Application Support/rice-anime` en macOS y `~/.config/rice-anime` en Linux. `registro-local.jsonl` es el actual. Al llegar a 4 MB pasa a ser `registro-local.anterior.jsonl` y reemplaza al que hubiera: entre los dos no pasan de 8 MB, y cubren al menos los últimos días de uso.
+
+Cada línea es un JSON, con la hora en UTC y la versión de la app:
+
+```json
+{"hora":"2026-12-29T10:01:00.000Z","version":"1.2.0","procesos":[{"tipo":"Browser","cpu":3.1,"memoria":182},{"tipo":"GPU","cpu":12.4,"memoria":140}]}
+{"hora":"2026-12-29T10:01:20.000Z","version":"1.2.0","corte":"empieza","clase":"tiempo agotado"}
+{"hora":"2026-12-29T10:03:20.000Z","version":"1.2.0","corte":"termina"}
+```
+
+- **`procesos`**, cada minuto. `cpu` es la media desde la línea anterior, en % de un núcleo: 100 es un hilo al máximo. `memoria`, en MB, es la RAM que ocupa. `tipo` lo da Electron: `Browser` es el proceso principal, `Tab` cada ventana, también las ocultas de los Sitios, `GPU` la que dibuja, y `Utility` los servicios de Chromium, como la red. ffmpeg y yt-dlp no salen: no son procesos de Electron.
+- **`corte`**, cuando la app da por perdida la conexión con la API y cuando deja de estarlo: porque volvió, porque se cerró la sesión o porque se salió de la app. La hora de inicio es la del segundo intento fallido. Si la app se cierra de golpe, el corte se queda sin su final.
+- **`clase`**: `sin internet`; `tiempo agotado`, la API no respondió en 5 segundos; o `error de la API`, respondió mal o no se llegó a ella habiendo internet. Falta si el fallo fue de esta PC, o si la app se cerró antes de saberlo.
+
+Un hueco sin líneas es que la app estaba cerrada, la computadora suspendida o el disco no dejaba escribir. Lo que no se pudo escribir se pierde, y al minuto se vuelve a probar.
+
+No lleva nombres de Animes, rutas, direcciones, identificadores, datos del Usuario ni el texto de los errores. Para añadir algo, tiene que seguir siendo así: un test lo comprueba.
+
+Para ver en PowerShell, con la hora de tu PC, cuándo gastó un proceso más de medio núcleo:
+
+```powershell
+Get-Content "$env:APPDATA\rice-anime\registro-local*.jsonl" | ConvertFrom-Json | ForEach-Object {
+  $linea = $_
+  $linea.procesos | Where-Object cpu -gt 50 |
+    Select-Object @{ n = "hora"; e = { ([datetime]$linea.hora).ToLocalTime() } }, tipo, cpu, memoria
+} | Sort-Object hora
+```
+
+Y los cortes:
+
+```powershell
+Get-Content "$env:APPDATA\rice-anime\registro-local*.jsonl" | ConvertFrom-Json | Where-Object corte |
+  Select-Object @{ n = "hora"; e = { ([datetime]$_.hora).ToLocalTime() } }, corte, clase | Sort-Object hora
+```
 
 ## Dónde escribe la app
 

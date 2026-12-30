@@ -1,0 +1,55 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  /* La misma que separa "Estoy viendo" de su lista. */
+  gap: 12px;
+}
+
+.list {
+  /* Con la portada del Detalle, sin estirarla, y el borde de la card. */
+  --card-width: calc(var(--cover-width) + 2px);
+  --card-image-height: var(--cover-height);
+  /* Siempre el sitio de tres líneas: todas miden lo mismo, y al llegar otra tanda nada se mueve. */
+  --card-title-height: 4.2em;
+  --gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--card-width));
+  gap: var(--gap);
+  /* Lo que sobre se reparte a los lados. */
+  justify-content: center;
+  /* 7 por fila como mucho. */
+  width: 100%;
+  max-width: calc(7 * var(--card-width) + 6 * var(--gap));
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* Pueden ser cientos: las que no se ven no se dibujan. El margen deja sitio al contorno del foco. */
+.list > li {
+  display: flex;
+  min-width: 0;
+  content-visibility: auto;
+  /* El de una card sin nada más que su título y sus estrellas. */
+  contain-intrinsic-size: auto calc(var(--cover-height) + 106px);
+  overflow-clip-margin: 6px;
+}
+
+.calificacion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* La de su hueco mientras carga. */
+  height: 20px;
+  font-size: 13px;
+}
+
+.calificacion b {
+  font-variant-numeric: tabular-nums;
+}

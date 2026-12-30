@@ -5,6 +5,7 @@ import { DiskError, type DiskFile, type Root } from "../file-guard.ts";
 import type { Carpetas } from "./carpetas.ts";
 import type { OpenRoot } from "./descargar.ts";
 import { episodioOfFile } from "./nombres.ts";
+import { type Operacion, openIn } from "./operacion.ts";
 
 /** El archivo de una Descarga exitosa, como quedó al terminar. Lo que no se sabe es `null`. */
 export interface ArchivoEsperado {
@@ -28,6 +29,7 @@ export interface ArchivoVisto {
 export type Comprobar = (
   anime: AnimeConTitulo,
   esperados: ArchivoEsperado[],
+  operacion?: Operacion,
 ) => Promise<ArchivoVisto[] | null>;
 
 interface ComprobarDependencies {
@@ -36,9 +38,9 @@ interface ComprobarDependencies {
 }
 
 export function createComprobar({ openRoot, carpetas }: ComprobarDependencies): Comprobar {
-  return async (anime, esperados) => {
+  return async (anime, esperados, operacion = {}) => {
+    const { opened, isReused } = await openIn(operacion, openRoot);
     try {
-      const opened = await openRoot();
       if (!opened.ok) return null;
       const { root } = opened;
       const folder = await carpetas.find(root, anime);
@@ -58,6 +60,8 @@ export function createComprobar({ openRoot, carpetas }: ComprobarDependencies): 
     } catch (error) {
       if (!(error instanceof DiskError)) throw error;
       console.error(`No se pudieron comprobar los archivos de ${fichaKey(anime)}:`, error);
+      // Si ya no está, que se sepa.
+      if (isReused) await openRoot();
       return null;
     }
   };

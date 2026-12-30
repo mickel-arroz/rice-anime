@@ -81,6 +81,7 @@ test("si una comprobación falla, sigue vigilando", async () => {
 
 test("si la app abre sin conexión, vuelve a probar cada minuto desde el principio", async () => {
   const start = Date.now();
+  /** En segundos. */
   const triedAt: number[] = [];
   const session = createSession({
     file: {
@@ -91,7 +92,7 @@ test("si la app abre sin conexión, vuelve a probar cada minuto desde el princip
     api: createApiClient({
       baseUrl: "https://api.test",
       fetch: async () => {
-        triedAt.push((Date.now() - start) / minute);
+        triedAt.push((Date.now() - start) / 1000);
         throw new TypeError("fetch failed");
       },
     }),
@@ -103,7 +104,8 @@ test("si la app abre sin conexión, vuelve a probar cada minuto desde el princip
   watchSession(session);
 
   await session.getState();
-  await vi.advanceTimersByTimeAsync(3 * minute);
+  await vi.advanceTimersByTimeAsync(3 * minute + 2_000);
 
-  expect(triedAt).toEqual([0, 1, 2, 3]);
+  // Cada vez, con su segundo intento.
+  expect(triedAt).toEqual([0, 2, 60, 62, 120, 122, 180, 182]);
 });

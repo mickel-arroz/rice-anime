@@ -17,8 +17,11 @@ export type Modo =
 
 export interface Detalle {
   modo: Modo;
-  /** La casilla abierta. `isPressed`: la pulsó el Usuario. Si no, solo sigue abierta porque hizo algo en ella. */
-  casilla: { number: number; isPressed: boolean } | null;
+  /**
+   * La casilla abierta. `isPressed`: la pulsó el Usuario. Si no, solo sigue abierta porque hizo algo en ella. `null`:
+   * la abre la app. `"closed"`: la cerró el Usuario, y no se abre ninguna.
+   */
+  casilla: { number: number; isPressed: boolean } | "closed" | null;
   /** De dónde acaba de salir: el foco vuelve al botón que lo abrió. */
   vuelveDe: "change" | "sueltos" | null;
 }
@@ -43,12 +46,14 @@ export type DetalleAction =
   | { type: "leave"; name: Modo["name"] }
   /** Lo siguió o lo dejó de ver otro Dispositivo, y lo que hacía ya no viene al caso. */
   | { type: "expire" }
-  | { type: "press"; number: number }
+  /** Pulsa una casilla: la abre o, si ya lo estaba, la cierra. */
+  | { type: "press"; number: number; isOpen: boolean }
   /** Hizo algo en una casilla sin pulsarla: que no salte a otra. */
   | { type: "keep"; number: number };
 
 export function reduceDetalle(state: Detalle, action: DetalleAction): Detalle {
-  const { modo, casilla } = state;
+  const { modo } = state;
+  const casilla = state.casilla === "closed" ? null : state.casilla;
   const enter = (next: Modo): Detalle => ({ ...state, modo: next, vuelveDe: null });
   switch (action.type) {
     case "follow": {
@@ -80,7 +85,10 @@ export function reduceDetalle(state: Detalle, action: DetalleAction): Detalle {
     case "expire":
       return { ...state, modo: ver, vuelveDe: null };
     case "press":
-      return { ...state, casilla: { number: action.number, isPressed: true } };
+      return {
+        ...state,
+        casilla: action.isOpen ? "closed" : { number: action.number, isPressed: true },
+      };
     case "keep":
       if (casilla?.number === action.number) return state;
       return { ...state, casilla: { number: action.number, isPressed: false } };

@@ -220,7 +220,7 @@ test("las dos fuentes van incluidas: Geist Pixel en los títulos y Geist Mono en
     [...document.fonts].filter(({ status }) => status === "loaded").map(({ family }) => family),
   );
   expect(new Set(loaded.map((family) => family.replaceAll('"', "")))).toEqual(
-    new Set(["Geist Mono Variable", "Geist Pixel Variable"]),
+    new Set(["Geist Mono Variable", "Geist Pixel"]),
   );
 });
 

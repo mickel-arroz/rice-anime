@@ -6,6 +6,7 @@ import {
   minuteMs,
   type RevisionStatus,
   secondMs,
+  type VistoEnIndice,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SitioReading, SitiosState } from "../shared/sitios.ts";
@@ -50,6 +51,7 @@ async function openWhileOtherRevises() {
     /** Los que da la API, y los avisos que salieron. */
     animesNuevos: [] as AnimeNuevo[],
     avisos: [] as string[],
+    vistos: [] as VistoEnIndice[],
     /** Las veces que se intentó bajar el Episodio. */
     attempts: 0,
     /** Lo que falta buscar en AnimeAV1, y las Fichas que se visitaron ahí. */
@@ -80,6 +82,7 @@ async function openWhileOtherRevises() {
       world.nuevos++;
       return world.animesNuevos;
     },
+    "GET /vistos": () => ({ version: world.vistos.length, vistos: world.vistos }),
     "GET /emparejamientos/faltan/animeav1": () => world.faltan,
     "PUT /seguimientos/jkanime/bleach": () => {
       world.faltan = [{ ...enJkanime("bleach"), title: "Bleach" }];
@@ -101,6 +104,7 @@ async function openWhileOtherRevises() {
   const nothing = async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] });
   const sitios = {
     getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
+    restUntil: () => {},
     readInicio: async () => ({
       status: "read" as const,
       value: { ultimos: [], nuevos: [] },
@@ -127,6 +131,7 @@ async function openWhileOtherRevises() {
     request,
     catalogo: { ensureSaved: async () => {} },
     seguimientos: { onFailure: ignore, onChange: ignore },
+    vistos: { onFailure: ignore, onChange: ignore },
     ultimosAgregados: { onChange: ignore },
     animesNuevos: {
       avisos: {
@@ -137,12 +142,15 @@ async function openWhileOtherRevises() {
       ...{ onFailure: ignore, onChange: ignore },
     },
     dispositivos: { checkSession: async () => {}, onChange: ignore },
-    revision: { sitios, onEpisodiosSaved: ignore, onChange: ignore },
+    revision: { hasInternet: async () => true, sitios, onEpisodiosSaved: ignore, onChange: ignore },
     emparejador: {
       ...{ reader: sitios, isAvailable: () => true },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
-    validador: { getCarpetaRaiz: async () => null, onChange: ignore },
+    validador: {
+      openRoot: async () => ({ ok: false, path: null, problem: "missing" }),
+      onChange: ignore,
+    },
     descargas: {
       ...{
         descargar,
@@ -152,7 +160,11 @@ async function openWhileOtherRevises() {
         comprobar: async () => null,
         buscarVideos: async () => ({ status: "no-folder", path: null, problem: "missing" }),
       },
-      ...{ registroFile: join(dir, "registro.json"), colaFile: join(dir, "cola.json") },
+      ...{
+        registroFile: join(dir, "registro.json"),
+        colaFile: join(dir, "cola.json"),
+        pausaFile: join(dir, "pausa.json"),
+      },
       ...{ notifyDownloaded: ignore, notifyFailed: ignore, notifyChoose: ignore },
       ...{ notifyWaiting: ignore, onChange: ignore, onProgress: ignore },
     },
@@ -266,6 +278,22 @@ test("de los Animes nuevos se avisa cuando otro completa la Revisión, no cuando
   Object.assign(world, { last: Date.now(), running: null });
   await advance(2 * minuteMs);
   expect(world.avisos).toEqual(["trigun"]);
+  services.dispose();
+});
+
+test("no se avisa de un Anime nuevo que ya es Visto", async () => {
+  const { world, services } = await openWhileOtherRevises();
+  world.last = Date.now();
+  await advance(2 * minuteMs);
+  const bleach = { ...enJkanime("bleach"), fichas: [enJkanime("bleach")], title: "Bleach" };
+  const now = new Date().toISOString();
+  world.vistos = [{ fichas: bleach.fichas, calificacion: 4, markedAt: now }];
+  world.animesNuevos = [{ ...bleach, imageUrl: null, since: now }];
+  services.sessionChecked(downloading);
+  Object.assign(world, { last: Date.now(), running: null });
+  await advance(2 * minuteMs);
+  expect(services.animesNuevos.getState().animes).toHaveLength(1);
+  expect(world.avisos).toEqual([]);
   services.dispose();
 });
 

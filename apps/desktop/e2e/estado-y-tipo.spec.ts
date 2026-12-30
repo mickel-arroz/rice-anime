@@ -3,7 +3,7 @@ import { type EstadoDeAnime, minuteMs, type TipoDeAnime } from "@rice-anime/shar
 import { backdateRevision, card, type Opened, panel, tablero, test } from "./anime-fixtures.ts";
 import { type Alta, busqueda, onePiece } from "./fake-animeav1.ts";
 import { home } from "./fixtures.ts";
-import { boxOf, button, search } from "./pantalla.ts";
+import { boxOf, button, desdeUno, search, soloNuevos } from "./pantalla.ts";
 import {
   abrirConNuevos,
   agregar,
@@ -31,6 +31,10 @@ const ultimas = (window: Page) =>
       .sort((a, b) => a - b)
       .slice(-2),
   );
+
+/** Su casilla, al elegir desde cuál se sigue. */
+const episodio = (window: Page, number: number) =>
+  panel(window).getByRole("radio", { name: `Episodio ${number}`, exact: true });
 
 /** Abre One Piece desde la búsqueda y empieza a elegir desde dónde seguirlo. */
 async function elegirInicio({ animeav1, window }: Pick<Opened, "animeav1" | "window">) {
@@ -92,20 +96,67 @@ test("la Revisión dice que terminó, y ya no se espera otro Episodio, hasta que
 /** El Episodio 13, y no el 2013 en que salió uno de los Relacionados. */
 const episodio13 = /(?<!\d)13(?!\d)/;
 
-test("solo nuevos de uno finalizado no nombra un Episodio que no existe, y si sale lo detecta", async ({
+test("de uno finalizado solo se elige desde qué Episodio, sin nada más entre lo que elegir", async ({
   opened,
 }) => {
   const { animeav1, window } = opened;
-  animeav1.anime = onePiece(12, { isFinished: true, category: 3 });
+  animeav1.anime = onePiece(12, { isFinished: true });
   await elegirInicio(opened);
-  await expect(panel(window)).toContainText("Desde un Episodio: el 12");
+  await expect(episodio(window, 12)).toBeFocused();
+  await expect(panel(window)).toContainText("Desde el Episodio 12");
+  await expect(soloNuevos(window)).toHaveCount(0);
+  await expect(desdeUno(window)).toHaveCount(0);
   await expect(panel(window)).not.toContainText("los que salgan después");
-  await panel(window).getByRole("radio", { name: "Solo los nuevos" }).click();
-  await expect(panel(window)).toContainText(
-    "Nada de lo publicado. Está finalizado y no se espera ninguno más.",
+
+  // Con el teclado: de la casilla elegida al pie, sin nada en medio.
+  await window.keyboard.press("ArrowLeft");
+  await expect(episodio(window, 11)).toBeChecked();
+  await expect(panel(window).getByRole("status").filter({ hasText: "Desde" })).toHaveText(
+    /^Desde el Episodio 11 /,
   );
-  await expect(panel(window)).not.toContainText(episodio13);
+  await window.keyboard.press("Tab");
+  await expect(panel(window).getByRole("button", { name: "Cancelar" })).toBeFocused();
+  await seguir(window, "Seguir desde el 11");
+  await expect(row(window)).toHaveAccessibleName(/^One Piece Finalizado Serie Desde el 11\./);
+});
+
+test("si termina mientras se elige, sigue lo elegido y el foco no se pierde", async ({
+  opened,
+}) => {
+  const { animeav1, window } = opened;
+  animeav1.anime = onePiece(12);
+  await elegirInicio(opened);
+  await expect(soloNuevos(window)).toBeEnabled();
+  await panel(window).getByRole("button", { name: "Cancelar" }).click();
+  await panel(window).getByRole("button", { name: "Cerrar" }).click();
+
+  // Se ve lo guardado mientras se vuelve a leer.
+  const { promise, resolve } = Promise.withResolvers<void>();
+  animeav1.heldAnime = promise;
+  animeav1.anime = onePiece(12, { isFinished: true });
+  await card(window).click();
+  await panel(window).getByRole("button", { name: "Estoy viendo", exact: true }).click();
+  await episodio(window, 5).click();
+  await desdeUno(window).focus();
+  await expect(desdeUno(window)).toBeFocused();
+  resolve();
+  await expect(desdeUno(window)).toHaveCount(0);
+  await expect(episodio(window, 5)).toBeChecked();
+  await expect(episodio(window, 5)).toBeFocused();
+  await expect(panel(window)).toContainText("Desde el Episodio 5");
+  await expect(panel(window).getByRole("button", { name: "Seguir desde el 5" })).toBeEnabled();
+});
+
+test("el que ya se seguía con “Solo los nuevos” sigue igual al terminar, no nombra un Episodio que no existe, y si sale lo detecta", async ({
+  opened,
+}) => {
+  const { animeav1, reopen, window } = opened;
+  animeav1.anime = onePiece(12, { category: 3 });
+  await elegirInicio(opened);
+  await soloNuevos(window).click();
   await seguir(window, "Seguir solo los nuevos");
+  animeav1.anime = onePiece(12, { isFinished: true, category: 3 });
+  await revisar(opened);
 
   await expect(row(window)).toHaveAccessibleName(
     /^One Piece Finalizado OVA Solo los nuevos\. Último conocido: 12/,
@@ -116,14 +167,26 @@ test("solo nuevos de uno finalizado no nombra un Episodio que no existe, y si sa
     "Sigues solo los nuevos: lo ya publicado no se descarga.",
   );
   await expect(panel(window)).not.toContainText(episodio13);
+
+  // Al elegir otra vez el inicio, el último. Sin guardarlo, nada cambia.
+  await panel(window).getByRole("button", { name: "Cambiar el inicio" }).click();
+  await expect(episodio(window, 12)).toBeChecked();
+  await expect(episodio(window, 12)).toBeFocused();
+  await expect(soloNuevos(window)).toHaveCount(0);
+  await expect(panel(window)).not.toContainText(episodio13);
+  await panel(window).getByRole("button", { name: "Cancelar" }).click();
+  await expect(panel(window)).toContainText("Sigues solo los nuevos");
   await panel(window).getByRole("button", { name: "Cerrar" }).click();
 
   animeav1.anime = onePiece(13, { isFinished: true, category: 3 });
-  await revisar(opened);
-  await expect(row(window)).toHaveAccessibleName(
+  backdateRevision(30 * minuteMs);
+  const later = await reopen();
+  await button(later, "Revisar ahora").click();
+  await expect(row(later)).toHaveAccessibleName(
     /^One Piece Finalizado OVA Desde el 13\. Último conocido: 13/,
+    { timeout: 30_000 },
   );
-  expect(await ultimas(window)).toEqual([12, 13]);
+  expect(await ultimas(later)).toEqual([12, 13]);
 });
 
 test("cada Anime nuevo dice lo que se sabe de él, también a un lector de pantalla, sin cambiar el alto de la fila", async ({

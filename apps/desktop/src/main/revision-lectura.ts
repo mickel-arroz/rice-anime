@@ -10,11 +10,13 @@ import {
   type SitioId,
   sitioPrincipal,
   sitioRespaldo,
+  sitios as todosLosSitios,
 } from "@rice-anime/shared";
 import type { RevisionRunning } from "../shared/revision.ts";
 import { noDisponible } from "../shared/sitios.ts";
 import { emparejar, type Visitar } from "./emparejar.ts";
 import type { RevisionApi } from "./revision-api.ts";
+import type { Espera } from "./revision-espera.ts";
 import {
   askOnly,
   createVisits,
@@ -31,7 +33,10 @@ import type { Sitios } from "./sitios/sitios.ts";
 
 export interface LecturaOptions extends Pick<Session, "request"> {
   /** Los cambios de su estado van a `sitiosChanged`, en la Revisión. */
-  sitios: Pick<Sitios, "getState" | "readInicio" | "readHorario" | "readAnime" | "readBusqueda">;
+  sitios: Pick<
+    Sitios,
+    "getState" | "restUntil" | "readInicio" | "readHorario" | "readAnime" | "readBusqueda"
+  >;
   api: Pick<
     RevisionApi,
     | "getAtrasados"
@@ -41,6 +46,8 @@ export interface LecturaOptions extends Pick<Session, "request"> {
     | "saveInicio"
     | "saveLateUltimosAgregados"
   >;
+  /** La de la Revisión, que también cuenta los fallos de la API. */
+  espera: Espera;
   /** El Catálogo ya tiene Episodios de esa Ficha que antes no tenía. */
   onEpisodiosSaved(ficha: FichaRef): void;
   /** Hay una lista nueva de Últimos agregados, y sus Episodios están en el Catálogo. Quizá, Animes nuevos. */
@@ -67,6 +74,13 @@ interface Lote {
   visit: Visit;
   progress: Progress;
   save(ficha: FichaRef, leido: FichaUpload): Promise<void>;
+  /** Si falla el Sitio de respaldo, lo que quede no espera a la siguiente Revisión: se repite antes. */
+  keepsFailed?: boolean;
+}
+
+/** Se fue internet: nada de lo que se lea ahora dice cómo está un Sitio. */
+class SinInternet extends Error {
+  override name = "SinInternet";
 }
 
 /** Lo que la última no pudo leer. Se lee en cuanto se puede. */
@@ -123,7 +137,7 @@ async function drain<T>(cola: T[], one: (next: T) => Promise<void>) {
  * de los Animes nuevos, que todavía no sigue nadie. Recuerda lo que no pudo leer.
  */
 export function createLectura(options: LecturaOptions) {
-  const { request, sitios, api, onEpisodiosSaved, onUltimosSaved, onSearched } = options;
+  const { request, sitios, api, espera, onEpisodiosSaved, onUltimosSaved, onSearched } = options;
   const isBlocked = (id: SitioId) => sitios.getState()[id].isBlocked;
   const isUnavailable = (id: SitioId) => noDisponible(sitios.getState()[id]) !== null;
   let pendiente = nada();
@@ -138,6 +152,7 @@ export function createLectura(options: LecturaOptions) {
     const lote = { visit: createVisits(ejecucion.signal), progress, save: api.saveFicha };
     await readSeguidas(porLeer, lote, ejecucion);
     await readNuevos(lote, ejecucion);
+    for (const { id } of todosLosSitios) if (!isUnavailable(id)) espera.succeeded(id);
   }
 
   /** El Usuario ya sabe que hace falta alguna verificación: no se le pide también la del Sitio de respaldo. */
@@ -327,12 +342,14 @@ export function createLectura(options: LecturaOptions) {
 
   /**
    * Hace en un Sitio algo que no cambia cómo termina la Revisión. Si falla se deja para la
-   * siguiente, y si pide la verificación no la espera: devuelve lo que hay que hacer al pasarla.
+   * siguiente, y si pide la verificación no la espera: devuelve lo que hay que hacer al pasarla. Con
+   * `keepsFailed` devuelve también lo que falló.
    */
   async function aside<T>(
     { name }: Sitio,
     todos: T[],
     what: string,
+    { keepsFailed = false }: Lote,
     run: (cola: T[]) => Promise<void>,
   ) {
     const cola = [...todos];
@@ -342,6 +359,7 @@ export function createLectura(options: LecturaOptions) {
       if (!isSitioFailure(error)) throw error;
       if (error.reason === "verification") return cola;
       console.error(`No se pudo ${what} ${name}: ${error.reason}`);
+      if (keepsFailed) return cola;
     }
     return [];
   }
@@ -352,7 +370,7 @@ export function createLectura(options: LecturaOptions) {
     lote: Lote,
     options: Partial<ReadOptions>,
   ) =>
-    aside(sitio, fichas, "revisar", (cola) =>
+    aside(sitio, fichas, "revisar", lote, (cola) =>
       readFichas(cola, { ...lote, visit: withOptions(lote.visit, options) }),
     );
 
@@ -369,7 +387,7 @@ export function createLectura(options: LecturaOptions) {
         throw error;
       }
     };
-    return aside(sitioRespaldo, animes, "buscar en", (cola) =>
+    return aside(sitioRespaldo, animes, "buscar en", lote, (cola) =>
       drain(cola, async (anime) => {
         const found = await emparejar(anime, id, { request, reader: sitios, visit: visitar });
         if (found) onSearched(found.result);
@@ -379,26 +397,80 @@ export function createLectura(options: LecturaOptions) {
     );
   }
 
-  /** Lee lo que faltó de un Sitio que ya se puede usar. Si falla la API, se queda como estaba. */
-  async function readPendiente({ signal, onProgress }: Ejecucion) {
-    const fichas = pendiente.fichas.filter(({ sitio }) => !isUnavailable(sitio));
-    const waiting = pendiente.fichas.filter((ficha) => !fichas.includes(ficha));
-    const delPrincipal = fichas.filter(({ sitio }) => sitio === sitioPrincipal.id);
-    const delRespaldo = fichas.filter(({ sitio }) => sitio === sitioRespaldo.id);
-    const porBuscar = isUnavailable(sitioRespaldo.id) ? [] : pendiente.porBuscar;
-    const progress = createProgress(
-      { read: 0, total: fichas.length + porBuscar.length },
-      onProgress,
-    );
-    const lote: Lote = { visit: createVisits(signal), progress, save: api.saveLateFicha };
+  /** Faltó algo de ese Sitio. */
+  const hasPendiente = (id: SitioId) =>
+    pendiente.fichas.some(({ sitio }) => sitio === id) ||
+    (id === sitioPrincipal.id ? pendiente.ultimos : pendiente.porBuscar.length > 0);
 
-    if (pendiente.ultimos && !isUnavailable(sitioPrincipal.id)) await readLateUltimos(lote.visit);
-    if (delPrincipal.length > 0) progress.show(sitioPrincipal.id);
-    const left: FichaPorRevisar[] = await readPrincipal(delPrincipal, lote);
-    if (delRespaldo.length + porBuscar.length > 0) progress.show(sitioRespaldo.id);
-    left.push(...(await readAside(sitioRespaldo, delRespaldo, lote, askOnly)));
+  /** Se puede leer ya lo que faltó de ese Sitio. */
+  const canReadPendienteDe = (id: SitioId) =>
+    hasPendiente(id) && !isUnavailable(id) && !espera.isWaiting(id);
+
+  /** Las visitas para leer lo que faltó. Si una falla porque se fue internet, no se hace ninguna más. */
+  function createLateVisits(signal: AbortSignal): Visit {
+    const visit = createVisits(signal);
+    return async (read, changes) => {
+      try {
+        return await visit(read, changes);
+      } catch (error) {
+        const isUnresponsive = isSitioFailure(error) && error.reason === "unresponsive";
+        if (isUnresponsive && !(await espera.checkInternet())) throw new SinInternet();
+        throw error;
+      }
+    };
+  }
+
+  /** Lee lo que faltó de esos Sitios, y lo va quitando de lo que falta. */
+  async function readLate(legibles: SitioId[], { signal, onProgress }: Ejecucion) {
+    const fichasDe = (id: SitioId) =>
+      legibles.includes(id) ? pendiente.fichas.filter(({ sitio }) => sitio === id) : [];
+    const principal = fichasDe(sitioPrincipal.id);
+    const respaldo = fichasDe(sitioRespaldo.id);
+    const waiting = pendiente.fichas.filter(({ sitio }) => !legibles.includes(sitio));
+    const porBuscar = legibles.includes(sitioRespaldo.id) ? pendiente.porBuscar : [];
+    const total = principal.length + respaldo.length + porBuscar.length;
+    const progress = createProgress({ read: 0, total }, onProgress);
+    const save: Lote["save"] = async (ficha, leido) => {
+      await api.saveLateFicha(ficha, leido);
+      // Si después se corta, este ya no falta.
+      pendiente.fichas = pendiente.fichas.filter((one) => fichaKey(one) !== fichaKey(ficha));
+    };
+    const lote: Lote = { visit: createLateVisits(signal), progress, save, keepsFailed: true };
+
+    if (pendiente.ultimos && legibles.includes(sitioPrincipal.id))
+      await readLateUltimos(lote.visit);
+    if (principal.length > 0) progress.show(sitioPrincipal.id);
+    const left: FichaPorRevisar[] = await readPrincipal(principal, lote);
+    if (respaldo.length + porBuscar.length > 0) progress.show(sitioRespaldo.id);
+    left.push(...(await readAside(sitioRespaldo, respaldo, lote, askOnly)));
     pendiente.fichas = [...waiting, ...left];
     if (porBuscar.length > 0) pendiente.porBuscar = await searchAside(porBuscar, lote);
+  }
+
+  /**
+   * Lee lo que faltó de los Sitios que ya se pueden usar, y devuelve si ahora falta menos. Lo que falle se
+   * queda para cuando acabe su espera. Falla si falla la API.
+   */
+  async function readPendiente(ejecucion: Ejecucion): Promise<boolean> {
+    if (!(await espera.checkInternet())) return false;
+    const legibles = todosLosSitios.map(({ id }) => id).filter(canReadPendienteDe);
+    const count = () =>
+      pendiente.fichas.length + pendiente.porBuscar.length + Number(pendiente.ultimos);
+    const before = count();
+    try {
+      await readLate(legibles, ejecucion);
+    } catch (error) {
+      if (ejecucion.signal.aborted) throw error;
+      // Sin internet puede fallar antes la API que un Sitio.
+      const isApiFailure = !(error instanceof RevisionStopped || error instanceof SinInternet);
+      if (isApiFailure && (await espera.checkInternet())) throw error;
+    }
+    for (const id of legibles) {
+      if (!hasPendiente(id)) espera.succeeded(id);
+      // Su verificación no se repite: se espera a que alguien la pase.
+      else if (!isBlocked(id)) await espera.failed(id);
+    }
+    return count() < before;
   }
 
   /** Cambia los Últimos agregados por los del Sitio principal, que volvió. */
@@ -423,10 +495,7 @@ export function createLectura(options: LecturaOptions) {
     readPendiente,
     /** Se puede usar alguno. */
     canRead: () => !isUnavailable(sitioPrincipal.id) || !isUnavailable(sitioRespaldo.id),
-    /** Faltó algo de un Sitio que ya se puede usar. */
-    canReadPendiente: () =>
-      (pendiente.porBuscar.length > 0 && !isUnavailable(sitioRespaldo.id)) ||
-      (pendiente.ultimos && !isUnavailable(sitioPrincipal.id)) ||
-      pendiente.fichas.some(({ sitio }) => !isUnavailable(sitio)),
+    /** Faltó algo de un Sitio que ya se puede usar, y no hay que esperar para repetirlo. */
+    canReadPendiente: () => todosLosSitios.some(({ id }) => canReadPendienteDe(id)),
   };
 }

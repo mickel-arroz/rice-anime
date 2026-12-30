@@ -50,22 +50,22 @@ colors:
   petalo-tras-texto-dark: "#583141"
 typography:
   display:
-    fontFamily: "Geist Pixel Variable, Geist Mono Variable, ui-monospace, monospace"
+    fontFamily: "Geist Pixel, Geist Mono Variable, ui-monospace, monospace"
     fontSize: "48px"
     fontWeight: 400
     lineHeight: 1.05
   headline:
-    fontFamily: "Geist Pixel Variable, Geist Mono Variable, ui-monospace, monospace"
+    fontFamily: "Geist Pixel, Geist Mono Variable, ui-monospace, monospace"
     fontSize: "32px"
     fontWeight: 400
     lineHeight: 1.15
   title-panel:
-    fontFamily: "Geist Pixel Variable, Geist Mono Variable, ui-monospace, monospace"
+    fontFamily: "Geist Pixel, Geist Mono Variable, ui-monospace, monospace"
     fontSize: "24px"
     fontWeight: 400
     lineHeight: 1.25
   title-section:
-    fontFamily: "Geist Pixel Variable, Geist Mono Variable, ui-monospace, monospace"
+    fontFamily: "Geist Pixel, Geist Mono Variable, ui-monospace, monospace"
     fontSize: "16px"
     fontWeight: 400
     lineHeight: 1.5
@@ -197,7 +197,7 @@ Describe lo que hay en el código. Los valores mandan desde [`tokens.css`](apps/
 
 Una libreta en la que cada Episodio es una casilla que se va marcando. La interfaz es una cuadrícula tranquila: fondo liso, bordes finos, números alineados y una letra de ancho fijo. Se abre un momento, se ve cómo va todo y se cierra.
 
-El color casi no se usa para decorar: dice algo. Un solo acento azul pide o señala, y las cuatro familias de casillas y el Estado de un Anime tienen los suyos. El adorno es poco y siempre queda detrás: la flor de la marca y los pétalos que caen al fondo.
+El color casi no se usa para decorar: dice algo. Un solo acento azul pide o señala, y las cinco familias de casillas y el Estado de un Anime tienen los suyos. El adorno es poco y siempre queda detrás: la flor de la marca y los pétalos que caen al fondo.
 
 Los dos temas son iguales en todo menos en el color. El oscuro es gris neutro sobre un negro apagado; el claro es Niebla suave sobre blanco.
 
@@ -224,7 +224,7 @@ Neutros casi sin color, un acento azul y pocos colores con significado. Cada tok
 | `--casilla-downloaded` | `#14703f` | `#4fbf8a` | Descargado |
 | `--casilla-on-the-way` | `#2438d6` | `#9aa8ff` | En camino |
 | `--casilla-attention` | `#8a5200` | `#f2c063` | Necesita atención |
-| `--casilla-off` | `#5a5a5a` | `#a3a3a3` | No se descarga |
+| `--casilla-off` | `#5a5a5a` | `#a3a3a3` | No se descarga, En pausa |
 | `--en-emision` | `#0f7a45` | `#45cf8f` | En emisión |
 | `--finalizado` | `#c41e36` | `#ff6f7f` | Finalizado |
 | `--alert` | `#8a5200` | `#f2c063` | Un fallo o un problema |
@@ -319,18 +319,19 @@ Discretos: solo la acción principal va rellena. El radio es de 8px.
 - **Secondary:** borde de línea, 44px. Es el de casi todo.
 - **Outline:** borde y texto de acento, para lo que se sugiere. **Quiet:** sin borde, para salir.
 - **Icon:** cuadrado de 44px. **Select:** enseña lo elegido y abre una lista. **Link:** dentro de un texto. **Inherit** y **plain** toman el aspecto de donde están.
-- **Hover y active:** un tinte del 9 % y del 16 %, en 0,12 s.
+- **"¿Visto?":** en el Detalle, borde y texto de acento, 34px de alto y 14px, aunque se pulsa en 44px. Marcado enseña un visto bueno, las estrellas y el número. Su tinte, al pasar el ratón y con la ventana abierta, es del 12 %.
+- **Hover y active:** un tinte del 9 % y del 16 %, en 0,12 s. Si el botón va relleno, se mezcla con su relleno.
 - **Disabled:** opacidad de 0,6. Conserva el foco (`aria-disabled`).
 
 ### Chips
 
-`Tag`: borde de 1px, sin relleno, 12px y 500. Tonos: acento, En emisión, Finalizado y tranquilo, para lo que todos tienen.
+`Tag`: borde de 1px, sin relleno, 12px y 500. Tonos: acento, En emisión, Finalizado y tranquilo, para lo que todos tienen. En el Detalle, el Tipo va en acento, para distinguirse de los géneros.
 
 ### Cards / Containers
 
 - **Card de Anime:** Niebla suave, borde de 1px, 12px de radio y 16px de relleno. La carátula mide 100 × 150px y el texto la iguala en alto. Al pasar el ratón, el borde pasa al acento.
 - **Card del buscador:** 154px de alto siempre, con una carátula de 88 × 132px y el título en las líneas que quepan.
-- **Card del carrusel:** la carátula arriba, a todo el ancho, y el texto debajo.
+- **Card del carrusel:** la carátula arriba, a todo el ancho, y el texto debajo. La lista "Vistos" usa la misma, con la portada del Detalle (177 × 252px), 7 por fila como mucho y las estrellas al final.
 - **Descartada:** borde discontinuo y contenido difuminado. Solo funciona "Deshacer".
 
 ### Inputs / Fields
@@ -344,6 +345,13 @@ Discretos: solo la acción principal va rellena. El radio es de 8px.
 - **Menú:** un solo contenedor con filas de 44px.
 - **Pie de Descargas:** lo que baja ahora, siempre a la vista.
 
+### Estrellas
+
+Cinco, con su contorno siempre a la vista, que se llenan desde la izquierda de media en media.
+
+- **Fijas:** 15px, del color del texto.
+- **Para elegir:** 36px, cada una en 48px y sin huecos, con el acento. La mitad izquierda da la media. Al pasar el ratón enseñan la que quedaría, con opacidad de 0,65. Un clic guarda.
+
 ### Casilla de Episodio
 
 La pieza propia de la app. Un cuadrado de 6px de radio, con el número en 13px y 600, y el icono debajo.
@@ -354,9 +362,13 @@ La pieza propia de la app. Un cuadrado de 6px de radio, con el número en 13px y
 - **Hover, pulsada y foco:** el borde o el contorno pasan a la tinta.
 - **Elegir sueltos:** pierde el color de su familia. La elegida lleva el borde del acento y se rellena solo su cuadrito.
 
+### Apartado del Episodio
+
+Lo que se abre bajo las casillas al pulsar una, en Descargas y en el Detalle. Una hoja con el fondo de la página y borde de línea: el icono de su familia en un cuadro de 44px, "Episodio N", el estado con su color y una frase; debajo, su carpeta y dónde verlo, cada uno con su icono. Las acciones van a la derecha, o debajo si la hoja mide 620px o menos. En Descargas, pulsar otra vez la casilla la cierra.
+
 ### Carga y movimiento
 
-Lo que se carga enseña su hueco (`Skeleton`), con el tamaño de lo que va a llegar. El movimiento es corto: 0,12 s en los botones, 0,16 s en la flor, 0,22 s al entrar un panel y 0,25 s al difuminar una card. Lo que late (1,1 o 1,2 s) dice que algo está en marcha.
+Lo que se carga enseña su hueco (`Skeleton`), con el tamaño de lo que va a llegar. La descripción de un Anime sale cuando se terminó de leer su Sitio, y hasta entonces va su hueco, con la forma de la guardada. El movimiento es corto: 0,12 s en los botones, 0,16 s en la flor, 0,22 s al entrar un panel y 0,25 s al difuminar una card. Lo que late (1,1 o 1,2 s) dice que algo está en marcha.
 
 ## Do's and Don'ts
 

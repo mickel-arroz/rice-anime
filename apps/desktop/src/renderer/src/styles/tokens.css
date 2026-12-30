@@ -21,7 +21,7 @@
 
   --font: "Geist Mono Variable", ui-monospace, monospace;
   /* Los títulos. Los signos que no tiene salen en la otra. */
-  --font-display: "Geist Pixel Variable", var(--font);
+  --font-display: "Geist Pixel", var(--font);
 
   /* El tema oscuro es gris neutro sobre un negro apagado, y el claro, Niebla suave sobre blanco: el azul queda para el acento. */
   --background: light-dark(#ffffff, #141414);
@@ -67,5 +67,8 @@
 
   --radius-cell: 6px;
   --radius-control: 8px;
+  /* La portada de un Anime en su Detalle, y en "Vistos". */
+  --cover-width: 177px;
+  --cover-height: 252px;
   --radius-card: 12px;
 }

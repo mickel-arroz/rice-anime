@@ -2,6 +2,7 @@ import { isSpecial } from "@rice-anime/shared";
 import { useEffect, useRef } from "react";
 import { casillaNames } from "../casillas.ts";
 import type { StartPlan } from "../episodio-inicio.ts";
+import { focusIfLost } from "../focus.ts";
 import { Casilla, CasillaLegend, CasillaOption } from "./Casilla.tsx";
 import styles from "./EpisodiosBox.module.css";
 import { EpisodiosBox, type EpisodiosProps, useRange } from "./EpisodiosBox.tsx";
@@ -24,18 +25,19 @@ interface StartPanelProps extends EpisodiosProps {
  */
 export function StartPanel(props: StartPanelProps) {
   const { episodios, plan, current, percent = null, onPick } = props;
-  const { start, option } = plan;
+  const { start, option, isFinished } = plan;
   const { shown, isLast, rangeSelect, keepRange } = useRange(episodios, start);
   const group = useRef<HTMLDivElement>(null);
 
   // El botón que lo abrió desaparece: el foco sigue en lo que se pregunta. Con "Solo los nuevos", es esa opción.
   // biome-ignore lint/correctness/useExhaustiveDependencies: solo al empezar a elegir.
   useEffect(() => {
-    if (option === "new") return;
-    const inputs = group.current;
-    const first = inputs?.querySelector("input:checked") ?? inputs?.querySelector("input:enabled");
-    if (first instanceof HTMLElement) first.focus();
+    if (option !== "new") firstIn(group.current)?.focus();
   }, []);
+  // Si termina mientras se elige, las dos opciones se van, quizá con el foco.
+  useEffect(() => {
+    if (isFinished) focusIfLost({ current: firstIn(group.current) });
+  }, [isFinished]);
   // Va al elegido, que puede saberse después. Si el Usuario ya está en otra parte, no lo mueve.
   const hasStart = start !== null;
   useEffect(() => {
@@ -45,7 +47,7 @@ export function StartPanel(props: StartPanelProps) {
 
   const { stateOf } = plan;
   /** El que no ha salido, si se empieza en él. De uno finalizado no se espera, y no se nombra. */
-  const next = isLast && !plan.isFinished && upcomingIn(plan, current);
+  const next = isLast && !isFinished && upcomingIn(plan, current);
   const states = shown.map(({ number }) => stateOf(number));
   if (next) states.push("upcoming");
   const isShown = (one: number | null | undefined) =>
@@ -100,6 +102,12 @@ export function StartPanel(props: StartPanelProps) {
     </EpisodiosBox>
   );
 }
+
+/** La casilla elegida o, sin ninguna, la primera que se puede elegir. */
+const firstIn = (group: HTMLElement | null) =>
+  group?.querySelector<HTMLElement>("input:checked") ??
+  group?.querySelector<HTMLElement>("input:enabled") ??
+  null;
 
 /** El Episodio que todavía no sale y en el que se empieza, con lo elegido o con lo que tiene. */
 const upcomingIn = ({ start, last }: StartPlan, current: number | undefined) =>

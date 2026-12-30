@@ -14,7 +14,7 @@ import {
 } from "../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../shared/sitios.ts";
 import type { CasillaState } from "./casillas.ts";
-import { type EnEstaPc, enEstaPc } from "./en-esta-pc.ts";
+import { type EnEstaPc, enEstaPc, isEnCola } from "./en-esta-pc.ts";
 import { lastNumberOf } from "./episodios.ts";
 import { numbersSentence, numbersText } from "./numeros.ts";
 
@@ -50,7 +50,7 @@ export interface EstaPc {
   descargas: DescargasDeEstaPc & Pick<DescargasState, "pedidos">;
 }
 
-/** Qué pasaría al confirmar una de las dos opciones. */
+/** Qué pasaría al confirmar una de las opciones. */
 export interface StartPlan {
   option: StartOption;
   /** El Episodio de inicio, o `null` si todavía no se puede saber. */
@@ -76,23 +76,27 @@ export interface StartPlan {
   stateOf: (number: number) => CasillaState;
 }
 
-/** Las dos opciones, y cuál está elegida. */
-export type StartPlans = Record<StartOption, StartPlan> & { option: StartOption };
+/** Las opciones que hay, y la elegida, que es una de ellas. */
+export interface StartPlans {
+  chosen: StartPlan;
+  from: StartPlan;
+  /** `null` si está finalizado: no se esperan nuevos, y solo se elige desde qué Episodio. */
+  new: StartPlan | null;
+}
 
 /**
  * Qué pasaría al seguir un Anime, o al cambiar su inicio, con cada opción. Con la lista incompleta no supone
- * cuál es el último: el Usuario tiene que pulsar una casilla.
+ * cuál es el último: el Usuario tiene que pulsar una casilla. Si termina mientras tenía "Solo los nuevos", vale
+ * el Episodio que hubiera elegido antes o, sin ninguno, el último.
  */
 export function planStart(anime: AnimeElegible, pc: EstaPc, choice: StartChoice): StartPlans {
   const last = lastNumberOf(anime.episodios);
   const next = nextEpisodio(last);
   const known = (number: number) => (anime.isComplete ? number : null);
   const planOf = planner(anime, pc, last);
-  return {
-    option: choice.option,
-    from: planOf("from", choice.from ?? known(last ?? next)),
-    new: planOf("new", known(next)),
-  };
+  const from = planOf("from", choice.from ?? known(last ?? next));
+  const nuevos = anime.estado === "finished" ? null : planOf("new", known(next));
+  return { chosen: (choice.option === "new" && nuevos) || from, from, new: nuevos };
 }
 
 function planner(anime: AnimeElegible, pc: EstaPc, last: number | null) {
@@ -134,7 +138,7 @@ function planner(anime: AnimeElegible, pc: EstaPc, last: number | null) {
         const state = enPc.get(number)?.state;
         if (willDownload.has(number)) return "queued";
         // Los atrasados anteriores salen de la Cola, también el que está en curso o te espera; lo pedido a mano, no.
-        const isInCola = state === "queued" || state === "downloading" || state === "apart";
+        const isInCola = state !== undefined && isEnCola(state);
         const isOut = isInCola && start !== null && number < start && !requested.has(number);
         if (state && !isOut) return state;
         return isSpecial(number) ? "special" : "off";
@@ -187,14 +191,14 @@ export function inicioText({ number, isSoloNuevos }: Inicio, last: number | null
 
 /** Lo elegido, detrás de "Seguir" o "Guardar". `null` si todavía falta elegir. */
 export function confirmText(plans: StartPlans) {
-  const { option, start } = plans[plans.option];
+  const { option, start } = plans.chosen;
   if (start === null) return null;
   return option === "new" ? "solo los nuevos" : `desde el ${start}`;
 }
 
 /** Qué bajará con una opción. */
 export function optionText(plan: StartPlan) {
-  const { option, start, last, bajan, isFinished, isDownloading, sitio } = plan;
+  const { option, start, last, bajan, isDownloading, sitio } = plan;
   if (start === null) {
     if (last === null) return `Todavía no sabemos qué Episodios tiene en ${sitio}.`;
     const unknown = `Todavía no sabemos cuál es el último Episodio en ${sitio}.`;
@@ -202,9 +206,6 @@ export function optionText(plan: StartPlan) {
   }
   if (last === null) return `Todavía no hay Episodios: empieza en el ${start}, cuando salga.`;
   const isOnlyNew = option === "new" && bajan.length === 0;
-  if (isOnlyNew && isFinished) {
-    return "Nada de lo publicado. Está finalizado y no se espera ninguno más.";
-  }
   if (!isDownloading) {
     const desde = `desde el ${start}${isOnlyNew ? ", cuando salga" : ""}`;
     return `Aquí no baja nada: esta PC no descarga sola. En las que sí, ${desde}.`;

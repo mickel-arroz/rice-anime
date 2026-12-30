@@ -220,6 +220,16 @@ En el tema claro gastan lo mismo.
 
 **Con la ventana oculta, minimizada o en la bandeja no se mueve nada**, y al volver siguen donde estaban. No basta con `document.visibilityState`: Chromium dice que se ve si la app arrancó oculta y, a veces, minimizada. Lo dice el proceso principal (`isWindowShown`).
 
+**Con otro programa delante siguen en movimiento**, en cualquier pantalla y sin el foco. Si otra ventana la tapa del todo (F9):
+
+| Sistema | Qué pasa |
+|---|---|
+| Windows | Se paran: Chromium pasa la página a `hidden`. Comprobado el 2026-12-29 en Windows 11 con Electron 45: tapada del todo, 0 imágenes por segundo; con una parte a la vista, siguen; al destaparla, continúan. Una ventana transparente de otra app de Electron que la cubra entera también cuenta como taparla |
+| macOS | La documentación de Electron dice que también pasa a `hidden`. Sin comprobar |
+| Linux | Electron no lo avisa: siguen en movimiento |
+
+Con Playwright no se nota: le dice a la página que siempre se ve. Tampoco con `e2e/offscreen.cjs`, que lo apaga.
+
 El código está en `components/Petalos.tsx` y `petalos/`.
 
 **Desde F8**, Ajustes deja quitarlos y cambiar su tamaño (del 50 al 250 %), cantidad (del 20 al 300 %), velocidad (del 20 al 300 %), transparencia (del 0 al 90 %; la original es el 50 %) y color (cinco preparados u otro cualquiera, con un selector propio: `ui/ColorPopover.tsx`), con una muestra a tamaño real y un botón para volver a los originales. Lo de aquí arriba son los originales. Con otro color, el de detrás de un texto se calcula para no pasar el contraste del original con el fondo (`petalos/colores.ts`), así que los textos se leen igual. Vale para esta PC (`petalos.json`).
@@ -242,18 +252,18 @@ Los pidió el dueño el 2026-12-25 (#68): saber si un Anime que sigue ya termin�
 - **Lo que no se sabe no lleva etiqueta:** si el Sitio no lo dice, si dice algo que la app no conoce o, el estado, si el Anime aún no tiene Episodios.
 - **Con dos Fichas** vale lo que diga AnimeAV1 y, si no lo dice, lo de jkanime. Estado y tipo, cada uno por su lado.
 - **Uno finalizado no tiene Episodio siguiente:** su card termina en el último, sin la casilla discontinua. Los demás, y los de estado desconocido, siguen igual.
-- **"Solo nuevos" en uno finalizado** se puede elegir: no baja nada y, si su Sitio saca otro, lo detecta y lo baja. Pero no se nombra un Episodio que no existe:
+- **"Solo nuevos" en uno finalizado ya no se puede elegir** (el dueño, 2026-12-29): casi nunca sale otro Episodio, y confundía. Sin opciones: el pie dice "Desde el Episodio 5" y qué bajará, y se elige en las casillas. El que ya se seguía así sigue igual: no baja nada y, si su Sitio saca otro, lo detecta y lo baja. Al elegir otra vez su inicio se propone el último. Nunca se nombra un Episodio que no existe:
 
 | Dónde | En emisión | Finalizado |
 |---|---|---|
-| Al elegirlo | "Solo nuevos: nada de lo publicado, empieza en el 13" | "Solo nuevos: nada de lo publicado. Está finalizado y no se espera ninguno más" |
-| Botón | "Seguir desde el 13" | "Seguir solo los nuevos" |
+| Al elegirlo | "Solo nuevos: nada de lo publicado, empieza en el 13" | No se ofrece |
 | Su card | "Desde el 13. Último conocido: 12, ahora" | "Solo nuevos. Último conocido: 12, ahora" |
 | Una casilla del Detalle | "Es anterior al 13, tu Episodio de inicio." | "Sigues solo los nuevos: lo ya publicado no se descarga." |
 
 Al elegir otro inicio, "Descarga 3 ya publicados y los que salgan después" se queda en "Descarga 3 ya publicados".
 
-- **El Detalle, la búsqueda y Últimos agregados no llevan estas etiquetas:** el ticket solo las pide en esos dos sitios.
+- **En el Detalle**, desde F9 (el dueño, 2026-12-29), van en dos líneas: arriba, estado, tipo y "Solo en jkanime"; abajo, los géneros. El tipo va ahí en azul (`--accent`), para distinguirse de un género. La línea que no tenga nada no sale.
+- **Últimos agregados no lleva estas etiquetas:** el ticket solo las pide en esos dos sitios.
 
 ## Relacionados
 

@@ -87,7 +87,7 @@ test("al seguir un Anime sus Episodios entran en la cola, del más antiguo al m�
   await expect(board(window).getByRole("status")).toHaveText(
     "Episodio 10. En cola Baja en cuanto terminen los anteriores.",
   );
-  await button(window, "One Piece").click();
+  await board(window).getByRole("button", { name: "One Piece", exact: true }).click();
   await panel(window).getByRole("button", { name: "Dejar de ver" }).click();
   await panel(window).getByRole("button", { name: "Cerrar" }).click();
   await expect(main).toContainText("Todavía no hay nada que descargar");

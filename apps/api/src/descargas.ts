@@ -46,6 +46,7 @@ import { alias, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
+  type AnyUsuario,
   anterioresJson,
   detectedAtOf,
   fichasJson,
@@ -286,45 +287,78 @@ async function saveSolicitud(db: Db, owner: Owner, { kind, ...wanted }: Solicitu
  * en la cola no se tocan. Devuelve `false` si el Usuario no lo sigue: no hay desde dónde contar.
  */
 async function saveFaltan(db: Db, owner: Owner, ref: FichaRef) {
-  const [followed] = await db
-    .select({ slug: seguimiento.slug })
-    .from(seguimiento)
-    .where(isSeguimientoOf(owner.userId, ref));
-  if (!followed) return false;
-  await insertSolicitudes(db, owner, ref, ({ hadCompleted }) =>
-    and(
-      gte(episodio.number, seguimiento.startEpisodio),
-      eq(episodio.special, false),
-      not(hadCompleted),
+  const [[followed]] = await db.batch([
+    db
+      .select({ slug: seguimiento.slug })
+      .from(seguimiento)
+      .where(isSeguimientoOf(owner.userId, ref)),
+    // Sin Seguimiento no guarda ninguno.
+    insertSolicitudes(
+      db,
+      owner.userId,
+      ref,
+      isLinked(owner.userId, owner.dispositivoId),
+      ({ hadCompleted, isPending }) =>
+        and(
+          gte(episodio.number, seguimiento.startEpisodio),
+          eq(episodio.special, false),
+          not(hadCompleted),
+          isNotEnCola(isPending),
+        ),
     ),
-  );
-  return true;
+  ]);
+  return followed !== undefined;
 }
 
 /** Pide Episodios sueltos de un Anime, lo siga o no. Devuelve el error de la respuesta, si no se puede. */
 async function saveSueltos(db: Db, owner: Owner, { numbers, ...ref }: SueltosRequest) {
   // En un solo JSON, como los Episodios del Catálogo: pueden ser más de mil.
   const isWanted = sql`${episodio.number} in (select value from json_each(${JSON.stringify(numbers)}))`;
+  const isSuyo = isLinked(owner.userId, owner.dispositivoId);
   const [[found]] = await db.batch([
     db
       .select({ dispositivoId: dispositivo.id })
       .from(ficha)
-      .leftJoin(dispositivo, isLinked(owner.userId, owner.dispositivoId))
+      .leftJoin(dispositivo, isSuyo)
       .where(isOfFicha(ficha, ref)),
-    insertSolicitudes(db, owner, ref, () => isWanted),
+    insertSolicitudes(db, owner.userId, ref, isSuyo, ({ isPending }) =>
+      and(isWanted, isNotEnCola(isPending)),
+    ),
   ]);
   if (!found) return 404;
   return found.dispositivoId === null ? 409 : null;
 }
 
 /**
- * Pide a un Dispositivo los Episodios de un Anime que cumplen `which` y no están ya en su cola, en una sola
- * escritura.
+ * Al dejar de seguir un Anime, deja en la cola de cada Dispositivo vinculado lo que ya está en ella: sus Episodios
+ * atrasados pasan a ser Solicitudes. Va antes de quitar el Seguimiento, en la misma escritura, y no hace nada si
+ * no se cumple `isWanted`.
  */
+export const keepCola = (db: Db, userId: string, ref: FichaRef, isWanted: SQL) =>
+  insertSolicitudes(
+    db,
+    userId,
+    ref,
+    and(eq(dispositivo.userId, userId), isNull(dispositivo.unlinkedAt), isWanted),
+    ({ isPending, hasFinished }) =>
+      and(
+        canBePending(db, userId),
+        isPending,
+        // Una Solicitud que no ha terminado ninguna vez sigue como está. Si falló y volvió con una Revisión, sin el
+        // Seguimiento saldría de la cola.
+        or(isNull(solicitud.requestedAt), hasFinished),
+      ),
+  );
+
+/** Si no descarga solo, sus comparaciones dan NULL, y `not` no lo contaría. */
+const isNotEnCola = (isPending: SQL | undefined) => sql`(${isPending}) is not true`;
+
+/** Pide los Episodios de un Anime que cumplen `which` a los Dispositivos que cumplen `where`, en una sola escritura. */
 function insertSolicitudes(
   db: Db,
-  { userId, dispositivoId }: Owner,
+  userId: string,
   ref: FichaRef,
+  where: SQL | undefined,
   which: (conditions: ReturnType<typeof colaConditions>) => SQL | undefined,
 ) {
   const conditions = colaConditions(db);
@@ -342,17 +376,11 @@ function insertSolicitudes(
           requestedAt: sql`${requestedAt.getTime()}`.as("requested_at"),
         })
         .from(dispositivo)
+        // El de la Ficha que se pide, que es el mismo para todos, y no uno por Episodio.
+        .leftJoin(seguimiento, isSeguimientoOf(userId, ref))
         .innerJoin(episodio, and(isOfAnime(episodio, userId, ref), isFirstFicha))
-        .leftJoin(seguimiento, isSeguimiento)
         .leftJoin(solicitud, isSolicitud)
-        .where(
-          and(
-            isLinked(userId, dispositivoId),
-            which(conditions),
-            // Si no descarga solo, sus comparaciones dan NULL, y `not` no lo contaría.
-            sql`(${conditions.isPending}) is not true`,
-          ),
-        ),
+        .where(and(where, which(conditions))),
     )
     .onConflictDoUpdate({ target: solicitudKey, set: { requestedAt } });
 }
@@ -490,9 +518,6 @@ async function saveDescargas(
   return { unknown: unknown.map(({ index }) => index) };
 }
 
-/** El Seguimiento del Anime de un Episodio, del Usuario de un Dispositivo. */
-const isSeguimiento = isSeguimientoOf(dispositivo.userId, episodio);
-
 const otraSolicitud = alias(solicitud, "otra_solicitud");
 /** Lo último que se pidió a mano de un Episodio en un Dispositivo, desde cualquier Ficha de su Anime. */
 const isSolicitud = sql`${solicitud}.rowid = (
@@ -523,14 +548,19 @@ function colaConditions(db: Db) {
     descargaOf({ userId: dispositivo.userId, dispositivoId: dispositivo.id }, episodio),
     eq(descarga.number, episodio.number),
   );
-  /** Una que ya terminó, y por la que ese Episodio no toca. Una solicitud posterior la deja atrás. */
+  /** Una solicitud posterior la deja atrás. */
+  const isAfterSolicitud = or(
+    isNull(solicitud.requestedAt),
+    gte(descarga.finishedAt, solicitud.requestedAt),
+  );
+  /** Una que ya terminó, y por la que ese Episodio no toca. */
   const isFinished = db
     .select({ id: descarga.id })
     .from(descarga)
     .where(
       and(
         ofEpisodio,
-        or(isNull(solicitud.requestedAt), gte(descarga.finishedAt, solicitud.requestedAt)),
+        isAfterSolicitud,
         // Una fallida solo cuenta hasta que se complete una Revisión, si el Usuario sigue el Anime.
         or(
           inArray(descarga.result, ["completed", "cancelled"]),
@@ -548,7 +578,7 @@ function colaConditions(db: Db) {
     eq(episodio.special, false),
     or(
       gt(seguimiento.createdAt, dispositivo.downloadsSince),
-      gt(detectedAtOf(dispositivo.userId, episodio), dispositivo.downloadsSince),
+      gt(detectedAtOf(dispositivo.userId, episodio, episodio), dispositivo.downloadsSince),
     ),
   );
   return {
@@ -559,10 +589,33 @@ function colaConditions(db: Db) {
         .from(descarga)
         .where(and(ofEpisodio, eq(descarga.result, "completed"))),
     ),
+    /** Terminó alguna, como fuera, desde que se pidió a mano. */
+    hasFinished: exists(
+      db.select({ id: descarga.id }).from(descarga).where(and(ofEpisodio, isAfterSolicitud)),
+    ),
     /** Está en la cola. */
     isPending: and(or(isFollowed, isNotNull(solicitud.requestedAt)), notExists(isFinished)),
   };
 }
+
+/**
+ * Lo que se ve de `isPending` sin buscar nada más: ni es atrasado, ni se pidió ninguno con ese número. Descarta antes
+ * casi todos los de uno muy largo que ya está al día. El Seguimiento tiene que ir antes que el Episodio.
+ */
+const canBePending = (db: Db, userId: AnyUsuario) =>
+  or(
+    and(
+      gte(episodio.number, seguimiento.startEpisodio),
+      or(
+        gt(seguimiento.createdAt, dispositivo.downloadsSince),
+        gt(episodio.detectedAt, dispositivo.downloadsSince),
+      ),
+    ),
+    inArray(
+      episodio.number,
+      db.select({ number: solicitud.number }).from(solicitud).where(eq(solicitud.userId, userId)),
+    ),
+  );
 
 /**
  * Las Descargas que le tocan a un Dispositivo: sus Episodios atrasados, si descarga solo, y lo que se
@@ -605,8 +658,9 @@ function prepareCola(db: Db) {
       or(isOfAnyAnime(ficha, userId, followed), isOfAnyAnime(ficha, userId, requested)),
     )
     .innerJoin(principal, isPrincipalOf(principal, userId, ficha))
-    .innerJoin(episodio, and(isOfFicha(episodio, ficha), isFirstFicha))
-    .leftJoin(seguimiento, isSeguimiento)
+    // Una vez por Ficha, y no por Episodio.
+    .leftJoin(seguimiento, isSeguimientoOf(dispositivo.userId, ficha))
+    .innerJoin(episodio, and(isOfFicha(episodio, ficha), canBePending(db, userId), isFirstFicha))
     .leftJoin(solicitud, isSolicitud)
     .where(and(isLinked(userId, dispositivoId), isPending))
     .groupBy(ficha.sitio, ficha.slug)

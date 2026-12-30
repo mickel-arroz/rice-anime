@@ -410,6 +410,7 @@ export function setUp({
     buscarVideos: createBuscarVideos({ openRoot, carpetas }),
     registroFile: join(dir, `descargas-${usuario}.json`),
     colaFile: join(dir, `cola-${usuario}.json`),
+    pausaFile: join(dir, `pausa-${usuario}.json`),
     esperas: { retryMs, recheckMs: 20 },
     findFicha: async (episodio, sitio) => {
       const ficha = descargas.fichasOf(episodio).find((one) => one.sitio === sitio);

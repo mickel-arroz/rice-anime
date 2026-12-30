@@ -1,9 +1,16 @@
-import { minuteMs, type SolicitudKind, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
+import {
+  minuteMs,
+  type SolicitudKind,
+  sitioPrincipal,
+  sitioRespaldo,
+  type VistoEnIndice,
+} from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaProblem, CarpetaRaiz } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
 import { externalDiskHint } from "../../shared/avisos-descargas.ts";
 import type { LoginError } from "../../shared/ipc.ts";
 import type { Caida, NoDisponible } from "../../shared/sitios.ts";
+import { calificacionNumber } from "./calificacion.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
 import { durationText } from "./dates.ts";
 
@@ -138,6 +145,52 @@ export const savedAnimeNotice = (sitio: string) =>
 /** Por qué no se puede cambiar nada de un Anime. */
 export const offlineSeguimiento =
   "Para seguir, cambiar el inicio, dejar de ver, cambiar una Ficha, pedir una Descarga o validar hace falta conexión con la API.";
+
+/** Por qué no se puede marcar un Anime como Visto. */
+export const offlineVistos = "Sin conexión no se puede cambiar lo que has visto.";
+export const vistoEnEmision =
+  "Podrás marcarlo como Visto cuando termine: su Sitio dice que sigue en emisión.";
+
+/** Qué pasa al marcar uno que está en "Estoy viendo". `enCola` son sus Episodios en la cola de esta PC. */
+export function alMarcarText(enCola: number) {
+  const sale = "Sale de “Estoy viendo”.";
+  if (enCola === 0) return sale;
+  return enCola === 1
+    ? `${sale} El Episodio que está en la cola termina de bajar.`
+    : `${sale} Los ${enCola} Episodios que están en la cola terminan de bajar.`;
+}
+
+/** Qué pasa al quitarle la marca a un Visto. `startEpisodio`: con el que volvería a "Estoy viendo". */
+export function alQuitarText(
+  { calificacion, startEpisodio }: Pick<VistoEnIndice, "calificacion" | "startEpisodio">,
+  isFollowed: boolean,
+) {
+  const borra = `Se borra tu calificación de ${calificacionNumber(calificacion)}.`;
+  if (isFollowed) return `${borra} Sigue en “Estoy viendo”.`;
+  return startEpisodio === undefined
+    ? `${borra} No estaba en “Estoy viendo”, así que no vuelve ahí.`
+    : `${borra} Vuelve a “Estoy viendo”, desde el Episodio ${startEpisodio}.`;
+}
+
+/** Lo que dice la ventana de las estrellas cuando no se pudo guardar. */
+const calificacionFailure = "No se pudo guardar. Tu calificación sigue aquí: inténtalo otra vez.";
+export const vistoFailures = {
+  mark: calificacionFailure,
+  rate: calificacionFailure,
+  finish: "No se pudo guardar. Inténtalo otra vez.",
+  remove: "No se pudo quitar. Inténtalo otra vez.",
+};
+/** Lo mismo, con el detalle de ese Anime ya cerrado. */
+export const closedVistoFailures = {
+  mark: (title: string) => `No pudimos marcar “${title}” como Visto. Ábrelo e inténtalo de nuevo.`,
+  rate: (title: string) =>
+    `No pudimos cambiar tu calificación de “${title}”. Ábrelo e inténtalo de nuevo.`,
+  finish: (title: string) =>
+    `No pudimos quitar “${title}” de “Estoy viendo”. Ábrelo e inténtalo de nuevo.`,
+  remove: (title: string) => `No pudimos quitar “${title}” de Vistos. Ábrelo e inténtalo de nuevo.`,
+};
+/** Lo que se quiso cambiar ya no es Visto. */
+export const vistoGone = "No se guardó: lo quitaste de Vistos en otro Dispositivo.";
 
 /** Por qué no se puede quitar un Anime nuevo. */
 export const offlineAnimesNuevos = "Para quitar uno hace falta conexión con la API.";

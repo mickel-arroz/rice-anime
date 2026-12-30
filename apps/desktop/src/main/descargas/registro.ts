@@ -101,7 +101,7 @@ interface RegistroOptions extends Pick<Session, "request"> {
 export function createRegistro({ file, request, animes, onSent }: RegistroOptions) {
   const saved = createJsonFile<Registrada[]>(file, registroSchema, []);
   /** Lo último que se vio en el disco de cada exitosa. */
-  const vistos = new Map<string, ArchivoVisto>();
+  const vistos = new Map<string, ArchivoVisto & { reading: number }>();
   /** Lo que se cuenta de lo guardado y lo visto, hasta que cambie algo. */
   let terminadas: Terminada[] | null = null;
 
@@ -203,14 +203,17 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
       save(saved.get().map((one) => (isAnswered(one) ? { ...one, isAnswered: true } : one)));
     },
 
-    /** Lo que hay en el disco de esas exitosas, en el mismo orden. */
-    setVistos(exitosas: ExitosaRegistrada[], next: ArchivoVisto[]) {
+    /**
+     * Lo que hay en el disco de esas exitosas, en el mismo orden. `reading` es el número de esa lectura: una que
+     * empezó antes que la última que se sabe no cuenta.
+     */
+    setVistos(exitosas: ExitosaRegistrada[], next: ArchivoVisto[], reading: number) {
       for (const [index, exitosa] of exitosas.entries()) {
         const visto = next[index];
         const known = vistos.get(registradaKey(exitosa));
-        if (!visto || (known?.path === visto.path && known.problem === visto.problem)) continue;
-        vistos.set(registradaKey(exitosa), visto);
-        terminadas = null;
+        if (!visto || (known && known.reading > reading)) continue;
+        vistos.set(registradaKey(exitosa), { ...visto, reading });
+        if (known?.path !== visto.path || known.problem !== visto.problem) terminadas = null;
       }
     },
 
@@ -282,13 +285,16 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
       return all.map(({ number }) => number).toSorted((a, b) => a - b);
     },
 
-    /** Añade las que registró la API de un Anime y aquí no están; por ejemplo, porque se dañó el archivo. */
+    /**
+     * Añade las que registró la API de un Anime y aquí no están; por ejemplo, porque se dañó el archivo. Devuelve si
+     * había alguna.
+     */
     restore({ title, ...ficha }: AnimeConTitulo, registradas: DescargaRegistrada[]) {
       const missing = registradas.filter(({ result, ...episodio }) => {
         const known = saved.get().filter((one) => isOf(episodio)(one) && isOfAnime(one, ficha));
         return known.length === 0 || (result === "completed" && !known.some(isExitosa));
       });
-      if (missing.length === 0) return;
+      if (missing.length === 0) return false;
       const restored = missing.map((one): Registrada => {
         const { result, reason, sizeBytes, finishedAt, videoServer = null, ...more } = one;
         const comun = {
@@ -311,6 +317,7 @@ export function createRegistro({ file, request, animes, onSent }: RegistroOption
           (a, b) => Date.parse(a.finishedAt) - Date.parse(b.finishedAt),
         ),
       );
+      return true;
     },
 
     dispose: envio.dispose,

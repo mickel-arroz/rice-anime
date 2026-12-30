@@ -18,7 +18,7 @@ import {
   comparedText,
   conFichaElegida,
   conocidaText,
-  estadoDeAnime,
+  dichoDeAnime,
   fichaAddress,
   oldestWith,
 } from "../fichas.ts";
@@ -99,7 +99,7 @@ export function ElegirFicha(props: ElegirFichaProps) {
   );
 
   if (restart !== null && picked && visto && seguido) {
-    const estado = estadoDeAnime(sitio.id, visto.estado, fichas);
+    const { estado } = dichoDeAnime(sitio.id, visto, fichas);
     const { episodios, deOtras, emparejados } = conFichaElegida(picked, visto.episodios, fichas);
     const { startEpisodio } = seguido;
     return (

@@ -6,8 +6,10 @@ import type {
   FichaRef,
   FichasDeAnime,
   LoginLinkError,
+  OrdenDeVistos,
   SitioId,
   SolicitudKind,
+  TandaDeVistosQuery,
   Usuario,
 } from "@rice-anime/shared";
 import type { ActualizacionesState } from "./actualizaciones.ts";
@@ -32,6 +34,7 @@ import type {
 } from "./sitios.ts";
 import type { UltimosAgregadosState } from "./ultimos-agregados.ts";
 import type { Validacion, ValidarTodosState } from "./validar.ts";
+import type { TandaLeida, VistosState } from "./vistos.ts";
 
 export type ApiStatus = "ok" | "unavailable";
 export type Theme = "light" | "dark";
@@ -173,6 +176,12 @@ export interface DesktopRequests {
   getAnimeEnDispositivos(ficha: FichaRef): Promise<AnimeEnDispositivo[] | null>;
   /** Cancela la Descarga en curso, si es la de ese Episodio. No vuelve sola. */
   cancelDescarga(episodio: EpisodioRef): Promise<void>;
+  /** Pausa toda la Cola de esta PC, también la que está en curso y lo que llegue después, o la reanuda. */
+  setPausaDeTodo(isPaused: boolean): Promise<void>;
+  /** Pausa un Episodio de la Cola, o lo reanuda. La Cola sigue con los demás. */
+  setPausa(episodio: EpisodioRef, isPaused: boolean): Promise<void>;
+  /** Empieza ya con ese Episodio de la Cola, aunque todo esté en pausa. El que estaba en curso vuelve a la Cola. */
+  downloadNow(episodio: EpisodioRef): Promise<void>;
   /** Con la cola parada, mira ya si puede seguir. */
   resumeDescargas(): Promise<void>;
   /** La vista que se pidió abrir, pulsando una notificación, o `null`. Solo lo dice una vez. */
@@ -185,6 +194,18 @@ export interface DesktopRequests {
   followAnime(ficha: FichaRef, startEpisodio: number): Promise<boolean>;
   /** Deja de seguir un Anime. Devuelve si se pudo guardar. */
   unfollowAnime(ficha: FichaRef): Promise<boolean>;
+  /** Lo que se sabe de todos los Vistos del Usuario. Los cambios llegan por `onVistosChange`. */
+  getVistos(): Promise<VistosState>;
+  /** Una tanda de la lista "Vistos". */
+  getTandaDeVistos(query: TandaDeVistosQuery): Promise<TandaLeida>;
+  /** Marca un Anime como Visto, y lo deja de seguir. Devuelve si se pudo guardar. */
+  markVisto(ficha: FichaRef, calificacion: number): Promise<boolean>;
+  /** Cambia solo la Calificación de un Visto. Devuelve si se pudo guardar: no, si ya no lo es. */
+  rateVisto(ficha: FichaRef, calificacion: number): Promise<boolean>;
+  /** "Ya lo terminé": deja de seguir un Visto, sin tocar su Calificación. Devuelve si se pudo guardar: no, si ya no lo es. */
+  finishVisto(ficha: FichaRef): Promise<boolean>;
+  /** Le quita la marca y la Calificación; si se seguía al marcarlo, se vuelve a seguir. Devuelve si se pudo guardar. */
+  removeVisto(ficha: FichaRef): Promise<boolean>;
   /** Qué hay de un Anime en cada Sitio, para el Usuario. `null` si la API no responde. */
   getFichasDeAnime(ficha: FichaRef): Promise<FichasDeAnime | null>;
   /**
@@ -232,6 +253,8 @@ export interface DesktopRequests {
    * por `onCarpetaRaizChange`.
    */
   getCarpetaRaiz(): Promise<CarpetaRaiz | null>;
+  /** Solo cuál es, sin mirar el disco. */
+  getCarpetaRaizPath(): Promise<string | null>;
   /** Abre el selector de carpetas del sistema para elegir la Carpeta raíz. */
   chooseCarpetaRaiz(): Promise<CarpetaChoice>;
   /** Abre la Carpeta raíz. Devuelve si se pudo: no, si falta elegirla o tiene algún problema. */
@@ -253,6 +276,9 @@ export interface DesktopRequests {
   /** Cómo se ordena "Estoy viendo" en esta PC. */
   getOrden(): Promise<Orden>;
   setOrden(orden: Orden): Promise<void>;
+  /** Cómo se ordena "Vistos" en esta PC. */
+  getOrdenDeVistos(): Promise<OrdenDeVistos>;
+  setOrdenDeVistos(orden: OrdenDeVistos): Promise<void>;
   /** Cómo son los pétalos del fondo en esta PC. */
   getPetalos(): Promise<AjusteDePetalos>;
   setPetalos(petalos: AjusteDePetalos): Promise<void>;
@@ -278,6 +304,7 @@ export interface DesktopEvents {
   /** El detalle abierto. */
   onAnimeDetailChange: AnimeDetail;
   onSeguimientosChange: SeguimientosState;
+  onVistosChange: VistosState;
   onUltimosAgregadosChange: UltimosAgregadosState;
   onAnimesNuevosChange: AnimesNuevosState;
   onDescargasChange: DescargasState;
