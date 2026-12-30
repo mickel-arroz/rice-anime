@@ -7,6 +7,7 @@ import {
   type FichaRef,
   jkanime,
   type Seguimiento,
+  type Sitio,
   type SitioId,
 } from "@rice-anime/shared";
 import { tercerSitio } from "@rice-anime/shared/testing";
@@ -25,7 +26,7 @@ vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
 
 const minute = 60 * 1000;
 const [a, f, j] = [animeav1.id, tercerSitio.id, jkanime.id] as const;
-const activos = [animeav1, tercerSitio, jkanime];
+const todos = [animeav1, tercerSitio, jkanime];
 const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 let dir: string;
@@ -48,18 +49,25 @@ async function open(
   seguidos: Record<string, SitioId[]>,
   tienen: Partial<Record<SitioId, string[]>> = {},
   caidos: Partial<Record<SitioId, NoDisponible>> = {},
+  activos: readonly Sitio[] = todos,
 ) {
   const fichas = new Map(Object.entries(seguidos).map(([slug, ids]) => [slug, [...ids]]));
-  const refsOf = (slug: string): FichaRef[] =>
-    activos
+  const inSitios = (sitios: readonly Sitio[], slug: string): FichaRef[] =>
+    sitios
       .filter(({ id }) => fichas.get(slug)?.includes(id))
       .map(({ id }) => ({ sitio: id, slug }));
+  /** Como la API: las de Sitios apagados, solo si no tiene otra. */
+  const refsOf = (slug: string): FichaRef[] => {
+    const activas = inSitios(world.activos, slug);
+    return activas.length > 0 ? activas : inSitios(todos, slug);
+  };
   const missing = new Set<string>();
   const world = {
     /** Las Fichas que se abrieron, y las que se pidieron a la API. */
     visits: [] as string[],
     requests: [] as string[],
     caidos,
+    activos,
     refsOf,
   };
   const visit = async <T>(what: string, sitio: SitioId, value: T): Promise<SitioReading<T>> => {
@@ -83,12 +91,15 @@ async function open(
     else missing.add(otro + slug);
     return Response.json({ result: found === "one" ? "paired" : "missing" });
   };
+  const getSeguidos = () =>
+    [...fichas.keys()].map((slug) => ({ fichas: refsOf(slug) }) as Seguimiento);
   const emparejador = createEmparejador({
     request,
-    getActivos: () => activos,
+    getActivos: () => world.activos,
+    getConocidos: async () => getSeguidos(),
     getSeguidos: async () => {
       world.requests.push("/seguimientos");
-      return [...fichas.keys()].map((slug) => ({ fichas: refsOf(slug) }) as Seguimiento);
+      return getSeguidos();
     },
     reader: {
       readAnime: ({ sitio, slug }) => {
@@ -186,4 +197,58 @@ test("con uno que pide la verificación no se busca, y al pasarla sí", async ()
   emparejador.sitiosChanged();
   await advance(minute);
   expect(world.visits.slice(2)).toEqual([`${j}: karin`]);
+});
+
+test("lo que solo estaba en un Sitio apagado se busca en los demás, por orden, sin que caiga ninguno", async () => {
+  const { world } = await open(
+    { karin: [a], bleach: [a], toriko: [a, j], naruto: [f] },
+    { [f]: ["karin"], [j]: ["karin", "bleach", "naruto"] },
+    {},
+    [tercerSitio, jkanime],
+  );
+  await advance(10 * minute);
+
+  expect(world.visits.filter((one) => one.startsWith(a))).toEqual([]);
+  // El primero que queda se mira para todo, como siempre.
+  expect(world.refsOf("karin")).toEqual([{ sitio: f, slug: "karin" }]);
+  expect(world.refsOf("bleach")).toEqual([{ sitio: j, slug: "bleach" }]);
+  // Estos ya tenían otro: en el que va después no se buscan.
+  expect(world.visits).not.toContain(`${j}: karin`);
+  expect(world.visits).not.toContain(`${j}: naruto`);
+});
+
+test("si se apaga con la app abierta se busca enseguida, y con su Ficha de vuelta ya no", async () => {
+  const { world, emparejador } = await open({ karin: [f] }, { [j]: ["karin"] });
+  // En el primero no está.
+  expect(world.visits.every((one) => one.startsWith(a))).toBe(true);
+  world.visits.length = 0;
+
+  world.activos = [animeav1, jkanime];
+  emparejador.sitiosChanged();
+  await advance(minute);
+  expect(world.visits).toEqual([`${j}: karin`]);
+  expect(world.refsOf("karin")).toEqual([{ sitio: j, slug: "karin" }]);
+
+  world.visits.length = 0;
+  world.activos = todos;
+  emparejador.sitiosChanged();
+  await advance(10 * minute);
+  expect(world.visits).toEqual([]);
+  expect(world.refsOf("karin")).toHaveLength(2);
+});
+
+test.each([
+  ["AnimeAV1", [animeav1], a],
+  ["AnimeFLV", [tercerSitio], f],
+  ["jkanime", [jkanime], j],
+] as const)("solo con %s activo, nada más se visita ese", async (_name, activos, unico) => {
+  const { world } = await open(
+    { karin: [a], bleach: [f], toriko: [j] },
+    { [a]: ["karin", "bleach", "toriko"], [f]: ["karin", "bleach"], [j]: ["karin", "bleach"] },
+    {},
+    activos,
+  );
+  await advance(10 * minute);
+  expect(world.visits.length).toBeGreaterThan(0);
+  expect(world.visits.every((one) => one.startsWith(`${unico}: `))).toBe(true);
 });

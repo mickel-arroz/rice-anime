@@ -132,6 +132,7 @@ function createWorld(...titles: string[]) {
     const emparejador = createEmparejador({
       request,
       getSeguidos: async () => (await request("/seguimientos")).json(),
+      getConocidos: async () => null,
       reader: {
         readAnime: ({ slug }) => {
           const ficha = world.fichas[slug];

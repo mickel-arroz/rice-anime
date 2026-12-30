@@ -31,6 +31,8 @@ export interface EmparejadorOptions extends Pick<Session, "request">, ConActivos
   reader: LectorDeFichas & Pick<Sitios, "readInicio">;
   /** Los que sigue ahora, según la API. Falla si no se pudo saber. */
   getSeguidos(): Promise<Seguimiento[]>;
+  /** Los que sigue según lo último que se supo, sin preguntar otra vez. `null` si no se sabe. */
+  getConocidos(): Promise<Pick<Seguimiento, "fichas">[] | null>;
   /** La Revisión está leyendo los Sitios: mientras, espera. */
   isBusy(): boolean;
   /** Por qué no se puede leer un Sitio ahora, o `null` si se puede. Si no, lo que falta queda para después. */
@@ -72,10 +74,19 @@ class NotNeeded extends Error {
  * Busca en el Sitio principal, que es el primero de los activos, los Animes que el Usuario sigue desde otro, uno
  * a uno y con las pausas de la Revisión, y propone emparejarlos: si está claro lo decide la API. Ella recuerda lo
  * ya buscado, por cualquier Usuario, así que una búsqueda interrumpida sigue donde quedó. En los demás solo
- * busca lo que se quedó sin ninguno, porque cayeron los suyos.
+ * busca lo que se quedó sin ninguno, porque cayeron los suyos o se apagaron.
  */
 export function createEmparejador(options: EmparejadorOptions) {
-  const { request, reader, getSeguidos, isBusy, whyUnavailable, onSearched, onChange } = options;
+  const {
+    request,
+    reader,
+    getSeguidos,
+    getConocidos,
+    isBusy,
+    whyUnavailable,
+    onSearched,
+    onChange,
+  } = options;
   const { getActivos = getActivosDeLaApp } = options;
   const file = createJsonFile(options.file, paso, null);
 
@@ -110,6 +121,18 @@ export function createEmparejador(options: EmparejadorOptions) {
     getActivos().some(
       (sitio) => fichas.some((ficha) => ficha.sitio === sitio.id) && !isCaido(sitio),
     );
+
+  /** Alguno se quedó sin ningún Sitio porque se apagaron los suyos. */
+  const hasApagados = async () => {
+    const activos = new Set(getActivos().map(({ id }) => id));
+    const conocidos = (await getConocidos()) ?? [];
+    return conocidos.some(({ fichas }) => !fichas.some(({ sitio }) => activos.has(sitio)));
+  };
+  const describeActivos = () =>
+    getActivos()
+      .map(({ id }) => id)
+      .join();
+  let lastActivos = describeActivos();
 
   /** Cómo está cada uno, para saber si cambió. */
   const describeSitios = () =>
@@ -159,14 +182,15 @@ export function createEmparejador(options: EmparejadorOptions) {
       }
     };
     await attempt(searchPrincipal(principal, signal, failed));
-    for (const sitio of siguientes) await attempt(searchCaidos(sitio, signal, failed));
+    for (const sitio of siguientes) await attempt(searchSinSitio(sitio, signal, failed));
     if (stopped) throw stopped;
   }
 
-  /** Busca en un Sitio lo que se sigue y se quedó sin ninguno: los suyos cayeron. */
-  async function searchCaidos(sitio: Sitio, signal: AbortSignal, failed: Set<string>) {
+  /** Busca en un Sitio lo que se sigue y se quedó sin ninguno: los suyos cayeron o se apagaron. */
+  async function searchSinSitio(sitio: Sitio, signal: AbortSignal, failed: Set<string>) {
     // Lo normal: así no se pregunta nada a la API.
-    if (!getActivos().some(isCaido) || whyUnavailable(sitio.id)) return;
+    if (whyUnavailable(sitio.id)) return;
+    if (!getActivos().some(isCaido) && !(await hasApagados())) return;
     const sinSitio = (await getSeguidos()).filter((seguido) => !hasSitio(seguido));
     if (sinSitio.length === 0) return;
     const visit = createVisit(sitio, signal);
@@ -290,11 +314,17 @@ export function createEmparejador(options: EmparejadorOptions) {
       check();
     },
 
-    /** Cambió cómo está algún Sitio. Con uno caído, puede haber Animes que buscar en los demás. */
+    /**
+     * Cambió cómo está algún Sitio, o cuáles se usan. Con uno caído o apagado, puede haber Animes que buscar en
+     * los demás.
+     */
     sitiosChanged() {
       const before = lastSitios;
       lastSitios = describeSitios();
-      if (lastSitios !== before && getActivos().some(isCaido)) void check();
+      const activosBefore = lastActivos;
+      lastActivos = describeActivos();
+      const isOtraLista = lastActivos !== activosBefore;
+      if (isOtraLista || (lastSitios !== before && getActivos().some(isCaido))) void check();
     },
 
     /** El Usuario ya leyó cómo terminó. */

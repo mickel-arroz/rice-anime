@@ -53,11 +53,12 @@ export function createFindFicha(options: FindFichaOptions): FindFicha {
 
   /** Falla con `TransientEnlaceError` si la API no responde. */
   async function getEn(ficha: FichaRef, sitio: SitioId) {
-    const found = (await getFichas(ficha))?.sitios;
+    const { sitios: found, apagadas = [] } = (await getFichas(ficha)) ?? {};
     const deSitio = found?.find((one) => one.sitio === sitio);
     if (!found || !deSitio) throw new TransientEnlaceError("La API no dijo qué Fichas tiene");
     const own = found.find((one) => one.ficha && isSameFicha({ ...one, ...one.ficha }, ficha));
-    return { deSitio, title: own?.ficha?.title ?? null };
+    const apagada = apagadas.find((one) => isSameFicha(one, ficha));
+    return { deSitio, title: own?.ficha?.title ?? apagada?.title ?? null };
   }
 
   return async ({ sitio: suyo, slug }, sitio, signal) => {
