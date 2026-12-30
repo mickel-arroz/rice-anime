@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { openFileDb } from "./db/file-db.ts";
 import respuestas from "./fixtures/respuestas-parejas.json" with { type: "json" };
+import { primeraDiferencia } from "./testing-diferencia.ts";
 import { createOldDb, openUpdated } from "./testing-migracion.ts";
 
 vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
@@ -32,7 +33,7 @@ test.each([
     const { get } = await open(email, id);
 
     for (const [path, before] of Object.entries(respuestas[name])) {
-      expect(await get(path), path).toEqual(before);
+      expect(primeraDiferencia(await get(path), before), path).toBeNull();
     }
     expect(api.errors).toEqual([]);
   },

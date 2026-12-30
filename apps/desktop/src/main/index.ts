@@ -77,7 +77,7 @@ import { createRegistroLocal } from "./registro-local.ts";
 import { createReleasesFeed, releasePage } from "./releases.ts";
 import { createSession, type Session, type SignedInSession } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
-import { createActivos, type GetActivos } from "./sitios/activos.ts";
+import { createActivos, type GetActivos, isLibreEn } from "./sitios/activos.ts";
 import { adapters } from "./sitios/adapters.ts";
 import { openSitio, type SitioAbierto } from "./sitios/open-sitio.ts";
 import { createSitios, type Sitios } from "./sitios/sitios.ts";
@@ -244,8 +244,8 @@ async function openApp(): Promise<OpenedApp> {
     deLaApp: activosDeLaApp,
     onChange: () => {
       sendToWindow("onSitiosActivosChange")(getActivos());
+      sitios.activosChanged();
       delUsuario.current()?.activosChanged();
-      for (const { browser } of Object.values(abiertos)) browser.activosChanged();
       lifecycle.activityChanged();
     },
   });
@@ -271,11 +271,12 @@ async function openApp(): Promise<OpenedApp> {
     openSitio({
       adapter: adapters[id],
       siteUrl: connectionUrl(sitioOf(id)),
+      isLibre: () => isLibreEn(getActivos(), id),
+      isUsed: () => getActivos().some((sitio) => sitio.id === id),
       getEsperan: () => {
         const descargas = delUsuario.current()?.descargas.getState();
         return descargas ? esperanVerificacionText(descargas, id) : null;
       },
-      isUsed: () => getActivos().some((sitio) => sitio.id === id),
       onStateChange: () => sitios.verificationChanged(id),
     });
   const abiertos: Record<SitioId, SitioAbierto> = porSitio(open);

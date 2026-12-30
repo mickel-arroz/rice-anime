@@ -9,6 +9,7 @@ test("con varios Episodios que necesitan la verificación no la espera, y se le 
   const withPage = vi.fn();
   const adapter = createJkanimeAdapter();
   const browser = createSitioBrowser({
+    isLibre: () => false,
     isVerificationPage: adapter.isVerificationPage,
     withPage: (url, _signal, use) => {
       withPage(url);

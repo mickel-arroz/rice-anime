@@ -148,7 +148,7 @@ export const test = base.extend<{
   failingAtOpen: string | null;
   /** Se abre con una búsqueda ya hecha en jkanime. */
   searchedAtOpen: boolean;
-  /** Otra lista de Sitios activos, por prioridad: la dice la API. Sin ella, la de verdad. */
+  /** Otra lista de Sitios activos, por prioridad: la dice la API. Sin ella, la de `fixtures.ts`. */
   activos: readonly SitioId[] | undefined;
 }>({
   failingAtOpen: [null, { option: true }],

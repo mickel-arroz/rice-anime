@@ -5,6 +5,7 @@ import {
   type SitioId,
   sitioConfirmMs,
   sitioId,
+  sitiosConocidos,
 } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type {
@@ -14,7 +15,7 @@ import type {
   SitioState,
   SitiosState,
 } from "../../shared/sitios.ts";
-import { type ConActivos, getActivosDeLaApp } from "./activos.ts";
+import { type ConActivos, getActivosDeLaApp, isLibreEn } from "./activos.ts";
 import type { ServidoresLeidos } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 import { createDisponibilidad, type Disponibilidad } from "./disponibilidad.ts";
@@ -22,7 +23,7 @@ import type { SitioReader } from "./sitio-reader.ts";
 
 interface Abierto {
   reader: SitioReader;
-  browser: Pick<SitioBrowser, "getState" | "openVerification">;
+  browser: Pick<SitioBrowser, "getState" | "openVerification" | "cancelVerification">;
 }
 
 interface SitiosOptions extends ConActivos {
@@ -181,6 +182,12 @@ export function createSitios(
       getActivos().find(({ id }) => stateOf(id).needsVerification) ?? null,
     openVerification(id: SitioId) {
       if (isActivo(parse(id))) abiertos[id].browser.openVerification();
+    },
+
+    /** Cambió la lista de activos. De uno apagado, o que ahora es libre, ya no se le pide la verificación al Usuario. */
+    activosChanged() {
+      for (const { id } of sitiosConocidos)
+        if (!isActivo(id) || isLibreEn(getActivos(), id)) abiertos[id].browser.cancelVerification();
     },
 
     /** Empezó a hacer falta la verificación de ese Sitio, o dejó de hacer falta. */

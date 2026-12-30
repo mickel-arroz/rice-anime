@@ -10,6 +10,7 @@ function setUp() {
   const loads: string[] = [];
   const adapter = createJkanimeAdapter();
   const browser = createSitioBrowser({
+    isLibre: () => false,
     isVerificationPage: adapter.isVerificationPage,
     withPage: async (url, _signal, use) => {
       loads.push(url);

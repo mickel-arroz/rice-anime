@@ -22,8 +22,6 @@ export interface VerificationOptions {
    */
   openVerificationWindow(events: VerificationWindowEvents, url: string | null): VerificationWindow;
   isAppFocused(): boolean;
-  /** Si el Sitio está activo. Apagado, no se le pide al Usuario. Sin decirlo, sí. */
-  isUsed?(): boolean;
   /** Notificación del sistema: hay que pasar la verificación. */
   notifyVerification(onClick: () => void): void;
 }
@@ -34,7 +32,7 @@ interface WaitOptions {
   url?: string | null;
 }
 
-interface Pending extends PromiseWithResolvers<boolean> {
+interface Pending extends PromiseWithResolvers<void> {
   /** La única página que la pide, o `null` si es todo el Sitio. */
   url: string | null;
   /** Ya se le pidió al Usuario. Si no, solo la encontró quien no la necesitaba. */
@@ -51,7 +49,6 @@ export function createVerification(
     openVerificationWindow,
     isAppFocused,
     notifyVerification,
-    isUsed = () => true,
   }: VerificationOptions,
   onChange: () => void,
 ) {
@@ -72,7 +69,7 @@ export function createVerification(
           if (!isVerificationPage(page)) finish();
         },
         // Las lecturas pendientes vuelven a probar y cuentan ellas mismas que el Sitio no responde.
-        onFailed: () => finish(),
+        onFailed: finish,
         onClosed: () => {
           window = null;
         },
@@ -81,15 +78,15 @@ export function createVerification(
     );
   };
 
-  /** Ya no hace falta: suelta las lecturas pendientes, y les dice si se pasó. */
-  const finish = (isPassed = true) => {
+  /** Ya no hace falta: suelta las lecturas pendientes. */
+  const finish = () => {
     close();
     if (!pending) return;
     const { resolve } = pending;
     pending = null;
-    isJustPassed = isPassed;
+    isJustPassed = true;
     onChange();
-    resolve(isPassed);
+    resolve();
   };
 
   /** Se la pide al Usuario: con la app delante, en una ventana. */
@@ -97,6 +94,12 @@ export function createVerification(
     if (pending) pending.isAsked = true;
     if (isAppFocused()) open();
     else notifyVerification(open);
+  };
+
+  /** Deja de pedirla sin que se haya pasado. */
+  const cancel = () => {
+    finish();
+    isJustPassed = false;
   };
 
   return {
@@ -108,10 +111,9 @@ export function createVerification(
      * Anota que hace falta y devuelve la espera. Con `prompt`, la primera lectura que la encuentra
      * abre la ventana o, si la app está en segundo plano, notifica. Si ya hacía falta, el Usuario
      * tiene el botón "Pasar verificación": solo con `notifyAgain`, y en segundo plano, se le insiste.
-     * Con `url`, la pide solo esa página. La espera termina con `false` si el Sitio se apagó.
+     * Con `url`, la pide solo esa página.
      */
-    async wait({ prompt, notifyAgain, url = null }: WaitOptions): Promise<boolean> {
-      if (!isUsed()) return false;
+    wait({ prompt, notifyAgain, url = null }: WaitOptions): Promise<void> {
       if (pending) {
         if (url === null && pending.url !== null) {
           pending.url = null;
@@ -120,7 +122,7 @@ export function createVerification(
         if (notifyAgain && !isAppFocused()) notifyVerification(open);
         return pending.promise;
       }
-      pending = { ...Promise.withResolvers<boolean>(), url, isAsked: false };
+      pending = { ...Promise.withResolvers<void>(), url, isAsked: false };
       const { promise } = pending;
       onChange();
       if (prompt) ask();
@@ -131,10 +133,6 @@ export function createVerification(
       if (pending && !pending.isAsked && !isJustPassed) ask();
     },
     open,
-    /** Cambió qué Sitios se usan. Si este se apagó, ya nadie la espera. */
-    activosChanged: () => {
-      if (!isUsed()) finish(false);
-    },
     /** Una página se leyó bien. No dice nada de otra que la pida por su cuenta. */
     pageRead: () => {
       if (!pending) isJustPassed = false;
@@ -142,9 +140,8 @@ export function createVerification(
     },
     /** Ya nadie espera la de una página concreta. */
     drop: () => {
-      if (!pending?.url) return;
-      finish();
-      isJustPassed = false;
+      if (pending?.url) cancel();
     },
+    cancel,
   };
 }

@@ -211,9 +211,13 @@ export async function killApp(app: ElectronApplication) {
   await waitForProcess(endings.get(app) as Ending);
 }
 
-/** Otra lista de Sitios activos, para la API local o para la app. Sin ella, la de verdad. */
-const activosEnv = (activos: readonly SitioId[] | undefined) =>
-  activos && { RICE_ANIME_SITIOS_ACTIVOS: activos.join(",") };
+/**
+ * La lista de Sitios activos, para la API local o para la app. Sin decirla es siempre esta, y no la de verdad: apagar
+ * un Sitio, o añadir otro, no hace fallar a ninguna prueba.
+ */
+const activosEnv = (activos: readonly SitioId[] = ["animeav1", "jkanime"]) => ({
+  RICE_ANIME_SITIOS_ACTIVOS: activos.join(","),
+});
 
 interface Fixtures {
   /**

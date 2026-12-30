@@ -1,6 +1,7 @@
 import { contratos } from "@rice-anime/shared/contratos-1.2.0";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import grabadas from "./fixtures/peticiones-1.2.0.json" with { type: "json" };
+import { primeraDiferencia } from "./testing-diferencia.ts";
 import type { TestApi } from "./testing-fichas.ts";
 import { openUpdated } from "./testing-migracion.ts";
 
@@ -67,7 +68,8 @@ export async function repetir(api: TestApi) {
 
     expect(response.status, name).toBe(status);
     if (respuesta === undefined) continue;
-    expect(leida(grabada, await response.json()), name).toEqual(leida(grabada, respuesta));
+    const ahora = leida(grabada, await response.json());
+    expect(primeraDiferencia(ahora, leida(grabada, respuesta)), name).toBeNull();
   }
   expect(api.errors).toEqual([]);
 }

@@ -17,6 +17,13 @@ export interface ReadOptions {
 
 interface SitioBrowserOptions extends VerificationOptions {
   /**
+   * Si es libre y pide la Verificación anti-bots, es que no responde: al Usuario no se le pide pasarla. Lo dice la
+   * API, y puede cambiar con la app abierta.
+   */
+  isLibre(): boolean;
+  /** Si está activo. Apagado, ni se le pide la verificación al Usuario ni se vuelve a leer. Sin decirlo, lo está. */
+  isUsed?(): boolean;
+  /**
    * Abre una página en una ventana oculta, se la entrega a `use` y la cierra cuando este termina.
    * Falla si el Sitio no responde a tiempo, o si la ventana se pierde.
    */
@@ -29,9 +36,11 @@ export type SitioBrowser = ReturnType<typeof createSitioBrowser>;
 
 /**
  * El Navegador de un Sitio: lee sus páginas y, cuando piden la Verificación anti-bots, espera a que
- * el Usuario la pase y sigue solo.
+ * el Usuario la pase y sigue solo. La de un Sitio libre no la espera: cuenta como que no responde.
  */
 export function createSitioBrowser({
+  isLibre,
+  isUsed = () => true,
   withPage,
   onStateChange,
   ...verificationOptions
@@ -43,9 +52,12 @@ export function createSitioBrowser({
   });
   const verification = createVerification(verificationOptions, onStateChange);
 
+  /** Al Usuario se le puede pedir que la pase. */
+  const canAsk = () => isUsed() && !isLibre();
+
   /** Por qué el Sitio no entregó lo que se le pidió, o `null` si lo entregó. */
   function blockOf(page: Page): Block | null {
-    if (isVerificationPage(page)) return "verification";
+    if (isVerificationPage(page)) return canAsk() ? "verification" : "unresponsive";
     return isServerError(page.status) ? "unresponsive" : null;
   }
 
@@ -83,6 +95,7 @@ export function createSitioBrowser({
     const canVisit = whenAsked === "wait" || whenAsked === "probe";
     if (!canVisit && verification.isNeededEverywhere()) return { status: "verification" };
     for (let attempt = 0; ; attempt++) {
+      if (!isUsed()) return { status: "unresponsive" };
       const reading = await untilAborted(readOnce(url, parse, signal), signal);
       if (reading.status !== "verification") return reading;
       // Si la vuelve a pedir recién resuelta, abrir otra ventana sería un bucle.
@@ -117,15 +130,15 @@ export function createSitioBrowser({
     /**
      * Espera a que el Usuario pase la verificación que pide una página abierta en otra ventana, como la
      * de un reproductor. Con `null`, la que encontró una lectura, si aún hace falta. Se la pide una vez, por
-     * muchos que la esperen. También termina si se apaga el Sitio.
+     * muchos que la esperen. La de uno libre, o apagado, no se espera.
      */
     async waitVerification(url: string | null, signal: AbortSignal): Promise<void> {
+      if (!canAsk()) return;
       if (url === null && !verification.isNeeded()) return;
       const solved = verification.wait({ prompt: url !== null, notifyAgain: false, url });
       if (url === null) {
         verification.askOnce();
-        await untilAborted(solved, signal);
-        return;
+        return untilAborted(solved, signal);
       }
       waitingPlayers++;
       try {
@@ -137,8 +150,8 @@ export function createSitioBrowser({
     },
     /** Abre la ventana de verificación, o la trae al frente. No hace nada si no hace falta. */
     openVerification: verification.open,
-    /** Cambió qué Sitios se usan. Si este se apagó, cierra su ventana y suelta a quien la esperaba. */
-    activosChanged: verification.activosChanged,
+    /** Ya no se le pide al Usuario: cierra su ventana, y lo que la esperaba se lee otra vez. */
+    cancelVerification: verification.cancel,
   };
 }
 
@@ -149,15 +162,11 @@ type Block = "verification" | "unresponsive";
 const isServerError = (status: number) => status >= 500 || [403, 408, 419, 429].includes(status);
 
 /** Espera a que se pase la verificación, hasta ese límite si lo hay. */
-async function isSolvedWithin(
-  solved: Promise<boolean>,
-  ms: number | undefined,
-  signal: AbortSignal,
-) {
+async function isSolvedWithin(solved: Promise<void>, ms: number | undefined, signal: AbortSignal) {
   const tired = Promise.withResolvers<boolean>();
   const timer = ms === undefined ? undefined : setTimeout(() => tired.resolve(false), ms);
   try {
-    return await untilAborted(Promise.race([solved, tired.promise]), signal);
+    return await untilAborted(Promise.race([solved.then(() => true), tired.promise]), signal);
   } finally {
     clearTimeout(timer);
   }

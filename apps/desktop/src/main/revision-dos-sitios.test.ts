@@ -248,7 +248,7 @@ test.each([
 ])(
   "si AnimeAV1 %s revisa en jkanime los que tienen Ficha ahí, y se completa",
   async (_case, page) => {
-    const { api, site, visited, states, saved, onCompleted } = await open(
+    const { api, site, sitios, visited, states, saved, onCompleted } = await open(
       mezclados,
       ({ site, jkanime }) => {
         site.respond = () => page;
@@ -269,14 +269,17 @@ test.each([
       [0, 1, 2, 3].map((read) => `jkanime: ${read} de 3`),
     );
 
+    // Es libre: aunque la pida, al Usuario no se le ofrece pasarla.
+    expect(sitios.getToVerify()).toBeNull();
+    expect([site.notifications, site.windows]).toEqual([0, []]);
+
     // Al volver se leen sus Fichas, sin esperar a la siguiente Revisión y sin el candado.
     const [shown, asked] = [visited.length, api.requests.length];
-    if (page === verificationPage) site.solve();
-    else site.respond = site.normal;
+    site.respond = site.normal;
     await advance(16 * minute);
-    const probe = page === verificationPage ? [] : [`AnimeAV1: ${home}`];
     expect(visited.slice(shown)).toEqual([
-      ...probe,
+      // Primero se prueba si volvió.
+      `AnimeAV1: ${home}`,
       `AnimeAV1: ${home}`,
       ...[horario, "bleach", "karin", "toriko"].map((name) => `AnimeAV1: ${name}`),
     ]);

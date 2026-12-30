@@ -84,7 +84,7 @@ Ya puedes cerrar la ventana. Para salir del todo, usa **Salir** en el icono de l
 <details>
 <summary><b>¿Por qué me pide pasar una verificación?</b></summary>
 
-jkanime, y a veces AnimeAV1, comprueban que eres una persona. Pulsa **Pasar verificación** y resuélvela en la ventana que se abre: la app no puede hacerlo por ti. Mientras tanto, los Episodios que la necesitan esperan y los demás siguen bajando.
+A veces jkanime comprueba que eres una persona. Pulsa **Pasar verificación** y resuélvela en la ventana que se abre: la app no puede hacerlo por ti. Mientras tanto, los Episodios que la necesitan esperan y los demás siguen bajando.
 
 </details>
 

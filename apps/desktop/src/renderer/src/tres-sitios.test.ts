@@ -132,18 +132,19 @@ describe("la franja", () => {
       { animeav1: cambiado, animeflv: sinRespuesta },
       "jkanime pide una verificación | AnimeAV1 cambió su página y AnimeFLV no responde, así que sin ella no podemos buscar, revisar ni descargar.",
     ],
-    [
-      ["animeav1", "jkanime"],
-      {},
-      "AnimeAV1 pide una verificación | Mientras no la pases, usamos AnimeFLV.",
-    ],
-    [
-      ["animeav1", flv, "jkanime"],
-      {},
-      "AnimeAV1 pide una verificación | AnimeFLV y jkanime también. Pasa primero esta: con ella casi nunca hacen falta las otras.",
-    ],
   ])("con la verificación de %j y %j, dice para qué hace falta", (verifying, caidas, said) => {
     expect(text(verifying, caidas)).toBe(said);
+  });
+
+  test("si la piden varios ofrece la del primero", () => {
+    // Uno libre nunca la pide: aquí ninguno lo es.
+    const lista = activos.map((sitio) => ({ ...sitio, isLibre: false }));
+    expect(text(["animeav1", "jkanime"], {}, lista)).toBe(
+      "AnimeAV1 pide una verificación | Mientras no la pases, usamos AnimeFLV.",
+    );
+    expect(text(["animeav1", flv, "jkanime"], {}, lista)).toBe(
+      "AnimeAV1 pide una verificación | AnimeFLV y jkanime también. Pasa primero esta: con ella casi nunca hacen falta las otras.",
+    );
   });
 
   test("con un solo Sitio activo no nombra ninguno más", () => {
