@@ -63,6 +63,8 @@ export function createRevision(options: RevisionOptions) {
     controller: AbortController;
     lock: Promise<LockAnswer>;
     ended: Promise<void>;
+    /** Se cortó porque cambió la lista de Sitios activos: empieza otra vez con la nueva. */
+    isOutdated: boolean;
   } | null = null;
   /** La última la pidió el Usuario, y se cortó: al retomarla tampoco se espera a que toque. */
   let isManual = false;
@@ -123,7 +125,7 @@ export function createRevision(options: RevisionOptions) {
   /** Lee lo que faltó, si ya se puede y no hay que esperar para repetirlo. */
   function checkMissed() {
     if (espera.isWaiting("api")) return;
-    // El otro Sitio pudo volver mientras tanto.
+    // Otro Sitio pudo volver mientras tanto.
     if (lectura.canReadPendiente())
       start(readMissed, (ended) => ended === "again" && checkMissed());
     // No quedó nada que la API no dejara subir.
@@ -153,10 +155,13 @@ export function createRevision(options: RevisionOptions) {
         // Si ya lo dijo, esto no lo cambia.
         answered("failed");
         if (apiFailed && !stopped) await espera.failed("api");
+        const isOutdated = current?.isOutdated === true;
         current = null;
-        onEnd(result);
+        onEnd(isOutdated ? "again" : result);
+        // Lo que estuviera cancelado por no poder usar ninguno quizá ya se pueda leer en otro.
+        if (isOutdated) sitiosChanged();
       });
-    current = { controller, lock, ended };
+    current = { controller, lock, ended, isOutdated: false };
     return lock;
   }
 
@@ -256,6 +261,19 @@ export function createRevision(options: RevisionOptions) {
     else if (!offline && !isDue() && !espera.isWaiting("api")) check();
   }
 
+  /**
+   * Cambió cómo está algún Sitio. Si la última se canceló porque no se podía usar ninguno y ya se puede, se
+   * reintenta en ese momento. Si se completó, se lee lo que faltó del que volvió.
+   */
+  function sitiosChanged() {
+    espera.sitiosChanged();
+    if (cancelledBy && lectura.canRead()) {
+      cancelledBy = null;
+      check();
+    }
+    checkMissed();
+  }
+
   const timer = setInterval(() => {
     if (offline === null || stopped || current) return;
     if (isDue() && Date.now() - checkedAt >= revisionCheckMs) check(false);
@@ -286,17 +304,16 @@ export function createRevision(options: RevisionOptions) {
       current?.controller.abort();
     },
 
+    sitiosChanged,
+
     /**
-     * Cambió cómo está algún Sitio. Si la última se canceló porque no se podía usar ninguno y ya se puede, se
-     * reintenta en ese momento. Si se completó, se lee lo que faltó del que volvió.
+     * Cambió la lista de Sitios activos. La que está en curso empieza otra vez con la nueva: podría estar esperando
+     * la verificación de uno que ya no se usa. Lo que ya leyó no se repite, y si no hay ninguna no se adelanta.
      */
-    sitiosChanged() {
-      espera.sitiosChanged();
-      if (cancelledBy && lectura.canRead()) {
-        cancelledBy = null;
-        check();
-      }
-      checkMissed();
+    activosChanged() {
+      if (!current) return sitiosChanged();
+      current.isOutdated = true;
+      current.controller.abort();
     },
 
     isRunning: () => current !== null,

@@ -1,4 +1,4 @@
-import { sitioPrincipal, verificationNoticeMs } from "@rice-anime/shared";
+import { animeav1, verificationNoticeMs } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createVerificationNotifier } from "./notification.ts";
 
@@ -29,7 +29,7 @@ afterEach(() => void vi.useRealTimers());
 function setUp() {
   const world = { isNeeded: true, esperan: null as string | null };
   const notifyVerification = createVerificationNotifier({
-    sitio: sitioPrincipal,
+    sitio: animeav1,
     isNeeded: () => world.isNeeded,
     getEsperan: () => world.esperan,
   });

@@ -372,8 +372,8 @@ function fakeSite({ adapter, nameOf, pageOf }: FakeSitio, visited: string[], ini
 /**
  * `slugs` son los Animes que se siguen en AnimeAV1; `enLosDos`, los que de ellos están también en jkanime,
  * y `respaldo`, los que solo están en jkanime. `activos` es otra lista de Sitios activos, y se puede cambiar
- * después. El tercer Sitio solo está si el archivo lo pide con `conTercerSitio`. `fichas` dice, en vez de todo
- * eso, en qué Sitios está cada Anime.
+ * después con `setActivos`. El tercer Sitio solo está si el archivo lo pide con `conTercerSitio`. `fichas` dice, en
+ * vez de todo eso, en qué Sitios está cada Anime.
  */
 export function setUp({
   slugs = ["bleach", "karin", "toriko"],
@@ -401,7 +401,8 @@ export function setUp({
         ],
         enLosDos.map(enJkanime),
       );
-  const getActivos = activos && (() => activos);
+  let actuales = activos;
+  const getActivos = activos && (() => actuales ?? []);
   const internet = { isUp: true };
   /** Las páginas de todos los Sitios, en el orden en que se visitaron. */
   const visited: string[] = [];
@@ -446,6 +447,11 @@ export function setUp({
     jkanime: deRespaldo.site,
     jkanimeBrowser: abiertos.jkanime.browser,
     sitios,
+    /** La API manda otra lista con la app abierta. */
+    setActivos(next: Sitio[]) {
+      actuales = next;
+      revision.activosChanged();
+    },
     internet,
     /** Los dos Sitios piden la verificación, o responden lo que se diga. */
     bothRespond(page: Page) {

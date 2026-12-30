@@ -5,7 +5,7 @@ import {
   type DescargaReport,
   type FichasDeAnime,
   type Seguimiento,
-  sitios,
+  sitiosConocidos,
 } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import type { SitioReading, SitiosState } from "../shared/sitios.ts";
@@ -65,7 +65,7 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
     downloads: [] as string[],
   };
   const fichasOf = (slug: string): FichasDeAnime => ({
-    sitios: sitios.map(({ id }) => {
+    sitios: sitiosConocidos.map(({ id }) => {
       if (id !== "jkanime") return { sitio: id, estado: "missing", ficha: null };
       const title = world.seguimientos.find((one) => one.slug === slug)?.title ?? slug;
       return {

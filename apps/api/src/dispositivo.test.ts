@@ -1,8 +1,19 @@
-import type { Dispositivo, DispositivoVinculado } from "@rice-anime/shared";
+import {
+  animeav1,
+  type Dispositivo,
+  type DispositivoVinculado,
+  jkanime,
+  type Sitio,
+} from "@rice-anime/shared";
+import { tercerSitio } from "@rice-anime/shared/testing";
 import { eq } from "drizzle-orm";
-import { expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { dispositivo } from "./db/schema.ts";
 import { createTestApi } from "./testing.ts";
+
+vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
+  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
+);
 
 const desktopId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001";
 const laptopId = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002";
@@ -69,6 +80,7 @@ test("registra el Dispositivo con su nombre, su sistema y sus fechas", async () 
     linkedAt: expect.any(String),
     lastSeenAt: expect.any(String),
     downloadsSince: null,
+    sitiosActivos: expect.any(Array),
   });
   expect(Date.parse(body.linkedAt)).toBeGreaterThanOrEqual(before);
   expect(Date.parse(body.lastSeenAt)).toBeGreaterThanOrEqual(before);
@@ -386,4 +398,37 @@ test("la lista y renombrar piden sesión, y renombrar, un nombre de 1 a 40 carac
   expect((await rename(api, token, "no-es-un-id", "Laptop")).status).toBe(400);
   expect(await rows(api)).toMatchObject([{ name: "PC-DE-ANA" }]);
   expect((await rename(api, token, desktopId, "x".repeat(40))).status).toBe(200);
+});
+
+describe("al registrarse recibe los Sitios activos", () => {
+  const recibidos = async (activos: readonly Sitio[], conoce?: string | null) => {
+    const api = await createTestApi({ activos, ...(conoce !== undefined && { conoce }) });
+    const { token } = await api.seedSession();
+    const response = await register(api, token, desktopId);
+    return ((await response.json()) as { sitiosActivos: unknown }).sitiosActivos;
+  };
+
+  test("por prioridad, y si cada uno es libre: nada más, porque lo demás lo sabe la app", async () => {
+    expect(await recibidos([jkanime, animeav1])).toEqual([
+      { id: "jkanime", isLibre: false },
+      { id: "animeav1", isLibre: true },
+    ]);
+    expect(await recibidos([{ ...jkanime, isLibre: true }])).toEqual([
+      { id: "jkanime", isLibre: true },
+    ]);
+  });
+
+  test("solo los que su versión conoce", async () => {
+    const activos = [tercerSitio, animeav1, jkanime];
+    const deLaAnterior = [
+      { id: "animeav1", isLibre: true },
+      { id: "jkanime", isLibre: false },
+    ];
+    expect(await recibidos(activos, "animeav1,jkanime")).toEqual(deLaAnterior);
+    expect(await recibidos(activos, null)).toEqual(deLaAnterior);
+    expect(await recibidos([tercerSitio], "animeav1,jkanime")).toEqual([]);
+    expect(await recibidos([tercerSitio], "animeav1,animeflv")).toEqual([
+      { id: "animeflv", isLibre: true },
+    ]);
+  });
 });

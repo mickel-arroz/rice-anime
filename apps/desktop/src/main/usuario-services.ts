@@ -254,6 +254,20 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
       await Promise.all([descargas.synced(), dispositivos.synced()]);
     },
 
+    /**
+     * La API cambió qué Sitios se usan, o su orden. Lo que se ve de cada Anime puede salir de otra Ficha, y lo que
+     * espera al Usuario en un Sitio quizá ya no haga falta.
+     */
+    activosChanged() {
+      ultimosAgregados.reload();
+      animesNuevos.reload();
+      vistos.reload();
+      reloadFollowed();
+      descargas.retryApartados();
+      revision.activosChanged();
+      emparejador.sitiosChanged();
+    },
+
     /** El Catálogo tiene Episodios nuevos de esa Ficha, que el Usuario puede seguir o no. */
     episodiosSaved(ficha: FichaRef) {
       const { seguimientos: seguidos } = seguimientos.getState();

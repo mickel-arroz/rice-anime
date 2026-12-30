@@ -15,11 +15,13 @@ export const useSitiosState = () =>
     nothingNeeded,
   );
 
-/** Por ahora no cambian con la app abierta. */
-const neverChange = () => () => {};
-/** Los Sitios que se usan, por prioridad. Hasta que lo diga el proceso principal, los que trae la app. */
+/** Los Sitios que se usan, por prioridad, al día. Hasta que lo diga el proceso principal, los que trae la app. */
 export const useSitiosActivos = () =>
-  useMainState(neverChange, window.riceAnime.getSitiosActivos, sitiosActivos);
+  useMainState(
+    window.riceAnime.onSitiosActivosChange,
+    window.riceAnime.getSitiosActivos,
+    sitiosActivos,
+  );
 
 /** El detalle de una Ficha mientras se muestra. `null` hasta que hay algo que mostrar. */
 export function useAnimeDetail({ sitio, slug }: FichaRef) {
