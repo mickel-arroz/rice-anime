@@ -16,6 +16,7 @@ import type { Db } from "./db/db.ts";
 import { dispositivo, session, user } from "./db/schema.ts";
 import { readSitiosConocidos } from "./sitios-conocidos.ts";
 import { isLinked, rejectUnlinked, unlinkedError, wasUnlinked } from "./vinculo.ts";
+import type { Vista } from "./vista.ts";
 
 type CurrentSession = typeof session.$inferSelect;
 
@@ -23,8 +24,8 @@ export interface SessionEnv {
   Variables: {
     user: typeof user.$inferSelect;
     session: CurrentSession;
-    /** Los Sitios que conoce la app. Ninguna respuesta le habla de otro: la rechazaría entera. */
-    conocidos: readonly SitioId[];
+    /** Los Sitios, como los ve la app. Ninguna respuesta le habla de uno que no conoce: la rechazaría entera. */
+    vista: Vista;
   };
 }
 
@@ -33,6 +34,8 @@ export interface RouteDependencies {
   db: Db;
   /** Los Sitios que se usan, por prioridad. No cambian mientras corre la API. */
   activos: readonly Sitio[];
+  /** Las de las apps que hay ahora. Para ellas, las consultas se preparan al arrancar. */
+  vistas: readonly Vista[];
   requireSession: MiddlewareHandler<SessionEnv>;
 }
 
@@ -40,13 +43,16 @@ export interface RouteDependencies {
 const lastSeenGapMs = minuteMs;
 
 /**
- * Exige un token de sesión válido como `Bearer`; deja `user`, `session` y `conocidos` en el contexto. También
+ * Exige un token de sesión válido como `Bearer`; deja `user`, `session` y `vista` en el contexto. También
  * actualiza la última vez visto del Dispositivo que hace la petición, si es de ese Usuario. A uno
  * desvinculado le responde 401 con ese motivo.
  *
  * No usa Better Auth: corre en cada petición, y su `getSession` gastaba más CPU que casi todas las rutas.
  */
-export function createRequireSession(db: Db): MiddlewareHandler<SessionEnv> {
+export function createRequireSession(
+  db: Db,
+  vistaOf: (conocidos: readonly SitioId[]) => Vista,
+): MiddlewareHandler<SessionEnv> {
   const find = db
     .select({ session, user, lastSeenAt: dispositivo.lastSeenAt })
     .from(session)
@@ -80,7 +86,7 @@ export function createRequireSession(db: Db): MiddlewareHandler<SessionEnv> {
 
     c.set("user", current.user);
     c.set("session", current.session);
-    c.set("conocidos", readSitiosConocidos(c.req.header(sitiosConocidosHeader)));
+    c.set("vista", vistaOf(readSitiosConocidos(c.req.header(sitiosConocidosHeader))));
     await next();
   };
 }
