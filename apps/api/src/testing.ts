@@ -3,7 +3,7 @@ import { copyFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Client, createClient } from "@libsql/client";
-import type { Sitio } from "@rice-anime/shared";
+import { type Sitio, sitiosConocidosHeader, sitiosConocidosValue } from "@rice-anime/shared";
 import { inject } from "vitest";
 import { createApp } from "./app.ts";
 import type { GoogleClient } from "./auth.ts";
@@ -16,6 +16,8 @@ interface TestApiOptions {
   from?: string;
   /** Otra lista de Sitios activos. Sin ella, la de verdad. */
   activos?: readonly Sitio[];
+  /** Qué Sitios dice la app que conoce. Sin ello, los de ahora; con `null` no lo dice, como la 1.2.0. */
+  conoce?: string | null;
 }
 
 /**
@@ -29,6 +31,7 @@ export async function createTestApi({
   google,
   from = inject("migratedDb"),
   activos,
+  conoce = sitiosConocidosValue,
 }: TestApiOptions = {}) {
   // De archivo y no `:memory:`, que rechaza consultas simultáneas a una transacción.
   const file = join(inject("dbDir"), `${randomUUID()}.db`);
@@ -79,6 +82,7 @@ export async function createTestApi({
     requestAs(token: string, path: string, init?: RequestInit) {
       const headers = new Headers(init?.headers);
       headers.set("authorization", `Bearer ${token}`);
+      if (conoce !== null) headers.set(sitiosConocidosHeader, conoce);
       return app.request(path, { ...init, headers });
     },
   };
