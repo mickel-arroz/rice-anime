@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { dispositivoNameMax } from "../constants/sesion.ts";
+import type { SitioActivo } from "./sitios-activos.ts";
 
-/** `PUT`: registra el Dispositivo que hace la petición, o actualiza sus datos si ya existe. */
+/**
+ * `PUT`: registra el Dispositivo que hace la petición, o actualiza sus datos si ya existe. La app lo repite para
+ * comprobar la sesión, y por eso la respuesta trae también los Sitios activos.
+ */
 export const currentDispositivoPath = "/dispositivo";
 /** `PUT`: activa o desactiva "Esta PC descarga episodios" en el Dispositivo que hace la petición. */
 export const currentDownloadsPath = `${currentDispositivoPath}/descarga`;
@@ -56,6 +60,14 @@ export const dispositivo = z.object({
   downloadsSince: z.iso.datetime().nullable(),
 });
 export type Dispositivo = z.infer<typeof dispositivo>;
+
+/**
+ * Lo que recibe al registrarse. La lista se lee aparte, con `readSitiosActivos`: que venga dañada no impide entrar, y
+ * una API anterior no la manda.
+ */
+export const dispositivoRegistrado = dispositivo.extend({ sitiosActivos: z.unknown().optional() });
+/** Lo que manda la API: los Sitios que se usan, por prioridad, de los que conoce esa versión de la app. */
+export type DispositivoRegistrado = Dispositivo & { sitiosActivos: SitioActivo[] };
 
 /** Un Dispositivo, visto desde el que hace la petición. */
 export const dispositivoVinculado = dispositivo.extend({
