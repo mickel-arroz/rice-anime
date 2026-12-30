@@ -2,7 +2,7 @@ import type { FichaRef, FichasDeAnime, Sitio, SitioId } from "@rice-anime/shared
 import type { ReactNode } from "react";
 import { fichasIn, pendientesEnEstaPc } from "../../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
-import { atrasoNotice, sitioPorElegir } from "../atraso.ts";
+import { atrasoNotice } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import type { DetalleDeAnime } from "../detalle.ts";
@@ -68,7 +68,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
   const isAvailable = availableIn(disponibles, fichas !== null);
   const offer = quitadasOffer(ficha, isAvailable, descargas);
   const atraso = !props.sinSitio && fichas && atrasoNotice(fichas, isAvailable, now);
-  const porElegir = fichas && sitioPorElegir(fichas);
+  const porElegir = atraso ? atraso.porElegir : null;
   const numbers = disponibles.map(({ number }) => number);
   return (
     <div className={styles.episodios} tabIndex={-1}>

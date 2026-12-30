@@ -1,5 +1,6 @@
 import {
   type FichaRef,
+  isActivo,
   maxDoubtfulSeconds,
   maxSilentRetries,
   minSizeRatio,
@@ -300,11 +301,10 @@ export function createIntento(
   /** Busca el mejor enlace que quede y lo baja. */
   async function download(root: Root, left: (Parcial & LeftVideo) | null): Promise<VideoGuardado> {
     // Si se apagó el Sitio de lo que se iba a retomar, no se vuelve a abrir.
-    const isActivo = ({ sitio }: { sitio: SitioId }) => activos.some(({ id }) => id === sitio);
-    const best = memoria.best && isActivo(memoria.best) ? memoria.best : null;
+    const best = memoria.best && isActivo(activos, memoria.best.sitio) ? memoria.best : null;
     const isLeft = (servidor: Servidor) => left !== null && isServidorOf(servidor, left);
     const resume =
-      left && !left.isExhausted && isActivo(left)
+      left && !left.isExhausted && isActivo(activos, left.sitio)
         ? { sitio: left.sitio, isIt: isLeft }
         : best && { sitio: best.sitio, isIt: (one: Servidor) => isSameServidor(one, best) };
     const search = searchEnlaces({

@@ -1,4 +1,4 @@
-import type { FichaDeAnime, FichasDeAnime } from "@rice-anime/shared";
+import type { FichaDeAnime, FichasDeAnime, SitioId } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import { atrasoNotice } from "./atraso.ts";
 
@@ -21,17 +21,17 @@ const con = (
 const sinNinguno = () => false;
 const esperabamos = "Esperábamos el Episodio 9 el 21 dic y todavía no lo tiene.";
 
-test.each<[FichaDeAnime["estado"], string, boolean]>([
-  ["paired", "En cada Revisión lo buscamos también en jkanime.", false],
-  ["pending", "En cada Revisión lo buscamos también en jkanime.", false],
-  ["unclear", "Elige cuál es en jkanime y lo buscamos también ahí.", true],
-  ["missing", "En jkanime no encontramos este Anime.", false],
-  ["none", "Dijiste que este Anime no está en jkanime.", false],
-])("un Anime atrasado, con su Ficha de jkanime en “%s”", (estado, more, canChoose) => {
+test.each<[FichaDeAnime["estado"], string, SitioId | null]>([
+  ["paired", "En cada Revisión lo buscamos también en jkanime.", null],
+  ["pending", "En cada Revisión lo buscamos también en jkanime.", null],
+  ["unclear", "Elige cuál es en jkanime y lo buscamos también ahí.", "jkanime"],
+  ["missing", "En jkanime no encontramos este Anime.", null],
+  ["none", "Dijiste que este Anime no está en jkanime.", null],
+])("un Anime atrasado, con su Ficha de jkanime en “%s”", (estado, more, porElegir) => {
   expect(atrasoNotice(con(estado), sinNinguno, now)).toEqual({
     title: "AnimeAV1 va atrasado con este Anime",
     text: `${esperabamos} ${more}`,
-    canChoose,
+    porElegir,
   });
 });
 

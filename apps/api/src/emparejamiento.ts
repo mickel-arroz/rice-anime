@@ -7,6 +7,7 @@ import {
   emparejamientoRequest,
   type FichaPorEmparejar,
   type FichaRef,
+  isActivo,
   isClearMatch,
   porEmparejarPath,
   type SitioId,
@@ -97,7 +98,7 @@ const findPorEmparejar = async (
   otroSitio: SitioId,
   suyos: typeof seguimiento | typeof visto = seguimiento,
 ) => {
-  if (!vista.usados.some(({ id }) => id === otroSitio)) return [];
+  if (!isActivo(vista.usados, otroSitio)) return [];
   const seguida = hasFiltro(vista)
     ? isPrincipalOf(vista, ficha, userId, suyos)
     : isOfFicha(ficha, suyos);

@@ -269,7 +269,7 @@ describe("el aviso de que un Anime va atrasado", () => {
     expect(atrasoNotice(fichas, () => false, now)).toEqual({
       title: `${late} va atrasado con este Anime`,
       text: `${saltado}${plan}`,
-      canChoose: elegir !== null,
+      porElegir: elegir,
     });
     expect(sitioPorElegir(fichas)).toBe(elegir);
   });

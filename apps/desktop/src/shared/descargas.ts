@@ -3,6 +3,7 @@ import {
   type DescargaReason,
   type FichaRef,
   fichaKey,
+  isActivo,
   isSpecial,
   type Sitio,
   type SitioId,
@@ -306,7 +307,7 @@ export const fichasIn = (
 ): FichaRef[] => {
   const isThis = (one: FichaRef) => one.sitio === sitio && one.slug === slug;
   const fichas = emparejados.find((fichas) => fichas.some(isThis)) ?? [{ sitio, slug }];
-  return fichas.filter((one) => activos.some(({ id }) => id === one.sitio));
+  return fichas.filter((one) => isActivo(activos, one.sitio));
 };
 
 export const noDescargas: DescargasState = {

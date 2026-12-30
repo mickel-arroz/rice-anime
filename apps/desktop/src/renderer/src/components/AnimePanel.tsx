@@ -1,4 +1,11 @@
-import { type FichaRef, isSameFicha, type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
+import {
+  type FichaRef,
+  isActivo,
+  isSameFicha,
+  type Sitio,
+  type SitioId,
+  sitioOf,
+} from "@rice-anime/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import { sinSitioOf } from "../../../shared/sin-sitio.ts";
@@ -86,7 +93,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const ficha = { sitio, slug };
   const { name: sitioName } = sitioOf(sitio);
   /** Si todos los suyos están apagados, solo se ve lo guardado. */
-  const isApagado = !props.activos.some(({ id }) => id === sitio);
+  const isApagado = !isActivo(props.activos, sitio);
   const { descargas, enCurso, isColaPending, downloadsSince, system } = props;
   const isDownloading = downloadsSince !== null;
   const { detail, retry } = useAnimeDetail(ficha);

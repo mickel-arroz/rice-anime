@@ -1,6 +1,7 @@
 import {
   episodioUrl,
   type InicioUpload,
+  isActivo,
   type UltimoAgregado,
   ultimosAgregadosPath,
 } from "@rice-anime/shared";
@@ -41,7 +42,7 @@ export function ultimosAgregadosRoutes({ db, requireSession }: RouteDependencies
 
 /** ¿La lista es de un Sitio que se usa? */
 export const isDeAlguno = (activos: Activos, { ultimos }: Pick<InicioUpload, "ultimos">) =>
-  ultimos.some(({ sitio }) => activos.some(({ id }) => id === sitio));
+  ultimos.some(({ sitio }) => isActivo(activos, sitio));
 
 const guardado = alias(ultimoAgregado, "guardado");
 /**

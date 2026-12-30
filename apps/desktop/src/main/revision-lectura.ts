@@ -6,6 +6,7 @@ import {
   type FichaRef,
   type FichaUpload,
   fichaKey,
+  isActivo,
   isSameFicha,
   type ListedEpisodios,
   porSitio,
@@ -394,7 +395,7 @@ export function createLectura(options: LecturaOptions) {
     const yaPendientes = new Set(pendiente.fichas.map(fichaKey));
     const porLeer = (await api.getNuevosPorLeer())
       .filter((one) => !one.alreadyRevised && !yaPendientes.has(fichaKey(one)))
-      .filter((one) => activos.some(({ id }) => id === one.sitio))
+      .filter((one) => isActivo(activos, one.sitio))
       .map((one): PorLeer => ({ ...one, anime: fichaKey(one) }));
     // Las de un Sitio que no se puede usar esperan a que vuelva.
     pendiente.fichas.push(...porLeer.filter(({ sitio }) => isUnavailable(sitio)));
@@ -626,7 +627,7 @@ export function createLectura(options: LecturaOptions) {
 
   /** Lee lo que faltó de esos Sitios, y lo va quitando de lo que falta. */
   async function readLate(legibles: readonly Sitio[], { signal, onProgress }: Ejecucion) {
-    const isLegible = ({ sitio }: { sitio: SitioId }) => legibles.some(({ id }) => id === sitio);
+    const isLegible = ({ sitio }: { sitio: SitioId }) => isActivo(legibles, sitio);
     const total =
       pendiente.fichas.filter(isLegible).length + pendiente.porBuscar.filter(isLegible).length;
     const progress = createProgress({ read: 0, total }, onProgress);

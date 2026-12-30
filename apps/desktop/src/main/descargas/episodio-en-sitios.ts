@@ -3,7 +3,7 @@ import {
   maxDefective,
   type Sitio,
   type SitioId,
-  sitioOf,
+  sitioEn,
   sitioReasons,
 } from "@rice-anime/shared";
 import type {
@@ -94,8 +94,7 @@ export function createEpisodioEnSitios(
   const conAnime = new Set<SitioId>();
   const [principal] = activos;
   /** Uno libre no debería pedirla: si lo hace cuenta como caído, y no se le ofrece al Usuario pasarla. */
-  const isCaidoIfAsks = (id: SitioId) =>
-    isComoCaido(activos.find((sitio) => sitio.id === id) ?? sitioOf(id), "verification");
+  const isCaidoIfAsks = (id: SitioId) => isComoCaido(sitioEn(activos, id), "verification");
 
   const isLibre = (id: SitioId) => activos.some((sitio) => sitio.id === id && sitio.isLibre);
   /** Una página de ese Sitio no respondió: si falla todo él. Uno con verificación no se visita solo para saberlo. */

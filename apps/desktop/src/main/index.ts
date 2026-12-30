@@ -5,6 +5,7 @@ import {
   episodioUrl,
   fichaRef,
   fichaUrl,
+  isActivo,
   porSitio,
   type Sitio,
   type SitioId,
@@ -273,7 +274,7 @@ async function openApp(): Promise<OpenedApp> {
       adapter: adapters[id],
       siteUrl: connectionUrl(sitioOf(id)),
       isLibre: () => isLibreEn(getActivos(), id),
-      isUsed: () => getActivos().some((sitio) => sitio.id === id),
+      isUsed: () => isActivo(getActivos(), id),
       getEsperan: () => {
         const descargas = delUsuario.current()?.descargas.getState();
         return descargas ? esperanVerificacionText(descargas, id) : null;

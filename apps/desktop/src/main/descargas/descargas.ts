@@ -11,6 +11,7 @@ import {
   fichaKey,
   fichaRef,
   hasFicha,
+  isActivo,
   type Seguimiento,
   type SitioId,
   type SolicitudKind,
@@ -210,7 +211,7 @@ export function createDescargas(options: DescargasOptions) {
   function getUltima(): AnimeEnCola[] {
     const current = gestor.getCurrent();
     const desde = gestor.getDesde();
-    if (!current || !desde || options.getActivos().some(({ id }) => id === desde)) return [];
+    if (!current || !desde || isActivo(options.getActivos(), desde)) return [];
     const isIt = (one: EpisodioRef) => isSame(one, current);
     if (filterEpisodios(cola.getState().cola ?? [], isIt).length > 0) return [];
     const isQuerido = cola.isDownloading() && options.isQuerido(current);

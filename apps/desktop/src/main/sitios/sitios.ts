@@ -1,5 +1,6 @@
 import {
   type FichaRef,
+  isActivo,
   porSitio,
   type Sitio,
   type SitioId,
@@ -67,8 +68,6 @@ export function createSitios(
     ...(disponibilidad[id].isPorComprobar() && { porComprobar: true }),
   });
 
-  const isActivo = (id: SitioId) => getActivos().some((sitio) => sitio.id === id);
-
   /**
    * Lee del Sitio, si no está descansando o si el Usuario reintenta, y toma nota de cómo fue. Toda lectura pasa
    * por aquí: uno apagado no se visita, lo pida quien lo pida.
@@ -78,7 +77,7 @@ export function createSitios(
     kind: { isGeneral: boolean } & Pedido,
     run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
   ): Promise<SitioReading<T>> =>
-    isActivo(parse(id))
+    isActivo(getActivos(), parse(id))
       ? disponibilidad[id].read(kind, () => run(abiertos[id].reader))
       : { status: "unresponsive" };
   const general = { isGeneral: true };
@@ -183,7 +182,7 @@ export function createSitios(
     isDown: (id: SitioId) => disponibilidad[id].getCaida() !== null,
     /** Una página suya no respondió, y no hay otro Sitio: comprueba si falla todo él, aunque no sea el primero. */
     async confirmDown(id: SitioId) {
-      if (isActivo(id) && !disponibilidad[id].getCaida()) await probe(id);
+      if (isActivo(getActivos(), id) && !disponibilidad[id].getCaida()) await probe(id);
       return disponibilidad[id].getCaida() !== null;
     },
     /** Alguien lo necesita antes, o después, de cuando tocaría probarlo. Solo si está caído. */
@@ -193,13 +192,14 @@ export function createSitios(
     getToVerify: (): Sitio | null =>
       getActivos().find(({ id }) => stateOf(id).needsVerification) ?? null,
     openVerification(id: SitioId) {
-      if (isActivo(parse(id))) abiertos[id].browser.openVerification();
+      if (isActivo(getActivos(), parse(id))) abiertos[id].browser.openVerification();
     },
 
     /** Cambió la lista de activos. De uno apagado, o que ahora es libre, ya no se le pide la verificación al Usuario. */
     activosChanged() {
       for (const { id } of sitiosConocidos)
-        if (!isActivo(id) || isLibreEn(getActivos(), id)) abiertos[id].browser.cancelVerification();
+        if (!isActivo(getActivos(), id) || isLibreEn(getActivos(), id))
+          abiertos[id].browser.cancelVerification();
     },
 
     /** Empezó a hacer falta la verificación de ese Sitio, o dejó de hacer falta. */
