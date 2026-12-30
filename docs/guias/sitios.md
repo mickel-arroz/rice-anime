@@ -39,7 +39,7 @@ La app instalada se entera al comprobar la sesión: al abrirla, al volver a su v
    pnpm deploy:api
    ```
 
-No hay migraciones, ni hace falta un tag. No se borra nada: cada Anime sigue en el siguiente Sitio que lo tenga. Para reactivarlo, quita el comentario y despliega otra vez.
+No hay migraciones, ni hace falta un tag. No se borra nada: cada Anime sigue en el siguiente Sitio que lo tenga. Los Episodios que solo tenía el apagado se siguen viendo, y no se pueden pedir hasta que otro los tenga. Para reactivarlo, quita el comentario y despliega otra vez.
 
 ## Cambiar el orden
 
