@@ -81,7 +81,13 @@ export interface SitioState {
  */
 export type WhenAsked = "wait" | "ask" | "skip" | "probe";
 
-export interface SearchOptions {
+/** Lo que pide el Usuario de un Sitio. */
+export interface Pedido {
+  /** Pulsó "Reintentar": se lee de verdad, aunque el Sitio esté caído y todavía no toque probarlo. */
+  isRetry?: boolean | undefined;
+}
+
+export interface SearchOptions extends Pedido {
   /** Sin decirlo, espera la verificación. */
   whenAsked?: WhenAsked;
   /** Cuál de sus páginas de resultados. Sin decirlo, la primera. */
