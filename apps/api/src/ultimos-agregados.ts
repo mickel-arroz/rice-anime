@@ -39,6 +39,10 @@ export function ultimosAgregadosRoutes({ db, requireSession }: RouteDependencies
   return routes;
 }
 
+/** ¿La lista es de un Sitio que se usa? */
+export const isDeAlguno = (activos: Activos, { ultimos }: Pick<InicioUpload, "ultimos">) =>
+  ultimos.some(({ sitio }) => activos.some(({ id }) => id === sitio));
+
 const guardado = alias(ultimoAgregado, "guardado");
 /**
  * Guarda lo que se leyó en el inicio de un Sitio: reemplaza la lista, suma los Animes nuevos y añade al
@@ -50,7 +54,7 @@ const guardado = alias(ultimoAgregado, "guardado");
  */
 export async function saveInicio(db: Db, activos: Activos, { ultimos, nuevos }: InicioUpload) {
   const ids = activos.map(({ id }) => id);
-  const canReplace = ultimos.some(({ sitio }) => ids.includes(sitio))
+  const canReplace = isDeAlguno(activos, { ultimos })
     ? sql`true`
     : sql`not exists (select 1 from ${ultimoAgregado} as ${guardado} where ${inArray(guardado.sitio, ids)})`;
   const now = new Date();

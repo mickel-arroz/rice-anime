@@ -131,7 +131,7 @@ export function descargasRoutes({ db, activos, vistas, requireSession }: RouteDe
   routes.post(solicitudesPath, requireSession, async (c) => {
     const owner = ownerOf(c);
     const wanted = await readBody(c, solicitudBody);
-    const isSaved = await saveSolicitud(db, activos, owner, wanted);
+    const isSaved = await saveSolicitud(db, c.var.vista, owner, wanted);
     if (!isSaved) throw new HTTPException(409);
     return c.body(null, 204);
   });
@@ -267,12 +267,7 @@ const solicitudKey = [
 ];
 
 /** Guarda lo que se pide a mano. Devuelve `false` si no se puede pedir después de lo que pasó antes. */
-async function saveSolicitud(
-  db: Db,
-  activos: Activos,
-  owner: Owner,
-  { kind, ...wanted }: Solicitud,
-) {
+async function saveSolicitud(db: Db, vista: Vista, owner: Owner, { kind, ...wanted }: Solicitud) {
   const [last] = await db
     .select({
       result: descarga.result,
@@ -283,7 +278,7 @@ async function saveSolicitud(
     .orderBy(desc(descarga.id))
     .limit(1);
   if (!canAsk[kind](last)) return false;
-  const found = await findToDownload(db, activos, owner, wanted);
+  const found = await findToDownload(db, vista, owner, wanted);
   if (!found) return false;
   const requestedAt = new Date();
   await db
@@ -406,20 +401,23 @@ function insertSolicitudes(
 
 /**
  * La Ficha de la que se puede descargar ese Episodio: la que se pide o, si no lo tiene, otra de su Anime.
- * `undefined` si no lo tiene ninguna, o si el Dispositivo ya no está vinculado.
+ * `undefined` si no lo tiene ninguna de las que ve la app, que son las que entran en la cola, o si el Dispositivo ya no está vinculado.
  */
 async function findToDownload(
   db: Db,
-  activos: Activos,
+  vista: Vista,
   owner: Owner,
   { number, ...ref }: Omit<Solicitud, "kind">,
 ) {
   const [found] = await db
     .select({ sitio: episodio.sitio, slug: episodio.slug })
     .from(dispositivo)
-    .innerJoin(episodio, and(isOfAnime(episodio, owner.userId, ref), eq(episodio.number, number)))
+    .innerJoin(
+      episodio,
+      and(isVisibleOfAnime(vista, episodio, owner.userId, ref), eq(episodio.number, number)),
+    )
     .where(isLinked(owner.userId, owner.dispositivoId))
-    .orderBy(desc(sql`${isOfFicha(episodio, ref)}`), sitioOrder(activos, episodio.sitio))
+    .orderBy(desc(sql`${isOfFicha(episodio, ref)}`), sitioOrder(vista.activos, episodio.sitio))
     .limit(1);
   return found;
 }

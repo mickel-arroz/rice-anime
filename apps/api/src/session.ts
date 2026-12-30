@@ -6,6 +6,7 @@ import {
   type Sitio,
   type SitioId,
   sitiosConocidosHeader,
+  sitiosSinCabecera,
   type Usuario,
 } from "@rice-anime/shared";
 import { eq, sql } from "drizzle-orm";
@@ -26,6 +27,11 @@ export interface SessionEnv {
     session: CurrentSession;
     /** Los Sitios, como los ve la app. Ninguna respuesta le habla de uno que no conoce: la rechazaría entera. */
     vista: Vista;
+    /**
+     * Es de una versión que no dice qué Sitios conoce, ni sabe que se pueden apagar: sigue leyendo los de
+     * `sitiosSinCabecera`.
+     */
+    isAnterior: boolean;
   };
 }
 
@@ -43,7 +49,7 @@ export interface RouteDependencies {
 const lastSeenGapMs = minuteMs;
 
 /**
- * Exige un token de sesión válido como `Bearer`; deja `user`, `session` y `vista` en el contexto. También
+ * Exige un token de sesión válido como `Bearer`; deja en el contexto lo que hay en `SessionEnv`. También
  * actualiza la última vez visto del Dispositivo que hace la petición, si es de ese Usuario. A uno
  * desvinculado le responde 401 con ese motivo.
  *
@@ -86,7 +92,9 @@ export function createRequireSession(
 
     c.set("user", current.user);
     c.set("session", current.session);
-    c.set("vista", vistaOf(readSitiosConocidos(c.req.header(sitiosConocidosHeader))));
+    const conocidos = readSitiosConocidos(c.req.header(sitiosConocidosHeader));
+    c.set("vista", vistaOf(conocidos ?? sitiosSinCabecera));
+    c.set("isAnterior", conocidos === null);
     await next();
   };
 }

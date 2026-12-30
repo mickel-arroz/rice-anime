@@ -47,7 +47,7 @@ import {
   selectVecinas,
 } from "./grupos.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
-import { type Activos, porVista, type Vista, visibles } from "./vista.ts";
+import { type Activos, isConocido, porVista, type Vista, visibles } from "./vista.ts";
 
 /** Qué Fichas forman un Anime para el Usuario de la sesión, y lo que corrige a mano. Solo le afecta a él. */
 export function fichasDeAnimeRoutes({ db, activos, vistas, requireSession }: RouteDependencies) {
@@ -57,7 +57,7 @@ export function fichasDeAnimeRoutes({ db, activos, vistas, requireSession }: Rou
   routes.get(fichasDeAnimePath(fichaParams), requireSession, async (c) => {
     const found = await findFichasDeAnime(c.var.vista)(c.var.user.id, readFichaRef(c));
     if (!found) throw new HTTPException(404);
-    return c.json<FichasDeAnime>(found);
+    return c.json<FichasDeAnime>(paraLaApp(c.var, found));
   });
 
   routes.put(fichaDeAnimePath(fichaParams, ":otro"), requireSession, async (c) => {
@@ -78,10 +78,25 @@ export function fichasDeAnimeRoutes({ db, activos, vistas, requireSession }: Rou
     // Desde una de las que siguen: la de la ruta puede ser la que se quitó.
     const saved = await findFichasDeAnime(vista)(userId, sigue);
     if (!saved) throw new HTTPException(404);
-    return c.json<FichasDeAnime>(saved);
+    return c.json<FichasDeAnime>(paraLaApp(c.var, saved));
   });
 
   return routes;
+}
+
+/**
+ * Una versión anterior busca también en un Sitio apagado, y si no se le dice nada de él cree que la API falló y lo
+ * repite. Con esto deja de buscar.
+ */
+function paraLaApp(
+  { vista, isAnterior }: Pick<SessionEnv["Variables"], "vista" | "isAnterior">,
+  found: FichasDeAnime,
+): FichasDeAnime {
+  if (!isAnterior) return found;
+  const apagados = vista.apagados.map(
+    (sitio): FichaDeAnime => ({ sitio, estado: "missing", ficha: null }),
+  );
+  return { ...found, sitios: [...found.sitios, ...apagados] };
 }
 
 /** Las Fichas de un Anime, en el orden de los Sitios. `null` si esa no está en el Catálogo. */
@@ -109,21 +124,32 @@ const extremosJson = (userId: AnyUsuario, table: FichaColumns) =>
     ) from ${episodio} where ${isOfFicha(episodio, table)} order by ${episodio.number} desc limit 1
   )`;
 
-/** Los Episodios de todas las Fichas de un Anime que ve la app, como el JSON que lee `readEpisodios`. */
+/**
+ * Los Episodios de todas las Fichas de un Anime en Sitios que conoce la app, como el JSON que leen `readEpisodios` y
+ * `readNoDisponibles`: el último valor dice si está en alguna de las que ve.
+ */
 const detectadosJson = (vista: Vista, userId: AnyUsuario, ref: AnyFicha) => {
-  const isEpisodioVisible = isVisible(vista, episodio, userId, ref);
+  const isEpisodioConocido = isConocido(vista, episodio.sitio);
+  const isEnVista = vista.apagados.length > 0 ? isVisible(vista, episodio, userId, ref) : sql`1`;
   return sql<string>`(
-    select json_group_array(json_array(number, detected_at)) from (
-      select number, min(detected_at) as detected_at from (
-        select ${episodio.number} as number, ${detectedAtOf(userId, episodio, ref)} as detected_at
-          from ${episodio} where ${and(isOfFicha(episodio, ref), isEpisodioVisible)}
+    select json_group_array(json_array(number, detected_at, en_vista)) from (
+      select number, min(detected_at) as detected_at, max(en_vista) as en_vista from (
+        select ${episodio.number} as number, ${detectedAtOf(userId, episodio, ref)} as detected_at,
+            ${isEnVista} as en_vista
+          from ${episodio} where ${and(isOfFicha(episodio, ref), isEpisodioConocido)}
         union all
-        select ${episodio.number}, ${detectedAtOf(userId, episodio, episodio)}
-          from ${episodio} where ${and(isOfOtraFicha(episodio, userId, ref), isEpisodioVisible)}
+        select ${episodio.number}, ${detectedAtOf(userId, episodio, episodio)}, ${isEnVista}
+          from ${episodio} where ${and(isOfOtraFicha(episodio, userId, ref), isEpisodioConocido)}
       ) group by number
     )
   )`;
 };
+
+function readNoDisponibles(json: string): number[] | undefined {
+  const rows = JSON.parse(json) as [number: number, detectedAt: number, enVista: number][];
+  const found = rows.flatMap(([number, , enVista]) => (enVista === 1 ? [] : number));
+  return found.length > 0 ? found.sort((a, b) => a - b) : undefined;
+}
 
 /**
  * Cómo quedó cada búsqueda de sus Fichas en los demás Sitios. Va aparte porque Drizzle les quita la tabla a las columnas
@@ -245,7 +271,11 @@ function toFichasDeAnime(
       apagadas: apagadas.map(({ sitio, slug, title }) => ({ sitio, slug, title })),
     }),
     episodios,
-    ...saidBy(vistas, episodios.length > 0),
+    noDisponibles: readNoDisponibles(found.detectados),
+    ...saidBy(
+      vistas,
+      vistas.some(({ episodios }) => episodios !== null),
+    ),
     anteriores: readAnteriores(vista, found.anteriores),
     atraso: readAtraso(found.atraso),
   };

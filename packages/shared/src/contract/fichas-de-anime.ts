@@ -74,6 +74,8 @@ export const fichasDeAnime = z.object({
   apagadas: z.array(fichaRef.extend({ title: z.string() })).optional(),
   /** Los de todas sus Fichas, de menor a mayor: el mismo número es el mismo Episodio. */
   episodios: z.array(episodio),
+  /** Los números que solo tiene en Sitios apagados, si hay otros: se sabe qué fue de ellos, y no se pueden pedir. */
+  noDisponibles: z.array(z.number()).optional(),
   tipo: suTipo,
   estado: suEstado,
   /** Las que el Usuario quitó de él, si quitó alguna. */

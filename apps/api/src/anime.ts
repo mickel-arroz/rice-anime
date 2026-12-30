@@ -47,7 +47,8 @@ import {
  * Usuario puede tener los suyos, así que siempre se dice de quién es.
  *
  * Lo guardado de un Anime se busca con todas sus Fichas (`isOfAnime`), y lo que se muestra de él, solo con las que
- * tocan (`isVisibleOfAnime` y `vista.ts`).
+ * tocan (`isVisibleOfAnime` y `vista.ts`). Hasta dónde llega se cuenta también con las de Sitios apagados
+ * (`isConocidaOfAnime`), sin decir de cuáles es.
  */
 
 export type AnyFicha = FichaRef | FichaColumns;
@@ -118,6 +119,13 @@ export const isVisibleOfAnime = (
   hasFiltro(vista)
     ? isOfAnyFicha(table, soloVisibles(vista, fichasOf(userId, ref)))
     : isOfAnime(table, userId, ref);
+
+/**
+ * ¿La fila es de una de las Fichas del Anime en Sitios que la app conoce, se usen o no? Para lo que ya se sabía de él:
+ * apagar un Sitio no lo hace retroceder.
+ */
+export const isConocidaOfAnime = (vista: Vista, ...one: [FichaColumns, AnyUsuario, AnyFicha]) =>
+  isVisibleOfAnime({ ...vista, apagados: [] }, ...one);
 
 /** ¿La app ve la Ficha de la fila? `ref` es una cualquiera de su Anime. `undefined` si ve todas. */
 export const isVisible = (

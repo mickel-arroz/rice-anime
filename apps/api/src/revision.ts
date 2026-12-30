@@ -24,7 +24,21 @@ import {
   ultimosAgregadosPath,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
-import { and, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  getTableColumns,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  not,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -45,18 +59,22 @@ import type { Db } from "./db/db.ts";
 import { ficha, revision, seguimiento, ultimoAgregado } from "./db/schema.ts";
 import { ownerOf } from "./dispositivo.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
-import { saveInicio } from "./ultimos-agregados.ts";
+import { isDeAlguno, saveInicio } from "./ultimos-agregados.ts";
 import type { Owner } from "./vinculo.ts";
 import { isUsado, type Vista } from "./vista.ts";
 
 /** Hay una sola Revisión en todo el sistema. */
 const onlyId = 1;
 
-type RevisionRow = typeof revision.$inferSelect;
+type RevisionRow = typeof revision.$inferSelect & {
+  /** Ver `isListaAlDia`. */
+  isAlDia: boolean;
+};
 /** `revision` es la que está en curso, y solo está con `requireLock`. */
 type RevisionEnv = SessionEnv & {
   Variables: { owner: Owner; revision: { lastCompletedAt: Date | null; takenAt: Date } };
 };
+type App = Pick<SessionEnv["Variables"], "vista" | "isAnterior">;
 
 const noLock = {
   lockUserId: null,
@@ -68,6 +86,10 @@ const noLock = {
 /** La Revisión global. La hora es siempre la de la API. */
 export function revisionRoutes({ db, activos, requireSession }: RouteDependencies) {
   const routes = new Hono<RevisionEnv>();
+  const find = async (app: App, where?: SQL) => {
+    const [row] = await db.select(columnsFor(db, app)).from(revision).where(where);
+    return row;
+  };
 
   /** Deja en el contexto el Dispositivo que hace la petición. */
   const requireDispositivo = createMiddleware<RevisionEnv>(async (c, next) => {
@@ -92,17 +114,15 @@ export function revisionRoutes({ db, activos, requireSession }: RouteDependencie
   routes.use(`${revisionPath}/*`, requireSession, requireDispositivo);
 
   routes.get(revisionPath, async (c) => {
-    const [row] = await db.select().from(revision);
-    return c.json<RevisionStatus>(statusFor(c.var.owner, row));
+    return c.json<RevisionStatus>(statusFor(c.var.owner, await find(c.var)));
   });
 
   /** Responde a quien pide el candado, si pasó ese tiempo desde la última Revisión completada. */
   const answerLock = (intervalMs: number) => async (c: Context<RevisionEnv>) => {
     const { owner } = c.var;
-    const taken = await takeLock(db, owner, intervalMs);
-    const [row] = taken ? [taken] : await db.select().from(revision);
+    const taken = await takeLock(db, c.var, intervalMs);
     return c.json<RevisionLock>({
-      status: statusFor(owner, row),
+      status: statusFor(owner, taken ?? (await find(c.var))),
       fichas: taken ? await findFollowed(db, c.var.vista, taken) : null,
     });
   };
@@ -118,10 +138,12 @@ export function revisionRoutes({ db, activos, requireSession }: RouteDependencie
   });
 
   routes.put(revisionInicioPath, requireLock, uploadLimit, async (c) => {
-    await saveInicio(db, activos, await readBody(c, inicioUpload));
+    const inicio = await readBody(c, inicioUpload);
+    await saveInicio(db, activos, inicio);
     // Después de guardarla: quien vea la hora nueva ya encuentra la lista nueva.
     const now = new Date();
-    await db.update(revision).set({ ultimosAt: now }).where(isHeldBy(c.var.owner, now));
+    const ultimosAt = isDeAlguno(activos, inicio) ? now : deApagado;
+    await db.update(revision).set({ ultimosAt }).where(isHeldBy(c.var.owner, now));
     return c.body(null, 204);
   });
 
@@ -168,11 +190,14 @@ export function revisionRoutes({ db, activos, requireSession }: RouteDependencie
     const now = new Date();
     const [ended] = await db
       .update(revision)
-      .set({ ...noLock, ...(isCompleted && { lastCompletedAt: now }) })
+      .set({
+        ...{ ...noLock, ...(isCompleted && { lastCompletedAt: now }) },
+        ultimosAt: withoutDeApagado,
+      })
       .where(and(isHeldBy(owner, now), isCompleted ? hasUltimos : undefined))
-      .returning();
+      .returning(columnsFor(db, c.var));
     if (!ended) {
-      const [held] = await db.select().from(revision).where(isHeldBy(owner, now));
+      const held = await find(c.var, isHeldBy(owner, now));
       throw new HTTPException(held ? 400 : 409);
     }
     return c.json<RevisionStatus>(statusFor(owner, ended));
@@ -192,13 +217,52 @@ const isHeldBy = (owner: Owner, now: Date) => and(isLockOf(owner), gt(revision.l
 const isFree = (now: Date) => or(isNull(revision.lockExpiresAt), lte(revision.lockExpiresAt, now));
 
 /** Quien tiene el candado ya subió los Últimos agregados: los de otra Revisión son anteriores. */
-const hasUltimos = gte(revision.ultimosAt, revision.lockTakenAt);
+const hasUltimos = or(
+  gte(revision.ultimosAt, revision.lockTakenAt),
+  eq(revision.ultimosAt, sql`0`),
+);
+/**
+ * La hora que se guarda si los que subió son de un Sitio apagado, como puede hacer una versión anterior: le vale para
+ * terminar. Al soltar el candado, o al tomarlo otro, se olvida: los que se ven no son los de esa Revisión.
+ */
+const deApagado = new Date(0);
+const withoutDeApagado = sql`nullif(${revision.ultimosAt}, 0)`;
 
 /**
- * Toma el candado si está libre y pasó ese tiempo desde la última Revisión completada. Se decide y se escribe en una sola sentencia: de dos
- * Dispositivos que lo pidan a la vez, lo toma uno.
+ * ¿Los Últimos agregados que se ven son los de la última Revisión? No lo son si el Sitio de la lista se apagó, o si la
+ * última la hizo una versión anterior con uno apagado: a las demás apps no se les hace esperar a la siguiente. A esa
+ * versión no se le adelanta nada, porque volvería a subir lo mismo sin fin.
  */
-async function takeLock(db: Db, { userId, dispositivoId }: Owner, intervalMs: number) {
+const isListaAlDia = (db: Db, { vista, isAnterior }: App) =>
+  isAnterior || vista.usados.length === 0
+    ? sql`1`
+    : sql`(coalesce(${revision.ultimosAt}, 0) > 0 and ${exists(
+        db
+          .select({ sitio: ultimoAgregado.sitio })
+          .from(ultimoAgregado)
+          .where(
+            inArray(
+              ultimoAgregado.sitio,
+              vista.activos.map(({ id }) => id),
+            ),
+          ),
+      )})`;
+
+const columnsFor = (db: Db, app: App) => ({
+  ...getTableColumns(revision),
+  isAlDia: isListaAlDia(db, app).mapWith(Boolean),
+});
+
+/**
+ * Toma el candado si está libre y pasó ese tiempo desde la última Revisión completada; si la lista que se ve no está al
+ * día, basta con el de una que pide el Usuario. Se decide y se escribe en una sola sentencia: de dos Dispositivos que lo
+ * pidan a la vez, lo toma uno.
+ */
+async function takeLock(
+  db: Db,
+  { owner: { userId, dispositivoId }, ...app }: App & { owner: Owner },
+  intervalMs: number,
+) {
   const now = new Date();
   const lock = {
     lockUserId: userId,
@@ -206,19 +270,21 @@ async function takeLock(db: Db, { userId, dispositivoId }: Owner, intervalMs: nu
     lockTakenAt: now,
     lockExpiresAt: new Date(now.getTime() + revisionLockMs),
   };
+  const isBefore = (ms: number) => lte(revision.lastCompletedAt, new Date(now.getTime() - ms));
   const isDue = or(
     isNull(revision.lastCompletedAt),
-    lte(revision.lastCompletedAt, new Date(now.getTime() - intervalMs)),
+    isBefore(intervalMs),
+    and(isBefore(revisionManualMs), not(isListaAlDia(db, app))),
   );
   const [taken] = await db
     .insert(revision)
     .values({ id: onlyId, ...lock })
     .onConflictDoUpdate({
       target: revision.id,
-      set: lock,
+      set: { ...lock, ultimosAt: withoutDeApagado },
       setWhere: sql`${isDue} and ${isFree(now)}`,
     })
-    .returning();
+    .returning(columnsFor(db, app));
   return taken;
 }
 
@@ -229,7 +295,7 @@ export const releaseLock = (db: Db, owner: Owner) =>
 /** Cómo va la Revisión, vista por un Dispositivo. Sin fila, todavía no ha habido ninguna. */
 function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
   const now = new Date();
-  const { lastCompletedAt = null, ultimosAt = null, lockExpiresAt = null } = row ?? {};
+  const { lastCompletedAt = null, ultimosAt = null, lockExpiresAt = null, isAlDia } = row ?? {};
   const isRunning = lockExpiresAt !== null && lockExpiresAt > now;
   const isOwner =
     row?.lockUserId === owner.userId && row?.lockDispositivoId === owner.dispositivoId;
@@ -238,7 +304,7 @@ function statusFor(owner: Owner, row: RevisionRow | undefined): RevisionStatus {
   return {
     now: now.toISOString(),
     lastCompletedAt: lastCompletedAt?.toISOString() ?? null,
-    nextAt: afterLast(revisionIntervalMs),
+    nextAt: afterLast(isAlDia ? revisionIntervalMs : revisionManualMs),
     manualAt: afterLast(revisionManualMs),
     ultimosAt: ultimosAt?.toISOString() ?? null,
     running: isRunning ? (isOwner ? "here" : "elsewhere") : null,

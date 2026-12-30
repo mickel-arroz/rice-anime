@@ -17,11 +17,11 @@ import {
   buscadoEnJson,
   detectedAtOf,
   fichasConEtiquetasJson,
+  isConocidaOfAnime,
   isOfAnime,
   isPrincipalOf,
   isSeguimientoOf,
   isSoloEnRespaldoOf,
-  isVisibleOfAnime,
   publishedAtOf,
   readAnteriores,
   readBuscadoEn,
@@ -149,11 +149,11 @@ export const selectSeguimientos = (db: Db, vista: Vista, userId: AnyUsuario, ref
       createdAt: seguimiento.createdAt,
       last: sql<
         string | null
-      >`(${lastEpisodio(lastJson(userId), isVisibleOfAnime(vista, episodio, userId, seguimiento))})`,
+      >`(${lastEpisodio(lastJson(userId), isConocidaOfAnime(vista, episodio, userId, seguimiento))})`,
       recent: sql<string>`(
         select json_group_array(number) from (
           select distinct number from episodio
-          where ${isVisibleOfAnime(vista, episodio, userId, seguimiento)}
+          where ${isConocidaOfAnime(vista, episodio, userId, seguimiento)}
           order by number desc limit ${cardEpisodiosCount}
         )
       )`,

@@ -29,8 +29,8 @@ export const alta = (slug: string, changes: Partial<Alta> = {}): Alta => ({
 export const waitToRevise = () => wait(15 * minute);
 
 /** Un Dispositivo, con lo que hace una Revisión. */
-export async function open(api: TestApi, email?: string) {
-  const pc = await openPc(api, email);
+export async function open(api: TestApi, ...deQuien: [email?: string, app?: { conoce?: string }]) {
+  const pc = await openPc(api, ...deQuien);
   const upload = async (nuevos: unknown, ultimos: unknown = [ultimo("toriko", 9)]) =>
     (await pc.send("PUT", "/revision/inicio", { ultimos, nuevos })).status;
   /** La Revisión lee esa Ficha entera. */
