@@ -5,6 +5,7 @@ import {
   fichaParamsPath,
   fichaRef,
   listedEpisodios,
+  sitioId,
 } from "./catalogo.ts";
 
 /*
@@ -25,7 +26,7 @@ export const revisionManualLockPath = `${revisionLockPath}/manual`;
 export const revisionFichaPath = (ficha: FichaParams) =>
   `${revisionPath}/fichas/${fichaParamsPath(ficha)}`;
 /**
- * `GET`: los Animes con algún Episodio que el Sitio principal ya debería tener, y no tiene. Se pide después
+ * `GET`: los Animes con algún Episodio que el primer Sitio que lo tiene ya debería haber publicado, y no está. Se pide después
  * de leer sus Fichas, y solo puede el Dispositivo que tiene el candado.
  */
 export const revisionAtrasadosPath = `${revisionPath}/atrasados`;
@@ -63,20 +64,28 @@ export type FichaPorRevisar = z.infer<typeof fichaPorRevisar>;
 /** Un Anime con algún Seguimiento, por su Ficha del primer Sitio que lo tiene. */
 export const revisionFicha = fichaPorRevisar.extend({
   /**
-   * Las que tiene además en el Sitio de respaldo: una, o varias si cada Usuario la corrigió a su manera. Solo
-   * hacen falta si el principal no se puede leer.
+   * Las que tiene además en los Sitios siguientes, en su orden: de cada uno una, o varias si cada Usuario la corrigió
+   * a su manera. Solo hacen falta si el suyo no se puede leer.
    */
   respaldos: z.array(fichaPorRevisar),
 });
 export type RevisionFicha = z.infer<typeof revisionFicha>;
 
-/** Un Anime que va atrasado en el Sitio principal, por su Ficha de ahí. */
+/** Un Anime que va atrasado en el primer Sitio que lo tiene, por su Ficha de ahí. */
 export const animeAtrasado = fichaRef.extend({
   title: z.string(),
-  /** Las que tiene en el Sitio de respaldo, donde puede que ya esté. */
+  /** Las que tiene en los Sitios siguientes, en su orden, donde puede que ya esté. */
   respaldos: z.array(fichaPorRevisar),
-  /** Le falta la Ficha de respaldo a algún Usuario, y toca buscarla. */
+  /** Toca buscarlo en algún Sitio siguiente. Es lo que leen la 1.2.0 y las anteriores. */
   needsSearch: z.boolean(),
+  /** En cuáles, en su orden. Solo viene si hay varios siguientes: si no, es el único que hay. */
+  porBuscar: z.array(sitioId).optional(),
+  /**
+   * Los Episodios que le faltan: el que ya debería haber publicado (`esperado`), que puede estar en otra de sus
+   * Fichas, y uno de en medio (`saltado`), que no está en ninguna. También viene solo si hay varios siguientes: se
+   * para en el primero que los tenga.
+   */
+  faltan: z.object({ esperado: z.number().nullable(), saltado: z.number().nullable() }).optional(),
 });
 export type AnimeAtrasado = z.infer<typeof animeAtrasado>;
 export const animesAtrasados = z.array(animeAtrasado);

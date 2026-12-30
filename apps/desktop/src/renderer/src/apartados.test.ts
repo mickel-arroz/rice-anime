@@ -1,6 +1,11 @@
+import { animeav1, jkanime } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { EpisodioApartado } from "../../shared/descargas.ts";
-import { apartadoGroups, apartadoInfo } from "./apartados.ts";
+import * as apartados from "./apartados.ts";
+
+const activos = [animeav1, jkanime];
+const apartadoInfo = (one: EpisodioApartado) => apartados.apartadoInfo(one, activos);
+const apartadoGroups = (all: EpisodioApartado[]) => apartados.apartadoGroups(all, activos);
 
 const enJkanime = { name: "verification", sitio: "jkanime" } as const;
 const elegir = { name: "choose", sitio: "jkanime" } as const;
@@ -38,6 +43,7 @@ test("la verificación es un solo grupo para todos, con sus Episodios por Anime"
 });
 
 test("la de cada Sitio es un grupo, según cuál la pide y no de qué Ficha es el Episodio", () => {
+  // Hoy AnimeAV1 es libre y no la pide: hace de otro Sitio con verificación.
   const enAnimeAV1 = { name: "verification", sitio: "animeav1" } as const;
   const groups = apartadoGroups([apartado("a", 6), apartado("a", 7, enAnimeAV1)]);
 

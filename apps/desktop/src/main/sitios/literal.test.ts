@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { PageChangedError } from "../adapter.ts";
+import { PageChangedError } from "./adapter.ts";
 import { readLiteral } from "./literal.ts";
 
 test("lee los datos como los escribe la página", () => {

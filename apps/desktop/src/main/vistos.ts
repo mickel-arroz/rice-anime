@@ -116,8 +116,8 @@ export function createVistos(options: VistosOptions) {
         const response = await request(tandaDeVistosPath(query));
         if (response.status === 409) return { status: "changed" };
         const tanda = await readJson(response, tandaDeVistos);
-        // Otro Dispositivo cambió algo, y aquí todavía no se sabía.
-        if (tanda.version > loader.getState().version) loader.load();
+        // Otro Dispositivo cambió algo, o son otros los Sitios que se usan, y aquí todavía no se sabía.
+        if (tanda.version !== loader.getState().version) loader.load();
         return { status: "read", tanda };
       } catch (error) {
         console.error("No se pudieron cargar más Vistos:", error);
@@ -132,8 +132,8 @@ export function createVistos(options: VistosOptions) {
         await ensureSaved(ficha);
         const response = await request(vistoPath(ficha), json("PUT", body));
         const saved = await readJson(response, vistoGuardado);
-        onSaved(saved.visto);
         putFirst(saved);
+        onSaved(saved.visto);
       });
     },
 
@@ -153,8 +153,8 @@ export function createVistos(options: VistosOptions) {
     finish: (wanted: FichaRef) =>
       change(wanted, "terminar", async (ficha) => {
         const saved = await sendToVisto(ficha, vistoTerminadoPath(ficha), { method: "POST" });
-        onSaved(saved.visto);
         putFirst(saved);
+        onSaved(saved.visto);
       }),
 
     /** Le quita la marca y la Calificación. Devuelve si se pudo guardar. */

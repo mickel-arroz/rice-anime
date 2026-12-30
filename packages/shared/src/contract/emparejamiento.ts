@@ -11,19 +11,24 @@ import { type FichaParams, fichaParamsPath, fichaRef, fichaSlug } from "./catalo
 const emparejamientosPath = "/emparejamientos";
 /** `GET`: los Animes que el Usuario sigue y que falta buscar en ese Sitio. */
 export const porEmparejarPath = (sitio: string) => `${emparejamientosPath}/faltan/${sitio}`;
+/**
+ * `GET`: lo mismo de sus Vistos. Solo se buscan los que se quedan sin ningún Sitio, y la app es quien sabe cuáles están
+ * caídos.
+ */
+export const vistosPorEmparejarPath = (sitio: string) => `${porEmparejarPath(sitio)}/vistos`;
 /** `PUT`: lo que se encontró al buscar esa Ficha en otro Sitio. Las dos tienen que estar en el Catálogo. */
 export const emparejamientoPath = (ficha: FichaParams, otroSitio: string) =>
   `${emparejamientosPath}/${fichaParamsPath(ficha)}/${otroSitio}`;
 
-/** La Ficha que se sigue. Con el título se busca en el otro Sitio. */
+/** La Ficha que se sigue. Con el título se busca en otro Sitio. */
 export const fichaPorEmparejar = fichaRef.extend({ title: z.string() });
 export type FichaPorEmparejar = z.infer<typeof fichaPorEmparejar>;
 export const porEmparejar = z.array(fichaPorEmparejar);
 
 export const emparejamientoRequest = z.discriminatedUnion("found", [
-  /** El único candidato, con su slug en el otro Sitio. */
+  /** El único candidato, con su slug en ese Sitio. */
   z.object({ found: z.literal("one"), slug: fichaSlug }),
-  /** Ese Anime no está en el otro Sitio. */
+  /** Ese Anime no está en ese Sitio. */
   z.object({ found: z.literal("none") }),
   /** Hay más de un candidato, o el que hay no es claro. */
   z.object({ found: z.literal("unclear") }),
@@ -31,7 +36,7 @@ export const emparejamientoRequest = z.discriminatedUnion("found", [
 export type EmparejamientoRequest = z.infer<typeof emparejamientoRequest>;
 
 /**
- * Cómo quedó: emparejada, sin Ficha en el otro Sitio, o sin poder decidirlo. Su valor queda guardado.
+ * Cómo quedó: emparejada, sin Ficha en ese Sitio, o sin poder decidirlo. Su valor queda guardado.
  */
 export const emparejamientoResult = z.enum(["paired", "missing", "unclear"]);
 export type EmparejamientoResult = z.infer<typeof emparejamientoResult>;

@@ -8,11 +8,22 @@ export const search = async (window: Page, text: string) => {
   await window.getByRole("searchbox", { name: "Buscar un Anime" }).fill(text);
   await window.getByRole("button", { name: "Buscar", exact: true }).click();
 };
-/** Busca en AnimeAV1 y, cuando responde, en jkanime. */
+/** Busca en AnimeAV1 y, cuando responde, sigue en jkanime. */
 export const searchInJkanime = async (window: Page, text: string) => {
   await search(window, text);
-  await window.getByRole("button", { name: "Buscar en jkanime" }).click();
+  await otrosSitios(window).click();
 };
+/** Sigue la búsqueda por los Sitios que faltan. */
+export const otrosSitios = (window: Page) =>
+  window.getByRole("button", { name: "Buscar en otros sitios" });
+/** Los Sitios de la búsqueda, por orden, con lo que dio cada uno. */
+export const recorrido = (window: Page) =>
+  window.getByRole("list", { name: "Sitios, por orden" }).getByRole("listitem");
+/** El que se ve. */
+export const sitioQueSeVe = (window: Page) => recorrido(window).locator("[aria-current]");
+/** Vuelve a los resultados de uno ya visto. */
+export const viewSitio = (window: Page, name: string) =>
+  recorrido(window).getByRole("button", { name }).click();
 export const results = (window: Page) =>
   window.getByRole("list", { name: "Resultados" }).getByRole("listitem");
 

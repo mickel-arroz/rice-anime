@@ -43,7 +43,7 @@ button.card:hover,
   line-height: 1.4;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: var(--card-title-lines, 3);
 }
 
 .tag,
@@ -60,9 +60,9 @@ button.card:hover,
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--card-end-gap, 8px);
   margin-top: auto;
-  padding-top: 4px;
+  padding-top: var(--card-end-padding, 4px);
 }
 
 .card small {

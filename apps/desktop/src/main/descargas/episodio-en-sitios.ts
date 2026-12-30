@@ -1,12 +1,20 @@
 import {
   type FichaRef,
   maxDefective,
+  type Sitio,
   type SitioId,
+  sitioEn,
   sitioReasons,
-  sitios as todosLosSitios,
 } from "@rice-anime/shared";
-import type { EpisodioRef, FalloReason, SitioMirado } from "../../shared/descargas.ts";
-import type { SitioReading } from "../../shared/sitios.ts";
+import type {
+  EpisodioApartado,
+  EpisodioRef,
+  FalloReason,
+  Probando,
+  SitioMirado,
+} from "../../shared/descargas.ts";
+import { isComoCaido, type SitioReading } from "../../shared/sitios.ts";
+import { isLibreEn } from "../sitios/activos.ts";
 import { type Servidor, type ServidoresLeidos, servidorKey } from "../sitios/adapter.ts";
 import {
   type Apertura,
@@ -30,6 +38,8 @@ export interface SitioDeDescargas {
   passVerification(url: string | null, signal: AbortSignal): Promise<void>;
   /** Se sabe que falla todo él, y no una sola página: no vale la pena insistir. */
   isDown(): boolean;
+  /** Una página suya no respondió: visita otra para saber si falla todo él. */
+  confirmDown(): Promise<boolean>;
   resolve: ResolveEnlaces;
 }
 
@@ -65,9 +75,16 @@ export interface MemoriaDeServidores {
   defective: ServidorDeSitio[];
 }
 
+interface EnSitiosOptions {
+  sitios: Record<SitioId, SitioDeDescargas>;
+  /** Los que se usan en este intento, por prioridad. */
+  activos: readonly Sitio[];
+  findFicha: FindFicha;
+}
+
 /** Lo que hay de un Episodio en cada Sitio, y lo que se vio al mirarlo en un intento. */
 export function createEpisodioEnSitios(
-  { sitios, findFicha }: { sitios: Record<SitioId, SitioDeDescargas>; findFicha: FindFicha },
+  { sitios, activos, findFicha }: EnSitiosOptions,
   episodio: EpisodioRef,
   memoria: MemoriaDeServidores,
   signal: AbortSignal,
@@ -76,6 +93,13 @@ export function createEpisodioEnSitios(
   const mirados = new Map<SitioId, Omit<SitioMirado, "sitio">>();
   /** Los que tienen su Anime, tengan o no el Episodio. */
   const conAnime = new Set<SitioId>();
+  const [principal] = activos;
+  /** Uno libre no debería pedirla: si lo hace cuenta como caído, y no se le ofrece al Usuario pasarla. */
+  const isCaidoIfAsks = (id: SitioId) => isComoCaido(sitioEn(activos, id), "verification");
+
+  /** Una página de ese Sitio no respondió: si falla todo él. Uno con verificación no se visita solo para saberlo. */
+  const isAllDown = async (id: SitioId) =>
+    sitios[id].isDown() || (isLibreEn(activos, id) && (await sitios[id].confirmDown()));
 
   /** Mira qué hay del Episodio en un Sitio. */
   async function open(sitio: SitioId): Promise<Apertura> {
@@ -83,17 +107,20 @@ export function createEpisodioEnSitios(
       mirados.set(sitio, { found, servidores: 0 });
       return { status: "closed" };
     };
-    const block = (name: "verification" | "choose"): Apertura => ({
-      status: "blocked",
-      espera: { cause: { name, sitio }, url: null },
-    });
+    const block = (name: "verification" | "choose"): Apertura =>
+      name === "verification" && isCaidoIfAsks(sitio)
+        ? close("unresponsive")
+        : { status: "blocked", espera: { cause: { name, sitio }, url: null } };
 
-    const encontrada = await findFicha(episodio, sitio, signal).catch((error: unknown) => {
+    const encontrada = await findFicha(episodio, sitio, signal).catch(async (error: unknown) => {
+      if (!(error instanceof SitioUnresponsiveError)) throw error;
       // Sin decir que fue este, se culparía al de la Ficha del Episodio.
-      if (error instanceof SitioUnresponsiveError) close("unresponsive");
+      close("unresponsive");
+      if (await isAllDown(sitio)) return null;
       throw error;
     });
     signal.throwIfAborted();
+    if (!encontrada) return { status: "closed" };
     if (encontrada.status === "unclear") return block("choose");
     if (encontrada.status === "verification") return block("verification");
     if (encontrada.status !== "found") return close(encontrada.status);
@@ -119,19 +146,25 @@ export function createEpisodioEnSitios(
         return close("changed");
       default: {
         const closed = close("unresponsive");
-        if (sitios[sitio].isDown()) return closed;
+        if (await isAllDown(sitio)) return closed;
         throw new SitioUnresponsiveError("La página del Episodio no responde");
       }
     }
   }
 
-  /** Ya se pasó: si un reproductor la vuelve a pedir, se sigue sin él, para no pedirla sin fin. */
+  /**
+   * Si un reproductor la vuelve a pedir cuando ya se pasó, se sigue sin él, para no pedirla sin fin. También si
+   * es de un Sitio libre.
+   */
   const skipIfAsks = (sitio: SitioId) => async (enlace: Promise<EnlaceDirecto | null>) => {
     try {
       return await enlace;
     } catch (error) {
-      if (!(error instanceof VerificationNeededError) || !memoria.hasVerified) throw error;
-      mirados.set(sitio, { servidores: 0, ...mirados.get(sitio), found: "verification" });
+      const isCaido = isCaidoIfAsks(sitio);
+      const isSkipped = isCaido || memoria.hasVerified;
+      if (!(error instanceof VerificationNeededError) || !isSkipped) throw error;
+      const found = isCaido ? "unresponsive" : "verification";
+      mirados.set(sitio, { servidores: 0, ...mirados.get(sitio), found });
       return null;
     }
   };
@@ -150,13 +183,39 @@ export function createEpisodioEnSitios(
 
     /** Los Sitios que se miraron, en el orden en que se usan. */
     getMirados: (): SitioMirado[] =>
-      todosLosSitios.flatMap(({ id }) => {
+      activos.flatMap(({ id }) => {
         const mirado = mirados.get(id);
         return mirado ? [{ sitio: id, ...mirado }] : [];
       }),
 
-    /** ¿Se encontró su Anime en ese Sitio, tenga o no el Episodio? */
-    hasFichaIn: (sitio: SitioId) => conAnime.has(sitio),
+    /**
+     * Qué dio el Sitio principal, si ya se pasó a otro: nada, o un video con menos calidad. `null` si todavía se
+     * está con él, o si no tiene ese Anime.
+     */
+    whatPrincipalGave(sitio: SitioId, conMenos: SitioId[]): Probando["principal"] {
+      if (!principal || sitio === principal.id || !conAnime.has(principal.id)) return null;
+      return conMenos.includes(principal.id) ? "lower" : "nothing";
+    },
+
+    /** Por qué no bajó del Sitio principal. */
+    whyNotInPrincipal(): EpisodioApartado["enPrincipal"] {
+      if (!principal || mirados.get(principal.id)?.found !== "missing") return "failed";
+      return conAnime.has(principal.id) ? "no-episodio" : "no-anime";
+    },
+
+    /** Se miraron todos los Sitios: su Anime no está, o están caídos ellos. */
+    async isSinSitio() {
+      const porConfirmar: SitioId[] = [];
+      for (const { id } of activos) {
+        const found = mirados.get(id)?.found;
+        const isMissing = found === "missing" && !conAnime.has(id);
+        if (isMissing || (found === "changed" && sitios[id].isDown())) continue;
+        if (found !== "unresponsive") return false;
+        porConfirmar.push(id);
+      }
+      for (const id of porConfirmar) if (!(await sitios[id].confirmDown())) return false;
+      return true;
+    },
 
     /** Por qué no hay ningún enlace, según lo que se vio en cada Sitio. */
     reasonOfNothing(): FalloReason {

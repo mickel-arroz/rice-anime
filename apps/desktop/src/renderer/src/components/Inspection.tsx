@@ -1,11 +1,11 @@
-import { type FichaRef, isSpecial } from "@rice-anime/shared";
+import { type FichaRef, isSpecial, type Sitio } from "@rice-anime/shared";
 import type { ReactNode } from "react";
 import type { Exitosa } from "../../../shared/descargas.ts";
 import { apartadoInfo } from "../apartados.ts";
 import { type CasillaState, casillaNames, type Familia, familiaOf } from "../casillas.ts";
 import { momentInline } from "../dates.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
-import { type EnEstaPc, sinDescargaInfo } from "../en-esta-pc.ts";
+import { type EnEstaPc, noDisponibleInfo, sinDescargaInfo } from "../en-esta-pc.ts";
 import type { Inicio } from "../episodio-inicio.ts";
 import { falloInfo } from "../fallos.ts";
 import { origenText } from "../origen.ts";
@@ -69,6 +69,23 @@ const Dato = ({ icon, children }: { icon: IconName; children: ReactNode }) => (
   </div>
 );
 
+interface EnlacesProps {
+  ficha: FichaRef;
+  number: number;
+  context: DescargasContext;
+}
+
+/** A dónde ir a verlo, si queda algún Sitio activo que lo tenga. */
+function Enlaces({ ficha, number, context }: EnlacesProps) {
+  const fichas = context.fichasDe(ficha, number);
+  if (fichas.length === 0) return null;
+  return (
+    <Dato icon="external">
+      <EpisodioLinks fichas={fichas} number={number} />
+    </Dato>
+  );
+}
+
 interface EnEstaPcInspectionProps {
   ficha: FichaRef;
   episodio: EnEstaPc;
@@ -80,11 +97,10 @@ interface EnEstaPcInspectionProps {
 export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
   const { ficha, episodio, context, onAct } = props;
   const { number, state } = episodio;
-  const { system } = context;
   const enCurso = state === "downloading" ? context.enCurso : null;
-  const apartado = state === "apart" ? apartadoInfo(episodio.apartado) : null;
+  const apartado = state === "apart" ? apartadoInfo(episodio.apartado, context.activos) : null;
   const warning =
-    enCurso?.warning ?? (state === "failed" ? falloInfo(episodio.last, system).title : undefined);
+    enCurso?.warning ?? (state === "failed" ? falloInfo(episodio.last, context).title : undefined);
   const text = () => {
     switch (episodio.state) {
       case "downloading":
@@ -95,6 +111,8 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
         return <Queued readyAt={episodio.readyAt} />;
       case "paused":
         return "No baja hasta que lo reanudes. Sigue donde iba, si su Servidor de video lo permite.";
+      case "no-sitio":
+        return "Ningún sitio puede darlo ahora. Bajará solo cuando alguno lo tenga.";
       case "cancelled":
         return "La cancelaste. No se baja sola otra vez.";
       case "missing":
@@ -102,14 +120,14 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
       case "changed":
         return "Ya no pesa lo mismo que cuando lo bajamos.";
       case "failed":
-        return falloInfo(episodio.last, system).text;
+        return falloInfo(episodio.last, context).text;
       case "downloaded": {
         const { exitosa, last } = episodio;
         return (
           <>
-            <Downloaded exitosa={exitosa} />
+            <Downloaded exitosa={exitosa} activos={context.activos} />
             {last?.status === "failed" &&
-              ` Volver a descargarlo falló. ${falloInfo(last, system).title}.`}
+              ` Volver a descargarlo falló. ${falloInfo(last, context).title}.`}
           </>
         );
       }
@@ -136,9 +154,7 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
               </Button>
             </Dato>
           )}
-          <Dato icon="external">
-            <EpisodioLinks fichas={context.fichasDe(ficha, number)} number={number} />
-          </Dato>
+          <Enlaces {...{ ficha, number, context }} />
         </>
       }
       action={<DescargaButton {...{ ficha, episodio, context, onAct }} canGoFirst />}
@@ -159,11 +175,11 @@ function Queued({ readyAt }: { readyAt: string | null }) {
     : "Baja en cuanto terminen los anteriores.";
 }
 
-function Downloaded({ exitosa }: { exitosa: Exitosa }) {
+function Downloaded({ exitosa, activos }: { exitosa: Exitosa; activos: readonly Sitio[] }) {
   const now = useNow();
   return exitosa.alreadyOnDisk
     ? "Ya estaba en el disco."
-    : `Bajó ${momentInline(new Date(exitosa.finishedAt), now)}, ${origenText(exitosa.origen)}.`;
+    : `Bajó ${momentInline(new Date(exitosa.finishedAt), now)}${origenText(exitosa.origen, activos)}.`;
 }
 
 interface SinDescargaInspectionProps {
@@ -184,34 +200,33 @@ interface SinDescargaInspectionProps {
 export function SinDescargaInspection(props: SinDescargaInspectionProps) {
   const { ficha, number, isElsewhere, inicio, isDownloading, isColaKnown, context } = props;
   const state: CasillaState = isSpecial(number) ? "special" : "off";
+  const canAsk = context.canAsk(number);
+  const info = canAsk
+    ? sinDescargaInfo(number, { inicio, isDownloading, isColaKnown })
+    : noDisponibleInfo;
   const { title, text, ask } = isElsewhere
     ? {
         title: "No está en esta PC",
         text: "Se descargó en otro Dispositivo.",
         ask: "Descargar también aquí",
       }
-    : {
-        ...sinDescargaInfo(number, { inicio, isDownloading, isColaKnown }),
-        ask: "Descargar solo este",
-      };
+    : { ...info, ask: "Descargar solo este" };
   return (
     <Inspection
       number={number}
       title={title}
       familia={familiaOf(state)}
-      data={
-        <Dato icon="external">
-          <EpisodioLinks fichas={context.fichasDe(ficha, number)} number={number} />
-        </Dato>
-      }
+      data={<Enlaces {...{ ficha, number, context }} />}
       action={
-        <SteadyButton
-          variant="secondary"
-          disabled={context.offline || context.isAsking}
-          onClick={props.onAsk}
-        >
-          {ask}
-        </SteadyButton>
+        canAsk && (
+          <SteadyButton
+            variant="secondary"
+            disabled={context.offline || context.isAsking}
+            onClick={props.onAsk}
+          >
+            {ask}
+          </SteadyButton>
+        )
       }
     >
       {text}

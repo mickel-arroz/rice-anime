@@ -1,4 +1,4 @@
-import { enlaceTimeoutMs, sitioOf, sitioPrincipal } from "@rice-anime/shared";
+import { enlaceTimeoutMs, type Sitio } from "@rice-anime/shared";
 import {
   externalDiskHint,
   falloTitle,
@@ -17,7 +17,7 @@ import {
 } from "../../shared/descargas.ts";
 import { sizeText } from "../../shared/sizes.ts";
 import { durationText } from "./dates.ts";
-import { principalText } from "./sitios-mirados.ts";
+import { anterioresText, sinApagados } from "./sitios-mirados.ts";
 
 /** Lo que el Usuario puede hacer con la Descarga en curso. */
 export type EnCursoAction = "cancel" | "recheck" | "change-folder";
@@ -43,6 +43,8 @@ export interface EnCursoInfo {
 export interface EnCursoContext {
   /** El nombre del sistema: "Windows". */
   system: string;
+  /** Los Sitios que se usan, por prioridad. */
+  activos: readonly Sitio[];
   now: Date;
 }
 
@@ -61,9 +63,9 @@ export function enCursoInfo(
 ): EnCursoInfo {
   switch (stage.name) {
     case "resolving":
-      return resolvingInfo(stage);
+      return resolvingInfo(stage, context);
     case "downloading":
-      return downloadingInfo(stage);
+      return downloadingInfo(stage, context);
     case "retrying":
       return retryingInfo(stage, context);
     case "waiting": {
@@ -88,36 +90,42 @@ export function enCursoInfo(
 
 type Stage<Name extends DescargaStage["name"]> = Extract<DescargaStage, { name: Name }>;
 
-/** Por qué se busca ya en el de respaldo. */
+/** Por qué se busca ya en otro Sitio que el primero. */
 const afterPrincipal = {
-  nothing: `${sitioPrincipal.name} no lo dio. `,
-  lower: `Buscamos uno mejor que el de ${sitioPrincipal.name}. `,
+  nothing: ({ name }: Sitio) => `${name} no lo dio. `,
+  lower: ({ name }: Sitio) => `Buscamos uno mejor que el de ${name}. `,
 };
 
-function resolvingInfo({ probando }: Stage<"resolving">): EnCursoInfo {
+function resolvingInfo({ probando }: Stage<"resolving">, { activos }: EnCursoContext): EnCursoInfo {
   const searching = "Buscando el enlace del video";
+  const [first] = activos;
+  // Si se acaba de apagar, no se nombra.
+  const donde = activos.find(({ id }) => id === probando?.sitio);
+  const en = donde ? ` en ${donde.name}` : "";
   const text = () => {
     if (!probando) return "Leyendo la página del Episodio.";
-    const { sitio, servidores, principal } = probando;
+    const { servidores, principal } = probando;
     const which = new Intl.ListFormat("es").format(servidores);
-    const why = principal ? afterPrincipal[principal] : "";
+    const why = principal && first ? afterPrincipal[principal](first) : "";
     const limit = `Cada Servidor de video puede tardar hasta ${enlaceTimeoutMs / 1000} segundos.`;
-    return `${why}Probamos ${which} en ${sitioOf(sitio).name}. ${limit}`;
+    return `${why}Probamos ${which}${en}. ${limit}`;
   };
   return {
     ...common,
     stage: searching,
     text: text(),
-    short: `Buscando el enlace${probando ? ` en ${sitioOf(probando.sitio).name}` : ""}`,
+    short: `Buscando el enlace${en}`,
     announcement: searching,
     percent: null,
   };
 }
 
-function downloadingInfo(stage: Stage<"downloading">): EnCursoInfo {
+function downloadingInfo(stage: Stage<"downloading">, { activos }: EnCursoContext): EnCursoInfo {
   const { receivedBytes, totalBytes, bytesPerSecond, resumed, origen } = stage;
-  const { name } = sitioOf(origen.sitio);
-  const from = `De ${name}${origen.videoServer ? `, con ${origen.videoServer}` : ""}.`;
+  // Si se acaba de apagar, la que ya bajaba termina, pero no se nombra.
+  const name = activos.find(({ id }) => id === origen.sitio)?.name;
+  const server = origen.videoServer;
+  const from = name ? `De ${name}${server ? `, con ${server}` : ""}.` : server && `Con ${server}.`;
   const speed = bytesPerSecond ? `, a ${sizeText(bytesPerSecond)}/s` : "";
   const received = sizeText(receivedBytes);
   if (!totalBytes) {
@@ -125,7 +133,7 @@ function downloadingInfo(stage: Stage<"downloading">): EnCursoInfo {
       ...common,
       announcement: "Bajando",
       stage: `${received}${speed}`,
-      text: `Este Servidor de video no dice cuánto pesa el archivo, así que no sabemos cuánto falta. ${from}`,
+      text: `Este Servidor de video no dice cuánto pesa el archivo, así que no sabemos cuánto falta.${from ? ` ${from}` : ""}`,
       short: `Bajando, ${received}${speed}`,
       percent: null,
     };
@@ -151,9 +159,10 @@ function downloadingInfo(stage: Stage<"downloading">): EnCursoInfo {
 }
 
 function retryingInfo(
-  { fallo, retry, retries, at }: Stage<"retrying">,
-  { now, system }: EnCursoContext,
+  { retry, retries, at, ...more }: Stage<"retrying">,
+  { now, system, activos }: EnCursoContext,
 ): EnCursoInfo {
+  const fallo = sinApagados(more.fallo, activos);
   const warning = falloTitle(fallo, system);
   const which = `Reintento ${retry} de ${retries}`;
   const seconds = Math.max(1, Math.ceil((Date.parse(at) - now.getTime()) / 1000));
@@ -164,7 +173,7 @@ function retryingInfo(
     warning,
     isProblem: true,
     stage,
-    text: `${principalText(fallo.sitios)}${percent === null ? "" : `Seguirá desde el ${percent} %. `}No tienes que hacer nada.`,
+    text: `${anterioresText(fallo.sitios, activos)}${percent === null ? "" : `Seguirá desde el ${percent} %. `}No tienes que hacer nada.`,
     short: `${warning}. ${stage}`,
     announcement: `${warning}. ${which}`,
     percent: percent ?? 0,

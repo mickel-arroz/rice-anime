@@ -89,6 +89,14 @@ test("las dos opciones dicen a la vez qué bajaría con cada una, sin contar los
   );
 });
 
+test("los que ningún Sitio puede dar ahora no bajan, ni quedan en los que faltan", () => {
+  const { from } = planStart(anime({ noDisponibles: [6] }), pc(), desde(5));
+  expect(from.bajan).toEqual([5, 7]);
+  expect(from.quedan).toEqual([]);
+  const enOtra = planStart(anime({ noDisponibles: [6] }), pc({ followedAt: lunes }), desde(5));
+  expect(enOtra.from.quedan).toEqual([5, 7]);
+});
+
 test("con “Solo los nuevos” se conserva el Episodio que se había elegido", () => {
   const plans = planStart(anime(), pc(), { option: "new", from: 5 });
 

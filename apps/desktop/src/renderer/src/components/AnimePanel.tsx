@@ -1,22 +1,24 @@
 import {
   type FichaRef,
+  isActivo,
   isSameFicha,
   type Sitio,
   type SitioId,
   sitioOf,
-  sitioPrincipal,
 } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
+import { sinSitioOf } from "../../../shared/sin-sitio.ts";
 import type { AnimeConTitulo, AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
 import { useFolderChoice } from "../ajustes.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { type Eleccion, useDetalle } from "../detalle.ts";
+import { sitioParaEmparejar } from "../emparejar-a-mano.ts";
 import { enColaCount, enEstaPc } from "../en-esta-pc.ts";
 import { inicioOf } from "../episodio-inicio.ts";
 import { etiquetasDe } from "../etiquetas.ts";
-import { dichoDeAnime, episodiosDeAnime } from "../fichas.ts";
+import { dichoDeAnime, episodiosDeAnime, noDisponiblesDe } from "../fichas.ts";
 import { useElegirFicha } from "../fichas-de-anime.ts";
 import { offlineVistos, savedAnimeNotice, vistoEnEmision } from "../messages.ts";
 import { useOtrosDispositivos } from "../otros-dispositivos.ts";
@@ -34,6 +36,7 @@ import { EpisodioPanelLoading } from "./EpisodiosBox.tsx";
 import { FichasSection } from "./FichasSection.tsx";
 import { Relacionados, RelacionadosLoading } from "./Relacionados.tsx";
 import { type FollowMode, SeguimientoActions } from "./SeguimientoActions.tsx";
+import { SinSitioText } from "./SinSitioText.tsx";
 import { SitioNotice } from "./SitioNotice.tsx";
 import { StartPanel } from "./StartPanel.tsx";
 import { SueltosActions } from "./SueltosActions.tsx";
@@ -48,10 +51,12 @@ interface AnimePanelProps {
   ficha: FichaRef;
   /** El que ya se conocía, para nombrar el panel mientras carga. */
   title: string;
-  /** La búsqueda dijo que no está en AnimeAV1. */
+  /** La búsqueda dijo que solo está en el Sitio de esa Ficha. */
   isSoloEnRespaldo: boolean;
   /** Qué Sitios piden la verificación. */
   sitios: SitiosState;
+  /** Los que se usan, por prioridad. */
+  activos: readonly Sitio[];
   /** Se abre eligiendo su Ficha en ese Sitio. */
   elegirEn?: SitioId | null;
   seguimientos: Seguimientos;
@@ -87,6 +92,8 @@ export function AnimePanel(props: AnimePanelProps) {
   const { sitio, slug } = props.ficha;
   const ficha = { sitio, slug };
   const { name: sitioName } = sitioOf(sitio);
+  /** Si todos los suyos están apagados, solo se ve lo guardado. */
+  const isApagado = !isActivo(props.activos, sitio);
   const { descargas, enCurso, isColaPending, downloadsSince, system } = props;
   const isDownloading = downloadsSince !== null;
   const { detail, retry } = useAnimeDetail(ficha);
@@ -106,7 +113,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const { rejection, chooseFolder } = useFolderChoice(system);
   const seguimiento = seguimientos.find(ficha);
   const elegir = useElegirFicha(ficha, {
-    ...{ anime, offline, followed: seguimiento?.fichas },
+    ...{ anime, activos: props.activos, offline, followed: seguimiento?.fichas },
     elegirEn: props.elegirEn ?? null,
     onFichaChange: props.onFichaChange,
   });
@@ -120,14 +127,22 @@ export function AnimePanel(props: AnimePanelProps) {
    * abrirse se pinta varias veces con los mismos.
    */
   const episodios = useMemo(() => episodiosDeAnime(leidos ?? [], fichas), [leidos, fichas]);
+  const noDisponibles = useMemo(() => noDisponiblesDe(leidos ?? [], fichas), [leidos, fichas]);
   const isUpToDate =
     (reading === "read" || reading === "missing") && (fichas !== null || elegir.failed);
   const enPc = isColaPending ? null : enEstaPc(ficha, descargas);
   const { tipo, estado } = dichoDeAnime(sitio, anime, fichas);
   /** Sin ningún Episodio no ha comenzado, diga lo que diga su Sitio. */
   const hasEpisodios = episodios.length > 0 || Boolean(progress?.total);
+  const visto = vistos.find(ficha);
+  const donde = { activos: props.activos, sitios };
+  /** Lo que se sabe de él si lo sigue o es Visto. */
+  const conocido = seguimiento ?? visto;
+  const sinSitio = conocido ? sinSitioOf(conocido, donde) : null;
   const tags = etiquetasDe(
     {
+      isSinSitio: sinSitio !== null,
+      sitio,
       estado: (hasEpisodios && (estado ?? progress?.estado)) || undefined,
       tipo: tipo ?? progress?.tipo ?? undefined,
       isSoloEnRespaldo: isSoloEnRespaldoSeguido(seguimiento, props.isSoloEnRespaldo),
@@ -136,7 +151,7 @@ export function AnimePanel(props: AnimePanelProps) {
   );
   const detalle = useDetalle({
     anime: {
-      ...{ ficha, episodios, isComplete: isUpToDate, estado },
+      ...{ ficha, episodios, noDisponibles, isComplete: isUpToDate, estado },
     },
     ...{ canChoose: canFollow, seguimiento, enPc, downloadsSince, descargas },
     isFollowed: seguimientos.seguimientos && seguimiento !== undefined,
@@ -153,10 +168,25 @@ export function AnimePanel(props: AnimePanelProps) {
     return { status: "not-following", canFollow };
   };
 
+  const deSinSitio = conocido && sinSitio && (
+    <SinSitioText
+      {...{ sinSitio, offline }}
+      en={sitioParaEmparejar(conocido, fichas, donde)}
+      onElegir={elegir.open}
+    />
+  );
   const deEpisodios = {
-    ...{ ficha, fichas, episodios, otros, inicio: seguimiento && inicioOf(seguimiento) },
+    ...{
+      ficha,
+      fichas,
+      episodios,
+      noDisponibles,
+      otros,
+      inicio: seguimiento && inicioOf(seguimiento),
+    },
     ...{ descargas, enCurso, enPc, isDownloading, offline, system, chooseFolder },
-    ...{ detalle, deValidar, onElegir: elegir.open },
+    ...{ activos: props.activos },
+    ...{ detalle, deValidar, onElegir: elegir.open, sinSitio: deSinSitio },
   };
 
   const confirm = async ({ kind }: Eleccion, start: number) => {
@@ -165,7 +195,6 @@ export function AnimePanel(props: AnimePanelProps) {
     if (await save(ficha, anime?.title ?? title, start)) detalle.closeInicio();
   };
 
-  const visto = vistos.find(ficha);
   /** Se quitó de Vistos con este Detalle abierto. */
   const [wasRemoved, setWasRemoved] = useState(false);
   /** Mientras no se sabe si lo vio, no se ofrece. */
@@ -296,7 +325,7 @@ export function AnimePanel(props: AnimePanelProps) {
             isUpdating={problem === "pending"}
             visto={vistoControl}
           />
-          <SavedNotice sitio={sitioOf(sitio)} problem={problem} />
+          {!isApagado && !sinSitio && <SavedNotice sitio={sitioOf(sitio)} problem={problem} />}
           {ayuda}
           {rejection && <Notice failure>{rejection}</Notice>}
           {casillas}
@@ -307,16 +336,18 @@ export function AnimePanel(props: AnimePanelProps) {
       return (
         <>
           {anime && <AnimeHeader {...anime} {...{ tags, generos }} visto={vistoControl} />}
-          {problem === "missing" ? (
+          {isApagado ? (
+            !sinSitio && <Notice>No tenemos guardada su lista de Episodios completa.</Notice>
+          ) : problem === "missing" ? (
             <Notice>{sitioName} ya no tiene este Anime.</Notice>
           ) : (
             <SitioNotice sitio={sitioOf(sitio)} problem={problem} onRetry={retry} />
           )}
-          {anime && <AnimeEpisodios {...deEpisodios} isPartial />}
+          {anime ? <AnimeEpisodios {...deEpisodios} isPartial /> : deSinSitio}
         </>
       );
     }
-    if (!progress) return <LoadingAnime sitio={sitioName} />;
+    if (!progress) return <LoadingAnime sitio={isApagado ? null : sitioName} />;
     return (
       <>
         <AnimeHeader {...progress} tags={tags} visto={vistoControl} />
@@ -381,8 +412,9 @@ export function AnimePanel(props: AnimePanelProps) {
               onOpen={props.onOpen}
             />
           ) : (
-            // El de respaldo los da sin carátula.
-            problem === "pending" && <RelacionadosLoading hasImages={sitio === sitioPrincipal.id} />
+            problem === "pending" && (
+              <RelacionadosLoading hasImages={sitioOf(sitio).hasCoversInRelacionados} />
+            )
           ))}
       </SidePanelContent>
       {modo.name === "pregunta" && (
@@ -419,11 +451,11 @@ function SavedNotice({ sitio, problem }: { sitio: Sitio; problem: AnimeDetail["r
   );
 }
 
-function LoadingAnime({ sitio }: { sitio: string }) {
+function LoadingAnime({ sitio }: { sitio: string | null }) {
   return (
     <div className={styles.loading} aria-busy="true">
       <p role="status" className="visually-hidden">
-        Leyendo el Anime en {sitio}
+        {sitio ? `Leyendo el Anime en ${sitio}` : "Cargando el Anime"}
       </p>
       <AnimeHeaderLoading />
       <Skeleton height={260} borderRadius={12} />

@@ -7,7 +7,7 @@ import { revisionPath } from "./revision.ts";
 
 /**
  * `GET`: la lista que leyó la última Revisión, en el orden de su Sitio. Vacía si no hubo ninguna.
- * `PUT`: la del Sitio principal, que volvió después de la Revisión. Solo reemplaza a la del de respaldo, y si
+ * `PUT`: la de un Sitio que volvió después de la Revisión. Solo reemplaza a la de uno que va después de él, y si
  * nadie está revisando: si no, un 409.
  */
 export const ultimosAgregadosPath = "/ultimos-agregados";

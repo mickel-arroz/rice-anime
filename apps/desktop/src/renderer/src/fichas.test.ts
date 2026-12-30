@@ -12,6 +12,7 @@ import {
   fichasCon,
   fichasIntro,
   fichaText,
+  noDisponiblesDe,
   oldestWith,
   quitadasOffer,
   removalText,
@@ -56,7 +57,8 @@ test.each([
   [sin("missing"), "No la encontramos. Este Anime sigue con AnimeAV1."],
   [sin("none"), "Dijiste que no está aquí."],
 ])("lo que se dice de cada Ficha: %#", (one, text) => {
-  expect(fichaText(one)).toBe(text);
+  const sitios = one.sitio === av1.sitio ? [one, fila("own")] : [fila("own", av1), one];
+  expect(fichaText(one, sitios)).toBe(text);
 });
 
 test("un Episodio está en las Fichas que llegan hasta él, o de las que no se sabe", () => {
@@ -186,11 +188,21 @@ test("un Episodio que ninguna Ficha tiene no está, aunque las dos tengan uno an
   expect(availableIn([], false)(10)).toBe(true);
 });
 
+test("los que solo tiene en Sitios apagados se ven, y no se pueden pedir ahora", () => {
+  const fichas = { ...conEpisodios(9, 11, 12), noDisponibles: [12] };
+  expect(episodiosDeAnime([], fichas).map(({ number }) => number)).toEqual([9, 11, 12]);
+  expect(noDisponiblesDe([], fichas)).toEqual([12]);
+  // Lo acaba de leer en el Sitio que queda, y la API todavía no lo sabía.
+  expect(noDisponiblesDe([{ number: 12, detectedAt: null }], fichas)).toEqual([]);
+  expect([noDisponiblesDe([], null), noDisponiblesDe([], conEpisodios(12))]).toEqual([[], []]);
+});
+
 test("al quitar la principal se dice de dónde sale todo desde entonces", () => {
-  expect(removalText("jkanime", "Faro de Sal")).toBe(
+  const { sitios } = conEpisodios();
+  expect(removalText("jkanime", "Faro de Sal", sitios)).toBe(
     "La app deja de buscar ahí los Episodios de Faro de Sal, y no vuelve a emparejarla sola. Tus archivos y tu historial se conservan.",
   );
-  expect(removalText("animeav1", "Faro de Sal")).toBe(
+  expect(removalText("animeav1", "Faro de Sal", sitios)).toBe(
     "El nombre, la portada y los Episodios de Faro de Sal pasan a salir de jkanime, y la app no vuelve a emparejarla sola. Tus archivos y tu historial se conservan.",
   );
 });
@@ -209,7 +221,7 @@ const offer = (
   { otra = false, has = (_number: number): boolean => true, enCola = [] as number[] } = {},
 ) =>
   quitadasOffer(av1, has, {
-    ...{ terminadas, current: null, pausados: [], apartados: [] },
+    ...{ terminadas, current: null, pausados: [], apartados: [], sinSitio: [] },
     emparejados: otra ? [[av1, { sitio: "jkanime", slug: "faro-tv" }]] : [],
     cola: [
       {

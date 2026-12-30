@@ -1,4 +1,11 @@
-import { type FichaDeAnime, type FichaRef, revisionPauseMs } from "@rice-anime/shared";
+import {
+  type FichaDeAnime,
+  type FichaRef,
+  type FichasDeAnime,
+  jkanime,
+  revisionPauseMs,
+  sitiosActivos,
+} from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SitioReading } from "../../shared/sitios.ts";
 import type { ReadOptions } from "../sitios/browser.ts";
@@ -25,9 +32,13 @@ const leida = {
 /** Un Anime que está en AnimeAV1, y lo que sabe la API de jkanime. */
 function setUp(deJkanime: Partial<FichaDeAnime> = {}) {
   const world = {
+    activos: sitiosActivos,
     /** Las que ya se conocen aquí. */
     known: [enAnimeav1],
     deJkanime: { sitio: "jkanime", estado: "pending", ficha: null, ...deJkanime } as FichaDeAnime,
+    /** Las suyas de Sitios apagados. Entonces la API no dice nada de esos Sitios. */
+    apagadas: undefined as FichasDeAnime["apagadas"],
+    isJkanimeApagado: false,
     apiFails: false,
     /** Lo que da jkanime por su slug. */
     fichas: { karin: leida } as Record<string, typeof leida>,
@@ -62,15 +73,19 @@ function setUp(deJkanime: Partial<FichaDeAnime> = {}) {
       },
       readBusqueda: (_sitio, text, options) => visit(`¿${text}?`, [], options),
     },
+    getActivos: () => world.activos,
     fichasOf: () => world.known,
     getFichas: async () =>
       world.apiFails
         ? null
         : {
             episodios: [],
+            apagadas: world.apagadas,
             sitios: [
-              { sitio: "animeav1", estado: "own", ficha: fichaOf("karin") },
-              world.deJkanime,
+              ...(world.apagadas
+                ? []
+                : [{ sitio: "animeav1", estado: "own", ficha: fichaOf("karin") } as const]),
+              ...(world.isJkanimeApagado ? [] : [world.deJkanime]),
             ],
           },
     onSearched: world.onSearched,
@@ -92,6 +107,21 @@ test("en AnimeAV1 no se busca desde las Descargas", async () => {
   world.known = [enJkanime];
   expect(await find("animeav1")).toEqual({ status: "missing" });
   expect(world.visits).toEqual([]);
+});
+
+test("en el principal se busca si el Anime no tiene Ficha en ningún otro Sitio activo", async () => {
+  const { world, find } = setUp();
+  world.activos = [jkanime];
+  expect(await find("jkanime")).toMatchObject({ status: "found" });
+  expect(world.visits).toEqual(["karin"]);
+});
+
+test("si solo tiene la de un Sitio apagado, se busca con el título de esa", async () => {
+  const { world, find } = setUp();
+  world.activos = [jkanime];
+  world.apagadas = [{ ...enAnimeav1, title: "Karin" }];
+  expect(await find("jkanime")).toMatchObject({ status: "found" });
+  expect(world.visits).toEqual(["karin"]);
 });
 
 test("en jkanime se busca la primera vez que hace falta, sin pedir la verificación", async () => {
@@ -157,4 +187,12 @@ test("si no se pudo buscar dice por qué, y nada queda buscado", async () => {
   world.apiFails = true;
   await expect(find("jkanime")).rejects.toBeInstanceOf(TransientEnlaceError);
   expect(world.onSearched).not.toHaveBeenCalled();
+});
+
+test("si la API ya no habla de ese Sitio es que se apagó: ahí no está, y no se busca", async () => {
+  const { world, find } = setUp();
+  // La app todavía tiene la lista de antes.
+  world.isJkanimeApagado = true;
+  expect(await find("jkanime")).toEqual({ status: "missing" });
+  expect(world.visits).toEqual([]);
 });

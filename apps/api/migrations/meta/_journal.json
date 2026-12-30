@@ -169,6 +169,13 @@
       "when": 1798575211496,
       "tag": "0023_version_de_vistos",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798602878130,
+      "tag": "0024_grupos",
+      "breakpoints": true
     }
   ]
 }

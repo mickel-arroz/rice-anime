@@ -2,8 +2,8 @@ import { expect, type Page } from "@playwright/test";
 import { panel, test } from "./anime-fixtures.ts";
 import { textosQueNoSeLeen } from "./contraste.ts";
 import { encontrados, onePiece } from "./fake-animeav1.ts";
-import { home, setFocused, setTheme, verificationPage } from "./fixtures.ts";
-import { button, results, search, strip } from "./pantalla.ts";
+import { home, setFocused, setTheme, visibleWindows } from "./fixtures.ts";
+import { button, otrosSitios, results, search, viewSitio } from "./pantalla.ts";
 
 test.use({ searchedAtOpen: false });
 
@@ -136,7 +136,7 @@ test("si falla, lo cargado sigue ahí y se reintenta, sin pasar a jkanime", asyn
     expect(await textosQueNoSeLeen(window)).toEqual([]);
   }
 
-  // Sigue descansando: falla igual, y lo vuelve a decir.
+  // Sigue sin responder: falla igual, y lo vuelve a decir.
   await button(window, "Reintentar").click();
   await expect(problem).toBeVisible();
   await expect(results(window)).toHaveCount(20);
@@ -156,8 +156,8 @@ test("si solo falla esa página, al reintentar llega", async ({ opened: { animea
   await expect(button(window, "Cargar más")).toBeFocused();
 });
 
-test("si esa página pide la verificación lo dice, y al pasarla se puede reintentar", async ({
-  opened: { animeav1, app, window, animeav1Url },
+test("si AnimeAV1 pide la verificación en esa página, no responde, y se puede reintentar", async ({
+  opened: { animeav1, app, window },
 }) => {
   Object.assign(animeav1, { result: primera, morePages: { 2: segunda } });
   await setFocused(app, true);
@@ -167,13 +167,12 @@ test("si esa página pide la verificación lo dice, y al pasarla se puede reinte
   animeav1.protected = true;
   await button(window, "Cargar más").click();
   await expect(
-    window.getByText("AnimeAV1 pide una verificación. Cuando la pases, vuelve a intentarlo."),
+    window.getByText("AnimeAV1 no respondió. Lo que ya cargó sigue aquí."),
   ).toBeVisible();
   await expect(results(window)).toHaveCount(20);
-  const page = await verificationPage(app, animeav1Url);
-  await page.getByText("Verifique que es un ser humano").click();
-  await expect(strip(window)).not.toContainText("verificación");
+  expect(await visibleWindows(app)).toBe(1);
 
+  animeav1.protected = false;
   await button(window, "Reintentar").click();
   await expect(results(window)).toHaveCount(39);
 });
@@ -192,13 +191,13 @@ test("buscar otra cosa, pasar a jkanime o cerrar descarta la página que venía 
   await loadMore();
 
   // jkanime no dice si tiene más.
-  await button(window, "Buscar en jkanime").click();
+  await otrosSitios(window).click();
   await expect(results(window)).toHaveCount(22);
   await expect(button(window, "Cargar más")).toHaveCount(0);
   await expect(noHayMas(window)).toHaveCount(0);
   // A AnimeAV1 le quedan páginas: no se sabe si alguno solo está aquí.
   await expect(results(window).getByText("Solo en jkanime")).toHaveCount(0);
-  await button(window, "Volver a los de AnimeAV1").click();
+  await viewSitio(window, "AnimeAV1");
   await expect(results(window)).toHaveCount(20);
   await expect(button(window, "Cargar más")).toBeEnabled();
 

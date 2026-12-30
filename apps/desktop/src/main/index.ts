@@ -5,11 +5,12 @@ import {
   episodioUrl,
   fichaRef,
   fichaUrl,
+  isActivo,
   porSitio,
   type Sitio,
   type SitioId,
   sitioOf,
-  sitioPrincipal,
+  sitiosActivosFrom,
 } from "@rice-anime/shared";
 import { app, BrowserWindow, net, powerMonitor, safeStorage, shell } from "electron";
 import { noAnimesNuevos } from "../shared/animes-nuevos.ts";
@@ -18,7 +19,6 @@ import { type FichaPorElegir, noDescargas } from "../shared/descargas.ts";
 import { noDispositivos } from "../shared/dispositivos.ts";
 import type { DesktopEvents, DesktopRequests, RequestedView } from "../shared/ipc.ts";
 import { noSeguimientos } from "../shared/seguimientos.ts";
-import { noDisponible } from "../shared/sitios.ts";
 import { noUltimosAgregados } from "../shared/ultimos-agregados.ts";
 import { noValidarTodos } from "../shared/validar.ts";
 import { noVistos } from "../shared/vistos.ts";
@@ -77,6 +77,7 @@ import { createRegistroLocal } from "./registro-local.ts";
 import { createReleasesFeed, releasePage } from "./releases.ts";
 import { createSession, type Session, type SignedInSession } from "./session.ts";
 import { watchSession } from "./session-watch.ts";
+import { createActivos, type GetActivos, isLibreEn } from "./sitios/activos.ts";
 import { adapters } from "./sitios/adapters.ts";
 import { openSitio, type SitioAbierto } from "./sitios/open-sitio.ts";
 import { createSitios, type Sitios } from "./sitios/sitios.ts";
@@ -92,6 +93,10 @@ const apiUrl = (!app.isPackaged && process.env.RICE_ANIME_API_URL) || defaultApi
 /** Los tests usan un Sitio falso, en `RICE_ANIME_<SITIO>_URL`: nunca se conectan al de verdad. */
 const connectionUrl = ({ id, url }: Sitio) =>
   (!app.isPackaged && process.env[`RICE_ANIME_${id.toUpperCase()}_URL`]) || url;
+/** Los Sitios activos que trae la app. Los tests pueden usar otra lista; una app instalada la ignora. */
+const activosDeLaApp = sitiosActivosFrom(
+  app.isPackaged ? undefined : process.env.RICE_ANIME_SITIOS_ACTIVOS,
+);
 /** Los tests tampoco preguntan a sitios de verdad si hay internet. */
 const onlineUrl = app.isPackaged ? undefined : process.env.RICE_ANIME_ONLINE_URL;
 /** Sesión sembrada con `pnpm db:seed`, para entrar sin Google. Una app instalada la ignora. */
@@ -120,10 +125,11 @@ interface DescargadorOptions {
   ajustes: Ajustes;
   sitios: Sitios;
   abiertos: Record<SitioId, SitioAbierto>;
+  getActivos: GetActivos;
 }
 
 /** Con qué se bajan los Episodios en esta PC, sea de quien sea la sesión. */
-function createDescargador({ ajustes, sitios, abiertos }: DescargadorOptions) {
+function createDescargador({ ajustes, sitios, abiertos, getActivos }: DescargadorOptions) {
   const herramientas = findHerramientas(
     // Instalada, la app solo trae los de su sistema.
     app.isPackaged
@@ -141,6 +147,7 @@ function createDescargador({ ajustes, sitios, abiertos }: DescargadorOptions) {
     return {
       readServidores: sitios.readServidores,
       isDown: () => sitios.isDown(id),
+      confirmDown: () => sitios.confirmDown(id),
       passVerification: abierto.browser.waitVerification,
       resolve: createResolvedor({
         players: createPlayers(abierto),
@@ -154,6 +161,7 @@ function createDescargador({ ajustes, sitios, abiertos }: DescargadorOptions) {
     parciales: createParciales(dataFile("descargas-a-medias.json")),
     hasInternet,
     sitios: porSitio(deDescargas),
+    getActivos,
     measure: herramientas
       ? createMeasure({ fetch, ffprobe: herramientas.ffprobe })
       : async () => null,
@@ -232,6 +240,17 @@ async function openApp(): Promise<OpenedApp> {
     getMetrics: () => app.getAppMetrics(),
     hasInternet,
   });
+  const activos = createActivos({
+    file: dataFile("sitios-activos.json"),
+    deLaApp: activosDeLaApp,
+    onChange: () => {
+      sendToWindow("onSitiosActivosChange")(getActivos());
+      sitios.activosChanged();
+      delUsuario.current()?.activosChanged();
+      lifecycle.activityChanged();
+    },
+  });
+  const getActivos = activos.get;
   const session = createSession({
     file: sessionFile,
     api: apiClient,
@@ -243,6 +262,7 @@ async function openApp(): Promise<OpenedApp> {
       os: osName(process.platform, process.getSystemVersion()),
     },
     cortes: registroLocal.cortes,
+    onSitiosActivos: activos.learn,
     onChange: (state) => {
       sendToWindow("onSessionChange")(state);
       delUsuario.sessionChanged(state);
@@ -252,6 +272,8 @@ async function openApp(): Promise<OpenedApp> {
     openSitio({
       adapter: adapters[id],
       siteUrl: connectionUrl(sitioOf(id)),
+      isLibre: () => isLibreEn(getActivos(), id),
+      isUsed: () => isActivo(getActivos(), id),
       getEsperan: () => {
         const descargas = delUsuario.current()?.descargas.getState();
         return descargas ? esperanVerificacionText(descargas, id) : null;
@@ -261,9 +283,13 @@ async function openApp(): Promise<OpenedApp> {
   const abiertos: Record<SitioId, SitioAbierto> = porSitio(open);
   const sitios = createSitios(abiertos, {
     hasInternet,
+    getActivos,
     onChange: () => {
       sendToWindow("onSitiosStateChange")(sitios.getState());
       delUsuario.current()?.revision.sitiosChanged();
+      delUsuario.current()?.emparejador.sitiosChanged();
+      const disponibles = getActivos().flatMap(({ id }) => (sitios.isDown(id) ? [] : [id]));
+      delUsuario.current()?.descargas.sitiosChanged(disponibles);
       lifecycle.activityChanged();
     },
   });
@@ -296,7 +322,7 @@ async function openApp(): Promise<OpenedApp> {
     onAvailable: () => delUsuario.current()?.descargas.resume(),
     onChosen: () => delUsuario.current()?.validador.folderChosen(),
   });
-  const descargador = createDescargador({ ajustes, sitios, abiertos });
+  const descargador = createDescargador({ ajustes, sitios, abiertos, getActivos });
   const ajusteDeAvisos = createAjusteDeAvisos({
     file: dataFile("avisos.json"),
     // Se da por visto lo que ya haya, no lo que salga después.
@@ -368,6 +394,7 @@ async function openApp(): Promise<OpenedApp> {
         },
         revision: {
           sitios,
+          getActivos,
           hasInternet,
           onEpisodiosSaved: (ficha) => {
             delUsuario.current()?.episodiosSaved(ficha);
@@ -377,7 +404,8 @@ async function openApp(): Promise<OpenedApp> {
         },
         emparejador: {
           reader: sitios,
-          isAvailable: () => noDisponible(sitios.getState()[sitioPrincipal.id]) === null,
+          getActivos,
+          getSitios: sitios.getState,
           file: fileOf("paso", signedIn),
           onChange: sendToWindow("onPasoChange"),
         },
@@ -549,6 +577,7 @@ async function openApp(): Promise<OpenedApp> {
       (await delUsuario.current()?.descargas.redownloadQuitadas(...args)) ?? false,
     keepQuitadas: async (ficha) => delUsuario.current()?.descargas.keepQuitadas(ficha),
     getSitiosState: async () => sitios.getState(),
+    getSitiosActivos: async () => getActivos(),
     openVerification: async (sitio) => sitios.openVerification(sitio),
     getRevision: async () => delUsuario.current()?.revision.getState() ?? null,
     getPaso: async () => delUsuario.current()?.emparejador.getState() ?? null,

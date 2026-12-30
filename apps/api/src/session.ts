@@ -3,6 +3,10 @@ import {
   currentUsuarioPath,
   dispositivoIdHeader,
   minuteMs,
+  type Sitio,
+  type SitioId,
+  sitiosConocidosHeader,
+  sitiosSinCabecera,
   type Usuario,
 } from "@rice-anime/shared";
 import { eq, sql } from "drizzle-orm";
@@ -11,17 +15,33 @@ import { HTTPException } from "hono/http-exception";
 import { sessionLifetimeMs, sessionRenewMs } from "./auth.ts";
 import type { Db } from "./db/db.ts";
 import { dispositivo, session, user } from "./db/schema.ts";
+import { readSitiosConocidos } from "./sitios-conocidos.ts";
 import { isLinked, rejectUnlinked, unlinkedError, wasUnlinked } from "./vinculo.ts";
+import type { Vista } from "./vista.ts";
 
 type CurrentSession = typeof session.$inferSelect;
 
 export interface SessionEnv {
-  Variables: { user: typeof user.$inferSelect; session: CurrentSession };
+  Variables: {
+    user: typeof user.$inferSelect;
+    session: CurrentSession;
+    /** Los Sitios, como los ve la app. Ninguna respuesta le habla de uno que no conoce: la rechazaría entera. */
+    vista: Vista;
+    /**
+     * Es de una versión que no dice qué Sitios conoce, ni sabe que se pueden apagar: sigue leyendo los de
+     * `sitiosSinCabecera`.
+     */
+    isAnterior: boolean;
+  };
 }
 
 /** Lo que necesitan las rutas que miran la sesión. */
 export interface RouteDependencies {
   db: Db;
+  /** Los Sitios que se usan, por prioridad. No cambian mientras corre la API. */
+  activos: readonly Sitio[];
+  /** Las de las apps que hay ahora. Para ellas, las consultas se preparan al arrancar. */
+  vistas: readonly Vista[];
   requireSession: MiddlewareHandler<SessionEnv>;
 }
 
@@ -29,13 +49,16 @@ export interface RouteDependencies {
 const lastSeenGapMs = minuteMs;
 
 /**
- * Exige un token de sesión válido como `Bearer`; deja `user` y `session` en el contexto. También
+ * Exige un token de sesión válido como `Bearer`; deja en el contexto lo que hay en `SessionEnv`. También
  * actualiza la última vez visto del Dispositivo que hace la petición, si es de ese Usuario. A uno
  * desvinculado le responde 401 con ese motivo.
  *
  * No usa Better Auth: corre en cada petición, y su `getSession` gastaba más CPU que casi todas las rutas.
  */
-export function createRequireSession(db: Db): MiddlewareHandler<SessionEnv> {
+export function createRequireSession(
+  db: Db,
+  vistaOf: (conocidos: readonly SitioId[]) => Vista,
+): MiddlewareHandler<SessionEnv> {
   const find = db
     .select({ session, user, lastSeenAt: dispositivo.lastSeenAt })
     .from(session)
@@ -69,6 +92,9 @@ export function createRequireSession(db: Db): MiddlewareHandler<SessionEnv> {
 
     c.set("user", current.user);
     c.set("session", current.session);
+    const conocidos = readSitiosConocidos(c.req.header(sitiosConocidosHeader));
+    c.set("vista", vistaOf(conocidos ?? sitiosSinCabecera));
+    c.set("isAnterior", conocidos === null);
     await next();
   };
 }

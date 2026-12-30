@@ -1,4 +1,4 @@
-import { type SitioId, sitioOf } from "./constants/sitios.ts";
+import { episodioPaths, fichaPaths, sitioOf } from "./constants/sitios.ts";
 import type { FichaRef } from "./contract/catalogo.ts";
 import type { FichasDeAnime } from "./contract/fichas-de-anime.ts";
 
@@ -11,12 +11,19 @@ import type { FichasDeAnime } from "./contract/fichas-de-anime.ts";
 export const fichaKey = ({ sitio, slug }: FichaRef) => `${sitio}/${slug}`;
 export const isSameFicha = (a: FichaRef, b: FichaRef) => a.sitio === b.sitio && a.slug === b.slug;
 
+/** Las Fichas de un Anime. */
+interface ConFichas {
+  fichas: FichaRef[];
+  /** Las suyas de Sitios apagados. No se enseñan, pero lo guardado a nombre de ellas es de ese Anime. */
+  apagadas?: FichaRef[] | undefined;
+}
+
 /** Si es una de las Fichas de ese Anime. */
-export const hasFicha = ({ fichas }: { fichas: FichaRef[] }, ficha: FichaRef) =>
-  fichas.some((one) => isSameFicha(one, ficha));
+export const hasFicha = ({ fichas, apagadas = [] }: ConFichas, ficha: FichaRef) =>
+  [...fichas, ...apagadas].some((one) => isSameFicha(one, ficha));
 
 /** Si es el Anime de esas Fichas: basta con que tenga una. */
-export const hasSomeFicha = (anime: { fichas: FichaRef[] }, fichas: FichaRef[]) =>
+export const hasSomeFicha = (anime: ConFichas, fichas: FichaRef[]) =>
   fichas.some((ficha) => hasFicha(anime, ficha));
 
 /** Las que tiene el Anime, en el orden de los Sitios. */
@@ -32,20 +39,8 @@ export const isSpecial = (number: number) => !Number.isInteger(number);
  */
 export const nextEpisodio = (last: number | null) => (last ?? 0) + 1;
 
-/** La forma que le da cada Sitio a la página de una Ficha, desde su raíz. */
-export const fichaPaths: Record<SitioId, (slug: string) => string> = {
-  animeav1: (slug) => `media/${slug}`,
-  jkanime: (slug) => `${slug}/`,
-};
-
 /** La página de una Ficha en su Sitio. */
 export const fichaUrl = ({ sitio, slug }: FichaRef) => sitioOf(sitio).url + fichaPaths[sitio](slug);
-
-/** La forma que le da cada Sitio a la página de un Episodio, desde su raíz. */
-export const episodioPaths: Record<SitioId, (slug: string, number: number) => string> = {
-  animeav1: (slug, number) => `media/${slug}/${number}`,
-  jkanime: (slug, number) => `${slug}/${number}/`,
-};
 
 /**
  * La página de un Episodio en su Sitio. Sale siempre de aquí y nunca de lo que se sube: así, la de un

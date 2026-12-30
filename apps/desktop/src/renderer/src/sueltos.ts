@@ -9,6 +9,7 @@ const noElegibles: ReadonlySet<CasillaState> = new Set<CasillaState>([
   "queued",
   "paused",
   "apart",
+  "no-sitio",
   "upcoming",
 ]);
 /** Si un Episodio así se puede elegir como suelto. */

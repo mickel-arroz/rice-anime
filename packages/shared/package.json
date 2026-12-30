@@ -3,7 +3,12 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./sitios": "./src/constants/sitios.ts",
+    "./testing": "./src/testing.ts",
+    "./contratos-1.2.0": "./src/fixtures/contratos-1.2.0.js"
+  },
   "scripts": {
     "typecheck": "tsc"
   },

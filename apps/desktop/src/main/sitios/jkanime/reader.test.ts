@@ -258,6 +258,39 @@ test("lee los metadatos de un Anime del cuerpo de su página, no del título par
   });
 });
 
+test("lee un Anime con el diseño nuevo de jkanime", () => {
+  const anime = readAnime({ status: 200, html: fixture("anime-nuevo-diseno.html") });
+
+  expect(anime).toEqual({
+    title: "Umayuru: Full Gate!",
+    imageUrl: "https://cdn.jkdesa.com/assets/images/animes/image/umayuru-full-gate.jpg",
+    description: expect.stringMatching(/^«Umayuru» es una serie corta .* con todo el elenco\.$/s),
+    ...{ tipo: "ona", estado: "airing", generos: ["Comedia"] },
+    relacionados: {
+      startDate: null,
+      animes: [
+        expect.objectContaining({ slug: "umayuru-pretty-gray", tipo: "ona", isPrecuela: true }),
+        expect.objectContaining({
+          ...{ slug: "uma-musume-pretty-derby-tv", title: "Uma Musume: Pretty Derby (TV)" },
+          ...{ tipo: "series", isPrecuela: true },
+        }),
+      ],
+    },
+    list: { id: "5065", token: "token-de-prueba" },
+  });
+});
+
+test("con el diseño nuevo, sin su ficha técnica o sin descripción, un Anime se lee igual", () => {
+  const html = fixture("anime-nuevo-diseno.html")
+    .replace("anime-meta-list", "otra")
+    .replace("anime-synopsis", "otra");
+
+  expect(readAnime({ status: 200, html })).toMatchObject({
+    ...{ title: "Umayuru: Full Gate!", description: null },
+    ...{ tipo: null, estado: null, generos: [] },
+  });
+});
+
 test("lee un Anime largo, con su descripción completa", () => {
   const anime = readAnime({ status: 200, html: fixture("anime-largo.html") });
 

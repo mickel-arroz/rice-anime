@@ -2,6 +2,19 @@
 
 Lo que cambia en cada versión, para quien usa la app. Los números siguen el [versionado semántico](https://semver.org/lang/es/).
 
+## 1.3.0 (2026-12-30)
+
+- **La app elige mejor de dónde bajar:** prueba 1080p y 720p en los sitios que no piden verificación antes de ir a jkanime. Verás menos avisos de "Pasar verificación", aunque algún Episodio baje en 720p.
+- **Un video de menos de 720p es lo último:** antes se prueba todo lo que podría dar uno mejor. En esos casos la descarga puede tardar algo más en empezar.
+- **"Buscar en otros sitios":** el buscador enseña los sitios por orden y lo que dio cada uno. Si no está lo que buscas, el botón sigue por el siguiente, y puedes volver a los resultados de antes sin buscar otra vez.
+- **"Sin sitio disponible":** si ningún sitio tiene ahora un Anime que sigues o viste, lo dice su etiqueta, y al abrirlo se explica por qué. Sigue en tu lista con sus Episodios y tus videos, la app lo busca sola, y también puedes emparejarlo a mano. Lo que le falta por bajar espera aparte y sigue solo.
+- **"Reintentar" pregunta de verdad:** en la búsqueda y al abrir un Anime, si AnimeAV1 no respondía, podía repetir el mismo fallo durante 15 minutos aunque ya funcionara.
+- **jkanime vuelve a abrirse:** cambió el diseño de sus páginas a finales de diciembre, y al abrir uno de sus Animes la app decía que no la entendía.
+- **Si AnimeAV1 pidiera una verificación,** la app pasa sola al siguiente sitio en lugar de pedírtela.
+- **Los sitios se pueden cambiar sin actualizar la app.** Si uno deja de usarse, tus Animes siguen en otro y no se borra nada.
+
+Tu cuenta, los Animes que sigues, lo que ya bajaste y tus ajustes siguen igual.
+
 ## 1.2.0 (2026-12-29)
 
 - **Vistos:** marca un Anime terminado como Visto y ponle de 1 a 5 estrellas, con medias. Sale de "Estoy viendo", y si te arrepientes vuelve como estaba.

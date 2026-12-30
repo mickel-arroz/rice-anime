@@ -30,6 +30,7 @@ function setUp({ html = fixture("anime-largo.html"), episodios = episodiosUpTo(1
     pause: async () => void world.requests.push("pausa"),
   });
   const browser = createSitioBrowser({
+    isLibre: () => false,
     isVerificationPage: adapter.isVerificationPage,
     withPage: (url, _signal, use) => {
       world.requests.push(url);

@@ -195,7 +195,8 @@ describe("los reintentos y la reanudación", () => {
     };
     await sync();
 
-    expect(tried).toEqual(["Uno", "Uno", "Dos"]);
+    // No se pueden medir: se prueban los dos antes de bajar el primero, y otra vez al reintentar.
+    expect(tried).toEqual(["Uno", "Dos", "Uno", "Dos"]);
     expect(await finalFile()).toEqual(other);
   });
 

@@ -4,12 +4,12 @@ import {
   revisionMaxRetryMs,
   revisionRetryMs,
   type SitioId,
-  sitios as todos,
 } from "@rice-anime/shared";
 import { noDisponible } from "../shared/sitios.ts";
+import type { ConActivos } from "./sitios/activos.ts";
 import type { Sitios } from "./sitios/sitios.ts";
 
-export interface EsperaOptions {
+export interface EsperaOptions extends ConActivos {
   sitios: Pick<Sitios, "getState" | "restUntil">;
   hasInternet(): Promise<boolean>;
 }
@@ -24,7 +24,7 @@ type Falible = SitioId | "api";
  * usar la API para lo que se cortó por ella. Sin internet, cuando vuelva. Si falla el Sitio o la API, cada vez
  * más tarde, o en cuanto se sepa que volvió.
  */
-export function createEspera({ sitios, hasInternet }: EsperaOptions) {
+export function createEspera({ sitios, hasInternet, getActivos }: EsperaOptions) {
   const nueva = () => ({ failures: 0, retryAt: 0, wasUnavailable: false });
   const esperas = { ...porSitio(nueva), api: nueva() };
   let isOffline = false;
@@ -76,7 +76,7 @@ export function createEspera({ sitios, hasInternet }: EsperaOptions) {
     /** Cambió cómo está algún Sitio. */
     sitiosChanged() {
       const state = sitios.getState();
-      for (const { id } of todos) {
+      for (const { id } of getActivos()) {
         const espera = esperas[id];
         const isUnavailable = noDisponible(state[id]) !== null;
         if (espera.wasUnavailable && !isUnavailable) returned(id);
@@ -95,7 +95,7 @@ export function createEspera({ sitios, hasInternet }: EsperaOptions) {
       if (!isOffline || Date.now() - internetAskedAt < revisionInternetMs) return;
       if (!(await checkInternet())) return;
       for (const espera of Object.values(esperas)) espera.retryAt = Date.now();
-      for (const { id } of todos) bringForward(id);
+      for (const { id } of getActivos()) bringForward(id);
     },
   };
 }

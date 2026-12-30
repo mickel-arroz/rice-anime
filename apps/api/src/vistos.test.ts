@@ -3,6 +3,7 @@ import {
   type FichaUpload,
   hasFicha,
   type IndiceDeVistos,
+  sitiosSinCabecera,
   type TandaDeVistos,
   type VistoQuitado,
 } from "@rice-anime/shared";
@@ -79,7 +80,8 @@ const open = async (api: TestApi, email?: string) => {
 
 /** Karin, finalizado en AnimeAV1. */
 async function setUp() {
-  const api = await createTestApi();
+  // Con los Sitios de siempre, la versión de los Vistos cuenta desde 0.
+  const api = await createTestApi({ conoce: sitiosSinCabecera.join() });
   const pc = await open(api);
   await pc.dice("animeav1/karin", "finished");
   return { api, pc };
@@ -768,7 +770,11 @@ test("al quitar la Ficha desde la que se marcó, el Visto pasa entero a la que s
 
   const [queda, ...otros] = await pc.vistos();
   expect(otros).toEqual([]);
-  expect(queda).toEqual({ ...antes, fichas: [{ sitio: "animeav1", slug: "karin" }] });
+  expect(queda).toEqual({
+    ...antes,
+    fichas: [{ sitio: "animeav1", slug: "karin" }],
+    buscadoEn: ["jkanime"],
+  });
   // La que se quitó ya es otro Anime, sin marca.
   expect(await pc.rate("jkanime/karin", 1)).toBe(404);
   expect(await pc.rate("animeav1/karin", 5)).toBe(200);

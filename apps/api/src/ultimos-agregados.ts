@@ -1,10 +1,12 @@
 import {
   episodioUrl,
   type InicioUpload,
+  isActivo,
   type UltimoAgregado,
   ultimosAgregadosPath,
 } from "@rice-anime/shared";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { insertAltas } from "./animes-nuevos.ts";
 import { publishedMs } from "./catalogo.ts";
@@ -13,6 +15,7 @@ import { isOfFicha } from "./db/de-ficha.ts";
 import { episodio, ficha, ultimoAgregado } from "./db/schema.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
 import { bumpVistosConInicio } from "./version-de-vistos.ts";
+import { type Activos, isUsado } from "./vista.ts";
 
 /** Los Últimos agregados, los mismos para todos los Usuarios. Los escribe la Revisión. */
 export function ultimosAgregadosRoutes({ db, requireSession }: RouteDependencies) {
@@ -29,6 +32,7 @@ export function ultimosAgregadosRoutes({ db, requireSession }: RouteDependencies
       })
       .from(ultimoAgregado)
       .innerJoin(ficha, isOfFicha(ficha, ultimoAgregado))
+      .where(isUsado(c.var.vista, ultimoAgregado.sitio))
       .orderBy(asc(ultimoAgregado.position));
     return c.json<UltimoAgregado[]>(found);
   });
@@ -36,12 +40,24 @@ export function ultimosAgregadosRoutes({ db, requireSession }: RouteDependencies
   return routes;
 }
 
+/** ¿La lista es de un Sitio que se usa? */
+export const isDeAlguno = (activos: Activos, { ultimos }: Pick<InicioUpload, "ultimos">) =>
+  ultimos.some(({ sitio }) => isActivo(activos, sitio));
+
+const guardado = alias(ultimoAgregado, "guardado");
 /**
  * Guarda lo que se leyó en el inicio de un Sitio: reemplaza la lista, suma los Animes nuevos y añade al
  * Catálogo lo que no tenga. De lo que ya tenía solo rellena cuándo se publicó un Episodio, si no se sabía:
  * del inicio solo se conoce un Episodio de cada Ficha, ni su portada, ni su descripción, ni su lista completa.
+ *
+ * Una versión anterior de la app puede traer el de un Sitio apagado: se guarda igual, pero su lista, que no se ve, no
+ * reemplaza a la de uno que se usa.
  */
-export async function saveInicio(db: Db, { ultimos, nuevos }: InicioUpload) {
+export async function saveInicio(db: Db, activos: Activos, { ultimos, nuevos }: InicioUpload) {
+  const ids = activos.map(({ id }) => id);
+  const canReplace = isDeAlguno(activos, { ultimos })
+    ? sql`true`
+    : sql`not exists (select 1 from ${ultimoAgregado} as ${guardado} where ${inArray(guardado.sitio, ids)})`;
   const now = new Date();
   // Como un solo JSON, por lo mismo que los Episodios de una Ficha.
   const rows = sql`json_each(${JSON.stringify(
@@ -104,10 +120,10 @@ export async function saveInicio(db: Db, { ultimos, nuevos }: InicioUpload) {
           from ${rows} where true`,
       )
       .onConflictDoNothing(),
-    db.delete(ultimoAgregado),
+    db.delete(ultimoAgregado).where(canReplace),
     db.insert(ultimoAgregado).select(
       sql`select key, value ->> 'sitio', value ->> 'slug', value ->> 'number', value ->> 'imageUrl'
-          from ${rows}`,
+          from ${rows} where ${canReplace}`,
     ),
   ]);
 }

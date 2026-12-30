@@ -1,6 +1,7 @@
 import { fichaKey, nextEpisodio, type Seguimiento } from "@rice-anime/shared";
 import { memo } from "react";
 import type { DescargasDeEstaPc } from "../../../shared/descargas.ts";
+import { type Donde, sinSitioOf } from "../../../shared/sin-sitio.ts";
 import { momentText } from "../dates.ts";
 import {
   casillaStateOf,
@@ -23,12 +24,14 @@ interface SeguimientoListProps {
   descargas: DescargasDeEstaPc;
   /** Cuánto lleva la que baja, de 0 a 100, si se sabe. */
   percent: number | null;
+  /** Los Sitios que se usan, y cómo está cada uno. */
+  donde: Donde;
   onOpen: (seguimiento: Seguimiento) => void;
 }
 
 /** Los Animes que el Usuario está viendo. Pulsar uno abre su detalle. */
 export const SeguimientoList = memo(function SeguimientoList(props: SeguimientoListProps) {
-  const { seguimientos, descargas, percent, onOpen } = props;
+  const { seguimientos, descargas, percent, donde, onOpen } = props;
   const now = useNow();
   if (seguimientos.length === 0) return <NoSeguimientos />;
   const ofAnime = enEstaPcByAnime(descargas);
@@ -37,6 +40,7 @@ export const SeguimientoList = memo(function SeguimientoList(props: SeguimientoL
       className={styles.list}
       items={seguimientos.map((seguimiento) => {
         const enPc = ofAnime(seguimiento);
+        const isSinSitio = sinSitioOf(seguimiento, donde) !== null;
         const apartados = countOf([...enPc.values()], "apart");
         return {
           key: fichaKey(seguimiento),
@@ -44,7 +48,7 @@ export const SeguimientoList = memo(function SeguimientoList(props: SeguimientoL
             <AnimeCard
               layout="framed"
               title={seguimiento.title}
-              tags={etiquetasDe(seguimiento)}
+              tags={etiquetasDe({ ...seguimiento, isSinSitio })}
               imageUrl={seguimiento.imageUrl}
               detail={
                 <>
@@ -58,7 +62,7 @@ export const SeguimientoList = memo(function SeguimientoList(props: SeguimientoL
               }
               onOpen={() => onOpen(seguimiento)}
             >
-              <RecentEpisodios seguimiento={seguimiento} enPc={enPc} percent={percent} />
+              <RecentEpisodios {...{ seguimiento, isSinSitio, enPc, percent }} />
             </AnimeCard>
           ),
         };
@@ -80,12 +84,14 @@ function lastText({ lastEpisodio }: Seguimiento, now: Date) {
 
 interface RecentEpisodiosProps {
   seguimiento: Seguimiento;
+  /** No se sabe cuándo podrá bajar otro: el próximo no se promete. */
+  isSinSitio: boolean;
   enPc: ReadonlyMap<number, EnEstaPc>;
   percent: number | null;
 }
 
 /** Los últimos Episodios que quepan y el próximo, si se espera alguno. Es un dibujo: lo importante ya lo dice el texto. */
-function RecentEpisodios({ seguimiento, enPc, percent }: RecentEpisodiosProps) {
+function RecentEpisodios({ seguimiento, isSinSitio, enPc, percent }: RecentEpisodiosProps) {
   const {
     estado,
     startEpisodio,
@@ -99,7 +105,7 @@ function RecentEpisodios({ seguimiento, enPc, percent }: RecentEpisodiosProps) {
       {" "}
       <span className={styles.cells} aria-hidden="true">
         {/* Si es además el de inicio, es "solo los nuevos". */}
-        {estado !== "finished" && (
+        {estado !== "finished" && !isSinSitio && (
           <Casilla number={next} state="upcoming" isStart={startEpisodio >= next} />
         )}
         {[...previousEpisodios, ...recentEpisodios].toReversed().map((number) => (

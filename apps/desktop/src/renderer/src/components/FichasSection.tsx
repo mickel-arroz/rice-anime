@@ -88,6 +88,7 @@ export function FichasSection(props: FichasSectionProps) {
             <FichaRow
               key={one.sitio}
               one={one}
+              sitios={sitios}
               canRemove={canRemove}
               offline={offline}
               onChoose={() => onChoose(one.sitio)}
@@ -123,7 +124,7 @@ export function FichasSection(props: FichasSectionProps) {
           onClose={() => setRemoving(null)}
           onConfirm={() => remove(removing)}
         >
-          <p>{removalText(removing, title)}</p>
+          <p>{removalText(removing, title, fichas?.sitios ?? [])}</p>
           <p className={styles.secondary}>Puedes elegir otra cuando quieras.</p>
           {removal === "failed" && (
             <p role="alert" className={styles.failure}>
@@ -138,6 +139,8 @@ export function FichasSection(props: FichasSectionProps) {
 
 interface FichaRowProps {
   one: FichaDeAnime;
+  /** Lo que hay en todos, por prioridad. */
+  sitios: FichaDeAnime[];
   /** El Anime tiene otra: esta se puede cambiar o quitar. */
   canRemove: boolean;
   offline: boolean;
@@ -145,7 +148,7 @@ interface FichaRowProps {
   onRemove: () => void;
 }
 
-function FichaRow({ one, canRemove, offline, onChoose, onRemove }: FichaRowProps) {
+function FichaRow({ one, sitios, canRemove, offline, onChoose, onRemove }: FichaRowProps) {
   const { sitio, estado, ficha } = one;
   const { name } = sitioOf(sitio);
   return (
@@ -166,7 +169,7 @@ function FichaRow({ one, canRemove, offline, onChoose, onRemove }: FichaRowProps
           )}
         </h4>
         {ficha && <p className={styles.title}>{ficha.title}</p>}
-        <p>{fichaText(one)}</p>
+        <p>{fichaText(one, sitios)}</p>
       </div>
       {(!ficha || canRemove) && (
         <div className={styles.actions}>

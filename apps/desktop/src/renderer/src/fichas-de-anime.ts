@@ -5,6 +5,7 @@ import {
   hasFicha,
   isSameFicha,
   refsOf,
+  type Sitio,
   type SitioId,
 } from "@rice-anime/shared";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -51,7 +52,8 @@ function useFichasDeAnime(ficha: FichaRef, options: FichasDeAnimeOptions) {
 
   return {
     /** `null` si todavía no se saben. */
-    fichas: last && hasFicha({ fichas: refsOf(last) }, ficha) ? last : null,
+    fichas:
+      last && hasFicha({ fichas: refsOf(last), apagadas: last.apagadas }, ficha) ? last : null,
     failed,
     retry: () => setAttempt((count) => count + 1),
     /** Dice cuál es la de un Sitio, o que no hay. Devuelve cómo queda, o `null` si no se pudo guardar. */
@@ -66,6 +68,8 @@ function useFichasDeAnime(ficha: FichaRef, options: FichasDeAnimeOptions) {
 interface ElegirFichaOptions extends Pick<FichasDeAnimeOptions, "offline" | "followed"> {
   /** Lo que se conoce de él. */
   anime: AnimeDetail["anime"];
+  /** Los Sitios que se usan. Si cambian, se vuelven a pedir: solo se dan las suyas. */
+  activos: readonly Sitio[];
   /** Se abre eligiendo su Ficha en ese Sitio. */
   elegirEn: SitioId | null;
   /** La principal pasó a ser otra: es la que se ve desde entonces. */
@@ -74,8 +78,9 @@ interface ElegirFichaOptions extends Pick<FichasDeAnimeOptions, "offline" | "fol
 
 /** Las Fichas del Anime que está a la vista, y la elección de la de un Sitio. */
 export function useElegirFicha(ficha: FichaRef, options: ElegirFichaOptions) {
-  const { anime, offline, followed, onFichaChange } = options;
-  const known = anime && `${anime.complete} ${anime.episodios.length}`;
+  const { anime, activos, offline, followed, onFichaChange } = options;
+  const known =
+    anime && `${anime.complete} ${anime.episodios.length} ${activos.map(({ id }) => id).join()}`;
   const deAnime = useFichasDeAnime(ficha, { known, offline, followed });
   const { fichas, failed, retry } = deAnime;
   /** El Sitio en el que se está eligiendo. */
@@ -91,7 +96,7 @@ export function useElegirFicha(ficha: FichaRef, options: ElegirFichaOptions) {
     if (!isSameFicha(next, ficha)) onFichaChange({ ...next, title: principal.ficha.title });
     return true;
   };
-  // Se pudo abrir por otra: por ejemplo, desde un resultado de jkanime de un Anime que no sigue.
+  // Se pudo abrir por otra: por ejemplo, desde un resultado de otro Sitio de un Anime que no sigue.
   const fichasFound = useEffectEvent(showPrincipal);
   useEffect(() => {
     if (fichas) fichasFound(fichas);

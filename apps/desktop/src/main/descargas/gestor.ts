@@ -3,11 +3,11 @@ import {
   descargaProgressMs,
   descargaRetryMs,
   descargaSpeedWindowMs,
+  type SitioId,
 } from "@rice-anime/shared";
 import type {
   DescargaEnCurso,
   DescargaStage,
-  EpisodioApartado,
   EpisodioDescarga,
   EpisodioRef,
   Fallo,
@@ -62,9 +62,14 @@ interface GestorOptions {
    * termine alguna Descarga.
    */
   onWaiting(cause: NoticedCause): void;
-  /** Un Episodio quedó esperando al Usuario. También cada vez que se vuelve a probar y sigue igual. */
-  onApart(episodio: EpisodioApartado): void;
+  /** Un Episodio quedó aparte. También cada vez que se vuelve a probar y sigue igual. */
+  onApart(episodio: Aparte): void;
 }
+
+/** Un Episodio de la cola que está aparte, y por qué. */
+export interface Aparte
+  extends EpisodioDescarga,
+    Pick<Apartada, "cause" | "enPrincipal" | "porElegir"> {}
 
 /** Una Descarga que ya empezó. Si se aparta, después sigue con lo que ya sabía. */
 interface Empezada {
@@ -80,6 +85,8 @@ interface Current {
   controller: AbortController;
   /** Por qué la detuvo el Usuario. `null` si sigue, o si se detuvo porque ya no toca. */
   stoppedBy: "cancel" | "pausa" | null;
+  /** De qué Sitio está bajando el video. `null` si todavía lo busca, o si tiene que volver a buscarlo. */
+  desde: SitioId | null;
 }
 
 /** La cola de Descargas de un Usuario: hace una a la vez, en orden, y dice cómo va. */
@@ -99,7 +106,7 @@ export function createGestor(options: GestorOptions) {
   let recheckNow = () => {};
   /** Las de la cola que ya empezaron, por su Episodio. */
   const empezadas = new Map<string, Empezada>();
-  /** Los de la cola que esperan al Usuario, y cómo dejar de esperarlo. */
+  /** Los de la cola que están aparte, y cómo dejar de esperar por ellos. */
   const apartados = new Map<
     string,
     Omit<Apartada, "status" | "untilSolved"> & { controller: AbortController }
@@ -162,7 +169,7 @@ export function createGestor(options: GestorOptions) {
     }
   }
 
-  /** Deja a un Episodio esperando al Usuario. Cuando ya puede seguir, le llega otra vez su turno. */
+  /** Deja aparte a un Episodio. Cuando ya puede seguir, le llega otra vez su turno. */
   function setApart(episodio: EpisodioRef, { untilSolved, ...apartada }: Apartada) {
     const key = keyOf(episodio);
     const controller = new AbortController();
@@ -199,20 +206,23 @@ export function createGestor(options: GestorOptions) {
       state: { ...episodio, stage: { name: "resolving", probando: null } },
       controller,
       stoppedBy: null,
+      desde: null,
     };
     current = doing;
     const reporter = createStageReporter((stage) => {
       if (signal.aborted) return;
       doing.state = { ...episodio, stage };
+      if (stage.name === "downloading") doing.desde = stage.origen.sitio;
+      else if (stage.name === "resolving" || stage.name === "retrying") doing.desde = null;
       if (stage.name === "downloading") onProgress(doing.state);
       else onChange();
     });
     const outcome = await tryAll(empezada, signal, reporter.report);
     reporter.stop();
     if (outcome.status === "apart" && !signal.aborted) {
-      const { cause, enPrincipal } = outcome;
+      const { cause, enPrincipal, porElegir } = outcome;
       setApart(episodio, outcome);
-      onApart({ ...episodio, cause, enPrincipal });
+      onApart({ ...episodio, cause, enPrincipal, porElegir });
     }
     const final = finalOf(outcome, doing);
     if (final) {
@@ -233,7 +243,7 @@ export function createGestor(options: GestorOptions) {
     onChange();
   }
 
-  /** El primero que no espera al Usuario ni está en pausa. */
+  /** El primero que no está aparte ni en pausa. */
   const findNext = () =>
     queue.find((one) => !apartados.has(keyOf(one)) && !pausados.has(keyOf(one)));
 
@@ -285,13 +295,16 @@ export function createGestor(options: GestorOptions) {
       return controller.signal.aborted && stoppedBy !== "cancel" ? null : state;
     },
 
-    /** Los que esperan al Usuario, en el orden de la cola. */
-    getApartados: (): EpisodioApartado[] =>
+    /** De qué Sitio está bajando ya la que está en curso. */
+    getDesde: (): SitioId | null => current?.desde ?? null,
+
+    /** Los que están aparte, en el orden de la cola: los que esperan al Usuario y los que no tienen Sitio. */
+    getAparte: (): Aparte[] =>
       queue.flatMap(({ isAgain: _, ...episodio }) => {
         const apartado = apartados.get(keyOf(episodio));
         if (!apartado) return [];
-        const { cause, enPrincipal } = apartado;
-        return [{ ...episodio, cause, enPrincipal }];
+        const { cause, enPrincipal, porElegir } = apartado;
+        return [{ ...episodio, cause, enPrincipal, porElegir }];
       }),
 
     setQueue,
@@ -301,14 +314,12 @@ export function createGestor(options: GestorOptions) {
      * Vuelve a probar los apartados que cumplen `isWanted`, aunque el Usuario no haya hecho nada: quizá ya no
      * haga falta. No les gasta ningún intento.
      */
-    retryApartados(
-      isWanted: (apartado: EpisodioDescarga & Pick<Apartada, "porElegir">) => boolean = () => true,
-    ) {
+    retryApartados(isWanted: (apartado: Aparte) => boolean = () => true) {
       let isAny = false;
       for (const { isAgain: _, ...episodio } of queue) {
         const key = keyOf(episodio);
         const apartado = apartados.get(key);
-        if (!apartado || !isWanted({ ...episodio, porElegir: apartado.porElegir })) continue;
+        if (!apartado || !isWanted({ ...episodio, ...apartado })) continue;
         isAny = true;
         apartados.delete(key);
         apartado.controller.abort();

@@ -1,4 +1,11 @@
-import type { Episodio, FichaRef, FichaUpload, SitioId, TipoDeAnime } from "@rice-anime/shared";
+import type {
+  Episodio,
+  FichaRef,
+  FichaUpload,
+  Sitio,
+  SitioId,
+  TipoDeAnime,
+} from "@rice-anime/shared";
 
 /** Un Anime, por una de sus Fichas, y cómo se llama. */
 export interface AnimeConTitulo extends FichaRef {
@@ -44,7 +51,8 @@ export interface LineaDeTiempo {
  * Lo que se pudo leer en vivo de un Sitio.
  * - `unresponsive`: no respondió, o respondió con un error; más tarde puede funcionar.
  * - `changed`: la app no entiende la página; hace falta actualizarla.
- * - `verification`: nadie pasó la Verificación anti-bots a tiempo. Solo si la lectura tenía un límite.
+ * - `verification`: nadie pasó la Verificación anti-bots a tiempo. Solo si la lectura tenía un límite. Uno libre
+ *   que la pide es `unresponsive`.
  * - `cancelled`: quien la pidió ya no la necesita.
  */
 export type SitioReading<T> =
@@ -56,12 +64,14 @@ export type SitioReading<T> =
 
 /** Cómo está un Sitio entero. Que falle una sola Ficha, o un solo Episodio, no cuenta. */
 export interface SitioState {
-  /** Falta que el Usuario pase la Verificación anti-bots; lo pendiente sigue solo al pasarla. */
+  /** Falta que el Usuario pase la Verificación anti-bots; lo pendiente sigue solo al pasarla. Nunca en uno libre. */
   needsVerification: boolean;
   /** La piden todas sus páginas. Si no, solo la de un reproductor, y lo demás se puede leer. */
   isBlocked: boolean;
   /** `null` si responde bien, o si no se ha probado. No tener internet tampoco lo es. */
   caida: Caida | null;
+  /** Por qué estaba caído, si ya se puede volver a usar y nada dice todavía que haya vuelto. */
+  porComprobar?: Caida["cause"];
 }
 
 /**
@@ -73,7 +83,13 @@ export interface SitioState {
  */
 export type WhenAsked = "wait" | "ask" | "skip" | "probe";
 
-export interface SearchOptions {
+/** Lo que pide el Usuario de un Sitio. */
+export interface Pedido {
+  /** Pulsó "Reintentar": se lee de verdad, aunque el Sitio esté caído y todavía no toque probarlo. */
+  isRetry?: boolean | undefined;
+}
+
+export interface SearchOptions extends Pedido {
   /** Sin decirlo, espera la verificación. */
   whenAsked?: WhenAsked;
   /** Cuál de sus páginas de resultados. Sin decirlo, la primera. */
@@ -91,9 +107,18 @@ export interface Caida {
 /** Por qué no se puede usar un Sitio ahora. */
 export type NoDisponible = "verification" | Caida["cause"];
 
-/** Por qué no está disponible, o `null` si lo está. Mientras no lo esté el principal, se usa el de respaldo. */
+/** Por qué no está disponible, o `null` si lo está. Mientras no lo esté el principal, se usa uno de respaldo. */
 export const noDisponible = ({ isBlocked, caida }: SitioState): NoDisponible | null =>
   isBlocked ? "verification" : (caida?.cause ?? null);
+
+/**
+ * Si hay que tratarlo como caído, según por qué no está disponible. Uno libre que pide la verificación lo está: no
+ * se le ofrece al Usuario pasarla, y se usa el siguiente. A uno con verificación solo le falta que la pase.
+ */
+export const isComoCaido = (
+  { isLibre }: Pick<Sitio, "isLibre">,
+  why: NoDisponible | null,
+): boolean => (why === "verification" ? isLibre : why !== null);
 
 /** Lo de cada uno. */
 export type SitiosState = Record<SitioId, SitioState>;

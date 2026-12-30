@@ -7,6 +7,7 @@ import type {
   FichasDeAnime,
   LoginLinkError,
   OrdenDeVistos,
+  Sitio,
   SitioId,
   SolicitudKind,
   TandaDeVistosQuery,
@@ -28,6 +29,7 @@ import type {
   AnimeEncontrado,
   AnimeVisto,
   PaginaDeBusqueda,
+  Pedido,
   SearchOptions,
   SitioReading,
   SitiosState,
@@ -120,7 +122,7 @@ export interface DesktopRequests {
    * Abre el detalle de un Anime: lo guardado y, después, lo que se lee en vivo de su Sitio. Llega
    * por `onAnimeDetailChange`. Abrir otro cancela la lectura del anterior.
    */
-  openAnime(ficha: FichaRef): Promise<void>;
+  openAnime(ficha: FichaRef, pedido?: Pedido): Promise<void>;
   closeAnime(): Promise<void>;
   /** Los Seguimientos del Usuario. Los cambios llegan por `onSeguimientosChange`. */
   getSeguimientos(): Promise<SeguimientosState>;
@@ -221,9 +223,13 @@ export interface DesktopRequests {
    * Busca en un Sitio las Fichas entre las que elegir, aparte de la búsqueda de Inicio. Como ella, espera a
    * que el Usuario pase la verificación si hace falta. Buscar otra vez cancela la anterior.
    */
-  searchCandidatas(sitio: SitioId, text: string): Promise<SitioReading<AnimeEncontrado[]>>;
+  searchCandidatas(
+    sitio: SitioId,
+    text: string,
+    pedido?: Pedido,
+  ): Promise<SitioReading<AnimeEncontrado[]>>;
   /** Lee una de ellas, y deja de leer la anterior. `null` es que su Sitio no la tiene. */
-  readCandidata(ficha: FichaRef): Promise<SitioReading<AnimeVisto | null>>;
+  readCandidata(ficha: FichaRef, pedido?: Pedido): Promise<SitioReading<AnimeVisto | null>>;
   /** Deja de buscar y de leer candidatas. */
   cancelCandidatas(): Promise<void>;
   /**
@@ -235,6 +241,8 @@ export interface DesktopRequests {
   keepQuitadas(ficha: FichaRef): Promise<void>;
   /** Cómo va la lectura de cada Sitio. Los cambios llegan por `onSitiosStateChange`. */
   getSitiosState(): Promise<SitiosState>;
+  /** Los Sitios que se usan, por prioridad. Los cambios llegan por `onSitiosActivosChange`. */
+  getSitiosActivos(): Promise<readonly Sitio[]>;
   /** Abre la ventana de la Verificación anti-bots de un Sitio, o la trae al frente. */
   openVerification(sitio: SitioId): Promise<void>;
   /** Cómo va la Revisión, o `null` si aún no se sabe. Los cambios llegan por `onRevisionChange`. */
@@ -301,6 +309,7 @@ export interface DesktopEvents {
   onWindowShownChange: boolean;
   onSessionChange: SessionState;
   onSitiosStateChange: SitiosState;
+  onSitiosActivosChange: readonly Sitio[];
   /** El detalle abierto. */
   onAnimeDetailChange: AnimeDetail;
   onSeguimientosChange: SeguimientosState;

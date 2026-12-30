@@ -17,6 +17,7 @@ import {
   serve,
   serveResumable,
   serveVideo,
+  serveVideos,
   setUp,
   stagesOf,
 } from "./testing-descargas.ts";
@@ -41,17 +42,9 @@ const todos = {
 
 /** Los que dan enlace, con la altura de su video. `null`, si no se puede medir. */
 async function conEnlaces(heights: Record<string, number | null>, more: Partial<SetUp> = {}) {
-  const enlaces = Object.fromEntries(
-    await Promise.all(
-      Object.keys(heights).map(async (key) => [key, enlace(await serveVideo())] as const),
-    ),
-  );
-  const measured = Object.entries(heights).flatMap(([key, height]) =>
-    height === null ? [] : [[key, height] as const],
-  );
   const { api = fakeApi(enLosDos(1)) } = more;
   const setup = setUp({
-    ...{ porSitio: todos, enlaces, heights: Object.fromEntries(measured) },
+    ...{ porSitio: todos, ...(await serveVideos(heights)) },
     ...more,
     api,
   });
@@ -73,12 +66,12 @@ test("el orden completo, si ninguno da un enlace", async () => {
   await sync();
   expect(triedIn).toEqual([
     "animeav1/MP4Upload",
+    "animeav1/Voe",
+    "animeav1/StreamTape",
     "jkanime/Mp4upload",
     "jkanime/VOE",
     "jkanime/Streamwish",
     "jkanime/Mega",
-    "animeav1/Voe",
-    "animeav1/StreamTape",
   ]);
   // Cada página se lee una vez.
   expect(visited).toEqual(["animeav1", "jkanime"]);
@@ -118,6 +111,8 @@ test("si el Servidor no da enlace se pasa a jkanime, y el registro dice de dónd
   expect(await files()).toEqual(["Karin"]);
   expect(stagesOf(states, "resolving").flatMap(({ probando }) => probando ?? [])).toEqual([
     { sitio: "animeav1", servidores: ["MP4Upload"], principal: null },
+    { sitio: "animeav1", servidores: ["Voe"], principal: null },
+    { sitio: "animeav1", servidores: ["StreamTape"], principal: null },
     { sitio: "jkanime", servidores: ["Mp4upload"], principal: "nothing" },
   ]);
   expect(stagesOf(states, "downloading").at(-1)?.origen).toEqual({
@@ -208,7 +203,10 @@ test("agotados los reintentos de un fallo pasajero se pasa a jkanime, con un arc
     ]),
   );
   // Los reintentos fueron con el mismo Servidor.
-  expect(setup.triedIn).toEqual([...Array(4).fill("animeav1/MP4Upload"), "jkanime/Mp4upload"]);
+  expect(setup.triedIn).toEqual([
+    ...Array(4).fill("animeav1/MP4Upload"),
+    ...["animeav1/Voe", "animeav1/StreamTape", "jkanime/Mp4upload"],
+  ]);
   expect(await files("Karin")).toEqual(["01.mp4"]);
 });
 
@@ -236,6 +234,7 @@ test("el corte de un Servidor no lo descarta porque se gastaran los reintentos d
   );
   expect(setup.triedIn).toEqual([
     ...Array(4).fill("animeav1/MP4Upload"),
+    ...["animeav1/Voe", "animeav1/StreamTape"],
     ...Array(2).fill("jkanime/Mp4upload"),
   ]);
   // Cada uno cuenta los suyos.
@@ -268,8 +267,17 @@ test("si ningún Sitio tiene el Episodio falla a la primera", async () => {
   expect(setup.visited).toEqual(["animeav1", "jkanime"]);
 });
 
+test("con 720p en AnimeAV1 no se visita jkanime, aunque ahí esté a 1080p", async () => {
+  const setup = await conEnlaces({ "animeav1/MP4Upload": 720, "jkanime/VOE": 1080 });
+  await setup.sync();
+  await vi.waitFor(() =>
+    expect(setup.api.reports).toMatchObject([{ sitio: "animeav1", videoServer: "MP4Upload" }]),
+  );
+  expect(setup.visited).toEqual(["animeav1"]);
+});
+
 test.each([
-  ["menos de 1080p", 720],
+  ["menos de 720p", 480],
   ["una resolución que no se pudo medir", null],
 ])("con %s se compara con jkanime, y gana la mayor", async (_what, height) => {
   const better = await conEnlaces({ "animeav1/MP4Upload": height, "jkanime/VOE": 1080 });
@@ -278,8 +286,8 @@ test.each([
     expect(better.api.reports).toMatchObject([{ sitio: "jkanime", videoServer: "VOE" }]),
   );
   expect(better.triedIn).toEqual([
-    ...["animeav1/MP4Upload", "jkanime/Mp4upload"],
-    ...["jkanime/VOE", "jkanime/Streamwish"],
+    ...["animeav1/MP4Upload", "animeav1/Voe", "animeav1/StreamTape"],
+    ...["jkanime/Mp4upload", "jkanime/VOE", "jkanime/Streamwish"],
   ]);
   expect(
     stagesOf(better.states, "resolving").findLast(({ probando }) => probando)?.probando?.principal,
@@ -310,7 +318,7 @@ test("si para comparar hace falta la verificación de jkanime, se baja lo de Ani
 });
 
 test("los que casi nunca dan enlace se prueban si nada anterior sirve", async () => {
-  const setup = await conEnlaces({ "jkanime/Mega": 480, "animeav1/Voe": 1080 });
+  const setup = await conEnlaces({ "jkanime/Mega": 480 });
   await setup.sync();
   await vi.waitFor(() =>
     expect(setup.api.reports).toMatchObject([{ sitio: "jkanime", videoServer: "Mega" }]),
@@ -404,7 +412,7 @@ test("lo que esperaba la verificación de jkanime se vuelve a probar en AnimeAV1
   );
 });
 
-test("si los dos piden la verificación, basta con pasar una", async () => {
+test("si los dos piden la verificación, solo se espera la de jkanime", async () => {
   const setup = await conEnlaces({ "jkanime/Mp4upload": 1080 });
   const { tested, descargas, api } = setup;
   const { page } = tested;
@@ -412,17 +420,13 @@ test("si los dos piden la verificación, basta con pasar una", async () => {
   const passed = Promise.withResolvers<void>();
   tested.page = async (episodio) =>
     asking.has(episodio.sitio) ? { status: "verification" } : page(episodio);
-  tested.passVerification = (_url, signal) =>
-    tested.verifiedIn.at(-1) === "jkanime"
-      ? passed.promise
-      : new Promise((_resolve, reject) => {
-          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-        });
+  tested.passVerification = () => passed.promise;
   descargas.sessionChecked(downloading);
   await vi.waitFor(() =>
-    expect(descargas.getState().apartados).toMatchObject([{ cause: { sitio: "animeav1" } }]),
+    expect(descargas.getState().apartados).toMatchObject([{ cause: { sitio: "jkanime" } }]),
   );
-  expect(tested.verifiedIn).toEqual(["animeav1", "jkanime"]);
+  // AnimeAV1 es libre: si la pide, cuenta como caído.
+  expect(tested.verifiedIn).toEqual(["jkanime"]);
 
   asking.delete("jkanime");
   passed.resolve();
@@ -464,7 +468,7 @@ test("si jkanime no responde al buscar ahí el Anime, los avisos no culpan a Ani
 
 test("si la coincidencia en jkanime no es clara no se baja nada: se pide elegir la Ficha, una vez", async () => {
   const setup = await conEnlaces(
-    { "animeav1/Voe": 1080, "jkanime/Mp4upload": 1080 },
+    { "jkanime/Mp4upload": 1080 },
     { api: fakeApi(soloEnAnimeAV1(1, 2)) },
   );
   const { tested, descargas, api } = setup;
@@ -476,7 +480,8 @@ test("si la coincidencia en jkanime no es clara no se baja nada: se pide elegir 
     { number: 1, cause, enPrincipal: "failed" },
     { number: 2, cause },
   ]);
-  expect(tested.triedIn).not.toContain("animeav1/Voe");
+  // Antes de pedirlo se probó todo lo de AnimeAV1.
+  expect(tested.triedIn).toContain("animeav1/Voe");
   expect(await files()).toEqual([]);
   descargas.retryApartados();
   await setup.sync();
@@ -512,7 +517,7 @@ test("si la Ficha se eligió en otro Dispositivo, sigue al sincronizar", async (
   expect(descargas.getState().apartados).toEqual([]);
 });
 
-test("elegir la Ficha también suelta al que esperaba antes la verificación de AnimeAV1", async () => {
+test("si AnimeAV1 pide la verificación, se pide elegir la Ficha de jkanime, y al elegirla sigue", async () => {
   const setup = await conEnlaces(
     { "jkanime/Mp4upload": 1080 },
     { api: fakeApi(soloEnAnimeAV1(1)) },
@@ -523,7 +528,7 @@ test("elegir la Ficha también suelta al que esperaba antes la verificación de 
   tested.findFicha = async () => ({ status: "unclear" });
   await setup.sync();
   expect(descargas.getState().apartados).toMatchObject([
-    { cause: { name: "verification", sitio: "animeav1" } },
+    { cause: { name: "choose", sitio: "jkanime" } },
   ]);
 
   api.cola = [enLosDos(1)];
@@ -534,8 +539,18 @@ test("elegir la Ficha también suelta al que esperaba antes la verificación de 
   );
 });
 
-test("si el Usuario dice que no está en jkanime, se prueba lo que queda de AnimeAV1", async () => {
+test("si lo da otro Servidor de AnimeAV1, no se pide elegir la Ficha de jkanime", async () => {
   const setup = await conEnlaces({ "animeav1/Voe": 1080 }, { api: fakeApi(soloEnAnimeAV1(1)) });
+  setup.tested.findFicha = async () => ({ status: "unclear" });
+  await setup.sync();
+  await vi.waitFor(() =>
+    expect(setup.api.reports).toMatchObject([{ sitio: "animeav1", videoServer: "Voe" }]),
+  );
+  expect(setup.notified).toEqual(["Karin, Episodio 1"]);
+});
+
+test("si el Usuario dice que no está en jkanime, falla sin volver a pedirlo", async () => {
+  const setup = await conEnlaces({}, { api: fakeApi(soloEnAnimeAV1(1)) });
   const { tested, descargas, api } = setup;
   tested.findFicha = async () => ({ status: "unclear" });
   await setup.sync();
@@ -544,7 +559,7 @@ test("si el Usuario dice que no está en jkanime, se prueba lo que queda de Anim
   tested.findFicha = async () => ({ status: "missing" });
   descargas.fichaChosen({ sitio: "animeav1", slug: "karin" });
   await vi.waitFor(() =>
-    expect(api.reports).toMatchObject([{ sitio: "animeav1", videoServer: "Voe" }]),
+    expect(api.reports).toMatchObject([{ sitio: "animeav1", result: "failed", reason: "no-link" }]),
   );
 });
 

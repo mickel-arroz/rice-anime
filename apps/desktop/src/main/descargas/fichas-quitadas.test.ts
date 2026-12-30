@@ -45,7 +45,11 @@ const enAnimeav1 = (...episodios: number[]): AnimeEnCola => ({
 /** Bajan bien el 1 y el 2 de jkanime, y se quita esa Ficha. */
 async function bajarYQuitar() {
   const api = fakeApi({ ...enCola("karin", title, 1, 2), fichas: [av1, jk] });
-  const tested = setUp({ api, enlaces: { Uno: enlace(await serveVideo()) } });
+  const tested = setUp({
+    ...{ api, enlaces: { Uno: enlace(await serveVideo()) } },
+    // Solo está en jkanime: si no, bajaría de AnimeAV1.
+    porSitio: { jkanime: ["Uno"] },
+  });
   await tested.sync();
   await vi.waitFor(() => expect(api.reports).toHaveLength(2));
   const antes = juntas;

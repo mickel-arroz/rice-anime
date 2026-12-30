@@ -1,5 +1,5 @@
 import { type FichaRef, fichaRef, type SitioId, sitioId } from "@rice-anime/shared";
-import type { AnimeEncontrado, AnimeVisto, SitioReading } from "../shared/sitios.ts";
+import type { AnimeEncontrado, AnimeVisto, Pedido, SitioReading } from "../shared/sitios.ts";
 import { hasChanges, merge, onlyNew, visto } from "./anime-detail.ts";
 import type { Catalogo } from "./catalogo.ts";
 import type { Sitios } from "./sitios/sitios.ts";
@@ -22,19 +22,27 @@ export function createCandidatas({ sitios, catalogo }: CandidatasOptions) {
   };
 
   return {
-    async search(sitio: SitioId, text: string): Promise<SitioReading<AnimeEncontrado[]>> {
+    async search(
+      sitio: SitioId,
+      text: string,
+      { isRetry }: Pedido = {},
+    ): Promise<SitioReading<AnimeEncontrado[]>> {
       // Llega por IPC: el tipo no garantiza el valor.
       const id = sitioId.parse(sitio);
-      return sitios.readBusqueda(id, String(text), { signal: next() });
+      return sitios.readBusqueda(id, String(text), { signal: next(), isRetry });
     },
 
     /** Lee una entera y la deja en el Catálogo, para poder elegirla. `null` es que su Sitio no la tiene. */
-    async read(wanted: FichaRef): Promise<SitioReading<AnimeVisto | null>> {
+    async read(
+      wanted: FichaRef,
+      { isRetry }: Pedido = {},
+    ): Promise<SitioReading<AnimeVisto | null>> {
       const ficha = fichaRef.parse(wanted);
       const signal = next();
       const saved = await catalogo.getFicha(ficha).catch(() => null);
       if (signal.aborted) return { status: "cancelled" };
-      const reading = await sitios.readAnime(ficha, { known: saved?.listed ?? null, signal });
+      const known = saved?.listed ?? null;
+      const reading = await sitios.readAnime(ficha, { known, signal, isRetry });
       if (reading.status !== "read") {
         // Con la lista de antes basta para saber si es la que busca.
         const canUseSaved = reading.status !== "cancelled" && saved?.listed;

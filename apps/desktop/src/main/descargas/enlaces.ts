@@ -1,6 +1,7 @@
 import {
   type DescargaPaso,
-  descargaPasos,
+  descargaPasosOf,
+  enoughResolution,
   type FichaRef,
   goodMarginMs,
   goodResolution,
@@ -9,8 +10,8 @@ import {
   maxDoubtfulSeconds,
   measureTimeoutMs,
   remeasureMs,
+  type Sitio,
   type SitioId,
-  sitioPrincipal,
 } from "@rice-anime/shared";
 import type { ApartadoCause, EpisodioRef, Resolution } from "../../shared/descargas.ts";
 import { type Servidor, servidorKey } from "../sitios/adapter.ts";
@@ -90,8 +91,10 @@ export interface FoundEnlace {
 }
 
 interface EnlaceSearchOptions {
+  /** Los Sitios que se usan, por prioridad. */
+  activos: readonly Sitio[];
   /**
-   * Abre un Sitio, cuando le toca a uno de sus pasos: uno que no hace falta ni se visita. Falla con
+   * Abre un Sitio, cuando le toca: uno que no hace falta ni se visita. Falla con
    * `TransientEnlaceError` si puede ser solo por ahora.
    */
   open(sitio: SitioId): Promise<Apertura>;
@@ -101,8 +104,11 @@ interface EnlaceSearchOptions {
   /** Si se sabe descargar. */
   canUse(enlace: EnlaceDirecto): boolean;
   signal: AbortSignal;
-  /** Empieza a probar esos Servidores a la vez. `hasLower`: ya hay un video, pero no se sabe si a 1080p. */
-  onTry(servidores: ServidorDeSitio[], hasLower: boolean): void;
+  /**
+   * Empieza a probar esos Servidores a la vez. `conMenos`: los Sitios que ya dieron un video, pero no se sabe si
+   * a 1080p.
+   */
+  onTry(servidores: ServidorDeSitio[], conMenos: SitioId[]): void;
   /**
    * El Servidor de una Descarga a medias, o el mejor de un intento anterior: se prueba antes que nada, sin
    * compararlo con los demás.
@@ -117,11 +123,8 @@ interface EnlaceSearchOptions {
   longestOnPc(): Promise<number | null>;
 }
 
-const isGood = (resolution: Resolution | null | undefined) =>
-  Boolean(
-    resolution &&
-      (resolution.width >= goodResolution.width || resolution.height >= goodResolution.height),
-  );
+const reaches = (resolution: Resolution | null | undefined, wanted: Resolution) =>
+  Boolean(resolution && (resolution.width >= wanted.width || resolution.height >= wanted.height));
 
 /** Algo que falló quizá solo por ahora. */
 interface Fallo {
@@ -137,28 +140,41 @@ interface Candidate {
   medidas: Medidas | null;
   /** Por qué no se pudo medir, si puede ser solo por ahora. */
   failure: TransientEnlaceError | null;
+  /** Si su medida falla por ahora, toca esperarla antes que conformarse. */
+  isAwaited: boolean;
   /** Lo que parece, por lo que dura: `other` es un anuncio, o un aviso de que el video se eliminó. */
   looks: "episodio" | "doubtful" | "other";
 }
 
 const isGoodOne = (one: Candidate | null): one is Candidate =>
-  one?.looks === "episodio" && isGood(one.medidas?.resolution);
+  one?.looks === "episodio" && reaches(one.medidas?.resolution, goodResolution);
+const isEnough = ({ medidas }: Candidate) => reaches(medidas?.resolution, enoughResolution);
 
 /**
- * Busca el Enlace directo de un Episodio. Aquí, y solo aquí, se decide de dónde se baja: recorre los
- * `descargaPasos` en orden y abre cada Sitio cuando le toca.
- * - Con 1080p no se sigue mirando. Con menos se sigue hasta el último paso que se compara, y gana el de más
- *   resolución.
- * - Se pasa al siguiente si el Sitio no tiene nada, o si el Servidor no da un enlace que sirva.
+ * Busca el Enlace directo de un Episodio. Aquí, y solo aquí, se decide de dónde se baja. Se pasa al siguiente
+ * grupo solo si el anterior no dio nada, y dentro de cada uno manda el orden de los activos:
+ * 1. 1080p en los Sitios libres.
+ * 2. 720p en los Sitios libres.
+ * 3. 1080p en los Sitios con verificación, que no se visitan hasta aquí.
+ * 4. 720p en los Sitios con verificación.
+ * 5. Cualquier video de menos calidad o sin medir, primero los de los libres.
+ *
+ * Además:
+ * - Con 1080p no se sigue mirando. Los Servidores que casi nunca dan un enlace solo se prueban si los demás
+ *   Servidores de esos Sitios no dieron uno suficiente.
+ * - Una dirección que ya se probó en un Sitio no se prueba en otro.
  * - Lo que falla solo por ahora se intenta otra vez con el mismo. Sin más reintentos, se sigue con los demás.
- * - Lo que ya se encontró no espera al Usuario. Si no hay nada, el Sitio principal se salta, porque está el
- *   de respaldo; con este se para, antes de probar los que casi nunca dan un enlace.
+ * - Lo que ya se encontró no espera al Usuario. Si no hay nada, se le espera antes de probar los que casi
+ *   nunca dan un enlace en los Sitios con verificación.
  * - Un video de pocos minutos puede ser un aviso de que se eliminó, o un Episodio corto. Si nada lo aclara, va
  *   detrás de todos: solo se baja si nadie da otro.
  */
 export function searchEnlaces(options: EnlaceSearchOptions) {
-  const { open, resolve, measure, canUse, signal, onTry, resume, hasInternet } = options;
+  const { activos, open, resolve, measure, canUse, signal, onTry, resume, hasInternet } = options;
   const { hasRetries, onRetry, longestOnPc } = options;
+  const libres = activos.filter(({ isLibre }) => isLibre);
+  const conVerificacion = activos.filter(({ isLibre }) => !isLibre);
+  const orden = [...libres, ...conVerificacion].map(({ id }) => id);
   /** El último que falló quizá solo por ahora: sin ningún otro, es la explicación. */
   let lastFailure: TransientEnlaceError | null = null;
   /** Todo lo que falló así. */
@@ -244,11 +260,16 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
   }
 
   /**
-   * Los enlaces de esos Servidores que ya se pueden usar, del de más resolución al de menos, y los que
-   * quedan por probar si ninguno sirve. De los que se comparan, solo los de 1080p: los demás quedan en
-   * `lower`, hasta ver qué dan los siguientes.
+   * Los enlaces de esos Servidores que ya se pueden usar, del mejor al peor, y los que quedan por probar si
+   * ninguno sirve. Los que no bastan para dejar de mirar quedan en `lower`, hasta ver qué dan los siguientes.
    */
-  async function tryGroup({ servidores: group, isCompared, isAwaited }: Group) {
+  async function tryGroup({ servidores: group, kind }: Group) {
+    const isAwaited = kind !== "last-resort";
+    /** Los que pidieron la verificación: esta vez no se vuelven a probar. */
+    const asking = new Set<Servidor>();
+    for (const { playerUrl, sitio } of group) {
+      if (!probadas.has(playerUrl)) probadas.set(playerUrl, sitio);
+    }
     const unresolved: Fallo[] = [];
     const found: (Candidate | null)[] = group.map(() => null);
     /** Los que ya dijeron, sin fallar, si tienen el video y cómo es. */
@@ -256,7 +277,7 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     const foundGood = Promise.withResolvers<void>();
     const stop = new AbortController();
     const stopped = AbortSignal.any([signal, stop.signal]);
-    onTry(group, lower.length > 0);
+    onTry(group, [...new Set(lower.map(({ servidor }) => servidor.sitio))]);
     try {
       const links = resolve(group, stopped);
       const all = Promise.all(
@@ -269,14 +290,21 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
               unresolved.push({ error, fuente: servidor });
             });
             if (enlace && canUse(enlace)) {
-              candidate = { servidor, enlace, medidas: null, failure: null, looks: "episodio" };
+              candidate = {
+                ...{ servidor, enlace, isAwaited },
+                ...{ medidas: null, failure: null, looks: "episodio" },
+              };
               const options = { signal: stopped, timeoutMs: measureTimeoutMs };
               await measureInto(candidate, measure(enlace, options));
             }
           } catch (error) {
             if (!(error instanceof VerificationNeededError)) throw error;
             // Solo se espera al Usuario si nadie más lo da.
-            asked = { cause: { name: "verification", sitio: servidor.sitio }, url: error.url };
+            const { sitio } = servidor;
+            if (!esperas.has(sitio)) {
+              esperas.set(sitio, { cause: { name: "verification", sitio }, url: error.url });
+            }
+            asking.add(servidor);
             hasFailed = true;
           }
           // Otro ya detuvo la comparación.
@@ -291,26 +319,31 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
       const good = found.filter(isGoodOne);
       if (good.length > 0 && known.size < group.length) {
         // Los demás, solo si estos no sirven: antes de conformarse con menos hay que saber qué daban.
-        const rest = group.filter((servidor) => !good.some((one) => one.servidor === servidor));
+        const rest = group.filter(
+          (servidor) => !asking.has(servidor) && !good.some((one) => one.servidor === servidor),
+        );
         return { found: rank(good), rest };
       }
       const candidates = onlyEpisodios(found.filter((one) => one !== null));
       noteFailures(unresolved);
       if (isAwaited) await settle(unresolved);
-      if (!isCompared) return { found: rank(candidates), rest: [] };
-      lower.push(...candidates.filter((one) => !good.includes(one)));
-      return { found: rank(good), rest: [] };
+      if (kind === "resumed") return { found: rank(candidates), rest: [] };
+      const usable = kind === "last-resort" ? candidates.filter(isEnough) : good;
+      lower.push(...candidates.filter((one) => !usable.includes(one)));
+      return { found: rank(usable), rest: [] };
     } finally {
       // Si uno falla, los demás no siguen abiertos.
       stop.abort();
     }
   }
 
-  /** Ninguno de los que se comparan dio 1080p: los que dieron menos, y los que no se pudieron medir. */
-  async function settleForLower(): Promise<FoundEnlace[]> {
-    const candidates = lower.splice(0);
+  /** Ya no queda con qué comparar estos, que dieron menos de 1080p o no se pudieron medir: del mejor al peor. */
+  async function settleFor(candidates: Candidate[]): Promise<Candidate[]> {
     // Con uno solo no hay nada que comparar.
-    const pending = candidates.length > 1 ? candidates.filter(({ failure }) => failure) : [];
+    const pending =
+      candidates.length > 1
+        ? candidates.filter(({ failure, isAwaited }) => failure && isAwaited)
+        : [];
     // Si a alguno le quedan reintentos, se vuelve a medir en el siguiente.
     if (!pending.some(({ servidor }) => hasRetries(servidor))) {
       const stop = new AbortController();
@@ -329,8 +362,46 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     );
     noteFailures(fallos);
     await settle(fallos);
-    return rank(onlyEpisodios(candidates));
+    return onlyEpisodios(candidates);
   }
+
+  /** Todo lo que queda, sea como sea. */
+  const settleForLower = async () => rank(await settleFor(lower.splice(0)));
+
+  /** De los de esos Sitios, los suficientes. Si no hay ninguno, no se espera por los que fallaron. */
+  async function settleForEnough(sitios: readonly Sitio[]) {
+    const isOfThem = ({ servidor }: Candidate) => sitios.some(({ id }) => id === servidor.sitio);
+    if (!lower.some((one) => isOfThem(one) && isEnough(one))) return [];
+    const candidates = await settleFor(takeLower(isOfThem));
+    lower.push(...candidates.filter((one) => !isEnough(one)));
+    return rank(candidates.filter(isEnough));
+  }
+  function takeLower(isWanted: (one: Candidate) => boolean) {
+    const taken = lower.filter(isWanted);
+    lower.splice(0, lower.length, ...lower.filter((one) => !isWanted(one)));
+    return taken;
+  }
+
+  /**
+   * Del mejor al peor: primero los de 1080p, después los de 720p y después los demás. En cada grupo, por el
+   * orden de los Sitios, y en el mismo Sitio, por su resolución y por el orden de los pasos.
+   */
+  const rank = (candidates: Candidate[]): FoundEnlace[] => {
+    const levelOf = ({ medidas }: Candidate) =>
+      [goodResolution, enoughResolution].filter((wanted) => reaches(medidas?.resolution, wanted))
+        .length;
+    return candidates
+      .toSorted(
+        (a, b) =>
+          levelOf(b) - levelOf(a) ||
+          orden.indexOf(a.servidor.sitio) - orden.indexOf(b.servidor.sitio) ||
+          pixels(b.medidas?.resolution ?? null) - pixels(a.medidas?.resolution ?? null),
+      )
+      .map(({ servidor, enlace, medidas }) => ({
+        ...{ servidor, enlace },
+        resolution: medidas?.resolution ?? null,
+      }));
+  };
 
   /** Lo que dio cada Sitio. Se abre una sola vez. */
   const abiertos = new Map<SitioId, Apertura>();
@@ -352,54 +423,69 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
     return apertura;
   }
 
-  /** Los de los pasos que se comparan que no dieron 1080p. */
+  /** Los que no bastaron para dejar de mirar. */
   const lower: Candidate[] = [];
   /** Los que solo se bajan si nadie da otro. */
   const doubtful: Candidate[] = [];
-  /** Un reproductor pidió la verificación. */
-  let asked: Espera | null = null;
+  /** Lo que le falta por hacer al Usuario en cada Sitio, en el orden en que se usan. */
+  const esperas = new Map<SitioId, Espera>();
+  /** Las direcciones que ya se probaron, y en qué Sitio. Repetidas en ese mismo, son reproductores distintos. */
+  const probadas = new Map<string, SitioId>();
 
   /** Los de un grupo, hasta que no quede ninguno por probar. */
   async function* tryAll(group: Group): AsyncGenerator<FoundEnlace, void> {
-    // Los que no se comparan van detrás de lo que ya se sabe.
-    if (!group.isCompared) yield* settleComparison();
     const { found, rest } = await tryGroup(group);
     yield* found;
     if (rest.length > 0) yield* tryAll({ ...group, servidores: rest });
   }
 
-  /** Ya no queda nada que comparar: lo que dio menos y, si nada sirvió, el Usuario. */
-  async function* settleComparison() {
-    yield* await settleForLower();
-    if (asked) throw new ApartadoError([asked]);
+  /** Los Servidores de un Sitio que tocan en sus pasos normales, o en los que casi nunca dan un enlace. */
+  async function* trySitio({ id }: Sitio, isLastResort: boolean) {
+    const apertura = await openOnce(id);
+    if (apertura.status === "blocked") esperas.set(id, apertura.espera);
+    if (apertura.status !== "open") return;
+    for (const paso of descargaPasosOf(id)) {
+      if ((paso.isLastResort ?? false) !== isLastResort) continue;
+      const left = apertura.servidores.filter(
+        (one) => one !== resumed && (probadas.get(one.playerUrl) ?? id) === id,
+      );
+      for (const group of groupsOf(paso, id, left)) {
+        if (isLastResort) stopIfAsked();
+        yield* tryAll(group);
+      }
+    }
   }
+
+  /**
+   * Si no hay nada y un Sitio con verificación espera al Usuario, no se prueban los que casi nunca dan un enlace.
+   * Con algo de menos calidad sí: antes de quedarse con ello hay que saber si alguno da uno suficiente.
+   */
+  function stopIfAsked() {
+    const isAsked = conVerificacion.some(({ id }) => esperas.has(id));
+    if (isAsked && lower.length === 0) throw new ApartadoError([...esperas.values()]);
+  }
+
+  /** El que se retoma, si sigue ahí. Ya no se repite. */
+  let resumed: ServidorDeSitio | undefined;
 
   /** Lo que seguro que es el Episodio, en el orden en que conviene. */
   async function* findEpisodios(): AsyncGenerator<FoundEnlace, void> {
-    /** El que se retoma, si sigue ahí. Los pasos ya no lo repiten. */
-    let resumed: ServidorDeSitio | undefined;
     if (resume) {
       const apertura = await openOnce(resume.sitio);
       if (apertura.status === "open") resumed = apertura.servidores.find(resume.isIt);
-      if (resumed) yield* tryAll({ servidores: [resumed], isCompared: false, isAwaited: true });
+      if (resumed) yield* tryAll({ servidores: [resumed], kind: "resumed" });
     }
-    /** Lo que le falta por hacer al Usuario en cada Sitio, en el orden en que se usan. */
-    const esperas = new Map<SitioId, Espera>();
-    for (const [index, paso] of descargaPasos.entries()) {
-      const { sitio, isLastResort } = paso;
-      if (isLastResort) yield* settleComparison();
-      const apertura = await openOnce(sitio);
-      if (apertura.status === "blocked") {
-        yield* await settleForLower();
-        esperas.set(sitio, apertura.espera);
-        const hasRespaldo = descargaPasos.slice(index).some((other) => other.sitio !== sitio);
-        if (sitio !== sitioPrincipal.id || !hasRespaldo)
-          throw new ApartadoError([...esperas.values()]);
-      }
-      if (apertura.status !== "open") continue;
-      for (const group of groupsOf(paso, apertura.servidores, resumed)) yield* tryAll(group);
-    }
-    yield* settleComparison();
+
+    for (const sitio of libres) yield* trySitio(sitio, false);
+    yield* await settleForEnough(libres);
+    for (const sitio of libres) yield* trySitio(sitio, true);
+
+    for (const sitio of conVerificacion) yield* trySitio(sitio, false);
+    yield* await settleForEnough(conVerificacion);
+    for (const sitio of conVerificacion) yield* trySitio(sitio, true);
+
+    yield* await settleForLower();
+    if (esperas.size > 0) throw new ApartadoError([...esperas.values()]);
   }
 
   /** Todo lo que se puede bajar. Lo siguiente no se busca hasta que se pide. */
@@ -439,40 +525,26 @@ export function searchEnlaces(options: EnlaceSearchOptions) {
   };
 }
 
-/** Del de más resolución al de menos. Sin medidas valen 0, y a igual resolución queda el orden de los pasos. */
-const rank = (candidates: Candidate[]): FoundEnlace[] =>
-  candidates
-    .map(({ servidor, enlace, medidas }) => ({
-      ...{ servidor, enlace },
-      resolution: medidas?.resolution ?? null,
-    }))
-    .toSorted((a, b) => pixels(b.resolution) - pixels(a.resolution));
-
 /** Unos Servidores del mismo Sitio que se prueban a la vez. */
 interface Group {
   servidores: ServidorDeSitio[];
-  /** Con menos de 1080p no basta: hay que ver qué dan los siguientes que también se comparan. */
-  isCompared: boolean;
-  /** Si no da su enlace, quizá solo por ahora, toca esperarlo antes que seguir. */
-  isAwaited: boolean;
+  /**
+   * - `resumed`: el que se retoma. Vale como sea, y si falla solo por ahora se le espera.
+   * - `compared`: con menos de 1080p no basta, y hay que ver qué dan los siguientes. También se le espera.
+   * - `last-resort`: casi nunca da un enlace. Con uno suficiente basta, y no se le espera.
+   */
+  kind: "resumed" | "compared" | "last-resort";
 }
 
-/** Los Servidores de un Sitio que tocan en un paso suyo, sin el que se retomó. */
-function groupsOf(
-  paso: DescargaPaso,
-  servidores: ServidorDeSitio[],
-  resumed: ServidorDeSitio | undefined,
-): Group[] {
-  const { sitio, isLastResort = false } = paso;
-  const kind = { isCompared: !isLastResort, isAwaited: !isLastResort };
-  const left = servidores.filter((servidor) => servidor !== resumed);
+/** De esos Servidores de un Sitio, los que tocan en un paso suyo. */
+function groupsOf(paso: DescargaPaso, sitio: SitioId, left: ServidorDeSitio[]): Group[] {
+  const kind = paso.isLastResort ? "last-resort" : "compared";
   if (paso.servidores !== "others") {
     const found = servidoresOf(paso, left);
-    return found.length > 0 ? [{ servidores: found, ...kind }] : [];
+    return found.length > 0 ? [{ servidores: found, kind }] : [];
   }
-  const deSitio = descargaPasos.filter((other) => other.sitio === sitio);
-  const named = new Set(deSitio.flatMap((other) => servidoresOf(other, left)));
-  return left.filter((one) => !named.has(one)).map((one) => ({ servidores: [one], ...kind }));
+  const named = new Set(descargaPasosOf(sitio).flatMap((other) => servidoresOf(other, left)));
+  return left.filter((one) => !named.has(one)).map((one) => ({ servidores: [one], kind }));
 }
 
 /** Los que nombra un paso, en su orden, y después los propios del Sitio, si también son suyos. */

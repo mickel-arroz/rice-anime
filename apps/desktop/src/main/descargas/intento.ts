@@ -1,10 +1,10 @@
 import {
   type FichaRef,
+  isActivo,
   maxDoubtfulSeconds,
   maxSilentRetries,
   minSizeRatio,
   type SitioId,
-  sitioPrincipal,
 } from "@rice-anime/shared";
 import type {
   DescargaStage,
@@ -14,6 +14,7 @@ import type {
   SavedVideo,
 } from "../../shared/descargas.ts";
 import { DiskError, type DiskFile, type PartialFile, type Root } from "../file-guard.ts";
+import type { ConActivos } from "../sitios/activos.ts";
 import type { Servidor } from "../sitios/adapter.ts";
 import type { Measure } from "./calidad.ts";
 import type { Carpetas } from "./carpetas.ts";
@@ -47,7 +48,7 @@ export interface EpisodioPorBajar extends EpisodioDescarga {
   isAgain: boolean;
 }
 
-export interface IntentoDependencies {
+export interface IntentoDependencies extends ConActivos {
   carpetas: Carpetas;
   parciales: Parciales;
   sitios: Record<SitioId, SitioDeDescargas>;
@@ -120,12 +121,19 @@ export function createIntento(
   { findFicha, signal, onStage, maxRetries, waitForInternet }: IntentoOptions,
 ) {
   const { carpetas, parciales, sitios, measure, transports, conexionesDe } = dependencies;
+  // Los mismos durante todo el intento, aunque cambie la lista.
+  const activos = dependencies.getActivos();
   const progreso: Progreso = {
     folder: null,
     videoServer: null,
     neededBytes: null,
   };
-  const enSitios = createEpisodioEnSitios({ sitios, findFicha }, episodio, memoria, signal);
+  const enSitios = createEpisodioEnSitios(
+    { sitios, activos, findFicha },
+    episodio,
+    memoria,
+    signal,
+  );
   const partialName = `${episodioFileName(episodio.number)}.part`;
   /** De qué video es su archivo a medias. `null` mientras no se sabe en qué carpeta va. */
   let archivo: ParcialDeArchivo | null = null;
@@ -292,24 +300,25 @@ export function createIntento(
 
   /** Busca el mejor enlace que quede y lo baja. */
   async function download(root: Root, left: (Parcial & LeftVideo) | null): Promise<VideoGuardado> {
-    const { best } = memoria;
+    // Si se apagó el Sitio de lo que se iba a retomar, no se vuelve a abrir.
+    const best = memoria.best && isActivo(activos, memoria.best.sitio) ? memoria.best : null;
     const isLeft = (servidor: Servidor) => left !== null && isServidorOf(servidor, left);
     const resume =
-      left && !left.isExhausted
+      left && !left.isExhausted && isActivo(activos, left.sitio)
         ? { sitio: left.sitio, isIt: isLeft }
         : best && { sitio: best.sitio, isIt: (one: Servidor) => isSameServidor(one, best) };
     const search = searchEnlaces({
+      activos,
       open: enSitios.open,
       resolve: enSitios.resolve,
       measure,
       canUse: ({ kind }) => transports[kind] !== undefined,
       signal,
-      onTry(group, hasLower) {
+      onTry(group, conMenos) {
         const [first] = group;
         if (!first) return;
         const { sitio } = first;
-        const isRespaldo = sitio !== sitioPrincipal.id && enSitios.hasFichaIn(sitioPrincipal.id);
-        const principal = isRespaldo ? (hasLower ? "lower" : "nothing") : null;
+        const principal = enSitios.whatPrincipalGave(sitio, conMenos);
         const servidores = [...new Set(group.map(({ name }) => name))];
         onStage({ name: "resolving", probando: { sitio, servidores, principal } });
       },

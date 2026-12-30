@@ -11,6 +11,7 @@ import {
 } from "../constants/vistos.ts";
 import { fichaKey } from "../fichas.ts";
 import {
+  buscadoEn,
   type FichaParams,
   fichaParamsPath,
   fichaRef,
@@ -60,6 +61,8 @@ export type VistoRequest = z.infer<typeof vistoRequest>;
 export const visto = fichaRef.extend({
   /** Todas las del Anime, en el orden de los Sitios: la primera es la de arriba. */
   fichas: z.array(fichaRef).min(1),
+  /** Las demás que tiene en Sitios apagados, si hay alguna: no se enseñan ni se visitan. */
+  apagadas: z.array(fichaRef).optional(),
   title: z.string(),
   imageUrl: z.string().nullable(),
   tipo: suTipo,
@@ -69,12 +72,15 @@ export const visto = fichaRef.extend({
 export type Visto = z.infer<typeof visto>;
 
 /** Lo que se sabe de cada Visto sin pedir la lista: para reconocerlo en otras pantallas y para su Detalle. */
-export const vistoEnIndice = visto.pick({ fichas: true, calificacion: true }).extend({
-  /** Cuándo se marcó, o cuándo lo terminó por última vez si lo volvió a seguir. */
-  markedAt: z.iso.datetime(),
-  /** El Episodio de inicio con el que volvería a "Estoy viendo", si se seguía al marcarlo. */
-  startEpisodio: z.number().optional(),
-});
+export const vistoEnIndice = visto
+  .pick({ fichas: true, apagadas: true, calificacion: true })
+  .extend({
+    buscadoEn,
+    /** Cuándo se marcó, o cuándo lo terminó por última vez si lo volvió a seguir. */
+    markedAt: z.iso.datetime(),
+    /** El Episodio de inicio con el que volvería a "Estoy viendo", si se seguía al marcarlo. */
+    startEpisodio: z.number().optional(),
+  });
 export type VistoEnIndice = z.infer<typeof vistoEnIndice>;
 
 /** Sube en 1 con cada cambio en los Vistos de un Usuario, desde donde sea. Si es la misma, no cambió ninguno. */

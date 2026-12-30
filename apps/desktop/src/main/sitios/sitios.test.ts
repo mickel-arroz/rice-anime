@@ -1,10 +1,18 @@
-import { minuteMs, type SitioId, secondMs } from "@rice-anime/shared";
+import {
+  animeav1,
+  jkanime,
+  minuteMs,
+  porSitio,
+  type Sitio,
+  type SitioId,
+  secondMs,
+} from "@rice-anime/shared";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { noDisponible, type SitioReading } from "../../shared/sitios.ts";
+import { getActivosDeLaApp } from "../testing.ts";
 import type { Page, SitioAdapter } from "./adapter.ts";
-import { createAnimeav1Adapter } from "./animeav1/adapter.ts";
+import { adapters } from "./adapters.ts";
 import { createSitioBrowser } from "./browser.ts";
-import { createJkanimeAdapter } from "./jkanime/adapter.ts";
 import { fixture } from "./jkanime/testing.ts";
 import { createSitioReader } from "./sitio-reader.ts";
 import { createSitios } from "./sitios.ts";
@@ -15,12 +23,12 @@ const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 type Failure = Exclude<SitioReading<unknown>["status"], "read">;
 
-/** Dos Sitios abiertos, que solo anotan lo que se les pide. Responden bien, salvo lo que diga `failing`. */
-function setUp() {
+/** Los Sitios abiertos, que solo anotan lo que se les pide. Responden bien, salvo lo que diga `failing`. */
+function setUp({ activos = [animeav1, jkanime] as Sitio[] } = {}) {
   const calls: string[] = [];
   const pending = new Set<SitioId>();
   /** Lo que falla de cada uno: "inicio", "búsqueda" o el slug de una Ficha. */
-  const failing: Record<SitioId, Record<string, Failure>> = { animeav1: {}, jkanime: {} };
+  const failing: Record<SitioId, Record<string, Failure>> = porSitio(() => ({}));
   const internet = { isUp: true };
   /** El inicio de los Sitios no contesta hasta que se le diga. */
   const slow = { isInicioHung: false, answer: () => {} };
@@ -50,6 +58,7 @@ function setUp() {
         }
         return answer(id, "inicio", { ultimos: [], nuevos: [] });
       },
+      hasHorario: () => true,
       readHorario: async () => {
         calls.push(`${id}: lee el horario`);
         return answer(id, "horario", null);
@@ -66,15 +75,19 @@ function setUp() {
     browser: {
       getState: () => ({ needsVerification: pending.has(id), isBlocked: pending.has(id) }),
       openVerification: () => void calls.push(`${id}: abre la verificación`),
+      cancelVerification: () => void pending.delete(id),
     },
   });
-  const sitios = createSitios(
-    { animeav1: open("animeav1"), jkanime: open("jkanime") },
-    { hasInternet: async () => internet.isUp, onChange },
-  );
+  const sitios = createSitios(porSitio(open), {
+    hasInternet: async () => internet.isUp,
+    onChange,
+    getActivos: () => activos,
+  });
   const options = { signal: new AbortController().signal };
   return {
     calls,
+    /** Los que se usan. Se pueden cambiar. */
+    activos,
     pending,
     failing,
     internet,
@@ -98,6 +111,38 @@ test("busca solo en el Sitio que se le pide", async () => {
   expect(calls).toEqual(["jkanime: busca karin"]);
 });
 
+test.each(["animeav1", "jkanime"] as const)(
+  "con %s apagado no se visita para nada, ni cuenta como caído, y al reactivarlo se usa",
+  async (apagado) => {
+    const { calls, activos, pending, sitios, readInicio, readFicha } = setUp();
+    activos.splice(0, activos.length, ...[animeav1, jkanime].filter(({ id }) => id !== apagado));
+    pending.add(apagado);
+    const { signal } = new AbortController();
+
+    const readings = await Promise.all([
+      sitios.search(apagado, "karin"),
+      sitios.readBusqueda(apagado, "karin", { signal }),
+      sitios.readComplemento(apagado, "karin", signal),
+      readInicio(apagado),
+      sitios.readHorario(apagado, { signal }),
+      readFicha(apagado, "karin"),
+      sitios.readServidores({ sitio: apagado, slug: "karin", number: 1 }, signal),
+    ]);
+    sitios.openVerification(apagado);
+    await advance(60 * minuteMs);
+    expect(readings.map(({ status }) => status)).toEqual(readings.map(() => "unresponsive"));
+    expect(calls).toEqual([]);
+    expect(sitios.getToVerify()).toBeNull();
+    expect(sitios.isDown(apagado)).toBe(false);
+    // La verificación que tenía a medias se cierra.
+    sitios.activosChanged();
+    expect(sitios.getState()[apagado].needsVerification).toBe(false);
+
+    activos.splice(0, activos.length, animeav1, jkanime);
+    expect(await readFicha(apagado, "karin")).toMatchObject({ status: "read" });
+  },
+);
+
 test("lee la página de la búsqueda que se le pide", async () => {
   const { calls, sitios } = setUp();
 
@@ -105,11 +150,12 @@ test("lee la página de la búsqueda que se le pide", async () => {
   expect(calls).toEqual(["animeav1: busca karin, página 3"]);
 });
 
-/** Los dos Sitios con su lector y su Navegador de verdad. Todas las páginas responden lo mismo. */
+/** Cada Sitio con su lector y su Navegador de verdad. Todas las páginas responden lo mismo. */
 function setUpBusqueda(respond: (visits: number) => Promise<Page>) {
   let visits = 0;
   const open = (adapter: SitioAdapter) => {
     const browser = createSitioBrowser({
+      isLibre: () => adapter.sitio.isLibre,
       isVerificationPage: adapter.isVerificationPage,
       withPage: async (_url, _signal, use) => {
         const page = await respond(++visits);
@@ -123,8 +169,8 @@ function setUpBusqueda(respond: (visits: number) => Promise<Page>) {
     return { browser, reader: createSitioReader({ adapter, browser, siteUrl: adapter.sitio.url }) };
   };
   return createSitios(
-    { animeav1: open(createAnimeav1Adapter()), jkanime: open(createJkanimeAdapter()) },
-    { hasInternet: async () => true, onChange: () => {} },
+    porSitio((id) => open(adapters[id])),
+    { hasInternet: async () => true, onChange: () => {}, getActivos: getActivosDeLaApp },
   );
 }
 const resultados: Page = { status: 200, html: fixture("busqueda-aproximada.html") };
@@ -201,6 +247,7 @@ test("la verificación de cada uno va aparte, y si la piden los dos va antes la 
   pending.add("jkanime");
   expect(sitios.getState()).toEqual({
     animeav1: { needsVerification: false, isBlocked: false, caida: null },
+    animeflv: { needsVerification: false, isBlocked: false, caida: null },
     jkanime: { needsVerification: true, isBlocked: true, caida: null },
   });
   expect(sitios.getToVerify()?.name).toBe("jkanime");
@@ -268,6 +315,48 @@ test.each(["unresponsive", "changed"] as const)(
     expect(visits()).toBe(4);
   },
 );
+
+describe("con AnimeAV1 caído, “Reintentar”", () => {
+  const { signal } = new AbortController();
+  type World = ReturnType<typeof setUp>;
+  const ficha = { sitio: "animeav1", slug: "karin" } as const;
+  test.each<[string, (world: World, isRetry: boolean) => Promise<SitioReading<unknown>>]>([
+    [
+      "la búsqueda, o su página siguiente",
+      ({ sitios }, isRetry) => sitios.search("animeav1", "karin", { page: 2, isRetry }),
+    ],
+    [
+      "la búsqueda de una Ficha",
+      ({ sitios }, isRetry) => sitios.readBusqueda("animeav1", "karin", { signal, isRetry }),
+    ],
+    [
+      "una Ficha",
+      ({ sitios }, isRetry) => sitios.readAnime(ficha, { known: null, signal, isRetry }),
+    ],
+  ])("lee de verdad %s, y si responde ya no está caído", async (_what, read) => {
+    const world = setUp();
+    const all = {
+      inicio: "unresponsive",
+      búsqueda: "unresponsive",
+      karin: "unresponsive",
+    } as const;
+    world.failing.animeav1 = all;
+    await world.readInicio("animeav1");
+
+    // Sigue igual: una sola visita, y descansa hasta la misma hora.
+    const { caida } = world.sitios.getState().animeav1;
+    await advance(minuteMs);
+    expect(await read(world, true)).toEqual({ status: "unresponsive" });
+    expect(world.visits()).toBe(2);
+    expect(world.sitios.getState().animeav1.caida).toEqual(caida);
+
+    world.failing.animeav1 = {};
+    expect(await read(world, false)).toEqual({ status: "unresponsive" });
+    expect(world.visits()).toBe(2);
+    expect(await read(world, true)).toMatchObject({ status: "read" });
+    expect(world.why()).toBeNull();
+  });
+});
 
 describe("si su inicio ya se está leyendo cuando toca probarlo", () => {
   /** AnimeAV1 está caído, ya pasó el rato, y alguien lee su inicio, que tarda. */
@@ -397,11 +486,13 @@ test("no tener internet no es una caída, y perderlo después no quiere decir qu
   expect(why()).toBe("unresponsive");
 });
 
-test("con su verificación pendiente AnimeAV1 no está disponible, y a los 15 minutos prueba si aún la pide", async () => {
-  const { failing, pending, sitios, why, visits } = setUp();
-  failing.animeav1 = { inicio: "verification" };
-  pending.add("animeav1");
-  sitios.verificationChanged("animeav1");
+test("con su verificación pendiente el primero, que es jkanime, no está disponible, y a los 15 minutos prueba si aún la pide", async () => {
+  const { calls, failing, pending, sitios } = setUp({ activos: [jkanime, animeav1] });
+  const why = () => noDisponible(sitios.getState().jkanime);
+  const visits = () => calls.filter((call) => call.startsWith("jkanime: lee")).length;
+  failing.jkanime = { inicio: "verification" };
+  pending.add("jkanime");
+  sitios.verificationChanged("jkanime");
   expect(why()).toBe("verification");
 
   await advance(15 * minuteMs + 10 * secondMs);
@@ -409,8 +500,8 @@ test("con su verificación pendiente AnimeAV1 no está disponible, y a los 15 mi
   await advance(14 * minuteMs);
   expect(visits()).toBe(1);
 
-  pending.delete("animeav1");
-  sitios.verificationChanged("animeav1");
+  pending.delete("jkanime");
+  sitios.verificationChanged("jkanime");
   expect(why()).toBeNull();
   await advance(60 * minuteMs);
   expect(visits()).toBe(1);
@@ -433,10 +524,67 @@ test("jkanime no se prueba solo: se usa siempre que haga falta, y su fallo se ol
   expect(calls).toHaveLength(3);
 });
 
+test("al olvidar su fallo queda por comprobar, sin que se vea disponible entre medias, hasta que se vuelve a leer", async () => {
+  const { failing, sitios, onChange, readInicio, readFicha } = setUp();
+  const jkanime = () => sitios.getState().jkanime;
+  failing.jkanime = { inicio: "unresponsive", karin: "unresponsive" };
+  await readInicio("jkanime");
+  onChange.mockClear();
+  await advance(15 * minuteMs + 10 * secondMs);
+  expect(jkanime()).toMatchObject({ caida: null, porComprobar: "unresponsive" });
+  expect(onChange).toHaveBeenCalledOnce();
+
+  // Lo primero que se lee falla: sigue caído, aunque sea solo la página de una Ficha.
+  await readFicha("jkanime", "karin");
+  expect(jkanime().caida).toMatchObject({ cause: "unresponsive" });
+  await advance(15 * minuteMs + 10 * secondMs);
+  failing.jkanime = {};
+  await readFicha("jkanime", "karin");
+  expect(jkanime()).toEqual({ needsVerification: false, isBlocked: false, caida: null });
+});
+
 describe("los Servidores de un Episodio", () => {
   const { signal } = new AbortController();
   const read = (sitios: ReturnType<typeof setUp>["sitios"], sitio: SitioId = "animeav1") =>
     sitios.readServidores({ sitio, slug: "karin", number: 1 }, signal);
+
+  test("si no queda otro, se comprueba jkanime entero, y caído no se vuelve a visitar por cada Episodio", async () => {
+    const { calls, failing, sitios } = setUp();
+    failing.jkanime = { "karin/1": "unresponsive" };
+    await read(sitios, "jkanime");
+    expect(await sitios.confirmDown("jkanime")).toBe(false);
+
+    failing.jkanime = { "karin/1": "unresponsive", inicio: "unresponsive" };
+    await read(sitios, "jkanime");
+    expect(await sitios.confirmDown("jkanime")).toBe(true);
+    const before = calls.length;
+    expect(await sitios.confirmDown("jkanime")).toBe(true);
+    expect(await read(sitios, "jkanime")).toEqual({ status: "unresponsive" });
+    expect(calls).toHaveLength(before);
+    // Al olvidarlo, el primero que lo necesite dice si volvió.
+    await advance(15 * minuteMs + 10 * secondMs);
+    await read(sitios, "jkanime");
+    expect(calls.slice(before)).toEqual(["jkanime: lee karin/1"]);
+    expect(sitios.isDown("jkanime")).toBe(true);
+  });
+
+  test.each([
+    ["el primero", animeav1.id, [animeav1, jkanime]],
+    ["otro", animeav1.id, [jkanime, animeav1]],
+  ] as [string, SitioId, Sitio[]][])(
+    "si es %s, su inicio se mira una vez por cada página que falla, lo pregunten las veces que lo pregunten",
+    async (_name, id, activos) => {
+      const { calls, failing, sitios } = setUp({ activos });
+      failing[id]["karin/1"] = "unresponsive";
+      const inicio = `${id}: lee los Últimos agregados`;
+      for (const times of [1, 2, 3, 4]) {
+        await read(sitios, id);
+        expect(await sitios.confirmDown(id)).toBe(false);
+        expect(await sitios.confirmDown(id)).toBe(false);
+        expect(calls.filter((call) => call === inicio)).toHaveLength(times);
+      }
+    },
+  );
 
   test("si solo falla la página de un Episodio, AnimeAV1 sigue disponible", async () => {
     const { calls, failing, sitios, why } = setUp();

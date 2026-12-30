@@ -1,30 +1,33 @@
-import { fichaKey, type Sitio, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { fichaKey, type Sitio, type SitioId, sitioEn } from "@rice-anime/shared";
+import type { DesktopRequests } from "../../shared/ipc.ts";
 import {
   type AnimeEncontrado,
+  isComoCaido,
   type NoDisponible,
   noDisponible,
   type PaginaDeBusqueda,
+  type Pedido,
   type SitioReading,
   type SitiosState,
-  type WhenAsked,
 } from "../../shared/sitios.ts";
 
-/** Las páginas cargadas, juntas. `null` mientras no termina la primera. */
-type SearchReading = SitioReading<PaginaDeBusqueda> | null;
+/** Las páginas cargadas de un Sitio, juntas, o por qué no se pudo leer. */
+type Lectura = Exclude<SitioReading<PaginaDeBusqueda>, { status: "cancelled" }>;
 
 export interface AnimeSearch {
-  /** La misma mientras el Usuario no busque otra vez, aunque se repita o pase a jkanime. */
+  /** La misma mientras el Usuario no busque otra vez, aunque se repita o pase a otro Sitio. */
   id: string;
   text: string;
-  /** Lo que dio AnimeAV1. */
-  principal: SearchReading;
-  /** Lo que da jkanime, si se buscó también ahí: es lo que se muestra. */
-  respaldo: {
-    reading: SearchReading;
-    /** No lo pidió el Usuario: se buscó porque AnimeAV1 no está disponible. */
-    isAutomatic: boolean;
-  } | null;
+  /** Lo que dio cada Sitio. Los que faltan no se han mirado. */
+  lecturas: Partial<Record<SitioId, Lectura>>;
+  /** Los que no se leyeron porque estaban caídos: cuando vuelvan, se pueden mirar. */
+  caidos: SitioId[];
+  /** Donde se está buscando ahora, o `null` si ya terminó. */
+  buscando: SitioId | null;
+  /** El que se ve cuando no se está buscando. */
+  viendo: SitioId;
+  /** Lo que se ve no lo pidió el Usuario: es del primer Sitio que no está caído. */
+  isAutomatic: boolean;
   /**
    * Cómo va la página que se pidió de más, o por qué falló. `null` si no se pidió ninguna. Va aparte de lo que ya
    * se cargó: si falla, no se pierde.
@@ -32,118 +35,186 @@ export interface AnimeSearch {
   siguiente: "loading" | NoDisponible | null;
 }
 
-/** La búsqueda que se muestra, o `null` si no hay ninguna. */
-export function useAnimeSearch(sitios: SitiosState) {
-  const [search, setSearch] = useState<AnimeSearch | null>(null);
-  /** La que se muestra. Si mientras tanto se buscó otra cosa o se cerró, un resultado ya no interesa. */
-  const latest = useRef<AnimeSearch | null>(null);
-  const show = (next: AnimeSearch | null) => {
-    latest.current = next;
-    setSearch(next);
-  };
+/** De qué Sitios se dispone: los activos, por prioridad, y cómo está cada uno ahora. */
+export interface Donde {
+  activos: readonly Sitio[];
+  sitios: SitiosState;
+}
 
-  useEffect(
-    () => () => {
-      latest.current = null;
-      window.riceAnime.cancelSearch();
-    },
-    [],
+/** El Usuario pulsó "Reintentar". */
+const reintento: Pedido = { isRetry: true };
+
+type Api = Pick<DesktopRequests, "searchAnimes" | "getSitiosState" | "cancelSearch">;
+
+const hasResults = ({ lecturas }: AnimeSearch, id: SitioId) => {
+  const lectura = lecturas[id];
+  return lectura?.status === "read" && lectura.value.animes.length > 0;
+};
+
+/** Falta que el Usuario pase su verificación. A uno libre no se le espera: está como caído. */
+const isWaiting = ({ id, isLibre }: Sitio, sitios: SitiosState) => !isLibre && sitios[id].isBlocked;
+
+/** Ya se sabe qué da. No lo está si no se pudo leer y ahora sí se podría. */
+function isMirado({ lecturas, caidos }: AnimeSearch, sitio: Sitio, sitios: SitiosState) {
+  const lectura = lecturas[sitio.id];
+  if (!lectura) return false;
+  if (caidos.includes(sitio.id)) return isComoCaido(sitio, noDisponible(sitios[sitio.id]));
+  return lectura.status !== "verification" || isWaiting(sitio, sitios);
+}
+
+/** Los que faltan por mirar, por prioridad. El que espera la verificación se puede dejar atrás. */
+const porMirar = (search: AnimeSearch, { activos, sitios }: Donde) =>
+  activos.filter(
+    (sitio) =>
+      !isMirado(search, sitio, sitios) &&
+      !(search.buscando === sitio.id && isWaiting(sitio, sitios)),
   );
 
-  /** Busca en AnimeAV1 y, si no está disponible, en jkanime. */
-  async function run({ id, text }: Pick<AnimeSearch, "id" | "text">) {
-    const started: AnimeSearch = { id, text, principal: null, respaldo: null, siguiente: null };
-    show(started);
-    const { searchAnimes, getSitiosState } = window.riceAnime;
-    const principal = await searchAnimes(sitioPrincipal.id, text, { whenAsked: "ask" });
-    const state = principal.status === "read" ? null : (await getSitiosState())[sitioPrincipal.id];
-    if (latest.current !== started) return;
-    if (state && noDisponible(state)) {
-      // Con la de AnimeAV1 casi nunca hace falta la otra: no se piden las dos a la vez.
-      const whenAsked = state.isBlocked ? "probe" : "wait";
-      await searchRespaldo({ ...started, principal }, true, whenAsked);
-    }
-    // La pasó justo ahora.
-    else if (principal.status === "verification") await run(started);
-    else show({ ...started, principal });
-  }
+/** Deja donde se estaba buscando. Si esperaba la verificación, queda dicho que la pide. */
+function leave(search: AnimeSearch, { activos, sitios }: Donde): AnimeSearch {
+  const { buscando, lecturas } = search;
+  const left = { ...search, buscando: null, siguiente: null, isAutomatic: false };
+  if (!buscando || !isWaiting(sitioEn(activos, buscando), sitios)) return left;
+  return { ...left, lecturas: { ...lecturas, [buscando]: { status: "verification" } } };
+}
 
-  async function searchRespaldo(
+/**
+ * Hace las búsquedas, un Sitio cada vez. `onChange` recibe la que hay que mostrar, o `null` al cerrarla: si
+ * mientras tanto cambió, un resultado que llegue tarde ya no interesa.
+ */
+export function createBuscador(api: Api, onChange: (search: AnimeSearch | null) => void) {
+  let latest: AnimeSearch | null = null;
+  const show = (next: AnimeSearch | null) => {
+    latest = next;
+    onChange(next);
+  };
+
+  /** Busca en ese Sitio. `null` si el resultado ya no interesa. */
+  async function lookIn(
     search: AnimeSearch,
-    isAutomatic: boolean,
-    whenAsked: WhenAsked = "wait",
+    sitio: Sitio,
+    pedido: Pedido,
+  ): Promise<AnimeSearch | null> {
+    const { id, isLibre } = sitio;
+    const started: AnimeSearch = { ...search, buscando: id, siguiente: null };
+    show(started);
+    // A uno libre no se le pasa la verificación: se prueba por si ya no la pide.
+    const whenAsked = isLibre ? "probe" : "wait";
+    const lectura = await api.searchAnimes(id, search.text, { whenAsked, ...pedido });
+    const why =
+      lectura.status === "read" || lectura.status === "verification"
+        ? null
+        : noDisponible((await api.getSitiosState())[id]);
+    if (latest !== started || lectura.status === "cancelled") return null;
+    const isCaido = isComoCaido(sitio, lectura.status === "verification" ? "verification" : why);
+    const otros = search.caidos.filter((caido) => caido !== id);
+    return {
+      ...started,
+      buscando: null,
+      lecturas: { ...search.lecturas, [id]: lectura },
+      caidos: isCaido ? [...otros, id] : otros,
+    };
+  }
+
+  /** Busca en el primero y, mientras estén caídos, en los siguientes. */
+  async function run(
+    { id, text }: Pick<AnimeSearch, "id" | "text">,
+    activos: readonly Sitio[],
+    pedido: Pedido = {},
   ) {
-    const respaldo = { reading: null, isAutomatic };
-    const started: AnimeSearch = { ...search, respaldo, siguiente: null };
-    show(started);
-    const { searchAnimes } = window.riceAnime;
-    const reading = await searchAnimes(sitioRespaldo.id, search.text, { whenAsked });
-    if (latest.current === started) show({ ...started, respaldo: { reading, isAutomatic } });
+    const [primero] = activos;
+    if (!primero) return;
+    let search: AnimeSearch = {
+      ...{ id, text, lecturas: {}, caidos: [], buscando: null, viendo: primero.id },
+      ...{ isAutomatic: true, siguiente: null },
+    };
+    for (const sitio of activos) {
+      const next = await lookIn(search, sitio, pedido);
+      if (!next) return;
+      search = { ...next, viendo: sitio.id };
+      if (!next.caidos.includes(sitio.id)) break;
+    }
+    show(search);
   }
 
-  /** Lee la página siguiente de lo que se muestra. Pulsar otra vez mientras carga no pide otra. */
-  async function loadMore(search: AnimeSearch) {
-    const reading = shownOf(search);
-    const page = reading?.status === "read" && reading.value.nextPage;
-    if (!page || search.siguiente === "loading" || search !== latest.current) return;
-    const started: AnimeSearch = { ...search, siguiente: "loading" };
-    show(started);
-    const { id } = search.respaldo ? sitioRespaldo : sitioPrincipal;
-    // Si falla se dice, y no se sigue en jkanime: serían resultados de los dos.
-    const options = { whenAsked: "ask", page } as const;
-    const next = await window.riceAnime.searchAnimes(id, search.text, options);
-    if (latest.current === started) show(withPage(started, next));
+  /** Busca en esos, y para en el primero con resultados. Si ninguno los tiene, siguen los que se veían. */
+  async function lookInEach(from: AnimeSearch, porBuscar: readonly Sitio[], pedido: Pedido = {}) {
+    let search = from;
+    for (const sitio of porBuscar) {
+      const next = await lookIn(search, sitio, pedido);
+      if (!next) return;
+      const isFound = hasResults(next, sitio.id);
+      search = isFound || !hasResults(next, next.viendo) ? { ...next, viendo: sitio.id } : next;
+      if (isFound) break;
+    }
+    show(search);
   }
-
-  /** Volvió AnimeAV1: lo que jkanime todavía no pudo dar se busca ahí. */
-  const principalIsBack = useEffectEvent(() => {
-    if (!search?.respaldo?.isAutomatic) return;
-    if (search.respaldo.reading?.status !== "read") run(search);
-  });
-  const isPrincipalDown = noDisponible(sitios[sitioPrincipal.id]) !== null;
-  useEffect(() => {
-    if (!isPrincipalDown) principalIsBack();
-  }, [isPrincipalDown]);
-
-  /** Se pasó la de jkanime, y la búsqueda no la había esperado. */
-  const respaldoIsVerified = useEffectEvent(() => {
-    if (!search?.respaldo?.isAutomatic) return;
-    if (search.respaldo.reading?.status === "verification") run(search);
-  });
-  const { isBlocked } = sitios[sitioRespaldo.id];
-  useEffect(() => {
-    if (!isBlocked) respaldoIsVerified();
-  }, [isBlocked]);
 
   return {
-    search,
-    /** Busca en AnimeAV1. Si no está disponible, sigue solo en jkanime. */
-    start: (text: string) => run({ id: crypto.randomUUID(), text }),
-    /** Busca lo mismo en jkanime, sin olvidar lo que dio AnimeAV1. */
-    searchRespaldo: (search: AnimeSearch) => searchRespaldo(search, false),
-    /** Vuelve a lo que dio AnimeAV1, sin buscar otra vez si ya se leyó. */
-    backToPrincipal(search: AnimeSearch) {
-      if (search.principal?.status !== "read") return run(search);
-      show({ ...search, respaldo: null, siguiente: null });
-      return window.riceAnime.cancelSearch();
+    /** Empieza una búsqueda. */
+    start: (text: string, { activos }: Donde) => run({ id: crypto.randomUUID(), text }, activos),
+
+    /** Busca lo mismo en los que faltan por mirar. */
+    searchOtros: (search: AnimeSearch, donde: Donde) =>
+      lookInEach(leave(search, donde), porMirar(search, donde)),
+
+    /** Vuelve a lo que dio ese Sitio, sin buscar otra vez. Si pide la verificación, la espera y sigue. */
+    async view(search: AnimeSearch, sitio: Sitio, donde: Donde) {
+      if ((search.buscando ?? search.viendo) === sitio.id) return;
+      const left = leave(search, donde);
+      if (left.lecturas[sitio.id]?.status === "verification") {
+        const otros = porMirar(left, donde).filter(({ id }) => id !== sitio.id);
+        return lookInEach(left, [sitio, ...otros]);
+      }
+      show({ ...left, viendo: sitio.id });
+      await api.cancelSearch();
     },
-    loadMore,
+
+    /** Lee la página siguiente de lo que se ve. Pulsar otra vez mientras carga no pide otra. */
+    async loadMore(search: AnimeSearch, { activos }: Donde) {
+      const lectura = search.lecturas[search.viendo];
+      const page = lectura?.status === "read" && lectura.value.nextPage;
+      if (!page || search.buscando || search.siguiente === "loading" || search !== latest) return;
+      const started: AnimeSearch = { ...search, siguiente: "loading" };
+      show(started);
+      // Si falla se dice, y no se sigue en otro Sitio: serían resultados de los dos.
+      const whenAsked = sitioEn(activos, search.viendo).isLibre ? "probe" : "ask";
+      const options = { whenAsked, page, ...(search.siguiente && reintento) } as const;
+      const next = await api.searchAnimes(search.viendo, search.text, options);
+      if (latest === started) show(withPage(started, next));
+    },
+
     /** Repite la que falló. */
-    retry: (search: AnimeSearch) =>
-      search.respaldo && !search.respaldo.isAutomatic ? searchRespaldo(search, false) : run(search),
+    retry: (search: AnimeSearch, { activos }: Donde) =>
+      search.isAutomatic
+        ? run(search, activos, reintento)
+        : lookInEach(search, [sitioEn(activos, search.viendo)], reintento),
+
+    /**
+     * Cambió qué Sitios hay, o cómo están. Si volvió uno de más prioridad y todavía no hay nada que ver, o si se
+     * apagó el que se ve, empieza otra vez.
+     */
+    async sitiosChanged(search: AnimeSearch, { activos, sitios }: Donde) {
+      const shown = search.buscando ?? search.viendo;
+      const place = activos.findIndex(({ id }) => id === shown);
+      const isBack = activos
+        .slice(0, Math.max(place, 0))
+        .some((one) => search.caidos.includes(one.id) && !isMirado(search, one, sitios));
+      const isRead = !search.buscando && search.lecturas[shown]?.status === "read";
+      if (place < 0 || (search.isAutomatic && !isRead && isBack)) await run(search, activos);
+    },
+
     close() {
       show(null);
-      window.riceAnime.cancelSearch();
+      return api.cancelSearch();
     },
   };
 }
 
-/** Lo que se muestra: si se buscó en jkanime, lo suyo. */
-const shownOf = ({ principal, respaldo }: AnimeSearch) => (respaldo ? respaldo.reading : principal);
-
 /** La búsqueda, con otra página al final de lo que ya se veía. Si no se pudo leer, eso sigue igual. */
 export function withPage(search: AnimeSearch, next: SitioReading<PaginaDeBusqueda>): AnimeSearch {
-  const shown = shownOf(search);
+  const { viendo, lecturas } = search;
+  const shown = lecturas[viendo];
   if (next.status === "cancelled" || shown?.status !== "read")
     return { ...search, siguiente: null };
   if (next.status !== "read") return { ...search, siguiente: next.status };
@@ -152,13 +223,8 @@ export function withPage(search: AnimeSearch, next: SitioReading<PaginaDeBusqued
   for (const anime of next.value.animes) {
     if (!byKey.has(fichaKey(anime))) byKey.set(fichaKey(anime), anime);
   }
-  const reading = { ...next, value: { ...next.value, animes: [...byKey.values()] } };
-  const { respaldo } = search;
-  return {
-    ...search,
-    ...(respaldo ? { respaldo: { ...respaldo, reading } } : { principal: reading }),
-    siguiente: null,
-  };
+  const lectura = { ...next, value: { ...next.value, animes: [...byKey.values()] } };
+  return { ...search, lecturas: { ...lecturas, [viendo]: lectura }, siguiente: null };
 }
 
 /**
@@ -167,61 +233,84 @@ export function withPage(search: AnimeSearch, next: SitioReading<PaginaDeBusqued
  */
 export type Siguiente = "unknown" | "none" | "ready" | "loading" | NoDisponible;
 
-/** Lo que se muestra de una búsqueda. Es siempre de un solo Sitio. */
+/** Un Sitio en el recorrido, y cómo va. */
+export interface Paso {
+  sitio: Sitio;
+  va:
+    | { name: "sin-mirar" | "buscando" | "verification" | "no-responde" }
+    /** `hasMore`: son los que cargaron, y quedan más. */
+    | { name: "read"; count: number; hasMore: boolean };
+  /** Es el que se ve. Mientras se busca no se ve ninguno. */
+  isCurrent: boolean;
+  /** Se puede volver a él. */
+  canView: boolean;
+}
+
+/** Lo que se muestra de una búsqueda. Los resultados son siempre de un solo Sitio. */
 export interface Busqueda {
-  /**
-   * Hay que decir que es de jkanime. `because` es por qué no puede ser de AnimeAV1, o `null` si se puede volver
-   * a lo suyo. `null` si es de AnimeAV1, o si no hay nada de lo que decir de dónde es.
-   */
-  origen: { because: NoDisponible | null } | null;
+  /** Los Sitios activos, por prioridad. */
+  pasos: Paso[];
   contenido:
     | { name: "loading"; sitio: Sitio }
     | { name: "problem"; sitio: Sitio; problem: NoDisponible }
     | { name: "results"; sitio: Sitio; animes: AnimeEncontrado[]; siguiente: Siguiente };
-  /** Se ofrece buscar en jkanime, que solo se visita si el Usuario lo pide. */
-  ofreceRespaldo: boolean;
+  /** Quedan Sitios por mirar, contando el que se está mirando. */
+  quedanOtros: boolean;
+  /** Se miraron todos, y ninguno tiene nada. */
+  isEnNinguno: boolean;
 }
 
-/** Qué se muestra de una búsqueda, según cómo están los Sitios ahora. */
-export function busquedaFor(search: AnimeSearch, sitios: SitiosState): Busqueda {
-  const { principal, respaldo, siguiente } = search;
-  if (!respaldo) {
+/** Qué se muestra de una búsqueda, según qué Sitios hay y cómo están ahora. */
+export function busquedaFor(search: AnimeSearch, donde: Donde): Busqueda {
+  const { activos, sitios } = donde;
+  const contenido = contenidoOf(search, donde);
+  const pasos = activos.map((sitio): Paso => {
+    const va = vaOf(search, sitio, sitios);
     return {
-      origen: null,
-      // La verificación de AnimeAV1 no se espera: si la pide, se sigue en jkanime.
-      contenido: contenidoOf(sitioPrincipal, principal, siguiente, false),
-      ofreceRespaldo: principal !== null && principal.status !== "cancelled",
+      ...{ sitio, va },
+      isCurrent: contenido.name !== "loading" && contenido.sitio.id === sitio.id,
+      canView: va.name === "verification" || (va.name === "read" && va.count > 0),
     };
-  }
-  const { reading, isAutomatic } = respaldo;
-  const because = isAutomatic ? noDisponible(sitios[sitioPrincipal.id]) : null;
-  // Sin que el Usuario lo pidiera, un fallo de jkanime no necesita decir de dónde es.
-  const hasFailed = reading !== null && reading.status !== "read";
-  const origen = isAutomatic && hasFailed ? null : { because };
-  // Si la piden los dos, primero la de AnimeAV1: al pasarla se busca ahí.
-  const isWaitingPrincipal = because === "verification" && reading?.status === "verification";
-  const contenido = isWaitingPrincipal
-    ? ({ name: "problem", sitio: sitioPrincipal, problem: "verification" } as const)
-    : contenidoOf(sitioRespaldo, reading, siguiente, sitios[sitioRespaldo.id].isBlocked);
-  return { origen, contenido, ofreceRespaldo: false };
+  });
+  return {
+    ...{ pasos, contenido },
+    quedanOtros: activos.length > 1 && porMirar(search, donde).length > 0,
+    isEnNinguno: pasos.every(({ va }) => va.name === "read" && va.count === 0),
+  };
 }
 
-/** `isWaiting`: lo que falta por leer espera a que el Usuario pase la verificación. */
-function contenidoOf(
-  sitio: Sitio,
-  reading: SearchReading,
-  siguiente: AnimeSearch["siguiente"],
-  isWaiting: boolean,
-): Busqueda["contenido"] {
-  // Una búsqueda cancelada ya no se muestra: si llega aquí, es que otra ocupa su lugar.
-  if (!reading || reading.status === "cancelled") {
-    return isWaiting
+function vaOf(search: AnimeSearch, sitio: Sitio, sitios: SitiosState): Paso["va"] {
+  if (search.buscando === sitio.id)
+    return { name: isWaiting(sitio, sitios) ? "verification" : "buscando" };
+  const lectura = search.lecturas[sitio.id];
+  if (!lectura || !isMirado(search, sitio, sitios)) return { name: "sin-mirar" };
+  if (lectura.status === "read") {
+    const { animes, nextPage } = lectura.value;
+    return { name: "read", count: animes.length, hasMore: typeof nextPage === "number" };
+  }
+  return {
+    name: problemOf(sitio, lectura.status) === "verification" ? "verification" : "no-responde",
+  };
+}
+
+/** A uno libre no se le pasa la verificación: para el Usuario, no responde. */
+const problemOf = ({ isLibre }: Sitio, problem: NoDisponible): NoDisponible =>
+  problem === "verification" && isLibre ? "unresponsive" : problem;
+
+function contenidoOf(search: AnimeSearch, { activos, sitios }: Donde): Busqueda["contenido"] {
+  const { buscando, viendo, lecturas, siguiente } = search;
+  const sitio = sitioEn(activos, buscando ?? viendo);
+  const lectura = lecturas[sitio.id];
+  if (buscando || !lectura) {
+    return isWaiting(sitio, sitios)
       ? { name: "problem", sitio, problem: "verification" }
       : { name: "loading", sitio };
   }
-  if (reading.status !== "read") return { name: "problem", sitio, problem: reading.status };
-  const { animes, nextPage } = reading.value;
+  if (lectura.status !== "read")
+    return { name: "problem", sitio, problem: problemOf(sitio, lectura.status) };
+  const { animes, nextPage } = lectura.value;
   if (nextPage === undefined) return { name: "results", sitio, animes, siguiente: "unknown" };
   if (nextPage === null) return { name: "results", sitio, animes, siguiente: "none" };
-  return { name: "results", sitio, animes, siguiente: siguiente ?? "ready" };
+  const pedida = siguiente && siguiente !== "loading" ? problemOf(sitio, siguiente) : siguiente;
+  return { name: "results", sitio, animes, siguiente: pedida ?? "ready" };
 }

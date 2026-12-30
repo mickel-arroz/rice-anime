@@ -4,8 +4,14 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { text } from "node:stream/consumers";
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
-import type { FichaUpload, SitioId } from "@rice-anime/shared";
+import {
+  type FichaUpload,
+  type SitioId,
+  sitiosConocidosHeader,
+  sitiosConocidosValue,
+} from "@rice-anime/shared";
 import { busqueda, fakeAnimeav1 } from "./fake-animeav1.ts";
+import { fakeAnimeflv } from "./fake-animeflv.ts";
 import { episodioPage, fakeJkanime } from "./fake-jkanime.ts";
 import { fakeServidor } from "./fake-servidor.ts";
 import { answerImages, test as base, home } from "./fixtures.ts";
@@ -18,15 +24,22 @@ type AppFixtures = Pick<
 
 export const otherId = "0b7e6a52-3c1d-4f0a-9a55-5d1c3f1f2a10";
 
+interface OpenOptions {
+  failing: string | null;
+  searched: boolean;
+  activos: readonly SitioId[] | undefined;
+}
+
 /**
- * La app con sesión en la API de verdad, y los dos Sitios falsos. Con `searched`, con una búsqueda ya
+ * La app con sesión en la API de verdad, y los Sitios falsos. Con `searched`, con una búsqueda ya
  * hecha en jkanime, tras dar AnimeAV1 un solo Anime: One Piece.
  */
 async function open(
   { openApp, startApi, startRealApi, seedSession }: AppFixtures,
-  { failing, searched }: { failing: string | null; searched: boolean },
+  { failing, searched, activos }: OpenOptions,
 ) {
   const animeav1 = fakeAnimeav1();
+  const animeflv = fakeAnimeflv();
   const site = fakeJkanime();
   /** Lo que hay fuera de esta PC, salvo la API: los Sitios y lo que dice si hay internet. */
   const internet = { isDown: false };
@@ -35,11 +48,12 @@ async function open(
       internet.isDown ? response.destroy() : listener(request, response),
     );
   const animeav1Url = `${await outside(animeav1.listener)}/`;
+  const animeflvUrl = `${await outside(animeflv.listener)}/`;
   const jkanimeUrl = `${await outside(site.listener)}/`;
   const onlineUrl = await outside((_request, response) => response.writeHead(204).end());
   const sessionToken = await seedSession();
   // Un intermediario, para poder cortar la conexión con la API.
-  const realUrl = await startRealApi();
+  let realUrl = await startRealApi({ activos });
   const api = {
     offline: false,
     /** Peticiones que la API responde con un error, como "PUT /seguimientos". Varias, en una lista. */
@@ -48,8 +62,12 @@ async function open(
     slow: null as string | null,
     /** Retiene la respuesta de las que fallan, y de las de `slow`, hasta que se cumpla. */
     held: Promise.resolve(),
+    /** Otra lista de Sitios activos, como si se desplegara la API con ella. `null`: la suya. */
+    sitiosActivos: null as unknown,
     /** Las que llegaron, en orden, como "GET /seguimientos". */
     requests: [] as string[],
+    /** Las que ya respondió la API de verdad: lo que cambiaban está guardado. */
+    answered: [] as string[],
   };
   const apiUrl = await startApi(async (request, response) => {
     if (api.offline) return response.destroy();
@@ -65,14 +83,23 @@ async function open(
     try {
       const init = { method, headers: headers as Record<string, string>, body };
       const answer = await fetch(new URL(url, realUrl), init);
+      api.answered.push(`${method} ${url}`);
       response.writeHead(answer.status, { "content-type": "application/json" });
-      response.end(await answer.text());
+      const { sitiosActivos } = api;
+      const isRegistro = answer.ok && `${method} ${url}` === "PUT /dispositivo";
+      response.end(
+        sitiosActivos && isRegistro
+          ? JSON.stringify({ ...((await answer.json()) as object), sitiosActivos })
+          : await answer.text(),
+      );
     } catch {
       // Al terminar el test, la API se cierra antes que la app.
       response.destroy();
     }
   });
-  const app = await openApp(apiUrl, { sessionToken, animeav1Url, jkanimeUrl, onlineUrl });
+  const app = await openApp(apiUrl, {
+    ...{ sessionToken, animeav1Url, animeflvUrl, jkanimeUrl, onlineUrl },
+  });
   const window = await app.firstWindow();
   await answerImages(window);
   await expect(home(window)).toBeVisible();
@@ -85,8 +112,8 @@ async function open(
   /** Cierra la app y la vuelve a abrir, con la sesión que ya tenía o con la de ese token. */
   const reopenApp = async ({ sessionToken = "", isHiddenStart = false } = {}) => {
     await current.close();
-    const urls = { animeav1Url, jkanimeUrl, onlineUrl };
-    current = await openApp(apiUrl, { ...urls, sessionToken, isHiddenStart });
+    const same = { animeav1Url, animeflvUrl, jkanimeUrl, onlineUrl };
+    current = await openApp(apiUrl, { ...same, sessionToken, isHiddenStart });
     return current;
   };
   /** Igual, y devuelve su ventana. */
@@ -100,7 +127,12 @@ async function open(
     let token: Promise<string> | undefined;
     return async (method: string, path: string, data?: unknown) => {
       token ??= seedSession();
-      const headers = { authorization: `Bearer ${await token}`, "x-dispositivo-id": id };
+      const headers = {
+        authorization: `Bearer ${await token}`,
+        "x-dispositivo-id": id,
+        // Tiene la misma versión de la app.
+        [sitiosConocidosHeader]: sitiosConocidosValue,
+      };
       const init = { method, headers, ...(data !== undefined && { body: JSON.stringify(data) }) };
       const response = await fetch(new URL(path, realUrl), init);
       const answer = await response.text();
@@ -114,9 +146,13 @@ async function open(
     };
   };
   const otherDispositivo = createDispositivo(otherId);
+  /** Despliega la API con otra lista de Sitios activos, sobre la misma base. */
+  const deploy = async (activos: readonly SitioId[]) => {
+    realUrl = await startRealApi({ activos });
+  };
   return {
-    ...{ animeav1, site, internet, api, app, window, animeav1Url, jkanimeUrl },
-    ...{ reopen, reopenApp, otherDispositivo, createDispositivo },
+    ...{ animeav1, animeflv, site, internet, api, app, window, animeav1Url, jkanimeUrl },
+    ...{ reopen, reopenApp, otherDispositivo, createDispositivo, deploy },
   };
 }
 
@@ -128,15 +164,19 @@ export const test = base.extend<{
   failingAtOpen: string | null;
   /** Se abre con una búsqueda ya hecha en jkanime. */
   searchedAtOpen: boolean;
+  /** Otra lista de Sitios activos, por prioridad: la dice la API. Sin ella, la de `fixtures.ts`. */
+  activos: readonly SitioId[] | undefined;
 }>({
   failingAtOpen: [null, { option: true }],
   searchedAtOpen: [true, { option: true }],
+  activos: [undefined, { option: true }],
   opened: async (
-    { openApp, startApi, startRealApi, seedSession, failingAtOpen, searchedAtOpen },
+    { openApp, startApi, startRealApi, seedSession, failingAtOpen, searchedAtOpen, activos },
     use,
   ) => {
     const fixtures = { openApp, startApi, startRealApi, seedSession };
-    await use(await open(fixtures, { failing: failingAtOpen, searched: searchedAtOpen }));
+    const options = { failing: failingAtOpen, searched: searchedAtOpen, activos };
+    await use(await open(fixtures, options));
   },
 });
 
@@ -301,3 +341,12 @@ export async function followElsewhere(
     found: "none",
   });
 }
+
+/** Los Sitios que usa la app ahora. */
+export const activosDe = (window: Page) =>
+  window.evaluate(async () => {
+    const { riceAnime } = globalThis as unknown as {
+      riceAnime: { getSitiosActivos(): Promise<{ id: string }[]> };
+    };
+    return (await riceAnime.getSitiosActivos()).map(({ id }) => id);
+  });

@@ -5,7 +5,7 @@ import {
   type DescargaRegistrada,
   type FichaRef,
   type FichasDeAnime,
-  sitios,
+  sitiosConocidos,
 } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import type { Validacion } from "../../shared/validar.ts";
@@ -41,7 +41,7 @@ function catalogo(
 ): FichasDeAnime {
   const detectedAt = "2026-12-24T20:00:00.000Z";
   return {
-    sitios: sitios.map(({ id }) => {
+    sitios: sitiosConocidos.map(({ id }) => {
       const found = titles.find(([{ sitio }]) => sitio === id);
       if (!found) return { sitio: id, estado: "missing", ficha: null };
       const [{ slug }, title] = found;
@@ -525,4 +525,13 @@ test("si no se sabe qué registró la API, o qué está en cola, no lo inventa",
 
   api.failing = false;
   expect(await validar(descargas, catalogo([1, 2]))).toEqual(done([1], 1, null));
+});
+
+test("los que solo tiene en un Sitio apagado se encuentran en la carpeta, y no cuentan como que faltan", async () => {
+  await putVideos("Karin", fileNames([3]));
+  const { descargas, sync } = setUp({ api: fakeApi() });
+  await sync();
+
+  const anime = { ...catalogo(upTo(4)), noDisponibles: [3, 4] };
+  expect(await validar(descargas, anime)).toEqual(done([3], 1, [1, 2]));
 });

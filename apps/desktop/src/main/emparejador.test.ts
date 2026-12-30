@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PasoState } from "../shared/emparejador.ts";
 import type { AnimeEncontrado, SitioReading } from "../shared/sitios.ts";
 import { createEmparejador } from "./emparejador.ts";
-import { animeLeido, enJkanime } from "./testing.ts";
+import { animeLeido, enJkanime, getActivosDeLaApp, sitiosCon } from "./testing.ts";
 
 const second = 1000;
 const minute = 60 * second;
@@ -131,7 +131,11 @@ function createWorld(...titles: string[]) {
     const onSearched = vi.fn();
     const emparejador = createEmparejador({
       request,
+      getActivos: getActivosDeLaApp,
       getSeguidos: async () => (await request("/seguimientos")).json(),
+      getConocidos: async () => null,
+      getVistos: async () => null,
+      onSearchedSinSitio: () => {},
       reader: {
         readAnime: ({ slug }) => {
           const ficha = world.fichas[slug];
@@ -141,7 +145,7 @@ function createWorld(...titles: string[]) {
         readInicio: () => visit(inicio, { ultimos: [], nuevos: [] }),
       },
       isBusy: () => world.isBusy,
-      isAvailable: () => !world.isDown,
+      getSitios: () => sitiosCon(() => (world.isDown ? "unresponsive" : null)),
       file: world.file,
       onSearched,
       onChange: (state) => states.push(state),

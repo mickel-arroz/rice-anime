@@ -22,7 +22,7 @@ App de escritorio gratuita para Windows, macOS y Linux. Busca en AnimeAV1 y, cua
 
 ## Qué hace
 
-- **Descarga sola.** Cada 4 horas revisa si salió algo de lo que sigues y lo guarda en tu carpeta, en 1080p cuando lo hay.
+- **Descarga sola.** Cada 4 horas revisa si salió algo de lo que sigues y lo guarda en tu carpeta. Prefiere 1080p, y se queda con 720p si así no tiene que pedirte una verificación.
 - **Baja también lo que elijas.** Un Episodio o varios sueltos, aunque no sigas el Anime.
 - **Reconoce lo que ya tienes.** Busca en tu carpeta los Episodios de lo que sigues y no los baja otra vez.
 - **Aguanta los cortes.** Si se va internet o apagas la computadora, sigue la próxima vez. Si un Servidor de video falla, prueba con otro.
@@ -84,7 +84,7 @@ Ya puedes cerrar la ventana. Para salir del todo, usa **Salir** en el icono de l
 <details>
 <summary><b>¿Por qué me pide pasar una verificación?</b></summary>
 
-jkanime, y a veces AnimeAV1, comprueban que eres una persona. Pulsa **Pasar verificación** y resuélvela en la ventana que se abre: la app no puede hacerlo por ti. Mientras tanto, los Episodios que la necesitan esperan y los demás siguen bajando.
+A veces jkanime comprueba que eres una persona. Pulsa **Pasar verificación** y resuélvela en la ventana que se abre: la app no puede hacerlo por ti. Mientras tanto, los Episodios que la necesitan esperan y los demás siguen bajando.
 
 </details>
 

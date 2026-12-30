@@ -4,8 +4,9 @@ import {
   animeNuevoMs,
   animesNuevosPath,
   fichaKey,
+  isActivo,
   type SitioId,
-  sitios,
+  sitiosConocidos,
 } from "@rice-anime/shared";
 import {
   and,
@@ -13,6 +14,7 @@ import {
   desc,
   eq,
   gte,
+  inArray,
   isNull,
   not,
   or,
@@ -29,10 +31,10 @@ import {
   fichasConDatosJson,
   isOfAnime,
   isPrincipalOf,
+  juntarIguales,
   readFichasConDatos,
   seasonKey,
   sitiosDecididosJson,
-  twinOf,
 } from "./anime.ts";
 import { hasNoEpisodios, publishedMs } from "./catalogo.ts";
 import type { Db } from "./db/db.ts";
@@ -40,18 +42,19 @@ import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./db/de-ficha.ts";
 import { animeNuevo, episodio, ficha, seguimiento } from "./db/schema.ts";
 import { descarteOf } from "./descartes.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
+import { type Activos, createVista, isUsado, type Vista } from "./vista.ts";
 
 /*
  * Los Animes nuevos: los que un Sitio añadió hace poco y ya tienen algún Episodio. Los escribe la Revisión
  * para todos, y cada Usuario ve los que no sigue ni descartó.
  */
 
-export function animesNuevosRoutes({ db, requireSession }: RouteDependencies) {
+export function animesNuevosRoutes({ db, activos, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
-  const findAnimesNuevos = prepareAnimesNuevos(db);
+  const findAnimesNuevos = prepareAnimesNuevos(db, activos);
 
   routes.get(animesNuevosPath, requireSession, async (c) =>
-    c.json<AnimeNuevo[]>(await findAnimesNuevos(c.var.user.id)),
+    c.json<AnimeNuevo[]>(await findAnimesNuevos(c.var.vista, c.var.user.id)),
   );
 
   return routes;
@@ -135,14 +138,14 @@ const principal = alias(ficha, "principal");
  * Prepara la consulta de los Animes de un Usuario que tienen alguna Ficha que cumpla `isWanted`, cada uno una
  * vez. `values` son los huecos de `isWanted`.
  */
-function prepareAnimes(db: Db, isWanted: SQL | undefined) {
+function prepareAnimes(db: Db, todas: Vista, isWanted: SQL | undefined) {
   const userId = sql.placeholder("userId");
   const isFollowed = sql<number>`exists (select 1 from ${seguimiento}
     where ${and(eq(seguimiento.userId, userId), isOfAnime(seguimiento, userId, principal))})`;
   const animes = db
     .select({
       ...{ sitio: principal.sitio, slug: principal.slug },
-      ...{ title: principal.title, imageUrl: principal.imageUrl },
+      title: principal.title,
       fichas: fichasConDatosJson(userId, principal),
       decididos: sitiosDecididosJson(userId, principal),
       since: sinceOf(userId, principal),
@@ -150,7 +153,7 @@ function prepareAnimes(db: Db, isWanted: SQL | undefined) {
       descarte: descarteOf(userId, principal),
     })
     .from(ficha)
-    .innerJoin(principal, isPrincipalOf(principal, userId, ficha))
+    .innerJoin(principal, isPrincipalOf(todas, principal, userId, ficha))
     .where(isWanted)
     .groupBy(principal.sitio, principal.slug)
     .prepare();
@@ -159,7 +162,7 @@ function prepareAnimes(db: Db, isWanted: SQL | undefined) {
       ...row,
       name: seasonKey(row.title),
       isFollowed: isFollowed === 1,
-      fichas: readFichasConDatos(fichas),
+      fichas: readFichasConDatos(todas.activos, fichas),
       decididos: JSON.parse(decididos) as SitioId[],
     }));
 }
@@ -176,13 +179,14 @@ const isListedAsNew = isOfAnyFicha(
 
 /**
  * Prepara las Fichas de un Sitio que se llaman como alguno de esos Animes, que se muestran con la de otro. Las
- * que sobran las quita `twinOf`. SQLite no compara sin acentos ni signos: una con otro slug que solo se
+ * que sobran las quita `juntarIguales`. SQLite no compara sin acentos ni signos: una con otro slug que solo se
  * diferencie en eso no se encuentra.
  */
-function prepareNamedLike(db: Db, sitio: SitioId) {
+function prepareNamedLike(db: Db, todas: Vista, sitio: SitioId) {
   // Por separado: con un `or`, SQLite recorre todas las del Sitio en vez de usar el índice de cada una.
   const find = prepareAnimes(
     db,
+    todas,
     sql`${ficha}.rowid in (
       select ${suFicha}.rowid from ${ficha} as ${suFicha} where ${eq(suFicha.sitio, sitio)}
         and ${suFicha.slug} in (select value from json_each(${sql.placeholder("slugs")}))
@@ -201,12 +205,23 @@ function prepareNamedLike(db: Db, sitio: SitioId) {
   };
 }
 
-/** Los que ve un Usuario, del más nuevo al más antiguo. */
-function prepareAnimesNuevos(db: Db) {
-  const findListed = prepareAnimes(db, isListedAsNew);
-  const namedLike = sitios.map(({ id }) => prepareNamedLike(db, id));
+/**
+ * Los que ve un Usuario, del más nuevo al más antiguo. Si es nuevo, y si ya lo sigue o lo descartó, se decide con todas
+ * sus Fichas; lo que se enseña sale solo de los Sitios que se usan y la app conoce.
+ */
+function prepareAnimesNuevos(db: Db, activos: Activos) {
+  // Una sola para todas las apps: lo que no ve cada una se quita al final.
+  const todas = createVista(
+    activos,
+    sitiosConocidos.map(({ id }) => id),
+  );
+  const findListed = prepareAnimes(db, todas, isListedAsNew);
+  // También los de un Sitio apagado: el Anime que ya estaba en él, o que se sigue de él, no es nuevo.
+  const namedLike = sitiosConocidos.map(({ id }) => prepareNamedLike(db, todas, id));
+  const porSuSitio = bySitio(activos);
 
-  return async (userId: string): Promise<AnimeNuevo[]> => {
+  return async (vista: Vista, userId: string): Promise<AnimeNuevo[]> => {
+    const isDeUsado = (sitio: SitioId) => isActivo(vista.usados, sitio);
     const oldest = oldestSince();
     const listed = await findListed(userId, { oldest });
     if (listed.length === 0) return [];
@@ -218,17 +233,21 @@ function prepareAnimesNuevos(db: Db) {
     ];
 
     const found = new Map<string, Omit<AnimeNuevo, "since"> & { since: number }>();
+    const iguales = juntarIguales(activos, animes);
     for (const one of listed) {
-      const twin = twinOf(one, animes);
-      const mismos = (twin ? [one, twin] : [one]).sort(bySitio);
-      const [shown = one] = mismos;
+      const mismos = iguales.get(one) ?? [one];
       const since = Math.min(...mismos.flatMap(({ since }) => since ?? []));
       // Sin ningún Episodio, `since` es infinito.
       if (!Number.isFinite(since) || since < oldest) continue;
       if (mismos.some(({ isFollowed, descarte }) => isFollowed || descarte === "discarded"))
         continue;
+      const fichas = mismos
+        .flatMap(({ fichas }) => fichas)
+        .filter(({ sitio }) => isDeUsado(sitio))
+        .sort(porSuSitio);
+      const [shown] = fichas;
+      if (!shown) continue;
       const { sitio, slug, title, imageUrl } = shown;
-      const fichas = mismos.flatMap(({ fichas }) => fichas).sort(bySitio);
       const isRestored = mismos.some(({ descarte }) => descarte === "restored");
       found.set(fichaKey(shown), {
         ...{ sitio, slug, title, imageUrl, since, ...datosOf(fichas) },
@@ -277,7 +296,7 @@ export function insertAltas(db: Db, altas: Alta[], now: Date) {
  * de los que se van a mostrar sin su carátula, su tipo, su estado o cuántos Episodios tienen; de cualquiera,
  * también si ya no está en la lista, las que hacen falta para saber desde cuándo es nuevo.
  */
-export const findPorLeer = (db: Db, listedSince: Date) =>
+export const findPorLeer = (db: Db, vista: Vista, listedSince: Date) =>
   db
     .select({
       ...{ sitio: ficha.sitio, slug: ficha.slug },
@@ -288,32 +307,38 @@ export const findPorLeer = (db: Db, listedSince: Date) =>
     .from(animeNuevo)
     .innerJoin(ficha, isOfFicha(ficha, animeNuevo))
     .where(
-      or(
-        and(
-          gte(animeNuevo.listedAt, listedSince),
-          or(
-            hasNoEpisodios(animeNuevo),
-            and(
-              isStillNew(fichaSinceOf(animeNuevo, ficha)),
-              // Lo demás que dice su card, una sola vez: puede que su Sitio no lo diga, o que use uno que no se conoce.
-              or(
-                isNull(ficha.imageUrl),
-                and(
-                  isNull(ficha.revisedAt),
-                  or(
-                    isNull(ficha.tipo),
-                    // Por esto solo no se visita jkanime, que puede pedir una verificación.
-                    and(
-                      eq(ficha.sitio, "animeav1"),
-                      or(isNull(ficha.estado), isNull(ficha.listedCount)),
+      and(
+        isUsado(vista, animeNuevo.sitio),
+        or(
+          and(
+            gte(animeNuevo.listedAt, listedSince),
+            or(
+              hasNoEpisodios(animeNuevo),
+              and(
+                isStillNew(fichaSinceOf(animeNuevo, ficha)),
+                // Lo demás que dice su card, una sola vez: puede que su Sitio no lo diga, o que use uno que no se conoce.
+                or(
+                  isNull(ficha.imageUrl),
+                  and(
+                    isNull(ficha.revisedAt),
+                    or(
+                      isNull(ficha.tipo),
+                      // Por esto solo no se visita un Sitio que puede pedir una verificación.
+                      and(
+                        inArray(
+                          ficha.sitio,
+                          vista.activos.filter(({ isLibre }) => isLibre).map(({ id }) => id),
+                        ),
+                        or(isNull(ficha.estado), isNull(ficha.listedCount)),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
+          isUndecided(animeNuevo, ficha),
         ),
-        isUndecided(animeNuevo, ficha),
       ),
     )
     // Si se corta, que falten los menos nuevos.

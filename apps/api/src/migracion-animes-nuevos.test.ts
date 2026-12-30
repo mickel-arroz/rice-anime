@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { openFileDb } from "./db/file-db.ts";
 import respuestas from "./fixtures/respuestas-f6.json" with { type: "json" };
+import { primeraDiferencia } from "./testing-diferencia.ts";
 import { createOldDb, openUpdated } from "./testing-migracion.ts";
 
 /** F6 tenía las migraciones de la 0000 a la 0018. */
@@ -18,11 +19,11 @@ afterEach(() => void vi.useRealTimers());
 
 /**
  * Sin lo que F6 no decía, y que a la app de entonces no le molesta: cuándo salió el último Episodio de un
- * Seguimiento, y cuál es el siguiente de una Ficha.
+ * Seguimiento, cuál es el siguiente de una Ficha y en qué Sitios ya se buscó un Anime.
  */
 const withoutAdded = (answer: unknown) =>
   JSON.parse(JSON.stringify(answer), (key, value) => {
-    if (key === "expected") return undefined;
+    if (key === "expected" || key === "buscadoEn") return undefined;
     if (key !== "lastEpisodio" || value === null) return value;
     const { publishedAt: _, ...before } = value;
     return before;
@@ -39,7 +40,7 @@ test.each([
     const { get } = await open(email, id);
 
     for (const [path, before] of Object.entries(respuestas[name])) {
-      expect(withoutAdded(await get(path)), path).toEqual(before);
+      expect(primeraDiferencia(withoutAdded(await get(path)), before), path).toBeNull();
     }
     expect(api.errors).toEqual([]);
   },

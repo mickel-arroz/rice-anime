@@ -3,9 +3,10 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import type { RequestListener, Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { porSitio } from "@rice-anime/shared";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { DescargaStage, WaitCause } from "../../shared/descargas.ts";
-import { enJkanime } from "../testing.ts";
+import { enJkanime, getActivosDeLaApp } from "../testing.ts";
 import { createMeasure } from "./calidad.ts";
 import { createConexionesPorServidor } from "./conexiones.ts";
 import { createDescargar } from "./descargar.ts";
@@ -97,10 +98,12 @@ async function download(
       servidores.map(async ({ playerUrl }) => enlaces.find(({ url }) => url === playerUrl) ?? null),
     passVerification: async () => {},
     isDown: () => false,
+    confirmDown: async () => false,
   };
   const descargar = createDescargar({
     ...openDisk(),
-    sitios: { animeav1: sitio, jkanime: sitio },
+    getActivos: getActivosDeLaApp,
+    sitios: porSitio(() => sitio),
     measure: createMeasure({ fetch, ffprobe, stallMs, retryMs: 10 }),
     hasInternet: async () => isOnline(),
     conexionesDe: createConexionesPorServidor(),

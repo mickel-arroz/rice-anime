@@ -2,7 +2,7 @@ import {
   altasUpload,
   type FichaUpload,
   fichaUpload,
-  sitios,
+  sitiosConocidos,
   type UltimoAgregado,
   ultimosAgregadosUpload,
 } from "@rice-anime/shared";
@@ -31,7 +31,7 @@ interface AnimeCase {
 export interface AdapterFixtures {
   search: {
     /** Sin `nextPage`, el Sitio no dice si hay otra página. */
-    found: { html: string; count: number; first: AnimeEncontrado; nextPage?: number };
+    found: { html: string; count: number; first: AnimeEncontrado; nextPage?: number | null };
     none: string;
     /** Páginas que no son una búsqueda, o ya no se entienden. */
     changed: Record<string, string>;
@@ -55,6 +55,8 @@ export interface AdapterFixtures {
     changed: Record<string, string>;
   };
   servidores: {
+    /** De qué Episodio son. Sin él, da igual. */
+    episodio?: { slug: string; number: number };
     /** Varios Episodios, con los nombres de los que se pueden usar. */
     found: Record<string, { html: string; names: string[] }>;
     none: string;
@@ -94,7 +96,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
   ) =>
     (await read(adapter.anime(slug, { known, horario: null, onProgress: () => {} }), page, answer))
       ?.ficha ?? null;
-  const episodio = { slug: anime.short.slug, number: 1 };
+  const episodio = servidores.episodio ?? { slug: anime.short.slug, number: 1 };
   const readServidores = (page: Page) => read(adapter.servidores(episodio), page);
   const numbersOf = (leido: FichaUpload | null) => leido?.episodios.map(({ number }) => number);
   const isOwnImage = (url: string | null) => url === null || url.startsWith(sitio.imagesUrl);
@@ -194,7 +196,7 @@ export function testAdapter(adapter: SitioAdapter, fixtures: AdapterFixtures) {
 
   describe(`el adaptador de ${sitio.name}`, () => {
     test("es de un Sitio de la lista", () => {
-      expect(sitios).toContain(sitio);
+      expect(sitiosConocidos).toContain(sitio);
     });
 
     test("lee el slug, el título y la imagen de cada Anime encontrado, en el orden de la página", async () => {

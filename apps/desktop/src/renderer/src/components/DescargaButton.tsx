@@ -1,4 +1,4 @@
-import type { FichaRef } from "@rice-anime/shared";
+import type { FichaRef, Sitio } from "@rice-anime/shared";
 import type { DescargasDeEstaPc, FichaPorElegir } from "../../../shared/descargas.ts";
 import { apartadoInfo } from "../apartados.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
@@ -17,10 +17,14 @@ export interface DescargasContext
   offline: boolean;
   /** El nombre del sistema: "Windows". */
   system: string;
+  /** Los Sitios que se usan, por prioridad. */
+  activos: readonly Sitio[];
   /** Devuelve si quedó elegida otra Carpeta raíz. */
   chooseFolder: () => Promise<boolean>;
   /** Las Fichas del Anime de esa donde puede estar ese Episodio, con la principal primero. */
   fichasDe: (ficha: FichaRef, number: number) => FichaRef[];
+  /** Si algún Sitio puede dar ese Episodio, por lo que se sabe. */
+  canAsk: (number: number) => boolean;
   /** Abre la elección de la Ficha de ese Anime. */
   onChooseFicha: (anime: FichaPorElegir) => void;
 }
@@ -40,7 +44,7 @@ export function DescargaButton(props: DescargaButtonProps) {
   const { ficha, episodio, context, onAct, canGoFirst = false } = props;
   const { sitio, slug } = ficha;
   const asked = { sitio, slug, number: episodio.number };
-  const { enCurso, offline, system, isAsking, ask, chooseFolder } = context;
+  const { enCurso, offline, isAsking, ask, chooseFolder } = context;
   const askButton = (text: string, onClick: () => void) => (
     <SteadyButton
       variant="secondary"
@@ -53,6 +57,7 @@ export function DescargaButton(props: DescargaButtonProps) {
       {text}
     </SteadyButton>
   );
+  const canAsk = context.canAsk(episodio.number);
   const retry = () => ask(asked, "retry");
   const nowButton = (onClick: () => unknown, disabled = false) => (
     <SteadyButton
@@ -138,14 +143,17 @@ export function DescargaButton(props: DescargaButtonProps) {
     case "apart":
       return (
         <ApartadoButton
-          action={apartadoInfo(episodio.apartado).action}
+          action={apartadoInfo(episodio.apartado, context.activos).action}
           onChoose={context.onChooseFicha}
         />
       );
+    case "no-sitio":
+      return null;
     case "downloading":
       return enCursoButton();
     case "failed": {
-      const { action } = falloInfo(episodio.last, system);
+      if (!canAsk) return null;
+      const { action } = falloInfo(episodio.last, context);
       if (action === "retry") return retryButtons();
       if (action !== "change-folder") return null;
       return askButton("Cambiar carpeta", async () => {
@@ -153,8 +161,8 @@ export function DescargaButton(props: DescargaButtonProps) {
       });
     }
     case "cancelled":
-      return retryButtons();
+      return canAsk ? retryButtons() : null;
     default:
-      return askButton("Volver a descargar", () => ask(asked, "redownload"));
+      return canAsk && askButton("Volver a descargar", () => ask(asked, "redownload"));
   }
 }

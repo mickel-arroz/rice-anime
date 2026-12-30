@@ -63,9 +63,11 @@ test("si se pide comprobar todos muchas veces, hay una pasada a la vez y como mu
 });
 
 test("comprobar un solo Anime no espera a la pasada por todos", async () => {
-  const { descargas, holdNext, settled, problemOf } = await openRegistered();
+  const { descargas, tested, holdNext, settled, problemOf } = await openRegistered();
   const release = holdNext();
   descargas.resume();
+  // Hasta que la pasada esté detenida: si no, a veces se detendría la comprobación de abajo.
+  await vi.waitFor(() => expect(tested.onRootOpened).toBeUndefined());
   await rm(join(folder, "Trigun", "01.mp4"));
 
   await descargas.checkAnime(enJkanime("trigun"), "Trigun");

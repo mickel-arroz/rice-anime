@@ -1,21 +1,23 @@
 import {
   type FichaRef,
+  isActivo,
   porSitio,
   type Sitio,
   type SitioId,
   sitioConfirmMs,
   sitioId,
-  sitioPrincipal,
-  sitios,
+  sitiosConocidos,
 } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type {
   PaginaDeBusqueda,
+  Pedido,
   SearchOptions,
   SitioReading,
   SitioState,
   SitiosState,
 } from "../../shared/sitios.ts";
+import { type ConActivos, isLibreEn } from "./activos.ts";
 import type { ServidoresLeidos } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 import { createDisponibilidad, type Disponibilidad } from "./disponibilidad.ts";
@@ -23,10 +25,10 @@ import type { SitioReader } from "./sitio-reader.ts";
 
 interface Abierto {
   reader: SitioReader;
-  browser: Pick<SitioBrowser, "getState" | "openVerification">;
+  browser: Pick<SitioBrowser, "getState" | "openVerification" | "cancelVerification">;
 }
 
-interface SitiosOptions {
+interface SitiosOptions extends ConActivos {
   hasInternet(): Promise<boolean>;
   /** Cambió cómo está alguno. */
   onChange(): void;
@@ -36,19 +38,21 @@ export type Sitios = ReturnType<typeof createSitios>;
 
 /**
  * Todos los Sitios abiertos. Cada uno tiene su sesión y su propia Verificación anti-bots. Aquí se sabe
- * cuáles se pueden usar: si el principal falla no se visita en un rato, y lo que se le pida termina
- * enseguida con el mismo fallo.
+ * cuáles se pueden usar: si el primero de los activos falla no se visita en un rato, y lo que se le pida
+ * termina enseguida con el mismo fallo.
  */
 export function createSitios(
   abiertos: Record<SitioId, Abierto>,
-  { hasInternet, onChange }: SitiosOptions,
+  { hasInternet, onChange, getActivos }: SitiosOptions,
 ) {
+  /** Solo el primero se prueba solo. Los demás no se visitan sin necesidad. */
+  const isPrimero = (id: SitioId) => getActivos()[0]?.id === id;
   const watchOf = (id: SitioId): Disponibilidad =>
     createDisponibilidad({
       isBlocked: () => abiertos[id].browser.getState().isBlocked,
       hasInternet,
-      // El de respaldo no se visita sin necesidad.
-      probe: id === sitioPrincipal.id ? () => probe(id) : null,
+      isProbed: () => isPrimero(id),
+      probe: () => probe(id),
       onChange,
     });
   const disponibilidad = porSitio(watchOf);
@@ -58,18 +62,33 @@ export function createSitios(
   /** La búsqueda de Inicio. */
   let searching = new AbortController();
   const cancelSearch = () => searching.abort();
-  const stateOf = (id: SitioId): SitioState => ({
-    ...abiertos[id].browser.getState(),
-    caida: disponibilidad[id].getCaida(),
-  });
+  const stateOf = (id: SitioId): SitioState => {
+    const porComprobar = disponibilidad[id].getPorComprobar();
+    return {
+      ...abiertos[id].browser.getState(),
+      caida: disponibilidad[id].getCaida(),
+      ...(porComprobar && { porComprobar }),
+    };
+  };
+  /** Su inicio respondió después de la última página suya que no. */
+  const isConfirmado = porSitio(() => false);
 
-  /** Lee del Sitio, si no está descansando, y toma nota de cómo fue. */
+  /**
+   * Lee del Sitio, si no está descansando o si el Usuario reintenta, y toma nota de cómo fue. Toda lectura pasa
+   * por aquí: uno apagado no se visita, lo pida quien lo pida.
+   */
   const read = async <T>(
     id: SitioId,
-    kind: { isGeneral: boolean },
+    kind: { isGeneral: boolean } & Pedido,
     run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
   ): Promise<SitioReading<T>> =>
-    disponibilidad[parse(id)].read(kind, () => run(abiertos[id].reader));
+    isActivo(getActivos(), parse(id))
+      ? disponibilidad[id].read(kind, async () => {
+          const reading = await run(abiertos[id].reader);
+          if (reading.status === "unresponsive") isConfirmado[id] = false;
+          return reading;
+        })
+      : { status: "unresponsive" };
   const general = { isGeneral: true };
   const deUnaPagina = { isGeneral: false };
 
@@ -87,21 +106,21 @@ export function createSitios(
     });
     clearTimeout(timer || undefined);
     await disponibilidad[id].report(status === "cancelled" ? "unresponsive" : status, general);
+    isConfirmado[id] = status === "read";
   }
 
   /** Falló una página que no es el inicio, y no se sabía nada: comprueba si es todo el Sitio. */
   async function confirm(id: SitioId, limitMs?: number) {
-    // El de respaldo no se visita sin necesidad.
-    if (id === sitioPrincipal.id && !disponibilidad[id].getCaida()) await probe(id, limitMs);
+    if (isPrimero(id) && !disponibilidad[id].getCaida()) await probe(id, limitMs);
   }
 
-  /** Busca en un Sitio. Que falle un título no quiere decir que falle el Sitio principal: lo dice su inicio. */
+  /** Busca en un Sitio. Que falle un título no quiere decir que falle el primer Sitio: lo dice su inicio. */
   async function readSearch<T>(
     id: SitioId,
     run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
-    limitMs?: number,
+    { isRetry, limitMs }: Pedido & { limitMs?: number } = {},
   ) {
-    const reading = await read(id, { isGeneral: id !== sitioPrincipal.id }, run);
+    const reading = await read(id, { isGeneral: !isPrimero(id), isRetry }, run);
     const isFailed = reading.status === "unresponsive" || reading.status === "changed";
     if (isFailed) await confirm(id, limitMs);
     return reading;
@@ -117,7 +136,7 @@ export function createSitios(
     search(
       id: SitioId,
       text: string,
-      { whenAsked, page = 1 }: SearchOptions = {},
+      { whenAsked, page = 1, isRetry }: SearchOptions = {},
     ): Promise<SitioReading<PaginaDeBusqueda>> {
       parse(id);
       cancelSearch();
@@ -126,16 +145,15 @@ export function createSitios(
       if (!Number.isSafeInteger(page) || page < 1) throw new TypeError("Esa página no existe");
       searching = new AbortController();
       const options = { ...(whenAsked && { whenAsked }), signal: searching.signal };
-      return readSearch(
-        id,
-        (reader) => reader.readPaginaDeBusqueda(text, page, options),
-        sitioConfirmMs,
-      );
+      return readSearch(id, (reader) => reader.readPaginaDeBusqueda(text, page, options), {
+        isRetry,
+        limitMs: sitioConfirmMs,
+      });
     },
     cancelSearch,
     /** Busca aparte de la búsqueda de Inicio: ninguna cancela a la otra. */
-    readBusqueda: (id: SitioId, text: string, options: ReadOptions) =>
-      readSearch(id, (reader) => reader.readBusqueda(text, options)),
+    readBusqueda: (id: SitioId, text: string, { isRetry, ...options }: ReadOptions & Pedido) =>
+      readSearch(id, (reader) => reader.readBusqueda(text, options), { isRetry }),
     /**
      * Busca algo que solo completa lo que ya se ve. Si falla no pasa nada: no le pide la verificación al Usuario
      * ni comprueba si falla todo el Sitio.
@@ -144,11 +162,16 @@ export function createSitios(
       read(id, deUnaPagina, (reader) => reader.readBusqueda(text, { signal, whenAsked: "skip" })),
     readInicio: (id: SitioId, options: ReadOptions) =>
       read(id, general, (reader) => reader.readInicio(options)),
+    /** Si ese Sitio publica su horario. */
+    hasHorario: (id: SitioId) => abiertos[id].reader.hasHorario(),
     readHorario: (id: SitioId, options: ReadOptions) =>
       read(id, deUnaPagina, (reader) => reader.readHorario(options)),
     /** Lee una Ficha en su Sitio. */
-    readAnime: (ficha: FichaRef, options: Parameters<SitioReader["readAnime"]>[1]) =>
-      read(ficha.sitio, deUnaPagina, (reader) => reader.readAnime(ficha, options)),
+    readAnime: (
+      ficha: FichaRef,
+      { isRetry, ...options }: Parameters<SitioReader["readAnime"]>[1] & Pedido,
+    ) =>
+      read(ficha.sitio, { ...deUnaPagina, isRetry }, (reader) => reader.readAnime(ficha, options)),
 
     /** Lee los Servidores de video de un Episodio. Si su página no responde, comprueba si es todo el Sitio. */
     async readServidores(
@@ -156,6 +179,9 @@ export function createSitios(
       signal: AbortSignal,
     ): Promise<SitioReading<ServidoresLeidos>> {
       const { sitio } = episodio;
+      // Puede haber muchos esperando. Con que lo pruebe uno cada vez que toca, basta.
+      if (disponibilidad[sitio].getCaida()?.cause === "unresponsive")
+        return { status: "unresponsive" };
       const reading = await read(sitio, deUnaPagina, (reader) =>
         reader.readServidores(episodio, signal),
       );
@@ -164,12 +190,31 @@ export function createSitios(
     },
     /** Se sabe que falla todo él, y no una sola página. */
     isDown: (id: SitioId) => disponibilidad[id].getCaida() !== null,
+    /**
+     * Una página suya no respondió, y no hay otro Sitio: comprueba si falla todo él, aunque no sea el primero. Una
+     * vez por página: si ya se miró, basta.
+     */
+    async confirmDown(id: SitioId) {
+      const isKnown = disponibilidad[id].getCaida() || isConfirmado[id];
+      if (isActivo(getActivos(), id) && !isKnown) await probe(id);
+      return disponibilidad[id].getCaida() !== null;
+    },
     /** Alguien lo necesita antes, o después, de cuando tocaría probarlo. Solo si está caído. */
     restUntil: (id: SitioId, time: number) => disponibilidad[id].restUntil(time),
 
     /** El que pide la verificación. Si son varios, el que se usa antes. */
-    getToVerify: (): Sitio | null => sitios.find(({ id }) => stateOf(id).needsVerification) ?? null,
-    openVerification: (id: SitioId) => abiertos[parse(id)].browser.openVerification(),
+    getToVerify: (): Sitio | null =>
+      getActivos().find(({ id }) => stateOf(id).needsVerification) ?? null,
+    openVerification(id: SitioId) {
+      if (isActivo(getActivos(), parse(id))) abiertos[id].browser.openVerification();
+    },
+
+    /** Cambió la lista de activos. De uno apagado, o que ahora es libre, ya no se le pide la verificación al Usuario. */
+    activosChanged() {
+      for (const { id } of sitiosConocidos)
+        if (!isActivo(getActivos(), id) || isLibreEn(getActivos(), id))
+          abiertos[id].browser.cancelVerification();
+    },
 
     /** Empezó a hacer falta la verificación de ese Sitio, o dejó de hacer falta. */
     verificationChanged(id: SitioId) {

@@ -31,6 +31,14 @@
   min-width: 0;
 }
 
+/* Su etiqueta ocupa el sitio de la tercera línea del título: al salir o quitarse, la lista no se mueve. */
+.sinSitio {
+  --card-title-lines: 2;
+  --card-title-height: 2.8em;
+  --card-end-gap: 4px;
+  --card-end-padding: 0;
+}
+
 /* Pueden ser cientos: las que no se ven no se dibujan. El margen deja sitio al contorno del foco. */
 .list > li {
   display: flex;

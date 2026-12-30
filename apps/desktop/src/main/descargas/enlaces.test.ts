@@ -1,8 +1,10 @@
-import type { SitioId } from "@rice-anime/shared";
+import { type SitioId, sitiosActivos } from "@rice-anime/shared";
 import { describe, expect, test, vi } from "vitest";
 import type { Servidor } from "../sitios/adapter.ts";
 import { readServidores as readAnimeav1 } from "../sitios/animeav1/reader.ts";
 import { fixture as animeav1Fixture } from "../sitios/animeav1/testing.ts";
+import { readServidores as readAnimeflv } from "../sitios/animeflv/reader.ts";
+import { fixture as animeflvFixture, suelto } from "../sitios/animeflv/testing.ts";
 import { readServidores } from "../sitios/jkanime/reader.ts";
 import { fixture } from "../sitios/jkanime/testing.ts";
 import type { Measure } from "./calidad.ts";
@@ -26,6 +28,7 @@ type Heights = Record<string, number | null>;
 
 const servidoresOf: Record<SitioId, (page: string) => ReturnType<typeof readAnimeav1>> = {
   animeav1: (page) => readAnimeav1({ status: 200, html: animeav1Fixture(page) }),
+  animeflv: (page) => readAnimeflv({ status: 200, html: animeflvFixture(page) }, suelto),
   jkanime: (page) => readServidores({ status: 200, html: fixture(page) }),
 };
 
@@ -61,6 +64,7 @@ function setUp(
   const servidores = servidoresOf[sitio](page);
   if (servidores === "dubbed-only") throw new Error("Solo está doblado");
   const search = searchEnlaces({
+    activos: sitiosActivos,
     open: openOnly(sitio, servidores),
     resolve: (group, signal) => {
       groups.push(group.map(({ name }) => name).join(", "));
@@ -196,13 +200,18 @@ test("una Descarga a medias vuelve a su Servidor sin comparar, y si ya no sirve 
   expect(groups).toEqual(["Streamwish"]);
   expect(await search.best()).toMatchObject({ servidor: { name: "Mp4upload" } });
   expect(await search.best()).toMatchObject({ servidor: { name: "VOE" } });
-  expect(groups).toEqual(["Streamwish", "Mp4upload", "VOE, Desu, Magi"]);
+  // Antes de quedarse con 480p se prueban también los que casi nunca dan un enlace.
+  expect(groups).toEqual([
+    ...["Streamwish", "Mp4upload", "VOE, Desu, Magi"],
+    ...["Mega", "Filemoon", "Mixdrop", "Streamtape", "Doodstream", "SaveFiles"],
+  ]);
 });
 
 test("si se pierde la ventana de uno, detiene a los demás", async () => {
   const signals: AbortSignal[] = [];
   const servidores = readServidores({ status: 200, html: fixture("episodio-reciente.html") });
   const search = searchEnlaces({
+    activos: sitiosActivos,
     open: openOnly("jkanime", servidores as Servidor[]),
     resolve: (group, signal) => {
       signals.push(signal);
@@ -227,6 +236,7 @@ test("cuando uno detiene la comparación, los que terminan después ya no cuenta
   const [servidor] = readServidores({ status: 200, html: fixture("episodio-reciente.html") });
   if (!servidor) throw new Error("La página no trae ningún Servidor");
   const search = searchEnlaces({
+    activos: sitiosActivos,
     open: openOnly("jkanime", [servidor, { ...servidor }, { ...servidor }]),
     resolve: () => [
       Promise.resolve(enlaceOf("medido")),
@@ -264,6 +274,7 @@ test("de los que casi nunca dan un enlace, el que pide la verificación no se vu
   }));
   let tries = 0;
   const search = searchEnlaces({
+    activos: sitiosActivos,
     open: openOnly("animeav1", servidores),
     resolve: (group) =>
       group.map(async ({ playerUrl }) => {
@@ -317,6 +328,7 @@ function searchIn(
     return { name, playerUrl: `https://${name}.example/`, sizeBytes, tab };
   });
   return searchEnlaces({
+    activos: sitiosActivos,
     open: openOnly("jkanime", servidores),
     resolve: (group) => {
       onResolve(group.map(({ name }) => name));
@@ -468,6 +480,7 @@ test.each([
     ...{ name, playerUrl: `https://${name}.example/`, sizeBytes: null, tab: null },
   }));
   const search = searchEnlaces({
+    activos: sitiosActivos,
     open: async (sitio) => {
       // Al detenerlo no falla: responde lo que tenga.
       await step(`open ${sitio}`, controller.signal).catch(() => {});

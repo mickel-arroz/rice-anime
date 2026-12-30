@@ -1,4 +1,9 @@
-import type { IndiceDeVistos, TandaDeVistos, VistoGuardado } from "@rice-anime/shared";
+import {
+  type IndiceDeVistos,
+  sitiosSinCabecera,
+  type TandaDeVistos,
+  type VistoGuardado,
+} from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createTestApi } from "./testing.ts";
 import { open as openPc, type TestApi, wait } from "./testing-fichas.ts";
@@ -54,7 +59,8 @@ const open = async (api: TestApi, email?: string) => {
   };
 };
 const setUp = async () => {
-  const api = await createTestApi();
+  // Con los Sitios de siempre, la versión de los Vistos cuenta desde 0.
+  const api = await createTestApi({ conoce: sitiosSinCabecera.join() });
   return { api, pc: await open(api) };
 };
 type Pc = Awaited<ReturnType<typeof open>>;

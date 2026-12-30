@@ -43,3 +43,10 @@ test("pedir lo que falta es un solo viaje, además del de la sesión", async () 
   const { api, pc } = await setUp();
   expect(await api.tripsOf(() => pc.askFaltan("jkanime/karin"))).toBe(2);
 });
+
+test("emparejar son dos viajes, además del de la sesión", async () => {
+  const { api, pc } = await setUp();
+  await pc.publish("animeav1/bleach", upTo(12), "Bleach");
+  await pc.publish("jkanime/bleach", upTo(12), "Bleach");
+  expect(await api.tripsOf(() => pc.pair("animeav1/bleach", "jkanime/bleach"))).toBe(3);
+});

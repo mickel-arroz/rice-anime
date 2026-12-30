@@ -12,6 +12,9 @@ playwright-report/
 # ffmpeg y yt-dlp, que baja `pnpm tools`
 apps/desktop/tools/
 
+# Datos de `probar-f10.mjs`
+prueba-f10/
+
 # Bases de datos locales
 *.db
 *.db-shm

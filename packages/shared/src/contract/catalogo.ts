@@ -4,14 +4,16 @@ import {
   maxEpisodiosPerUpload,
   maxTitleLength,
 } from "../constants/catalogo.ts";
-import { type SitioId, sitioOf, sitios } from "../constants/sitios.ts";
+import { type SitioId, sitioOf, sitiosConocidos } from "../constants/sitios.ts";
 
 /*
  * El Catálogo lo comparten todos los Usuarios y cualquiera puede escribir en él, así que lo que se
  * sube tiene límites de tamaño y no elige a qué páginas lleva.
  */
 
-export const sitioId = z.enum(sitios.map(({ id }) => id));
+export const sitioId = z.enum(sitiosConocidos.map(({ id }) => id));
+/** Los Sitios en los que ya se buscó un Anime, y no estaba o no quedó claro cuál es. Falta si no hay ninguno. */
+export const buscadoEn = z.array(sitioId).optional();
 
 /** Los Sitios los hacen con el título completo: hay alguno de más de 200 caracteres. */
 export const fichaSlug = z

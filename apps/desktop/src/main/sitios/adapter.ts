@@ -52,7 +52,7 @@ export interface AnimeOptions {
    * cuadra con la del Sitio, todos.
    */
   known: ListedEpisodios | null;
-  /** Hace falta para la fecha prevista del siguiente Episodio. `null` si no se leyó. */
+  /** Hace falta para la fecha del último Episodio y, si el Sitio la da, la prevista del siguiente. `null` si no se leyó. */
   horario: Horario | null;
   /** Solo hace falta si la lista llega por partes. */
   onProgress(progress: AnimeProgress): void;

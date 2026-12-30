@@ -13,6 +13,7 @@ import { createTestApi } from "./testing.ts";
 
 const images: Record<SitioId, string> = {
   animeav1: "https://cdn.animeav1.com/covers/197.jpg",
+  animeflv: "https://animeflv.at/wp-content/uploads/2026/12/4503.jpg",
   jkanime: "https://cdn.jkdesa.com/assets/images/animes/image/karin.jpg",
 };
 

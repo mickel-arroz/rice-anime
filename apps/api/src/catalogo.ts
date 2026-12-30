@@ -36,7 +36,9 @@ export function catalogoRoutes({ db, requireSession }: RouteDependencies) {
   const findFicha = prepareFicha(db);
 
   routes.get(path, requireSession, async (c) => {
-    const found = await findFicha(c.var.user.id, readFichaRef(c));
+    const ref = readFichaRef(c);
+    const isOculta = c.var.vista.ocultos.includes(ref.sitio);
+    const found = isOculta ? null : await findFicha(c.var.user.id, ref);
     if (!found) throw new HTTPException(404);
     return c.json<Ficha>(found);
   });
@@ -57,7 +59,7 @@ export function readFichaRef(c: Context) {
   return ref.data;
 }
 
-/** El otro Sitio, el de la ruta (`:otro`). Responde 400 si no existe. */
+/** El Sitio de la ruta en el que se busca o se elige la Ficha de un Anime (`:otro`). Responde 400 si no existe. */
 export function readOtroSitio(c: Context) {
   const sitio = sitioId.safeParse(c.req.param("otro"));
   if (!sitio.success) throw new HTTPException(400);

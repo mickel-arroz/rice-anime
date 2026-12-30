@@ -1,3 +1,4 @@
+import type { Sitio } from "@rice-anime/shared";
 import {
   type Ref,
   useCallback,
@@ -10,11 +11,11 @@ import {
 import type { DescargasDeEstaPc, DescargasState } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
-import type { AnimeConTitulo } from "../../../shared/sitios.ts";
+import type { AnimeConTitulo, SitiosState } from "../../../shared/sitios.ts";
 import type { useOrden } from "../ajustes.ts";
 import { type Filtros, filtrar, sinFiltros } from "../filtros.ts";
 import { ordenar } from "../orden.ts";
-import { pasoFinished } from "../paso.ts";
+import { pasoFinished, sitiosDeLosQueSiguen } from "../paso.ts";
 import type { Seguimientos } from "../seguimientos.ts";
 import { NingunoPasa } from "./Filtrar.tsx";
 import { OrdenYFiltros } from "./OrdenYFiltros.tsx";
@@ -49,6 +50,9 @@ interface MisSeguimientosProps {
   percent: number | null;
   offline: boolean;
   paso: PasoState;
+  /** Los Sitios que se usan, por prioridad, y cómo está cada uno. */
+  activos: readonly Sitio[];
+  sitios: SitiosState;
   orden: ReturnType<typeof useOrden>;
   filtros: Filtros;
   onFiltrosChange: (filtros: Filtros) => void;
@@ -65,6 +69,8 @@ export function MisSeguimientos({
   percent,
   offline,
   paso,
+  activos,
+  sitios,
   orden: { orden, setOrden },
   filtros,
   onFiltrosChange,
@@ -72,18 +78,21 @@ export function MisSeguimientos({
   verVistos,
   onVerVistos,
 }: MisSeguimientosProps) {
+  const [hacia] = activos;
   const [protection, setProtection] = useState<TokenProtection>("encrypted");
 
   useEffect(() => {
     window.riceAnime.getTokenProtection().then(setProtection);
   }, []);
 
-  const { current, cola, pausados, apartados, terminadas, emparejados, ultimas } = descargas;
+  const { current, cola, pausados, apartados, sinSitio, terminadas, emparejados, ultimas } =
+    descargas;
   // Lo mismo mientras no cambie nada, para que la lista no se pinte otra vez al abrir un Detalle.
   const fuentes = useMemo(
-    () => ({ current, cola, pausados, apartados, terminadas, emparejados }),
-    [current, cola, pausados, apartados, terminadas, emparejados],
+    () => ({ current, cola, pausados, apartados, sinSitio, terminadas, emparejados }),
+    [current, cola, pausados, apartados, sinSitio, terminadas, emparejados],
   );
+  const donde = useMemo(() => ({ activos, sitios }), [activos, sitios]);
   const visibles = useMemo(
     () =>
       seguimientos &&
@@ -115,7 +124,7 @@ export function MisSeguimientos({
         <SeguimientoList
           seguimientos={visibles}
           descargas={fuentes}
-          percent={percent}
+          {...{ percent, donde }}
           onOpen={open}
         />
       );
@@ -145,7 +154,14 @@ export function MisSeguimientos({
   return (
     <>
       {warning && <Notice>{warning}</Notice>}
-      {paso?.status === "finished" && <PasoNotice {...pasoFinished(paso)} />}
+      {paso?.status === "finished" && hacia && (
+        <PasoNotice
+          {...pasoFinished(paso, {
+            desde: sitiosDeLosQueSiguen(paso.siguen, seguimientos, activos),
+            hacia,
+          })}
+        />
+      )}
       <TitleRow title="Estoy viendo">
         <Button ref={verVistos} variant="secondary" onClick={onVerVistos}>
           Ver vistos

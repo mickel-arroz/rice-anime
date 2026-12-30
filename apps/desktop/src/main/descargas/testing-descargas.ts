@@ -12,9 +12,12 @@ import {
   type FaltanRequest,
   type FichaAnterior,
   isSameFicha,
+  porSitio,
+  type Sitio,
   type SitioId,
   type Solicitud,
   type SueltosRequest,
+  sitiosActivos,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import type { DescargaStage, DescargasState, EpisodioRef } from "../../shared/descargas.ts";
@@ -263,6 +266,10 @@ export interface SetUp {
   conexionWaits?: Parameters<typeof createConexionesPorServidor>[0];
   /** Cada cuánto se guarda qué hay ya de un MP4. */
   saveMs?: number;
+  /** Con qué baja los videos la app. Por defecto, como `serveResumable` necesita. */
+  fetch?: typeof fetch;
+  /** Otra lista de Sitios activos. Después se cambia en `tested.activos`. */
+  activos?: readonly Sitio[];
 }
 
 export function setUp({
@@ -298,6 +305,10 @@ export function setUp({
   const keyIn = (sitio: SitioId, name: string) =>
     `${sitio}/${name}` in enlaces ? `${sitio}/${name}` : name;
   const tested = {
+    /** Los Sitios activos ahora. */
+    activos: more.activos ?? sitiosActivos,
+    /** El Usuario sigue queriendo lo que toca por seguir su Anime. */
+    isQuerido: true,
     /** Páginas de Episodio que se leyeron. */
     pages: [] as string[],
     /** De qué Sitio era cada una. */
@@ -369,6 +380,7 @@ export function setUp({
       return tested.passVerification(url, signal);
     },
     isDown: () => tested.down.has(id),
+    confirmDown: async () => tested.down.has(id),
     resolve: (_episodio, servidores) =>
       servidores.map((servidor) => {
         tested.tried.push(servidor.name);
@@ -379,7 +391,8 @@ export function setUp({
   const descargar = createDescargar({
     ...disk,
     openRoot,
-    sitios: { animeav1: sitio("animeav1"), jkanime: sitio("jkanime") },
+    sitios: porSitio(sitio),
+    getActivos: () => tested.activos,
     measure: async ({ url }) => {
       const name = Object.keys(enlaces).find((name) => enlaces[name]?.url === url) ?? "";
       const height = heights[name];
@@ -393,7 +406,7 @@ export function setUp({
     conexionesDe: createConexionesPorServidor(conexionWaits),
     transports: {
       file: createFileTransport({
-        ...{ fetch: fetchThenCut, stallMs, retryMs: 20 },
+        ...{ fetch: more.fetch ?? fetchThenCut, stallMs, retryMs: 20 },
         ...(tramoBytes && { tramoBytes }),
         ...(saveMs && { saveMs }),
       }),
@@ -412,6 +425,8 @@ export function setUp({
     colaFile: join(dir, `cola-${usuario}.json`),
     pausaFile: join(dir, `pausa-${usuario}.json`),
     esperas: { retryMs, recheckMs: 20 },
+    getActivos: () => tested.activos,
+    isQuerido: () => tested.isQuerido,
     findFicha: async (episodio, sitio) => {
       const ficha = descargas.fichasOf(episodio).find((one) => one.sitio === sitio);
       return ficha ? { status: "found", ficha } : tested.findFicha(episodio, sitio);
@@ -537,3 +552,16 @@ export const stagesOf = <Name extends DescargaStage["name"]>(
   states.flatMap(({ current }) =>
     current?.stage.name === name ? [current.stage as Extract<DescargaStage, { name: Name }>] : [],
   );
+
+/** Unos videos que dan enlace, con su altura. `null`, si no se puede medir. */
+export async function serveVideos(alturas: Record<string, number | null>) {
+  const enlaces = Object.fromEntries(
+    await Promise.all(
+      Object.keys(alturas).map(async (key) => [key, enlace(await serveVideo())] as const),
+    ),
+  );
+  const heights = Object.fromEntries(
+    Object.entries(alturas).flatMap(([key, height]) => (height ? [[key, height] as const] : [])),
+  );
+  return { enlaces, heights };
+}

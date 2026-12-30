@@ -74,7 +74,10 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
   vistos: Omit<VistosOptions, "request" | "ensureSaved" | "onSaved" | "onRemoved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
   animesNuevos: Omit<AnimesNuevosOptions, "request" | "vistos">;
-  descargas: Omit<DescargasOptions, "request" | "ensureSaved" | "findFicha">;
+  descargas: Omit<
+    DescargasOptions,
+    "request" | "ensureSaved" | "findFicha" | "getActivos" | "isQuerido"
+  >;
   dispositivos: Omit<DispositivosOptions, "request">;
   revision: Omit<
     RevisionOptions,
@@ -85,7 +88,16 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
     | "onRevisedElsewhere"
     | "onPendienteRead"
   >;
-  emparejador: Omit<EmparejadorOptions, "request" | "getSeguidos" | "isBusy" | "onSearched">;
+  emparejador: Omit<
+    EmparejadorOptions,
+    | "request"
+    | "getSeguidos"
+    | "getConocidos"
+    | "getVistos"
+    | "isBusy"
+    | "onSearched"
+    | "onSearchedSinSitio"
+  >;
   catalogo: Pick<Catalogo, "ensureSaved">;
   validador: Pick<ValidadorOptions, "openRoot" | "onChange">;
 }
@@ -97,6 +109,7 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
   const findFicha = createFindFicha({
     request,
     reader: options.emparejador.reader,
+    getActivos: options.revision.getActivos,
     fichasOf: (ficha) => descargas.fichasOf(ficha),
     getFichas: (ficha) => fichasDeAnime.get(ficha),
     onSearched: () => void seguimientos.reload(),
@@ -104,6 +117,14 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
   const descargas: Descargas = createDescargas({
     ...options.descargas,
     ...{ request, ensureSaved, findFicha },
+    getActivos: options.revision.getActivos,
+    isQuerido({ number, ...ficha }) {
+      const { seguimientos: seguidos } = seguimientos.getState();
+      const seguido = seguidos?.find((one) => hasFicha(one, ficha));
+      if (!seguidos || seguido) return !seguido || number >= seguido.startEpisodio;
+      // Lo que tocaba de uno que se terminó baja igual.
+      return vistos.getState().vistos?.some((one) => hasFicha(one, ficha)) ?? false;
+    },
   });
   const seguimientos = createSeguimientos({
     ...options.seguimientos,
@@ -204,8 +225,17 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
       if (!seguidos || failed) throw new Error("No se pudo saber qué Animes sigue");
       return seguidos;
     },
+    async getConocidos() {
+      await seguimientos.loaded();
+      return seguimientos.getState().seguimientos;
+    },
+    async getVistos() {
+      await vistos.loaded();
+      return vistos.getState().vistos;
+    },
     isBusy: revision.isRunning,
     onSearched,
+    onSearchedSinSitio: vistos.reload,
   });
   const validador = createValidador({
     ...options.validador,
@@ -244,6 +274,20 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
     /** Espera a que termine la Sincronización en curso, si la hay. */
     async synced() {
       await Promise.all([descargas.synced(), dispositivos.synced()]);
+    },
+
+    /**
+     * La API cambió qué Sitios se usan, o su orden. Lo que se ve de cada Anime puede salir de otra Ficha, y lo que
+     * espera al Usuario en un Sitio quizá ya no haga falta.
+     */
+    activosChanged() {
+      ultimosAgregados.reload();
+      animesNuevos.reload();
+      vistos.reload();
+      reloadFollowed();
+      descargas.retryApartados();
+      revision.activosChanged();
+      emparejador.sitiosChanged();
     },
 
     /** El Catálogo tiene Episodios nuevos de esa Ficha, que el Usuario puede seguir o no. */

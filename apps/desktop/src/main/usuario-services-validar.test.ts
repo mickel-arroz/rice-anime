@@ -4,8 +4,9 @@ import {
   type AnimeEnCola,
   type DescargaReport,
   type FichasDeAnime,
+  porSitio,
   type Seguimiento,
-  sitios,
+  sitiosConocidos,
 } from "@rice-anime/shared";
 import { expect, test, vi } from "vitest";
 import type { SitioReading, SitiosState } from "../shared/sitios.ts";
@@ -14,7 +15,7 @@ import { createBuscarVideos } from "./descargas/buscar-videos.ts";
 import { createComprobar } from "./descargas/comprobacion.ts";
 import type { OpenRoot } from "./descargas/descargar.ts";
 import { dir, enCola, folder, openDisk, prepareDescargas } from "./descargas/testing-descargas.ts";
-import { enJkanime, signedIn } from "./testing.ts";
+import { enJkanime, getActivosDeLaApp, signedIn, sitiosCon } from "./testing.ts";
 import { createUsuarioServices } from "./usuario-services.ts";
 
 /* "Validar todos", y cuándo valida la app sola: al elegir la Carpeta raíz y al empezar a seguir un Anime. */
@@ -65,7 +66,7 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
     downloads: [] as string[],
   };
   const fichasOf = (slug: string): FichasDeAnime => ({
-    sitios: sitios.map(({ id }) => {
+    sitios: sitiosConocidos.map(({ id }) => {
       if (id !== "jkanime") return { sitio: id, estado: "missing", ficha: null };
       const title = world.seguimientos.find((one) => one.slug === slug)?.title ?? slug;
       return {
@@ -130,9 +131,10 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
   const fine = { needsVerification: false, isBlocked: false, caida: null };
   const nothing = async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] });
   const reader = {
-    getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
+    getState: (): SitiosState => porSitio(() => fine),
     restUntil: () => {},
     readInicio: async () => ({ status: "read" as const, value: { ultimos: [], nuevos: [] } }),
+    hasHorario: () => false,
     readHorario: async () => ({ status: "read" as const, value: null }),
     readAnime: async () => ({ status: "read" as const, value: null }),
     readBusqueda: nothing,
@@ -155,11 +157,16 @@ function open({ seguimientos, episodios = {}, cola = [] }: World) {
     revision: {
       hasInternet: async () => true,
       sitios: reader,
+      getActivos: getActivosDeLaApp,
       onEpisodiosSaved: ignore,
       onChange: ignore,
     },
     emparejador: {
-      ...{ reader, isAvailable: () => false },
+      ...{
+        reader,
+        getActivos: getActivosDeLaApp,
+        getSitios: () => sitiosCon(() => "unresponsive"),
+      },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
     descargas: {

@@ -1,9 +1,9 @@
+import { animeav1, jkanime } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import { verificationPage } from "./sitios/jkanime/testing.ts";
 import {
   advance,
   home,
-  horario,
   hour,
   minute,
   open,
@@ -15,31 +15,40 @@ import {
 
 prepareRevision();
 
-test("si la piden los dos notifica y espera la de AnimeAV1, y al resolverla sigue sola", async () => {
-  const { api, site, jkanime, revision } = await open({}, ({ bothRespond }) => {
+/** jkanime va el primero: es quien lleva la Revisión. AnimeAV1 es libre, y si la pide cuenta como caído. */
+const conJkanime: Parameters<typeof setUp>[0] = {
+  activos: [jkanime, animeav1],
+  fichas: {
+    ...{ bleach: ["jkanime", "animeav1"], karin: ["jkanime", "animeav1"] },
+    toriko: ["jkanime", "animeav1"],
+  },
+};
+
+test("si la piden los dos notifica y espera solo la de jkanime, y al resolverla sigue sola", async () => {
+  const { api, jkanime, site, revision } = await open(conJkanime, ({ bothRespond }) => {
     bothRespond(verificationPage);
   });
   await advance(9 * minute);
-  expect(site.notifications).toBe(1);
+  expect(jkanime.notifications).toBe(1);
   // El Usuario tiene que pasar una sola.
-  expect(jkanime.notifications).toBe(0);
-  const { length } = site.visits;
+  expect(site.notifications).toBe(0);
+  const { length } = jkanime.visits;
   expect(revision.getState()?.running).toEqual({
     by: "here",
-    sitio: "animeav1",
+    sitio: "jkanime",
     read: 0,
     total: 3,
   });
 
-  site.solve();
+  jkanime.solve();
   await advance(minute);
 
-  expect(site.slugs().slice(length)).toEqual([home, horario, "bleach", "karin", "toriko"]);
+  expect(jkanime.slugs().slice(length)).toEqual([home, "bleach", "karin", "toriko"]);
   expect(api.ends).toEqual(["completed"]);
 });
 
 test("si nadie la resuelve, cancela antes de que expire el candado y sin mover la fecha", async () => {
-  const { api, revision } = await open({}, ({ api, bothRespond }) => {
+  const { api, revision } = await open(conJkanime, ({ api, bothRespond }) => {
     api.last = start - 5 * hour;
     bothRespond(verificationPage);
   });
@@ -52,32 +61,32 @@ test("si nadie la resuelve, cancela antes de que expire el candado y sin mover l
 });
 
 test("notifica aunque la verificación ya estuviera pendiente de una búsqueda, y una sola vez", async () => {
-  const { site, browser, revision, bothRespond } = setUp();
+  const { jkanime, jkanimeBrowser, revision, bothRespond } = setUp(conJkanime);
   bothRespond(verificationPage);
-  site.focused = true;
+  jkanime.focused = true;
   // El Usuario busca, cierra la ventana de la verificación sin pasarla, y minimiza.
-  browser.read("https://animeav1.com/catalogo?search=karin", ({ html }) => html, {
+  jkanimeBrowser.read("https://jkanime.net/buscar/karin/", ({ html }) => html, {
     signal: new AbortController().signal,
   });
   await advance(0);
-  site.windows[0]?.onClosed();
-  site.focused = false;
-  expect(site.notifications).toBe(0);
+  jkanime.windows[0]?.onClosed();
+  jkanime.focused = false;
+  expect(jkanime.notifications).toBe(0);
 
   revision.sessionChecked({ offline: false });
   await advance(9 * minute);
-  expect(site.notifications).toBe(1);
+  expect(jkanime.notifications).toBe(1);
 
   // Después de cancelar solo prueba, sin insistir.
   await advance(40 * minute);
-  expect(site.notifications).toBe(1);
+  expect(jkanime.notifications).toBe(1);
 });
 
 test("con la app a la vista no notifica una verificación que ya estaba pendiente", async () => {
-  const { site, browser, revision, bothRespond } = setUp();
+  const { jkanime, jkanimeBrowser, revision, bothRespond } = setUp(conJkanime);
   bothRespond(verificationPage);
-  site.focused = true;
-  browser.read("https://animeav1.com/catalogo?search=karin", ({ html }) => html, {
+  jkanime.focused = true;
+  jkanimeBrowser.read("https://jkanime.net/buscar/karin/", ({ html }) => html, {
     signal: new AbortController().signal,
   });
   await advance(0);
@@ -85,31 +94,31 @@ test("con la app a la vista no notifica una verificación que ya estaba pendient
   revision.sessionChecked({ offline: false });
   await advance(minute);
 
-  expect(site.notifications).toBe(0);
-  expect(site.windows).toHaveLength(1);
+  expect(jkanime.notifications).toBe(0);
+  expect(jkanime.windows).toHaveLength(1);
 });
 
 test("si se resuelve con la Revisión ya cancelada, la reintenta en ese momento", async () => {
-  const { api, site } = await open({}, ({ bothRespond }) => {
+  const { api, jkanime } = await open(conJkanime, ({ bothRespond }) => {
     bothRespond(verificationPage);
   });
   await advance(12 * minute);
   expect(api.ends).toEqual(["cancelled"]);
 
-  site.solve();
+  jkanime.solve();
   await advance(30 * second);
 
   expect(api.ends).toEqual(["cancelled", "completed"]);
 });
 
 test("también si se resuelve justo mientras se está cancelando", async () => {
-  const { api, site } = await open({}, ({ bothRespond }) => {
+  const { api, jkanime } = await open(conJkanime, ({ bothRespond }) => {
     bothRespond(verificationPage);
   });
   const { promise, resolve } = Promise.withResolvers<void>();
   api.hold = (name) => (name === "POST /revision/end" ? promise : Promise.resolve());
   await advance(10 * minute + 10 * second);
-  site.solve();
+  jkanime.solve();
   await advance(0);
   resolve();
   await advance(30 * second);
@@ -121,7 +130,7 @@ test.each([
   [503, "la API falla"],
   [409, "el candado ya expiró"],
 ])("también si al cancelar la API respondió %i porque %s", async (status) => {
-  const { api, site, revision } = await open({}, ({ bothRespond }) => {
+  const { api, jkanime, revision } = await open(conJkanime, ({ bothRespond }) => {
     bothRespond(verificationPage);
   });
   api.hold = async (name) => {
@@ -134,14 +143,14 @@ test.each([
   api.hold = async () => {
     api.fail = null;
   };
-  site.solve();
+  jkanime.solve();
   await advance(30 * second);
 
   expect(api.ends.at(-1)).toBe("completed");
 });
 
 test("también si mientras tanto otro Dispositivo lo intentó y no la completó", async () => {
-  const { api, site, revision } = await open({}, ({ bothRespond }) => {
+  const { api, jkanime, revision } = await open(conJkanime, ({ bothRespond }) => {
     bothRespond(verificationPage);
   });
   await advance(11 * minute);
@@ -152,7 +161,7 @@ test("también si mientras tanto otro Dispositivo lo intentó y no la completó"
   await advance(minute + 10 * second);
   expect(revision.getState()?.running).toBeNull();
 
-  site.solve();
+  jkanime.solve();
   await advance(30 * second);
 
   expect(api.ends.at(-1)).toBe("completed");
@@ -177,7 +186,7 @@ test("si mientras tanto la completó otro Dispositivo, al volver el Sitio no la 
 });
 
 test("si sigue sin resolverse, cada 15 minutos prueba sin retener el candado ni insistir", async () => {
-  const { api, site, jkanime } = await open({}, ({ bothRespond }) => {
+  const { api, jkanime, site } = await open(conJkanime, ({ bothRespond }) => {
     bothRespond(verificationPage);
   });
   await advance(11 * minute);
@@ -185,34 +194,34 @@ test("si sigue sin resolverse, cada 15 minutos prueba sin retener el candado ni 
 
   await advance(16 * minute);
   expect(api.ends).toEqual(["cancelled", "cancelled"]);
-  expect(site.notifications).toBe(1);
-  expect(jkanime.notifications).toBe(0);
+  expect(jkanime.notifications).toBe(1);
+  expect(site.notifications).toBe(0);
 
   // Si ya no la pide, sigue.
-  site.respond = site.normal;
+  jkanime.respond = jkanime.normal;
   await advance(16 * minute);
   expect(api.ends.at(-1)).toBe("completed");
 });
 
 test("una búsqueda no espera a la Revisión, ni abre otra ventana de verificación", async () => {
-  const { site, browser } = await open({}, ({ site }) => {
-    site.respond = (slug) =>
-      slug === "catalogo" ? { status: 200, html: "Resultados" } : verificationPage;
+  const { jkanime, jkanimeBrowser } = await open(conJkanime, ({ jkanime }) => {
+    jkanime.respond = (slug) =>
+      slug === "buscar/karin" ? { status: 200, html: "Resultados" } : verificationPage;
   });
   const search = () =>
-    browser.read("https://animeav1.com/catalogo?search=karin", ({ html }) => html, {
+    jkanimeBrowser.read("https://jkanime.net/buscar/karin/", ({ html }) => html, {
       signal: new AbortController().signal,
     });
 
-  site.respond = () => verificationPage;
+  jkanime.respond = () => verificationPage;
   const pending = search();
   await advance(0);
-  expect(site.windows).toHaveLength(1);
-  expect(site.notifications).toBe(1);
+  expect(jkanime.windows).toHaveLength(1);
+  expect(jkanime.notifications).toBe(1);
 
-  site.respond = (slug) =>
-    slug === "catalogo" ? { status: 200, html: "Resultados" } : site.normal(slug);
-  site.windows[0]?.onPage({ status: 200, html: "" });
+  jkanime.respond = (slug) =>
+    slug === "buscar/karin" ? { status: 200, html: "Resultados" } : jkanime.normal(slug);
+  jkanime.windows[0]?.onPage({ status: 200, html: "" });
   await advance(0);
   expect(await pending).toEqual({ status: "read", value: "Resultados" });
 

@@ -1,4 +1,5 @@
-import { type FichaRef, type FichasDeAnime, type SitioId, sitioRespaldo } from "@rice-anime/shared";
+import type { FichaRef, FichasDeAnime, Sitio, SitioId } from "@rice-anime/shared";
+import type { ReactNode } from "react";
 import { fichasIn, pendientesEnEstaPc } from "../../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
 import { atrasoNotice } from "../atraso.ts";
@@ -23,6 +24,8 @@ interface AnimeEpisodiosProps {
   fichas: FichasDeAnime | null;
   /** Los de todas sus Fichas. */
   episodios: EpisodioVisto[];
+  /** Los que ningún Sitio puede dar ahora. */
+  noDisponibles: number[];
   /** Todavía se leen en el Sitio. */
   isUpdating?: boolean;
   /** Son solo los que se conocen: la lista del Sitio nunca se ha leído completa. */
@@ -38,12 +41,16 @@ interface AnimeEpisodiosProps {
   offline: boolean;
   /** El nombre del sistema: "Windows". */
   system: string;
+  /** Los Sitios que se usan, por prioridad. */
+  activos: readonly Sitio[];
   otros: OtroDispositivo[];
   /** Lo que hace el Usuario con ellos. */
   detalle: DetalleDeAnime;
   deValidar: ValidacionDeAnime;
   /** Devuelve si quedó elegida otra Carpeta raíz. */
   chooseFolder: () => Promise<boolean>;
+  /** Lo que se dice si no tiene ningún Sitio disponible. Entonces tampoco cuenta como atrasado. */
+  sinSitio: ReactNode;
   /** Abre la elección de su Ficha en ese Sitio. */
   onElegir: (sitio: SitioId) => void;
 }
@@ -52,26 +59,25 @@ interface AnimeEpisodiosProps {
 export function AnimeEpisodios(props: AnimeEpisodiosProps) {
   const { ficha, fichas, episodios, inicio, otros, detalle, onElegir } = props;
   const { isUpdating = false, isPartial = false } = props;
-  const { descargas, enCurso, enPc, isDownloading, offline, system, chooseFolder } = props;
+  const { descargas, enCurso, enPc, isDownloading, offline, system, activos, chooseFolder } = props;
   const now = useNow();
   /** Mientras elige sueltos solo se pregunta eso. */
   const isPickingSueltos = detalle.modo.name === "sueltos";
-  const isAvailable = availableIn(episodios, fichas !== null);
+  const canAsk = (number: number) => !props.noDisponibles.includes(number);
+  const disponibles = episodios.filter(({ number }) => canAsk(number));
+  const isAvailable = availableIn(disponibles, fichas !== null);
   const offer = quitadasOffer(ficha, isAvailable, descargas);
-  const atraso = fichas && atrasoNotice(fichas, isAvailable, now);
-  const numbers = episodios.map(({ number }) => number);
+  const atraso = !props.sinSitio && fichas && atrasoNotice(fichas, isAvailable, now);
+  const porElegir = atraso ? atraso.porElegir : null;
+  const numbers = disponibles.map(({ number }) => number);
   return (
     <div className={styles.episodios} tabIndex={-1}>
       {atraso && !isPickingSueltos && (
         <Notice
           title={atraso.title}
           action={
-            atraso.canChoose && (
-              <Button
-                variant="outline"
-                disabled={offline}
-                onClick={() => onElegir(sitioRespaldo.id)}
-              >
+            porElegir && (
+              <Button variant="outline" disabled={offline} onClick={() => onElegir(porElegir)}>
                 Elegir Ficha
               </Button>
             )
@@ -92,13 +98,14 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
         {...{ isUpdating, isPartial, ficha, episodios, inicio, isDownloading, otros }}
         {...{ detalle, enPc }}
         deValidar={props.deValidar}
+        sinSitio={props.sinSitio}
         isColaKnown={descargas.cola !== null}
         faltan={pendientesEnEstaPc(ficha, numbers, inicio?.number, descargas).faltan}
         context={{
           ...descargas,
-          ...{ enCurso, offline, system, chooseFolder },
+          ...{ enCurso, offline, system, activos, chooseFolder, canAsk },
           fichasDe: (ficha, number) =>
-            fichas ? fichasCon(number, fichas) : fichasIn(descargas.emparejados, ficha),
+            fichas ? fichasCon(number, fichas) : fichasIn(descargas.emparejados, ficha, activos),
           onChooseFicha: ({ en }) => onElegir(en),
         }}
       />

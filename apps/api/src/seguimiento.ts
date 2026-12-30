@@ -1,13 +1,13 @@
 import {
   cardEpisodiosCount,
   type FichaRef,
+  isActivo,
   nextEpisodio,
   recentEpisodiosCount,
   type Seguimiento,
   seguimientoPath,
   seguimientoRequest,
   seguimientosPath,
-  sitioPrincipal,
 } from "@rice-anime/shared";
 import { and, desc, eq, type SQLWrapper, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -15,14 +15,17 @@ import { HTTPException } from "hono/http-exception";
 import {
   type AnyUsuario,
   anterioresJson,
+  buscadoEnJson,
   detectedAtOf,
   fichasConEtiquetasJson,
-  isMissingIn,
+  isConocidaOfAnime,
   isOfAnime,
   isPrincipalOf,
   isSeguimientoOf,
+  isSoloEnRespaldoOf,
   publishedAtOf,
   readAnteriores,
+  readBuscadoEn,
   readFichasConEtiquetas,
 } from "./anime.ts";
 import { readBody } from "./body.ts";
@@ -31,16 +34,21 @@ import type { Db } from "./db/db.ts";
 import { isOfFicha } from "./db/de-ficha.ts";
 import { episodio, ficha, seguimiento, solicitud } from "./db/schema.ts";
 import type { RouteDependencies, SessionEnv } from "./session.ts";
+import { porVista, type Vista } from "./vista.ts";
 
 /** Los Seguimientos del Usuario de la sesión. Nada de la petición dice de quién son. */
-export function seguimientoRoutes({ db, requireSession }: RouteDependencies) {
+export function seguimientoRoutes({ db, activos, vistas, requireSession }: RouteDependencies) {
   const routes = new Hono<SessionEnv>();
   const path = seguimientoPath(fichaParams);
-  const all = selectSeguimientos(db, sql.placeholder("userId")).prepare();
-
-  routes.get(seguimientosPath, requireSession, async (c) =>
-    c.json<Seguimiento[]>((await all.all({ userId: c.var.user.id })).map(toSeguimiento)),
+  const all = porVista(vistas, (vista) =>
+    selectSeguimientos(db, vista, sql.placeholder("userId")).prepare(),
   );
+
+  routes.get(seguimientosPath, requireSession, async (c) => {
+    const { vista, user } = c.var;
+    const found = await all(vista).all({ userId: user.id });
+    return c.json<Seguimiento[]>(found.map((row) => toSeguimiento(vista, row)));
+  });
 
   routes.put(path, requireSession, async (c) => {
     const ref = readFichaRef(c);
@@ -49,13 +57,17 @@ export function seguimientoRoutes({ db, requireSession }: RouteDependencies) {
 
     const [[found], [followed]] = await db.batch([
       db
-        .select({ last: sql<number | null>`(${lastEpisodio(episodio.number, userId, ref)})` })
+        .select({
+          last: sql<
+            number | null
+          >`(${lastEpisodio(episodio.number, isOfAnime(episodio, userId, ref))})`,
+        })
         .from(ficha)
         .where(isOfFicha(ficha, ref)),
       db
         .select({ sitio: seguimiento.sitio, slug: seguimiento.slug })
         .from(seguimiento)
-        .where(isSeguimientoOf(userId, ref)),
+        .where(isSeguimientoOf(activos, userId, ref)),
     ]);
     if (!found) throw new HTTPException(404);
     // No se exige que exista: un Sitio puede saltarse un número, y "solo nuevos" aún no salió.
@@ -70,11 +82,11 @@ export function seguimientoRoutes({ db, requireSession }: RouteDependencies) {
           target: [seguimiento.userId, seguimiento.sitio, seguimiento.slug],
           set: { startEpisodio },
         }),
-      selectSeguimientos(db, userId, ref),
+      selectSeguimientos(db, c.var.vista, userId, ref),
     ]);
     // Solo falta si, desde la primera lectura, la Ficha que seguía dejó de ser del mismo Anime.
     if (!saved) throw new HTTPException(409);
-    return c.json<Seguimiento>(toSeguimiento(saved));
+    return c.json<Seguimiento>(toSeguimiento(c.var.vista, saved));
   });
 
   routes.delete(path, requireSession, async (c) => {
@@ -95,12 +107,12 @@ export function seguimientoRoutes({ db, requireSession }: RouteDependencies) {
   return routes;
 }
 
-/** Subconsulta con lo que se pida del último Episodio no especial de un Anime. */
-const lastEpisodio = (data: SQLWrapper, userId: AnyUsuario, ref: FichaRef | typeof seguimiento) =>
+/** Subconsulta con lo que se pida del último Episodio no especial, de los que cumplen `isSuyo`. */
+const lastEpisodio = (data: SQLWrapper, isSuyo: SQLWrapper) =>
   // Primero se busca cuál es: al ordenar, SQLite calcularía `data` de todos.
   sql`select ${data} from (
     select sitio, slug, number, detected_at from ${episodio}
-    where ${isOfAnime(episodio, userId, ref)} and not ${episodio.special}
+    where ${isSuyo} and not ${episodio.special}
     order by ${episodio.number} desc limit 1
   ) as ${episodio}`;
 
@@ -123,33 +135,42 @@ function readLast(json: string): Seguimiento["lastEpisodio"] {
 }
 
 /** Los Seguimientos de un Usuario, uno por Anime, o solo el del Anime de una Ficha. */
-export const selectSeguimientos = (db: Db, userId: AnyUsuario, ref?: FichaRef) =>
+export const selectSeguimientos = (db: Db, vista: Vista, userId: AnyUsuario, ref?: FichaRef) =>
   db
     .select({
       sitio: ficha.sitio,
       slug: ficha.slug,
       fichas: fichasConEtiquetasJson(userId, seguimiento),
       anteriores: anterioresJson(userId, seguimiento),
-      isSoloEnRespaldo: isMissingIn(sitioPrincipal.id, userId, seguimiento).mapWith(Boolean),
+      buscadoEn: buscadoEnJson(userId, seguimiento),
+      isSoloEnRespaldo: isSoloEnRespaldoOf(vista, userId, seguimiento).mapWith(Boolean),
       title: ficha.title,
       imageUrl: ficha.imageUrl,
       startEpisodio: seguimiento.startEpisodio,
       createdAt: seguimiento.createdAt,
-      last: sql<string | null>`(${lastEpisodio(lastJson(userId), userId, seguimiento)})`,
+      last: sql<
+        string | null
+      >`(${lastEpisodio(lastJson(userId), isConocidaOfAnime(vista, episodio, userId, seguimiento))})`,
       recent: sql<string>`(
         select json_group_array(number) from (
           select distinct number from episodio
-          where ${isOfAnime(episodio, userId, seguimiento)}
+          where ${isConocidaOfAnime(vista, episodio, userId, seguimiento)}
           order by number desc limit ${cardEpisodiosCount}
         )
       )`,
     })
     .from(seguimiento)
-    .innerJoin(ficha, isPrincipalOf(ficha, userId, seguimiento))
-    .where(and(eq(seguimiento.userId, userId), isSeguimientoOf(userId, ref ?? seguimiento)))
+    .innerJoin(ficha, isPrincipalOf(vista, ficha, userId, seguimiento))
+    .where(
+      and(
+        eq(seguimiento.userId, userId),
+        isSeguimientoOf(vista.activos, userId, ref ?? seguimiento),
+      ),
+    )
     .orderBy(desc(seguimiento.createdAt), ficha.slug, ficha.sitio);
 
 export function toSeguimiento(
+  vista: Vista,
   found: Awaited<ReturnType<typeof selectSeguimientos>>[number],
 ): Seguimiento {
   const { last, recent, createdAt, ...row } = found;
@@ -157,8 +178,11 @@ export function toSeguimiento(
   const previousEpisodios = episodios.slice(0, -recentEpisodiosCount);
   return {
     ...row,
-    ...readFichasConEtiquetas(row.fichas),
-    anteriores: readAnteriores(row.anteriores),
+    // Si ya no tiene ninguno que se use, no se dice en cuál estaba.
+    isSoloEnRespaldo: row.isSoloEnRespaldo && isActivo(vista.usados, row.sitio),
+    ...readFichasConEtiquetas(vista, row.fichas),
+    anteriores: readAnteriores(vista, row.anteriores),
+    buscadoEn: readBuscadoEn(vista, row.buscadoEn),
     createdAt: createdAt.toISOString(),
     lastEpisodio: last === null ? null : readLast(last),
     recentEpisodios: episodios.slice(-recentEpisodiosCount),

@@ -15,7 +15,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
-import { quitTimeoutMs } from "@rice-anime/shared";
+import { quitTimeoutMs, type SitioId } from "@rice-anime/shared";
 import type { DesktopApi, Theme } from "../src/shared/ipc.ts";
 
 // Sin barra final: en Windows, `\"` escaparía la comilla y Electron mezclaría la ruta con el
@@ -41,6 +41,7 @@ const testEnv = (testInfo: TestInfo) => ({
   ...(process.env as Record<string, string>),
   RICE_ANIME_UNCAUGHT_FILE: uncaughtFile(testInfo),
   RICE_ANIME_ANIMEAV1_URL: nowhere,
+  RICE_ANIME_ANIMEFLV_URL: nowhere,
   RICE_ANIME_JKANIME_URL: nowhere,
   // Responde siempre, sin salir a internet.
   RICE_ANIME_ONLINE_URL: "data:,",
@@ -211,6 +212,14 @@ export async function killApp(app: ElectronApplication) {
   await waitForProcess(endings.get(app) as Ending);
 }
 
+/**
+ * La lista de Sitios activos, para la API local o para la app. Sin decirla es siempre esta, y no la de verdad: apagar
+ * un Sitio, o añadir otro, no hace fallar a ninguna prueba.
+ */
+const activosEnv = (activos: readonly SitioId[] = ["animeav1", "jkanime"]) => ({
+  RICE_ANIME_SITIOS_ACTIVOS: activos.join(","),
+});
+
 interface Fixtures {
   /**
    * Abre la app compilada apuntando a `apiUrl`. Los datos son propios de cada test y empiezan
@@ -226,8 +235,12 @@ interface Fixtures {
       deliversLinks?: boolean;
       /** Dirección del AnimeAV1 falso, con la barra final. Sin ella, nada responde. */
       animeav1Url?: string;
+      /** La del AnimeFLV falso, igual. */
+      animeflvUrl?: string;
       /** La del jkanime falso, igual. */
       jkanimeUrl?: string;
+      /** Los Sitios activos que trae la app, por prioridad. Después manda la API: los suyos van en `startRealApi`. */
+      activos?: readonly SitioId[] | undefined;
       /** Lo que la app pide para saber si hay internet. Sin ella, siempre hay. */
       onlineUrl?: string | undefined;
       /** Como en un Linux que no muestra iconos de bandeja. */
@@ -246,7 +259,11 @@ interface Fixtures {
   /** Levanta una API falsa en un puerto libre y devuelve su URL. */
   startApi: (listener: RequestListener) => Promise<string>;
   /** Levanta la API local de verdad, con una base nueva y un Google falso. */
-  startRealApi: (options?: { google?: boolean }) => Promise<string>;
+  startRealApi: (options?: {
+    google?: boolean;
+    /** Los Sitios activos de la API, por prioridad. */
+    activos?: readonly SitioId[] | undefined;
+  }) => Promise<string>;
   /** Siembra en esa base una sesión y devuelve su token. */
   seedSession: () => Promise<string>;
 }
@@ -260,7 +277,9 @@ export const test = base.extend<Fixtures>({
         link,
         deliversLinks = true,
         animeav1Url = nowhere,
+        animeflvUrl = nowhere,
         jkanimeUrl = nowhere,
+        activos,
         onlineUrl,
         hasTray = true,
         isHiddenStart = false,
@@ -279,9 +298,11 @@ export const test = base.extend<Fixtures>({
           RICE_ANIME_API_URL: apiUrl,
           RICE_ANIME_SESSION_TOKEN: sessionToken,
           RICE_ANIME_ANIMEAV1_URL: animeav1Url,
+          RICE_ANIME_ANIMEFLV_URL: animeflvUrl,
           RICE_ANIME_JKANIME_URL: jkanimeUrl,
           RICE_ANIME_TRAY: hasTray ? "supported" : "missing",
           ...(onlineUrl && { RICE_ANIME_ONLINE_URL: onlineUrl }),
+          ...activosEnv(activos),
           ...(!hasPage && { RICE_ANIME_NO_PAGE: "1" }),
         },
         // Playwright simula el tema claro si no se le dice que respete el de la app.
@@ -340,11 +361,12 @@ export const test = base.extend<Fixtures>({
   },
   startRealApi: async ({ openApp: _ }, use, testInfo) => {
     const started: ReturnType<typeof spawn>[] = [];
-    await use(async ({ google = true } = {}) => {
+    await use(async ({ google = true, activos } = {}) => {
       const api = spawn(process.execPath, ["--import", googleStub, resolve(apiDir, "local.ts")], {
         env: {
           ...process.env,
           ...localDb(testInfo),
+          ...activosEnv(activos),
           // Lo elige el sistema al escuchar. Buscar antes uno libre deja que otro test se lo quede.
           PORT: "0",
           GOOGLE_CLIENT_ID: google ? "cliente-de-prueba" : "",
@@ -408,13 +430,15 @@ export const focusLater = (app: ElectronApplication) =>
     app.emit("browser-window-focus");
   });
 
-/** Responde las imágenes de los dos Sitios sin salir a internet. */
+/** Responde las imágenes de los Sitios sin salir a internet. */
 export const answerImages = (window: Page) =>
-  window.route(/^https:\/\/(cdn\.jkdesa|cdn\.animeav1)\.com\//, (route) =>
-    route.fulfill({
-      contentType: "image/gif",
-      body: Buffer.from("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", "base64"),
-    }),
+  window.route(
+    /^https:\/\/(cdn\.jkdesa\.com|cdn\.animeav1\.com|animeflv\.at\/wp-content\/uploads)\//,
+    (route) =>
+      route.fulfill({
+        contentType: "image/gif",
+        body: Buffer.from("R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", "base64"),
+      }),
   );
 
 /**

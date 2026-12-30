@@ -1,9 +1,14 @@
 import { join } from "node:path";
-import type { FichaPorEmparejar, RevisionStatus, Seguimiento } from "@rice-anime/shared";
+import {
+  type FichaPorEmparejar,
+  porSitio,
+  type RevisionStatus,
+  type Seguimiento,
+} from "@rice-anime/shared";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { SitioReading, SitiosState } from "../shared/sitios.ts";
 import { dir, downloading, prepareDescargas } from "./descargas/testing-descargas.ts";
-import { enJkanime } from "./testing.ts";
+import { enJkanime, getActivosDeLaApp, sitiosCon } from "./testing.ts";
 import { createUsuarioServices } from "./usuario-services.ts";
 
 /* Cada lista de la API se pide una sola vez a la vez, la pida quien la pida. */
@@ -89,9 +94,10 @@ function setUp() {
 
   const fine = { needsVerification: false, isBlocked: false, caida: null };
   const sitios = {
-    getState: (): SitiosState => ({ animeav1: fine, jkanime: fine }),
+    getState: (): SitiosState => porSitio(() => fine),
     restUntil: () => {},
     readInicio: async () => ({ status: "read" as const, value: { ultimos: [], nuevos: [] } }),
+    hasHorario: () => false,
     readHorario: async () => ({ status: "read" as const, value: null }),
     readAnime: async () => ({ status: "read" as const, value: null }),
     readBusqueda: async (): Promise<SitioReading<never[]>> => ({ status: "read", value: [] }),
@@ -119,9 +125,15 @@ function setUp() {
       ...{ onFailure: ignore, onChange: changed },
     },
     dispositivos: { checkSession: ignore, onChange: changed },
-    revision: { hasInternet: async () => true, sitios, onEpisodiosSaved: ignore, onChange: ignore },
+    revision: {
+      getActivos: getActivosDeLaApp,
+      hasInternet: async () => true,
+      sitios,
+      onEpisodiosSaved: ignore,
+      onChange: ignore,
+    },
     emparejador: {
-      ...{ reader: sitios, isAvailable: () => true },
+      ...{ reader: sitios, getActivos: getActivosDeLaApp, getSitios: () => sitiosCon(() => null) },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
     },
     validador: {

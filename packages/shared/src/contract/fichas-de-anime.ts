@@ -4,6 +4,7 @@ import {
   type FichaParams,
   fichaAnterior,
   fichaPath,
+  fichaRef,
   fichaSlug,
   sitioId,
   suEstado,
@@ -67,15 +68,19 @@ export const fichaDeAnime = z.object({
 export type FichaDeAnime = z.infer<typeof fichaDeAnime>;
 
 export const fichasDeAnime = z.object({
-  /** Uno por Sitio, en su orden. */
+  /** Uno por Sitio activo, en su orden. */
   sitios: z.array(fichaDeAnime),
+  /** Las que tiene en Sitios apagados, si hay alguna. */
+  apagadas: z.array(fichaRef.extend({ title: z.string() })).optional(),
   /** Los de todas sus Fichas, de menor a mayor: el mismo número es el mismo Episodio. */
   episodios: z.array(episodio),
+  /** Los números que solo tiene en Sitios apagados, si hay otros: se sabe qué fue de ellos, y no se pueden pedir. */
+  noDisponibles: z.array(z.number()).optional(),
   tipo: suTipo,
   estado: suEstado,
   /** Las que el Usuario quitó de él, si quitó alguna. */
   anteriores: z.array(fichaAnterior).optional(),
-  /** El Episodio que el Sitio principal ya debería tener y no tiene, si el Usuario sigue el Anime. */
+  /** El Episodio que el primer Sitio que lo tiene ya debería haber publicado, y no está, si el Usuario sigue el Anime. */
   atraso: z
     .object({
       number: z.number(),
