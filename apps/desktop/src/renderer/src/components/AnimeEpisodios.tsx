@@ -1,7 +1,7 @@
-import { type FichaRef, type FichasDeAnime, type SitioId, sitioRespaldo } from "@rice-anime/shared";
+import type { FichaRef, FichasDeAnime, Sitio, SitioId } from "@rice-anime/shared";
 import { fichasIn, pendientesEnEstaPc } from "../../../shared/descargas.ts";
 import type { EpisodioVisto } from "../../../shared/sitios.ts";
-import { atrasoNotice } from "../atraso.ts";
+import { atrasoNotice, sitioPorElegir } from "../atraso.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import type { DetalleDeAnime } from "../detalle.ts";
@@ -38,6 +38,8 @@ interface AnimeEpisodiosProps {
   offline: boolean;
   /** El nombre del sistema: "Windows". */
   system: string;
+  /** Los Sitios que se usan, por prioridad. */
+  activos: readonly Sitio[];
   otros: OtroDispositivo[];
   /** Lo que hace el Usuario con ellos. */
   detalle: DetalleDeAnime;
@@ -52,13 +54,14 @@ interface AnimeEpisodiosProps {
 export function AnimeEpisodios(props: AnimeEpisodiosProps) {
   const { ficha, fichas, episodios, inicio, otros, detalle, onElegir } = props;
   const { isUpdating = false, isPartial = false } = props;
-  const { descargas, enCurso, enPc, isDownloading, offline, system, chooseFolder } = props;
+  const { descargas, enCurso, enPc, isDownloading, offline, system, activos, chooseFolder } = props;
   const now = useNow();
   /** Mientras elige sueltos solo se pregunta eso. */
   const isPickingSueltos = detalle.modo.name === "sueltos";
   const isAvailable = availableIn(episodios, fichas !== null);
   const offer = quitadasOffer(ficha, isAvailable, descargas);
   const atraso = fichas && atrasoNotice(fichas, isAvailable, now);
+  const porElegir = fichas && sitioPorElegir(fichas);
   const numbers = episodios.map(({ number }) => number);
   return (
     <div className={styles.episodios} tabIndex={-1}>
@@ -66,12 +69,8 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
         <Notice
           title={atraso.title}
           action={
-            atraso.canChoose && (
-              <Button
-                variant="outline"
-                disabled={offline}
-                onClick={() => onElegir(sitioRespaldo.id)}
-              >
+            porElegir && (
+              <Button variant="outline" disabled={offline} onClick={() => onElegir(porElegir)}>
                 Elegir Ficha
               </Button>
             )
@@ -96,7 +95,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
         faltan={pendientesEnEstaPc(ficha, numbers, inicio?.number, descargas).faltan}
         context={{
           ...descargas,
-          ...{ enCurso, offline, system, chooseFolder },
+          ...{ enCurso, offline, system, activos, chooseFolder },
           fichasDe: (ficha, number) =>
             fichas ? fichasCon(number, fichas) : fichasIn(descargas.emparejados, ficha),
           onChooseFicha: ({ en }) => onElegir(en),

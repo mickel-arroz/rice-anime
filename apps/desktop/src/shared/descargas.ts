@@ -87,7 +87,7 @@ export interface Probando {
   sitio: SitioId;
   servidores: string[];
   /**
-   * Qué dio el Sitio principal, si ya se pasó al de respaldo: nada, o un video con menos calidad, con el que
+   * Qué dio el Sitio principal, si ya se pasó a otro: nada, o un video con menos calidad, con el que
    * se compara. `null` si todavía se está con él, o si no tiene ese Anime.
    */
   principal: "nothing" | "lower" | null;

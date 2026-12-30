@@ -1,4 +1,4 @@
-import type { SitioId } from "@rice-anime/shared";
+import { animeav1, jkanime, type SitioId } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import type { RevisionState } from "../../shared/revision.ts";
 import { revisarAhoraFor } from "./revisar-ahora.ts";
@@ -33,6 +33,7 @@ const button = ({
   revisarAhoraFor({
     offline,
     isStarting,
+    activos: [animeav1, jkanime],
     sitios: {
       animeav1: {
         needsVerification: verifying.includes("animeav1"),

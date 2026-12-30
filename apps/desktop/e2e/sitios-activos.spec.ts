@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import type { FichasDeAnime } from "@rice-anime/shared";
 import { test as conSesion, readElsewhere } from "./anime-fixtures.ts";
 import { fakeApi } from "./fake-api.ts";
-import { test } from "./fixtures.ts";
+import { catchLinks, test } from "./fixtures.ts";
 
 test("la pantalla de entrada nombra los Sitios activos, por prioridad", async ({
   openApp,
@@ -43,5 +43,36 @@ conSesion.describe("con otra lista de activos", () => {
       ).riceAnime.getSitiosActivos(),
     );
     expect(activos.map(({ id }) => id)).toEqual(["jkanime", "animeav1"]);
+  });
+});
+
+conSesion.describe("con un Sitio apagado", () => {
+  conSesion.use({ activos: ["animeav1"], searchedAtOpen: false });
+
+  conSesion("lo que hay guardado de él se ve y se abre igual", async ({ opened }) => {
+    const { app, window } = opened;
+    const pages = await catchLinks(app);
+    const slug = "one-piece";
+    const width = await window.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      return image.naturalWidth;
+    }, "https://cdn.jkdesa.com/assets/images/animes/image/one-piece.jpg");
+    expect(width).toBe(1);
+
+    await window.evaluate(
+      async (ficha) => {
+        const { riceAnime } = globalThis as unknown as {
+          riceAnime: { openEnSitio(ficha: object, number: number | null): Promise<void> };
+        };
+        await riceAnime.openEnSitio(ficha, null);
+        await riceAnime.openEnSitio(ficha, 3);
+      },
+      { sitio: "jkanime", slug },
+    );
+    await expect
+      .poll(pages)
+      .toEqual(["https://jkanime.net/one-piece/", "https://jkanime.net/one-piece/3/"]);
   });
 });

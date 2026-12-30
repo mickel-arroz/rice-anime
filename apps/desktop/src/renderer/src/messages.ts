@@ -1,10 +1,4 @@
-import {
-  minuteMs,
-  type SolicitudKind,
-  sitioPrincipal,
-  sitioRespaldo,
-  type VistoEnIndice,
-} from "@rice-anime/shared";
+import { minuteMs, type Sitio, type SolicitudKind, type VistoEnIndice } from "@rice-anime/shared";
 import type { CarpetaChoice, CarpetaProblem, CarpetaRaiz } from "../../shared/ajustes.ts";
 import type { AutostartChange } from "../../shared/autostart.ts";
 import { externalDiskHint } from "../../shared/avisos-descargas.ts";
@@ -13,11 +7,10 @@ import type { Caida, NoDisponible } from "../../shared/sitios.ts";
 import { calificacionNumber } from "./calificacion.ts";
 import type { StripNotice } from "./components/StatusStrip.tsx";
 import { durationText } from "./dates.ts";
+import { type Dicho, listText, namesText, whatHappens } from "./sitios-text.ts";
 
 export const apiUnavailable =
   "No se pudo conectar con la API. Revisa tu conexión a internet o inténtalo más tarde.";
-
-const [principal, respaldo] = [sitioPrincipal.name, sitioRespaldo.name];
 
 /** Lo que dice la franja mientras un Sitio pide la verificación. `sitio` es su nombre. */
 export const verificationNotice = (sitio: string, detail: string): StripNotice => ({
@@ -27,57 +20,62 @@ export const verificationNotice = (sitio: string, detail: string): StripNotice =
 });
 
 /** Qué le pasa a un Sitio que no se puede leer, detrás de su nombre. */
-const caidaText: Record<Caida["cause"], string> = {
-  unresponsive: "no responde",
-  changed: "cambió su página",
+const caidaText: Record<Caida["cause"], Dicho> = {
+  unresponsive: { one: "no responde", many: "no responden" },
+  changed: { one: "cambió su página", many: "cambiaron su página" },
 };
+
+/** Un Sitio que no se puede leer, y por qué. */
+export interface SitioCaido {
+  sitio: Pick<Sitio, "name">;
+  found: Caida["cause"];
+}
+
+const caidosText = (caidos: SitioCaido[]) => listText(whatHappens(caidos, caidaText));
 
 /** Lo que se dice de una verificación, si no la espera ningún Episodio. */
 export const verificationDetails = {
-  principal: `Mientras no la pases, usamos ${respaldo}.`,
-  both: `${respaldo} también. Pasa primero esta: con ella casi nunca hace falta la otra.`,
-  respaldo: `Hace falta para lo que solo está en ${respaldo}. Lo demás sigue con ${principal}.`,
-  /** El otro Sitio, que es `sitio`, no se puede leer. */
-  only: (sitio: string, cause: Caida["cause"]) =>
-    `${sitio} ${caidaText[cause]}, así que sin ella no podemos buscar, revisar ni descargar.`,
+  /** Se usa otro que va después. */
+  meanwhile: (usado: string) => `Mientras no la pases, usamos ${usado}.`,
+  /** Se usa otro que va antes. */
+  extra: (sitio: string, usado: string) =>
+    `Hace falta para lo que solo está en ${sitio}. Lo demás sigue con ${usado}.`,
+  /** No se puede usar ninguno, y esos también la piden. */
+  others: (sitios: Pick<Sitio, "name">[]) =>
+    `${namesText(sitios)} también. Pasa primero esta: con ella casi nunca ${sitios.length === 1 ? "hace falta la otra" : "hacen falta las otras"}.`,
+  /** No se puede leer ningún otro. */
+  only: (caidos: SitioCaido[]) =>
+    caidos.length === 0
+      ? "Sin ella no podemos buscar, revisar ni descargar."
+      : `${caidosText(caidos)}, así que sin ella no podemos buscar, revisar ni descargar.`,
 };
 
 /** Cuánto falta para probar un Sitio otra vez. Si ya toca, se prueba en un momento. */
 const retryText = (leftMs: number) => durationText(Math.max(leftMs, minuteMs));
 
-/** El Sitio principal no se puede leer. `leftMs` es lo que falta para probarlo otra vez. */
-export const principalCaido = (cause: Caida["cause"], leftMs: number): StripNotice => ({
+/**
+ * Los primeros Sitios no se pueden leer, y se usa el siguiente. `leftMs` es lo que falta para probar otra vez, o
+ * `null` si ninguno vuelve solo.
+ */
+export const usamosOtro = (
+  caidos: SitioCaido[],
+  usado: string,
+  leftMs: number | null,
+): StripNotice => ({
   tone: "problem",
-  title: `${principal} ${caidaText[cause]}: usamos ${respaldo}`,
+  title: `${caidosText(caidos)}: usamos ${usado}`,
   detail:
-    cause === "changed"
-      ? "Hace falta una versión nueva de rice-anime para volver a leerlo."
+    leftMs === null
+      ? `Hace falta una versión nueva de rice-anime para volver a ${caidos.length === 1 ? "leerlo" : "leerlos"}.`
       : `Volvemos a probar en ${retryText(leftMs)}. No tienes que hacer nada.`,
 });
 
 /** No se puede leer ninguno, cada uno por lo suyo. `leftMs` es lo que falta para probar otra vez. */
-export const ningunSitio = (
-  delPrincipal: Caida["cause"],
-  delRespaldo: Caida["cause"],
-  leftMs: number,
-): StripNotice => {
-  const both = { unresponsive: "no responden", changed: "cambiaron su página" };
-  return {
-    tone: "problem",
-    title:
-      delPrincipal === delRespaldo
-        ? `${principal} y ${respaldo} ${both[delPrincipal]}`
-        : `${principal} ${caidaText[delPrincipal]} y ${respaldo} ${caidaText[delRespaldo]}`,
-    detail: `Lo intentaremos otra vez en unos ${retryText(leftMs)}. Lo que sigues está guardado.`,
-  };
-};
-
-/** Por qué unos resultados son del Sitio de respaldo sin que el Usuario lo pidiera. */
-export const becauseNoDisponible: Record<NoDisponible, string> = {
-  unresponsive: `porque ${principal} ${caidaText.unresponsive}`,
-  changed: `porque ${principal} ${caidaText.changed}`,
-  verification: `porque ${principal} pide una verificación que falta pasar`,
-};
+export const ningunSitio = (caidos: SitioCaido[], leftMs: number): StripNotice => ({
+  tone: "problem",
+  title: caidosText(caidos),
+  detail: `Lo intentaremos otra vez en unos ${retryText(leftMs)}. Lo que sigues está guardado.`,
+});
 
 /** Por qué no llegó la página siguiente de una búsqueda. Se dice bajo lo que ya cargó. */
 export const siguienteProblems = (sitio: string): Record<NoDisponible, string> => ({
@@ -86,8 +84,9 @@ export const siguienteProblems = (sitio: string): Record<NoDisponible, string> =
   verification: `${sitio} pide una verificación. Cuando la pases, vuelve a intentarlo.`,
 });
 
-/** De dónde salen los Últimos agregados mientras no se puede leer el Sitio principal. */
-export const ultimosDeRespaldo = `De ${respaldo}, mientras ${principal} no está disponible.`;
+/** De dónde salen los Últimos agregados mientras no se pueden leer los Sitios que van antes. */
+export const ultimosDeRespaldo = (sitio: Pick<Sitio, "name">, anteriores: Pick<Sitio, "name">[]) =>
+  `De ${sitio.name}, mientras ${namesText(anteriores)} ${anteriores.length === 1 ? "no está disponible" : "no están disponibles"}.`;
 
 /** Lo demás que dice. `leftMs` es lo que falta para la próxima Revisión. */
 export const stripNotices = (leftMs: number) =>

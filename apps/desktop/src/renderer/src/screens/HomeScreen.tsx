@@ -13,7 +13,6 @@ import type { FichaPorElegir } from "../../../shared/descargas.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
 import { useOrden, useOrdenDeVistos } from "../ajustes.ts";
 import { useAnimesNuevos } from "../animes-nuevos.ts";
-import { useAnimeSearch } from "../busqueda.ts";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AjustesPanel } from "../components/AjustesPanel.tsx";
 import { AnimePanel } from "../components/AnimePanel.tsx";
@@ -40,8 +39,9 @@ import { useFocusAfter } from "../focus.ts";
 import { closedChangeFailures, closedVistoFailures, descarteFailures } from "../messages.ts";
 import { usePaso } from "../paso.ts";
 import { useSeguimientos } from "../seguimientos.ts";
-import { useSitiosState } from "../sitio.ts";
+import { useSitiosActivos, useSitiosState } from "../sitio.ts";
 import { useUltimosAgregados } from "../ultimos-agregados.ts";
+import { useAnimeSearch } from "../useAnimeSearch.ts";
 import { useVistos } from "../vistos.ts";
 import styles from "./HomeScreen.module.css";
 
@@ -56,7 +56,7 @@ interface HomeScreenProps {
 interface AnimePorAbrir extends AnimeConTitulo {
   /** Se abre eligiendo su Ficha en ese Sitio. */
   elegirEn?: SitioId;
-  /** Se buscó en AnimeAV1 y no está. */
+  /** Se buscó en los demás Sitios, y solo está en ese. */
   isSoloEnRespaldo?: boolean;
 }
 
@@ -72,8 +72,9 @@ type View = "viendo" | "vistos" | "descargas" | "dispositivos";
 export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
   const [text, setText] = useState("");
   const sitios = useSitiosState();
-  const { search, start, loadMore, retry, searchRespaldo, backToPrincipal, close } =
-    useAnimeSearch(sitios);
+  const activos = useSitiosActivos();
+  const donde = { activos, sitios };
+  const { search, start, loadMore, retry, searchOtros, viewSitio, close } = useAnimeSearch(donde);
   const [opened, setOpened] = useState<AnimeAbierto | null>(null);
   const paso = usePaso();
   const [view, setView] = useState<View>("viendo");
@@ -107,7 +108,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
     [allDescargas.terminadas, seguimientos.seguimientos],
   );
   const descargas = { ...allDescargas, terminadas };
-  const enCurso = useEnCursoInfo(descargas.current, { system });
+  const enCurso = useEnCursoInfo(descargas.current, { system, activos });
   /** Lo que se detendría al reiniciar para actualizar. */
   const seDetiene = { current: descargas.current, percent: enCurso?.percent ?? null };
   /** Todavía no se sabe qué le toca a esta PC, y se está preguntando. */
@@ -190,13 +191,13 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           // Una búsqueda nueva empieza sin filtros.
           key={search.id}
           search={search}
-          sitios={sitios}
+          donde={donde}
           seguimientoOf={seguimientos.find}
           vistoOf={vistos.find}
           onRetry={() => retry(search)}
           onLoadMore={() => loadMore(search)}
-          onSearchRespaldo={() => searchRespaldo(search)}
-          onBackToPrincipal={() => backToPrincipal(search)}
+          onSearchOtros={() => searchOtros(search)}
+          onViewSitio={(sitio) => viewSitio(search, sitio)}
           onOpen={openAnime}
           onClose={closeSearch}
         />
@@ -211,6 +212,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           isDownloading={isDownloading}
           offline={offline}
           system={system}
+          activos={activos}
           hasSeguimientos={seguimientos.seguimientos?.length !== 0}
           isFollowed={(ficha) =>
             !seguimientos.seguimientos || seguimientos.find(ficha) !== undefined
@@ -257,6 +259,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         percent={enCurso?.percent ?? null}
         offline={offline}
         paso={paso}
+        activos={activos}
         orden={orden}
         filtros={filtros}
         onFiltrosChange={setFiltros}
@@ -296,7 +299,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           onOpenDispositivos={() => openView("dispositivos")}
         />
       }
-      strip={<HomeStrip {...{ offline, sitios, descargas, paso, seDetiene }} />}
+      strip={<HomeStrip {...{ offline, sitios, activos, descargas, paso, seDetiene }} />}
       above={
         isHome && (
           <AnimesNuevos
@@ -309,7 +312,13 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
         )
       }
       main={main}
-      aside={<UltimosAgregados {...ultimosAgregados} {...{ offline, sitios }} onOpen={openAnime} />}
+      aside={
+        <UltimosAgregados
+          {...ultimosAgregados}
+          {...{ offline, sitios, activos }}
+          onOpen={openAnime}
+        />
+      }
       dock={dock()}
     >
       {seguimientos.failures.filter(isOutOfSight).map(({ ficha, title, kind }) => (
@@ -335,6 +344,7 @@ export function HomeScreen({ usuario, dispositivo, offline }: HomeScreenProps) {
           title={opened.title}
           isSoloEnRespaldo={opened.isSoloEnRespaldo === true}
           sitios={sitios}
+          activos={activos}
           elegirEn={opened.elegirEn ?? null}
           seguimientos={seguimientos}
           vistos={vistos}

@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { minFreeBytes, type SitioId, sitioPrincipal, sitioReasons } from "@rice-anime/shared";
+import { minFreeBytes, type SitioId, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
 import {
   type ApartadoCause,
@@ -133,19 +133,11 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
   ): Apartada | null {
     const [first] = esperas;
     if (!first) return null;
-    const { id } = sitioPrincipal;
-    const isMissing = intento.enSitios
-      .getMirados()
-      .some(({ sitio, found }) => sitio === id && found === "missing");
     return {
       status: "apart",
       cause: first.cause,
       porElegir: esperas.find(({ cause }) => cause.name === "choose")?.cause.sitio ?? null,
-      enPrincipal: !isMissing
-        ? "failed"
-        : intento.enSitios.hasFichaIn(id)
-          ? "no-episodio"
-          : "no-anime",
+      enPrincipal: intento.enSitios.whyNotInPrincipal(),
       // Con cualquiera ya se puede seguir.
       untilSolved: (signal) =>
         Promise.race(esperas.map((espera) => untilDone(espera, memoria, signal))),

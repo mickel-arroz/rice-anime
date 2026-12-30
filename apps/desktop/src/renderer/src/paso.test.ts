@@ -1,3 +1,4 @@
+import { animeav1, jkanime } from "@rice-anime/shared";
 import { expect, test } from "vitest";
 import { pasoFinished } from "./paso.ts";
 
@@ -32,5 +33,5 @@ test.each([
     `No pudimos asegurar cuáles son en AnimeAV1, y siguen como antes: Karin y 1 más. ${siAlguno}`,
   ],
 ])("al terminar el paso cuenta %j", (paso, title, text) => {
-  expect(pasoFinished(paso)).toEqual({ title, text });
+  expect(pasoFinished(paso, { desde: [jkanime], hacia: animeav1 })).toEqual({ title, text });
 });

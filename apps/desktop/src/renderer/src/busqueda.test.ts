@@ -1,204 +1,391 @@
-import { porSitio, type Sitio, sitioPrincipal, sitioRespaldo } from "@rice-anime/shared";
-import { expect, test } from "vitest";
-import type { AnimeEncontrado, PaginaDeBusqueda, SitioState } from "../../shared/sitios.ts";
-import { type AnimeSearch, type Busqueda, busquedaFor, withPage } from "./busqueda.ts";
+import { animeav1, jkanime, type Sitio, type SitioId } from "@rice-anime/shared";
+import { porSitio } from "@rice-anime/shared/sitios";
+import { tercerSitio } from "@rice-anime/shared/testing";
+import { expect, test, vi } from "vitest";
+import type {
+  AnimeEncontrado,
+  PaginaDeBusqueda,
+  SearchOptions,
+  SitioReading,
+  SitioState,
+} from "../../shared/sitios.ts";
+import { type AnimeSearch, busquedaFor, createBuscador, type Donde } from "./busqueda.ts";
 
+vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
+  (await import("@rice-anime/shared/testing")).conTercerSitio(original),
+);
+
+const flv = tercerSitio;
 const bien: SitioState = { needsVerification: false, isBlocked: false, caida: null };
 const bloqueado: SitioState = { ...bien, needsVerification: true, isBlocked: true };
-const caido = (cause: "unresponsive" | "changed"): SitioState => ({
+const caido: SitioState = {
   ...bien,
-  caida: { cause, retryAt: "2026-12-24T20:15:00.000Z" },
-});
-
-const anime: AnimeEncontrado = {
-  ...{ sitio: "jkanime", slug: "karin", title: "Karin", imageUrl: null },
+  caida: { cause: "unresponsive", retryAt: "2026-12-24T20:15:00.000Z" },
 };
-const pagina = (value: PaginaDeBusqueda) => ({ status: "read" as const, value });
-const read = (...animes: AnimeEncontrado[]) => pagina({ animes });
-const unresponsive = { status: "unresponsive" } as const;
-const changed = { status: "changed" } as const;
-const verification = { status: "verification" } as const;
-const cancelled = { status: "cancelled" } as const;
-type Reading = AnimeSearch["principal"];
-const solo = (principal: Reading): AnimeSearch => ({
-  ...{ id: "una", text: "karin", siguiente: null },
-  ...{ principal, respaldo: null },
+
+type Reading = SitioReading<PaginaDeBusqueda>;
+const animesDe = (sitio: SitioId, count: number, from = 1): AnimeEncontrado[] =>
+  Array.from({ length: count }, (_, index) => ({
+    ...{ sitio, slug: `uno-${from + index}`, title: `Uno ${from + index}`, imageUrl: null },
+  }));
+const conAnimes = (sitio: Sitio, count: number, nextPage?: number | null): Reading => ({
+  status: "read",
+  value: { animes: animesDe(sitio.id, count), ...(nextPage !== undefined && { nextPage }) },
 });
-const enRespaldo = (principal: Reading, reading: Reading, isAutomatic: boolean): AnimeSearch => ({
-  ...solo(principal),
-  respaldo: { reading, isAutomatic },
-});
-const pedida = (reading: Reading) => enRespaldo(read(), reading, false);
-const sola = (principal: Reading, reading: Reading) => enRespaldo(principal, reading, true);
+const ninguno: Reading = { status: "read", value: { animes: [], nextPage: null } };
+const unresponsive: Reading = { status: "unresponsive" };
+const verification: Reading = { status: "verification" };
+/** Todavía no responde. */
+const tarda = "tarda";
 
-const av1: Sitio = sitioPrincipal;
-const jk: Sitio = sitioRespaldo;
-const loading = (sitio = jk) => ({ name: "loading", sitio }) as const;
-const problem = (problem: "unresponsive" | "changed" | "verification", sitio = jk) =>
-  ({ name: "problem", sitio, problem }) as const;
-const results = (animes: AnimeEncontrado[], sitio = jk) =>
-  ({ name: "results", sitio, animes, siguiente: "unknown" }) as const;
-
-type Case = [
-  what: string,
-  search: AnimeSearch,
-  sitios: Partial<Record<"animeav1" | "jkanime", SitioState>>,
-  shown: Pick<Busqueda, "contenido"> & Partial<Busqueda>,
-];
-test.each<Case>([
-  ["mientras se busca en AnimeAV1", solo(null), {}, { contenido: loading(av1) }],
-  // No se le espera: se sigue en jkanime.
-  [
-    "mientras se busca en AnimeAV1, aunque pida la verificación",
-    solo(null),
-    { animeav1: bloqueado },
-    { contenido: loading(av1) },
-  ],
-  ["si otra búsqueda ocupa su lugar", solo(cancelled), {}, { contenido: loading(av1) }],
-  [
-    "lo que dio AnimeAV1",
-    solo(read(anime)),
-    {},
-    { contenido: results([anime], av1), ofreceRespaldo: true },
-  ],
-  [
-    "que AnimeAV1 no tiene nada",
-    solo(read()),
-    {},
-    { contenido: results([], av1), ofreceRespaldo: true },
-  ],
-  [
-    "que falló una búsqueda en AnimeAV1, que sigue disponible",
-    solo(unresponsive),
-    {},
-    { contenido: problem("unresponsive", av1), ofreceRespaldo: true },
-  ],
-  [
-    "mientras se busca en jkanime porque lo pidió",
-    pedida(null),
-    {},
-    { origen: { because: null }, contenido: loading() },
-  ],
-  [
-    "que jkanime pide la verificación, si lo pidió y falta por leer",
-    pedida(null),
-    { jkanime: bloqueado },
-    { origen: { because: null }, contenido: problem("verification") },
-  ],
-  [
-    "lo que dio jkanime porque lo pidió, y se puede volver aunque AnimeAV1 haya caído",
-    pedida(read(anime)),
-    { animeav1: caido("unresponsive") },
-    { origen: { because: null }, contenido: results([anime]) },
-  ],
-  [
-    "que falló jkanime porque lo pidió",
-    pedida(changed),
-    {},
-    { origen: { because: null }, contenido: problem("changed") },
-  ],
-  [
-    "mientras se busca solo en jkanime",
-    sola(unresponsive, null),
-    { animeav1: caido("unresponsive") },
-    { origen: { because: "unresponsive" }, contenido: loading() },
-  ],
-  [
-    "lo que dio jkanime sin pedirlo, y por qué",
-    sola(verification, read(anime)),
-    { animeav1: bloqueado },
-    { origen: { because: "verification" }, contenido: results([anime]) },
-  ],
-  // El motivo es el de ahora, no el que tenía al buscar.
-  [
-    "que ya se puede volver, si AnimeAV1 volvió después",
-    sola(unresponsive, read(anime)),
-    {},
-    { origen: { because: null }, contenido: results([anime]) },
-  ],
-  [
-    "por qué no es de AnimeAV1 ahora, aunque al buscar fuera por otra cosa",
-    sola(unresponsive, read(anime)),
-    { animeav1: caido("changed") },
-    { origen: { because: "changed" }, contenido: results([anime]) },
-  ],
-  [
-    "solo el fallo de jkanime, si nadie pidió buscar ahí",
-    sola(unresponsive, unresponsive),
-    { animeav1: caido("unresponsive") },
-    { contenido: problem("unresponsive") },
-  ],
-  [
-    "la verificación de AnimeAV1 antes que la de jkanime, si la piden los dos",
-    sola(verification, verification),
-    { animeav1: bloqueado, jkanime: bloqueado },
-    { contenido: problem("verification", av1) },
-  ],
-  [
-    "la verificación de jkanime, si AnimeAV1 está caído",
-
-    sola(unresponsive, verification),
-    { animeav1: caido("unresponsive"), jkanime: bloqueado },
-    { contenido: problem("verification") },
-  ],
-])("muestra %s", (_what, search, sitios, shown) => {
-  expect(busquedaFor(search, { ...porSitio(() => bien), ...sitios })).toEqual({
-    origen: null,
-    ofreceRespaldo: false,
-    ...shown,
-  });
-});
-
-const siguienteOf = (search: AnimeSearch) => {
-  const { contenido } = busquedaFor(
-    search,
-    porSitio(() => bien),
+/** La app con esos Sitios activos, y lo que da cada uno. */
+function setUp(activos: readonly Sitio[], answers: Partial<Record<string, Reading | "tarda">>) {
+  const sitios = { ...porSitio(() => bien) };
+  const donde: Donde = { activos, sitios };
+  let search: AnimeSearch | null = null;
+  const asked: [id: SitioId, options: SearchOptions | undefined][] = [];
+  let pending: ((reading: Reading) => void) | null = null;
+  const cancelSearch = async () => {
+    pending?.({ status: "cancelled" });
+    pending = null;
+  };
+  const buscador = createBuscador(
+    {
+      async searchAnimes(id, _text, options) {
+        await cancelSearch();
+        asked.push([id, options]);
+        const answer = answers[id];
+        if (answer && answer !== tarda) return answer;
+        return new Promise((resolve) => {
+          pending = resolve;
+        });
+      },
+      cancelSearch,
+      getSitiosState: async () => sitios,
+    },
+    (next) => {
+      search = next;
+    },
   );
+  const shown = () => {
+    if (!search) throw new Error("No hay ninguna búsqueda");
+    return search;
+  };
+  const busqueda = () => busquedaFor(shown(), donde);
+  return {
+    ...{ answers, donde, sitios, shown, busqueda },
+    asked: () => asked.map(([id]) => id),
+    lastOptions: () => asked.at(-1)?.[1],
+    /** Responde el que tardaba. */
+    async answer(reading: Reading) {
+      await vi.waitFor(() => expect(pending).not.toBeNull());
+      pending?.(reading);
+      pending = null;
+      await vi.waitFor(() => expect(shown().buscando === null || pending !== null).toBe(true));
+    },
+    start: () => buscador.start("uno", donde),
+    searchOtros: () => buscador.searchOtros(shown(), donde),
+    view: (sitio: Sitio) => buscador.view(shown(), sitio, donde),
+    loadMore: () => buscador.loadMore(shown()),
+    retry: () => buscador.retry(shown(), donde),
+    sitiosChanged: () => buscador.sitiosChanged(shown(), donde),
+    close: () => buscador.close(),
+    isClosed: () => search === null,
+    /** El recorrido, como se lee. El que se ve, entre corchetes. */
+    recorrido: () =>
+      busqueda()
+        .pasos.map(({ sitio, va, isCurrent }) => {
+          const text = va.name === "read" ? `${va.count}${va.hasMore ? "+" : ""}` : va.name;
+          return isCurrent ? `[${sitio.name} ${text}]` : `${sitio.name} ${text}`;
+        })
+        .join(" - "),
+  };
+}
+
+const tres = [animeav1, flv, jkanime];
+
+test("busca solo en el primero, y que no dé nada no hace que siga solo", async () => {
+  const app = setUp(tres, { animeav1: ninguno });
+  const started = app.start();
+  expect(app.recorrido()).toBe("AnimeAV1 buscando - AnimeFLV sin-mirar - jkanime sin-mirar");
+  expect(app.busqueda()).toMatchObject({ contenido: { name: "loading", sitio: animeav1 } });
+  await started;
+
+  expect(app.recorrido()).toBe("[AnimeAV1 0] - AnimeFLV sin-mirar - jkanime sin-mirar");
+  expect(app.busqueda()).toMatchObject({ quedanOtros: true, isEnNinguno: false });
+  expect(app.asked()).toEqual(["animeav1"]);
+});
+
+test("si están caídos pasa solo al siguiente, hasta uno que responda", async () => {
+  const app = setUp(tres, {
+    ...{ animeav1: unresponsive, animeflv: unresponsive, jkanime: conAnimes(jkanime, 2) },
+  });
+  Object.assign(app.sitios, { animeav1: caido, animeflv: caido });
+  await app.start();
+
+  expect(app.recorrido()).toBe("AnimeAV1 no-responde - AnimeFLV no-responde - [jkanime 2]");
+  expect(app.busqueda().quedanOtros).toBe(false);
+});
+
+test("si solo falló esa búsqueda, lo dice y no sigue solo", async () => {
+  const app = setUp(tres, { animeav1: unresponsive });
+  await app.start();
+
+  expect(app.recorrido()).toBe("[AnimeAV1 no-responde] - AnimeFLV sin-mirar - jkanime sin-mirar");
+  expect(app.busqueda()).toMatchObject({
+    contenido: { name: "problem", problem: "unresponsive" },
+    quedanOtros: true,
+  });
+
+  app.answers.animeav1 = conAnimes(animeav1, 1);
+  await app.retry();
+  expect(app.recorrido()).toBe("[AnimeAV1 1] - AnimeFLV sin-mirar - jkanime sin-mirar");
+});
+
+test("en los otros sitios para en el primero con resultados, y desaparece al mirarlos todos", async () => {
+  const app = setUp(tres, {
+    ...{ animeav1: conAnimes(animeav1, 6), animeflv: conAnimes(flv, 3) },
+    jkanime: conAnimes(jkanime, 5),
+  });
+  await app.start();
+  await app.searchOtros();
+  expect(app.recorrido()).toBe("AnimeAV1 6 - [AnimeFLV 3] - jkanime sin-mirar");
+  expect(app.busqueda().quedanOtros).toBe(true);
+
+  await app.searchOtros();
+  expect(app.recorrido()).toBe("AnimeAV1 6 - AnimeFLV 3 - [jkanime 5]");
+  expect(app.busqueda().quedanOtros).toBe(false);
+  expect(app.asked()).toEqual(["animeav1", "animeflv", "jkanime"]);
+});
+
+test.each([
+  ["falla", unresponsive, "no-responde"],
+  ["no tiene nada", ninguno, "0"],
+])("si uno %s, lo dice y continúa", async (_what, reading, text) => {
+  const app = setUp(tres, {
+    ...{ animeav1: ninguno, animeflv: reading, jkanime: conAnimes(jkanime, 5) },
+  });
+  await app.start();
+  await app.searchOtros();
+
+  expect(app.recorrido()).toBe(`AnimeAV1 0 - AnimeFLV ${text} - [jkanime 5]`);
+});
+
+test("si los otros no tienen nada, siguen los resultados que se veían", async () => {
+  const app = setUp(tres, {
+    ...{ animeav1: conAnimes(animeav1, 6), animeflv: ninguno, jkanime: unresponsive },
+  });
+  await app.start();
+  await app.searchOtros();
+
+  expect(app.recorrido()).toBe("[AnimeAV1 6] - AnimeFLV 0 - jkanime no-responde");
+});
+
+test("dice que no está en ninguno solo si se leyeron todos", async () => {
+  const app = setUp(tres, { animeav1: ninguno, animeflv: ninguno, jkanime: ninguno });
+  await app.start();
+  await app.searchOtros();
+  expect(app.recorrido()).toBe("AnimeAV1 0 - AnimeFLV 0 - [jkanime 0]");
+  expect(app.busqueda()).toMatchObject({ isEnNinguno: true, quedanOtros: false });
+
+  app.answers.animeflv = unresponsive;
+  await app.start();
+  await app.searchOtros();
+  expect(app.busqueda().isEnNinguno).toBe(false);
+});
+
+test("con un solo Sitio no se ofrecen otros, tampoco mientras busca", async () => {
+  const app = setUp([animeav1], { animeav1: tarda });
+  const started = app.start();
+  expect(app.busqueda().quedanOtros).toBe(false);
+  await app.answer(ninguno);
+  await started;
+
+  expect(app.recorrido()).toBe("[AnimeAV1 0]");
+  expect(app.busqueda().quedanOtros).toBe(false);
+});
+
+test("vuelve a uno ya visto sin buscar otra vez, y ahí carga más", async () => {
+  const app = setUp(tres, {
+    ...{ animeav1: conAnimes(animeav1, 2, 2), animeflv: conAnimes(flv, 3, 2) },
+  });
+  await app.start();
+  await app.searchOtros();
+  expect(app.busqueda().pasos.map(({ canView }) => canView)).toEqual([true, true, false]);
+  await app.view(animeav1);
+  expect(app.recorrido()).toBe("[AnimeAV1 2+] - AnimeFLV 3+ - jkanime sin-mirar");
+  expect(app.asked()).toHaveLength(2);
+
+  app.answers.animeav1 = {
+    status: "read",
+    value: { animes: animesDe("animeav1", 2, 2), nextPage: null },
+  };
+  await app.loadMore();
+  // Uno estaba repetido.
+  expect(app.recorrido()).toBe("[AnimeAV1 3] - AnimeFLV 3+ - jkanime sin-mirar");
+  expect(app.asked()).toEqual(["animeav1", "animeflv", "animeav1"]);
+  expect(app.lastOptions()).toMatchObject({ page: 2 });
+});
+
+test("volver a uno ya visto deja la búsqueda que estaba en marcha", async () => {
+  const app = setUp(tres, { animeav1: conAnimes(animeav1, 2), animeflv: tarda });
+  await app.start();
+  const searching = app.searchOtros();
+  await vi.waitFor(() => expect(app.asked()).toHaveLength(2));
+  await app.view(animeav1);
+  await searching;
+
+  expect(app.recorrido()).toBe("[AnimeAV1 2] - AnimeFLV sin-mirar - jkanime sin-mirar");
+  expect(app.busqueda().quedanOtros).toBe(true);
+});
+
+test("cerrarla, o buscar otra vez, descarta lo que llegue tarde", async () => {
+  const app = setUp(tres, { animeav1: tarda });
+  const started = app.start();
+  await vi.waitFor(() => expect(app.asked()).toHaveLength(1));
+  await app.close();
+  await started;
+  expect(app.isClosed()).toBe(true);
+});
+
+test("uno con verificación la pide de verdad, y al pasarla la búsqueda sigue sola", async () => {
+  const app = setUp(tres, { animeav1: ninguno, animeflv: ninguno, jkanime: tarda });
+  await app.start();
+  const searching = app.searchOtros();
+  await vi.waitFor(() => expect(app.asked()).toHaveLength(3));
+  // Todavía no se sabe si la pide.
+  expect(app.recorrido()).toBe("AnimeAV1 0 - AnimeFLV 0 - jkanime buscando");
+  expect(app.lastOptions()).toEqual({ whenAsked: "wait" });
+
+  app.sitios.jkanime = bloqueado;
+  expect(app.recorrido()).toBe("AnimeAV1 0 - AnimeFLV 0 - [jkanime verification]");
+  expect(app.busqueda()).toMatchObject({
+    contenido: { name: "problem", sitio: jkanime, problem: "verification" },
+    quedanOtros: false,
+  });
+
+  app.sitios.jkanime = bien;
+  await app.answer(conAnimes(jkanime, 5));
+  await searching;
+  expect(app.recorrido()).toBe("AnimeAV1 0 - AnimeFLV 0 - [jkanime 5]");
+});
+
+test("se puede dejar atrás el que pide la verificación, y volver a él", async () => {
+  const app = setUp([animeav1, jkanime, flv], {
+    ...{ animeav1: conAnimes(animeav1, 2), jkanime: tarda, animeflv: conAnimes(flv, 3) },
+  });
+  await app.start();
+  app.searchOtros();
+  await vi.waitFor(() => expect(app.asked()).toHaveLength(2));
+  app.sitios.jkanime = bloqueado;
+  expect(app.busqueda().quedanOtros).toBe(true);
+
+  await app.searchOtros();
+  expect(app.recorrido()).toBe("AnimeAV1 2 - jkanime verification - [AnimeFLV 3]");
+  expect(app.busqueda().quedanOtros).toBe(false);
+
+  const waiting = app.view(jkanime);
+  await vi.waitFor(() => expect(app.asked()).toHaveLength(4));
+  expect(app.recorrido()).toBe("AnimeAV1 2 - [jkanime verification] - AnimeFLV 3");
+  app.sitios.jkanime = bien;
+  await app.answer(conAnimes(jkanime, 5));
+  await waiting;
+  expect(app.recorrido()).toBe("AnimeAV1 2 - [jkanime 5] - AnimeFLV 3");
+});
+
+test("si se pasa la verificación de uno que se dejó atrás, se puede mirar otra vez", async () => {
+  const app = setUp([animeav1, jkanime], { animeav1: conAnimes(animeav1, 2), jkanime: tarda });
+  await app.start();
+  app.searchOtros();
+  await vi.waitFor(() => expect(app.asked()).toHaveLength(2));
+  app.sitios.jkanime = bloqueado;
+  await app.view(animeav1);
+  expect(app.recorrido()).toBe("[AnimeAV1 2] - jkanime verification");
+
+  app.sitios.jkanime = bien;
+  expect(app.recorrido()).toBe("[AnimeAV1 2] - jkanime sin-mirar");
+  expect(app.busqueda().quedanOtros).toBe(true);
+});
+
+test("uno libre que pide la verificación está como caído: no se le pide al Usuario, y se sigue", async () => {
+  const app = setUp(tres, { animeav1: verification, animeflv: conAnimes(flv, 3) });
+  app.sitios.animeav1 = bloqueado;
+  await app.start();
+  expect(app.recorrido()).toBe("AnimeAV1 no-responde - [AnimeFLV 3] - jkanime sin-mirar");
+
+  const solo = setUp([animeav1], { animeav1: verification });
+  solo.sitios.animeav1 = bloqueado;
+  await solo.start();
+  expect(solo.lastOptions()).toEqual({ whenAsked: "probe" });
+  expect(solo.recorrido()).toBe("[AnimeAV1 no-responde]");
+  expect(solo.busqueda().contenido).toMatchObject({ name: "problem", problem: "unresponsive" });
+});
+
+test("si vuelve uno de más prioridad se puede mirar, y si aún no había nada se busca solo", async () => {
+  const app = setUp(tres, { animeav1: unresponsive, animeflv: conAnimes(flv, 3) });
+  app.sitios.animeav1 = caido;
+  await app.start();
+  app.sitios.animeav1 = bien;
+  await app.sitiosChanged();
+  expect(app.recorrido()).toBe("AnimeAV1 sin-mirar - [AnimeFLV 3] - jkanime sin-mirar");
+  app.answers.animeav1 = conAnimes(animeav1, 6);
+  await app.searchOtros();
+  expect(app.recorrido()).toBe("[AnimeAV1 6] - AnimeFLV 3 - jkanime sin-mirar");
+
+  const vacia = setUp([animeav1, jkanime], { animeav1: unresponsive, jkanime: unresponsive });
+  Object.assign(vacia.sitios, { animeav1: caido, jkanime: caido });
+  await vacia.start();
+  expect(vacia.recorrido()).toBe("AnimeAV1 no-responde - [jkanime no-responde]");
+  vacia.sitios.animeav1 = bien;
+  vacia.answers.animeav1 = conAnimes(animeav1, 6);
+  await vacia.sitiosChanged();
+  expect(vacia.recorrido()).toBe("[AnimeAV1 6] - jkanime sin-mirar");
+});
+
+const siguienteOf = (app: ReturnType<typeof setUp>) => {
+  const { contenido } = app.busqueda();
   return contenido.name === "results" ? contenido.siguiente : null;
 };
-const conMas = pagina({ animes: [anime], nextPage: 2 });
 
-test("dice si se puede cargar otra página, si ya se está cargando o si falló", () => {
-  expect(siguienteOf(solo(read(anime)))).toBe("unknown");
-  expect(siguienteOf(solo(pagina({ animes: [anime], nextPage: null })))).toBe("none");
-  expect(siguienteOf(solo(conMas))).toBe("ready");
-  expect(siguienteOf({ ...solo(conMas), siguiente: "loading" })).toBe("loading");
-  expect(siguienteOf({ ...solo(conMas), siguiente: "unresponsive" })).toBe("unresponsive");
+test("dice si se puede cargar otra página, si ya se está cargando o si no hay más", async () => {
+  const app = setUp([animeav1], { animeav1: conAnimes(animeav1, 1) });
+  await app.start();
+  expect(siguienteOf(app)).toBe("unknown");
+  app.answers.animeav1 = conAnimes(animeav1, 1, null);
+  await app.start();
+  expect(siguienteOf(app)).toBe("none");
+  app.answers.animeav1 = conAnimes(animeav1, 1, 2);
+  await app.start();
+  expect(siguienteOf(app)).toBe("ready");
+
+  app.answers.animeav1 = tarda;
+  const loading = app.loadMore();
+  expect(siguienteOf(app)).toBe("loading");
+  // Solo trae uno repetido, y no es la última.
+  await app.answer(conAnimes(animeav1, 1, 3));
+  await loading;
+  expect(siguienteOf(app)).toBe("ready");
+  expect(app.recorrido()).toBe("[AnimeAV1 1+]");
 });
 
-const otro = (slug: string): AnimeEncontrado => ({ ...anime, slug, title: slug });
+test.each([
+  [animeav1, "unresponsive", "unresponsive"],
+  [animeav1, "changed", "changed"],
+  // Uno libre no ofrece pasarla.
+  [animeav1, "verification", "unresponsive"],
+  [jkanime, "verification", "verification"],
+] as const)(
+  "si en $name falla otra página ($1), lo cargado sigue y se puede volver a pedir",
+  async (sitio, status, said) => {
+    const app = setUp([sitio], { [sitio.id]: conAnimes(sitio, 1, 2) });
+    await app.start();
+    app.answers[sitio.id] = { status };
+    await app.loadMore();
+    expect(siguienteOf(app)).toBe(said);
+    expect(app.recorrido()).toBe(`[${sitio.name} 1+]`);
 
-test("otra página se añade al final, sin repetir Animes, y dice cuál es la siguiente", () => {
-  const loading: AnimeSearch = { ...solo(conMas), siguiente: "loading" };
-  const second = pagina({ animes: [otro("b"), anime, otro("a"), otro("b")], nextPage: 3 });
-
-  expect(withPage(loading, second)).toEqual(
-    solo(pagina({ animes: [anime, otro("b"), otro("a")], nextPage: 3 })),
-  );
-});
-
-test("una página que solo trae repetidos no es la última", () => {
-  const next = withPage(solo(conMas), pagina({ animes: [anime], nextPage: 3 }));
-
-  expect(siguienteOf(next)).toBe("ready");
-  expect(next).toEqual(solo(pagina({ animes: [anime], nextPage: 3 })));
-});
-
-test("se añade a lo que se muestra: lo de un Sitio no se mezcla con lo del otro", () => {
-  const search = enRespaldo(conMas, conMas, false);
-  const last = pagina({ animes: [otro("a")], nextPage: null });
-
-  expect(withPage(search, last)).toEqual(
-    enRespaldo(conMas, pagina({ animes: [anime, otro("a")], nextPage: null }), false),
-  );
-});
-
-test.each([unresponsive, changed, verification])(
-  "si falla ($status), lo cargado sigue y se puede volver a pedir",
-  (failed) => {
-    const loading: AnimeSearch = { ...solo(conMas), siguiente: "loading" };
-
-    expect(withPage(loading, failed)).toEqual({ ...solo(conMas), siguiente: failed.status });
-    expect(withPage(loading, cancelled)).toEqual(solo(conMas));
+    app.answers[sitio.id] = { status: "cancelled" };
+    await app.loadMore();
+    expect(siguienteOf(app)).toBe("ready");
   },
 );

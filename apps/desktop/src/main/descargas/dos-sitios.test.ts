@@ -100,7 +100,7 @@ test("un Episodio solo doblado falla a la primera con su motivo, y la cola sigue
   ]);
 });
 
-test("cada Episodio apartado espera la verificación de su Sitio", async () => {
+test("solo espera la verificación el Episodio del Sitio que la tiene: el del libre falla, como si estuviera caído", async () => {
   const api = fakeApi(enAnimeAV1("karin", "Karin", 1), enCola("karin", "Karin", 1));
   const { descargas, tested } = setUp({ api });
   tested.page = async () => ({ status: "verification" });
@@ -109,9 +109,11 @@ test("cada Episodio apartado espera la verificación de su Sitio", async () => {
 
   await vi.waitFor(() =>
     expect(descargas.getState().apartados.map(({ cause }) => cause)).toEqual([
-      { name: "verification", sitio: "animeav1" },
       { name: "verification", sitio: "jkanime" },
     ]),
   );
-  expect(tested.verifiedIn).toEqual(["animeav1", "jkanime"]);
+  expect(tested.verifiedIn).toEqual(["jkanime"]);
+  expect(api.reports).toMatchObject([
+    { sitio: "animeav1", result: "failed", reason: "sitio-unresponsive" },
+  ]);
 });

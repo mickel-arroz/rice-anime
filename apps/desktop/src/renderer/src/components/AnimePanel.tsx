@@ -1,11 +1,4 @@
-import {
-  type FichaRef,
-  isSameFicha,
-  type Sitio,
-  type SitioId,
-  sitioOf,
-  sitioPrincipal,
-} from "@rice-anime/shared";
+import { type FichaRef, isSameFicha, type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
 import type { AnimeConTitulo, AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
@@ -48,10 +41,12 @@ interface AnimePanelProps {
   ficha: FichaRef;
   /** El que ya se conocía, para nombrar el panel mientras carga. */
   title: string;
-  /** La búsqueda dijo que no está en AnimeAV1. */
+  /** La búsqueda dijo que solo está en el Sitio de esa Ficha. */
   isSoloEnRespaldo: boolean;
   /** Qué Sitios piden la verificación. */
   sitios: SitiosState;
+  /** Los que se usan, por prioridad. */
+  activos: readonly Sitio[];
   /** Se abre eligiendo su Ficha en ese Sitio. */
   elegirEn?: SitioId | null;
   seguimientos: Seguimientos;
@@ -128,6 +123,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const hasEpisodios = episodios.length > 0 || Boolean(progress?.total);
   const tags = etiquetasDe(
     {
+      sitio,
       estado: (hasEpisodios && (estado ?? progress?.estado)) || undefined,
       tipo: tipo ?? progress?.tipo ?? undefined,
       isSoloEnRespaldo: isSoloEnRespaldoSeguido(seguimiento, props.isSoloEnRespaldo),
@@ -156,6 +152,7 @@ export function AnimePanel(props: AnimePanelProps) {
   const deEpisodios = {
     ...{ ficha, fichas, episodios, otros, inicio: seguimiento && inicioOf(seguimiento) },
     ...{ descargas, enCurso, enPc, isDownloading, offline, system, chooseFolder },
+    ...{ activos: props.activos },
     ...{ detalle, deValidar, onElegir: elegir.open },
   };
 
@@ -381,8 +378,9 @@ export function AnimePanel(props: AnimePanelProps) {
               onOpen={props.onOpen}
             />
           ) : (
-            // El de respaldo los da sin carátula.
-            problem === "pending" && <RelacionadosLoading hasImages={sitio === sitioPrincipal.id} />
+            problem === "pending" && (
+              <RelacionadosLoading hasImages={sitioOf(sitio).hasCoversInRelacionados} />
+            )
           ))}
       </SidePanelContent>
       {modo.name === "pregunta" && (

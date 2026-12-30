@@ -3,13 +3,17 @@ import {
   fichaKey,
   type Seguimiento,
   type Sitio,
-  sitioPrincipal,
-  sitioRespaldo,
   type VistoEnIndice,
 } from "@rice-anime/shared";
-import { type RefObject, useEffect, useRef, useState } from "react";
-import type { AnimeEncontrado, NoDisponible, SitiosState } from "../../../shared/sitios.ts";
-import { type AnimeSearch, type Busqueda, busquedaFor, type Siguiente } from "../busqueda.ts";
+import { type RefObject, useRef, useState } from "react";
+import type { AnimeEncontrado } from "../../../shared/sitios.ts";
+import {
+  type AnimeSearch,
+  type Busqueda,
+  busquedaFor,
+  type Donde,
+  type Siguiente,
+} from "../busqueda.ts";
 import { etiquetasDe, tipoNames } from "../etiquetas.ts";
 import {
   countOfFiltrosDeBusqueda,
@@ -17,12 +21,13 @@ import {
   pasaFiltrosDeBusqueda,
   sinFiltrosDeBusqueda,
 } from "../filtros-de-busqueda.ts";
-import { focusIfLost, useFocusAfter, useFocusOnRemoval } from "../focus.ts";
-import { becauseNoDisponible, siguienteProblems } from "../messages.ts";
+import { useFocusAfter } from "../focus.ts";
+import { siguienteProblems } from "../messages.ts";
 import { isSoloEnRespaldo, isSoloEnRespaldoSeguido } from "../solo-en-respaldo.ts";
 import { NingunoPasa } from "./Filtrar.tsx";
 import { FiltrarBusqueda } from "./FiltrarBusqueda.tsx";
 import { MarcaDeVisto } from "./MarcaDeVisto.tsx";
+import { RecorridoDeSitios } from "./RecorridoDeSitios.tsx";
 import styles from "./SearchResults.module.css";
 import { SitioNotice } from "./SitioNotice.tsx";
 import { Button } from "./ui/Button.tsx";
@@ -31,20 +36,22 @@ import { Notice } from "./ui/Notice.tsx";
 import { useRowFocus } from "./ui/useRowFocus.ts";
 import { ViewHead } from "./ViewHead.tsx";
 
-/** Un resultado, y si se sabe que solo está en jkanime. */
+/** Un resultado, y si se sabe que solo está en su Sitio. */
 type Resultado = AnimeEncontrado & { isSoloEnRespaldo: boolean };
 
 interface SearchResultsProps {
   search: AnimeSearch;
-  sitios: SitiosState;
+  donde: Donde;
   /** El del Anime, lo siga por la Ficha que lo siga. */
   seguimientoOf: (ficha: FichaRef) => Seguimiento | undefined;
   /** El del Anime, tenga las Fichas que tenga. */
   vistoOf: (ficha: FichaRef) => VistoEnIndice | undefined;
   onRetry: () => void;
   onLoadMore: () => void;
-  onSearchRespaldo: () => void;
-  onBackToPrincipal: () => void;
+  /** Sigue por los Sitios que faltan. */
+  onSearchOtros: () => void;
+  /** Vuelve a uno ya visto. */
+  onViewSitio: (sitio: Sitio) => void;
   onOpen: (anime: Resultado) => void;
   onClose: () => void;
 }
@@ -54,95 +61,52 @@ interface SearchResultsProps {
  * lo que esa búsqueda: otra lleva otra `key`.
  */
 export function SearchResults(props: SearchResultsProps) {
-  const { search, sitios, onBackToPrincipal, onSearchRespaldo, onClose } = props;
+  const { search, donde, onClose } = props;
   const title = useRef<HTMLHeadingElement>(null);
   const [filtros, setFiltros] = useState(sinFiltrosDeBusqueda);
-  const { origen, contenido, ofreceRespaldo } = busquedaFor(search, sitios);
+  const busqueda = busquedaFor(search, donde);
+  const { contenido } = busqueda;
   const hasResults = contenido.name === "results" && contenido.animes.length > 0;
   return (
     <>
       <ViewHead title={`Resultados de “${search.text}”`} titleRef={title} onClose={onClose}>
         {hasResults && <FiltrarBusqueda filtros={filtros} onChange={setFiltros} />}
       </ViewHead>
-      {origen && <DeRespaldo {...origen} pageTitle={title} onBack={onBackToPrincipal} />}
+      <RecorridoDeSitios
+        busqueda={busqueda}
+        onView={props.onViewSitio}
+        onSearchOtros={props.onSearchOtros}
+      />
       <Content
         {...props}
-        contenido={contenido}
+        busqueda={busqueda}
         filtros={filtros}
         pageTitle={title}
         onQuitarFiltros={() => setFiltros(sinFiltrosDeBusqueda)}
       />
-      {ofreceRespaldo && <BuscarEnRespaldo hasResults={hasResults} onSearch={onSearchRespaldo} />}
     </>
-  );
-}
-
-interface DeRespaldoProps {
-  /** Por qué no pueden ser de AnimeAV1. `null` si se puede volver a los suyos. */
-  because: NoDisponible | null;
-  /** Recibe el foco al volver a los de AnimeAV1. */
-  pageTitle: RefObject<HTMLHeadingElement | null>;
-  onBack: () => void;
-}
-
-/** De qué Sitio son, cuando no son del principal. Recibe el foco del botón que los pidió. */
-function DeRespaldo({ because, pageTitle, onBack }: DeRespaldoProps) {
-  const text = useRef<HTMLParagraphElement>(null);
-  useEffect(() => focusIfLost(text), []);
-  useFocusOnRemoval(text, pageTitle);
-  return (
-    <p ref={text} tabIndex={-1} className={styles.origin}>
-      {because ? (
-        `Son de ${sitioRespaldo.name}, ${becauseNoDisponible[because]}.`
-      ) : (
-        <>
-          Son de {sitioRespaldo.name}.{" "}
-          <Button variant="link" onClick={onBack}>
-            Volver a los de {sitioPrincipal.name}
-          </Button>
-        </>
-      )}
-    </p>
-  );
-}
-
-/** Ofrece buscar en jkanime. Solo se visita si el Usuario lo pide. */
-function BuscarEnRespaldo({ hasResults, onSearch }: { hasResults: boolean; onSearch: () => void }) {
-  return (
-    <section className={styles.respaldo} aria-labelledby="buscar-en-respaldo">
-      <div>
-        <h2 id="buscar-en-respaldo">
-          {hasResults ? "¿No es ninguno de estos?" : `Puede que esté en ${sitioRespaldo.name}`}
-        </h2>
-        <p>
-          {sitioRespaldo.name} tiene Animes que {sitioPrincipal.name} no tiene. Puede pedirte una
-          verificación.
-        </p>
-      </div>
-      <Button variant="outline" onClick={onSearch}>
-        Buscar en {sitioRespaldo.name}
-      </Button>
-    </section>
   );
 }
 
 interface ContentProps
   extends SearchResultsProps,
     Omit<ResultsProps, "animes" | "sitio" | "siguiente"> {
-  contenido: Busqueda["contenido"];
+  busqueda: Busqueda;
 }
 
-function Content({ contenido, search, onRetry, ...props }: ContentProps) {
+function Content({ busqueda, search, donde, onRetry, ...props }: ContentProps) {
   const { seguimientoOf } = props;
+  const { contenido, isEnNinguno } = busqueda;
   const { sitio } = contenido;
-  if (contenido.name === "loading") return <LoadingResults sitio={sitio} />;
+  if (contenido.name === "loading") return <LoadingResults />;
   if (contenido.name === "problem")
     return <SitioNotice sitio={sitio} problem={contenido.problem} onRetry={onRetry} />;
   if (contenido.animes.length === 0) {
+    const isEnVarios = isEnNinguno && busqueda.pasos.length > 1;
     return (
       <Notice>
-        {sitio.name} no tiene ningún Anime con “{search.text}”. Prueba con menos palabras
-        {sitio === sitioPrincipal && `, o búscalo en ${sitioRespaldo.name}`}.
+        {isEnVarios ? "Ningún sitio tiene un Anime" : `${sitio.name} no tiene ningún Anime`} con “
+        {search.text}”. Prueba con menos palabras.
       </Notice>
     );
   }
@@ -150,20 +114,20 @@ function Content({ contenido, search, onRetry, ...props }: ContentProps) {
     ...anime,
     isSoloEnRespaldo: isSoloEnRespaldoSeguido(
       seguimientoOf(anime),
-      isSoloEnRespaldo(anime, search.principal),
+      isSoloEnRespaldo(anime, search.lecturas, donde.activos),
     ),
   }));
-  return <Results {...props} {...{ sitio, animes }} siguiente={contenido.siguiente} />;
+  // Cada Sitio empieza su lista: lo que se cargó de más en uno no cuenta en el otro.
+  return (
+    <Results key={sitio.id} {...props} {...{ sitio, animes }} siguiente={contenido.siguiente} />
+  );
 }
 
 const skeletons = Array.from({ length: 8 }, (_, index) => index);
 
-function LoadingResults({ sitio }: { sitio: Sitio }) {
+function LoadingResults() {
   return (
     <div className={styles.results} aria-busy="true">
-      <p role="status" className="visually-hidden">
-        Buscando en {sitio.name}
-      </p>
       {skeletons.map((index) => (
         <ListAnimeCardSkeleton key={index} />
       ))}
@@ -232,7 +196,7 @@ function Results(props: ResultsProps) {
                 description={anime.description}
                 tags={[
                   ...(seguimientoOf(anime) ? [{ text: "Estoy viendo" }] : []),
-                  ...etiquetasDe({ isSoloEnRespaldo: anime.isSoloEnRespaldo }),
+                  ...etiquetasDe({ sitio: anime.sitio, isSoloEnRespaldo: anime.isSoloEnRespaldo }),
                 ]}
                 mark={markOf(anime)}
                 onOpen={() => props.onOpen(anime)}

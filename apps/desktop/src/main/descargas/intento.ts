@@ -4,7 +4,6 @@ import {
   maxSilentRetries,
   minSizeRatio,
   type SitioId,
-  sitioPrincipal,
 } from "@rice-anime/shared";
 import type {
   DescargaStage,
@@ -307,17 +306,17 @@ export function createIntento(
         ? { sitio: left.sitio, isIt: isLeft }
         : best && { sitio: best.sitio, isIt: (one: Servidor) => isSameServidor(one, best) };
     const search = searchEnlaces({
+      activos,
       open: enSitios.open,
       resolve: enSitios.resolve,
       measure,
       canUse: ({ kind }) => transports[kind] !== undefined,
       signal,
-      onTry(group, hasLower) {
+      onTry(group, conMenos) {
         const [first] = group;
         if (!first) return;
         const { sitio } = first;
-        const isRespaldo = sitio !== sitioPrincipal.id && enSitios.hasFichaIn(sitioPrincipal.id);
-        const principal = isRespaldo ? (hasLower ? "lower" : "nothing") : null;
+        const principal = enSitios.whatPrincipalGave(sitio, conMenos);
         const servidores = [...new Set(group.map(({ name }) => name))];
         onStage({ name: "resolving", probando: { sitio, servidores, principal } });
       },

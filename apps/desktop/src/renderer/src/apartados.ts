@@ -1,4 +1,4 @@
-import { fichaKey, type SitioId, sitioOf, sitioPrincipal } from "@rice-anime/shared";
+import { fichaKey, type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
 import type { EpisodioApartado, EpisodioDescarga, FichaPorElegir } from "../../shared/descargas.ts";
 
 /** Lo que el Usuario tiene que hacer para que siga un Episodio que lo espera. */
@@ -16,23 +16,27 @@ const actionFor = ({ cause, sitio, slug, title }: EpisodioApartado): ApartadoAct
     ? { name: "choose", anime: { sitio, slug, title, en: cause.sitio } }
     : { name: "verify", sitio: cause.sitio };
 
-/** Mientras espera a otro Sitio, puede que lo dé el principal. */
-const canComeOut = ({ cause, enPrincipal }: EpisodioApartado) =>
-  cause.sitio !== sitioPrincipal.id && enPrincipal !== "no-anime";
+/** El primer Sitio, si es otro que el que lo hace esperar. */
+const principalFor = ({ cause }: EpisodioApartado, [principal]: readonly Sitio[]) =>
+  principal?.id === cause.sitio ? undefined : principal;
 
-/** Qué espera un solo Episodio. */
-export function apartadoInfo(apartado: EpisodioApartado): ApartadoInfo {
+/** Mientras espera a otro Sitio, puede que lo dé el primero. */
+const canComeOut = (apartado: EpisodioApartado, activos: readonly Sitio[]) =>
+  principalFor(apartado, activos) !== undefined && apartado.enPrincipal !== "no-anime";
+
+/** Qué espera un solo Episodio. `activos` son los Sitios que se usan, por prioridad. */
+export function apartadoInfo(apartado: EpisodioApartado, activos: readonly Sitio[]): ApartadoInfo {
   const { cause, enPrincipal } = apartado;
   const { name } = sitioOf(cause.sitio);
   const action = actionFor(apartado);
-  const principal = sitioPrincipal.name;
+  const principal = principalFor(apartado, activos)?.name;
   if (cause.name === "choose") {
-    const why = `${principal} no lo ${enPrincipal === "failed" ? "dio" : "tiene"}`;
-    const text = `${why}, y en ${name} hay varios Animes parecidos.`;
+    const why = principal && `${principal} no lo ${enPrincipal === "failed" ? "dio" : "tiene"}, y`;
+    const text = `${why ? `${why} en` : "En"} ${name} hay varios Animes parecidos.`;
     return { title: "Espera que elijas la Ficha", text, action };
   }
   const title = `Espera la verificación de ${name}`;
-  if (!canComeOut(apartado)) return { title, text: "Al pasarla baja solo.", action };
+  if (!canComeOut(apartado, activos)) return { title, text: "Al pasarla baja solo.", action };
   const text =
     enPrincipal === "no-episodio"
       ? `${principal} no lo tiene todavía. Al pasarla baja solo, y en cada Revisión miramos si ya salió ahí.`
@@ -51,11 +55,14 @@ export interface ApartadoGroup extends ApartadoInfo {
  * Los que esperan al Usuario, juntos por lo que tiene que hacer: una verificación por cada Sitio que la
  * pide, y elegir la Ficha de cada Anime.
  */
-export const apartadoGroups = (apartados: EpisodioApartado[]): ApartadoGroup[] =>
+export const apartadoGroups = (
+  apartados: EpisodioApartado[],
+  activos: readonly Sitio[],
+): ApartadoGroup[] =>
   [...Map.groupBy(apartados, groupId)].flatMap(([id, all]) => {
     const [first] = all;
     return first
-      ? [{ id, ...groupInfo(first, all), action: actionFor(first), animes: byAnime(all) }]
+      ? [{ id, ...groupInfo(first, all, activos), action: actionFor(first), animes: byAnime(all) }]
       : [];
   });
 
@@ -64,7 +71,11 @@ const groupId = ({ cause, sitio, slug }: EpisodioApartado) =>
     ? `choose/${cause.sitio}/${fichaKey({ sitio, slug })}`
     : `verification/${cause.sitio}`;
 
-function groupInfo({ cause, title, number }: EpisodioApartado, all: EpisodioApartado[]) {
+function groupInfo(
+  { cause, title, number }: EpisodioApartado,
+  all: EpisodioApartado[],
+  activos: readonly Sitio[],
+) {
   const { name } = sitioOf(cause.sitio);
   const isOne = all.length === 1;
   if (cause.name === "choose") {
@@ -77,9 +88,11 @@ function groupInfo({ cause, title, number }: EpisodioApartado, all: EpisodioApar
     };
   }
   const pass = `Pásala una vez y ${isOne ? "sigue solo" : `siguen solos los ${all.length}`}.`;
-  const again = all.some(canComeOut)
-    ? ` En cada Revisión miramos también si ya ${isOne ? "salió" : "salieron"} en ${sitioPrincipal.name}.`
-    : "";
+  const [principal] = activos;
+  const again =
+    principal && all.some((one) => canComeOut(one, activos))
+      ? ` En cada Revisión miramos también si ya ${isOne ? "salió" : "salieron"} en ${principal.name}.`
+      : "";
   return { title: `${name} pide una verificación`, text: pass + again };
 }
 

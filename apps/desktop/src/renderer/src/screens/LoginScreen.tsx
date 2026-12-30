@@ -18,6 +18,9 @@ interface LoginScreenProps {
   unlinked: boolean;
 }
 
+/** "A, B o C". */
+const oneOf = new Intl.ListFormat("es", { type: "disjunction" });
+
 export function LoginScreen({ revocationFailed, loginError, unlinked }: LoginScreenProps) {
   const [apiStatus, setApiStatus] = useState<ApiStatus>();
   const sitios = useSitiosActivos();
@@ -30,7 +33,7 @@ export function LoginScreen({ revocationFailed, loginError, unlinked }: LoginScr
     <EntryLayout footer="Solo pedimos tu nombre, correo y foto de Google.">
       <p className={styles.intro}>
         Sigue los Animes que estás viendo y cada Episodio nuevo se descarga solo en tu computadora,
-        desde {sitios.map(({ name }) => name).join(" o ")}.
+        desde {oneOf.format(sitios.map(({ name }) => name))}.
       </p>
       {unlinked && (
         <Notice title="Desvinculaste esta computadora">

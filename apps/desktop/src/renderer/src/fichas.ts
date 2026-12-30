@@ -5,16 +5,14 @@ import {
   fichaUrl,
   hasFicha,
   maxEpisodiosApart,
-  otroSitio,
   type Seguimiento,
   type SitioId,
   sitioOf,
-  sitioPrincipal,
-  sitioRespaldo,
 } from "@rice-anime/shared";
 import { type DescargasDeEstaPc, isSameAnimeIn } from "../../shared/descargas.ts";
 import type { AnimeVisto, EpisodioVisto } from "../../shared/sitios.ts";
 import { numbersSentence } from "./numeros.ts";
+import { namesText } from "./sitios-text.ts";
 
 /** El menor y el mayor de los Episodios de una Ficha. */
 interface RangoDeEpisodios {
@@ -39,7 +37,7 @@ function knownText({ isListed, episodios }: NonNullable<FichaDeAnime["ficha"]>) 
   return episodios ? `Solo ${sueltosText(episodios)}` : "Todavía no conocemos sus Episodios";
 }
 
-/** La Ficha que el Anime ya tiene, al elegir la del otro Sitio. `momentOf` dice cuándo fue algo. */
+/** La Ficha que el Anime ya tiene, al elegir la de otro Sitio. `momentOf` dice cuándo fue algo. */
 export function conocidaText({ sitio, ficha }: FichaDeAnime, momentOf: (iso: string) => string) {
   const { name } = sitioOf(sitio);
   const { isListed = false, episodios = null } = ficha ?? {};
@@ -53,24 +51,36 @@ export function conocidaText({ sitio, ficha }: FichaDeAnime, momentOf: (iso: str
   return `En ${name} ${known}. El último se detectó ${momentOf(episodios.lastDetectedAt)}.`;
 }
 
-/** Qué se dice de una Ficha: hasta dónde llega y por qué es esa, o por qué no hay ninguna. */
-export function fichaText({ sitio, estado, ficha }: FichaDeAnime) {
-  const otro = otroSitio(sitio).name;
+/** Los Sitios donde el Anime tiene Ficha, por prioridad. */
+const conFicha = (sitios: FichaDeAnime[]) =>
+  sitios.filter(({ ficha }) => ficha).map(({ sitio }) => sitioOf(sitio));
+
+/**
+ * Qué se dice de una Ficha: hasta dónde llega y por qué es esa, o por qué no hay ninguna. `sitios` es lo que hay
+ * en todos, por prioridad.
+ */
+export function fichaText({ sitio, estado, ficha }: FichaDeAnime, sitios: FichaDeAnime[]) {
   if (ficha) {
     const why = { paired: " Emparejada sola.", chosen: " La elegiste tú." };
     return `${knownText(ficha)}.${estado === "paired" || estado === "chosen" ? why[estado] : ""}`;
   }
+  const [principal] = conFicha(sitios);
+  const sigue = principal ? ` Este Anime sigue con ${principal.name}.` : "";
   switch (estado) {
     case "unclear":
       return "Hay varias parecidas. Elige cuál es.";
     case "missing":
-      return `No la encontramos. Este Anime sigue con ${otro}.`;
+      return `No la encontramos.${sigue}`;
     case "none":
       return "Dijiste que no está aquí.";
-    default:
-      return sitio === sitioRespaldo.id
-        ? `Todavía no ha hecho falta. Si ${otro} no tiene un Episodio, la buscamos solos.`
-        : `Todavía no la hemos buscado. Este Anime sigue con ${otro}.`;
+    default: {
+      // Se busca cuando a los que van antes les falta algo.
+      const index = sitios.findIndex((one) => one.sitio === sitio);
+      const anteriores = conFicha(sitios.slice(0, Math.max(index, 0)));
+      if (anteriores.length === 0) return `Todavía no la hemos buscado.${sigue}`;
+      const tienen = anteriores.length === 1 ? "tiene" : "tienen";
+      return `Todavía no ha hecho falta. Si ${namesText(anteriores)} no ${tienen} un Episodio, la buscamos solos.`;
+    }
   }
 }
 
@@ -111,17 +121,16 @@ function withEarliestDates(
 
 /**
  * El Tipo y el Estado de un Anime cuando se acaba de leer su Ficha de ese Sitio: como en la API, manda la del
- * Sitio principal, si los dice. `fichas` es `null` si no se saben.
+ * que va antes, si los dice. `fichas` es `null` si no se saben.
  */
 export function dichoDeAnime(
   sitio: SitioId,
   leido: Pick<FichasDeAnime, "tipo" | "estado"> | Pick<AnimeVisto, "tipo" | "estado"> | null,
   fichas: FichasDeAnime | null,
 ) {
-  const isDeRespaldo = fichas?.sitios.some(
-    (one) => one.sitio === sitioPrincipal.id && one.sitio !== sitio && one.ficha,
-  );
-  const [first, then] = isDeRespaldo ? [fichas, leido] : [leido, fichas];
+  const principal = fichas?.sitios.find((one) => one.ficha || one.sitio === sitio);
+  const hasAnterior = principal !== undefined && principal.sitio !== sitio;
+  const [first, then] = hasAnterior ? [fichas, leido] : [leido, fichas];
   return {
     tipo: first?.tipo ?? then?.tipo ?? undefined,
     estado: first?.estado ?? then?.estado ?? undefined,
@@ -149,11 +158,11 @@ export const fichasCon = (number: number, { sitios }: Pick<FichasDeAnime, "sitio
 
 /** Lo que se dice bajo el título "Fichas". */
 export function fichasIntro(sitios: FichaDeAnime[]) {
-  const conFicha = sitios.filter(({ ficha }) => ficha);
+  const [principal, ...others] = conFicha(sitios);
   const more = () => {
-    if (conFicha.length > 1) return " Si una es de otro, cámbiala o quítala.";
-    const isDeRespaldo = conFicha[0]?.sitio === sitioRespaldo.id;
-    return isDeRespaldo ? ` El nombre y la portada salen de ${sitioRespaldo.name}.` : "";
+    if (others.length > 0) return " Si una es de otro, cámbiala o quítala.";
+    const isFirst = principal?.id === sitios[0]?.sitio;
+    return principal && !isFirst ? ` El nombre y la portada salen de ${principal.name}.` : "";
   };
   return `Lo que publica cada Sitio de este Anime.${more()}`;
 }
@@ -194,28 +203,32 @@ export function oldestWith(own: Seguimiento | undefined, deCandidata: Seguimient
 
 /**
  * Cómo quedarían los Episodios de un Anime con esa Ficha en su Sitio, en lugar de la que tenga: los de ella y
- * los que tiene por la del otro Sitio.
+ * los que tiene por las de los otros Sitios.
  */
 export function conFichaElegida(
   elegida: FichaRef,
   episodios: EpisodioVisto[],
   fichas: FichasDeAnime | null,
 ) {
-  const otra = fichas?.sitios.find(({ sitio, ficha }) => sitio !== elegida.sitio && ficha);
-  if (!fichas || !otra?.ficha) return { episodios, deOtras: [], emparejados: [elegida] };
-  const { slug, episodios: tramo } = otra.ficha;
-  const deOtras = fichas.episodios.filter(
-    ({ number }) => tramo && number >= tramo.first && number <= tramo.last,
+  const otras = (fichas?.sitios ?? []).flatMap(({ sitio, ficha }) =>
+    ficha && sitio !== elegida.sitio
+      ? [{ ref: { sitio, slug: ficha.slug }, tramo: ficha.episodios }]
+      : [],
   );
-  const emparejados = [{ sitio: otra.sitio, slug }, elegida];
+  if (!fichas || otras.length === 0) return { episodios, deOtras: [], emparejados: [elegida] };
+  const deOtras = fichas.episodios.filter(({ number }) =>
+    otras.some(({ tramo }) => tramo && number >= tramo.first && number <= tramo.last),
+  );
+  const emparejados = [...otras.map(({ ref }) => ref), elegida];
   return { episodios: withEarliestDates(episodios, fichas.episodios, true), deOtras, emparejados };
 }
 
-/** Qué pasa al quitar la Ficha de un Sitio. */
-export function removalText(sitio: SitioId, title: string) {
+/** Qué pasa al quitar la Ficha de un Sitio. `sitios` es lo que hay en todos, por prioridad. */
+export function removalText(sitio: SitioId, title: string, sitios: FichaDeAnime[]) {
+  const [principal, siguiente] = conFicha(sitios);
   const change =
-    sitio === sitioPrincipal.id
-      ? `El nombre, la portada y los Episodios de ${title} pasan a salir de ${sitioRespaldo.name}, y la app no vuelve a emparejarla sola.`
+    sitio === principal?.id && siguiente
+      ? `El nombre, la portada y los Episodios de ${title} pasan a salir de ${siguiente.name}, y la app no vuelve a emparejarla sola.`
       : `La app deja de buscar ahí los Episodios de ${title}, y no vuelve a emparejarla sola.`;
   return `${change} Tus archivos y tu historial se conservan.`;
 }

@@ -1,4 +1,10 @@
-import { apiTimeoutMs, healthPath, healthResponse } from "@rice-anime/shared";
+import {
+  apiTimeoutMs,
+  healthPath,
+  healthResponse,
+  sitiosConocidosHeader,
+  sitiosConocidosValue,
+} from "@rice-anime/shared";
 import type { ApiStatus } from "../shared/ipc.ts";
 
 /** Cloudflare puede rechazar los `User-Agent` por defecto de algunas librerías antes del Worker. */
@@ -43,6 +49,7 @@ export function createApiClient({ baseUrl, fetch }: ApiClientOptions) {
   const request = (path: string, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     headers.set("user-agent", userAgent);
+    headers.set(sitiosConocidosHeader, sitiosConocidosValue);
     return fetch(urlFor(path), { ...init, headers, signal: AbortSignal.timeout(apiTimeoutMs) });
   };
 

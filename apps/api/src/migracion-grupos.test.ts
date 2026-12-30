@@ -3,7 +3,7 @@ import { tercerSitio } from "@rice-anime/shared/testing";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { openFileDb } from "./db/file-db.ts";
-import respuestas from "./fixtures/respuestas-1.2.0.json" with { type: "json" };
+import respuestas from "./fixtures/respuestas-parejas.json" with { type: "json" };
 import { createOldDb, openUpdated } from "./testing-migracion.ts";
 
 vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
@@ -11,7 +11,7 @@ vi.mock(import("@rice-anime/shared/sitios"), async (original) =>
 );
 
 /** La 1.2.0 tenía las migraciones de la 0000 a la 0023. */
-const anterior = { migrations: 24, data: "base-1.2.0.sql" };
+const anterior = { migrations: 24, data: ["base-f6.sql", "base-parejas.sql"] };
 const pc = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0001";
 const laptop = "0b6f1f3e-3d0c-4f0e-9a53-6a4b1b1f0002";
 
@@ -65,7 +65,10 @@ test("la migración no cambia ninguna fila ni ninguna tabla", async () => {
 
 test("a lo que ya estaba emparejado, solo o a mano, se le une una Ficha de otro Sitio", async () => {
   const activos = [animeav1, tercerSitio, jkanime];
-  const { api, open } = await openUpdated(anterior, { activos });
+  const { api, open } = await openUpdated(anterior, {
+    activos,
+    conoce: "animeav1,animeflv,jkanime",
+  });
   const [ana, beto] = [await open("ana@example.com", pc), await open("beto@example.com", pc)];
   const upload = {
     ...{ title: "Mushishi", imageUrl: null, description: null, tipo: null, estado: null },
