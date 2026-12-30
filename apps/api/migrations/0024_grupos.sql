@@ -1,0 +1,1 @@
+CREATE INDEX `emparejamiento_manual_ficha_idx` ON `emparejamiento_manual` (`sitio`,`slug`);

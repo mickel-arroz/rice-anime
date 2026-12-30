@@ -36,12 +36,18 @@ export async function createOldDb({ migrations, data }: OldDb) {
   return { file, db };
 }
 
-/** La API de ahora con una base de aquellas, ya puesta al día. La app sigue siendo la de entonces. */
-export async function openUpdated(old: OldDb) {
+/**
+ * La API de ahora con una base de aquellas, ya puesta al día. La app sigue siendo la de entonces, salvo que se diga
+ * otra cosa en `options`.
+ */
+export async function openUpdated(
+  old: OldDb,
+  options: Omit<Parameters<typeof createTestApi>[0] & object, "from"> = {},
+) {
   const { file, db } = await createOldDb(old);
   db.$client.close();
   (await openFileDb(file)).$client.close();
-  const api = await createTestApi({ from: file, conoce: null });
+  const api = await createTestApi({ conoce: null, ...options, from: file });
   /** Un Dispositivo que ya estaba. */
   const open = async (email: string, id: string) => {
     const { token } = await api.seedSession({ email });

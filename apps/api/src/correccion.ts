@@ -1,5 +1,5 @@
-import type { FichaRef, SitioId } from "@rice-anime/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import type { FichaRef } from "@rice-anime/shared";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { alias } from "drizzle-orm/sqlite-core";
 import { type Activos, isVistoQueGuarda, sitioOrder } from "./anime.ts";
@@ -15,6 +15,7 @@ import {
   visto,
 } from "./db/schema.ts";
 import { spreadDescarteStatements } from "./descartes.ts";
+import { type Decision, type DecisionDe, type FichaDeGrupo, guardarGrupos } from "./grupos.ts";
 import { bumpVistosOf } from "./version-de-vistos.ts";
 
 /** Las Fichas que se quedan en un Anime al quitarle una: siempre hay alguna. */
@@ -23,16 +24,21 @@ export type Siguen = [FichaRef, ...FichaRef[]];
 /** Un Usuario dice cuál es la Ficha de su Anime en un Sitio. */
 export interface Correccion {
   userId: string;
-  sitio: SitioId;
   siguen: Siguen;
-  /** De las que siguen, las que ya había elegido a mano. */
-  yaElegidas: FichaRef[];
+  /** Todas las que tiene el Anime desde ahora. */
+  quedan: Siguen;
   /** La que tenía en este Sitio, si la tenía y es otra. */
   quitada: FichaRef | null;
   /** La que tiene desde ahora. `null` si ahí no hay ninguna. */
   elegida: FichaRef | null;
-  /** Las del Anime que la tenía hasta ahora, si era otro. */
+  /** Las del Anime que la tenía hasta ahora, si era otro y no cabe entero en este. */
   pierden: Siguen | null;
+  /** Lo que cambia de sus grupos. */
+  guardar: DecisionDe[];
+  /** Cómo quedan. */
+  fichas: FichaDeGrupo[];
+  /** Las que había. Las que siguen están también en `guardar`. */
+  dudas: Decision[];
 }
 
 type Statements = BatchItem<"sqlite">[];
@@ -41,53 +47,44 @@ type Statements = BatchItem<"sqlite">[];
 export function correccionStatements(
   db: Db,
   activos: Activos,
-  { userId, sitio, siguen, yaElegidas, quitada, elegida, pierden }: Correccion,
+  { userId, siguen, quedan, quitada, elegida, pierden, guardar, fichas, dudas }: Correccion,
   startEpisodio?: number,
 ): Statements {
-  if (!elegida) {
-    const none = siguen.map((one) => decide(db, userId, one, { sitio, slug: null }, true));
-    return [
-      ...(quitada ? leave(db, activos, userId, quitada, siguen) : []),
-      ...none,
-      bumpVistosOf(db, userId),
-    ];
-  }
-  const todas: Siguen = [...siguen, elegida];
-  const [first] = siguen;
   return [
-    ...(quitada ? leave(db, activos, userId, quitada, siguen, todas) : []),
-    ...(pierden ? leave(db, activos, userId, elegida, pierden) : []),
-    ...siguen.flatMap((one) => [
-      decide(db, userId, one, elegida, true),
-      decide(db, userId, elegida, one, yaElegidas.includes(one)),
-    ]),
-    // Si antes la había quitado, vuelve a ser suya.
+    ...(quitada ? leave(db, activos, userId, quitada, siguen, quedan) : []),
+    ...(pierden && elegida ? leave(db, activos, userId, elegida, pierden) : []),
+    // Si antes había quitado alguna de las que quedan, vuelve a ser suya.
     db
       .delete(fichaAnterior)
       .where(
         and(
           eq(fichaAnterior.userId, userId),
-          isOfSome(fichaAnterior, siguen),
-          isOfFicha(anterior, elegida),
+          isOfSome(fichaAnterior, quedan),
+          isOfSome(anterior, quedan),
         ),
       ),
-    // Lo que se sabe de las que quitó vale también desde esta.
-    db
-      .insert(fichaAnterior)
-      .select(
-        sql`select ${fichaAnterior.userId}, ${elegida.sitio}, ${elegida.slug},
-          ${fichaAnterior.otroSitio}, ${fichaAnterior.otroSlug}, ${fichaAnterior.removedAt}
-          from ${fichaAnterior}
-          where ${and(eq(fichaAnterior.userId, userId), isOfFicha(fichaAnterior, first))}`,
-      )
-      .onConflictDoNothing(),
+    ...(dudas.length > 0
+      ? [
+          db
+            .delete(manual)
+            .where(
+              and(
+                eq(manual.userId, userId),
+                isOfSome(manual, dudas),
+                isNull(manual.otroSlug),
+                eq(manual.chosen, false),
+              ),
+            ),
+        ]
+      : []),
+    ...guardarGrupos(db, guardar, fichas),
     ...(startEpisodio === undefined
       ? []
       : [
           db
             .update(seguimiento)
             .set({ startEpisodio })
-            .where(and(eq(seguimiento.userId, userId), isOfSome(seguimiento, todas))),
+            .where(and(eq(seguimiento.userId, userId), isOfSome(seguimiento, quedan))),
         ]),
     bumpVistosOf(db, userId),
   ];
@@ -96,27 +93,11 @@ export function correccionStatements(
 const anterior: FichaColumns = { sitio: fichaAnterior.otroSitio, slug: fichaAnterior.otroSlug };
 const delAnime: FichaColumns = { sitio: descarga.animeSitio, slug: descarga.animeSlug };
 
-/** Queda dicho cuál es la otra Ficha de `ref` en un Sitio. */
-const decide = (
-  db: Db,
-  userId: string,
-  ref: FichaRef,
-  otro: { sitio: SitioId; slug: string | null },
-  chosen: boolean,
-) =>
-  db
-    .insert(manual)
-    .values({ userId, ...ref, otroSitio: otro.sitio, otroSlug: otro.slug, chosen })
-    .onConflictDoUpdate({
-      target: [manual.userId, manual.sitio, manual.slug, manual.otroSitio],
-      set: { otroSlug: otro.slug, chosen },
-    });
-
 const guardado = alias(visto, "guardado");
 /**
  * Una Ficha deja su Anime, que sigue siendo de las demás: con ellas se quedan su Seguimiento, su Visto, lo que ya
- * se descargó y lo que se pidió. El descarte vale para todas, también para la que se va. En `piden`, las que
- * pueden tener lo que se pidió.
+ * se descargó y lo que se pidió. Lo que se había decidido desde ella se olvida. El descarte vale para todas, también
+ * para la que se va. En `piden`, las que pueden tener lo que se pidió.
  */
 function leave(
   db: Db,
@@ -205,7 +186,6 @@ function leave(
     ...spreadDescarteStatements(db, userId, [quitada, ...siguen]),
 
     db.delete(manual).where(and(eq(manual.userId, userId), isOfFicha(manual, quitada))),
-    ...siguen.map((one) => decide(db, userId, one, { sitio: quitada.sitio, slug: null }, true)),
     db
       .delete(fichaAnterior)
       .where(and(eq(fichaAnterior.userId, userId), isOfFicha(fichaAnterior, quitada))),

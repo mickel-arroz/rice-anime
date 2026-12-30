@@ -226,7 +226,8 @@ const fichaKeys = (table: Record<"sitio" | "slug" | "otroSitio" | "otroSlug", An
 
 /**
  * Lo que se sabe de una Ficha en otro Sitio, para todos los Usuarios. Si están emparejadas hay dos filas,
- * una desde cada Ficha: por la clave, ninguna de las dos se puede emparejar con otra de ese Sitio. Nada de
+ * una desde cada Ficha: por la clave, ninguna de las dos se puede emparejar con otra de ese Sitio. Un grupo se guarda
+ * completo: con tres Fichas son seis filas (`grupos.ts`). Nada de
  * lo ya registrado de una Ficha cambia por estar emparejada, así que se puede deshacer (ADR 0009).
  */
 export const emparejamiento = sqliteTable(
@@ -252,7 +253,8 @@ export const emparejamiento = sqliteTable(
 
 /**
  * Lo que un Usuario decidió a mano de una Ficha en otro Sitio. Solo vale para él, y manda sobre lo que se
- * emparejó solo. Como en `emparejamiento`, si las dos van juntas hay una fila desde cada una.
+ * emparejó solo. Como en `emparejamiento`, si las dos van juntas hay una fila desde cada una. Entre dos que ya se
+ * emparejaron solas no hace falta ninguna.
  */
 export const emparejamientoManual = sqliteTable(
   "emparejamiento_manual",
@@ -262,14 +264,19 @@ export const emparejamientoManual = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     ...fichaColumns(),
     otroSitio: text("otro_sitio").$type<SitioId>().notNull(),
-    /** Su Ficha allí. `null` si el Usuario dijo que no hay ninguna. */
+    /** Su Ficha allí. `null` si no hay ninguna. */
     otroSlug: text("otro_slug"),
-    /** Esa otra es la que eligió. En la fila de vuelta es `false`: el Anime ya tenía la suya. */
+    /**
+     * Lo dijo él: esa otra es la que eligió, o que no hay ninguna. En la fila de vuelta es `false`: el Anime ya tenía
+     * la suya. Sin Ficha y `false`, hay dudas: lo que se emparejó solo choca con lo que él decidió.
+     */
     chosen: integer("chosen", { mode: "boolean" }).notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.sitio, table.slug, table.otroSitio] }),
     ...fichaKeys(table),
+    // Quién decidió algo de una Ficha: si se empareja sola, hay que ver cómo queda su Anime (`grupos.ts`).
+    index("emparejamiento_manual_ficha_idx").on(table.sitio, table.slug),
   ],
 );
 
