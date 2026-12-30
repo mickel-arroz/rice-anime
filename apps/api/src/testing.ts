@@ -78,11 +78,12 @@ export async function createTestApi({
     },
     /** Siembra una sesión, y su Usuario si no existe, como si hubiera entrado con Google. */
     seedSession: (options?: Parameters<typeof seedSession>[1]) => seedSession(db, options),
-    /** Hace la petición con el token como `Bearer`. */
+    /** Hace la petición con el token como `Bearer`. Sus cabeceras mandan sobre `conoce`. */
     requestAs(token: string, path: string, init?: RequestInit) {
       const headers = new Headers(init?.headers);
       headers.set("authorization", `Bearer ${token}`);
-      if (conoce !== null) headers.set(sitiosConocidosHeader, conoce);
+      if (conoce !== null && !headers.has(sitiosConocidosHeader))
+        headers.set(sitiosConocidosHeader, conoce);
       return app.request(path, { ...init, headers });
     },
   };
