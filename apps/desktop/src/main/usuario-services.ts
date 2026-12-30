@@ -11,6 +11,7 @@ import { createFichasDeAnime } from "./fichas-de-anime.ts";
 import { createRevision, type RevisionOptions } from "./revision.ts";
 import { createSeguimientos, type SeguimientosOptions } from "./seguimientos.ts";
 import type { Session, SignedInSession } from "./session.ts";
+import { getActivosDeLaApp } from "./sitios/activos.ts";
 import { createUltimosAgregados, type UltimosAgregadosOptions } from "./ultimos-agregados.ts";
 import { createValidador, type ValidadorOptions } from "./validador.ts";
 import { createVistos, type VistosOptions } from "./vistos.ts";
@@ -74,7 +75,10 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
   vistos: Omit<VistosOptions, "request" | "ensureSaved" | "onSaved" | "onRemoved">;
   ultimosAgregados: Omit<UltimosAgregadosOptions, "request">;
   animesNuevos: Omit<AnimesNuevosOptions, "request" | "vistos">;
-  descargas: Omit<DescargasOptions, "request" | "ensureSaved" | "findFicha">;
+  descargas: Omit<
+    DescargasOptions,
+    "request" | "ensureSaved" | "findFicha" | "getActivos" | "isQuerido"
+  >;
   dispositivos: Omit<DispositivosOptions, "request">;
   revision: Omit<
     RevisionOptions,
@@ -114,6 +118,14 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
   const descargas: Descargas = createDescargas({
     ...options.descargas,
     ...{ request, ensureSaved, findFicha },
+    getActivos: options.revision.getActivos ?? getActivosDeLaApp,
+    isQuerido({ number, ...ficha }) {
+      const { seguimientos: seguidos } = seguimientos.getState();
+      const seguido = seguidos?.find((one) => hasFicha(one, ficha));
+      if (!seguidos || seguido) return !seguido || number >= seguido.startEpisodio;
+      // Lo que tocaba de uno que se terminó baja igual.
+      return vistos.getState().vistos?.some((one) => hasFicha(one, ficha)) ?? false;
+    },
   });
   const seguimientos = createSeguimientos({
     ...options.seguimientos,

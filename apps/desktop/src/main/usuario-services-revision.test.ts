@@ -1,11 +1,14 @@
 import { join } from "node:path";
 import {
   type AnimeNuevo,
+  animeav1,
   type FichaPorEmparejar,
   hourMs,
   minuteMs,
   type RevisionStatus,
+  type Seguimiento,
   secondMs,
+  sitiosActivos,
   type VistoEnIndice,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -37,8 +40,11 @@ const advance = async (ms: number) => {
  * Los servicios de un Usuario mientras otro Dispositivo revisa. Tiene en la cola un Episodio que espera la
  * verificación de jkanime.
  */
-async function openWhileOtherRevises() {
+async function openWhileOtherRevises(options: Partial<Pick<DescargasOptions, "descargar">> = {}) {
   const world = {
+    activos: sitiosActivos,
+    seguimientos: [] as Seguimiento[],
+    cola: [enCola("karin", "Karin", 1)],
     /** La última Revisión completada. */
     last: Date.now() - hourMs,
     /** Los Últimos agregados que subió. */
@@ -52,6 +58,8 @@ async function openWhileOtherRevises() {
     animesNuevos: [] as AnimeNuevo[],
     avisos: [] as string[],
     vistos: [] as VistoEnIndice[],
+    /** Lo que responde la API a lo demás. */
+    respuestas: {} as Record<string, () => unknown>,
     /** Lo que se le pidió a la API. */
     pedidos: [] as string[],
     /** Las veces que se intentó bajar el Episodio. */
@@ -75,10 +83,10 @@ async function openWhileOtherRevises() {
       world.last = Date.now();
       return status();
     },
-    "GET /descargas": () => [enCola("karin", "Karin", 1)],
+    "GET /descargas": () => world.cola,
     "GET /seguimientos": () => {
       world.seguidos++;
-      return [];
+      return world.seguimientos;
     },
     "GET /animes-nuevos": () => {
       world.nuevos++;
@@ -102,7 +110,7 @@ async function openWhileOtherRevises() {
   const request = async (path: string, init?: RequestInit) => {
     const name = `${init?.method ?? "GET"} ${path}`;
     world.pedidos.push(name);
-    return Response.json(answers[name]?.() ?? []);
+    return Response.json((answers[name] ?? world.respuestas[name])?.() ?? []);
   };
 
   const fine = { needsVerification: false, isBlocked: false, caida: null };
@@ -148,7 +156,10 @@ async function openWhileOtherRevises() {
       ...{ onFailure: ignore, onChange: ignore },
     },
     dispositivos: { checkSession: async () => {}, onChange: ignore },
-    revision: { hasInternet: async () => true, sitios, onEpisodiosSaved: ignore, onChange: ignore },
+    revision: {
+      ...{ hasInternet: async () => true, sitios, getActivos: () => world.activos },
+      ...{ onEpisodiosSaved: ignore, onChange: ignore },
+    },
     emparejador: {
       ...{ reader: sitios, whyUnavailable: () => null },
       ...{ file: join(dir, "paso.json"), onChange: ignore },
@@ -159,7 +170,7 @@ async function openWhileOtherRevises() {
     },
     descargas: {
       ...{
-        descargar,
+        descargar: options.descargar ?? descargar,
         shareCarpeta: () => false,
         releaseCarpeta: ignore,
         adoptCarpeta: ignore,
@@ -337,5 +348,68 @@ test("no se avisa de un Anime que vuelve a ser nuevo porque se dejó de seguir e
   Object.assign(world, { last: Date.now(), running: null });
   await advance(2 * minuteMs);
   expect(world.avisos).toEqual([]);
+  services.dispose();
+});
+
+/** Karin, que sigue desde el 1, baja de jkanime cuando se apaga, y la Cola deja de traerla. */
+async function openBajandoDeUnoApagado() {
+  const seguido: Seguimiento = {
+    ...{ ...enJkanime("karin"), fichas: [enJkanime("karin")], title: "Karin", imageUrl: null },
+    ...{ isSoloEnRespaldo: false, startEpisodio: 1, createdAt: "2026-12-01T00:00:00.000Z" },
+    ...{ lastEpisodio: null, recentEpisodios: [] },
+  };
+  const opened = await openWhileOtherRevises({
+    descargar:
+      () =>
+      async ({ onStage, signal }) => {
+        const origen = { sitio: "jkanime" as const, videoServer: "Uno" };
+        const received = { receivedBytes: 1, totalBytes: 2, bytesPerSecond: null, resumed: null };
+        onStage({ name: "downloading", origen, ...received });
+        await new Promise((resolve) => signal.addEventListener("abort", resolve));
+        return { status: "cancelled" };
+      },
+  });
+  const { world, services } = opened;
+  world.seguimientos = [seguido];
+  await services.seguimientos.reload();
+  Object.assign(world, { activos: [animeav1], cola: [] });
+  services.activosChanged();
+  await advance(secondMs);
+  const isBajando = () => services.descargas.getState().current !== null;
+  expect(isBajando()).toBe(true);
+  return { ...opened, seguido, isBajando };
+}
+
+test("la que ya bajaba de un Sitio que se apagó se corta si deja de seguir el Anime", async () => {
+  const { services, seguido, isBajando } = await openBajandoDeUnoApagado();
+  await services.seguimientos.unfollow(seguido);
+  await advance(secondMs);
+  expect(isBajando()).toBe(false);
+  services.dispose();
+});
+
+test("también si lo deja de seguir en otro Dispositivo, o si cambia a uno posterior el de inicio", async () => {
+  for (const seguimientos of [[], [{ startEpisodio: 2 }]]) {
+    const { world, services, seguido, isBajando } = await openBajandoDeUnoApagado();
+    world.seguimientos = seguimientos.map((change) => ({ ...seguido, ...change }));
+    services.sessionChecked(downloading);
+    await advance(secondMs);
+    expect(isBajando()).toBe(false);
+    services.dispose();
+  }
+});
+
+test("y termina si lo marca como Visto", async () => {
+  const { world, services, seguido, isBajando } = await openBajandoDeUnoApagado();
+  const { fichas, createdAt: markedAt } = seguido;
+  const visto = { fichas, calificacion: 4, markedAt };
+  world.respuestas["PUT /vistos/jkanime/karin"] = () => {
+    Object.assign(world, { seguimientos: [], vistos: [visto] });
+    return { version: 1, visto };
+  };
+  expect(await services.vistos.mark(seguido, 4)).toBe(true);
+  await advance(secondMs);
+  expect(services.seguimientos.getState().seguimientos).toEqual([]);
+  expect(isBajando()).toBe(true);
   services.dispose();
 });

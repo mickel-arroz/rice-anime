@@ -17,6 +17,7 @@ import {
   type SitioId,
   type Solicitud,
   type SueltosRequest,
+  sitiosActivos,
 } from "@rice-anime/shared";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import type { DescargaStage, DescargasState, EpisodioRef } from "../../shared/descargas.ts";
@@ -306,6 +307,8 @@ export function setUp({
   const tested = {
     /** Los Sitios activos ahora. */
     activos: more.activos ?? [],
+    /** El Usuario sigue queriendo lo que toca por seguir su Anime. */
+    isQuerido: true,
     /** Páginas de Episodio que se leyeron. */
     pages: [] as string[],
     /** De qué Sitio era cada una. */
@@ -422,6 +425,8 @@ export function setUp({
     colaFile: join(dir, `cola-${usuario}.json`),
     pausaFile: join(dir, `pausa-${usuario}.json`),
     esperas: { retryMs, recheckMs: 20 },
+    getActivos: () => (more.activos ? tested.activos : sitiosActivos),
+    isQuerido: () => tested.isQuerido,
     findFicha: async (episodio, sitio) => {
       const ficha = descargas.fichasOf(episodio).find((one) => one.sitio === sitio);
       return ficha ? { status: "found", ficha } : tested.findFicha(episodio, sitio);
