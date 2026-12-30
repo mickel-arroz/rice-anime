@@ -87,7 +87,13 @@ interface UsuarioServicesOptions extends Pick<Session, "request"> {
   >;
   emparejador: Omit<
     EmparejadorOptions,
-    "request" | "getSeguidos" | "getConocidos" | "isBusy" | "onSearched"
+    | "request"
+    | "getSeguidos"
+    | "getConocidos"
+    | "getVistos"
+    | "isBusy"
+    | "onSearched"
+    | "onSearchedSinSitio"
   >;
   catalogo: Pick<Catalogo, "ensureSaved">;
   validador: Pick<ValidadorOptions, "openRoot" | "onChange">;
@@ -212,8 +218,13 @@ export function createUsuarioServices(options: UsuarioServicesOptions) {
       await seguimientos.loaded();
       return seguimientos.getState().seguimientos;
     },
+    async getVistos() {
+      await vistos.loaded();
+      return vistos.getState().vistos;
+    },
     isBusy: revision.isRunning,
     onSearched,
+    onSearchedSinSitio: vistos.reload,
   });
   const validador = createValidador({
     ...options.validador,

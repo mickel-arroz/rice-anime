@@ -7,7 +7,18 @@ import {
   sitiosConocidos,
   type TipoDeAnime,
 } from "@rice-anime/shared";
-import { and, eq, gte, isNotNull, not, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  not,
+  or,
+  type SQL,
+  type SQLWrapper,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { type FichaColumns, isOfAnyFicha, isOfFicha } from "./db/de-ficha.ts";
 import {
@@ -144,6 +155,15 @@ export const isDecidedIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =
 export const sitiosDecididosJson = (userId: AnyUsuario, ref: AnyFicha) =>
   sql<string>`(select json_group_array(${manual.otroSitio}) from ${manual}
     where ${and(eq(manual.userId, userId), isOfAnime(manual, userId, ref))})`;
+
+/** Los Sitios en los que ya se buscó y no se emparejó, o en los que el Usuario dijo que no está, como un JSON que lee `readBuscadoEn`. */
+export const buscadoEnJson = (userId: AnyUsuario, ref: AnyFicha) =>
+  sql<string>`(select json_group_array(distinct sitio) from (
+    select ${emparejamiento.otroSitio} as sitio from ${emparejamiento}
+      where ${and(isNull(emparejamiento.otroSlug), isOfAnime(emparejamiento, userId, ref))}
+    union all select ${manual.otroSitio} from ${manual}
+      where ${and(eq(manual.userId, userId), isNull(manual.otroSlug), isOfAnime(manual, userId, ref))}
+  ))`;
 
 /** ¿El Anime no está en ese Sitio? Lo dijo el Usuario o, si no hay nada decidido, se buscó y no estaba. */
 const isMissingIn = (sitio: SitioId, userId: AnyUsuario, ref: AnyFicha) =>
@@ -367,6 +387,13 @@ export function readAnteriores(vista: Vista, json: string): FichaAnterior[] | un
   );
   if (rows.length === 0) return undefined;
   return rows.map((row) => ({ ...row, removedAt: new Date(row.removedAt).toISOString() }));
+}
+
+/** Los que se usan, por orden. `undefined` si no hay ninguno. */
+export function readBuscadoEn({ usados }: Vista, json: string): SitioId[] | undefined {
+  const buscados = JSON.parse(json) as SitioId[];
+  const found = usados.map(({ id }) => id).filter((id) => buscados.includes(id));
+  return found.length > 0 ? found : undefined;
 }
 
 /** Compara por el orden de los Sitios. */

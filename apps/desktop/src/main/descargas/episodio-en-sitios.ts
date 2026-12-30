@@ -37,6 +37,8 @@ export interface SitioDeDescargas {
   passVerification(url: string | null, signal: AbortSignal): Promise<void>;
   /** Se sabe que falla todo él, y no una sola página: no vale la pena insistir. */
   isDown(): boolean;
+  /** Una página suya no respondió: visita otra para saber si falla todo él. */
+  confirmDown(): Promise<boolean>;
   resolve: ResolveEnlaces;
 }
 
@@ -95,6 +97,11 @@ export function createEpisodioEnSitios(
   const isCaidoIfAsks = (id: SitioId) =>
     isComoCaido(activos.find((sitio) => sitio.id === id) ?? sitioOf(id), "verification");
 
+  const isLibre = (id: SitioId) => activos.some((sitio) => sitio.id === id && sitio.isLibre);
+  /** Una página de ese Sitio no respondió: si falla todo él. Uno con verificación no se visita solo para saberlo. */
+  const isAllDown = async (id: SitioId) =>
+    sitios[id].isDown() || (isLibre(id) && (await sitios[id].confirmDown()));
+
   /** Mira qué hay del Episodio en un Sitio. */
   async function open(sitio: SitioId): Promise<Apertura> {
     const close = (found: SitioMirado["found"]): Apertura => {
@@ -106,12 +113,15 @@ export function createEpisodioEnSitios(
         ? close("unresponsive")
         : { status: "blocked", espera: { cause: { name, sitio }, url: null } };
 
-    const encontrada = await findFicha(episodio, sitio, signal).catch((error: unknown) => {
+    const encontrada = await findFicha(episodio, sitio, signal).catch(async (error: unknown) => {
+      if (!(error instanceof SitioUnresponsiveError)) throw error;
       // Sin decir que fue este, se culparía al de la Ficha del Episodio.
-      if (error instanceof SitioUnresponsiveError) close("unresponsive");
+      close("unresponsive");
+      if (await isAllDown(sitio)) return null;
       throw error;
     });
     signal.throwIfAborted();
+    if (!encontrada) return { status: "closed" };
     if (encontrada.status === "unclear") return block("choose");
     if (encontrada.status === "verification") return block("verification");
     if (encontrada.status !== "found") return close(encontrada.status);
@@ -137,7 +147,7 @@ export function createEpisodioEnSitios(
         return close("changed");
       default: {
         const closed = close("unresponsive");
-        if (sitios[sitio].isDown()) return closed;
+        if (await isAllDown(sitio)) return closed;
         throw new SitioUnresponsiveError("La página del Episodio no responde");
       }
     }
@@ -192,6 +202,20 @@ export function createEpisodioEnSitios(
     whyNotInPrincipal(): EpisodioApartado["enPrincipal"] {
       if (!principal || mirados.get(principal.id)?.found !== "missing") return "failed";
       return conAnime.has(principal.id) ? "no-episodio" : "no-anime";
+    },
+
+    /** Se miraron todos los Sitios: su Anime no está, o están caídos ellos. */
+    async isSinSitio() {
+      const porConfirmar: SitioId[] = [];
+      for (const { id } of activos) {
+        const found = mirados.get(id)?.found;
+        const isMissing = found === "missing" && !conAnime.has(id);
+        if (isMissing || (found === "changed" && sitios[id].isDown())) continue;
+        if (found !== "unresponsive") return false;
+        porConfirmar.push(id);
+      }
+      for (const id of porConfirmar) if (!(await sitios[id].confirmDown())) return false;
+      return true;
     },
 
     /** Por qué no hay ningún enlace, según lo que se vio en cada Sitio. */

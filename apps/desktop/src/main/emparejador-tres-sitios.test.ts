@@ -50,8 +50,12 @@ async function open(
   tienen: Partial<Record<SitioId, string[]>> = {},
   caidos: Partial<Record<SitioId, NoDisponible>> = {},
   activos: readonly Sitio[] = todos,
+  vistos: Record<string, SitioId[]> = {},
 ) {
-  const fichas = new Map(Object.entries(seguidos).map(([slug, ids]) => [slug, [...ids]]));
+  const isVisto = (slug: string) => slug in vistos;
+  const fichas = new Map(
+    Object.entries({ ...seguidos, ...vistos }).map(([slug, ids]) => [slug, [...ids]]),
+  );
   const inSitios = (sitios: readonly Sitio[], slug: string): FichaRef[] =>
     sitios
       .filter(({ id }) => fichas.get(slug)?.includes(id))
@@ -80,10 +84,11 @@ async function open(
   };
   const request = async (path: string, init?: RequestInit) => {
     world.requests.push(path);
-    const [, faltan] = /^\/emparejamientos\/faltan\/(\w+)$/.exec(path) ?? [];
+    const [, faltan, soloVistos] = /^\/emparejamientos\/faltan\/(\w+)(\/vistos)?$/.exec(path) ?? [];
     if (faltan)
       return Response.json(
         [...fichas]
+          .filter(([slug]) => isVisto(slug) === (soloVistos !== undefined))
           .filter(([slug, ids]) => !ids.includes(faltan as SitioId) && !missing.has(faltan + slug))
           .map(([slug, [sitio]]) => ({ sitio, slug, title: slug })),
       );
@@ -94,8 +99,10 @@ async function open(
     else missing.add(otro + slug);
     return Response.json({ result: found === "one" ? "paired" : "missing" });
   };
-  const getSeguidos = () =>
-    [...fichas.keys()].map((slug) => ({ fichas: refsOf(slug) }) as Seguimiento);
+  const conFichas = (slugs: string[]) =>
+    slugs.map((slug) => ({ fichas: refsOf(slug) }) as Seguimiento);
+  const getSeguidos = () => conFichas(Object.keys(seguidos));
+  const onSearchedSinSitio = vi.fn();
   const emparejador = createEmparejador({
     request,
     getActivos: () => world.activos,
@@ -118,12 +125,14 @@ async function open(
     isBusy: () => false,
     whyUnavailable: (id) => world.caidos[id] ?? null,
     file: join(dir, "paso.json"),
+    getVistos: async () => conFichas(Object.keys(vistos)),
     onSearched: () => {},
+    onSearchedSinSitio,
     onChange: () => {},
   });
   emparejador.sessionChecked({ offline: false });
   await advance(minute);
-  return { world, emparejador };
+  return { world, emparejador, onSearchedSinSitio };
 }
 
 test("con todos bien no se busca de antemano en los que van después, ni se pregunta por ellos", async () => {
@@ -271,4 +280,50 @@ test("si se apaga el Sitio en el que buscaba, no lo visita más y sigue en los q
 
   expect(world.visits.filter((one) => one.startsWith(a))).toEqual([`${a}: karin`]);
   expect(world.visits).toContain(`${f}: bleach`);
+});
+
+test("un Visto que se quedó sin Sitio se busca en todos los demás, después de lo que se sigue", async () => {
+  const { world, onSearchedSinSitio } = await open(
+    { karin: [j] },
+    { [f]: ["naruto"] },
+    {},
+    [tercerSitio, jkanime],
+    { bleach: [a], naruto: [a], toriko: [j] },
+  );
+  await advance(10 * minute);
+
+  expect(world.visits).toEqual([
+    ...[`${f}: karin`, `${f}: ¿karin?`],
+    ...[`${f}: bleach`, `${f}: ¿bleach?`, `${f}: naruto`],
+    // El que ya apareció no se busca más, y Toriko nunca hizo falta.
+    ...[`${j}: bleach`, `${j}: ¿bleach?`],
+  ]);
+  expect(world.refsOf("naruto")).toEqual([{ sitio: f, slug: "naruto" }]);
+  // La lista de Vistos puede ser larga: se vuelve a pedir una vez, y no por cada uno.
+  expect(onSearchedSinSitio).toHaveBeenCalledOnce();
+});
+
+test("al caer el único Sitio de un Visto se busca también, y con todos bien no se pregunta por ninguno", async () => {
+  const { world, emparejador, onSearchedSinSitio } = await open({}, {}, {}, todos, {
+    bleach: [a],
+  });
+  expect(world.requests.filter((path) => path.endsWith("/vistos"))).toEqual([]);
+
+  world.caidos[a] = "unresponsive";
+  emparejador.sitiosChanged();
+  await advance(2 * minute);
+  expect(world.visits).toEqual([
+    ...[`${f}: bleach`, `${f}: ¿bleach?`],
+    ...[`${j}: bleach`, `${j}: ¿bleach?`],
+  ]);
+  expect(onSearchedSinSitio).toHaveBeenCalledOnce();
+});
+
+test("si vuelve el Sitio de un Visto mientras lo busca, lo deja", async () => {
+  const caidos = { [a]: "unresponsive" as const };
+  const { world } = await open({}, {}, caidos, todos, { bleach: [a], naruto: [a] });
+  world.visits.length = 0;
+  delete world.caidos[a];
+  await advance(10 * minute);
+  expect(world.visits.length).toBeLessThan(2);
 });

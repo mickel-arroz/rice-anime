@@ -70,6 +70,12 @@ export type ApartadoCause =
   /** Elegir cuál es la Ficha de su Anime en ese Sitio, donde hay varias parecidas. */
   | { name: "choose"; sitio: SitioId };
 
+/**
+ * Por qué está aparte un Episodio. `sin-sitio`: todos los Sitios que tienen su Anime están caídos o apagados. Ahí el
+ * Usuario no tiene que hacer nada, y sigue solo.
+ */
+export type ApartadoReason = ApartadoCause | { name: "sin-sitio" };
+
 /** Las medidas de un video, en píxeles. */
 export interface Resolution {
   width: number;
@@ -191,7 +197,7 @@ export interface Ultima extends FichaRef {
 /** Las Descargas de esta PC. */
 export interface DescargasState {
   /**
-   * Lo que le toca, en orden, sin la que está en curso ni los apartados. `null` si no se sabe todavía. Si
+   * Lo que le toca, en orden, sin la que está en curso ni los que están aparte. `null` si no se sabe todavía. Si
    * esta PC no descarga sola, es solo lo que se le pidió a mano.
    */
   cola: AnimeEnCola[] | null;
@@ -201,6 +207,8 @@ export interface DescargasState {
   pausados: EpisodioRef[];
   /** Los que esperan algo del Usuario, en el orden de la cola. */
   apartados: EpisodioApartado[];
+  /** Los que esperan a que haya un Sitio disponible con su Anime, en el orden de la cola. Siguen solos. */
+  sinSitio: EpisodioDescarga[];
   /** Todo lo que se pidió a mano y no ha terminado, también si está en curso o espera algo del Usuario. */
   pedidos: EpisodioRef[];
   /**
@@ -231,7 +239,7 @@ export function principalIn(emparejados: FichaRef[][]) {
 /** Lo que dice en qué está cada Episodio en esta PC. */
 export type DescargasDeEstaPc = Pick<
   DescargasState,
-  "current" | "cola" | "pausados" | "apartados" | "terminadas" | "emparejados"
+  "current" | "cola" | "pausados" | "apartados" | "sinSitio" | "terminadas" | "emparejados"
 >;
 
 /** Con qué se compara si dos cosas son del mismo Anime, aunque sean de Fichas distintas. */
@@ -247,9 +255,9 @@ export function isSameAnimeIn(fuentes: Pick<DescargasDeEstaPc, "emparejados">, f
   return (one: FichaRef) => animeKey(one) === wanted;
 }
 
-/** Si un Episodio de un Anime está en la cola de esta PC, también si está en curso o espera al Usuario. */
+/** Si un Episodio de un Anime está en la cola de esta PC, también si está en curso o aparte. */
 export function isEnColaOf(ficha: FichaRef, fuentes: DescargasDeEstaPc) {
-  const { current, cola, apartados } = fuentes;
+  const { current, cola, apartados, sinSitio } = fuentes;
   const isOfAnime = isSameAnimeIn(fuentes, ficha);
   const pendientes = new Set(
     (cola ?? [])
@@ -257,7 +265,7 @@ export function isEnColaOf(ficha: FichaRef, fuentes: DescargasDeEstaPc) {
       .flatMap(({ episodios }) => episodios.map(({ number }) => number)),
   );
   if (current && isOfAnime(current)) pendientes.add(current.number);
-  for (const one of apartados) if (isOfAnime(one)) pendientes.add(one.number);
+  for (const one of [...apartados, ...sinSitio]) if (isOfAnime(one)) pendientes.add(one.number);
   return (number: number) => pendientes.has(number);
 }
 
@@ -306,6 +314,7 @@ export const noDescargas: DescargasState = {
   isTodoEnPausa: false,
   pausados: [],
   apartados: [],
+  sinSitio: [],
   pedidos: [],
   emparejados: [],
   syncedAt: null,

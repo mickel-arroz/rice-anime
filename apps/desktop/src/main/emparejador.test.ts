@@ -133,6 +133,8 @@ function createWorld(...titles: string[]) {
       request,
       getSeguidos: async () => (await request("/seguimientos")).json(),
       getConocidos: async () => null,
+      getVistos: async () => null,
+      onSearchedSinSitio: () => {},
       reader: {
         readAnime: ({ slug }) => {
           const ficha = world.fichas[slug];

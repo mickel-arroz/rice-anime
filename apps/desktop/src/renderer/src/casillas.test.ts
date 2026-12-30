@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 import { type CasillaState, familiaOf, familiasIn } from "./casillas.ts";
 
+test("el que espera a que haya un Sitio no pide atención: sigue solo", () => {
+  expect(familiaOf("no-sitio")).toBe("paused");
+});
+
 test("cada estado tiene la familia que dice el spec", () => {
   // La tabla de docs/design/f8/README.md.
   const reparto = {

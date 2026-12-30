@@ -19,11 +19,11 @@ afterEach(() => void vi.useRealTimers());
 
 /**
  * Sin lo que F6 no decía, y que a la app de entonces no le molesta: cuándo salió el último Episodio de un
- * Seguimiento, y cuál es el siguiente de una Ficha.
+ * Seguimiento, cuál es el siguiente de una Ficha y en qué Sitios ya se buscó un Anime.
  */
 const withoutAdded = (answer: unknown) =>
   JSON.parse(JSON.stringify(answer), (key, value) => {
-    if (key === "expected") return undefined;
+    if (key === "expected" || key === "buscadoEn") return undefined;
     if (key !== "lastEpisodio" || value === null) return value;
     const { publishedAt: _, ...before } = value;
     return before;

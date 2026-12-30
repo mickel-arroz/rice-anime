@@ -71,9 +71,9 @@ export async function open(api: TestApi, email = `${randomUUID()}@example.com`) 
     /** Al buscarla en AnimeAV1 no estaba, o no quedó claro cuál es. */
     search: (ficha: string, found: "none" | "unclear") =>
       ok("PUT", `/emparejamientos/${ficha}/animeav1`, { found }),
-    /** Lo que falta buscar en AnimeAV1. */
-    faltan: async () =>
-      (await read<FichaPorEmparejar[]>("/emparejamientos/faltan/animeav1")).map(
+    /** Lo que falta buscar en un Sitio. */
+    faltan: async (sitio: SitioId = "animeav1") =>
+      (await read<FichaPorEmparejar[]>(`/emparejamientos/faltan/${sitio}`)).map(
         ({ sitio, slug }) => `${sitio}/${slug}`,
       ),
     /**

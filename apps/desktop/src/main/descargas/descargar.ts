@@ -2,7 +2,7 @@ import { basename } from "node:path";
 import { minFreeBytes, type SitioId, sitioReasons } from "@rice-anime/shared";
 import type { CarpetaProblem } from "../../shared/ajustes.ts";
 import {
-  type ApartadoCause,
+  type ApartadoReason,
   type EpisodioApartado,
   type Fallo,
   type FalloReason,
@@ -46,10 +46,13 @@ export interface Waiting {
   recheck(): Promise<WaitCause | null>;
 }
 
-/** Este Episodio necesita algo del Usuario. A los demás no les pasa: la cola sigue con ellos. */
+/**
+ * Este Episodio necesita algo del Usuario, o que haya un Sitio con su Anime. A los demás no les pasa: la cola sigue
+ * con ellos.
+ */
 export interface Apartada {
   status: "apart";
-  cause: ApartadoCause;
+  cause: ApartadoReason;
   enPrincipal: EpisodioApartado["enPrincipal"];
   /** El Sitio en el que falta elegir la Ficha de su Anime, aunque lo que conviene primero sea otra cosa. */
   porElegir: SitioId | null;
@@ -144,6 +147,13 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     };
   }
 
+  /** Que vuelva un Sitio, o que aparezca en otro, no se nota aquí: quien lo sepa suelta a los que lo esperan. */
+  const setSinSitio = ({ enSitios }: Intento): Apartada => ({
+    ...{ status: "apart", cause: { name: "sin-sitio" }, porElegir: null },
+    enPrincipal: enSitios.whyNotInPrincipal(),
+    untilSolved: () => new Promise<void>(() => {}),
+  });
+
   /** Qué significa un fallo para la cola. */
   async function explain(
     error: unknown,
@@ -166,6 +176,7 @@ export function createDescargar({ openRoot, ...dependencies }: DescargarDependen
     const reason = reasonOf(error);
     const cause = maybeOffline.includes(reason) ? await checkInternet() : null;
     if (cause) return { status: "waiting", cause, saved, recheck: checkInternet };
+    if (await intento.enSitios.isSinSitio()) return setSinSitio(intento);
     const path =
       reason === "foreign-file" && error instanceof DiskError
         ? basename(error.path)

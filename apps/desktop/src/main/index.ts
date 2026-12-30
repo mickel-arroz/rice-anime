@@ -147,6 +147,7 @@ function createDescargador({ ajustes, sitios, abiertos, getActivos }: Descargado
     return {
       readServidores: sitios.readServidores,
       isDown: () => sitios.isDown(id),
+      confirmDown: () => sitios.confirmDown(id),
       passVerification: abierto.browser.waitVerification,
       resolve: createResolvedor({
         players: createPlayers(abierto),
@@ -287,6 +288,8 @@ async function openApp(): Promise<OpenedApp> {
       sendToWindow("onSitiosStateChange")(sitios.getState());
       delUsuario.current()?.revision.sitiosChanged();
       delUsuario.current()?.emparejador.sitiosChanged();
+      const disponibles = getActivos().flatMap(({ id }) => (sitios.isDown(id) ? [] : [id]));
+      delUsuario.current()?.descargas.sitiosChanged(disponibles);
       lifecycle.activityChanged();
     },
   });

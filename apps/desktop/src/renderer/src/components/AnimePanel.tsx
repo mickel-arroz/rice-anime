@@ -1,11 +1,13 @@
 import { type FichaRef, isSameFicha, type Sitio, type SitioId, sitioOf } from "@rice-anime/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { DispositivosState } from "../../../shared/dispositivos.ts";
+import { sinSitioOf } from "../../../shared/sin-sitio.ts";
 import type { AnimeConTitulo, AnimeDetail, SitiosState } from "../../../shared/sitios.ts";
 import { useFolderChoice } from "../ajustes.ts";
 import type { EnCursoInfo } from "../descarga-en-curso.ts";
 import type { Descargas } from "../descargas.ts";
 import { type Eleccion, useDetalle } from "../detalle.ts";
+import { sitioParaEmparejar } from "../emparejar-a-mano.ts";
 import { enColaCount, enEstaPc } from "../en-esta-pc.ts";
 import { inicioOf } from "../episodio-inicio.ts";
 import { etiquetasDe } from "../etiquetas.ts";
@@ -27,6 +29,7 @@ import { EpisodioPanelLoading } from "./EpisodiosBox.tsx";
 import { FichasSection } from "./FichasSection.tsx";
 import { Relacionados, RelacionadosLoading } from "./Relacionados.tsx";
 import { type FollowMode, SeguimientoActions } from "./SeguimientoActions.tsx";
+import { SinSitioText } from "./SinSitioText.tsx";
 import { SitioNotice } from "./SitioNotice.tsx";
 import { StartPanel } from "./StartPanel.tsx";
 import { SueltosActions } from "./SueltosActions.tsx";
@@ -123,8 +126,14 @@ export function AnimePanel(props: AnimePanelProps) {
   const { tipo, estado } = dichoDeAnime(sitio, anime, fichas);
   /** Sin ningún Episodio no ha comenzado, diga lo que diga su Sitio. */
   const hasEpisodios = episodios.length > 0 || Boolean(progress?.total);
+  const visto = vistos.find(ficha);
+  const donde = { activos: props.activos, sitios };
+  /** Lo que se sabe de él si lo sigue o es Visto. */
+  const conocido = seguimiento ?? visto;
+  const sinSitio = conocido ? sinSitioOf(conocido, donde) : null;
   const tags = etiquetasDe(
     {
+      isSinSitio: sinSitio !== null,
       sitio,
       estado: (hasEpisodios && (estado ?? progress?.estado)) || undefined,
       tipo: tipo ?? progress?.tipo ?? undefined,
@@ -151,11 +160,18 @@ export function AnimePanel(props: AnimePanelProps) {
     return { status: "not-following", canFollow };
   };
 
+  const deSinSitio = conocido && sinSitio && (
+    <SinSitioText
+      {...{ sinSitio, offline }}
+      en={sitioParaEmparejar(conocido, fichas, donde)}
+      onElegir={elegir.open}
+    />
+  );
   const deEpisodios = {
     ...{ ficha, fichas, episodios, otros, inicio: seguimiento && inicioOf(seguimiento) },
     ...{ descargas, enCurso, enPc, isDownloading, offline, system, chooseFolder },
     ...{ activos: props.activos },
-    ...{ detalle, deValidar, onElegir: elegir.open },
+    ...{ detalle, deValidar, onElegir: elegir.open, sinSitio: deSinSitio },
   };
 
   const confirm = async ({ kind }: Eleccion, start: number) => {
@@ -164,7 +180,6 @@ export function AnimePanel(props: AnimePanelProps) {
     if (await save(ficha, anime?.title ?? title, start)) detalle.closeInicio();
   };
 
-  const visto = vistos.find(ficha);
   /** Se quitó de Vistos con este Detalle abierto. */
   const [wasRemoved, setWasRemoved] = useState(false);
   /** Mientras no se sabe si lo vio, no se ofrece. */
@@ -295,7 +310,7 @@ export function AnimePanel(props: AnimePanelProps) {
             isUpdating={problem === "pending"}
             visto={vistoControl}
           />
-          {!isApagado && <SavedNotice sitio={sitioOf(sitio)} problem={problem} />}
+          {!isApagado && !sinSitio && <SavedNotice sitio={sitioOf(sitio)} problem={problem} />}
           {ayuda}
           {rejection && <Notice failure>{rejection}</Notice>}
           {casillas}
@@ -307,13 +322,13 @@ export function AnimePanel(props: AnimePanelProps) {
         <>
           {anime && <AnimeHeader {...anime} {...{ tags, generos }} visto={vistoControl} />}
           {isApagado ? (
-            <Notice>No tenemos guardada su lista de Episodios completa.</Notice>
+            !sinSitio && <Notice>No tenemos guardada su lista de Episodios completa.</Notice>
           ) : problem === "missing" ? (
             <Notice>{sitioName} ya no tiene este Anime.</Notice>
           ) : (
             <SitioNotice sitio={sitioOf(sitio)} problem={problem} onRetry={retry} />
           )}
-          {anime && <AnimeEpisodios {...deEpisodios} isPartial />}
+          {anime ? <AnimeEpisodios {...deEpisodios} isPartial /> : deSinSitio}
         </>
       );
     }

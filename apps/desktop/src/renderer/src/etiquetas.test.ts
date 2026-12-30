@@ -15,6 +15,15 @@ test("primero su estado, después su tipo, y al final en qué Sitio está, si es
   expect(texts({ sitio: "animeav1", isSoloEnRespaldo: true })).toEqual(["Solo en AnimeAV1"]);
 });
 
+test("si no tiene ningún Sitio disponible va antes que todo, en ámbar", () => {
+  expect(etiquetasDe({ estado: "airing", tipo: "ona", isSinSitio: true })).toEqual([
+    { text: "Sin sitio disponible", tone: "alert" },
+    { text: "En emisión", tone: "airing" },
+    { text: "ONA", tone: "quiet" },
+  ]);
+  expect(texts({ tipo: "ona", isSinSitio: false })).toEqual(["ONA"]);
+});
+
 test("el tipo es tranquilo, salvo donde se pida destacarlo", () => {
   expect(etiquetasDe({ tipo: "ona" })).toEqual([{ text: "ONA", tone: "quiet" }]);
   expect(etiquetasDe({ tipo: "ona" }, "accent")).toEqual([{ text: "ONA", tone: "accent" }]);

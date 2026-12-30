@@ -67,6 +67,7 @@ function download(one: EnlaceDirecto, onFix: OnFix = async () => {}) {
     resolve: () => [Promise.resolve(one)],
     passVerification: async () => {},
     isDown: () => false,
+    confirmDown: async () => false,
   };
   const descargar = createDescargar({
     ...disk,

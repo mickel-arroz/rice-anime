@@ -22,6 +22,10 @@ beforeEach(() => {
 });
 afterEach(() => void vi.useRealTimers());
 
+/** Sin lo que la 1.2.0 no decía, y que a la app de entonces no le molesta: en qué Sitios ya se buscó un Anime. */
+const withoutAdded = (answer: unknown) =>
+  JSON.parse(JSON.stringify(answer), (key, value) => (key === "buscadoEn" ? undefined : value));
+
 test.each([
   ["ana pc", "ana@example.com", pc],
   ["ana laptop", "ana@example.com", laptop],
@@ -33,7 +37,7 @@ test.each([
     const { get } = await open(email, id);
 
     for (const [path, before] of Object.entries(respuestas[name])) {
-      expect(primeraDiferencia(await get(path), before), path).toBeNull();
+      expect(primeraDiferencia(withoutAdded(await get(path)), before), path).toBeNull();
     }
     expect(api.errors).toEqual([]);
   },

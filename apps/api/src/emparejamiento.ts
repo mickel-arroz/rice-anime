@@ -10,6 +10,7 @@ import {
   isClearMatch,
   porEmparejarPath,
   type SitioId,
+  vistosPorEmparejarPath,
 } from "@rice-anime/shared";
 import { and, desc, eq, isNotNull, isNull, ne, not, or, type SQLWrapper, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -25,6 +26,7 @@ import {
   ficha,
   emparejamientoManual as manual,
   seguimiento,
+  visto,
 } from "./db/schema.ts";
 import {
   armarGrupos,
@@ -45,6 +47,12 @@ export function emparejamientoRoutes({ db, requireSession }: RouteDependencies) 
   routes.get(porEmparejarPath(":otro"), requireSession, async (c) =>
     c.json<FichaPorEmparejar[]>(
       await findPorEmparejar(db, c.var.vista, c.var.user.id, readOtroSitio(c)),
+    ),
+  );
+
+  routes.get(vistosPorEmparejarPath(":otro"), requireSession, async (c) =>
+    c.json<FichaPorEmparejar[]>(
+      await findPorEmparejar(db, c.var.vista, c.var.user.id, readOtroSitio(c), visto),
     ),
   );
 
@@ -78,17 +86,24 @@ export const isSearchOutdated = (oldest: number | SQLWrapper = oldestSearch()) =
 const isToSearch = () => or(isNull(emparejamiento.result), isSearchOutdated());
 
 /**
- * Lo que un Usuario sigue y toca buscar en ese Sitio: nada, si no se usa. Lo que ya decidió a mano no hace falta. Es la
- * Ficha que sigue o, si puede ser de un Sitio apagado o que la app no conoce, la primera de su Anime.
+ * Lo que un Usuario sigue, o sus Vistos, y toca buscar en ese Sitio: nada, si no se usa. Lo que ya decidió a
+ * mano no hace falta. Es la Ficha que sigue o, si puede ser de un Sitio apagado o que la app no conoce, la
+ * primera de su Anime.
  */
-const findPorEmparejar = async (db: Db, vista: Vista, userId: string, otroSitio: SitioId) => {
+const findPorEmparejar = async (
+  db: Db,
+  vista: Vista,
+  userId: string,
+  otroSitio: SitioId,
+  suyos: typeof seguimiento | typeof visto = seguimiento,
+) => {
   if (!vista.usados.some(({ id }) => id === otroSitio)) return [];
   const seguida = hasFiltro(vista)
-    ? isPrincipalOf(vista, ficha, userId, seguimiento)
-    : isOfFicha(ficha, seguimiento);
+    ? isPrincipalOf(vista, ficha, userId, suyos)
+    : isOfFicha(ficha, suyos);
   return db
     .select({ sitio: ficha.sitio, slug: ficha.slug, title: ficha.title })
-    .from(seguimiento)
+    .from(suyos)
     .innerJoin(ficha, seguida)
     .leftJoin(
       emparejamiento,
@@ -96,13 +111,13 @@ const findPorEmparejar = async (db: Db, vista: Vista, userId: string, otroSitio:
     )
     .where(
       and(
-        eq(seguimiento.userId, userId),
+        eq(suyos.userId, userId),
         ne(ficha.sitio, otroSitio),
         not(isDecidedIn(otroSitio, userId, ficha)),
         isToSearch(),
       ),
     )
-    .orderBy(desc(seguimiento.createdAt), ficha.slug);
+    .orderBy(desc("markedAt" in suyos ? suyos.markedAt : suyos.createdAt), ficha.slug);
 };
 
 /** Una Ficha del Catálogo, con su numeración si se leyó su lista entera y no está vacía. */
@@ -196,7 +211,12 @@ async function saveSearch(
   // Dos del mismo Sitio no caben en un grupo. También pasa si ya estaban juntas: no hay nada que guardar.
   const isTaken = deOne.some((a) => deOther.some((b) => a.sitio === b.sitio));
   if (!other || isTaken || !isClearMatch(one, other)) {
-    const [, [saved]] = await db.batch([saveUnpaired, find]);
+    // La primera vez, sus Vistos pasan a decir que ya se buscó ahí.
+    const isFirst = sql`not exists (select 1 from ${emparejamiento}
+      where ${and(isOfFicha(emparejamiento, ref), eq(emparejamiento.otroSitio, otroSitio))})`;
+    const [, , [saved]] = await db.batch([
+      ...([bumpVistosWith(db, deOne, isFirst), saveUnpaired, find] as const),
+    ]);
     return saved?.result ?? null;
   }
 

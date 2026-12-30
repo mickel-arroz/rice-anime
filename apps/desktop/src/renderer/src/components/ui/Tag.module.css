@@ -13,6 +13,10 @@
   color: var(--accent);
 }
 
+.alert {
+  color: var(--alert);
+}
+
 .airing {
   color: var(--en-emision);
 }

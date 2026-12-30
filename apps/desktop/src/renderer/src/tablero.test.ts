@@ -41,12 +41,13 @@ const apartado = (slug: string, number: number) => ({
   enPrincipal: "no-episodio" as const,
 });
 
-test("primero el Anime que baja, después la cola, los que te esperan y lo más reciente", () => {
+test("primero el Anime que baja, después la cola, los que te esperan, los que no tienen Sitio y lo más reciente", () => {
   const rows = tableroRows({
     ...nothing,
     current: { ...anime("b"), number: 9, stage: { name: "verifying" } },
     cola: [deCola("a", 3, 4), deCola("b", 10)],
     apartados: [apartado("a", 5), apartado("e", 1), apartado("e", 2)],
+    sinSitio: [{ ...anime("f"), number: 3 }],
     terminadas: [exitosa("d", 1), exitosa("b", 8), exitosa("c", 2)],
   });
 
@@ -54,6 +55,7 @@ test("primero el Anime que baja, después la cola, los que te esperan y lo más 
     ["b", "1 bajando, 1 en cola"],
     ["a", "2 en cola, 1 te espera"],
     ["e", "2 te esperan"],
+    ["f", "1 sin sitio"],
     ["d", "Al día"],
     ["c", "Al día"],
   ]);

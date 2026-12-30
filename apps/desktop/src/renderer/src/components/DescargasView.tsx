@@ -11,6 +11,7 @@ import {
   type FichaPorElegir,
   fichasIn,
 } from "../../../shared/descargas.ts";
+import { sinSitioName } from "../../../shared/sin-sitio.ts";
 import type { AnimeConTitulo } from "../../../shared/sitios.ts";
 import { sizeText } from "../../../shared/sizes.ts";
 import { useCarpetaRaiz, useFolderChoice } from "../ajustes.ts";
@@ -107,7 +108,7 @@ interface ContentProps extends DescargasViewProps {
 }
 
 function Content(props: ContentProps) {
-  const { current, cola, apartados, terminadas, askFailed, enCurso } = props;
+  const { current, cola, apartados, sinSitio, terminadas, askFailed, enCurso } = props;
   const { isDownloading, offline, system, hasSeguimientos, onOpenAnime, onOpenAjustes } = props;
   const now = useNow();
   const { rejection, chooseFolder } = useFolderChoice(system);
@@ -131,7 +132,7 @@ function Content(props: ContentProps) {
   const status = colaStatus(props);
   const isPending = cola !== null && cola.length > 0;
   /** No queda nada por hacer. */
-  const isIdle = !current && cola?.length === 0 && apartados.length === 0;
+  const isIdle = cola !== null && !hasPendientes(props);
   const boardText = () => {
     if (!isPending) return "Pulsa un Episodio para ver qué pasó con él.";
     if (status === "paused") {
@@ -212,6 +213,13 @@ function Content(props: ContentProps) {
           onOpenAnime={onOpenAnime}
           onChoose={props.onChooseFicha}
         />
+      )}
+      {sinSitio.length > 0 && (
+        <Notice title={sinSitioName}>
+          {sinSitio.length === 1
+            ? "1 Episodio espera a que algún sitio lo tenga. Bajará solo, y no cuenta como fallido."
+            : `${sinSitio.length} Episodios esperan a que algún sitio los tenga. Bajarán solos, y no cuentan como fallidos.`}
+        </Notice>
       )}
       {fallidas.length > 0 && (
         <FallidasList fallidas={fallidas} isFollowed={props.isFollowed} context={context} />

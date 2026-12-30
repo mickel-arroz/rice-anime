@@ -70,6 +70,8 @@ export interface SitioState {
   isBlocked: boolean;
   /** `null` si responde bien, o si no se ha probado. No tener internet tampoco lo es. */
   caida: Caida | null;
+  /** Estaba caído y ya se puede volver a usar, pero nada dice todavía que haya vuelto. */
+  porComprobar?: true;
 }
 
 /**

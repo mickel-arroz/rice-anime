@@ -11,6 +11,7 @@ import {
 } from "../constants/vistos.ts";
 import { fichaKey } from "../fichas.ts";
 import {
+  buscadoEn,
   type FichaParams,
   fichaParamsPath,
   fichaRef,
@@ -74,6 +75,7 @@ export type Visto = z.infer<typeof visto>;
 export const vistoEnIndice = visto
   .pick({ fichas: true, apagadas: true, calificacion: true })
   .extend({
+    buscadoEn,
     /** Cuándo se marcó, o cuándo lo terminó por última vez si lo volvió a seguir. */
     markedAt: z.iso.datetime(),
     /** El Episodio de inicio con el que volvería a "Estoy viendo", si se seguía al marcarlo. */

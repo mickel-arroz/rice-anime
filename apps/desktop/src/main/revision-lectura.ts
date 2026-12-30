@@ -180,6 +180,8 @@ export function createLectura(options: LecturaOptions) {
   const { request, sitios, api, espera, onEpisodiosSaved, onUltimosSaved, onSearched } = options;
   const isBlocked = (id: SitioId) => sitios.getState()[id].isBlocked;
   const isUnavailable = (id: SitioId) => noDisponible(sitios.getState()[id]) !== null;
+  /** Ya se sabe que no responde o que cambió. A uno que pide la verificación sí se le pregunta. */
+  const isCaido = (id: SitioId) => sitios.getState()[id].caida !== null;
   const { getActivos = getActivosDeLaApp } = options;
   let pendiente = nada();
 
@@ -304,11 +306,15 @@ export function createLectura(options: LecturaOptions) {
     for (const [index, sitio] of siguientes.entries()) {
       const cola = colas[sitio.id];
       if (cola.length === 0) continue;
-      if (sitio !== orden[0]) progress.show(sitio.id);
       const isLeading = orden.slice(0, leadIndex + index).every(({ id }) => isUnavailable(id));
-      const { left, pendientes } = isLeading
-        ? await readLeading(sitio, cola, lote, leadOptions(sitio.id, ejecucion))
-        : await readAside(sitio, cola, lote, isAskedBefore(sitio.id) ? silent : askOnly, true);
+      // Lo que solo está en uno caído no se revisa.
+      const isSkipped = !isLeading && isCaido(sitio.id);
+      if (sitio !== orden[0] && !isSkipped) progress.show(sitio.id);
+      const readSuyas = () =>
+        isLeading
+          ? readLeading(sitio, cola, lote, leadOptions(sitio.id, ejecucion))
+          : readAside(sitio, cola, lote, isAskedBefore(sitio.id) ? silent : askOnly, true);
+      const { left, pendientes } = isSkipped ? { left: cola, pendientes: [] } : await readSuyas();
       faltan.fichas.push(...pendientes);
       if (left.length === 0) continue;
       const keys = new Set(left.map(fichaKey));
@@ -339,6 +345,7 @@ export function createLectura(options: LecturaOptions) {
 
     for (const sitio of siguientes) {
       const { id } = sitio;
+      if (isCaido(id)) continue;
       const fichasDe = ({ anime }: Atrasado) => anime.respaldos.filter((one) => one.sitio === id);
       const isToSearch = ({ anime }: Atrasado) =>
         anime.porBuscar?.includes(id) ?? anime.needsSearch;

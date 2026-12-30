@@ -11,7 +11,7 @@ import {
 import type { DescargasDeEstaPc, DescargasState } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
 import type { TokenProtection } from "../../../shared/ipc.ts";
-import type { AnimeConTitulo } from "../../../shared/sitios.ts";
+import type { AnimeConTitulo, SitiosState } from "../../../shared/sitios.ts";
 import type { useOrden } from "../ajustes.ts";
 import { type Filtros, filtrar, sinFiltros } from "../filtros.ts";
 import { ordenar } from "../orden.ts";
@@ -50,8 +50,9 @@ interface MisSeguimientosProps {
   percent: number | null;
   offline: boolean;
   paso: PasoState;
-  /** Los Sitios que se usan, por prioridad. */
+  /** Los Sitios que se usan, por prioridad, y cómo está cada uno. */
   activos: readonly Sitio[];
+  sitios: SitiosState;
   orden: ReturnType<typeof useOrden>;
   filtros: Filtros;
   onFiltrosChange: (filtros: Filtros) => void;
@@ -69,6 +70,7 @@ export function MisSeguimientos({
   offline,
   paso,
   activos,
+  sitios,
   orden: { orden, setOrden },
   filtros,
   onFiltrosChange,
@@ -83,12 +85,14 @@ export function MisSeguimientos({
     window.riceAnime.getTokenProtection().then(setProtection);
   }, []);
 
-  const { current, cola, pausados, apartados, terminadas, emparejados, ultimas } = descargas;
+  const { current, cola, pausados, apartados, sinSitio, terminadas, emparejados, ultimas } =
+    descargas;
   // Lo mismo mientras no cambie nada, para que la lista no se pinte otra vez al abrir un Detalle.
   const fuentes = useMemo(
-    () => ({ current, cola, pausados, apartados, terminadas, emparejados }),
-    [current, cola, pausados, apartados, terminadas, emparejados],
+    () => ({ current, cola, pausados, apartados, sinSitio, terminadas, emparejados }),
+    [current, cola, pausados, apartados, sinSitio, terminadas, emparejados],
   );
+  const donde = useMemo(() => ({ activos, sitios }), [activos, sitios]);
   const visibles = useMemo(
     () =>
       seguimientos &&
@@ -120,7 +124,7 @@ export function MisSeguimientos({
         <SeguimientoList
           seguimientos={visibles}
           descargas={fuentes}
-          percent={percent}
+          {...{ percent, donde }}
           onOpen={open}
         />
       );

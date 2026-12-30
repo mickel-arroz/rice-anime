@@ -521,10 +521,49 @@ test("jkanime no se prueba solo: se usa siempre que haga falta, y su fallo se ol
   expect(calls).toHaveLength(3);
 });
 
+test("al olvidar su fallo queda por comprobar, sin que se vea disponible entre medias, hasta que se vuelve a leer", async () => {
+  const { failing, sitios, onChange, readInicio, readFicha } = setUp();
+  const jkanime = () => sitios.getState().jkanime;
+  failing.jkanime = { inicio: "unresponsive", karin: "unresponsive" };
+  await readInicio("jkanime");
+  onChange.mockClear();
+  await advance(15 * minuteMs + 10 * secondMs);
+  expect(jkanime()).toMatchObject({ caida: null, porComprobar: true });
+  expect(onChange).toHaveBeenCalledOnce();
+
+  // Lo primero que se lee falla: sigue caído, aunque sea solo la página de una Ficha.
+  await readFicha("jkanime", "karin");
+  expect(jkanime().caida).toMatchObject({ cause: "unresponsive" });
+  await advance(15 * minuteMs + 10 * secondMs);
+  failing.jkanime = {};
+  await readFicha("jkanime", "karin");
+  expect(jkanime()).toEqual({ needsVerification: false, isBlocked: false, caida: null });
+});
+
 describe("los Servidores de un Episodio", () => {
   const { signal } = new AbortController();
   const read = (sitios: ReturnType<typeof setUp>["sitios"], sitio: SitioId = "animeav1") =>
     sitios.readServidores({ sitio, slug: "karin", number: 1 }, signal);
+
+  test("si no queda otro, se comprueba jkanime entero, y caído no se vuelve a visitar por cada Episodio", async () => {
+    const { calls, failing, sitios } = setUp();
+    failing.jkanime = { "karin/1": "unresponsive" };
+    await read(sitios, "jkanime");
+    expect(await sitios.confirmDown("jkanime")).toBe(false);
+
+    failing.jkanime = { "karin/1": "unresponsive", inicio: "unresponsive" };
+    await read(sitios, "jkanime");
+    expect(await sitios.confirmDown("jkanime")).toBe(true);
+    const before = calls.length;
+    expect(await sitios.confirmDown("jkanime")).toBe(true);
+    expect(await read(sitios, "jkanime")).toEqual({ status: "unresponsive" });
+    expect(calls).toHaveLength(before);
+    // Al olvidarlo, el primero que lo necesite dice si volvió.
+    await advance(15 * minuteMs + 10 * secondMs);
+    await read(sitios, "jkanime");
+    expect(calls.slice(before)).toEqual(["jkanime: lee karin/1"]);
+    expect(sitios.isDown("jkanime")).toBe(true);
+  });
 
   test("si solo falla la página de un Episodio, AnimeAV1 sigue disponible", async () => {
     const { calls, failing, sitios, why } = setUp();

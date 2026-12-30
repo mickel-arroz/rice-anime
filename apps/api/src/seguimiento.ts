@@ -14,6 +14,7 @@ import { HTTPException } from "hono/http-exception";
 import {
   type AnyUsuario,
   anterioresJson,
+  buscadoEnJson,
   detectedAtOf,
   fichasConEtiquetasJson,
   isOfAnime,
@@ -23,6 +24,7 @@ import {
   isVisibleOfAnime,
   publishedAtOf,
   readAnteriores,
+  readBuscadoEn,
   readFichasConEtiquetas,
 } from "./anime.ts";
 import { readBody } from "./body.ts";
@@ -139,6 +141,7 @@ export const selectSeguimientos = (db: Db, vista: Vista, userId: AnyUsuario, ref
       slug: ficha.slug,
       fichas: fichasConEtiquetasJson(userId, seguimiento),
       anteriores: anterioresJson(userId, seguimiento),
+      buscadoEn: buscadoEnJson(userId, seguimiento),
       isSoloEnRespaldo: isSoloEnRespaldoOf(vista, userId, seguimiento).mapWith(Boolean),
       title: ficha.title,
       imageUrl: ficha.imageUrl,
@@ -178,6 +181,7 @@ export function toSeguimiento(
     isSoloEnRespaldo: row.isSoloEnRespaldo && vista.usados.some(({ id }) => id === row.sitio),
     ...readFichasConEtiquetas(vista, row.fichas),
     anteriores: readAnteriores(vista, row.anteriores),
+    buscadoEn: readBuscadoEn(vista, row.buscadoEn),
     createdAt: createdAt.toISOString(),
     lastEpisodio: last === null ? null : readLast(last),
     recentEpisodios: episodios.slice(-recentEpisodiosCount),

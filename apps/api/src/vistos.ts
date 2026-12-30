@@ -25,6 +25,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import {
   type AnyUsuario,
+  buscadoEnJson,
   estadoOf,
   fichasConEtiquetasJson,
   fichasJson,
@@ -33,6 +34,7 @@ import {
   isSeguimientoOf,
   isVistoOf,
   isVistoQueGuarda,
+  readBuscadoEn,
   readFichas,
   readFichasConEtiquetas,
   sitioOrder,
@@ -248,6 +250,7 @@ const selectIndice = (db: Db, vista: Vista, userId: string, ref?: FichaRef) =>
   db
     .select({
       fichas: fichasJson(userId, visto),
+      buscadoEn: buscadoEnJson(userId, visto),
       calificacion: visto.calificacion,
       markedAt: visto.markedAt,
       startEpisodio: guardado.startEpisodio,
@@ -267,6 +270,7 @@ const toEnIndice = (
   return {
     fichas,
     apagadas: apagadasOf(vista, todas),
+    buscadoEn: readBuscadoEn(vista, row.buscadoEn),
     calificacion: row.calificacion,
     markedAt: row.markedAt.toISOString(),
     startEpisodio: row.startEpisodio ?? undefined,

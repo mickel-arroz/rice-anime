@@ -144,6 +144,8 @@ export function DescargaButton(props: DescargaButtonProps) {
           onChoose={context.onChooseFicha}
         />
       );
+    case "no-sitio":
+      return null;
     case "downloading":
       return enCursoButton();
     case "failed": {
