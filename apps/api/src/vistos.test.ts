@@ -768,7 +768,11 @@ test("al quitar la Ficha desde la que se marcó, el Visto pasa entero a la que s
 
   const [queda, ...otros] = await pc.vistos();
   expect(otros).toEqual([]);
-  expect(queda).toEqual({ ...antes, fichas: [{ sitio: "animeav1", slug: "karin" }] });
+  expect(queda).toEqual({
+    ...antes,
+    fichas: [{ sitio: "animeav1", slug: "karin" }],
+    buscadoEn: ["jkanime"],
+  });
   // La que se quitó ya es otro Anime, sin marca.
   expect(await pc.rate("jkanime/karin", 1)).toBe(404);
   expect(await pc.rate("animeav1/karin", 5)).toBe(200);

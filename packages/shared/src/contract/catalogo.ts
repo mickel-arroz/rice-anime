@@ -12,6 +12,8 @@ import { type SitioId, sitioOf, sitiosConocidos } from "../constants/sitios.ts";
  */
 
 export const sitioId = z.enum(sitiosConocidos.map(({ id }) => id));
+/** Los Sitios en los que ya se buscó un Anime, y no estaba o no quedó claro cuál es. Falta si no hay ninguno. */
+export const buscadoEn = z.array(sitioId).optional();
 
 /** Los Sitios los hacen con el título completo: hay alguno de más de 200 caracteres. */
 export const fichaSlug = z

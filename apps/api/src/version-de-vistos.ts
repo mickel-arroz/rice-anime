@@ -25,9 +25,12 @@ const bump = (db: Db, usuarios: SQL) =>
 export const bumpVistosOf = (db: Db, userId: string) =>
   bump(db, sql`(select ${userId} as user_id)`);
 
-/** Cambia algo de esas Fichas, que es de todos: sube la de cada Usuario que las marcó. */
-export const bumpVistosWith = (db: Db, fichas: FichaRef[]) =>
-  bump(db, sql`(select distinct ${visto.userId} from ${visto} where ${isOfSome(visto, fichas)})`);
+/** Cambia algo de esas Fichas, que es de todos: sube la de cada Usuario que las marcó, si se cumple `when`. */
+export const bumpVistosWith = (db: Db, fichas: FichaRef[], when: SQL = sql`true`) =>
+  bump(
+    db,
+    sql`(select distinct ${visto.userId} from ${visto} where ${isOfSome(visto, fichas)} and ${when})`,
+  );
 
 /**
  * Se va a guardar lo que dice el inicio de un Sitio: sube la de cada Usuario que marcó una Ficha a la que le cambia

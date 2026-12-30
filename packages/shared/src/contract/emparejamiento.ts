@@ -11,6 +11,11 @@ import { type FichaParams, fichaParamsPath, fichaRef, fichaSlug } from "./catalo
 const emparejamientosPath = "/emparejamientos";
 /** `GET`: los Animes que el Usuario sigue y que falta buscar en ese Sitio. */
 export const porEmparejarPath = (sitio: string) => `${emparejamientosPath}/faltan/${sitio}`;
+/**
+ * `GET`: lo mismo de sus Vistos. Solo se buscan los que se quedan sin ningún Sitio, y la app es quien sabe cuáles están
+ * caídos.
+ */
+export const vistosPorEmparejarPath = (sitio: string) => `${porEmparejarPath(sitio)}/vistos`;
 /** `PUT`: lo que se encontró al buscar esa Ficha en otro Sitio. Las dos tienen que estar en el Catálogo. */
 export const emparejamientoPath = (ficha: FichaParams, otroSitio: string) =>
   `${emparejamientosPath}/${fichaParamsPath(ficha)}/${otroSitio}`;

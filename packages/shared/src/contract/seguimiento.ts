@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  buscadoEn,
   type FichaParams,
   fichaAnterior,
   fichaParamsPath,
@@ -34,6 +35,7 @@ export const seguimiento = fichaRef.extend({
   apagadas: z.array(fichaRef).optional(),
   /** Las que el Usuario quitó de él, si quitó alguna. */
   anteriores: z.array(fichaAnterior).optional(),
+  buscadoEn,
   /** Está en un solo Sitio, que no es el primero: ya se buscó en los demás, y no estaba. */
   isSoloEnRespaldo: z.boolean(),
   title: z.string(),
