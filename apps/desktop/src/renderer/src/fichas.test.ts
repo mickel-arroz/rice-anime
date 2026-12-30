@@ -56,7 +56,8 @@ test.each([
   [sin("missing"), "No la encontramos. Este Anime sigue con AnimeAV1."],
   [sin("none"), "Dijiste que no está aquí."],
 ])("lo que se dice de cada Ficha: %#", (one, text) => {
-  expect(fichaText(one)).toBe(text);
+  const sitios = one.sitio === av1.sitio ? [one, fila("own")] : [fila("own", av1), one];
+  expect(fichaText(one, sitios)).toBe(text);
 });
 
 test("un Episodio está en las Fichas que llegan hasta él, o de las que no se sabe", () => {
@@ -187,10 +188,11 @@ test("un Episodio que ninguna Ficha tiene no está, aunque las dos tengan uno an
 });
 
 test("al quitar la principal se dice de dónde sale todo desde entonces", () => {
-  expect(removalText("jkanime", "Faro de Sal")).toBe(
+  const { sitios } = conEpisodios();
+  expect(removalText("jkanime", "Faro de Sal", sitios)).toBe(
     "La app deja de buscar ahí los Episodios de Faro de Sal, y no vuelve a emparejarla sola. Tus archivos y tu historial se conservan.",
   );
-  expect(removalText("animeav1", "Faro de Sal")).toBe(
+  expect(removalText("animeav1", "Faro de Sal", sitios)).toBe(
     "El nombre, la portada y los Episodios de Faro de Sal pasan a salir de jkanime, y la app no vuelve a emparejarla sola. Tus archivos y tu historial se conservan.",
   );
 });

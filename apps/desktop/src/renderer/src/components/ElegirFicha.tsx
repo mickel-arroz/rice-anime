@@ -64,7 +64,7 @@ interface ElegirFichaProps {
 export function ElegirFicha(props: ElegirFichaProps) {
   const { ficha, title, sitio, fichas, isBlocked, offline, downloadsSince, descargas } = props;
   const { onSave, onBack } = props;
-  /** La del otro Sitio, para comparar. */
+  /** La de otro Sitio, el primero que la tenga, para comparar. */
   const conocida = fichas?.sitios.find((one) => one.sitio !== sitio.id && one.ficha) ?? null;
   const [text, setText] = useState(title.slice(0, maxSearchLength));
   const candidatas = useCandidatas(sitio.id, text);

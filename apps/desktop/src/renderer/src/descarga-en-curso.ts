@@ -1,4 +1,4 @@
-import { enlaceTimeoutMs, sitioOf, sitioPrincipal } from "@rice-anime/shared";
+import { enlaceTimeoutMs, type Sitio, sitioOf } from "@rice-anime/shared";
 import {
   externalDiskHint,
   falloTitle,
@@ -17,7 +17,7 @@ import {
 } from "../../shared/descargas.ts";
 import { sizeText } from "../../shared/sizes.ts";
 import { durationText } from "./dates.ts";
-import { principalText } from "./sitios-mirados.ts";
+import { anterioresText } from "./sitios-mirados.ts";
 
 /** Lo que el Usuario puede hacer con la Descarga en curso. */
 export type EnCursoAction = "cancel" | "recheck" | "change-folder";
@@ -43,6 +43,8 @@ export interface EnCursoInfo {
 export interface EnCursoContext {
   /** El nombre del sistema: "Windows". */
   system: string;
+  /** Los Sitios que se usan, por prioridad. */
+  activos: readonly Sitio[];
   now: Date;
 }
 
@@ -61,7 +63,7 @@ export function enCursoInfo(
 ): EnCursoInfo {
   switch (stage.name) {
     case "resolving":
-      return resolvingInfo(stage);
+      return resolvingInfo(stage, context);
     case "downloading":
       return downloadingInfo(stage);
     case "retrying":
@@ -88,19 +90,22 @@ export function enCursoInfo(
 
 type Stage<Name extends DescargaStage["name"]> = Extract<DescargaStage, { name: Name }>;
 
-/** Por qué se busca ya en el de respaldo. */
+/** Por qué se busca ya en otro Sitio que el primero. */
 const afterPrincipal = {
-  nothing: `${sitioPrincipal.name} no lo dio. `,
-  lower: `Buscamos uno mejor que el de ${sitioPrincipal.name}. `,
+  nothing: ({ name }: Sitio) => `${name} no lo dio. `,
+  lower: ({ name }: Sitio) => `Buscamos uno mejor que el de ${name}. `,
 };
 
-function resolvingInfo({ probando }: Stage<"resolving">): EnCursoInfo {
+function resolvingInfo(
+  { probando }: Stage<"resolving">,
+  { activos: [first] }: EnCursoContext,
+): EnCursoInfo {
   const searching = "Buscando el enlace del video";
   const text = () => {
     if (!probando) return "Leyendo la página del Episodio.";
     const { sitio, servidores, principal } = probando;
     const which = new Intl.ListFormat("es").format(servidores);
-    const why = principal ? afterPrincipal[principal] : "";
+    const why = principal && first ? afterPrincipal[principal](first) : "";
     const limit = `Cada Servidor de video puede tardar hasta ${enlaceTimeoutMs / 1000} segundos.`;
     return `${why}Probamos ${which} en ${sitioOf(sitio).name}. ${limit}`;
   };
@@ -152,7 +157,7 @@ function downloadingInfo(stage: Stage<"downloading">): EnCursoInfo {
 
 function retryingInfo(
   { fallo, retry, retries, at }: Stage<"retrying">,
-  { now, system }: EnCursoContext,
+  { now, system, activos }: EnCursoContext,
 ): EnCursoInfo {
   const warning = falloTitle(fallo, system);
   const which = `Reintento ${retry} de ${retries}`;
@@ -164,7 +169,7 @@ function retryingInfo(
     warning,
     isProblem: true,
     stage,
-    text: `${principalText(fallo.sitios)}${percent === null ? "" : `Seguirá desde el ${percent} %. `}No tienes que hacer nada.`,
+    text: `${anterioresText(fallo.sitios, activos)}${percent === null ? "" : `Seguirá desde el ${percent} %. `}No tienes que hacer nada.`,
     short: `${warning}. ${stage}`,
     announcement: `${warning}. ${which}`,
     percent: percent ?? 0,

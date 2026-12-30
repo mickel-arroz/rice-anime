@@ -10,6 +10,8 @@ interface SitioDefinition {
   imagesUrl: string;
   /** No pide la Verificación anti-bots. Si no, puede pedirla. */
   isLibre: boolean;
+  /** Los relacionados que da la página de un Anime traen su carátula. */
+  hasCoversInRelacionados: boolean;
 }
 
 /** Una web de la que la app saca los Animes y sus Episodios. */
@@ -23,6 +25,7 @@ export const animeav1 = {
   url: "https://animeav1.com/",
   imagesUrl: "https://cdn.animeav1.com/",
   isLibre: true,
+  hasCoversInRelacionados: true,
 } as const satisfies SitioDefinition;
 
 export const jkanime = {
@@ -31,6 +34,7 @@ export const jkanime = {
   url: "https://jkanime.net/",
   imagesUrl: "https://cdn.jkdesa.com/",
   isLibre: false,
+  hasCoversInRelacionados: false,
 } as const satisfies SitioDefinition;
 
 /**

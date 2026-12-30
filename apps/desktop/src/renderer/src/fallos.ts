@@ -1,5 +1,6 @@
 import {
   type FichaRef,
+  type Sitio,
   type SitioId,
   sitioOf,
   sitioReasons,
@@ -10,7 +11,8 @@ import type { Fallida, SitioMirado } from "../../shared/descargas.ts";
 import type { RevisionState } from "../../shared/revision.ts";
 import { durationText } from "./dates.ts";
 import { savedPercent } from "./descarga-en-curso.ts";
-import { principalText, whyNotIn } from "./sitios-mirados.ts";
+import { anterioresText, whyNotTexts } from "./sitios-mirados.ts";
+import { listText, namesText } from "./sitios-text.ts";
 
 export interface FalloInfo {
   title: string;
@@ -19,13 +21,17 @@ export interface FalloInfo {
   action: "retry" | "change-folder" | null;
 }
 
-/**
- * Por qué falló una Descarga y qué se puede hacer, con las mismas palabras en todas partes. `system` es el
- * nombre del sistema: "Windows".
- */
+interface FalloContext {
+  /** El nombre del sistema: "Windows". */
+  system: string;
+  /** Los Sitios que se usan, por prioridad. */
+  activos: readonly Sitio[];
+}
+
+/** Por qué falló una Descarga y qué se puede hacer, con las mismas palabras en todas partes. */
 export function falloInfo(
   { fallo, attempts }: Pick<Fallida, "fallo" | "attempts">,
-  system: string,
+  { system, activos }: FalloContext,
 ): FalloInfo {
   const { reason, sitios, path } = fallo;
   const title = falloTitle(fallo, system);
@@ -38,7 +44,7 @@ export function falloInfo(
     case "network": {
       const percent = savedPercent(fallo.saved);
       const next = percent === null ? "" : ` La próxima vez sigue desde el ${percent} %.`;
-      return retry(`${principalText(sitios)}Pasó en los ${attempts} intentos.${next}`);
+      return retry(`${anterioresText(sitios, activos)}Pasó en los ${attempts} intentos.${next}`);
     }
     case sitioReasons.unresponsive:
       return retry(unresponsiveText(sitios, sitioDelFallo(fallo)));
@@ -68,44 +74,45 @@ export function falloInfo(
   }
 }
 
-const names = (sitios: SitioMirado[]) =>
-  new Intl.ListFormat("es").format(sitios.map(({ sitio }) => sitioOf(sitio).name));
+const names = (sitios: SitioMirado[]) => namesText(sitios.map(({ sitio }) => sitioOf(sitio)));
+
+/** Los que no lo tienen: "A no lo tiene", "A y B no lo tienen". */
+const missingText = (sitios: SitioMirado[]) =>
+  `${names(sitios)} no lo ${sitios.length === 1 ? "tiene" : "tienen"}`;
 
 /** Cuántos Servidores de video se probaron en cada Sitio. */
 function noLinkText(sitios: SitioMirado[]) {
   const [con, sin] = partition(sitios, ({ servidores }) => servidores > 0);
-  const [first, second] = con;
+  const [first] = con;
   if (!first) {
     if (sitios.length === 0) return "Probamos todos los que había para este Episodio.";
     const verb = sitios.length === 1 ? "tiene" : "tienen";
     return `${names(sitios)} todavía no ${verb} ninguno para este Episodio.`;
   }
-  const { servidores } = first;
-  if (second) {
-    const [a, b] = [first, second].map((one) => `${one.servidores} en ${names([one])}`);
-    return `Probamos ${a} y ${b}.`;
-  }
-  const which = servidores === 1 ? "el único" : `los ${servidores}`;
   const missing = sin.filter(({ found }) => found === "missing");
-  const rest = missing.length > 0 ? ` ${names(missing)} no lo tiene.` : "";
+  const rest = missing.length > 0 ? ` ${missingText(missing)}.` : "";
+  if (con.length > 1) {
+    return `Probamos ${listText(con.map((one) => `${one.servidores} en ${names([one])}`))}.${rest}`;
+  }
+  const { servidores } = first;
+  const which = servidores === 1 ? "el único" : `los ${servidores}`;
   return `Probamos ${which} que tiene ${names([first])} para este Episodio.${rest}`;
 }
 
-/** Dónde está doblado, y si en el otro no está. */
+/** Dónde está doblado, y dónde no está. */
 function dubbedText(sitios: SitioMirado[]) {
   const dubbed = sitios.filter(({ found }) => found === "dubbed-only");
   if (dubbed.length === 0) return "";
-  if (dubbed.length > 1) return `${names(dubbed)} lo tienen doblado. `;
   const missing = sitios.filter(({ found }) => found === "missing");
-  const rest = missing.length > 0 ? ` y ${names(missing)} no lo tiene` : "";
-  return `${names(dubbed)} lo tiene doblado${rest}. `;
+  const rest = missing.length > 0 ? ` y ${missingText(missing)}` : "";
+  return `${names(dubbed)} lo ${dubbed.length === 1 ? "tiene" : "tienen"} doblado${rest}. `;
 }
 
-/** Qué pasó en el otro Sitio, si se miró. */
+/** Qué pasó en los otros Sitios, si se miró alguno. */
 function unresponsiveText(sitios: SitioMirado[], sitio: SitioId | null) {
-  const other = sitios.find((one) => one.sitio !== sitio);
-  if (!sitio || !other) return "El Sitio puede estar caído.";
-  return `${names([other])} ${whyNotIn[other.found]}, y ${sitioOf(sitio).name} puede estar caído.`;
+  const others = sitios.filter((one) => one.sitio !== sitio);
+  if (!sitio || others.length === 0) return "El Sitio puede estar caído.";
+  return `${whyNotTexts(others).join(", ")}, y ${sitioOf(sitio).name} puede estar caído.`;
 }
 
 function partition<T>(all: T[], isFirst: (one: T) => boolean): [T[], T[]] {

@@ -1,3 +1,4 @@
+import type { Sitio } from "@rice-anime/shared";
 import { useRef } from "react";
 import type { DescargasDeEstaPc } from "../../../shared/descargas.ts";
 import type { PasoState } from "../../../shared/emparejador.ts";
@@ -15,13 +16,16 @@ import { type DescargaQueSeDetiene, UpdateAction } from "./UpdateAction.tsx";
 interface HomeStripProps {
   offline: boolean;
   sitios: SitiosState;
+  /** Los que se usan, por prioridad. */
+  activos: readonly Sitio[];
   descargas: DescargasDeEstaPc;
   paso: PasoState;
   seDetiene: DescargaQueSeDetiene;
 }
 
 /** El aviso más urgente y, siempre a la vista, cuándo fue la última Revisión y "Revisar ahora". */
-export function HomeStrip({ offline, sitios, descargas, paso, seDetiene }: HomeStripProps) {
+export function HomeStrip(props: HomeStripProps) {
+  const { offline, sitios, activos, descargas, paso, seDetiene } = props;
   const revision = useRevision();
   const { isStarting, startFailed, reviseNow } = useReviseNow(revision);
   const reviseButton = useRef<HTMLButtonElement>(null);
@@ -33,6 +37,7 @@ export function HomeStrip({ offline, sitios, descargas, paso, seDetiene }: HomeS
   const { notice, action } = stripFor({
     offline,
     sitios,
+    activos,
     descargas,
     revision,
     paso,
@@ -61,7 +66,7 @@ export function HomeStrip({ offline, sitios, descargas, paso, seDetiene }: HomeS
       asideRef={reviseButton}
       aside={
         <RevisarAhora
-          {...revisarAhoraFor({ offline, isStarting, sitios, revision, now })}
+          {...revisarAhoraFor({ offline, isStarting, sitios, activos, revision, now })}
           last={lastText()}
           buttonRef={reviseButton}
           onClick={reviseNow}
