@@ -4,6 +4,7 @@ import {
   type FichaRef,
   fichaKey,
   isSpecial,
+  type Sitio,
   type SitioId,
 } from "@rice-anime/shared";
 import type { CarpetaProblem } from "./ajustes.ts";
@@ -286,11 +287,19 @@ export function pendientesEnEstaPc(
   };
 }
 
-/** Las Fichas del Anime de una, con la principal primero. Solo ella, si no tiene más. */
-export const fichasIn = (emparejados: FichaRef[][], { sitio, slug }: FichaRef): FichaRef[] =>
-  emparejados.find((fichas) => fichas.some((one) => one.sitio === sitio && one.slug === slug)) ?? [
-    { sitio, slug },
-  ];
+/**
+ * Las Fichas del Anime de una en los Sitios que se usan, con la principal primero. Solo ella, si no tiene más, y
+ * ninguna si las suyas son de Sitios apagados.
+ */
+export const fichasIn = (
+  emparejados: FichaRef[][],
+  { sitio, slug }: FichaRef,
+  activos: readonly Sitio[],
+): FichaRef[] => {
+  const isThis = (one: FichaRef) => one.sitio === sitio && one.slug === slug;
+  const fichas = emparejados.find((fichas) => fichas.some(isThis)) ?? [{ sitio, slug }];
+  return fichas.filter((one) => activos.some(({ id }) => id === one.sitio));
+};
 
 export const noDescargas: DescargasState = {
   cola: null,

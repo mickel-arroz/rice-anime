@@ -187,7 +187,8 @@ function toFichasDeAnime(
   },
   vista: Vista,
 ): FichasDeAnime | null {
-  const vistas = visibles(vista, JSON.parse(found.vistas) as Leida[]).sort(bySitio(vista.activos));
+  const todas = (JSON.parse(found.vistas) as Leida[]).sort(bySitio(vista.activos));
+  const vistas = visibles(vista, todas);
   if (vistas.length === 0) return null;
   const manuales = JSON.parse(found.manuales) as {
     otroSitio: SitioId;
@@ -237,8 +238,12 @@ function toFichasDeAnime(
       },
     };
   });
+  const apagadas = todas.filter(({ sitio }) => vista.apagados.includes(sitio));
   return {
     sitios: deSitios,
+    ...(apagadas.length > 0 && {
+      apagadas: apagadas.map(({ sitio, slug, title }) => ({ sitio, slug, title })),
+    }),
     episodios,
     ...saidBy(vistas, episodios.length > 0),
     anteriores: readAnteriores(vista, found.anteriores),

@@ -10,6 +10,9 @@ import { type SQL, type SQLWrapper, sql } from "drizzle-orm";
  * - Las de un Sitio apagado, solo si el Anime no tiene ninguna de uno que se use: así sigue en su lista, con lo guardado.
  *
  * Un Anime sin ninguna Ficha visible no se le manda.
+ *
+ * Lo que no es de ningún Usuario, como los Últimos agregados, los Animes nuevos y lo que se lee en los Sitios, sale solo
+ * de los que se usan (`isUsado`).
  */
 
 /** Los Sitios que se usan, por prioridad. */
@@ -48,6 +51,13 @@ export function visibles<T extends Pick<FichaRef, "sitio">>(
   return usadas.length > 0 ? usadas : conocidas;
 }
 
+/** Las de Sitios apagados que no se enseñan. `undefined` si no hay ninguna. */
+export function apagadasOf<T extends FichaRef>(vista: Vista, fichas: T[]): FichaRef[] | undefined {
+  const vistas = visibles(vista, fichas);
+  const found = fichas.filter((one) => vista.apagados.includes(one.sitio) && !vistas.includes(one));
+  return found.length > 0 ? found.map(({ sitio, slug }) => ({ sitio, slug })) : undefined;
+}
+
 /** ¿Hay algo que quitar? Casi nunca: la app de ahora conoce todos, y están todos activos. */
 export const hasFiltro = ({ apagados, ocultos }: Vista) =>
   apagados.length > 0 || ocultos.length > 0;
@@ -55,6 +65,12 @@ export const hasFiltro = ({ apagados, ocultos }: Vista) =>
 /** ¿Es de un Sitio que la app conoce? `undefined` si los conoce todos. */
 export const isConocido = ({ ocultos }: Vista, sitio: SQLWrapper) =>
   ocultos.length > 0 ? sql`${sitio} not in ${listOf(ocultos)}` : undefined;
+
+/** ¿Es de un Sitio que se usa, y que la app conoce? `undefined` si lo son todos. */
+export function isUsado({ apagados, ocultos }: Vista, sitio: SQLWrapper) {
+  const fuera = [...apagados, ...ocultos];
+  return fuera.length > 0 ? sql`${sitio} not in ${listOf(fuera)}` : undefined;
+}
 
 /** Lo mismo que `visibles`. `fichas` es una consulta con el Sitio y el slug de todas las de un solo Anime. */
 export function soloVisibles(vista: Vista, fichas: SQL): SQL {

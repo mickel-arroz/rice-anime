@@ -54,22 +54,38 @@ export async function createTestApi({
   });
   const db = createDb(counted);
   const errors: unknown[] = [];
-  const app = createApp({
-    db,
-    authConfig: {
-      baseUrl: "http://api.test",
-      secret: randomBytes(32).toString("base64url"),
-      google,
-    },
-    logError: (...details) => errors.push(...details),
-    activos,
-  });
+  const authConfig = {
+    baseUrl: "http://api.test",
+    secret: randomBytes(32).toString("base64url"),
+    google,
+  };
+  const deploy = (activos: readonly Sitio[] | undefined) =>
+    createApp({ db, authConfig, logError: (...details) => errors.push(...details), activos });
+  let app = deploy(activos);
 
   return {
-    app,
+    get app() {
+      return app;
+    },
     db,
     /** Lo que la API registró como error inesperado. */
     errors,
+    /** Despliega la API otra vez con esos Sitios activos, sobre la misma base. */
+    deploy(activos: readonly Sitio[]) {
+      app = deploy(activos);
+    },
+    /** Todas las filas de cada tabla, para comprobar que algo no cambia ninguna. */
+    async rows() {
+      const { rows: tables } = await client.execute(
+        "select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name",
+      );
+      const all: Record<string, string[]> = {};
+      for (const { name } of tables) {
+        const { rows } = await client.execute(`select * from "${name}"`);
+        all[String(name)] = rows.map((row) => JSON.stringify({ ...row })).sort();
+      }
+      return all;
+    },
     /** Cuántas veces va a la base mientras dura `action`. En producción, cada una es una petición a Turso. */
     async tripsOf(action: () => Promise<unknown>) {
       const before = trips;

@@ -55,6 +55,15 @@ Si AnimeAV1 no responde, cambió su página o pide una verificación, la app sig
 - La Revisión lee de jkanime los Últimos agregados y las Fichas que cada Anime tenga ahí. Al volver AnimeAV1 lee en él los Últimos agregados y los Animes que faltaron, ya sin el candado.
 - jkanime nunca se prueba solo: se usa siempre que haga falta, y su fallo se olvida a los 15 minutos.
 
+## Apagar un Sitio
+
+Se comenta su línea en `sitiosActivos` (`packages/shared/src/constants/sitios.ts`) y se despliega la API: es ella la que dice a las apps qué Sitios están activos, y se enteran en la siguiente comprobación de la sesión. Al quitar el comentario todo vuelve.
+
+- No se borra ni cambia nada: qué Fichas forman un Anime se decide al leer (`apps/api/src/vista.ts`), y las del Sitio apagado se dejan fuera. Cada Anime sigue en el siguiente Sitio activo que lo tenga, con sus Seguimientos, Vistos y Calificaciones.
+- La API manda aparte esas Fichas (`apagadas`), solo para que la app reconozca lo que ya bajó de ellas: ni se repite ni cambia de carpeta. Nunca se muestran.
+- La app no visita un Sitio apagado, y si tenía abierta su verificación la cierra. Solo termina la Descarga que ya estaba bajando; las demás se buscan en los otros Sitios.
+- Lo que todavía suba de él una app que no se ha enterado se guarda sin mostrarlo.
+
 ## Últimos agregados
 
 La columna de la derecha sale de la API y nunca visita un Sitio: la lista la lee cada Revisión en la página de inicio de AnimeAV1, o de jkanime si AnimeAV1 no está disponible, antes que los Animes seguidos, y reemplaza entera a la anterior.

@@ -82,8 +82,8 @@ export function useTandasDeVistos(options: TandasOptions) {
   const update = () => leer("update", null, Math.max(shown, vistosPorTanda));
   /** Sin ninguno, no hay nada que pedir. */
   const isEmpty = indice.vistos?.length === 0;
-  /** Hay algo más nuevo que lo que se ve. */
-  const isOutdated = !isEmpty && lista !== null && indice.version > lista.version;
+  /** Lo que se ve es de otra versión. Al cambiar los Sitios que se usan, la nueva puede ser un número menor. */
+  const isOutdated = !isEmpty && lista !== null && indice.version !== lista.version;
 
   const start = useEffectEvent(() => void leer("first", null, vistosPorTanda));
   // biome-ignore lint/correctness/useExhaustiveDependencies: otro orden u otros filtros empiezan de cero.

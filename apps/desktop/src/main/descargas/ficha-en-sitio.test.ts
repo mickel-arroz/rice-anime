@@ -1,6 +1,7 @@
 import {
   type FichaDeAnime,
   type FichaRef,
+  type FichasDeAnime,
   jkanime,
   revisionPauseMs,
   sitiosActivos,
@@ -35,6 +36,8 @@ function setUp(deJkanime: Partial<FichaDeAnime> = {}) {
     /** Las que ya se conocen aquí. */
     known: [enAnimeav1],
     deJkanime: { sitio: "jkanime", estado: "pending", ficha: null, ...deJkanime } as FichaDeAnime,
+    /** Las suyas de Sitios apagados. Entonces la API no dice nada de esos Sitios. */
+    apagadas: undefined as FichasDeAnime["apagadas"],
     apiFails: false,
     /** Lo que da jkanime por su slug. */
     fichas: { karin: leida } as Record<string, typeof leida>,
@@ -76,8 +79,11 @@ function setUp(deJkanime: Partial<FichaDeAnime> = {}) {
         ? null
         : {
             episodios: [],
+            apagadas: world.apagadas,
             sitios: [
-              { sitio: "animeav1", estado: "own", ficha: fichaOf("karin") },
+              ...(world.apagadas
+                ? []
+                : [{ sitio: "animeav1", estado: "own", ficha: fichaOf("karin") } as const]),
               world.deJkanime,
             ],
           },
@@ -105,6 +111,14 @@ test("en AnimeAV1 no se busca desde las Descargas", async () => {
 test("en el principal se busca si el Anime no tiene Ficha en ningún otro Sitio activo", async () => {
   const { world, find } = setUp();
   world.activos = [jkanime];
+  expect(await find("jkanime")).toMatchObject({ status: "found" });
+  expect(world.visits).toEqual(["karin"]);
+});
+
+test("si solo tiene la de un Sitio apagado, se busca con el título de esa", async () => {
+  const { world, find } = setUp();
+  world.activos = [jkanime];
+  world.apagadas = [{ ...enAnimeav1, title: "Karin" }];
   expect(await find("jkanime")).toMatchObject({ status: "found" });
   expect(world.visits).toEqual(["karin"]);
 });

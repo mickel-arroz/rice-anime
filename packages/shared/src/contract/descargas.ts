@@ -39,6 +39,8 @@ export type EpisodioEnCola = z.infer<typeof episodioEnCola>;
 export const animeEnCola = fichaRef.extend({
   /** Todas las de su Anime, en el orden de los Sitios. */
   fichas: z.array(fichaRef).min(1),
+  /** Las demás que tiene en Sitios apagados, si hay alguna: lo que ya bajó de ellas es de este Anime. */
+  apagadas: z.array(fichaRef).optional(),
   /** Las que el Usuario quitó de él, si quitó alguna. */
   anteriores: z.array(fichaAnterior).optional(),
   /** El del Anime: el de la primera de esas Fichas. */

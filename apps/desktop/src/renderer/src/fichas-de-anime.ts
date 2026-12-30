@@ -52,7 +52,8 @@ function useFichasDeAnime(ficha: FichaRef, options: FichasDeAnimeOptions) {
 
   return {
     /** `null` si todavía no se saben. */
-    fichas: last && hasFicha({ fichas: refsOf(last) }, ficha) ? last : null,
+    fichas:
+      last && hasFicha({ fichas: refsOf(last), apagadas: last.apagadas }, ficha) ? last : null,
     failed,
     retry: () => setAttempt((count) => count + 1),
     /** Dice cuál es la de un Sitio, o que no hay. Devuelve cómo queda, o `null` si no se pudo guardar. */

@@ -1,5 +1,5 @@
 import { type Sitio, sitioOf } from "@rice-anime/shared";
-import type { SitioMirado } from "../../shared/descargas.ts";
+import type { Fallo, SitioMirado } from "../../shared/descargas.ts";
 import { type Dicho, whatHappens } from "./sitios-text.ts";
 
 /** Por qué no se bajó de un Sitio, o de varios. */
@@ -17,6 +17,12 @@ const whyNotIn: Record<SitioMirado["found"], Dicho> = {
   changed: { one: "cambió su página", many: "cambiaron su página" },
   unresponsive: { one: "tampoco respondió", many: "tampoco respondieron" },
 };
+
+/** Un fallo, sin lo que se vio en los Sitios que ya no se usan: no se nombran. */
+export const sinApagados = (fallo: Fallo, activos: readonly Sitio[]): Fallo => ({
+  ...fallo,
+  sitios: fallo.sitios.filter(({ sitio }) => activos.some(({ id }) => id === sitio)),
+});
 
 /** Por qué no se bajó de cada uno. */
 export const whyNotTexts = (sitios: SitioMirado[]) =>

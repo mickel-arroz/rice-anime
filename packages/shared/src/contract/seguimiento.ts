@@ -30,6 +30,8 @@ export type SeguimientoRequest = z.infer<typeof seguimientoRequest>;
 export const seguimiento = fichaRef.extend({
   /** Todas las del Anime, en el orden de los Sitios: la primera es la de arriba. */
   fichas: z.array(fichaRef).min(1),
+  /** Las demás que tiene en Sitios apagados, si hay alguna: no se enseñan ni se visitan. */
+  apagadas: z.array(fichaRef).optional(),
   /** Las que el Usuario quitó de él, si quitó alguna. */
   anteriores: z.array(fichaAnterior).optional(),
   /** Está en un solo Sitio, que no es el primero: ya se buscó en los demás, y no estaba. */

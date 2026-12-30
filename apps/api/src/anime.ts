@@ -21,6 +21,7 @@ import {
 } from "./db/schema.ts";
 import {
   type Activos,
+  apagadasOf,
   hasFiltro,
   isConocido,
   soloVisibles,
@@ -378,18 +379,16 @@ export function bySitio(activos: Activos) {
 export const readFichas = (activos: Activos, json: string) =>
   (JSON.parse(json) as FichaRef[]).sort(bySitio(activos));
 
-/** Las que ve la app, en el orden de los Sitios. */
-export const readVisibles = (vista: Vista, json: string) =>
-  visibles(vista, readFichas(vista.activos, json));
-
 export const readFichasConDatos = (activos: Activos, json: string) =>
   (JSON.parse(json) as FichaConDatos[]).sort(bySitio(activos));
 
-/** Las Fichas de un Anime que ve la app, en el orden de los Sitios, y lo que dicen de él: su tipo y su estado. */
+/** Las Fichas de un Anime que ve la app, en el orden de los Sitios, las que no por estar apagadas, y lo que dicen de él: su tipo y su estado. */
 export function readFichasConEtiquetas(vista: Vista, json: string) {
   type Row = Pick<FichaConDatos, "sitio" | "slug" | "tipo" | "estado"> & { hasEpisodios: number };
-  const rows = visibles(vista, JSON.parse(json) as Row[]).sort(bySitio(vista.activos));
+  const todas = (JSON.parse(json) as Row[]).sort(bySitio(vista.activos));
+  const rows = visibles(vista, todas);
   return {
+    apagadas: apagadasOf(vista, todas),
     fichas: rows.map(({ sitio, slug }) => ({ sitio, slug })),
     ...saidBy(
       rows,

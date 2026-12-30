@@ -1,4 +1,11 @@
-import { animeav1, jkanime, minuteMs, type SitioId, secondMs } from "@rice-anime/shared";
+import {
+  animeav1,
+  jkanime,
+  minuteMs,
+  type Sitio,
+  type SitioId,
+  secondMs,
+} from "@rice-anime/shared";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { noDisponible, type SitioReading } from "../../shared/sitios.ts";
 import type { Page, SitioAdapter } from "./adapter.ts";
@@ -16,7 +23,7 @@ const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 type Failure = Exclude<SitioReading<unknown>["status"], "read">;
 
 /** Dos Sitios abiertos, que solo anotan lo que se les pide. Responden bien, salvo lo que diga `failing`. */
-function setUp({ activos = [animeav1, jkanime] } = {}) {
+function setUp({ activos = [animeav1, jkanime] as Sitio[] } = {}) {
   const calls: string[] = [];
   const pending = new Set<SitioId>();
   /** Lo que falla de cada uno: "inicio", "búsqueda" o el slug de una Ficha. */
@@ -77,6 +84,8 @@ function setUp({ activos = [animeav1, jkanime] } = {}) {
   const options = { signal: new AbortController().signal };
   return {
     calls,
+    /** Los que se usan. Se pueden cambiar. */
+    activos,
     pending,
     failing,
     internet,
@@ -99,6 +108,38 @@ test("busca solo en el Sitio que se le pide", async () => {
   await sitios.search("jkanime", "karin");
   expect(calls).toEqual(["jkanime: busca karin"]);
 });
+
+test.each(["animeav1", "jkanime"] as const)(
+  "con %s apagado no se visita para nada, ni cuenta como caído, y al reactivarlo se usa",
+  async (apagado) => {
+    const { calls, activos, pending, sitios, readInicio, readFicha } = setUp();
+    activos.splice(0, activos.length, ...[animeav1, jkanime].filter(({ id }) => id !== apagado));
+    pending.add(apagado);
+    const { signal } = new AbortController();
+
+    const readings = await Promise.all([
+      sitios.search(apagado, "karin"),
+      sitios.readBusqueda(apagado, "karin", { signal }),
+      sitios.readComplemento(apagado, "karin", signal),
+      readInicio(apagado),
+      sitios.readHorario(apagado, { signal }),
+      readFicha(apagado, "karin"),
+      sitios.readServidores({ sitio: apagado, slug: "karin", number: 1 }, signal),
+    ]);
+    sitios.openVerification(apagado);
+    await advance(60 * minuteMs);
+    expect(readings.map(({ status }) => status)).toEqual(readings.map(() => "unresponsive"));
+    expect(calls).toEqual([]);
+    expect(sitios.getToVerify()).toBeNull();
+    expect(sitios.isDown(apagado)).toBe(false);
+    // La verificación que tenía a medias se cierra.
+    sitios.activosChanged();
+    expect(sitios.getState()[apagado].needsVerification).toBe(false);
+
+    activos.splice(0, activos.length, animeav1, jkanime);
+    expect(await readFicha(apagado, "karin")).toMatchObject({ status: "read" });
+  },
+);
 
 test("lee la página de la búsqueda que se le pide", async () => {
   const { calls, sitios } = setUp();

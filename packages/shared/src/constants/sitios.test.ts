@@ -1,14 +1,10 @@
-import { expect, test } from "vitest";
-import {
-  animeav1,
-  jkanime,
-  sitioId,
-  sitiosActivos,
-  sitiosActivosFrom,
-  sitiosConocidos,
-} from "../index.ts";
+import { expect, test, vi } from "vitest";
+import { animeav1, jkanime, sitioId, sitiosActivos, sitiosActivosFrom } from "../index.ts";
 
-test("la lista de Sitios activos tiene alguno, no repite ninguno y todos son conocidos", () => {
+test("la lista de Sitios activos tiene alguno, no repite ninguno y todos son conocidos", async () => {
+  // La de verdad, y no la que `vitest.setup.ts` da a las demás pruebas.
+  vi.resetModules();
+  const { sitiosActivos, sitiosConocidos } = await import("./sitios.ts");
   const ids = sitiosActivos.map(({ id }) => id);
 
   expect(ids).not.toEqual([]);

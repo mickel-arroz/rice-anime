@@ -21,6 +21,8 @@ interface SitioBrowserOptions extends VerificationOptions {
    * API, y puede cambiar con la app abierta.
    */
   isLibre(): boolean;
+  /** Si está activo. Apagado, ni se le pide la verificación al Usuario ni se vuelve a leer. Sin decirlo, lo está. */
+  isUsed?(): boolean;
   /**
    * Abre una página en una ventana oculta, se la entrega a `use` y la cierra cuando este termina.
    * Falla si el Sitio no responde a tiempo, o si la ventana se pierde.
@@ -38,6 +40,7 @@ export type SitioBrowser = ReturnType<typeof createSitioBrowser>;
  */
 export function createSitioBrowser({
   isLibre,
+  isUsed = () => true,
   withPage,
   onStateChange,
   ...verificationOptions
@@ -49,9 +52,12 @@ export function createSitioBrowser({
   });
   const verification = createVerification(verificationOptions, onStateChange);
 
+  /** Al Usuario se le puede pedir que la pase. */
+  const canAsk = () => isUsed() && !isLibre();
+
   /** Por qué el Sitio no entregó lo que se le pidió, o `null` si lo entregó. */
   function blockOf(page: Page): Block | null {
-    if (isVerificationPage(page)) return isLibre() ? "unresponsive" : "verification";
+    if (isVerificationPage(page)) return canAsk() ? "verification" : "unresponsive";
     return isServerError(page.status) ? "unresponsive" : null;
   }
 
@@ -89,6 +95,7 @@ export function createSitioBrowser({
     const canVisit = whenAsked === "wait" || whenAsked === "probe";
     if (!canVisit && verification.isNeededEverywhere()) return { status: "verification" };
     for (let attempt = 0; ; attempt++) {
+      if (!isUsed()) return { status: "unresponsive" };
       const reading = await untilAborted(readOnce(url, parse, signal), signal);
       if (reading.status !== "verification") return reading;
       // Si la vuelve a pedir recién resuelta, abrir otra ventana sería un bucle.
@@ -123,10 +130,10 @@ export function createSitioBrowser({
     /**
      * Espera a que el Usuario pase la verificación que pide una página abierta en otra ventana, como la
      * de un reproductor. Con `null`, la que encontró una lectura, si aún hace falta. Se la pide una vez, por
-     * muchos que la esperen. La de un Sitio libre nadie la va a pasar: no se espera.
+     * muchos que la esperen. La de uno libre, o apagado, no se espera.
      */
     async waitVerification(url: string | null, signal: AbortSignal): Promise<void> {
-      if (isLibre()) return;
+      if (!canAsk()) return;
       if (url === null && !verification.isNeeded()) return;
       const solved = verification.wait({ prompt: url !== null, notifyAgain: false, url });
       if (url === null) {

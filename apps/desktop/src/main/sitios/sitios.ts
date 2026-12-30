@@ -5,6 +5,7 @@ import {
   type SitioId,
   sitioConfirmMs,
   sitioId,
+  sitiosConocidos,
 } from "@rice-anime/shared";
 import type { EpisodioRef } from "../../shared/descargas.ts";
 import type {
@@ -14,7 +15,7 @@ import type {
   SitioState,
   SitiosState,
 } from "../../shared/sitios.ts";
-import { type ConActivos, getActivosDeLaApp } from "./activos.ts";
+import { type ConActivos, getActivosDeLaApp, isLibreEn } from "./activos.ts";
 import type { ServidoresLeidos } from "./adapter.ts";
 import type { ReadOptions, SitioBrowser } from "./browser.ts";
 import { createDisponibilidad, type Disponibilidad } from "./disponibilidad.ts";
@@ -64,13 +65,20 @@ export function createSitios(
     caida: disponibilidad[id].getCaida(),
   });
 
-  /** Lee del Sitio, si no está descansando, y toma nota de cómo fue. */
+  const isActivo = (id: SitioId) => getActivos().some((sitio) => sitio.id === id);
+
+  /**
+   * Lee del Sitio, si no está descansando, y toma nota de cómo fue. Toda lectura pasa por aquí: uno apagado no se
+   * visita, lo pida quien lo pida.
+   */
   const read = async <T>(
     id: SitioId,
     kind: { isGeneral: boolean },
     run: (reader: Abierto["reader"]) => Promise<SitioReading<T>>,
   ): Promise<SitioReading<T>> =>
-    disponibilidad[parse(id)].read(kind, () => run(abiertos[id].reader));
+    isActivo(parse(id))
+      ? disponibilidad[id].read(kind, () => run(abiertos[id].reader))
+      : { status: "unresponsive" };
   const general = { isGeneral: true };
   const deUnaPagina = { isGeneral: false };
 
@@ -172,12 +180,14 @@ export function createSitios(
     /** El que pide la verificación. Si son varios, el que se usa antes. */
     getToVerify: (): Sitio | null =>
       getActivos().find(({ id }) => stateOf(id).needsVerification) ?? null,
-    openVerification: (id: SitioId) => abiertos[parse(id)].browser.openVerification(),
+    openVerification(id: SitioId) {
+      if (isActivo(parse(id))) abiertos[id].browser.openVerification();
+    },
 
-    /** Cambió la lista de activos. De uno que ahora es libre ya no se le pide la verificación al Usuario. */
+    /** Cambió la lista de activos. De uno apagado, o que ahora es libre, ya no se le pide la verificación al Usuario. */
     activosChanged() {
-      for (const { id, isLibre } of getActivos())
-        if (isLibre) abiertos[id].browser.cancelVerification();
+      for (const { id } of sitiosConocidos)
+        if (!isActivo(id) || isLibreEn(getActivos(), id)) abiertos[id].browser.cancelVerification();
     },
 
     /** Empezó a hacer falta la verificación de ese Sitio, o dejó de hacer falta. */

@@ -45,7 +45,7 @@ async function open(
   const onlineUrl = await outside((_request, response) => response.writeHead(204).end());
   const sessionToken = await seedSession();
   // Un intermediario, para poder cortar la conexión con la API.
-  const realUrl = await startRealApi({ activos });
+  let realUrl = await startRealApi({ activos });
   const api = {
     offline: false,
     /** Peticiones que la API responde con un error, como "PUT /seguimientos". Varias, en una lista. */
@@ -130,9 +130,13 @@ async function open(
     };
   };
   const otherDispositivo = createDispositivo(otherId);
+  /** Despliega la API con otra lista de Sitios activos, sobre la misma base. */
+  const deploy = async (activos: readonly SitioId[]) => {
+    realUrl = await startRealApi({ activos });
+  };
   return {
     ...{ animeav1, site, internet, api, app, window, animeav1Url, jkanimeUrl },
-    ...{ reopen, reopenApp, otherDispositivo, createDispositivo },
+    ...{ reopen, reopenApp, otherDispositivo, createDispositivo, deploy },
   };
 }
 
@@ -144,7 +148,7 @@ export const test = base.extend<{
   failingAtOpen: string | null;
   /** Se abre con una búsqueda ya hecha en jkanime. */
   searchedAtOpen: boolean;
-  /** Otra lista de Sitios activos, por prioridad: la dice la API. Sin ella, la de verdad. */
+  /** Otra lista de Sitios activos, por prioridad: la dice la API. Sin ella, la de `fixtures.ts`. */
   activos: readonly SitioId[] | undefined;
 }>({
   failingAtOpen: [null, { option: true }],

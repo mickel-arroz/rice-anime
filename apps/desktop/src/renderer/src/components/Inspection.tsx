@@ -1,4 +1,4 @@
-import { type FichaRef, isSpecial } from "@rice-anime/shared";
+import { type FichaRef, isSpecial, type Sitio } from "@rice-anime/shared";
 import type { ReactNode } from "react";
 import type { Exitosa } from "../../../shared/descargas.ts";
 import { apartadoInfo } from "../apartados.ts";
@@ -69,6 +69,23 @@ const Dato = ({ icon, children }: { icon: IconName; children: ReactNode }) => (
   </div>
 );
 
+interface EnlacesProps {
+  ficha: FichaRef;
+  number: number;
+  context: DescargasContext;
+}
+
+/** A dónde ir a verlo, si queda algún Sitio activo que lo tenga. */
+function Enlaces({ ficha, number, context }: EnlacesProps) {
+  const fichas = context.fichasDe(ficha, number);
+  if (fichas.length === 0) return null;
+  return (
+    <Dato icon="external">
+      <EpisodioLinks fichas={fichas} number={number} />
+    </Dato>
+  );
+}
+
 interface EnEstaPcInspectionProps {
   ficha: FichaRef;
   episodio: EnEstaPc;
@@ -106,7 +123,7 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
         const { exitosa, last } = episodio;
         return (
           <>
-            <Downloaded exitosa={exitosa} />
+            <Downloaded exitosa={exitosa} activos={context.activos} />
             {last?.status === "failed" &&
               ` Volver a descargarlo falló. ${falloInfo(last, context).title}.`}
           </>
@@ -135,9 +152,7 @@ export function EnEstaPcInspection(props: EnEstaPcInspectionProps) {
               </Button>
             </Dato>
           )}
-          <Dato icon="external">
-            <EpisodioLinks fichas={context.fichasDe(ficha, number)} number={number} />
-          </Dato>
+          <Enlaces {...{ ficha, number, context }} />
         </>
       }
       action={<DescargaButton {...{ ficha, episodio, context, onAct }} canGoFirst />}
@@ -158,11 +173,11 @@ function Queued({ readyAt }: { readyAt: string | null }) {
     : "Baja en cuanto terminen los anteriores.";
 }
 
-function Downloaded({ exitosa }: { exitosa: Exitosa }) {
+function Downloaded({ exitosa, activos }: { exitosa: Exitosa; activos: readonly Sitio[] }) {
   const now = useNow();
   return exitosa.alreadyOnDisk
     ? "Ya estaba en el disco."
-    : `Bajó ${momentInline(new Date(exitosa.finishedAt), now)}, ${origenText(exitosa.origen)}.`;
+    : `Bajó ${momentInline(new Date(exitosa.finishedAt), now)}${origenText(exitosa.origen, activos)}.`;
 }
 
 interface SinDescargaInspectionProps {
@@ -198,11 +213,7 @@ export function SinDescargaInspection(props: SinDescargaInspectionProps) {
       number={number}
       title={title}
       familia={familiaOf(state)}
-      data={
-        <Dato icon="external">
-          <EpisodioLinks fichas={context.fichasDe(ficha, number)} number={number} />
-        </Dato>
-      }
+      data={<Enlaces {...{ ficha, number, context }} />}
       action={
         <SteadyButton
           variant="secondary"

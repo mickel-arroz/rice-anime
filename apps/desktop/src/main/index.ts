@@ -272,6 +272,7 @@ async function openApp(): Promise<OpenedApp> {
       adapter: adapters[id],
       siteUrl: connectionUrl(sitioOf(id)),
       isLibre: () => isLibreEn(getActivos(), id),
+      isUsed: () => getActivos().some((sitio) => sitio.id === id),
       getEsperan: () => {
         const descargas = delUsuario.current()?.descargas.getState();
         return descargas ? esperanVerificacionText(descargas, id) : null;

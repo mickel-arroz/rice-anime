@@ -21,6 +21,8 @@ function setUp({ focused = true, isLibre = false } = {}) {
     answerPost: (): Page => ({ status: 200, html: "más" }),
     loads: [] as string[],
     focused,
+    /** El Sitio está activo. */
+    isUsed: true,
     isLibre,
     /** Ventanas de verificación que se han abierto; `open` dice si siguen en pantalla. */
     windows: [] as {
@@ -50,6 +52,7 @@ function setUp({ focused = true, isLibre = false } = {}) {
         },
       };
     },
+    isUsed: () => world.isUsed,
     isAppFocused: () => world.focused,
     notifyVerification: (onClick) => void world.notifications.push(onClick),
     onStateChange: () => void world.states.push(browser.getState()),
@@ -388,6 +391,34 @@ test("la verificación de un reproductor se pasa en su página, aunque las demá
   await waiting;
   expect(world.windows).toMatchObject([{ open: false }]);
   expect(browser.getState().needsVerification).toBe(false);
+});
+
+test("al apagar el Sitio se cierra su ventana, nadie la espera más y no se vuelve a visitar", async () => {
+  const { world, browser, read } = setUp();
+  world.respond = () => verificationPage;
+  const reading = read();
+  const waiting = browser.waitVerification(null, new AbortController().signal);
+  await settle();
+  expect(world.windows).toMatchObject([{ open: true }]);
+
+  world.isUsed = false;
+  browser.cancelVerification();
+  expect(await reading).toEqual({ status: "unresponsive" });
+  await waiting;
+  expect(world.windows).toMatchObject([{ open: false }]);
+  expect(world.loads).toHaveLength(1);
+  expect(browser.getState()).toEqual({ needsVerification: false, isBlocked: false });
+
+  // Una lectura que ya estaba en marcha tampoco la pide después.
+  expect(await read()).toEqual({ status: "unresponsive" });
+  await browser.waitVerification(playerUrl, new AbortController().signal);
+  expect(world.windows).toHaveLength(1);
+  expect(browser.getState().needsVerification).toBe(false);
+
+  world.isUsed = true;
+  void read();
+  await settle();
+  expect(world.windows).toHaveLength(2);
 });
 
 test("si se cancela la Descarga que la esperaba, ya no hace falta", async () => {

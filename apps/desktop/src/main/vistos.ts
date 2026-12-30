@@ -116,8 +116,8 @@ export function createVistos(options: VistosOptions) {
         const response = await request(tandaDeVistosPath(query));
         if (response.status === 409) return { status: "changed" };
         const tanda = await readJson(response, tandaDeVistos);
-        // Otro Dispositivo cambió algo, y aquí todavía no se sabía.
-        if (tanda.version > loader.getState().version) loader.load();
+        // Otro Dispositivo cambió algo, o son otros los Sitios que se usan, y aquí todavía no se sabía.
+        if (tanda.version !== loader.getState().version) loader.load();
         return { status: "read", tanda };
       } catch (error) {
         console.error("No se pudieron cargar más Vistos:", error);

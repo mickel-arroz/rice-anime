@@ -97,7 +97,7 @@ export function AnimeEpisodios(props: AnimeEpisodiosProps) {
           ...descargas,
           ...{ enCurso, offline, system, activos, chooseFolder },
           fichasDe: (ficha, number) =>
-            fichas ? fichasCon(number, fichas) : fichasIn(descargas.emparejados, ficha),
+            fichas ? fichasCon(number, fichas) : fichasIn(descargas.emparejados, ficha, activos),
           onChooseFicha: ({ en }) => onElegir(en),
         }}
       />

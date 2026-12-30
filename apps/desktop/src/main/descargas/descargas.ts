@@ -467,14 +467,16 @@ export function createDescargas(options: DescargasOptions) {
      * Carpeta raíz, o salió el Usuario: desde entonces no guarda nada de esta.
      */
     async validar(
-      anime: Pick<FichasDeAnime, "sitios" | "episodios">,
+      anime: Pick<FichasDeAnime, "sitios" | "apagadas" | "episodios">,
       { title, startEpisodio }: Pick<Seguimiento, "title" | "startEpisodio">,
       signal: AbortSignal,
       operacion: Operacion = {},
     ): Promise<Validacion> {
-      const fichas = anime.sitios.flatMap(({ sitio, ficha }) =>
+      const enSitios = anime.sitios.flatMap(({ sitio, ficha }) =>
         ficha ? [{ sitio, slug: ficha.slug, title: ficha.title }] : [],
       );
+      // La carpeta puede llevar el título de una de un Sitio apagado.
+      const fichas = [...enSitios, ...(anime.apagadas ?? [])];
       const [principal] = fichas;
       const checkKnown = async () => {
         if (principal && !signal.aborted) await check(principal, operacion);
@@ -607,5 +609,10 @@ export function createDescargas(options: DescargasOptions) {
   };
 }
 
-const toEpisodios = ({ episodios, fichas: _, ...anime }: AnimeEnCola): EpisodioPorBajar[] =>
+const toEpisodios = ({
+  episodios,
+  fichas: _,
+  apagadas: _apagadas,
+  ...anime
+}: AnimeEnCola): EpisodioPorBajar[] =>
   episodios.map(({ number, isAgain }) => ({ ...anime, number, isAgain }));

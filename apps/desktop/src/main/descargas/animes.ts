@@ -4,6 +4,8 @@ import { type EpisodioRef, keyOf } from "../../shared/descargas.ts";
 /** Lo que dice la API de un Anime: sus Fichas, en el orden de los Sitios, y su título. */
 export interface AnimeConocido {
   fichas: FichaRef[];
+  /** Las suyas de Sitios apagados: lo que bajó de ellas es de este Anime. */
+  apagadas?: FichaRef[] | undefined;
   title: string;
   /** Las que el Usuario quitó de él, si quitó alguna. */
   anteriores?: FichaAnterior[] | undefined;
@@ -13,7 +15,8 @@ export type Animes = ReturnType<typeof createAnimes>;
 
 /**
  * Qué Fichas son el mismo Anime, según lo último que dijo la API. El mismo número es el mismo Episodio en
- * todas las suyas. De una que no se conoce, solo se sabe ella.
+ * todas las suyas. De una que no se conoce, solo se sabe ella. Las de Sitios apagados van las últimas: sirven
+ * para reconocer lo que ya hay en esta PC.
  */
 export function createAnimes() {
   const known = new Map<string, AnimeConocido>();
@@ -23,7 +26,8 @@ export function createAnimes() {
     /** Se queda con lo nuevo, que manda sobre lo anterior. Devuelve si cambió algo. */
     learn(animes: AnimeConocido[]): boolean {
       let hasChanged = false;
-      for (const { fichas, title, anteriores } of animes) {
+      for (const { fichas: vistas, apagadas = [], title, anteriores } of animes) {
+        const fichas = [...vistas, ...apagadas];
         const anime = { fichas, title, anteriores };
         const next = JSON.stringify(anime);
         for (const ficha of fichas) {
